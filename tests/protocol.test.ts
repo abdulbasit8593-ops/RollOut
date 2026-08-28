@@ -1,19 +1,52 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { ID_PREFIXES, newId } from "../src/kernel/protocol/ids";
-import { KernelError, isKernelErrorLike, toKernelError } from "../src/kernel/protocol/errors";
+import { KernelError, KernelErrorSchema, isKernelErrorLike, toKernelError } from "../src/kernel/protocol/errors";
 import {
+  GEN_STATUSES,
   GEN_STATUS_TO_RUN_STATUS,
+  INTERRUPTED_ERROR,
+  INTERRUPTED_PREFIX,
   LEGAL_TRANSITIONS,
   RUN_STATUSES,
+  RunStatusSchema,
   assertTransition,
   isTerminal,
   runStatusFromCard,
 } from "../src/kernel/protocol/status";
-import { EVENT_NAMES, assertPayloadSerializable, makeEvent } from "../src/kernel/protocol/events";
+import {
+  EVENT_NAMES,
+  EventEnvelopeSchema,
+  assertEventName,
+  assertPayloadSerializable,
+  isKnownEventName,
+  makeEvent,
+} from "../src/kernel/protocol/events";
 import { MediaHandleSchema, MediaMetaSchema, handleId } from "../src/kernel/protocol/media";
-import { CommandInvocationSchema, CommandResultSchema, assertCommandName } from "../src/kernel/protocol/commands";
-import { NodeTypeManifestSchema, PluginManifestSchema, parsePluginManifest } from "../src/kernel/protocol/manifests";
+import {
+  CommandDescriptorSchema,
+  CommandInvocationSchema,
+  CommandResultSchema,
+  assertCommandName,
+  describeCommand,
+} from "../src/kernel/protocol/commands";
+import {
+  NodeTypeManifestSchema,
+  PluginManifestSchema,
+  SettingSpecSchema,
+  parsePluginManifest,
+} from "../src/kernel/protocol/manifests";
 import * as barrel from "../src/kernel/protocol";
+
+/** The stable contract of a thrown error is its code, not its text. */
+const codeOf = (fn: () => void): string | undefined => {
+  try {
+    fn();
+  } catch (e) {
+    return (e as { code?: string }).code;
+  }
+  return undefined;
+};
 
 describe("protocol/ids", () => {
   it("newId keeps the app's prefix_time_random shape and the kernel prefixes are fixed", () => {
@@ -23,22 +56,27 @@ describe("protocol/ids", () => {
 });
 
 describe("protocol/errors", () => {
-  it("KernelError keeps code, message and detail separate (message never contains the code)", () => {
+  it("KernelError keeps code, message and detail separate; toJSON is the wire shape without the stack", () => {
     const e = new KernelError("CONFIG_MISSING", "WeatherGen needs an API key.", "Set it in Settings → Plugins → WeatherGen.");
     expect(e.code).toBe("CONFIG_MISSING");
     expect(e.message).toBe("WeatherGen needs an API key.");
-    expect(e.detail).toContain("Settings");
     expect(e).toBeInstanceOf(Error);
     expect(e.name).toBe("KernelError");
-    expect(JSON.parse(JSON.stringify(e))).toEqual({ code: "CONFIG_MISSING", message: "WeatherGen needs an API key.", detail: "Set it in Settings → Plugins → WeatherGen." });
+    const wire = JSON.parse(JSON.stringify(e));
+    expect(wire).toEqual({ code: "CONFIG_MISSING", message: "WeatherGen needs an API key.", detail: "Set it in Settings → Plugins → WeatherGen." });
+    expect(KernelErrorSchema.safeParse(wire).success).toBe(true);
+    expect(JSON.parse(JSON.stringify(new KernelError("X", "y")))).toEqual({ code: "X", message: "y" });
   });
 
-  it("toKernelError duck-types anything with a string code (no import of FlowApiError)", () => {
+  it("toKernelError duck-types on the code alone (a code without a message still keeps its code)", () => {
     const flowLike = Object.assign(new Error("Could not reach FlowPilot."), { code: "NETWORK", status: 503, detail: "run.py is not running" });
     const k = toKernelError(flowLike);
     expect(k.code).toBe("NETWORK");
     expect(k.message).toBe("Could not reach FlowPilot.");
     expect(k.detail).toBe("run.py is not running");
+    const bare = toKernelError({ code: "TIMEOUT" });
+    expect(bare.code).toBe("TIMEOUT");
+    expect(bare.message).toBe("TIMEOUT");
   });
 
   it("toKernelError wraps plain errors as INTERNAL with the stack as detail, and non-errors as strings", () => {
@@ -50,72 +88,94 @@ describe("protocol/errors", () => {
     expect(toKernelError(new KernelError("X", "y"))).toBeInstanceOf(KernelError);
   });
 
-  it("isKernelErrorLike accepts plain JSON shapes (wire format)", () => {
+  it("isKernelErrorLike is the strict wire-shape guard", () => {
     expect(isKernelErrorLike({ code: "A", message: "b" })).toBe(true);
+    expect(isKernelErrorLike({ code: "A" })).toBe(false);
     expect(isKernelErrorLike({ message: "b" })).toBe(false);
   });
 });
 
 describe("protocol/status", () => {
-  it("has exactly the six run statuses and every legal transition target is a status", () => {
+  it("has exactly the six run statuses (schema included) and every legal target is a status", () => {
     expect(RUN_STATUSES).toEqual(["queued", "running", "done", "failed", "cancelled", "interrupted"]);
+    expect(RunStatusSchema.safeParse("running").success).toBe(true);
+    expect(RunStatusSchema.safeParse("ready").success).toBe(false);
     for (const [from, tos] of Object.entries(LEGAL_TRANSITIONS)) {
       expect(RUN_STATUSES).toContain(from);
       for (const to of tos) expect(RUN_STATUSES).toContain(to);
     }
   });
 
-  it("terminal states allow no transition; queued may go to running/cancelled/failed", () => {
+  it("terminal states allow no transition; queued may go to running/cancelled/failed/interrupted", () => {
     for (const s of ["done", "failed", "cancelled", "interrupted"] as const) {
       expect(isTerminal(s)).toBe(true);
       expect(LEGAL_TRANSITIONS[s]).toEqual([]);
     }
-    expect(LEGAL_TRANSITIONS.queued).toEqual(["running", "cancelled", "failed"]);
-    expect(LEGAL_TRANSITIONS.running).toEqual(["done", "failed", "cancelled", "interrupted"]);
+    expect(new Set(LEGAL_TRANSITIONS.queued)).toEqual(new Set(["running", "cancelled", "failed", "interrupted"]));
+    expect(new Set(LEGAL_TRANSITIONS.running)).toEqual(new Set(["done", "failed", "cancelled", "interrupted"]));
   });
 
-  it("assertTransition throws a KernelError with code BAD_TRANSITION on illegal moves and returns on legal ones", () => {
-    expect(() => assertTransition("done", "running")).toThrowError(/done → running/);
-    let code = "";
-    try {
-      assertTransition("queued", "done");
-    } catch (e) {
-      code = (e as { code: string }).code;
-    }
-    expect(code).toBe("BAD_TRANSITION");
+  it("assertTransition throws BAD_TRANSITION on illegal moves and returns on legal ones", () => {
+    expect(codeOf(() => assertTransition("done", "running"))).toBe("BAD_TRANSITION");
+    expect(codeOf(() => assertTransition("queued", "done"))).toBe("BAD_TRANSITION");
     expect(() => assertTransition("queued", "running")).not.toThrow();
+    expect(() => assertTransition("queued", "interrupted")).not.toThrow();
   });
 
-  it("maps the five card words and derives interrupted from the Interrupted error string", () => {
+  it("owns the five card words and maps them; interrupted comes from the exact sentinel the migration writes", () => {
+    expect(GEN_STATUSES).toEqual(["queued", "generating", "ready", "failed", "cancelled"]);
     expect(GEN_STATUS_TO_RUN_STATUS).toEqual({ queued: "queued", generating: "running", ready: "done", failed: "failed", cancelled: "cancelled" });
-    expect(runStatusFromCard("failed", "Interrupted — the app closed while this was generating.")).toBe("interrupted");
+    expect(INTERRUPTED_ERROR.startsWith(INTERRUPTED_PREFIX)).toBe(true);
+    expect(runStatusFromCard("failed", INTERRUPTED_ERROR)).toBe("interrupted");
+    expect(runStatusFromCard("failed", "Interrupted by user")).toBe("failed");
     expect(runStatusFromCard("failed", "NETWORK: Could not reach FlowPilot.")).toBe("failed");
     expect(runStatusFromCard("ready")).toBe("done");
   });
 });
 
 describe("protocol/events", () => {
-  it("has the initial catalog and every name is namespace.dotted", () => {
+  it("has the initial catalog; every name passes the name rule; unknown but well-formed names are allowed", () => {
     for (const n of ["command.dispatched", "run.statusChanged", "canvas.saved", "node.statusChanged", "media.urlMinted", "plugin.activated", "docsHub.indexed", "work.pendingChanged", "terminal.entry"]) {
       expect(EVENT_NAMES).toContain(n);
+      expect(isKnownEventName(n)).toBe(true);
     }
-    for (const n of EVENT_NAMES) expect(n).toMatch(/^[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/);
+    for (const n of EVENT_NAMES) expect(() => assertEventName(n)).not.toThrow();
+    expect(isKnownEventName("weatherGen.fetched")).toBe(false);
+    expect(() => assertEventName("weatherGen.fetched")).not.toThrow();
+    expect(codeOf(() => assertEventName("fetched"))).toBe("BAD_EVENT_NAME");
+    expect(codeOf(() => assertEventName("Weather.Fetched"))).toBe("BAD_EVENT_NAME");
   });
 
-  it("makeEvent stamps id/ts and copies ctx", () => {
+  it("makeEvent stamps id/ts, copies ctx only when given, and the envelope schema accepts it", () => {
     const e = makeEvent("canvas.saved", { canvasId: "c1", nodes: 3 }, { canvasId: "c1" });
     expect(e.id).toMatch(/^evt_/);
     expect(typeof e.ts).toBe("number");
     expect(e.ctx?.canvasId).toBe("c1");
     expect(e.payload).toEqual({ canvasId: "c1", nodes: 3 });
+    expect(EventEnvelopeSchema.safeParse(JSON.parse(JSON.stringify(e))).success).toBe(true);
+    expect(Object.keys(makeEvent("canvas.saved", {}))).toEqual(["id", "name", "ts", "payload"]);
   });
 
-  it("rejects Blobs, ArrayBuffers, typed arrays and node arrays anywhere in a payload", () => {
-    expect(() => assertPayloadSerializable({ ok: true, ids: ["a"], nested: { n: 1 } })).not.toThrow();
-    expect(() => assertPayloadSerializable({ blob: new Blob(["x"]) })).toThrowError(/Blob/);
-    expect(() => assertPayloadSerializable({ buf: new ArrayBuffer(4) })).toThrowError(/ArrayBuffer/);
-    expect(() => assertPayloadSerializable({ deep: [{ bytes: new Uint8Array(2) }] })).toThrowError(/typed array/);
-    expect(() => assertPayloadSerializable({ nodes: [{ id: "n", type: "asset", position: { x: 0, y: 0 }, data: {} }] })).toThrowError(/node array/);
+  it("accepts plain JSON data, including a compact agent graph", () => {
+    expect(() => assertPayloadSerializable({ ok: true, ids: ["a"], nested: { n: 1, none: null } })).not.toThrow();
+    expect(() => assertPayloadSerializable({ nodes: [{ id: "n", type: "asset", position: { x: 0, y: 0 }, data: { name: "x" } }], edges: [{ id: "e", source: "a", target: "b" }] })).not.toThrow();
+  });
+
+  it("rejects bytes, non-JSON values, React Flow objects and cycles with BAD_PAYLOAD", () => {
+    const bad = (payload: unknown) => codeOf(() => assertPayloadSerializable(payload));
+    expect(bad({ blob: new Blob(["x"]) })).toBe("BAD_PAYLOAD");
+    expect(bad({ buf: new ArrayBuffer(4) })).toBe("BAD_PAYLOAD");
+    expect(bad({ deep: [{ bytes: new Uint8Array(2) }] })).toBe("BAD_PAYLOAD");
+    expect(bad({ when: new Date() })).toBe("BAD_PAYLOAD");
+    expect(bad({ m: new Map() })).toBe("BAD_PAYLOAD");
+    expect(bad({ f: () => 1 })).toBe("BAD_PAYLOAD");
+    expect(bad({ big: 1n })).toBe("BAD_PAYLOAD");
+    expect(bad({ err: new KernelError("X", "y") })).toBe("BAD_PAYLOAD");
+    expect(bad({ node: { id: "n", position: { x: 0, y: 0 }, data: {}, measured: { width: 1, height: 1 } } })).toBe("BAD_PAYLOAD");
+    expect(bad({ edge: { id: "e", source: "a", target: "b", sourceHandle: "out" } })).toBe("BAD_PAYLOAD");
+    const cyc: Record<string, unknown> = { a: 1 };
+    cyc.self = cyc;
+    expect(() => assertPayloadSerializable(cyc)).toThrowError(/circular/);
   });
 });
 
@@ -127,38 +187,60 @@ describe("protocol/media", () => {
     expect(handleId({ src: "blob", key: "a:b" })).not.toBe(handleId({ src: "file", path: "a:b" }));
   });
 
-  it("schemas validate the three variants and the meta shape", () => {
+  it("schemas validate the three variants and the meta shape (strict: unknown keys fail)", () => {
     expect(MediaHandleSchema.safeParse({ src: "blob", key: "genimg:x" }).success).toBe(true);
     expect(MediaHandleSchema.safeParse({ src: "disk", path: "x" }).success).toBe(false);
+    expect(MediaHandleSchema.safeParse({ src: "blob", key: "k", extra: 1 }).success).toBe(false);
     expect(MediaMetaSchema.safeParse({ kind: "video", durationSec: 8, width: 1080, height: 1920, posterKey: "poster:genvid:x" }).success).toBe(true);
     expect(MediaMetaSchema.safeParse({ kind: "audio" }).success).toBe(false);
   });
 });
 
 describe("protocol/commands", () => {
-  it("enforces namespace.verbObject names", () => {
+  it("enforces namespace.verbObject names by code", () => {
     expect(() => assertCommandName("canvas.ingestFiles")).not.toThrow();
     for (const bad of ["ingestFiles", "Canvas.ingest", "canvas.Ingest", "canvas.ingest_files", "a.b.c"]) {
-      expect(() => assertCommandName(bad)).toThrowError(/namespace\.verbObject/);
+      expect(codeOf(() => assertCommandName(bad))).toBe("BAD_COMMAND_NAME");
     }
   });
 
-  it("invocation and result envelopes round-trip as plain JSON", () => {
-    const inv = { id: "cmd_1", name: "canvas.undo", params: {}, source: "keyboard", ts: 1 };
+  it("invocation and result envelopes round-trip as plain JSON; a result is ok+value or !ok+error, never both", () => {
+    const inv = { id: "cmd_1", name: "canvas.undo", params: {}, source: "keyboard", ts: 1, ctx: { nodeId: "n1" } };
     expect(CommandInvocationSchema.parse(JSON.parse(JSON.stringify(inv)))).toEqual(inv);
-    const res = { id: "cmd_1", ok: false, error: { code: "BAD_PARAMS", message: "x", detail: "y" }, durationMs: 3 };
-    expect(CommandResultSchema.parse(res)).toEqual(res);
     expect(CommandInvocationSchema.safeParse({ ...inv, source: "robot" }).success).toBe(false);
+    const fail = { id: "cmd_1", ok: false, error: { code: "BAD_PARAMS", message: "x", detail: "y" }, durationMs: 3 };
+    expect(CommandResultSchema.parse(fail)).toEqual(fail);
+    expect(CommandResultSchema.safeParse({ id: "cmd_1", ok: true, value: 1, durationMs: 0 }).success).toBe(true);
+    expect(CommandResultSchema.safeParse({ id: "cmd_1", ok: false, durationMs: 0 }).success).toBe(false);
+    expect(CommandResultSchema.safeParse({ id: "cmd_1", ok: true, error: { code: "X", message: "y" }, durationMs: 0 }).success).toBe(false);
+  });
+
+  it("describeCommand projects a spec to JSON Schema the palette and MCP can serialize", () => {
+    const spec = {
+      name: "canvas.addGenerator",
+      title: "Add generator",
+      description: "Adds an image or video generator at a position.",
+      params: z.object({ kind: z.enum(["imageGen", "videoGen"]).describe("which generator"), x: z.number(), y: z.number() }),
+      undo: "internal" as const,
+      availableWhen: "canvasOpen" as const,
+      agentVisible: true,
+    };
+    const d = describeCommand(spec);
+    expect(CommandDescriptorSchema.safeParse(d).success).toBe(true);
+    expect(d.paramsSchema).toMatchObject({ type: "object" });
+    expect(JSON.stringify(d)).toContain("which generator");
+    expect(JSON.parse(JSON.stringify(d))).toEqual(d);
   });
 });
 
 const GOOD = {
   id: "weather-gen",
+  namespace: "weatherGen",
   name: "WeatherGen",
   version: "0.1.0",
   apiVersion: 1,
-  trust: "core",
   contributes: {
+    commands: ["weatherGen.fetch"],
     docs: { entry: "docs/index.md", title: "WeatherGen" },
     settings: [{ key: "apiKey", type: "secret", label: "API key", description: "OpenWeather key", required: true }],
     nodeTypes: [
@@ -176,27 +258,76 @@ const GOOD = {
 };
 
 describe("protocol/manifests", () => {
-  it("accepts a well-formed plugin manifest", () => {
+  it("accepts a well-formed plugin manifest (trust is NOT a manifest field)", () => {
     expect(PluginManifestSchema.safeParse(GOOD).success).toBe(true);
     expect(parsePluginManifest(GOOD).ok).toBe(true);
+    expect(PluginManifestSchema.safeParse({ ...GOOD, trust: "core" }).success).toBe(false);
   });
 
-  it("names the field and the fix on failure", () => {
+  it("names the field and the fix on failure, including nested union branches and the namespace rule", () => {
     const r = parsePluginManifest({ ...GOOD, id: "Weather Gen", apiVersion: 2 });
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.error.code).toBe("BAD_MANIFEST");
-      expect(r.error.detail).toMatch(/id:/);
-      expect(r.error.detail).toMatch(/kebab-case/);
-      expect(r.error.detail).toMatch(/apiVersion:/);
+      expect(r.error.detail).toMatch(/^id: .*kebab-case/m);
+      expect(r.error.detail).toMatch(/^apiVersion: .*must be 1/m);
     }
+    const node = GOOD.contributes.nodeTypes[0];
+    const cap = parsePluginManifest({ ...GOOD, contributes: { ...GOOD.contributes, nodeTypes: [{ ...node, ports: [{ ...node.ports[0], capacity: 2 }] }] } });
+    expect(cap.ok).toBe(false);
+    if (!cap.ok) expect(cap.error.detail).toMatch(/ports\.0\.capacity: .*many/);
+    const ns = parsePluginManifest({ ...GOOD, contributes: { ...GOOD.contributes, commands: ["weather.fetch"] } });
+    expect(ns.ok).toBe(false);
+    if (!ns.ok) expect(ns.error.detail).toMatch(/commands\.0: .*weatherGen\./);
   });
 
-  it("port capacity is 1 or many; settings type is closed; minimapColor may be data-driven", () => {
+  it("is strict about unknown keys, semver, settings cross-field rules and minimapColor", () => {
+    expect(PluginManifestSchema.safeParse({ ...GOOD, contributes: { ...GOOD.contributes, nodeType: [] } }).success).toBe(false);
+    expect(PluginManifestSchema.safeParse({ ...GOOD, version: "1.2.3garbage" }).success).toBe(false);
+    expect(PluginManifestSchema.safeParse({ ...GOOD, version: "1.2.3-beta.1" }).success).toBe(true);
+    expect(SettingSpecSchema.safeParse({ key: "k", type: "secret", label: "l", description: "d", default: "x" }).success).toBe(false);
+    expect(SettingSpecSchema.safeParse({ key: "k", type: "enum", label: "l", description: "d" }).success).toBe(false);
+    expect(SettingSpecSchema.safeParse({ key: "k", type: "enum", label: "l", description: "d", options: ["a"] }).success).toBe(true);
     const node = GOOD.contributes.nodeTypes[0];
-    expect(NodeTypeManifestSchema.safeParse({ ...node, ports: [{ id: "in", dataType: "image", direction: "in", capacity: 2, label: "x" }] }).success).toBe(false);
     expect(NodeTypeManifestSchema.safeParse({ ...node, ui: { component: "X", minimapColor: { fromData: "avgColor", fallback: "#4a4a55" } } }).success).toBe(true);
+    expect(NodeTypeManifestSchema.safeParse({ ...node, ui: { component: "X", minimapColor: { fromData: "name" } } }).success).toBe(false);
     expect(PluginManifestSchema.safeParse({ ...GOOD, contributes: { settings: [{ key: "k", type: "color", label: "l", description: "d" }] } }).success).toBe(false);
+  });
+});
+
+describe("protocol schemas: every field is described (agents read the strings)", () => {
+  function undescribed(schema: unknown, path = "$"): string[] {
+    const out: string[] = [];
+    const walk = (node: unknown, p: string) => {
+      if (typeof node !== "object" || node === null) return;
+      const n = node as Record<string, unknown>;
+      for (const [k, v] of Object.entries((n.properties as Record<string, unknown>) ?? {})) {
+        const child = v as Record<string, unknown>;
+        if (!("description" in child)) out.push(`${p}.${k}`);
+        walk(child, `${p}.${k}`);
+      }
+      if (n.items) walk(n.items, `${p}[]`);
+      for (const key of ["anyOf", "oneOf", "allOf"]) {
+        const arr = n[key] as unknown[] | undefined;
+        if (Array.isArray(arr)) arr.forEach((v, i) => walk(v, `${p}<${key}${i}>`));
+      }
+    };
+    walk(z.toJSONSchema(schema as z.ZodType, { unrepresentable: "any" }), path);
+    return out;
+  }
+  it("PluginManifest, CommandInvocation/Result/Descriptor, EventEnvelope, MediaHandle, MediaMeta, KernelError", () => {
+    for (const [name, s] of Object.entries({
+      PluginManifestSchema,
+      CommandInvocationSchema,
+      CommandResultSchema,
+      CommandDescriptorSchema,
+      EventEnvelopeSchema,
+      MediaHandleSchema,
+      MediaMetaSchema,
+      KernelErrorSchema,
+    })) {
+      expect(undescribed(s, name)).toEqual([]);
+    }
   });
 });
 
@@ -209,5 +340,6 @@ describe("protocol barrel", () => {
     expect(typeof barrel.handleId).toBe("function");
     expect(typeof barrel.assertCommandName).toBe("function");
     expect(typeof barrel.parsePluginManifest).toBe("function");
+    expect(typeof barrel.describeCommand).toBe("function");
   });
 });

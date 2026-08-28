@@ -7,36 +7,47 @@
 import { z } from "zod";
 
 export const MediaHandleSchema = z.discriminatedUnion("src", [
-  z.object({
-    src: z.literal("blob").describe("bytes live in the shared posters/blob store"),
-    key: z
-      .string()
-      .min(1)
-      .describe("opaque blob-store key, e.g. genvid:<nodeId>, libmedia:<itemId>, poster:genvid:<nodeId>"),
-  }),
-  z.object({
-    src: z.literal("file").describe("a file on disk; plays via the Tauri asset protocol"),
-    path: z.string().min(1).describe("absolute OS path"),
-  }),
-  z.object({
-    src: z.literal("ephemeral").describe("browser-mode session blob URL; dies on reload"),
-    url: z.string().min(1).describe("blob: URL"),
-  }),
+  z
+    .strictObject({
+      src: z.literal("blob").describe("bytes live in the shared posters/blob store"),
+      key: z
+        .string()
+        .min(1)
+        .describe("opaque blob-store key, e.g. genvid:<nodeId>, libmedia:<itemId>, poster:genvid:<nodeId>"),
+    })
+    .describe("a blob-store handle"),
+  z
+    .strictObject({
+      src: z.literal("file").describe("a file on disk; plays via the Tauri asset protocol"),
+      path: z
+        .string()
+        .min(1)
+        .describe("absolute OS path — canonicalize BEFORE building the handle (normalized separators, lower-cased drive letter) so one file has one id"),
+    })
+    .describe("a file handle"),
+  z
+    .strictObject({
+      src: z.literal("ephemeral").describe("browser-mode session blob URL; dies on reload — never persist these handles"),
+      url: z.string().min(1).describe("blob: URL"),
+    })
+    .describe("a session-only handle"),
 ]);
 export type MediaHandle = z.infer<typeof MediaHandleSchema>;
 
-export const MediaMetaSchema = z.object({
-  kind: z.enum(["video", "image"]).describe("media kind"),
-  durationSec: z.number().nonnegative().optional().describe("video duration in seconds"),
-  width: z.number().int().positive().optional().describe("pixel width"),
-  height: z.number().int().positive().optional().describe("pixel height"),
-  avgColor: z.string().optional().describe("average color, CSS rgb()/hex — used for LOD rectangles"),
-  posterKey: z
-    .string()
-    .optional()
-    .describe("blob-store key of the poster (may itself be nested, e.g. poster:genvid:<id>)"),
-  contentHash: z.string().optional().describe("content fingerprint (br_… style) when known"),
-});
+export const MediaMetaSchema = z
+  .strictObject({
+    kind: z.enum(["video", "image"]).describe("media kind"),
+    durationSec: z.number().nonnegative().optional().describe("video duration in seconds"),
+    width: z.number().int().positive().optional().describe("pixel width"),
+    height: z.number().int().positive().optional().describe("pixel height"),
+    avgColor: z.string().optional().describe("average color, CSS rgb()/hex — used for LOD rectangles"),
+    posterKey: z
+      .string()
+      .optional()
+      .describe("blob-store key of the poster (may itself be nested, e.g. poster:genvid:<id>)"),
+    contentHash: z.string().optional().describe("content fingerprint (br_… style) when known"),
+  })
+  .describe("facts about a piece of media, carried beside its handle");
 export type MediaMeta = z.infer<typeof MediaMetaSchema>;
 
 /** Stable map key: the variant tag plus the raw locator, untouched. */

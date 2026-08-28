@@ -6,45 +6,85 @@ import { describe, expect, it } from "vitest";
  * through Vite's raw glob (no node:fs — tsconfig has no @types/node), so this
  * runs unchanged under vitest's node environment.
  */
-const SOURCES = import.meta.glob("/src/kernel/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/kernel/**/*.{ts,tsx,mts,js,jsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-/** Import specifiers a kernel module may never load at runtime. */
-const FORBIDDEN = [
-  /^react(-dom)?(\/|$)/,
-  /^@xyflow\//,
-  /^@tauri-apps\//,
-  /^zustand(\/|$)/,
-  /(^|\/)(state|canvas|gen|media|library|docs|prompts|gallery|terminal|projects|platform|storage|preview|panels|shortcuts)\//,
-];
+/** Bare packages a kernel module may never load at runtime. */
+const FORBIDDEN_PACKAGES = [/^react(-dom)?(\/|$)/, /^@xyflow\//, /^@tauri-apps\//, /^zustand(\/|$)/];
 
-/** Runtime import/export-from specifiers only — `import type` lines are erased by tsc. */
-function runtimeImports(src: string): string[] {
+/** App folders under src/ that are slices/features — a resolved relative import may not land in them. */
+const SLICES = new Set([
+  "state", "canvas", "gen", "media", "library", "docs", "prompts", "gallery", "terminal", "projects", "platform", "storage", "preview", "panels", "shortcuts",
+]);
+
+/** Runtime import/export-from/dynamic-import specifiers only — `import type` / `export type` are erased by tsc. */
+export function runtimeImports(src: string): string[] {
   const specs: string[] = [];
-  const re = /^\s*(?:import|export)\s+(?!type\s)[^'"]*?from\s+['"]([^'"]+)['"]/gm;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(src))) specs.push(m[1]);
-  const side = /^\s*import\s+['"]([^'"]+)['"]/gm;
-  while ((m = side.exec(src))) specs.push(m[1]);
+  const fromRe = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"]([^'"]+)['"]/gm;
+  while ((m = fromRe.exec(src))) specs.push(m[1]);
+  const sideRe = /^\s*import\s+['"]([^'"]+)['"]/gm;
+  while ((m = sideRe.exec(src))) specs.push(m[1]);
+  const dynRe = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+  while ((m = dynRe.exec(src))) specs.push(m[1]);
   return specs;
 }
 
+/** Resolve a relative specifier against the importing file's glob key (e.g. "/src/kernel/runs/x.ts"). */
+export function resolveSpecifier(file: string, spec: string): string {
+  if (!spec.startsWith(".")) return spec;
+  const parts = file.split("/").slice(0, -1);
+  for (const seg of spec.split("/")) {
+    if (seg === "..") parts.pop();
+    else if (seg !== ".") parts.push(seg);
+  }
+  return parts.join("/");
+}
+
+export function offendersIn(file: string, src: string): string[] {
+  const out: string[] = [];
+  for (const spec of runtimeImports(src)) {
+    if (FORBIDDEN_PACKAGES.some((re) => re.test(spec))) out.push(`${file} → ${spec}`);
+    else if (spec.startsWith(".")) {
+      const r = resolveSpecifier(file, spec);
+      if (r.startsWith("/src/") && !r.startsWith("/src/kernel/") && SLICES.has(r.split("/")[2])) out.push(`${file} → ${spec} (resolves to ${r})`);
+    }
+  }
+  return out;
+}
+
 describe("kernel folder rule (§4)", () => {
-  it("src/kernel/protocol exists", () => {
-    expect(Object.keys(SOURCES)).toContain("/src/kernel/protocol/index.ts");
+  it("src/kernel/protocol exists and no .tsx file lives under src/kernel", () => {
+    const keys = Object.keys(SOURCES);
+    expect(keys).toContain("/src/kernel/protocol/index.ts");
+    expect(keys.filter((k) => k.endsWith(".tsx") || k.endsWith(".jsx"))).toEqual([]);
   });
 
   it("no kernel module has a runtime import of React, React Flow, Tauri, zustand or a slice folder", () => {
     const offenders: string[] = [];
-    for (const [file, src] of Object.entries(SOURCES)) {
-      for (const spec of runtimeImports(src)) {
-        if (FORBIDDEN.some((re) => re.test(spec))) offenders.push(`${file} → ${spec}`);
-      }
-    }
+    for (const [file, src] of Object.entries(SOURCES)) offenders.push(...offendersIn(file, src));
     expect(offenders).toEqual([]);
   });
 
-  it("the checker itself sees runtime imports and ignores type-only ones", () => {
-    const sample = `import { z } from "zod";\nimport type { GenStatus } from "../../types";\nexport * from "./ids";\nimport "./side";\n`;
-    expect(runtimeImports(sample)).toEqual(["zod", "./ids", "./side"]);
+  it("the checker sees static, side-effect, multi-line and dynamic imports and ignores type-only ones", () => {
+    const sample = [
+      'import { z } from "zod";',
+      'import type { GenStatus } from "../../types";',
+      'export type { X } from "./x";',
+      'export * from "./ids";',
+      'import "./side";',
+      "import {",
+      "  a,",
+      '} from "./multi";',
+      'const m = await import("./lazy");',
+    ].join("\n");
+    expect(runtimeImports(sample)).toEqual(["zod", "./ids", "./multi", "./side", "./lazy"]);
+  });
+
+  it("resolves relative specifiers so the kernel's own media/ folder is allowed but the app's media/ is not", () => {
+    expect(offendersIn("/src/kernel/runs/x.ts", 'import { mint } from "../media/urlCache";')).toEqual([]);
+    expect(offendersIn("/src/kernel/runs/x.ts", 'import { usePosterUrl } from "../../media/posterUrls";')).toHaveLength(1);
+    expect(offendersIn("/src/kernel/protocol/x.ts", 'import { useApp } from "../../state/appStore";')).toHaveLength(1);
+    expect(offendersIn("/src/kernel/protocol/x.ts", 'import { newId } from "../../utils/ids";')).toEqual([]);
+    expect(offendersIn("/src/kernel/protocol/x.ts", 'const x = await import("react");')).toHaveLength(1);
   });
 });

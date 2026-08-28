@@ -8,6 +8,7 @@
  * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite).
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
+import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
 
 function widenGens(nodes: { type?: string; width?: number | string }[]): void {
   for (const n of nodes) {
@@ -42,7 +43,7 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
       if (isResult && (st === "queued" || st === "generating")) {
         next = {
           ...next,
-          data: { ...next.data, status: "failed", error: "Interrupted — the app closed while this was generating." },
+          data: { ...next.data, status: "failed", error: INTERRUPTED_ERROR },
         };
       }
       const d = next.data as { seq?: number } | undefined;

@@ -5,7 +5,7 @@
 - `GenStatus` gained `"cancelled"`; `SCHEMA_VERSION` 2 → 3 (stamp-only) with the first schema tests (`tests/migrations.test.ts`); `canvasBuilder` loads stored canvases through `migrateDoc`.
 - Pure `genStatusPresentation()`; both result cards render a gray, non-error **Cancelled** state.
 - `docs/handbook/` kernel handbook skeleton (docs-as-skills format).
-- Tests 14 files / 103 → 18 files / 132.
+- Tests 14 files / 103 → 18 files / 137.
 
 ## Phase 0 — Stabilize, de-ClipPilot, bootstrap self-management
 - Repository put under git; `npm run check` gate added.

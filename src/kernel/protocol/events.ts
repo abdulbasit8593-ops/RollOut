@@ -2,9 +2,13 @@
  * Events: the ONLY door out of the kernel. Every envelope is plain data.
  *
  * RULE (stamped here on purpose): payloads carry ids, keys and MediaHandles —
- * NEVER Blobs, ArrayBuffers, typed arrays, or React Flow node/edge arrays.
- * `assertPayloadSerializable` is the test helper (and dev-mode guard) for it.
+ * NEVER bytes (Blob, ArrayBuffer, typed arrays), NEVER non-JSON values (Date,
+ * Map, Set, class instances, functions, bigint), and NEVER React Flow node or
+ * edge objects. `assertPayloadSerializable` is the test helper (and dev-mode
+ * guard) for it. A compact agent graph (`{ id, type, position, data }` with
+ * whitelisted data) is plain data and passes.
  */
+import { z } from "zod";
 import { ID_PREFIXES, newId } from "./ids";
 import { KernelError } from "./errors";
 
@@ -31,17 +35,48 @@ export const EVENT_NAMES = [
   "work.pendingChanged",
   "terminal.entry",
 ] as const;
-export type EventName = (typeof EVENT_NAMES)[number];
+
+/** The kernel's own names (autocomplete). */
+export type CoreEventName = (typeof EVENT_NAMES)[number];
+/** Any `namespace.nounPastTense` name — plugins add their own (Phase 7). */
+export type EventName = CoreEventName | `${string}.${string}`;
+/** What `on()` accepts from Phase 3: an exact name, a `namespace.*` prefix, or everything. */
+export type EventPattern = EventName | `${string}.*` | "*";
+
+export const EVENT_NAME_RE = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
+
+export function isKnownEventName(name: string): name is CoreEventName {
+  return (EVENT_NAMES as readonly string[]).includes(name);
+}
+
+export function assertEventName(name: string): void {
+  if (!EVENT_NAME_RE.test(name)) {
+    throw new KernelError(
+      "BAD_EVENT_NAME",
+      `"${name}" is not a valid event name (expected namespace.nounPastTense).`,
+      "Use namespace.nounPastTense or namespace.changed in camelCase, e.g. run.statusChanged, canvas.saved.",
+    );
+  }
+}
 
 /** Correlation ids — all optional, all strings. */
-export interface EventCtx {
-  commandId?: string;
-  runId?: string;
-  nodeId?: string;
-  canvasId?: string;
-  projectId?: string;
-  pluginId?: string;
-}
+export const EventCtxSchema = z.object({
+  commandId: z.string().optional().describe("the command whose handler caused this"),
+  runId: z.string().optional().describe("the run this belongs to"),
+  nodeId: z.string().optional().describe("the canvas node this is about"),
+  canvasId: z.string().optional().describe("the canvas this is about"),
+  projectId: z.string().optional().describe("the open project"),
+  pluginId: z.string().optional().describe("the plugin that emitted it (stamped by the SDK)"),
+});
+export type EventCtx = z.infer<typeof EventCtxSchema>;
+
+export const EventEnvelopeSchema = z.object({
+  id: z.string().describe("evt_… id"),
+  name: z.string().regex(EVENT_NAME_RE, "namespace.nounPastTense").describe("event name"),
+  ts: z.number().describe("Date.now() at emit"),
+  ctx: EventCtxSchema.optional().describe("correlation ids"),
+  payload: z.unknown().describe("plain data: ids, keys, MediaHandles — never bytes"),
+});
 
 export interface EventEnvelope<T = unknown> {
   id: string;
@@ -51,34 +86,68 @@ export interface EventEnvelope<T = unknown> {
   payload: T;
 }
 
+/** Builds an envelope; `ctx` is only present when given (canonical shape). */
 export function makeEvent<T>(name: EventName, payload: T, ctx?: EventCtx): EventEnvelope<T> {
-  return { id: newId(ID_PREFIXES.event), name, ts: Date.now(), ctx, payload };
+  return ctx ? { id: newId(ID_PREFIXES.event), name, ts: Date.now(), ctx, payload } : { id: newId(ID_PREFIXES.event), name, ts: Date.now(), payload };
 }
 
-function looksLikeNodeArray(v: unknown): boolean {
+/* ----------------------------- serializability ----------------------------- */
+
+const RF_NODE_ONLY_KEYS = ["measured", "internals", "dragging", "positionAbsolute", "resizing"];
+
+function isReactFlowNode(v: unknown): boolean {
+  return typeof v === "object" && v !== null && "id" in v && "position" in v && RF_NODE_ONLY_KEYS.some((k) => k in (v as object));
+}
+
+function isReactFlowEdge(v: unknown): boolean {
   return (
-    Array.isArray(v) &&
-    v.length > 0 &&
-    v.every((n) => typeof n === "object" && n !== null && "id" in n && "position" in n && "data" in n)
+    typeof v === "object" &&
+    v !== null &&
+    "source" in v &&
+    "target" in v &&
+    ("sourceHandle" in v || "targetHandle" in v || "markerEnd" in v || "animated" in v)
   );
 }
 
-/** Throws KernelError("BAD_PAYLOAD") if the payload carries bytes or node arrays. */
-export function assertPayloadSerializable(payload: unknown, path = "payload"): void {
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== "object" || v === null) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Throws KernelError("BAD_PAYLOAD") unless the payload is plain JSON data:
+ * primitives (no bigint/symbol/function), arrays, and plain objects — and none
+ * of them a React Flow node/edge object. Cycles are reported, not overflowed.
+ */
+export function assertPayloadSerializable(payload: unknown, path = "payload", seen: WeakSet<object> = new WeakSet()): void {
+  if (payload === null || payload === undefined) return;
+  const t = typeof payload;
+  if (t === "string" || t === "number" || t === "boolean") return;
+  if (t === "bigint") throw bad(path, "a bigint (not JSON)");
+  if (t === "symbol") throw bad(path, "a symbol (not JSON)");
+  if (t === "function") throw bad(path, "a function");
   if (typeof Blob !== "undefined" && payload instanceof Blob) throw bad(path, "a Blob");
   if (payload instanceof ArrayBuffer) throw bad(path, "an ArrayBuffer");
   if (ArrayBuffer.isView(payload)) throw bad(path, "a typed array");
-  if (looksLikeNodeArray(payload)) throw bad(path, "a node array");
-  if (Array.isArray(payload)) payload.forEach((v, i) => assertPayloadSerializable(v, `${path}[${i}]`));
-  else if (typeof payload === "object" && payload !== null) {
-    for (const [k, v] of Object.entries(payload)) assertPayloadSerializable(v, `${path}.${k}`);
+  if (payload instanceof Date) throw bad(path, "a Date (send a number or ISO string)");
+  if (payload instanceof Map || payload instanceof Set) throw bad(path, "a Map/Set (send an array or a plain object)");
+  if (seen.has(payload as object)) throw bad(path, "a circular reference");
+  seen.add(payload as object);
+  if (isReactFlowNode(payload)) throw bad(path, "a React Flow node object (send the node id)");
+  if (isReactFlowEdge(payload)) throw bad(path, "a React Flow edge object (send the edge id)");
+  if (Array.isArray(payload)) {
+    payload.forEach((v, i) => assertPayloadSerializable(v, `${path}[${i}]`, seen));
+    return;
   }
+  if (!isPlainObject(payload)) throw bad(path, `a ${(payload as object).constructor?.name ?? "class"} instance (send plain data; call toJSON() first)`);
+  for (const [k, v] of Object.entries(payload)) assertPayloadSerializable(v, `${path}.${k}`, seen);
 }
 
 function bad(path: string, what: string): KernelError {
   return new KernelError(
     "BAD_PAYLOAD",
     `Event payload contains ${what} at ${path}.`,
-    "Events carry ids, keys and MediaHandles only. Put bytes in the blob store and pass the key.",
+    "Events carry ids, keys and MediaHandles only. Put bytes in the blob store and pass the key; send plain JSON data.",
   );
 }

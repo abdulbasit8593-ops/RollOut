@@ -13,14 +13,15 @@ queued ──▶ running ──▶ done
   │           ├──────▶ cancelled
   │           └──────▶ interrupted   (the app closed mid-run; derived on load)
   ├──────────────────▶ cancelled     (cancelled while waiting)
-  └──────────────────▶ failed        (rejected before it ever started)
+  ├──────────────────▶ failed        (rejected before it ever started)
+  └──────────────────▶ interrupted   (the app closed while still queued)
 ```
 
-`LEGAL_TRANSITIONS` is the table above; `assertTransition(from, to)` throws `KernelError("BAD_TRANSITION")` for anything else; `isTerminal(s)` is true for the four end states. Reserved for Phase 11 (not statuses yet): `unresponsive` (missed heartbeats — a flag on a running run) and `crashed` (→ `interrupted` with stderr detail).
+`LEGAL_TRANSITIONS` is the table above (treat each row as a set); `assertTransition(from, to)` throws `KernelError("BAD_TRANSITION")` for anything else; `isTerminal(s)` is true for the four end states; `RunStatusSchema` is the zod enum for the wire. Reserved for Phase 11 (not statuses yet): `unresponsive` (missed heartbeats — a flag on a running run) and `crashed` (→ `interrupted` with stderr detail).
 
 ## Card words ↔ run status
 
-Result cards on the canvas (`genImage`, `genVideo`) store a `GenStatus`; the table `GEN_STATUS_TO_RUN_STATUS` maps it:
+Result cards on the canvas (`genImage`, `genVideo`) store a `GenStatus` — a vocabulary the kernel owns (`GEN_STATUSES`; `src/types.ts` re-exports the type). The table `GEN_STATUS_TO_RUN_STATUS` maps it:
 
 | Card word | Run status |
 | --- | --- |
@@ -30,6 +31,6 @@ Result cards on the canvas (`genImage`, `genVideo`) store a `GenStatus`; the tab
 | `failed` | `failed` |
 | `cancelled` | `cancelled` |
 
-`interrupted` has no card word: `runStatusFromCard(status, error)` returns it when a `failed` card's error starts with `Interrupted` — the text the load-time migration writes for cards that were in flight when the app closed.
+`interrupted` has no card word. When the app closes while a card is queued or generating, the load-time migration marks it `failed` with the exact text `INTERRUPTED_ERROR` (`"Interrupted — the app closed while this was generating."`, exported by the kernel and imported by `storage/migrations.ts`, so the two cannot drift). `runStatusFromCard(status, error)` returns `interrupted` when a `failed` card's error starts with the `INTERRUPTED_PREFIX` sentinel (`"Interrupted —"`). Note the em dash: a transport error that merely begins with the word "Interrupted" is still `failed`.
 
 RunRecords, cancellation and the Processes tab land in Phase 4.

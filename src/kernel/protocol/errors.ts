@@ -7,6 +7,8 @@
  * never imports that feature module: anything with a string `code` is
  * accepted by duck-typing so transports can keep their own error classes.
  */
+import { z } from "zod";
+
 export class KernelError extends Error {
   readonly code: string;
   readonly detail?: string;
@@ -16,18 +18,21 @@ export class KernelError extends Error {
     this.code = code;
     this.detail = detail;
   }
-  /** Plain JSON shape for the wire / the action log. */
-  toJSON(): { code: string; message: string; detail?: string } {
-    return { code: this.code, message: this.message, detail: this.detail };
+  /** Plain JSON shape for the wire / the action log (never the stack). */
+  toJSON(): KernelErrorLike {
+    return this.detail === undefined ? { code: this.code, message: this.message } : { code: this.code, message: this.message, detail: this.detail };
   }
 }
 
-export interface KernelErrorLike {
-  code: string;
-  message: string;
-  detail?: string;
-}
+/** The wire shape of an error — what CommandResult.error and events carry. */
+export const KernelErrorSchema = z.object({
+  code: z.string().describe("machine-readable SCREAMING_CASE code, e.g. CONFIG_MISSING"),
+  message: z.string().describe("short, card/agent-safe; never contains the code"),
+  detail: z.string().optional().describe("long text that says what to do next"),
+});
+export type KernelErrorLike = z.infer<typeof KernelErrorSchema>;
 
+/** Strict wire-shape guard: string code AND string message. */
 export function isKernelErrorLike(x: unknown): x is KernelErrorLike {
   return (
     typeof x === "object" &&
@@ -37,12 +42,18 @@ export function isKernelErrorLike(x: unknown): x is KernelErrorLike {
   );
 }
 
-/** Normalize any thrown value. Duck-typed: `{ code: string }` wins, then Error, then String(). */
+/**
+ * Normalize any thrown value. Duck-typed on the CODE alone (`typeof err.code
+ * === "string"` wins — a transport error may carry a code without a message),
+ * then Error, then String().
+ */
 export function toKernelError(err: unknown, fallbackCode = "INTERNAL"): KernelError {
   if (err instanceof KernelError) return err;
-  if (isKernelErrorLike(err)) {
-    const detail = typeof err.detail === "string" ? err.detail : err instanceof Error ? err.stack : undefined;
-    return new KernelError(err.code, err.message, detail);
+  if (typeof err === "object" && err !== null && typeof (err as { code?: unknown }).code === "string") {
+    const e = err as { code: string; message?: unknown; detail?: unknown };
+    const message = typeof e.message === "string" && e.message.length > 0 ? e.message : e.code;
+    const detail = typeof e.detail === "string" ? e.detail : err instanceof Error ? err.stack : undefined;
+    return new KernelError(e.code, message, detail);
   }
   if (err instanceof Error) return new KernelError(fallbackCode, err.message, err.stack);
   return new KernelError(fallbackCode, String(err));

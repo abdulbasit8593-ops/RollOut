@@ -5,22 +5,26 @@
  *   queued ──▶ running ──▶ done
  *     │           ├──────▶ failed
  *     │           ├──────▶ cancelled
- *     │           └──────▶ interrupted   (app closed mid-run; derived on load)
+ *     │           └──────▶ interrupted   (the app closed mid-run; derived on load)
  *     ├──────────────────▶ cancelled     (cancelled while waiting)
- *     └──────────────────▶ failed        (rejected before it ever started)
+ *     ├──────────────────▶ failed        (rejected before it ever started)
+ *     └──────────────────▶ interrupted   (the app closed while still queued — the
+ *                                          load-time migration marks queued AND
+ *                                          generating cards the same way)
  *
  * Reserved for Phase 11 OS workers (not statuses yet): "unresponsive" (missed
  * heartbeats — a flag on a running run) and "crashed" (maps to interrupted
  * with stderr detail).
  */
+import { z } from "zod";
 import { KernelError } from "./errors";
-import type { GenStatus } from "../../types";
 
 export const RUN_STATUSES = ["queued", "running", "done", "failed", "cancelled", "interrupted"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
+export const RunStatusSchema = z.enum(RUN_STATUSES).describe("run lifecycle status");
 
 export const LEGAL_TRANSITIONS: Record<RunStatus, readonly RunStatus[]> = {
-  queued: ["running", "cancelled", "failed"],
+  queued: ["running", "cancelled", "failed", "interrupted"],
   running: ["done", "failed", "cancelled", "interrupted"],
   done: [],
   failed: [],
@@ -44,10 +48,13 @@ export function assertTransition(from: RunStatus, to: RunStatus): void {
 }
 
 /**
- * The card words (GenStatus on genImage/genVideo nodes) → run status. Five
- * rows since Phase 1 added "cancelled". "interrupted" has no card word: it is
- * derived from the migration's `Interrupted —` error text (migrations.ts).
+ * The card words (data.status on genImage/genVideo nodes). The kernel owns
+ * this vocabulary; src/types.ts re-exports the type for the app. Five words
+ * since Phase 1 added "cancelled".
  */
+export const GEN_STATUSES = ["queued", "generating", "ready", "failed", "cancelled"] as const;
+export type GenStatus = (typeof GEN_STATUSES)[number];
+
 export const GEN_STATUS_TO_RUN_STATUS: Record<GenStatus, RunStatus> = {
   queued: "queued",
   generating: "running",
@@ -56,7 +63,14 @@ export const GEN_STATUS_TO_RUN_STATUS: Record<GenStatus, RunStatus> = {
   cancelled: "cancelled",
 };
 
-export const INTERRUPTED_PREFIX = "Interrupted";
+/**
+ * "interrupted" has no card word. The load-time migration writes this exact
+ * error text on cards that were queued/generating when the app closed;
+ * `runStatusFromCard` recognizes it by the `Interrupted —` sentinel prefix.
+ * Both live here so storage/migrations.ts and the kernel cannot drift.
+ */
+export const INTERRUPTED_PREFIX = "Interrupted —";
+export const INTERRUPTED_ERROR = `${INTERRUPTED_PREFIX} the app closed while this was generating.`;
 
 export function runStatusFromCard(status: GenStatus, error?: string): RunStatus {
   if (status === "failed" && error?.startsWith(INTERRUPTED_PREFIX)) return "interrupted";

@@ -7,7 +7,7 @@
 import { memo, useContext } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { NoteAnchor, NoteBadge } from "./noteBits";
-import { AlertTriangle, Ban, Check, Clock3, Heart, Loader2, Maximize2 } from "lucide-react";
+import { Check, Heart, Maximize2 } from "lucide-react";
 import type { GenVideoData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
@@ -16,6 +16,7 @@ import { toggleLike, togglePick } from "../../gen/genFeature";
 import { LodContext } from "../LodContext";
 import { useStackInfo } from "../stackInfo";
 import { genStatusPresentation } from "./genStatus";
+import { GenStatusIcon } from "./GenStatusIcon";
 
 function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const d = data as GenVideoData;
@@ -24,7 +25,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const clipUrl = usePosterUrl(d.status === "ready" ? d.blobKey : undefined);
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
-  const p = genStatusPresentation(d.status, d.error);
+  const p = genStatusPresentation(d.status);
 
   if (lowDetail) {
     return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;
@@ -49,19 +50,17 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
     >
       <NoteAnchor />
       <NoteBadge nodeId={id} />
-      {p.kind === "queued" || p.kind === "generating" || p.kind === "cancelled" ? (
-        <div className={p.className} title={d.prompt}>
-          {p.kind === "queued" ? <Clock3 size={18} /> : p.kind === "generating" ? <Loader2 size={18} className="spin" /> : <Ban size={18} />}
+      {p.kind !== "ready" ? (
+        <div className={p.className} title={p.isError ? (d.error ?? "Generation failed") : d.prompt}>
+          <GenStatusIcon icon={p.icon} />
           <div>{p.label}</div>
-          <div className="small-name">
-            {videoModelById(d.videoModel).name} · {d.durationSec}s
-          </div>
-        </div>
-      ) : p.kind === "failed" ? (
-        <div className={p.className} title={d.error ?? "Generation failed"}>
-          <AlertTriangle size={18} />
-          <div>{p.label}</div>
-          <div className="small-name fail-reason">{d.error ?? "unknown error"}</div>
+          {p.isError ? (
+            <div className="small-name fail-reason">{d.error ?? "unknown error"}</div>
+          ) : (
+            <div className="small-name">
+              {videoModelById(d.videoModel).name} · {d.durationSec}s
+            </div>
+          )}
         </div>
       ) : (
         <div className="asset-card genimg" title={d.prompt || d.name}>

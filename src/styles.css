@@ -1969,9 +1969,8 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
   overflow: hidden; word-break: break-word;
 }
-/* cancelled: calm gray like queued, with a slash icon; NOT an error */
-.asset-card.genimg.gencancel { color: var(--text-faint, #7d877f); background: #14141a; }
-.asset-card.genimg.gencancel::after { animation: none; opacity: 0; }
+/* cancelled: its own state (NOT an error) — same calm gray as queued, slash icon, no shine */
+.asset-card.genimg.gencancel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text-faint, #7d877f); background: #14141a; }
 
 /* ---- terminal, debug-first ---- */
 .term-badge {

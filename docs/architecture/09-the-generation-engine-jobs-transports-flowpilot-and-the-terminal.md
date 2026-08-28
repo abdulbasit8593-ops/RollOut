@@ -621,7 +621,7 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 | `VideoMode` | [21](../../src/types.ts#L21) | `"frames" \| "ingredients"` | `subMode` on the wire |
 | `Aspect` | [22](../../src/types.ts#L22) | `"16:9" \| "4:3" \| "1:1" \| "3:4" \| "9:16"` | keys of `ASPECT_CARD`/`ASPECT_RENDER`, `aspectRatio` on the wire |
 | `Batch` | [23](../../src/types.ts#L23) | `1 \| 2 \| 3 \| 4` | how many jobs one Run creates |
-| `GenStatus` | [49](../../src/types.ts#L49) | `"queued" \| "generating" \| "ready" \| "failed" \| "cancelled"` | the card's `data.status` — `JobPhase`'s four words plus `cancelled` (Phase 1) |
+| `GenStatus` | [51](../../src/types.ts#L51) | `"queued" \| "generating" \| "ready" \| "failed" \| "cancelled"` | the card's `data.status` — `JobPhase`'s four words plus `cancelled` (Phase 1) |
 | `GenImageData` | [49-74](../../src/types.ts#L49-L74) | `status, error?, genId, batchId, blobKey?, prompt, model, aspect, width?, height?, name, avgColor?, …` | what genFeature patches from the engine result |
 | `GenVideoData` | [77-100](../../src/types.ts#L77-L100) | adds `posterKey?`, `videoModel`, `durationSec` | same |
 

@@ -1,16 +1,17 @@
 ---
 name: bcv-handbook-plugins
-description: What a B-Roll Canvas plugin declares (PluginManifest, node types, ports, data types, settings, docs) and the citizenship contract it signs; use when writing a plugin manifest or deciding what a plugin may contribute.
+description: What a B-Roll Canvas plugin declares (PluginManifest, node types, ports, data types, settings, docs), how trust is decided by the host, and the citizenship contract it signs; use when writing a plugin manifest or deciding what a plugin may contribute.
 ---
 
 # Plugins (stub — the host lands in Phase 7)
 
-A plugin is a folder with a **manifest** (data), a **bundle** (code), and **docs**. The manifest shapes are zod schemas in `src/kernel/protocol/manifests.ts`; `parsePluginManifest(json)` returns either the value or a `BAD_MANIFEST` error whose detail names every bad field and the fix.
+A plugin is a folder with a **manifest** (data), a **bundle** (code), and **docs**. The manifest shapes are zod schemas in `src/kernel/protocol/manifests.ts` — strict objects, so a typo'd key is an error, not silently dropped. `parsePluginManifest(json)` returns either the value or a `BAD_MANIFEST` error whose detail names every bad field and the fix.
 
 ```json
 {
-  "id": "weather-gen", "name": "WeatherGen", "version": "0.1.0", "apiVersion": 1, "trust": "core",
+  "id": "weather-gen", "namespace": "weatherGen", "name": "WeatherGen", "version": "0.1.0", "apiVersion": 1,
   "contributes": {
+    "commands": ["weatherGen.fetch"],
     "docs": { "entry": "docs/index.md", "title": "WeatherGen" },
     "settings": [{ "key": "apiKey", "type": "secret", "label": "API key", "description": "OpenWeather key", "required": true }],
     "nodeTypes": [{
@@ -24,7 +25,19 @@ A plugin is a folder with a **manifest** (data), a **bundle** (code), and **docs
 }
 ```
 
-Rules baked into the schemas: plugin ids are kebab-case, node/port/setting ids are camelCase, `apiVersion` is `1`, port `capacity` is `1` or `"many"`, setting `type` ∈ `string | number | boolean | enum | secret`, docs entry is always `docs/index.md`.
+## Names and namespaces
+
+- `id` is **kebab-case** (`weather-gen`) — used for folders, storage keys (`<pluginId>.<key>`), the consent screen.
+- `namespace` is **camelCase** (`weatherGen`) — every command and event the plugin registers must start with `<namespace>.` (`weatherGen.fetch`, `weatherGen.fetched`). `parsePluginManifest` rejects a `contributes.commands` entry outside the namespace.
+- Node type, port and setting ids are camelCase; tab, theme and settings-section ids are kebab-case.
+
+## Trust is not a manifest field
+
+A manifest cannot claim to be trusted. The host decides **provenance** when it loads a plugin and keeps it in a `PluginRecord { manifest, trust: "core" | "trusted", origin: "bundled" | "appData", enabled }`: plugins that ship with the app are `core`; plugins installed under `<appData>/plugins/` are `trusted` only after the consent screen (Phase 8).
+
+## Other rules baked into the schemas
+
+`apiVersion` is `1`; `version` is semver (`1.2.3`, `1.2.3-beta.1`); port `capacity` is `1` or `"many"`; a port marked `system: true` is kernel-owned (users and agents cannot connect to it, only the kernel/executor creates edges on it — result edges are not deletable — and it is omitted from agent-facing inputs); setting `type` ∈ `string | number | boolean | enum | secret`, secrets cannot carry a `default`, `enum` needs `options`; `settingsSections` are `{ id, title, order? }`; docs entry is always `docs/index.md`.
 
 ## The citizenship contract (Phase 7)
 

@@ -330,7 +330,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `Batch` | [L23](../../src/types.ts#L23) | `1 \| 2 \| 3 \| 4` |
 | `AssetKind` / `AssetStatus` | [L25-26](../../src/types.ts#L25) | `"video" \| "image"` / `"processing" \| "ready" \| "error"` |
 | `GenNodeData` | [L29-43](../../src/types.ts#L29) | data inside a generator node: `prompt`, `batch`, image settings (`model`, `aspect`), video settings (`videoModel`, `mode`, `durationSec`), `refsCollapsed`, plus `[key: string]: unknown` because React Flow requires node data to be an open record ([L41](../../src/types.ts#L41)) |
-| `GenStatus` | [L49](../../src/types.ts#L49) | `"queued" \| "generating" \| "ready" \| "failed" \| "cancelled"` — `cancelled` added in Phase 1 |
+| `GenStatus` | [L51](../../src/types.ts#L51) | `"queued" \| "generating" \| "ready" \| "failed" \| "cancelled"` — `cancelled` added in Phase 1 |
 | `GenImageData` | [L49-74](../../src/types.ts#L49) | a generated image card: `status`, `error`, `genId`, `batchId`, `blobKey` (key in the posters store), `prompt`, `model`, `aspect`, size, `name`, `avgColor`, curation flags (`picked`, `dimmed`, `stacked`, `liked`), `tags`, `category` |
 | `GenVideoData` | [L77-100](../../src/types.ts#L77) | same idea for video: `blobKey` (webm) + `posterKey` (jpeg), `videoModel`, `durationSec` |
 | `FlowEdgeData` | [L103-115](../../src/types.ts#L103) | every edge's data: `kind` (`ref` feeds a generator · `result` generator output · `link` misc · `note` text attachment), `slot` (`first`/`last` frame), `deletable`, `tone`, `countLabel` |

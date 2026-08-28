@@ -600,6 +600,7 @@ export function curateBatch(genId: string, batchId: string, expandUnpicked = fal
       .filter((m) => edges().some((e) => e.source === m.id && edgeData(e)?.kind === "ref" && byId(e.target)))
       .map((m) => m.id),
   );
+  // "cancelled" is NOT in-flight: it piles like a failed card (ch17 decision 2026-08-29).
   const isKeep = (m: Node) =>
     Boolean(dataOf(m).picked) ||
     Boolean(dataOf(m).liked) ||

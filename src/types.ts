@@ -44,9 +44,11 @@ export interface GenNodeData {
   [key: string]: unknown;
 }
 
-/** Real job lifecycle of a generated result card. "cancelled" (Phase 1) = the
- *  user stopped it; nothing produces it until Phase 4 wires run.cancel. */
-export type GenStatus = "queued" | "generating" | "ready" | "failed" | "cancelled";
+/** Real job lifecycle of a generated result card. Owned by the kernel protocol
+ *  (GEN_STATUSES in kernel/protocol/status.ts); "cancelled" (Phase 1) = the user
+ *  stopped it; nothing produces it until Phase 4 wires run.cancel. */
+import type { GenStatus } from "./kernel/protocol/status";
+export type { GenStatus };
 
 /** Data of an image produced by a generation node (the "image preview box"). */
 export interface GenImageData {
