@@ -15,6 +15,7 @@
  */
 import type { Node } from "@xyflow/react";
 import { getStorage } from "../storage/storage";
+import { migrateDoc } from "../storage/migrations";
 import { SCHEMA_VERSION, type CanvasDoc, type VideoModelId } from "../types";
 import { newId } from "../utils/ids";
 import { canvasStore } from "../state/canvasStore";
@@ -245,8 +246,10 @@ async function upsertCanvas(
     return r;
   }
 
+  // route stored canvases through the same funnel openCanvas uses, so a
+  // "Build canvases" re-save carries the current stamp + normalizations
   const target: CanvasDoc = meta
-    ? (await storage.loadCanvas(meta.id))!
+    ? migrateDoc((await storage.loadCanvas(meta.id))!)
     : {
         schemaVersion: SCHEMA_VERSION,
         id: newId("canvas"),

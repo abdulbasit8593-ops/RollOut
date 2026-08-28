@@ -4,6 +4,8 @@
  * stamped to SCHEMA_VERSION, then the unconditional normalizations below run
  * (generator widths, zIndex reset, interrupted generations → failed, result
  * seq fill, edge defaults). Version-gated steps slot in at the marked line.
+ * SCHEMA_VERSION history: 1 = first shape · 2 = interrupted-card rule + seq
+ * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite).
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 

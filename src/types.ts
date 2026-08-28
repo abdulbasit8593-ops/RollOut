@@ -4,8 +4,10 @@
  */
 import type { Edge, Node, Viewport } from "@xyflow/react";
 
-/** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts */
-export const SCHEMA_VERSION = 2;
+/** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts
+ *  History: 1 = first shape · 2 = interrupted-card rule + result seq fill ·
+ *  3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no data rewrite). */
+export const SCHEMA_VERSION = 3;
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";
@@ -42,8 +44,9 @@ export interface GenNodeData {
   [key: string]: unknown;
 }
 
-/** Real job lifecycle of a generated result card. */
-export type GenStatus = "queued" | "generating" | "ready" | "failed";
+/** Real job lifecycle of a generated result card. "cancelled" (Phase 1) = the
+ *  user stopped it; nothing produces it until Phase 4 wires run.cancel. */
+export type GenStatus = "queued" | "generating" | "ready" | "failed" | "cancelled";
 
 /** Data of an image produced by a generation node (the "image preview box"). */
 export interface GenImageData {
