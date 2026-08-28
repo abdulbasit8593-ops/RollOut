@@ -1,0 +1,178 @@
+/**
+ * The core command registry: every spec-named command exists, is describable,
+ * and the handlers behave over the live canvasStore (Node, fake-indexeddb).
+ */
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { registerCoreCommands } from "../src/commands/registerCore";
+import { canvasStore } from "../src/state/canvasStore";
+import { useProjects } from "../src/projects/projectsStore";
+import { COMMAND_NAME_RE, describeCommand } from "../src/kernel/protocol/commands";
+import { assertPayloadSerializable } from "../src/kernel/protocol/events";
+import { SCHEMA_VERSION } from "../src/types";
+
+const bus = createCommandBus();
+registerCoreCommands(bus);
+const doc = () => ({ schemaVersion: SCHEMA_VERSION, id: "c-cmd", name: "cmd", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+
+beforeEach(() => canvasStore.getState().loadDoc(doc()));
+
+const EXPECTED = [
+  "canvas.ingestFiles", "canvas.importViaPicker", "canvas.addGenerator", "canvas.addTextNote", "canvas.deleteSelection", "canvas.deleteNodes",
+  "canvas.duplicateSelection", "canvas.selectAll", "canvas.clearSelection", "canvas.undo", "canvas.redo", "canvas.connect", "canvas.deleteEdge",
+  "canvas.copySelection", "canvas.pasteGraph", "canvas.setNodeParams", "canvas.commitPrompt", "canvas.renameNode", "canvas.appendPrompts",
+  "gen.run", "gen.newGeneratorFrom", "gen.addReferenceUploads", "gen.setFrameUpload", "gen.assignFrame", "gen.assignFrameFromSpec",
+  "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.rearrange", "gen.togglePick", "gen.toggleLike", "gen.expandStack",
+  "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs",
+  "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
+  "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
+  "project.enter", "project.create", "project.delete", "project.leave",
+  "view.set", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
+  "help.toggleCheatsheet", "help.togglePalette", "terminal.toggle", "terminal.clear",
+  "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
+  "prompts.sendImageToCanvas", "prompts.pickForGenerator", "docs.buildCanvases",
+  "graph.get", "system.status", "commands.list",
+];
+
+describe("core command registry", () => {
+  it("registers every command the spec names, with valid names and describable schemas", () => {
+    const names = bus.listCommands().map((d) => d.name);
+    for (const n of EXPECTED) expect(names, `missing ${n}`).toContain(n);
+    for (const n of names) expect(n).toMatch(COMMAND_NAME_RE);
+    for (const n of names) expect(() => describeCommand(bus.getSpec(n)!)).not.toThrow();
+  });
+
+  it("queries are agentVisible and undo:none; picker commands are hidden from agents; undo/redo never snapshot", () => {
+    for (const q of ["graph.get", "workspace.list", "system.status", "commands.list"]) expect(bus.getSpec(q)).toMatchObject({ undo: "none", agentVisible: true });
+    for (const p of ["canvas.importViaPicker", "gen.addReferenceUploads", "gen.setFrameUpload"]) expect(bus.getSpec(p)!.agentVisible).toBe(false);
+    expect(bus.getSpec("canvas.undo")!.undo).toBe("none");
+    expect(bus.getSpec("canvas.redo")!.undo).toBe("none");
+    expect(bus.getSpec("canvas.addGenerator")!.undo).toBe("internal");
+  });
+
+  it("registerCoreCommands is idempotent per bus (StrictMode, C2)", () => {
+    expect(() => registerCoreCommands(bus)).not.toThrow();
+  });
+
+  it("every description is a real sentence and no command declares undo:boundary (bodies snapshot themselves)", () => {
+    for (const d of bus.listCommands()) {
+      expect(d.description.length, d.name).toBeGreaterThan(20);
+      expect(d.undo, d.name).not.toBe("boundary");
+    }
+  });
+});
+
+describe("core commands behave (live canvasStore, probes forced open)", () => {
+  const open = createCommandBus();
+  registerCoreCommands(open);
+  // the real probes would say "no project open" in Node — force them open for the handler tests
+  open.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+
+  it("canvas.addGenerator → commitPrompt → setNodeParams → undo round-trip; the params whitelist holds", async () => {
+    const r = await open.dispatch("canvas.addGenerator", { kind: "imageGen", pos: { x: 10, y: 10 } });
+    expect(r.ok).toBe(true);
+    const nodeId = (r as { value: { nodeId: string } }).value.nodeId;
+    expect((await open.dispatch("canvas.commitPrompt", { nodeId, prompt: "hello" })).ok).toBe(true);
+    expect((await open.dispatch("canvas.setNodeParams", { nodeIds: [nodeId], patch: { batch: 3 } })).ok).toBe(true);
+    const n = () => canvasStore.getState().nodes.find((x) => x.id === nodeId)!.data as { prompt: string; batch: number };
+    expect(n()).toMatchObject({ prompt: "hello", batch: 3 });
+    const u = await open.dispatch("canvas.undo"); // undoes the prompt commit (setNodeParams never snapshots — today's behaviour)
+    expect(u).toMatchObject({ ok: true, value: { applied: true } });
+    expect(n().prompt).toBe("");
+    const bad = await open.dispatch("canvas.setNodeParams", { nodeIds: [nodeId], patch: { status: "ready" } });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error.code).toBe("BAD_PARAMS");
+  });
+
+  it("canvas.deleteNodes / canvas.deleteEdge / canvas.connect report NOT_FOUND, REJECTED and edge ids", async () => {
+    // a ready image feeding a video generator's first-frame slot — a legal connection
+    canvasStore.getState().mutate(
+      (d) => ({ nodes: [...d.nodes, { id: "imgA", type: "asset", position: { x: 0, y: 0 }, width: 200, data: { kind: "image", status: "ready", name: "a.png", path: "/a.png" } }], edges: d.edges }),
+      { snapshot: false },
+    );
+    const a = { value: { nodeId: "imgA" } };
+    const b = (await open.dispatch("canvas.addGenerator", { kind: "videoGen", pos: { x: 500, y: 0 } })) as { value: { nodeId: string } };
+    const c = await open.dispatch("canvas.connect", { source: a.value.nodeId, target: b.value.nodeId, sourceHandle: "out", targetHandle: "frameFirst" });
+    expect(c.ok).toBe(true);
+    const edgeId = (c as { value: { edgeId: string } }).value.edgeId;
+    expect(canvasStore.getState().edges.map((e) => e.id)).toEqual([edgeId]);
+    const dup = await open.dispatch("canvas.connect", { source: a.value.nodeId, target: b.value.nodeId, sourceHandle: "out", targetHandle: "frameFirst" });
+    expect(dup.ok).toBe(false);
+    if (!dup.ok) expect(dup.error.code).toBe("REJECTED");
+    const illegal = await open.dispatch("canvas.connect", { source: b.value.nodeId, target: a.value.nodeId, sourceHandle: "out", targetHandle: "ref" });
+    expect(illegal.ok).toBe(false);
+    if (!illegal.ok) expect(illegal.error.code).toBe("REJECTED");
+    expect((await open.dispatch("canvas.deleteEdge", { edgeId: "nope" })).ok).toBe(false);
+    expect((await open.dispatch("canvas.deleteEdge", { edgeId })).ok).toBe(true);
+    expect(canvasStore.getState().edges).toHaveLength(0);
+    const d = await open.dispatch("canvas.deleteNodes", { nodeIds: [a.value.nodeId, "ghost"] });
+    expect(d.ok).toBe(false);
+    if (!d.ok) expect(d.error.code).toBe("NOT_FOUND");
+    expect((await open.dispatch("canvas.deleteNodes", { nodeIds: [a.value.nodeId] })).ok).toBe(true);
+    expect(canvasStore.getState().nodes.map((n) => n.id)).toEqual([b.value.nodeId]);
+  });
+
+  it("gen.run refuses non-generators; gen.spawnFrameGenerators + gen.rearrange run over the live store", async () => {
+    const t = (await open.dispatch("canvas.addTextNote", { pos: { x: 0, y: 0 } })) as { value: { nodeId: string } };
+    const r = await open.dispatch("gen.run", { genId: t.value.nodeId });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("NOT_A_GENERATOR");
+    canvasStore.getState().mutate(
+      (d) => ({ nodes: [...d.nodes, { id: "img", type: "asset", position: { x: 0, y: 300 }, width: 200, data: { kind: "image", status: "ready", name: "a.png", path: "/a.png" } }], edges: d.edges }),
+      { snapshot: false },
+    );
+    expect((await open.dispatch("gen.spawnFrameGenerators", { imageIds: ["img"], slot: "last" })).ok).toBe(true);
+    expect(canvasStore.getState().nodes.filter((n) => n.type === "videoGen")).toHaveLength(1);
+    expect((await open.dispatch("gen.rearrange")).ok).toBe(true);
+  });
+
+  it("graph.get returns the compact, serializable view; commands.list only agent-visible ones", async () => {
+    await open.dispatch("canvas.addTextNote", { pos: { x: 0, y: 0 } });
+    const g = await open.dispatch("graph.get");
+    expect(g.ok).toBe(true);
+    const v = (g as { value: { nodes: unknown[]; canvasId: string } }).value;
+    expect(v.canvasId).toBe("c-cmd");
+    expect(v.nodes).toHaveLength(1);
+    expect(() => assertPayloadSerializable(v)).not.toThrow();
+    const l = (await open.dispatch("commands.list")) as { value: { name: string; agentVisible: boolean }[] };
+    expect(l.value.length).toBeGreaterThan(40);
+    expect(l.value.every((d) => d.agentVisible)).toBe(true);
+  });
+
+  it("project.create refuses disabled categories with CATEGORY_DISABLED; project.enter refuses unknown ids", async () => {
+    const r = await open.dispatch("project.create", { name: "x", category: "Claymation" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("CATEGORY_DISABLED");
+    const e = await open.dispatch("project.enter", { projectId: "proj_nope" });
+    expect(e.ok).toBe(false);
+    if (!e.ok) expect(e.error.code).toBe("NOT_FOUND");
+    expect(useProjects.getState().activeId).toBeNull();
+  });
+
+  it("workspace.deleteCanvas safe on a single-canvas project is refused (D1)", async () => {
+    const r = await open.dispatch("workspace.deleteCanvas", { mode: "safe" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("SINGLE_CANVAS");
+  });
+
+  it("system.status reads the engine mode and the test-mode flag without touching them", async () => {
+    const s = (await open.dispatch("system.status")) as { ok: true; value: { engine: string; testMode: boolean; commands: number } };
+    expect(s.ok).toBe(true);
+    expect(["placeholder", "flow"]).toContain(s.value.engine);
+    expect(s.value.testMode).toBe(true);
+    expect(s.value.commands).toBeGreaterThan(40);
+  });
+
+  it("library.addItemToCanvas / prompts.sendImageToCanvas / docs.buildCanvases report NOT_FOUND for unknown ids", async () => {
+    for (const [name, params] of [
+      ["library.addItemToCanvas", { itemId: "br_nope" }],
+      ["prompts.sendImageToCanvas", { promptId: "p_nope", imageId: "i_nope" }],
+      ["docs.buildCanvases", { docId: "doc_nope" }],
+    ] as const) {
+      const r = await open.dispatch(name, params);
+      expect(r.ok, name).toBe(false);
+      if (!r.ok) expect(r.error.code, name).toBe("NOT_FOUND");
+    }
+  });
+});

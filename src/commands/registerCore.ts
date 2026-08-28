@@ -1,0 +1,30 @@
+/**
+ * Registers every core command on a bus and installs the app-side hooks.
+ * Called once at boot (BrollCanvasApp) and by tests on fresh buses.
+ * keymap.ts must never import this file: it pulls the whole app.
+ */
+import { commandBus, type CommandBus } from "../kernel/commands/bus";
+import { installBusHooks } from "./hooks";
+import { registerCanvasCommands } from "./defs/canvas";
+import { registerGenCommands } from "./defs/gen";
+import { registerWorkspaceCommands } from "./defs/workspace";
+import { registerProjectCommands } from "./defs/project";
+import { registerViewCommands } from "./defs/view";
+import { registerBridgeCommands } from "./defs/bridges";
+import { registerQueryCommands } from "./defs/queries";
+
+const done = new WeakSet<CommandBus>();
+
+/** Idempotent per bus (StrictMode double-invokes effects — C2). */
+export function registerCoreCommands(bus: CommandBus = commandBus): void {
+  if (done.has(bus)) return;
+  done.add(bus);
+  installBusHooks(bus);
+  registerCanvasCommands(bus);
+  registerGenCommands(bus);
+  registerWorkspaceCommands(bus);
+  registerProjectCommands(bus);
+  registerViewCommands(bus);
+  registerBridgeCommands(bus);
+  registerQueryCommands(bus);
+}

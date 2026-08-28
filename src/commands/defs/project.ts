@@ -1,0 +1,83 @@
+/**
+ * project.* — the outer shell. Bodies live in projects/projectsStore.ts and
+ * state/controller.ts (enterProject / leaveProject).
+ */
+import { z } from "zod";
+import type { CommandBus } from "../../kernel/commands/bus";
+import { KernelError } from "../../kernel/protocol/errors";
+import { useProjects } from "../../projects/projectsStore";
+import { ENABLED_CATEGORIES, PROJECT_CATEGORIES } from "../../projects/types";
+import { enterProject, leaveProject } from "../../state/controller";
+import { reg } from "../define";
+
+const projectId = z.string().describe("project id (proj_…)");
+
+function requireProject(id: string) {
+  const p = useProjects.getState().projects[id];
+  if (!p) throw new KernelError("NOT_FOUND", `No project "${id}".`, "The project gate lists the projects; ids start with proj_.");
+  return p;
+}
+
+export function registerProjectCommands(bus: CommandBus): void {
+  reg(
+    bus,
+    {
+      name: "project.enter",
+      title: "Open project",
+      description: "Open a project: its last canvas loads (or a first one is created) and the Canvas tab shows.",
+      params: z.object({ projectId }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ projectId }) => {
+      requireProject(projectId);
+      useProjects.getState().openProject(projectId); // sets activeId — enterProject alone leaves the gate showing
+      await enterProject(projectId);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "project.create",
+      title: "New project",
+      description: "Create a project (does not open it — call project.enter next). Only the enabled categories are accepted.",
+      params: z.object({ name: z.string().describe("project name; empty becomes Untitled project"), category: z.enum(PROJECT_CATEGORIES).describe("project category") }),
+      result: z.object({ projectId: z.string().describe("the new project id") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ name, category }) => {
+      const id = await useProjects.getState().createProject(name, category);
+      if (id === null) {
+        throw new KernelError("CATEGORY_DISABLED", `The "${category}" lane is not open yet.`, `Enabled categories: ${[...ENABLED_CATEGORIES].join(", ")}.`);
+      }
+      return { projectId: id };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "project.delete",
+      title: "Delete project",
+      description: "Delete a project AND its canvases and documents. Destructive; not undoable.",
+      params: z.object({ projectId }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ projectId }) => {
+      requireProject(projectId);
+      await useProjects.getState().deleteProject(projectId);
+    },
+  );
+
+  reg(
+    bus,
+    { name: "project.leave", title: "Back to projects", description: "Autosave and return to the project gate.", params: z.object({}), undo: "none", availableWhen: "projectOpen", agentVisible: true },
+    () => leaveProject(),
+  );
+}

@@ -1,0 +1,368 @@
+/**
+ * canvas.* — the store doorways as commands. Bodies live where they always
+ * did (canvasStore, controller, clipboard); handlers resolve ids, refuse
+ * unknown ones, and call them.
+ */
+import { z } from "zod";
+import type { CommandBus } from "../../kernel/commands/bus";
+import { KernelError } from "../../kernel/protocol/errors";
+import { canvasStore } from "../../state/canvasStore";
+import { ingestFiles, importViaPicker } from "../../state/controller";
+import { copySelection, hasClipboard, pasteGraph } from "../../canvas/clipboard";
+import { getRf } from "../../canvas/rfInstance";
+import { appendedPrompt } from "../../gen/batchOps";
+import { reg } from "../define";
+import { ClientPointSchema, DroppedFileSchema, GenParamsPatchSchema, NodeIdsSchema, PointSchema } from "../schemas";
+
+const nodes = () => canvasStore.getState().nodes;
+
+export function requireNode(id: string) {
+  const n = nodes().find((x) => x.id === id);
+  if (!n) throw new KernelError("NOT_FOUND", `No node "${id}" on the open canvas.`, "graph.get lists the node ids.");
+  return n;
+}
+
+export function requireNodes(ids: string[]): void {
+  const have = new Set(nodes().map((n) => n.id));
+  const missing = ids.filter((id) => !have.has(id));
+  if (missing.length) throw new KernelError("NOT_FOUND", `Unknown node id(s): ${missing.join(", ")}.`, "graph.get lists the node ids.");
+}
+
+export const screenCenter = () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+export const centerFlow = () => getRf()?.screenToFlowPosition(screenCenter()) ?? { x: 0, y: 0 };
+
+/** Selection-only mutate (I12 exempt): make exactly these nodes the selection. */
+const selectOnly = (ids: string[]) =>
+  canvasStore.getState().mutate((d) => ({ nodes: d.nodes.map((n) => ({ ...n, selected: ids.includes(n.id) })), edges: d.edges }), { snapshot: false });
+
+export function registerCanvasCommands(bus: CommandBus): void {
+  reg(
+    bus,
+    {
+      name: "canvas.ingestFiles",
+      title: "Add files to the canvas",
+      description: "Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import.",
+      params: z.object({
+        files: z.array(DroppedFileSchema).min(1).describe("files to add"),
+        origin: PointSchema.optional().describe("grid centre in flow coordinates; default: the screen centre"),
+      }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ files, origin }) => ingestFiles(files, origin ?? centerFlow()),
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.importViaPicker",
+      title: "Import…",
+      description: "Open the native file picker and add the chosen media to the canvas.",
+      params: z.object({ originClient: ClientPointSchema.optional().describe("screen point the grid centres on; default: the screen centre") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: false,
+    },
+    async ({ originClient }) => {
+      const rf = getRf();
+      if (!rf) throw new KernelError("NO_CANVAS_VIEW", "The canvas is not mounted.", "Switch to the Canvas tab first.");
+      await importViaPicker(originClient ?? screenCenter(), (p) => rf.screenToFlowPosition(p));
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.addGenerator",
+      title: "Add generator",
+      description: "Add an image or video generator card.",
+      params: z.object({
+        kind: z.enum(["imageGen", "videoGen"]).describe("generator kind"),
+        pos: PointSchema.optional().describe("flow position; default: the screen centre"),
+      }),
+      result: z.object({ nodeId: z.string().describe("the new node id") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ kind, pos }) => ({ nodeId: canvasStore.getState().addGenNode(kind, pos ?? centerFlow()) }),
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.addTextNote",
+      title: "Add text note",
+      description: "Add a sticky note; connect it to any node to attach information.",
+      params: z.object({ pos: PointSchema.optional().describe("flow position; default: the screen centre") }),
+      result: z.object({ nodeId: z.string().describe("the new node id") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ pos }) => ({ nodeId: canvasStore.getState().addTextNode(pos ?? centerFlow()) }),
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.deleteSelection",
+      title: "Delete selection",
+      description: "Delete the selected nodes and edges.",
+      params: z.object({}),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: false,
+    },
+    () => canvasStore.getState().deleteSelected(),
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.deleteNodes",
+      title: "Delete nodes",
+      description: "Delete the given nodes and every edge touching them.",
+      params: z.object({ nodeIds: NodeIdsSchema }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeIds }) => {
+      requireNodes(nodeIds);
+      selectOnly(nodeIds);
+      canvasStore.getState().deleteSelected();
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.duplicateSelection",
+      title: "Duplicate selection",
+      description: "Clone the selected nodes (and the edges between them) 28 px down-right.",
+      params: z.object({ nodeIds: NodeIdsSchema.optional().describe("select these first; default: the current selection") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeIds }) => {
+      if (nodeIds) {
+        requireNodes(nodeIds);
+        selectOnly(nodeIds);
+      }
+      canvasStore.getState().duplicateSelected();
+    },
+  );
+
+  reg(
+    bus,
+    { name: "canvas.selectAll", title: "Select all", description: "Select every node and edge.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    () => canvasStore.getState().selectAll(),
+  );
+
+  reg(
+    bus,
+    { name: "canvas.clearSelection", title: "Clear selection", description: "Deselect every node and edge.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    () => canvasStore.getState().clearSelection(),
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.undo",
+      title: "Undo",
+      description: "Undo the most recent snapshot on this canvas (last-in-first-out).",
+      params: z.object({}),
+      result: z.object({ applied: z.boolean().describe("false when there was nothing to undo") }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    () => {
+      const before = canvasStore.getState().past.length;
+      canvasStore.getState().undo();
+      return { applied: before > 0 };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.redo",
+      title: "Redo",
+      description: "Redo the most recently undone snapshot.",
+      params: z.object({}),
+      result: z.object({ applied: z.boolean().describe("false when there was nothing to redo") }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    () => {
+      const before = canvasStore.getState().future.length;
+      canvasStore.getState().redo();
+      return { applied: before > 0 };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.connect",
+      title: "Connect",
+      description: "Draw an edge between two handles. The store applies the wiring rules and refuses duplicates or illegal pairs (REJECTED).",
+      params: z.object({
+        source: z.string().describe("source node id"),
+        target: z.string().describe("target node id"),
+        sourceHandle: z.string().nullable().default(null).describe("source handle id, e.g. out or note-out"),
+        targetHandle: z.string().nullable().default(null).describe("target handle id, e.g. ref, frameFirst, frameLast, in, note"),
+      }),
+      result: z.object({ edgeId: z.string().describe("the new edge id") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    (p) => {
+      requireNode(p.source);
+      requireNode(p.target);
+      const before = canvasStore.getState().edges.length;
+      canvasStore.getState().onConnect(p);
+      const after = canvasStore.getState().edges;
+      if (after.length === before) {
+        throw new KernelError("REJECTED", "That connection is not allowed or already exists.", "Check the handle ids and the wiring rules (edgeRules.isValidConnection).");
+      }
+      return { edgeId: after[after.length - 1].id };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.deleteEdge",
+      title: "Delete connection",
+      description: "Remove one edge by id.",
+      params: z.object({ edgeId: z.string().describe("edge id") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ edgeId }) => {
+      if (!canvasStore.getState().edges.some((e) => e.id === edgeId)) {
+        throw new KernelError("NOT_FOUND", `No edge "${edgeId}" on the open canvas.`, "graph.get lists the edge ids.");
+      }
+      canvasStore.getState().mutate((d) => ({ nodes: d.nodes, edges: d.edges.filter((e) => e.id !== edgeId) }));
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.copySelection",
+      title: "Copy",
+      description: "Copy the selection (and its whole workflow) to the in-app clipboard.",
+      params: z.object({}),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    () => copySelection(),
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.pasteGraph",
+      title: "Paste",
+      description: "Paste the copied selection or its whole workflow at a flow position, with fresh ids.",
+      params: z.object({
+        which: z.enum(["selection", "workflow"]).default("selection").describe("which reading of the clipboard"),
+        at: PointSchema.optional().describe("top-left of the pasted group; default: the screen centre"),
+      }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ which, at }) => {
+      if (!hasClipboard()) throw new KernelError("EMPTY_CLIPBOARD", "Nothing has been copied yet.", "Run canvas.copySelection first.");
+      pasteGraph(which, at ?? centerFlow());
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.setNodeParams",
+      title: "Set node settings",
+      description: "Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. Not undoable — matches the settings pills.",
+      params: z.object({ nodeIds: NodeIdsSchema, patch: GenParamsPatchSchema }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeIds, patch }) => {
+      requireNodes(nodeIds);
+      for (const id of nodeIds) canvasStore.getState().updateNodeData(id, patch);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.commitPrompt",
+      title: "Set prompt",
+      description: "Replace a generator's prompt (one undo step when it actually changed).",
+      params: z.object({ nodeId: z.string().describe("generator id"), prompt: z.string().describe("the new prompt") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId, prompt }) => {
+      requireNode(nodeId);
+      canvasStore.getState().commitPrompt(nodeId, prompt);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.renameNode",
+      title: "Rename card",
+      description: "Rename a card; its Library twin (libraryItemId) is renamed too.",
+      params: z.object({ nodeId: z.string().describe("node id"), name: z.string().min(1).describe("new name") }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    async ({ nodeId, name }) => {
+      const node = requireNode(nodeId);
+      canvasStore.getState().updateNodeData(nodeId, { name });
+      const libId = (node.data as { libraryItemId?: string }).libraryItemId;
+      if (libId) {
+        const { useLibrary } = await import("../../library/libraryStore");
+        useLibrary.getState().updateItem(libId, { name });
+      }
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "canvas.appendPrompts",
+      title: "Append to prompts",
+      description: "Append text to the end of every listed generator's prompt (one undo step).",
+      params: z.object({ genIds: NodeIdsSchema, text: z.string().min(1).describe("text to append") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ genIds, text }) => {
+      requireNodes(genIds);
+      canvasStore.getState().snapshot();
+      for (const id of genIds) {
+        const cur = (nodes().find((n) => n.id === id)?.data as { prompt?: string })?.prompt ?? "";
+        canvasStore.getState().updateNodeData(id, { prompt: appendedPrompt(cur, text.trim()) });
+      }
+    },
+  );
+}

@@ -1,0 +1,56 @@
+/**
+ * graph.get: the COMPACT agent view of a canvas — whitelisted data fields per
+ * node type, no React Flow internals, ids for edges. Pure: nodes/edges in,
+ * plain JSON out (assertPayloadSerializable passes on it).
+ */
+import type { Edge, Node, Viewport } from "@xyflow/react";
+import type { CompactGraph } from "./schemas";
+
+const WHITELIST: Record<string, readonly string[]> = {
+  asset: ["kind", "name", "status", "durationSec", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked", "error"],
+  imageGen: ["prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
+  videoGen: ["prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
+  genImage: ["status", "error", "genId", "batchId", "prompt", "model", "aspect", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
+  genVideo: ["status", "error", "genId", "batchId", "prompt", "videoModel", "durationSec", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
+  text: ["text"],
+};
+
+export function compactGraph(
+  nodes: Node[],
+  edges: Edge[],
+  meta: { canvasId: string | null; name: string; rev: number; viewport?: Viewport },
+): CompactGraph {
+  return {
+    canvasId: meta.canvasId,
+    name: meta.name,
+    rev: meta.rev,
+    viewport: meta.viewport ? { x: meta.viewport.x, y: meta.viewport.y, zoom: meta.viewport.zoom } : { x: 0, y: 0, zoom: 1 },
+    nodes: nodes.map((n) => {
+      const keep = WHITELIST[n.type ?? ""] ?? [];
+      const src = n.data as Record<string, unknown>;
+      const data: Record<string, unknown> = {};
+      for (const k of keep) if (src[k] !== undefined) data[k] = src[k];
+      const width = n.measured?.width ?? (typeof n.width === "number" ? n.width : undefined);
+      const height = n.measured?.height ?? (typeof n.height === "number" ? n.height : undefined);
+      return {
+        id: n.id,
+        type: n.type ?? "unknown",
+        position: { x: n.position.x, y: n.position.y },
+        ...(width !== undefined ? { width } : {}),
+        ...(height !== undefined ? { height } : {}),
+        ...(n.selected ? { selected: true } : {}),
+        data,
+      };
+    }),
+    edges: edges.map((e) => {
+      const d = (e.data ?? {}) as { kind?: string; slot?: string };
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        ...(d.kind ? { kind: d.kind } : {}),
+        ...(d.slot ? { slot: d.slot } : {}),
+      };
+    }),
+  };
+}

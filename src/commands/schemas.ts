@@ -1,0 +1,117 @@
+/**
+ * Shared zod pieces for the core commands. Every field is described — agents
+ * read those strings through describeCommand / commands.list.
+ */
+import { z } from "zod";
+import { CommandDescriptorSchema } from "../kernel/protocol/commands";
+
+export const PointSchema = z
+  .object({ x: z.number().describe("x in canvas (flow) coordinates"), y: z.number().describe("y in canvas (flow) coordinates") })
+  .describe("a point in canvas (flow) coordinates");
+
+export const ClientPointSchema = z
+  .object({ x: z.number().describe("screen x in CSS pixels"), y: z.number().describe("screen y in CSS pixels") })
+  .describe("a point on screen");
+
+export const NodeIdsSchema = z.array(z.string().describe("node id")).min(1).describe("one or more node ids");
+
+export const DroppedFileSchema = z
+  .object({
+    path: z.string().describe("absolute path (desktop) or blob: URL (browser)"),
+    name: z.string().describe("file name with extension"),
+    ephemeral: z.boolean().describe("true when the path dies with the session (browser drops)"),
+  })
+  .describe("a file as the platform layer reports it");
+
+export const FrameSpecSchema = z
+  .object({
+    name: z.string().describe("display name"),
+    path: z.string().optional().describe("absolute path when the image is a file"),
+    blobKey: z.string().optional().describe("blob-store key when the bytes live in IndexedDB"),
+    posterKey: z.string().optional().describe("thumbnail key"),
+    width: z.number().optional().describe("pixel width"),
+    height: z.number().optional().describe("pixel height"),
+  })
+  .describe("an image that may not be on the canvas yet");
+
+export const ASPECT_VALUES = ["16:9", "4:3", "1:1", "3:4", "9:16"] as const;
+
+export const GenParamsPatchSchema = z
+  .strictObject({
+    model: z.enum(["nano-banana-2", "nano-banana-pro"]).optional().describe("image model"),
+    aspect: z.enum(ASPECT_VALUES).optional().describe("aspect ratio"),
+    batch: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional().describe("results per run"),
+    videoModel: z.enum(["veo-3-1", "omni-flash"]).optional().describe("video model"),
+    mode: z.enum(["frames", "ingredients"]).optional().describe("video reference mode"),
+    durationSec: z.number().int().min(1).max(30).optional().describe("clip length in seconds"),
+    text: z.string().optional().describe("text note content"),
+    name: z.string().optional().describe("card name"),
+  })
+  .describe("user-settable node settings — never status, genId, batchId or picked");
+
+export const CompactNodeSchema = z
+  .object({
+    id: z.string().describe("node id"),
+    type: z.string().describe("node type: asset, imageGen, videoGen, genImage, genVideo, text"),
+    position: PointSchema,
+    width: z.number().optional().describe("measured or declared width"),
+    height: z.number().optional().describe("measured or declared height"),
+    selected: z.boolean().optional().describe("true when selected"),
+    data: z.record(z.string().describe("field"), z.unknown().describe("value")).describe("whitelisted data fields for the node type"),
+  })
+  .describe("one node, compact");
+
+export const CompactEdgeSchema = z
+  .object({
+    id: z.string().describe("edge id"),
+    source: z.string().describe("source node id"),
+    target: z.string().describe("target node id"),
+    kind: z.string().optional().describe("ref, result, link or note"),
+    slot: z.string().optional().describe("first or last for a frame-slot reference"),
+  })
+  .describe("one edge, compact");
+
+export const CompactGraphSchema = z
+  .object({
+    canvasId: z.string().nullable().describe("open canvas id"),
+    name: z.string().describe("canvas name"),
+    rev: z.number().describe("store revision (bumps on every persisted-worthy change)"),
+    viewport: z
+      .object({ x: z.number().describe("pan x"), y: z.number().describe("pan y"), zoom: z.number().describe("zoom factor") })
+      .describe("camera"),
+    nodes: z.array(CompactNodeSchema).describe("nodes"),
+    edges: z.array(CompactEdgeSchema).describe("edges"),
+  })
+  .describe("the compact agent view of the open canvas");
+export type CompactGraph = z.infer<typeof CompactGraphSchema>;
+
+export const CanvasMetaSchema = z
+  .object({
+    id: z.string().describe("canvas id"),
+    name: z.string().describe("canvas name"),
+    updatedAt: z.number().describe("last save, epoch ms"),
+  })
+  .describe("a canvas in the tab strip");
+
+export const WorkspaceListSchema = z
+  .object({
+    projectId: z.string().nullable().describe("active project id"),
+    activeId: z.string().nullable().describe("active canvas id"),
+    canvases: z.array(CanvasMetaSchema).describe("canvases of the active project, in tab order"),
+  })
+  .describe("what the tab strip shows");
+
+export const SystemStatusSchema = z
+  .object({
+    engine: z.enum(["placeholder", "flow"]).describe("where pixels come from"),
+    testMode: z.boolean().describe("FlowPilot test mode (Lite models, low priority) — read only"),
+    queuePending: z.number().describe("busy counter shown in the status bar"),
+    view: z.string().describe("the visible tab"),
+    projectOpen: z.boolean().describe("a project is open"),
+    canvasOpen: z.boolean().describe("a canvas is open inside that project"),
+    commands: z.number().describe("registered command count"),
+    schemaVersion: z.number().describe("saved-canvas schema version"),
+  })
+  .describe("a quick health/status snapshot");
+
+export const CommandListSchema = z.array(CommandDescriptorSchema).describe("agent-visible command descriptors");

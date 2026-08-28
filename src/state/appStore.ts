@@ -48,6 +48,8 @@ export interface AppState {
     | null;
   hover: HoverTarget | null;
   cheatsheetOpen: boolean;
+  /** the Ctrl+K command palette (Phase 2) */
+  paletteOpen: boolean;
   /** an imageGen node whose prompt box should grab focus (set by + button) */
   focusPromptId: string | null;
   ctxMenu: CtxMenu | null;
@@ -79,6 +81,7 @@ export interface AppState {
   ) => void;
   closePromptPicker: () => void;
   toggleCheatsheet: (open?: boolean) => void;
+  togglePalette: (open?: boolean) => void;
   setFocusPrompt: (nodeId: string | null) => void;
   openCtxMenu: (menu: CtxMenu) => void;
   setPendingFocus: (f: { key: "lineId" | "markId"; value: string } | null) => void;
@@ -109,6 +112,7 @@ export const useApp = create<AppState>((set) => ({
   promptPicker: null,
   hover: null,
   cheatsheetOpen: false,
+  paletteOpen: false,
   focusPromptId: null,
   ctxMenu: null,
   pendingFocus: null,
@@ -152,6 +156,7 @@ export const useApp = create<AppState>((set) => ({
       return { inspectorW };
     }),
   toggleCheatsheet: (open) => set((s) => ({ cheatsheetOpen: open ?? !s.cheatsheetOpen })),
+  togglePalette: (open) => set((s) => ({ paletteOpen: open ?? !s.paletteOpen })),
   setFocusPrompt: (nodeId) => set({ focusPromptId: nodeId }),
   openCtxMenu: (menu) => set({ ctxMenu: menu }),
   closeCtxMenu: () => set({ ctxMenu: null }),

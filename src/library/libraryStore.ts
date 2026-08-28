@@ -239,6 +239,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     },
 
     migrateGalleryData: async () => {
+      if (typeof localStorage === "undefined") return; // Node (tests, commands dispatched headless): nothing to migrate
       if (localStorage.getItem("bcv:galleryMigrated")) return;
       localStorage.setItem("bcv:galleryMigrated", "1");
       try {
