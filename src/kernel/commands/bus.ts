@@ -1,0 +1,282 @@
+/**
+ * The command bus — the only door into the app once Phase 2 lands.
+ *
+ *   dispatch(name, params, opts)
+ *     → lookup (unknown → UNKNOWN_COMMAND naming the 3 closest names)
+ *     → availableWhen guard (probes are INJECTED: the kernel never reads a store)
+ *     → zod parse (BAD_PARAMS with the flattened issues)
+ *     → undo:"boundary" ⇒ hooks.snapshot()
+ *     → handler(params, ctx)  — active-command flag set for its synchronous window
+ *     → optional result parse (BAD_RESULT)
+ *     → command.completed / command.failed event (stubbed to the terminal until Phase 3)
+ *     → action log (ring 200)
+ *
+ * Failures are VALUES (CommandResult ok:false), never throws across the bus.
+ * DOM-free, store-free: runs unchanged in Node (vitest) and in the webview.
+ */
+import { z } from "zod";
+import {
+  assertCommandName,
+  describeCommand,
+  type CommandDescriptor,
+  type CommandResult,
+  type CommandSource,
+  type CommandSpec,
+  type UndoMode,
+} from "../protocol/commands";
+import { KernelError, toKernelError } from "../protocol/errors";
+import type { EventCtx, EventName } from "../protocol/events";
+import { ID_PREFIXES, newId } from "../protocol/ids";
+import { createActionLog, type ActionLog } from "./actionLog";
+
+export type LogLevel = "debug" | "info" | "warn" | "error";
+
+/** What app code injects. The kernel never imports a store (§4). */
+export interface BusHooks {
+  availability(): { canvasOpen: boolean; projectOpen: boolean };
+  snapshot(): void;
+  emit(name: EventName, payload: unknown, ctx?: EventCtx): void;
+  log(level: LogLevel, tag: string, text: string, detail?: string): void;
+  /** canvasId / projectId stamps for events and log entries */
+  context(): EventCtx;
+}
+
+/** What a handler receives besides its parsed params. */
+export interface CommandCtx {
+  commandId: string;
+  source: CommandSource;
+  pluginId?: string;
+  ctx: EventCtx;
+  /** child dispatch — the child sees THIS command's id in ctx.commandId */
+  dispatch(name: string, params?: unknown): Promise<CommandResult>;
+  emit(name: EventName, payload: unknown): void;
+  log(level: LogLevel, text: string, detail?: string): void;
+}
+
+export type CommandHandler<P, R> = (params: P, ctx: CommandCtx) => R | Promise<R>;
+
+export interface DispatchOptions {
+  source?: CommandSource;
+  pluginId?: string;
+  ctx?: EventCtx;
+}
+
+export interface ActiveCommand {
+  id: string;
+  name: string;
+  undo: UndoMode;
+}
+
+export interface ListFilter {
+  available?: boolean;
+  agentVisible?: boolean;
+  namespace?: string;
+}
+
+export interface CommandBus {
+  /** Throws BAD_COMMAND_NAME / COMMAND_EXISTS at registration time; returns an unregister function. */
+  registerCommand<P, R>(spec: CommandSpec<P, R>, handler: CommandHandler<P, R>): () => void;
+  /** Never throws. */
+  dispatch(name: string, params?: unknown, opts?: DispatchOptions): Promise<CommandResult>;
+  listCommands(filter?: ListFilter): CommandDescriptor[];
+  getSpec(name: string): CommandSpec<unknown, unknown> | undefined;
+  isAvailable(name: string): boolean;
+  getActiveCommand(): ActiveCommand | null;
+  setHooks(partial: Partial<BusHooks>): void;
+  readonly actionLog: ActionLog;
+}
+
+const DEFAULT_HOOKS: BusHooks = {
+  availability: () => ({ canvasOpen: false, projectOpen: false }),
+  snapshot: () => undefined,
+  emit: () => undefined,
+  log: () => undefined,
+  context: () => ({}),
+};
+
+const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+/** Levenshtein distance — small strings, plain DP. */
+function editDistance(a: string, b: string): number {
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let left = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const cur = Math.min(prev[j] + 1, left + 1, prev[j - 1] + cost);
+      prev[j - 1] = left;
+      left = cur;
+    }
+    prev[b.length] = left;
+  }
+  return prev[b.length];
+}
+
+/** The n registered names closest to `name` (for UNKNOWN_COMMAND hints). */
+export function closestNames(name: string, candidates: Iterable<string>, n = 3): string[] {
+  return [...candidates]
+    .map((c) => ({ c, d: editDistance(name.toLowerCase(), c.toLowerCase()) }))
+    .sort((x, y) => x.d - y.d || x.c.localeCompare(y.c))
+    .slice(0, n)
+    .map((x) => x.c);
+}
+
+function compactCtx(ctx: EventCtx): EventCtx {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(ctx)) if (typeof v === "string") out[k] = v;
+  return out as EventCtx;
+}
+
+export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
+  const hooks: BusHooks = { ...DEFAULT_HOOKS, ...initial };
+  const registry = new Map<string, { spec: CommandSpec<unknown, unknown>; handler: CommandHandler<unknown, unknown> }>();
+  const actionLog = createActionLog();
+  let active: ActiveCommand | null = null;
+
+  const isAvailable = (spec: CommandSpec<unknown, unknown>): boolean => {
+    const when = spec.availableWhen ?? "always";
+    if (when === "always") return true;
+    const a = hooks.availability();
+    return when === "canvasOpen" ? a.canvasOpen : a.projectOpen;
+  };
+
+  const bus: CommandBus = {
+    actionLog,
+    setHooks(partial) {
+      Object.assign(hooks, partial);
+    },
+    registerCommand(spec, handler) {
+      assertCommandName(spec.name);
+      if (registry.has(spec.name)) {
+        throw new KernelError(
+          "COMMAND_EXISTS",
+          `A command named "${spec.name}" is already registered.`,
+          "Command names are global; pick another verb or namespace.",
+        );
+      }
+      const h = handler as CommandHandler<unknown, unknown>;
+      registry.set(spec.name, { spec: spec as CommandSpec<unknown, unknown>, handler: h });
+      return () => {
+        const cur = registry.get(spec.name);
+        if (cur && cur.handler === h) registry.delete(spec.name);
+      };
+    },
+    getSpec: (name) => registry.get(name)?.spec,
+    isAvailable(name) {
+      const e = registry.get(name);
+      return !!e && isAvailable(e.spec);
+    },
+    getActiveCommand: () => active,
+    listCommands(filter = {}) {
+      const out: CommandDescriptor[] = [];
+      for (const { spec } of registry.values()) {
+        if (filter.available !== undefined && isAvailable(spec) !== filter.available) continue;
+        if (filter.agentVisible !== undefined && spec.agentVisible !== filter.agentVisible) continue;
+        if (filter.namespace !== undefined && spec.name.split(".")[0] !== filter.namespace) continue;
+        out.push(describeCommand(spec));
+      }
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async dispatch(name, params = {}, opts = {}) {
+      const id = newId(ID_PREFIXES.command);
+      const t0 = now();
+      const source: CommandSource = opts.source ?? "ui";
+      // correlation ctx = what the caller passed (a re-dispatching handler passes ITS id as commandId);
+      // evCtx = what this command stamps on the events it emits
+      const ctx = compactCtx({ ...hooks.context(), ...opts.ctx });
+      const evCtx: EventCtx = { ...ctx, commandId: id };
+      const entry = registry.get(name);
+      const spec = entry?.spec;
+      const elapsed = () => Math.round((now() - t0) * 100) / 100;
+
+      const fail = (err: KernelError): CommandResult => {
+        const durationMs = elapsed();
+        const error = err.toJSON();
+        hooks.emit("command.failed", { id, name, source, pluginId: opts.pluginId, error, durationMs }, evCtx);
+        actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: false, error, undo: spec?.undo ?? "none", params, ctx });
+        return { id, ok: false, error, durationMs };
+      };
+
+      if (!entry || !spec) {
+        const near = closestNames(name, registry.keys(), 3);
+        return fail(
+          new KernelError(
+            "UNKNOWN_COMMAND",
+            `No command named "${name}".`,
+            near.length ? `Did you mean: ${near.join(", ")}? (commands.list shows every registered command.)` : "Nothing is registered yet.",
+          ),
+        );
+      }
+      if (!isAvailable(spec)) {
+        const need = spec.availableWhen === "canvasOpen" ? "an open canvas" : "an open project";
+        return fail(new KernelError("NOT_AVAILABLE", `"${name}" needs ${need}.`, "Enter a project first (project.enter), then retry."));
+      }
+      const parsed = spec.params.safeParse(params);
+      if (!parsed.success) {
+        return fail(new KernelError("BAD_PARAMS", `Bad parameters for "${name}".`, z.prettifyError(parsed.error)));
+      }
+
+      hooks.emit("command.dispatched", { id, name, source, pluginId: opts.pluginId }, evCtx);
+      if (spec.undo === "boundary") hooks.snapshot();
+
+      const cctx: CommandCtx = {
+        commandId: id,
+        source,
+        pluginId: opts.pluginId,
+        ctx,
+        dispatch: (childName, childParams) => bus.dispatch(childName, childParams, { source, pluginId: opts.pluginId, ctx: evCtx }),
+        emit: (evName, payload) => hooks.emit(evName, payload, evCtx),
+        log: (level, text, detail) => hooks.log(level, name, text, detail),
+      };
+
+      let value: unknown;
+      const prev = active;
+      active = { id, name, undo: spec.undo };
+      try {
+        let pending: unknown;
+        try {
+          pending = entry.handler(parsed.data, cctx); // synchronous window — the guard is live here
+        } finally {
+          active = prev;
+        }
+        value = await pending;
+      } catch (err) {
+        return fail(toKernelError(err));
+      }
+      if (spec.result) {
+        const r = spec.result.safeParse(value);
+        if (!r.success) {
+          return fail(new KernelError("BAD_RESULT", `"${name}" returned a value that does not match its result schema.`, z.prettifyError(r.error)));
+        }
+      }
+      const durationMs = elapsed();
+      hooks.emit("command.completed", { id, name, source, pluginId: opts.pluginId, durationMs }, evCtx);
+      actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: true, undo: spec.undo, params: parsed.data, ctx });
+      return value === undefined ? { id, ok: true, durationMs } : { id, ok: true, value, durationMs };
+    },
+  };
+  return bus;
+}
+
+/** The app singleton. Tests build their own with createCommandBus(). */
+export const commandBus: CommandBus = createCommandBus();
+export const registerCommand: CommandBus["registerCommand"] = (spec, handler) => commandBus.registerCommand(spec, handler);
+export const dispatch: CommandBus["dispatch"] = (name, params, opts) => commandBus.dispatch(name, params, opts);
+export const listCommands: CommandBus["listCommands"] = (filter) => commandBus.listCommands(filter);
+export const getActiveCommand: CommandBus["getActiveCommand"] = () => commandBus.getActiveCommand();
+
+let lastWarnedId: string | null = null;
+/**
+ * The double-snapshot guard (I5). canvasStore.snapshot() calls this. It warns
+ * when a snapshot is taken inside the SYNCHRONOUS window of a command that
+ * declared undo:"boundary" (the bus already snapshotted for it). Snapshots
+ * outside any command (drag start, settle-time rearrange) are silent.
+ */
+export function noteSnapshot(): void {
+  const a = commandBus.getActiveCommand();
+  if (!a || a.undo !== "boundary" || a.id === lastWarnedId) return;
+  lastWarnedId = a.id;
+  console.warn(
+    `[bus] "${a.name}" is registered undo:"boundary" but its handler took its own snapshot — register it undo:"internal" (one user action = one snapshot, I5).`,
+  );
+}
