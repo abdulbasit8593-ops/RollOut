@@ -85,7 +85,7 @@ describe("frame dock assignment", () => {
       edges: d.edges,
     }), { snapshot: false });
 
-    const { assignFrame } = await import("../src/panels/LeftPanel");
+    const { assignFrame } = await import("../src/canvas/frameAssign");
     assignFrame("img1", "first");
     let s = canvasStore.getState();
     const clones = s.nodes.filter((n) => (n.data as { frameClone?: boolean }).frameClone);

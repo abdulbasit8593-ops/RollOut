@@ -1,23 +1,17 @@
 /**
- * The frame dock: every ready image on this canvas (uploaded stills and
- * generated images, liked first, searchable). Select video generators, hover
- * a tile, hit S or E — the image becomes their start / end frame, with the
- * image node DUPLICATED per generator so one popular frame never fans a
- * dozen edges across the canvas. Re-assigning a slot removes the previous
- * dock-made duplicate along with its edge.
+ * Frame assignment helpers (moved verbatim out of the retired LeftPanel.tsx
+ * in Phase 0). Each selected video generator gets its own duplicate of the
+ * chosen image, wired as the first/last frame slot — or as an ingredient —
+ * so one popular frame never fans a dozen edges across the canvas.
+ * Re-assigning a slot removes the previous dock-made duplicate and its edge.
  */
-import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Heart } from "lucide-react";
 import type { Node } from "@xyflow/react";
 import { useApp } from "../state/appStore";
-import { canvasStore, useCanvas } from "../state/canvasStore";
-import { refEdge } from "../canvas/edgeRules";
+import { canvasStore } from "../state/canvasStore";
+import { refEdge } from "./edgeRules";
 import { slotEdgeOf } from "../gen/genFeature";
-import { usePosterUrl } from "../media/posterUrls";
 import { newId } from "../utils/ids";
 import { log } from "../terminal/terminalStore";
-
-const SEP = "\u241E";
 
 export function assignFrame(sourceId: string, slot: "first" | "last") {
   const store = canvasStore.getState();
@@ -62,93 +56,6 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
   );
   if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
   log("frames", `${slot === "first" ? "start" : "end"} frame → ${gens.length} video gen(s), one duplicate each`);
-}
-
-function DockTile({ node }: { node: Node }) {
-  const d = node.data as { name?: string; blobKey?: string; posterKey?: string; liked?: boolean };
-  const url = usePosterUrl(d.blobKey ?? d.posterKey);
-  return (
-    <div className="fd-tile" title={d.name ?? "image"}>
-      {url ? <img src={url} alt={d.name ?? ""} /> : <div className="fd-hole" />}
-      {d.liked && <Heart size={10} className="fd-heart" fill="currentColor" />}
-      <div className="fd-actions">
-        <button title="Set as START frame on the selected video gens" onClick={() => assignFrame(node.id, "first")}>
-          S
-        </button>
-        <button title="Set as END frame on the selected video gens" onClick={() => assignFrame(node.id, "last")}>
-          E
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function LeftPanel() {
-  const open = useApp((s) => s.leftOpen);
-  const [query, setQuery] = useState("");
-
-  // primitive selector: id/name/liked triplets for ready images on this canvas
-  const joined = useCanvas((s) =>
-    s.nodes
-      .filter((n) => {
-        const d = n.data as { kind?: string; status?: string };
-        if (n.type === "genImage") return d.status === "ready";
-        return n.type === "asset" && d.kind === "image" && d.status === "ready";
-      })
-      .map((n) => {
-        const d = n.data as { name?: string; liked?: boolean };
-        return `${n.id}\u0001${d.name ?? ""}\u0001${d.liked ? 1 : 0}`;
-      })
-      .join(SEP),
-  );
-  const selCount = useCanvas((s) => s.nodes.filter((n) => n.type === "videoGen" && n.selected).length);
-  const nodesRef = useCanvas((s) => s.nodes);
-
-  const tiles = useMemo(() => {
-    if (!joined) return [];
-    const rows = joined.split(SEP).map((p) => {
-      const [id, name, liked] = p.split("\u0001");
-      return { id, name, liked: liked === "1" };
-    });
-    const q = query.trim().toLowerCase();
-    return rows
-      .filter((r) => !q || r.name.toLowerCase().includes(q))
-      .sort((a, b) => Number(b.liked) - Number(a.liked) || a.name.localeCompare(b.name))
-      .map((r) => nodesRef.find((n) => n.id === r.id))
-      .filter((n): n is Node => !!n);
-  }, [joined, query, nodesRef]);
-
-  if (!open) {
-    return (
-      <button className="panel-edge-tab left" title="Open the frame dock" onClick={() => useApp.getState().setGalleryDockOpen(true)}>
-        <ChevronRight size={14} />
-      </button>
-    );
-  }
-
-  return (
-    <aside className="side-panel left">
-      <div className="panel-head">
-        <span className="panel-title">Frame dock</span>
-        <span className="grow" />
-        <button className="icon-btn" title="Collapse" onClick={() => useApp.getState().toggleLeft(false)}>
-          <ChevronLeft size={15} />
-        </button>
-      </div>
-      <input className="meta-input" placeholder="Search images…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <div className="fd-hint">
-        {selCount > 0
-          ? `S / E assigns to ${selCount} selected video gen${selCount === 1 ? "" : "s"} — duplicated per gen`
-          : "Select video generators, then hover an image and press S or E"}
-      </div>
-      <div className="fd-grid">
-        {tiles.map((n) => (
-          <DockTile key={n.id} node={n} />
-        ))}
-        {tiles.length === 0 && <div className="nav-note">No ready images on this canvas yet — generate or drop some.</div>}
-      </div>
-    </aside>
-  );
 }
 
 export interface FrameSpec {

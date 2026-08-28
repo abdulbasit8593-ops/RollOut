@@ -15,7 +15,7 @@ import { useLibrary } from "../library/libraryStore";
 import type { LibraryItem } from "../library/types";
 import { absolutePath } from "../library/libraryCore";
 import { LibraryView } from "../library/LibraryView";
-import { assignFrameFromSpec, type FrameSpec } from "../panels/LeftPanel";
+import { assignFrameFromSpec, type FrameSpec } from "./frameAssign";
 import { newId } from "../utils/ids";
 import { getRf } from "./rfInstance";
 

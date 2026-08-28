@@ -7,7 +7,7 @@ import type { Node, Edge } from "@xyflow/react";
 import { canvasStore } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { newId } from "../utils/ids";
-import type { FrameSpec } from "../panels/LeftPanel";
+import type { FrameSpec } from "./frameAssign";
 
 function specOf(n: Node): FrameSpec {
   const d = n.data as { name?: string; path?: string; blobKey?: string; posterKey?: string; width?: number; height?: number };

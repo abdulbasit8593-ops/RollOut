@@ -18,7 +18,7 @@ import { useApp } from "../state/appStore";
 import { appendedPrompt, planDuration, planModel, planQuantity } from "../gen/batchOps";
 import { generateImages, generateVideos } from "../gen/genFeature";
 import { ASPECTS, clampDuration } from "../gen/models";
-import { assignFrame } from "../panels/LeftPanel";
+import { assignFrame } from "./frameAssign";
 import { log } from "../terminal/terminalStore";
 import { TextNode } from "./nodes/TextNode";
 import { useViewport } from "@xyflow/react";
