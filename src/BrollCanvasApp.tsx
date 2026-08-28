@@ -25,6 +25,7 @@ import { TerminalPanel } from "./terminal/TerminalPanel";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
+import { CommandPalette } from "./commands/CommandPalette";
 import { ProjectGate } from "./projects/ProjectGate";
 import { LinesNav } from "./canvas/LinesNav";
 import { CanvasLibPanel, ToolsRail } from "./canvas/ToolsRail";
@@ -59,6 +60,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
     return (
       <>
         <ProjectGate />
+        <CommandPalette />
         <Toasts />
       </>
     );
@@ -92,6 +94,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
         <FullscreenOverlay />
       </div>
       <Cheatsheet />
+      <CommandPalette />
       <Toasts />
       <ContextMenu />
       {!ready && <div className="boot">Loading canvas…</div>}
