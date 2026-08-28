@@ -20,6 +20,8 @@ import { engineBanner, getEngineMode, setEngineMode } from "../gen/engine";
 import { useApp } from "../state/appStore";
 import { useDocs } from "../docs/docsStore";
 import { documentJson } from "../docs/docsCore";
+import { ActionsPanel } from "./ActionsPanel";
+import { commandBus } from "../kernel/commands/bus";
 
 /** Clipboard with WebView2-safe fallback. */
 async function copyText(text: string): Promise<boolean> {
@@ -117,6 +119,7 @@ export function TerminalPanel() {
   const open = useTerminal((s) => s.open);
   const entries = useTerminal((s) => s.entries);
   const filter = useTerminal((s) => s.filter);
+  const [tab, setTab] = useState<"log" | "actions">("log");
   const bodyRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
   const drag = useRef<{ x: number; w: number } | null>(null);
@@ -202,17 +205,29 @@ export function TerminalPanel() {
             {f.id === "error" && errorCount > 0 && <b>{errorCount}</b>}
           </button>
         ))}
+        <button
+          className={`term-chip actions-chip ${tab === "actions" ? "on" : ""}`}
+          title="The kernel action log: every command, its source, duration and outcome (Phase 2)"
+          onClick={() => setTab(tab === "actions" ? "log" : "actions")}
+        >
+          Actions
+          {commandBus.actionLog.entries().length > 0 && <b>{commandBus.actionLog.entries().length}</b>}
+        </button>
       </div>
-      <div className="term-body" ref={bodyRef} onScroll={onScroll}>
-        {visible.map((e) => (
-          <TermLine key={e.id} e={e} />
-        ))}
-        {visible.length === 0 && (
-          <div className="term-empty">
-            {entries.length === 0 ? "The app will narrate its work here." : "No entries at this level."}
-          </div>
-        )}
-      </div>
+      {tab === "actions" ? (
+        <ActionsPanel />
+      ) : (
+        <div className="term-body" ref={bodyRef} onScroll={onScroll}>
+          {visible.map((e) => (
+            <TermLine key={e.id} e={e} />
+          ))}
+          {visible.length === 0 && (
+            <div className="term-empty">
+              {entries.length === 0 ? "The app will narrate its work here." : "No entries at this level."}
+            </div>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

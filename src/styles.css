@@ -2067,3 +2067,25 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
   background: var(--danger, #c0392b); color: #fff; font-size: 9px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center;
 }
+
+/* ---- Command palette (Phase 2) ---- */
+.palette { width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow); padding: 10px; }
+.palette input { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none; }
+.palette-list { max-height: 60vh; overflow: auto; margin-top: 8px; }
+.palette-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text-dim); cursor: pointer; }
+.palette-row.on { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+.palette-row.off { opacity: 0.45; cursor: default; }
+.palette-row .name { font-family: ui-monospace, monospace; font-size: 11px; color: var(--text-faint); }
+.palette-row .badge { font-size: 10px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.palette-empty { padding: 12px; color: var(--text-faint); font-size: 12px; }
+
+/* ---- Terminal: Actions chip (Phase 2) ---- */
+.term-chip.actions-chip { margin-left: auto; }
+.term-chip.actions-chip b { color: var(--accent, #58b17c); font-weight: 700; margin-left: 4px; }
+.actions-body { flex: 1 1 auto; overflow: auto; padding: 6px 10px 10px; border-top: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: 11px; }
+.actions-row { display: flex; gap: 8px; align-items: center; padding: 2px 0; color: var(--text-dim); white-space: nowrap; }
+.actions-row.err .actions-ok { color: var(--danger, #e56a6a); }
+.actions-src { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); flex: 0 0 52px; }
+.actions-name { color: var(--accent, #58b17c); overflow: hidden; text-overflow: ellipsis; }
+.actions-ms { color: var(--text-faint); margin-left: auto; }
+.actions-ok { flex: 0 0 auto; }
