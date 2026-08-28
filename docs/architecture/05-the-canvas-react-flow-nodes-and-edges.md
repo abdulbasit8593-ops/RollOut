@@ -1,6 +1,6 @@
 # Chapter 05 — The canvas: React Flow, the node types, the edge types, coordinates, zoom/LOD, and layout math
 
-> **Files covered:** `src/canvas/FlowCanvas.tsx`, `src/canvas/LodContext.tsx`, `src/canvas/mouseTracker.ts`, `src/canvas/rfInstance.ts`, `src/canvas/EmptyHint.tsx`, `src/canvas/nodes/AssetNode.tsx`, `src/canvas/nodes/GenNode.tsx`, `src/canvas/nodes/GenImageNode.tsx`, `src/canvas/nodes/GenVideoNode.tsx`, `src/canvas/nodes/ImageGenNode.tsx`, `src/canvas/nodes/VideoGenNode.tsx`, `src/canvas/nodes/PlusButton.tsx`, `src/canvas/nodes/TextNode.tsx`, `src/canvas/nodes/noteBits.tsx`, `src/canvas/edges/FlowEdge.tsx`, `src/canvas/edgeRules.ts`, `src/canvas/stackInfo.ts`, `src/canvas/autoLayout.ts`, `src/media/gridPlace.ts`, `src/types.ts` (node/edge data types), `src/styles.css` (canvas/node/edge sections), `tests/autoLayout.test.ts`, `tests/gridPlace.test.ts`
+> **Files covered:** `src/canvas/FlowCanvas.tsx`, `src/canvas/LodContext.tsx`, `src/canvas/mouseTracker.ts`, `src/canvas/rfInstance.ts`, `src/canvas/EmptyHint.tsx`, `src/canvas/nodes/AssetNode.tsx`, `src/canvas/nodes/GenImageNode.tsx`, `src/canvas/nodes/GenVideoNode.tsx`, `src/canvas/nodes/ImageGenNode.tsx`, `src/canvas/nodes/VideoGenNode.tsx`, `src/canvas/nodes/TextNode.tsx`, `src/canvas/nodes/noteBits.tsx`, `src/canvas/edges/FlowEdge.tsx`, `src/canvas/edgeRules.ts`, `src/canvas/stackInfo.ts`, `src/canvas/autoLayout.ts`, `src/media/gridPlace.ts`, `src/types.ts` (node/edge data types), `src/styles.css` (canvas/node/edge sections), `tests/autoLayout.test.ts`, `tests/gridPlace.test.ts`
 > **Read this after:** chapters 01, 02 and 04   **Time to read:** ~70 min
 
 ---
@@ -105,7 +105,7 @@ This part draws the big dark dotted surface you see when the app opens, and ever
         mouseTracker.ts ── lastMouse ──────── where Ctrl+V pastes
 ```
 
-Walk through it: `BrollCanvasApp` wraps the whole app in `ReactFlowProvider` ([BrollCanvasApp.tsx:67](../../src/BrollCanvasApp.tsx#L67)) and mounts `<FlowCanvas />` inside `.canvas-stage` ([BrollCanvasApp.tsx:75](../../src/BrollCanvasApp.tsx#L75)). `FlowCanvas` reads `nodes` and `edges` from `canvasStore`, hands them to `<ReactFlow>`, and passes back the store's `onNodesChange`/`onEdgesChange`/`onConnect` so React Flow can *ask* for changes instead of making them. React Flow looks at each node's `type` string, finds the matching component in `nodeTypes`, and draws it; every edge is drawn by `FlowEdge`. When the user drags a line between handles, React Flow asks `isValidConnection` (which asks `edgeRules.ts`), and on drop calls `onConnect`, where the store again asks `edgeRules.ts` to build the typed edge. Layout math (`autoLayout.ts`, `gridPlace.ts`) is pure — no store, no React — and is called by the feature modules and the store.
+Walk through it: `BrollCanvasApp` wraps the whole app in `ReactFlowProvider` ([BrollCanvasApp.tsx:66](../../src/BrollCanvasApp.tsx#L66)) and mounts `<FlowCanvas />` inside `.canvas-stage` ([BrollCanvasApp.tsx:74](../../src/BrollCanvasApp.tsx#L74)). `FlowCanvas` reads `nodes` and `edges` from `canvasStore`, hands them to `<ReactFlow>`, and passes back the store's `onNodesChange`/`onEdgesChange`/`onConnect` so React Flow can *ask* for changes instead of making them. React Flow looks at each node's `type` string, finds the matching component in `nodeTypes`, and draws it; every edge is drawn by `FlowEdge`. When the user drags a line between handles, React Flow asks `isValidConnection` (which asks `edgeRules.ts`), and on drop calls `onConnect`, where the store again asks `edgeRules.ts` to build the typed edge. Layout math (`autoLayout.ts`, `gridPlace.ts`) is pure — no store, no React — and is called by the feature modules and the store.
 
 **Analogy.** React Flow is a magnetic whiteboard that ships with magnets, a camera on rails, and a marker. We do not let the whiteboard keep the list of what is on it; the list is in our filing cabinet (`canvasStore`). When someone moves a magnet, the whiteboard phones the cabinet ("node X moved to 120,40") and the cabinet updates its list; the whiteboard then redraws from the list. The stencils (node components) decide what each magnet looks like; the rulebook (`edgeRules.ts`) decides which magnets may be tied together; the ruler (`autoLayout.ts`) decides where the app itself puts magnets when it tidies up.
 
@@ -115,34 +115,34 @@ Walk through it: `BrollCanvasApp` wraps the whole app in `ReactFlowProvider` ([B
 
 ### 4.1 Life of a node drag (and what re-renders)
 
-1. The user presses on a card with the **select** tool active. `nodesDraggable={!handActive}` ([FlowCanvas.tsx:522](../../src/canvas/FlowCanvas.tsx#L522)) is true, so React Flow starts a drag.
-2. React Flow fires `onNodeDragStart` ([FlowCanvas.tsx:533](../../src/canvas/FlowCanvas.tsx#L533)): we call `canvasStore.getState().snapshot()` — **one undo step for the whole drag** — and `setInteracting(true)`. `setInteracting(true)` also clears `hover` ([appStore.ts:155](../../src/state/appStore.ts#L155)), so no hovered `<video>` stays mounted while dragging.
-3. On every pointer move React Flow computes the new position (rounded to the 16 px grid because of `snapToGrid` / `snapGrid={[16,16]}` at [FlowCanvas.tsx:512](../../src/canvas/FlowCanvas.tsx#L512)) and calls `onNodesChange([{ type: "position", id, position, dragging: true }])`.
+1. The user presses on a card with the **select** tool active. `nodesDraggable={!handActive}` ([FlowCanvas.tsx:486](../../src/canvas/FlowCanvas.tsx#L486)) is true, so React Flow starts a drag.
+2. React Flow fires `onNodeDragStart` ([FlowCanvas.tsx:497](../../src/canvas/FlowCanvas.tsx#L497)): we call `canvasStore.getState().snapshot()` — **one undo step for the whole drag** — and `setInteracting(true)`. `setInteracting(true)` also clears `hover` ([appStore.ts:135](../../src/state/appStore.ts#L135)), so no hovered `<video>` stays mounted while dragging.
+3. On every pointer move React Flow computes the new position (rounded to the 16 px grid because of `snapToGrid` / `snapGrid={[16,16]}` at [FlowCanvas.tsx:476](../../src/canvas/FlowCanvas.tsx#L476)) and calls `onNodesChange([{ type: "position", id, position, dragging: true }])`.
 4. `canvasStore.onNodesChange` ([canvasStore.ts:127](../../src/state/canvasStore.ts#L127)) runs `applyNodeChanges(changes, s.nodes)`. This returns a **new array**, but only the moved node gets a **new object**; untouched nodes keep their old object identity. `rev` is bumped.
-5. zustand notifies subscribers. `FlowCanvas` re-renders because its `nodes` selector ([FlowCanvas.tsx:264](../../src/canvas/FlowCanvas.tsx#L264)) sees a new array. It passes the new array into `<ReactFlow>`.
+5. zustand notifies subscribers. `FlowCanvas` re-renders because its `nodes` selector ([FlowCanvas.tsx:234](../../src/canvas/FlowCanvas.tsx#L234)) sees a new array. It passes the new array into `<ReactFlow>`.
 6. React Flow syncs the array into its internal store and re-renders *only the node wrappers whose record changed* — the dragged card. Each card component is wrapped in `memo` (e.g. [AssetNode.tsx:113](../../src/canvas/nodes/AssetNode.tsx#L113)), so a card whose `data`, `selected`, position etc. did not change is skipped.
 7. Edges touching the moved node get new `sourceX/sourceY/targetX/targetY` props, so those `FlowEdge` instances re-render and recompute their path (5.16). Edges not touching it do not get new props.
 8. Not free, though: **every** `useCanvas(selector)` in every mounted card runs its selector on every store change (that is how zustand works). `useStackInfo` ([stackInfo.ts:16](../../src/canvas/stackInfo.ts#L16)), the `refNames` selectors in the generator nodes, `NoteBadge`'s `collectNoteTexts`, and `FlowEdge`'s `neighborSelected` loop all scan the `nodes`/`edges` arrays. They return the same primitive/shallow-equal value, so **no redraw happens**, but the scanning is O(nodes) per subscriber per store change. (My reading: this is why these selectors return booleans, numbers, or joined strings — cheap to compare — rather than objects.)
 9. `rev` changed → the controller's autosave (chapter 04) will write the canvas ~500 ms after the last change.
-10. Pointer up: React Flow sends a final `position` change with `dragging: false`, then `onNodeDragStop` → `setInteracting(false)` ([FlowCanvas.tsx:537](../../src/canvas/FlowCanvas.tsx#L537)). Ctrl+Z now restores the pre-drag snapshot.
+10. Pointer up: React Flow sends a final `position` change with `dragging: false`, then `onNodeDragStop` → `setInteracting(false)` ([FlowCanvas.tsx:501](../../src/canvas/FlowCanvas.tsx#L501)). Ctrl+Z now restores the pre-drag snapshot.
 
-A multi-node drag (dragging one of several selected cards) is the same, but the snapshot comes from `onSelectionDragStart` ([FlowCanvas.tsx:538](../../src/canvas/FlowCanvas.tsx#L538)).
+A multi-node drag (dragging one of several selected cards) is the same, but the snapshot comes from `onSelectionDragStart` ([FlowCanvas.tsx:502](../../src/canvas/FlowCanvas.tsx#L502)).
 
 ### 4.2 Life of a hand-drawn connection (image card → video generator, first-frame slot)
 
-1. The user hovers an image card; `.media-out-handle` becomes visible ([styles.css:645](../../src/styles.css#L645)). They press on it and drag.
-2. React Flow fires `onConnectStart` ([FlowCanvas.tsx:476](../../src/canvas/FlowCanvas.tsx#L476)). The source is not a text node, so `connectFrom.current` stays `null` and nothing else happens.
-3. While dragging over handles, React Flow calls our `isValidConnection` prop ([FlowCanvas.tsx:511](../../src/canvas/FlowCanvas.tsx#L511) → [FlowCanvas.tsx:44](../../src/canvas/FlowCanvas.tsx#L44)), which calls `edgeRules.isValidConnection(conn, canvasStore.getState().nodes)` ([edgeRules.ts:33](../../src/canvas/edgeRules.ts#L33)). For target `videoGen` and handle `frameFirst` it returns `isImageSource(source)` ([edgeRules.ts:48](../../src/canvas/edgeRules.ts#L48)) — true for a `genImage` or an `asset` whose `kind === "image"`.
+1. The user hovers an image card; `.media-out-handle` becomes visible ([styles.css:589](../../src/styles.css#L589)). They press on it and drag.
+2. React Flow fires `onConnectStart` ([FlowCanvas.tsx:444](../../src/canvas/FlowCanvas.tsx#L444)). The source is not a text node, so `connectFrom.current` stays `null` and nothing else happens.
+3. While dragging over handles, React Flow calls our `isValidConnection` prop ([FlowCanvas.tsx:475](../../src/canvas/FlowCanvas.tsx#L475) → [FlowCanvas.tsx:44](../../src/canvas/FlowCanvas.tsx#L44)), which calls `edgeRules.isValidConnection(conn, canvasStore.getState().nodes)` ([edgeRules.ts:33](../../src/canvas/edgeRules.ts#L33)). For target `videoGen` and handle `frameFirst` it returns `isImageSource(source)` ([edgeRules.ts:48](../../src/canvas/edgeRules.ts#L48)) — true for a `genImage` or an `asset` whose `kind === "image"`.
 4. The user releases on the `frameFirst` handle. React Flow calls `onConnect(conn)` — this is `canvasStore.onConnect` ([canvasStore.ts:131](../../src/state/canvasStore.ts#L131)).
 5. The store calls `buildEdgeForConnection(conn, nodes)` ([edgeRules.ts:60](../../src/canvas/edgeRules.ts#L60)): validity is re-checked, `slot` becomes `"first"` because the target handle is `frameFirst` ([edgeRules.ts:75](../../src/canvas/edgeRules.ts#L75)), and the edge gets `data: { kind: "ref", slot: "first", deletable: true, tone: "normal" }`, `type: "flow"`.
 6. The store refuses duplicates (same source, target, kind and slot — [canvasStore.ts:134](../../src/state/canvasStore.ts#L134)), takes a **snapshot**, appends the edge, bumps `rev`, and calls `notifyEdgeCreated(edge)` which runs listeners in a **microtask** ([canvasStore.ts:38](../../src/state/canvasStore.ts#L38)).
 7. The listener in `genFeature.ts` ([genFeature.ts:789](../../src/gen/genFeature.ts#L789)) sees `kind === "ref"` with a `slot`: it removes any *other* edge into the same target with the same slot ("Frame slots hold exactly ONE image — a new connection replaces the old", [genFeature.ts:793](../../src/gen/genFeature.ts#L793)) with `{ snapshot: false }`, so the replacement is part of the same undo step.
-8. React re-renders: `FlowEdge` draws the new line with a "First frame" tag ([FlowEdge.tsx:90](../../src/canvas/edges/FlowEdge.tsx#L90)); `VideoGenNode`'s `firstFilled` selector ([VideoGenNode.tsx:77](../../src/canvas/nodes/VideoGenNode.tsx#L77)) flips true, so slot 1 turns orange (`.ref-handle.slot.filled`, [styles.css:620](../../src/styles.css#L620)) and the chip reads `1✓ 2· frames`.
+8. React re-renders: `FlowEdge` draws the new line with a "First frame" tag ([FlowEdge.tsx:90](../../src/canvas/edges/FlowEdge.tsx#L90)); `VideoGenNode`'s `firstFilled` selector ([VideoGenNode.tsx:77](../../src/canvas/nodes/VideoGenNode.tsx#L77)) flips true, so slot 1 turns orange (`.ref-handle.slot.filled`, [styles.css:568](../../src/styles.css#L568)) and the chip reads `1✓ 2· frames`.
 9. Saved by autosave; undoable as one step.
 
 ### 4.3 Life of an OS file drop onto the canvas
 
-1. `FlowCanvas` registered `listenForOsFileDrops` in a `useEffect` ([FlowCanvas.tsx:424](../../src/canvas/FlowCanvas.tsx#L424)). In Tauri mode that listener uses the webview's drag-drop event and divides the physical position by `devicePixelRatio` to get CSS pixels ([platform.ts:84](../../src/platform/platform.ts#L84)); in browser mode it is a normal HTML5 `drop` ([platform.ts:104](../../src/platform/platform.ts#L104)). Chapter 03 owns that file.
+1. `FlowCanvas` registered `listenForOsFileDrops` in a `useEffect` ([FlowCanvas.tsx:392](../../src/canvas/FlowCanvas.tsx#L392)). In Tauri mode that listener uses the webview's drag-drop event and divides the physical position by `devicePixelRatio` to get CSS pixels ([platform.ts:84](../../src/platform/platform.ts#L84)); in browser mode it is a normal HTML5 `drop` ([platform.ts:104](../../src/platform/platform.ts#L104)). Chapter 03 owns that file.
 2. The callback gets `(files, client)`. It calls `getRf()` ([rfInstance.ts:13](../../src/canvas/rfInstance.ts#L13)); if the canvas is not mounted yet it bails. Otherwise `rf.screenToFlowPosition(client)` converts the drop point from screen to flow coordinates.
 3. `ingestFiles(files, flowPos)` ([controller.ts:303](../../src/state/controller.ts#L303)) filters non-media, then `canvasStore.addAssetPlaceholders(kept, origin)` ([canvasStore.ts:229](../../src/state/canvasStore.ts#L229)) takes one snapshot and asks `gridPositions(files.length, origin)` ([gridPlace.ts:12](../../src/media/gridPlace.ts#L12)) where each card goes — a grid centered on the drop point. Each placeholder is `{ type: "asset", width: 170, height: 236, data: { status: "processing", kind: "video", origin: "uploaded", dup } }` ([canvasStore.ts:252](../../src/state/canvasStore.ts#L252)).
 4. `AssetNode` renders the `processing` spinner card ([AssetNode.tsx:57](../../src/canvas/nodes/AssetNode.tsx#L57)) immediately.
@@ -150,36 +150,36 @@ A multi-node drag (dragging one of several selected cards) is the same, but the 
 
 ### 4.4 Life of a zoom-out past the LOD threshold
 
-1. The user scrolls the wheel. React Flow changes its internal `transform` (`[x, y, zoom]`) and fires `onMoveStart` → `setInteracting(true)` ([FlowCanvas.tsx:528](../../src/canvas/FlowCanvas.tsx#L528)).
+1. The user scrolls the wheel. React Flow changes its internal `transform` (`[x, y, zoom]`) and fires `onMoveStart` → `setInteracting(true)` ([FlowCanvas.tsx:492](../../src/canvas/FlowCanvas.tsx#L492)).
 2. `LodProvider` ([LodContext.tsx:14](../../src/canvas/LodContext.tsx#L14)) is the **only** component that subscribes to the zoom: `useStore((s) => s.transform[2] < LOD_THRESHOLD)`. The selector returns a boolean, so it re-renders only when the boolean flips (zoom crosses `0.28`, [LodContext.tsx:10](../../src/canvas/LodContext.tsx#L10)).
 3. When it flips to `true`, the context value changes, and every card that called `useContext(LodContext)` (`AssetNode`, `GenImageNode`, `GenVideoNode`) re-renders once and returns `<div className="asset-lod" style={{ background: avgColor }} />` ([AssetNode.tsx:34](../../src/canvas/nodes/AssetNode.tsx#L34)). No `<img>`, no `<video>`, no badges.
-4. `ZoomBadge` ([FlowCanvas.tsx:258](../../src/canvas/FlowCanvas.tsx#L258)) uses `useViewport()` and re-renders on every zoom tick — but it is one tiny div.
-5. On release `onMoveEnd` → `setInteracting(false)` and `canvasStore.setViewport(viewport)` ([FlowCanvas.tsx:529](../../src/canvas/FlowCanvas.tsx#L529)) so the camera position is saved with the canvas.
+4. `ZoomBadge` ([FlowCanvas.tsx:228](../../src/canvas/FlowCanvas.tsx#L228)) uses `useViewport()` and re-renders on every zoom tick — but it is one tiny div.
+5. On release `onMoveEnd` → `setInteracting(false)` and `canvasStore.setViewport(viewport)` ([FlowCanvas.tsx:493](../../src/canvas/FlowCanvas.tsx#L493)) so the camera position is saved with the canvas.
 
 ### 4.5 Life of a right-click on a node
 
-1. React Flow fires `onNodeContextMenu(e, node)` ([FlowCanvas.tsx:356](../../src/canvas/FlowCanvas.tsx#L356)). We `preventDefault()` the browser menu.
-2. Items are assembled in order: "Expand pile" if `data.stacked`; "Delete unselected" if it is a dimmed stacked result; "Send to Library" if it is a ready video ([FlowCanvas.tsx:367](../../src/canvas/FlowCanvas.tsx#L367)); then the **batch** section from `batchItems(...)` ([FlowCanvas.tsx:57](../../src/canvas/FlowCanvas.tsx#L57)) when any generator is in scope; then "→ Video gen · START frame" etc. for selected image assets via `spawnFrameGens`/`spawnIngredientGens` ([FlowCanvas.tsx:385](../../src/canvas/FlowCanvas.tsx#L385)); then "Delete"; then "Rearrange".
-3. **Scope rule:** if there is a selection, scope = selection ∪ clicked node; otherwise just the clicked node ([FlowCanvas.tsx:379](../../src/canvas/FlowCanvas.tsx#L379)).
+1. React Flow fires `onNodeContextMenu(e, node)` ([FlowCanvas.tsx:324](../../src/canvas/FlowCanvas.tsx#L324)). We `preventDefault()` the browser menu.
+2. Items are assembled in order: "Expand pile" if `data.stacked`; "Delete unselected" if it is a dimmed stacked result; "Send to Library" if it is a ready video ([FlowCanvas.tsx:335](../../src/canvas/FlowCanvas.tsx#L335)); then the **batch** section from `batchItems(...)` ([FlowCanvas.tsx:57](../../src/canvas/FlowCanvas.tsx#L57)) when any generator is in scope; then "→ Video gen · START frame" etc. for selected image assets via `spawnFrameGens`/`spawnIngredientGens` ([FlowCanvas.tsx:353](../../src/canvas/FlowCanvas.tsx#L353)); then "Delete"; then "Rearrange".
+3. **Scope rule:** if there is a selection, scope = selection ∪ clicked node; otherwise just the clicked node ([FlowCanvas.tsx:347](../../src/canvas/FlowCanvas.tsx#L347)).
 4. `useApp.getState().openCtxMenu({ x, y, items })` stores the menu; the `ContextMenu` component (chapter 06) draws it and runs `item.run()` on click.
 
 ### 4.6 Life of a click, a shift-click, and a double-click on a card
 
-- **Plain click.** React Flow itself sends a `select` node change → the store marks `selected: true` (that is why `nodes.filter(n => n.selected)` works everywhere). Then `onNodeClick` ([FlowCanvas.tsx:333](../../src/canvas/FlowCanvas.tsx#L333)) runs: a `stacked` card expands its pile (`expandStackFor`), a `dimmed` result re-collapses its batch (`recollapseBatch`), otherwise nothing — "single click selects only" ([FlowCanvas.tsx:347](../../src/canvas/FlowCanvas.tsx#L347)). `FlowEdge` lights up every edge touching a selected node ([FlowEdge.tsx:24](../../src/canvas/edges/FlowEdge.tsx#L24)).
-- **Shift-click.** A window-level `pointerdown` listener in the capture phase ([FlowCanvas.tsx:310](../../src/canvas/FlowCanvas.tsx#L310)) records the selection *before* React Flow reacts. In `onNodeClick` with `shiftKey`, we set `selected = !was` ([FlowCanvas.tsx:334](../../src/canvas/FlowCanvas.tsx#L334)) — a true toggle, whatever React Flow did with `multiSelectionKeyCode="Shift"`.
-- **Double-click.** `onNodeDoubleClick` ([FlowCanvas.tsx:349](../../src/canvas/FlowCanvas.tsx#L349)): only if `isDisplayable(node)` ([displayable.ts:62](../../src/preview/displayable.ts#L62)) — a *ready* asset/genImage/genVideo — it lazily imports `openMediaEditor` ([openMediaEditor.ts:28](../../src/canvas/openMediaEditor.ts#L28)), which opens the **library editor** (chapter 11), not a side inspector.
+- **Plain click.** React Flow itself sends a `select` node change → the store marks `selected: true` (that is why `nodes.filter(n => n.selected)` works everywhere). Then `onNodeClick` ([FlowCanvas.tsx:301](../../src/canvas/FlowCanvas.tsx#L301)) runs: a `stacked` card expands its pile (`expandStackFor`), a `dimmed` result re-collapses its batch (`recollapseBatch`), otherwise nothing — "single click selects only" ([FlowCanvas.tsx:315](../../src/canvas/FlowCanvas.tsx#L315)). `FlowEdge` lights up every edge touching a selected node ([FlowEdge.tsx:24](../../src/canvas/edges/FlowEdge.tsx#L24)).
+- **Shift-click.** A window-level `pointerdown` listener in the capture phase ([FlowCanvas.tsx:278](../../src/canvas/FlowCanvas.tsx#L278)) records the selection *before* React Flow reacts. In `onNodeClick` with `shiftKey`, we set `selected = !was` ([FlowCanvas.tsx:302](../../src/canvas/FlowCanvas.tsx#L302)) — a true toggle, whatever React Flow did with `multiSelectionKeyCode="Shift"`.
+- **Double-click.** `onNodeDoubleClick` ([FlowCanvas.tsx:317](../../src/canvas/FlowCanvas.tsx#L317)): only if `isDisplayable(node)` ([displayable.ts:11](../../src/preview/displayable.ts#L11)) — a *ready* asset/genImage/genVideo — it lazily imports `openMediaEditor` ([openMediaEditor.ts:28](../../src/canvas/openMediaEditor.ts#L28)), which opens the **library editor** (chapter 11), not a side inspector.
 
 ### 4.7 Life of a text note being attached
 
 1. The user drags from the yellow dot on a note (`Handle id="note-out"`, [TextNode.tsx:39](../../src/canvas/nodes/TextNode.tsx#L39)).
-2. `onConnectStart` sees the source is a `text` node, stores its id in `connectFrom`, and adds class `noting` to `<body>` ([FlowCanvas.tsx:478](../../src/canvas/FlowCanvas.tsx#L478)). CSS `body.noting .note-anchor { opacity: 1; background: #f2c14e }` ([styles.css:1601](../../src/styles.css#L1601)) makes every node's top anchor glow yellow so the user sees where notes can land.
+2. `onConnectStart` sees the source is a `text` node, stores its id in `connectFrom`, and adds class `noting` to `<body>` ([FlowCanvas.tsx:446](../../src/canvas/FlowCanvas.tsx#L446)). CSS `body.noting .note-anchor { opacity: 1; background: #f2c14e }` ([styles.css:1519](../../src/styles.css#L1519)) makes every node's top anchor glow yellow so the user sees where notes can land.
 3. If they release exactly on an anchor, React Flow's normal path runs: `isValidConnection` says any non-text target is fine ([edgeRules.ts:40](../../src/canvas/edgeRules.ts#L40)); `onConnect` → `buildEdgeForConnection` returns a `kind: "note"` edge whose `targetHandle` is forced to `"note"` ([edgeRules.ts:68](../../src/canvas/edgeRules.ts#L68)).
-4. If they release anywhere **on** a node but not on a handle, `onConnectEnd` ([FlowCanvas.tsx:481](../../src/canvas/FlowCanvas.tsx#L481)) is "forgiving": it finds the nearest `.react-flow__node` under the pointer, reads its `data-id`, checks that no such note edge exists, and calls `canvasStore.onConnect({ source, sourceHandle: "note-out", target, targetHandle: "note" })` itself.
+4. If they release anywhere **on** a node but not on a handle, `onConnectEnd` ([FlowCanvas.tsx:449](../../src/canvas/FlowCanvas.tsx#L449)) is "forgiving": it finds the nearest `.react-flow__node` under the pointer, reads its `data-id`, checks that no such note edge exists, and calls `canvasStore.onConnect({ source, sourceHandle: "note-out", target, targetHandle: "note" })` itself.
 5. `NoteBadge` on the target ([noteBits.tsx:17](../../src/canvas/nodes/noteBits.tsx#L17)) now finds note text via `collectNoteTexts` and shows the yellow sticky badge; hovering it shows the text; editing the note updates the badge live because the selector re-runs on every store change.
 
 ### 4.8 Life of "show me this node" after a canvas switch
 
-Other tabs (Documents, Lines navigator — chapters 12/14) set `useApp.pendingFocus = { key, value }` and switch canvases. `FlowCanvas`'s effect ([FlowCanvas.tsx:294](../../src/canvas/FlowCanvas.tsx#L294)) runs whenever `pendingFocus` or the canvas `id` changes: it looks for a node whose `data[key] === value`; if none (wrong canvas still loaded) it waits; if found, it clears `pendingFocus`, selects only that node (no snapshot), and on the next animation frame calls `getRf()?.fitView({ nodes: [{ id }], duration: 420, maxZoom: 1, padding: 0.4 })`.
+Other tabs (Documents, Lines navigator — chapters 12/14) set `useApp.pendingFocus = { key, value }` and switch canvases. `FlowCanvas`'s effect ([FlowCanvas.tsx:262](../../src/canvas/FlowCanvas.tsx#L262)) runs whenever `pendingFocus` or the canvas `id` changes: it looks for a node whose `data[key] === value`; if none (wrong canvas still loaded) it waits; if found, it clears `pendingFocus`, selects only that node (no snapshot), and on the next animation frame calls `getRf()?.fitView({ nodes: [{ id }], duration: 420, maxZoom: 1, padding: 0.4 })`.
 
 ---
 
@@ -193,36 +193,36 @@ Other tabs (Documents, Lines navigator — chapters 12/14) set `useApp.pendingFo
 
 | Name | Lines | What it does | Who calls it |
 | --- | --- | --- | --- |
-| `FlowCanvas` (export) | [263–560](../../src/canvas/FlowCanvas.tsx#L263) | The canvas component | `BrollCanvasApp.tsx:75` |
+| `FlowCanvas` (export) | [233–524](../../src/canvas/FlowCanvas.tsx#L233) | The canvas component | `BrollCanvasApp.tsx:74` |
 | `isValidConnection` (local) | [44–46](../../src/canvas/FlowCanvas.tsx#L44) | Adapts `edgeRules.isValidConnection` to React Flow's one-argument shape by reading nodes from the store | the `isValidConnection` prop |
 | `minimapColor` (local) | [48–53](../../src/canvas/FlowCanvas.tsx#L48) | Minimap color per node: `avgColor` for media cards, violet `#a78bfa` for `imageGen`, teal `#2dd4bf` for everything else | `<MiniMap nodeColor>` |
-| `batchItems` (local) | [57–207](../../src/canvas/FlowCanvas.tsx#L57) | Builds the "batch" context-menu items for a set of selected nodes: Set quantity ×1–4, Set duration (video), Set video model, Set image model, Set aspect ratio, Append to prompts…, Set start/end frame (video), Make available globally, Run all | `onNodeContextMenu`, `onSelectionContextMenu` |
-| `PromptAppendModal` (local) | [212–256](../../src/canvas/FlowCanvas.tsx#L212) | The "Append to N prompts" overlay; on Apply takes one snapshot and `updateNodeData` per generator using `appendedPrompt` | rendered at line 556 |
-| `ZoomBadge` (local) | [258–261](../../src/canvas/FlowCanvas.tsx#L258) | Shows `Math.round(zoom*100)%` via `useViewport()` | rendered at line 553 |
+| `batchItems` (local) | [57–177](../../src/canvas/FlowCanvas.tsx#L57) | Builds the "batch" context-menu items for a set of selected nodes: Set quantity ×1–4, Set duration (video), Set video model, Set image model, Set aspect ratio, Append to prompts…, Set start/end frame (video), Run all (the "Make available globally" item that used to publish to the Gallery was removed in Phase 0 — see chapter 17) | `onNodeContextMenu`, `onSelectionContextMenu` |
+| `PromptAppendModal` (local) | [182–226](../../src/canvas/FlowCanvas.tsx#L182) | The "Append to N prompts" overlay; on Apply takes one snapshot and `updateNodeData` per generator using `appendedPrompt` | rendered at line 520 |
+| `ZoomBadge` (local) | [228–231](../../src/canvas/FlowCanvas.tsx#L228) | Shows `Math.round(zoom*100)%` via `useViewport()` | rendered at line 517 |
 
 **(c) Hooks and effects inside `FlowCanvas`, top to bottom.**
 
 | Lines | What | Why |
 | --- | --- | --- |
-| [264–268](../../src/canvas/FlowCanvas.tsx#L264) | `nodes`, `edges`, `onNodesChange`, `onEdgesChange`, `onConnect` from `useCanvas` | the controlled pattern: store owns the arrays |
-| [270–275](../../src/canvas/FlowCanvas.tsx#L270) | `tool`, `spaceHeld`, `setInteracting`, `rightOpen`, `leftOpen` from `useApp`; `handActive = tool === "hand" \|\| spaceHeld` | decides pan-vs-select |
-| [276](../../src/canvas/FlowCanvas.tsx#L276) | `connectFrom` ref | remembers the text node a note-drag started from |
-| [277](../../src/canvas/FlowCanvas.tsx#L277) | `rfStore = useStoreApi()` | direct access to React Flow's internal store (to set `nodesSelectionActive`) |
-| [278–291](../../src/canvas/FlowCanvas.tsx#L278) | `selIdsJoined` (string of selected ids) + effect setting `rfStore.setState({ nodesSelectionActive: count > 1 })` | React Flow clears its dashed group box on node clicks; we re-assert it on every selection change (comment at 287) |
-| [282–285](../../src/canvas/FlowCanvas.tsx#L282) | `measuredCount` + effect calling `refreshEdges()` | "RF v12 drops edges created in the same tick as their nodes and never retries" (comment 279–281) — remapping the edges array forces revalidation |
-| [292–306](../../src/canvas/FlowCanvas.tsx#L292) | `pendingFocus` effect | see trace 4.8 |
-| [309–316](../../src/canvas/FlowCanvas.tsx#L309) | `preSel` + capture-phase `pointerdown` listener | see trace 4.6 (shift-click toggle) |
-| [318–329](../../src/canvas/FlowCanvas.tsx#L318) | `nodeTypes` and `edgeTypes` in `useMemo(..., [])` | **must be stable objects**: if React Flow received a new `nodeTypes` object every render it would treat every node as a new type and remount all cards |
-| [333–348](../../src/canvas/FlowCanvas.tsx#L333) | `onNodeClick` | shift toggle; pile expand; dimmed re-pile |
-| [349–352](../../src/canvas/FlowCanvas.tsx#L349) | `onNodeDoubleClick` | open the library editor for displayable nodes |
-| [356–421](../../src/canvas/FlowCanvas.tsx#L356) | `onNodeContextMenu` | trace 4.5 |
-| [424–430](../../src/canvas/FlowCanvas.tsx#L424) | OS drop listener effect | trace 4.3 |
+| [234–238](../../src/canvas/FlowCanvas.tsx#L234) | `nodes`, `edges`, `onNodesChange`, `onEdgesChange`, `onConnect` from `useCanvas` | the controlled pattern: store owns the arrays |
+| [240–243](../../src/canvas/FlowCanvas.tsx#L240) | `tool`, `spaceHeld`, `setInteracting` from `useApp`; `handActive = tool === "hand" \|\| spaceHeld` (the `rightOpen`/`leftOpen` reads for the retired side panels were removed in Phase 0) | decides pan-vs-select |
+| [244](../../src/canvas/FlowCanvas.tsx#L244) | `connectFrom` ref | remembers the text node a note-drag started from |
+| [245](../../src/canvas/FlowCanvas.tsx#L245) | `rfStore = useStoreApi()` | direct access to React Flow's internal store (to set `nodesSelectionActive`) |
+| [246–259](../../src/canvas/FlowCanvas.tsx#L246) | `selIdsJoined` (string of selected ids) + effect setting `rfStore.setState({ nodesSelectionActive: count > 1 })` | React Flow clears its dashed group box on node clicks; we re-assert it on every selection change (comment at 255) |
+| [250–253](../../src/canvas/FlowCanvas.tsx#L250) | `measuredCount` + effect calling `refreshEdges()` | "RF v12 drops edges created in the same tick as their nodes and never retries" (comment 247–249) — remapping the edges array forces revalidation |
+| [260–274](../../src/canvas/FlowCanvas.tsx#L260) | `pendingFocus` effect | see trace 4.8 |
+| [277–284](../../src/canvas/FlowCanvas.tsx#L277) | `preSel` + capture-phase `pointerdown` listener | see trace 4.6 (shift-click toggle) |
+| [286–297](../../src/canvas/FlowCanvas.tsx#L286) | `nodeTypes` and `edgeTypes` in `useMemo(..., [])` | **must be stable objects**: if React Flow received a new `nodeTypes` object every render it would treat every node as a new type and remount all cards |
+| [301–316](../../src/canvas/FlowCanvas.tsx#L301) | `onNodeClick` | shift toggle; pile expand; dimmed re-pile |
+| [317–320](../../src/canvas/FlowCanvas.tsx#L317) | `onNodeDoubleClick` | open the library editor for displayable nodes |
+| [324–389](../../src/canvas/FlowCanvas.tsx#L324) | `onNodeContextMenu` | trace 4.5 |
+| [392–398](../../src/canvas/FlowCanvas.tsx#L392) | OS drop listener effect | trace 4.3 |
 
-**(d) Every prop passed to `<ReactFlow>`** ([FlowCanvas.tsx:434–543](../../src/canvas/FlowCanvas.tsx#L434)):
+**(d) Every prop passed to `<ReactFlow>`** ([FlowCanvas.tsx:402–507](../../src/canvas/FlowCanvas.tsx#L402)):
 
 | Prop | Value | Meaning |
 | --- | --- | --- |
-| `className` | `tool-hand` when hand active; `rf-right-open` / `rf-left-open` when side panels open | CSS hooks: grab cursor ([styles.css:239](../../src/styles.css#L239)); move minimap/controls out from under a panel ([styles.css:631](../../src/styles.css#L631)) |
+| `className` | `tool-hand` when hand active | CSS hook: grab cursor ([styles.css:204](../../src/styles.css#L204)). (The `rf-right-open` / `rf-left-open` fragments that moved the minimap out from under the retired side panels were removed in Phase 0.) |
 | `nodes`, `edges` | from store | the controlled arrays |
 | `nodeTypes`, `edgeTypes` | memoized registries | which component draws which `type` |
 | `defaultEdgeOptions` | `{ type: "flow" }` | any edge without `type` uses `FlowEdge` |
@@ -230,19 +230,19 @@ Other tabs (Documents, Lines navigator — chapters 12/14) set `useApp.pendingFo
 | `onConnect` | store function | builds a typed edge via `edgeRules` |
 | `onNodeClick`, `onNodeDoubleClick`, `onNodeContextMenu` | local handlers | 4.5 / 4.6 |
 | `selectionMode` | `SelectionMode.Partial` | box-select picks nodes partly inside the box |
-| `onSelectionContextMenu` | inline ([448](../../src/canvas/FlowCanvas.tsx#L448)) | right-click on the dashed group box: batch items + Delete N + Rearrange selection |
-| `onEdgeContextMenu` | inline ([461](../../src/canvas/FlowCanvas.tsx#L461)) | "Delete connection" → `mutate` removing the edge (with snapshot) |
-| `onConnectStart` / `onConnectEnd` | inline ([476–495](../../src/canvas/FlowCanvas.tsx#L476)) | the forgiving note-drop (4.7) |
+| `onSelectionContextMenu` | inline ([416](../../src/canvas/FlowCanvas.tsx#L416)) | right-click on the dashed group box: batch items + Delete N + Rearrange selection |
+| `onEdgeContextMenu` | inline ([429](../../src/canvas/FlowCanvas.tsx#L429)) | "Delete connection" → `mutate` removing the edge (with snapshot) |
+| `onConnectStart` / `onConnectEnd` | inline ([444–463](../../src/canvas/FlowCanvas.tsx#L444)) | the forgiving note-drop (4.7) |
 | `disableKeyboardA11y` | set | turns off React Flow's own keyboard handling (arrow-key nudging, focus rings) — our keymap owns keys |
-| `onPaneClick` | inline ([497](../../src/canvas/FlowCanvas.tsx#L497)) | `setInspectorNode(null)` + `toggleRight(false)` — see gotcha in section 8 about the unmounted inspector |
-| `onPaneContextMenu` | inline ([501](../../src/canvas/FlowCanvas.tsx#L501)) | right-click on empty space: "Add text note" at the converted flow position → `canvasStore.addTextNode(pos)` |
+| `onPaneClick` | — | (removed in Phase 0 — it only cleared the retired inspector's `inspectorNodeId`/`rightOpen` state; clicking empty space now does nothing beyond React Flow's own deselect) |
+| `onPaneContextMenu` | inline ([465](../../src/canvas/FlowCanvas.tsx#L465)) | right-click on empty space: "Add text note" at the converted flow position → `canvasStore.addTextNode(pos)` |
 | `isValidConnection` | local wrapper | the rulebook |
 | `snapToGrid`, `snapGrid={[16,16]}` | set | drags land on a 16 px grid |
-| `onInit` | inline ([514](../../src/canvas/FlowCanvas.tsx#L514)) | `setRf(rf)` publishes the instance; `rf.setViewport(store.viewport)` restores the saved camera |
-| `panOnDrag` | `true` when hand active, else `[1, 2]` | hand/Space: left button pans; select: only middle (1) and right (2) buttons pan (comment at 518–519) |
+| `onInit` | inline ([478](../../src/canvas/FlowCanvas.tsx#L478)) | `setRf(rf)` publishes the instance; `rf.setViewport(store.viewport)` restores the saved camera |
+| `panOnDrag` | `true` when hand active, else `[1, 2]` | hand/Space: left button pans; select: only middle (1) and right (2) buttons pan (comment at 482–483) |
 | `selectionOnDrag` | `!handActive` | left-drag on empty space draws the selection box in select mode |
 | `nodesDraggable` | `!handActive` | cards cannot be dragged while the hand tool is on |
-| `deleteKeyCode` | `null` | React Flow will **not** delete on Delete/Backspace; our keymap does it through `deleteSelected` (one clean undo step — comment at 523) |
+| `deleteKeyCode` | `null` | React Flow will **not** delete on Delete/Backspace; our keymap does it through `deleteSelected` (one clean undo step — comment at 487) |
 | `multiSelectionKeyCode` | `"Shift"` | hold Shift to add to the selection |
 | `minZoom` / `maxZoom` | `0.05` / `2.5` | camera limits (5 %–250 %) |
 | `proOptions` | `{ hideAttribution: false }` | keeps the small "React Flow" attribution visible |
@@ -250,11 +250,11 @@ Other tabs (Documents, Lines navigator — chapters 12/14) set `useApp.pendingFo
 | `onNodeDragStart` / `onNodeDragStop` | inline | snapshot once per drag; interacting flag |
 | `onSelectionDragStart` / `onSelectionDragStop` | inline | same for group drags |
 
-Children: `<Background variant={Dots} gap={22} size={1.2} color="#26262e" />` ([544](../../src/canvas/FlowCanvas.tsx#L544)); `<MiniMap position="bottom-right" pannable zoomable nodeColor={minimapColor} nodeStrokeColor="transparent" maskColor="rgba(10,10,14,0.75)" />` ([545](../../src/canvas/FlowCanvas.tsx#L545)); `<ZoomBadge />`; `<Controls position="bottom-right" showInteractive={false} />` ([554](../../src/canvas/FlowCanvas.tsx#L554)) — `showInteractive={false}` hides the lock button. CSS pushes the controls up 168 px so they sit above the minimap ([styles.css:253](../../src/styles.css#L253)).
+Children: `<Background variant={Dots} gap={22} size={1.2} color="#26262e" />` ([508](../../src/canvas/FlowCanvas.tsx#L508)); `<MiniMap position="bottom-right" pannable zoomable nodeColor={minimapColor} nodeStrokeColor="transparent" maskColor="rgba(10,10,14,0.75)" />` ([509](../../src/canvas/FlowCanvas.tsx#L509)); `<ZoomBadge />`; `<Controls position="bottom-right" showInteractive={false} />` ([518](../../src/canvas/FlowCanvas.tsx#L518)) — `showInteractive={false}` hides the lock button. CSS pushes the controls up 168 px so they sit above the minimap ([styles.css:218](../../src/styles.css#L218)).
 
 After `</ReactFlow>` but still inside `<LodProvider>`: `<PromptAppendModal />` and `<EmptyHint />`.
 
-**(e) Keyboard handling that lives here.** Almost none, on purpose: `disableKeyboardA11y` and `deleteKeyCode={null}` hand keys to `useShortcuts` ([useShortcuts.ts:16](../../src/shortcuts/useShortcuts.ts#L16), chapter 15). Space-to-pan is implemented there: keydown sets `setSpaceHeld(true)` and blurs a focused element ([useShortcuts.ts:73](../../src/shortcuts/useShortcuts.ts#L73)); keyup/window blur clears it. `FlowCanvas` only *reads* `spaceHeld`. The only key code inside `FlowCanvas` is the modal's Ctrl+Enter/Escape ([FlowCanvas.tsx:244](../../src/canvas/FlowCanvas.tsx#L244)).
+**(e) Keyboard handling that lives here.** Almost none, on purpose: `disableKeyboardA11y` and `deleteKeyCode={null}` hand keys to `useShortcuts` ([useShortcuts.ts:16](../../src/shortcuts/useShortcuts.ts#L16), chapter 15). Space-to-pan is implemented there: keydown sets `setSpaceHeld(true)` and blurs a focused element ([useShortcuts.ts:73](../../src/shortcuts/useShortcuts.ts#L73)); keyup/window blur clears it. `FlowCanvas` only *reads* `spaceHeld`. The only key code inside `FlowCanvas` is the modal's Ctrl+Enter/Escape ([FlowCanvas.tsx:214](../../src/canvas/FlowCanvas.tsx#L214)).
 
 **(f) Gotchas.**
 - `nodeTypes`/`edgeTypes` must stay memoized (see above).
@@ -273,7 +273,7 @@ After `</ReactFlow>` but still inside `<LodProvider>`: `<PromptAppendModal />` a
 | `LodContext` | [12](../../src/canvas/LodContext.tsx#L12) | `createContext(false)` | `AssetNode`, `GenImageNode`, `GenVideoNode` |
 | `LodProvider` | [14–17](../../src/canvas/LodContext.tsx#L14) | `useStore((s) => s.transform[2] < LOD_THRESHOLD)` → `<LodContext.Provider value={low}>` | `FlowCanvas` wraps everything in it |
 
-**(c) Why it works outside `<ReactFlow>`.** `useStore` is React Flow's hook over its *internal* zustand store, whose `transform` is `[x, y, zoom]`. That store is created by `ReactFlowProvider` at the app root ([BrollCanvasApp.tsx:67](../../src/BrollCanvasApp.tsx#L67)), so `LodProvider` can read zoom even though it wraps `<ReactFlow>` from the outside.
+**(c) Why it works outside `<ReactFlow>`.** `useStore` is React Flow's hook over its *internal* zustand store, whose `transform` is `[x, y, zoom]`. That store is created by `ReactFlowProvider` at the app root ([BrollCanvasApp.tsx:66](../../src/BrollCanvasApp.tsx#L66)), so `LodProvider` can read zoom even though it wraps `<ReactFlow>` from the outside.
 
 **(d) Gotcha.** `ImageGenNode`, `VideoGenNode` and `TextNode` do **not** read the context — generators and notes stay fully drawn at any zoom. Only media cards go flat.
 
@@ -281,7 +281,7 @@ After `</ReactFlow>` but still inside `<LodProvider>`: `<PromptAppendModal />` a
 
 **(a)** "A module-level handle to the React Flow instance so non-component code (controller, keymap) can call fitView / setViewport / screenToFlowPosition" ([rfInstance.ts:1](../../src/canvas/rfInstance.ts#L1)).
 
-**(b)** The module variable `instance` starts as `null` ([rfInstance.ts:8](../../src/canvas/rfInstance.ts#L8)). `setRf(rf)` ([rfInstance.ts:10](../../src/canvas/rfInstance.ts#L10)) — called once from `onInit`. `getRf()` ([rfInstance.ts:13](../../src/canvas/rfInstance.ts#L13)) — returns the instance or `null`. Callers (grep): `FlowCanvas` (drops, pane menu, pendingFocus), `clipboard.ts` (paste position), `DockBar.tsx`/`dockDrag.ts` (add gen node at screen point), `GalleryDock.tsx`, `LinesNav.tsx`, `NodeEditor.tsx`, `ToolsRail.tsx`, `genFeature.ts` (`setCenter` after "+"), `imageGenFeature.ts`, `RightPanel.tsx`, `prompts/canvasOut.ts`, `keymap.ts` (fit/zoom shortcuts), `controller.ts` (restore viewport after loading a doc, [controller.ts:154](../../src/state/controller.ts#L154)).
+**(b)** The module variable `instance` starts as `null` ([rfInstance.ts:8](../../src/canvas/rfInstance.ts#L8)). `setRf(rf)` ([rfInstance.ts:10](../../src/canvas/rfInstance.ts#L10)) — called once from `onInit`. `getRf()` ([rfInstance.ts:13](../../src/canvas/rfInstance.ts#L13)) — returns the instance or `null`. Callers (grep): `FlowCanvas` (drops, pane menu, pendingFocus), `clipboard.ts` (paste position), `DockBar.tsx`/`dockDrag.ts` (add gen node at screen point), `LinesNav.tsx`, `ToolsRail.tsx`, `genFeature.ts` (`setCenter` in `placeGenAfter`), `prompts/canvasOut.ts`, `keymap.ts` (fit/zoom shortcuts), `controller.ts` (restore viewport after loading a doc, [controller.ts:154](../../src/state/controller.ts#L154)). (Four more callers — `GalleryDock`, `NodeEditor`, `RightPanel`, `imageGenFeature` — were removed in Phase 0.)
 
 **(c) Pattern.** This is a tiny **service locator**: code that is not a React component cannot call hooks, so the instance is parked in a module variable. Every caller uses `getRf()?.` because it is `null` until the canvas mounts.
 
@@ -295,7 +295,7 @@ After `</ReactFlow>` but still inside `<LodProvider>`: `<PromptAppendModal />` a
 
 ### 5.6 The `nodeTypes` registry — the one table to memorize
 
-Registered at [FlowCanvas.tsx:318–328](../../src/canvas/FlowCanvas.tsx#L318):
+Registered at [FlowCanvas.tsx:286–296](../../src/canvas/FlowCanvas.tsx#L286):
 
 | `type` string | Component | `data` type (types.ts) | Handles (id · kind · side · CSS class) | Reads LOD? | Can mount `<video>`? |
 | --- | --- | --- | --- | --- | --- |
@@ -317,11 +317,11 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 **(c) Logic.**
 1. Hooks ([29–32](../../src/canvas/nodes/AssetNode.tsx#L29)): `lowDetail` from `LodContext`; `posterUrl = usePosterUrl(status === "ready" ? posterKey ?? blobKey : undefined)`; `stack = useStackInfo(id)`; `hovered = useApp((s) => s.hover?.nodeId === id)` (a boolean selector, so only this card redraws when hover changes to/from it).
 2. LOD early return ([34–36](../../src/canvas/nodes/AssetNode.tsx#L34)) — flat `.asset-lod` with `avgColor`.
-3. `onEnter` ([39–43](../../src/canvas/nodes/AssetNode.tsx#L39)): only a ready, non-stacked **video**, and only when not `interacting`, sets `hover = { nodeId, x, y }`. `onLeave` clears it if it is ours.
-4. Wrapper `div` ([50–55](../../src/canvas/nodes/AssetNode.tsx#L50)) with classes `rf-selected` (when selected) and `asset-image`/`asset-video` — CSS colors the selection ring violet for images, teal for videos ([styles.css:1549](../../src/styles.css#L1549)). `NoteAnchor` first ([56](../../src/canvas/nodes/AssetNode.tsx#L56)).
+3. `onEnter` ([39–43](../../src/canvas/nodes/AssetNode.tsx#L39)): only a ready, non-stacked **video**, and only when not `interacting`, sets `hover = { nodeId }` (the `x`/`y` fields that positioned the retired floating preview were dropped in Phase 0). `onLeave` clears it if it is ours.
+4. Wrapper `div` ([50–55](../../src/canvas/nodes/AssetNode.tsx#L50)) with classes `rf-selected` (when selected) and `asset-image`/`asset-video` — CSS colors the selection ring violet for images, teal for videos ([styles.css:1467](../../src/styles.css#L1467)). `NoteAnchor` first ([56](../../src/canvas/nodes/AssetNode.tsx#L56)).
 5. `processing` → spinner card ([57–62](../../src/canvas/nodes/AssetNode.tsx#L57)); `error` → red `.broken` card with the reason in `title` ([64–69](../../src/canvas/nodes/AssetNode.tsx#L64)).
 6. `ready` ([71–105](../../src/canvas/nodes/AssetNode.tsx#L71)): `.card-badges` column with `NoteBadge` and the ♥ `like-btn` (hidden for stacked cards; `onPointerDown stopPropagation` so clicking it does not start a drag; calls `toggleLike`). Then the media ([89–97](../../src/canvas/nodes/AssetNode.tsx#L89)): **hovered video → `<video className="poster" src={toMediaSrc(path, ephemeral)} muted autoPlay loop playsInline>`**; else poster `<img>` if we have an object URL; else for images with a path, the file itself; else the flat `avgColor` rect. Flags: `uploaded` (origin), `session` (ephemeral blob URL), `dup`; `.dur` duration badge for videos via `formatDuration` ([format.ts:2](../../src/utils/format.ts#L2)); `.name`; `.stack-count` when `stack?.isTop`.
-7. `Handle type="source" id="out" className="media-out-handle"` ([108](../../src/canvas/nodes/AssetNode.tsx#L108)) — the orange dot that appears on hover ([styles.css:645](../../src/styles.css#L645)).
+7. `Handle type="source" id="out" className="media-out-handle"` ([108](../../src/canvas/nodes/AssetNode.tsx#L108)) — the orange dot that appears on hover ([styles.css:589](../../src/styles.css#L589)).
 
 **(d) Gotchas.** `AssetNode` *does* mount a `<video>` while hovered — the README's line "asset cards never contain `<video>` elements" is stale (section 8). The header's "Single/double clicks are handled centrally in FlowCanvas (metadata / preview panel)" is also stale: single click no longer opens a panel and double click opens the library editor.
 
@@ -331,7 +331,7 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 
 **(b)** `GenImageNode = memo(GenImageNodeInner)` ([121](../../src/canvas/nodes/GenImageNode.tsx#L121)).
 
-**(c) Logic.** Hooks ([26–28](../../src/canvas/nodes/GenImageNode.tsx#L26)): LOD, `url = usePosterUrl(status === "ready" ? blobKey : undefined)` (generated images store the full image under `blobKey` in the posters store), `useStackInfo`. No hover. Wrapper `genimg-wrap` + `dimmed` ([38–41](../../src/canvas/nodes/GenImageNode.tsx#L38)); CSS greys dimmed cards ([styles.css:441](../../src/styles.css#L441)). Status branches: `queued` (clock, calm — [44](../../src/canvas/nodes/GenImageNode.tsx#L44)), `generating` (spinner + shimmer sweep from CSS `::after`, [styles.css:432](../../src/styles.css#L432)), `failed` (`.genfail` with the error, [56](../../src/canvas/nodes/GenImageNode.tsx#L56)), else ready ([62–113](../../src/canvas/nodes/GenImageNode.tsx#L62)): `<img className="poster">` or flat color; `generated` flag; name; when not stacked: ♥ `like-btn` (`toggleLike`), `fs-btn` (sets `useApp.fullscreen` with the object URL — the fullscreen overlay is chapter 06), and the `select-btn` check (`togglePick`, which re-curates the batch in `genFeature`); `.stack-count` for the top pile card. Handles: `in` (`.tiny-handle`, visible on hover only — [styles.css:416](../../src/styles.css#L416)) and `out` (`.media-out-handle`).
+**(c) Logic.** Hooks ([26–28](../../src/canvas/nodes/GenImageNode.tsx#L26)): LOD, `url = usePosterUrl(status === "ready" ? blobKey : undefined)` (generated images store the full image under `blobKey` in the posters store), `useStackInfo`. No hover. Wrapper `genimg-wrap` + `dimmed` ([38–41](../../src/canvas/nodes/GenImageNode.tsx#L38)); CSS greys dimmed cards ([styles.css:406](../../src/styles.css#L406)). Status branches: `queued` (clock, calm — [44](../../src/canvas/nodes/GenImageNode.tsx#L44)), `generating` (spinner + shimmer sweep from CSS `::after`, [styles.css:397](../../src/styles.css#L397)), `failed` (`.genfail` with the error, [56](../../src/canvas/nodes/GenImageNode.tsx#L56)), else ready ([62–113](../../src/canvas/nodes/GenImageNode.tsx#L62)): `<img className="poster">` or flat color; `generated` flag; name; when not stacked: ♥ `like-btn` (`toggleLike`), `fs-btn` (sets `useApp.fullscreen` with the object URL — the fullscreen overlay is chapter 06), and the `select-btn` check (`togglePick`, which re-curates the batch in `genFeature`); `.stack-count` for the top pile card. Handles: `in` (`.tiny-handle`, visible on hover only — [styles.css:381](../../src/styles.css#L381)) and `out` (`.media-out-handle`).
 
 **(d) Gotcha.** The model name shown while generating comes from `modelById(d.model).name` ([48](../../src/canvas/nodes/GenImageNode.tsx#L48)) — `modelById` falls back to `MODELS[1]` for unknown ids ([models.ts:45](../../src/gen/models.ts#L45)).
 
@@ -343,7 +343,7 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 
 **(c) Logic.** Two URL hooks: `posterUrl` from `posterKey` and `clipUrl` from `blobKey` ([22–23](../../src/canvas/nodes/GenVideoNode.tsx#L22)) — the clip bytes (webm) and the poster are both in the posters store. `hovered` boolean selector ([25](../../src/canvas/nodes/GenVideoNode.tsx#L25)). `onEnter` requires `status === "ready"`, not stacked, not interacting ([31–35](../../src/canvas/nodes/GenVideoNode.tsx#L31)). Render ([74–80](../../src/canvas/nodes/GenVideoNode.tsx#L74)): **`hovered && clipUrl` → `<video className="poster" src={clipUrl} muted autoPlay loop playsInline>`**, else poster `<img>`, else flat color. Badges: `generated`, `.dur` (`durationSec`s), name, ♥, fullscreen (uses `d.src ?? posterUrl` — [103](../../src/canvas/nodes/GenVideoNode.tsx#L103)), select check, stack count. Handles `in`/`out` like the image card.
 
-**(d) Gotcha.** CSS rule `.asset-card video.poster { position: absolute; inset: 0 }` ([styles.css:189](../../src/styles.css#L189)) exists because "a bare `<video>` renders at natural pixels (2160px wide!)" (the comment sits just above it, [styles.css:187–188](../../src/styles.css#L187)).
+**(d) Gotcha.** CSS rule `.asset-card video.poster { position: absolute; inset: 0 }` ([styles.css:154](../../src/styles.css#L154)) exists because "a bare `<video>` renders at natural pixels (2160px wide!)" (the comment sits just above it, [styles.css:152–153](../../src/styles.css#L152)).
 
 ### 5.10 `src/canvas/nodes/ImageGenNode.tsx` — the image generator ("the machine")
 
@@ -354,7 +354,7 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 **(c) Logic, in order.**
 1. Settings with defaults ([21–23](../../src/canvas/nodes/ImageGenNode.tsx#L21)): `model = modelById(d.model)`, `aspect ?? DEFAULT_ASPECT`, `batch ?? DEFAULT_BATCH`.
 2. **Local prompt state** ([27–28](../../src/canvas/nodes/ImageGenNode.tsx#L27)): the textarea edits `useState` locally and commits to the store on blur (`commitPrompt`, [69](../../src/canvas/nodes/ImageGenNode.tsx#L69)); the effect `useEffect(() => setPrompt(d.prompt), [d.prompt])` reflects undo/redo. `canvasStore.commitPrompt` takes one snapshot per editing session and skips no-op commits ([canvasStore.ts:272](../../src/state/canvasStore.ts#L272)).
-3. `focusPromptId` effect ([33–38](../../src/canvas/nodes/ImageGenNode.tsx#L33)): when `useApp.focusPromptId === id` (set by "+ → Generate image"), focus the textarea and clear the flag.
+3. `focusPromptId` effect ([33–38](../../src/canvas/nodes/ImageGenNode.tsx#L33)): when `useApp.focusPromptId === id` (set by `genFeature.newGenFromImage`, which has no UI caller since the + button was removed in Phase 0 — Phase 2 exposes it as a command), focus the textarea and clear the flag.
 4. `refNames` ([44–53](../../src/canvas/nodes/ImageGenNode.tsx#L44)): names of nodes connected by `kind === "ref"` edges, via `useShallow` — the comment explains the infinite-render trap without it.
 5. Click-outside closes menus ([56–66](../../src/canvas/nodes/ImageGenNode.tsx#L56)).
 6. Helpers: `patch` → `updateNodeData` (no snapshot) ([68](../../src/canvas/nodes/ImageGenNode.tsx#L68)); `onPromptChange` opens the `@` popup when the text ends with `@` ([71–75](../../src/canvas/nodes/ImageGenNode.tsx#L71)); `insertMention` replaces the trailing `@` with `@N ` and commits ([76–82](../../src/canvas/nodes/ImageGenNode.tsx#L76)); `deleteNode` removes the node and its edges via `mutate` (snapshotted) ([84–88](../../src/canvas/nodes/ImageGenNode.tsx#L84)); `copyPrompt` → clipboard + toast.
@@ -363,7 +363,7 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 9. `<ModelPicker>` when `menu === "model"` ([179–187](../../src/canvas/nodes/ImageGenNode.tsx#L179)) — `ModelPicker.tsx` is a sibling file not in this chapter's list (it is a plain dropdown over `gen/models.ts`; chapter 09 covers models). Aspect `.mini-menu` ([188–203](../../src/canvas/nodes/ImageGenNode.tsx#L188)).
 10. Handles: `ref` target with a click handler → `addRefUploads(id)` (file picker → uploads become reference cards) ([206–218](../../src/canvas/nodes/ImageGenNode.tsx#L206)); `out` source ([219](../../src/canvas/nodes/ImageGenNode.tsx#L219)).
 
-**(d) Gotchas.** The classes `nodrag`, `nowheel`, `nopan` are React Flow conventions: elements with them do not start a node drag / do not zoom on wheel / do not pan. Forgetting `nodrag` on a textarea makes typing-selection drag the card. The node object is created with `width: 380` ([canvasStore.ts:207](../../src/state/canvasStore.ts#L207)) and `.gen2-card` is 380 px ([styles.css:292](../../src/styles.css#L292)) — they match for image generators.
+**(d) Gotchas.** The classes `nodrag`, `nowheel`, `nopan` are React Flow conventions: elements with them do not start a node drag / do not zoom on wheel / do not pan. Forgetting `nodrag` on a textarea makes typing-selection drag the card. The node object is created with `width: 380` ([canvasStore.ts:207](../../src/state/canvasStore.ts#L207)) and `.gen2-card` is 380 px ([styles.css:257](../../src/styles.css#L257)) — they match for image generators.
 
 ### 5.11 `src/canvas/nodes/VideoGenNode.tsx` — the video generator
 
@@ -379,9 +379,9 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 5. `refsHint` ([128](../../src/canvas/nodes/VideoGenNode.tsx#L128)) uses `videoRefsAllowed(model, mode)` ([models.ts:128](../../src/gen/models.ts#L128)): videos are allowed as references only on Omni Flash + Ingredients.
 6. Chips ([151–165](../../src/canvas/nodes/VideoGenNode.tsx#L151)): in Ingredients mode the refs chip; in Frames mode `1✓ 2· frames`.
 7. Pill ([192–231](../../src/canvas/nodes/VideoGenNode.tsx#L192)): batch, model, duration, aspect, **mode toggle** (also opens the canvas library panel: `setLibOpen("canvas", true)`, [212](../../src/canvas/nodes/VideoGenNode.tsx#L212)), 📖, copy, delete. Menus: `ModelPicker` with `VIDEO_MODELS`, duration `.mini-menu` from `model.durations`, aspect menu.
-8. **Handles — all mounted in both modes** ([267–319](../../src/canvas/nodes/VideoGenNode.tsx#L267)): the comment explains "the inactive mode's handles become invisible 'ghosts' so edges made in the other mode keep their anchor when the user toggles back & forth." `ref` is `isConnectable` only in Ingredients and clicks `addRefUploads`; `frameFirst` (`top: 58%`) and `frameLast` (`top: 82%`) are connectable only in Frames and click `setFrameUpload(id, "first"|"last")`; `.ghost` is `opacity: 0; pointer-events: none` ([styles.css:628](../../src/styles.css#L628)); `.filled` slots turn orange.
+8. **Handles — all mounted in both modes** ([267–319](../../src/canvas/nodes/VideoGenNode.tsx#L267)): the comment explains "the inactive mode's handles become invisible 'ghosts' so edges made in the other mode keep their anchor when the user toggles back & forth." `ref` is `isConnectable` only in Ingredients and clicks `addRefUploads`; `frameFirst` (`top: 58%`) and `frameLast` (`top: 82%`) are connectable only in Frames and click `setFrameUpload(id, "first"|"last")`; `.ghost` is `opacity: 0; pointer-events: none` ([styles.css:576](../../src/styles.css#L576)); `.filled` slots turn orange.
 
-**(d) Gotchas.** `.react-flow__node-videoGen .gen2-card { width: 440px }` ([styles.css:1863](../../src/styles.css#L1863)) while the node object says `width: 380` ([canvasStore.ts:207](../../src/state/canvasStore.ts#L207)). React Flow v12 applies `node.width` as an inline style on the wrapper, so — my reading — the wrapper is 380 px and the card overflows it by 60 px; layout math using `measured.width` would see 380. I could not confirm whether that is intended.
+**(d) Gotchas.** `.react-flow__node-videoGen .gen2-card { width: 440px }` ([styles.css:1754](../../src/styles.css#L1754)) while the node object says `width: 380` ([canvasStore.ts:207](../../src/state/canvasStore.ts#L207)). React Flow v12 applies `node.width` as an inline style on the wrapper, so — my reading — the wrapper is 380 px and the card overflows it by 60 px; layout math using `measured.width` would see 380. I could not confirm whether that is intended.
 
 ### 5.12 `src/canvas/nodes/TextNode.tsx` — the sticky note
 
@@ -389,16 +389,18 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 
 ### 5.13 `src/canvas/nodes/noteBits.tsx` — the two halves of the note system
 
-- `NoteAnchor` ([noteBits.tsx:11](../../src/canvas/nodes/noteBits.tsx#L11)) — `<Handle type="target" position={Top} id="note" className="note-anchor" />`. Invisible until the node is hovered, a connection is in progress, or `body.noting` ([styles.css:1596–1604](../../src/styles.css#L1596)). Every card type except `text` renders it first in its wrapper.
+- `NoteAnchor` ([noteBits.tsx:11](../../src/canvas/nodes/noteBits.tsx#L11)) — `<Handle type="target" position={Top} id="note" className="note-anchor" />`. Invisible until the node is hovered, a connection is in progress, or `body.noting` ([styles.css:1514–1522](../../src/styles.css#L1514)). Every card type except `text` renders it first in its wrapper.
 - `NoteBadge({ nodeId })` ([noteBits.tsx:17](../../src/canvas/nodes/noteBits.tsx#L17)) — selector returns `collectNoteTexts(nodes, edges, nodeId).join("␞")` — **a primitive string**, with the comment "a fresh array every snapshot would loop React". If empty → `null`; else a yellow badge with the sticky icon, an `<em>N</em>` count when > 1, and all texts in `title` (hover tooltip). `collectNoteTexts` ([batchOps.ts:42](../../src/gen/batchOps.ts#L42)) walks `kind === "note"` edges into the node and reads the source text nodes' `text`.
 
-### 5.14 `src/canvas/nodes/GenNode.tsx` — **dead code**
+### 5.14 `src/canvas/nodes/GenNode.tsx` — **removed in Phase 0**
 
-An older generator shell ("visuals copied from the ElevenLabs Flows reference", Run "intentionally disabled", [GenNode.tsx:1–5](../../src/canvas/nodes/GenNode.tsx#L1)). It exports `GenNode = memo(GenNodeInner)` ([63](../../src/canvas/nodes/GenNode.tsx#L63)) with a local `LOOKS` table, a blur-commit textarea, a disabled Run button, handles `in` (videoGen only) and `out`. **This looks unused — I found no importers**: the registry maps `imageGen`/`videoGen` to `ImageGenNode`/`VideoGenNode`, and no file imports `./nodes/GenNode`. Its CSS (`.gen-node`, `.gen-head`, `.gen-well`, `.gen-foot`, `.gen-run`, `.gen-chips`, [styles.css:141–177](../../src/styles.css#L141)) is therefore also unused. `docs/CODE_TOUR.md` line 35 still describes it as "the Image/Video generation card shells" — stale.
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-### 5.15 `src/canvas/nodes/PlusButton.tsx` — **dead code**
+### 5.15 `src/canvas/nodes/PlusButton.tsx` — **removed in Phase 0**
 
-`PlusButton({ nodeId, kind })` ([PlusButton.tsx:10](../../src/canvas/nodes/PlusButton.tsx#L10)) is a "+" that opens a two-item menu calling `newGenFromImage` / `newVideoFromMedia`. **I found no importers** — `GenImageNode`/`AssetNode` no longer render it. The CSS `.plus-wrap`, `.plus-btn`, `.plus-menu` ([styles.css:462–481](../../src/styles.css#L462), [654](../../src/styles.css#L654)) and the README's "+ button (middle-right)" are leftovers. The behavior survives elsewhere: `newGenFromImage`/`newVideoFromMedia` are still exported by `genFeature.ts` and used by other chrome (chapter 07).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
+
+The doorway it used to open lives on: right-click an image card and pick "→ Video gen · START frame / END frame / ingredient" or "→ Image gen · ingredient" — those items call `spawnFrameGens`/`spawnIngredientGens` in `spawnGens.ts` ([FlowCanvas.tsx:353–371](../../src/canvas/FlowCanvas.tsx#L353), chapter 07). `newGenFromImage`/`newVideoFromMedia` are still exported by `genFeature.ts` but have no UI caller today; Phase 2 exposes them as a command.
 
 ### 5.16 `src/canvas/edges/FlowEdge.tsx` — the one edge component
 
@@ -424,8 +426,8 @@ An older generator shell ("visuals copied from the ElevenLabs Flows reference", 
 | --- | --- | --- | --- |
 | `isValidConnection(conn, nodes)` | [33–57](../../src/canvas/edgeRules.ts#L33) | the legality test | `FlowCanvas` (React Flow prop), `buildEdgeForConnection` |
 | `buildEdgeForConnection(conn, nodes)` | [60–87](../../src/canvas/edgeRules.ts#L60) | user-drawn connection → typed edge or `null` | `canvasStore.onConnect` |
-| `resultEdge(genId, resultNodeId)` | [90–101](../../src/canvas/edgeRules.ts#L90) | generator `out` → result `in`, `kind: "result"`, `deletable: false` | `genFeature.ts:168`, `imageGenFeature.ts:122` |
-| `refEdge(sourceId, genId, slot?)` | [104–116](../../src/canvas/edgeRules.ts#L104) | system-made reference edge (`out` → `ref`/`frameFirst`/`frameLast`), `deletable: true` | `genFeature.ts` (uploads, "+"), `LeftPanel.tsx` (`assignFrame`), `imageGenFeature.ts` |
+| `resultEdge(genId, resultNodeId)` | [90–101](../../src/canvas/edgeRules.ts#L90) | generator `out` → result `in`, `kind: "result"`, `deletable: false` | `genFeature.ts:168` |
+| `refEdge(sourceId, genId, slot?)` | [104–116](../../src/canvas/edgeRules.ts#L104) | system-made reference edge (`out` → `ref`/`frameFirst`/`frameLast`), `deletable: true` | `genFeature.ts` (uploads, `newGenFromImage`/`newVideoFromMedia`), `frameAssign.ts` (`assignFrame`, `assignFrameFromSpec`) |
 
 Local helpers: `isImageSource` ([19–24](../../src/canvas/edgeRules.ts#L19)) = `genImage` or `asset` with `kind === "image"`; `isVideoSource` ([26–31](../../src/canvas/edgeRules.ts#L26)) = `genVideo` or `asset` with `kind === "video"`.
 
@@ -442,9 +444,9 @@ Local helpers: `isImageSource` ([19–24](../../src/canvas/edgeRules.ts#L19)) = 
 
 **(d) `buildEdgeForConnection` logic.** Text source → `{ kind: "note" }` edge with `targetHandle: "note"` and *no* legality check beyond that ([62–72](../../src/canvas/edgeRules.ts#L62)); otherwise re-validate, derive `slot` from the handle (`frameFirst→"first"`, `frameLast→"last"`), and return `{ kind: "ref", slot, deletable: true, tone: "normal" }` ([74–86](../../src/canvas/edgeRules.ts#L74)). Every edge gets `id: newId("edge")` ([ids.ts:2](../../src/utils/ids.ts#L2)) and `type: "flow"`.
 
-**(e) The one-connection-per-slot rule lives in two places.** The store refuses an exact duplicate (same source/target/kind/slot, [canvasStore.ts:134](../../src/state/canvasStore.ts#L134)); the `onEdgeCreated` listener in `genFeature.ts` ([789–806](../../src/gen/genFeature.ts#L789)) removes the *previous* occupant of a slot when a new one arrives; `setFrameUpload` ([genFeature.ts:535](../../src/gen/genFeature.ts#L535)) and `assignFrame` ([LeftPanel.tsx:22](../../src/panels/LeftPanel.tsx#L22)) do the same replacement for upload/dock-made slots.
+**(e) The one-connection-per-slot rule lives in two places.** The store refuses an exact duplicate (same source/target/kind/slot, [canvasStore.ts:134](../../src/state/canvasStore.ts#L134)); the `onEdgeCreated` listener in `genFeature.ts` ([789–806](../../src/gen/genFeature.ts#L789)) removes the *previous* occupant of a slot when a new one arrives; `setFrameUpload` ([genFeature.ts:535](../../src/gen/genFeature.ts#L535)) and `assignFrame` ([frameAssign.ts:16](../../src/canvas/frameAssign.ts#L16)) do the same replacement for upload/dock-made slots.
 
-**(f) `FlowEdgeData.kind` values** ([types.ts:103–115](../../src/types.ts#L103)): `ref` (feeds a generator), `result` (generator output), `note` (text attached), `link` ("misc") — `link` is only produced by `migrations.ts:60` as a default for legacy edges lacking data, and by `imageGenFeature.ts:435` (a module no `src/` file imports — only tests do). Nothing in `src/canvas/` creates `link` edges today.
+**(f) `FlowEdgeData.kind` values** ([types.ts:103–115](../../src/types.ts#L103)): `ref` (feeds a generator), `result` (generator output), `note` (text attached), `link` ("misc") — `link` is only produced by `migrations.ts:62` as a default for legacy edges lacking data (its other producer, `imageGenFeature.ts`, was removed in Phase 0). Nothing in `src/canvas/` creates `link` edges today.
 
 ### 5.18 `src/canvas/stackInfo.ts` — "am I in a pile, how big, am I on top?"
 
@@ -482,7 +484,7 @@ Gotcha: the `genImage` branch keys on `batchId`; a stacked `genVideo` result fal
 
 *`keepPileColumn`* — keeps `[100×200, 100×200]`, `pileTop = 100×200`, `centerY = 0`, `{ leftEdgeX: 50 }`: slots are 3 cards → `total = 600 + 52 = 652`, `y0 = −326`; keep 1 at y `−326`, keep 2 at `−100`, pile anchor at `126` = `−100 + 200 + 26`. The pile then cascades from `(50, 126)` using `stackLayout`. With `pileTop = null` the anchor is `null`.
 
-**(d) Who calls what** (from grep): `genFeature.ts` uses `batchColumnX` + `columnLayout` for result columns ([genFeature.ts:180](../../src/gen/genFeature.ts#L180)), `columnLayout` with `{ rightEdgeX: geo.left − REF_GAP_X }` for reference columns ([349](../../src/gen/genFeature.ts#L349)), `keepPileColumn` + `stackLayout` for piles ([394–397](../../src/gen/genFeature.ts#L394)), and `REF_GAP_X` to place a "+"-spawned generator right of its media ([740](../../src/gen/genFeature.ts#L740)). The generator's geometry (`left`, `right`, `centerY`) comes from `genGeometry` ([genFeature.ts:95](../../src/gen/genFeature.ts#L95)) with `GEN_W = 380`, `GEN_H = 240` fallbacks ([genFeature.ts:92–93](../../src/gen/genFeature.ts#L92)). Card sizes per aspect come from `ASPECT_CARD` ([models.ts:52](../../src/gen/models.ts#L52)), e.g. 9:16 → 176×313. Chapter 10 explains the layout *decisions*; this file is only the ruler.
+**(d) Who calls what** (from grep): `genFeature.ts` uses `batchColumnX` + `columnLayout` for result columns ([genFeature.ts:180](../../src/gen/genFeature.ts#L180)), `columnLayout` with `{ rightEdgeX: geo.left − REF_GAP_X }` for reference columns ([349](../../src/gen/genFeature.ts#L349)), `keepPileColumn` + `stackLayout` for piles ([394–397](../../src/gen/genFeature.ts#L394)), and `REF_GAP_X` to place a generator spawned in front of a media card by `placeGenAfter` ([740](../../src/gen/genFeature.ts#L740)). The generator's geometry (`left`, `right`, `centerY`) comes from `genGeometry` ([genFeature.ts:95](../../src/gen/genFeature.ts#L95)) with `GEN_W = 380`, `GEN_H = 240` fallbacks ([genFeature.ts:92–93](../../src/gen/genFeature.ts#L92)). Card sizes per aspect come from `ASPECT_CARD` ([models.ts:52](../../src/gen/models.ts#L52)), e.g. 9:16 → 176×313. Chapter 10 explains the layout *decisions*; this file is only the ruler.
 
 ### 5.20 `src/media/gridPlace.ts` — where 500 dropped files go
 
@@ -516,31 +518,31 @@ Note that React Flow's own `Node`/`Edge` types are imported from `@xyflow/react`
 
 | Lines | What it styles |
 | --- | --- |
-| [39](../../src/styles.css#L39), [1782–1783](../../src/styles.css#L1782) | `.canvas-wrap` (flex row) and `.canvas-stage` (the React Flow host) |
+| [39](../../src/styles.css#L39), [1696–1697](../../src/styles.css#L1696) | `.canvas-wrap` (flex row) and `.canvas-stage` (the React Flow host) |
 | [131–136](../../src/styles.css#L131) | `.empty-hint` overlay |
-| [141–177](../../src/styles.css#L141) | `.gen-node` family — the dead `GenNode` shell |
-| [145](../../src/styles.css#L145) | `.rf-selected .asset-card` accent ring (base), overridden per type at [1541–1550](../../src/styles.css#L1541) (image family violet `--image`, video family teal `--video`) |
-| [182–213](../../src/styles.css#L182) | `.asset-card`, `.poster`, `video.poster`, `.name`, `.dur`, `.flag`, `.pending/.broken`, `.small-name`, `.asset-lod`, `.spin` |
-| [235–279](../../src/styles.css#L235) | **React Flow overrides**: `.react-flow` bg, `.tool-hand` grab cursors, `.react-flow__handle` default 9 px accent dot, `.react-flow__edge-path` defaults, minimap, controls (+168 px bottom margin), `.react-flow__selection` (the marquee), `.react-flow__nodesselection-rect` (the dashed group box, grown 14 px / later 18 px and `pointer-events: none` at [1558–1571](../../src/styles.css#L1558) "so shift-click can toggle nodes underneath"), attribution |
-| [284–334](../../src/styles.css#L284) | generator: `.node-float-head`, `.gen2-card` (380 px), `.gen2-prompt`, `.gen2-actions`, `.run-btn`, `.chip-btn/.chip-info`, `.gen-pill`, `.pill-btn` |
-| [376–401](../../src/styles.css#L376) | `.mini-menu`, `.mention-pop` |
-| [404–422](../../src/styles.css#L404) | handles: `.ref-handle` (26 px orange circle at `left:-13px; top:72%`), `.out-handle`, `.tiny-handle` (hidden until hover / `connectionindicator`) |
-| [425–460](../../src/styles.css#L425) | `.genimg.generating` shimmer, `.dimmed`, `.select-btn`, `.stack-count` |
-| [462–481](../../src/styles.css#L462), [654](../../src/styles.css#L654) | `.plus-*` (dead PlusButton) |
-| [484–496](../../src/styles.css#L484) | `.edge-x`, `.edge-count` |
-| [499–511](../../src/styles.css#L499) | `.ctx-menu` (chapter 06) |
-| [514](../../src/styles.css#L514), [517](../../src/styles.css#L517) | `.flag.session` offset; `.react-flow__connection-path` (the line while dragging a connection) |
-| [617–632](../../src/styles.css#L617) | `.ref-handle.slot` (22 px, blue-grey, `.filled` orange), `.slot-label`, `.ghost`, `.rf-right-open/.rf-left-open` panel shifts |
-| [645–651](../../src/styles.css#L645) | `.media-out-handle` (hover-only orange output dot) |
-| [657–663](../../src/styles.css#L657) | `.edge-tag` |
-| [904–914](../../src/styles.css#L904), [1808–1817](../../src/styles.css#L1808) | `.like-btn`, `.select-btn` (second block restyles them as glass squares, green pick, pink like) |
-| [1553–1571](../../src/styles.css#L1553) | selection marquee/group box final look |
-| [1574–1613](../../src/styles.css#L1574) | `.text-node*`, `.note-anchor` (+ `body.noting`), `.note-badge` |
-| [1800–1805](../../src/styles.css#L1800) | `.zoom-badge` (above the minimap) |
-| [1858–1863](../../src/styles.css#L1858) | `.append-box`; videoGen `.gen2-card` 440 px |
-| [1942–1947](../../src/styles.css#L1942) | `.fs-btn` |
-| [2056–2062](../../src/styles.css#L2056) | `.card-badges` (one right-aligned badge column) |
-| [2121–2135](../../src/styles.css#L2121) | `.queued` and `.genfail` result states |
+| — | `.gen-node` family (the retired `GenNode` shell) — removed in Phase 0; only the `.rf-selected .gen-node` half of the combined selector on line 142 remains |
+| [142](../../src/styles.css#L142) | `.rf-selected .asset-card` accent ring (base), overridden per type at [1459–1468](../../src/styles.css#L1459) (image family violet `--image`, video family teal `--video`) |
+| [147–178](../../src/styles.css#L147) | `.asset-card`, `.poster`, `video.poster`, `.name`, `.dur`, `.flag`, `.pending/.broken`, `.small-name`, `.asset-lod`, `.spin` |
+| [200–244](../../src/styles.css#L200) | **React Flow overrides**: `.react-flow` bg, `.tool-hand` grab cursors, `.react-flow__handle` default 9 px accent dot, `.react-flow__edge-path` defaults, minimap, controls (+168 px bottom margin), `.react-flow__selection` (the marquee), `.react-flow__nodesselection-rect` (the dashed group box, grown 14 px / later 18 px and `pointer-events: none` at [1476–1489](../../src/styles.css#L1476) "so shift-click can toggle nodes underneath"), attribution |
+| [249–299](../../src/styles.css#L249) | generator: `.node-float-head`, `.gen2-card` (380 px), `.gen2-prompt`, `.gen2-actions`, `.run-btn`, `.chip-btn/.chip-info`, `.gen-pill`, `.pill-btn` |
+| [341–366](../../src/styles.css#L341) | `.mini-menu`, `.mention-pop` |
+| [369–387](../../src/styles.css#L369) | handles: `.ref-handle` (26 px orange circle at `left:-13px; top:72%`), `.out-handle`, `.tiny-handle` (hidden until hover / `connectionindicator`) |
+| [390–425](../../src/styles.css#L390) | `.genimg.generating` shimmer, `.dimmed`, `.select-btn`, `.stack-count` |
+| [427–439](../../src/styles.css#L427), [598](../../src/styles.css#L598) | `.plus-wrap` / `.plus-menu` — a remnant of the `PlusButton` removed in Phase 0 (the `.plus-btn` rules were pruned; these two survived the sweep and style nothing) |
+| [442–454](../../src/styles.css#L442) | `.edge-x`, `.edge-count` |
+| [457–469](../../src/styles.css#L457) | `.ctx-menu` (chapter 06) |
+| [472](../../src/styles.css#L472), [475](../../src/styles.css#L475) | `.flag.session` offset; `.react-flow__connection-path` (the line while dragging a connection) |
+| [565–577](../../src/styles.css#L565) | `.ref-handle.slot` (22 px, blue-grey, `.filled` orange), `.slot-label`, `.ghost` (the `.rf-right-open/.rf-left-open` panel shifts that followed were removed in Phase 0) |
+| [589–595](../../src/styles.css#L589) | `.media-out-handle` (hover-only orange output dot) |
+| [601–607](../../src/styles.css#L601) | `.edge-tag` |
+| [848–858](../../src/styles.css#L848), [1722–1731](../../src/styles.css#L1722) | `.like-btn`, `.select-btn` (second block restyles them as glass squares, green pick, pink like) |
+| [1471–1489](../../src/styles.css#L1471) | selection marquee/group box final look |
+| [1492–1531](../../src/styles.css#L1492) | `.text-node*`, `.note-anchor` (+ `body.noting`), `.note-badge` |
+| [1714–1719](../../src/styles.css#L1714) | `.zoom-badge` (above the minimap) |
+| [1750–1754](../../src/styles.css#L1750) | `.append-box`; videoGen `.gen2-card` 440 px |
+| [1787–1792](../../src/styles.css#L1787) | `.fs-btn` |
+| [1893–1899](../../src/styles.css#L1893) | `.card-badges` (one right-aligned badge column) |
+| [1957–1971](../../src/styles.css#L1957) | `.queued` and `.genfail` result states |
 
 Classes React Flow itself adds that we rely on: `.react-flow__node`, `.react-flow__node-<type>` (e.g. `.react-flow__node-videoGen`), `.react-flow__handle`, `.connectionindicator` (a handle that could accept the current drag), `.react-flow__pane`, `.react-flow__panel.right/left`, `.react-flow__selection`, `.react-flow__nodesselection-rect`.
 
@@ -557,15 +559,15 @@ Classes React Flow itself adds that we rely on: `.react-flow__node`, `.react-flo
 | This part → other part | Via what | Owner chapter |
 | --- | --- | --- |
 | FlowCanvas → canvasStore | `useCanvas` selectors (`nodes`, `edges`, `id`, selected ids, measured count); `onNodesChange`/`onEdgesChange`/`onConnect`; `snapshot`, `mutate`, `updateNodeData`, `deleteSelected`, `refreshEdges`, `setViewport`, `addTextNode` | 04 |
-| FlowCanvas / nodes → useApp | reads `tool`, `spaceHeld`, `rightOpen`, `leftOpen`, `pendingFocus`, `hover`, `focusPromptId`, `promptAppend`, `queuePending`, `interacting`; writes `setInteracting`, `setHover`, `openCtxMenu`, `setPromptAppend`, `setPendingFocus`, `setFocusPrompt` (clears `focusPromptId` once the textarea has focus), `setFullscreen`, `openPromptPicker`, `setLibOpen`, `toast`, `setInspectorNode`, `toggleRight` | 04 (store), 06 (the chrome that draws menus/toasts/fullscreen) |
+| FlowCanvas / nodes → useApp | reads `tool`, `spaceHeld`, `pendingFocus`, `hover`, `focusPromptId`, `promptAppend`, `queuePending`, `interacting`; writes `setInteracting`, `setHover`, `openCtxMenu`, `setPromptAppend`, `setPendingFocus`, `setFocusPrompt` (clears `focusPromptId` once the textarea has focus), `setFullscreen`, `openPromptPicker`, `setLibOpen`, `toast` | 04 (store), 06 (the chrome that draws menus/toasts/fullscreen) |
 | FlowCanvas → controller | `ingestFiles(files, flowPos)` on OS drops | 04 / 08 |
 | FlowCanvas → platform | `listenForOsFileDrops` | 03 |
 | nodes → media | `usePosterUrl` (object URLs), `toMediaSrc` | 08 |
 | nodes / FlowCanvas → genFeature | `toggleLike`, `togglePick`, `expandStackFor`, `recollapseBatch`, `deleteUnpicked`, `rearrange`, `expandRefs`, `collapseRefs`, `addRefUploads`, `setFrameUpload`, `generateImages`, `generateVideos` | 09 / 10 |
-| FlowCanvas → batchOps, spawnGens, LeftPanel.assignFrame, canvasBridge.sendToLibrary, gallery/projects stores (lazy) | context-menu actions | 10, 07, 11, 13 |
+| FlowCanvas → batchOps, spawnGens, frameAssign.assignFrame, canvasBridge.sendToLibrary | context-menu actions | 10, 07, 11 |
 | FlowCanvas → openMediaEditor → library | double-click opens the library editor | 11 |
 | edgeRules ← canvasStore | `buildEdgeForConnection` inside `onConnect` | 04 |
-| edgeRules → genFeature / LeftPanel / imageGenFeature | `refEdge`, `resultEdge` | 09 / 10 |
+| edgeRules → genFeature / frameAssign | `refEdge`, `resultEdge` | 09 / 10 / 07 |
 | canvasStore → listeners | `onEdgeCreated` pub/sub (microtask) → `genFeature.ts:789` | 04 / 10 |
 | autoLayout ← genFeature | pure functions | 10 |
 | gridPlace ← canvasStore | `gridPositions` | 04 |
@@ -573,17 +575,17 @@ Classes React Flow itself adds that we rely on: `.react-flow__node`, `.react-flo
 | mouseTracker → useShortcuts | `lastMouse` for paste | 15 |
 | LodContext → media cards | `useContext(LodContext)` | (this chapter) |
 
-Events/listeners this part installs: `window pointerdown` (capture) for shift-click pre-selection ([FlowCanvas.tsx:314](../../src/canvas/FlowCanvas.tsx#L314)), `window pointermove` in `mouseTracker.ts`, the OS drop listener, and per-generator `window pointerdown` listeners while a menu is open ([ImageGenNode.tsx:64](../../src/canvas/nodes/ImageGenNode.tsx#L64), [VideoGenNode.tsx:92](../../src/canvas/nodes/VideoGenNode.tsx#L92)).
+Events/listeners this part installs: `window pointerdown` (capture) for shift-click pre-selection ([FlowCanvas.tsx:282](../../src/canvas/FlowCanvas.tsx#L282)), `window pointermove` in `mouseTracker.ts`, the OS drop listener, and per-generator `window pointerdown` listeners while a menu is open ([ImageGenNode.tsx:64](../../src/canvas/nodes/ImageGenNode.tsx#L64), [VideoGenNode.tsx:92](../../src/canvas/nodes/VideoGenNode.tsx#L92)).
 
 ---
 
 ## 7. System design view
 
-**Pattern 1 — Controlled component / store-owned graph.** React Flow is used in *controlled* mode: `nodes`/`edges` come from `canvasStore`, and React Flow can only *request* changes through `onNodesChange`/`onEdgesChange`/`onConnect` ([FlowCanvas.tsx:436–443](../../src/canvas/FlowCanvas.tsx#L436)). Evidence: the header comment "nodes/edges + change handlers come from canvasStore" ([FlowCanvas.tsx:3](../../src/canvas/FlowCanvas.tsx#L3)) and `applyNodeChanges` in the store ([canvasStore.ts:128](../../src/state/canvasStore.ts#L128)). Why: one source of truth makes undo (`snapshot`), autosave (`rev`), tab switching (`loadDoc`) and feature code (`mutate`) trivial — they all touch one array. Trade-off: every drag frame flows through zustand and re-renders `FlowCanvas`; the code pays that back with `memo` on every card and cheap primitive selectors. If you instead let React Flow keep its own state (uncontrolled `defaultNodes`), undo and persistence would have to read React Flow's internals.
+**Pattern 1 — Controlled component / store-owned graph.** React Flow is used in *controlled* mode: `nodes`/`edges` come from `canvasStore`, and React Flow can only *request* changes through `onNodesChange`/`onEdgesChange`/`onConnect` ([FlowCanvas.tsx:404–411](../../src/canvas/FlowCanvas.tsx#L404)). Evidence: the header comment "nodes/edges + change handlers come from canvasStore" ([FlowCanvas.tsx:3](../../src/canvas/FlowCanvas.tsx#L3)) and `applyNodeChanges` in the store ([canvasStore.ts:128](../../src/state/canvasStore.ts#L128)). Why: one source of truth makes undo (`snapshot`), autosave (`rev`), tab switching (`loadDoc`) and feature code (`mutate`) trivial — they all touch one array. Trade-off: every drag frame flows through zustand and re-renders `FlowCanvas`; the code pays that back with `memo` on every card and cheap primitive selectors. If you instead let React Flow keep its own state (uncontrolled `defaultNodes`), undo and persistence would have to read React Flow's internals.
 
-**Pattern 2 — Registry (strategy by type string).** `nodeTypes`/`edgeTypes` map a string in the data to a component ([FlowCanvas.tsx:318–329](../../src/canvas/FlowCanvas.tsx#L318)). Adding a card kind never touches the drawing loop.
+**Pattern 2 — Registry (strategy by type string).** `nodeTypes`/`edgeTypes` map a string in the data to a component ([FlowCanvas.tsx:286–297](../../src/canvas/FlowCanvas.tsx#L286)). Adding a card kind never touches the drawing loop.
 
-**Pattern 3 — Single rulebook (DRY validation).** `edgeRules.ts` is read by React Flow (drag-time validity) and by the store (creation) — "so the rules live once" ([edgeRules.ts:4](../../src/canvas/edgeRules.ts#L4)). If you put the rules in `FlowCanvas`, system-made edges (uploads, "+", dock) could silently violate them.
+**Pattern 3 — Single rulebook (DRY validation).** `edgeRules.ts` is read by React Flow (drag-time validity) and by the store (creation) — "so the rules live once" ([edgeRules.ts:4](../../src/canvas/edgeRules.ts#L4)). If you put the rules in `FlowCanvas`, system-made edges (uploads, spawned generators, frame assignment) could silently violate them.
 
 **Pattern 4 — Pub/sub to avoid import cycles.** `canvasStore.onEdgeCreated` lets `genFeature.ts` react to hand-drawn edges "without the store importing them (avoids an import cycle)" ([canvasStore.ts:30–31](../../src/state/canvasStore.ts#L30)). The notify is a microtask so the listener sees the edge already in the store.
 
@@ -593,7 +595,7 @@ Events/listeners this part installs: `window pointerdown` (capture) for shift-cl
 
 **Pattern 7 — Service locator for the camera.** `rfInstance.ts` parks the instance so non-components can drive the camera ([rfInstance.ts:1–4](../../src/canvas/rfInstance.ts#L1)). Trade-off: a hidden global, always `null`-checked.
 
-**Pattern 8 — Local state + commit-on-blur for text.** Generator prompts edit local state and commit on blur "so undo gets one clean history entry per editing session (and typing stays fast)" ([GenNode.tsx:22–23](../../src/canvas/nodes/GenNode.tsx#L22), the same idea in `ImageGenNode`/`VideoGenNode`). Notes do the opposite (store on every keystroke) because badges must update live.
+**Pattern 8 — Local state + commit-on-blur for text.** Generator prompts edit local state and commit on blur through `canvasStore.commitPrompt` ([ImageGenNode.tsx:69](../../src/canvas/nodes/ImageGenNode.tsx#L69), [ImageGenNode.tsx:113](../../src/canvas/nodes/ImageGenNode.tsx#L113); the same idea in `VideoGenNode`), which takes one snapshot per editing session and skips no-op commits ([canvasStore.ts:272](../../src/state/canvasStore.ts#L272)) — so undo gets one clean history entry per editing session and typing stays fast. Notes do the opposite (store on every keystroke) because badges must update live.
 
 **What the design protects.**
 - *Undo correctness*: snapshots at drag start, on connect, on delete, on prompt commit; never on hydration or layout nudges (`{ snapshot: false }`).
@@ -604,11 +606,11 @@ Events/listeners this part installs: `window pointerdown` (capture) for shift-cl
 **How you would extend it — "to add a new node type you would touch":**
 1. `src/types.ts` — add its `data` interface (with `[key: string]: unknown`).
 2. `src/canvas/nodes/<NewNode>.tsx` — the component: wrap in `memo`, render `NoteAnchor`/`NoteBadge` if notes should attach, add `Handle`s with ids, add `nodrag`/`nowheel`/`nopan` on inputs, read `LodContext` if it is a media card.
-3. `src/canvas/FlowCanvas.tsx` — register it in `nodeTypes` ([318](../../src/canvas/FlowCanvas.tsx#L318)); extend `minimapColor` ([48](../../src/canvas/FlowCanvas.tsx#L48)); add context-menu items if needed.
+3. `src/canvas/FlowCanvas.tsx` — register it in `nodeTypes` ([286](../../src/canvas/FlowCanvas.tsx#L286)); extend `minimapColor` ([48](../../src/canvas/FlowCanvas.tsx#L48)); add context-menu items if needed.
 4. `src/canvas/edgeRules.ts` — say which connections into/out of it are legal and what `buildEdgeForConnection` should produce.
 5. `src/state/canvasStore.ts` — an `add<New>Node` mutation (with `snapshot` and `cascadeFrom`), or reuse `mutate`.
 6. `src/styles.css` — its classes, plus a `.react-flow__node-<type> .rf-selected …` selection color.
-7. If it is displayable media: `src/preview/displayable.ts` (`isDisplayable`, `useDisplayable`) so double-click and editors work; `storage/migrations.ts` if old docs need a default.
+7. If it is displayable media: `src/preview/displayable.ts` (`isDisplayable`) so double-click opens the editor; `storage/migrations.ts` if old docs need a default.
 8. A way to create it (dock button, context menu, or feature code — chapter 07).
 
 To add a new **edge kind**: extend `FlowEdgeData.kind` in `types.ts`, produce it in `edgeRules.ts`, and style/label it in `FlowEdge.tsx`.
@@ -617,21 +619,21 @@ To add a new **edge kind**: extend `FlowEdgeData.kind` in `types.ts`, produce it
 
 ## 8. Things that trip people up
 
-1. **`onlyRenderVisibleElements` is not used.** README line 58 ("off-screen nodes unmount (`onlyRenderVisibleElements`)") and `CODE_TOUR.md` line 25 ("culling") are stale — the prop is not passed in [FlowCanvas.tsx:434–543](../../src/canvas/FlowCanvas.tsx#L434). All nodes are mounted; LOD is the only zoom-out saving.
-2. **Asset cards *do* mount `<video>` when hovered** ([AssetNode.tsx:89–90](../../src/canvas/nodes/AssetNode.tsx#L89)). README line 190 ("asset cards never contain `<video>` elements… exactly one hover player") is stale; README line 48 is the current rule. `src/preview/HoverPreview.tsx` (the old floating preview) exists but **no file imports it** — it is not mounted.
-3. **The "inspector" path is dead in the current build.** `onPaneClick` calls `setInspectorNode(null)` and `toggleRight(false)` ([FlowCanvas.tsx:497–500](../../src/canvas/FlowCanvas.tsx#L497)), and the `rf-right-open`/`rf-left-open` classes exist — but `RightPanel.tsx` and `NodeEditor.tsx` are imported by **no** file in `src/` (grep), `LeftPanel.tsx` is imported only for its `assignFrame`/`assignFrameFromSpec` functions (never as a component), and `useApp.openInspector` has no callers. The only `toggleRight(true)` call in the codebase sits inside the unmounted `RightPanel.tsx:228`, so in the running app nothing ever sets `rightOpen`/`leftOpen` to true and those classes never apply. Double-click opens the **library editor** instead. (My reading: leftovers from an earlier design; harmless.)
-4. **Dead files:** `GenNode.tsx` (5.14), `PlusButton.tsx` (5.15), and the CSS for them. `imageGenFeature.ts` is not imported by any `src/` file (only by tests), so its `onEdgeCreated` listener and its `"link"` edges never run in the app.
-5. **`CODE_TOUR.md` line 45 "platform.ts — THE ONLY file that touches Tauri"** is out of date: nine files import `@tauri-apps/*` (`docsStore`, `galleryMedia`, `galleryStore`, `canvasBridge`, `exporter`, `libraryFs`, `RightPanel`, `platform`, `promptsStore`).
+1. **`onlyRenderVisibleElements` is not used.** README line 56 ("off-screen nodes unmount (`onlyRenderVisibleElements`)") is stale — the prop is not passed in [FlowCanvas.tsx:402–507](../../src/canvas/FlowCanvas.tsx#L402). All nodes are mounted; LOD is the only zoom-out saving.
+2. **Asset cards *do* mount `<video>` when hovered** ([AssetNode.tsx:89–90](../../src/canvas/nodes/AssetNode.tsx#L89)). README line 188 still opens with "asset cards never contain `<video>` elements" before stating the real rule ("only the hovered card mounts one"); README line 47 is the current rule. The old floating preview (`src/preview/HoverPreview.tsx`) was removed in Phase 0.
+3. **The "inspector" path was removed in Phase 0.** `FlowCanvas` used to carry an `onPaneClick` that cleared `inspectorNodeId`/`rightOpen` and `rf-right-open`/`rf-left-open` class fragments, all for a `RightPanel`/`NodeEditor` inspector that no file mounted. Phase 0 deleted those components, the store fields (`inspectorNodeId`, `rightOpen`, `leftOpen`, `rightTab`, `galleryDockOpen` and their setters) and the remnants in `FlowCanvas`, `keymap.ts` and `styles.css`. Double-click opens the **library editor** (4.6); a single click only selects.
+4. **Dead files were removed in Phase 0:** `GenNode.tsx` (5.14), `PlusButton.tsx` (5.15) and most of their CSS; `imageGenFeature.ts` (an older image-only feature module that only tests imported) and its test. Its `onEdgeCreated` listener and `"link"` edges therefore no longer exist anywhere.
+5. **`platform.ts` is not "THE ONLY file that touches Tauri"** (its own header claims so): seven files import `@tauri-apps/*` today (`docsStore`, `galleryStore`, `canvasBridge`, `exporter`, `libraryFs`, `platform`, `promptsStore`); `galleryMedia` and `RightPanel`, which also did, were removed in Phase 0.
 6. **Colors in comments vs. CSS.** Comments say "blue reference input" and "accent (picked results, blue)"; the CSS/constants are orange (`#ff8a3c` handles, `#e8762c` accent edges). Do not hunt for a blue.
-7. **Same-tick node+edge inserts lose edges in React Flow v12** — hence `refreshEdges` on measured-count change ([FlowCanvas.tsx:279–285](../../src/canvas/FlowCanvas.tsx#L279)) and the `requestAnimationFrame(() => refreshEdges())` calls in `spawnGens.ts` ([45](../../src/canvas/spawnGens.ts#L45), [75](../../src/canvas/spawnGens.ts#L75)), `genFeature.insertBatch` ([genFeature.ts:173](../../src/gen/genFeature.ts#L173)) and `LeftPanel.assignFrame` ([LeftPanel.tsx:63](../../src/panels/LeftPanel.tsx#L63)). If you add code that inserts a node and an edge to it in one `mutate`, copy that pattern.
+7. **Same-tick node+edge inserts lose edges in React Flow v12** — hence `refreshEdges` on measured-count change ([FlowCanvas.tsx:247–253](../../src/canvas/FlowCanvas.tsx#L247)) and the `requestAnimationFrame(() => refreshEdges())` calls in `spawnGens.ts` ([45](../../src/canvas/spawnGens.ts#L45), [75](../../src/canvas/spawnGens.ts#L75)), `genFeature.insertBatch` ([genFeature.ts:173](../../src/gen/genFeature.ts#L173)) and `frameAssign.assignFrame` ([frameAssign.ts:57](../../src/canvas/frameAssign.ts#L57)). If you add code that inserts a node and an edge to it in one `mutate`, copy that pattern.
 8. **`nodeTypes` must be memoized**; `useMemo(..., [])` is not decoration.
 9. **Windows / WebView2 realities.** OS drops arrive as *physical* pixels and are divided by `devicePixelRatio` ([platform.ts:84–86](../../src/platform/platform.ts#L84)); the Tauri drop handler swallows HTML5 drag events inside the app (README note 1), which is why dock-drag uses pointer events (`dockDrag.ts`, chapter 07) and why `onConnectEnd` does its own hit-test with `closest(".react-flow__node")`.
 10. **`panOnDrag={[1, 2]}`** means right-drag pans in select mode; right-*click* (no move) still opens our menus because React Flow only treats it as a pan after movement.
 11. **`deleteKeyCode={null}` + `disableKeyboardA11y`** — if Delete "does nothing", look at `useShortcuts.ts`/`keymap.ts`, not here.
-12. **Shift-click relies on a capture-phase listener** ([FlowCanvas.tsx:314](../../src/canvas/FlowCanvas.tsx#L314)); anything that stops `pointerdown` propagation before `window` (capture runs first, so this is rare) would break the toggle.
+12. **Shift-click relies on a capture-phase listener** ([FlowCanvas.tsx:282](../../src/canvas/FlowCanvas.tsx#L282)); anything that stops `pointerdown` propagation before `window` (capture runs first, so this is rare) would break the toggle.
 13. **`stackInfo.isTop` with all-zero zIndex** — see 5.18; every member of a reference pile reports `isTop`.
 14. **`spawnGens.ts` writes fields the node components do not read** (`model: "veo-3.1"` on a *video* generator — the component reads `videoModel`; `ingredients`, `frameFirst`/`frameLast` specs; and `model: "nano-banana"` on image generators, which is not a real `ModelId` — [spawnGens.ts:37](../../src/canvas/spawnGens.ts#L37), [67](../../src/canvas/spawnGens.ts#L67)). It also builds edges with its **own** local `refEdge` ([spawnGens.ts:18](../../src/canvas/spawnGens.ts#L18)) whose data is just `{ kind: "ref", slot }` — no `deletable: true`, no `tone` — so those edges show no ✕. I could not confirm this is intended; the video node falls back to `videoModelById(undefined)` (= Omni Flash) and the image node to `modelById("nano-banana")` (= Nano Banana 2).
-15. **Stale Run titles and comments.** The Run buttons in `ImageGenNode` ([127](../../src/canvas/nodes/ImageGenNode.tsx#L127)) and `VideoGenNode` ([169](../../src/canvas/nodes/VideoGenNode.tsx#L169)) still carry the tooltip "Generate (placeholder renders for now)", and the dead `GenNode`'s disabled Run says "Generation wiring comes later" — whether generation is real now is chapter 09's question. Likewise the comment above `onNodeClick` ("One click = metadata panel; double click = preview panel", [FlowCanvas.tsx:331](../../src/canvas/FlowCanvas.tsx#L331)) and the `GenImageNode` header ("double-click opens the player", [GenImageNode.tsx:10](../../src/canvas/nodes/GenImageNode.tsx#L10)) describe the old panels; today a single click only selects and a double-click opens the library editor.
+15. **Stale Run titles and comments.** The Run buttons in `ImageGenNode` ([127](../../src/canvas/nodes/ImageGenNode.tsx#L127)) and `VideoGenNode` ([169](../../src/canvas/nodes/VideoGenNode.tsx#L169)) still carry the tooltip "Generate (placeholder renders for now)" — whether generation is real now is chapter 09's question. Likewise the comment above `onNodeClick` ("One click = metadata panel; double click = preview panel", [FlowCanvas.tsx:299](../../src/canvas/FlowCanvas.tsx#L299)) and the `GenImageNode` header ("double-click opens the player", [GenImageNode.tsx:10](../../src/canvas/nodes/GenImageNode.tsx#L10)) describe the old panels; today a single click only selects and a double-click opens the library editor.
 16. **`handActive` also disables node dragging**, not just box selection — with the hand tool you cannot move cards.
 17. **Minimap colors** come from `avgColor` written by the probe; before hydration cards are grey `#4a4a55` ([FlowCanvas.tsx:49](../../src/canvas/FlowCanvas.tsx#L49)).
 
@@ -641,13 +643,13 @@ To add a new **edge kind**: extend `FlowEdgeData.kind` in `types.ts`, produce it
 
 1. **Who owns the `nodes` array — React Flow or the app?** The app (`canvasStore`). React Flow only sends `NodeChange`s; `onNodesChange` applies them with `applyNodeChanges` ([canvasStore.ts:127](../../src/state/canvasStore.ts#L127)).
 2. **Why is `nodeTypes` wrapped in `useMemo`?** So the object identity is stable; a new object each render would make React Flow remount every node.
-3. **What converts a mouse position to a canvas position, and where is it used?** `rf.screenToFlowPosition` — OS drops ([FlowCanvas.tsx:428](../../src/canvas/FlowCanvas.tsx#L428)), pane context menu, dock drops, paste.
+3. **What converts a mouse position to a canvas position, and where is it used?** `rf.screenToFlowPosition` — OS drops ([FlowCanvas.tsx:396](../../src/canvas/FlowCanvas.tsx#L396)), pane context menu, dock drops, paste.
 4. **Which node types react to zoom, and how many components subscribe to the zoom?** `asset`, `genImage`, `genVideo` read `LodContext`; exactly one (`LodProvider`) subscribes (plus the `ZoomBadge`).
 5. **List the handle ids on a `videoGen` node.** `note` (top target), `ref`, `frameFirst`, `frameLast` (left targets), `out` (right source).
 6. **Can a user draw a line into a `genImage` card's `in` handle?** Not with media — `isValidConnection` has no `true` branch for media sources aimed at `genImage`/`genVideo` targets; only `resultEdge` uses `in`. A text note *is* accepted on any non-text node, but `buildEdgeForConnection` re-docks it at the `note` anchor, so even then nothing ends up on `in`.
 7. **When does a video reference into a video generator become legal?** Only when the generator runs Omni Flash in Ingredients mode (`videoRefsAllowed`).
 8. **Why does `NoteBadge` join texts with `"␞"` instead of returning an array?** A selector must return a stable/equal value; a fresh array each time would re-render forever.
 9. **`columnLayout([{w:100,h:50},{w:200,h:50}], 0, { rightEdgeX: 300 })` — what are the x values?** 200 and 100 (right edges aligned at 300).
-10. **How many undo steps does a 3-second drag create, and where is the snapshot taken?** One, at `onNodeDragStart` ([FlowCanvas.tsx:534](../../src/canvas/FlowCanvas.tsx#L534)).
+10. **How many undo steps does a 3-second drag create, and where is the snapshot taken?** One, at `onNodeDragStart` ([FlowCanvas.tsx:498](../../src/canvas/FlowCanvas.tsx#L498)).
 11. **What happens when you zoom out below 28 %?** `LodProvider`'s boolean flips; media cards render `.asset-lod` rectangles in their `avgColor`; no `<img>`/`<video>` exists.
 12. **Where are the frame-slot "one image per slot" rules enforced?** Duplicate refusal in `canvasStore.onConnect`, replacement in the `onEdgeCreated` listener in `genFeature.ts`, and in `setFrameUpload`/`assignFrame`.

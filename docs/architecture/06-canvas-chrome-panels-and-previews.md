@@ -1,6 +1,6 @@
-# Chapter 06 — Around the canvas: dock, tabs strip, rails, right panel (inspector), context menu, clipboard, previews and fullscreen
+# Chapter 06 — Around the canvas: dock, tabs strip, rails, context menu, clipboard, previews and fullscreen
 
-> **Files covered:** `src/BrollCanvasApp.tsx` (the layout), `src/canvas/DockBar.tsx`, `src/canvas/dockDrag.ts`, `src/canvas/TopBar.tsx`, `src/canvas/TabsBar.tsx`, `src/canvas/StatusBar.tsx`, `src/canvas/Toasts.tsx`, `src/canvas/ContextMenu.tsx`, `src/canvas/CanvasActions.tsx`, `src/canvas/NodeEditor.tsx`, `src/canvas/ModelPicker.tsx`, `src/canvas/RenameBar.tsx`, `src/canvas/LeftRail.tsx`, `src/canvas/ToolsRail.tsx`, `src/canvas/GalleryDock.tsx`, `src/canvas/LinesNav.tsx`, `src/canvas/clipboard.ts`, `src/canvas/openMediaEditor.ts`, `src/panels/LeftPanel.tsx`, `src/panels/RightPanel.tsx`, `src/preview/HoverPreview.tsx`, `src/preview/PlayerModal.tsx`, `src/preview/displayable.ts`, `src/media/Fullscreen.tsx`, `src/media/SizeCtl.tsx`
+> **Files covered:** `src/BrollCanvasApp.tsx` (the layout), `src/canvas/DockBar.tsx`, `src/canvas/dockDrag.ts`, `src/canvas/TopBar.tsx`, `src/canvas/TabsBar.tsx`, `src/canvas/StatusBar.tsx`, `src/canvas/Toasts.tsx`, `src/canvas/ContextMenu.tsx`, `src/canvas/CanvasActions.tsx`, `src/canvas/ModelPicker.tsx`, `src/canvas/RenameBar.tsx`, `src/canvas/LeftRail.tsx`, `src/canvas/ToolsRail.tsx`, `src/canvas/LinesNav.tsx`, `src/canvas/clipboard.ts`, `src/canvas/openMediaEditor.ts`, `src/canvas/frameAssign.ts`, `src/preview/displayable.ts`, `src/media/Fullscreen.tsx`, `src/media/SizeCtl.tsx` (the retired `NodeEditor`, `GalleryDock`, `LeftPanel`, `RightPanel`, `HoverPreview` and `PlayerModal` files were removed in Phase 0 — see chapter 17)
 > **Read this after:** chapters 04 and 05   **Time to read:** ~75 min
 
 ---
@@ -11,7 +11,7 @@ Chapter 05 explained the big dotted drawing surface (React Flow) and the cards o
 
 People call this kind of UI the **"chrome"** (the frame around the main content, the way a web browser's address bar and tabs are the chrome around a web page). None of it *stores* canvas content; it only *shows* state and *triggers* actions. The content itself lives in the stores from chapter 04.
 
-One important thing this chapter must tell you honestly: **six of the files in the list are not mounted anywhere** (they are leftovers from an older design), and two of them do not even compile under the project's type checker. You will learn which ones are live and which are dead, so you never waste time "fixing" a panel the user cannot see.
+One piece of history you need: this area used to carry **six files that were not mounted anywhere** (leftovers from an older design — a right-hand inspector, a node editor, a frame dock, a gallery dock, a floating hover card and a player modal), and two of them did not even compile. **Phase 0 deleted all six** (see the Migration log in chapter 17); the one live thing that lived inside them — the frame-assignment helpers — moved to `src/canvas/frameAssign.ts`. This chapter now describes only what is on screen, and keeps a short "removed" stub where each old section was, so older notes still make sense.
 
 ---
 
@@ -65,42 +65,42 @@ One important thing this chapter must tell you honestly: **six of the files in t
 
 ### 3.1 The layout skeleton (what mounts where)
 
-Everything in this chapter is mounted from one place: [BrollCanvasApp.tsx:66-97](../../src/BrollCanvasApp.tsx#L66). Read it with the drawing below.
+Everything in this chapter is mounted from one place: [BrollCanvasApp.tsx:65-96](../../src/BrollCanvasApp.tsx#L65). Read it with the drawing below.
 
 ```text
 window
-└── <ReactFlowProvider>                                      BrollCanvasApp.tsx:67
-    ├── div.app-shell  (flex column, full height)            :68   CSS styles.css:38
-    │   ├── <TopBar/>                 42px                     :69
-    │   ├── <TabsBar/>  (only when view === "canvas") 36px    :70
-    │   ├── div.canvas-wrap  (flex ROW; display:none when      :71   CSS :39 + :1783
+└── <ReactFlowProvider>                                      BrollCanvasApp.tsx:66
+    ├── div.app-shell  (flex column, full height)            :67   CSS styles.css:38
+    │   ├── <TopBar/>                 42px                     :68
+    │   ├── <TabsBar/>  (only when view === "canvas") 36px    :69
+    │   ├── div.canvas-wrap  (flex ROW; display:none when      :70   CSS :39 + :1697
     │   │   │               view !== "canvas" — NOT unmounted)
-    │   │   ├── <LeftRail/>                  38px              :72
-    │   │   ├── <LinesNav/>   (if linesOpen) 200–520px         :73
-    │   │   ├── div.canvas-stage (flex:1, position:relative)   :74   CSS :1782
-    │   │   │   ├── <FlowCanvas/>   ← chapter 05               :75
-    │   │   │   │     └── ZoomBadge (bottom-right, inside RF)   FlowCanvas.tsx:553
-    │   │   │   ├── <CanvasActions/>   absolute top-center     :76
-    │   │   │   ├── <LibraryEditor/>   absolute right edge     :77   (chapter 11)
-    │   │   │   ├── <RenameBar/>       absolute top-center     :78
-    │   │   │   ├── <DockBar/>         absolute bottom-center  :79
-    │   │   │   └── <StatusBar/>       absolute bottom-left    :80
-    │   │   ├── <CanvasLibPanel/> (if libOpen.canvas) 340px–70vw :82
-    │   │   ├── <TerminalPanel/>  (if open) 280px–60vw, def 360 :83   (chapter 09)
-    │   │   └── <ToolsRail host="canvas"/>   38px              :84
-    │   ├── <LibraryView/>   (only when view === "library")    :86
-    │   ├── <PromptsView/>   (view === "prompts")              :87
-    │   ├── <DocsView/>      (view === "docs")                 :88
-    │   ├── <SettingsView/>  (view === "settings")             :89
-    │   ├── <PromptPicker/>  (overlay, chapter 13)             :90
-    │   └── <FullscreenOverlay/>  (fixed, z 200)               :91
-    ├── <Cheatsheet/>   (modal, chapter 15)                    :93
-    ├── <Toasts/>       (fixed bottom-center)                  :94
-    ├── <ContextMenu/>  (fixed, z 90)                          :95
-    └── div.boot "Loading canvas…" while !ready                :96
+    │   │   ├── <LeftRail/>                  38px              :71
+    │   │   ├── <LinesNav/>   (if linesOpen) 200–520px         :72
+    │   │   ├── div.canvas-stage (flex:1, position:relative)   :73   CSS :1696
+    │   │   │   ├── <FlowCanvas/>   ← chapter 05               :74
+    │   │   │   │     └── ZoomBadge (bottom-right, inside RF)   FlowCanvas.tsx:517
+    │   │   │   ├── <CanvasActions/>   absolute top-center     :75
+    │   │   │   ├── <LibraryEditor/>   absolute right edge     :76   (chapter 11)
+    │   │   │   ├── <RenameBar/>       absolute top-center     :77
+    │   │   │   ├── <DockBar/>         absolute bottom-center  :78
+    │   │   │   └── <StatusBar/>       absolute bottom-left    :79
+    │   │   ├── <CanvasLibPanel/> (if libOpen.canvas) 340px–70vw :81
+    │   │   ├── <TerminalPanel/>  (if open) 280px–60vw, def 360 :82   (chapter 09)
+    │   │   └── <ToolsRail host="canvas"/>   38px              :83
+    │   ├── <LibraryView/>   (only when view === "library")    :85
+    │   ├── <PromptsView/>   (view === "prompts")              :86
+    │   ├── <DocsView/>      (view === "docs")                 :87
+    │   ├── <SettingsView/>  (view === "settings")             :88
+    │   ├── <PromptPicker/>  (overlay, chapter 13)             :89
+    │   └── <FullscreenOverlay/>  (fixed, z 200)               :90
+    ├── <Cheatsheet/>   (modal, chapter 15)                    :92
+    ├── <Toasts/>       (fixed bottom-center)                  :93
+    ├── <ContextMenu/>  (fixed, z 90)                          :94
+    └── div.boot "Loading canvas…" while !ready                :95
 ```
 
-Before a project is chosen, the component returns only `<ProjectGate/>` + `<Toasts/>` ([BrollCanvasApp.tsx:57-64](../../src/BrollCanvasApp.tsx#L57)); the whole shell above is not drawn.
+Before a project is chosen, the component returns only `<ProjectGate/>` + `<Toasts/>` ([BrollCanvasApp.tsx:56-63](../../src/BrollCanvasApp.tsx#L56)); the whole shell above is not drawn.
 
 **The key sentence: the canvas chrome is a flex row of in-flow panels (rail, navigator, stage, library, terminal, rail), plus a handful of absolutely-positioned overlays inside `canvas-stage`, plus three fixed overlays (toasts, context menu, fullscreen) that live outside the stage.**
 
@@ -110,7 +110,7 @@ Before a project is chosen, the component returns only `<ProjectGate/>` + `<Toas
            ┌───────────────────────────── appStore (useApp) ─────────────────────────────┐
            │ view · tool · spaceHeld · interacting · hover · toasts · ctxMenu · fullscreen │
            │ linesOpen · libOpen{canvas,docs} · renamingNode · inspectorW · pendingFocus    │
-           │ queuePending · canvases · activeId · (dead: rightOpen/leftOpen/inspectorNodeId)│
+           │ queuePending · canvases · activeId · promptAppend · focusPromptId                │
            └────────────▲──────────────────────────────────────────────────▲──────────────┘
        subscribe/write  │                                                  │ write
    ┌────────────────────┴──────────────┐                 ┌─────────────────┴──────────────────┐
@@ -123,9 +123,9 @@ Before a project is chosen, the component returns only `<ProjectGate/>` + `<Toas
           ▼           ▼        ▼
    controller.ts   canvasStore   feature modules
    (switch/create/ (addGenNode,  (genFeature.rearrange / togglePick,
-   delete/rename   addTextNode,  LeftPanel.assignFrame*, clipboard.paste*,
+   delete/rename   addTextNode,  frameAssign.assignFrame*, clipboard.paste*,
    canvas, import, mutate,       openMediaEditor → libraryStore.openEditor,
-   leaveProject)   updateNodeData) galleryStore.publish)
+   leaveProject)   updateNodeData) canvasBridge.sendToLibrary)
 ```
 
 **Analogy.** Think of a TV studio. The canvas (chapter 05) is the stage where the show happens. This chapter is the *control room around the stage*: the light switches (dock), the channel list (tabs), the wall clock (status bar), the intercom (toasts), the clipboard on the desk (copy/paste), the monitors you can slide out (library panel, terminal, lines navigator), and the big screen you can throw a picture onto (fullscreen). The control room never *is* the show; it presses buttons that tell the stage (stores + controller) what to do, and it watches the stage (subscribes) to show what is going on.
@@ -136,31 +136,32 @@ I grepped every file in `src/` for imports of each component. This is the result
 
 | File | Status today | Evidence |
 | --- | --- | --- |
-| `DockBar.tsx`, `dockDrag.ts` | **live** | mounted at BrollCanvasApp:79 |
-| `TopBar.tsx` | **live** | :69 |
-| `TabsBar.tsx` | **live** (canvas view only) | :70 |
-| `StatusBar.tsx` | **live** | :80 |
-| `Toasts.tsx` | **live** (twice: gate + shell) | :61 and :94 |
-| `ContextMenu.tsx` | **live** | :95 |
-| `CanvasActions.tsx` | **live** | :76 |
-| `RenameBar.tsx` | **live** | :78 |
-| `LeftRail.tsx` | **live** | :72 |
-| `LinesNav.tsx` | **live** (when `linesOpen`) | :73 |
-| `ToolsRail.tsx` (`ToolsRail`, `CanvasLibPanel`) | **live** (canvas + docs host) | :82, :84, DocsView:917 |
+| `DockBar.tsx`, `dockDrag.ts` | **live** | mounted at BrollCanvasApp:78 |
+| `TopBar.tsx` | **live** | :68 |
+| `TabsBar.tsx` | **live** (canvas view only) | :69 |
+| `StatusBar.tsx` | **live** | :79 |
+| `Toasts.tsx` | **live** (twice: gate + shell) | :60 and :93 |
+| `ContextMenu.tsx` | **live** | :94 |
+| `CanvasActions.tsx` | **live** | :75 |
+| `RenameBar.tsx` | **live** | :77 |
+| `LeftRail.tsx` | **live** | :71 |
+| `LinesNav.tsx` | **live** (when `linesOpen`) | :72 |
+| `ToolsRail.tsx` (`ToolsRail`, `CanvasLibPanel`) | **live** (canvas + docs host) | :81, :83, DocsView:917 |
 | `ModelPicker.tsx` | **live** (inside generator cards) | ImageGenNode:180, VideoGenNode:233 |
 | `clipboard.ts` | **live** (`copySelection`, `pasteAt`) | useShortcuts.ts:9,47,52 |
-| `openMediaEditor.ts` | **live** (double-click a card) | FlowCanvas:351 |
-| `Fullscreen.tsx` | **live** | BrollCanvasApp:91 |
-| `SizeCtl.tsx` | **live** (Library, Gallery views) | LibraryView:712, GalleryView:30 |
-| `displayable.ts` | **partly live** — `isDisplayable` used by FlowCanvas:350; `useDisplayable` only by dead panels; `spatialOrder` has **no callers** | grep |
-| `panels/LeftPanel.tsx` | **component dead, helpers live** — `assignFrame`, `assignFrameFromSpec`, `FrameSpec` are imported by FlowCanvas, GalleryDock, ToolsRail, spawnGens; the `LeftPanel` component itself is never mounted | grep |
-| `panels/RightPanel.tsx` | **dead** — never imported | grep |
-| `canvas/NodeEditor.tsx` | **dead AND does not type-check** (uses `nodeEditor`/`setNodeEditor`, which `AppState` does not have) | `npx tsc --noEmit` errors TS2339 at NodeEditor.tsx:24,61,85 |
-| `preview/HoverPreview.tsx` | **dead** — never imported; hover playback now happens *inside* the card (see 4.12) | grep; AssetNode:89, GenVideoNode:74 |
-| `preview/PlayerModal.tsx` | **dead AND does not type-check** (uses `playerNodeId`/`openPlayer`, not in `AppState`) | tsc TS2339 at PlayerModal.tsx:25,26 |
-| `canvas/GalleryDock.tsx` | **dead** — never imported | grep |
+| `openMediaEditor.ts` | **live** (double-click a card) | FlowCanvas:319 |
+| `Fullscreen.tsx` | **live** | BrollCanvasApp:90 |
+| `SizeCtl.tsx` | **live** (Library view) | LibraryView:712 |
+| `displayable.ts` | **live** — exports only `isDisplayable`, used by FlowCanvas:318 (the panel-facing `useDisplayable`/`spatialOrder` were pruned in Phase 0) | grep |
+| `canvas/frameAssign.ts` | **live** — `assignFrame`, `assignFrameFromSpec`, `FrameSpec` (moved verbatim out of the retired `LeftPanel.tsx` in Phase 0); imported by FlowCanvas, ToolsRail, spawnGens, tests/batchOps.test.ts | grep |
+| `panels/LeftPanel.tsx` (component) | **removed in Phase 0** | chapter 17 |
+| `panels/RightPanel.tsx` | **removed in Phase 0** | chapter 17 |
+| `canvas/NodeEditor.tsx` | **removed in Phase 0** (it also did not type-check — it used `nodeEditor`/`setNodeEditor`, which `AppState` never had) | chapter 17 |
+| `preview/HoverPreview.tsx` | **removed in Phase 0**; hover playback happens *inside* the card (see 4.12) | AssetNode:89, GenVideoNode:74 |
+| `preview/PlayerModal.tsx` | **removed in Phase 0** (it also did not type-check — `playerNodeId`/`openPlayer` were not in `AppState`) | chapter 17 |
+| `canvas/GalleryDock.tsx` | **removed in Phase 0** | chapter 17 |
 
-> **Why it still "works":** Vite only bundles files that are reachable from `main.tsx` by imports, so dead files never reach the browser. But `npm run build` runs `tsc --noEmit` over *all* of `src` and `tests` ([tsconfig.json](../../tsconfig.json) `"include": ["src", "tests"]`), so the two broken files make the production build fail until they are fixed or deleted. (A third broken file, `src/docs/SourceEditor.tsx`, belongs to chapter 12.) I ran the type check myself to confirm this; it was not a guess.
+> **Why the dead files never broke the running app, and why they still had to go:** Vite only bundles files that are reachable from `main.tsx` by imports, so unmounted files never reached the browser. But `npm run build` runs `tsc --noEmit` over *all* of `src` and `tests` ([tsconfig.json](../../tsconfig.json) `"include": ["src", "tests"]`), so the two broken files (plus `src/docs/SourceEditor.tsx`, chapter 12) made the production build fail. Phase 0 deleted them; `tsc` is green and `npm run check` (typecheck + tests) is the gate every commit must pass.
 
 ---
 
@@ -187,8 +188,8 @@ I grepped every file in `src/` for imports of each component. This is the result
 ### 4.3 Life of a view switch (TopBar → Library and back)
 
 1. You click "Library" in the top bar → `setView("library")` ([TopBar.tsx:41](../../src/canvas/TopBar.tsx#L41)).
-2. `setView` writes `{ view, hover: null }` ([appStore.ts:157](../../src/state/appStore.ts#L157)) — it also clears any hover so no card keeps playing.
-3. `BrollCanvasApp` re-renders: `TabsBar` unmounts (`view === "canvas" &&` at [BrollCanvasApp.tsx:70](../../src/BrollCanvasApp.tsx#L70)); the whole `canvas-wrap` gets `style={{display:"none"}}` **but stays mounted** ([BrollCanvasApp.tsx:71](../../src/BrollCanvasApp.tsx#L71)) — so React Flow keeps its viewport and measured nodes; `<LibraryView/>` mounts ([BrollCanvasApp.tsx:86](../../src/BrollCanvasApp.tsx#L86)).
+2. `setView` writes `{ view, hover: null }` ([appStore.ts:137](../../src/state/appStore.ts#L137)) — it also clears any hover so no card keeps playing.
+3. `BrollCanvasApp` re-renders: `TabsBar` unmounts (`view === "canvas" &&` at [BrollCanvasApp.tsx:69](../../src/BrollCanvasApp.tsx#L69)); the whole `canvas-wrap` gets `style={{display:"none"}}` **but stays mounted** ([BrollCanvasApp.tsx:70](../../src/BrollCanvasApp.tsx#L70)) — so React Flow keeps its viewport and measured nodes; `<LibraryView/>` mounts ([BrollCanvasApp.tsx:85](../../src/BrollCanvasApp.tsx#L85)).
 4. Click "Canvas" → the reverse: `LibraryView` unmounts (its local component state is gone; its zustand store keeps the data), `canvas-wrap` becomes visible again instantly.
 5. Keyboard: while `view !== "canvas"`, `useShortcuts` ignores canvas shortcuts ([useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44)).
 
@@ -199,26 +200,26 @@ I grepped every file in `src/` for imports of each component. This is the result
 - **"+" button:** `createCanvas()` ([TabsBar.tsx:60](../../src/canvas/TabsBar.tsx#L60)) → new empty doc `Canvas N`, saved, appended to the index, opened ([controller.ts:168-177](../../src/state/controller.ts#L168)).
 - **Duplicate:** `duplicateActiveCanvas()` ([TabsBar.tsx:65](../../src/canvas/TabsBar.tsx#L65)) → serializes the current canvas under a new id named `"<name> copy"`, inserts it right after the current one ([controller.ts:179-192](../../src/state/controller.ts#L179)).
 - **Trash:** toggles a tiny local `delMenu` ([TabsBar.tsx:69](../../src/canvas/TabsBar.tsx#L69)) with two choices: "Safe delete — move nodes to the other canvas" → `deleteActiveCanvas("safe")` ([TabsBar.tsx:77](../../src/canvas/TabsBar.tsx#L77)) and "Delete canvas + its library items" → `deleteActiveCanvas("purge")` ([TabsBar.tsx:86](../../src/canvas/TabsBar.tsx#L86)). Safe mode appends every node/edge onto the previous canvas, offset to the right of its right-most node, and retargets the library's "canvas root"; purge mode removes the library items that belonged to this canvas ([controller.ts:194-230](../../src/state/controller.ts#L194)). The menu closes when the mouse leaves it ([TabsBar.tsx:73](../../src/canvas/TabsBar.tsx#L73)).
-- **Keyboard twins:** `Ctrl+T`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1…9` live in [keymap.ts:154-181](../../src/shortcuts/keymap.ts#L154) and call `createCanvas` / `cycleCanvas` / `jumpToCanvas` (chapter 15). One detail: the `Ctrl+1…9` table entry has an empty `action` (the table cannot know which digit you pressed); the real call `jumpToCanvas(Number(e.key))` is special-cased at the top of `dispatchShortcut` ([keymap.ts:206-208](../../src/shortcuts/keymap.ts#L206)). The comment on that table entry saying it is "handled in useShortcuts" is stale — it is handled inside `keymap.ts` itself.
+- **Keyboard twins:** `Ctrl+T`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1…9` live in [keymap.ts:153-180](../../src/shortcuts/keymap.ts#L153) and call `createCanvas` / `cycleCanvas` / `jumpToCanvas` (chapter 15). One detail: the `Ctrl+1…9` table entry has an empty `action` (the table cannot know which digit you pressed); the real call `jumpToCanvas(Number(e.key))` is special-cased at the top of `dispatchShortcut` ([keymap.ts:205-207](../../src/shortcuts/keymap.ts#L205)). The comment on that table entry saying it is "handled in useShortcuts" is stale — it is handled inside `keymap.ts` itself.
 
 ### 4.5 Life of a toast
 
-1. Any module calls `useApp.getState().toast("Saved")` (for example [RightPanel.tsx:102](../../src/panels/RightPanel.tsx#L102), [LinesNav.tsx:39](../../src/canvas/LinesNav.tsx#L39), [controller.ts:306](../../src/state/controller.ts#L306)).
-2. `toast` appends `{ id, text }` to `toasts`, keeping at most the last 3 old ones plus the new one (`s.toasts.slice(-3)`), and schedules `dismissToast(id)` after **2600 ms** ([appStore.ts:185-190](../../src/state/appStore.ts#L185)).
+1. Any module calls `useApp.getState().toast("Select one or more video generators first")` (for example [frameAssign.ts:22](../../src/canvas/frameAssign.ts#L22), [LinesNav.tsx:39](../../src/canvas/LinesNav.tsx#L39), [controller.ts:306](../../src/state/controller.ts#L306)).
+2. `toast` appends `{ id, text }` to `toasts`, keeping at most the last 3 old ones plus the new one (`s.toasts.slice(-3)`), and schedules `dismissToast(id)` after **2600 ms** ([appStore.ts:159-164](../../src/state/appStore.ts#L159)).
 3. `<Toasts/>` subscribes to `toasts` and draws one `div.toast` per entry inside `div.toasts` ([Toasts.tsx:4-16](../../src/canvas/Toasts.tsx#L4)) — fixed at bottom-center, 84 px up, z-index 70 ([styles.css:122-130](../../src/styles.css#L122)).
 4. 2.6 s later the timer removes it. Nothing is saved; nothing is undoable.
 
 ### 4.6 Life of a right-click (context menu)
 
-1. You right-click a card. React Flow calls `onNodeContextMenu` in FlowCanvas ([FlowCanvas.tsx:356-421](../../src/canvas/FlowCanvas.tsx#L356)). It builds an array of `CtxMenuItem` objects (pile actions, "Send to Library", batch items with flyout `children`, frame-spawn items, Delete, Rearrange) and calls `useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items })` ([FlowCanvas.tsx:420](../../src/canvas/FlowCanvas.tsx#L420)). Other openers: selection-box right-click ([FlowCanvas.tsx:448-460](../../src/canvas/FlowCanvas.tsx#L448)), edge right-click ("Delete connection", [FlowCanvas.tsx:461-475](../../src/canvas/FlowCanvas.tsx#L461)), empty pane right-click ("Add text note", [FlowCanvas.tsx:501-510](../../src/canvas/FlowCanvas.tsx#L501)), paste ambiguity ([clipboard.ts:118-125](../../src/canvas/clipboard.ts#L118)), Library tiles ([LibraryView.tsx:332](../../src/library/LibraryView.tsx#L332)), the docs text editor ([TextEditor.tsx:151](../../src/docs/TextEditor.tsx#L151)), and GalleryDock tiles (dead).
-2. `openCtxMenu` just stores the object in `ctxMenu` ([appStore.ts:182](../../src/state/appStore.ts#L182)).
+1. You right-click a card. React Flow calls `onNodeContextMenu` in FlowCanvas ([FlowCanvas.tsx:324-389](../../src/canvas/FlowCanvas.tsx#L324)). It builds an array of `CtxMenuItem` objects (pile actions, "Send to Library", batch items with flyout `children`, frame-spawn items, Delete, Rearrange) and calls `useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items })` ([FlowCanvas.tsx:388](../../src/canvas/FlowCanvas.tsx#L388)). Other openers: selection-box right-click ([FlowCanvas.tsx:416-428](../../src/canvas/FlowCanvas.tsx#L416)), edge right-click ("Delete connection", [FlowCanvas.tsx:429-443](../../src/canvas/FlowCanvas.tsx#L429)), empty pane right-click ("Add text note", [FlowCanvas.tsx:465-474](../../src/canvas/FlowCanvas.tsx#L465)), paste ambiguity ([clipboard.ts:118-125](../../src/canvas/clipboard.ts#L118)), Library tiles ([LibraryView.tsx:332](../../src/library/LibraryView.tsx#L332)) and the docs text editor ([TextEditor.tsx:151](../../src/docs/TextEditor.tsx#L151)).
+2. `openCtxMenu` just stores the object in `ctxMenu` ([appStore.ts:156](../../src/state/appStore.ts#L156)).
 3. `<ContextMenu/>` subscribes to `ctxMenu`; when it becomes non-null it draws a full-window `div.ctx-backdrop` (z 90) and a `div.ctx-menu` at `left: menu.x, top: menu.y` ([ContextMenu.tsx:55-67](../../src/canvas/ContextMenu.tsx#L55)), and tweens it in with GSAP (scale 0.94→1, 0.13 s) unless the OS asks for reduced motion ([ContextMenu.tsx:45-53](../../src/canvas/ContextMenu.tsx#L45)).
-4. Each item is a `MenuRow`. A plain item is a `<button>`; clicking it first closes the menu, then runs `item.run()` ([ContextMenu.tsx:13-21](../../src/canvas/ContextMenu.tsx#L13)). An item with `children` renders a label with a `›` caret and opens a `div.ctx-menu.ctx-flyout` on hover ([ContextMenu.tsx:24-38](../../src/canvas/ContextMenu.tsx#L24)) — positioned just to the right ([styles.css:1624](../../src/styles.css#L1624)).
+4. Each item is a `MenuRow`. A plain item is a `<button>`; clicking it first closes the menu, then runs `item.run()` ([ContextMenu.tsx:13-21](../../src/canvas/ContextMenu.tsx#L13)). An item with `children` renders a label with a `›` caret and opens a `div.ctx-menu.ctx-flyout` on hover ([ContextMenu.tsx:24-38](../../src/canvas/ContextMenu.tsx#L24)) — positioned just to the right ([styles.css:1542](../../src/styles.css#L1542)).
 5. Pressing the pointer on the backdrop closes the menu ([ContextMenu.tsx:56](../../src/canvas/ContextMenu.tsx#L56)); the menu box stops that pointerdown from reaching the backdrop ([ContextMenu.tsx:61](../../src/canvas/ContextMenu.tsx#L61)). Whether the action is undoable depends entirely on what `run` does.
 
 ### 4.7 Life of Ctrl+C / Ctrl+V (the canvas clipboard)
 
-1. `useShortcuts` sees a keydown matching the rebindable action `canvas.copy` (default `Ctrl+C`, [keymap.ts:234](../../src/shortcuts/keymap.ts#L234)) and calls `copySelection()` ([useShortcuts.ts:46-50](../../src/shortcuts/useShortcuts.ts#L46)).
+1. `useShortcuts` sees a keydown matching the rebindable action `canvas.copy` (default `Ctrl+C`, [keymap.ts:233](../../src/shortcuts/keymap.ts#L233)) and calls `copySelection()` ([useShortcuts.ts:46-50](../../src/shortcuts/useShortcuts.ts#L46)).
 2. `copySelection` reads the selected node ids and computes the **workflow closure** — every node reachable from the selection through any edge, in either direction, any distance ([clipboard.ts:24-41](../../src/canvas/clipboard.ts#L24)). It stores **two deep copies** in a module-level variable `clip`: `selection` (exactly the selected nodes + edges among them) and `workflow` (the whole connected group) ([clipboard.ts:50-60](../../src/canvas/clipboard.ts#L50)). It logs `clipboard · copied N node(s) · workflow of M` to the terminal. **This is not the OS clipboard** — nothing leaves the app.
 3. `Ctrl+V` (`canvas.paste`) → `pasteAt({ ...lastMouse })` ([useShortcuts.ts:51-55](../../src/shortcuts/useShortcuts.ts#L51)); `lastMouse` is the last screen position seen by a window `pointermove` listener ([mouseTracker.ts](../../src/canvas/mouseTracker.ts)).
 4. `pasteAt` converts the mouse to flow coordinates; if the workflow is not bigger than the selection it pastes the selection directly; otherwise it opens the context menu with two choices "Paste selection (N)" / "Paste whole workflow (M)" at the mouse ([clipboard.ts:112-126](../../src/canvas/clipboard.ts#L112)).
@@ -229,41 +230,41 @@ I grepped every file in `src/` for imports of each component. This is the result
 ### 4.8 Life of F2 rename
 
 1. With exactly one node selected, `F2` → `app.setRenamingNode(sel[0].id)` (or `null` if already renaming) ([useShortcuts.ts:57-64](../../src/shortcuts/useShortcuts.ts#L57)).
-2. `<RenameBar/>` subscribes to `renamingNode`; when set it reads the node's current `data.name`, copies it into local `val`, focuses and selects the input ([RenameBar.tsx:8-19](../../src/canvas/RenameBar.tsx#L8)). It floats at the top-center of the stage ([styles.css:2115](../../src/styles.css#L2115)).
+2. `<RenameBar/>` subscribes to `renamingNode`; when set it reads the node's current `data.name`, copies it into local `val`, focuses and selects the input ([RenameBar.tsx:8-19](../../src/canvas/RenameBar.tsx#L8)). It floats at the top-center of the stage ([styles.css:1951](../../src/styles.css#L1951)).
 3. Enter → `commit`: `updateNodeData(nodeId, { name: val })` (no undo snapshot), and if the node has a `libraryItemId` it also renames the library twin via a dynamic `import("../library/libraryStore")` ([RenameBar.tsx:21-27](../../src/canvas/RenameBar.tsx#L21)). Escape or F2 closes without saving ([RenameBar.tsx:38](../../src/canvas/RenameBar.tsx#L38)). **Undoable: no (updateNodeData). Persisted: yes (rev bump).**
 
 ### 4.9 Life of a double-click on a card (what *really* opens)
 
-1. React Flow fires `onNodeDoubleClick` ([FlowCanvas.tsx:349-352](../../src/canvas/FlowCanvas.tsx#L349)). If the node is not displayable (`isDisplayable`: an asset / genImage / genVideo with `status === "ready"`, [displayable.ts:62-67](../../src/preview/displayable.ts#L62)) nothing happens.
+1. React Flow fires `onNodeDoubleClick` ([FlowCanvas.tsx:317-320](../../src/canvas/FlowCanvas.tsx#L317)). If the node is not displayable (`isDisplayable`: an asset / genImage / genVideo with `status === "ready"`, [displayable.ts:11-16](../../src/preview/displayable.ts#L11)) nothing happens.
 2. Otherwise it dynamically imports `./openMediaEditor` and calls `openMediaEditor(node)`.
 3. `openMediaEditor`: if the node already has a `libraryItemId` that exists in the library store → `lib.openEditor(id)` straight away ([openMediaEditor.ts:45-48](../../src/canvas/openMediaEditor.ts#L45)). Otherwise it "librarifies" the node: computes an identity (`blobKey ?? path ?? node.id`), hashes it into a fake `hash: "c" + 16 hex` with a tiny DJB-style loop (a classic string-hash recipe: start from a magic number, and for each character multiply by 33 and add the character code — not cryptographic, just fast and stable) ([openMediaEditor.ts:17-26](../../src/canvas/openMediaEditor.ts#L17)), warms the object-URL cache for its blob/poster ([openMediaEditor.ts:67-74](../../src/canvas/openMediaEditor.ts#L67)), calls `lib.ingestExternal(entry, { canvasId, canvasName })` which finds-or-creates a virtual `canvas://<id>` root and upserts the item ([libraryStore.ts:466-500](../../src/library/libraryStore.ts#L466)), patches `mediaKind`, `mediaBlobKey`, `posterKey` and provenance `origin { prompt, projectId, projectName, createdAt }` ([openMediaEditor.ts:84-91](../../src/canvas/openMediaEditor.ts#L84)), stamps the node with `libraryItemId` ([openMediaEditor.ts:94](../../src/canvas/openMediaEditor.ts#L94)) and opens the editor.
-4. `<LibraryEditor/>` — mounted inside `canvas-stage` ([BrollCanvasApp.tsx:77](../../src/BrollCanvasApp.tsx#L77)) — reads `editingId` and slides in as the right-hand editor (chapter 11 owns it).
+4. `<LibraryEditor/>` — mounted inside `canvas-stage` ([BrollCanvasApp.tsx:76](../../src/BrollCanvasApp.tsx#L76)) — reads `editingId` and slides in as the right-hand editor (chapter 11 owns it).
 
-So **double-click opens the Library clip editor, not a preview modal and not an inspector**. The comment at [FlowCanvas.tsx:331-332](../../src/canvas/FlowCanvas.tsx#L331) ("One click = metadata panel; double click = preview panel") is stale.
+So **double-click opens the Library clip editor, not a preview modal and not an inspector**. The comment at [FlowCanvas.tsx:299-300](../../src/canvas/FlowCanvas.tsx#L299) ("One click = metadata panel; double click = preview panel") is stale.
 
 ### 4.10 Life of a click in the Lines navigator
 
-1. `LeftRail`'s only button toggles `linesOpen` ([LeftRail.tsx:10](../../src/canvas/LeftRail.tsx#L10)); `BrollCanvasApp` mounts `<LinesNav/>` when it is true ([BrollCanvasApp.tsx:73](../../src/BrollCanvasApp.tsx#L73)).
+1. `LeftRail`'s only button toggles `linesOpen` ([LeftRail.tsx:10](../../src/canvas/LeftRail.tsx#L10)); `BrollCanvasApp` mounts `<LinesNav/>` when it is true ([BrollCanvasApp.tsx:72](../../src/BrollCanvasApp.tsx#L72)).
 2. `LinesNav` makes sure the Documents store is loaded for the project ([LinesNav.tsx:47-49](../../src/canvas/LinesNav.tsx#L47)) and picks the one document whose `projectId` matches ([LinesNav.tsx:50-53](../../src/canvas/LinesNav.tsx#L50)).
 3. You click a line row → `jumpToStamp("lineId", line.id, doc.name, projectId)` ([LinesNav.tsx:167](../../src/canvas/LinesNav.tsx#L167)).
 4. If a node on the **current** canvas carries `data.lineId === value`, `centerOn(id)` selects it (no snapshot) and on the next animation frame calls `getRf().fitView({ nodes:[{id}], duration: 420, maxZoom: 1, padding: 0.4 })` ([LinesNav.tsx:21-29](../../src/canvas/LinesNav.tsx#L21)).
 5. Otherwise it looks for a canvas in this project named `"<docName> · UGC"` (for `lineId`) or `"<docName> · B-Rolls"` (for `markId`) in the storage index ([LinesNav.tsx:36-38](../../src/canvas/LinesNav.tsx#L36)). Not found → toast "Build the canvases first" ([LinesNav.tsx:39](../../src/canvas/LinesNav.tsx#L39)). Found → `setPendingFocus({ key, value })` then `switchToCanvas(meta.id)` ([LinesNav.tsx:40-41](../../src/canvas/LinesNav.tsx#L40)).
-6. After the switch, FlowCanvas's effect on `[pendingFocus, canvasId]` finds the stamped node, clears `pendingFocus`, selects it and glides to it ([FlowCanvas.tsx:293-306](../../src/canvas/FlowCanvas.tsx#L293)). If the node is not there yet (still the wrong canvas) the effect simply waits for the next run.
+6. After the switch, FlowCanvas's effect on `[pendingFocus, canvasId]` finds the stamped node, clears `pendingFocus`, selects it and glides to it ([FlowCanvas.tsx:261-274](../../src/canvas/FlowCanvas.tsx#L261)). If the node is not there yet (still the wrong canvas) the effect simply waits for the next run.
 
 ### 4.11 Life of "Fullscreen"
 
-1. Something calls `useApp.getState().setFullscreen({ kind: "image"|"video", src, name?, libraryItemId? })` — the card's fullscreen button ([GenImageNode.tsx:91](../../src/canvas/nodes/GenImageNode.tsx#L91), [GenVideoNode.tsx:104](../../src/canvas/nodes/GenVideoNode.tsx#L104)), the Library editor ([LibraryView.tsx:1231](../../src/library/LibraryView.tsx#L1231) — the only caller that passes `libraryItemId`), Gallery tiles, and the dead panels.
-2. `<FullscreenOverlay/>` (mounted at [BrollCanvasApp.tsx:91](../../src/BrollCanvasApp.tsx#L91)) draws `div.fs-overlay` (fixed, z 200, [styles.css:1931](../../src/styles.css#L1931)) with an `<img>` or a `<video controls autoPlay loop>` ([Fullscreen.tsx:73-101](../../src/media/Fullscreen.tsx#L73)).
-3. A **capture-phase** keydown listener handles: `Escape` (always) and `Space` (images only, no Ctrl) → close; for videos the rebindable editor keys `editor.restart`, `editor.playPause`, `editor.screenshot` (only when `libraryItemId` is set — it dynamically imports `takeScreenshot` from LibraryView), `editor.seekBack5s/Fwd5s`, `editor.seekBackFrames/FwdFrames` (3 frames at 30 fps = 0.1 s) ([Fullscreen.tsx:22-58](../../src/media/Fullscreen.tsx#L22), key defaults at [keymap.ts:236-242](../../src/shortcuts/keymap.ts#L236)). Each handled key calls `stopImmediatePropagation()` so nothing below reacts.
+1. Something calls `useApp.getState().setFullscreen({ kind: "image"|"video", src, name?, libraryItemId? })` — the card's fullscreen button ([GenImageNode.tsx:91](../../src/canvas/nodes/GenImageNode.tsx#L91), [GenVideoNode.tsx:104](../../src/canvas/nodes/GenVideoNode.tsx#L104)), or the Library editor ([LibraryView.tsx:1231](../../src/library/LibraryView.tsx#L1231) — the only caller that passes `libraryItemId`). Those are the only live openers (grep `setFullscreen(`).
+2. `<FullscreenOverlay/>` (mounted at [BrollCanvasApp.tsx:90](../../src/BrollCanvasApp.tsx#L90)) draws `div.fs-overlay` (fixed, z 200, [styles.css:1776](../../src/styles.css#L1776)) with an `<img>` or a `<video controls autoPlay loop>` ([Fullscreen.tsx:73-101](../../src/media/Fullscreen.tsx#L73)).
+3. A **capture-phase** keydown listener handles: `Escape` (always) and `Space` (images only, no Ctrl) → close; for videos the rebindable editor keys `editor.restart`, `editor.playPause`, `editor.screenshot` (only when `libraryItemId` is set — it dynamically imports `takeScreenshot` from LibraryView), `editor.seekBack5s/Fwd5s`, `editor.seekBackFrames/FwdFrames` (3 frames at 30 fps = 0.1 s) ([Fullscreen.tsx:22-58](../../src/media/Fullscreen.tsx#L22), key defaults at [keymap.ts:235-241](../../src/shortcuts/keymap.ts#L235)). Each handled key calls `stopImmediatePropagation()` so nothing below reacts.
 4. Images: wheel zooms ×1.15 per notch, clamped 1–6; when zoomed, dragging pans (pointer capture); double-click resets ([Fullscreen.tsx:80-98](../../src/media/Fullscreen.tsx#L80)). Clicking the dark backdrop itself (not the media) closes ([Fullscreen.tsx:68](../../src/media/Fullscreen.tsx#L68)).
 
-### 4.12 Life of a hover (today) — and where `HoverPreview` went
+### 4.12 Life of a hover (today) — and where `HoverPreview` went (removed in Phase 0)
 
-1. You move the mouse onto a ready video card. `AssetNode` (videos only) or `GenVideoNode` calls `app.setHover({ nodeId, x, y })` unless the card is stacked or the user is panning/dragging (`app.interacting`) ([AssetNode.tsx:39-43](../../src/canvas/nodes/AssetNode.tsx#L39), [GenVideoNode.tsx:31-35](../../src/canvas/nodes/GenVideoNode.tsx#L31)).
+1. You move the mouse onto a ready video card. `AssetNode` (videos only) or `GenVideoNode` calls `app.setHover({ nodeId })` unless the card is stacked or the user is panning/dragging (`app.interacting`) ([AssetNode.tsx:39-43](../../src/canvas/nodes/AssetNode.tsx#L39), [GenVideoNode.tsx:31-35](../../src/canvas/nodes/GenVideoNode.tsx#L31)).
 2. The **same card** sees `hovered === true` and swaps its poster `<img>` for a `<video className="poster" muted autoPlay loop playsInline>` ([AssetNode.tsx:89-90](../../src/canvas/nodes/AssetNode.tsx#L89), [GenVideoNode.tsx:74-75](../../src/canvas/nodes/GenVideoNode.tsx#L74)). Leaving the card sets `hover` back to `null`, the `<video>` unmounts and the decoder is released.
-3. `setInteracting(true)` (pan/drag start in FlowCanvas, [FlowCanvas.tsx:528-542](../../src/canvas/FlowCanvas.tsx#L528)) also clears `hover` ([appStore.ts:155](../../src/state/appStore.ts#L155)); `setView` clears it too ([appStore.ts:157](../../src/state/appStore.ts#L157)).
+3. `setInteracting(true)` (pan/drag start in FlowCanvas, [FlowCanvas.tsx:492-506](../../src/canvas/FlowCanvas.tsx#L492)) also clears `hover` ([appStore.ts:135](../../src/state/appStore.ts#L135)); `setView` clears it too ([appStore.ts:137](../../src/state/appStore.ts#L137)).
 
-`HoverPreview.tsx` was the **older** design: one floating card near the cursor that appears after `SHOW_DELAY_MS = 300` and plays the file ([HoverPreview.tsx:14-31](../../src/preview/HoverPreview.tsx#L14)). It still reads the same `hover` / `interacting` fields, so it *would* work if mounted — but it is not, and its CSS class `.hover-preview` has no rules in `styles.css` (only a comment at [styles.css:187](../../src/styles.css#L187) mentions it). The README line "Hover a card ⇒ floating muted preview (exactly one `<video>` element app-wide)" describes the old version; the README's *other* line "videos play inline, muted, in their own card (only the hovered card ever mounts a `<video>`)" describes the code as it is now.
+`HoverPreview.tsx` was the **older** design: one floating card near the cursor that appeared after a 300 ms delay and played the file, positioned by the `x`/`y` that `setHover` used to carry. It was never mounted, so Phase 0 deleted it, dropped `x`/`y` from `HoverTarget` (it is `{ nodeId }` now, [appStore.ts:23-25](../../src/state/appStore.ts#L23)), and rewrote the README row that still described it. Only a comment at [styles.css:152](../../src/styles.css#L152) still says "hover-preview videos"; it refers to the inline card video. README line 47 ("videos play inline, muted, in their own card (only the hovered card ever mounts a `<video>`)") describes the code as it is now.
 
 ### 4.13 Life of "double-click a clip in the embedded library"
 
@@ -284,18 +285,18 @@ So **double-click opens the Library clip editor, not a preview modal and not an 
 
 ### 5.1 `src/BrollCanvasApp.tsx` — the layout (who mounts where)
 
-**Purpose.** The whole app as one component — "the merge surface for ClipPilot" ([BrollCanvasApp.tsx:1-6](../../src/BrollCanvasApp.tsx#L1)). Chapter 04 covers boot; here we care about the JSX.
+**Purpose.** "The whole app as ONE mountable component… tests and future alternate backends can pass their own StorageAdapter through the `storage` prop" ([BrollCanvasApp.tsx:1-5](../../src/BrollCanvasApp.tsx#L1)). Chapter 04 covers boot; here we care about the JSX.
 
 | Export | What | Who uses |
 | --- | --- | --- |
 | `BrollCanvasApp` (default) | the root component; optional `storage` prop | `src/main.tsx` |
-| `BrollCanvasAppProps` | `{ storage?: StorageAdapter }` | main.tsx / ClipPilot |
+| `BrollCanvasAppProps` | `{ storage?: StorageAdapter }` | main.tsx; tests / a future host shell that injects its own adapter |
 
 **Logic that matters here.**
-- It subscribes to exactly three app fields (`linesOpen`, `ready`, `view`) and one projects field ([BrollCanvasApp.tsx:43-46](../../src/BrollCanvasApp.tsx#L43)), so only a view switch, lines toggle or boot flip re-renders the shell.
-- `useShortcuts()` installs the global key listeners once ([BrollCanvasApp.tsx:47](../../src/BrollCanvasApp.tsx#L47)).
-- The gate branch ([BrollCanvasApp.tsx:57-64](../../src/BrollCanvasApp.tsx#L57)) shows `ProjectGate` + `Toasts` only.
-- The shell ([BrollCanvasApp.tsx:66-97](../../src/BrollCanvasApp.tsx#L66)) is drawn in section 3.1. `onContextMenu={(e) => e.preventDefault()}` on `canvas-wrap` ([BrollCanvasApp.tsx:71](../../src/BrollCanvasApp.tsx#L71)) stops the browser's own right-click menu anywhere in the canvas area, so our `ContextMenu` is the only one.
+- It subscribes to exactly three app fields (`linesOpen`, `ready`, `view`) and one projects field ([BrollCanvasApp.tsx:42-45](../../src/BrollCanvasApp.tsx#L42)), so only a view switch, lines toggle or boot flip re-renders the shell.
+- `useShortcuts()` installs the global key listeners once ([BrollCanvasApp.tsx:46](../../src/BrollCanvasApp.tsx#L46)).
+- The gate branch ([BrollCanvasApp.tsx:56-63](../../src/BrollCanvasApp.tsx#L56)) shows `ProjectGate` + `Toasts` only.
+- The shell ([BrollCanvasApp.tsx:65-96](../../src/BrollCanvasApp.tsx#L65)) is drawn in section 3.1. `onContextMenu={(e) => e.preventDefault()}` on `canvas-wrap` ([BrollCanvasApp.tsx:70](../../src/BrollCanvasApp.tsx#L70)) stops the browser's own right-click menu anywhere in the canvas area, so our `ContextMenu` is the only one.
 - `<ReactFlowProvider>` wraps *everything*, including the non-canvas views, so hooks like `useViewport` and the `getRf()` handle keep working even while the canvas is hidden.
 
 **Gotchas.** `canvas-wrap` is hidden with `display:none`, not unmounted — its effects (OS drop listener, `pendingFocus` watcher) keep running while you are on another tab. `PromptPicker` is mounted here **and** inside `DocsView` (chapter 13). `TerminalPanel` is a flex sibling inside `canvas-wrap`, so the terminal is only visible on the Canvas view.
@@ -306,7 +307,7 @@ So **double-click opens the Library clip editor, not a preview modal and not an 
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `DockBar` | the component | BrollCanvasApp:79 |
+| `DockBar` | the component | BrollCanvasApp:78 |
 
 Internal helpers: `screenCenter()` = middle of the window in screen px ([DockBar.tsx:14-16](../../src/canvas/DockBar.tsx#L14)); `addAtCenter(kind)` → `canvasStore.addGenNode(kind, rf.screenToFlowPosition(center))` ([DockBar.tsx:18-22](../../src/canvas/DockBar.tsx#L18)).
 
@@ -341,13 +342,13 @@ Internal: `CLICK_DISTANCE = 5` ([dockDrag.ts:13](../../src/canvas/dockDrag.ts#L1
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `TopBar` | the component | BrollCanvasApp:69 |
+| `TopBar` | the component | BrollCanvasApp:68 |
 
 Internal `ProjectChip` ([TopBar.tsx:10-19](../../src/canvas/TopBar.tsx#L10)): reads the active project from `useProjects`; clicking it calls `leaveProject()` ("Back to projects (autosaves)") which runs `saveNow()` then `closeProject()` ([controller.ts:141-144](../../src/state/controller.ts#L141)) — `BrollCanvasApp` then falls back to the gate branch.
 
-The switcher is two `span.view-switch` groups: **Documents | Canvas** on the left (project-scoped) and **Prompts | Library | Settings (gear)** on the right with class `global` ([TopBar.tsx:28-47](../../src/canvas/TopBar.tsx#L28)). Each button calls `setView(...)` and gets class `on` when `view` matches ([styles.css:667-678](../../src/styles.css#L667)).
+The switcher is two `span.view-switch` groups: **Documents | Canvas** on the left (project-scoped) and **Prompts | Library | Settings (gear)** on the right with class `global` ([TopBar.tsx:28-47](../../src/canvas/TopBar.tsx#L28)). Each button calls `setView(...)` and gets class `on` when `view` matches ([styles.css:611-622](../../src/styles.css#L611)).
 
-**Gotchas.** The header comment promises a "breadcrumb (app name / editable canvas name) + live zoom readout" ([TopBar.tsx:1-4](../../src/canvas/TopBar.tsx#L1)) and CODE_TOUR says "Breadcrumb + editable canvas name + zoom %". **Neither exists in this file any more.** Canvas renaming moved to the tabs strip, and the zoom percentage is `ZoomBadge` inside FlowCanvas ([FlowCanvas.tsx:258-261](../../src/canvas/FlowCanvas.tsx#L258), mounted at :553, CSS `.zoom-badge` [styles.css:1800](../../src/styles.css#L1800)). The CSS rules `.topbar .brand`, `.canvas-name`, `.zoom-readout` ([styles.css:53-61](../../src/styles.css#L53)) are orphans — no JSX uses those classes. There is no "gallery" button even though `view` allows `"gallery"` (chapter 13).
+**Gotchas.** The header comment promises a "breadcrumb (app name / editable canvas name) + live zoom readout" ([TopBar.tsx:1-4](../../src/canvas/TopBar.tsx#L1)). **Neither exists in this file any more.** Canvas renaming moved to the tabs strip, and the zoom percentage is `ZoomBadge` inside FlowCanvas ([FlowCanvas.tsx:228-231](../../src/canvas/FlowCanvas.tsx#L228), mounted at :517, CSS `.zoom-badge` [styles.css:1714](../../src/styles.css#L1714)). The CSS rules `.topbar .brand`, `.canvas-name`, `.zoom-readout` ([styles.css:53-61](../../src/styles.css#L53)) are orphans — no JSX uses those classes. (The `view` union used to allow a `"gallery"` value that no button ever set; Phase 0 removed it.)
 
 ### 5.5 `src/canvas/TabsBar.tsx` — one tab per canvas
 
@@ -355,11 +356,11 @@ The switcher is two `span.view-switch` groups: **Documents | Canvas** on the lef
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `TabsBar` | the component | BrollCanvasApp:70 (canvas view only) |
+| `TabsBar` | the component | BrollCanvasApp:69 (canvas view only) |
 
 State read: `canvases` (list of `CanvasMeta { id, name, updatedAt, projectId? }`) and `activeId` from `useApp` ([TabsBar.tsx:19-20](../../src/canvas/TabsBar.tsx#L19)); local `editingId`, `draft`, `delMenu`. Actions: `switchToCanvas`, `renameActiveCanvas`, `createCanvas`, `duplicateActiveCanvas`, `deleteActiveCanvas("safe"|"purge")` — all from the controller. Full trace in 4.4.
 
-**Gotchas.** Renaming via double-click works only on the active tab ([TabsBar.tsx:38](../../src/canvas/TabsBar.tsx#L38)); on another tab the double-click's first click already switched, so you double-click again. `commit` is also fired by `onBlur`, so clicking elsewhere saves the name. The delete menu (`.del-menu`, z 80, [styles.css:2111](../../src/styles.css#L2111)) hides itself on `onMouseLeave` — move the mouse out and it is gone.
+**Gotchas.** Renaming via double-click works only on the active tab ([TabsBar.tsx:38](../../src/canvas/TabsBar.tsx#L38)); on another tab the double-click's first click already switched, so you double-click again. `commit` is also fired by `onBlur`, so clicking elsewhere saves the name. The delete menu (`.del-menu`, z 80, [styles.css:1947](../../src/styles.css#L1947)) hides itself on `onMouseLeave` — move the mouse out and it is gone.
 
 ### 5.6 `src/canvas/StatusBar.tsx` — tiny corner readout
 
@@ -367,7 +368,7 @@ State read: `canvases` (list of `CanvasMeta { id, name, updatedAt, projectId? }`
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `StatusBar` | the component | BrollCanvasApp:80 |
+| `StatusBar` | the component | BrollCanvasApp:79 |
 
 Three selectors: `nodes.length`, a `reduce` counting `node.selected`, and `queuePending` ([StatusBar.tsx:6-8](../../src/canvas/StatusBar.tsx#L6)). Shows "N nodes", "N selected" when > 0, and "processing N…" (class `busy`, accent color) when the ingest queue has work. `queuePending` is bumped by `bumpQueue(±n)` from the controller and the gen features (chapter 08/10).
 
@@ -377,7 +378,7 @@ Three selectors: `nodes.length`, a `reduce` counting `node.selected`, and `queue
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `Toasts` | draws `appStore.toasts` | BrollCanvasApp:61 and :94 |
+| `Toasts` | draws `appStore.toasts` | BrollCanvasApp:60 and :93 |
 
 Renders nothing when the list is empty ([Toasts.tsx:6](../../src/canvas/Toasts.tsx#L6)). The timing and the 4-item cap are in the store, not here (4.5). Fixed, bottom 84 px (just above the dock), z 70.
 
@@ -387,9 +388,9 @@ Renders nothing when the list is empty ([Toasts.tsx:6](../../src/canvas/Toasts.t
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `ContextMenu` | the component | BrollCanvasApp:95 |
+| `ContextMenu` | the component | BrollCanvasApp:94 |
 
-Data shape (defined in appStore): `CtxMenuItem { label; danger?; run?; children? }`, `CtxMenu { x; y; items }` ([appStore.ts:9-20](../../src/state/appStore.ts#L9)). Internal `MenuRow` draws either a button or a hover flyout ([ContextMenu.tsx:9-39](../../src/canvas/ContextMenu.tsx#L9)). Full trace in 4.6. CSS: `.ctx-backdrop` fixed z 90, `.ctx-menu`, `.ctx-sub`, `.ctx-flyout` ([styles.css:499-511](../../src/styles.css#L499), [styles.css:1616-1624](../../src/styles.css#L1616)).
+Data shape (defined in appStore): `CtxMenuItem { label; danger?; run?; children? }`, `CtxMenu { x; y; items }` ([appStore.ts:10-21](../../src/state/appStore.ts#L10)). Internal `MenuRow` draws either a button or a hover flyout ([ContextMenu.tsx:9-39](../../src/canvas/ContextMenu.tsx#L9)). Full trace in 4.6. CSS: `.ctx-backdrop` fixed z 90, `.ctx-menu`, `.ctx-sub`, `.ctx-flyout` ([styles.css:457-469](../../src/styles.css#L457), [styles.css:1534-1542](../../src/styles.css#L1534)).
 
 **Gotchas.** The menu is **positioned at the raw click point and never clamped** to the window — near the right/bottom edge a long menu can run off-screen. Items with `children` ignore `run`. Flyouts open on hover only (no keyboard).
 
@@ -397,21 +398,15 @@ Data shape (defined in appStore): `CtxMenuItem { label; danger?; run?; children?
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `CanvasActions` | one `panel-btn` "Rearrange" at top-center (`.canvas-actions`, z 25, [styles.css:637-641](../../src/styles.css#L637)) | BrollCanvasApp:76 |
+| `CanvasActions` | one `panel-btn` "Rearrange" at top-center (`.canvas-actions`, z 25, [styles.css:581-585](../../src/styles.css#L581)) | BrollCanvasApp:75 |
 
 Calls `rearrange(selectedIds or allIds)` and toasts ([CanvasActions.tsx:14-19](../../src/canvas/CanvasActions.tsx#L14)). "One button for now" ([CanvasActions.tsx:2](../../src/canvas/CanvasActions.tsx#L2)).
 
-### 5.10 `src/canvas/NodeEditor.tsx` — DEAD, does not compile
+### 5.10 `src/canvas/NodeEditor.tsx` — removed in Phase 0
 
-**Purpose (intended).** "The node editor — the inspector's replacement on the canvas. Double-click a ready video or image node and the matching editor opens as a full-height right rail…" ([NodeEditor.tsx:1-10](../../src/canvas/NodeEditor.tsx#L1)).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-| Export | What | Who uses |
-| --- | --- | --- |
-| `NodeEditor` | the component | **nobody** |
-
-What it would do: read `useApp((s) => s.nodeEditor)` ([NodeEditor.tsx:24](../../src/canvas/NodeEditor.tsx#L24)) — **a field that does not exist in `AppState`** — find the node, flatten it with `useDisplayable`, show an `<img>` or a muted auto-playing `<video>` in `.edit-stage` with a mute toggle ([NodeEditor.tsx:133-165](../../src/canvas/NodeEditor.tsx#L133)), buttons Play/Pause, Fullscreen (`setFullscreen`), Show on canvas (`fitView` on the node), Pick (`togglePick`), Like (`updateNodeData liked`), Global (publish to the Gallery via dynamic import of `galleryStore`) ([NodeEditor.tsx:167-225](../../src/canvas/NodeEditor.tsx#L167)), the generator's prompt, attached notes (`collectNoteTexts` of the node and of its generator, de-duplicated, [NodeEditor.tsx:35-41](../../src/canvas/NodeEditor.tsx#L35)), and size. Width: auto from aspect (`targetH = min(52% of window, 640)`, `autoW = clamp(400..820)`) or a remembered manual width under `inspectorW["node-editor:<projectId>"]` ([NodeEditor.tsx:31-33](../../src/canvas/NodeEditor.tsx#L31), [NodeEditor.tsx:78-83](../../src/canvas/NodeEditor.tsx#L78)) with a drag handle ([NodeEditor.tsx:107-123](../../src/canvas/NodeEditor.tsx#L107)). Esc closes via a capture-phase listener ([NodeEditor.tsx:56-66](../../src/canvas/NodeEditor.tsx#L56)).
-
-**Status.** Not imported anywhere; `tsc` reports `Property 'nodeEditor' does not exist on type 'AppState'` at lines 24, 61, 85. It looks like a half-finished successor to `RightPanel` that was abandoned when double-click was wired to the Library editor instead (4.9). The CSS for it (`.node-editor .edit-stage video`, `.ne-notes`, `.ne-note`, [styles.css:2032-2036](../../src/styles.css#L2032)) is still present.
+What replaced it long before Phase 0: double-click → `openMediaEditor` → the Library editor (4.9).
 
 ### 5.11 `src/canvas/ModelPicker.tsx` — the model dropdown
 
@@ -429,7 +424,7 @@ Logic: local `q` and `chip`; the list is `models.filter(name includes q && (!chi
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `RenameBar` | floating bar bound to `appStore.renamingNode` | BrollCanvasApp:78 |
+| `RenameBar` | floating bar bound to `appStore.renamingNode` | BrollCanvasApp:77 |
 
 Covered in 4.8. Extra: `onKeyDown` calls `e.stopPropagation()` ([RenameBar.tsx:36](../../src/canvas/RenameBar.tsx#L36)) so keys typed in the box never bubble to the window shortcuts (belt and braces — `isEditableTarget` would ignore an `<input>` anyway). The `useEffect` re-syncs `val` whenever `nodeId` **or** the stored `name` changes ([RenameBar.tsx:15-19](../../src/canvas/RenameBar.tsx#L15)), so an external rename while the bar is open overwrites what you typed.
 
@@ -437,9 +432,9 @@ Covered in 4.8. Extra: `onKeyDown` calls `e.stopPropagation()` ([RenameBar.tsx:3
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `LeftRail` | `div.tools-rail.left-rail` with one button toggling `linesOpen` | BrollCanvasApp:72 |
+| `LeftRail` | `div.tools-rail.left-rail` with one button toggling `linesOpen` | BrollCanvasApp:71 |
 
-Fifteen lines; "mirror of the right one. First tool: the Lines navigator, collapsed by default" ([LeftRail.tsx:1-2](../../src/canvas/LeftRail.tsx#L1)). It shares the `.tools-rail` CSS (38 px flex column, [styles.css:2005-2009](../../src/styles.css#L2005)).
+Fifteen lines; "mirror of the right one. First tool: the Lines navigator, collapsed by default" ([LeftRail.tsx:1-2](../../src/canvas/LeftRail.tsx#L1)). It shares the `.tools-rail` CSS (38 px flex column, [styles.css:1846-1850](../../src/styles.css#L1846)).
 
 ### 5.14 `src/canvas/ToolsRail.tsx` — right rail + embedded library panel
 
@@ -447,30 +442,24 @@ Fifteen lines; "mirror of the right one. First tool: the Lines navigator, collap
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `ToolsRail({ host })` | the rail: Library toggle + Terminal toggle with unseen-error badge | BrollCanvasApp:84 (`host="canvas"`), DocsView:917 (`host="docs"`) |
-| `CanvasLibPanel` | the canvas's embedded `LibraryView` in `embed` mode | BrollCanvasApp:82 |
+| `ToolsRail({ host })` | the rail: Library toggle + Terminal toggle with unseen-error badge | BrollCanvasApp:83 (`host="canvas"`), DocsView:917 (`host="docs"`) |
+| `CanvasLibPanel` | the canvas's embedded `LibraryView` in `embed` mode | BrollCanvasApp:81 |
 
 Internal: `specOf(item)` → `FrameSpec` (resolves the absolute path from the first root that matches one of the item's `locations`, [ToolsRail.tsx:22-38](../../src/canvas/ToolsRail.tsx#L22)); `addItemToCanvas(item)` (4.13).
 
-**What `host` means.** `libOpen` is an object `{ canvas: boolean; docs: boolean }` ([appStore.ts:71](../../src/state/appStore.ts#L71)) — one flag per hosting view. The rail reads `libOpen[host]` ([ToolsRail.tsx:85](../../src/canvas/ToolsRail.tsx#L85)) and toggles `setLibOpen(host, !open)`. Defaults: canvas **closed**, docs **open** ([appStore.ts:137](../../src/state/appStore.ts#L137)). The docs host mounts its own `LibraryView embed={{ mode:"docs", onPick }}` ([DocsView.tsx:904-915](../../src/docs/DocsView.tsx#L904)) — so the same rail component drives two different panels. The title text also changes with host ([ToolsRail.tsx:92](../../src/canvas/ToolsRail.tsx#L92)).
+**What `host` means.** `libOpen` is an object `{ canvas: boolean; docs: boolean }` ([appStore.ts:62](../../src/state/appStore.ts#L62)) — one flag per hosting view. The rail reads `libOpen[host]` ([ToolsRail.tsx:85](../../src/canvas/ToolsRail.tsx#L85)) and toggles `setLibOpen(host, !open)`. Defaults: canvas **closed**, docs **open** ([appStore.ts:117](../../src/state/appStore.ts#L117)). The docs host mounts its own `LibraryView embed={{ mode:"docs", onPick }}` ([DocsView.tsx:904-915](../../src/docs/DocsView.tsx#L904)) — so the same rail component drives two different panels. The title text also changes with host ([ToolsRail.tsx:92](../../src/canvas/ToolsRail.tsx#L92)).
 
-**Terminal button.** Reads `useTerminal` `open` and `unseenErrors`; clicking calls `useTerminal.getState().toggle()` ([ToolsRail.tsx:97-104](../../src/canvas/ToolsRail.tsx#L97)), which also zeroes the badge when opening ([terminalStore.ts:72-80](../../src/terminal/terminalStore.ts#L72)). The red `.rail-badge` shows the count while closed ([styles.css:2226](../../src/styles.css#L2226)).
+**Terminal button.** Reads `useTerminal` `open` and `unseenErrors`; clicking calls `useTerminal.getState().toggle()` ([ToolsRail.tsx:97-104](../../src/canvas/ToolsRail.tsx#L97)), which also zeroes the badge when opening ([terminalStore.ts:72-80](../../src/terminal/terminalStore.ts#L72)). The red `.rail-badge` shows the count while closed ([styles.css:2062](../../src/styles.css#L2062)).
 
-**CanvasLibPanel.** Only renders when `libOpen.canvas` ([ToolsRail.tsx:118](../../src/canvas/ToolsRail.tsx#L118)). Width: remembered under the **fixed** key `inspectorW["canvaslib"]` (not per project), default 520, clamped 340 px – 70 % of the window ([ToolsRail.tsx:114-117](../../src/canvas/ToolsRail.tsx#L114)); the `.panel-resize` handle on its left edge changes it with pointer capture ([ToolsRail.tsx:121-137](../../src/canvas/ToolsRail.tsx#L121)). It is an **in-flow** `aside.canvas-lib` flex sibling ([styles.css:2017-2021](../../src/styles.css#L2017)): "opening it shrinks the canvas beside it, exactly like the lines navigator does on the left" ([ToolsRail.tsx:109-111](../../src/canvas/ToolsRail.tsx#L109)).
+**CanvasLibPanel.** Only renders when `libOpen.canvas` ([ToolsRail.tsx:118](../../src/canvas/ToolsRail.tsx#L118)). Width: remembered under the **fixed** key `inspectorW["canvaslib"]` (not per project), default 520, clamped 340 px – 70 % of the window ([ToolsRail.tsx:114-117](../../src/canvas/ToolsRail.tsx#L114)); the `.panel-resize` handle on its left edge changes it with pointer capture ([ToolsRail.tsx:121-137](../../src/canvas/ToolsRail.tsx#L121)). It is an **in-flow** `aside.canvas-lib` flex sibling ([styles.css:1858-1862](../../src/styles.css#L1858)): "opening it shrinks the canvas beside it, exactly like the lines navigator does on the left" ([ToolsRail.tsx:109-111](../../src/canvas/ToolsRail.tsx#L109)).
 
 **Gotchas.** `Esc` closes the open library panel before anything else (the cascade at [useShortcuts.ts:24-41](../../src/shortcuts/useShortcuts.ts#L24): library editor → canvas lib panel → docs lib panel). `addItemToCanvas` calls `store.snapshot()` and then `mutate(..., { snapshot: false })` — one explicit snapshot, same net effect as a default `mutate`.
 
-### 5.15 `src/canvas/GalleryDock.tsx` — DEAD (a right-docked image picker)
+### 5.15 `src/canvas/GalleryDock.tsx` — removed in Phase 0
 
-**Purpose (intended).** "The Gallery inspector — the canvas's image dock, docked on the RIGHT… every distinct image on this canvas… followed by the Gallery's images. Right-click a tile to set it as the start/end frame or add it as an ingredient… Double-click drops the image onto the canvas" ([GalleryDock.tsx:1-11](../../src/canvas/GalleryDock.tsx#L1)).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-| Export | What | Who uses |
-| --- | --- | --- |
-| `GalleryDock` | the component | **nobody** |
-
-What it would do: read `galleryDockOpen`; when closed, a `button.gdock-tab` on the right edge opens it ([GalleryDock.tsx:140-146](../../src/canvas/GalleryDock.tsx#L140)); when open, an `aside.gdock` (absolute, right, 320 px, [styles.css:1908](../../src/styles.css#L1908)) lists "On this canvas" tiles from `canvasImages(nodes, edges)` (distinct by identity, with START-frame usage counts — [galleryStore.ts:237-262](../../src/gallery/galleryStore.ts#L237)) via a primitive selector ([GalleryDock.tsx:110-133](../../src/canvas/GalleryDock.tsx#L110)), then Gallery items (liked first, newest first). Tile right-click → `tileMenu` opens the context menu with START/END/ingredient/Add-to-canvas ([GalleryDock.tsx:33-52](../../src/canvas/GalleryDock.tsx#L33)); double-click → `addToCanvas(spec)` which probes the real image size if unknown (`probeImageDims`), sizes via `nodeSizeFor` (height 300), and appends an `asset` node at the window center ([GalleryDock.tsx:54-98](../../src/canvas/GalleryDock.tsx#L54)). Tile size slider via `useTileSize("gallerydock", 108)`.
-
-**Gotchas.** `addToCanvas` makes its id with `` `asset_${Math.random().toString(36).slice(2, 9)}` `` ([GalleryDock.tsx:76](../../src/canvas/GalleryDock.tsx#L76)) instead of `newId("asset")` — inconsistent with every other creator. It calls `useGallery.getState().init()` on mount. Since it is not mounted, `galleryDockOpen` / `setGalleryDockOpen` in the store are only touched by this file and by the dead `LeftPanel` collapsed button.
+The live way to put a Library image on the canvas or into a frame slot is the embedded library panel (4.13): double-click a tile, or right-click → "Set as START/END frame" / "Add as ingredient" → `assignFrameFromSpec` (5.19). `galleryStore.canvasImages` ([galleryStore.ts:240](../../src/gallery/galleryStore.ts#L240)) still exists but has no UI reader today.
 
 ### 5.16 `src/canvas/LinesNav.tsx` — the Lines & B-Rolls navigator
 
@@ -478,7 +467,7 @@ What it would do: read `galleryDockOpen`; when closed, a `button.gdock-tab` on t
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `LinesNav` | the component | BrollCanvasApp:73 (when `linesOpen`) |
+| `LinesNav` | the component | BrollCanvasApp:72 (when `linesOpen`) |
 
 Internal: `centerOn(nodeId)` ([LinesNav.tsx:21-29](../../src/canvas/LinesNav.tsx#L21)); `jumpToStamp(key, value, docName, projectId)` ([LinesNav.tsx:33-42](../../src/canvas/LinesNav.tsx#L33)). Trace in 4.10.
 
@@ -486,7 +475,7 @@ Internal: `centerOn(nodeId)` ([LinesNav.tsx:21-29](../../src/canvas/LinesNav.tsx
 
 **Width.** Local state seeded from `localStorage["bcv:linesnav:<projectId>"]`, default 264, clamped 200–520 while dragging, written back on every move ([LinesNav.tsx:57-61](../../src/canvas/LinesNav.tsx#L57), [LinesNav.tsx:144-146](../../src/canvas/LinesNav.tsx#L144)). This is the one panel that does **not** use `inspectorW`.
 
-**Gotchas.** The header comment says "right-docked" ([LinesNav.tsx:2](../../src/canvas/LinesNav.tsx#L2)) but it is mounted on the **left** (between `LeftRail` and `canvas-stage`), its CSS has `border-right` and its resize handle sits on the right edge ([styles.css:1785-1790](../../src/styles.css#L1785)). The status map only counts *generators* stamped with `lineId`/`markId`; an asset stamped directly would not show a dot.
+**Gotchas.** The header comment says "right-docked" ([LinesNav.tsx:2](../../src/canvas/LinesNav.tsx#L2)) but it is mounted on the **left** (between `LeftRail` and `canvas-stage`), its CSS has `border-right` and its resize handle sits on the right edge ([styles.css:1699-1704](../../src/styles.css#L1699)). The status map only counts *generators* stamped with `lineId`/`markId`; an asset stamped directly would not show a dot.
 
 ### 5.17 `src/canvas/clipboard.ts` — canvas copy/paste
 
@@ -506,92 +495,70 @@ Full trace in 4.7. The test proves the closure: seeds `["r1"]` with edges gen→
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `openMediaEditor(node)` | librarify-if-needed, then open the Library editor | FlowCanvas:351 (dynamic import) |
+| `openMediaEditor(node)` | librarify-if-needed, then open the Library editor | FlowCanvas:319 (dynamic import) |
 
 Trace in 4.9. Internal `hashIdentity(str)` makes a 16-hex pseudo-hash so the library's dedupe-by-hash treats the same blob/path as the same item ([openMediaEditor.ts:17-26](../../src/canvas/openMediaEditor.ts#L17)). The library item **points at the same `blobKey`/`posterKey`** the take already uses — "no duplication" ([openMediaEditor.ts:64-66](../../src/canvas/openMediaEditor.ts#L64)).
 
 **Gotchas.** `size: 0` is passed for the entry ([openMediaEditor.ts:56](../../src/canvas/openMediaEditor.ts#L56)). That is harmless for identity: the library id is `br_` + the first 16 characters of `entry.hash` (`buildId`, [libraryCore.ts:38-39](../../src/library/libraryCore.ts#L38)), so a canvas-librarified item gets `br_c` + the first 15 hex digits of the pseudo-hash (the 16th digit is cut off) — `size` is only metadata and never enters the id. (Chapter 11 explains how files scanned from disk get their real content hash.) The `libraryItemId` stamp is written with `updateNodeData` (not undoable), so Undo never "un-librarifies" a node.
 
-### 5.19 `src/panels/LeftPanel.tsx` — the frame dock (component dead, helpers live)
+### 5.19 `src/canvas/frameAssign.ts` — the frame-assignment helpers (moved out of the retired `LeftPanel.tsx` in Phase 0)
 
-**Purpose (intended).** "The frame dock: every ready image on this canvas… Select video generators, hover a tile, hit S or E — the image becomes their start / end frame, with the image node DUPLICATED per generator…" ([LeftPanel.tsx:1-8](../../src/panels/LeftPanel.tsx#L1)).
-
-| Export | What | Who uses |
-| --- | --- | --- |
-| `assignFrame(sourceId, "first"\|"last")` | clone an on-canvas image once per selected video generator and wire it into the slot | FlowCanvas:160 (node menu "Set start/end frame"), GalleryDock (dead), tests/batchOps.test.ts:88-97 |
-| `FrameSpec` (interface) | `{ name; path?; blobKey?; posterKey?; width?; height? }` — an image that may not be on the canvas | ToolsRail, GalleryDock, spawnGens |
-| `assignFrameFromSpec(spec, "first"\|"last"\|"ingredient")` | same, from a spec; `"ingredient"` = plain reference edge | ToolsRail:146-148, GalleryDock |
-| `LeftPanel` | the component | **nobody** |
-
-**`assignFrame` logic** ([LeftPanel.tsx:22-65](../../src/panels/LeftPanel.tsx#L22)): needs ≥1 selected `videoGen` (else toast "Select one or more video generators first"); one snapshot; for each generator: remove the previous slot edge (`slotEdgeOf(gen.id, slot)`, [genFeature.ts:115-117](../../src/gen/genFeature.ts#L115)) and, if its source was a `frameClone`, remove that clone and all its edges; then push a clone `{ id: newId("genimg"|"asset"), type: source.type, position: { x: gen.x - 216, y: gen.y + (first ? -4 : 156) }, width/height from source or 176×313, data: { ...source.data, selected:false, stacked:false, dimmed:false, genId: undefined, frameClone: true } }` and `refEdge(clone.id, gen.id, slot)`. Afterwards `refreshEdges()` on the next frame (React Flow v12 needs a nudge, see chapter 05) and a terminal log. The test checks that two generators get two clones and that re-assigning swaps instead of piling up ([tests/batchOps.test.ts:88-97](../../tests/batchOps.test.ts#L88)).
-
-**`assignFrameFromSpec`** ([LeftPanel.tsx:166-220](../../src/panels/LeftPanel.tsx#L166)) is the same idea with a fresh `asset` node: y offset `-4` / `156` / `316` for first/last/ingredient, height 176 and width from the spec's aspect clamped 100–360, `frameClone: true`; for `"ingredient"` it does not remove anything and uses `refEdge(clone, gen)` with no slot.
-
-**The dead component** reads `leftOpen`, lists ready images (primitive selector, liked first, searchable), shows `S`/`E` buttons per tile ([LeftPanel.tsx:67-84](../../src/panels/LeftPanel.tsx#L67)). Gotcha inside it: the collapsed edge tab is titled "Open the frame dock" but calls `setGalleryDockOpen(true)` ([LeftPanel.tsx:123](../../src/panels/LeftPanel.tsx#L123)) — it would open the (also dead) GalleryDock, not itself. README calls this file a "Left panel shell (library home, later phase)"; the code is a frame dock. Both are out of date.
-
-### 5.20 `src/panels/RightPanel.tsx` — the inspector (DEAD)
-
-**Purpose (intended).** "The canvas inspector — the Library editor's design, transplanted. One unified panel (no tabs)…" ([RightPanel.tsx:1-9](../../src/panels/RightPanel.tsx#L1)).
+**Purpose.** "Frame assignment helpers (moved verbatim out of the retired LeftPanel.tsx in Phase 0). Each selected video generator gets its own duplicate of the chosen image, wired as the first/last frame slot — or as an ingredient — so one popular frame never fans a dozen edges across the canvas" ([frameAssign.ts:1-7](../../src/canvas/frameAssign.ts#L1)). The `LeftPanel` component that used to wrap these helpers (a "frame dock" with S/E buttons per tile) was never mounted and was deleted in Phase 0.
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `RightPanel` | the component | **nobody** |
+| `assignFrame(sourceId, "first"\|"last")` ([frameAssign.ts:16](../../src/canvas/frameAssign.ts#L16)) | clone an on-canvas image once per selected video generator and wire it into the slot | FlowCanvas:160 (node menu "Set start/end frame"), tests/batchOps.test.ts:88-97 |
+| `FrameSpec` (interface) ([frameAssign.ts:61-68](../../src/canvas/frameAssign.ts#L61)) | `{ name; path?; blobKey?; posterKey?; width?; height? }` — an image that may not be on the canvas | ToolsRail, spawnGens |
+| `assignFrameFromSpec(spec, "first"\|"last"\|"ingredient")` ([frameAssign.ts:73](../../src/canvas/frameAssign.ts#L73)) | same, from a spec; `"ingredient"` = plain reference edge | ToolsRail:146-148 |
 
-What it would do, because the student asked for it in depth:
-- Reads `rightOpen`, `inspectorNodeId` ([RightPanel.tsx:158-160](../../src/panels/RightPanel.tsx#L158)); width under `inspectorW[projectId]` (per project) or auto from aspect (`targetH = min(62 % of window, 780)`, `autoW = empty ? 340 : clamp(530..840)`) ([RightPanel.tsx:163-167](../../src/panels/RightPanel.tsx#L163), [RightPanel.tsx:234-238](../../src/panels/RightPanel.tsx#L234)); drag handle ([RightPanel.tsx:245-263](../../src/panels/RightPanel.tsx#L245)).
-- Collapsed: a `button.panel-edge-tab.right` that calls `toggleRight(true)` ([RightPanel.tsx:226-232](../../src/panels/RightPanel.tsx#L226)). Open: GSAP slide-in from x 32 ([RightPanel.tsx:192-198](../../src/panels/RightPanel.tsx#L192)).
-- Media on top in `.edit-stage` (muted looping video with mute button, or image) ([RightPanel.tsx:288-318](../../src/panels/RightPanel.tsx#L288)); **Space** toggles play and a double-Space within 350 ms restarts, captured before the canvas's Space-to-pan ([RightPanel.tsx:202-224](../../src/panels/RightPanel.tsx#L202)).
-- Name input committed on blur ([RightPanel.tsx:269-276](../../src/panels/RightPanel.tsx#L269)), **Download** ([RightPanel.tsx:321](../../src/panels/RightPanel.tsx#L321)), **Show on canvas** (`setCenter` on the node with zoom ≥ 0.9, 350 ms, [RightPanel.tsx:324-337](../../src/panels/RightPanel.tsx#L324)), **Global** (publish image to the Gallery, [RightPanel.tsx:338-363](../../src/panels/RightPanel.tsx#L338)), **Pick / Like** for results ([RightPanel.tsx:364-381](../../src/panels/RightPanel.tsx#L364)), Category + Tags chips ([RightPanel.tsx:384-398](../../src/panels/RightPanel.tsx#L384)), facts (Type/Model/Prompt/Size/Path with copy, [RightPanel.tsx:400-434](../../src/panels/RightPanel.tsx#L400)), attached notes ([RightPanel.tsx:436-447](../../src/panels/RightPanel.tsx#L436)).
-- **Save to disk** (`downloadNode`, [RightPanel.tsx:72-107](../../src/panels/RightPanel.tsx#L72)): builds `name.ext` (jpg for genImage, webm for genVideo, else the path's extension), strips illegal filename chars; on desktop `save()` from `@tauri-apps/plugin-dialog` then either `writeFile(dest, bytes)` with the blob from `getStorage().getPoster(blobKey)` or `copyFile(path, dest)` from `@tauri-apps/plugin-fs`; in a browser it creates a temporary `<a download>` and clicks it, revoking the object URL after 8 s ([RightPanel.tsx:62-69](../../src/panels/RightPanel.tsx#L62)). Toasts "Saved" / "Couldn't save that file". This is one of the nine files that import `@tauri-apps` (chapter 03).
-- `commitData` uses `mutate` **with** a snapshot ([RightPanel.tsx:55-60](../../src/panels/RightPanel.tsx#L55)), so name/category/tags edits would be undoable.
+**`assignFrame` logic** ([frameAssign.ts:16-59](../../src/canvas/frameAssign.ts#L16)): needs ≥1 selected `videoGen` (else toast "Select one or more video generators first", [frameAssign.ts:21-24](../../src/canvas/frameAssign.ts#L21)); one snapshot; for each generator: remove the previous slot edge (`slotEdgeOf(gen.id, slot)`, [genFeature.ts:115-117](../../src/gen/genFeature.ts#L115)) and, if its source was a `frameClone`, remove that clone and all its edges ([frameAssign.ts:31-40](../../src/canvas/frameAssign.ts#L31)); then push a clone `{ id: newId("genimg"|"asset"), type: source.type, position: { x: gen.x - 216, y: gen.y + (first ? -4 : 156) }, width/height from source or 176×313, data: { ...source.data, selected:false, stacked:false, dimmed:false, genId: undefined, frameClone: true } }` ([frameAssign.ts:42-50](../../src/canvas/frameAssign.ts#L42)) and `refEdge(clone.id, gen.id, slot)` ([frameAssign.ts:51](../../src/canvas/frameAssign.ts#L51)). Afterwards `refreshEdges()` on the next frame ([frameAssign.ts:57](../../src/canvas/frameAssign.ts#L57); React Flow v12 needs a nudge, see chapter 05) and a terminal log. The test checks that two generators get two clones and that re-assigning swaps instead of piling up ([tests/batchOps.test.ts:88-97](../../tests/batchOps.test.ts#L88)).
 
-**Why I call it dead.** No file imports it. The only things still alive around it are remnants: `onPaneClick` in FlowCanvas still calls `setInspectorNode(null)` + `toggleRight(false)` ([FlowCanvas.tsx:497-500](../../src/canvas/FlowCanvas.tsx#L497)); the Esc shortcut still checks `rightOpen` ([keymap.ts:148](../../src/shortcuts/keymap.ts#L148)); FlowCanvas still adds `rf-right-open` / `rf-left-open` classes ([FlowCanvas.tsx:435](../../src/canvas/FlowCanvas.tsx#L435), CSS [styles.css:631-632](../../src/styles.css#L631)); and `openInspector`, `rightTab`, `setRightTab` in appStore have **no callers at all**. Nothing ever sets `inspectorNodeId` to a node, so even if you mounted the panel it would show "Click an image or video on the canvas to inspect it here." README's "Right panel (Preview / Metadata): single-click → Metadata, double-click → Preview" and CODE_TOUR's same claim describe two generations ago: the panel lost its tabs (the header says so), then lost its mount.
+**`assignFrameFromSpec`** ([frameAssign.ts:73-127](../../src/canvas/frameAssign.ts#L73)) is the same idea with a fresh `asset` node: y offset `-4` / `156` / `316` for first/last/ingredient ([frameAssign.ts:100-103](../../src/canvas/frameAssign.ts#L100)), height 176 and width from the spec's aspect clamped 100–360 ([frameAssign.ts:104-105](../../src/canvas/frameAssign.ts#L104)), `frameClone: true`; for `"ingredient"` it does not remove anything and uses `refEdge(clone, gen)` with no slot ([frameAssign.ts:119](../../src/canvas/frameAssign.ts#L119)).
 
-### 5.21 `src/preview/HoverPreview.tsx` — DEAD (the old floating hover card)
+### 5.20 `src/panels/RightPanel.tsx` — removed in Phase 0
 
-| Export | What | Who uses |
-| --- | --- | --- |
-| `HoverPreview` | floating card, 300 ms delay, one `<video>` | **nobody** |
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-Reads `hover` and `interacting`; debounces with `setTimeout(SHOW_DELAY_MS)` ([HoverPreview.tsx:24-31](../../src/preview/HoverPreview.tsx#L24)); `useDisplayable(node)` for the src; keeps the card on screen with `CARD_W = 300`, `CARD_MAX_H = 430` ([HoverPreview.tsx:37-39](../../src/preview/HoverPreview.tsx#L37)). See 4.12 for what replaced it. No CSS rules exist for `.hover-preview`.
+Everything that kept it half-alive went with it: the `onPaneClick` in FlowCanvas that cleared `inspectorNodeId`/`rightOpen`, the Esc check on `rightOpen` in `keymap.ts`, the `rf-right-open`/`rf-left-open` class fragments and their CSS, and the store fields `inspectorNodeId`, `rightOpen`, `leftOpen`, `rightTab`, `galleryDockOpen` with their setters (`openInspector`, `setInspectorNode`, `setRightTab`, `toggleLeft`, `toggleRight`, `setGalleryDockOpen`). The README row that described a "Right panel (Preview / Metadata)" was rewritten in Phase 0 too. Today: single click selects; double-click opens the Library editor (4.9).
 
-### 5.22 `src/preview/PlayerModal.tsx` — DEAD, does not compile
+### 5.21 `src/preview/HoverPreview.tsx` — removed in Phase 0
 
-| Export | What | Who uses |
-| --- | --- | --- |
-| `PlayerModal` | the player modal | **nobody** |
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-Reads `playerNodeId` and `openPlayer` ([PlayerModal.tsx:25-26](../../src/preview/PlayerModal.tsx#L25)) — **neither exists in `AppState`** (`tsc` TS2339). If they did: `spatialOrder(nodes)` sorts displayable nodes by row (`Math.round(y / 80)`) then x ([PlayerModal.tsx:16-22](../../src/preview/PlayerModal.tsx#L16)); `←`/`→` step through that order with wrap-around, `Esc` closes ([PlayerModal.tsx:34-48](../../src/preview/PlayerModal.tsx#L34)); a `<video controls autoPlay>` or `<img>` in `.player .stage`, name, dims, duration, "Copy path" ([PlayerModal.tsx:52-88](../../src/preview/PlayerModal.tsx#L52)). `.modal-backdrop` CSS exists (shared with the cheatsheet, [styles.css:221](../../src/styles.css#L221)) but `.player` has no rules. Its private `spatialOrder` duplicates the exported one in `displayable.ts`.
+See 4.12 for the live mechanism (the hovered card's own inline `<video>`).
 
-### 5.23 `src/preview/displayable.ts` — one shape for three kinds of media node
+### 5.22 `src/preview/PlayerModal.tsx` — removed in Phase 0
 
-**Purpose.** "The right panel shows three species of node… This hook flattens all of them into one shape" ([displayable.ts:1-5](../../src/preview/displayable.ts#L1)).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
+
+The live "big view" of a card is `FullscreenOverlay` (5.24) and the Library editor opened by double-click (4.9). The modal's arrow-key "spatial walk" and "Copy path" have no live equivalent on the canvas.
+
+### 5.23 `src/preview/displayable.ts` — "can this node be shown as media?"
+
+**Purpose.** "'Can this node be shown as media?' — used by the canvas double-click path (openMediaEditor) and context menus. The panel-facing hook that used to live here (useDisplayable / spatialOrder) went with the retired right panel and player modal in Phase 0" ([displayable.ts:1-6](../../src/preview/displayable.ts#L1)).
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `Displayable` (interface) | `{ kind; src; name; durationSec?; width?; height?; path? }` ([displayable.ts:12-21](../../src/preview/displayable.ts#L12)) | the panels |
-| `useDisplayable(node)` | hook: `genImage`/`genVideo` (ready) → object URL of `blobKey` via `usePosterUrl`; `asset` (ready) → `peekPosterUrl(blobKey)` or `toMediaSrc(path, ephemeral)`; `path` only when not ephemeral ([displayable.ts:23-59](../../src/preview/displayable.ts#L23)) | NodeEditor, RightPanel, HoverPreview, PlayerModal — **all dead** |
-| `isDisplayable(node)` | ready asset / genImage / genVideo ([displayable.ts:62-67](../../src/preview/displayable.ts#L62)) | **FlowCanvas:350 (live)**, RightPanel, PlayerModal |
-| `spatialOrder(nodes)` | row-then-x sort ([displayable.ts:70-76](../../src/preview/displayable.ts#L70)) | **no callers** |
+| `isDisplayable(node)` | ready asset / genImage / genVideo ([displayable.ts:11-16](../../src/preview/displayable.ts#L11)) | **FlowCanvas:318** (the double-click gate) |
 
-**Gotchas.** `useDisplayable` calls `usePosterUrl` twice unconditionally (hooks must run in the same order every render), so even for an asset node it "asks" for two undefined keys — harmless. For an asset with a `blobKey` it uses the *synchronous* `peekPosterUrl`, which returns `null` until something else has loaded that key (posterUrls cache, chapter 08).
+**Gotchas.** This is now a one-function module; the `Displayable` shape, the `useDisplayable` hook and `spatialOrder` were pruned in Phase 0 because their only readers (`NodeEditor`, `RightPanel`, `HoverPreview`, `PlayerModal`) were deleted. If a future panel needs "one src for three node kinds" again, it will have to be written fresh (chapter 08 explains the poster-URL cache it would sit on).
 
 ### 5.24 `src/media/Fullscreen.tsx` — the fullscreen viewer
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `FullscreenOverlay` | the overlay bound to `appStore.fullscreen` | BrollCanvasApp:91 |
+| `FullscreenOverlay` | the overlay bound to `appStore.fullscreen` | BrollCanvasApp:90 |
 
 Full trace in 4.11. Effect resets zoom/pan whenever `fs` changes ([Fullscreen.tsx:18-21](../../src/media/Fullscreen.tsx#L18)). The video transport keys reuse the rebindable `editor.*` actions via `matchesKey` ([Fullscreen.tsx:32-58](../../src/media/Fullscreen.tsx#L32)), so the same keys work here as in the Library editor (chapter 11/15).
 
-**Gotchas.** `Space` only closes **images**; for videos the browser's `controls` handle Space. The screenshot key silently does nothing unless the opener passed `libraryItemId` (today only the Library editor does). `z-index: 200` beats everything in this chapter's stack, including the context menu (90) and the boot overlay (100). It does **not** beat a few overlays owned by other chapters: the prompt picker `.prp-overlay` (300, chapter 13), the Documents tab's media previewer `.mp-overlay` (400) and frame gallery `.fg-overlay` (250, chapter 12), and the Library's screenshot thumbnail `.shot-proof` (300, chapter 11) — see the full list in section 8.
+**Gotchas.** `Space` only closes **images**; for videos the browser's `controls` handle Space. The screenshot key silently does nothing unless the opener passed `libraryItemId` (today only the Library editor does). `z-index: 200` beats everything in this chapter's stack, including the context menu (90) and the boot overlay (100). It does **not** beat a few overlays owned by other chapters: the prompt picker `.prp-overlay` (300, chapter 13) and the Library's screenshot thumbnail `.shot-proof` (300, chapter 11) — see the full list in section 8. (Two Documents-tab overlays that used to outrank it are gone: the frame gallery `.fg-overlay` (250) was pruned in Phase 0 with `FrameGallery.tsx`, and the media previewer's `.mp-overlay` (400) rule survives in `styles.css` but nothing renders it since `MediaPreview.tsx` was removed in Phase 0.)
 
 ### 5.25 `src/media/SizeCtl.tsx` — the shared tile-size slider
 
 | Export | What | Who uses |
 | --- | --- | --- |
-| `useTileSize(surface, def)` | `[width, setWidth]` persisted in `localStorage["bcv:tiles:<surface>"]` ([SizeCtl.tsx:5-15](../../src/media/SizeCtl.tsx#L5)) | LibraryView:712 (`"library"`, 150), GalleryView:30 (`"gallery"`, 180), GalleryDock:102 (`"gallerydock"`, 108 — dead) |
-| `SizeCtl({ value, onChange })` | `<input type="range" min=72 max=320 step=4>` ([SizeCtl.tsx:17-23](../../src/media/SizeCtl.tsx#L17)) | same three |
+| `useTileSize(surface, def)` | `[width, setWidth]` persisted in `localStorage["bcv:tiles:<surface>"]` ([SizeCtl.tsx:5-15](../../src/media/SizeCtl.tsx#L5)) | LibraryView:712 (`"library"`, 150) — the `"gallery"` and `"gallerydock"` consumers were removed in Phase 0 |
+| `SizeCtl({ value, onChange })` | `<input type="range" min=72 max=320 step=4>` ([SizeCtl.tsx:17-23](../../src/media/SizeCtl.tsx#L17)) | same |
 
 The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-ratio, so nothing distorts" ([SizeCtl.tsx:1-2](../../src/media/SizeCtl.tsx#L1)).
 
@@ -599,24 +566,23 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 
 | Field | Type / default | Written by | Read by |
 | --- | --- | --- | --- |
-| `view` | `"canvas"\|"library"\|"prompts"\|"docs"\|"settings"\|"gallery"`, `"canvas"` | TopBar | BrollCanvasApp, useShortcuts |
+| `view` | `"canvas"\|"library"\|"prompts"\|"docs"\|"settings"`, `"canvas"` (the unused `"gallery"` value was removed in Phase 0) | TopBar | BrollCanvasApp, useShortcuts |
 | `tool` | `"select"\|"hand"` | DockBar, keymap V/H | DockBar, FlowCanvas |
 | `spaceHeld` | bool | useShortcuts | FlowCanvas |
-| `interacting` | bool (also clears `hover`) | FlowCanvas | nodes, HoverPreview (dead) |
-| `hover` | `{ nodeId, x, y } \| null` | AssetNode, GenVideoNode, `setView`, `setInteracting` | the same nodes (inline video) |
-| `toasts` | `{ id, text }[]` | `toast()` from ~50 call sites (I counted 53 `toast(` calls in `src/`) | Toasts |
-| `ctxMenu` | `{ x, y, items } \| null` | FlowCanvas, clipboard, LibraryView, TextEditor, GalleryDock | ContextMenu |
-| `fullscreen` | `{ kind, src, name?, libraryItemId? } \| null` | cards, LibraryView, GalleryView, dead panels | FullscreenOverlay |
+| `interacting` | bool (also clears `hover`) | FlowCanvas | nodes |
+| `hover` | `{ nodeId } \| null` | AssetNode, GenVideoNode, `setView`, `setInteracting` | the same nodes (inline video) |
+| `toasts` | `{ id, text }[]` | `toast()` from many call sites across `src/` | Toasts |
+| `ctxMenu` | `{ x, y, items } \| null` | FlowCanvas, clipboard, LibraryView, TextEditor | ContextMenu |
+| `fullscreen` | `{ kind, src, name?, libraryItemId? } \| null` | cards, LibraryView | FullscreenOverlay |
 | `linesOpen` | bool, false | LeftRail | BrollCanvasApp |
 | `libOpen` | `{ canvas:false, docs:true }` | ToolsRail, VideoGenNode, useShortcuts Esc | ToolsRail, CanvasLibPanel, DocsView |
 | `renamingNode` | id \| null | useShortcuts F2, RenameBar | RenameBar |
-| `inspectorW` | `Record<string, number>` hydrated from `localStorage["bcv:inspectorW"]` ([appStore.ts:140-146](../../src/state/appStore.ts#L140)), written back on every change ([appStore.ts:167-174](../../src/state/appStore.ts#L167)) | CanvasLibPanel (`"canvaslib"`), TerminalPanel (`"terminal"`), LibraryView (`"lib-editor"`), RightPanel (projectId), NodeEditor (`"node-editor:<p>"`) | same |
+| `inspectorW` | `Record<string, number>` hydrated from `localStorage["bcv:inspectorW"]` ([appStore.ts:120-126](../../src/state/appStore.ts#L120)), written back on every change ([appStore.ts:146-153](../../src/state/appStore.ts#L146)) | CanvasLibPanel (`"canvaslib"`), TerminalPanel (`"terminal"`), LibraryView (`"lib-editor"`) | same |
 | `pendingFocus` | `{ key, value } \| null` | LinesNav, FlowCanvas (clears) | FlowCanvas |
 | `queuePending` | number | `bumpQueue` (controller, gen features) | StatusBar, EmptyHint |
 | `canvases`, `activeId` | `CanvasMeta[]`, id | controller | TabsBar, keymap |
 | `promptAppend` | `{ ids } \| null` | FlowCanvas batch menu | FlowCanvas's `PromptAppendModal` |
-| `galleryDockOpen` | bool | GalleryDock, LeftPanel (both dead) | GalleryDock (dead) |
-| `inspectorNodeId`, `rightOpen`, `rightTab`, `leftOpen` | remnants | FlowCanvas pane click, keymap Esc, dead panels | FlowCanvas classes, dead panels |
+| `galleryDockOpen`, `inspectorNodeId`, `rightOpen`, `rightTab`, `leftOpen` | (removed in Phase 0 — their only readers were the deleted panels) | — | — |
 
 ---
 
@@ -637,8 +603,8 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 | ToolsRail/CanvasLibPanel → Library | `<LibraryView embed>`; `assignFrameFromSpec` | chapter 11 |
 | ToolsRail → Terminal | `useTerminal.toggle`, `open`, `unseenErrors` | chapter 09 |
 | LinesNav → Documents / canvases | `useDocs.init` + docs map; `getStorage().listCanvases`; `setPendingFocus` + `switchToCanvas` | chapters 12, 04 |
-| LeftPanel helpers → canvas | `slotEdgeOf` (genFeature), `refEdge` (edgeRules), `canvasStore.mutate/refreshEdges` | chapters 10, 05 |
-| RightPanel/NodeEditor (dead) → Gallery, disk | `useGallery.publish`; `@tauri-apps/plugin-dialog save`, `plugin-fs writeFile/copyFile` | chapters 13, 03 |
+| frameAssign helpers → canvas | `slotEdgeOf` (genFeature), `refEdge` (edgeRules), `canvasStore.mutate/refreshEdges` | chapters 10, 05 |
+| RightPanel/NodeEditor → Gallery, disk | (removed in Phase 0 — `useGallery.publish` is now marked DEPRECATED with no UI caller; the `@tauri-apps/plugin-dialog`/`plugin-fs` save path went with the panels) | chapters 13, 03 |
 | Fullscreen → Library | dynamic import of `takeScreenshot` | chapter 11 |
 | StatusBar/EmptyHint ← ingest | `queuePending` | chapter 08 |
 | Everything → user feedback | `useApp.toast` | this chapter |
@@ -656,17 +622,17 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 
 **4. Pointer events + ghost, never HTML5 DnD, for internal drags.** The reason is in the code ([dockDrag.ts:4-7](../../src/canvas/dockDrag.ts#L4)) and in README "Design notes" #1: on Windows/WebView2 the Tauri OS-drop handler swallows HTML5 drag events, and that handler is what gives us real file paths. What it protects: OS file drops keep working. What would break if you used `draggable="true"`: the drop would never arrive in WebView2.
 
-**5. In-flow flex panels vs absolute overlays — two eras side by side.** The older panels (`side-panel`, `panel-edge-tab`, `gdock`, `rf-right-open` margins) float over the canvas with `position: absolute` and need CSS hacks to move React Flow's controls out from under them. The newer panels (LinesNav, CanvasLibPanel, TerminalPanel, ToolsRail) are **flex siblings** inside `canvas-wrap`: "a REAL flex column… part of the layout skeleton (nothing floats, nothing overlaps)" ([ToolsRail.tsx:82-83](../../src/canvas/ToolsRail.tsx#L82)) and "opening it shrinks the canvas beside it" ([ToolsRail.tsx:109-111](../../src/canvas/ToolsRail.tsx#L109)). My reading: the dead panels in this chapter are the absolute-era survivors; the live ones are the flex era. If you add a panel, make it a flex sibling.
+**5. In-flow flex panels vs absolute overlays — two eras, one survivor.** The older panels (`RightPanel`, `LeftPanel`, `GalleryDock`, with their `panel-edge-tab`/`gdock`/`rf-right-open` CSS) floated over the canvas with `position: absolute` and needed CSS hacks to move React Flow's controls out from under them; Phase 0 deleted them and pruned that CSS (a `.side-panel` rule block still lingers at [styles.css:479-487](../../src/styles.css#L479), styling nothing). The live panels (LinesNav, CanvasLibPanel, TerminalPanel, ToolsRail) are **flex siblings** inside `canvas-wrap`: "a REAL flex column… part of the layout skeleton (nothing floats, nothing overlaps)" ([ToolsRail.tsx:82-83](../../src/canvas/ToolsRail.tsx#L82)) and "opening it shrinks the canvas beside it" ([ToolsRail.tsx:109-111](../../src/canvas/ToolsRail.tsx#L109)). If you add a panel, make it a flex sibling.
 
-**6. Primitive selectors against re-render storms.** `useCanvas((s) => s.nodes.filter(...))` would return a *new array* on every store change, and zustand compares with `===`, so the component would redraw on every keystroke in any prompt box. LinesNav, GalleryDock, LeftPanel, NodeEditor and RightPanel instead build one **string** joined with `"␞"` (and `""` inside rows) and `useMemo` the parse ([LinesNav.tsx:64-91](../../src/canvas/LinesNav.tsx#L64), [GalleryDock.tsx:109-133](../../src/canvas/GalleryDock.tsx#L109), [LeftPanel.tsx:90-103](../../src/panels/LeftPanel.tsx#L90)). Two equal strings are `===`, so nothing redraws unless the *meaning* changed. Trade-off: the encode/decode dance is ugly and easy to get wrong (it relies on names never containing those control characters). Chapter 05 mentions `useShallow` as the alternative.
+**6. Primitive selectors against re-render storms.** `useCanvas((s) => s.nodes.filter(...))` would return a *new array* on every store change, and zustand compares with `===`, so the component would redraw on every keystroke in any prompt box. LinesNav instead builds one **string** joined with `"␞"` (and `""` inside rows) and `useMemo`s the parse ([LinesNav.tsx:64-91](../../src/canvas/LinesNav.tsx#L64)); the GalleryDock/LeftPanel/NodeEditor/RightPanel retired in Phase 0 used the same trick. Two equal strings are `===`, so nothing redraws unless the *meaning* changed. Trade-off: the encode/decode dance is ugly and easy to get wrong (it relies on names never containing those control characters). Chapter 05 mentions `useShallow` as the alternative.
 
-**7. Capture-phase key listeners layer the overlays.** Fullscreen, RightPanel and NodeEditor register `keydown` with `capture = true` and call `stopImmediatePropagation()`, so they win over `useShortcuts` (a normal bubbling listener on `window`). Within `useShortcuts` there is then an explicit Esc cascade (library editor → lib panel canvas → lib panel docs → keymap: cheatsheet → inspector → clear selection). What it protects: pressing Esc closes the top-most thing only. What breaks if you add an overlay without a capture listener: Esc will clear the canvas selection *and* close your overlay at the same time.
+**7. Capture-phase key listeners layer the overlays.** `FullscreenOverlay` registers `keydown` with `capture = true` and calls `stopImmediatePropagation()`, so it wins over `useShortcuts` (a normal bubbling listener on `window`); `RenameBar` stops propagation on its input instead. Within `useShortcuts` there is then an explicit Esc cascade (library editor → lib panel canvas → lib panel docs → keymap: cheatsheet → clear selection; the retired inspector's step in that chain went in Phase 0). What it protects: pressing Esc closes the top-most thing only. What breaks if you add an overlay without a capture listener: Esc will clear the canvas selection *and* close your overlay at the same time.
 
-**8. Remembered widths live in one map, badly named.** `inspectorW` started as "inspector width per project" and became the general "panel width" map: keys are `projectId` (RightPanel), `"node-editor:<projectId>"`, `"canvaslib"`, `"lib-editor"`, `"terminal"`. It is hydrated once from `localStorage["bcv:inspectorW"]` and written on every drag ([appStore.ts:140-174](../../src/state/appStore.ts#L140)). LinesNav does its own `bcv:linesnav:<projectId>` key, and SizeCtl its own `bcv:tiles:<surface>` keys. My reading: three mechanisms for one idea; if you add a resizable panel, use `inspectorW` with a clear key.
+**8. Remembered widths live in one map, badly named.** `inspectorW` started as "inspector width per project" and became the general "panel width" map: today's keys are `"canvaslib"`, `"lib-editor"`, `"terminal"` (the per-project keys of the RightPanel and the `"node-editor:<projectId>"` keys of the NodeEditor — both retired in Phase 0 — may still sit in a user's `localStorage`; nothing reads them). It is hydrated once from `localStorage["bcv:inspectorW"]` and written on every drag ([appStore.ts:120-153](../../src/state/appStore.ts#L120)). LinesNav does its own `bcv:linesnav:<projectId>` key, and SizeCtl its own `bcv:tiles:<surface>` keys. My reading: three mechanisms for one idea; if you add a resizable panel, use `inspectorW` with a clear key.
 
-**9. Dynamic `import()` to avoid cycles and keep rarely-used code out of the hot path.** RenameBar → `libraryStore`, NodeEditor/RightPanel/FlowCanvas → `galleryStore`, FlowCanvas → `openMediaEditor`, Fullscreen → `LibraryView` + `libraryStore`. Each of these would otherwise pull a whole tab's store into the canvas bundle or risk an import cycle (chapter 14 lists every dynamic import).
+**9. Dynamic `import()` to avoid cycles and keep rarely-used code out of the hot path.** RenameBar → `libraryStore`, FlowCanvas → `openMediaEditor`, Fullscreen → `LibraryView` + `libraryStore`. Each of these would otherwise pull a whole tab's store into the canvas bundle or risk an import cycle (chapter 14 lists every dynamic import). (FlowCanvas's lazy import of `galleryStore` for "Make available globally" went in Phase 0 with that menu item.)
 
-**10. Dead code is the main risk in this area.** Six unmounted files and a handful of orphan store fields mean a newcomer can spend hours "improving the inspector" that nobody sees. How to check quickly: `grep -rn "from \"./canvas/X\"\|from \"../panels/X\"" src` — if the only hit is the file itself, it is dead. **Safe cleanup order (my suggestion, not in the code):** delete `NodeEditor.tsx`, `PlayerModal.tsx`, `HoverPreview.tsx`, `GalleryDock.tsx`, `RightPanel.tsx`; move `assignFrame`/`assignFrameFromSpec`/`FrameSpec` out of `LeftPanel.tsx` (into `src/gen/` next to `slotEdgeOf`) and delete the rest of it; drop `spatialOrder`/`useDisplayable` from `displayable.ts` if nothing else adopts them; then remove `inspectorNodeId`/`rightTab`/`rightOpen`/`leftOpen`/`galleryDockOpen`/`openInspector`/`setRightTab`/`toggleLeft`/`toggleRight`/`setGalleryDockOpen` from appStore, the two calls in `onPaneClick`, the Esc check in keymap, and the `rf-right-open`/`rf-left-open` classes. After that `npx tsc --noEmit` should be clean except for chapter 12's `SourceEditor.tsx`.
+**10. Dead code was the main risk in this area — and Phase 0 executed the cleanup.** Six unmounted files and a handful of orphan store fields meant a newcomer could spend hours "improving the inspector" that nobody saw. How to check quickly whether a file is live: `grep -rn "from \"./canvas/X\"\|from \"../panels/X\"" src` — if the only hit is the file itself, it is dead. **The cleanup recipe this guide suggested was carried out in Phase 0:** `NodeEditor.tsx`, `PlayerModal.tsx`, `HoverPreview.tsx`, `GalleryDock.tsx`, `RightPanel.tsx` were deleted; `assignFrame`/`assignFrameFromSpec`/`FrameSpec` moved verbatim into `src/canvas/frameAssign.ts` and the rest of `LeftPanel.tsx` was deleted; `spatialOrder`/`useDisplayable` were dropped from `displayable.ts`; `inspectorNodeId`/`rightTab`/`rightOpen`/`leftOpen`/`galleryDockOpen` and their setters were removed from appStore, together with `onPaneClick`, the Esc check in keymap, the `rf-right-open`/`rf-left-open` classes and 68 orphan CSS rules. `npx tsc --noEmit` is clean and `npm run check` guards it (chapter 17 has the log).
 
 **How to extend.**
 - *Add a dock button:* one `<button className="dock-btn">` in `DockBar.tsx` calling a store/controller function; for a draggable one reuse `startDockDrag` (it only knows `GenKind` — you would widen that type).
@@ -678,25 +644,25 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 
 ## 8. Things that trip people up
 
-1. **`npm run build` fails today** because `NodeEditor.tsx` and `PlayerModal.tsx` reference `appStore` fields that do not exist (`nodeEditor`/`setNodeEditor`, `playerNodeId`/`openPlayer`) — and `tsconfig` includes all of `src`. `npm run dev` / `npm run tauri dev` still work because Vite only bundles imported files. (`src/docs/SourceEditor.tsx` has the same kind of error — chapter 12.)
-2. **README and CODE_TOUR describe panels that are gone:** "Right panel (Preview / Metadata)" with single-click/double-click tabs, "Left panel shell (library home)", "Hover a card ⇒ floating muted preview (HoverPreview.tsx)", "Double-click ⇒ player modal (PlayerModal.tsx)", TopBar "editable canvas name + zoom %", appStore "hover/player/cheatsheet". Trust the code: double-click → Library editor; hover → inline `<video>` in the card; rename → tabs strip / F2; zoom % → `ZoomBadge` in FlowCanvas.
-3. **Stale comments inside live files:** [FlowCanvas.tsx:331-332](../../src/canvas/FlowCanvas.tsx#L331) ("One click = metadata panel; double click = preview panel"), [TopBar.tsx:1-4](../../src/canvas/TopBar.tsx#L1) (breadcrumb/zoom), [LinesNav.tsx:2](../../src/canvas/LinesNav.tsx#L2) ("right-docked" — it is on the left), [displayable.ts:1-5](../../src/preview/displayable.ts#L1) ("The right panel shows…"), [useShortcuts.ts:5](../../src/shortcuts/useShortcuts.ts#L5) ("The right panel's preview tab adds its own ←/→ listener" — no such panel is mounted), [keymap.ts:180](../../src/shortcuts/keymap.ts#L180) ("handled in useShortcuts" — Ctrl+1…9 is actually handled in `dispatchShortcut` in the same file), [appStore.ts:1-5](../../src/state/appStore.ts#L1) ("hover preview / player modal" — both overlays are dead; `hover` now drives the inline card video).
-4. **`hover` still matters even though HoverPreview is dead** — the nodes themselves use it to decide which single card mounts a `<video>`. Do not delete the field.
+1. **`npm run build` used to fail** because `NodeEditor.tsx` and `PlayerModal.tsx` referenced `appStore` fields that did not exist (`nodeEditor`/`setNodeEditor`, `playerNodeId`/`openPlayer`) — and `tsconfig` includes all of `src`. Phase 0 deleted both files (and `src/docs/SourceEditor.tsx`, chapter 12); `tsc` is green and `npm run check` runs typecheck + tests. `npm run dev` never noticed because Vite only bundles imported files — which is why a green dev server is not proof of a green build.
+2. **Older docs described panels that are gone:** "Right panel (Preview / Metadata)" with single-click/double-click tabs, "Left panel shell (library home)", "Hover a card ⇒ floating muted preview (HoverPreview.tsx)", "Double-click ⇒ player modal (PlayerModal.tsx)", TopBar "editable canvas name + zoom %". Phase 0 rewrote the README feature table to match the live UI and deleted the old `CODE_TOUR.md`. Trust the code: double-click → Library editor; hover → inline `<video>` in the card; rename → tabs strip / F2; zoom % → `ZoomBadge` in FlowCanvas.
+3. **Stale comments inside live files:** [FlowCanvas.tsx:299-300](../../src/canvas/FlowCanvas.tsx#L299) ("One click = metadata panel; double click = preview panel"), [TopBar.tsx:1-4](../../src/canvas/TopBar.tsx#L1) (breadcrumb/zoom), [LinesNav.tsx:2](../../src/canvas/LinesNav.tsx#L2) ("right-docked" — it is on the left), [useShortcuts.ts:5](../../src/shortcuts/useShortcuts.ts#L5) ("The right panel's preview tab adds its own ←/→ listener" — that panel was removed in Phase 0), [keymap.ts:179](../../src/shortcuts/keymap.ts#L179) ("handled in useShortcuts" — Ctrl+1…9 is actually handled in `dispatchShortcut` in the same file). (The `displayable.ts` and `appStore.ts` headers were corrected in Phase 0 and now describe the inline card video.)
+4. **`hover` still matters even though HoverPreview was removed in Phase 0** — the nodes themselves use it to decide which single card mounts a `<video>`. Do not delete the field.
 5. **`canvas-wrap` is hidden, not unmounted, on other views.** Its listeners (OS drops, `pendingFocus`) stay alive; React Flow keeps its viewport. The other views *are* unmounted and lose local state (their stores keep data).
 6. **Windows/WebView2:** internal drags must use pointer events (dockDrag header). Also, the dock button's `touch-action: none` is what stops touch/pen drags from scrolling.
 7. **Click vs drag is a 5 px rule**, not a time rule. Press-hold-release without moving is a click.
 8. **Drops only count inside `.react-flow`.** Dropping a dock ghost onto the lines navigator or library panel does nothing, silently.
-9. **Esc order matters:** library editor → canvas lib panel → docs lib panel → (canvas only) cheatsheet → (dead) inspector → clear selection. Fullscreen/RenameBar/NodeEditor grab Esc first via capture/stopPropagation.
+9. **Esc order matters:** library editor → canvas lib panel → docs lib panel → (canvas only) cheatsheet → clear selection. Fullscreen/RenameBar grab Esc first via capture/stopPropagation. (The retired inspector's step in the keymap chain was removed in Phase 0.)
 10. **Copy/paste is app-internal.** Ctrl+C does not put anything on the OS clipboard; pasting into another app gives nothing. Ctrl+C/V are *rebindable* (`canvas.copy`/`canvas.paste` in Settings) — so a user may have changed them.
 11. **Paste can ask a question.** If the selection is part of a bigger connected workflow, Ctrl+V opens a two-item menu at the mouse; nothing is pasted until you pick.
 12. **Not undoable:** F2 rename (`updateNodeData`), the `libraryItemId` stamp from double-click, Like (`updateNodeData`), tab rename (canvas name is not in the undo history). **Undoable:** dock add, paste, library-panel add, frame assignment, Rearrange, deletes via the context menu.
 13. **Toasts cap at four** and vanish after 2.6 s; there is no "sticky" toast.
 14. **`inspectorW` is misnamed** — it is the width map for several panels; keys differ per panel (see 5.26). The lines navigator uses its own localStorage key and the tile slider its own.
 15. **`libOpen.docs` defaults to true**, `libOpen.canvas` to false — the docs tab opens with its library visible, the canvas does not.
-16. **`LeftPanel`'s collapsed tab opens the wrong thing** (`setGalleryDockOpen(true)`), and `GalleryDock.addToCanvas` uses `Math.random()` ids instead of `newId` — both harmless only because both files are dead.
+16. **Two bugs that died with their files in Phase 0:** `LeftPanel`'s collapsed tab opened the wrong thing (`setGalleryDockOpen(true)`), and `GalleryDock.addToCanvas` used `Math.random()` ids instead of `newId`. Both were harmless only because both files were never mounted; both are gone. (`LibraryView.takeScreenshot` still hand-rolls an id the same way — chapter 07.)
 17. **Context menu is not clamped** to the window; near edges it can overflow.
-18. **z-index stack** (from `styles.css`, this chapter's elements only): fs-overlay 200 > boot 100 > ctx-backdrop 90 > modal-backdrop / del-menu 80 > toasts / rename-bar 70 > dock-ghost 60 > side-panel / panel-edge-tab 30 > gdock 28 > canvas-actions 25 > dock 20 > statusbar 15 > zoom-badge 6 > panel-resize 5. Overlays owned by other chapters sit even higher: `.mp-overlay` 400 and `.fg-overlay` 250 (Documents, chapter 12), `.prp-overlay` 300 (prompt picker, chapter 13), `.shot-proof` 300 (Library, chapter 11), `.doc-mark-ask` 120 (chapter 12). So "fullscreen is on top" is only true within the canvas chrome.
-19. **`view` allows `"gallery"`** but TopBar has no button for it and BrollCanvasApp never renders a Gallery view (chapter 13 covers what the Gallery store is for).
+18. **z-index stack** (from `styles.css`, this chapter's elements only): fs-overlay 200 > boot 100 > ctx-backdrop 90 > modal-backdrop / del-menu 80 > toasts / rename-bar 70 > dock-ghost 60 > side-panel 30 (an orphan rule; the `panel-edge-tab` 30 and `gdock` 28 rules were pruned in Phase 0) > canvas-actions 25 > dock 20 > statusbar 15 > zoom-badge 6 > panel-resize 5. Overlays owned by other chapters sit even higher: `.prp-overlay` 300 (prompt picker, chapter 13), `.shot-proof` 300 (Library, chapter 11), `.doc-mark-ask` 120 (chapter 12); the `.mp-overlay` 400 rule is an orphan now that `MediaPreview.tsx` was removed in Phase 0. So "fullscreen is on top" is only true within the canvas chrome.
+19. **`view` used to allow `"gallery"`** although TopBar had no button for it and BrollCanvasApp never rendered a Gallery view; Phase 0 removed the value (chapter 13 covers what the Gallery store is still for).
 20. **Terminal is canvas-only**: `TerminalPanel` sits inside `canvas-wrap`, so on the Library/Docs tabs the rail's terminal button (docs host) toggles a panel you cannot see until you return to the canvas.
 
 ---
@@ -715,8 +681,8 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 4. **Q:** What really opens when you double-click a ready card?
    **A:** `openMediaEditor(node)`: the node is librarified if needed (virtual `canvas://` root, same blob keys), stamped with `libraryItemId`, and the Library editor (`LibraryEditor` in `canvas-stage`) opens. Not an inspector, not a modal.
 
-5. **Q:** Which files in this chapter are dead, and which two break the type check?
-   **A:** Dead: `NodeEditor`, `RightPanel`, `LeftPanel` (component only), `HoverPreview`, `PlayerModal`, `GalleryDock`. Broken under `tsc`: `NodeEditor.tsx` and `PlayerModal.tsx` (fields missing from `AppState`).
+5. **Q:** Which files that this chapter used to cover were removed in Phase 0, and what survived from them?
+   **A:** Removed in Phase 0: `NodeEditor`, `RightPanel`, `LeftPanel`, `HoverPreview`, `PlayerModal`, `GalleryDock` (two of them, `NodeEditor` and `PlayerModal`, had also broken the type check). Survived: `assignFrame`/`assignFrameFromSpec`/`FrameSpec`, moved verbatim into `src/canvas/frameAssign.ts`.
 
 6. **Q:** Ctrl+C then Ctrl+V — where does the data go and where do nodes land?
    **A:** Into a module-level variable in `clipboard.ts` (two readings: selection and connected workflow); paste lands at the last mouse position with fresh ids, `genId`/`batchId` remapped or dropped, one undo step.
@@ -725,9 +691,9 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
    **A:** `jumpToStamp` finds the canvas named `"<doc> · UGC"` / `"<doc> · B-Rolls"`, sets `pendingFocus`, calls `switchToCanvas`; FlowCanvas's `[pendingFocus, canvasId]` effect then selects and `fitView`s the stamped node.
 
 8. **Q:** Where is the only `<video>` that plays on hover today?
-   **A:** Inside the hovered card itself (`AssetNode` for video assets, `GenVideoNode`), keyed by `appStore.hover` — not in `HoverPreview`.
+   **A:** Inside the hovered card itself (`AssetNode` for video assets, `GenVideoNode`), keyed by `appStore.hover` — the floating `HoverPreview` was removed in Phase 0.
 
-9. **Q:** Why do LinesNav/LeftPanel selectors return a long string with odd characters?
+9. **Q:** Why do LinesNav's selectors return a long string with odd characters?
    **A:** zustand compares selector results with `===`; a fresh array would re-render on every store change. A string with the same content is equal, so the component only redraws when the derived data actually changed.
 
 10. **Q:** You add a new side panel. What are the four places to touch?

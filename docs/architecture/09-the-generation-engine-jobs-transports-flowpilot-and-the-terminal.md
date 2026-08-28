@@ -1,6 +1,6 @@
 # Chapter 09 — The generation engine: jobs, the priority queue, the two transports (placeholder vs FlowPilot/Google Flow), and the Terminal
 
-> **Files covered:** [src/gen/engine.ts](../../src/gen/engine.ts) · [src/gen/jobQueue.ts](../../src/gen/jobQueue.ts) · [src/gen/placeholder.ts](../../src/gen/placeholder.ts) · [src/gen/models.ts](../../src/gen/models.ts) · [src/gen/flow/flowClient.ts](../../src/gen/flow/flowClient.ts) · [src/gen/flow/flowConfig.ts](../../src/gen/flow/flowConfig.ts) · [src/gen/flow/flowTypes.ts](../../src/gen/flow/flowTypes.ts) · [src/terminal/terminalStore.ts](../../src/terminal/terminalStore.ts) · [src/terminal/TerminalPanel.tsx](../../src/terminal/TerminalPanel.tsx) · [src/terminal/TerminalDrawer.tsx](../../src/terminal/TerminalDrawer.tsx) · [tests/flowEngine.test.ts](../../tests/flowEngine.test.ts) · the generation types in [src/types.ts](../../src/types.ts) (`ModelId`, `VideoModelId`, `GenStatus`, `Aspect`, `VideoMode`)
+> **Files covered:** [src/gen/engine.ts](../../src/gen/engine.ts) · [src/gen/jobQueue.ts](../../src/gen/jobQueue.ts) · [src/gen/placeholder.ts](../../src/gen/placeholder.ts) · [src/gen/models.ts](../../src/gen/models.ts) · [src/gen/flow/flowClient.ts](../../src/gen/flow/flowClient.ts) · [src/gen/flow/flowConfig.ts](../../src/gen/flow/flowConfig.ts) · [src/gen/flow/flowTypes.ts](../../src/gen/flow/flowTypes.ts) · [src/terminal/terminalStore.ts](../../src/terminal/terminalStore.ts) · [src/terminal/TerminalPanel.tsx](../../src/terminal/TerminalPanel.tsx) · [tests/flowEngine.test.ts](../../tests/flowEngine.test.ts) · the generation types in [src/types.ts](../../src/types.ts) (`ModelId`, `VideoModelId`, `GenStatus`, `Aspect`, `VideoMode`)
 > **Read this after:** chapters 01, 04, 05 (chapter 08 helps for "poster" and "blob")   **Time to read:** ~60 min
 
 ---
@@ -151,10 +151,10 @@ The machine has four layers. The **engine** is the front door: two functions, `g
 
 Assume: batch `1`, prompt `castor oil hero shot`, picker model `nano-banana-pro`, aspect `9:16`, `testMode` left at its default `true`, terminal open.
 
-1. **User clicks Run** on an `ImageGenNode`. The button's `onClick` calls `generateImages(id)` ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127)). (Right-click "Run all" does the same for every selected generator — [FlowCanvas.tsx:196-203](../../src/canvas/FlowCanvas.tsx#L196-L203).)
+1. **User clicks Run** on an `ImageGenNode`. The button's `onClick` calls `generateImages(id)` ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127)). (Right-click "Run all" does the same for every selected generator — [FlowCanvas.tsx:166-173](../../src/canvas/FlowCanvas.tsx#L166-L173).)
 2. **`generateImages`** ([genFeature.ts:190](../../src/gen/genFeature.ts#L190)) reads the node's settings, computes positions, and writes its first terminal line ([genFeature.ts:202](../../src/gen/genFeature.ts#L202)):
    `[INFO] [gen] run: 1× image — nano-banana-pro · 9:16 — "castor oil hero shot"`
-3. It builds one `genImage` node with `data.status = "queued"` and inserts it with `insertBatch` ([genFeature.ts:166-175](../../src/gen/genFeature.ts#L166-L175)). That is **one undo snapshot** (`canvasStore.mutate` defaults to taking one — chapter 04) and it **bumps the status-bar counter** (`useApp.bumpQueue(+1)`, [appStore.ts:184](../../src/state/appStore.ts#L184)). The user now sees a card with a clock icon and the word **Queued** ([GenImageNode.tsx:44-49](../../src/canvas/nodes/GenImageNode.tsx#L44-L49)).
+3. It builds one `genImage` node with `data.status = "queued"` and inserts it with `insertBatch` ([genFeature.ts:166-175](../../src/gen/genFeature.ts#L166-L175)). That is **one undo snapshot** (`canvasStore.mutate` defaults to taking one — chapter 04) and it **bumps the status-bar counter** (`useApp.bumpQueue(+1)`, [appStore.ts:158](../../src/state/appStore.ts#L158)). The user now sees a card with a clock icon and the word **Queued** ([GenImageNode.tsx:44-49](../../src/canvas/nodes/GenImageNode.tsx#L44-L49)).
 4. For that card it calls **`generateImage({...})`** ([genFeature.ts:220-229](../../src/gen/genFeature.ts#L220-L229)) with `label: 'image "castor oil hero shot" 1/1'` and an `onStatus` callback that only reacts to `"generating"` ([genFeature.ts:226-228](../../src/gen/genFeature.ts#L226-L228)).
 5. **`engine.generateImage`** ([engine.ts:97-116](../../src/gen/engine.ts#L97-L116)) looks up `ASPECT_RENDER["9:16"]` = `432×768` ([models.ts:66](../../src/gen/models.ts#L66)), writes
    `[DEBUG] [gen] image "castor oil hero shot" 1/1 → FlowPilot` ([engine.ts:100](../../src/gen/engine.ts#L100)),
@@ -250,7 +250,7 @@ Steps 1–8 are identical, except the engine's debug line says `→ placeholder 
 
 ### 4.6 Reload while a generation is in flight → "Interrupted"
 
-The queue and its jobs live only in memory. If the app closes while a card is `queued` or `generating`, the saved document still says so. On the next load, `openCanvas` runs `migrateDoc` ([controller.ts:149](../../src/state/controller.ts#L149)), and the migration rewrites any `genImage`/`genVideo` node with status `queued`/`generating` to `status: "failed", error: "Interrupted — the app closed while this was generating."` ([migrations.ts:34-43](../../src/storage/migrations.ts#L34-L43)). So the card shows **Failed / Interrupted** instead of spinning forever. The test `"loads queued/generating result cards as failed, leaves ready alone"` ([flowEngine.test.ts:366-387](../../tests/flowEngine.test.ts#L366-L387)) pins this. (Nothing re-submits the job; the user presses Run again.)
+The queue and its jobs live only in memory. If the app closes while a card is `queued` or `generating`, the saved document still says so. On the next load, `openCanvas` runs `migrateDoc` ([controller.ts:149](../../src/state/controller.ts#L149)), and the migration rewrites any `genImage`/`genVideo` node with status `queued`/`generating` to `status: "failed", error: "Interrupted — the app closed while this was generating."` ([migrations.ts:36-45](../../src/storage/migrations.ts#L36-L45)). So the card shows **Failed / Interrupted** instead of spinning forever. The test `"loads queued/generating result cards as failed, leaves ready alone"` ([flowEngine.test.ts:366-387](../../tests/flowEngine.test.ts#L366-L387)) pins this. (Nothing re-submits the job; the user presses Run again.)
 
 ---
 
@@ -269,9 +269,9 @@ The queue and its jobs live only in memory. If the app closes while a card is `q
 | `getEngineMode()` | [51-53](../../src/gen/engine.ts#L51-L53) | read the current mode | `TerminalPanel.EngineChip` |
 | `setEngineMode(next)` | [55-64](../../src/gen/engine.ts#L55-L64) | change mode, persist to localStorage, log banner | `TerminalPanel.EngineChip` ([TerminalPanel.tsx:107](../../src/terminal/TerminalPanel.tsx#L107)); tests |
 | `engineBanner()` | [67-71](../../src/gen/engine.ts#L67-L71) | one honest sentence about where pixels come from | `setEngineMode`, `TerminalPanel` (title + mount banner) |
-| `interface GenerateRequest` | [77-88](../../src/gen/engine.ts#L77-L88) | `prompt, model, aspect, seed, priority?, label?, onStatus?` | `genFeature`, `imageGenFeature` build it inline |
+| `interface GenerateRequest` | [77-88](../../src/gen/engine.ts#L77-L88) | `prompt, model, aspect, seed, priority?, label?, onStatus?` | `genFeature` builds it inline |
 | `interface GenerateResult` | [90-95](../../src/gen/engine.ts#L90-L95) | `blob, width, height, avgColor` | `genFeature` |
-| `generateImage(req)` | [97-116](../../src/gen/engine.ts#L97-L116) | the image seam | [genFeature.ts:220](../../src/gen/genFeature.ts#L220); [imageGenFeature.ts:135](../../src/gen/imageGenFeature.ts#L135) (test-only legacy, see §8); tests |
+| `generateImage(req)` | [97-116](../../src/gen/engine.ts#L97-L116) | the image seam | [genFeature.ts:220](../../src/gen/genFeature.ts#L220); tests (the retired `imageGenFeature.ts` also called it — removed in Phase 0, see §8) |
 | `interface GenerateVideoRequest` | [120-131](../../src/gen/engine.ts#L120-L131) | `aspect?, prompt, model, mode?, durationSec, seed, priority?, label?, onStatus?` | `genFeature` |
 | `interface GenerateVideoResult` | [133-140](../../src/gen/engine.ts#L133-L140) | `blob, poster, width, height, avgColor` | `genFeature` |
 | `generateVideo(req)` | [142-164](../../src/gen/engine.ts#L142-L164) | the video seam | [genFeature.ts:287](../../src/gen/genFeature.ts#L287) |
@@ -391,12 +391,12 @@ Everything else is private: `hash`, `hsl`, `paintImage`, `CAPTURE_MS`, `paintVid
 | `interface ModelInfo` | [8-17](../../src/gen/models.ts#L8-L17) | `id, name, iconLetter, credits, badge?, tags, description` | `ModelPicker.tsx` |
 | `MODELS` | [19-37](../../src/gen/models.ts#L19-L37) | `nano-banana-pro` (450 credits, "New", Realistic) and `nano-banana-2` (333, Realistic+Fast) | `ModelPicker.tsx` |
 | `MODEL_FILTER_CHIPS` | [39](../../src/gen/models.ts#L39) | `["Realistic","Upscaling","Editing","Fast","Low Cost"]` | `ModelPicker.tsx` |
-| `DEFAULT_MODEL` | [41](../../src/gen/models.ts#L41) | `"nano-banana-2"` | `genFeature`, `imageGenFeature` |
-| `DEFAULT_ASPECT` | [42](../../src/gen/models.ts#L42) | `"9:16"` | `ImageGenNode`, `VideoGenNode`, `genFeature`, `imageGenFeature` |
+| `DEFAULT_MODEL` | [41](../../src/gen/models.ts#L41) | `"nano-banana-2"` | `genFeature` |
+| `DEFAULT_ASPECT` | [42](../../src/gen/models.ts#L42) | `"9:16"` | `ImageGenNode`, `VideoGenNode`, `genFeature` |
 | `DEFAULT_BATCH` | [43](../../src/gen/models.ts#L43) | `1` | same as above |
-| `modelById(id)` | [45-47](../../src/gen/models.ts#L45-L47) | find or fall back to `MODELS[1]` (= nano-banana-2) | `GenImageNode`, `ImageGenNode`, `RightPanel` |
+| `modelById(id)` | [45-47](../../src/gen/models.ts#L45-L47) | find or fall back to `MODELS[1]` (= nano-banana-2) | `GenImageNode`, `ImageGenNode` |
 | `ASPECTS` | [49](../../src/gen/models.ts#L49) | `["16:9","4:3","1:1","3:4","9:16"]` | `FlowCanvas`, `ImageGenNode`, `VideoGenNode` |
-| `ASPECT_CARD` | [52-58](../../src/gen/models.ts#L52-L58) | card size on the canvas per aspect (e.g. `9:16` → 176×313) | `genFeature`, `imageGenFeature` |
+| `ASPECT_CARD` | [52-58](../../src/gen/models.ts#L52-L58) | card size on the canvas per aspect (e.g. `9:16` → 176×313) | `genFeature` |
 | `ASPECT_RENDER` | [61-67](../../src/gen/models.ts#L61-L67) | render pixel size per aspect (e.g. `9:16` → 432×768) | `engine.ts` |
 | `cycleBatch(b)` | [69-71](../../src/gen/models.ts#L69-L71) | 1→2→3→4→1 | `ImageGenNode`, `VideoGenNode` |
 | `interface VideoModelInfo` | [75-85](../../src/gen/models.ts#L75-L85) | like `ModelInfo` plus `durations: number[]`, badge may be `"Low priority"` | `ModelPicker.tsx` |
@@ -404,7 +404,7 @@ Everything else is private: `hash`, `hsl`, `paintImage`, `CAPTURE_MS`, `paintVid
 | `DEFAULT_VIDEO_MODEL` | [109](../../src/gen/models.ts#L109) | `"veo-3-1"` | `edgeRules`, `genFeature` |
 | `DEFAULT_VIDEO_MODE` | [110](../../src/gen/models.ts#L110) | `"frames"` | `edgeRules`, `VideoGenNode`, `genFeature` |
 | `DEFAULT_DURATION` | [111](../../src/gen/models.ts#L111) | `8` | `VideoGenNode`, `genFeature` |
-| `videoModelById(id)` | [113-115](../../src/gen/models.ts#L113-L115) | find or fall back to `VIDEO_MODELS[1]` (= **omni-flash**, not the default veo) | `GenVideoNode`, `VideoGenNode`, `RightPanel` |
+| `videoModelById(id)` | [113-115](../../src/gen/models.ts#L113-L115) | find or fall back to `VIDEO_MODELS[1]` (= **omni-flash**, not the default veo) | `GenVideoNode`, `VideoGenNode` |
 | `clampDuration(model, sec)` | [118-121](../../src/gen/models.ts#L118-L121) | if the model cannot do `sec`, use its longest | `FlowCanvas`, `VideoGenNode`, `batchOps`, tests |
 | `VIDEO_CARD`, `VIDEO_RENDER` | [124-125](../../src/gen/models.ts#L124-L125) | aliases for the 9:16 sizes | **unused — I found no callers outside this file** |
 | `videoRefsAllowed(model, mode)` | [128-130](../../src/gen/models.ts#L128-L130) | only `omni-flash` + `ingredients` may take VIDEO files as references | `edgeRules`, `VideoGenNode`, `genFeature` |
@@ -525,7 +525,7 @@ Two plain-words causes: (1) the FlowPilot program is not started; (2) it is star
 | `type TermLevel` | [14](../../src/terminal/terminalStore.ts#L14) | `"debug" \| "info" \| "warn" \| "error"` | store, panel |
 | `interface TermEntry` | [16-24](../../src/terminal/terminalStore.ts#L16-L24) | `id, time, level, tag, text, detail?` | panel, `formatEntry` |
 | `type TermFilter` | [26](../../src/terminal/terminalStore.ts#L26) | a level or `"all"` | panel |
-| `useTerminal` (zustand store) | [67-93](../../src/terminal/terminalStore.ts#L67-L93) | see fields below | `TerminalPanel`, `TerminalDrawer`, `ToolsRail`, tests |
+| `useTerminal` (zustand store) | [67-93](../../src/terminal/terminalStore.ts#L67-L93) | see fields below | `TerminalPanel`, `ToolsRail`, tests |
 | `log(tag, text)` | [96-98](../../src/terminal/terminalStore.ts#L96-L98) | legacy → `push("info", …)` | 9 modules (see table in §6) |
 | `term` | [101-106](../../src/terminal/terminalStore.ts#L101-L106) | four level functions | engine, jobQueue, flowClient, genFeature |
 | `formatEntry(e)` | [109-112](../../src/terminal/terminalStore.ts#L109-L112) | `"HH:MM:SS [LEVEL] [tag] text"` + newline + detail | copy button, tests |
@@ -552,7 +552,7 @@ Two plain-words causes: (1) the FlowPilot program is not started; (2) it is star
 
 ### 5.9 [src/terminal/TerminalPanel.tsx](../../src/terminal/TerminalPanel.tsx) — the right-docked terminal (the one that is mounted)
 
-**(a) Purpose.** The terminal as *"a right-docked panel (a real flex sibling of the canvas, like the embedded library) toggled by the Terminal icon in the tools rail. Open by default"* ([TerminalPanel.tsx:1-15](../../src/terminal/TerminalPanel.tsx#L1-L15)). Mounted exactly once, in [BrollCanvasApp.tsx:83](../../src/BrollCanvasApp.tsx#L83), inside `.canvas-wrap` next to `CanvasLibPanel` and `ToolsRail`.
+**(a) Purpose.** The terminal as *"a right-docked panel (a real flex sibling of the canvas, like the embedded library) toggled by the Terminal icon in the tools rail. Open by default"* ([TerminalPanel.tsx:1-15](../../src/terminal/TerminalPanel.tsx#L1-L15)). Mounted exactly once, in [BrollCanvasApp.tsx:82](../../src/BrollCanvasApp.tsx#L82), inside `.canvas-wrap` next to `CanvasLibPanel` and `ToolsRail`.
 
 **(b) Exports.**
 
@@ -566,7 +566,7 @@ Private: `copyText` ([25-44](../../src/terminal/TerminalPanel.tsx#L25-L44)), `FI
 
 - **`copyText`** tries `navigator.clipboard.writeText`, and on failure falls back to a hidden `<textarea>` + `document.execCommand("copy")` — *"WebView2-safe fallback"* (the clipboard API can be blocked in the Tauri webview).
 - **`TermLine`** renders one entry: head row (`.term-time`, `.term-level`, `.term-tag`, copy button `.term-copy` — always visible in red for errors via the `always` class), then `.term-msg` with the text in a `<pre>`, a `detail` expander button if `e.detail` exists, and the `<pre class="term-detail">` when expanded. The copy button copies `formatEntry(e)` (message **and** detail) and shows a check mark for 1.2 s.
-- **`EngineChip`** — the engine toggle UI. It calls `getEngineMode()` on each render. Because the mode lives outside React, it subscribes to `useTerminal((s) => s.entries.length)` ([TerminalPanel.tsx:98](../../src/terminal/TerminalPanel.tsx#L98)) so that the banner line `setEngineMode` logs makes it re-render ("subscribe to entries so the chip re-reads the mode after setEngineMode logs its banner"). On click it flips the mode and toasts. CSS: `.term-engine.flow` (accent/orange) vs `.term-engine.fake` (yellow) ([styles.css:2215-2222](../../src/styles.css#L2215-L2222)). (My reading: even if `entries.length` did not change because the 600 cap was hit, the parent `TerminalPanel` subscribes to `entries` itself and re-renders its children, so the chip still updates.)
+- **`EngineChip`** — the engine toggle UI. It calls `getEngineMode()` on each render. Because the mode lives outside React, it subscribes to `useTerminal((s) => s.entries.length)` ([TerminalPanel.tsx:98](../../src/terminal/TerminalPanel.tsx#L98)) so that the banner line `setEngineMode` logs makes it re-render ("subscribe to entries so the chip re-reads the mode after setEngineMode logs its banner"). On click it flips the mode and toasts. CSS: `.term-engine.flow` (accent/orange) vs `.term-engine.fake` (yellow) ([styles.css:2051-2058](../../src/styles.css#L2051-L2058)). (My reading: even if `entries.length` did not change because the 600 cap was hit, the parent `TerminalPanel` subscribes to `entries` itself and re-renders its children, so the chip still updates.)
 - **`TerminalPanel`**:
   - selectors: `open`, `entries`, `filter`; `manualW = useApp.inspectorW["terminal"]` (persisted width, chapter 06); `visible` = filtered entries; `errorCount` for the Error chip ([117-126](../../src/terminal/TerminalPanel.tsx#L117-L126)).
   - **Banner on mount**: `useEffect(() => push("info","gen", engineBanner()), [])` ([129-131](../../src/terminal/TerminalPanel.tsx#L129-L131)) — the first line you see in a fresh session tells you which engine is live. (It is the first line because React runs a child's effects before its parent's: the panel's banner effect fires before `BrollCanvasApp`'s `initApp()` effect, which is what starts logging. My reading: the comment says "once per app session", but strictly it is once per *mount* — if you leave to the project gate and re-enter a project, the whole canvas tree remounts and the banner prints again.)
@@ -581,15 +581,11 @@ Private: `copyText` ([25-44](../../src/terminal/TerminalPanel.tsx#L25-L44)), `FI
 
 ---
 
-### 5.10 [src/terminal/TerminalDrawer.tsx](../../src/terminal/TerminalDrawer.tsx) — the old bottom drawer (not mounted)
+### 5.10 `src/terminal/TerminalDrawer.tsx` — removed in Phase 0
 
-**(a) Purpose.** The previous terminal UI: a collapsible bar at the bottom of the app with the same filters, copy buttons, detail expander, unseen badge and Doc JSON button ([TerminalDrawer.tsx:1-9](../../src/terminal/TerminalDrawer.tsx#L1-L9)).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-**(b) Export.** `TerminalDrawer()` ([83-172](../../src/terminal/TerminalDrawer.tsx#L83-L172)). **This looks unused — I found no callers**: the only source file (under `src/` and `tests/`) that mentions `TerminalDrawer` is itself; the other mentions are in these architecture chapters. `BrollCanvasApp` mounts `TerminalPanel` instead ([BrollCanvasApp.tsx:83](../../src/BrollCanvasApp.tsx#L83)).
-
-**(c) Differences from the panel.** Row layout (`.term-line` as a flex row with time/level/tag/msg/copy in one line), a `.term-bar` you click to toggle, `.term-badge` on the bar when collapsed ([119](../../src/terminal/TerminalDrawer.tsx#L119)), no ENGINE chip, no resize handle. Its CSS still exists ([styles.css:1387-1400](../../src/styles.css#L1387-L1400)).
-
-**(d) Gotchas.** README line 162 still describes "the Terminal drawer at the very bottom of the whole app" — out of date. If you ever re-mount it, remember that `useTerminal` is shared, so both UIs would show the same lines.
+It was the previous terminal UI (a collapsible bar at the bottom of the app). `TerminalPanel` (5.9) is the only terminal UI now; `BrollCanvasApp` mounts it at [BrollCanvasApp.tsx:82](../../src/BrollCanvasApp.tsx#L82). The drawer's CSS (`.term-bar`, `.term-line`, … at [styles.css:1303-1318](../../src/styles.css#L1303)) is still in the stylesheet, and README line 160 still says "the Terminal drawer at the very bottom of the whole app" — both stale.
 
 ---
 
@@ -644,7 +640,7 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 | `flowClient.ts` → FlowPilot | HTTP `fetch` to `http://127.0.0.1:8001/api/*` | **external program** (not in repo) |
 | `flowClient.ts` → `flowConfig.ts` | `getFlowConfig()`, `effectiveModel()` | this chapter |
 | engine/queue/flowClient/genFeature → `terminalStore.ts` | `term.debug/info/warn/error` | this chapter |
-| 9 other modules → `terminalStore.ts` | legacy `log(tag, text)` | docsStore (13 calls), libraryStore (6), FlowCanvas (8), projectsStore (4), LeftPanel (2), galleryStore (2), clipboard (2), canvasBuilder (1), DocsView (1) — chapters 05, 06, 11, 12, 13, 14 |
+| 9 other modules → `terminalStore.ts` | legacy `log(tag, text)` | docsStore (13 calls), libraryStore (6), FlowCanvas (7), projectsStore (4), frameAssign (2), galleryStore (2), clipboard (2), canvasBuilder (1), DocsView (1) — chapters 05, 06, 07, 11, 12, 13, 14 (recounted after Phase 0: `LeftPanel` was removed in Phase 0 and its two calls moved to `frameAssign.ts`; FlowCanvas lost one call when the "Make available globally" item was removed) |
 | `ToolsRail.tsx` → `terminalStore.ts` | `useTerminal(s => s.open / s.unseenErrors)`, `toggle()` | chapter 06 |
 | `TerminalPanel.tsx` → `engine.ts` | `getEngineMode`, `setEngineMode`, `engineBanner` | this chapter |
 | `TerminalPanel.tsx` → `appStore` | `toast()`, `inspectorW["terminal"]`, `setInspectorW` | chapter 04 / 06 |
@@ -654,10 +650,10 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 | `genFeature.ts` → `posterUrls.ts` | `primePosterUrl(key, blob)`; cards read with `usePosterUrl` | chapter 08 |
 | `genFeature.ts` → `appStore` | `bumpQueue(±1)` → `queuePending` → StatusBar "processing N…" | chapter 04 / 06 |
 | `migrations.ts` → cards | rewrites stale `queued/generating` to `failed` "Interrupted" | chapter 04 |
-| `models.ts` → UI | `MODELS`, `VIDEO_MODELS`, `ASPECTS`, `cycleBatch`, `clampDuration`, `videoRefsAllowed`, `modelById`, `videoModelById` | chapters 05 (nodes, `ModelPicker`, `edgeRules`), 06 (`RightPanel`), 10 (`batchOps`) |
+| `models.ts` → UI | `MODELS`, `VIDEO_MODELS`, `ASPECTS`, `cycleBatch`, `clampDuration`, `videoRefsAllowed`, `modelById`, `videoModelById` | chapters 05 (nodes, `ModelPicker`, `edgeRules`), 10 (`batchOps`) |
 | `engine.ts` → `models.ts` | `ASPECT_RENDER` | this chapter |
 
-**Terminal narration by module** (counts from grep): `flowClient.ts` 11 `term.*` calls (7 debug, 2 info, 2 warn), `jobQueue.ts` 4 (3 debug, 1 error), `engine.ts` 3 (2 debug, 1 info), `genFeature.ts` 2 info, plus the 39 legacy `log()` calls in the nine modules above. Tags you will see: `[gen]`, `[queue]`, `[flow]`, `[json]`, and the legacy ones (`[docs]`, `[library]`, `[gallery]`, `[batch]`, …).
+**Terminal narration by module** (counts from grep): `flowClient.ts` 11 `term.*` calls (7 debug, 2 info, 2 warn), `jobQueue.ts` 4 (3 debug, 1 error), `engine.ts` 3 (2 debug, 1 info), `genFeature.ts` 2 info, plus the 38 legacy `log()` calls in the nine modules above. Tags you will see: `[gen]`, `[queue]`, `[flow]`, `[json]`, and the legacy ones (`[docs]`, `[library]`, `[gallery]`, `[batch]`, …).
 
 ---
 
@@ -709,12 +705,12 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 2. **Priority is a no-op today.** No production caller passes `priority`; `effectivePriority` is called only by the test; the wire carries no priority. All jobs are `normal`. The engine header's "at low priority" ([engine.ts:15](../../src/gen/engine.ts#L15)) is aspirational.
 3. **The picker lies on purpose in test mode.** The card says Nano Banana Pro / Veo 3.1; the wire says Nano Banana 2 / Veo 3.1 Lite. That is the documented test discipline, not a bug ([flowConfig.ts:16-17](../../src/gen/flow/flowConfig.ts#L16-L17)). Note too that even with `testMode` off, `veo-3-1` maps to the **Lite** tier via `WIRE_MODEL`.
 4. **Your references are not sent to FlowPilot.** The canvas shows first/last frames and ingredient piles, but `generateVideo` sends only prompt + settings. Frames mode therefore fails at FlowPilot's validator until upload is plumbed.
-5. **FlowPilot and `docs.html` are not in this repo.** Grep finds `docs.html` and `run.py` only inside code comments (`flowClient.ts`, `flowConfig.ts`, `flowTypes.ts`, one line of `TerminalPanel.tsx`), two error-message strings in `flowClient.ts` (the `NOT_CONFIGURED` detail at [flowClient.ts:95-96](../../src/gen/flow/flowClient.ts#L95-L96) and the NETWORK checklist at [flowClient.ts:116](../../src/gen/flow/flowClient.ts#L116)), the tests, and one line of `docs/CODE_TOUR.md` — never as a real file. You need the separate FlowPilot program running at `127.0.0.1:8001` (and it may need CORS for the webview origin).
+5. **FlowPilot and `docs.html` are not in this repo.** Grep finds `docs.html` and `run.py` only inside code comments (`flowClient.ts`, `flowConfig.ts`, `flowTypes.ts`, one line of `TerminalPanel.tsx`), two error-message strings in `flowClient.ts` (the `NOT_CONFIGURED` detail at [flowClient.ts:95-96](../../src/gen/flow/flowClient.ts#L95-L96) and the NETWORK checklist at [flowClient.ts:116](../../src/gen/flow/flowClient.ts#L116)), and the tests — never as a real file. You need the separate FlowPilot program running at `127.0.0.1:8001` (and it may need CORS for the webview origin).
 6. **Default engine differs by environment.** App window → `flow` (unless you toggled); tests → `placeholder`. The stored toggle is in `localStorage["bcv:engine-mode"]`.
 7. **`setFlowConfig` has no UI.** `baseUrl`, `projectId`, `testMode`, `concurrency`, poll settings are code-only.
 8. **Stale tooltips:** the Run buttons still say "Generate (placeholder renders for now)" ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127), [VideoGenNode.tsx:169](../../src/canvas/nodes/VideoGenNode.tsx#L169)) although the app defaults to FlowPilot.
-9. **Stale docs:** README says the Terminal is a "drawer at the very bottom" (it is a right-docked panel; `TerminalDrawer.tsx` is not mounted). `docs/CODE_TOUR.md` says `src/gen/` is "Three files, strict roles" — it now has `engine.ts`, `jobQueue.ts`, `placeholder.ts`, `models.ts`, `genFeature.ts`, `batchOps.ts`, `imageGenFeature.ts` and the `flow/` folder. `imageGenFeature.ts` is an older image-only feature file that still calls `generateImage` but is imported only by `tests/imageGenFeature.test.ts` — production uses `genFeature.ts`.
-10. **Unused exports** (grep-confirmed): `queueStats` (tests only), `effectivePriority` (tests only), `VIDEO_CARD`/`VIDEO_RENDER` (nobody), `FlowErrorCode "SPEC_MISSING"` (never thrown), `TerminalDrawer` (never mounted).
+9. **Stale docs and retired files:** README line 160 still says the Terminal is a "drawer at the very bottom" (it is a right-docked panel; the old `TerminalDrawer.tsx` was removed in Phase 0). `src/gen/` today holds `engine.ts`, `jobQueue.ts`, `placeholder.ts`, `models.ts`, `genFeature.ts`, `batchOps.ts` and the `flow/` folder — `imageGenFeature.ts`, an older image-only feature file that only its own test imported, was removed in Phase 0 together with that test; production has always used `genFeature.ts`.
+10. **Unused exports** (grep-confirmed): `queueStats` (tests only), `effectivePriority` (tests only), `VIDEO_CARD`/`VIDEO_RENDER` (nobody), `FlowErrorCode "SPEC_MISSING"` (never thrown). (`TerminalDrawer`, the old never-mounted export, was removed in Phase 0.)
 11. **Video size and colour are approximations.** Width/height come from the requested render size; `avgColor` from the thumbnail (or grey `#3a3a44` if it could not be decoded). Image size is real.
 12. **The placeholder video is always ~2.4 s** even if the card says 8 s (`CAPTURE_MS`), and the placeholder image waits an artificial 0.9–2.3 s.
 13. **Windows/WebView2 realities:** the clipboard API may be blocked, so copy has an `execCommand` fallback; `MediaRecorder` MIME support is probed at runtime (`vp9` → `vp8` → plain webm); `fetch` to `127.0.0.1` from the webview origin is a cross-origin request, hence the CORS note in the checklist.
@@ -735,5 +731,5 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 8. **Where do the generated bytes end up, and under what key?** — In IndexedDB's `posters` store via `getStorage().setPoster`, key `genimg:<nodeId>` for images, `genvid:<nodeId>` + `poster:genvid:<nodeId>` for videos.
 9. **How does the placeholder make a real video file without any server?** — It draws animated frames on a `<canvas>`, turns the canvas into a stream with `captureStream(30)`, records it with `MediaRecorder` for 2.4 s, and joins the chunks into a WebM Blob; the poster is the first frame as JPEG.
 10. **Why does a card that was "generating" show "Interrupted" after a restart?** — The queue lives only in memory; `migrateDoc` rewrites stale `queued`/`generating` result cards to `failed` with that message at load time.
-11. **Which terminal component is actually on screen, and how do you open/close it?** — `TerminalPanel` (right-docked, mounted in `BrollCanvasApp`); the `SquareTerminal` button in `ToolsRail` calls `useTerminal.toggle()`; `TerminalDrawer` is unused.
+11. **Which terminal component is actually on screen, and how do you open/close it?** — `TerminalPanel` (right-docked, mounted in `BrollCanvasApp`); the `SquareTerminal` button in `ToolsRail` calls `useTerminal.toggle()`; the old bottom `TerminalDrawer` was removed in Phase 0.
 12. **Name two things the comments promise that the code does not do yet.** — Sending references (first/last frame, ingredients) to FlowPilot; applying a low priority lane in test mode (`effectivePriority` is never called).
