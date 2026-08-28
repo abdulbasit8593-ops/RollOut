@@ -1,6 +1,7 @@
 /**
- * Press ? anywhere. Renders straight from the SHORTCUTS table in keymap.ts,
- * so it can never drift out of date.
+ * Press ? on the canvas tab. Renders straight from the SHORTCUTS table in
+ * keymap.ts, so it can never drift out of date (every row dispatches a command
+ * since Phase 2; Ctrl+K lists ALL commands, on every tab).
  */
 import { useApp } from "../state/appStore";
 import { SHORTCUTS } from "./keymap";
@@ -18,7 +19,7 @@ export function Cheatsheet() {
         <h2>Keyboard shortcuts</h2>
         <div className="hint">
           Wheel zooms · middle/right drag pans · Shift-click multi-selects. Ctrl+W is deliberately unbound —
-          delete canvases from the tab strip.
+          delete canvases from the tab strip. Ctrl+K opens the command palette on every tab.
         </div>
         {GROUPS.map((g) => (
           <div key={g}>

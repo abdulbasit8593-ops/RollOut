@@ -4,7 +4,8 @@
  * assert on matching, not side effects.)
  */
 import { describe, expect, it } from "vitest";
-import { SHORTCUTS, isEditableTarget } from "../src/shortcuts/keymap";
+import { KEY_ACTIONS, SHORTCUTS, dispatchShortcut, isEditableTarget } from "../src/shortcuts/keymap";
+import { COMMAND_NAME_RE } from "../src/kernel/protocol/commands";
 
 function ev(partial: Partial<KeyboardEvent>): KeyboardEvent {
   return { key: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...partial } as KeyboardEvent;
@@ -49,5 +50,24 @@ describe("isEditableTarget", () => {
     expect(isEditableTarget(make("DIV"))).toBe(false);
     expect(isEditableTarget(make("DIV", true))).toBe(true);
     expect(isEditableTarget({ target: null } as unknown as Event)).toBe(false);
+  });
+});
+
+describe("keymap dispatches through the bus (Phase 2)", () => {
+  it("every SHORTCUTS action and the Ctrl+digit path run without a registered bus (they dispatch by name; failures are values)", () => {
+    for (const s of SHORTCUTS) expect(() => s.action()).not.toThrow();
+    expect(dispatchShortcut(ev({ key: "3", ctrlKey: true }))).toBe(true);
+    expect(dispatchShortcut(ev({ key: "3", ctrlKey: true, shiftKey: true }))).toBe(false); // Ctrl+Shift+digit is not a jump
+  });
+
+  it("KEY_ACTIONS canvas ids are command names; editor ids stay local transport keys", () => {
+    expect(KEY_ACTIONS.map((a) => a.id).filter((id) => id.startsWith("canvas."))).toEqual(["canvas.deleteSelection", "canvas.copySelection", "canvas.pasteGraph"]);
+    for (const a of KEY_ACTIONS) expect(a.id).toMatch(COMMAND_NAME_RE);
+  });
+
+  it("the palette row is display-only in the table (handled before the canvas gate) and lives in Help", () => {
+    const k = find("Ctrl + K");
+    expect(k.group).toBe("Help");
+    expect(k.match(ev({ key: "k", ctrlKey: true }))).toBe(false);
   });
 });

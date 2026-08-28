@@ -3,17 +3,17 @@
  * renders from it, so the list is also the documentation — add an entry here
  * and it ships with its own help text.
  *
+ * Phase 2: every action DISPATCHES A COMMAND BY NAME (source "keyboard");
+ * the bodies live behind the bus (src/commands/). This file therefore imports
+ * only the DOM-free kernel bus and the app store (read-only, for the Esc
+ * cascade) — never the registration module or anything that touches
+ * `window` at import time — so tests/keymap.test.ts runs in Node.
+ *
  * Deliberately unbound: Ctrl+W (browsers/OS windows own it) — close canvases
  * from the tab strip instead.
  */
 import { useApp } from "../state/appStore";
-import { canvasStore } from "../state/canvasStore";
-import {
-  createCanvas,
-  cycleCanvas,
-  jumpToCanvas,
-} from "../state/controller";
-import { getRf } from "../canvas/rfInstance";
+import { dispatch } from "../kernel/commands/bus";
 
 export interface ShortcutEntry {
   keys: string; // display text, e.g. "Ctrl+Z"
@@ -31,14 +31,10 @@ function plain(e: KeyboardEvent, key: string): boolean {
   return !ctrl(e) && !e.altKey && e.key.toLowerCase() === key;
 }
 
-function fitAll(): void {
-  getRf()?.fitView({ padding: 0.15, duration: 250 });
-}
-function zoomToSelection(): void {
-  const selected = canvasStore.getState().nodes.filter((n) => n.selected);
-  if (selected.length === 0) return fitAll();
-  getRf()?.fitView({ nodes: selected.map((n) => ({ id: n.id })), padding: 0.35, duration: 250 });
-}
+/** A row action: dispatch one command as the keyboard. Failures are values (a toast is the UI's job). */
+const key = (name: string, params?: unknown) => () => {
+  void dispatch(name, params, { source: "keyboard" });
+};
 
 export const SHORTCUTS: ShortcutEntry[] = [
   // Tools -------------------------------------------------------------
@@ -47,14 +43,14 @@ export const SHORTCUTS: ShortcutEntry[] = [
     label: "Select tool",
     group: "Tools",
     match: (e) => plain(e, "v"),
-    action: () => useApp.getState().setTool("select"),
+    action: key("tool.set", { tool: "select" }),
   },
   {
     keys: "H",
     label: "Hand tool (pan)",
     group: "Tools",
     match: (e) => plain(e, "h"),
-    action: () => useApp.getState().setTool("hand"),
+    action: key("tool.set", { tool: "hand" }),
   },
   {
     keys: "Space (hold)",
@@ -70,35 +66,35 @@ export const SHORTCUTS: ShortcutEntry[] = [
     label: "Fit everything in view",
     group: "View",
     match: (e) => plain(e, "f"),
-    action: fitAll,
+    action: key("view.fitAll"),
   },
   {
     keys: "Z",
     label: "Zoom to selection",
     group: "View",
     match: (e) => plain(e, "z"),
-    action: zoomToSelection,
+    action: key("view.zoomToSelection"),
   },
   {
     keys: "Ctrl + =",
     label: "Zoom in",
     group: "View",
     match: (e) => ctrl(e) && (e.key === "=" || e.key === "+"),
-    action: () => getRf()?.zoomIn({ duration: 150 }),
+    action: key("view.zoomIn"),
   },
   {
     keys: "Ctrl + -",
     label: "Zoom out",
     group: "View",
     match: (e) => ctrl(e) && e.key === "-",
-    action: () => getRf()?.zoomOut({ duration: 150 }),
+    action: key("view.zoomOut"),
   },
   {
     keys: "Ctrl + 0",
     label: "Zoom to 100%",
     group: "View",
     match: (e) => ctrl(e) && e.key === "0",
-    action: () => getRf()?.zoomTo(1, { duration: 150 }),
+    action: key("view.zoomTo", { zoom: 1 }),
   },
 
   // Edit ---------------------------------------------------------------
@@ -107,35 +103,35 @@ export const SHORTCUTS: ShortcutEntry[] = [
     label: "Delete selection",
     group: "Edit",
     match: (e) => !ctrl(e) && (e.key === "Delete" || e.key === "Backspace"),
-    action: () => canvasStore.getState().deleteSelected(),
+    action: key("canvas.deleteSelection"),
   },
   {
     keys: "Ctrl + A",
     label: "Select all",
     group: "Edit",
     match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "a",
-    action: () => canvasStore.getState().selectAll(),
+    action: key("canvas.selectAll"),
   },
   {
     keys: "Ctrl + D",
     label: "Duplicate selection",
     group: "Edit",
     match: (e) => ctrl(e) && e.key.toLowerCase() === "d",
-    action: () => canvasStore.getState().duplicateSelected(),
+    action: key("canvas.duplicateSelection"),
   },
   {
     keys: "Ctrl + Z",
     label: "Undo",
     group: "Edit",
     match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z",
-    action: () => canvasStore.getState().undo(),
+    action: key("canvas.undo"),
   },
   {
     keys: "Ctrl + Shift + Z",
     label: "Redo",
     group: "Edit",
     match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y"),
-    action: () => canvasStore.getState().redo(),
+    action: key("canvas.redo"),
   },
   {
     keys: "Esc",
@@ -144,8 +140,9 @@ export const SHORTCUTS: ShortcutEntry[] = [
     match: (e) => e.key === "Escape",
     action: () => {
       const app = useApp.getState();
-      if (app.cheatsheetOpen) return app.toggleCheatsheet(false);
-      canvasStore.getState().clearSelection();
+      if (app.cheatsheetOpen) return key("help.toggleCheatsheet", { open: false })();
+      if (app.paletteOpen) return key("help.togglePalette", { open: false })();
+      key("canvas.clearSelection")();
     },
   },
 
@@ -155,28 +152,28 @@ export const SHORTCUTS: ShortcutEntry[] = [
     label: "New canvas",
     group: "Canvases",
     match: (e) => ctrl(e) && e.key.toLowerCase() === "t",
-    action: () => void createCanvas(),
+    action: key("workspace.createCanvas"),
   },
   {
     keys: "Ctrl + Tab",
     label: "Next canvas",
     group: "Canvases",
     match: (e) => ctrl(e) && !e.shiftKey && e.key === "Tab",
-    action: () => void cycleCanvas(1),
+    action: key("workspace.cycleCanvas", { dir: 1 }),
   },
   {
     keys: "Ctrl + Shift + Tab",
     label: "Previous canvas",
     group: "Canvases",
     match: (e) => ctrl(e) && e.shiftKey && e.key === "Tab",
-    action: () => void cycleCanvas(-1),
+    action: key("workspace.cycleCanvas", { dir: -1 }),
   },
   {
     keys: "Ctrl + 1…9",
     label: "Jump to canvas 1…9",
     group: "Canvases",
-    match: (e) => ctrl(e) && e.key >= "1" && e.key <= "9",
-    action: () => undefined, // needs the digit — handled in useShortcuts
+    match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9",
+    action: () => undefined, // needs the digit — handled in dispatchShortcut
   },
 
   // Help ---------------------------------------------------------------
@@ -185,7 +182,14 @@ export const SHORTCUTS: ShortcutEntry[] = [
     label: "Show this cheatsheet",
     group: "Help",
     match: (e) => e.key === "?",
-    action: () => useApp.getState().toggleCheatsheet(),
+    action: key("help.toggleCheatsheet"),
+  },
+  {
+    keys: "Ctrl + K",
+    label: "Command palette (every tab)",
+    group: "Help",
+    match: () => false, // handled in useShortcuts BEFORE the canvas-only gate, like Esc
+    action: () => undefined,
   },
 ];
 
@@ -204,7 +208,7 @@ export function isEditableTarget(e: Event): boolean {
 export function dispatchShortcut(e: KeyboardEvent): boolean {
   // Ctrl+1..9 needs the digit, so it's special-cased before the table.
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9") {
-    void jumpToCanvas(Number(e.key));
+    void dispatch("workspace.jumpToCanvas", { index: Number(e.key) }, { source: "keyboard" });
     return true;
   }
   for (const entry of SHORTCUTS) {
@@ -219,7 +223,9 @@ export function dispatchShortcut(e: KeyboardEvent): boolean {
 /* ===================== rebindable actions (Settings-editable) =====================
  * A second, user-editable layer on top of the fixed table above. Every
  * action has a default combo; overrides persist; consumers call
- * matchesKey(e, id) at event time. */
+ * matchesKey(e, id) at event time. The canvas.* ids ARE the command names
+ * they trigger (Phase 2, D4); the editor.* ids are local video-transport
+ * keys handled inside the Library editor and the fullscreen overlay. */
 import { create } from "zustand";
 
 export interface KeyAction {
@@ -229,9 +235,9 @@ export interface KeyAction {
 }
 
 export const KEY_ACTIONS: KeyAction[] = [
-  { id: "canvas.delete", label: "Canvas · delete selection", def: "D" },
-  { id: "canvas.copy", label: "Canvas · copy selection", def: "Ctrl+C" },
-  { id: "canvas.paste", label: "Canvas · paste", def: "Ctrl+V" },
+  { id: "canvas.deleteSelection", label: "Canvas · delete selection", def: "D" },
+  { id: "canvas.copySelection", label: "Canvas · copy selection", def: "Ctrl+C" },
+  { id: "canvas.pasteGraph", label: "Canvas · paste", def: "Ctrl+V" },
   { id: "editor.playPause", label: "Video · play / pause", def: "Ctrl+Space" },
   { id: "editor.restart", label: "Video · restart from In point", def: "Ctrl+Shift+Space" },
   { id: "editor.screenshot", label: "Video · take screenshot", def: "F" },
@@ -241,19 +247,39 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "editor.seekFwd5s", label: "Video · forward 5 seconds", def: "Ctrl+ArrowRight" },
 ];
 
+/** Pre-Phase-2 ids → command names, so saved rebinds survive the rename. */
+const RENAMED_ACTIONS: Record<string, string> = {
+  "canvas.delete": "canvas.deleteSelection",
+  "canvas.copy": "canvas.copySelection",
+  "canvas.paste": "canvas.pasteGraph",
+};
+
 interface KeymapState {
   overrides: Record<string, string>;
   setKey: (actionId: string, combo: string | null) => void;
 }
 
-export const useKeymap = create<KeymapState>((set) => ({
-  overrides: (() => {
-    try {
-      return JSON.parse(localStorage.getItem("bcv:keys") ?? "{}") as Record<string, string>;
-    } catch {
-      return {};
+function loadOverrides(): Record<string, string> {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const parsed = JSON.parse(localStorage.getItem("bcv:keys") ?? "{}") as Record<string, string>;
+    let changed = false;
+    for (const [oldId, newId] of Object.entries(RENAMED_ACTIONS)) {
+      if (oldId in parsed) {
+        parsed[newId] = parsed[oldId];
+        delete parsed[oldId];
+        changed = true;
+      }
     }
-  })(),
+    if (changed) localStorage.setItem("bcv:keys", JSON.stringify(parsed));
+    return parsed;
+  } catch {
+    return {};
+  }
+}
+
+export const useKeymap = create<KeymapState>((set) => ({
+  overrides: loadOverrides(),
   setKey: (actionId, combo) =>
     set((s) => {
       const overrides = { ...s.overrides };

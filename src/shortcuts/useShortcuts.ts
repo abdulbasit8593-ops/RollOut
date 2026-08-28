@@ -2,16 +2,24 @@
  * Installs the global keyboard listeners: the shortcut table from keymap.ts,
  * plus the hold-Space-to-pan behavior. Typing in an input/textarea suppresses
  * single-key shortcuts entirely (pressing "v" in a prompt must not switch
- * tools). The right panel's preview tab adds its own ←/→ listener.
+ * tools). The Library editor and the fullscreen overlay add their own
+ * capture-phase video-transport listeners (editor.* keys).
+ *
+ * Phase 2: keys dispatch commands (source "keyboard"). Ctrl+K and Esc are
+ * handled before the canvas-only gate so the palette works on every tab.
+ * This is the ONLY file that imports mouseTracker (a window listener at
+ * import time), which is why keymap.ts stays Node-safe.
  */
 import { useEffect } from "react";
 import { useApp } from "../state/appStore";
-import { copySelection, pasteAt } from "../canvas/clipboard";
-import { matchesKey } from "./keymap";
+import { pasteAt } from "../canvas/clipboard";
 import { useLibrary } from "../library/libraryStore";
 import { canvasStore } from "../state/canvasStore";
 import { lastMouse } from "../canvas/mouseTracker";
-import { dispatchShortcut, isEditableTarget } from "./keymap";
+import { dispatch } from "../kernel/commands/bus";
+import { dispatchShortcut, isEditableTarget, matchesKey } from "./keymap";
+
+const asKeyboard = (name: string, params?: unknown) => void dispatch(name, params, { source: "keyboard" });
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -20,8 +28,20 @@ export function useShortcuts(): void {
 
       if (isEditableTarget(e)) return; // let inputs behave natively
 
-      // Esc cascade, every tab: editor first, then the library panel
+      // Ctrl+K: the command palette, on every tab (D6)
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        asKeyboard("help.togglePalette");
+        e.preventDefault();
+        return;
+      }
+
+      // Esc cascade, every tab: palette, editor, then the library panel
       if (e.key === "Escape") {
+        if (app.paletteOpen) {
+          asKeyboard("help.togglePalette", { open: false });
+          e.preventDefault();
+          return;
+        }
         const lib = useLibrary.getState();
         if (lib.editingId) {
           lib.openEditor(null);
@@ -43,13 +63,13 @@ export function useShortcuts(): void {
       // (tools, delete, duplicate…) must not fire underneath it.
       if (app.view !== "canvas") return;
 
-      if (matchesKey(e, "canvas.copy")) {
-        copySelection();
+      if (matchesKey(e, "canvas.copySelection")) {
+        asKeyboard("canvas.copySelection");
         e.preventDefault();
         return;
       }
-      if (matchesKey(e, "canvas.paste")) {
-        pasteAt({ ...lastMouse });
+      if (matchesKey(e, "canvas.pasteGraph")) {
+        pasteAt({ ...lastMouse }); // the chooser: pastes directly, or asks selection vs workflow — then dispatches canvas.pasteGraph
         e.preventDefault();
         return;
       }
@@ -57,15 +77,15 @@ export function useShortcuts(): void {
       if (e.key === "F2") {
         const sel = canvasStore.getState().nodes.filter((n) => n.selected);
         if (sel.length === 1) {
-          app.setRenamingNode(app.renamingNode ? null : sel[0].id);
+          app.setRenamingNode(app.renamingNode ? null : sel[0].id); // UI state: the rename bar (its commit dispatches canvas.renameNode)
           e.preventDefault();
           return;
         }
       }
 
-      // "d" deletes like Delete (never while the editor's A/D trim keys live)
-      if (matchesKey(e, "canvas.delete")) {
-        canvasStore.getState().deleteSelected();
+      // "d" deletes like Delete
+      if (matchesKey(e, "canvas.deleteSelection")) {
+        asKeyboard("canvas.deleteSelection");
         e.preventDefault();
         return;
       }

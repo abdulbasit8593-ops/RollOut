@@ -11,6 +11,7 @@ import { useProjects } from "../src/projects/projectsStore";
 import { COMMAND_NAME_RE, describeCommand } from "../src/kernel/protocol/commands";
 import { assertPayloadSerializable } from "../src/kernel/protocol/events";
 import { SCHEMA_VERSION } from "../src/types";
+import { KEY_ACTIONS } from "../src/shortcuts/keymap";
 
 const bus = createCommandBus();
 registerCoreCommands(bus);
@@ -49,6 +50,11 @@ describe("core command registry", () => {
     expect(bus.getSpec("canvas.undo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.redo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.addGenerator")!.undo).toBe("internal");
+  });
+
+  it("every KEY_ACTIONS id in the canvas namespace is a registered command (D4)", () => {
+    const names = new Set(bus.listCommands().map((d) => d.name));
+    for (const a of KEY_ACTIONS) if (a.id.startsWith("canvas.")) expect(names.has(a.id), a.id).toBe(true);
   });
 
   it("registerCoreCommands is idempotent per bus (StrictMode, C2)", () => {
