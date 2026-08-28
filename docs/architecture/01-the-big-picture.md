@@ -341,7 +341,7 @@ Plus two correctness rules: every persisted change goes through `canvasStore` (s
 - **Stores as shared memory are simple but invisible.** Any file can change any store; to find out who changed a field you grep for its setter. There is no event log. (Chapter 14.)
 - **Everything in the webview** keeps Rust trivial and lets the app run in a plain browser for development, but it means heavy work (hashing gigabytes, decoding videos for thumbnails) runs in the page's JavaScript, bounded only by the queues.
 - **Six separate IndexedDB databases** (`broll-canvas`, `broll-projects`, `broll-library`, `broll-docs`, `broll-prompts`, `broll-gallery`) plus five fixed `localStorage` keys (`bcv:engine-mode`, `bcv:galleryMigrated`, `bcv:keys`, `bcv:inspectorW`, `bcv:terminal-open`) and two key families (`bcv:linesnav:<projectId>`, `bcv:tiles:<surface>`) — chapter 04 has the master table. Simple per-slice, but there is no single "export everything" and no cross-DB transactions.
-- **One code comment is stale.** The header at [platform.ts:2](../../src/platform/platform.ts#L2) says `platform.ts` is the only file that touches Tauri; today seven files import `@tauri-apps/*` directly (chapter 03 lists them). The older prose docs that repeated the claim (`CODE_TOUR.md`, `MERGE_CONTRACT.md`) no longer exist; this guide was written from the code.
+- **One code comment is stale.** The header at [platform.ts:2](../../src/platform/platform.ts#L2) says `platform.ts` is the only file that touches Tauri; today seven files import `@tauri-apps/*` directly (chapter 03 lists them). The older prose docs that repeated the claim (the old tour and merge notes) no longer exist; this guide was written from the code.
 
 ### 7.4 How you would extend it (preview)
 

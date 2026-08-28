@@ -1,6 +1,6 @@
 # Chapter 14 — How the tabs (Canvas, Library, Prompts, Documents, Settings, Terminal, Projects) talk to each other
 
-> **Files covered:** [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) · [src/state/appStore.ts](../../src/state/appStore.ts) · [src/canvas/TopBar.tsx](../../src/canvas/TopBar.tsx) · [src/projects/projectsStore.ts](../../src/projects/projectsStore.ts) · [src/state/controller.ts](../../src/state/controller.ts) · [src/library/canvasBridge.ts](../../src/library/canvasBridge.ts) · [src/prompts/canvasOut.ts](../../src/prompts/canvasOut.ts) · [src/prompts/PromptPicker.tsx](../../src/prompts/PromptPicker.tsx) · [src/docs/canvasBuilder.ts](../../src/docs/canvasBuilder.ts) · [src/canvas/LinesNav.tsx](../../src/canvas/LinesNav.tsx) · [src/canvas/GalleryDock.tsx](../../src/canvas/GalleryDock.tsx) · [src/canvas/ToolsRail.tsx](../../src/canvas/ToolsRail.tsx) · [src/canvas/openMediaEditor.ts](../../src/canvas/openMediaEditor.ts) · [src/library/LibraryView.tsx](../../src/library/LibraryView.tsx) (the `LibraryEditor` export and the `embed` prop) · [src/terminal/terminalStore.ts](../../src/terminal/terminalStore.ts) · [src/state/canvasStore.ts](../../src/state/canvasStore.ts) (`onEdgeCreated`) · [src/docs/docsStore.ts](../../src/docs/docsStore.ts) (project scoping, `selectedId`) · [src/media/posterUrls.ts](../../src/media/posterUrls.ts) · [src/storage/storage.ts](../../src/storage/storage.ts) · plus the cross-folder import map of every folder under `src/`
+> **Files covered:** [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) · [src/state/appStore.ts](../../src/state/appStore.ts) · [src/canvas/TopBar.tsx](../../src/canvas/TopBar.tsx) · [src/projects/projectsStore.ts](../../src/projects/projectsStore.ts) · [src/state/controller.ts](../../src/state/controller.ts) · [src/library/canvasBridge.ts](../../src/library/canvasBridge.ts) · [src/prompts/canvasOut.ts](../../src/prompts/canvasOut.ts) · [src/prompts/PromptPicker.tsx](../../src/prompts/PromptPicker.tsx) · [src/docs/canvasBuilder.ts](../../src/docs/canvasBuilder.ts) · [src/canvas/LinesNav.tsx](../../src/canvas/LinesNav.tsx) · [src/canvas/frameAssign.ts](../../src/canvas/frameAssign.ts) · [src/canvas/ToolsRail.tsx](../../src/canvas/ToolsRail.tsx) · [src/canvas/openMediaEditor.ts](../../src/canvas/openMediaEditor.ts) · [src/library/LibraryView.tsx](../../src/library/LibraryView.tsx) (the `LibraryEditor` export and the `embed` prop) · [src/terminal/terminalStore.ts](../../src/terminal/terminalStore.ts) · [src/state/canvasStore.ts](../../src/state/canvasStore.ts) (`onEdgeCreated`) · [src/docs/docsStore.ts](../../src/docs/docsStore.ts) (project scoping, `selectedId`) · [src/media/posterUrls.ts](../../src/media/posterUrls.ts) · [src/storage/storage.ts](../../src/storage/storage.ts) · plus the cross-folder import map of every folder under `src/`
 >
 > **Read this after:** chapters 01, 04 (stores, controller, storage), 11 (Library), 12 (Documents), 13 (Prompts)   **Time to read:** ~60 min
 
@@ -10,7 +10,7 @@
 
 You asked: *"how are we contacting with different tabs within the application?"*
 
-**Short answer: there is no messaging system between tabs, because there are no real tabs.** The whole app is ONE web page. "Canvas", "Library", "Prompts", "Documents" and "Settings" are five React components. A single string in one store — `view` in [appStore.ts:45](../../src/state/appStore.ts#L45) — says which one is showing. The buttons in [TopBar.tsx](../../src/canvas/TopBar.tsx) change that string, and [BrollCanvasApp.tsx:70-89](../../src/BrollCanvasApp.tsx#L70) decides what to draw.
+**Short answer: there is no messaging system between tabs, because there are no real tabs.** The whole app is ONE web page. "Canvas", "Library", "Prompts", "Documents" and "Settings" are five React components. A single string in one store — `view` in [appStore.ts:43](../../src/state/appStore.ts#L43) — says which one is showing. The buttons in [TopBar.tsx](../../src/canvas/TopBar.tsx) change that string, and [BrollCanvasApp.tsx:69-88](../../src/BrollCanvasApp.tsx#L69) decides what to draw.
 
 Because everything lives in one page, the tabs do not need to *send messages* to each other. They **share memory**. Each tab keeps its data in a zustand store (a small JavaScript object that any file can import, read, and write). The Library tab can read the Documents store. The Documents tab can write into the canvas store. The Terminal is just a store that every other part writes lines into. That is the main way the tabs "talk".
 
@@ -22,11 +22,11 @@ Finally there are **indirect channels**: the one shared IndexedDB blob store (po
 
 ## 2. Words you need to know first
 
-- **Tab / view** — in this app, just a string (`"canvas" | "library" | "prompts" | "docs" | "settings" | "gallery"`) stored in `appStore.view`. Not a browser tab. Not a separate page.
+- **Tab / view** — in this app, just a string (`"canvas" | "library" | "prompts" | "docs" | "settings"`) stored in `appStore.view`. Not a browser tab. Not a separate page.
 - **Component** — a React function that returns some HTML-like markup (JSX). React calls it again ("re-renders" it) whenever data it reads changes.
 - **Mounted / unmounted** — a component is *mounted* when React has created it and it is part of the page (even if hidden with CSS). It is *unmounted* when React removed it. When a component unmounts, all its *local* state (`useState`) is thrown away. Store data is NOT thrown away — it lives outside React.
 - **`display: none`** — a CSS rule that hides an element but keeps it in the page. The component stays mounted. This is what hides the canvas when you are on another tab.
-- **zustand store** — a tiny library that keeps data in one JavaScript object and lets React components "subscribe" to just the piece they need. Created with `create(...)` (see [appStore.ts:114](../../src/state/appStore.ts#L114)). Two ways to use it: as a hook inside a component (`useApp((s) => s.view)`) or anywhere else via `useApp.getState()`.
+- **zustand store** — a tiny library that keeps data in one JavaScript object and lets React components "subscribe" to just the piece they need. Created with `create(...)` (see [appStore.ts:99](../../src/state/appStore.ts#L99)). Two ways to use it: as a hook inside a component (`useApp((s) => s.view)`) or anywhere else via `useApp.getState()`.
 - **Selector** — the little function you pass to a store hook (`(s) => s.view`). The component re-renders only when what the selector returns changes.
 - **Subscribe** — ask a store to call you back whenever it changes. React components do this automatically through the hook; plain code uses `.subscribe(...)` (see [controller.ts:66](../../src/state/controller.ts#L66)).
 - **Store "owner"** — the folder that defines the store. Example: `useLibrary` is owned by `src/library/`. Ownership is a convention, not a rule — any file can import and write any store.
@@ -50,7 +50,7 @@ Finally there are **indirect channels**: the one shared IndexedDB blob store (po
 - **Toast** — the small message that pops up at the bottom for 2.6 seconds (`appStore.toast`).
 - **Terminal** — the app's own log panel (not the OS terminal). A store of lines with a level (`debug/info/warn/error`).
 - **Microtask** — a tiny "do this right after the current code finishes" queue in JavaScript (`queueMicrotask`).
-- **Dead code / unmounted component** — a file that still exists and compiles (or not!) but nothing imports it, so the user can never see it. This chapter names every one it found.
+- **Dead code / unmounted component** — a file that still exists and compiles (or not!) but nothing imports it, so the user can never see it. The ones this guide found were removed in Phase 0 (§8).
 
 ---
 
@@ -104,17 +104,17 @@ Finally there are **indirect channels**: the one shared IndexedDB blob store (po
 ### 4.1 Life of a tab click: Canvas → Library → Canvas
 
 1. You click **Library** in the top bar. That button is [TopBar.tsx:41](../../src/canvas/TopBar.tsx#L41): `onClick={() => setView("library")}`.
-2. `setView` is [appStore.ts:157](../../src/state/appStore.ts#L157): `set({ view, hover: null })`. The store now holds `view === "library"`. (It also clears `hover`, so no card thinks the mouse is still on it.)
-3. Every component that selected `view` re-renders. The important one is `BrollCanvasApp` ([BrollCanvasApp.tsx:45](../../src/BrollCanvasApp.tsx#L45) reads it).
+2. `setView` is [appStore.ts:137](../../src/state/appStore.ts#L137): `set({ view, hover: null })`. The store now holds `view === "library"`. (It also clears `hover`, so no card thinks the mouse is still on it.)
+3. Every component that selected `view` re-renders. The important one is `BrollCanvasApp` ([BrollCanvasApp.tsx:44](../../src/BrollCanvasApp.tsx#L44) reads it).
 4. In its JSX:
-   - [line 70](../../src/BrollCanvasApp.tsx#L70): `{view === "canvas" && <TabsBar />}` — the canvas tab strip **unmounts**.
-   - [line 71](../../src/BrollCanvasApp.tsx#L71): the `.canvas-wrap` div gets `style={{ display: "none" }}` — the whole canvas (React Flow, rails, terminal, embedded library) **stays mounted but is hidden**.
-   - [line 86](../../src/BrollCanvasApp.tsx#L86): `{view === "library" && <LibraryView />}` — the Library screen **mounts** for the first time in this session (or again, if you were there before).
+   - [line 69](../../src/BrollCanvasApp.tsx#L69): `{view === "canvas" && <TabsBar />}` — the canvas tab strip **unmounts**.
+   - [line 70](../../src/BrollCanvasApp.tsx#L70): the `.canvas-wrap` div gets `style={{ display: "none" }}` — the whole canvas (React Flow, rails, terminal, embedded library) **stays mounted but is hidden**.
+   - [line 85](../../src/BrollCanvasApp.tsx#L85): `{view === "library" && <LibraryView />}` — the Library screen **mounts** for the first time in this session (or again, if you were there before).
 5. `LibraryView` mounting runs its effects: [LibraryView.tsx:1349-1351](../../src/library/LibraryView.tsx#L1349) calls `useLibrary.getState().init()` (loads the library database — a no-op if already loaded, see [libraryStore.ts:220](../../src/library/libraryStore.ts#L220) `if (get().ready) return;`). It also installs the "type anywhere to search" key listener, which checks `useApp.getState().view !== "library"` before acting ([LibraryView.tsx:1359](../../src/library/LibraryView.tsx#L1359)).
 6. Keyboard shortcuts for the canvas stop firing because [useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44) says `if (app.view !== "canvas") return;`.
 7. You click **Canvas**. `setView("canvas")`. `LibraryView` **unmounts** — its local `useState` values (e.g. `sideOpen`) are gone. But `useLibrary` still holds items, roots, filters, `editingId`; the next mount shows the same data. `.canvas-wrap` loses `display:none` and is visible again with the same zoom and selection, because it never unmounted.
 
-**What is async:** nothing in the switch itself; `init()` is async but is a no-op after the first time. **What is saved:** nothing; `view` is not persisted (reload always starts on `"canvas"`, [appStore.ts:123](../../src/state/appStore.ts#L123)). **Undo:** not involved.
+**What is async:** nothing in the switch itself; `init()` is async but is a no-op after the first time. **What is saved:** nothing; `view` is not persisted (reload always starts on `"canvas"`, [appStore.ts:108](../../src/state/appStore.ts#L108)). **Undo:** not involved.
 
 ### 4.2 Life of "Build canvases": Documents → Canvas
 
@@ -137,7 +137,7 @@ Finally there are **indirect channels**: the one shared IndexedDB blob store (po
 4. If not found, the node must live on the document's "UGC" canvas. It reads storage directly to find that canvas by name ([lines 36-38](../../src/canvas/LinesNav.tsx#L36)); if missing → toast *"Build the canvases first"* ([line 39](../../src/canvas/LinesNav.tsx#L39)).
 5. Otherwise it leaves a **note for later** in the app store: `useApp.getState().setPendingFocus({ key, value })` ([line 40](../../src/canvas/LinesNav.tsx#L40)), then asks the controller to switch canvas: `await switchToCanvas(meta.id)` ([line 41](../../src/canvas/LinesNav.tsx#L41)).
 6. The controller saves the old canvas, loads the new doc into `canvasStore` ([controller.ts:160-166](../../src/state/controller.ts#L160) → [openCanvas:146](../../src/state/controller.ts#L146)).
-7. `FlowCanvas` has an effect watching `pendingFocus` AND the canvas id ([FlowCanvas.tsx:292-306](../../src/canvas/FlowCanvas.tsx#L292)). When the new canvas is in the store it finds the stamped node, clears `pendingFocus` ([line 300](../../src/canvas/FlowCanvas.tsx#L300)), glides to it ([line 301](../../src/canvas/FlowCanvas.tsx#L301)) and selects it without an undo snapshot ([lines 302-305](../../src/canvas/FlowCanvas.tsx#L302)). If the node is not there yet ("still on the wrong canvas"), it simply waits for the next run ([line 299](../../src/canvas/FlowCanvas.tsx#L299)).
+7. `FlowCanvas` has an effect watching `pendingFocus` AND the canvas id ([FlowCanvas.tsx:261-274](../../src/canvas/FlowCanvas.tsx#L261)). When the new canvas is in the store it finds the stamped node, clears `pendingFocus` ([line 268](../../src/canvas/FlowCanvas.tsx#L268)), glides to it ([line 269](../../src/canvas/FlowCanvas.tsx#L269)) and selects it without an undo snapshot ([lines 270-273](../../src/canvas/FlowCanvas.tsx#L270)). If the node is not there yet ("still on the wrong canvas"), it simply waits for the next run ([line 267](../../src/canvas/FlowCanvas.tsx#L267)).
 
 This is the app's one example of a **"leave a note, someone else will pick it up"** hand-off: `LinesNav` cannot center a node that is not loaded yet, so it stores the intent in `appStore.pendingFocus` and `FlowCanvas` consumes it after the switch.
 
@@ -153,8 +153,8 @@ This is the app's one example of a **"leave a note, someone else will pick it up
 ### 4.5 Life of the 📖 button: Generator ↔ Prompts picker (and Docs ↔ picker)
 
 1. A generator card's 📖 button calls `useApp.getState().openPromptPicker({ genId: id, kind: "image" })` ([ImageGenNode.tsx:167](../../src/canvas/nodes/ImageGenNode.tsx#L167); video: [VideoGenNode.tsx:221](../../src/canvas/nodes/VideoGenNode.tsx#L221)). A document's master-prompt editor calls the same with a different shape: `{ mp: { docId, mpId }, kind: "video" }` ([DocsView.tsx:751](../../src/docs/DocsView.tsx#L751)).
-2. `appStore.promptPicker` ([appStore.ts:47-50](../../src/state/appStore.ts#L47)) is a **union**: either `{genId, kind}` or `{mp:{docId,mpId}, kind}` or `null`.
-3. `PromptPicker` ([PromptPicker.tsx:60](../../src/prompts/PromptPicker.tsx#L60)) is mounted all the time ([BrollCanvasApp.tsx:90](../../src/BrollCanvasApp.tsx#L90)). It selects `promptPicker` ([line 61](../../src/prompts/PromptPicker.tsx#L61)) and renders nothing while it is `null` ([line 80](../../src/prompts/PromptPicker.tsx#L80)). When it becomes non-null it loads prompts (`usePrompts.getState().init()`, [line 71](../../src/prompts/PromptPicker.tsx#L71)), pre-filters to the generator's medium ([line 74](../../src/prompts/PromptPicker.tsx#L74)) and animates in with GSAP.
+2. `appStore.promptPicker` ([appStore.ts:45-48](../../src/state/appStore.ts#L45)) is a **union**: either `{genId, kind}` or `{mp:{docId,mpId}, kind}` or `null`.
+3. `PromptPicker` ([PromptPicker.tsx:60](../../src/prompts/PromptPicker.tsx#L60)) is mounted all the time ([BrollCanvasApp.tsx:89](../../src/BrollCanvasApp.tsx#L89)). It selects `promptPicker` ([line 61](../../src/prompts/PromptPicker.tsx#L61)) and renders nothing while it is `null` ([line 80](../../src/prompts/PromptPicker.tsx#L80)). When it becomes non-null it loads prompts (`usePrompts.getState().init()`, [line 71](../../src/prompts/PromptPicker.tsx#L71)), pre-filters to the generator's medium ([line 74](../../src/prompts/PromptPicker.tsx#L74)) and animates in with GSAP.
 4. You click a version. `pick(text)` ([lines 91-102](../../src/prompts/PromptPicker.tsx#L91)):
    - `"mp" in picker` → dynamic `import("../docs/docsStore")` then `useDocs.getState().patchMasterPrompt(docId, mpId, { text })` ([lines 92-96](../../src/prompts/PromptPicker.tsx#L92)). The Prompts folder writes into the Documents store.
    - else → `canvasStore.getState().updateNodeData(picker.genId, { prompt: text })` ([line 98](../../src/prompts/PromptPicker.tsx#L98)). **No undo snapshot** — `updateNodeData` is the snapshot-free patch ([canvasStore.ts:84](../../src/state/canvasStore.ts#L84)).
@@ -162,7 +162,7 @@ This is the app's one example of a **"leave a note, someone else will pick it up
 
 ### 4.6 Life of the embedded Library panel: Library → Canvas
 
-1. On the canvas, the right-hand tools rail ([ToolsRail.tsx:84](../../src/canvas/ToolsRail.tsx#L84)) has a Library button: `useApp.getState().setLibOpen(host, !open)` ([line 93](../../src/canvas/ToolsRail.tsx#L93)). `host` is `"canvas"` here and `"docs"` when the same rail is mounted inside the Documents tab ([DocsView.tsx:917](../../src/docs/DocsView.tsx#L917)). The store keeps both flags: `libOpen: { canvas: false, docs: true }` ([appStore.ts:137](../../src/state/appStore.ts#L137)) — the docs one starts open.
+1. On the canvas, the right-hand tools rail ([ToolsRail.tsx:84](../../src/canvas/ToolsRail.tsx#L84)) has a Library button: `useApp.getState().setLibOpen(host, !open)` ([line 93](../../src/canvas/ToolsRail.tsx#L93)). `host` is `"canvas"` here and `"docs"` when the same rail is mounted inside the Documents tab ([DocsView.tsx:917](../../src/docs/DocsView.tsx#L917)). The store keeps both flags: `libOpen: { canvas: false, docs: true }` ([appStore.ts:117](../../src/state/appStore.ts#L117)) — the docs one starts open.
 2. `CanvasLibPanel` ([ToolsRail.tsx:112](../../src/canvas/ToolsRail.tsx#L112)) reads `libOpen.canvas`, returns `null` when closed, else mounts `<LibraryView embed={{ mode: "canvas", onDouble: addItemToCanvas, menuExtras: … }} />` ([lines 138-153](../../src/canvas/ToolsRail.tsx#L138)).
 3. `LibraryView` puts the `embed` object in a React context ([LibraryView.tsx:1372](../../src/library/LibraryView.tsx#L1372)) and, on mount, resets the filters to images for the canvas host and videos for the docs host ([lines 1337-1346](../../src/library/LibraryView.tsx#L1337)).
 4. Each `Card` reads that context: click → `select` + `embed.onPick`; double-click → `embed.onDouble` if given, else open the editor ([lines 352-360](../../src/library/LibraryView.tsx#L352)); right-click → the normal items plus `embed.menuExtras(item)` ([lines 340-341](../../src/library/LibraryView.tsx#L340)).
@@ -171,24 +171,24 @@ This is the app's one example of a **"leave a note, someone else will pick it up
 
 ### 4.7 Life of "Send to Library" and of a media double-click: Canvas → Library
 
-1. Right-click a ready video node on the canvas. [FlowCanvas.tsx:367-374](../../src/canvas/FlowCanvas.tsx#L367) adds **Send to Library** → `sendToLibrary(node.id)` from [canvasBridge.ts:17](../../src/library/canvasBridge.ts#L17).
+1. Right-click a ready video node on the canvas. [FlowCanvas.tsx:335-342](../../src/canvas/FlowCanvas.tsx#L335) adds **Send to Library** → `sendToLibrary(node.id)` from [canvasBridge.ts:17](../../src/library/canvasBridge.ts#L17).
 2. For a generated video (`genVideo`) it pulls the bytes out of the shared blob store (`getStorage().getPoster(d.blobKey)`, [line 28](../../src/library/canvasBridge.ts#L28)), fingerprints them (`fingerprintBlob`, [line 31](../../src/library/canvasBridge.ts#L31)) and calls `useLibrary.getState().ingestExternal(entry, { canvasId, canvasName })` ([lines 32-45](../../src/library/canvasBridge.ts#L32)). For an uploaded asset on Tauri it `stat`s the file and fingerprints the path ([lines 50-67](../../src/library/canvasBridge.ts#L50)); in the browser it fetches the blob URL ([lines 68-86](../../src/library/canvasBridge.ts#L68)).
 3. `ingestExternal` ([libraryStore.ts:466](../../src/library/libraryStore.ts#L466)) finds-or-creates the **canvas root** `canvas://<canvasId>` named `Canvas · <name>` ([lines 468-481](../../src/library/libraryStore.ts#L468)) — stamped with the active project id via a dynamic import of the projects store ([line 477](../../src/library/libraryStore.ts#L477)) — then stores bytes under `libmedia:<itemId>` and the poster under `libposter:<itemId>` ([lines 485-496](../../src/library/libraryStore.ts#L485)).
 4. Toast *"Sent to Library · <canvas name>"* ([canvasBridge.ts:90](../../src/library/canvasBridge.ts#L90)).
-5. Separately, **double-clicking** any displayable node runs `openMediaEditor(node)` ([FlowCanvas.tsx:349-352](../../src/canvas/FlowCanvas.tsx#L349), dynamic import). [openMediaEditor.ts:28](../../src/canvas/openMediaEditor.ts#L28): if the node already carries `libraryItemId` and the item exists → `lib.openEditor(id)` ([lines 45-48](../../src/canvas/openMediaEditor.ts#L45)); otherwise it "librarifies" the node on the spot with `ingestExternal` ([line 77](../../src/canvas/openMediaEditor.ts#L77)), pointing the library item at the node's **existing** `blobKey`/`posterKey` (no duplicate bytes, [lines 64-74, 84-91](../../src/canvas/openMediaEditor.ts#L64)), records provenance (the generator's prompt, the project — [lines 80-91](../../src/canvas/openMediaEditor.ts#L80)), writes the new id back into the node (`updateNodeData(node.id, { libraryItemId })`, [line 94](../../src/canvas/openMediaEditor.ts#L94)) and opens the editor ([line 95](../../src/canvas/openMediaEditor.ts#L95)).
-6. `openEditor` only sets `editingId` in the library store ([libraryStore.ts:348](../../src/library/libraryStore.ts#L348)). Who shows it? `LibraryEditor` ([LibraryView.tsx:866-868](../../src/library/LibraryView.tsx#L866)) — a one-line wrapper around the internal `Editor` — is mounted **inside the canvas stage** by [BrollCanvasApp.tsx:77](../../src/BrollCanvasApp.tsx#L77). So the Library's clip editor opens on top of the canvas without leaving the canvas view.
+5. Separately, **double-clicking** any displayable node runs `openMediaEditor(node)` ([FlowCanvas.tsx:317-320](../../src/canvas/FlowCanvas.tsx#L317), dynamic import). [openMediaEditor.ts:28](../../src/canvas/openMediaEditor.ts#L28): if the node already carries `libraryItemId` and the item exists → `lib.openEditor(id)` ([lines 45-48](../../src/canvas/openMediaEditor.ts#L45)); otherwise it "librarifies" the node on the spot with `ingestExternal` ([line 77](../../src/canvas/openMediaEditor.ts#L77)), pointing the library item at the node's **existing** `blobKey`/`posterKey` (no duplicate bytes, [lines 64-74, 84-91](../../src/canvas/openMediaEditor.ts#L64)), records provenance (the generator's prompt, the project — [lines 80-91](../../src/canvas/openMediaEditor.ts#L80)), writes the new id back into the node (`updateNodeData(node.id, { libraryItemId })`, [line 94](../../src/canvas/openMediaEditor.ts#L94)) and opens the editor ([line 95](../../src/canvas/openMediaEditor.ts#L95)).
+6. `openEditor` only sets `editingId` in the library store ([libraryStore.ts:348](../../src/library/libraryStore.ts#L348)). Who shows it? `LibraryEditor` ([LibraryView.tsx:866-868](../../src/library/LibraryView.tsx#L866)) — a one-line wrapper around the internal `Editor` — is mounted **inside the canvas stage** by [BrollCanvasApp.tsx:76](../../src/BrollCanvasApp.tsx#L76). So the Library's clip editor opens on top of the canvas without leaving the canvas view.
 
 ### 4.8 Life of a log line: Everything → Terminal
 
 1. Any file calls `log("tag", "text")` ([terminalStore.ts:96](../../src/terminal/terminalStore.ts#L96)) or `term.info/warn/error/debug(tag, text, detail?)` ([lines 101-106](../../src/terminal/terminalStore.ts#L101)).
 2. Both call `useTerminal.getState().push(...)` ([line 88](../../src/terminal/terminalStore.ts#L88)): append to `entries` (capped at `MAX = 600`, [line 41](../../src/terminal/terminalStore.ts#L41)) and, if the level is `error` and the panel is closed, bump `unseenErrors` ([line 91](../../src/terminal/terminalStore.ts#L91)).
 3. `TerminalPanel` ([TerminalPanel.tsx](../../src/terminal/TerminalPanel.tsx)) subscribes and re-renders. The tools rail button shows the red badge from `unseenErrors` ([ToolsRail.tsx:87, 103](../../src/canvas/ToolsRail.tsx#L87)).
-4. Where is the panel? Only inside `.canvas-wrap` ([BrollCanvasApp.tsx:83](../../src/BrollCanvasApp.tsx#L83)). So the Terminal is visible **only on the Canvas view** — even though the Documents tab also mounts a `ToolsRail` with a Terminal button ([DocsView.tsx:917](../../src/docs/DocsView.tsx#L917)). Pressing it there flips `useTerminal.open` ([ToolsRail.tsx:100](../../src/canvas/ToolsRail.tsx#L100)), but you see the result only after going back to Canvas. (See §8.)
+4. Where is the panel? Only inside `.canvas-wrap` ([BrollCanvasApp.tsx:82](../../src/BrollCanvasApp.tsx#L82)). So the Terminal is visible **only on the Canvas view** — even though the Documents tab also mounts a `ToolsRail` with a Terminal button ([DocsView.tsx:917](../../src/docs/DocsView.tsx#L917)). Pressing it there flips `useTerminal.open` ([ToolsRail.tsx:100](../../src/canvas/ToolsRail.tsx#L100)), but you see the result only after going back to Canvas. (See §8.)
 
 ### 4.9 Life of the project chip: Projects ↔ everything
 
 1. Top bar chip → `leaveProject()` ([TopBar.tsx:14](../../src/canvas/TopBar.tsx#L14) → [controller.ts:141](../../src/state/controller.ts#L141)): `await saveNow()` then `useProjects.getState().closeProject()` (sets `activeId: null`, [projectsStore.ts:121](../../src/projects/projectsStore.ts#L121)).
-2. `BrollCanvasApp` selects `projectOpen = activeId !== null` ([BrollCanvasApp.tsx:46](../../src/BrollCanvasApp.tsx#L46)). With `ready && !projectOpen` it returns **only** `<ProjectGate/>` + `<Toasts/>` ([lines 57-64](../../src/BrollCanvasApp.tsx#L57)) — the entire canvas tree, including React Flow, **unmounts**.
+2. `BrollCanvasApp` selects `projectOpen = activeId !== null` ([BrollCanvasApp.tsx:45](../../src/BrollCanvasApp.tsx#L45)). With `ready && !projectOpen` it returns **only** `<ProjectGate/>` + `<Toasts/>` ([lines 56-63](../../src/BrollCanvasApp.tsx#L56)) — the entire canvas tree, including React Flow, **unmounts**.
 3. You open a project in the gate ([ProjectGate.tsx:29-32](../../src/projects/ProjectGate.tsx#L29)): `openProject(id)` (store) then `enterProject(id)` (controller, [controller.ts:108](../../src/state/controller.ts#L108)).
 4. `enterProject` lists canvases filtered by `projectId` ([line 110](../../src/state/controller.ts#L110)), creates "Canvas 1" if none ([lines 118-123](../../src/state/controller.ts#L118)), **clears a document selection that belongs to another project** (`useDocs` — [lines 125-126](../../src/state/controller.ts#L125), comment: *"a document selected in another project must not leak across"*), forces `setView("canvas")` ([line 127](../../src/state/controller.ts#L127)), opens the canvas, and finally dynamically imports the library store to `pruneCanvasRoots(order, projectId)` ([lines 129-131](../../src/state/controller.ts#L129)) so canvas roots whose canvas is gone disappear.
 5. Meanwhile `DocsView`, when it mounts later, auto-selects the one document of this project ([DocsView.tsx:880-883](../../src/docs/DocsView.tsx#L880)), and `LinesNav` selects by `projectId` too.
@@ -203,24 +203,24 @@ This is the app's one example of a **"leave a note, someone else will pick it up
 
 ### 5.1 `src/BrollCanvasApp.tsx` — the one page and its switch
 
-**Purpose:** the single React component that mounts everything; the "merge surface" for ClipPilot ([lines 1-6](../../src/BrollCanvasApp.tsx#L1)).
+**Purpose:** the single React component that mounts everything; built as one mountable unit so tests (or a future host shell / alternate backend) can mount it with their own `StorageAdapter` ([lines 1-5](../../src/BrollCanvasApp.tsx#L1)).
 
 | Export | What | Who uses it |
 |---|---|---|
-| `BrollCanvasAppProps` ([line 37](../../src/BrollCanvasApp.tsx#L37)) | `{ storage?: StorageAdapter }` | `main.tsx` (passes nothing) |
-| `default BrollCanvasApp` ([line 42](../../src/BrollCanvasApp.tsx#L42)) | the app | [main.tsx:17](../../src/main.tsx#L17) |
+| `BrollCanvasAppProps` ([line 36](../../src/BrollCanvasApp.tsx#L36)) | `{ storage?: StorageAdapter }` | `main.tsx` (passes nothing) |
+| `default BrollCanvasApp` ([line 41](../../src/BrollCanvasApp.tsx#L41)) | the app | [main.tsx:16](../../src/main.tsx#L16) |
 
 **Logic that matters for this chapter:**
-- Reads four things: `linesOpen`, `ready`, `view` from `useApp` ([lines 43-45](../../src/BrollCanvasApp.tsx#L43)) and `projectOpen` from `useProjects` ([line 46](../../src/BrollCanvasApp.tsx#L46)). Installs the global keyboard listener `useShortcuts()` ([line 47](../../src/BrollCanvasApp.tsx#L47)).
-- Gate: `ready && !projectOpen` → only the project gate ([lines 57-64](../../src/BrollCanvasApp.tsx#L57)).
-- The switch ([lines 66-97](../../src/BrollCanvasApp.tsx#L66)):
+- Reads four things: `linesOpen`, `ready`, `view` from `useApp` ([lines 42-44](../../src/BrollCanvasApp.tsx#L42)) and `projectOpen` from `useProjects` ([line 45](../../src/BrollCanvasApp.tsx#L45)). Installs the global keyboard listener `useShortcuts()` ([line 46](../../src/BrollCanvasApp.tsx#L46)).
+- Gate: `ready && !projectOpen` → only the project gate ([lines 56-63](../../src/BrollCanvasApp.tsx#L56)).
+- The switch ([lines 65-97](../../src/BrollCanvasApp.tsx#L65)):
   - **always mounted:** `TopBar`, the `.canvas-wrap` subtree (`LeftRail`, `LinesNav` when `linesOpen`, `FlowCanvas`, `CanvasActions`, `LibraryEditor`, `RenameBar`, `DockBar`, `StatusBar`, `CanvasLibPanel`, `TerminalPanel`, `ToolsRail host="canvas"`), `PromptPicker`, `FullscreenOverlay`, `Cheatsheet`, `Toasts`, `ContextMenu`.
   - **mounted only for their view:** `TabsBar` (canvas), `LibraryView`, `PromptsView`, `DocsView`, `SettingsView`.
-  - **hidden, not removed:** `.canvas-wrap` gets `display:none` when `view !== "canvas"` ([line 71](../../src/BrollCanvasApp.tsx#L71)).
+  - **hidden, not removed:** `.canvas-wrap` gets `display:none` when `view !== "canvas"` ([line 70](../../src/BrollCanvasApp.tsx#L70)).
 
 **Why hide instead of unmount? (my reading, supported by how React Flow works)** React Flow keeps measured node sizes, the viewport and selection inside its own internal store, tied to the mounted component. Unmounting would throw that away and force a re-measure/re-layout flash on every return to the canvas. The code comment in [FlowCanvas.tsx:98-99 of canvasStore.ts](../../src/state/canvasStore.ts#L98) about React Flow v12 dropping edges "added in the same tick as their nodes" shows the authors already fight React Flow timing issues; keeping it mounted avoids a whole class of them.
 
-**Gotcha:** `view: "gallery"` is a legal value of the type ([appStore.ts:45](../../src/state/appStore.ts#L45)) but this switch never renders a Gallery view and nobody calls `setView("gallery")` (I grepped: only the five calls in `TopBar` plus two `setView("canvas")` calls exist). The Gallery tab is unreachable.
+**Gotcha (historical):** until Phase 0 the `view` type also allowed `"gallery"`, but this switch never rendered a Gallery view and nobody called `setView("gallery")` (only the five calls in `TopBar` plus two `setView("canvas")` calls exist). The dead member was removed from the union ([appStore.ts:43](../../src/state/appStore.ts#L43)).
 
 ### 5.2 `src/state/appStore.ts` — the cross-tab notice board
 
@@ -228,21 +228,21 @@ This is the app's one example of a **"leave a note, someone else will pick it up
 
 | Field / action | Lines | Written by | Read by | Cross-tab role |
 |---|---|---|---|---|
-| `view`, `setView` | [45](../../src/state/appStore.ts#L45), [157](../../src/state/appStore.ts#L157) | `TopBar` (5 buttons), `controller.enterProject` ([127](../../src/state/controller.ts#L127)), `canvasOut` ([41](../../src/prompts/canvasOut.ts#L41)) | `BrollCanvasApp`, `useShortcuts` ([44](../../src/shortcuts/useShortcuts.ts#L44)), `LibraryView` ([1359](../../src/library/LibraryView.tsx#L1359)) | **the tab switch itself** |
-| `canvases`, `activeId`, `setCanvases` | [36-37](../../src/state/appStore.ts#L36), [152](../../src/state/appStore.ts#L152) | `controller` only | `TabsBar`, `controller.jumpToCanvas/cycleCanvas` | the tab strip's list, project-filtered |
-| `promptPicker`, `openPromptPicker`, `closePromptPicker` | [47-50](../../src/state/appStore.ts#L47), [158-159](../../src/state/appStore.ts#L158) | `ImageGenNode`, `VideoGenNode`, `DocsView` | `PromptPicker` | Generator/Docs → Prompts |
-| `pendingFocus`, `setPendingFocus` | [62](../../src/state/appStore.ts#L62), [160](../../src/state/appStore.ts#L160) | `LinesNav` (set), `FlowCanvas` (clear) | `FlowCanvas` | Docs list → canvas camera |
-| `libOpen`, `setLibOpen` | [71](../../src/state/appStore.ts#L71), [164](../../src/state/appStore.ts#L164) | `ToolsRail`, `VideoGenNode` ([212](../../src/canvas/nodes/VideoGenNode.tsx#L212)), `useShortcuts` (Esc) | `ToolsRail`, `CanvasLibPanel`, `DocsView` ([879](../../src/docs/DocsView.tsx#L879)) | embedded Library on/off, per host |
-| `inspectorW`, `setInspectorW` | [66](../../src/state/appStore.ts#L66), [167-174](../../src/state/appStore.ts#L167) | `CanvasLibPanel` (key `"canvaslib"`), `TerminalPanel` (key `"terminal"`), `RightPanel` (per project id — unmounted) | same | persisted panel widths, `localStorage` `bcv:inspectorW` |
-| `fullscreen`, `setFullscreen` | [67](../../src/state/appStore.ts#L67), [162](../../src/state/appStore.ts#L162) | `LibraryView` ([1107](../../src/library/LibraryView.tsx#L1107), [1231](../../src/library/LibraryView.tsx#L1231)), `GalleryDock` (unmounted) | `FullscreenOverlay` | Library → the global overlay |
-| `toast`, `toasts`, `dismissToast` | [185-191](../../src/state/appStore.ts#L185) | every slice (`docsStore` 8 uses, `canvasBridge`, `canvasOut`, `PromptPicker`, `LeftPanel`…) | `Toasts` | the universal "tell the user" channel |
-| `ctxMenu`, `openCtxMenu` | [60](../../src/state/appStore.ts#L60), [182](../../src/state/appStore.ts#L182) | `FlowCanvas`, `LibraryView`, `GalleryDock`, `TextEditor` | `ContextMenu` | one right-click menu for all tabs |
-| `linesOpen`, `setLinesOpen` | [74](../../src/state/appStore.ts#L74), [166](../../src/state/appStore.ts#L166) | `LeftRail` | `BrollCanvasApp` | shows the Docs-driven navigator on the canvas |
-| `galleryDockOpen`, `setGalleryDockOpen` | [68](../../src/state/appStore.ts#L68), [163](../../src/state/appStore.ts#L163) | `GalleryDock`, `LeftPanel` — **both unmounted** | same | **dead today** |
-| `hover`, `setHover`, `interacting` | [51](../../src/state/appStore.ts#L51), [155-156](../../src/state/appStore.ts#L155) | `AssetNode`, `GenVideoNode`, `FlowCanvas` | the same nodes (for their own hover UI) and `HoverPreview` (**unmounted**) | live for inline hover video, dead for the floating preview |
-| `inspectorNodeId`, `rightOpen`, `rightTab`, `openInspector`, `leftOpen` | [53-56](../../src/state/appStore.ts#L53), [175-179](../../src/state/appStore.ts#L175) | `FlowCanvas` (clears on pane click, [497-500](../../src/canvas/FlowCanvas.tsx#L497)), `keymap` (Esc), `RightPanel`/`LeftPanel` (unmounted) | `FlowCanvas` CSS class only | mostly leftover — `openInspector` has **no callers** |
+| `view`, `setView` | [43](../../src/state/appStore.ts#L43), [137](../../src/state/appStore.ts#L137) | `TopBar` (5 buttons), `controller.enterProject` ([127](../../src/state/controller.ts#L127)), `canvasOut` ([41](../../src/prompts/canvasOut.ts#L41)) | `BrollCanvasApp`, `useShortcuts` ([44](../../src/shortcuts/useShortcuts.ts#L44)), `LibraryView` ([1359](../../src/library/LibraryView.tsx#L1359)) | **the tab switch itself** |
+| `canvases`, `activeId`, `setCanvases` | [34-35](../../src/state/appStore.ts#L34), [132](../../src/state/appStore.ts#L132) | `controller` only | `TabsBar`, `controller.jumpToCanvas/cycleCanvas` | the tab strip's list, project-filtered |
+| `promptPicker`, `openPromptPicker`, `closePromptPicker` | [45-48](../../src/state/appStore.ts#L45), [138-139](../../src/state/appStore.ts#L138) | `ImageGenNode`, `VideoGenNode`, `DocsView` | `PromptPicker` | Generator/Docs → Prompts |
+| `pendingFocus`, `setPendingFocus` | [55](../../src/state/appStore.ts#L55), [140](../../src/state/appStore.ts#L140) | `LinesNav` (set), `FlowCanvas` (clear) | `FlowCanvas` | Docs list → canvas camera |
+| `libOpen`, `setLibOpen` | [62](../../src/state/appStore.ts#L62), [143](../../src/state/appStore.ts#L143) | `ToolsRail`, `VideoGenNode` ([212](../../src/canvas/nodes/VideoGenNode.tsx#L212)), `useShortcuts` (Esc) | `ToolsRail`, `CanvasLibPanel`, `DocsView` ([879](../../src/docs/DocsView.tsx#L879)) | embedded Library on/off, per host |
+| `inspectorW`, `setInspectorW` | [59](../../src/state/appStore.ts#L59), [146-153](../../src/state/appStore.ts#L146) | `CanvasLibPanel` (key `"canvaslib"`), `TerminalPanel` (key `"terminal"`), the Library editor (key `"lib-editor"`) | same | persisted panel widths, `localStorage` `bcv:inspectorW` |
+| `fullscreen`, `setFullscreen` | [60](../../src/state/appStore.ts#L60), [142](../../src/state/appStore.ts#L142) | `LibraryView` ([1107](../../src/library/LibraryView.tsx#L1107), [1231](../../src/library/LibraryView.tsx#L1231)), the media cards' fullscreen buttons | `FullscreenOverlay` | Library → the global overlay |
+| `toast`, `toasts`, `dismissToast` | [159-165](../../src/state/appStore.ts#L159) | every slice (`docsStore` 8 uses, `canvasBridge`, `canvasOut`, `PromptPicker`, `frameAssign`…) | `Toasts` | the universal "tell the user" channel |
+| `ctxMenu`, `openCtxMenu` | [53](../../src/state/appStore.ts#L53), [156](../../src/state/appStore.ts#L156) | `FlowCanvas`, `LibraryView`, `TextEditor` | `ContextMenu` | one right-click menu for all tabs |
+| `linesOpen`, `setLinesOpen` | [65](../../src/state/appStore.ts#L65), [145](../../src/state/appStore.ts#L145) | `LeftRail` | `BrollCanvasApp` | shows the Docs-driven navigator on the canvas |
+| `hover`, `setHover`, `interacting` | [49](../../src/state/appStore.ts#L49), [135-136](../../src/state/appStore.ts#L135) | `AssetNode`, `GenVideoNode`, `FlowCanvas` | the same nodes (for their own hover UI) | inline hover video (`HoverTarget` is just `{ nodeId }` since Phase 0 — the floating preview that used pointer coordinates was removed) |
 
-**Gotcha:** `toast` auto-dismisses after 2600 ms and keeps at most four ([lines 188-189](../../src/state/appStore.ts#L188)). `setView` also clears `hover` ([line 157](../../src/state/appStore.ts#L157)).
+*(Removed in Phase 0: `galleryDockOpen`/`setGalleryDockOpen`, `inspectorNodeId`, `rightOpen`, `rightTab`, `leftOpen`, `openInspector`, `setInspectorNode`, `setRightTab`, `toggleLeft`, `toggleRight` — their only users were the unmounted `GalleryDock`, `LeftPanel`, `RightPanel`; with them went FlowCanvas's `onPaneClick` and the keymap's Esc `rightOpen` branch. See the Migration log in chapter 17.)*
+
+**Gotcha:** `toast` auto-dismisses after 2600 ms and keeps at most four ([lines 162-163](../../src/state/appStore.ts#L162)). `setView` also clears `hover` ([line 137](../../src/state/appStore.ts#L137)).
 
 ### 5.3 `src/canvas/TopBar.tsx` — the switch's buttons
 
@@ -263,7 +263,7 @@ Internal `ProjectChip` ([lines 10-19](../../src/canvas/TopBar.tsx#L10)) reads th
 | Export | What | Who uses it |
 |---|---|---|
 | `oldestProjectId(projects)` ([line 26](../../src/projects/projectsStore.ts#L26)) | the adoption target for unstamped rows | `controller` ([47](../../src/state/controller.ts#L47), [151](../../src/state/controller.ts#L151)), `docsStore` ([213](../../src/docs/docsStore.ts#L213)) |
-| `useProjects` ([line 44](../../src/projects/projectsStore.ts#L44)) | the store | 15 files read `activeId`/`projects`; writers are `ProjectGate` (create/open/delete) and `controller.leaveProject` (close) |
+| `useProjects` ([line 44](../../src/projects/projectsStore.ts#L44)) | the store | 11 files read `activeId`/`projects`; writers are `ProjectGate` (create/open/delete) and `controller.leaveProject` (close) |
 
 **Cross-tab logic:**
 - Its own database `broll-projects`, one table `projects` ([lines 16-18](../../src/projects/projectsStore.ts#L16)).
@@ -284,7 +284,7 @@ Chapter 04 covers the controller fully. The parts that connect tabs:
 | `leaveProject` ([141](../../src/state/controller.ts#L141)) | save, then close the project | `TopBar` |
 | `switchToCanvas` ([160](../../src/state/controller.ts#L160)) | save current, load another | `TabsBar`, `LinesNav`, `jumpToCanvas`, `cycleCanvas` |
 | `deleteActiveCanvas` ([194](../../src/state/controller.ts#L194)) | also retargets/purges library canvas roots ([201-217](../../src/state/controller.ts#L201)) | `TabsBar` |
-| `enqueueProbe` ([262](../../src/state/controller.ts#L262)) | the one media probe queue, reused by generation features for reference uploads | `genFeature`, `imageGenFeature` |
+| `enqueueProbe` ([262](../../src/state/controller.ts#L262)) | the one media probe queue, reused by generation features for reference uploads | `genFeature` |
 
 **Its imports show the coupling:** the "core" file statically imports `useProjects` ([line 25](../../src/state/controller.ts#L25)) and `useDocs` ([line 26](../../src/state/controller.ts#L26)), and dynamically imports `useLibrary` twice ([lines 130, 201](../../src/state/controller.ts#L130)). So the core knows about three slices. The folder-level arrows `state → projects`, `state → docs` exist because of this file.
 
@@ -312,7 +312,7 @@ Traced in §4.4. The exact node: `id: newId("asset")`, `type: "asset"`, `positio
 
 | Export | What | Who uses it |
 |---|---|---|
-| `PromptPicker` ([line 60](../../src/prompts/PromptPicker.tsx#L60)) | the overlay; renders `null` unless `appStore.promptPicker` is set | [BrollCanvasApp.tsx:90](../../src/BrollCanvasApp.tsx#L90) and [DocsView.tsx:894](../../src/docs/DocsView.tsx#L894) |
+| `PromptPicker` ([line 60](../../src/prompts/PromptPicker.tsx#L60)) | the overlay; renders `null` unless `appStore.promptPicker` is set | [BrollCanvasApp.tsx:89](../../src/BrollCanvasApp.tsx#L89) and [DocsView.tsx:894](../../src/docs/DocsView.tsx#L894) |
 
 Traced in §4.5. Internals: `Cover` shows an image through `usePosterUrl(blobKey)` ([lines 17-20](../../src/prompts/PromptPicker.tsx#L17)); `Row` lists versions ([lines 22-58](../../src/prompts/PromptPicker.tsx#L22)); `pick` routes to docs or canvas ([lines 91-102](../../src/prompts/PromptPicker.tsx#L91)).
 
@@ -337,7 +337,7 @@ Traced in §4.5. Internals: `Cover` shows an image through `usePosterUrl(blobKey
 
 | Export | What | Who uses it |
 |---|---|---|
-| `LinesNav` ([44](../../src/canvas/LinesNav.tsx#L44)) | right-docked (per the header comment; it is rendered left of the stage in `BrollCanvasApp`) resizable list of lines / b-rolls / "Other" | [BrollCanvasApp.tsx:73](../../src/BrollCanvasApp.tsx#L73) when `linesOpen` |
+| `LinesNav` ([44](../../src/canvas/LinesNav.tsx#L44)) | right-docked (per the header comment; it is rendered left of the stage in `BrollCanvasApp`) resizable list of lines / b-rolls / "Other" | [BrollCanvasApp.tsx:72](../../src/BrollCanvasApp.tsx#L72) when `linesOpen` |
 
 **What it reads:** `useProjects.activeId` ([45](../../src/canvas/LinesNav.tsx#L45)); the project's document from `useDocs` ([50-53](../../src/canvas/LinesNav.tsx#L50)); live canvas nodes from `useCanvas` to compute per-stamp "done/liked" flags ([65-91](../../src/canvas/LinesNav.tsx#L65)) and the "Other" list ([94-112](../../src/canvas/LinesNav.tsx#L94)). Both canvas selectors return a **joined string** (separator `␞`) rather than an object — a trick so zustand's equality check sees "same string → no re-render" (comment *"primitive selector"*, [line 64](../../src/canvas/LinesNav.tsx#L64)).
 **What it writes:** `appStore.pendingFocus` ([40](../../src/canvas/LinesNav.tsx#L40)); canvas selection via `mutate(..., {snapshot:false})` ([22-25](../../src/canvas/LinesNav.tsx#L22)); `localStorage` `bcv:linesnav:<projectId>` for its width (default 264, [57-61, 146](../../src/canvas/LinesNav.tsx#L57)).
@@ -345,24 +345,20 @@ Traced in §4.5. Internals: `Cover` shows an image through `usePosterUrl(blobKey
 
 **Gotcha:** the header comment says "right-docked" but `BrollCanvasApp` renders it before `.canvas-stage`, i.e. on the left, next to `LeftRail` (whose comment calls it "the Lines navigator", [LeftRail.tsx:1-2](../../src/canvas/LeftRail.tsx#L1)). Trust the JSX.
 
-### 5.11 `src/canvas/GalleryDock.tsx` — NOT MOUNTED
+### 5.11 `src/canvas/GalleryDock.tsx` — the old canvas image dock (removed in Phase 0)
 
-| Export | What | Who uses it |
-|---|---|---|
-| `GalleryDock` ([100](../../src/canvas/GalleryDock.tsx#L100)) | a right-docked image dock: images on this canvas + the Gallery's images; right-click → frame/ingredient; double-click → add to canvas | **nobody** — I grepped `src/` for `GalleryDock` and the only hits are its own file and the `galleryDockOpen` field in `appStore` |
-
-What it *would* do: read `appStore.galleryDockOpen` ([101](../../src/canvas/GalleryDock.tsx#L101)), `useGallery.items` ([103](../../src/canvas/GalleryDock.tsx#L103)), call `canvasImages(nodes, edges)` from the gallery store ([110-113](../../src/canvas/GalleryDock.tsx#L110)), and route right-clicks to `assignFrame`/`assignFrameFromSpec` from `panels/LeftPanel` ([18, 33-52](../../src/canvas/GalleryDock.tsx#L18)). Its `addToCanvas` ([54-98](../../src/canvas/GalleryDock.tsx#L54)) builds an `asset` node with a hand-rolled id `asset_<random>` ([76](../../src/canvas/GalleryDock.tsx#L76)) instead of `newId`. It compiles, but the student should treat it as a leftover from the time the Gallery was a tab. (The `ToolsRail` header comment and `LeftRail`'s "mirror of the right one" describe the layout that replaced it.)
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (Nothing imported it; its `galleryDockOpen` flag left `appStore` with it. The embedded Library panel of §5.12 is the layout that replaced it.)
 
 ### 5.12 `src/canvas/ToolsRail.tsx` — the rail, the embedded Library, and Library → Canvas
 
 | Export | What | Who uses it |
 |---|---|---|
-| `ToolsRail({ host })` ([84](../../src/canvas/ToolsRail.tsx#L84)) | two buttons: Library (toggles `libOpen[host]`) and Terminal (toggles `useTerminal.open`, shows `unseenErrors` badge) | [BrollCanvasApp.tsx:84](../../src/BrollCanvasApp.tsx#L84) (`host="canvas"`), [DocsView.tsx:917](../../src/docs/DocsView.tsx#L917) (`host="docs"`) |
-| `CanvasLibPanel` ([112](../../src/canvas/ToolsRail.tsx#L112)) | the resizable aside holding `<LibraryView embed={{mode:"canvas", …}}/>` | [BrollCanvasApp.tsx:82](../../src/BrollCanvasApp.tsx#L82) |
+| `ToolsRail({ host })` ([84](../../src/canvas/ToolsRail.tsx#L84)) | two buttons: Library (toggles `libOpen[host]`) and Terminal (toggles `useTerminal.open`, shows `unseenErrors` badge) | [BrollCanvasApp.tsx:83](../../src/BrollCanvasApp.tsx#L83) (`host="canvas"`), [DocsView.tsx:917](../../src/docs/DocsView.tsx#L917) (`host="docs"`) |
+| `CanvasLibPanel` ([112](../../src/canvas/ToolsRail.tsx#L112)) | the resizable aside holding `<LibraryView embed={{mode:"canvas", …}}/>` | [BrollCanvasApp.tsx:81](../../src/BrollCanvasApp.tsx#L81) |
 
 **The `host` parameter** means: "which screen is this rail sitting in?" It picks which flag in `libOpen` the Library button toggles ([85, 93](../../src/canvas/ToolsRail.tsx#L85)) and which tooltip to show ([92](../../src/canvas/ToolsRail.tsx#L92)). The docs host does **not** get a `CanvasLibPanel`; `DocsView` renders its own `<LibraryView embed={{mode:"docs", onPick}}/>` ([DocsView.tsx:902-916](../../src/docs/DocsView.tsx#L902)) reading `libOpen.docs` ([879](../../src/docs/DocsView.tsx#L879)).
 
-**Internals:** `specOf(item)` ([22-38](../../src/canvas/ToolsRail.tsx#L22)) resolves a library item to a `FrameSpec` (absolute path from the first root that still exists); `addItemToCanvas` ([40-80](../../src/canvas/ToolsRail.tsx#L40)) is the real Library → Canvas bridge (§4.6). The right-click extras ([142-151](../../src/canvas/ToolsRail.tsx#L142)) wire library images into the selected video generators through `assignFrameFromSpec` from `panels/LeftPanel` — which is why the otherwise-unmounted `LeftPanel.tsx` still matters: its **functions** are live even though its **component** is not.
+**Internals:** `specOf(item)` ([22-38](../../src/canvas/ToolsRail.tsx#L22)) resolves a library item to a `FrameSpec` (absolute path from the first root that still exists); `addItemToCanvas` ([40-80](../../src/canvas/ToolsRail.tsx#L40)) is the real Library → Canvas bridge (§4.6). The right-click extras ([142-151](../../src/canvas/ToolsRail.tsx#L142)) wire library images into the selected video generators through `assignFrameFromSpec` from [canvas/frameAssign.ts](../../src/canvas/frameAssign.ts) — the helpers that used to live inside the unmounted `LeftPanel.tsx` and were moved out in Phase 0 when that component was deleted.
 
 **Width persistence:** the panel reuses `appStore.inspectorW` under the fake "project id" `"canvaslib"` ([114-117, 131](../../src/canvas/ToolsRail.tsx#L114)); the Terminal panel does the same under `"terminal"` ([TerminalPanel.tsx:123](../../src/terminal/TerminalPanel.tsx#L123)). So the `inspectorW` map holds both real project ids and these two magic strings.
 
@@ -370,7 +366,7 @@ What it *would* do: read `appStore.galleryDockOpen` ([101](../../src/canvas/Gall
 
 | Export | What | Who uses it |
 |---|---|---|
-| `openMediaEditor(node)` ([28](../../src/canvas/openMediaEditor.ts#L28)) | open THE library editor for any ready media node, librarifying it first if needed | [FlowCanvas.tsx:351](../../src/canvas/FlowCanvas.tsx#L351) (node double-click, dynamic import) |
+| `openMediaEditor(node)` ([28](../../src/canvas/openMediaEditor.ts#L28)) | open THE library editor for any ready media node, librarifying it first if needed | [FlowCanvas.tsx:319](../../src/canvas/FlowCanvas.tsx#L319) (node double-click, dynamic import) |
 
 Traced in §4.7. Internal `hashIdentity` ([17-26](../../src/canvas/openMediaEditor.ts#L17)) makes a cheap 16-hex id from the node's `blobKey ?? path ?? id`, prefixed `c` ([55](../../src/canvas/openMediaEditor.ts#L55)), so the same node never creates two library items. It touches four stores/folders: `canvasStore`, `useLibrary`, `useProjects`, `getStorage`, `primePosterUrl`.
 
@@ -385,8 +381,8 @@ Chapter 11 covers the whole file (1,394 lines). The cross-tab surface:
 | `LibraryEmbed` (interface) | [84-89](../../src/library/LibraryView.tsx#L84) | `{ mode: "docs"|"canvas"; onPick?; onDouble?; menuExtras? }` | `ToolsRail`, `DocsView` |
 | `LibraryEmbedCtx` | [90](../../src/library/LibraryView.tsx#L90) | React context carrying the embed | `Sidebar`, `Card` |
 | `takeScreenshot(item, video)` | [504](../../src/library/LibraryView.tsx#L504) | grab a frame, `ingestExternal` it as an image item, and place it next to the source node on the open canvas | the editor's keyboard; `Fullscreen.tsx` ([44-48](../../src/media/Fullscreen.tsx#L44), dynamic import) |
-| `LibraryEditor` | [866-868](../../src/library/LibraryView.tsx#L866) | `<Editor/>` wrapper so the canvas can mount the clip editor on its own | [BrollCanvasApp.tsx:77](../../src/BrollCanvasApp.tsx#L77) |
-| `LibraryView({ embed })` | [1332](../../src/library/LibraryView.tsx#L1332) | the screen | tab ([BrollCanvasApp.tsx:86](../../src/BrollCanvasApp.tsx#L86)), canvas embed ([ToolsRail.tsx:138](../../src/canvas/ToolsRail.tsx#L138)), docs embed ([DocsView.tsx:904](../../src/docs/DocsView.tsx#L904)) |
+| `LibraryEditor` | [866-868](../../src/library/LibraryView.tsx#L866) | `<Editor/>` wrapper so the canvas can mount the clip editor on its own | [BrollCanvasApp.tsx:76](../../src/BrollCanvasApp.tsx#L76) |
+| `LibraryView({ embed })` | [1332](../../src/library/LibraryView.tsx#L1332) | the screen | tab ([BrollCanvasApp.tsx:85](../../src/BrollCanvasApp.tsx#L85)), canvas embed ([ToolsRail.tsx:138](../../src/canvas/ToolsRail.tsx#L138)), docs embed ([DocsView.tsx:904](../../src/docs/DocsView.tsx#L904)) |
 
 **Embed behaviour:** `Sidebar` hides the offline chip, rescan and remove buttons when embedded ([121, 153, 158](../../src/library/LibraryView.tsx#L121)); it also hides canvas roots of *other* projects ([139-140](../../src/library/LibraryView.tsx#L139)) using `useProjects.activeId` ([99](../../src/library/LibraryView.tsx#L99)). `Editor` is rendered inside `LibraryView` only for the tab and the docs embed ([1390](../../src/library/LibraryView.tsx#L1390)); the canvas embed relies on the separately mounted `LibraryEditor`.
 
@@ -399,16 +395,16 @@ Chapter 11 covers the whole file (1,394 lines). The cross-tab surface:
 | Export | Lines | What | Who uses it |
 |---|---|---|---|
 | `TermLevel`, `TermEntry`, `TermFilter` | [14-26](../../src/terminal/terminalStore.ts#L14) | types | panel/drawer |
-| `useTerminal` | [67](../../src/terminal/terminalStore.ts#L67) | `open`, `entries`, `filter`, `unseenErrors`; `toggle`, `setOpen`, `clear`, `setFilter`, `push` | `TerminalPanel`, `TerminalDrawer` (unmounted), `ToolsRail` |
+| `useTerminal` | [67](../../src/terminal/terminalStore.ts#L67) | `open`, `entries`, `filter`, `unseenErrors`; `toggle`, `setOpen`, `clear`, `setFilter`, `push` | `TerminalPanel`, `ToolsRail` |
 | `log(tag, text)` | [96](../../src/terminal/terminalStore.ts#L96) | legacy → `info` | 12 files |
 | `term.debug/info/warn/error` | [101-106](../../src/terminal/terminalStore.ts#L101) | the level API | `engine`, `jobQueue`, `flowClient`, `genFeature` |
 | `formatEntry(e)` | [109](../../src/terminal/terminalStore.ts#L109) | one line for the copy button | panel |
 
-**Who narrates how much** (count of `log(`/`term.*(` calls per file, from grep): `docsStore` 13 · `flowClient` 11 · `libraryStore` 8 · `FlowCanvas` 8 · `projectsStore` 4 · `jobQueue` 4 · `engine` 3 · `LeftPanel` 2 · `genFeature` 2 · `galleryStore` 2 · `clipboard` 2 · `LibraryView` 1 · `canvasBuilder` 1 · `DocsView` 1. Sixteen files import the store. The comment at [line 9](../../src/terminal/terminalStore.ts#L9) says "9 modules" — it is out of date.
+**Who narrates how much** (count of `log(`/`term.*(` calls per file, from grep): `docsStore` 13 · `flowClient` 11 · `libraryStore` 8 · `FlowCanvas` 7 · `projectsStore` 4 · `jobQueue` 4 · `engine` 3 · `frameAssign` 2 · `genFeature` 2 · `galleryStore` 2 · `clipboard` 2 · `LibraryView` 1 · `canvasBuilder` 1 · `DocsView` 1 (re-counted after Phase 0). Fifteen files import the store. The comment at [line 9](../../src/terminal/terminalStore.ts#L9) says "9 modules" — it is out of date.
 
 **Persistence:** only the open/closed flag, in `localStorage` `bcv:terminal-open` ([50-65](../../src/terminal/terminalStore.ts#L50)); entries are in-memory and vanish on reload. Default is **open** ([48-57](../../src/terminal/terminalStore.ts#L48)).
 
-**The panel reads other tabs too:** `TerminalPanel` imports the engine toggle ([TerminalPanel.tsx:19](../../src/terminal/TerminalPanel.tsx#L19)) and `useDocs` + `documentJson` ([21-22](../../src/terminal/TerminalPanel.tsx#L21)) for its "Doc JSON" button ([148-153](../../src/terminal/TerminalPanel.tsx#L148)). That is why the folder map has `terminal → docs` and `terminal → gen` arrows. `TerminalDrawer.tsx` is an older bottom-drawer version with the same imports — **not mounted anywhere**.
+**The panel reads other tabs too:** `TerminalPanel` imports the engine toggle ([TerminalPanel.tsx:19](../../src/terminal/TerminalPanel.tsx#L19)) and `useDocs` + `documentJson` ([21-22](../../src/terminal/TerminalPanel.tsx#L21)) for its "Doc JSON" button ([148-153](../../src/terminal/TerminalPanel.tsx#L148)). That is why the folder map has `terminal → docs` and `terminal → gen` arrows. (`TerminalDrawer.tsx`, an older bottom-drawer version with the same imports, was never mounted and was removed in Phase 0.)
 
 ### 5.16 `src/state/canvasStore.ts` — `onEdgeCreated`, the one pub/sub
 
@@ -416,7 +412,7 @@ Chapter 04 explains the store. The cross-module piece:
 
 | Export | Lines | What | Who uses it |
 |---|---|---|---|
-| `onEdgeCreated(fn)` | [35-37](../../src/state/canvasStore.ts#L35) | add a listener to a module-level array | [genFeature.ts:789](../../src/gen/genFeature.ts#L789), [imageGenFeature.ts:449](../../src/gen/imageGenFeature.ts#L449) |
+| `onEdgeCreated(fn)` | [35-37](../../src/state/canvasStore.ts#L35) | add a listener to a module-level array | [genFeature.ts:789](../../src/gen/genFeature.ts#L789) — the only listener since `imageGenFeature.ts` was removed in Phase 0 |
 | (internal) `notifyEdgeCreated` | [38-40](../../src/state/canvasStore.ts#L38) | `queueMicrotask` → call every listener | `onConnect` ([148](../../src/state/canvasStore.ts#L148)) |
 
 The comment at [lines 29-32](../../src/state/canvasStore.ts#L29) gives the reason: *"Feature modules can subscribe to 'a user just drew a connection' without the store importing them (avoids an import cycle)."* `genFeature.ts` imports `canvasStore` ([genFeature.ts:20](../../src/gen/genFeature.ts#L20)); if `canvasStore` imported `genFeature` back, that would be a cycle. So the store exposes a hook and stays ignorant of who listens. This is the **only** publish/subscribe list in `src/` — every other communication is a direct store read/write. There is also no `dispatchEvent`/`CustomEvent` anywhere (grepped).
@@ -436,23 +432,23 @@ Chapter 12 covers every action. The cross-tab facts:
 
 ### 5.18 `src/media/posterUrls.ts` + `src/storage/storage.ts` — the shared bytes bucket
 
-**`storage.ts`:** `StorageAdapter` ([15-26](../../src/storage/storage.ts#L15)) — six canvas/index methods plus `getPoster/setPoster/deletePoster`. The IndexedDB implementation opens `broll-canvas` with tables `canvases`, `meta`, `posters` ([37-46](../../src/storage/storage.ts#L37)). `getStorage()` ([107](../../src/storage/storage.ts#L107)) lazily creates the default adapter; `setStorage()` ([103](../../src/storage/storage.ts#L103)) lets ClipPilot swap it.
+**`storage.ts`:** `StorageAdapter` ([15-26](../../src/storage/storage.ts#L15)) — six canvas/index methods plus `getPoster/setPoster/deletePoster`. The IndexedDB implementation opens `broll-canvas` with tables `canvases`, `meta`, `posters` ([37-46](../../src/storage/storage.ts#L37)). `getStorage()` ([107](../../src/storage/storage.ts#L107)) lazily creates the default adapter; `setStorage()` ([103](../../src/storage/storage.ts#L103)) lets a host (tests, an alternate backend) swap it.
 
 **`posterUrls.ts`:** a module-level `Map` key → object URL ([9](../../src/media/posterUrls.ts#L9)); `getPosterUrl` (async, de-duplicates in-flight reads, [19-33](../../src/media/posterUrls.ts#L19)); `peekPosterUrl` (sync, [36](../../src/media/posterUrls.ts#L36)); `primePosterUrl` (register bytes you already have, [41](../../src/media/posterUrls.ts#L41)); `usePosterUrl` hook ([48](../../src/media/posterUrls.ts#L48)).
 
 **Why this is a cross-tab channel:** the `posters` table is a generic blob store (the comment in [libraryStorage.ts:3-5](../../src/library/libraryStorage.ts#L3) says so: *"Poster blobs reuse the canvas posters store via getStorage() with 'libposter:' keys (it's a generic blob store)"*). Every slice writes bytes under its own prefix and every slice's `<img>`/`<video>` reads through the same `usePosterUrl` cache. A prompt image dropped on the canvas, a generated take sent to the library, a library clip shown in a docs b-roll card — none of them copy bytes; they **share keys**. Full prefix table in §6.
 
-**Who calls `getStorage()`:** 13 modules (`controller`, `canvasBuilder`, `LinesNav`, `openMediaEditor`, `canvasBridge`, `exporter`, `libraryStore`, `posterUrls`, `projectsStore`, `promptsStore`, `genFeature`, `imageGenFeature`, `RightPanel`). `docs/MERGE_CONTRACT.md` §2 still claims *"Components never touch storage directly — only state/controller.ts does … one consumer module"* — that was true once and is **no longer true**.
+**Who calls `getStorage()`:** 11 modules (`controller`, `canvasBuilder`, `LinesNav`, `openMediaEditor`, `canvasBridge`, `exporter`, `libraryStore`, `posterUrls`, `projectsStore`, `promptsStore`, `genFeature`). The original rule "components never touch storage directly — only `state/controller.ts` does" was true once and is **no longer true**.
 
 ### 5.19 Other files that matter for the map (brief)
 
-- [`src/panels/LeftPanel.tsx`](../../src/panels/LeftPanel.tsx): component `LeftPanel` ([86](../../src/panels/LeftPanel.tsx#L86)) is **unmounted**; exports `assignFrame` ([22](../../src/panels/LeftPanel.tsx#L22)), `FrameSpec` ([154](../../src/panels/LeftPanel.tsx#L154)), `assignFrameFromSpec` ([166](../../src/panels/LeftPanel.tsx#L166)) are used by `FlowCanvas`, `ToolsRail`, `GalleryDock`, `spawnGens` (type only). This is why `canvas → panels` arrows exist.
-- [`src/canvas/FlowCanvas.tsx`](../../src/canvas/FlowCanvas.tsx): besides React Flow, it is a bridge hub: "Make available globally" publishes images to the **gallery** store via dynamic import ([166-195](../../src/canvas/FlowCanvas.tsx#L166)), "Send to Library" ([373](../../src/canvas/FlowCanvas.tsx#L373)), double-click → `openMediaEditor` ([351](../../src/canvas/FlowCanvas.tsx#L351)), OS drop → `ingestFiles` ([424-430](../../src/canvas/FlowCanvas.tsx#L424)), `pendingFocus` consumer ([292-306](../../src/canvas/FlowCanvas.tsx#L292)), and the "Append to prompts…" modal driven by `appStore.promptAppend` ([212-256](../../src/canvas/FlowCanvas.tsx#L212)).
+- [`src/canvas/frameAssign.ts`](../../src/canvas/frameAssign.ts): `assignFrame` ([16](../../src/canvas/frameAssign.ts#L16)), `FrameSpec` ([61](../../src/canvas/frameAssign.ts#L61)), `assignFrameFromSpec` ([73](../../src/canvas/frameAssign.ts#L73)) — used by `FlowCanvas`, `ToolsRail`, `spawnGens` (type only) and `tests/batchOps.test.ts`. Until Phase 0 these lived inside the unmounted `panels/LeftPanel.tsx`; moving them out is why the `panels` folder (and its arrows on the map) is gone.
+- [`src/canvas/FlowCanvas.tsx`](../../src/canvas/FlowCanvas.tsx): besides React Flow, it is a bridge hub: "Send to Library" ([341](../../src/canvas/FlowCanvas.tsx#L341)), double-click → `openMediaEditor` ([319](../../src/canvas/FlowCanvas.tsx#L319)), OS drop → `ingestFiles` ([392-398](../../src/canvas/FlowCanvas.tsx#L392)), `pendingFocus` consumer ([261-274](../../src/canvas/FlowCanvas.tsx#L261)), and the "Append to prompts…" modal driven by `appStore.promptAppend` ([180-226](../../src/canvas/FlowCanvas.tsx#L180)). (The "Make available globally" item that published images to the gallery store was removed in Phase 0.)
 - [`src/shortcuts/useShortcuts.ts`](../../src/shortcuts/useShortcuts.ts): the one `window` keydown listener ([93-95](../../src/shortcuts/useShortcuts.ts#L93)). Cross-tab rules: Esc closes the library editor first, then the embedded library of the current host ([24-41](../../src/shortcuts/useShortcuts.ts#L24)); all canvas shortcuts are skipped unless `view === "canvas"` ([44](../../src/shortcuts/useShortcuts.ts#L44)). It imports `useLibrary` — `shortcuts → library`.
-- [`src/shortcuts/keymap.ts`](../../src/shortcuts/keymap.ts): canvas-tab shortcuts `Ctrl+T`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1…9` call the controller ([154-181, 205-210](../../src/shortcuts/keymap.ts#L154)). It also hosts a 9th store, `useKeymap` ([250](../../src/shortcuts/keymap.ts#L250)), persisted to `localStorage` `bcv:keys` and edited on the Settings tab ([SettingsView.tsx:5](../../src/docs/SettingsView.tsx#L5)).
-- [`src/gallery/galleryStore.ts`](../../src/gallery/galleryStore.ts): own database `broll-gallery` ([44-49](../../src/gallery/galleryStore.ts#L44)); `publish` ([184-212](../../src/gallery/galleryStore.ts#L184)) is the only action a **mounted** component reaches (from `FlowCanvas` context menu). `GalleryView` and `GalleryDock` are unmounted, and `libraryStore.migrateGalleryData` ([241-300](../../src/library/libraryStore.ts#L241)) copies the gallery's published images into the Library **once** (flag `bcv:galleryMigrated`). So today, "Make available globally" writes into a database that no visible screen reads after that one-time migration. I could not find a reader.
+- [`src/shortcuts/keymap.ts`](../../src/shortcuts/keymap.ts): canvas-tab shortcuts `Ctrl+T`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1…9` call the controller ([153-180, 204-209](../../src/shortcuts/keymap.ts#L153)). It also hosts a 9th store, `useKeymap` ([249](../../src/shortcuts/keymap.ts#L249)), persisted to `localStorage` `bcv:keys` and edited on the Settings tab ([SettingsView.tsx:5](../../src/docs/SettingsView.tsx#L5)).
+- [`src/gallery/galleryStore.ts`](../../src/gallery/galleryStore.ts): own database `broll-gallery` ([44-49](../../src/gallery/galleryStore.ts#L44)); `publish` ([187-215](../../src/gallery/galleryStore.ts#L187)) is **deprecated** — its last caller, the "Make available globally" menu item, was removed in Phase 0, and `GalleryView`/`GalleryDock` (the only readers) were deleted. `libraryStore.migrateGalleryData` ([241-300](../../src/library/libraryStore.ts#L241)) copied the gallery's published images into the Library **once** (flag `bcv:galleryMigrated`). The file survives because `tests/batchOps.test.ts` imports its pure helper `canvasImages`.
 - [`src/docs/SettingsView.tsx`](../../src/docs/SettingsView.tsx): edits `useDocs.extras` ([7-15](../../src/docs/SettingsView.tsx#L7)), `useKeymap`, and offers "Factory reset" which removes every `bcv:*` key and deletes five databases ([72-80](../../src/docs/SettingsView.tsx#L72)) — `broll-prompts` is **not** in that list ([74](../../src/docs/SettingsView.tsx#L74)); the prompt *images* live in `broll-canvas/posters` (which is deleted), so after a reset prompts keep their text but lose their pictures. Library hygiene buttons dynamically import the library store ([98-104](../../src/docs/SettingsView.tsx#L98)).
-- [`src/main.tsx`](../../src/main.tsx) installs two `window` listeners for uncaught errors ([11-12](../../src/main.tsx#L11)); [`src/canvas/mouseTracker.ts`](../../src/canvas/mouseTracker.ts) installs one `pointermove` listener at import time ([3-6](../../src/canvas/mouseTracker.ts#L3)) so paste knows where the mouse is.
+- [`src/main.tsx`](../../src/main.tsx) installs two `window` listeners for uncaught errors ([12-13](../../src/main.tsx#L12)); [`src/canvas/mouseTracker.ts`](../../src/canvas/mouseTracker.ts) installs one `pointermove` listener at import time ([3-6](../../src/canvas/mouseTracker.ts#L3)) so paste knows where the mouse is.
 
 ---
 
@@ -460,21 +456,21 @@ Chapter 12 covers every action. The cross-tab facts:
 
 ### 6.1 The stores: who owns, who reads, who writes
 
-(From `grep` of `useX(`/`X.getState()` across `src/`; "outside" = files not in the owner folder. Unmounted files are marked †.)
+(From `grep` of `useX(`/`X.getState()` across `src/`; "outside" = files not in the owner folder. Re-counted after Phase 0, which deleted every unmounted file this table used to mark with †.)
 
 | Store | Owner file | Outside readers | Outside writers | Persisted where |
 |---|---|---|---|---|
-| `useApp` | [state/appStore.ts](../../src/state/appStore.ts) | 46 files — practically everything | `TopBar` (view), `controller` (view, canvases, queue), `canvasOut` (view), gen nodes + `DocsView` (promptPicker), `LinesNav` + `FlowCanvas` (pendingFocus), `ToolsRail`/`VideoGenNode`/`useShortcuts` (libOpen), `LibraryView`/`GalleryDock`† (fullscreen), every slice (toast, ctxMenu) | only `inspectorW` → `localStorage bcv:inspectorW` |
-| `canvasStore` / `useCanvas` | [state/canvasStore.ts](../../src/state/canvasStore.ts) | `LinesNav`, `canvasBridge`, `LibraryView` (dyn), `FrameGallery`†, `StatusBar`, `EmptyHint`, nodes, edges | `genFeature` (36 refs), `imageGenFeature` (18), `controller` (13), `FlowCanvas` (36), `canvasOut`, `PromptPicker`, `canvasBuilder`, `ToolsRail`, `GalleryDock`†, `LeftPanel` fns, `openMediaEditor`, `clipboard`, `keymap`, `spawnGens`, `RenameBar`, nodes | `broll-canvas/canvases` via the controller's autosave |
-| `useProjects` | [projects/projectsStore.ts](../../src/projects/projectsStore.ts) | `BrollCanvasApp`, `TopBar`, `controller`, `LinesNav`, `DocsView`, `docsStore`, `LibraryView`, `libraryStore` (dyn), `openMediaEditor`, `FlowCanvas` (dyn), `RightPanel`†, `NodeEditor`†, `GalleryView`† | `ProjectGate` (create/open/delete), `controller.leaveProject` (close) | `broll-projects/projects` |
+| `useApp` | [state/appStore.ts](../../src/state/appStore.ts) | 39 files — practically everything | `TopBar` (view), `controller` (view, canvases, queue), `canvasOut` (view), gen nodes + `DocsView` (promptPicker), `LinesNav` + `FlowCanvas` (pendingFocus), `ToolsRail`/`VideoGenNode`/`useShortcuts` (libOpen), `LibraryView` + the media cards (fullscreen), every slice (toast, ctxMenu) | only `inspectorW` → `localStorage bcv:inspectorW` |
+| `canvasStore` / `useCanvas` | [state/canvasStore.ts](../../src/state/canvasStore.ts) | `LinesNav`, `canvasBridge`, `LibraryView` (dyn), `StatusBar`, `EmptyHint`, nodes, edges | `genFeature` (36 refs), `controller` (13), `FlowCanvas` (36), `canvasOut`, `PromptPicker`, `canvasBuilder`, `ToolsRail`, `frameAssign`, `openMediaEditor`, `clipboard`, `keymap`, `spawnGens`, `RenameBar`, nodes | `broll-canvas/canvases` via the controller's autosave |
+| `useProjects` | [projects/projectsStore.ts](../../src/projects/projectsStore.ts) | `BrollCanvasApp`, `TopBar`, `controller`, `LinesNav`, `DocsView`, `docsStore`, `LibraryView`, `libraryStore` (dyn), `openMediaEditor`, `ToolsRail` | `ProjectGate` (create/open/delete), `controller.leaveProject` (close) | `broll-projects/projects` |
 | `useLibrary` | [library/libraryStore.ts](../../src/library/libraryStore.ts) | `canvasBuilder` (items, roots), `DocsView` (items, roots), `ToolsRail` (roots) | `ToolsRail`/`DocsView` via embed callbacks, `openMediaEditor` (ingestExternal, updateItem, openEditor), `canvasBridge` (same folder), `controller` (prune/retarget/purge, dyn), `RenameBar` (updateItem, dyn), `SettingsView` (hygiene, dyn), `useShortcuts` (openEditor(null)), `Fullscreen` (takeScreenshot, dyn) | `broll-library/{items,roots}` + blobs `libmedia:`/`libposter:` + on-disk sidecar manifests |
-| `useDocs` | [docs/docsStore.ts](../../src/docs/docsStore.ts) | `LinesNav`, `controller` (selectedId guard), `TerminalPanel`/`TerminalDrawer`† (Doc JSON) | `PromptPicker` (patchMasterPrompt, dyn), `controller` (select(null)), `LinesNav` (init) | `broll-docs/{docs,settings}` |
+| `useDocs` | [docs/docsStore.ts](../../src/docs/docsStore.ts) | `LinesNav`, `controller` (selectedId guard), `TerminalPanel` (Doc JSON) | `PromptPicker` (patchMasterPrompt, dyn), `controller` (select(null)), `LinesNav` (init) | `broll-docs/{docs,settings}` |
 | `usePrompts` | [prompts/promptsStore.ts](../../src/prompts/promptsStore.ts) | **none outside `prompts/`** | none | `broll-prompts/prompts` + blobs `promptimg:` |
-| `useGallery` | [gallery/galleryStore.ts](../../src/gallery/galleryStore.ts) | `GalleryDock`†, `GalleryView`† | `FlowCanvas` (publish, dyn), `NodeEditor`†, `RightPanel`† | `broll-gallery/{items,roots}` |
+| `useGallery` | [gallery/galleryStore.ts](../../src/gallery/galleryStore.ts) | **none** since Phase 0 (a test imports the pure `canvasImages`) | **none** since Phase 0 (`publish` is deprecated; the menu item that called it is gone) | `broll-gallery/{items,roots}` |
 | `useTerminal` | [terminal/terminalStore.ts](../../src/terminal/terminalStore.ts) | `ToolsRail` (open, unseenErrors) | everyone via `log`/`term.*`; `ToolsRail` (toggle) | `localStorage bcv:terminal-open` (open flag only) |
 | `useKeymap` | [shortcuts/keymap.ts](../../src/shortcuts/keymap.ts) | `LibraryView`, `Fullscreen`, `useShortcuts` (via `matchesKey`) | `SettingsView` | `localStorage bcv:keys` |
 
-**One sentence to remember:** `useApp` and `canvasStore` are the two boards everyone writes on; `usePrompts` is the only board nobody else touches.
+**One sentence to remember:** `useApp` and `canvasStore` are the two boards everyone writes on; `usePrompts` is the only board nobody else touches (and `useGallery` is a board nobody touches at all any more).
 
 ### 6.2 The explicit bridges (this part → other part: via what)
 
@@ -492,9 +488,9 @@ Chapter 12 covers every action. The cross-tab facts:
 | Canvas | Library editor | `openMediaEditor` → `ingestExternal` + `updateNodeData({libraryItemId})` + `openEditor` → `LibraryEditor` in `.canvas-stage` | no | both |
 | Canvas rename | Library item name | `RenameBar` → dyn `useLibrary.updateItem` | – | `broll-library` |
 | Library (embedded on canvas) | Canvas | `ToolsRail.addItemToCanvas` → `snapshot()` + `mutate(...,{snapshot:false})` (stamped `libraryItemId`) | yes | autosave |
-| Library images | video generators | `assignFrameFromSpec` (from `panels/LeftPanel`) | yes | autosave |
+| Library images | video generators | `assignFrameFromSpec` (from `canvas/frameAssign`) | yes | autosave |
 | Library editor / fullscreen | Canvas | `takeScreenshot` → dyn `canvasStore` → places a node beside the source | no (`mutate` with snapshot? — it uses `ingestExternal` then a store write; see chapter 11) | both |
-| Canvas context menu | Gallery | dyn `useGallery.publish` | – | `broll-gallery` (no reader) |
+| Canvas context menu | Gallery | *(removed in Phase 0 — the "Make available globally" item is gone; `useGallery.publish` is deprecated)* | – | – |
 | Canvas tab strip | Library canvas roots | `controller.deleteActiveCanvas` → `retargetCanvasRoot` / `purgeCanvasRoot`; `enterProject` → `pruneCanvasRoots` | – | `broll-library` |
 | Everything | Terminal | `log` / `term.*` → `useTerminal.push` | – | memory only |
 | Docs tab / Settings | Terminal | `TerminalPanel.printDocJson` reads `useDocs`; engine chip calls `setEngineMode` | – | `bcv:engine-mode` |
@@ -508,7 +504,7 @@ Chapter 12 covers every action. The cross-tab facts:
 | Key shape | Written by | What it holds | Read by |
 |---|---|---|---|
 | `poster:<nodeId>` | [controller.ts:273](../../src/state/controller.ts#L273) | thumbnail of an uploaded asset | `AssetNode`, `displayable`, `canvasBridge`, `openMediaEditor` |
-| `genimg:<nodeId>` | [imageGenFeature.ts:136](../../src/gen/imageGenFeature.ts#L136), [genFeature.ts:230](../../src/gen/genFeature.ts#L230) | a generated image (the full bytes, also used as its poster) | `GenImageNode`, `PromptPicker`/prompts (if copied), `openMediaEditor`, `RightPanel`† |
+| `genimg:<nodeId>` | [genFeature.ts:230](../../src/gen/genFeature.ts#L230) | a generated image (the full bytes, also used as its poster) | `GenImageNode`, `PromptPicker`/prompts (if copied), `openMediaEditor` |
 | `genvid:<nodeId>` + `poster:genvid:<nodeId>` | [genFeature.ts:299-302](../../src/gen/genFeature.ts#L299) | a generated video and its poster | `GenVideoNode`, `canvasBridge`, `openMediaEditor` |
 | `libposter:<itemId>` | [libraryStore.ts:155](../../src/library/libraryStore.ts#L155), [492](../../src/library/libraryStore.ts#L492) | a library clip's poster | `LibraryView`, `DocsView` clip cards, `canvasBuilder` |
 | `libmedia:<itemId>` | [libraryStore.ts:486](../../src/library/libraryStore.ts#L486) | a library item's own bytes (sent-from-canvas clips, screenshots) | `LibraryView` editor, `exporter`, `ToolsRail.addItemToCanvas` |
@@ -523,13 +519,13 @@ Chapter 12 covers every action. The cross-tab facts:
 | `broll-docs` | `docs`, `settings` | [docsStore.ts:43-49](../../src/docs/docsStore.ts#L43) | `projectsStore` ([67](../../src/projects/projectsStore.ts#L67), [144](../../src/projects/projectsStore.ts#L144)) |
 | `broll-library` | `items`, `roots` | [libraryStorage.ts:14-18](../../src/library/libraryStorage.ts#L14) | – |
 | `broll-prompts` | `prompts` | [promptsStore.ts:22-26](../../src/prompts/promptsStore.ts#L22) | – |
-| `broll-gallery` | `items`, `roots` | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) | `libraryStore.migrateGalleryData` ([248](../../src/library/libraryStore.ts#L248)) |
+| `broll-gallery` | `items`, `roots` | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) — written only by the deprecated `useGallery.publish` (no UI caller since Phase 0) | `libraryStore.migrateGalleryData` ([248](../../src/library/libraryStore.ts#L248)), which then deletes it |
 
 **(c) `localStorage` keys (all `bcv:`).**
 
 | Key | Owner | Meaning |
 |---|---|---|
-| `bcv:inspectorW` | [appStore.ts:142, 172](../../src/state/appStore.ts#L142) | JSON map of panel widths: `<projectId>` (inspector†), `"canvaslib"`, `"terminal"` |
+| `bcv:inspectorW` | [appStore.ts:122, 151](../../src/state/appStore.ts#L122) | JSON map of panel widths: `"canvaslib"`, `"terminal"`, `"lib-editor"` (plus any `<projectId>` keys left behind by the inspector removed in Phase 0) |
 | `bcv:linesnav:<projectId>` | [LinesNav.tsx:57](../../src/canvas/LinesNav.tsx#L57) | navigator width per project |
 | `bcv:engine-mode` | [engine.ts:41, 59](../../src/gen/engine.ts#L41) | `"flow"` or `"placeholder"` |
 | `bcv:terminal-open` | [terminalStore.ts:52, 61](../../src/terminal/terminalStore.ts#L52) | `"1"`/`"0"` |
@@ -546,10 +542,8 @@ Chapter 12 covers every action. The cross-tab facts:
 | Where | Imports | Used for |
 |---|---|---|
 | [controller.ts:130](../../src/state/controller.ts#L130), [201](../../src/state/controller.ts#L201) | `library/libraryStore` | prune / retarget / purge canvas roots |
-| [FlowCanvas.tsx:173](../../src/canvas/FlowCanvas.tsx#L173) | `gallery/galleryStore` + `projects/projectsStore` | "Make available globally" |
-| [FlowCanvas.tsx:351](../../src/canvas/FlowCanvas.tsx#L351) | `./openMediaEditor` | node double-click |
+| [FlowCanvas.tsx:319](../../src/canvas/FlowCanvas.tsx#L319) | `./openMediaEditor` | node double-click |
 | [RenameBar.tsx:25](../../src/canvas/RenameBar.tsx#L25) | `library/libraryStore` | rename the library twin |
-| [NodeEditor.tsx:91](../../src/canvas/NodeEditor.tsx#L91)†, [RightPanel.tsx:347](../../src/panels/RightPanel.tsx#L347)† | `gallery/galleryStore` | publish (dead files) |
 | [DocsView.tsx:820](../../src/docs/DocsView.tsx#L820) | `./canvasBuilder` | Build canvases |
 | [SettingsView.tsx:98-104](../../src/docs/SettingsView.tsx#L98) | `library/libraryStore` | purge offline / reset / seed |
 | [PromptPicker.tsx:94](../../src/prompts/PromptPicker.tsx#L94) | `docs/docsStore` | master-prompt pick |
@@ -558,56 +552,59 @@ Chapter 12 covers every action. The cross-tab facts:
 | [LibraryView.tsx:628](../../src/library/LibraryView.tsx#L628) | `state/canvasStore` | place a screenshot next to its node |
 | [Fullscreen.tsx:46](../../src/media/Fullscreen.tsx#L46) | `library/LibraryView` + `library/libraryStore` | screenshot key in fullscreen |
 
-**(f) `window` / `document` listeners** (grep `addEventListener`): errors ([main.tsx:11-12](../../src/main.tsx#L11)); `pointermove` for paste position ([mouseTracker.ts:3](../../src/canvas/mouseTracker.ts#L3)); `keydown/keyup/blur` shortcuts ([useShortcuts.ts:93-95](../../src/shortcuts/useShortcuts.ts#L93)); capture-phase `pointerdown` to close popups or remember selection ([FlowCanvas.tsx:314](../../src/canvas/FlowCanvas.tsx#L314), [ImageGenNode.tsx:64](../../src/canvas/nodes/ImageGenNode.tsx#L64), [VideoGenNode.tsx:92](../../src/canvas/nodes/VideoGenNode.tsx#L92), [PlusButton.tsx:19](../../src/canvas/nodes/PlusButton.tsx#L19), [DocsView.tsx:307](../../src/docs/DocsView.tsx#L307), [AutoInput.tsx:61](../../src/library/AutoInput.tsx#L61)); editor/fullscreen keyboards ([LibraryView.tsx:1011, 1367](../../src/library/LibraryView.tsx#L1011), [Fullscreen.tsx:60](../../src/media/Fullscreen.tsx#L60)); browser-mode `dragover/drop` ([platform.ts:115-116](../../src/platform/platform.ts#L115)); `resize` for the library grid ([LibraryView.tsx:736](../../src/library/LibraryView.tsx#L736)); plus listeners in unmounted files (`NodeEditor`, `MediaPreview`, `RightPanel`, `PlayerModal`). None of these carry data between tabs; they are input plumbing.
+**(f) `window` / `document` listeners** (grep `addEventListener`): errors ([main.tsx:12-13](../../src/main.tsx#L12)); `pointermove` for paste position ([mouseTracker.ts:3](../../src/canvas/mouseTracker.ts#L3)); `keydown/keyup/blur` shortcuts ([useShortcuts.ts:93-95](../../src/shortcuts/useShortcuts.ts#L93)); capture-phase `pointerdown` to close popups or remember selection ([FlowCanvas.tsx:282](../../src/canvas/FlowCanvas.tsx#L282), [ImageGenNode.tsx:64](../../src/canvas/nodes/ImageGenNode.tsx#L64), [VideoGenNode.tsx:92](../../src/canvas/nodes/VideoGenNode.tsx#L92), [DocsView.tsx:307](../../src/docs/DocsView.tsx#L307), [AutoInput.tsx:61](../../src/library/AutoInput.tsx#L61)); editor/fullscreen keyboards ([LibraryView.tsx:1011, 1367](../../src/library/LibraryView.tsx#L1011), [Fullscreen.tsx:60](../../src/media/Fullscreen.tsx#L60)); browser-mode `dragover/drop` ([platform.ts:115-116](../../src/platform/platform.ts#L115)); `resize` for the library grid ([LibraryView.tsx:736](../../src/library/LibraryView.tsx#L736)). (The listeners in the unmounted `NodeEditor`, `MediaPreview`, `RightPanel`, `PlayerModal` went with those files in Phase 0.) None of these carry data between tabs; they are input plumbing.
 
 ### 6.4 The folder-level dependency map
 
-Arrows = static value imports (type-only imports left out). Numbers = how many file→file imports cross that edge (from my script).
+Arrows = static value imports (type-only imports left out). Numbers = how many file→file imports cross that edge (from my script, re-run after Phase 0 — the `panels` folder is gone and `preview` shrank to one file that imports only types).
 
 ```
                          ┌──────────┐      1 (ProjectGate→controller)
         ┌────────────────│ projects │◄────────────────────────┐
         │                └────┬─────┘                         │
-        │  1        1         │ 1 (storage)  1 (terminal)     │
-        ▼           ▼         ▼                               │
-   ┌─────────┐  ┌──────────────────────┐                     │
-   │ gallery │  │       state          │◄──── 48 canvas · 6 docs · 6 gen · 6 prompts
-   └────┬────┘  │ appStore canvasStore │◄──── 6 shortcuts · 4 panels · 4 preview
-        │       │ controller           │◄──── 3 library · 1 gallery · 1 media · 1 terminal
-        │       └──┬───┬───┬───┬───┬───┘
-        │          │   │   │   │   └── 1 → docs (controller imports useDocs)
-        │          │   │   │   └────── 1 → projects
-        │          │   │   └────────── 2 → canvas (rfInstance, edgeRules)
-        │          │   └────────────── 4 → media, 2 → storage, 1 → platform, 3 → utils
-        │          ▼
-        │     ┌──────────┐ 19 ┌─────┐ 6
-        │     │  canvas  │───►│ gen │───► canvas (autoLayout, edgeRules, rfInstance)
-        │     │          │◄───└─────┘
-        │     │          │──5──► library     ──2──► gallery   ──1──► docs (LinesNav)
-        │     │          │──3──► panels ──2──► canvas          ──4──► projects
-        │     └──────────┘──3──► terminal                       ──2──► preview
-        │
-        │     ┌──────────┐ 4 ┌─────────┐       ┌─────────┐ 1 (rfInstance)
-        │     │   docs   │──►│ library │       │ prompts │──────────────► canvas
-        │     │          │──1──► prompts (PromptPicker)   └─────────┘
-        │     │          │──1──► canvas (ToolsRail)              ▲
-        │     │          │──3──► terminal  ──2──► projects        │ 1
-        │     └──────────┘              ┌──────────┐             │
-        │                               │ terminal │──4──► docs ─┘ (TerminalPanel/Drawer read useDocs)
-        │                               │          │──1──► gen   (engine toggle)
-        │                               └──────────┘
-        │     ┌─────────┐ 1 ► projects (LibraryView)   1 ► shortcuts (keymap)
-        └────►│ library │ 3 ► state   6 ► media   5 ► platform   3 ► storage   1 ► terminal
-   (migration)└─────────┘
+        │  1 (terminal)       │ 1 (storage)  1 (state)        │
+        ▼                     ▼                               │
+   ┌──────────────────────┐                                   │
+   │       state          │◄──── 45 canvas · 5 docs · 3 gen · 6 prompts
+   │ appStore canvasStore │◄──── 6 shortcuts · 3 library · 1 media
+   │ controller           │◄──── 1 terminal · 1 projects · 2 (root: BrollCanvasApp)
+   └──┬───┬───┬───┬───┬───┘
+      │   │   │   │   └── 1 → docs (controller imports useDocs)
+      │   │   │   └────── 1 → projects
+      │   │   └────────── 2 → canvas (rfInstance, edgeRules)
+      │   └────────────── 4 → media, 2 → storage, 1 → platform, 3 → utils
+      ▼
+ ┌──────────┐ 18 ┌─────┐ 3
+ │  canvas  │───►│ gen │───► canvas (autoLayout, edgeRules, rfInstance)
+ │          │◄───└─────┘
+ │          │──5──► library     ──1──► docs (LinesNav)     ──1──► preview (isDisplayable)
+ │          │──3──► projects    ──4──► terminal            ──4──► media
+ └──────────┘
+
+ ┌──────────┐ 4 ┌─────────┐       ┌─────────┐ 1 (rfInstance)
+ │   docs   │──►│ library │       │ prompts │──────────────► canvas
+ │          │──1──► prompts (PromptPicker)   └─────────┘
+ │          │──1──► canvas (ToolsRail)              ▲
+ │          │──3──► terminal  ──2──► projects        │ 1
+ └──────────┘              ┌──────────┐             │
+                           │ terminal │──2──► docs ─┘ (TerminalPanel reads useDocs)
+                           │          │──1──► gen   (engine toggle)
+                           └──────────┘
+ ┌─────────┐ 1 ► projects (LibraryView)   1 ► shortcuts (keymap)
+ │ library │ 3 ► state   7 ► media   5 ► platform   3 ► storage   1 ► terminal
+ └─────────┘
+ ┌─────────┐
+ │ gallery │ 1 ► terminal · 1 ► utils   (imports no other slice; since Phase 0 nothing imports it)
+ └─────────┘
   utility folders everyone imports and that import almost nothing back:
-   utils (imports nothing) · platform (→ utils) · storage (→ types only) · media (→ state, storage, shortcuts)
+   utils (imports nothing) · platform (→ utils) · storage (→ types only) · preview (→ types only) · media (→ state, storage, shortcuts)
 ```
 
 **Leaves vs hubs.**
-- **Hubs** (imported by many): `state` (12 folders point at it), `terminal` (7), `media`, `storage`, `utils`, `platform`.
-- **True leaves**: `utils` (imports nothing), `platform` (only utils), `storage` (only the root `types.ts`).
-- **Among the tab slices:** `prompts` is the most self-contained — it imports only `state`, `media`, `storage`, `platform`, `utils` and one file from `canvas` (`rfInstance`); nothing imports `prompts` except `docs` (the picker) and the root app. `gallery` imports no other tab slice. `library` imports `projects` and `shortcuts` but never `canvas`/`docs`/`prompts` statically. `docs` and `canvas` are the big cross-importers.
-- **Folder-level cycles exist** (`canvas ⇄ gen`, `canvas ⇄ state`, `canvas ⇄ panels`, `state ⇄ docs`, `docs ⇄ terminal`) but **file-level cycles do not** — the arrows in each direction come from different files.
+- **Hubs** (imported by many): `state` (10 folders point at it, counting the root), `terminal` (7), `media`, `storage`, `utils`, `platform`.
+- **True leaves**: `utils` (imports nothing), `platform` (only utils), `storage` (only the root `types.ts`), `preview` (only the root `types.ts`, since Phase 0 cut it down to `isDisplayable`).
+- **Among the tab slices:** `prompts` is the most self-contained — it imports only `state`, `media`, `storage`, `platform`, `utils` and one file from `canvas` (`rfInstance`); nothing imports `prompts` except `docs` (the picker) and the root app. `gallery` imports no other tab slice and, since Phase 0, nothing imports it. `library` imports `projects` and `shortcuts` but never `canvas`/`docs`/`prompts` statically. `docs` and `canvas` are the big cross-importers.
+- **Folder-level cycles exist** (`canvas ⇄ gen`, `canvas ⇄ state`, `state ⇄ docs`, `docs ⇄ terminal`) but **file-level cycles do not** — the arrows in each direction come from different files.
 
 ### 6.5 Project-scoped vs global (with evidence)
 
@@ -618,14 +615,14 @@ Arrows = static value imports (type-only imports left out). Numbers = how many f
 | Library items + directories | **global** | no `projectId` on items (`origin.projectId` is provenance only, [library/types.ts:89](../../src/library/types.ts#L89)); not touched by `deleteProject` |
 | Library **canvas roots** | **per project** (display + pruning) | root stamped with project ([libraryStore.ts:477](../../src/library/libraryStore.ts#L477)); sidebar hides other projects' canvas roots ([LibraryView.tsx:140](../../src/library/LibraryView.tsx#L140)); prune is per project ([393-401](../../src/library/libraryStore.ts#L393)) |
 | Prompts | **global** | `grep projectId src/prompts` finds nothing; `TopBar` puts it in the `global` group |
-| Gallery | global, with published items stamped | `source.projectId` ([galleryStore.ts:29](../../src/gallery/galleryStore.ts#L29)); UI unreachable |
+| Gallery (deprecated store) | global, with published items stamped | `source.projectId` ([galleryStore.ts:29](../../src/gallery/galleryStore.ts#L29)); no UI since Phase 0 |
 | Settings: extras | **global** | `broll-docs/settings` key `"extras"`, no project ([docsStore.ts:735-738](../../src/docs/docsStore.ts#L735)) |
 | Settings: shortcuts, tile sizes, engine mode, terminal open | **global (per machine)** | all `localStorage` |
 | Terminal lines | global, in-memory | [terminalStore.ts](../../src/terminal/terminalStore.ts) |
-| Panel widths | mixed | `inspectorW[projectId]` per project (only the unmounted inspector), `"canvaslib"`/`"terminal"` global; `bcv:linesnav:<projectId>` per project |
+| Panel widths | mixed | `inspectorW` keys `"canvaslib"`/`"terminal"`/`"lib-editor"` are global (the per-project inspector keys died with the inspector in Phase 0); `bcv:linesnav:<projectId>` per project |
 | `appStore.view` | global, not saved | reload → `"canvas"` |
 
-README's statement ([README.md:95-97](../../README.md#L95)) — *"Canvases and documents are project-scoped … the Prompts library and the b-roll Library stay global"* — matches the code, with the small addition that library *canvas roots* are project-aware.
+README's statement ([README.md:93-95](../../README.md#L93)) — *"Canvases and documents are project-scoped … the Prompts library and the b-roll Library stay global"* — matches the code, with the small addition that library *canvas roots* are project-aware.
 
 ---
 
@@ -636,7 +633,7 @@ README's statement ([README.md:95-97](../../README.md#L95)) — *"Canvases and d
 **What it is.** A single-page app where "tabs" are conditional rendering on a string, and inter-feature communication is **shared mutable state** (zustand stores) rather than messages. Each feature is a vertical slice with its own store and its own database; cross-feature actions are plain functions that import the other slice's store and call its actions. In design-pattern words: *store/controller/view* for the core (chapter 04), *module-level singletons as shared memory* between slices, *dependency inversion* only in one spot (`onEdgeCreated`), and *content addressing* for the shared blob store (keys carry a prefix + an id).
 
 **Why it is shaped this way (evidence).**
-- The app was built to be absorbed into ClipPilot as one mountable component ([BrollCanvasApp.tsx:1-6](../../src/BrollCanvasApp.tsx#L1), `docs/MERGE_CONTRACT.md` §1). One component + stores that live outside React is the simplest shape that can be mounted anywhere.
+- The app is one mountable component so tests, alternate backends or a future host shell can mount it with their own `StorageAdapter` ([BrollCanvasApp.tsx:1-5](../../src/BrollCanvasApp.tsx#L1)). One component + stores that live outside React is the simplest shape that can be mounted anywhere.
 - Slices own their own databases so "either system can evolve alone" ([libraryStorage.ts:1-5](../../src/library/libraryStorage.ts#L1)).
 - The canvas stays mounted (hidden) because React Flow's internal state is expensive to rebuild — my reading, backed by the many React Flow timing work-arounds in `FlowCanvas.tsx` and `canvasStore.refreshEdges` ([canvasStore.ts:98-100](../../src/state/canvasStore.ts#L98)).
 - No event bus: the comment on `onEdgeCreated` ([canvasStore.ts:29-32](../../src/state/canvasStore.ts#L29)) shows the authors add indirection only when an import cycle forces it.
@@ -652,7 +649,7 @@ README's statement ([README.md:95-97](../../README.md#L95)) — *"Canvases and d
 2. **Anyone can write anything.** There is no guard that says "only the controller may change `appStore.canvases`". The convention is strong (only the controller does) but it is a convention.
 3. **Invisible ordering rules.** `canvasBuilder` must call `refreshTabs()` or its canvases stay invisible ([canvasBuilder.ts:274](../../src/docs/canvasBuilder.ts#L274)); `LinesNav` must set `pendingFocus` *before* switching; `enterProject` must prune library roots *after* opening. These rules live in comments and in the order of lines, not in types.
 4. **Lazy store init is a timing trap.** `useLibrary`, `useDocs`, `useGallery`, `usePrompts` load their databases the first time a screen calls `init()`. Code that reads those stores from somewhere else (e.g. `controller.enterProject` → `pruneCanvasRoots`, [controller.ts:129-131](../../src/state/controller.ts#L129)) may see an empty store if the Library screen was never opened in this session. I could not confirm from the code that this is handled; it looks like a latent ordering issue (my reading).
-5. **Dead code is easy to leave behind.** Because nothing complains when a component is simply no longer rendered, the repo has accumulated 11 unmounted components (§8) — three of which no longer type-check.
+5. **Dead code is easy to leave behind.** Because nothing complains when a component is simply no longer rendered, the repo had accumulated 11 unmounted components by the time this guide was written — three of which no longer type-checked. Phase 0 deleted them (§8); the `npm run check` gate now catches the type-check half.
 6. **Undo is per bridge.** Whether a cross-tab action is undoable depends on whether its author picked `mutate` or `updateNodeData` (§6.2). `PromptPicker` is not undoable; `canvasOut` is.
 
 ### 7.2 How to find "who changed this field"
@@ -672,10 +669,10 @@ README's statement ([README.md:95-97](../../README.md#L95)) — *"Canvases and d
 ### 7.4 How you would extend it
 
 **Add a new tab (say "Audio"):**
-1. Add `"audio"` to the `view` union and `setView` signature in [appStore.ts:45, 85](../../src/state/appStore.ts#L45).
+1. Add `"audio"` to the `view` union and `setView` signature in [appStore.ts:43, 76](../../src/state/appStore.ts#L43).
 2. Add a button in [TopBar.tsx](../../src/canvas/TopBar.tsx) (left group if project-scoped, right `global` group if global).
 3. Create `src/audio/audioStore.ts` (`create(...)`, its own `openDB("broll-audio", …)`), and `src/audio/AudioView.tsx`.
-4. Mount it in [BrollCanvasApp.tsx:86-89](../../src/BrollCanvasApp.tsx#L86) as `{view === "audio" && <AudioView />}`.
+4. Mount it in [BrollCanvasApp.tsx:85-88](../../src/BrollCanvasApp.tsx#L85) as `{view === "audio" && <AudioView />}`.
 5. Decide scoping: stamp rows with `useProjects.getState().activeId` and add the cascade to `projectsStore.deleteProject` if per-project.
 6. If the new tab needs to put things on the canvas, write one bridge file that calls `canvasStore.getState().mutate(...)` and `setView("canvas")` — copy [canvasOut.ts](../../src/prompts/canvasOut.ts).
 7. If Factory reset should wipe it, add the database name to [SettingsView.tsx:74](../../src/docs/SettingsView.tsx#L74).
@@ -687,19 +684,19 @@ README's statement ([README.md:95-97](../../README.md#L95)) — *"Canvases and d
 
 ## 8. Things that trip people up
 
-1. **The canvas is hidden, not gone.** On other tabs `.canvas-wrap` is `display:none` ([BrollCanvasApp.tsx:71](../../src/BrollCanvasApp.tsx#L71)). React Flow, the Terminal, the embedded Library panel and the `LibraryEditor` are all still alive. Effects keep running; `getRf()` still works (that is why `canvasOut` can compute a screen-center position from the Prompts tab).
+1. **The canvas is hidden, not gone.** On other tabs `.canvas-wrap` is `display:none` ([BrollCanvasApp.tsx:70](../../src/BrollCanvasApp.tsx#L70)). React Flow, the Terminal, the embedded Library panel and the `LibraryEditor` are all still alive. Effects keep running; `getRf()` still works (that is why `canvasOut` can compute a screen-center position from the Prompts tab).
 2. **The other tabs are gone, not hidden.** `LibraryView`, `PromptsView`, `DocsView`, `SettingsView` unmount when you leave. Their `useState` resets (e.g. the library embed's `sideOpen`), their stores do not.
-3. **`npm run build` fails today.** `tsc --noEmit` ([package.json:8](../../package.json#L8)) reports 7 errors, all in **unmounted** files that reference store fields that no longer exist: `NodeEditor.tsx` (`nodeEditor`, `setNodeEditor`), `PlayerModal.tsx` (`playerNodeId`, `openPlayer`), `SourceEditor.tsx` (`sourceEditorOpen`, `setSourceEditorOpen`). `npm run dev` still works because Vite does not type-check, and these files are never imported so they are not bundled. But the production build and the Tauri build (`beforeBuildCommand`) are blocked until those files are deleted or fixed.
-4. **Unmounted components (as of this code):** `GalleryView`, `GalleryDock`, `LeftPanel` (component only), `RightPanel`, `NodeEditor`, `HoverPreview`, `PlayerModal`, `TerminalDrawer`, `FrameGallery`, `SourceEditor`, `MediaPreview`. I checked by grepping for JSX mounts and imports of each name. Their store fields (`galleryDockOpen`, `rightOpen`, `leftOpen`, `inspectorNodeId`, `openInspector`, `hover` for the floating preview) are leftovers.
-5. **`view: "gallery"` is unreachable.** In the type, never set, never rendered.
-6. **"Make available globally" writes into a database nobody reads.** `publish` goes to `broll-gallery`; the only readers (`GalleryView`, `GalleryDock`) are unmounted, and the library's migration runs once per machine ([libraryStore.ts:241-243](../../src/library/libraryStore.ts#L241)).
-7. **`PromptPicker` is mounted twice on the Documents tab** ([BrollCanvasApp.tsx:90](../../src/BrollCanvasApp.tsx#L90) + [DocsView.tsx:894](../../src/docs/DocsView.tsx#L894)). Both show when `promptPicker` is set.
+3. **`npm run build` failed before Phase 0.** `tsc --noEmit` ([package.json:8](../../package.json#L8)) reported 7 errors, all in **unmounted** files that referenced store fields that no longer existed: `NodeEditor.tsx` (`nodeEditor`, `setNodeEditor`), `PlayerModal.tsx` (`playerNodeId`, `openPlayer`), `SourceEditor.tsx` (`sourceEditorOpen`, `setSourceEditorOpen`). `npm run dev` still worked because Vite does not type-check. Phase 0 deleted the three files; `tsc` is green, and `npm run check` (= `tsc --noEmit && vitest run`, [package.json:11](../../package.json#L11)) is the gate every commit runs.
+4. **Unmounted components — removed in Phase 0:** `GalleryView`, `GalleryDock`, `LeftPanel` (its helpers moved to `canvas/frameAssign.ts`), `RightPanel`, `NodeEditor`, `HoverPreview`, `PlayerModal`, `TerminalDrawer`, `FrameGallery`, `SourceEditor`, `MediaPreview` — plus `GenNode`, `PlusButton`, `galleryMedia.ts` and `imageGenFeature.ts`. Their store fields (`galleryDockOpen`, `rightOpen`, `leftOpen`, `inspectorNodeId`, `rightTab`, `openInspector` and friends) went with them; `hover` stayed but shrank to `{ nodeId }`. See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).
+5. **`view: "gallery"` was unreachable** — in the type, never set, never rendered — and was removed from the union in Phase 0.
+6. **"Make available globally" wrote into a database nobody reads**, so Phase 0 removed the item; `useGallery.publish` is deprecated and `broll-gallery` is only touched by the one-time library migration ([libraryStore.ts:241-243](../../src/library/libraryStore.ts#L241)).
+7. **`PromptPicker` is mounted twice on the Documents tab** ([BrollCanvasApp.tsx:89](../../src/BrollCanvasApp.tsx#L89) + [DocsView.tsx:894](../../src/docs/DocsView.tsx#L894)). Both show when `promptPicker` is set.
 8. **Two `Editor`s on the Library/Docs tabs** — the screen's own plus the hidden `LibraryEditor` inside the canvas stage (§5.14).
-9. **The Terminal button in the Documents tab flips a panel you cannot see there** (§4.8). The README still says the Terminal is a "drawer at the very bottom of the whole app" ([README.md:162](../../README.md#L162)) — that is `TerminalDrawer.tsx`, which is no longer mounted; today it is a right-docked panel inside the canvas only.
+9. **The Terminal button in the Documents tab flips a panel you cannot see there** (§4.8). The README still says the Terminal is a "drawer at the very bottom of the whole app" ([README.md:160](../../README.md#L160)) — that was `TerminalDrawer.tsx`, removed in Phase 0; today it is a right-docked panel inside the canvas only.
 10. **`canvasBridge.ts` is Canvas → Library, not the other way.** The name alone does not tell you the direction; the header comment does ([canvasBridge.ts:2](../../src/library/canvasBridge.ts#L2)). Library → Canvas lives in `ToolsRail.addItemToCanvas`.
 11. **Keyboard scope.** Canvas shortcuts are dead outside the canvas view ([useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44)); the Library's type-anywhere search only works on the Library tab, not in the embeds ([LibraryView.tsx:1359](../../src/library/LibraryView.tsx#L1359)); Esc has a cascade (editor → embedded library → canvas things).
 12. **`inspectorW` is not only per project.** It also holds `"canvaslib"` and `"terminal"` ([ToolsRail.tsx:114](../../src/canvas/ToolsRail.tsx#L114), [TerminalPanel.tsx:123](../../src/terminal/TerminalPanel.tsx#L123)).
-13. **Stale docs.** `docs/MERGE_CONTRACT.md` §2 ("only controller touches storage") — 13 modules do now. `docs/CODE_TOUR.md` lines 58-64 ("the Library shares only the poster blob store, the probe pipeline and the formatting utils with the canvas") — it now also shares `canvasBridge`, `openMediaEditor`, the embedded panel, canvas roots and `takeScreenshot`. `terminalStore.ts:9` ("9 modules") — 16. `TopBar.tsx` header — describes an older bar. `LinesNav.tsx` header says "right-docked" — it is on the left.
+13. **Stale comments.** `terminalStore.ts:9` ("9 modules") — 15 files import it. `TopBar.tsx` header — describes an older bar. `LinesNav.tsx` header says "right-docked" — it is on the left. `useShortcuts.ts:5` mentions a right-panel listener whose file was removed in Phase 0. (The stale tour/merge docs that used to be listed here were themselves removed before Phase 0.)
 14. **Factory reset skips `broll-prompts`** ([SettingsView.tsx:74](../../src/docs/SettingsView.tsx#L74)) but deletes the posters table where prompt images live.
 15. **Some bridges skip the controller and the store.** `canvasBuilder` (non-live branch), `LinesNav`, `projectsStore` read or write canvas files through `getStorage()` directly. If you add a canvas field that the controller must maintain, check these too.
 16. **Dynamic imports are not cycle-breakers here.** My import scan found no file-level cycle and no dynamic import that would create one. Do not assume a dynamic import is "required"; it is a choice.
@@ -734,10 +731,10 @@ README's statement ([README.md:95-97](../../README.md#L95)) — *"Canvases and d
    **A:** One. Everyone references the same key (e.g. `genimg:<nodeId>`) in the shared `posters` table and resolves it through `usePosterUrl`.
 
 9. **Q:** Is there an event bus or custom DOM events between tabs?
-   **A:** No. The only pub/sub is `onEdgeCreated` in `canvasStore`, used by the two generation feature modules to avoid an import cycle.
+   **A:** No. The only pub/sub is `onEdgeCreated` in `canvasStore`, used by `genFeature.ts` to avoid an import cycle.
 
-10. **Q:** Why would `npm run build` fail right now, and why does `npm run dev` still work?
-    **A:** `tsc --noEmit` fails on three unmounted files (`NodeEditor`, `PlayerModal`, `SourceEditor`) that reference store fields that no longer exist; Vite's dev server does not type-check and never bundles files nobody imports.
+10. **Q:** Why did `npm run build` fail before Phase 0 while `npm run dev` worked, and what changed?
+    **A:** `tsc --noEmit` failed on three unmounted files (`NodeEditor`, `PlayerModal`, `SourceEditor`) that referenced store fields that no longer existed; Vite's dev server does not type-check and never bundles files nobody imports. Phase 0 deleted the files and added `npm run check` so the mismatch cannot come back unnoticed.
 
 11. **Q:** Which data follows the project and which does not?
     **A:** Canvases and documents (and library canvas roots) are per project; library items/directories, prompts, settings, shortcuts, terminal, gallery are global.

@@ -456,7 +456,7 @@ Not exported: `baseName(p)` ([27-30](../../src/platform/platform.ts#L27)) — la
 
 **(c) Gotcha.** This is the only custom-command call in the whole app, and the only place where a secret enters the webview. In browser mode there is no way to provide the key, so the feature is desktop-only by construction.
 
-### 5.7 `src/gallery/galleryMedia.ts` — `convertFileSrc` for gallery images
+### 5.7 `src/gallery/galleryMedia.ts` — `convertFileSrc` for gallery images (removed in Phase 0)
 
 *Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* Its only importers were the removed `GalleryView.tsx` and `GalleryDock.tsx`; it carried a private copy of `isTauri` and called `convertFileSrc` directly. The live equivalent for any disk path is `toMediaSrc` (5.5).
 
@@ -528,7 +528,7 @@ Internals: `CHUNK = 128 KB` ([21](../../src/library/libraryFs.ts#L21)); `sha256H
 
 **(d) Gotchas.** `walkDesktop` skips names starting with `.` ([121](../../src/library/libraryFs.ts#L121)) — hidden-by-convention files and the manifest's own folder-mates. `readDir` is not recursive by itself; the recursion is in the app. Errors from `readDir` on an unreadable sub-folder are not caught inside `walkDesktop` — they bubble up to `scanRoot`'s caller, the `runScan` helper in [libraryStore.ts:174-196](../../src/library/libraryStore.ts#L174) (called by `addDirectory` and `rescanRoot`), whose `try/finally` only clears the "scanning…" label — the error itself is not caught there (chapter 11).
 
-### 5.12 `src/panels/RightPanel.tsx` — save dialog + `writeFile`/`copyFile` (only the Tauri part)
+### 5.12 `src/panels/RightPanel.tsx` — save dialog + `writeFile`/`copyFile` (removed in Phase 0)
 
 *Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* It was the one React component that imported Tauri directly (`save` dialog, `writeFile`, `copyFile`) and the third copy of the "download a blob" helper; with it gone, no component imports `@tauri-apps/*` and no code calls the `save` dialog.
 

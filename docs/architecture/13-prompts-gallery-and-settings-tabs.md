@@ -1,6 +1,6 @@
 # Chapter 13 — The Prompts tab (recipe book + picker), the Gallery, and Settings
 
-> **Files covered:** `src/prompts/types.ts`, `src/prompts/promptsCore.ts`, `src/prompts/promptsStore.ts`, `src/prompts/canvasOut.ts`, `src/prompts/PromptsView.tsx`, `src/prompts/PromptPicker.tsx`, `src/gallery/galleryStore.ts`, `src/gallery/galleryMedia.ts`, `src/gallery/GalleryView.tsx`, `src/canvas/GalleryDock.tsx`, `src/docs/SettingsView.tsx`, the 📖 button in `src/canvas/nodes/ImageGenNode.tsx` and `src/canvas/nodes/VideoGenNode.tsx`, `tests/prompts.test.ts`
+> **Files covered:** `src/prompts/types.ts`, `src/prompts/promptsCore.ts`, `src/prompts/promptsStore.ts`, `src/prompts/canvasOut.ts`, `src/prompts/PromptsView.tsx`, `src/prompts/PromptPicker.tsx`, `src/gallery/galleryStore.ts` (what is left of the Gallery), `src/docs/SettingsView.tsx`, the 📖 button in `src/canvas/nodes/ImageGenNode.tsx` and `src/canvas/nodes/VideoGenNode.tsx`, `tests/prompts.test.ts`
 > **Read this after:** chapters 01, 04, 05, 08 (blob store + poster URLs), 11, 12   **Time to read:** ~45 min
 
 ---
@@ -10,7 +10,7 @@
 This chapter covers three small "side rooms" of the app that are not the canvas.
 
 1. **The Prompts tab** is a recipe book for prompts. A prompt is text you give to an AI image/video model. The book stores the text, plus photos of what that text produced, plus named "versions" of the same idea. Later you find a prompt by the *look* of its photos, not by re-reading words. From the canvas, every generator card has a 📖 button that opens the same book as a **picker**; one click copies a version's text into the generator's prompt box.
-2. **The Gallery** was a photo wall for images: folders of pictures from disk, plus images you "published" from a project canvas. Today its two screens (`GalleryView`, `GalleryDock`) are **never shown** — the code exists but nothing mounts it. Its data was folded into the Library (chapter 11). I explain what it does, what is still reachable, and what is dead, honestly.
+2. **The Gallery** was a photo wall for images: folders of pictures from disk, plus images you "published" from a project canvas. Its two screens (`GalleryView`, `GalleryDock`) were never mounted and were **removed in Phase 0**; its data had already been folded into the Library (chapter 11). What remains is one store file, `galleryStore.ts`, with a deprecated `publish` and a pure helper a test still uses. I explain what remains, honestly.
 3. **Settings** is one page with five boxes (two word-list cards plus three blocks) that hold four kinds of setting: the left/right "extra words" lists used by the Documents tab, a factory-reset button, rebindable keyboard shortcuts, and three Library hygiene buttons.
 
 ---
@@ -40,14 +40,14 @@ This chapter covers three small "side rooms" of the app that are not the canvas.
 - **ImageBitmap / `createImageBitmap`** — a decoded picture in memory. Used to learn width/height and to redraw onto a `<canvas>` element for PNG transcoding.
 - **React Flow** — the library that draws the canvas (chapter 05). A **node** is a card; an **edge** is a line between cards; the **viewport** is the visible window onto the infinite canvas; `screenToFlowPosition` converts a screen pixel to a canvas coordinate.
 - **`canvasStore.mutate`** — the generic "change nodes/edges" function ([canvasStore.ts:79-82](../../src/state/canvasStore.ts#L79)). It takes an **undo snapshot** by default (so Ctrl+Z can go back). `updateNodeData` patches one node's data **without** an undo snapshot ([canvasStore.ts:83-84](../../src/state/canvasStore.ts#L83)).
-- **toast** — a small message that pops at the bottom for ~2.6 s (`useApp.getState().toast("...")`, [appStore.ts:185-190](../../src/state/appStore.ts#L185)).
+- **toast** — a small message that pops at the bottom for ~2.6 s (`useApp.getState().toast("...")`, [appStore.ts:159-164](../../src/state/appStore.ts#L159)).
 - **overlay / modal** — a box drawn over the whole screen that you must close (the picker is one).
 - **gsap** — an animation library; used here for small fades/slides. `prefers-reduced-motion` is an OS setting; the code skips animations when it is on.
 - **localStorage** — a tiny synchronous key→string store in the browser. This app prefixes every key with `bcv:`.
 - **dynamic import** — `import("../x").then(...)`: load a module only when needed (keeps start-up light and avoids import cycles).
 - **dead code** — code that exists but no running path reaches it. I say this only after grepping for callers.
-- **frame clone / start frame / end frame / ingredient** — video generators take reference images: a **start** ("first") frame, an **end** ("last") frame, or loose **ingredients**. When the app wires an image into a generator it makes a per-generator duplicate node marked `frameClone: true` (chapter 10 and [LeftPanel.tsx:1-7](../../src/panels/LeftPanel.tsx#L1)).
-- **identity (of an image)** — `blobKey ?? posterKey ?? path` — the one string that says "this is the same picture" even if several nodes show it ([galleryStore.ts:231-233](../../src/gallery/galleryStore.ts#L231)).
+- **frame clone / start frame / end frame / ingredient** — video generators take reference images: a **start** ("first") frame, an **end** ("last") frame, or loose **ingredients**. When the app wires an image into a generator it makes a per-generator duplicate node marked `frameClone: true` (chapter 10 and [frameAssign.ts:1-7](../../src/canvas/frameAssign.ts#L1)).
+- **identity (of an image)** — `blobKey ?? posterKey ?? path` — the one string that says "this is the same picture" even if several nodes show it ([galleryStore.ts:234-236](../../src/gallery/galleryStore.ts#L234)).
 - **primitive selector** — a zustand selector that returns a string/number instead of an array/object, so zustand's `Object.is` comparison can tell "nothing changed" and skip a re-render.
 
 ---
@@ -57,7 +57,7 @@ This chapter covers three small "side rooms" of the app that are not the canvas.
 ```
                         TOP BAR (TopBar.tsx)   [Documents] [Canvas]   ...   [Prompts] [Library] [⚙]
                                                   │                             │               │
-                   useApp.view = "docs" | "canvas" | "prompts" | "library" | "settings"  ("gallery" exists in the type, but no tab sets it)
+                   useApp.view = "docs" | "canvas" | "prompts" | "library" | "settings"   (the dead "gallery" member was removed in Phase 0)
                                                   │                             │               │
   ┌──────────────────────────────────────────┐    │     ┌──────────────────────────────┐       ┌──────────────────────────┐
   │ CANVAS (chapter 05)                      │    │     │ PROMPTS TAB  (PromptsView)   │       │ SETTINGS (SettingsView)  │
@@ -84,17 +84,16 @@ This chapter covers three small "side rooms" of the app that are not the canvas.
 
   Double-click an output image in the Prompts tab → canvasOut.sendPromptImageToCanvas → new "asset" node on the canvas (blobKey-backed)
 
-  ─────────────────────────────── THE GALLERY (mostly unreachable today) ───────────────────────────────
-  FlowCanvas selection menu "Make available globally" ──► useGallery.publish ──► IndexedDB "broll-gallery" ("items","roots")
-                                                                                         │
-                                     GalleryView (not mounted)  ◄──── reads ────┤
-                                     GalleryDock (not mounted)  ◄──── reads ────┘
-                                     libraryStore.migrateGalleryData: ONE-TIME copy of gallery data into the Library, then deletes "broll-gallery"
+  ─────────────────────────────── THE GALLERY (what is left after Phase 0) ───────────────────────────────
+  useGallery.publish  (DEPRECATED — its caller, the "Make available globally" menu item, was removed in Phase 0)
+        └──► IndexedDB "broll-gallery" ("items","roots") ◄── libraryStore.migrateGalleryData: ONE-TIME copy into the Library, then deletes "broll-gallery"
+  canvasImages / imageIdentity (pure helpers at the bottom of galleryStore.ts) ◄── tests/batchOps.test.ts
+  GalleryView / GalleryDock — the two screens that used to read the store — removed in Phase 0
 ```
 
-**Walk-through.** The top bar (chapter 06) flips one field, `useApp.view` ([appStore.ts:45](../../src/state/appStore.ts#L45)). `BrollCanvasApp` renders exactly one of `LibraryView`, `PromptsView`, `DocsView`, `SettingsView` for that value ([BrollCanvasApp.tsx:86-89](../../src/BrollCanvasApp.tsx#L86)); the canvas is always mounted but hidden with `display:none` when another view is on ([BrollCanvasApp.tsx:71](../../src/BrollCanvasApp.tsx#L71)). The Prompts tab owns a zustand store, `usePrompts`, with two homes on disk: the prompt *records* live in their own IndexedDB database `broll-prompts`, and the *image bytes* go into the shared blob store under `promptimg:` keys ([promptsStore.ts:1-6](../../src/prompts/promptsStore.ts#L1)). The picker is a separate overlay component that reads `useApp.promptPicker` to know who asked for a prompt (a generator node or a document master prompt) and writes the chosen text back to that asker.
+**Walk-through.** The top bar (chapter 06) flips one field, `useApp.view` ([appStore.ts:43](../../src/state/appStore.ts#L43)). `BrollCanvasApp` renders exactly one of `LibraryView`, `PromptsView`, `DocsView`, `SettingsView` for that value ([BrollCanvasApp.tsx:85-88](../../src/BrollCanvasApp.tsx#L85)); the canvas is always mounted but hidden with `display:none` when another view is on ([BrollCanvasApp.tsx:70](../../src/BrollCanvasApp.tsx#L70)). The Prompts tab owns a zustand store, `usePrompts`, with two homes on disk: the prompt *records* live in their own IndexedDB database `broll-prompts`, and the *image bytes* go into the shared blob store under `promptimg:` keys ([promptsStore.ts:1-6](../../src/prompts/promptsStore.ts#L1)). The picker is a separate overlay component that reads `useApp.promptPicker` to know who asked for a prompt (a generator node or a document master prompt) and writes the chosen text back to that asker.
 
-**Analogy.** The Prompts tab is a **cookbook with photos**. Each recipe (a `PromptEntry`) has a title, a "for images" or "for videos" label, and several variations ("Human", "Objects" — like "for 2 people" / "for 6 people"). Each variation has its own text and its own photos of the finished dish. The book itself does not hold the photos; it holds *photo numbers* (`blobKey`s) that point into a photo album in the back (the blob store). The 📖 button on a generator is you **opening the cookbook at the stove**: you point at one variation and its text is poured into the pot. The Gallery was a **photo wall** in the hallway; the wall has since been taken down (nobody renders it), and its photos were moved into the Library's shelves (chapter 11). Settings is the **fuse box**: a few switches that other rooms read.
+**Analogy.** The Prompts tab is a **cookbook with photos**. Each recipe (a `PromptEntry`) has a title, a "for images" or "for videos" label, and several variations ("Human", "Objects" — like "for 2 people" / "for 6 people"). Each variation has its own text and its own photos of the finished dish. The book itself does not hold the photos; it holds *photo numbers* (`blobKey`s) that point into a photo album in the back (the blob store). The 📖 button on a generator is you **opening the cookbook at the stove**: you point at one variation and its text is poured into the pot. The Gallery was a **photo wall** in the hallway; the wall was taken down for good in Phase 0 (its screens were deleted), and its photos had already been moved into the Library's shelves (chapter 11). Settings is the **fuse box**: a few switches that other rooms read.
 
 ---
 
@@ -102,8 +101,8 @@ This chapter covers three small "side rooms" of the app that are not the canvas.
 
 ### 4.1 Life of "open the Prompts tab for the first time"
 
-1. User clicks **Prompts** in the top bar → `setView("prompts")` ([TopBar.tsx:38](../../src/canvas/TopBar.tsx#L38)) → `useApp.view = "prompts"` ([appStore.ts:157](../../src/state/appStore.ts#L157)).
-2. `BrollCanvasApp` renders `<PromptsView />` ([BrollCanvasApp.tsx:87](../../src/BrollCanvasApp.tsx#L87)).
+1. User clicks **Prompts** in the top bar → `setView("prompts")` ([TopBar.tsx:38](../../src/canvas/TopBar.tsx#L38)) → `useApp.view = "prompts"` ([appStore.ts:137](../../src/state/appStore.ts#L137)).
+2. `BrollCanvasApp` renders `<PromptsView />` ([BrollCanvasApp.tsx:86](../../src/BrollCanvasApp.tsx#L86)).
 3. `PromptsView` runs a `useEffect` that calls `usePrompts.init()` ([PromptsView.tsx:388-392](../../src/prompts/PromptsView.tsx#L388)). This is **async**.
 4. `init` returns at once if `ready` is already true ([promptsStore.ts:118](../../src/prompts/promptsStore.ts#L118)). Otherwise it opens (or creates) the IndexedDB database `broll-prompts` with one object store `prompts` keyed by `id` ([promptsStore.ts:20-29](../../src/prompts/promptsStore.ts#L20)), reads **all** records with `getAll` ([promptsStore.ts:120](../../src/prompts/promptsStore.ts#L120)), builds a `Record<string, PromptEntry>` map, and — for every image of every version — fires `getPosterUrl(img.blobKey)` *without waiting* ([promptsStore.ts:124](../../src/prompts/promptsStore.ts#L124)). That warms the object-URL cache so covers appear quickly.
 5. `set({ ready: true, prompts: map })` ([promptsStore.ts:126](../../src/prompts/promptsStore.ts#L126)) → every component subscribed to `prompts` re-renders: the `Sidebar` lists cards, the `Editor` shows the empty state ("Your prompt recipes, with receipts") because `selectedId` is `null` ([PromptsView.tsx:306-313](../../src/prompts/PromptsView.tsx#L306)).
@@ -130,7 +129,7 @@ Not undoable (the Prompts tab has no undo; only the canvas has history).
 4. For each blob, **sequentially** (`await` in a `for` loop): make id `pimg_…`, key `promptimg:${id}`; `getStorage().setPoster(blobKey, blob)` writes the bytes into the `posters` store of `broll-canvas` ([promptsStore.ts:238](../../src/prompts/promptsStore.ts#L238), [storage.ts:85-89](../../src/storage/storage.ts#L85)); `primePosterUrl(blobKey, blob)` puts an object URL into the cache immediately ([promptsStore.ts:239](../../src/prompts/promptsStore.ts#L239)); `imageDims(blob)` decodes it with `createImageBitmap` to learn width/height ([promptsStore.ts:31-40](../../src/prompts/promptsStore.ts#L31)); a `PromptImage { id, blobKey, width, height, addedAt }` is pushed.
 5. `patchVersion(...)` appends the new images to that version, bumps `updatedAt`, `set`s the store and `persist`s the prompt record ([promptsStore.ts:242](../../src/prompts/promptsStore.ts#L242), [promptsStore.ts:94-108](../../src/prompts/promptsStore.ts#L94)). **Two saves happened:** bytes in `broll-canvas/posters`, metadata in `broll-prompts/prompts`.
 6. Toast "Added N image(s)" ([promptsStore.ts:243](../../src/prompts/promptsStore.ts#L243)).
-7. React: the sidebar card flips from slim to the cover card (up to 3 exact 9:16 tiles + "+N", [PromptsView.tsx:42-44](../../src/prompts/PromptsView.tsx#L42)); the editor's stack button shows the newest 3 fanned out ([PromptsView.tsx:244](../../src/prompts/PromptsView.tsx#L244)); the expanded grid shows every tile at 9:16 (`.pr-tile { aspect-ratio: 9 / 16 }`, [styles.css:1041](../../src/styles.css#L1041)).
+7. React: the sidebar card flips from slim to the cover card (up to 3 exact 9:16 tiles + "+N", [PromptsView.tsx:42-44](../../src/prompts/PromptsView.tsx#L42)); the editor's stack button shows the newest 3 fanned out ([PromptsView.tsx:244](../../src/prompts/PromptsView.tsx#L244)); the expanded grid shows every tile at 9:16 (`.pr-tile { aspect-ratio: 9 / 16 }`, [styles.css:985](../../src/styles.css#L985)).
 
 ### 4.4 Life of "double-click an output image → it lands on the canvas"
 
@@ -169,14 +168,14 @@ Not undoable (the Prompts tab has no undo; only the canvas has history).
 ### 4.6 Life of "📖 on a generator → pick a version"
 
 1. On an image generator, the pill button with `<BookOpen>` ([ImageGenNode.tsx:163-170](../../src/canvas/nodes/ImageGenNode.tsx#L163)) calls `useApp.getState().openPromptPicker({ genId: id, kind: "image" })` ([ImageGenNode.tsx:167](../../src/canvas/nodes/ImageGenNode.tsx#L167)). The video generator does the same with `kind: "video"` ([VideoGenNode.tsx:217-224](../../src/canvas/nodes/VideoGenNode.tsx#L217), [VideoGenNode.tsx:221](../../src/canvas/nodes/VideoGenNode.tsx#L221)). Both stop pointer-down/click propagation so React Flow does not start a drag or selection.
-2. `openPromptPicker` just stores the object in `useApp.promptPicker` ([appStore.ts:158](../../src/state/appStore.ts#L158)). Its type is a **union** ([appStore.ts:47-50](../../src/state/appStore.ts#L47)):
+2. `openPromptPicker` just stores the object in `useApp.promptPicker` ([appStore.ts:138](../../src/state/appStore.ts#L138)). Its type is a **union** ([appStore.ts:45-48](../../src/state/appStore.ts#L45)):
    ```ts
    | { genId: string; kind: "image" | "video" }                    // a generator asked
    | { mp: { docId: string; mpId: string }; kind: "image" | "video" } // a document master prompt asked
    | null                                                            // closed
    ```
-3. `PromptPicker` (always mounted, [BrollCanvasApp.tsx:90](../../src/BrollCanvasApp.tsx#L90)) subscribes to `promptPicker` ([PromptPicker.tsx:61](../../src/prompts/PromptPicker.tsx#L61)). When it becomes non-null, the effect ([PromptPicker.tsx:69-78](../../src/prompts/PromptPicker.tsx#L69)) calls `init()` (in case the Prompts tab was never opened), clears the search, clears the version filter, **pre-sets the kind chip to the asker's medium** (`setKind(picker.kind)` — comment "generators open pre-filtered to their medium"), and plays a small gsap pop-in.
-4. The list is `searchPrompts(Object.values(prompts), { query, kind })` ([PromptPicker.tsx:82](../../src/prompts/PromptPicker.tsx#L82)); each `Row` shows up to 3 covers at true 9:16 (`.prp-cover { aspect-ratio: 9 / 16 }`, [styles.css:1071](../../src/styles.css#L1071)) and one button per version ([PromptPicker.tsx:49-54](../../src/prompts/PromptPicker.tsx#L49)).
+3. `PromptPicker` (always mounted, [BrollCanvasApp.tsx:89](../../src/BrollCanvasApp.tsx#L89)) subscribes to `promptPicker` ([PromptPicker.tsx:61](../../src/prompts/PromptPicker.tsx#L61)). When it becomes non-null, the effect ([PromptPicker.tsx:69-78](../../src/prompts/PromptPicker.tsx#L69)) calls `init()` (in case the Prompts tab was never opened), clears the search, clears the version filter, **pre-sets the kind chip to the asker's medium** (`setKind(picker.kind)` — comment "generators open pre-filtered to their medium"), and plays a small gsap pop-in.
+4. The list is `searchPrompts(Object.values(prompts), { query, kind })` ([PromptPicker.tsx:82](../../src/prompts/PromptPicker.tsx#L82)); each `Row` shows up to 3 covers at true 9:16 (`.prp-cover { aspect-ratio: 9 / 16 }`, [styles.css:1015](../../src/styles.css#L1015)) and one button per version ([PromptPicker.tsx:49-54](../../src/prompts/PromptPicker.tsx#L49)).
 5. Click a version → `onPick(v.text)` → `pick(text)` ([PromptPicker.tsx:91-102](../../src/prompts/PromptPicker.tsx#L91)):
    - If `"mp" in picker` → dynamic `import("../docs/docsStore")` then `useDocs.getState().patchMasterPrompt(docId, mpId, { text })` (chapter 12; persisted into `broll-docs`).
    - Else → `canvasStore.getState().updateNodeData(picker.genId, { prompt: text })` ([PromptPicker.tsx:98](../../src/prompts/PromptPicker.tsx#L98)). **No undo snapshot** (that is what `updateNodeData` means, [canvasStore.ts:83](../../src/state/canvasStore.ts#L83)); `rev` bumps so autosave runs.
@@ -296,8 +295,8 @@ Internal components, top to bottom:
 |---|---|---|
 | `reducedMotion()` | [30-31](../../src/prompts/PromptsView.tsx#L30) | `matchMedia("(prefers-reduced-motion: reduce)")` check; gsap is skipped when true. |
 | `Thumb` | [33-36](../../src/prompts/PromptsView.tsx#L33) | `usePosterUrl(img.blobKey)` → `<img loading="lazy" decoding="async">` or a dark placeholder `pr-thumb-empty`. |
-| `SideCard` | [40-82](../../src/prompts/PromptsView.tsx#L40) | one sidebar row. Subscribes to `selectedId === prompt.id` (a boolean selector, so other cards do not re-render when the selection moves). `coverImages(prompt, 99)` → first 3 as exact 9:16 tiles (`.pr-cover { aspect-ratio: 9/16; object-fit: cover }`, [styles.css:966](../../src/styles.css#L966)) on top of a blurred big copy (`pr-cover-bg`), plus `+N` ([L74](../../src/prompts/PromptsView.tsx#L74)). Prompts without images render a **slim one-line row** instead ("not a giant box", [L46-59](../../src/prompts/PromptsView.tsx#L46)). |
-| `Sidebar` | [84-118](../../src/prompts/PromptsView.tsx#L84) | New prompt button, search input bound to `filters.query`, three kind chips (`facet-chip`), and the list from `searchPrompts`. Empty note when nothing matches. Width 300px (`.pr-sidebar`, [styles.css:946](../../src/styles.css#L946)). |
+| `SideCard` | [40-82](../../src/prompts/PromptsView.tsx#L40) | one sidebar row. Subscribes to `selectedId === prompt.id` (a boolean selector, so other cards do not re-render when the selection moves). `coverImages(prompt, 99)` → first 3 as exact 9:16 tiles (`.pr-cover { aspect-ratio: 9/16; object-fit: cover }`, [styles.css:910](../../src/styles.css#L910)) on top of a blurred big copy (`pr-cover-bg`), plus `+N` ([L74](../../src/prompts/PromptsView.tsx#L74)). Prompts without images render a **slim one-line row** instead ("not a giant box", [L46-59](../../src/prompts/PromptsView.tsx#L46)). |
+| `Sidebar` | [84-118](../../src/prompts/PromptsView.tsx#L84) | New prompt button, search input bound to `filters.query`, three kind chips (`facet-chip`), and the list from `searchPrompts`. Empty note when nothing matches. Width 300px (`.pr-sidebar`, [styles.css:890](../../src/styles.css#L890)). |
 | `VersionChip` | [122-175](../../src/prompts/PromptsView.tsx#L122) | one pill per version. Click → `setActiveVersion`; **double-click → inline rename input** (local `editing` state; Enter blurs, Escape cancels, blur commits via `renameVersion`). A small `×` (`pr-ver-x`, shown on hover) deletes the version when `deletable` (more than one version). |
 | `ImageTile` | [177-211](../../src/prompts/PromptsView.tsx#L177) | one 9:16 tile in the expanded grid; double-click → canvas; hover actions: clipboard copy, remove. |
 | `Gallery` | [213-290](../../src/prompts/PromptsView.tsx#L213) | the "Example outputs (N)" section. Local `expanded` state resets when the `${prompt.id}:${versionId}` key changes ([L227](../../src/prompts/PromptsView.tsx#L227)). A dashed **+** tile (`pr-add-tile`), a **stack** button showing the newest 3 images fanned by 7px steps ([L269-273](../../src/prompts/PromptsView.tsx#L269)) with a count badge, and — when expanded — the `pr-expand` grid of `ImageTile`s. gsap animates height open/closed ([L229-242](../../src/prompts/PromptsView.tsx#L229)). |
@@ -314,7 +313,7 @@ Internal components, top to bottom:
 - `Row` ([L22-58](../../src/prompts/PromptPicker.tsx#L22)) — `coverImages(prompt, 3)` on the left (`prp-covers`; "no images" text if none), title with a kind icon, then **one button per version** whose `<p>` shows the text or "(empty)". If a `versionFilter` is set (e.g. "Human"), only versions with that exact name are listed; a row with zero matching versions renders `null`.
 - `PromptPicker` — local state `query`, `kind` (starts `"image"`, overwritten from `picker.kind` on open), `versionFilter`. `versionNames` ([L84-89](../../src/prompts/PromptPicker.tsx#L84)) is the set of all version names in use, sorted "Human" first, "Objects" second, then alphabetical, capped at 6 — rendered as dashed `facet-chip cat` toggles ([L123-132](../../src/prompts/PromptPicker.tsx#L123)). The `pick` function is explained in trace 4.6.
 
-**Who opens it:** `ImageGenNode` ([L167](../../src/canvas/nodes/ImageGenNode.tsx#L167)), `VideoGenNode` ([L221](../../src/canvas/nodes/VideoGenNode.tsx#L221)), `DocsView` master-prompt editor ([L751](../../src/docs/DocsView.tsx#L751)). **Who mounts it:** `BrollCanvasApp` ([L90](../../src/BrollCanvasApp.tsx#L90)) and `DocsView` ([L894](../../src/docs/DocsView.tsx#L894)).
+**Who opens it:** `ImageGenNode` ([L167](../../src/canvas/nodes/ImageGenNode.tsx#L167)), `VideoGenNode` ([L221](../../src/canvas/nodes/VideoGenNode.tsx#L221)), `DocsView` master-prompt editor ([L751](../../src/docs/DocsView.tsx#L751)). **Who mounts it:** `BrollCanvasApp` ([L89](../../src/BrollCanvasApp.tsx#L89)) and `DocsView` ([L894](../../src/docs/DocsView.tsx#L894)).
 
 **Gotcha:** the picker does not know *which* version will suit the generator; it always pastes the whole version text and **replaces** the generator's current prompt (`{ prompt: text }`), it does not append.
 
@@ -322,13 +321,13 @@ Internal components, top to bottom:
 
 **Purpose:** one function, `sendPromptImageToCanvas(img, promptTitle)` ([L12-43](../../src/prompts/canvasOut.ts#L12)), described in trace 4.4. Header: "drops it onto the current canvas as a blob-backed image card at the viewport center, selected and ready to wire into a generator" ([L1-5](../../src/prompts/canvasOut.ts#L1)). Only caller: `ImageTile` ([PromptsView.tsx:184](../../src/prompts/PromptsView.tsx#L184)).
 
-Note that the new node carries **no `width`/`height` on the node object itself** (only inside `data`), unlike `GalleryDock.addToCanvas` which sets node `width`/`height` from `nodeSizeFor`. How an asset card sizes itself from `data.width/height` is chapter 05/07's business.
+Note that the new node carries **no `width`/`height` on the node object itself** (only inside `data`), unlike `ToolsRail.addItemToCanvas` (chapter 11), which sets node-level `width`/`height` too. How an asset card sizes itself from `data.width/height` is chapter 05/07's business.
 
 ### 5.7 `src/gallery/galleryStore.ts` — the Gallery store
 
 **Purpose:** "the image-side sibling of the b-roll Library" ([galleryStore.ts:1-7](../../src/gallery/galleryStore.ts#L1)). Items come from scanned image folders and from images **published** from a project canvas. It has its own IndexedDB **`broll-gallery`** with two object stores, `items` and `roots` ([L42-50](../../src/gallery/galleryStore.ts#L42)).
 
-**Reachability (important).** `useGallery` is read by `GalleryView` and `GalleryDock` — and **neither is mounted anywhere** (grep for `GalleryView`/`GalleryDock` outside their own files finds no importer). The only reachable entry point is `publish`, called from the canvas selection context menu "Make available globally (N images)" in `FlowCanvas` ([FlowCanvas.tsx:166-193](../../src/canvas/FlowCanvas.tsx#L166)). Two other callers exist in `NodeEditor.tsx` ([L87-104](../../src/canvas/NodeEditor.tsx#L87)) and `RightPanel.tsx` ([L338-360](../../src/panels/RightPanel.tsx#L338)) but those components are not mounted either (and `NodeEditor.tsx` does not even typecheck — see §8). Finally, `libraryStore.migrateGalleryData` ([libraryStore.ts:241-310](../../src/library/libraryStore.ts#L241)) copies gallery roots → library directories and published items → library items **once** (guarded by `localStorage["bcv:galleryMigrated"]`) and then **deletes the `broll-gallery` database** ([libraryStore.ts:305](../../src/library/libraryStore.ts#L305)). After that, a `publish` re-creates an empty `broll-gallery` and writes into it, but nothing displays it.
+**Reachability (important).** Since Phase 0 nothing in the UI reads or writes this store. Its two readers, `GalleryView` and `GalleryDock`, were never mounted and were deleted; the one live writer — the canvas selection menu item "Make available globally (N images)" — was removed from `FlowCanvas`, and `publish` is now marked **DEPRECATED** in the source ([galleryStore.ts:184-186](../../src/gallery/galleryStore.ts#L184)). The file stays because [tests/batchOps.test.ts:127](../../tests/batchOps.test.ts#L127) imports the pure helper `canvasImages`. Separately, `libraryStore.migrateGalleryData` ([libraryStore.ts:241-310](../../src/library/libraryStore.ts#L241)) copies gallery roots → library directories and published items → library items **once** (guarded by `localStorage["bcv:galleryMigrated"]`) and then **deletes the `broll-gallery` database** ([libraryStore.ts:305](../../src/library/libraryStore.ts#L305)). Deleting the file for good is a product decision recorded in chapter 17's decision log.
 
 **Types**
 
@@ -336,7 +335,7 @@ Note that the new node carries **no `width`/`height` on the node object itself**
 |---|---|---|
 | `GalleryRoot` | [17-21](../../src/gallery/galleryStore.ts#L17) | `id` (`groot_…`), `path` (absolute folder), `name` (last path segment). |
 | `GalleryItem` | [23-36](../../src/gallery/galleryStore.ts#L23) | `id` (`gimg_…`), `name`, `source` = `{kind:"fs", rootId, absPath}` **or** `{kind:"published", projectId, projectName, blobKey?, posterKey?}`, `liked?`, `tags: string[]`, `category?`, `width?`, `height?`, `addedAt`. |
-| `CanvasImage` | [218-229](../../src/gallery/galleryStore.ts#L218) | a deduped image currently on the canvas: `nodeId` (a representative node), `identity`, `name`, `blobKey?`, `posterKey?`, `path?`, `liked?`, `startUses` ("how many video gens use this image as their START frame"). |
+| `CanvasImage` | [221-232](../../src/gallery/galleryStore.ts#L221) | a deduped image currently on the canvas: `nodeId` (a representative node), `identity`, `name`, `blobKey?`, `posterKey?`, `path?`, `liked?`, `startUses` ("how many video gens use this image as their START frame"). |
 
 **State + actions** (`GalleryState`, [L64-83](../../src/gallery/galleryStore.ts#L64); store at [L85](../../src/gallery/galleryStore.ts#L85))
 
@@ -349,59 +348,30 @@ Note that the new node carries **no `width`/`height` on the node object itself**
 | `toggleLike(id)` | [155-161](../../src/gallery/galleryStore.ts#L155) | flip `liked`, persist. |
 | `patchItem(id, patch)` | [163-169](../../src/gallery/galleryStore.ts#L163) | limited to `tags`, `category`, `name`, `width`, `height`; persist. |
 | `removeRoot(rootId)` | [171-182](../../src/gallery/galleryStore.ts#L171) | delete the root and all its `fs` items. |
-| `publish(spec)` | [184-212](../../src/gallery/galleryStore.ts#L184) | dedupe rule "one publish per identity (blob) per project" — compares `(blobKey ?? posterKey)` and `projectId` ([L185-192](../../src/gallery/galleryStore.ts#L185)); creates a `published` item with `category: "From: <projectName>"` ([L204](../../src/gallery/galleryStore.ts#L204)); logs. |
+| `publish(spec)` — **DEPRECATED** since Phase 0 | [187-215](../../src/gallery/galleryStore.ts#L187) | dedupe rule "one publish per identity (blob) per project" — compares `(blobKey ?? posterKey)` and `projectId` ([L188-195](../../src/gallery/galleryStore.ts#L188)); creates a `published` item with `category: "From: <projectName>"` ([L207](../../src/gallery/galleryStore.ts#L207)); logs. No caller since the menu item was removed. |
 
 **Pure helpers at the bottom** (no store access — testable):
 
-- `imageIdentity(d)` ([L231-233](../../src/gallery/galleryStore.ts#L231)) — `blobKey ?? posterKey ?? path ?? ""`.
-- `canvasImages(nodes, edges)` ([L237-273](../../src/gallery/galleryStore.ts#L237)) — every distinct image on the canvas: image assets (`type==="asset" && data.kind==="image"`) and **ready** generated images (`type==="genImage" && status==="ready"`); folds duplicates (frame clones) by identity, OR-ing `liked`; then counts edges with `data.kind==="ref" && data.slot==="first"` by the **source node's identity** ([L261-271](../../src/gallery/galleryStore.ts#L261)); liked first. Tested in [tests/batchOps.test.ts:125-148](../../tests/batchOps.test.ts#L125) ("dedupes by identity and counts start-frame uses": two nodes sharing `blobKey b1` → one entry with `startUses 2`).
+- `imageIdentity(d)` ([L234-236](../../src/gallery/galleryStore.ts#L234)) — `blobKey ?? posterKey ?? path ?? ""`.
+- `canvasImages(nodes, edges)` ([L240-276](../../src/gallery/galleryStore.ts#L240)) — every distinct image on the canvas: image assets (`type==="asset" && data.kind==="image"`) and **ready** generated images (`type==="genImage" && status==="ready"`); folds duplicates (frame clones) by identity, OR-ing `liked`; then counts edges with `data.kind==="ref" && data.slot==="first"` by the **source node's identity** ([L264-274](../../src/gallery/galleryStore.ts#L264)); liked first. Tested in [tests/batchOps.test.ts:125-148](../../tests/batchOps.test.ts#L125) ("dedupes by identity and counts start-frame uses": two nodes sharing `blobKey b1` → one entry with `startUses 2`). This test is the only reason the file is still in the tree.
 
-### 5.8 `src/gallery/galleryMedia.ts` — URLs and sizes for gallery images
+**What remains of the Gallery, in one line:** `galleryStore.ts` — a deprecated `publish` nobody calls, a `broll-gallery` database that the library migration deletes, and the pure `canvasImages`/`imageIdentity` helpers used by a test.
 
-| Export | Lines | What it does | Callers |
-|---|---|---|---|
-| `gallerySrc(item)` | [8-11](../../src/gallery/galleryMedia.ts#L8) | `fs` item → `convertFileSrc(absPath)` in Tauri, `null` in the browser; `published` item → `peekPosterUrl(blobKey ?? posterKey)` (**sync cache peek only** — `null` until something else warmed that key). | GalleryView, GalleryDock |
-| `canvasImageSrc(img)` | [13-18](../../src/gallery/galleryMedia.ts#L13) | prefer a cached poster URL; else `convertFileSrc(path)` (or raw `path` in the browser); else `null`. | GalleryDock |
-| `probeImageDims(src)` | [21-28](../../src/gallery/galleryMedia.ts#L21) | loads an `Image()` just to read `naturalWidth/Height`; resolves `null` on error. | `GalleryDock.addToCanvas` |
-| `nodeSizeFor(w, h)` | [31-35](../../src/gallery/galleryMedia.ts#L31) | canvas card size: **fixed 300px tall**, width by ratio clamped to 110…560; default `176×300` when unknown. | `GalleryDock.addToCanvas` |
+### 5.8 `src/gallery/galleryMedia.ts` — URLs and sizes for gallery images (removed in Phase 0)
 
-Since GalleryView/GalleryDock are unmounted, these four functions currently have no live callers. `isTauri` is re-computed locally here and in galleryStore ([L6](../../src/gallery/galleryMedia.ts#L6), [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39)) instead of importing `platform.ts`'s — a small duplication.
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (Its only importers were `GalleryView` and `GalleryDock`.)
 
-### 5.9 `src/gallery/GalleryView.tsx` — the Gallery tab (not reachable)
+### 5.9 `src/gallery/GalleryView.tsx` — the Gallery tab (removed in Phase 0)
 
-**Purpose:** "deliberately the Library's twin, but for images" ([GalleryView.tsx:1-6](../../src/gallery/GalleryView.tsx#L1)). Export: `GalleryView` ([L21-117](../../src/gallery/GalleryView.tsx#L21)).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (Nothing ever mounted it: `TopBar` had no Gallery button, nothing called `setView("gallery")`, and `BrollCanvasApp` never imported it. The `"gallery"` view value and the orphan `.gallery-*` CSS went with it.)
 
-**Reachability:** `useApp.view` includes `"gallery"` in its type ([appStore.ts:45](../../src/state/appStore.ts#L45)), but (a) `TopBar` has no Gallery button ([TopBar.tsx:28-46](../../src/canvas/TopBar.tsx#L28)), (b) no code calls `setView("gallery")` (grep), and (c) `BrollCanvasApp` never imports or renders `GalleryView` ([BrollCanvasApp.tsx:86-89](../../src/BrollCanvasApp.tsx#L86)). **It is dead UI.** It still typechecks, so it is not flagged by the build.
+### 5.10 `src/canvas/GalleryDock.tsx` — the canvas image dock (removed in Phase 0)
 
-What it would do if mounted:
-
-- Left rail: title, scope `view-switch` **Global / This project** ([L57-64](../../src/gallery/GalleryView.tsx#L57)) — project scope keeps only `published` items whose `projectId` equals `useProjects.activeId` ([L44](../../src/gallery/GalleryView.tsx#L44)); search box (`matches`: every whitespace-separated part must appear in name+tags+category, [L15-19](../../src/gallery/GalleryView.tsx#L15)); chips All / ♥ Liked / one per category; the **Folders** list with remove buttons; **Add folder**, **Rescan**; a count.
-- Middle: a masonry grid (`lib-grid gallery-columns`, CSS `column-width: var(--tile-w)`, [styles.css:1964](../../src/styles.css#L1964)) of `GalleryCard`s; tile width from `useTileSize("gallery", 180)` → `localStorage["bcv:tiles:gallery"]` ([SizeCtl.tsx:5-15](../../src/media/SizeCtl.tsx#L5)).
-- `GalleryCard` ([L119-166](../../src/gallery/GalleryView.tsx#L119)): `<img>` with `aspect-ratio` from known dims; **on load it back-fills width/height into the item** via `patchItem` if missing ([L135-139](../../src/gallery/GalleryView.tsx#L135)); like heart; fullscreen button and double-click → `useApp.setFullscreen({kind:"image", src, name})` (chapter 06); a project label for published items.
-- `GalleryDetails` ([L168-255](../../src/gallery/GalleryView.tsx#L168)): right panel (380px) with preview, Like, Fullscreen, Category input (commits on blur), tag chips + "Add a tag, press Enter", facts (Type, Size, Path/Project with a copy-path button).
-
-Sorting: liked first, then newest ([L48](../../src/gallery/GalleryView.tsx#L48)).
-
-**Stale CSS:** `.gallery-view`, `.gallery-bar`, `.gallery-search`, `.gallery-roots`, `.gallery-grid`, `.gallery-foot` ([styles.css:1867-1898](../../src/styles.css#L1867)) are used by **no** component (grep) — leftovers from an older layout of this view.
-
-### 5.10 `src/canvas/GalleryDock.tsx` — the canvas image dock (not reachable)
-
-**Purpose:** "the canvas's image dock, docked on the RIGHT and collapsed to a slim rail by default. It replaces the old S/E panel" ([GalleryDock.tsx:1-11](../../src/canvas/GalleryDock.tsx#L1)). Export: `GalleryDock` ([L100-177](../../src/canvas/GalleryDock.tsx#L100)).
-
-**Reachability:** no file imports `GalleryDock` (grep). It reads `useApp.galleryDockOpen` ([appStore.ts:68](../../src/state/appStore.ts#L68)); the only *other* writer of that flag is the collapsed tab of `LeftPanel` ([LeftPanel.tsx:123](../../src/panels/LeftPanel.tsx#L123)) — and `LeftPanel` the component is also not mounted (only its helper functions `assignFrame`, `assignFrameFromSpec`, `FrameSpec` are imported by FlowCanvas, ToolsRail, spawnGens, GalleryDock). So `galleryDockOpen` / `setGalleryDockOpen` are dead state. The *live* replacement is the Library panel on the canvas tools rail (`ToolsRail` / `CanvasLibPanel`, [ToolsRail.tsx:1-8](../../src/canvas/ToolsRail.tsx#L1)), which offers the same right-click "Set as START/END frame / Add as ingredient" menu ([ToolsRail.tsx:146-148](../../src/canvas/ToolsRail.tsx#L146)) — chapter 06/11.
-
-What it would do if mounted:
-
-- Collapsed: a `gdock-tab` button with an `Images` icon that sets `galleryDockOpen=true` ([L140-146](../../src/canvas/GalleryDock.tsx#L140)).
-- Open: header with a `SizeCtl` (tile width in `localStorage["bcv:tiles:gallerydock"]`, default 108) and a collapse button; a hint line; section **On this canvas** (`CanvasTile`s from `canvasImages`) and section **Gallery** (`GalleryTile`s from `useGallery.items`, liked first then newest).
-- The canvas list uses a **primitive selector** ([L109-114](../../src/canvas/GalleryDock.tsx#L109)): `useCanvas` is asked for one big string (rows joined by `\u241E`, fields by `\u0001`) built from `canvasImages(nodes, edges)`; a `useMemo` splits it back into objects ([L115-133](../../src/canvas/GalleryDock.tsx#L115)). My reading of why: `canvasImages` returns a **new array each call**, so returning it straight from a selector would make zustand think the value changed on every store update and re-render (or, in zustand v5, warn about an unstable snapshot). A string compares by value, so nothing re-renders unless an image actually appeared/disappeared/changed. The same trick appears in `LeftPanel` and `NodeEditor` (`SEP`).
-- `tileMenu` ([L33-52](../../src/canvas/GalleryDock.tsx#L33)) → `useApp.openCtxMenu` with 4 items: START frame, END frame (via `assignFrame(nodeId, slot)` when the image is already a node, else `assignFrameFromSpec(spec, slot)`), ingredient (`assignFrameFromSpec(spec, "ingredient")`), Add to canvas.
-- `addToCanvas(spec)` ([L54-98](../../src/canvas/GalleryDock.tsx#L54)): if the spec lacks dims, `probeImageDims(canvasImageSrc(spec))` first ("learn the image's REAL dimensions first — the node then honors them"); `nodeSizeFor`; `store.snapshot()` then `mutate(..., { snapshot: false })` (one undo step); new `asset` node at the screen center with node-level `width/height` and `data { kind:"image", status:"ready", name, path, blobKey, posterKey, width, height }`. Node id uses `Math.random()` ([L76](../../src/canvas/GalleryDock.tsx#L76)) instead of `newId` — inconsistent but harmless.
-- `CanvasTile` ([L179-207](../../src/canvas/GalleryDock.tsx#L179)) shows a `gdock-uses` badge with `startUses` and a fullscreen button; `GalleryTile` ([L209-217](../../src/canvas/GalleryDock.tsx#L209)) is the plain version.
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (No file imported it; its `galleryDockOpen` flag left `appStore` with it. The *live* replacement is the Library panel on the canvas tools rail — `ToolsRail` / `CanvasLibPanel`, [ToolsRail.tsx:1-8](../../src/canvas/ToolsRail.tsx#L1) — whose right-click "Set as START/END frame / Add as ingredient" items ([ToolsRail.tsx:146-148](../../src/canvas/ToolsRail.tsx#L146)) call `assignFrameFromSpec` from `src/canvas/frameAssign.ts`, chapter 06/11.)
 
 ### 5.11 `src/docs/SettingsView.tsx` — Settings
 
-**Purpose:** the Settings page. The header comment ([SettingsView.tsx:1-3](../../src/docs/SettingsView.tsx#L1)) only mentions "the two extra-word menus" — it is **out of date**; the page has four cards. Export: `SettingsView` ([L51-112](../../src/docs/SettingsView.tsx#L51)); rendered by `BrollCanvasApp` when `view === "settings"` ([BrollCanvasApp.tsx:89](../../src/BrollCanvasApp.tsx#L89)), reached by the ⚙ button ([TopBar.tsx:44](../../src/canvas/TopBar.tsx#L44)).
+**Purpose:** the Settings page. The header comment ([SettingsView.tsx:1-3](../../src/docs/SettingsView.tsx#L1)) only mentions "the two extra-word menus" — it is **out of date**; the page has four cards. Export: `SettingsView` ([L51-112](../../src/docs/SettingsView.tsx#L51)); rendered by `BrollCanvasApp` when `view === "settings"` ([BrollCanvasApp.tsx:88](../../src/BrollCanvasApp.tsx#L88)), reached by the ⚙ button ([TopBar.tsx:44](../../src/canvas/TopBar.tsx#L44)).
 
 | Card | Lines | Setting | Stored where | Who reads it |
 |---|---|---|---|---|
@@ -412,7 +382,7 @@ What it would do if mounted:
 
 **What is *not* here:** the per-document word-count bounds (`wordMin`/`wordMax`) live on each document, not in Settings ([docs/types.ts:86-88](../../src/docs/types.ts#L86)) — chapter 12. The engine mode (`bcv:engine-mode`) and terminal state are set elsewhere (chapter 09).
 
-CSS: `.settings-view` is a wrapping flex row ([styles.css:1268](../../src/styles.css#L1268)); `.set-card` ([L1269](../../src/styles.css#L1269)), `.set-block` ([L1979](../../src/styles.css#L1979)), `.keys-grid` / `.key-row` / `.key-input` ([L2085-2089](../../src/styles.css#L2085)). Oddly the file lives in `src/docs/` because it started as docs-only settings.
+CSS: `.settings-view` is a wrapping flex row ([styles.css:1186](../../src/styles.css#L1186)); `.set-card` ([L1187](../../src/styles.css#L1187)), `.set-block` ([L1821](../../src/styles.css#L1821)), `.keys-grid` / `.key-row` / `.key-input` ([L1921-1925](../../src/styles.css#L1921)). Oddly the file lives in `src/docs/` because it started as docs-only settings.
 
 ### 5.12 The 📖 button in `ImageGenNode.tsx` / `VideoGenNode.tsx`
 
@@ -447,11 +417,9 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 | Generators / Docs → picker | `useApp.openPromptPicker({genId,kind} \| {mp,kind})`; `useApp.promptPicker`; `closePromptPicker` | appStore (chapter 04), ImageGenNode/VideoGenNode (05), DocsView (12) |
 | Picker → generator | `canvasStore.getState().updateNodeData(genId, { prompt })` (no undo) | chapter 04/05 |
 | Picker → document | `useDocs.getState().patchMasterPrompt(docId, mpId, { text })` (dynamic import) | chapter 12 |
-| Canvas selection menu → Gallery | `useGallery.getState().publish(spec)` from `FlowCanvas.batchItems` | chapter 05/10 |
+| Canvas selection menu → Gallery | *(removed in Phase 0)* — the "Make available globally" item is gone; `useGallery.publish` is deprecated and has no caller | chapter 05/10 |
 | Gallery → Library (one-time) | `useLibrary.migrateGalleryData()` reads `broll-gallery` directly with `openDB`, then deletes it | chapter 11 |
-| GalleryDock → frame wiring | `assignFrame`, `assignFrameFromSpec`, `FrameSpec` from `LeftPanel.tsx` (unmounted component, live helpers) | chapter 10 |
-| GalleryDock / GalleryView → overlays | `useApp.openCtxMenu`, `useApp.setFullscreen` | chapter 06 |
-| Gallery → terminal | `log("gallery", …)` | chapter 09 |
+| Gallery → terminal | `log("gallery", …)` (only inside the deprecated `publish` and `rescan`) | chapter 09 |
 | Settings → docs | `useDocs.extras`, `useDocs.setExtrasSettings` | chapter 12 |
 | Settings → shortcuts | `KEY_ACTIONS`, `useKeymap`, `comboFromEvent` | chapter 15 |
 | Settings → library | `useLibrary.purgeOffline / resetLibrary / seedFake` (dynamic import) | chapter 11 |
@@ -465,9 +433,9 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 |---|---|---|---|
 | `broll-prompts` | `prompts` | `promptsStore` | `promptsStore.init` |
 | `broll-canvas` | `posters` (only that store here) | `promptsStore.addImages` (via `setPoster`) | `posterUrls` / `copyImageToClipboard` |
-| `broll-gallery` | `items`, `roots` | `galleryStore` | `galleryStore.init`, `libraryStore.migrateGalleryData` (once) |
+| `broll-gallery` | `items`, `roots` | written only by the deprecated `useGallery.publish` (no UI caller since Phase 0) | `libraryStore.migrateGalleryData` (once — and then it deletes the database) |
 | `broll-docs` | `settings` (key `extras`) | `docsStore.setExtrasSettings` (from Settings) | `docsStore.init` |
-| `localStorage` | `bcv:keys`, `bcv:tiles:gallery`, `bcv:tiles:gallerydock` | `useKeymap`, `useTileSize` | same |
+| `localStorage` | `bcv:keys` | `useKeymap` | same |
 
 ---
 
@@ -479,17 +447,17 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 
 2. **Two-tier persistence: metadata DB + shared blob store.** Prompt records are small JSON in `broll-prompts`; image bytes go through the `StorageAdapter` into the shared `posters` store with a namespaced key prefix `promptimg:` ([promptsStore.ts:237](../../src/prompts/promptsStore.ts#L237)). The header comment gives the reason: "so covers/tiles render through the normal poster URL cache" ([promptsStore.ts:3-5](../../src/prompts/promptsStore.ts#L3)). One cache, one hook (`usePosterUrl`), one adapter — the Prompts tab got image display "for free". Trade-off: two databases must agree; there is no transaction across them (see §8 on factory reset), and deleting a prompt must remember to delete its blobs (it does: [promptsStore.ts:154](../../src/prompts/promptsStore.ts#L154)).
 
-3. **Key-based references (a light form of content addressing).** Nothing copies image bytes around. A prompt image, a canvas asset made from it, and the poster cache all point at the **same** `blobKey`. `canvasOut.ts` sets both `blobKey` and `posterKey` to it ([canvasOut.ts:28-29](../../src/prompts/canvasOut.ts#L28)). `canvasImages` uses the same idea as an *identity* to fold duplicates ([galleryStore.ts:231](../../src/gallery/galleryStore.ts#L231)). Trade-off: if a blob is deleted (e.g. `removeImage`), any canvas card that still points at that key loses its picture — there is no reference counting. I found no code that protects against this.
+3. **Key-based references (a light form of content addressing).** Nothing copies image bytes around. A prompt image, a canvas asset made from it, and the poster cache all point at the **same** `blobKey`. `canvasOut.ts` sets both `blobKey` and `posterKey` to it ([canvasOut.ts:28-29](../../src/prompts/canvasOut.ts#L28)). `canvasImages` uses the same idea as an *identity* to fold duplicates ([galleryStore.ts:234](../../src/gallery/galleryStore.ts#L234)). Trade-off: if a blob is deleted (e.g. `removeImage`), any canvas card that still points at that key loses its picture — there is no reference counting. I found no code that protects against this.
 
 4. **Pure core + thin shell.** `promptsCore.ts` has the sortable/searchable logic with no I/O and is unit-tested; the store and views wrap it. Same for `canvasImages`/`imageIdentity`. This is why the tests can run in plain Node.
 
 5. **A request object in `useApp` as the picker's "who asked" channel.** Instead of passing callbacks through React props from a node deep inside React Flow to an overlay at the app root, the asker writes a small description (`{genId,kind}` or `{mp,kind}`) into `useApp.promptPicker`; the overlay reads it and knows how to reply. This is a tiny **command/request pattern** over a store: decoupled, serializable, and the overlay can live anywhere in the tree. Cost: the type is a union that every reader must narrow (`"mp" in picker`, [PromptPicker.tsx:92](../../src/prompts/PromptPicker.tsx#L92)).
 
-6. **Platform branching on `isTauri`.** Both file pickers do `if (isTauri) { native dialog + readFile } else { <input type=file> }` ([promptsStore.ts:208-231](../../src/prompts/promptsStore.ts#L208)). The Gallery's folder scan is desktop-only (`if (!isTauri) return;`, [galleryStore.ts:103](../../src/gallery/galleryStore.ts#L103), [L113](../../src/gallery/galleryStore.ts#L113)) because browsers cannot walk a folder. Note: `platform.ts`'s header still says it is "The ONLY file that talks to Tauri" ([platform.ts:1-3](../../src/platform/platform.ts#L1)) — `promptsStore.ts`, `galleryStore.ts` and `galleryMedia.ts` all import `@tauri-apps/*` directly, so that claim is stale (chapter 03 lists all nine).
+6. **Platform branching on `isTauri`.** Both file pickers do `if (isTauri) { native dialog + readFile } else { <input type=file> }` ([promptsStore.ts:208-231](../../src/prompts/promptsStore.ts#L208)). The Gallery's folder scan is desktop-only (`if (!isTauri) return;`, [galleryStore.ts:103](../../src/gallery/galleryStore.ts#L103), [L113](../../src/gallery/galleryStore.ts#L113)) because browsers cannot walk a folder. Note: `platform.ts`'s header still says it is "The ONLY file that talks to Tauri" ([platform.ts:1-3](../../src/platform/platform.ts#L1)) — `promptsStore.ts` and `galleryStore.ts` both import `@tauri-apps/*` directly, so that claim is stale (chapter 03 lists them all).
 
 7. **Idempotent lazy `init()`.** Both stores load on first use and guard with `ready`. `PromptsView` and `PromptPicker` each call `init()`; whichever runs first does the work. Trade-off: the first picker open pays the load cost; nothing pre-loads prompts at boot.
 
-8. **Dynamic imports at the seams.** Settings pulls `libraryStore` lazily ([SettingsView.tsx:98-104](../../src/docs/SettingsView.tsx#L98)); the picker pulls `docsStore` lazily ([PromptPicker.tsx:94](../../src/prompts/PromptPicker.tsx#L94)); FlowCanvas pulls `galleryStore` lazily ([FlowCanvas.tsx:173](../../src/canvas/FlowCanvas.tsx#L173)). My reading of why: keeps the canvas bundle from importing the docs/library/gallery modules (and their IndexedDB opens) until a user actually needs them, and avoids import cycles between stores.
+8. **Dynamic imports at the seams.** Settings pulls `libraryStore` lazily ([SettingsView.tsx:98-104](../../src/docs/SettingsView.tsx#L98)); the picker pulls `docsStore` lazily ([PromptPicker.tsx:94](../../src/prompts/PromptPicker.tsx#L94)). (FlowCanvas used to pull `galleryStore` lazily for "Make available globally"; that went in Phase 0.) My reading of why: keeps the canvas bundle from importing the docs/library modules (and their IndexedDB opens) until a user actually needs them, and avoids import cycles between stores.
 
 ### 7.2 What the design protects
 
@@ -501,8 +469,8 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 
 - **No debounce on text edits** — one IndexedDB write per keystroke in title and textarea. Fine at this scale; would matter with very long prompts or slow disks.
 - **`activeVersion`, `selectedId`, `filters` are not persisted** — the tab forgets where you were after a restart. Simple, but slightly annoying.
-- **Prompts are global, not per project** (README line 96-97 confirms: "the Prompts library and the b-roll Library stay global"). `PromptEntry` has no `projectId`. Good for reuse; means no per-project scoping.
-- **Dead surfaces left in the tree** (Gallery). They cost nothing at runtime because they are never imported, but they confuse readers and `galleryDockOpen`/`"gallery"` view value linger in `appStore`.
+- **Prompts are global, not per project** (README lines 93-95 confirm: "the Prompts library and the b-roll Library stay global"). `PromptEntry` has no `projectId`. Good for reuse; means no per-project scoping.
+- **A deprecated store lingers.** Phase 0 removed the Gallery's screens, its `galleryDockOpen` flag and the `"gallery"` view value; `galleryStore.ts` stays only because a test imports `canvasImages`, and its `publish` is deprecated.
 
 ### 7.4 How you would extend it
 
@@ -511,17 +479,17 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 - **Let the picker append instead of replace** → in `pick`, read the node's current `data.prompt` from `canvasStore.getState().nodes` and pass `{ prompt: old + "\n" + text }`.
 - **Make "Copy prompt" undoable on the canvas** → switch `updateNodeData` to `mutate` in `pick`.
 - **Persist the active version** → add `activeVersion` to the record (or a second object store) and write it in `setActiveVersion`.
-- **Bring the Gallery back** → import `GalleryView` in `BrollCanvasApp`, add a TopBar button calling `setView("gallery")`, and stop `migrateGalleryData` from deleting the DB. (Or, more in line with the current direction, delete `src/gallery/*`, `GalleryDock.tsx`, the `"gallery"` view value, `galleryDockOpen`, and the three `publish` call sites, and route "make available globally" into the Library instead.)
+- **Finish retiring the Gallery** → move `canvasImages`/`imageIdentity` (and their test) somewhere that is not a store, delete `src/gallery/galleryStore.ts`, and drop `"broll-gallery"` from the factory-reset list once `migrateGalleryData` is no longer needed. Bringing it back would mean a new view plus a `"gallery"` member in the `view` union again — everything else was removed in Phase 0.
 
 ---
 
 ## 8. Things that trip people up
 
 1. **Factory reset does not delete `broll-prompts`, but it does delete `broll-canvas`.** Prompt records survive; their image bytes (in `broll-canvas/posters`) do not. After a reset you get every prompt back with **empty dark tiles** (`pr-thumb-empty`) where images were, and `copyImageToClipboard` returns false for them. Either add `"broll-prompts"` to the list at [SettingsView.tsx:74](../../src/docs/SettingsView.tsx#L74) or accept this. The card's own text ("Wipes EVERY project, canvas, document, and the whole B-Roll library") is accurate — it just never promised prompts.
-2. **The Gallery is dead UI.** `GalleryView` and `GalleryDock` are not imported anywhere; `"gallery"` is in the `view` union but nothing sets it; `galleryDockOpen` is only toggled from an unmounted `LeftPanel`. The one live path — right-click selection → "Make available globally" — writes into `broll-gallery`, which `libraryStore.migrateGalleryData` already emptied and deleted on first boot (guarded by `bcv:galleryMigrated`). **Published images after that go nowhere visible.** I found no mounted reader of `useGallery.items`.
-3. **`PromptPicker` is mounted twice while on the Documents tab** — once by `BrollCanvasApp` ([L90](../../src/BrollCanvasApp.tsx#L90)) and once inside `DocsView` ([L894](../../src/docs/DocsView.tsx#L894)). Both read the same `useApp.promptPicker`, so when a docs "Library" button opens the picker, **two identical overlays** render on top of each other (both `position: fixed; inset: 0; z-index: 300`, [styles.css:1054](../../src/styles.css#L1054)). The top one receives the clicks, so it works, but the backdrop is twice as dark and `init()` + the gsap intro run twice. My reading: the `DocsView` mount is a leftover from before the picker moved to the app root. Remove one.
-4. **`tsc --noEmit` fails today** (I ran it): `src/canvas/NodeEditor.tsx` references `useApp.nodeEditor` / `setNodeEditor`, which do not exist; `src/docs/SourceEditor.tsx` and `src/preview/PlayerModal.tsx` have the same kind of stale references. `npm run build` is `tsc --noEmit && vite build`, and `tauri build` calls `npm run build` — so a production build fails until those dead files are fixed or deleted. `NodeEditor.tsx` is one of the three `useGallery.publish` call sites. (Chapter 02 owns the build; I mention it because the gallery analysis led me there.)
-5. **`ready` does not mean "images loaded".** `init` fires `getPosterUrl` for every image but does not wait. Tiles use `usePosterUrl`, which subscribes per key, so they pop in as blobs arrive. In the unmounted Gallery, `gallerySrc` uses `peekPosterUrl` (sync) — a published image would stay a `fd-hole` until some other code warmed that key.
+2. **The Gallery is gone, not just hidden.** Before Phase 0, `GalleryView` and `GalleryDock` were not imported anywhere, `"gallery"` sat in the `view` union with nothing setting it, and the one live path — right-click selection → "Make available globally" — wrote into `broll-gallery`, a database `libraryStore.migrateGalleryData` empties and deletes on first boot (guarded by `bcv:galleryMigrated`), so published images went nowhere visible. Phase 0 removed the screens, the view value, the dock flag and the menu item; `useGallery.publish` is deprecated and has no caller.
+3. **`PromptPicker` is mounted twice while on the Documents tab** — once by `BrollCanvasApp` ([L90](../../src/BrollCanvasApp.tsx#L90)) and once inside `DocsView` ([L894](../../src/docs/DocsView.tsx#L894)). Both read the same `useApp.promptPicker`, so when a docs "Library" button opens the picker, **two identical overlays** render on top of each other (both `position: fixed; inset: 0; z-index: 300`, [styles.css:998](../../src/styles.css#L998)). The top one receives the clicks, so it works, but the backdrop is twice as dark and `init()` + the gsap intro run twice. My reading: the `DocsView` mount is a leftover from before the picker moved to the app root. Remove one.
+4. **`tsc --noEmit` failed before Phase 0** because three unmounted files (`NodeEditor.tsx`, `SourceEditor.tsx`, `PlayerModal.tsx`) referenced store fields that no longer existed — so `npm run build` (`tsc --noEmit && vite build`) and therefore `tauri build` were blocked. Phase 0 deleted them; `tsc` is green and `npm run check` (= `tsc --noEmit && vitest run`) is the gate every commit runs. (Chapter 02 owns the build.)
+5. **`ready` does not mean "images loaded".** `init` fires `getPosterUrl` for every image but does not wait. Tiles use `usePosterUrl`, which subscribes per key, so they pop in as blobs arrive.
 6. **`coverImages` comment vs behaviour** — "newest version order preserved" is really "array order"; new versions are appended last, so covers favour the oldest version's images.
 7. **Version filter in the picker matches by exact name.** If you renamed "Human" to "human" in one prompt, that prompt's version disappears when the "Human" chip is on (and "human" becomes its own chip, within the 6-chip cap).
 8. **Keystroke-level persistence.** Title and text saves happen on every `onChange`. If you paste a 5,000-character prompt, that is one write — fine; typing it is thousands of small writes — also fine for IndexedDB, but do not add anything heavy to `persist`.
@@ -529,7 +497,7 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 10. **Tauri file reads need permissions.** `readFile` works because `default.json` grants `fs:allow-read-file` on `**` ([default.json:86](../../src-tauri/capabilities/default.json#L86)); `readDir` (gallery scan) needs `fs:allow-read-dir` ([default.json:12](../../src-tauri/capabilities/default.json#L12)); `<img src={convertFileSrc(...)}>` needs `assetProtocol.scope` ([tauri.conf.json:23-26](../../src-tauri/tauri.conf.json#L23)). Tighten any of those and these features silently break.
 11. **`SettingsView.tsx` lives in `src/docs/`** and its header comment describes only the extras lists. The file is really app-wide settings.
 12. **`PROMPTS_ICON` is exported but unused**; `TopBar` imports `BookOpen` itself.
-13. **Docs that are out of date:** `platform.ts` header ("The ONLY file that talks to Tauri") — `promptsStore.ts`, `galleryStore.ts`, `galleryMedia.ts` import Tauri plugins directly. `docs/CODE_TOUR.md` does not mention `src/prompts/`, `src/gallery/` or `SettingsView` at all. README's Prompts section ([README.md:166-180](../../README.md#L166)) is accurate for the Prompts tab.
+13. **Docs that are out of date:** `platform.ts` header ("The ONLY file that talks to Tauri") — `promptsStore.ts` and `galleryStore.ts` import Tauri plugins directly. README's Prompts section ([README.md:164-177](../../README.md#L164)) is accurate for the Prompts tab.
 14. **Prompt images dropped on the canvas have `path: ""`.** Any code that assumes an asset always has a real path (for example "reveal in Explorer") must check `blobKey` first. `AssetNodeData.blobKey` was added for this case ([types.ts:121-122](../../src/types.ts#L121)).
 
 ---
@@ -555,10 +523,10 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
    To transcode whatever format was stored into PNG, because "Chromium clipboards want PNG" ([promptsStore.ts:42](../../src/prompts/promptsStore.ts#L42)); the PNG goes out via `ClipboardItem`.
 
 7. **Can a user open the Gallery tab today? Can they open the Gallery dock?**
-   No and no. `GalleryView` and `GalleryDock` are not mounted; there is no TopBar button for `"gallery"`; `galleryDockOpen` is only set from the unmounted `LeftPanel`.
+   No and no. Both screens were removed in Phase 0, together with the `"gallery"` view value and the `galleryDockOpen` flag.
 
-8. **What does "Make available globally" do right now?**
-   It calls `useGallery.publish`, which writes an item into `broll-gallery` — a database the Library migration already deleted once and that no mounted component reads. So: nothing visible.
+8. **What does "Make available globally" do right now (it was removed in Phase 0)?**
+   Nothing — the menu item was removed in Phase 0. `useGallery.publish` (deprecated, no caller) would write an item into `broll-gallery`, a database the Library migration already deleted once and that nothing reads.
 
 9. **Which Settings card is read by the Documents tab, and from which database?**
    Left/Right extra words → `useDocs.extras`, stored in `broll-docs`, object store `settings`, key `"extras"`.
@@ -566,5 +534,5 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 10. **What survives a factory reset?**
     `broll-prompts` (prompt records) — but not their image bytes, which were in `broll-canvas`. All `bcv:*` localStorage keys are removed.
 
-11. **Why does `GalleryDock` turn the canvas image list into one long string inside its selector?**
-    So zustand compares a primitive by value; `canvasImages()` returns a fresh array each call, which would otherwise look "changed" on every store update (my reading; the code comment says "via a primitive selector", [GalleryDock.tsx:109](../../src/canvas/GalleryDock.tsx#L109)).
+11. **Why do `LinesNav` and `noteBits` turn a derived list into one long string inside their selectors (the trick `GalleryDock`, removed in Phase 0, also used)?**
+    So zustand compares a primitive by value; a helper like `canvasImages()` returns a fresh array each call, which would otherwise look "changed" on every store update (my reading; the code comment in `LinesNav` says "primitive selector", [LinesNav.tsx:64](../../src/canvas/LinesNav.tsx#L64)).

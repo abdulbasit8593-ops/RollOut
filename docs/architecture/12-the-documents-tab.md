@@ -1,6 +1,6 @@
 # Chapter 12 — The Documents tab: scripts → hooks/paragraphs/lines → b-roll marks → frames → canvases (and the optional AI structuring)
 
-> **Files covered:** [src/docs/types.ts](../../src/docs/types.ts) · [src/docs/docsCore.ts](../../src/docs/docsCore.ts) · [src/docs/docsStore.ts](../../src/docs/docsStore.ts) · [src/docs/DocsView.tsx](../../src/docs/DocsView.tsx) · [src/docs/TextEditor.tsx](../../src/docs/TextEditor.tsx) · [src/docs/SourceEditor.tsx](../../src/docs/SourceEditor.tsx) · [src/docs/FrameGallery.tsx](../../src/docs/FrameGallery.tsx) · [src/docs/MediaPreview.tsx](../../src/docs/MediaPreview.tsx) · [src/docs/SettingsView.tsx](../../src/docs/SettingsView.tsx) (the extras lists) · [src/docs/canvasBuilder.ts](../../src/docs/canvasBuilder.ts) · [src/canvas/LinesNav.tsx](../../src/canvas/LinesNav.tsx) · [src/canvas/GalleryDock.tsx](../../src/canvas/GalleryDock.tsx) (checked — it does NOT serve the Documents tab) · [src-tauri/src/main.rs](../../src-tauri/src/main.rs) (`env_var`) · [a.json](../../a.json) · [tests/docs.test.ts](../../tests/docs.test.ts) · the Documents sections of [README.md](../../README.md) (intent only — several claims there are stale, see §8)
+> **Files covered:** [src/docs/types.ts](../../src/docs/types.ts) · [src/docs/docsCore.ts](../../src/docs/docsCore.ts) · [src/docs/docsStore.ts](../../src/docs/docsStore.ts) · [src/docs/DocsView.tsx](../../src/docs/DocsView.tsx) · [src/docs/TextEditor.tsx](../../src/docs/TextEditor.tsx) · [src/docs/SettingsView.tsx](../../src/docs/SettingsView.tsx) (the extras lists) · [src/docs/canvasBuilder.ts](../../src/docs/canvasBuilder.ts) · [src/canvas/LinesNav.tsx](../../src/canvas/LinesNav.tsx) · [src-tauri/src/main.rs](../../src-tauri/src/main.rs) (`env_var`) · [a.json](../../a.json) · [tests/docs.test.ts](../../tests/docs.test.ts) · the Documents sections of [README.md](../../README.md) (intent only — several claims there are stale, see §8)
 > **Read this after:** chapters 01, 04, 05, 09, 11   **Time to read:** ~60 min
 
 ---
@@ -54,7 +54,7 @@ Why bother with a tree? Because every line of the tree becomes one **video gener
 - **Toast** — the small temporary message at the bottom (`useApp.getState().toast(...)`).
 - **Terminal** — the in-app log drawer (chapter 09); `log(tag, text)` adds an "info" line.
 - **Poster key / blob** — a poster is a thumbnail image; a **blob** is raw bytes; a **poster key** is the id of a poster stored in the app's storage; `usePosterUrl(key)` turns it into an `<img src>` (chapter 08).
-- **Dead code** — code that exists but nothing calls or mounts. I grepped for every export; the dead ones are named in §5 and §8.
+- **Dead code** — code that exists but nothing calls or mounts. I grepped for every export; the dead *files* were removed in Phase 0 (§8), the dead store *actions* are still named in §5.3.
 
 ---
 
@@ -189,7 +189,7 @@ None of this is undoable. Every step persists.
 1. You drag-select words inside a line and release the mouse. `onMouseUp` ([DocsView.tsx:427](../../src/docs/DocsView.tsx#L427)) checks the selection is inside this line's `<div>`, commits pending text first ("commit first so offsets match the store"), walks the text nodes to turn the DOM range into `start`/`end` char offsets, and shows a floating **Mark as B-Roll** button (`markAsk`) above the selection ([DocsView.tsx:552-564](../../src/docs/DocsView.tsx#L552)).
 2. Click it → `markBroll(doc.id, line.id, start, end)` ([docsStore.ts:445](../../src/docs/docsStore.ts#L445)) → `addMark` ([docsCore.ts:121](../../src/docs/docsCore.ts#L121)): clamps the range, trims spaces off the selection and snaps the offsets to the trimmed words, rejects empty or **overlapping** ranges (`s < m.end && e > m.start`, [docsCore.ts:135](../../src/docs/docsCore.ts#L135)), and inserts the mark sorted by `start`.
 3. Rejected → toast "That selection overlaps an existing b-roll". Accepted → Terminal `broll` line: `marked "biofilm" on H1-L1 (1 on this line)` ([docsStore.ts:458](../../src/docs/docsStore.ts#L458)).
-4. `LineBlock` remounts the text (`nonce++`) so the new `<span class="doc-mark">` (orange tint + accent underline, [styles.css:1159](../../src/styles.css#L1159)) appears; a `BrollRow` appears under the line ([DocsView.tsx:618](../../src/docs/DocsView.tsx#L618)); the nav's **B-Rolls** tab count goes up.
+4. `LineBlock` remounts the text (`nonce++`) so the new `<span class="doc-mark">` (orange tint + accent underline, [styles.css:1102](../../src/styles.css#L1102)) appears; a `BrollRow` appears under the line ([DocsView.tsx:618](../../src/docs/DocsView.tsx#L618)); the nav's **B-Rolls** tab count goes up.
 5. Click a highlight when NOT editing → `unmarkBroll` ([DocsView.tsx:484-495](../../src/docs/DocsView.tsx#L484)). While editing, clicks just move the caret.
 
 ### 4.5 Life of assigning a clip from the mini Library
@@ -198,7 +198,7 @@ None of this is undoable. Every step persists.
 2. The right side of the tab is the real Library view embedded: `<LibraryView embed={{ mode: "docs", onPick }}>` ([DocsView.tsx:904-910](../../src/docs/DocsView.tsx#L904)). In docs mode the Library pre-filters to videos ([LibraryView.tsx:1338-1343](../../src/library/LibraryView.tsx#L1338)) and the card's `onClick` calls `embed.onPick(item)` ([LibraryView.tsx:351-354](../../src/library/LibraryView.tsx#L351)).
 3. `onPick` reads `activeBroll`; if set, calls `assignClip(active, { itemId, name, posterKey })` ([docsStore.ts:589](../../src/docs/docsStore.ts#L589)) → the mark gets `clip`; Terminal `broll`; toast "B-roll ← name" (and DocsView adds a second toast "Assigned …").
 4. The `BrollRow` now shows a `ClipCard` ([DocsView.tsx:571](../../src/docs/DocsView.tsx#L571)): poster from `usePosterUrl(posterKey)` (falls back to `itemSrc`), hover plays the video, the × clears the clip (`assignClip(..., null)`).
-5. The panel can be hidden/shown with the `ToolsRail host="docs"` button ([ToolsRail.tsx:84-93](../../src/canvas/ToolsRail.tsx#L84)) which toggles `useApp.libOpen.docs` (default `true`, [appStore.ts:137](../../src/state/appStore.ts#L137)).
+5. The panel can be hidden/shown with the `ToolsRail host="docs"` button ([ToolsRail.tsx:84-93](../../src/canvas/ToolsRail.tsx#L84)) which toggles `useApp.libOpen.docs` (default `true`, [appStore.ts:117](../../src/state/appStore.ts#L117)).
 
 ### 4.6 Life of the Text editor (write or fix the script, then leave the tab)
 
@@ -242,7 +242,7 @@ The whole build, as a flow:
 
 6. `await refreshTabs()` ([canvasBuilder.ts:274](../../src/docs/canvasBuilder.ts#L274)) — "without this the new canvases exist but stay invisible" in the tab strip. Terminal `build`: `"doc" → UGC: +3 ~0 −0 · B-Rolls: +2 ~0 −0`; DocsView toasts "Canvases built — …".
 7. Later, when a generator runs (chapter 09), `resultName` ([genFeature.ts:150-154](../../src/gen/genFeature.ts#L150)) names the results `"P1-L1 - First, apples."` using the `label` and `lineText` stamps.
-8. On the canvas tab, open the **Lines & B-Rolls navigator** (left rail button, [LeftRail.tsx:10](../../src/canvas/LeftRail.tsx#L10)) → `LinesNav`. Click a line → `jumpToStamp("lineId", line.id, ...)` ([LinesNav.tsx:33](../../src/canvas/LinesNav.tsx#L33)): if a node with that stamp is on the open canvas, `centerOn` selects it and `fitView`s to it; otherwise it finds the `"{doc} · UGC"` canvas meta, sets `useApp.pendingFocus = { key, value }` ([LinesNav.tsx:40](../../src/canvas/LinesNav.tsx#L40)) and `switchToCanvas(meta.id)`. `FlowCanvas` has an effect on `[pendingFocus, canvasId]` ([FlowCanvas.tsx:293-306](../../src/canvas/FlowCanvas.tsx#L293)): once the canvas with the stamped node is loaded it clears `pendingFocus`, selects the node and glides to it. No canvas built yet → toast "Build the canvases first".
+8. On the canvas tab, open the **Lines & B-Rolls navigator** (left rail button, [LeftRail.tsx:10](../../src/canvas/LeftRail.tsx#L10)) → `LinesNav`. Click a line → `jumpToStamp("lineId", line.id, ...)` ([LinesNav.tsx:33](../../src/canvas/LinesNav.tsx#L33)): if a node with that stamp is on the open canvas, `centerOn` selects it and `fitView`s to it; otherwise it finds the `"{doc} · UGC"` canvas meta, sets `useApp.pendingFocus = { key, value }` ([LinesNav.tsx:40](../../src/canvas/LinesNav.tsx#L40)) and `switchToCanvas(meta.id)`. `FlowCanvas` has an effect on `[pendingFocus, canvasId]` ([FlowCanvas.tsx:261-274](../../src/canvas/FlowCanvas.tsx#L261)): once the canvas with the stamped node is loaded it clears `pendingFocus`, selects the node and glides to it. No canvas built yet → toast "Build the canvases first".
 
 Undo: when the target canvas is the live one, `mutate` is called without `{ snapshot: false }` so it **does** take an undo snapshot (chapter 04); when the target is another canvas the write goes straight to storage and is not undoable.
 
@@ -257,7 +257,7 @@ Undo: when the target canvas is the live one, `mutate` is called without `{ snap
 
 - **Extras**: the `+` buttons left/right of a line (`ExtraMenu`, [DocsView.tsx:298](../../src/docs/DocsView.tsx#L298)) list `useDocs.extras.left/right`; click a word → `addExtra` ([docsStore.ts:478](../../src/docs/docsStore.ts#L478)); click a green chip → `removeExtra`. The lists are edited in Settings (§5.9).
 - **Duration chip** → `cycleDuration` ([docsStore.ts:464](../../src/docs/docsStore.ts#L464)) walks `MODEL_DURATIONS[model]` in order: Veo 8→6→4→8, Omni 10→8→6→4→10. **Model chip** → `toggleModel` ([docsStore.ts:471](../../src/docs/docsStore.ts#L471)) flips Veo 3.1 ⇄ Omni and clamps the duration to an allowed value.
-- **Word slider** (`WordSlider`, [DocsView.tsx:698](../../src/docs/DocsView.tsx#L698)) → `updateDoc(doc.id, { wordMin | wordMax })`, min kept below max, range 1–40. Each line shows `Nw` colored by `wordLevel` — green in range, yellow under, red over ([styles.css:1326-1328](../../src/styles.css#L1326)).
+- **Word slider** (`WordSlider`, [DocsView.tsx:698](../../src/docs/DocsView.tsx#L698)) → `updateDoc(doc.id, { wordMin | wordMax })`, min kept below max, range 1–40. Each line shows `Nw` colored by `wordLevel` — green in range, yellow under, red over ([styles.css:1244-1246](../../src/styles.css#L1244)).
 - **Master prompts**: `+` in the nav → `addMasterPrompt` ([docsStore.ts:713](../../src/docs/docsStore.ts#L713)) → `docView = { kind: "masterPrompt", id }` → `MasterPromptEditor` ([DocsView.tsx:725](../../src/docs/DocsView.tsx#L725)) with name, She/He voice chips, a "Library" button that opens the Prompts picker targeted at this master prompt (`openPromptPicker({ mp: {docId, mpId}, kind: "video" })`, [DocsView.tsx:751](../../src/docs/DocsView.tsx#L751); the picker writes back via `patchMasterPrompt`, [PromptPicker.tsx:92-97](../../src/prompts/PromptPicker.tsx#L92)), and a live preview of `linePrompt(mp, "…the line itself…")`.
 
 ---
@@ -305,12 +305,12 @@ Undo: when the target canvas is the live one, `mutate` is called without `{ snap
 | `HeaderMatch` / `matchHeader` | [226](../../src/docs/docsCore.ts#L226) / [232](../../src/docs/docsCore.ts#L232) | header recognition. | `autoStructure`, `classifyParas`, `structureBlocks` |
 | `stripQuotes` | [250](../../src/docs/docsCore.ts#L250) | removes wrapping `"…"`, `“…”`, `'…'`, `‘…’` repeatedly. | `splitIntoLines`, hooks list |
 | `splitIntoLines` | [261](../../src/docs/docsCore.ts#L261) | **one block → exactly one line** (after `stripQuotes`); empty → `[]`. | all structurers |
-| `AutoGroup`, `AutoStructure`, `autoStructure` | [266](../../src/docs/docsCore.ts#L266)… [278](../../src/docs/docsCore.ts#L278) | paragraphs → groups + used indexes. | upload, reparse, SourceEditor |
+| `AutoGroup`, `AutoStructure`, `autoStructure` | [266](../../src/docs/docsCore.ts#L266)… [278](../../src/docs/docsCore.ts#L278) | paragraphs → groups + used indexes. | upload, reparse |
 | `refindMarks` | [322](../../src/docs/docsCore.ts#L322) | re-anchor marks after a text edit. | `updateLineText` |
 | `mergeLines` | [337](../../src/docs/docsCore.ts#L337) | join two lines, shifting marks. | `mergeLineUp/Down` |
 | `splitLineAt` | [357](../../src/docs/docsCore.ts#L357) | cut one line into two at an offset. | `splitLine` |
 | `toggleQueryToken` | [386](../../src/docs/docsCore.ts#L386) | add/remove `@cat`/`#tag` in a query string. | **no callers in src** (only the test) — leftover from the old mini-library search. |
-| `RowClass` / `classifyParas` | [395](../../src/docs/docsCore.ts#L395) / [403](../../src/docs/docsCore.ts#L403) | per-row role + label for the (dead) SourceEditor gutter. Its comment ("`P2-L3 (+2)` when the row splits into sentences", [docsCore.ts:397](../../src/docs/docsCore.ts#L397)) is stale — nothing splits any more, so `(+n)` can never appear (`splitIntoLines` returns at most one line). | SourceEditor (not mounted), tests |
+| `RowClass` / `classifyParas` | [395](../../src/docs/docsCore.ts#L395) / [403](../../src/docs/docsCore.ts#L403) | per-row role + label for the gutter of the former `SourceEditor` (removed in Phase 0). Its comment ("`P2-L3 (+2)` when the row splits into sentences", [docsCore.ts:397](../../src/docs/docsCore.ts#L397)) is stale — nothing splits any more, so `(+n)` can never appear (`splitIntoLines` returns at most one line). | tests only |
 | `BlockAssign` / `structureBlocks` | [462](../../src/docs/docsCore.ts#L462) / [473](../../src/docs/docsCore.ts#L473) | autoStructure + manual routing. | `applyBlocks`, TextEditor menu |
 | `lineSpokenText` | [536](../../src/docs/docsCore.ts#L536) | `leftExtras + text + rightExtras`, single-spaced. | `lineJson`, `ugcSpecs` |
 | `linePrompt` | [542](../../src/docs/docsCore.ts#L542) | `"<mp> She says: \"…\""`; voice defaults to "she"; no mp → just the says-part. | `lineJson`, `ugcSpecs`, MasterPromptEditor preview |
@@ -377,7 +377,7 @@ It is a regex scan, not a real XML parser — deliberate and small; the test at 
 | `activeBroll` | [84](../../src/docs/docsStore.ts#L84) | the b-roll the mini Library assigns clips to. |
 | `caretTo` | [86](../../src/docs/docsStore.ts#L86) | caret restoration after merges/splits (consumed once by the target `LineBlock`). |
 | `midTab` | [89](../../src/docs/docsStore.ts#L89) | `"text" \| "structure"` — which middle tab shows; default `"text"`. |
-| `preview` | [91](../../src/docs/docsStore.ts#L91) | the zoomable previewer's content — only `MediaPreview` reads it, and that component is not mounted. |
+| `preview` | [91](../../src/docs/docsStore.ts#L91) | the zoomable previewer's content — nothing reads it since `MediaPreview` was removed in Phase 0. |
 | `docView` | [93](../../src/docs/docsStore.ts#L93) | `{ kind: "document" }` or `{ kind: "masterPrompt", id }`. |
 | `navTarget` | [95](../../src/docs/docsStore.ts#L95) | group to scroll to; only `navToGroup` sets it and `navToGroup` has **no callers**. |
 | `focusedGroupId` | [97](../../src/docs/docsStore.ts#L97) | "the ONE group the middle section shows" on the Structure tab. |
@@ -403,12 +403,12 @@ It is a regex scan, not a real XML parser — deliberate and small; the test at 
 | `markBroll`, `unmarkBroll` | [445](../../src/docs/docsStore.ts#L445), [462](../../src/docs/docsStore.ts#L462) | §4.4. |
 | `cycleDuration`, `toggleModel` | [464](../../src/docs/docsStore.ts#L464), [471](../../src/docs/docsStore.ts#L471) | §4.9. |
 | `addExtra`, `removeExtra` | [478](../../src/docs/docsStore.ts#L478), [483](../../src/docs/docsStore.ts#L483) | push/remove a word in `leftExtras`/`rightExtras`. |
-| `openFramePick`, `closeFramePick`, `setFrame` | [490](../../src/docs/docsStore.ts#L490)–[493](../../src/docs/docsStore.ts#L493) | frame picking for a line or a mark (`FramePickTarget` at [:65](../../src/docs/docsStore.ts#L65)); `setFrame` writes `startFrame`/`endFrame` and logs `frame`. Only `FrameGallery` (not mounted) calls `setFrame`; `openFramePick` has no callers. |
+| `openFramePick`, `closeFramePick`, `setFrame` | [490](../../src/docs/docsStore.ts#L490)–[493](../../src/docs/docsStore.ts#L493) | frame picking for a line or a mark (`FramePickTarget` at [:65](../../src/docs/docsStore.ts#L65)); `setFrame` writes `startFrame`/`endFrame` and logs `frame`. `setFrame` lost its only caller when `FrameGallery` was removed in Phase 0; `openFramePick` has no callers either. |
 | `setActiveLine`, `setActiveBroll` | [514](../../src/docs/docsStore.ts#L514), [515](../../src/docs/docsStore.ts#L515) | highlight state; activating a b-roll also activates its line. |
 | `updateLineText`, `mergeLineUp`, `mergeLineDown`, `splitLine`, `consumeCaret` | [517](../../src/docs/docsStore.ts#L517)–[583](../../src/docs/docsStore.ts#L583) | §4.3. |
 | `assignClip` | [589](../../src/docs/docsStore.ts#L589) | set/clear `mark.clip` on the selected doc; logs + toasts. |
 | `setMidTab` | [599](../../src/docs/docsStore.ts#L599) | Text editor ⇄ Structure. |
-| `reparseSource` | [601](../../src/docs/docsStore.ts#L601) | rebuild everything from a raw text (used by the dead `SourceEditor`'s Apply): `textToLines` → `autoStructure` → new groups, **marks and frames reset**, `blockAssigns` cleared. |
+| `reparseSource` | [601](../../src/docs/docsStore.ts#L601) | rebuild everything from a raw text (its only caller was the `SourceEditor` removed in Phase 0 — no callers now): `textToLines` → `autoStructure` → new groups, **marks and frames reset**, `blockAssigns` cleared. |
 | `applyBlocks` | [643](../../src/docs/docsStore.ts#L643) | §4.6 — the identity-preserving rebuild from the Text editor. |
 | `openPreview`, `closePreview` | [678](../../src/docs/docsStore.ts#L678) | the previewer — no callers of `openPreview`. |
 | `setDocView`, `navToGroup`, `focusGroup` | [681](../../src/docs/docsStore.ts#L681)–[684](../../src/docs/docsStore.ts#L684) | middle-section routing. `navToGroup` unused. |
@@ -426,7 +426,7 @@ It is a regex scan, not a real XML parser — deliberate and small; the test at 
 
 ### 5.4 [src/docs/DocsView.tsx](../../src/docs/DocsView.tsx) — the tab
 
-**Purpose:** the whole Documents screen. Mounted by `BrollCanvasApp` when `view === "docs"` ([BrollCanvasApp.tsx:88](../../src/BrollCanvasApp.tsx#L88)); the TopBar's "Documents" button (it is the first button in the view switch) sets that view ([TopBar.tsx:29-31](../../src/canvas/TopBar.tsx#L29)).
+**Purpose:** the whole Documents screen. Mounted by `BrollCanvasApp` when `view === "docs"` ([BrollCanvasApp.tsx:87](../../src/BrollCanvasApp.tsx#L87)); the TopBar's "Documents" button (it is the first button in the view switch) sets that view ([TopBar.tsx:29-31](../../src/canvas/TopBar.tsx#L29)).
 
 **Layout** (class `library-view docs-view`, [DocsView.tsx:892](../../src/docs/DocsView.tsx#L892)):
 
@@ -457,7 +457,7 @@ Note: the README's "icon rail with one icon per document" and "source-editor ico
 | `useClickDouble(single, double)` | [92](../../src/docs/DocsView.tsx#L92) | fire single OR double, not both (230 ms window). |
 | `groupEls` | [115](../../src/docs/DocsView.tsx#L115) | module-level `Map<groupId, element>` for scroll-to-group (only used by the dead `navTarget` path). |
 | `NavSection` | [119](../../src/docs/DocsView.tsx#L119) | collapsible nav block with title/count/action. |
-| `StructurePanel` | [149](../../src/docs/DocsView.tsx#L149) | the **Structure | B-Rolls** tabs: Structure lists hooks then paragraphs (`focusGroup` on click, `+ Hook`/`+ Paragraph` → `addGroup`); B-Rolls lists every mark in document order with a `nav-clipdot` (teal when `clip` is set, [styles.css:1674](../../src/styles.css#L1674)) and `navToBroll` on click. |
+| `StructurePanel` | [149](../../src/docs/DocsView.tsx#L149) | the **Structure | B-Rolls** tabs: Structure lists hooks then paragraphs (`focusGroup` on click, `+ Hook`/`+ Paragraph` → `addGroup`); B-Rolls lists every mark in document order with a `nav-clipdot` (teal when `clip` is set, [styles.css:1587](../../src/styles.css#L1587)) and `navToBroll` on click. |
 | `DocNav` | [227](../../src/docs/DocsView.tsx#L227) | the left aside: Master prompts section (+ adds, rows open the editor, trash deletes), `StructurePanel`, **Upload document**. Labels `H1/P1` are computed per doc ([DocsView.tsx:229-234](../../src/docs/DocsView.tsx#L229)). |
 | `ExtraMenu` | [298](../../src/docs/DocsView.tsx#L298) | the `+` popover listing `extras[side]`; closes on outside pointerdown, registered in the capture phase (the listener runs before the clicked element's own handlers, so it cannot be swallowed). |
 | `LineBlock` | [337](../../src/docs/DocsView.tsx#L337) | one line: index, word chip, left extras, editable core, right extras, copy/JSON/delete, duration/model chips, `BrollRow`s, the floating Mark button. Details in §4.3/§4.4. |
@@ -491,23 +491,17 @@ Note: the README's "icon rail with one icon per document" and "source-editor ico
 
 **Gotcha (my reading):** the seed key includes `doc.updatedAt`. Any store change to the doc while the Text tab is open (renaming in the head input, dragging the word slider, adding a master prompt) bumps `updatedAt` and re-seeds `blocksRef` from `doc.source` during the next render, while the DOM rows keep their typed text (their keys use `version`, not `updatedAt`). Rows you then keep typing in re-sync through `onCommit`, but rows you already edited and don't touch again would be applied from the stale `blocksRef`. I did not run this; it is a possible edge case worth testing.
 
-### 5.6 [src/docs/SourceEditor.tsx](../../src/docs/SourceEditor.tsx) — the structure overlay (DEAD, does not compile)
+### 5.6 src/docs/SourceEditor.tsx — the structure overlay (removed in Phase 0)
 
-**Purpose (as written):** an overlay showing `doc.source` one row per paragraph with a live gutter badge from `classifyParas` (`H1`, `P2-L3`, `unused`) and a summary from `autoStructure` ([SourceEditor.tsx:46-55](../../src/docs/SourceEditor.tsx#L46)); Enter splits a row, Backspace merges, Esc closes, **Apply & restructure** → `reparseSource(doc.id, live.join("\n"))` ([SourceEditor.tsx:175](../../src/docs/SourceEditor.tsx#L175)).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (It was the old "Apply & restructure" overlay; it referenced store fields that no longer existed and was one of the three files that broke `tsc --noEmit`. `TextEditor` had already replaced it; `docsStore.reparseSource` and `docsCore.classifyParas` were its callers and are now called by nothing but tests. The README's "source editor (bottom rail icon)" text describes it.)
 
-**Status:** it is imported **nowhere** (grep), and it reads `s.sourceEditorOpen` / `setSourceEditorOpen` ([SourceEditor.tsx:41](../../src/docs/SourceEditor.tsx#L41), [:60](../../src/docs/SourceEditor.tsx#L60)) which **do not exist** in `DocsState`. Because `tsconfig.json` includes all of `src`, `npx tsc --noEmit` fails on it (I ran it: errors at SourceEditor.tsx 41 and 60, plus unrelated ones in `NodeEditor.tsx` and `PlayerModal.tsx`). So `npm run build` (which is `tsc --noEmit && vite build`) currently fails, while `npm run dev` / `tauri dev` work because Vite does not typecheck and never bundles an un-imported file. The `TextEditor` replaced it; the README's "source editor (bottom rail icon)" text describes this dead component.
+### 5.7 src/docs/FrameGallery.tsx — frame picker (removed in Phase 0)
 
-### 5.7 [src/docs/FrameGallery.tsx](../../src/docs/FrameGallery.tsx) — frame picker (not mounted)
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (It was a popover to pick a start/end frame from the canvas's images. `openFramePick` — the only way to set `framePick` — still has no callers, `setFrame` now has none, and `canvasBuilder` does NOT read `startFrame`/`endFrame` (I checked every use). So frames are **data only**: the fields survive in the model and the JSON export.)
 
-**Purpose (as written, header [FrameGallery.tsx:1-9](../../src/docs/FrameGallery.tsx#L1)):** a popover to pick a start/end frame from the **canvas's** images: it reads `useCanvas.nodes` ([:59](../../src/docs/FrameGallery.tsx#L59)), collects ready `asset` images and ready `genImage` results with their `posterKey ?? blobKey` and `liked` flag ([:65-86](../../src/docs/FrameGallery.tsx#L65)); search box auto-focused; **♥ liked filter on by default**; liked first; `Tab`/`Shift+Tab` cycle tiles, arrows move (4 columns), `Enter` picks, `Esc` closes ([:117-144](../../src/docs/FrameGallery.tsx#L117)); × clears (`setFrame(target, null)`); it anchors under the button rect and flips above if it would overflow ([:111-115](../../src/docs/FrameGallery.tsx#L111)); a small GSAP fade-in (GSAP is the animation library the app uses; `gsap.fromTo` slides an element from one style to another over a duration) unless the OS asks for reduced motion.
+### 5.8 src/docs/MediaPreview.tsx — zoomable previewer (removed in Phase 0)
 
-**Status:** not imported anywhere, and `openFramePick` (the only way to set `framePick`) has no callers. README confirms: "Frames moved out of this tab entirely (the data survives in the model and JSON; the canvas pipeline uses it)". `canvasBuilder` does NOT actually read `startFrame`/`endFrame` either (I checked every use in `canvasBuilder.ts` — none). So today frames are **data only**.
-
-### 5.8 [src/docs/MediaPreview.tsx](../../src/docs/MediaPreview.tsx) — zoomable previewer (not mounted)
-
-**Purpose (as written):** full-screen overlay for `useDocs.preview`; images zoom (wheel ×1.12, buttons ×1.25, clamp 0.4–8, drag to pan with pointer capture — the element keeps receiving pointer moves even after the pointer leaves it —, double-click resets), videos just play with controls; Esc closes via a capture-phase window listener ([MediaPreview.tsx:21-31](../../src/docs/MediaPreview.tsx#L21)).
-
-**Status:** not imported anywhere; `openPreview` has no callers. The canvas has its own fullscreen overlay (`FullscreenOverlay` in `BrollCanvasApp`, chapter 06).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (It read `useDocs.preview`; `openPreview` still has no callers. The canvas has its own fullscreen overlay — `FullscreenOverlay` in `BrollCanvasApp`, chapter 06.)
 
 ### 5.9 [src/docs/SettingsView.tsx](../../src/docs/SettingsView.tsx) — the parts that feed the tab
 
@@ -534,17 +528,17 @@ Internal: `itemAbsPath` ([:68](../../src/docs/canvasBuilder.ts#L68)) first live 
 
 ### 5.11 [src/canvas/LinesNav.tsx](../../src/canvas/LinesNav.tsx) — the canvas-side navigator
 
-**Purpose:** a right-docked, drag-resizable rail on the **canvas** tab listing the project's script lines (grouped), b-rolls, and "Other" media; click → jump to the stamped node (§4.7 step 8). Mounted in `BrollCanvasApp` when `useApp.linesOpen` ([BrollCanvasApp.tsx:73](../../src/BrollCanvasApp.tsx#L73)); toggled by the left rail button.
+**Purpose:** a right-docked, drag-resizable rail on the **canvas** tab listing the project's script lines (grouped), b-rolls, and "Other" media; click → jump to the stamped node (§4.7 step 8). Mounted in `BrollCanvasApp` when `useApp.linesOpen` ([BrollCanvasApp.tsx:72](../../src/BrollCanvasApp.tsx#L72)); toggled by the left rail button.
 
 - Finds the doc by `projectId` ([LinesNav.tsx:50-53](../../src/canvas/LinesNav.tsx#L50)) and calls `useDocs.init()` on project change ([:47-49](../../src/canvas/LinesNav.tsx#L47)) "opening a project straight into the canvas must still know its script".
 - Width remembered per project in `localStorage` key `bcv:linesnav:<projectId>` (`none` when no project) ([:57-61](../../src/canvas/LinesNav.tsx#L57)), default 264 px, clamped 200–520 while dragging ([:144](../../src/canvas/LinesNav.tsx#L144)).
-- **Status dots** ([:65-91](../../src/canvas/LinesNav.tsx#L65)): from the live canvas, map each stamped `videoGen`/`imageGen` to its stamp; then for every result node (`genId`), mark the stamp `done` if any result is `picked`, `liked` if any is liked. The selector returns a joined **string** (primitive) so zustand's equality check is cheap — same trick as `GalleryDock`. Green dot = done ([styles.css:1794](../../src/styles.css#L1794)), heart = liked. For b-rolls the dot is also green when a clip is assigned.
+- **Status dots** ([:65-91](../../src/canvas/LinesNav.tsx#L65)): from the live canvas, map each stamped `videoGen`/`imageGen` to its stamp; then for every result node (`genId`), mark the stamp `done` if any result is `picked`, `liked` if any is liked. The selector returns a joined **string** (primitive) so zustand's equality check is cheap — same trick as `noteBits` (chapter 10). Green dot = done ([styles.css:1708](../../src/styles.css#L1708)), heart = liked. For b-rolls the dot is also green when a clip is assigned.
 - **Other** tab ([:94-112](../../src/canvas/LinesNav.tsx#L94)): assets and gen results on this canvas that belong to no stamped generator.
 - `centerOn(nodeId)` ([:21](../../src/canvas/LinesNav.tsx#L21)) selects (no undo snapshot) and `fitView`s with `maxZoom 1`, 420 ms.
 
-### 5.12 [src/canvas/GalleryDock.tsx](../../src/canvas/GalleryDock.tsx) — checked: not part of the Documents tab
+### 5.12 src/canvas/GalleryDock.tsx — checked: not part of the Documents tab (removed in Phase 0)
 
-The assignment asked me to cover it "if it serves the docs frame picking". It does not: it imports nothing from `src/docs`, it is the canvas's right-side **Gallery inspector** (canvas images + the Gallery tab's images; right-click → start/end frame or ingredient on the *selected video generators*, double-click → add to canvas). It belongs to chapter 06. The only link to this chapter is indirect: the frames it assigns go into `videoGen` nodes, including the ones `canvasBuilder` created.
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* (It never served the docs frame picking — it imported nothing from `src/docs`. The live way to put a library image into a video generator's frame slot is the embedded Library's right-click items, which call `assignFrameFromSpec` in `src/canvas/frameAssign.ts`, chapter 11 §5.13.)
 
 ### 5.13 [src-tauri/src/main.rs](../../src-tauri/src/main.rs) — `env_var`
 
@@ -589,7 +583,7 @@ I ran `npx vitest run tests/docs.test.ts`: **21 tests pass**. What each block pr
 | auto-structure | [112-177](../../tests/docs.test.ts#L112) | Heading-style HOOK/BODY; glued bold headers (`HOOK 1This…`, `BODYFirst, apples…`); `HOOK 1: "…"` and `BODY (VO):` with quoted content; bare `HOOKS` list; "Hook them with…" is content; **blocks are never auto-split**. |
 | live editing math | [180-217](../../tests/docs.test.ts#L180) | `refindMarks`, `mergeLines` (clip rides along), `splitLineAt` (straddler dropped; offset 0 → null). |
 | query tokens | [219-225](../../tests/docs.test.ts#L219) | `toggleQueryToken` (function has no app callers any more). |
-| per-row classification | [227-254](../../tests/docs.test.ts#L227) | gutter roles/labels for the (dead) SourceEditor. |
+| per-row classification | [227-254](../../tests/docs.test.ts#L227) | gutter roles/labels for the former SourceEditor (removed in Phase 0). |
 | structureBlocks | [256-280](../../tests/docs.test.ts#L256) | routing into hook 2 / new paragraph; unrouted blocks follow the current group. |
 | linePrompt | [283-293](../../tests/docs.test.ts#L283) | master prompt + He/She says + quoted line; no mp → `She says: "Hello."`. |
 | canvas pipeline specs | [295-360](../../tests/docs.test.ts#L295) | UGC prompt includes extras (`"And Never eat tilapia. okay?"`), `omni → omni-flash`, label `H1-L1`; b-roll clip vs gen specs with `path` from roots. |
@@ -609,7 +603,7 @@ Nothing in the store or the React components is tested (they need a DOM and Inde
 | docs → **Prompts** | `PromptPicker` writes into a master prompt via `useDocs.patchMasterPrompt` — it reaches the docs store through a dynamic `import("../docs/docsStore")` ([PromptPicker.tsx:94](../../src/prompts/PromptPicker.tsx#L94)), so the prompts folder does not statically depend on docs | chapter 13 |
 | docs → **canvas + storage** | `canvasBuilder`: `getStorage().listCanvases/loadCanvas/saveCanvas/getIndex/setIndex`, `canvasStore.mutate`, `saveNow`, `refreshTabs` | chapter 04 / 05 |
 | docs → **generation** | node `data` stamps `lineId/markId/label/lineText`; `resultName` in `genFeature.ts` names takes `"P1-L1 - …"` | chapter 09 |
-| docs → **Terminal** | `log(tag, text)` with tags `docs`, `ai`, `broll`, `frame`, `edit`, `prompt`, `json`, `build`; `TerminalPanel` prints `documentJson` (the older `TerminalDrawer.tsx` has the same button at [:106-111](../../src/terminal/TerminalDrawer.tsx#L106) but is not mounted anywhere — grepped) | chapter 09 |
+| docs → **Terminal** | `log(tag, text)` with tags `docs`, `ai`, `broll`, `frame`, `edit`, `prompt`, `json`, `build`; `TerminalPanel` prints `documentJson` | chapter 09 |
 | docs → **Tauri** | `invoke("env_var")` + `isTauri` | chapter 03 |
 | **canvas** → docs | `LinesNav` reads `useDocs.docs` by project and calls `init()`; `FlowCanvas` consumes `pendingFocus` | chapter 05 / 06 |
 | **controller** → docs | `enterProject` calls `useDocs.select(null)` if the selected doc belongs to another project | chapter 04 |
@@ -622,14 +616,14 @@ Nothing in the store or the React components is tested (they need a DOM and Inde
 **Patterns in use**
 
 1. **Store / pure core / view** — `docsStore.ts` owns state + persistence, `docsCore.ts` is pure rules, `DocsView.tsx`/`TextEditor.tsx` are views that only call actions. Evidence: the header of `docsCore.ts` says "pure and unit-tested" ([docsCore.ts:1-5](../../src/docs/docsCore.ts#L1)); 21 tests exist for the core and zero for the views. Trade-off: some duplication (`autoStructure`, `classifyParas`, `structureBlocks` each re-walk the header rules) in exchange for testability.
-2. **Write-through persistence in a dedicated database** — every `patchDoc` calls `persist` ([docsStore.ts:166-172](../../src/docs/docsStore.ts#L166)). Simple and crash-safe; no debounce means many small writes while typing (softened by the 350 ms commit debounce in `LineBlock`). Using a separate `broll-docs` DB keeps the canvas `StorageAdapter` (the ClipPilot merge seam, chapter 04) untouched — but it also means the docs do NOT go through the adapter, so a host app that swaps storage would not carry documents along. (My reading; `docs/MERGE_CONTRACT.md` never mentions the Documents tab — its "Document versioning" section is about the canvas JSON schema.)
+2. **Write-through persistence in a dedicated database** — every `patchDoc` calls `persist` ([docsStore.ts:166-172](../../src/docs/docsStore.ts#L166)). Simple and crash-safe; no debounce means many small writes while typing (softened by the 350 ms commit debounce in `LineBlock`). Using a separate `broll-docs` DB keeps the canvas `StorageAdapter` (the seam an alternate backend or a future host shell would replace, chapter 04) untouched — but it also means the docs do NOT go through the adapter, so a host that swaps storage would not carry documents along (my reading).
 3. **Content-anchored marks** — a mark stores its `text`, not just offsets, so `refindMarks` can survive edits ([docsCore.ts:317-321](../../src/docs/docsCore.ts#L317)). This is what lets the text *be* the editor instead of a locked field.
 4. **Uncontrolled editing** — both editors keep the DOM authoritative during typing and only sync to the store on debounce/blur/structural keys. The reason is spelled out in [TextEditor.tsx:6-11](../../src/docs/TextEditor.tsx#L6): "nothing can yank the caret".
 5. **Stable identity + stamps** — `applyBlocks` reuses old `DocLine` objects for unchanged text ([docsStore.ts:654-668](../../src/docs/docsStore.ts#L654)) so `lineId` stays stable; `canvasBuilder` stamps `lineId/markId` into node data and **reconciles** (add/update/remove) instead of rebuilding ([canvasBuilder.ts:11-14](../../src/docs/canvasBuilder.ts#L11)). Together they make "press Build again" idempotent (doing it twice gives the same result as doing it once): positions and generated results survive. If you broke either (new ids on every apply, or rebuild-from-scratch), every rebuild would wipe the user's layout and takes.
 6. **Dependency inversion for the AI key** — the page never sees a baked-in secret; it asks Rust (`env_var`) at runtime and degrades to a toast ([docsStore.ts:303-313](../../src/docs/docsStore.ts#L303)). The feature is optional by design.
 7. **Embedding instead of duplicating** — the mini Library is the real `LibraryView` with an `embed` contract (`mode`, `onPick`, `onDouble`, `menuExtras`, [LibraryView.tsx:84-89](../../src/library/LibraryView.tsx#L84)), not a copy. Same for the Prompts picker (`mp` target).
 8. **Cross-view navigation by stamp, not by id** — `LinesNav` → `pendingFocus` → `FlowCanvas` effect. The canvas id is never stored in the document; the pair is found by name (`"{doc} · UGC"`) and the node by stamp, so the document never depends on canvas internals.
-9. **Primitive selectors** — `LinesNav` joins its derived status into one string so zustand's `===` check prevents re-render storms while the canvas updates (same trick as `GalleryDock`).
+9. **Primitive selectors** — `LinesNav` joins its derived status into one string so zustand's `===` check prevents re-render storms while the canvas updates (same trick as `noteBits`, chapter 10).
 
 **What the design protects:** the user's marks during rewrites; caret stability; idempotent canvas builds; offline behavior (everything but the AI call works with no network); a secret-free bundle.
 
@@ -637,7 +631,7 @@ Nothing in the store or the React components is tested (they need a DOM and Inde
 
 - *A new per-line setting* (e.g. aspect): add the field to `DocLine` ([types.ts:45](../../src/docs/types.ts#L45)), default it in `newLine` ([docsStore.ts:53](../../src/docs/docsStore.ts#L53)), add a chip in `LineBlock`'s `.doc-line-meta` row, include it in `lineJson`, and carry it in `ugcSpecs` → `reconcileUgc` (both the "changed" check and the new-node data).
 - *A new header word* (e.g. "CTA"): extend the regex in `matchHeader` ([docsCore.ts:241](../../src/docs/docsCore.ts#L241)) and add a test case in the auto-structure block.
-- *Frames back in the UI*: mount `FrameGallery` in `DocsView`, add a button that calls `openFramePick(target, rect)`, and read `startFrame/endFrame` in `reconcileUgc` to connect frame assets.
+- *Frames back in the UI*: write a new picker (the old `FrameGallery.tsx` was removed in Phase 0), mount it in `DocsView`, add a button that calls `openFramePick(target, rect)`, and read `startFrame/endFrame` in `reconcileUgc` to connect frame assets.
 - *A different AI provider*: only `aiStructure` changes (URL, headers, model, response parsing).
 
 ---
@@ -645,22 +639,22 @@ Nothing in the store or the React components is tested (they need a DOM and Inde
 ## 8. Things that trip people up
 
 1. **No ~24-word sentence splitting.** README ("long paragraphs split into sentence lines past ~24 words") and the brief for this chapter say so; the code says the opposite ([docsCore.ts:259-264](../../src/docs/docsCore.ts#L259)) and the tests pin it ([docs.test.ts:127](../../tests/docs.test.ts#L127)). One block = one line; you split with Enter.
-2. **Three files in `src/docs/` are dead:** `SourceEditor.tsx`, `FrameGallery.tsx`, `MediaPreview.tsx` are imported nowhere. `SourceEditor.tsx` references store fields that no longer exist, so **`tsc --noEmit` (and therefore `npm run build`) fails** today; `vite`/`tauri dev` still run.
+2. **Three files in `src/docs/` were dead and were removed in Phase 0:** `SourceEditor.tsx`, `FrameGallery.tsx`, `MediaPreview.tsx` were imported nowhere, and `SourceEditor.tsx` referenced store fields that no longer existed, which broke `tsc --noEmit` (and so `npm run build`) while `vite`/`tauri dev` still ran. Since Phase 0 `tsc` is green and `npm run check` (= `tsc --noEmit && vitest run`) is the gate. See the Migration log in chapter 17.
 3. **Dead store actions:** `deleteDocument`, `setTargetGroup`, `addSourceLine`, `navToGroup`, `openFramePick`, `openPreview/closePreview`, `patchLine` (as an action) have no callers; `libPlayer` is written by `openLibPlayer` but never read, so double-clicking a clip card does nothing. `toggleQueryToken` in `docsCore` has no app callers. The README passages about an icon rail, right-click-to-delete documents, "click source lines to place them", frame cards, and the docked big player describe older versions.
 4. **Three prompt composers, two behaviors:** per-line Copy JSON and Build canvases use `masterPrompts[0]`; **Export JSON does not** (`documentJson` passes no master prompt, [docsCore.ts:208](../../src/docs/docsCore.ts#L208)). Only the *first* master prompt is ever used for prompts; extra master prompts are stored and exported but never applied.
-5. **Word colors:** README says "orange past the lower bound"; the code returns `under` = yellow ([docsCore.ts:111-116](../../src/docs/docsCore.ts#L111), CSS [styles.css:1327](../../src/styles.css#L1327)); the old `.doc-words.warn` orange class at [styles.css:1148](../../src/styles.css#L1148) is unused.
+5. **Word colors:** README says "orange past the lower bound"; the code returns `under` = yellow ([docsCore.ts:111-116](../../src/docs/docsCore.ts#L111), CSS [styles.css:1245](../../src/styles.css#L1245)); the old `.doc-words.warn` orange class at [styles.css:1091](../../src/styles.css#L1091) is unused.
 6. **`contentEditable="plaintext-only"`** was for years a Chromium/WebKit-only value (Firefox only added it in version 136, 2025 — my knowledge, not something the code can tell you). The app targets WebView2 (Chromium) so it is fine; a browser that does not know the value treats it as plain `contentEditable` (pasted formatting could sneak in).
 7. **Header guard:** a paragraph that starts with "Hook" but is not bold, has no number, no separator, and has text after it is **content**, not a header. If your `.docx` uses plain (not bold, not Heading) `HOOK 1` lines, the number makes them match anyway; plain `BODY` alone matches because nothing follows it.
 8. **Replacing a document by uploading again** keeps the id and master prompts, but the in-memory map key mismatch (§5.3 gotcha) may show the old content until restart — my reading, worth verifying.
 9. **Renaming the document and pressing Build canvases** makes a new `"{new name} · UGC"` pair; the old canvases stay.
 10. **`structureBlocks` keeps empty groups** (no-op filter at [docsCore.ts:529](../../src/docs/docsCore.ts#L529)), `autoStructure` drops them — so the Text editor path can produce an empty hook card that the upload path would not.
 11. **AI structuring is only offered when the Structure tab shows zero groups.** Once any group exists the button disappears; delete the groups (or re-upload) to see it again. In browser demo mode it always toasts "not found" because `isTauri` is false.
-12. **`reparseSource` resets marks and frames** (the dead SourceEditor's path); `applyBlocks` (the live TextEditor path) preserves them for unchanged lines. Editing a line's text in the Text editor gives it a new id, so its canvas node is removed and re-added on the next build (and its marks are gone).
+12. **`reparseSource` resets marks and frames** (the former SourceEditor's path — no caller since Phase 0); `applyBlocks` (the live TextEditor path) preserves them for unchanged lines. Editing a line's text in the Text editor gives it a new id, so its canvas node is removed and re-added on the next build (and its marks are gone).
 13. **The Text editor applies on unmount**, which includes switching to the Canvas/Library tab — edits you thought were "just typing" get committed and can restructure the document (with a toast).
 14. **Terminal tags** used here: `docs`, `ai`, `broll`, `frame`, `edit`, `prompt`, `json`, `build` — all at level `info` via the legacy `log()` ([terminalStore.ts:96](../../src/terminal/terminalStore.ts#L96)).
 15. **Factory reset** in Settings deletes the `broll-docs` database — documents are gone with the projects.
-16. **Stale text inside the live code:** the header comment of `DocsView.tsx` ([DocsView.tsx:1-17](../../src/docs/DocsView.tsx#L1)) still describes the icon rail, frame cards and the docked player of the older version, and the Structure tab's empty state says "fix the source (bottom-left icon)" ([DocsView.tsx:851](../../src/docs/DocsView.tsx#L851)) — that icon (the dead `SourceEditor`) no longer exists. Trust the code below the comments, not the comments.
-17. **`PromptPicker` is mounted twice while the Documents tab is open** — once by `BrollCanvasApp` for everyone ([BrollCanvasApp.tsx:90](../../src/BrollCanvasApp.tsx#L90)) and once more inside `DocsView` ([DocsView.tsx:894](../../src/docs/DocsView.tsx#L894)). Both read the same `useApp.promptPicker` and both render `null` until it is set, so normally nothing shows; when you press "Library" on a master prompt, two identical overlays are stacked and the top one takes the click (picking closes both). Harmless as far as I can tell, but wasteful — my reading, not run.
+16. **Stale text inside the live code:** the header comment of `DocsView.tsx` ([DocsView.tsx:1-17](../../src/docs/DocsView.tsx#L1)) still describes the icon rail, frame cards and the docked player of the older version, and the Structure tab's empty state says "fix the source (bottom-left icon)" ([DocsView.tsx:851](../../src/docs/DocsView.tsx#L851)) — that icon belonged to `SourceEditor`, which was removed in Phase 0. Trust the code below the comments, not the comments.
+17. **`PromptPicker` is mounted twice while the Documents tab is open** — once by `BrollCanvasApp` for everyone ([BrollCanvasApp.tsx:89](../../src/BrollCanvasApp.tsx#L89)) and once more inside `DocsView` ([DocsView.tsx:894](../../src/docs/DocsView.tsx#L894)). Both read the same `useApp.promptPicker` and both render `null` until it is set, so normally nothing shows; when you press "Library" on a master prompt, two identical overlays are stacked and the top one takes the click (picking closes both). Harmless as far as I can tell, but wasteful — my reading, not run.
 
 ---
 
@@ -674,5 +668,5 @@ Nothing in the store or the React components is tested (they need a DOM and Inde
 6. **Q:** Why can you press Build canvases twice without ruining your layout?  **A:** nodes are stamped `lineId`/`markId`; `reconcileUgc/Broll` update in place, add new, remove gone; kept nodes keep positions; `applyBlocks` keeps line ids stable for unchanged text.
 7. **Q:** How does clicking a line in `LinesNav` reach a node on a canvas that is not open?  **A:** `jumpToStamp` finds the `"{doc} · UGC"` canvas by project + name, sets `useApp.pendingFocus = { key: "lineId", value }`, calls `switchToCanvas`; `FlowCanvas`'s effect finds the stamped node after the switch, clears `pendingFocus`, selects and `fitView`s to it.
 8. **Q:** Where does the OpenRouter key come from, and what if it is missing?  **A:** `invoke("env_var", { name: "OPENROUTER_API_KEY" })` → Rust `std::env::var`; missing (or browser mode) → toast "OPENROUTER_API_KEY not found in your environment" and nothing is sent.
-9. **Q:** Which files in `src/docs/` are not part of the running app?  **A:** `SourceEditor.tsx` (also breaks `tsc`), `FrameGallery.tsx`, `MediaPreview.tsx` — none is imported.
+9. **Q:** Which files in `src/docs/` are not part of the running app?  **A:** None any more — `SourceEditor.tsx`, `FrameGallery.tsx` and `MediaPreview.tsx` were the three unmounted files, and Phase 0 deleted them. Some *actions* in `docsStore` are still dead (§5.3).
 10. **Q:** Is anything in this tab undoable with Ctrl+Z?  **A:** No — the docs store has no history. The only undo snapshot is taken when Build canvases edits the *currently open* canvas through `canvasStore.mutate`.

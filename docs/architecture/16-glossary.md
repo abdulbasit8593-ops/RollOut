@@ -74,7 +74,7 @@
 
 ## D
 
-- **dead code** — code that exists in the repo but nothing imports or calls it. The chapters name the dead files they found (after grepping for callers). *(07, 08, 12, 13, 14)*
+- **dead code** — code that exists in the repo but nothing imports or calls it. The chapters named the dead files they found (after grepping for callers); Phase 0 deleted them, so what is left is a few dead store *actions*. *(07, 08, 12, 13, 14, 17)*
 - **debounce** — wait until the trigger has been quiet for N ms, then act once (autosave 500 ms, manifest writes 1.5 s, line edits 350 ms). *(04, 11, 12)*
 - **debug build / release build** — fast-to-compile with checks / optimized for speed and size. cargo puts them in `target/debug/` and `target/release/`. *(02)*
 - **dependency / devDependency** — a library the app needs at run time / only while building or testing (in `package.json`). *(02)*
@@ -230,6 +230,7 @@
 - **path vs URL** — a path (`C:\clips\a.mp4`) says where a file is on disk and cannot be loaded by a web page; a URL (`https://`, `blob:`, `http://asset.localhost/…`) can. *(08)*
 - **`pendingFocus`** — a note in `appStore` ("when you land on a canvas, find the node stamped X and glide to it") used by LinesNav. *(06, 12)*
 - **persist / write-through** — save so data survives closing the app / save immediately after every change. *(01, 12)*
+- **Phase 0** — the first step of the platform conversion (2026-08-28): the tree went under git, the unmounted leftovers this guide had flagged were deleted (13 components, `imageGenFeature.ts`, `galleryMedia.ts`), the frame-assignment helpers moved to `src/canvas/frameAssign.ts`, `npm run check` (`tsc --noEmit && vitest run`) became the gate, and the old host-app merge wording was removed. Its Migration log and decision log are chapter 17. *(17)*
 - **pile / stack** — several cards cascaded on top of each other (14 px offsets) taking one slot; `data.stacked = true`; the top card shows the count, one visible edge carries `countLabel`. *(05, 10)*
 - **placeholder** — (1) an asset card shown instantly with a spinner while the file is read (`status: "processing"`); (2) the placeholder *transport*: the zero-credit local painter in `gen/placeholder.ts`. *(07, 09)*
 - **plugin (Tauri plugin)** — a ready-made bundle of commands added with `.plugin(...)` plus a matching npm package: `dialog` (pickers) and `fs` (file system). *(02, 03)*
@@ -298,7 +299,7 @@
 
 ## T
 
-- **tab / view** — in this app just a string in `appStore.view` (`"canvas" | "library" | "prompts" | "docs" | "settings" | "gallery"`), not a browser tab. *(14)*
+- **tab / view** — in this app just a string in `appStore.view` (`"canvas" | "library" | "prompts" | "docs" | "settings"`; the never-used `"gallery"` member was removed in Phase 0), not a browser tab. *(14)*
 - **tainted canvas** — drawing a cross-origin image/video onto a `<canvas>` marks it tainted and `toBlob()` refuses; file-served media (`asset.localhost`) counts as cross-origin, so the clip editor re-fetches bytes into a same-origin `blob:` URL. *(11)*
 - **Tauri** — the framework that wraps a web page in a native window (Rust host + webview), provides file dialogs, file access, the asset protocol and IPC. Version 2. *(01, 03)*
 - **terminal** — the app's own log panel (not the OS terminal): a store of lines with a level; everything narrates into it. *(09, 14)*
