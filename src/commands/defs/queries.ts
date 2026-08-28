@@ -53,7 +53,8 @@ export function registerQueryCommands(bus: CommandBus): void {
         view: useApp.getState().view,
         projectOpen,
         canvasOpen: projectOpen && canvasStore.getState().id !== null,
-        commands: bus.listCommands().length,
+        commands: bus.listCommands({ agentVisible: true }).length,
+        commandsTotal: bus.listCommands().length,
         schemaVersion: SCHEMA_VERSION,
       };
     },

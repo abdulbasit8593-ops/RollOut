@@ -11,7 +11,7 @@ import { useProjects } from "../projects/projectsStore";
 import { term } from "../terminal/terminalStore";
 
 /** Errors that mean "the caller got it wrong", not "something broke" — warn, do not scream. */
-const SOFT_CODES = new Set(["NOT_AVAILABLE", "BAD_PARAMS", "UNKNOWN_COMMAND", "NOT_FOUND", "REJECTED", "SINGLE_CANVAS", "EMPTY_CLIPBOARD", "CATEGORY_DISABLED", "NOT_A_GENERATOR", "EMPTY_DOC", "WRONG_PROJECT", "UNSUPPORTED_ITEM", "UNSUPPORTED_NODE", "NOT_READY", "NO_CANVAS_VIEW"]);
+const SOFT_CODES = new Set(["NOT_AVAILABLE", "BAD_PARAMS", "UNKNOWN_COMMAND", "NOT_FOUND", "REJECTED", "SINGLE_CANVAS", "EMPTY_CLIPBOARD", "CATEGORY_DISABLED", "NOT_A_GENERATOR", "EMPTY_DOC", "WRONG_PROJECT", "UNSUPPORTED_ITEM", "UNSUPPORTED_NODE", "NOT_READY", "NO_CANVAS_VIEW", "NO_SELECTION", "PROJECT_OPEN"]);
 
 export function installBusHooks(bus: CommandBus): void {
   bus.setHooks({

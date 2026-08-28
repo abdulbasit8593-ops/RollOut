@@ -86,7 +86,7 @@ export function registerViewCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "help.toggleCheatsheet", title: "Keyboard shortcuts", description: "Show or hide the keyboard cheatsheet overlay.", params: openFlag, undo: "none", availableWhen: "always", agentVisible: false },
+    { name: "help.toggleCheatsheet", title: "Keyboard shortcuts", description: "Show or hide the keyboard cheatsheet overlay (mounted inside a project).", params: openFlag, undo: "none", availableWhen: "projectOpen", agentVisible: false },
     ({ open }) => useApp.getState().toggleCheatsheet(open),
   );
 

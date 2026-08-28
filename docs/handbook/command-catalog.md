@@ -16,7 +16,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.appendPrompts` | `genIds` `text` | internal | canvasOpen | yes | Append text to the end of every listed generator's prompt (one undo step). |
 | `canvas.clearSelection` | — | none | canvasOpen | yes | Deselect every node and edge. |
 | `canvas.commitPrompt` | `nodeId` `prompt` | internal | canvasOpen | yes | Replace a generator's prompt (one undo step when it actually changed). |
-| `canvas.connect` | `source` `target` `sourceHandle` `targetHandle` | internal | canvasOpen | yes | Draw an edge between two handles. The store applies the wiring rules and refuses duplicates or illegal pairs (REJECTED). |
+| `canvas.connect` | `source` `target` `sourceHandle?` `targetHandle?` | internal | canvasOpen | yes | Draw an edge between two handles. The store applies the wiring rules and refuses duplicates or illegal pairs (REJECTED). |
 | `canvas.copySelection` | — | none | canvasOpen | yes | Copy the selection (and its whole workflow) to the in-app clipboard. |
 | `canvas.deleteEdge` | `edgeId` | internal | canvasOpen | yes | Remove one edge by id. |
 | `canvas.deleteNodes` | `nodeIds` | internal | canvasOpen | yes | Delete the given nodes and every edge touching them. |
@@ -24,7 +24,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.duplicateSelection` | `nodeIds?` | internal | canvasOpen | yes | Clone the selected nodes (and the edges between them) 28 px down-right. |
 | `canvas.importViaPicker` | `originClient?` | internal | canvasOpen | no | Open the native file picker and add the chosen media to the canvas. |
 | `canvas.ingestFiles` | `files` `origin?` | internal | canvasOpen | yes | Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import. |
-| `canvas.pasteGraph` | `which` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
+| `canvas.pasteGraph` | `which?` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
 | `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
 | `canvas.renameNode` | `nodeId` `name` | none | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. |
 | `canvas.selectAll` | — | none | canvasOpen | yes | Select every node and edge. |
@@ -83,7 +83,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `view.set` | `view` | none | projectOpen | yes | Switch the visible tab: canvas, library, prompts, docs (Documents) or settings. |
 | `view.zoomIn` | — | none | canvasOpen | yes | Zoom the canvas in one step. |
 | `view.zoomOut` | — | none | canvasOpen | yes | Zoom the canvas out one step. |
-| `view.zoomTo` | `zoom` | none | canvasOpen | yes | Set the zoom factor (1 = 100%). |
+| `view.zoomTo` | `zoom?` | none | canvasOpen | yes | Set the zoom factor (1 = 100%). |
 | `view.zoomToSelection` | — | none | canvasOpen | yes | Zoom to the selected nodes; fits everything when nothing is selected. |
 
 ## `tool.*`
@@ -96,7 +96,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `help.toggleCheatsheet` | `open?` | none | always | no | Show or hide the keyboard cheatsheet overlay. |
+| `help.toggleCheatsheet` | `open?` | none | projectOpen | no | Show or hide the keyboard cheatsheet overlay (mounted inside a project). |
 | `help.togglePalette` | `open?` | none | always | no | Show or hide the Ctrl+K command palette. |
 
 ## `terminal.*`
@@ -146,4 +146,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_69 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema._
+_69 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ACTION_LOG_LIMIT, createActionLog, type ActionEntry } from "../src/kernel/commands/actionLog";
+import { ACTION_LOG_LIMIT, createActionLog, summarizeParams, type ActionEntry } from "../src/kernel/commands/actionLog";
 
 const entry = (i: number, ok = true): ActionEntry => ({
   id: `cmd_${i}`,
@@ -42,5 +42,14 @@ describe("action log", () => {
     expect(log.latest()?.error?.code).toBe("BAD_PARAMS");
     log.clear();
     expect(log.entries()).toEqual([]);
+  });
+});
+
+describe("summarizeParams", () => {
+  it("cuts long strings, long arrays and deep objects but keeps counts", () => {
+    expect(summarizeParams({ a: 1, b: "x".repeat(300) })).toEqual({ a: 1, b: `${"x".repeat(200)}… (+100 chars)` });
+    expect(summarizeParams(Array.from({ length: 8 }, (_, i) => i))).toEqual([0, 1, 2, 3, 4, "… (+3 more)"]);
+    expect(summarizeParams({ l1: { l2: { l3: { l4: 1 } } } })).toEqual({ l1: { l2: { l3: "{…}" } } });
+    expect(summarizeParams(null)).toBeNull();
   });
 });

@@ -203,8 +203,9 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   // Phase 2 (D1): the index is GLOBAL across projects — neighbours are chosen
   // among the canvases of THIS project only, so nodes never merge into, and
   // the app never opens, another project's canvas.
+  // Same order the tab strip shows (refreshTabList): index order first, then metas the index does not know yet.
   const mine = new Set(app.canvases.map((c) => c.id));
-  const ordered = index0.order.filter((x) => mine.has(x));
+  const ordered = [...index0.order.filter((x) => mine.has(x)), ...app.canvases.map((c) => c.id).filter((x) => !index0.order.includes(x))];
   const pos = ordered.indexOf(id);
   const siblings = ordered.filter((x) => x !== id);
   const { useLibrary } = await import("../library/libraryStore");
@@ -213,15 +214,20 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
     const targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0];
     const target = await storage.loadCanvas(targetId);
     const cur = canvasStore.getState();
-    if (target && cur.nodes.length > 0) {
-      const tRight = target.nodes.length ? Math.max(...target.nodes.map((n: { position: { x: number }; width?: unknown }) => n.position.x + (typeof n.width === "number" ? n.width : 300))) : 0;
-      const mLeft = Math.min(...cur.nodes.map((n) => n.position.x));
-      const dx = tRight + 140 - mLeft;
-      target.nodes = [...target.nodes, ...cur.nodes.map((n) => ({ ...n, selected: false, position: { x: n.position.x + dx, y: n.position.y } }))];
-      target.edges = [...target.edges, ...cur.edges];
-      await storage.saveCanvas(target);
+    if (target) {
+      if (cur.nodes.length > 0) {
+        const tRight = target.nodes.length ? Math.max(...target.nodes.map((n: { position: { x: number }; width?: unknown }) => n.position.x + (typeof n.width === "number" ? n.width : 300))) : 0;
+        const mLeft = Math.min(...cur.nodes.map((n) => n.position.x));
+        const dx = tRight + 140 - mLeft;
+        target.nodes = [...target.nodes, ...cur.nodes.map((n) => ({ ...n, selected: false, position: { x: n.position.x + dx, y: n.position.y } }))];
+        target.edges = [...target.edges, ...cur.edges];
+        await storage.saveCanvas(target);
+        mergedInto = targetId;
+      }
+      // the Library clips filed under this canvas move to the survivor even when the canvas itself was empty (no dangling root)
       useLibrary.getState().retargetCanvasRoot(id, targetId, target.name);
-      mergedInto = targetId;
+    } else {
+      useLibrary.getState().purgeCanvasRoot(id);
     }
   } else {
     useLibrary.getState().purgeCanvasRoot(id);

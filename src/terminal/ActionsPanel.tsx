@@ -28,7 +28,8 @@ export function ActionsPanel() {
   const canvasId = useCanvas((s) => s.id);
   const pastLen = useCanvas((s) => s.past.length);
   const newest = [...entries].reverse();
-  const undoable = newest.find((e) => e.ok && e.undo !== "none" && e.ctx?.canvasId === canvasId);
+  // only an entry whose handler really took a snapshot (bodies snapshot conditionally: an unchanged prompt commit does not)
+  const undoable = newest.find((e) => e.ok && e.snapshotted && e.ctx?.canvasId === canvasId);
   const canUndo = !!undoable && pastLen > 0;
 
   return (

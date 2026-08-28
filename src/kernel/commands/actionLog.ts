@@ -18,11 +18,28 @@ export interface ActionEntry {
   ok: boolean;
   error?: KernelErrorLike;
   undo: UndoMode;
+  /** a BOUNDED summary of the params (strings cut to 200 chars, arrays to 5 items, depth 3) — never the raw value */
   params: unknown;
+  /** true when the handler took at least one undo snapshot in its synchronous window — the Actions chip offers Undo only then */
+  snapshotted?: boolean;
   ctx?: EventCtx;
 }
 
 export const ACTION_LOG_LIMIT = 200;
+
+/** Shrink params for the log: long strings, long arrays and deep objects are cut, counts are kept. Plain data in, plain data out. */
+export function summarizeParams(v: unknown, depth = 0): unknown {
+  if (typeof v === "string") return v.length > 200 ? `${v.slice(0, 200)}… (+${v.length - 200} chars)` : v;
+  if (typeof v !== "object" || v === null) return v;
+  if (depth >= 3) return Array.isArray(v) ? `[${v.length} items]` : "{…}";
+  if (Array.isArray(v)) {
+    const head = v.slice(0, 5).map((x) => summarizeParams(x, depth + 1));
+    return v.length > 5 ? [...head, `… (+${v.length - 5} more)`] : head;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = summarizeParams(val, depth + 1);
+  return out;
+}
 
 export interface ActionLog {
   append(entry: ActionEntry): void;

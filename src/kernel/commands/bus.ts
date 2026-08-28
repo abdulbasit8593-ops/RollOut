@@ -27,7 +27,7 @@ import {
 import { KernelError, toKernelError } from "../protocol/errors";
 import type { EventCtx, EventName } from "../protocol/events";
 import { ID_PREFIXES, newId } from "../protocol/ids";
-import { createActionLog, type ActionLog } from "./actionLog";
+import { createActionLog, summarizeParams, type ActionLog } from "./actionLog";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -65,6 +65,8 @@ export interface ActiveCommand {
   id: string;
   name: string;
   undo: UndoMode;
+  /** snapshots taken while this command was active (its synchronous window) */
+  snapshots: number;
 }
 
 export interface ListFilter {
@@ -126,6 +128,9 @@ function compactCtx(ctx: EventCtx): EventCtx {
   for (const [k, v] of Object.entries(ctx)) if (typeof v === "string") out[k] = v;
   return out as EventCtx;
 }
+
+/** The command whose handler is running RIGHT NOW (synchronous window), whichever bus it came from — JS is single-threaded, so one slot is exact. */
+let globalActive: ActiveCommand | null = null;
 
 export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
   const hooks: BusHooks = { ...DEFAULT_HOOKS, ...initial };
@@ -206,7 +211,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         const durationMs = elapsed();
         const error = err.toJSON();
         safeEmit("command.failed", { id, name, source, pluginId: opts.pluginId, undo: spec?.undo ?? "none", error, durationMs });
-        actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: false, error, undo: spec?.undo ?? "none", params, ctx });
+        actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: false, error, undo: spec?.undo ?? "none", params: summarizeParams(params), ctx });
         return { id, ok: false, error, durationMs };
       };
 
@@ -216,7 +221,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
           new KernelError(
             "UNKNOWN_COMMAND",
             `No command named "${name}".`,
-            near.length ? `Did you mean: ${near.join(", ")}? (commands.list shows every registered command.)` : "Nothing is registered yet.",
+            near.length ? `Did you mean: ${near.join(", ")}? (commands.list shows every agent-visible command.)` : "Nothing is registered yet.",
           ),
         );
       }
@@ -250,13 +255,17 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
 
       let value: unknown;
       const prev = active;
-      active = { id, name, undo: spec.undo };
+      const prevGlobal = globalActive;
+      const mine: ActiveCommand = { id, name, undo: spec.undo, snapshots: spec.undo === "boundary" ? 1 : 0 };
+      active = mine;
+      globalActive = mine;
       try {
         let pending: unknown;
         try {
-          pending = entry.handler(parsed.data, cctx); // synchronous window — the guard is live here
+          pending = entry.handler(parsed.data, cctx); // synchronous window — the guard and the snapshot count are live here
         } finally {
           active = prev;
+          globalActive = prevGlobal;
         }
         value = await pending;
       } catch (err) {
@@ -270,7 +279,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
       }
       const durationMs = elapsed();
       safeEmit("command.completed", { id, name, source, pluginId: opts.pluginId, undo: spec.undo, durationMs });
-      actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: true, undo: spec.undo, params: parsed.data, ctx });
+      actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: true, undo: spec.undo, params: summarizeParams(parsed.data), snapshotted: mine.snapshots > 0, ctx });
       return value === undefined ? { id, ok: true, durationMs } : { id, ok: true, value, durationMs };
     },
   };
@@ -292,7 +301,8 @@ let lastWarnedId: string | null = null;
  * outside any command (drag start, settle-time rearrange) are silent.
  */
 export function noteSnapshot(): void {
-  const a = commandBus.getActiveCommand();
+  const a = globalActive;
+  if (a) a.snapshots += 1; // the action log records whether the command really took a snapshot
   if (!a || a.undo !== "boundary" || a.id === lastWarnedId) return;
   if (!import.meta.env?.DEV) return; // dev-mode warning only (spec P2.1); vitest sets DEV
 

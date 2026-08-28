@@ -14,6 +14,7 @@ import { useEffect } from "react";
 import { useApp } from "../state/appStore";
 import { pasteAt } from "../canvas/clipboard";
 import { useLibrary } from "../library/libraryStore";
+import { useProjects } from "../projects/projectsStore";
 import { canvasStore } from "../state/canvasStore";
 import { lastMouse } from "../canvas/mouseTracker";
 import { dispatch } from "../kernel/commands/bus";
@@ -35,10 +36,15 @@ export function useShortcuts(): void {
 
       if (isEditableTarget(e)) return; // let inputs behave natively
 
-      // Esc cascade, every tab: palette, editor, then the library panel
+      // Esc cascade, every tab: palette, cheatsheet (a full-screen overlay), editor, then the library panel
       if (e.key === "Escape") {
         if (app.paletteOpen) {
           asKeyboard("help.togglePalette", { open: false });
+          e.preventDefault();
+          return;
+        }
+        if (app.cheatsheetOpen) {
+          asKeyboard("help.toggleCheatsheet", { open: false });
           e.preventDefault();
           return;
         }
@@ -59,6 +65,9 @@ export function useShortcuts(): void {
           return;
         }
       }
+      // On the project gate no canvas command can run (and `view` still says "canvas" — leaveProject never resets it):
+      // stop here instead of dispatching a NOT_AVAILABLE warn per key press.
+      if (useProjects.getState().activeId === null) return;
       // The Library has its own simple interactions — canvas shortcuts
       // (tools, delete, duplicate…) must not fire underneath it.
       if (app.view !== "canvas") return;

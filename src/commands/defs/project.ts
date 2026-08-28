@@ -32,6 +32,7 @@ export function registerProjectCommands(bus: CommandBus): void {
     },
     async ({ projectId }) => {
       requireProject(projectId);
+      if (useProjects.getState().activeId !== null) await leaveProject(); // autosave the open canvas and reset the store first
       useProjects.getState().openProject(projectId); // sets activeId — enterProject alone leaves the gate showing
       await enterProject(projectId);
     },

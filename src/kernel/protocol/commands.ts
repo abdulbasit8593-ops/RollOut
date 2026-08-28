@@ -110,7 +110,8 @@ export function describeCommand(spec: CommandSpec<unknown, unknown>): CommandDes
     undo: spec.undo,
     ...(spec.availableWhen ? { availableWhen: spec.availableWhen } : {}),
     agentVisible: spec.agentVisible,
-    paramsSchema: z.toJSONSchema(spec.params) as Record<string, unknown>,
+    // input mode: a field with a .default() is OPTIONAL for the caller (output mode would list it as required)
+    paramsSchema: z.toJSONSchema(spec.params, { io: "input" }) as Record<string, unknown>,
     ...(spec.result ? { resultSchema: z.toJSONSchema(spec.result) as Record<string, unknown> } : {}),
   };
 }

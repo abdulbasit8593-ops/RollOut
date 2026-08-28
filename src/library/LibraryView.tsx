@@ -905,6 +905,7 @@ function Editor() {
       const el = e.target as HTMLElement | null;
       const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
       if (e.key === "Escape") {
+        if (useApp.getState().paletteOpen) return; // the palette owns Esc while it is open
         if (typing) (el as HTMLElement).blur();
         else useLibrary.getState().openEditor(null);
         e.stopImmediatePropagation();

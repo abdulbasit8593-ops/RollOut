@@ -61,6 +61,14 @@ describe("core command registry", () => {
     expect(() => registerCoreCommands(bus)).not.toThrow();
   });
 
+  it("every descriptor is plain data (assertPayloadSerializable) and lists defaulted params as optional (input-mode JSON Schema)", () => {
+    for (const d of bus.listCommands()) expect(() => assertPayloadSerializable(d), d.name).not.toThrow();
+    const connect = bus.listCommands().find((d) => d.name === "canvas.connect")!.paramsSchema as { required?: string[] };
+    expect(connect.required).toEqual(["source", "target"]);
+    const paste = bus.listCommands().find((d) => d.name === "canvas.pasteGraph")!.paramsSchema as { required?: string[] };
+    expect(paste.required ?? []).toEqual([]);
+  });
+
   it("every description is a real sentence and no command declares undo:boundary (bodies snapshot themselves)", () => {
     for (const d of bus.listCommands()) {
       expect(d.description.length, d.name).toBeGreaterThan(20);
@@ -178,6 +186,21 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
     expect(e.ok).toBe(false);
     if (!e.ok) expect(e.error.code).toBe("NOT_FOUND");
     expect(useProjects.getState().activeId).toBeNull();
+  });
+
+  it("the action log records whether a command really snapshotted, and keeps params bounded", async () => {
+    const g = (await open.dispatch("canvas.addGenerator", { kind: "imageGen", pos: { x: 0, y: 0 } })) as { value: { nodeId: string } };
+    expect(open.actionLog.latest()).toMatchObject({ name: "canvas.addGenerator", snapshotted: true });
+    await open.dispatch("canvas.commitPrompt", { nodeId: g.value.nodeId, prompt: "" }); // unchanged prompt → the body returns before snapshotting
+    expect(open.actionLog.latest()).toMatchObject({ name: "canvas.commitPrompt", ok: true, snapshotted: false });
+    await open.dispatch("canvas.selectAll");
+    expect(open.actionLog.latest()).toMatchObject({ name: "canvas.selectAll", snapshotted: false });
+    const files = Array.from({ length: 500 }, (_, i) => ({ path: `/x/${i}.png`, name: `${i}.png`, ephemeral: false }));
+    await open.dispatch("canvas.ingestFiles", { files, origin: { x: 0, y: 0 } });
+    const entry = open.actionLog.latest()!;
+    expect(entry.name).toBe("canvas.ingestFiles");
+    expect(JSON.stringify(entry.params).length).toBeLessThan(1500); // 500 files summarised, not stored
+    expect(JSON.stringify(entry.params)).toContain("+495 more");
   });
 
   it("canvas.deleteNodes removes exactly those nodes and their edges — the selection and other selected edges survive", async () => {

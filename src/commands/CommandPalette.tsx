@@ -71,7 +71,7 @@ export function CommandPalette() {
             setCursor(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
+            if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
               e.preventDefault();
               close();
             } else if (e.key === "ArrowDown") {

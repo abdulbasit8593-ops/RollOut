@@ -109,7 +109,8 @@ export const SystemStatusSchema = z
     view: z.string().describe("the visible tab"),
     projectOpen: z.boolean().describe("a project is open"),
     canvasOpen: z.boolean().describe("a canvas is open inside that project"),
-    commands: z.number().describe("registered command count"),
+    commands: z.number().describe("agent-visible command count (what commands.list returns)"),
+    commandsTotal: z.number().describe("every registered command, pickers included"),
     schemaVersion: z.number().describe("saved-canvas schema version"),
   })
   .describe("a quick health/status snapshot");

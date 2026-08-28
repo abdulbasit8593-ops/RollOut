@@ -32,7 +32,7 @@ A **command** is a named, schema-checked function the kernel runs on someone's b
 
 ## Describing commands to humans and agents
 
-`describeCommand(spec)` projects a spec to a `CommandDescriptor` — the same fields plus `paramsSchema`/`resultSchema` as JSON Schema (`z.toJSONSchema`). The palette, `commands.list` (Phase 2) and the MCP `describe_command` tool (Phase 10) all serve this projection.
+`describeCommand(spec)` projects a spec to a `CommandDescriptor` — the same fields plus `paramsSchema`/`resultSchema` as JSON Schema (`z.toJSONSchema`; params in **input** mode, so a field with a `.default()` is optional for the caller). The palette, `commands.list` (Phase 2) and the MCP `describe_command` tool (Phase 10) all serve this projection.
 
 ## The bus (Phase 2)
 
@@ -67,6 +67,6 @@ Rules: resolve ids first and throw `KernelError("NOT_FOUND", …)` for unknown o
 
 **I12 scope — what stays direct by design.** `hydrateAsset`, status/progress `updateNodeData`, layout `mutate({ snapshot: false })`, `onNodesChange` / `onEdgesChange` / `setViewport` per pointer move, selection-only mutates, drag-start snapshots, the `openMediaEditor` stamp, TextNode's per-keystroke patch, the generation jobs' own writes, and pure UI state (`setRenamingNode`, `setFullscreen`, `openPromptPicker`, `setPromptAppend`, `setLibOpen`, `setSpaceHeld`, `openCtxMenu`). Everything a user *decides* is a command.
 
-**Error codes the core uses.** `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` (the bus); `NOT_FOUND`, `NOT_A_GENERATOR`, `REJECTED` (connect), `EMPTY_CLIPBOARD`, `SINGLE_CANVAS`, `CATEGORY_DISABLED`, `NO_CANVAS_VIEW`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `EMPTY_DOC`, `WRONG_PROJECT` (handlers). Handler throws without a code become `INTERNAL`.
+**Error codes the core uses.** `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` (the bus); `NOT_FOUND`, `NOT_A_GENERATOR`, `REJECTED` (connect), `EMPTY_CLIPBOARD`, `SINGLE_CANVAS`, `CATEGORY_DISABLED`, `NO_CANVAS_VIEW`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `EMPTY_DOC`, `WRONG_PROJECT`, `NO_SELECTION`, `PROJECT_OPEN` (handlers). Handler throws without a code become `INTERNAL`.
 
 The full list of commands with parameters: [command-catalog.md](command-catalog.md). The queries agents call first: `graph.get` (the compact canvas), `workspace.list`, `system.status`, `commands.list`.

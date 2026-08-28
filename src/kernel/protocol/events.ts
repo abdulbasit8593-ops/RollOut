@@ -100,13 +100,10 @@ function isReactFlowNode(v: unknown): boolean {
 }
 
 function isReactFlowEdge(v: unknown): boolean {
-  return (
-    typeof v === "object" &&
-    v !== null &&
-    "source" in v &&
-    "target" in v &&
-    ("sourceHandle" in v || "targetHandle" in v || "markerEnd" in v || "animated" in v)
-  );
+  if (typeof v !== "object" || v === null) return false;
+  const o = v as Record<string, unknown>;
+  // string endpoints, not merely the keys — a JSON-Schema `properties` object of a connect command has the keys too
+  return typeof o.source === "string" && typeof o.target === "string" && ("sourceHandle" in o || "targetHandle" in o || "markerEnd" in o || "animated" in o);
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
