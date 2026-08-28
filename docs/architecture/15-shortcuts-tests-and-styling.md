@@ -234,7 +234,7 @@ The overrides are **not** part of the canvas document and are not undoable; they
 | Export | Kind | What it does | Who uses it |
 |---|---|---|---|
 | `ShortcutEntry` ([L18](../../src/shortcuts/keymap.ts#L18)) | interface | `{ keys, label, group, match, action }` — the shape of one row | `SHORTCUTS`, `Cheatsheet` |
-| `SHORTCUTS` ([L22](../../src/commands/defs/view.ts#L22)) | const array | the 19 fixed bindings (table below) | `dispatchShortcut`, `Cheatsheet.tsx`, `tests/keymap.test.ts` |
+| `SHORTCUTS` ([L39](../../src/shortcuts/keymap.ts#L39)) | const array | the 20 rows (19 bindings + the display-only `Ctrl + K` row; table below) | `dispatchShortcut`, `Cheatsheet.tsx`, `tests/keymap.test.ts` |
 | `isEditableTarget(e)` ([L197](../../src/shortcuts/keymap.ts#L197)) | function | true if the event target is `INPUT`, `TEXTAREA`, `SELECT` or `isContentEditable` — "duck-typed so it's testable outside a browser" | `useShortcuts.ts:21`, `tests/keymap.test.ts` |
 | `dispatchShortcut(e)` ([L208](../../src/shortcuts/keymap.ts#L208)) | function | Ctrl+digit special case (dispatches `workspace.jumpToCanvas`), then first matching row's `action`; returns true if handled | `useShortcuts.ts:85` |
 | `KeyAction` ([L231](../../src/shortcuts/keymap.ts#L231)) | interface | `{ id, label, def }` — one rebindable action | `KEY_ACTIONS` |
