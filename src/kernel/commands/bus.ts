@@ -181,18 +181,31 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
       const id = newId(ID_PREFIXES.command);
       const t0 = now();
       const source: CommandSource = opts.source ?? "ui";
-      // correlation ctx = what the caller passed (a re-dispatching handler passes ITS id as commandId);
-      // evCtx = what this command stamps on the events it emits
-      const ctx = compactCtx({ ...hooks.context(), ...opts.ctx });
-      const evCtx: EventCtx = { ...ctx, commandId: id };
       const entry = registry.get(name);
       const spec = entry?.spec;
       const elapsed = () => Math.round((now() - t0) * 100) / 100;
+      // correlation ctx = what the caller passed (a re-dispatching handler passes ITS id as commandId);
+      // evCtx = what this command stamps on the events it emits. Hooks are app code: a throwing hook
+      // must still come back as a value (the bus never throws).
+      let ctx: EventCtx = compactCtx({ ...opts.ctx });
+      try {
+        ctx = compactCtx({ ...hooks.context(), ...opts.ctx });
+      } catch (err) {
+        console.warn("[bus] context hook threw", err);
+      }
+      const evCtx: EventCtx = { ...ctx, commandId: id };
+      const safeEmit = (evName: EventName, payload: unknown) => {
+        try {
+          hooks.emit(evName, payload, evCtx);
+        } catch (err) {
+          console.warn(`[bus] emit hook threw on ${evName}`, err);
+        }
+      };
 
       const fail = (err: KernelError): CommandResult => {
         const durationMs = elapsed();
         const error = err.toJSON();
-        hooks.emit("command.failed", { id, name, source, pluginId: opts.pluginId, error, durationMs }, evCtx);
+        safeEmit("command.failed", { id, name, source, pluginId: opts.pluginId, undo: spec?.undo ?? "none", error, durationMs });
         actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: false, error, undo: spec?.undo ?? "none", params, ctx });
         return { id, ok: false, error, durationMs };
       };
@@ -216,8 +229,14 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         return fail(new KernelError("BAD_PARAMS", `Bad parameters for "${name}".`, z.prettifyError(parsed.error)));
       }
 
-      hooks.emit("command.dispatched", { id, name, source, pluginId: opts.pluginId }, evCtx);
-      if (spec.undo === "boundary") hooks.snapshot();
+      safeEmit("command.dispatched", { id, name, source, pluginId: opts.pluginId, undo: spec.undo });
+      if (spec.undo === "boundary") {
+        try {
+          hooks.snapshot();
+        } catch (err) {
+          return fail(toKernelError(err));
+        }
+      }
 
       const cctx: CommandCtx = {
         commandId: id,
@@ -225,7 +244,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         pluginId: opts.pluginId,
         ctx,
         dispatch: (childName, childParams) => bus.dispatch(childName, childParams, { source, pluginId: opts.pluginId, ctx: evCtx }),
-        emit: (evName, payload) => hooks.emit(evName, payload, evCtx),
+        emit: (evName, payload) => safeEmit(evName, payload),
         log: (level, text, detail) => hooks.log(level, name, text, detail),
       };
 
@@ -250,7 +269,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         }
       }
       const durationMs = elapsed();
-      hooks.emit("command.completed", { id, name, source, pluginId: opts.pluginId, durationMs }, evCtx);
+      safeEmit("command.completed", { id, name, source, pluginId: opts.pluginId, undo: spec.undo, durationMs });
       actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: true, undo: spec.undo, params: parsed.data, ctx });
       return value === undefined ? { id, ok: true, durationMs } : { id, ok: true, value, durationMs };
     },
@@ -275,6 +294,9 @@ let lastWarnedId: string | null = null;
 export function noteSnapshot(): void {
   const a = commandBus.getActiveCommand();
   if (!a || a.undo !== "boundary" || a.id === lastWarnedId) return;
+  if (!import.meta.env?.DEV) return; // dev-mode warning only (spec P2.1); vitest sets DEV
+
+
   lastWarnedId = a.id;
   console.warn(
     `[bus] "${a.name}" is registered undo:"boundary" but its handler took its own snapshot — register it undo:"internal" (one user action = one snapshot, I5).`,

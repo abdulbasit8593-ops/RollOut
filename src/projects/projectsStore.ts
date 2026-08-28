@@ -64,7 +64,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const canvases = await getStorage().listCanvases();
         let docCount = 0;
         try {
-          const docsDb = await openDB("broll-docs", 1);
+          const { openDocsDb } = await import("../docs/docsStore"); // the docs module owns the schema (dynamic: it imports this store)
+          const docsDb = await openDocsDb();
           docCount = (await docsDb.getAll("docs")).length;
         } catch {
           docCount = 0;
@@ -141,7 +142,8 @@ export const useProjects = create<ProjectsState>((set, get) => {
       });
       // …and its documents
       try {
-        const docsDb = await openDB("broll-docs", 1);
+        const { openDocsDb } = await import("../docs/docsStore");
+        const docsDb = await openDocsDb();
         const docs = (await docsDb.getAll("docs")) as { id: string; projectId?: string }[];
         for (const doc of docs) if (doc.projectId === id) await docsDb.delete("docs", doc.id);
       } catch {

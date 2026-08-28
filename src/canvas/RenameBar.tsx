@@ -20,7 +20,7 @@ export function RenameBar() {
   }, [nodeId, name]);
   if (!nodeId) return null;
   const commit = () => {
-    void run("canvas.renameNode", { nodeId, name: val }); // renames the Library twin too
+    if (val.trim() && val !== name) void run("canvas.renameNode", { nodeId, name: val }); // renames the Library twin too
     useApp.getState().setRenamingNode(null);
   };
   return (

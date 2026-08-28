@@ -28,9 +28,10 @@ export function installBusHooks(bus: CommandBus): void {
     },
     log: (level, tag, text, detail) => term[level](tag, text, detail),
     emit: (name, payload) => {
-      const p = payload as { name?: string; durationMs?: number; source?: string; error?: KernelErrorLike; canvasId?: string };
+      const p = payload as { name?: string; durationMs?: number; source?: string; undo?: string; error?: KernelErrorLike; canvasId?: string };
       if (name === "command.completed") {
-        term.debug("cmd", `${p.name} · ${p.durationMs} ms · ${p.source}`);
+        // selection/camera/query commands (undo:"none") would flood the 600-entry terminal; the action log keeps them all (D8)
+        if (p.undo !== "none") term.debug("cmd", `${p.name} · ${p.durationMs} ms · ${p.source}`);
       } else if (name === "command.failed") {
         const text = `${p.name} failed: ${p.error?.message ?? "unknown error"}`;
         if (p.error && SOFT_CODES.has(p.error.code)) term.warn("cmd", text, p.error.detail);

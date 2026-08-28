@@ -11,6 +11,8 @@ import { ingestFiles, importViaPicker } from "../../state/controller";
 import { copySelection, hasClipboard, pasteGraph } from "../../canvas/clipboard";
 import { getRf } from "../../canvas/rfInstance";
 import { appendedPrompt } from "../../gen/batchOps";
+import { clampDuration } from "../../gen/models";
+import type { VideoModelId } from "../../types";
 import { reg } from "../define";
 import { ClientPointSchema, DroppedFileSchema, GenParamsPatchSchema, NodeIdsSchema, PointSchema } from "../schemas";
 
@@ -26,6 +28,13 @@ export function requireNodes(ids: string[]): void {
   const have = new Set(nodes().map((n) => n.id));
   const missing = ids.filter((id) => !have.has(id));
   if (missing.length) throw new KernelError("NOT_FOUND", `Unknown node id(s): ${missing.join(", ")}.`, "graph.get lists the node ids.");
+}
+
+/** The frame/ingredient commands act on the SELECTED video generators — say so instead of silently doing nothing. */
+export function requireSelectedVideoGens(): void {
+  if (!nodes().some((n) => n.type === "videoGen" && n.selected)) {
+    throw new KernelError("NO_SELECTION", "No video generator is selected.", "Select one or more video generators first (the frame goes to each of them), then retry.");
+  }
 }
 
 export const screenCenter = () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
@@ -131,8 +140,12 @@ export function registerCanvasCommands(bus: CommandBus): void {
     },
     ({ nodeIds }) => {
       requireNodes(nodeIds);
-      selectOnly(nodeIds);
-      canvasStore.getState().deleteSelected();
+      // exactly these nodes and their edges — the selection and other selected edges are left alone (the old card ✕ body)
+      const doomed = new Set(nodeIds);
+      canvasStore.getState().mutate((d) => ({
+        nodes: d.nodes.filter((n) => !doomed.has(n.id)),
+        edges: d.edges.filter((e) => !doomed.has(e.source) && !doomed.has(e.target)),
+      }));
     },
   );
 
@@ -302,7 +315,16 @@ export function registerCanvasCommands(bus: CommandBus): void {
     },
     ({ nodeIds, patch }) => {
       requireNodes(nodeIds);
-      for (const id of nodeIds) canvasStore.getState().updateNodeData(id, patch);
+      for (const id of nodeIds) {
+        let p: Record<string, unknown> = patch;
+        // the UI pills clamp the clip length to what the model allows; the command must too (the wire sends it verbatim)
+        if (patch.durationSec !== undefined) {
+          const cur = nodes().find((n) => n.id === id)?.data as { videoModel?: VideoModelId } | undefined;
+          const model = patch.videoModel ?? cur?.videoModel;
+          if (model) p = { ...patch, durationSec: clampDuration(model, patch.durationSec) };
+        }
+        canvasStore.getState().updateNodeData(id, p);
+      }
     },
   );
 

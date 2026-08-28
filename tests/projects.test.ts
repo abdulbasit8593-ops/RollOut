@@ -61,3 +61,14 @@ describe("projects", () => {
     expect(oldestProjectId(projects)).toBe("a");
   });
 });
+
+describe("the project cascade never leaves an empty docs database behind (Phase 2 review)", () => {
+  it("deleteProject before the docs store ever initialised keeps the docs DB usable", async () => {
+    const p = useProjects.getState();
+    const id = (await p.createProject("Cascade first", "Ai UGC"))!;
+    await p.deleteProject(id); // used to openDB("broll-docs", 1) WITHOUT the upgrade → an empty DB with no object stores
+    const { useDocs } = await import("../src/docs/docsStore");
+    await useDocs.getState().init();
+    expect(useDocs.getState().ready).toBe(true);
+  });
+});

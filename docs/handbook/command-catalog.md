@@ -5,7 +5,7 @@ description: Every command registered by the B-Roll Canvas core (Phase 2), group
 
 # Command catalog (core, Phase 2)
 
-Generated from the live registry (`commands.list` / `describeCommand`); the drift test `tests/commandCatalog.test.ts` fails when a registered command is missing here. A trailing `?` marks an optional parameter. **Undo**: `internal` = the body takes its own snapshot (one Ctrl+Z), `none` = never snapshots. **Available**: `canvasOpen` needs a project AND a canvas, `projectOpen` a project, `always` also works on the project gate. **Agent**: exposed through `commands.list` and the MCP gateway (Phase 10).
+Generated from the live registry (`commands.list` / `describeCommand`); the drift test `tests/commandCatalog.test.ts` fails when a registered command is missing here. A trailing `?` marks an optional parameter. **Undo**: `internal` = the body takes its own snapshot (one Ctrl+Z), `none` = never snapshots. **Available**: `canvasOpen` needs a project AND a canvas, `projectOpen` a project, `always` also works on the project gate. **Agent**: exposed through `commands.list` and the MCP gateway (Phase 10). Destructive commands (`workspace.deleteCanvas`, `project.delete`) keep a required parameter on purpose, so the palette never runs them from a bare Enter.
 
 ## `canvas.*`
 
@@ -120,13 +120,13 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `prompts.pickForGenerator` | `genId` `text` | internal | canvasOpen | yes | Replace a generator's prompt with the given text (one undo step). |
-| `prompts.sendImageToCanvas` | `promptId` `imageId` `versionId?` | internal | projectOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
+| `prompts.sendImageToCanvas` | `promptId` `imageId` `versionId?` | internal | canvasOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
 
 ## `docs.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `docs.buildCanvases` | `docId` | none | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
+| `docs.buildCanvases` | `docId` | internal | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
 
 ## `graph.*`
 

@@ -5,7 +5,8 @@
  * that need parameters are listed (grayed badge) but not runnable here.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { commandBus, dispatch } from "../kernel/commands/bus";
+import { commandBus } from "../kernel/commands/bus";
+import { run } from "./ui";
 import { useApp } from "../state/appStore";
 import { fuzzyScore, paramsLess } from "./fuzzy";
 
@@ -18,7 +19,7 @@ interface Row {
 }
 
 function rows(): Row[] {
-  return commandBus.listCommands().map((d) => ({
+  return commandBus.listCommands().filter((d) => d.name !== "help.togglePalette").map((d) => ({
     name: d.name,
     title: d.title,
     description: d.description,
@@ -55,7 +56,7 @@ export function CommandPalette() {
   const runRow = (r: Row) => {
     if (!r.runnable || !r.available) return;
     close();
-    void dispatch(r.name, {}, { source: "ui" });
+    void run(r.name, {}); // toasts the short message when it fails
   };
 
   return (

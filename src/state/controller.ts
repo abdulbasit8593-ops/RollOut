@@ -192,10 +192,12 @@ export async function duplicateActiveCanvas(): Promise<void> {
   await openCanvas(copy.id);
 }
 
-export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Promise<void> {
+/** Returns which canvas opened afterwards and, for a safe delete that actually moved nodes, the canvas they went to. */
+export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Promise<{ openedId: string | null; mergedInto?: string }> {
   const app = useApp.getState();
   const id = app.activeId;
-  if (!id) return;
+  if (!id) return { openedId: null };
+  let mergedInto: string | undefined;
   const storage = getStorage();
   const index0 = await storage.getIndex();
   // Phase 2 (D1): the index is GLOBAL across projects — neighbours are chosen
@@ -219,6 +221,7 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
       target.edges = [...target.edges, ...cur.edges];
       await storage.saveCanvas(target);
       useLibrary.getState().retargetCanvasRoot(id, targetId, target.name);
+      mergedInto = targetId;
     }
   } else {
     useLibrary.getState().purgeCanvasRoot(id);
@@ -236,6 +239,7 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   const nextId = remaining[Math.max(0, pos - 1)] ?? remaining[0];
   await storage.setIndex({ order, activeId: nextId });
   await openCanvas(nextId);
+  return mergedInto ? { openedId: nextId, mergedInto } : { openedId: nextId };
 }
 
 export function renameActiveCanvas(name: string): void {

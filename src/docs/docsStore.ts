@@ -38,6 +38,12 @@ import {
 } from "./types";
 
 let db: Promise<IDBPDatabase> | null = null;
+/** The ONE way to open the docs database: any other opener (e.g. the project cascade) must go through this so the
+ *  object stores are created on first open — an `openDB("broll-docs", 1)` without the upgrade creates an empty DB. */
+export function openDocsDb(): Promise<IDBPDatabase> {
+  return getDb();
+}
+
 function getDb(): Promise<IDBPDatabase> {
   if (!db) {
     db = openDB("broll-docs", 1, {

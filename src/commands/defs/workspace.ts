@@ -3,9 +3,9 @@
  * state/controller.ts.
  */
 import { z } from "zod";
+import { canvasStore } from "../../state/canvasStore";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
-import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useProjects } from "../../projects/projectsStore";
 import { createCanvas, cycleCanvas, deleteActiveCanvas, duplicateActiveCanvas, jumpToCanvas, renameActiveCanvas, switchToCanvas } from "../../state/controller";
@@ -59,7 +59,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
       title: "Delete canvas",
       description:
         "Delete the open canvas. mode safe: first move its nodes and edges onto the neighbouring canvas of this project and re-file its Library clips there (refused when the project has only this canvas). mode purge: delete it together with its Library items. Destructive and NOT undoable — the neighbour is edited in storage while closed, and opening a canvas clears undo history.",
-      params: z.object({ mode: z.enum(["safe", "purge"]).default("purge").describe("safe moves the nodes to a neighbour first; purge deletes everything") }),
+      params: z.object({ mode: z.enum(["safe", "purge"]).describe("safe moves the nodes to a neighbour first; purge deletes everything. Required on purpose: a destructive command must never run from a bare Enter in the palette") }),
       result: canvasIdResult,
       undo: "none",
       availableWhen: "canvasOpen",
@@ -67,7 +67,6 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     },
     async ({ mode }, ctx) => {
       const app = useApp.getState();
-      const before = app.activeId;
       if (mode === "safe" && app.canvases.length < 2) {
         throw new KernelError(
           "SINGLE_CANVAS",
@@ -75,18 +74,10 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
           'Use mode "purge" to delete it anyway (its Library items go too), or create another canvas first.',
         );
       }
-      let targetId: string | null = null;
-      if (mode === "safe") {
-        const ids = app.canvases.map((c) => c.id);
-        const pos = ids.indexOf(before ?? "");
-        const siblings = ids.filter((x) => x !== before);
-        targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0] ?? null;
-      }
-      await deleteActiveCanvas(mode);
-      if (targetId) ctx.emit("canvas.changed", { canvasId: targetId, reason: "safe-delete merged nodes into it" });
-      const canvasId = canvasStore.getState().id;
-      ctx.emit("canvas.opened", { canvasId });
-      return { canvasId };
+      const r = await deleteActiveCanvas(mode);
+      if (r.mergedInto) ctx.emit("canvas.changed", { canvasId: r.mergedInto, reason: "safe-delete merged nodes into it" });
+      ctx.emit("canvas.opened", { canvasId: r.openedId });
+      return { canvasId: r.openedId };
     },
   );
 

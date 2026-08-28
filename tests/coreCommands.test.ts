@@ -69,6 +69,30 @@ describe("core command registry", () => {
   });
 });
 
+describe("the real availability probes (C3)", () => {
+  it("canvasOpen needs BOTH a project and a loaded canvas; closing the project gates commands even while the store still holds the canvas; leaveProject resets the store", async () => {
+    const real = createCommandBus();
+    registerCoreCommands(real); // installs the app probes
+    const id = (await useProjects.getState().createProject("Probe", "Ai UGC"))!;
+    useProjects.getState().closeProject();
+    canvasStore.getState().loadDoc(doc());
+    let r = await real.dispatch("canvas.selectAll");
+    expect(r.ok).toBe(false); // store holds a canvas, but no project is open
+    if (!r.ok) expect(r.error.code).toBe("NOT_AVAILABLE");
+    useProjects.getState().openProject(id);
+    expect((await real.dispatch("canvas.selectAll")).ok).toBe(true);
+    useProjects.getState().closeProject(); // the gate window, C3
+    r = await real.dispatch("canvas.selectAll");
+    expect(r.ok).toBe(false);
+    useProjects.getState().openProject(id);
+    const { leaveProject } = await import("../src/state/controller");
+    await leaveProject();
+    expect(canvasStore.getState().id).toBeNull();
+    expect(useProjects.getState().activeId).toBeNull();
+    expect((await real.dispatch("system.status")).ok).toBe(true); // always-available commands still work on the gate
+  });
+});
+
 describe("core commands behave (live canvasStore, probes forced open)", () => {
   const open = createCommandBus();
   registerCoreCommands(open);
@@ -154,6 +178,65 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
     expect(e.ok).toBe(false);
     if (!e.ok) expect(e.error.code).toBe("NOT_FOUND");
     expect(useProjects.getState().activeId).toBeNull();
+  });
+
+  it("canvas.deleteNodes removes exactly those nodes and their edges — the selection and other selected edges survive", async () => {
+    canvasStore.getState().mutate(
+      (d) => ({
+        nodes: [
+          ...d.nodes,
+          { id: "x1", type: "text", position: { x: 0, y: 0 }, data: { text: "" }, selected: true },
+          { id: "x2", type: "text", position: { x: 0, y: 0 }, data: { text: "" } },
+          { id: "x3", type: "text", position: { x: 0, y: 0 }, data: { text: "" } },
+        ],
+        edges: [
+          ...d.edges,
+          { id: "e12", source: "x1", target: "x2", type: "flow", data: { kind: "note" }, selected: true },
+          { id: "e23", source: "x2", target: "x3", type: "flow", data: { kind: "note" } },
+        ],
+      }),
+      { snapshot: false },
+    );
+    expect((await open.dispatch("canvas.deleteNodes", { nodeIds: ["x3"] })).ok).toBe(true);
+    const s = canvasStore.getState();
+    expect(s.nodes.map((n) => n.id).sort()).toEqual(["x1", "x2"]);
+    expect(s.edges.map((e) => e.id)).toEqual(["e12"]); // the selected edge elsewhere survived
+    expect(s.nodes.find((n) => n.id === "x1")!.selected).toBe(true); // the selection was not touched
+    expect(s.past).toHaveLength(1); // one snapshot
+  });
+
+  it("canvas.setNodeParams clamps durationSec to what the video model allows (the wire sends it verbatim)", async () => {
+    const v = (await open.dispatch("canvas.addGenerator", { kind: "videoGen", pos: { x: 0, y: 0 } })) as { value: { nodeId: string } };
+    expect((await open.dispatch("canvas.setNodeParams", { nodeIds: [v.value.nodeId], patch: { videoModel: "veo-3-1", durationSec: 30 } })).ok).toBe(true);
+    const d = canvasStore.getState().nodes.find((n) => n.id === v.value.nodeId)!.data as { durationSec: number };
+    expect([4, 6, 8]).toContain(d.durationSec);
+  });
+
+  it("gen.assignFrame refuses with NO_SELECTION when no video generator is selected", async () => {
+    canvasStore.getState().mutate(
+      (d) => ({ nodes: [...d.nodes, { id: "imgF", type: "asset", position: { x: 0, y: 0 }, width: 200, data: { kind: "image", status: "ready", name: "f.png", path: "/f.png" } }], edges: d.edges }),
+      { snapshot: false },
+    );
+    const r = await open.dispatch("gen.assignFrame", { sourceId: "imgF", slot: "first" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("NO_SELECTION");
+    expect(canvasStore.getState().past).toHaveLength(0); // no empty undo step
+  });
+
+  it("workspace.deleteCanvas needs an explicit mode (a destructive command must not run from a bare Enter)", async () => {
+    const r = await open.dispatch("workspace.deleteCanvas");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("BAD_PARAMS");
+  });
+
+  it("project.delete refuses the project that is open (PROJECT_OPEN)", async () => {
+    const id = (await useProjects.getState().createProject("Open one", "Ai UGC"))!;
+    useProjects.getState().openProject(id);
+    const r = await open.dispatch("project.delete", { projectId: id });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("PROJECT_OPEN");
+    useProjects.getState().closeProject();
+    expect((await open.dispatch("project.delete", { projectId: id })).ok).toBe(true);
   });
 
   it("workspace.deleteCanvas safe on a single-canvas project is refused (D1)", async () => {

@@ -71,6 +71,9 @@ export function registerProjectCommands(bus: CommandBus): void {
     },
     async ({ projectId }) => {
       requireProject(projectId);
+      if (useProjects.getState().activeId === projectId) {
+        throw new KernelError("PROJECT_OPEN", "That project is open right now.", "Run project.leave first, then delete it from the gate.");
+      }
       await useProjects.getState().deleteProject(projectId);
     },
   );

@@ -27,7 +27,7 @@ import { spawnFrameGens, spawnIngredientGens } from "../../canvas/spawnGens";
 import { assignFrame, assignFrameFromSpec } from "../../canvas/frameAssign";
 import { reg } from "../define";
 import { FrameSpecSchema, NodeIdsSchema } from "../schemas";
-import { requireNode, requireNodes } from "./canvas";
+import { requireNode, requireNodes, requireSelectedVideoGens } from "./canvas";
 
 const genId = z.string().describe("generator node id (imageGen or videoGen)");
 const nodeId = z.string().describe("node id");
@@ -125,6 +125,7 @@ export function registerGenCommands(bus: CommandBus): void {
     },
     ({ sourceId, slot }) => {
       requireNode(sourceId);
+      requireSelectedVideoGens();
       assignFrame(sourceId, slot);
     },
   );
@@ -140,7 +141,10 @@ export function registerGenCommands(bus: CommandBus): void {
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    ({ spec, slot }) => assignFrameFromSpec(spec, slot),
+    ({ spec, slot }) => {
+      requireSelectedVideoGens();
+      assignFrameFromSpec(spec, slot);
+    },
   );
 
   reg(

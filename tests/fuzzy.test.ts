@@ -15,5 +15,6 @@ describe("palette fuzzy match", () => {
     expect(paramsLess(z.object({}))).toBe(true);
     expect(paramsLess(z.object({ pos: z.object({ x: z.number(), y: z.number() }).optional() }))).toBe(true);
     expect(paramsLess(z.object({ genId: z.string() }))).toBe(false);
+    expect(paramsLess(z.object({ mode: z.enum(["safe", "purge"]) }))).toBe(false); // destructive commands keep a required param
   });
 });

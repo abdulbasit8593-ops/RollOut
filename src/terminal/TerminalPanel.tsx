@@ -13,7 +13,7 @@
  *   • autoscroll only while pinned to the bottom
  * "Doc JSON" (print the selected document) survives from the old drawer.
  */
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Braces, Check, ChevronDown, ChevronRight, Copy, Trash2 } from "lucide-react";
 import { formatEntry, useTerminal, type TermEntry, type TermFilter } from "./terminalStore";
 import { engineBanner, getEngineMode, setEngineMode } from "../gen/engine";
@@ -120,6 +120,7 @@ export function TerminalPanel() {
   const entries = useTerminal((s) => s.entries);
   const filter = useTerminal((s) => s.filter);
   const [tab, setTab] = useState<"log" | "actions">("log");
+  const actionCount = useSyncExternalStore(commandBus.actionLog.subscribe, () => commandBus.actionLog.entries().length, () => 0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
   const drag = useRef<{ x: number; w: number } | null>(null);
@@ -211,7 +212,7 @@ export function TerminalPanel() {
           onClick={() => setTab(tab === "actions" ? "log" : "actions")}
         >
           Actions
-          {commandBus.actionLog.entries().length > 0 && <b>{commandBus.actionLog.entries().length}</b>}
+          {actionCount > 0 && <b>{actionCount}</b>}
         </button>
       </div>
       {tab === "actions" ? (

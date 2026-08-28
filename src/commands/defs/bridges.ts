@@ -17,7 +17,7 @@ import { applyPromptToGenerator } from "../../prompts/applyPrompt";
 import { useDocs } from "../../docs/docsStore";
 import { useProjects } from "../../projects/projectsStore";
 import { reg } from "../define";
-import { requireNode } from "./canvas";
+import { requireNode, requireSelectedVideoGens } from "./canvas";
 
 const itemId = z.string().describe("library item id (br_…)");
 
@@ -67,6 +67,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
     async ({ itemId, slot }) => {
       const item = await requireItem(itemId);
       if ((item.mediaKind ?? "video") !== "image") throw new KernelError("UNSUPPORTED_ITEM", `Library item "${itemId}" is a video; frames and ingredients must be images.`, "Pick an image item.");
+      requireSelectedVideoGens();
       assignFrameFromSpec(specOfItem(item), slot);
     },
   );
@@ -129,7 +130,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
         versionId: z.string().optional().describe("narrow the search to one version"),
       }),
       undo: "internal",
-      availableWhen: "projectOpen",
+      availableWhen: "canvasOpen",
       agentVisible: true,
     },
     async ({ promptId, imageId, versionId }) => {
@@ -169,7 +170,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
       description: "Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live.",
       params: z.object({ docId: z.string().describe("document id") }),
       result: z.object({ summary: z.string().describe("UGC: +a ~u −r · B-Rolls: …"), canvases: z.array(BuiltCanvasSchema).describe("the canvases touched") }),
-      undo: "none",
+      undo: "internal", // the live-canvas branch snapshots (one Ctrl+Z); stored canvases are edited in storage
       availableWhen: "projectOpen",
       agentVisible: true,
     },

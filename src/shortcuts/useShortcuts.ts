@@ -26,14 +26,14 @@ export function useShortcuts(): void {
     const onKeyDown = (e: KeyboardEvent) => {
       const app = useApp.getState();
 
-      if (isEditableTarget(e)) return; // let inputs behave natively
-
-      // Ctrl+K: the command palette, on every tab (D6)
+      // Ctrl+K: the command palette, on every tab and even from inside a text field (D6) — it is not a text-editing chord
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         asKeyboard("help.togglePalette");
         e.preventDefault();
         return;
       }
+
+      if (isEditableTarget(e)) return; // let inputs behave natively
 
       // Esc cascade, every tab: palette, editor, then the library panel
       if (e.key === "Escape") {
