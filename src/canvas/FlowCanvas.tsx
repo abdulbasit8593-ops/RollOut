@@ -240,8 +240,6 @@ export function FlowCanvas() {
   const tool = useApp((s) => s.tool);
   const spaceHeld = useApp((s) => s.spaceHeld);
   const setInteracting = useApp((s) => s.setInteracting);
-  const rightOpen = useApp((s) => s.rightOpen);
-  const leftOpen = useApp((s) => s.leftOpen);
   const handActive = tool === "hand" || spaceHeld;
   const connectFrom = useRef<string | null>(null);
   const rfStore = useStoreApi();
@@ -402,7 +400,7 @@ export function FlowCanvas() {
   return (
     <LodProvider>
       <ReactFlow
-        className={`${handActive ? "tool-hand" : ""} ${rightOpen ? "rf-right-open" : ""} ${leftOpen ? "rf-left-open" : ""}`}
+        className={handActive ? "tool-hand" : ""}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -464,10 +462,6 @@ export function FlowCanvas() {
           }
         }}
         disableKeyboardA11y
-        onPaneClick={() => {
-          useApp.getState().setInspectorNode(null);
-          useApp.getState().toggleRight(false);
-        }}
         onPaneContextMenu={(e) => {
           e.preventDefault();
           const ev = e as React.MouseEvent;

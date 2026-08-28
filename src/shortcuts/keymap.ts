@@ -145,7 +145,6 @@ export const SHORTCUTS: ShortcutEntry[] = [
     action: () => {
       const app = useApp.getState();
       if (app.cheatsheetOpen) return app.toggleCheatsheet(false);
-      if (app.rightOpen) return app.toggleRight(false);
       canvasStore.getState().clearSelection();
     },
   },

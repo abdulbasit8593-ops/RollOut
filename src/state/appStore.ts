@@ -1,7 +1,8 @@
 /**
- * App-level UI state: the tab strip, the active tool, which overlays are open
- * (hover preview / player modal / cheatsheet), toasts, and the ingest counter.
- * Everything about the canvas *content* lives in canvasStore instead.
+ * App-level UI state: the tab strip, the active tool, which view is showing,
+ * the single hover slot (inline card video), the fullscreen slot, panel
+ * widths, toasts, and the ingest counter. Everything about the canvas
+ * *content* lives in canvasStore instead.
  */
 import { create } from "zustand";
 import type { CanvasMeta, Tool } from "../types";
@@ -21,9 +22,6 @@ export interface CtxMenu {
 
 export interface HoverTarget {
   nodeId: string;
-  /** client (screen) coords captured on mouse-enter, used to place the card */
-  x: number;
-  y: number;
 }
 
 interface Toast {
@@ -42,18 +40,13 @@ export interface AppState {
   interacting: boolean;
 
   /** which top-level surface is showing */
-  view: "canvas" | "library" | "prompts" | "docs" | "settings" | "gallery";
+  view: "canvas" | "library" | "prompts" | "docs" | "settings";
   /** the generator asking for a prompt from the library, if any */
   promptPicker:
     | { genId: string; kind: "image" | "video" }
     | { mp: { docId: string; mpId: string }; kind: "image" | "video" }
     | null;
   hover: HoverTarget | null;
-  /** the node shown in the right panel + which tab + open/collapsed states */
-  inspectorNodeId: string | null;
-  rightTab: "preview" | "metadata";
-  rightOpen: boolean;
-  leftOpen: boolean;
   cheatsheetOpen: boolean;
   /** an imageGen node whose prompt box should grab focus (set by + button) */
   focusPromptId: string | null;
@@ -65,8 +58,6 @@ export interface AppState {
   /** inspector width per project (null/absent = auto), persisted */
   inspectorW: Record<string, number>;
   fullscreen: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string } | null;
-  galleryDockOpen: boolean;
-  /** canvas tools rail: embedded library panel */
   /** library tool panel, per hosting view */
   libOpen: { canvas: boolean; docs: boolean };
   /** F2 inline rename: the node being renamed */
@@ -82,16 +73,11 @@ export interface AppState {
   setSpaceHeld: (v: boolean) => void;
   setInteracting: (v: boolean) => void;
   setHover: (h: HoverTarget | null) => void;
-  setView: (view: "canvas" | "library" | "prompts" | "docs" | "settings" | "gallery") => void;
+  setView: (view: "canvas" | "library" | "prompts" | "docs" | "settings") => void;
   openPromptPicker: (
     picker: { genId: string; kind: "image" | "video" } | { mp: { docId: string; mpId: string }; kind: "image" | "video" },
   ) => void;
   closePromptPicker: () => void;
-  openInspector: (nodeId: string, tab: "preview" | "metadata") => void;
-  setInspectorNode: (nodeId: string | null) => void;
-  setRightTab: (tab: "preview" | "metadata") => void;
-  toggleRight: (open?: boolean) => void;
-  toggleLeft: (open?: boolean) => void;
   toggleCheatsheet: (open?: boolean) => void;
   setFocusPrompt: (nodeId: string | null) => void;
   openCtxMenu: (menu: CtxMenu) => void;
@@ -99,7 +85,6 @@ export interface AppState {
   setPromptAppend: (t: { ids: string[] } | null) => void;
   setInspectorW: (projectId: string, w: number | null) => void;
   setFullscreen: (f: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string } | null) => void;
-  setGalleryDockOpen: (open: boolean) => void;
   setLibOpen: (view: "canvas" | "docs", open: boolean) => void;
   setRenamingNode: (id: string | null) => void;
   setLinesOpen: (open: boolean) => void;
@@ -123,17 +108,12 @@ export const useApp = create<AppState>((set) => ({
   view: "canvas",
   promptPicker: null,
   hover: null,
-  inspectorNodeId: null,
-  rightTab: "metadata",
-  rightOpen: false,
-  leftOpen: false,
   cheatsheetOpen: false,
   focusPromptId: null,
   ctxMenu: null,
   pendingFocus: null,
   promptAppend: null,
   fullscreen: null,
-  galleryDockOpen: false,
   libOpen: { canvas: false, docs: true },
   renamingNode: null,
   linesOpen: false,
@@ -160,7 +140,6 @@ export const useApp = create<AppState>((set) => ({
   setPendingFocus: (pendingFocus) => set({ pendingFocus }),
   setPromptAppend: (promptAppend) => set({ promptAppend }),
   setFullscreen: (fullscreen) => set({ fullscreen }),
-  setGalleryDockOpen: (galleryDockOpen) => set({ galleryDockOpen }),
   setLibOpen: (view, open) => set((st) => ({ libOpen: { ...st.libOpen, [view]: open } })),
   setRenamingNode: (renamingNode) => set({ renamingNode }),
   setLinesOpen: (linesOpen) => set({ linesOpen }),
@@ -172,11 +151,6 @@ export const useApp = create<AppState>((set) => ({
       localStorage.setItem("bcv:inspectorW", JSON.stringify(inspectorW));
       return { inspectorW };
     }),
-  openInspector: (nodeId, tab) => set({ inspectorNodeId: nodeId, rightTab: tab, rightOpen: true, hover: null }),
-  setInspectorNode: (nodeId) => set({ inspectorNodeId: nodeId }),
-  setRightTab: (tab) => set({ rightTab: tab }),
-  toggleRight: (open) => set((s) => ({ rightOpen: open ?? !s.rightOpen })),
-  toggleLeft: (open) => set((s) => ({ leftOpen: open ?? !s.leftOpen })),
   toggleCheatsheet: (open) => set((s) => ({ cheatsheetOpen: open ?? !s.cheatsheetOpen })),
   setFocusPrompt: (nodeId) => set({ focusPromptId: nodeId }),
   openCtxMenu: (menu) => set({ ctxMenu: menu }),

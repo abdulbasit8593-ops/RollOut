@@ -627,10 +627,6 @@ kbd {
 /* invisible anchor handles for the inactive video-reference mode */
 .react-flow__handle.ref-handle.ghost { opacity: 0; pointer-events: none; }
 
-/* slide React Flow's corner widgets out from under an open side panel */
-.rf-right-open .react-flow__panel.right { right: 340px; }
-.rf-left-open .react-flow__panel.left { left: 284px; }
-
 /* ===================== rearrange, media handles, edge tags ===================== */
 
 /* floating action button(s) top-center of the canvas */

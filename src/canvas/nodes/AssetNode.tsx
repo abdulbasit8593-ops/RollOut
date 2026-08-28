@@ -36,10 +36,10 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
   }
 
   // Only VIDEOS report hover (they play inline); images do nothing on hover.
-  const onEnter = (e: React.MouseEvent) => {
+  const onEnter = () => {
     const app = useApp.getState();
     if (d.kind !== "video" || d.status !== "ready" || d.stacked || app.interacting) return;
-    app.setHover({ nodeId: id, x: e.clientX, y: e.clientY });
+    app.setHover({ nodeId: id });
   };
   const onLeave = () => {
     const app = useApp.getState();
