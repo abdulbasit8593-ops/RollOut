@@ -146,7 +146,7 @@ export interface AssetNodeData {
   posterKey?: string;
   /** Average poster color, used by the zoomed-out LOD rectangles + minimap. */
   avgColor?: string;
-  /** Reserved for the future join with ClipPilot's global library (E6). Unused. */
+  /** Content hash for dedupe/provenance (Media Plane, Phase 5/12). Unused today. */
   contentHash?: string;
   error?: string;
   [key: string]: unknown;

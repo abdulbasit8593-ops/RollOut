@@ -1,6 +1,7 @@
 /**
  * Standalone entry point. Deliberately tiny: the whole app lives in
- * <BrollCanvasApp/> so ClipPilot can mount it later (merge contract).
+ * <BrollCanvasApp/> so it can be mounted by tests (or a future host shell)
+ * with a different StorageAdapter.
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

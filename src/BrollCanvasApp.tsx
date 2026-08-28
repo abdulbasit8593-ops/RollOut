@@ -1,8 +1,7 @@
 /**
- * The whole app as ONE mountable component — this is the merge surface for
- * ClipPilot (see docs/MERGE_CONTRACT.md). The standalone entry (main.tsx)
- * renders it with defaults; ClipPilot will render it inside a tab and pass
- * its own StorageAdapter.
+ * The whole app as ONE mountable component. The standalone entry (main.tsx)
+ * renders it with defaults; tests and future alternate backends can pass
+ * their own StorageAdapter through the `storage` prop.
  */
 import { useEffect, useRef } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
@@ -35,7 +34,7 @@ import { FullscreenOverlay } from "./media/Fullscreen";
 import { useProjects } from "./projects/projectsStore";
 
 export interface BrollCanvasAppProps {
-  /** Optional storage override — ClipPilot passes its own adapter here. */
+  /** Optional storage override — test injection / future alternate backends. */
   storage?: StorageAdapter;
 }
 

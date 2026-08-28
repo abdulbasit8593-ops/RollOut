@@ -1,7 +1,9 @@
 /**
- * Canvas documents carry a schemaVersion so future shape changes can migrate
- * old saves instead of breaking them. v1 is the first shape, so this is a
- * no-op today — the pattern just exists before it's needed (merge contract).
+ * Canvas documents carry a schemaVersion so shape changes can migrate old
+ * saves instead of breaking them. Today: any doc whose version differs is
+ * stamped to SCHEMA_VERSION, then the unconditional normalizations below run
+ * (generator widths, zIndex reset, interrupted generations → failed, result
+ * seq fill, edge defaults). Version-gated steps slot in at the marked line.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 

@@ -1,6 +1,6 @@
 # B-Roll Canvas
 
-An infinite-canvas b-roll **generation + management** app, modeled on ElevenLabs Flows / ComfyUI. Built standalone, designed from day one to become the **B-Roll tab inside ClipPilot** (see `docs/MERGE_CONTRACT.md`).
+An infinite-canvas b-roll **generation + management** app, modeled on ElevenLabs Flows / ComfyUI. It is being converted into a kernel + plugin platform — see `docs/BCV_PLATFORM_PROMPT.md` for the work order and `docs/architecture/00-START-HERE.md` for how the program is built.
 
 Drop hundreds (or thousands) of clips onto a dark dotted canvas, see them as poster cards, hover to preview, double-click to play, connect Image-Gen → Video-Gen node shells, and organize everything across as many canvases as you want.
 
@@ -8,7 +8,7 @@ Drop hundreds (or thousands) of clips onto a dark dotted canvas, see them as pos
 
 ## Run it (Windows, desktop app)
 
-You already have the full toolchain from ClipPilot (Rust, Node, WebView2). Then:
+You need the Tauri toolchain (Rust via rustup, Node, the WebView2 runtime, MSVC build tools). Then:
 
 ```bash
 npm install
@@ -36,20 +36,18 @@ Everything works, with one honest limitation: files dropped in a browser have no
 | Infinite canvas, dotted grid, wheel zoom, box select | `src/canvas/FlowCanvas.tsx` (React Flow) |
 | Bottom dock: Select / Hand / **+ Image Gen** / **+ Video Gen** / Import — click adds at center, **drag drops it where you release** | `src/canvas/DockBar.tsx`, `dockDrag.ts` |
 | **Image Generation node**: prompt box with `@` references, blue reference input (click = upload, or drag any image's output onto it), Run, and a floating settings pill — batch **1x→4x** cycle, **model picker** (search / filter chips / credits), aspect (16:9·4:3·1:1·3:4·9:16), copy prompt, delete | `src/canvas/nodes/ImageGenNode.tsx`, `src/canvas/ModelPicker.tsx` |
-| **Run ⇒ N "Generating…" cards** appear in a column in front, then fill with **local placeholder renders** (canvas-drawn — zero credits). Swap in the real engine later in one file | `src/gen/imageGenFeature.ts`, `src/gen/engine.ts` |
-| **Generated-image cards**: `generated`/`uploaded` badges, **Select** check (generator outputs only), **+** button (middle-right) → *Generate image* (new generator in front, camera glides, prompt focused, this image auto-attached as reference) or *Generate video* (wired into a video node) | `src/canvas/nodes/GenImageNode.tsx`, `PlusButton.tsx` |
-| **Self-managing layout + piles**: 2+ references auto-stack into a cascade after a run; picking 1–2 results keeps them full-size with **blue edges** while the rest grey out and pile up; the pile's one visible edge shows **× N**; click a pile to expand, right-click to delete the unselected | `src/gen/imageGenFeature.ts`, `src/canvas/autoLayout.ts` |
+| **Run ⇒ N "Generating…" cards** appear in a column in front, then fill — with the local placeholder painter (zero credits) or, by default in the app, real FlowPilot jobs; the engine seam is one file | `src/gen/genFeature.ts`, `src/gen/engine.ts` |
+| **Generated-image cards**: `generated`/`uploaded` badges, **Select** check (generator outputs only), ♥ like; right-click an image → *→ Video gen · START/END frame / ingredient* or *→ Image gen · ingredient* spawns a wired generator in front | `src/canvas/nodes/GenImageNode.tsx`, `src/canvas/spawnGens.ts` |
+| **Self-managing layout + piles**: 2+ references auto-stack into a cascade after a run; picking 1–2 results keeps them full-size with **blue edges** while the rest grey out and pile up; the pile's one visible edge shows **× N**; click a pile to expand, right-click to delete the unselected | `src/gen/genFeature.ts`, `src/canvas/autoLayout.ts` |
 | **Typed edges**: wider strokes, blue/grey tones, mid-point ✕ on user-made connections (auto result edges have none); image → generator-ref and image → video are the legal links; `snapToGrid` keeps drags tidy | `src/canvas/edges/FlowEdge.tsx`, `src/canvas/edgeRules.ts` |
 | **Video Generation node**: prompt + `@` refs, model picker (**Veo 3.1** "Low priority" / **Omni Flash**), **duration** (4/6/8s on Veo, +10s on Omni — clamped when switching), **Frames ⇄ Ingredients** toggle. Frames = two blue slots (first/last frame, one image each, new connection replaces old); Ingredients = one blue input, many refs — **videos allowed only on Omni Flash + Ingredients** | `src/canvas/nodes/VideoGenNode.tsx` |
 | **Run (video) ⇒ N "Generating…" cards** → real local **webm placeholder clips** (canvas + MediaRecorder, zero credits) with poster frames; previews pick/pile/curate exactly like images | `src/gen/genFeature.ts`, `src/gen/engine.ts`, `GenVideoNode.tsx` |
-| **Right panel (Preview / Metadata)**: single-click a card → Metadata (rename, category, tags, model/prompt/dims/path, Show-on-canvas); double-click → Preview (player with ←/→ spatial walk). Collapsible to an edge tab; Esc collapses | `src/panels/RightPanel.tsx` |
-| **Left panel** shell (library home, later phase) — collapsible like the right | `src/panels/LeftPanel.tsx` |
+| **Double-click any ready card** → the clip editor docks over the canvas (trim, speed, rename; the card becomes a Library item) | `src/canvas/openMediaEditor.ts`, `LibraryEditor` in `src/library/LibraryView.tsx` |
 | **Rearrange**: right-click any node → *Rearrange* (or the floating top-center button) — references and UNUSED results pile up, while picked / ♥ **liked** / still-generating cards keep full slots in a column the pile can never overlap; whole sections push apart if they'd collide, and everything **tweens** into place (GSAP). Hover any card for the ♥ like button. Media cards expose a blue **output dot** (right edge) for dragging connections, with the + button above it; frame-slot connections are tagged **First frame / Last frame** on the wire | `src/gen/genFeature.ts # rearrange`, `CanvasActions.tsx` |
 | **Hover rules**: images never preview on hover; **videos play inline, muted, in their own card** (only the hovered card ever mounts a `<video>`). Clicking any node **highlights all its connections** | `AssetNode.tsx`, `GenVideoNode.tsx`, `edges/FlowEdge.tsx` |
 | Drop thousands of videos/images → instant placeholder cards in a tidy grid, hydrated by a background queue (2 at a time) | `src/state/controller.ts`, `src/media/*` |
 | Poster thumbnails + duration + resolution probed **in the webview** (no ffmpeg needed) | `src/media/probe.ts` |
-| Hover a card ⇒ floating muted preview (exactly **one** `<video>` element app-wide) | `src/preview/HoverPreview.tsx` |
-| Double-click ⇒ player modal, `←`/`→` steps through clips in spatial order, copy path | `src/preview/PlayerModal.tsx` |
+| Fullscreen viewer for any image/video card (one `<video>` element, zoom/pan) | `src/media/Fullscreen.tsx` |
 | Minimap (bottom-right) + zoom controls + **fit view** rescue button | `FlowCanvas.tsx` |
 | Multiple canvases: tabs, create / rename (double-click) / duplicate / delete, `Ctrl+1…9` jumping | `src/canvas/TabsBar.tsx`, `src/state/controller.ts` |
 | Undo/redo (adds, deletes, moves, connects, duplicates, prompt edits) | `src/state/canvasStore.ts` |
@@ -70,8 +68,8 @@ name, description, categories, tags, ★ stars and a color label in the right
 panel; the toolbar filters by all of those plus search and sort, and the
 sidebar filters by directory (or all at once). Each directory carries a
 portable `.broll-library.json` sidecar any program can ingest — see
-docs/LIBRARY_FORMAT.md for the schema and the design rationale
-(content-addressing, Lightroom-style cataloging, fclones-style dedupe).
+`docs/architecture/11-the-library-tab.md` for the schema and the design
+rationale (content-addressing, Lightroom-style cataloging, fclones-style dedupe).
 
 **The clip editor**: double-click any card → a player sized to the clip's
 aspect (4:5 / 3:4 / 9:16 all display big) with a full-clip **waveform
@@ -186,27 +184,27 @@ Press `?` in the app for the always-current list. Highlights: `V`/`H` tools · h
 
 1. **Why dock-dragging isn't HTML5 drag-and-drop:** Tauri's OS file-drop handler (`dragDropEnabled: true` in `tauri.conf.json`) is what hands us real file *paths* — but on Windows/WebView2 it also swallows HTML5 drag events inside the app. So internal drags use pointer events (`src/canvas/dockDrag.ts`). Keep it that way for any future drag features.
 2. **Codecs:** previews decode with WebView2's own codecs. MP4/H.264, WebM and images are fine; some `.mkv`/HEVC files may show an error card ("unsupported codec") even though the file is valid — that's the decoder, not the file. The Veo/Flow MP4s this app is for play fine.
-3. **Storage:** canvases and thumbnails persist in the app's WebView storage (IndexedDB) via a swappable `StorageAdapter` — the ClipPilot merge swaps that adapter, nothing else.
-4. **Performance rules baked in:** asset cards never contain `<video>` elements; there is exactly one hover player and one modal player; imports run through a small queue; far zoom renders flat rects. If you add features, don't break those four.
+3. **Storage:** canvases and thumbnails persist in the app's WebView storage (IndexedDB) via a swappable `StorageAdapter` — an alternate backend implements the same nine methods, nothing else changes.
+4. **Performance rules baked in:** asset cards never contain `<video>` elements; only the hovered card mounts one, plus one fullscreen player; imports run through a small queue; far zoom renders flat rects. If you add features, don't break those four.
 
 ## Scripts
 
 ```bash
 npm run dev      # vite dev server (browser mode)
 npm run build    # typecheck + production bundle (also used by tauri build)
-npm run test     # vitest unit tests (15 tests: history, storage, keymap, grid, format)
+npm run test     # vitest unit tests
+npm run check    # typecheck + tests — the gate every commit must pass
 npm run tauri    # tauri CLI passthrough (dev / build)
 ```
 
 ## Docs
 
-- **`docs/architecture/00-START-HERE.md` — the full architecture guide (17 chapters, beginner-friendly, every term defined, every claim linked to a source line).** Start there.
-- `docs/CODE_TOUR.md` — the original short tour (partly out of date; superseded by the guide above).
-- `docs/MERGE_CONTRACT.md` — exactly how this becomes ClipPilot's B-Roll tab.
-- `docs/LIBRARY_FORMAT.md` — the `.broll-library.json` sidecar manifest contract.
+- **`docs/architecture/00-START-HERE.md` — the full architecture guide (chapters 00–17, beginner-friendly, every term defined, every claim linked to a source line).** Start there.
+- `docs/BCV_PLATFORM_PROMPT.md` — the platform-conversion work order (phases 0–12); `docs/BCV_PREFLIGHT.md` — its code-level verification.
+- `docs/architecture/17-kernel-and-plugins.md` — migration log + decision log, appended every phase.
 
 ## Troubleshooting
 
-- `npm run tauri dev` complains about Rust/toolchain → it's the same setup ClipPilot uses; `rustup update` usually fixes it.
+- `npm run tauri dev` complains about Rust/toolchain → `rustup update` usually fixes it.
 - Port 5173 busy → close the other dev server (the port is strict on purpose so Tauri finds it).
 - A card shows the red error state → hover it; the tooltip has the reason (usually codec or an unreadable path).

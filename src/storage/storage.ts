@@ -1,8 +1,8 @@
 /**
  * Storage lives behind one small interface. The standalone app uses the
- * IndexedDB adapter below; when this becomes ClipPilot's B-Roll tab, ClipPilot
- * hands in its own adapter (project folders on disk) and nothing else changes.
- * That is the whole merge contract for persistence — see docs/MERGE_CONTRACT.md.
+ * IndexedDB adapter below; an alternate backend (project folders on disk,
+ * a server) implements the same nine methods and is passed to
+ * <BrollCanvasApp storage={…}/> — nothing else changes.
  */
 import { openDB, type IDBPDatabase } from "idb";
 import type { CanvasDoc, CanvasMeta } from "../types";
@@ -99,7 +99,7 @@ export class IdbStorage implements StorageAdapter {
 
 let current: StorageAdapter | null = null;
 
-/** Called once at startup (or by ClipPilot with its own adapter later). */
+/** Called once at startup (or by a host that supplies its own adapter). */
 export function setStorage(adapter: StorageAdapter): void {
   current = adapter;
 }
