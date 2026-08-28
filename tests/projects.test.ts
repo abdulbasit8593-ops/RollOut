@@ -2,6 +2,41 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { ENABLED_CATEGORIES, PROJECT_CATEGORIES } from "../src/projects/types";
 import { oldestProjectId, useProjects } from "../src/projects/projectsStore";
+import { getStorage } from "../src/storage/storage";
+import { SCHEMA_VERSION } from "../src/types";
+
+describe("deleteProject cascade (I10)", () => {
+  it("deletes only the project's canvases and index entries; the other project survives", async () => {
+    const p = useProjects.getState();
+    const a = (await p.createProject("A", "Ai UGC"))!;
+    const b = (await p.createProject("B", "Ai UGC"))!;
+    const storage = getStorage();
+    const mk = (id: string, projectId: string) => ({
+      schemaVersion: SCHEMA_VERSION,
+      id,
+      name: id,
+      projectId,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [],
+      edges: [],
+      updatedAt: 1,
+    });
+    await storage.saveCanvas(mk("cA1", a));
+    await storage.saveCanvas(mk("cA2", a));
+    await storage.saveCanvas(mk("cB1", b));
+    await storage.setIndex({ order: ["cA1", "cA2", "cB1"], activeId: "cA1" });
+
+    await p.deleteProject(a);
+
+    const ids = (await storage.listCanvases()).map((m) => m.id).sort();
+    expect(ids).toEqual(["cB1"]);
+    const ix = await storage.getIndex();
+    expect(ix.order).toEqual(["cB1"]);
+    expect(ix.activeId).toBeNull();
+    expect(useProjects.getState().projects[a]).toBeUndefined();
+    expect(useProjects.getState().projects[b]).toBeDefined();
+  });
+});
 
 describe("projects", () => {
   it("lists all nine categories with only Ai UGC enabled", () => {
