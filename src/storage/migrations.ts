@@ -5,7 +5,9 @@
  * (generator widths, zIndex reset, interrupted generations → failed, result
  * seq fill, edge defaults). Version-gated steps slot in at the marked line.
  * SCHEMA_VERSION history: 1 = first shape · 2 = interrupted-card rule + seq
- * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite).
+ * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite) ·
+ * 4 = edge data.slot normalization (Phase 2 — spawnGens used to store the
+ * HANDLE id, "frameFirst"/"frameLast"/"ref", where "first"/"last"/absent belongs).
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
@@ -53,17 +55,21 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
       if (isResult) seqFill = Math.max(seqFill + 1, (next.data as { seq?: number }).seq! + 1);
       return next;
     }),
-    edges: out.edges.map((e) => ({
-      ...e,
-      type: e.type ?? "flow",
-      // videoGen's old single "in" handle became the "ref" (ingredients)
-      // input — but generator→result edges keep their "in".
-      targetHandle:
-        e.targetHandle === "in" && (e.data as { kind?: string } | undefined)?.kind !== "result"
-          ? "ref"
-          : e.targetHandle,
-      data: { kind: "link", deletable: true, tone: "normal", ...(e.data ?? {}) },
-    })),
+    edges: out.edges.map((e) => {
+      const raw = (e.data ?? {}) as Record<string, unknown>;
+      // v4: spawnGens (pre-Phase-2) stored the HANDLE id in data.slot; the
+      // typed value is "first" | "last" | absent.
+      const { slot: slotRaw, ...rest } = raw;
+      const slot = slotRaw === "frameFirst" ? "first" : slotRaw === "frameLast" ? "last" : slotRaw === "ref" ? undefined : slotRaw;
+      return {
+        ...e,
+        type: e.type ?? "flow",
+        // videoGen's old single "in" handle became the "ref" (ingredients)
+        // input — but generator→result edges keep their "in".
+        targetHandle: e.targetHandle === "in" && raw.kind !== "result" ? "ref" : e.targetHandle,
+        data: { kind: "link", deletable: true, tone: "normal", ...rest, ...(slot === undefined ? {} : { slot }) },
+      };
+    }),
   };
   return out;
 }

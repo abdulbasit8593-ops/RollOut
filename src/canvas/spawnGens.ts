@@ -2,22 +2,18 @@
  * Spawn generators FROM selected image nodes. Frames mode: one video gen
  * PER image (that image wired as first/last frame). Ingredients: either one
  * gen fed by ALL images, or one gen per image.
+ *
+ * Phase 2: writes exactly the data addGenNode writes (defaultGenData) and
+ * real edgeRules edges — the old local refEdge stored HANDLE ids in
+ * data.slot, which slotEdgeOf/refNodesOf never matched (07 §5.5).
  */
-import type { Node, Edge } from "@xyflow/react";
-import { canvasStore } from "../state/canvasStore";
+import type { Node } from "@xyflow/react";
+import { canvasStore, defaultGenData } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { newId } from "../utils/ids";
-import type { FrameSpec } from "./frameAssign";
+import { refEdge } from "./edgeRules";
 
-function specOf(n: Node): FrameSpec {
-  const d = n.data as { name?: string; path?: string; blobKey?: string; posterKey?: string; width?: number; height?: number };
-  return { name: d.name ?? "image", path: d.path, blobKey: d.blobKey, posterKey: d.posterKey, width: d.width, height: d.height };
-}
 const wOf = (n: Node) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : 200);
-
-function refEdge(img: string, gen: string, slot: "frameFirst" | "frameLast" | "ref"): Edge {
-  return { id: newId("e"), source: img, target: gen, targetHandle: slot, type: "flow", data: { kind: "ref", slot } } as Edge;
-}
 
 export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void {
   const store = canvasStore.getState();
@@ -29,14 +25,15 @@ export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void
       const nodes = [...d.nodes];
       const edges = [...d.edges];
       for (const img of imgs) {
-        const genId = newId("gen");
+        const genId = newId("videoGen");
         nodes.push({
           id: genId,
           type: "videoGen",
           position: { x: img.position.x + wOf(img) + 70, y: img.position.y },
-          data: { prompt: "", model: "veo-3.1", batch: 1, durationSec: 8, aspect: "9:16", [slot === "first" ? "frameFirst" : "frameLast"]: specOf(img) },
-        } as never);
-        edges.push(refEdge(img.id, genId, slot === "first" ? "frameFirst" : "frameLast"));
+          data: defaultGenData("videoGen"),
+          width: 380,
+        });
+        edges.push(refEdge(img.id, genId, slot));
       }
       return { nodes, edges };
     },
@@ -59,14 +56,11 @@ export function spawnIngredientGens(imageIds: string[], kind: "videoGen" | "imag
       for (const group of groups) {
         const right = Math.max(...group.map((g) => g.position.x + wOf(g)));
         const top = Math.min(...group.map((g) => g.position.y));
-        const genId = newId("gen");
-        nodes.push({
-          id: genId,
-          type: kind,
-          position: { x: right + 70, y: top },
-          data: { prompt: "", model: kind === "videoGen" ? "veo-3.1" : "nano-banana", batch: 1, ...(kind === "videoGen" ? { durationSec: 8, aspect: "9:16" } : {}), ingredients: group.map(specOf) },
-        } as never);
-        for (const g of group) edges.push(refEdge(g.id, genId, "ref"));
+        const genId = newId(kind);
+        // an ingredient spawn is born in ingredients mode (decision D2): its edges target the "ref" handle
+        const data = kind === "videoGen" ? { ...defaultGenData("videoGen"), mode: "ingredients" as const } : defaultGenData("imageGen");
+        nodes.push({ id: genId, type: kind, position: { x: right + 70, y: top }, data, width: 380 });
+        for (const g of group) edges.push(refEdge(g.id, genId));
       }
       return { nodes, edges };
     },

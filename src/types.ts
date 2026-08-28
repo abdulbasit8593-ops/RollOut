@@ -6,8 +6,9 @@ import type { Edge, Node, Viewport } from "@xyflow/react";
 
 /** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts
  *  History: 1 = first shape · 2 = interrupted-card rule + result seq fill ·
- *  3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no data rewrite). */
-export const SCHEMA_VERSION = 3;
+ *  3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no data rewrite) ·
+ *  4 = edge data.slot normalized: frameFirst→first, frameLast→last, ref→none (Phase 2). */
+export const SCHEMA_VERSION = 4;
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";

@@ -6,17 +6,17 @@ import { INTERRUPTED_ERROR, runStatusFromCard } from "../src/kernel/protocol/sta
 const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
-describe("migrations: schema stamping (v3)", () => {
-  it("SCHEMA_VERSION is 3", () => expect(SCHEMA_VERSION).toBe(3));
+describe("migrations: schema stamping (v4)", () => {
+  it("SCHEMA_VERSION is 4", () => expect(SCHEMA_VERSION).toBe(4));
 
-  it("a v2 doc with a cancelled card loads stamped 3 with the cards untouched", () => {
+  it("a v2 doc with a cancelled card loads stamped with the current version, cards untouched", () => {
     const out = migrateDoc(
       base(2, [
         { id: "a", type: "genImage", position: { x: 0, y: 0 }, data: { status: "cancelled", genId: "g", batchId: "b", seq: 1 } },
         { id: "b", type: "genImage", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 2 } },
       ]),
     );
-    expect(out.schemaVersion).toBe(3);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const d = (id: string) => out.nodes.find((n) => n.id === id)!.data as GenImageData;
     expect(d("a")).toEqual({ status: "cancelled", genId: "g", batchId: "b", seq: 1 });
     expect(d("b")).toEqual({ status: "ready", genId: "g", batchId: "b", seq: 2 });
@@ -40,5 +40,31 @@ describe("migrations: schema stamping (v3)", () => {
       expect(d.error).toBe(INTERRUPTED_ERROR);
       expect(runStatusFromCard(d.status, d.error)).toBe("interrupted");
     }
+  });
+});
+
+describe("migrations: v4 edge-slot normalization", () => {
+  it("rewrites the handle-id slots spawnGens used to write and drops slot 'ref'", () => {
+    const doc = {
+      ...base(3),
+      edges: [
+        { id: "e1", source: "a", target: "g", targetHandle: "frameFirst", type: "flow", data: { kind: "ref", slot: "frameFirst" } },
+        { id: "e2", source: "b", target: "g", targetHandle: "frameLast", type: "flow", data: { kind: "ref", slot: "frameLast" } },
+        { id: "e3", source: "c", target: "g", targetHandle: "ref", type: "flow", data: { kind: "ref", slot: "ref" } },
+        { id: "e4", source: "d", target: "g", targetHandle: "frameFirst", type: "flow", data: { kind: "ref", slot: "first", deletable: true, tone: "normal" } },
+        { id: "e5", source: "g", target: "r", targetHandle: "in", type: "flow", data: { kind: "result", deletable: false } },
+      ],
+    } as unknown as CanvasDoc;
+    const out = migrateDoc(doc);
+    expect(out.schemaVersion).toBe(4);
+    const edge = (id: string) => out.edges.find((e) => e.id === id)!;
+    const slot = (id: string) => (edge(id).data as { slot?: unknown }).slot;
+    expect(slot("e1")).toBe("first");
+    expect(slot("e2")).toBe("last");
+    expect("slot" in (edge("e3").data as object)).toBe(false);
+    expect(slot("e4")).toBe("first");
+    expect(edge("e1").data).toMatchObject({ kind: "ref", deletable: true, tone: "normal" });
+    // untouched rules still hold: result edges keep their "in" handle and their own deletable flag
+    expect(edge("e5")).toMatchObject({ targetHandle: "in", data: { kind: "result", deletable: false } });
   });
 });
