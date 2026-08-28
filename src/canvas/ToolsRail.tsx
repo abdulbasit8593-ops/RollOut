@@ -10,74 +10,9 @@ import { useRef } from "react";
 import { LibraryBig, SquareTerminal } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useTerminal } from "../terminal/terminalStore";
-import { canvasStore, cascadeFrom } from "../state/canvasStore";
-import { useLibrary } from "../library/libraryStore";
-import type { LibraryItem } from "../library/types";
-import { absolutePath } from "../library/libraryCore";
 import { LibraryView } from "../library/LibraryView";
-import { assignFrameFromSpec, type FrameSpec } from "./frameAssign";
-import { newId } from "../utils/ids";
-import { getRf } from "./rfInstance";
-
-function specOf(item: LibraryItem): FrameSpec {
-  return {
-    name: item.name,
-    path: (() => {
-      const roots = useLibrary.getState().roots;
-      for (const loc of item.locations) {
-        const root = roots.find((r) => r.id === loc.rootId);
-        if (root) return absolutePath(root, loc.relPath);
-      }
-      return "";
-    })(),
-    blobKey: item.mediaBlobKey,
-    posterKey: item.posterKey,
-    width: item.width,
-    height: item.height,
-  };
-}
-
-function addItemToCanvas(item: LibraryItem) {
-  const spec = specOf(item);
-  const isImage = (item.mediaKind ?? "video") === "image";
-  const h = 300;
-  const ar = item.width && item.height ? item.width / item.height : 9 / 16;
-  const w = Math.min(560, Math.max(110, Math.round(h * ar)));
-  const rf = getRf();
-  const center = rf ? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) : { x: 200, y: 200 };
-  const store = canvasStore.getState();
-  const pos = cascadeFrom(center, store.nodes);
-  store.snapshot();
-  store.mutate(
-    (d) => ({
-      nodes: [
-        ...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
-        {
-          id: newId("asset"),
-          type: "asset",
-          position: pos,
-          width: w,
-          height: h,
-          selected: true,
-          data: {
-            kind: isImage ? "image" : "video",
-            status: "ready",
-            libraryItemId: item.id,
-            name: item.name,
-            path: spec.path,
-            blobKey: item.mediaBlobKey,
-            posterKey: item.posterKey,
-            width: item.width,
-            height: item.height,
-            durationSec: item.durationSec,
-          },
-        } as never,
-      ],
-      edges: d.edges,
-    }),
-    { snapshot: false },
-  );
-}
+import { assignFrameFromSpec } from "./frameAssign";
+import { addItemToCanvas, specOfItem } from "../library/canvasIn";
 
 /** The slim tools strip — a REAL flex column at its host view's right edge,
  *  part of the layout skeleton (nothing floats, nothing overlaps). */
@@ -143,9 +78,9 @@ export function CanvasLibPanel() {
                 { label: "Add to canvas", run: () => addItemToCanvas(item) },
                 ...((item.mediaKind ?? "video") === "image"
                   ? [
-                      { label: "Set as START frame (selected gens)", run: () => assignFrameFromSpec(specOf(item), "first") },
-                      { label: "Set as END frame (selected gens)", run: () => assignFrameFromSpec(specOf(item), "last") },
-                      { label: "Add as ingredient (selected gens)", run: () => assignFrameFromSpec(specOf(item), "ingredient") },
+                      { label: "Set as START frame (selected gens)", run: () => assignFrameFromSpec(specOfItem(item), "first") },
+                      { label: "Set as END frame (selected gens)", run: () => assignFrameFromSpec(specOfItem(item), "last") },
+                      { label: "Add as ingredient (selected gens)", run: () => assignFrameFromSpec(specOfItem(item), "ingredient") },
                     ]
                   : []),
               ],

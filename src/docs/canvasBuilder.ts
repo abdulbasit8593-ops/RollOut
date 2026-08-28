@@ -231,7 +231,7 @@ async function upsertCanvas(
   doc: DocEntry,
   suffix: string,
   reconcile: (existing: Node[]) => { nodes: Node[]; added: number; updated: number; removed: number },
-): Promise<{ added: number; updated: number; removed: number }> {
+): Promise<{ id: string; live: boolean; added: number; updated: number; removed: number }> {
   const storage = getStorage();
   const name = `${doc.name} · ${suffix}`;
   const metas = await storage.listCanvases();
@@ -243,7 +243,7 @@ async function upsertCanvas(
     const r = reconcile(live.nodes);
     canvasStore.getState().mutate((d) => ({ nodes: r.nodes, edges: d.edges }));
     await saveNow();
-    return r;
+    return { id: meta.id, live: true, added: r.added, updated: r.updated, removed: r.removed };
   }
 
   // route stored canvases through the same funnel openCanvas uses, so a
@@ -266,18 +266,43 @@ async function upsertCanvas(
     const index = await storage.getIndex();
     await storage.setIndex({ ...index, order: [...index.order, target.id] });
   }
-  return r;
+  return { id: target.id, live: false, added: r.added, updated: r.updated, removed: r.removed };
 }
 
-export async function buildDocCanvases(doc: DocEntry): Promise<string> {
+export interface BuiltCanvas {
+  id: string;
+  name: string;
+  /** true when the target was the open canvas (edited through the store, undoable) */
+  live: boolean;
+  added: number;
+  updated: number;
+  removed: number;
+}
+export interface BuildReport {
+  summary: string;
+  canvases: BuiltCanvas[];
+}
+
+/** Build/refresh the UGC and B-Rolls canvases and say which canvases were touched (Phase 2: per-canvas events). */
+export async function buildDocCanvasesReport(doc: DocEntry): Promise<BuildReport> {
   const items = useLibrary.getState().items;
   const ugc = await upsertCanvas(doc, "UGC", (ex) => reconcileUgc(ex, ugcSpecs(doc)));
   const roots = useLibrary.getState().roots;
   const broll = await upsertCanvas(doc, "B-Rolls", (ex) => reconcileBroll(ex, brollSpecs(doc, items, roots)));
   await refreshTabs(); // without this the new canvases exist but stay invisible
-  const msg =
+  const summary =
     `UGC: +${ugc.added} ~${ugc.updated} −${ugc.removed} · ` +
     `B-Rolls: +${broll.added} ~${broll.updated} −${broll.removed}`;
-  log("build", `"${doc.name}" → ${msg}`);
-  return msg;
+  log("build", `"${doc.name}" → ${summary}`);
+  return {
+    summary,
+    canvases: [
+      { name: `${doc.name} · UGC`, ...ugc },
+      { name: `${doc.name} · B-Rolls`, ...broll },
+    ],
+  };
+}
+
+export async function buildDocCanvases(doc: DocEntry): Promise<string> {
+  return (await buildDocCanvasesReport(doc)).summary;
 }

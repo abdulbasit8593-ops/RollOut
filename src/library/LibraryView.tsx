@@ -38,6 +38,7 @@ import {
   X,
 } from "lucide-react";
 import { useFacets, useFilteredItems, useLibrary } from "./libraryStore";
+import { placeScreenshotNode } from "./canvasIn";
 import { matchesKey } from "../shortcuts/keymap";
 import { itemSrc } from "./libraryFs";
 import { absolutePath } from "./libraryCore";
@@ -647,57 +648,12 @@ async function takeScreenshotInner(
     categories: [...new Set([...(lib.items[id]?.categories ?? []), "screenshot"])],
     origin: { ...(item.origin ?? {}), createdAt: Date.now() },
   });
-  const blobKey = `libmedia:${id}`;
   // beside its source node, when this video lives on the open canvas
   crumb("node-place");
-  const srcNode = cs.nodes.find((n) => (n.data as { libraryItemId?: string }).libraryItemId === item.id);
-  if (srcNode) {
-    const w = srcNode.measured?.width ?? (typeof srcNode.width === "number" ? srcNode.width : 200);
-    const ar = video.videoWidth / video.videoHeight;
-    const nh = (srcNode.measured?.height as number | undefined) ?? (typeof srcNode.height === "number" ? srcNode.height : 300);
-    const nw = Math.min(720, Math.max(110, Math.round(nh * ar)));
-    // shots line up in a ROW to the video's right — next free slot, never a stack
-    const bandTop = srcNode.position.y - 40;
-    const bandBottom = srcNode.position.y + nh + 40;
-    let x = srcNode.position.x + w + 28;
-    for (const n of cs.nodes) {
-      if (n.id === srcNode.id) continue;
-      if (n.position.y + ((n.measured?.height as number) ?? (typeof n.height === "number" ? n.height : 0)) < bandTop) continue;
-      if (n.position.y > bandBottom) continue;
-      const right = n.position.x + ((n.measured?.width as number) ?? (typeof n.width === "number" ? n.width : 200));
-      if (right > x - 24 && n.position.x < x + nw + 4000) x = Math.max(x, right + 24);
-    }
-    cs.snapshot();
-    cs.mutate(
-      (d) => ({
-        nodes: [
-          ...d.nodes,
-          {
-            id: `asset_${Math.random().toString(36).slice(2, 9)}`,
-            type: "asset",
-            position: { x, y: srcNode.position.y },
-            width: nw,
-            height: nh,
-            data: {
-              kind: "image",
-              status: "ready",
-              name,
-              path: "",
-              blobKey,
-              width: video.videoWidth,
-              height: video.videoHeight,
-              libraryItemId: id,
-            },
-          } as never,
-        ],
-        edges: d.edges,
-      }),
-      { snapshot: false },
-    );
-  }
+  const placed = placeScreenshotNode({ itemId: id, sourceItemId: item.id, name, width: video.videoWidth, height: video.videoHeight });
   crumb("toast");
   useApp.getState().toast(
-    `${srcNode ? "Screenshot beside the video" : "Screenshot in the library"} · frame @ ${targetT.toFixed(1)}s (${capturePath})`,
+    `${placed ? "Screenshot beside the video" : "Screenshot in the library"} · frame @ ${targetT.toFixed(1)}s (${capturePath})`,
   );
   showShotProof(blob, `${targetT.toFixed(1)}s`);
 }

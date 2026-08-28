@@ -198,11 +198,17 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   if (!id) return;
   const storage = getStorage();
   const index0 = await storage.getIndex();
-  const others = index0.order.filter((x) => x !== id);
+  // Phase 2 (D1): the index is GLOBAL across projects — neighbours are chosen
+  // among the canvases of THIS project only, so nodes never merge into, and
+  // the app never opens, another project's canvas.
+  const mine = new Set(app.canvases.map((c) => c.id));
+  const ordered = index0.order.filter((x) => mine.has(x));
+  const pos = ordered.indexOf(id);
+  const siblings = ordered.filter((x) => x !== id);
   const { useLibrary } = await import("../library/libraryStore");
-  if (mode === "safe" && others.length > 0) {
+  if (mode === "safe" && siblings.length > 0) {
     // move every node/edge onto the surviving canvas, offset clear of it
-    const targetId = others[Math.max(0, index0.order.indexOf(id) - 1)] ?? others[0];
+    const targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0];
     const target = await storage.loadCanvas(targetId);
     const cur = canvasStore.getState();
     if (target && cur.nodes.length > 0) {
@@ -220,12 +226,14 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   await storage.deleteCanvas(id);
   const index = await storage.getIndex();
   const order = index.order.filter((x) => x !== id);
-  if (order.length === 0) {
-    const doc = emptyDoc("Canvas 1");
+  const remaining = order.filter((x) => mine.has(x));
+  if (remaining.length === 0) {
+    const doc = emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
     await storage.saveCanvas(doc);
     order.push(doc.id);
+    remaining.push(doc.id);
   }
-  const nextId = order[Math.max(0, index.order.indexOf(id) - 1)] ?? order[0];
+  const nextId = remaining[Math.max(0, pos - 1)] ?? remaining[0];
   await storage.setIndex({ order, activeId: nextId });
   await openCanvas(nextId);
 }
