@@ -1,0 +1,52 @@
+/**
+ * Media handles: how every layer outside the Media Plane refers to bytes.
+ * A handle is a small JSON value — never the bytes themselves.
+ * Blob keys are OPAQUE strings and they nest (`poster:genvid:<nodeId>`), so
+ * nothing here ever splits a key on ":".
+ */
+import { z } from "zod";
+
+export const MediaHandleSchema = z.discriminatedUnion("src", [
+  z.object({
+    src: z.literal("blob").describe("bytes live in the shared posters/blob store"),
+    key: z
+      .string()
+      .min(1)
+      .describe("opaque blob-store key, e.g. genvid:<nodeId>, libmedia:<itemId>, poster:genvid:<nodeId>"),
+  }),
+  z.object({
+    src: z.literal("file").describe("a file on disk; plays via the Tauri asset protocol"),
+    path: z.string().min(1).describe("absolute OS path"),
+  }),
+  z.object({
+    src: z.literal("ephemeral").describe("browser-mode session blob URL; dies on reload"),
+    url: z.string().min(1).describe("blob: URL"),
+  }),
+]);
+export type MediaHandle = z.infer<typeof MediaHandleSchema>;
+
+export const MediaMetaSchema = z.object({
+  kind: z.enum(["video", "image"]).describe("media kind"),
+  durationSec: z.number().nonnegative().optional().describe("video duration in seconds"),
+  width: z.number().int().positive().optional().describe("pixel width"),
+  height: z.number().int().positive().optional().describe("pixel height"),
+  avgColor: z.string().optional().describe("average color, CSS rgb()/hex — used for LOD rectangles"),
+  posterKey: z
+    .string()
+    .optional()
+    .describe("blob-store key of the poster (may itself be nested, e.g. poster:genvid:<id>)"),
+  contentHash: z.string().optional().describe("content fingerprint (br_… style) when known"),
+});
+export type MediaMeta = z.infer<typeof MediaMetaSchema>;
+
+/** Stable map key: the variant tag plus the raw locator, untouched. */
+export function handleId(h: MediaHandle): string {
+  switch (h.src) {
+    case "blob":
+      return `blob:${h.key}`;
+    case "file":
+      return `file:${h.path}`;
+    case "ephemeral":
+      return `ephemeral:${h.url}`;
+  }
+}
