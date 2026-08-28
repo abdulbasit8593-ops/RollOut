@@ -122,16 +122,16 @@ The tests are the building inspector who comes in after every renovation and che
 ### 4.1 Life of a plain key: the user presses `V` on the canvas
 
 1. The browser fires `keydown` on `window` with `e.key === "v"`.
-2. `onKeyDown` in [useShortcuts.ts:18](../../src/shortcuts/useShortcuts.ts#L18) runs. It grabs `const app = useApp.getState()` (a plain read of the app store, no React involved).
-3. [useShortcuts.ts:21](../../src/shortcuts/useShortcuts.ts#L21) — `isEditableTarget(e)` ([keymap.ts:193](../../src/shortcuts/keymap.ts#L193)) checks `e.target.tagName`. It is the React Flow pane (a `DIV`), not `INPUT`/`TEXTAREA`/`SELECT`, and not `contentEditable` → false → continue.
+2. `onKeyDown` in [useShortcuts.ts:26](../../src/shortcuts/useShortcuts.ts#L26) runs. It grabs `const app = useApp.getState()` (a plain read of the app store, no React involved).
+3. [useShortcuts.ts:29](../../src/shortcuts/useShortcuts.ts#L29) — `isEditableTarget(e)` ([keymap.ts:197](../../src/shortcuts/keymap.ts#L197)) checks `e.target.tagName`. It is the React Flow pane (a `DIV`), not `INPUT`/`TEXTAREA`/`SELECT`, and not `contentEditable` → false → continue.
 4. Not Escape, so the Esc cascade (lines 24–41) is skipped.
-5. [useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44) — `app.view === "canvas"` → continue.
-6. `matchesKey(e, "canvas.copy")` / `"canvas.paste"` / `"canvas.delete"` ([useShortcuts.ts:46-71](../../src/shortcuts/useShortcuts.ts#L46)) — default combos are `Ctrl+C`, `Ctrl+V`, `D`; `v` matches none.
+5. [useShortcuts.ts:64](../../src/shortcuts/useShortcuts.ts#L64) — `app.view === "canvas"` → continue.
+6. `matchesKey(e, "canvas.copy")` / `"canvas.paste"` / `"canvas.delete"` ([useShortcuts.ts:86-71](../../src/shortcuts/useShortcuts.ts#L86)) — default combos are `Ctrl+C`, `Ctrl+V`, `D`; `v` matches none.
 7. Not `F2`, not Space.
-8. [useShortcuts.ts:85](../../src/shortcuts/useShortcuts.ts#L85) — `dispatchShortcut(e)` ([keymap.ts:204](../../src/shortcuts/keymap.ts#L204)). Not Ctrl+digit. Loop over `SHORTCUTS`: the first entry is `V` with `match: (e) => plain(e, "v")` ([keymap.ts:49](../../src/shortcuts/keymap.ts#L49)). `plain` ([keymap.ts:30](../../src/shortcuts/keymap.ts#L30)) requires no Ctrl/Meta, no Alt, and `e.key.toLowerCase() === "v"` → true.
-9. Its `action` runs: `useApp.getState().setTool("select")` ([keymap.ts:50](../../src/shortcuts/keymap.ts#L50)) → the `tool` field in `appStore` ([appStore.ts:133](../../src/state/appStore.ts#L133)) becomes `"select"`.
+8. [useShortcuts.ts:113](../../src/shortcuts/useShortcuts.ts#L113) — `dispatchShortcut(e)` ([keymap.ts:208](../../src/shortcuts/keymap.ts#L208)). Not Ctrl+digit. Loop over `SHORTCUTS`: the first entry is `V` with `match: (e) => plain(e, "v")` ([keymap.ts:45](../../src/shortcuts/keymap.ts#L45)). `plain` ([keymap.ts:30](../../src/shortcuts/keymap.ts#L30)) requires no Ctrl/Meta, no Alt, and `e.key.toLowerCase() === "v"` → true.
+9. Its `action` runs: `useApp.getState().setTool("select")` ([keymap.ts:46](../../src/shortcuts/keymap.ts#L46)) → the `tool` field in `appStore` ([appStore.ts:133](../../src/state/appStore.ts#L133)) becomes `"select"`.
 10. `dispatchShortcut` returns `true`, so `useShortcuts` calls `e.preventDefault()`.
-11. React re-renders anything subscribed to `tool`: `FlowCanvas` ([FlowCanvas.tsx:240-243](../../src/canvas/FlowCanvas.tsx#L240)) recomputes `handActive`, and `DockBar` lights the Select button (`.dock-btn.active`, [styles.css:99](../../src/styles.css#L99)).
+11. React re-renders anything subscribed to `tool`: `FlowCanvas` ([FlowCanvas.tsx:228-243](../../src/canvas/FlowCanvas.tsx#L228)) recomputes `handActive`, and `DockBar` lights the Select button (`.dock-btn.active`, [styles.css:99](../../src/styles.css#L99)).
 
 Nothing is saved, nothing is queued, nothing is undoable — the tool is UI state only.
 
@@ -139,40 +139,40 @@ Nothing is saved, nothing is queued, nothing is undoable — the tool is UI stat
 
 1. User presses Space. `keydown` with `e.key === " "`, `e.repeat === false`.
 2. Same gates as above (not typing, on canvas tab). Copy/paste/delete/F2 do not match.
-3. [useShortcuts.ts:73-83](../../src/shortcuts/useShortcuts.ts#L73): because `!e.repeat`, it calls `app.setSpaceHeld(true)` and then **blurs** the focused element if it is not `<body>` (line 79). The comment explains why: "a focused dock button / just-added node steals the hold — release it so the pane owns the drag." Then `e.preventDefault()` so the page does not scroll, and `return` — Space never reaches `dispatchShortcut`.
+3. [useShortcuts.ts:93-83](../../src/shortcuts/useShortcuts.ts#L93): because `!e.repeat`, it calls `app.setSpaceHeld(true)` and then **blurs** the focused element if it is not `<body>` (line 79). The comment explains why: "a focused dock button / just-added node steals the hold — release it so the pane owns the drag." Then `e.preventDefault()` so the page does not scroll, and `return` — Space never reaches `dispatchShortcut`.
 4. While the key auto-repeats, `e.repeat` is true, so only `preventDefault()` runs again.
-5. `FlowCanvas` reads `spaceHeld` ([FlowCanvas.tsx:241](../../src/canvas/FlowCanvas.tsx#L241)); `handActive = tool === "hand" || spaceHeld` (line 243). That flips `panOnDrag`, `selectionOnDrag`, `nodesDraggable` ([FlowCanvas.tsx:484-486](../../src/canvas/FlowCanvas.tsx#L484)) and adds the `tool-hand` class ([FlowCanvas.tsx:403](../../src/canvas/FlowCanvas.tsx#L403)) which the CSS turns into a grab cursor ([styles.css:204-205](../../src/styles.css#L204)).
-6. User releases Space → `keyup` → `onKeyUp` ([useShortcuts.ts:88-90](../../src/shortcuts/useShortcuts.ts#L88)) → `setSpaceHeld(false)`.
-7. Safety net: if the window loses focus while Space is held (Alt+Tab), the `blur` listener ([useShortcuts.ts:91](../../src/shortcuts/useShortcuts.ts#L91)) also sets it false, so the hand tool cannot get "stuck on".
+5. `FlowCanvas` reads `spaceHeld` ([FlowCanvas.tsx:229](../../src/canvas/FlowCanvas.tsx#L229)); `handActive = tool === "hand" || spaceHeld` (line 243). That flips `panOnDrag`, `selectionOnDrag`, `nodesDraggable` ([FlowCanvas.tsx:467-486](../../src/canvas/FlowCanvas.tsx#L467)) and adds the `tool-hand` class ([FlowCanvas.tsx:387](../../src/canvas/FlowCanvas.tsx#L387)) which the CSS turns into a grab cursor ([styles.css:204-205](../../src/styles.css#L204)).
+6. User releases Space → `keyup` → `onKeyUp` ([useShortcuts.ts:108-90](../../src/shortcuts/useShortcuts.ts#L108)) → `setSpaceHeld(false)`.
+7. Safety net: if the window loses focus while Space is held (Alt+Tab), the `blur` listener ([useShortcuts.ts:111](../../src/shortcuts/useShortcuts.ts#L111)) also sets it false, so the hand tool cannot get "stuck on".
 
-Note: the `Space (hold)` row in `SHORTCUTS` ([keymap.ts:59-65](../../src/shortcuts/keymap.ts#L59)) has `match: () => false` and a no-op action. It exists **only so the cheatsheet lists it**. The comment says so: "handled specially in useShortcuts (keydown+keyup)".
+Note: the `Space (hold)` row in `SHORTCUTS` ([keymap.ts:85-65](../../src/shortcuts/keymap.ts#L85)) has `match: () => false` and a no-op action. It exists **only so the cheatsheet lists it**. The comment says so: "handled specially in useShortcuts (keydown+keyup)".
 
 ### 4.3 Life of `Ctrl+Z` (undo) — and why React Flow's own Delete is turned off
 
 1. `keydown`, `e.key === "z"`, `e.ctrlKey === true`.
 2. Gates pass. `matchesKey` calls: `"canvas.copy"` is `Ctrl+C` → key mismatch; the others mismatch too.
-3. `dispatchShortcut`: not a digit. Loop: `V`..`Ctrl + 0` do not match (Ctrl is set, so `plain()` fails for `Z`; the zoom entries need `=`, `-`, `0`). `Delete` needs no Ctrl. `Ctrl + A` needs `a`. `Ctrl + D` needs `d`. **`Ctrl + Z`** ([keymap.ts:126-132](../../src/shortcuts/keymap.ts#L126)) matches: `ctrl(e) && !e.shiftKey && key === "z"`.
+3. `dispatchShortcut`: not a digit. Loop: `V`..`Ctrl + 0` do not match (Ctrl is set, so `plain()` fails for `Z`; the zoom entries need `=`, `-`, `0`). `Delete` needs no Ctrl. `Ctrl + A` needs `a`. `Ctrl + D` needs `d`. **`Ctrl + Z`** ([keymap.ts:150-132](../../src/shortcuts/keymap.ts#L150)) matches: `ctrl(e) && !e.shiftKey && key === "z"`.
 4. Action: `canvasStore.getState().undo()` → chapter 04 pops a history snapshot and replaces nodes/edges. The canvas re-renders; the autosave debounce in the controller later writes the document (chapter 04).
-5. Why is `Delete` in this table at all, when React Flow has a built-in Delete key? Because FlowCanvas sets `deleteKeyCode={null}` ([FlowCanvas.tsx:487](../../src/canvas/FlowCanvas.tsx#L487)) with the comment "Delete goes through our keymap (clean undo history)". So the keymap's `Delete` entry ([keymap.ts:105-111](../../src/shortcuts/keymap.ts#L105)) calls `canvasStore.deleteSelected()`, which takes exactly one undo snapshot.
+5. Why is `Delete` in this table at all, when React Flow has a built-in Delete key? Because FlowCanvas sets `deleteKeyCode={null}` ([FlowCanvas.tsx:470](../../src/canvas/FlowCanvas.tsx#L470)) with the comment "Delete goes through our keymap (clean undo history)". So the keymap's `Delete` entry ([keymap.ts:129-111](../../src/shortcuts/keymap.ts#L129)) calls `canvasStore.deleteSelected()`, which takes exactly one undo snapshot.
 
 ### 4.4 Life of `Esc` (the cascade)
 
 Esc is the one key handled in **two** places, in a fixed order:
 
 1. `onKeyDown` → typing check. If you are in an input, Esc is left to the input.
-2. [useShortcuts.ts:24-41](../../src/shortcuts/useShortcuts.ts#L24) — the cascade that works on **every** tab:
+2. [useShortcuts.ts:39-41](../../src/shortcuts/useShortcuts.ts#L39) — the cascade that works on **every** tab:
    - If the Library editor is open (`useLibrary.getState().editingId`, [libraryStore.ts:52](../../src/library/libraryStore.ts#L52)) → `openEditor(null)` and stop.
    - Else if on the canvas tab and the embedded library panel is open (`app.libOpen.canvas`) → `setLibOpen("canvas", false)` and stop.
    - Else if on the docs tab and its library panel is open → `setLibOpen("docs", false)` and stop.
 3. If none of those, and the view is not `"canvas"`, stop (line 44).
-4. Otherwise `dispatchShortcut` reaches the `Esc` entry ([keymap.ts:140-150](../../src/shortcuts/keymap.ts#L140)): close the cheatsheet if open → else `canvasStore.clearSelection()`. (Until Phase 0 there was a middle step, "close the right panel if open", that read `app.rightOpen`; the panel and the flag are gone.)
+4. Otherwise `dispatchShortcut` reaches the `Esc` entry ([keymap.ts:164-150](../../src/shortcuts/keymap.ts#L164)): close the cheatsheet if open → else `canvasStore.clearSelection()`. (Until Phase 0 there was a middle step, "close the right panel if open", that read `app.rightOpen`; the panel and the flag are gone.)
 
 So one Esc press peels off exactly one layer, top-most first. (Other overlays — Fullscreen and the Library editor — register their own **capture-phase** Esc listeners and call `stopImmediatePropagation()`, so they win before this code even runs; see §6.)
 
 ### 4.5 Life of `?` (the cheatsheet)
 
-1. On a US keyboard `?` is Shift+`/`; the browser reports `e.key === "?"`. The matcher ([keymap.ts:187](../../src/shortcuts/keymap.ts#L187)) checks only `e.key === "?"`, not `shiftKey`, which is correct for any layout.
-2. `dispatchShortcut` → action `useApp.getState().toggleCheatsheet()` ([keymap.ts:188](../../src/shortcuts/keymap.ts#L188)) → `cheatsheetOpen` flips ([appStore.ts:154](../../src/state/appStore.ts#L154)).
+1. On a US keyboard `?` is Shift+`/`; the browser reports `e.key === "?"`. The matcher ([keymap.ts:184](../../src/shortcuts/keymap.ts#L184)) checks only `e.key === "?"`, not `shiftKey`, which is correct for any layout.
+2. `dispatchShortcut` → action `useApp.getState().toggleCheatsheet()` ([keymap.ts:185](../../src/shortcuts/keymap.ts#L185)) → `cheatsheetOpen` flips ([appStore.ts:154](../../src/state/appStore.ts#L154)).
 3. `Cheatsheet` ([Cheatsheet.tsx:10-13](../../src/shortcuts/Cheatsheet.tsx#L10)) is subscribed with `useApp((s) => s.cheatsheetOpen)`; when true it renders a `.modal-backdrop` ([styles.css:186](../../src/styles.css#L186), z-index 80) with a `.cheatsheet` box inside, looping `GROUPS` × `SHORTCUTS.filter(group)`.
 4. Click on the backdrop → `toggle(false)`; click inside the box is stopped with `stopPropagation` so it does not close. Esc also closes it (4.4 step 4).
 
@@ -181,17 +181,17 @@ So one Esc press peels off exactly one layer, top-most first. (Other overlays �
 ### 4.6 Life of `Ctrl+3` (jump to canvas 3)
 
 1. `keydown`, `e.key === "3"`, Ctrl held.
-2. Gates pass. `dispatchShortcut` ([keymap.ts:206-209](../../src/shortcuts/keymap.ts#L206)) special-cases **before** the table: Ctrl/Meta, no Shift, no Alt, and `"1" <= e.key <= "9"` (string comparison works because they are single digits) → `void jumpToCanvas(Number(e.key))` (the controller, chapter 04) → returns true.
-3. The table entry `Ctrl + 1…9` ([keymap.ts:174-180](../../src/shortcuts/keymap.ts#L174)) has a matching `match` but a no-op `action`; it is there for the cheatsheet and as a fallback that still swallows the key (returns true) if the special case were ever skipped.
+2. Gates pass. `dispatchShortcut` ([keymap.ts:210-209](../../src/shortcuts/keymap.ts#L210)) special-cases **before** the table: Ctrl/Meta, no Shift, no Alt, and `"1" <= e.key <= "9"` (string comparison works because they are single digits) → `void jumpToCanvas(Number(e.key))` (the controller, chapter 04) → returns true.
+3. The table entry `Ctrl + 1…9` ([keymap.ts:187-180](../../src/shortcuts/keymap.ts#L187)) has a matching `match` but a no-op `action`; it is there for the cheatsheet and as a fallback that still swallows the key (returns true) if the special case were ever skipped.
 4. `jumpToCanvas` is async (it loads the other canvas from storage); the `void` drops the promise — the shortcut does not wait.
 
 ### 4.7 Life of a rebind: the user changes "Video · play / pause" to `P` in Settings
 
-1. In `SettingsView` ([SettingsView.tsx:86-94](../../src/docs/SettingsView.tsx#L86)) the "Shortcuts" block maps `KEY_ACTIONS` ([keymap.ts:231-242](../../src/shortcuts/keymap.ts#L231)) to `KeyRow` components.
+1. In `SettingsView` ([SettingsView.tsx:86-94](../../src/docs/SettingsView.tsx#L86)) the "Shortcuts" block maps `KEY_ACTIONS` ([keymap.ts:237-242](../../src/shortcuts/keymap.ts#L237)) to `KeyRow` components.
 2. `KeyRow` ([SettingsView.tsx:115-136](../../src/docs/SettingsView.tsx#L115)) shows a read-only `<input class="meta-input key-input">` whose value is `useKeymap((s) => s.overrides[id] ?? def)`.
-3. The user clicks the field and presses `P`. Because the target is an `INPUT`, `useShortcuts` ignores the event (`isEditableTarget`). The input's own `onKeyDown` runs: `e.preventDefault()`; not Backspace; `comboFromEvent(e)` ([keymap.ts:279-288](../../src/shortcuts/keymap.ts#L279)) builds `"P"` (Ctrl/Shift/Alt prefixes would be added as `"Ctrl+"` etc.; a lone modifier key returns `null` and is ignored).
-4. `useKeymap.getState().setKey("editor.playPause", "P")` ([keymap.ts:257-264](../../src/shortcuts/keymap.ts#L257)) copies `overrides`, writes the new combo, saves the whole map to `localStorage["bcv:keys"]` as JSON, and sets state → the field re-renders showing `P`.
-5. Later, in the Library editor, a key press reaches `matchesKey(e, "editor.playPause")` ([LibraryView.tsx:976](../../src/library/LibraryView.tsx#L976)). `matchesKey` ([keymap.ts:291-303](../../src/shortcuts/keymap.ts#L291)) calls `keyOf` → override `"P"` wins over the default `"Ctrl+Space"`; it splits on `+`, requires each modifier to be present *iff* it is in the combo, and compares the last part with `normalizeKeyName(e.key)` (`" "` → `"Space"`, single chars upper-cased).
+3. The user clicks the field and presses `P`. Because the target is an `INPUT`, `useShortcuts` ignores the event (`isEditableTarget`). The input's own `onKeyDown` runs: `e.preventDefault()`; not Backspace; `comboFromEvent(e)` ([keymap.ts:305-288](../../src/shortcuts/keymap.ts#L305)) builds `"P"` (Ctrl/Shift/Alt prefixes would be added as `"Ctrl+"` etc.; a lone modifier key returns `null` and is ignored).
+4. `useKeymap.getState().setKey("editor.playPause", "P")` ([keymap.ts:283-264](../../src/shortcuts/keymap.ts#L283)) copies `overrides`, writes the new combo, saves the whole map to `localStorage["bcv:keys"]` as JSON, and sets state → the field re-renders showing `P`.
+5. Later, in the Library editor, a key press reaches `matchesKey(e, "editor.playPause")` ([LibraryView.tsx:933](../../src/library/LibraryView.tsx#L933)). `matchesKey` ([keymap.ts:317-303](../../src/shortcuts/keymap.ts#L317)) calls `keyOf` → override `"P"` wins over the default `"Ctrl+Space"`; it splits on `+`, requires each modifier to be present *iff* it is in the combo, and compares the last part with `normalizeKeyName(e.key)` (`" "` → `"Space"`, single chars upper-cased).
 6. Backspace in the field → `setKey(id, null)` deletes the override → back to the default.
 
 The overrides are **not** part of the canvas document and are not undoable; they are per-machine browser storage.
@@ -201,7 +201,7 @@ The overrides are **not** part of the canvas document and are not undoable; they
 1. vitest starts, finds [vite.config.ts](../../vite.config.ts) and reads its `test` block ([vite.config.ts:23-27](../../vite.config.ts#L23)): `environment: "node"` (no fake browser DOM), `globals: true` (`describe`/`it`/`expect` exist without import), `include: ["tests/**/*.test.ts"]`.
 2. It loads `tests/keymap.test.ts` through Vite's transformer (TypeScript → JS on the fly). The test imports `SHORTCUTS` and `isEditableTarget` from `../src/shortcuts/keymap` ([keymap.test.ts:7](../../tests/keymap.test.ts#L7)).
 3. Importing `keymap.ts` pulls in `appStore`, `canvasStore`, `controller`, `rfInstance` and zustand. None of them touch `window` at import time, so this works in Node. (`useShortcuts.ts` would **not** work here: it imports `mouseTracker.ts`, which calls `window.addEventListener` at load — [mouseTracker.ts:3](../../src/canvas/mouseTracker.ts#L3). That is one reason the matchers live in `keymap.ts`, "pure enough to unit-test".)
-4. Module-load code in `keymap.ts` runs: `useKeymap` reads `localStorage` inside `try/catch` ([keymap.ts:250-256](../../src/shortcuts/keymap.ts#L250)); in Node that throws or returns nothing → `{}`. Safe.
+4. Module-load code in `keymap.ts` runs: `useKeymap` reads `localStorage` inside `try/catch` ([keymap.ts:282-256](../../src/shortcuts/keymap.ts#L282)); in Node that throws or returns nothing → `{}`. Safe.
 5. Each `it(...)` runs. Example: `find("V").match(ev({ key: "v" }))` builds a fake event object with just the five fields the matchers read ([keymap.test.ts:9-11](../../tests/keymap.test.ts#L9)) and asserts `true`.
 6. vitest prints a summary. For the whole suite I re-ran `npx vitest run` after Phase 0: **14 files, 103 tests, all passing, under 2 seconds.** (Before Phase 0 it was 15 files / 107 tests; `imageGenFeature.test.ts` and its 5 duplicate cases were deleted, and `projects.test.ts` gained one — see 5.5.)
 
@@ -217,13 +217,15 @@ The overrides are **not** part of the canvas document and are not undoable; they
 
 1. You edit `--accent` at [styles.css:14](../../src/styles.css#L14).
 2. Vite hot-reloads the stylesheet (chapter 02). Every `var(--accent)` use — selection rings ([styles.css:142](../../src/styles.css#L142)), React Flow handles (line 207), active dock button (line 99), the minimap stroke, doc marks (line 1102), facet chips (line 684)… — changes at once. No JS runs.
-3. Places that hard-code a hex instead of the token (e.g. the image-gen module block uses `#ff8a3c` for handles, [styles.css:371](../../src/styles.css#L371); the React Flow dotted background uses `"#26262e"` in JSX, [FlowCanvas.tsx:508](../../src/canvas/FlowCanvas.tsx#L508)) do **not** follow. See §8.
+3. Places that hard-code a hex instead of the token (e.g. the image-gen module block uses `#ff8a3c` for handles, [styles.css:371](../../src/styles.css#L371); the React Flow dotted background uses `"#26262e"` in JSX, [FlowCanvas.tsx:491](../../src/canvas/FlowCanvas.tsx#L491)) do **not** follow. See §8.
 
 ---
 
 ## 5. File by file
 
 ### 5.1 [src/shortcuts/keymap.ts](../../src/shortcuts/keymap.ts) — the shortcut table (data) + the rebindable layer
+
+**Phase 2 update (2026-08-29).** Every row's `action` now *dispatches a command by name* — `dispatch("canvas.undo", {}, { source: "keyboard" })` — instead of calling a store or the controller. The bodies live behind the bus (`src/commands/defs/*.ts`, chapter 17). That is why this file imports only the DOM-free kernel bus and `useApp` (read-only, for the Esc cascade): nothing that touches `window` at import time, so `tests/keymap.test.ts` keeps running in Node. Two consequences: (1) a key press with no registered command is harmless — `dispatch` returns an `ok:false` value, never throws; (2) camera and tool keys (`F`, `Z`, `V`, `H`, `Ctrl+=/-/0`) became commands too (`view.*`, `tool.set`), so the `Ctrl+K` palette lists them (decision D5, chapter 17).
 
 **(a) Purpose.** One file that *is* the list of shortcuts, plus the small functions that test an event against the list. The header comment ([keymap.ts:1-8](../../src/shortcuts/keymap.ts#L1)) states the rule: "Every keyboard shortcut in the app lives in THIS list. The `?` cheatsheet renders from it, so the list is also the documentation." It also records the one deliberate non-binding: "Ctrl+W (browsers/OS windows own it) — close canvases from the tab strip instead."
 
@@ -232,41 +234,42 @@ The overrides are **not** part of the canvas document and are not undoable; they
 | Export | Kind | What it does | Who uses it |
 |---|---|---|---|
 | `ShortcutEntry` ([L18](../../src/shortcuts/keymap.ts#L18)) | interface | `{ keys, label, group, match, action }` — the shape of one row | `SHORTCUTS`, `Cheatsheet` |
-| `SHORTCUTS` ([L43](../../src/shortcuts/keymap.ts#L43)) | const array | the 19 fixed bindings (table below) | `dispatchShortcut`, `Cheatsheet.tsx`, `tests/keymap.test.ts` |
-| `isEditableTarget(e)` ([L193](../../src/shortcuts/keymap.ts#L193)) | function | true if the event target is `INPUT`, `TEXTAREA`, `SELECT` or `isContentEditable` — "duck-typed so it's testable outside a browser" | `useShortcuts.ts:21`, `tests/keymap.test.ts` |
-| `dispatchShortcut(e)` ([L204](../../src/shortcuts/keymap.ts#L204)) | function | Ctrl+digit special case, then first matching row's `action`; returns true if handled | `useShortcuts.ts:85` |
-| `KeyAction` ([L225](../../src/shortcuts/keymap.ts#L225)) | interface | `{ id, label, def }` — one rebindable action | `KEY_ACTIONS` |
-| `KEY_ACTIONS` ([L231](../../src/shortcuts/keymap.ts#L231)) | const array | 10 rebindable actions with default combos | `SettingsView.tsx:90`, `keyOf` |
-| `useKeymap` ([L249](../../src/shortcuts/keymap.ts#L249)) | zustand store | `{ overrides, setKey }` — user overrides, persisted to `localStorage["bcv:keys"]` | `SettingsView.tsx:116,127,131`, `keyOf` |
-| `keyOf(actionId)` ([L267](../../src/shortcuts/keymap.ts#L267)) | function | override if any, else default combo, else `""` | only `matchesKey` inside this file — exported but I found no outside callers |
-| `comboFromEvent(e)` ([L279](../../src/shortcuts/keymap.ts#L279)) | function | builds `"Ctrl+Shift+Space"`-style strings from an event; `null` for lone modifiers | `SettingsView.tsx:130` (the recorder) |
-| `matchesKey(e, actionId)` ([L291](../../src/shortcuts/keymap.ts#L291)) | function | does this event equal the (possibly overridden) combo? | `useShortcuts.ts:46,51,67`, `LibraryView.tsx:969-992`, `Fullscreen.tsx:32-57` |
+| `SHORTCUTS` ([L22](../../src/commands/defs/view.ts#L22)) | const array | the 19 fixed bindings (table below) | `dispatchShortcut`, `Cheatsheet.tsx`, `tests/keymap.test.ts` |
+| `isEditableTarget(e)` ([L197](../../src/shortcuts/keymap.ts#L197)) | function | true if the event target is `INPUT`, `TEXTAREA`, `SELECT` or `isContentEditable` — "duck-typed so it's testable outside a browser" | `useShortcuts.ts:21`, `tests/keymap.test.ts` |
+| `dispatchShortcut(e)` ([L217](../../src/shortcuts/keymap.ts#L217)) | function | Ctrl+digit special case (dispatches `workspace.jumpToCanvas`), then first matching row's `action`; returns true if handled | `useShortcuts.ts:85` |
+| `KeyAction` ([L237](../../src/shortcuts/keymap.ts#L237)) | interface | `{ id, label, def }` — one rebindable action | `KEY_ACTIONS` |
+| `KEY_ACTIONS` ([L243](../../src/shortcuts/keymap.ts#L243)) | const array | 10 rebindable actions with default combos | `SettingsView.tsx:90`, `keyOf` |
+| `useKeymap` ([L307](../../src/shortcuts/keymap.ts#L307)) | zustand store | `{ overrides, setKey }` — user overrides, persisted to `localStorage["bcv:keys"]` | `SettingsView.tsx:116,127,131`, `keyOf` |
+| `keyOf(actionId)` ([L293](../../src/shortcuts/keymap.ts#L293)) | function | override if any, else default combo, else `""` | only `matchesKey` inside this file — exported but I found no outside callers |
+| `comboFromEvent(e)` ([L305](../../src/shortcuts/keymap.ts#L305)) | function | builds `"Ctrl+Shift+Space"`-style strings from an event; `null` for lone modifiers | `SettingsView.tsx:130` (the recorder) |
+| `matchesKey(e, actionId)` ([L317](../../src/shortcuts/keymap.ts#L317)) | function | does this event equal the (possibly overridden) combo? | `useShortcuts.ts:46,51,67`, `LibraryView.tsx:969-992`, `Fullscreen.tsx:32-57` |
 
-Private helpers: `ctrl(e)` ([L27](../../src/shortcuts/keymap.ts#L27)) = `ctrlKey || metaKey` ("ctrl on Windows/Linux, cmd on macOS — treated the same everywhere"); `plain(e, key)` ([L30](../../src/shortcuts/keymap.ts#L30)) = no Ctrl/Meta, no Alt, lower-cased key equals; `fitAll()` ([L34](../../src/shortcuts/keymap.ts#L34)) and `zoomToSelection()` ([L37](../../src/shortcuts/keymap.ts#L37)) call `getRf()?.fitView(...)` — `zoomToSelection` falls back to `fitAll` when nothing is selected; `normalizeKeyName(k)` ([L273](../../src/shortcuts/keymap.ts#L273)) maps `" "` → `"Space"` and upper-cases single characters.
+Private helpers: `ctrl(e)` ([L27](../../src/shortcuts/keymap.ts#L27)) = `ctrlKey || metaKey` ("ctrl on Windows/Linux, cmd on macOS — treated the same everywhere"); `plain(e, key)` ([L30](../../src/shortcuts/keymap.ts#L30)) = no Ctrl/Meta, no Alt, lower-cased key equals; `fitAll()` ([L16](../../src/commands/defs/view.ts#L16)) and `zoomToSelection()` ([L20](../../src/commands/defs/view.ts#L20)) call `getRf()?.fitView(...)` — `zoomToSelection` falls back to `fitAll` when nothing is selected; `normalizeKeyName(k)` ([L299](../../src/shortcuts/keymap.ts#L299)) maps `" "` → `"Space"` and upper-cases single characters.
 
-**(c) The full fixed table — every entry of `SHORTCUTS`, read from the code.**
+**(c) The full fixed table — every entry of `SHORTCUTS`, read from the code (Phase 2: the `action` column names the command each row dispatches).**
 
-| # | `keys` (display) | `label` | `group` | `match` (what must be true) | `action` | Lines |
+| # | `keys` (display) | `label` | `group` | `match` (what must be true) | `action` → command | Lines |
 |---|---|---|---|---|---|---|
-| 1 | `V` | Select tool | Tools | `plain(e,"v")` — no Ctrl/Meta/Alt, key `v` | `useApp.getState().setTool("select")` | [45-51](../../src/shortcuts/keymap.ts#L45) |
-| 2 | `H` | Hand tool (pan) | Tools | `plain(e,"h")` | `setTool("hand")` | [52-58](../../src/shortcuts/keymap.ts#L52) |
-| 3 | `Space (hold)` | Temporary hand tool | Tools | **always false** (display only) | no-op; real work in `useShortcuts` | [59-65](../../src/shortcuts/keymap.ts#L59) |
-| 4 | `F` | Fit everything in view | View | `plain(e,"f")` | `fitAll()` → `getRf()?.fitView({padding:0.15,duration:250})` | [68-74](../../src/shortcuts/keymap.ts#L68) |
-| 5 | `Z` | Zoom to selection | View | `plain(e,"z")` | `zoomToSelection()` → `fitView({nodes: selected, padding:0.35})` or `fitAll` | [75-81](../../src/shortcuts/keymap.ts#L75) |
-| 6 | `Ctrl + =` | Zoom in | View | Ctrl and key `=` **or** `+` | `getRf()?.zoomIn({duration:150})` | [82-88](../../src/shortcuts/keymap.ts#L82) |
-| 7 | `Ctrl + -` | Zoom out | View | Ctrl and key `-` | `zoomOut({duration:150})` | [89-95](../../src/shortcuts/keymap.ts#L89) |
-| 8 | `Ctrl + 0` | Zoom to 100% | View | Ctrl and key `0` | `zoomTo(1,{duration:150})` | [96-102](../../src/shortcuts/keymap.ts#L96) |
-| 9 | `Delete` | Delete selection | Edit | **no** Ctrl and key `Delete` **or** `Backspace` | `canvasStore.getState().deleteSelected()` | [105-111](../../src/shortcuts/keymap.ts#L105) |
-| 10 | `Ctrl + A` | Select all | Edit | Ctrl, no Shift, key `a` | `selectAll()` | [112-118](../../src/shortcuts/keymap.ts#L112) |
-| 11 | `Ctrl + D` | Duplicate selection | Edit | Ctrl and key `d` | `duplicateSelected()` | [119-125](../../src/shortcuts/keymap.ts#L119) |
-| 12 | `Ctrl + Z` | Undo | Edit | Ctrl, no Shift, key `z` | `undo()` | [126-132](../../src/shortcuts/keymap.ts#L126) |
-| 13 | `Ctrl + Shift + Z` | Redo | Edit | (Ctrl, Shift, `z`) **or** (Ctrl, `y`) | `redo()` | [133-139](../../src/shortcuts/keymap.ts#L133) |
-| 14 | `Esc` | Clear selection / close overlay | Edit | key `Escape` | cheatsheet open → close it; else `clearSelection()` (the "close the right panel" step in between was removed in Phase 0 with the panel) | [140-150](../../src/shortcuts/keymap.ts#L140) |
-| 15 | `Ctrl + T` | New canvas | Canvases | Ctrl and key `t` | `void createCanvas()` (controller) | [153-159](../../src/shortcuts/keymap.ts#L153) |
-| 16 | `Ctrl + Tab` | Next canvas | Canvases | Ctrl, no Shift, key `Tab` | `void cycleCanvas(1)` | [160-166](../../src/shortcuts/keymap.ts#L160) |
-| 17 | `Ctrl + Shift + Tab` | Previous canvas | Canvases | Ctrl, Shift, key `Tab` | `void cycleCanvas(-1)` | [167-173](../../src/shortcuts/keymap.ts#L167) |
-| 18 | `Ctrl + 1…9` | Jump to canvas 1…9 | Canvases | Ctrl and key between `"1"` and `"9"` | no-op here; `dispatchShortcut` handles it first with `jumpToCanvas(n)` | [174-180](../../src/shortcuts/keymap.ts#L174) |
-| 19 | `?` | Show this cheatsheet | Help | key `?` | `toggleCheatsheet()` | [183-189](../../src/shortcuts/keymap.ts#L183) |
+| 1 | `V` | Select tool | Tools | `plain(e,"v")` — no Ctrl/Meta/Alt, key `v` | `tool.set { tool: "select" }` | [41-47](../../src/shortcuts/keymap.ts#L32) |
+| 2 | `H` | Hand tool (pan) | Tools | `plain(e,"h")` | `tool.set { tool: "hand" }` | [48-54](../../src/shortcuts/keymap.ts#L58) |
+| 3 | `Space (hold)` | Temporary hand tool | Tools | **always false** (display only) | no-op; real work in `useShortcuts` | [55-61](../../src/shortcuts/keymap.ts#L58) |
+| 4 | `F` | Fit everything in view | View | `plain(e,"f")` | `view.fitAll` | [64-70](../../src/shortcuts/keymap.ts#L60) |
+| 5 | `Z` | Zoom to selection | View | `plain(e,"z")` | `view.zoomToSelection` (falls back to fit-all when nothing is selected) | [71-77](../../src/shortcuts/keymap.ts#L95) |
+| 6 | `Ctrl + =` | Zoom in | View | Ctrl and key `=` **or** `+` | `view.zoomIn` | [78-84](../../src/shortcuts/keymap.ts#L95) |
+| 7 | `Ctrl + -` | Zoom out | View | Ctrl and key `-` | `view.zoomOut` | [85-91](../../src/shortcuts/keymap.ts#L95) |
+| 8 | `Ctrl + 0` | Zoom to 100% | View | Ctrl and key `0` | `view.zoomTo { zoom: 1 }` | [92-98](../../src/shortcuts/keymap.ts#L95) |
+| 9 | `Delete` | Delete selection | Edit | **no** Ctrl and key `Delete` **or** `Backspace` | `canvas.deleteSelection` | [101-107](../../src/shortcuts/keymap.ts#L97) |
+| 10 | `Ctrl + A` | Select all | Edit | Ctrl, no Shift, key `a` | `canvas.selectAll` | [108-114](../../src/shortcuts/keymap.ts#L132) |
+| 11 | `Ctrl + D` | Duplicate selection | Edit | Ctrl and key `d` | `canvas.duplicateSelection` | [115-121](../../src/shortcuts/keymap.ts#L139) |
+| 12 | `Ctrl + Z` | Undo | Edit | Ctrl, no Shift, key `z` | `canvas.undo` | [122-128](../../src/shortcuts/keymap.ts#L139) |
+| 13 | `Ctrl + Shift + Z` | Redo | Edit | (Ctrl, Shift, `z`) **or** (Ctrl, `y`) | `canvas.redo` | [129-135](../../src/shortcuts/keymap.ts#L139) |
+| 14 | `Esc` | Clear selection / close overlay | Edit | key `Escape` | cheatsheet open → `help.toggleCheatsheet {open:false}`; palette open → `help.togglePalette {open:false}`; else `canvas.clearSelection` | [136-147](../../src/shortcuts/keymap.ts#L139) |
+| 15 | `Ctrl + T` | New canvas | Canvases | Ctrl and key `t` | `workspace.createCanvas` | [150-156](../../src/shortcuts/keymap.ts#L177) |
+| 16 | `Ctrl + Tab` | Next canvas | Canvases | Ctrl, no Shift, key `Tab` | `workspace.cycleCanvas { dir: 1 }` | [157-163](../../src/shortcuts/keymap.ts#L154) |
+| 17 | `Ctrl + Shift + Tab` | Previous canvas | Canvases | Ctrl, Shift, key `Tab` | `workspace.cycleCanvas { dir: -1 }` | [164-170](../../src/shortcuts/keymap.ts#L161) |
+| 18 | `Ctrl + 1…9` | Jump to canvas 1…9 | Canvases | Ctrl, no Shift/Alt, key between `"1"` and `"9"` | no-op here; `dispatchShortcut` handles it first with `workspace.jumpToCanvas { index }` | [171-177](../../src/shortcuts/keymap.ts#L168) |
+| 19 | `?` | Show this cheatsheet | Help | key `?` | `help.toggleCheatsheet` | [180-186](../../src/shortcuts/keymap.ts#L193) |
+| 20 | `Ctrl + K` | Command palette (every tab) | Help | **always false** (display only) | no-op; `useShortcuts` handles `Ctrl+K` before the canvas-only gate → `help.togglePalette` | [187-193](../../src/shortcuts/keymap.ts#L184) |
 
 Things to notice in the matchers:
 - **Ctrl and Meta are one thing** everywhere (`ctrl()`), so the same table works on macOS. On Windows, Meta is the Windows key; most Win+letter combos are taken by the OS before the app sees them, so in practice this means Ctrl.
@@ -279,9 +282,9 @@ Things to notice in the matchers:
 
 | `id` | `label` | default `def` | Who checks it |
 |---|---|---|---|
-| `canvas.delete` | Canvas · delete selection | `D` | `useShortcuts.ts:67` |
-| `canvas.copy` | Canvas · copy selection | `Ctrl+C` | `useShortcuts.ts:46` |
-| `canvas.paste` | Canvas · paste | `Ctrl+V` | `useShortcuts.ts:51` |
+| `canvas.deleteSelection` | Canvas · delete selection | `D` | `useShortcuts.ts:87` — dispatches the command of the same name |
+| `canvas.copySelection` | Canvas · copy selection | `Ctrl+C` | `useShortcuts.ts:66` — dispatches the command of the same name |
+| `canvas.pasteGraph` | Canvas · paste | `Ctrl+V` | `useShortcuts.ts:71` → `pasteAt` (the chooser) → `canvas.pasteGraph` |
 | `editor.playPause` | Video · play / pause | `Ctrl+Space` | `LibraryView.tsx:976`, `Fullscreen.tsx:37` |
 | `editor.restart` | Video · restart from In point | `Ctrl+Shift+Space` | `LibraryView.tsx:969`, `Fullscreen.tsx:32` |
 | `editor.screenshot` | Video · take screenshot | `F` | `LibraryView.tsx:980`, `Fullscreen.tsx:41` |
@@ -290,7 +293,7 @@ Things to notice in the matchers:
 | `editor.seekBack5s` | Video · back 5 seconds | `Ctrl+ArrowLeft` | `LibraryView.tsx:984`, `Fullscreen.tsx:49` |
 | `editor.seekFwd5s` | Video · forward 5 seconds | `Ctrl+ArrowRight` | same |
 
-The comment at [keymap.ts:219-222](../../src/shortcuts/keymap.ts#L219) explains the design: "A second, user-editable layer on top of the fixed table above. Every action has a default combo; overrides persist; consumers call `matchesKey(e, id)` at event time." Note the `import { create } from "zustand"` sits in the middle of the file (line 223) — legal, just unusual.
+Phase 2 renamed the three canvas ids to the command names they trigger (decision D4); `loadOverrides()` ([keymap.ts:288](../../src/shortcuts/keymap.ts#L288)) migrates a saved `bcv:keys` entry from the old id (`canvas.delete` → `canvas.deleteSelection`, …) once, so rebinds survive. The `editor.*` ids are NOT commands: they drive a `<video>` element inside the Library editor and the fullscreen overlay. The comment at [keymap.ts:229](../../src/shortcuts/keymap.ts#L229) explains the design: "A second, user-editable layer on top of the fixed table above. Every action has a default combo; overrides persist; consumers call `matchesKey(e, id)` at event time." Note the `import { create } from "zustand"` sits in the middle of the file (line 223) — legal, just unusual.
 
 **(e) Gotchas in this file.**
 - The header says "every shortcut lives in THIS list", but that is only true for the **fixed** table. `Ctrl+C`, `Ctrl+V`, `D`, `F2` and the whole video-transport set are *not* in `SHORTCUTS`, so **the `?` cheatsheet does not show them**. Settings shows the rebindable ten; `F2` is shown nowhere. (My reading: the comment predates the rebindable layer.)
@@ -300,31 +303,32 @@ The comment at [keymap.ts:219-222](../../src/shortcuts/keymap.ts#L219) explains 
 
 ### 5.2 [src/shortcuts/useShortcuts.ts](../../src/shortcuts/useShortcuts.ts) — the one global listener
 
-**(a) Purpose.** A React hook that installs the `keydown`, `keyup` and `blur` listeners on `window` once (empty dependency array, [useShortcuts.ts:101](../../src/shortcuts/useShortcuts.ts#L101)) and removes them on unmount. Called exactly once, from `BrollCanvasApp` ([BrollCanvasApp.tsx:46](../../src/BrollCanvasApp.tsx#L46)). The header comment: "Installs the global keyboard listeners: the shortcut table from keymap.ts, plus the hold-Space-to-pan behavior. Typing in an input/textarea suppresses single-key shortcuts entirely (pressing "v" in a prompt must not switch tools)."
+**Phase 2 update (2026-08-29).** The listener dispatches commands (`source: "keyboard"`). Two keys are handled *before* the canvas-only gate so they work on every tab: `Ctrl+K` (→ `help.togglePalette`) and `Esc` (palette first). Copy and delete dispatch `canvas.copySelection` / `canvas.deleteSelection`; paste still goes through `pasteAt` (the chooser that asks "selection or whole workflow?") whose rows dispatch `canvas.pasteGraph`. This is the ONLY file that imports `mouseTracker.ts` (a `window` listener at import time) — which is exactly why `keymap.ts` stays Node-safe.
 
-**(b) Exports.** One: `useShortcuts(): void` ([L16](../../src/shortcuts/useShortcuts.ts#L16)).
+**(a) Purpose.** A React hook that installs the `keydown`, `keyup` and `blur` listeners on `window` once (empty dependency array, [useShortcuts.ts:121](../../src/shortcuts/useShortcuts.ts#L121)) and removes them on unmount. Called exactly once, from `BrollCanvasApp` ([BrollCanvasApp.tsx:46](../../src/BrollCanvasApp.tsx#L46)). The header comment: "Installs the global keyboard listeners: the shortcut table from keymap.ts, plus the hold-Space-to-pan behavior. Typing in an input/textarea suppresses single-key shortcuts entirely (pressing "v" in a prompt must not switch tools)."
 
-**(c) Internal order of `onKeyDown` — this order IS the behavior.**
+**(b) Exports.** One: `useShortcuts(): void` ([L24](../../src/shortcuts/useShortcuts.ts#L24)).
 
-| Step | Lines | Check | Result |
+**(c) Internal order of `onKeyDown` — this order IS the behavior (Phase 2).**
+
+| Step | Line | Check | Result |
 |---|---|---|---|
-| 1 | [21](../../src/shortcuts/useShortcuts.ts#L21) | `isEditableTarget(e)` | return — inputs behave natively |
-| 2 | [24-41](../../src/shortcuts/useShortcuts.ts#L24) | `Escape` cascade (library editor → canvas lib panel → docs lib panel) | close one layer, `preventDefault`, return |
-| 3 | [44](../../src/shortcuts/useShortcuts.ts#L44) | `app.view !== "canvas"` | return — "canvas shortcuts (tools, delete, duplicate…) must not fire underneath" the Library |
-| 4 | [46-50](../../src/shortcuts/useShortcuts.ts#L46) | `matchesKey(e,"canvas.copy")` | `copySelection()` ([clipboard.ts:50](../../src/canvas/clipboard.ts#L50)), return |
-| 5 | [51-55](../../src/shortcuts/useShortcuts.ts#L51) | `matchesKey(e,"canvas.paste")` | `pasteAt({...lastMouse})` ([clipboard.ts:112](../../src/canvas/clipboard.ts#L112)) — pastes at the last pointer position tracked by [mouseTracker.ts](../../src/canvas/mouseTracker.ts), return |
-| 6 | [57-64](../../src/shortcuts/useShortcuts.ts#L57) | `F2` with exactly one selected node | toggle `app.setRenamingNode(id)` ([appStore.ts:144](../../src/state/appStore.ts#L144)) → `RenameBar` shows, return |
-| 7 | [67-71](../../src/shortcuts/useShortcuts.ts#L67) | `matchesKey(e,"canvas.delete")` (default `D`) | `deleteSelected()`, return. Comment: "d deletes like Delete (never while the editor's A/D trim keys live)" — i.e. the Library editor's capture listener takes A/D first |
-| 8 | [73-83](../../src/shortcuts/useShortcuts.ts#L73) | Space | set `spaceHeld`, blur focused element, `preventDefault`, return |
-| 9 | [85](../../src/shortcuts/useShortcuts.ts#L85) | `dispatchShortcut(e)` | if true → `preventDefault` |
+| 1 | [49](../../src/shortcuts/useShortcuts.ts#L49) | `isEditableTarget(e)` | return — inputs behave natively |
+| 2 | [52](../../src/shortcuts/useShortcuts.ts#L52) | `Ctrl+K` (any tab) | dispatch `help.togglePalette`, `preventDefault`, return |
+| 3 | [59](../../src/shortcuts/useShortcuts.ts#L59) | `Escape` cascade (palette → library editor → canvas lib panel → docs lib panel) | close one layer, `preventDefault`, return |
+| 4 | [84](../../src/shortcuts/useShortcuts.ts#L84) | `app.view !== "canvas"` | return — canvas shortcuts must not fire under the other tabs |
+| 5 | [86](../../src/shortcuts/useShortcuts.ts#L86) | `matchesKey(e,"canvas.copySelection")` | dispatch `canvas.copySelection`, return |
+| 6 | [91](../../src/shortcuts/useShortcuts.ts#L91) | `matchesKey(e,"canvas.pasteGraph")` | `pasteAt({...lastMouse})` — pastes directly or opens the chooser; either way ends in `canvas.pasteGraph` |
+| 7 | [97](../../src/shortcuts/useShortcuts.ts#L97) | `F2` with exactly one selected node | toggle `app.setRenamingNode(id)` (UI state; the rename bar's Enter dispatches `canvas.renameNode`) |
+| 8 | [108](../../src/shortcuts/useShortcuts.ts#L108) | `matchesKey(e,"canvas.deleteSelection")` (default `D`) | dispatch `canvas.deleteSelection`, return |
+| 9 | [93](../../src/shortcuts/useShortcuts.ts#L93) | Space | set `spaceHeld`, blur focused element, `preventDefault`, return |
+| 10 | [105](../../src/shortcuts/useShortcuts.ts#L105) | `dispatchShortcut(e)` | if true → `preventDefault` |
 
-`onKeyUp` ([88-90](../../src/shortcuts/useShortcuts.ts#L88)) and `onBlur` ([91](../../src/shortcuts/useShortcuts.ts#L91)) only clear `spaceHeld`.
+`onKeyUp` ([108-110](../../src/shortcuts/useShortcuts.ts#L108)) and `onBlur` ([111](../../src/shortcuts/useShortcuts.ts#L111)) only clear `spaceHeld`.
 
 **(d) Gotchas.**
 - The hook reads stores with `getState()` inside the listener, never through React subscriptions, so the listener is created once and still always sees fresh state.
 - Because of step 3, **all** of `SHORTCUTS` (including `?`, `Ctrl+T`, `Ctrl+Tab`, zoom keys) is canvas-tab-only. Only the Esc cascade works on other tabs.
-- The comment at the top mentions "The right panel's preview tab adds its own ←/→ listener." There is no right panel any more — `RightPanel.tsx` was an unmounted leftover and was removed in Phase 0 — so the comment is stale.
-- `import { matchesKey } from "./keymap"` (line 10) and `import { dispatchShortcut, isEditableTarget } from "./keymap"` (line 14) are two imports from the same module — harmless.
 - This file cannot be imported in Node tests (see 4.8 step 3), which is why `tests/keymap.test.ts` tests `keymap.ts` only.
 
 ### 5.3 [src/shortcuts/Cheatsheet.tsx](../../src/shortcuts/Cheatsheet.tsx) — the `?` overlay
@@ -364,7 +368,7 @@ npx vitest run -t "undo"               # only tests whose name contains "undo"
 npx vitest                             # watch mode: re-runs on save
 ```
 
-### 5.5 The 14 test files — what each one proves
+### 5.5 The test files — what each one proves (14 when this chapter was written; 27 after Phase 2)
 
 All paths are under [tests/](../../tests/). "Mocks" lists anything faked; "none" means the test calls real code with plain data.
 
@@ -377,7 +381,7 @@ All paths are under [tests/](../../tests/). "Mocks" lists anything faked; "none"
 | [format.test.ts](../../tests/format.test.ts) | `src/utils/format.ts` | `formatDuration(7.3)` → `"0:07"`, `84` → `"1:24"`, `undefined` → `""`. `kindFromName` maps `.MP4` → video, `.webp` → image, `.txt` → `null`. | none | `npx vitest run tests/format.test.ts` |
 | [genFeature.test.ts](../../tests/genFeature.test.ts) | `src/gen/genFeature.ts` (chapters 09–10) | `generateImages` creates `batch` preview nodes wired with non-deletable `result` edges, all to the right of the generator, and marks them ready; a second run forms a new batch column further right. `togglePick` dims + stacks the rest and re-tones edges; exactly one visible pile edge carries the count. `expandBatch` spreads the pile (still dimmed); `deleteUnpicked` removes it. Reference piles: `collapseRefs` hides all but one counted edge, `expandRefs` restores. `rearrange`: liked results stay in a tidy non-overlapping column; everything stays expanded; with multiple batches columns stay separate and a second click moves nothing (idempotent); a result feeding another generator stays expanded and undimmed. | `import "fake-indexeddb/auto"`; `beforeEach` loads an empty doc; `{ instant: true }` makes `generateImages` await completion ([genFeature.ts:253](../../src/gen/genFeature.ts#L253)); the default placeholder transport returns stub blobs | `npx vitest run tests/genFeature.test.ts` |
 | [gridPlace.test.ts](../../tests/gridPlace.test.ts) | `src/media/gridPlace.ts` (chapter 07) | One item lands exactly on the drop point; 30 items get unique positions one `CELL_W`/`CELL_H` apart; rows wrap at `GRID_COLS`. | none | `npx vitest run tests/gridPlace.test.ts` |
-| [history.test.ts](../../tests/history.test.ts) | `src/state/canvasStore.ts` via the `createCanvasStore()` factory (chapter 04) | Undo/redo across add, duplicate, delete. Connect is undoable; duplicating a connected pair clones the edge **between the clones**, not the originals. Deleting a node removes its edges. | none; uses a **fresh store per test** from the factory ([canvasStore.ts:115](../../src/state/canvasStore.ts#L115)) "to keep tests isolated from the app singleton" | `npx vitest run tests/history.test.ts` |
+| [history.test.ts](../../tests/history.test.ts) | `src/state/canvasStore.ts` via the `createCanvasStore()` factory (chapter 04) | Undo/redo across add, duplicate, delete. Connect is undoable; duplicating a connected pair clones the edge **between the clones**, not the originals. Deleting a node removes its edges. | none; uses a **fresh store per test** from the factory ([canvasStore.ts:126](../../src/state/canvasStore.ts#L126)) "to keep tests isolated from the app singleton" | `npx vitest run tests/history.test.ts` |
 | *(imageGenFeature.test.ts)* | — | **Removed in Phase 0** together with `src/gen/imageGenFeature.ts`: its five cases were verbatim duplicates of the first three `describe` blocks of `genFeature.test.ts`. | — | — |
 | [keymap.test.ts](../../tests/keymap.test.ts) | `src/shortcuts/keymap.ts` | Plain letters match `V`/`F`/`Z` and **not** with Ctrl; `Ctrl+Z` vs `Ctrl+Shift+Z` distinguish Shift; `Ctrl+Y` also redoes; Meta works like Ctrl; the set of groups is exactly the five the cheatsheet renders. `isEditableTarget` is true for `TEXTAREA`, `INPUT`, a contentEditable `DIV`, false for a plain `DIV` and for a null target. | none — fake event objects with five fields ([L9-11](../../tests/keymap.test.ts#L9)); "Actions touch stores/react-flow, so we assert on matching, not side effects" | `npx vitest run tests/keymap.test.ts` |
 | [library.test.ts](../../tests/library.test.ts) | `src/library/libraryCore.ts` (chapter 11) | `buildId` derives a stable `br_` + 16 hex id from the content hash; `isVideoFile`, `filenameStem`. `mergeScan`: identical bytes in two directories collapse into one item with two locations (first sighting names it); a vanished file flips to `missing` but keeps tags/stars and revives when it reappears. `dropRoot` deletes a root's only-home items, keeps multi-home ones and app-owned blobs. Manifest round-trip: a fresh machine adopts name/tags/stars/color and trim/speed edits from the sidecar; manifests only carry that root's items. `applyFilters` combines query, tags, stars, root, color; `parseQuery` pulls `@category`/`#tag` tokens. `sanitizeFilename`. `upsertExternalItem` dedupes canvas-sent clips by content and merges with scanned files. | none (pure core) | `npx vitest run tests/library.test.ts` |
@@ -392,6 +396,8 @@ All paths are under [tests/](../../tests/). "Mocks" lists anything faked; "none"
 - **Only one test file talks to "the network"**, and it does so through a URL-routed fake `fetch` — the engine's transport seam (chapter 09) is what makes that possible.
 - **No UI is tested.** There is no jsdom, no React Testing Library. Components are untested by design; the logic they call is.
 
+**Added in Phases 1–2** (all Node, all under `tests/`): `protocol.test.ts` and `kernelImports.test.ts` (Phase 1 — the kernel vocabulary and the folder rule); `actionLog.test.ts`, `commandBus.test.ts` (the pipeline: unknown names, availability, `BAD_PARAMS`, boundary snapshot round-trip, the double-snapshot guard, failures logged, events + correlation ids), `coreCommands.test.ts` (every spec-named command is registered and describable; handlers behave over the live store), `graphView.test.ts` (the compact agent view is plain JSON), `commandGate.test.ts` (no `.tsx` calls a doorway function directly — the I12 gate), `controller.test.ts` (project-scoped safe delete, D1), `spawnGens.test.ts`, `migrations.test.ts` (v4), `fuzzy.test.ts` (palette scoring), `commandCatalog.test.ts` (the handbook catalog names every command), plus two Phase 2 cases in `history.test.ts` and three in `keymap.test.ts` (actions dispatch without throwing; `KEY_ACTIONS` ids are command names; the `Ctrl + K` row is display-only).
+
 ### 5.6 [src/styles.css](../../src/styles.css) — organization, not a dump
 
 This is one 2067-line file (it was 2231 before Phase 0 pruned ~70 orphan rules for the deleted components — `.gdock*`, `.gallery-*`, `.gen-node` family, `.plus-btn*`, `.panel-edge-tab*`, `.fg-*`, `.fd-*`, `.node-editor`, `.rf-right-open`/`.rf-left-open` — so every line number below has shifted), imported once in [main.tsx:9](../../src/main.tsx#L9) right after React Flow's own base sheet ([main.tsx:8](../../src/main.tsx#L8), `@xyflow/react/dist/style.css`) — order matters, because `styles.css` overrides React Flow's defaults and must come later. There are no other `.css` files and no CSS-in-JS; a few components set inline `style={{...}}` for values that are truly dynamic (positions, the LOD rectangle color).
@@ -401,7 +407,7 @@ This is one 2067-line file (it was 2231 before Phase 0 pruned ~70 orphan rules f
 | Token | Value | Meaning (from the comments) |
 |---|---|---|
 | `--bg` | `#0a100d` | "the app's black — green-tinted" |
-| `--dot` | `#1f2a23` | "grid dots" — **defined but never used** (`var(--dot)` has zero hits in `src/`; the real dots come from React Flow's `<Background color="#26262e">`, [FlowCanvas.tsx:508](../../src/canvas/FlowCanvas.tsx#L508)) |
+| `--dot` | `#1f2a23` | "grid dots" — **defined but never used** (`var(--dot)` has zero hits in `src/`; the real dots come from React Flow's `<Background color="#26262e">`, [FlowCanvas.tsx:491](../../src/canvas/FlowCanvas.tsx#L491)) |
 | `--panel` | `#121a15` | "bars, cards" |
 | `--panel-2` | `#18211b` | "raised surfaces (dock, node headers)" |
 | `--border`, `--border-strong` | `#24312a`, `#35463c` | two border weights |
@@ -431,7 +437,7 @@ Also in `:root`: `font-family: var(--font-ui)` and `font-size: 13px` — the who
 | [45-82](../../src/styles.css#L45) | Top bar + tab strip | `.topbar`, `.brand`, `.canvas-name`, `.tabsbar`, `.tab`, `.tab.active`, `.icon-btn` | 06 |
 | [84-109](../../src/styles.css#L84) | Dock (bottom-center pill) | `.dock` (z 20), `.dock-btn`, `.dock-btn.active`, `.dock-ghost` (z 60, the pointer-drag ghost) | 06, 07 |
 | [111-136](../../src/styles.css#L111) | Status bar + toasts + empty hint | `.statusbar` (z 15), `.toasts` (z 70), `.toast`, `.empty-hint` (z 5) | 06 |
-| [138-142](../../src/styles.css#L138) | Generation node cards ("ElevenLabs-style shells") | only one rule is left: `.rf-selected .gen-node, .rf-selected .asset-card` (the selection ring). The `.gen-node`/`.gen-head`/`.gen-well`/`.gen-foot`/`.gen-run`/`.gen-chips` family was orphan CSS for `nodes/GenNode.tsx`, which was never in `nodeTypes` ([FlowCanvas.tsx:286-296](../../src/canvas/FlowCanvas.tsx#L286)); Phase 0 deleted the file and the rules | 05 |
+| [138-142](../../src/styles.css#L138) | Generation node cards ("ElevenLabs-style shells") | only one rule is left: `.rf-selected .gen-node, .rf-selected .asset-card` (the selection ring). The `.gen-node`/`.gen-head`/`.gen-well`/`.gen-foot`/`.gen-run`/`.gen-chips` family was orphan CSS for `nodes/GenNode.tsx`, which was never in `nodeTypes` ([FlowCanvas.tsx:274-296](../../src/canvas/FlowCanvas.tsx#L274)); Phase 0 deleted the file and the rules | 05 |
 | [144-181](../../src/styles.css#L144) | Asset node cards | `.asset-card`, `.poster`, `.name`, `.dur`, `.flag`, `.pending`, `.broken`, **`.asset-lod`**, `.spin` + `@keyframes spin` | 05, 08 |
 | [183-198](../../src/styles.css#L183) | Cheatsheet backdrop | `.modal-backdrop` (z 80), `.cheatsheet`, `.row`, `.hint` | this chapter |
 | [200-244](../../src/styles.css#L200) | React Flow overrides | `.react-flow`, `.react-flow.tool-hand .react-flow__pane` (grab cursor), `.react-flow__handle`, `__edge-path`, `__minimap`, `__controls`, `__selection`, `__nodesselection-rect` (the dashed group box, "physically EXPANDS the box 14px past the nodes") | 05 |
@@ -462,7 +468,7 @@ Also in `:root`: `font-family: var(--font-ui)` and `font-size: 13px` — the who
 
 **(e) Naming conventions.** Plain class names, no BEM, no CSS modules. Each subsystem has a short prefix: `gen2-`/`pill-`/`mp-` (image-gen module), `lib-` (library), `pr-`/`prp-` (prompts, prompt picker), `doc-`/`nav-`/`te-` (documents), `fs-` (fullscreen), `term-` (terminal), `gate-` (project gate), `key-` (shortcut editor). A few prefixes now belong to nothing — `se-` (old source editor), `gcard-` (old gallery), `ne-` (old node editor), the lone `.fd-hole` — leftovers of components removed in Phase 0 that the prune kept because they share names with live rules; the `fg-`, `gdock-` and `.gen-node` families were pruned outright. State is a second bare class: `.on`, `.active`, `.picked`, `.dimmed`, `.missing`, `.set`, `.hi`, `.dragging`, `.flash`. Selection comes from React Flow's `selected` prop turned into the **`rf-selected`** class by each node component (e.g. [AssetNode.tsx:51](../../src/canvas/nodes/AssetNode.tsx#L51)); React Flow itself adds `react-flow__node-<type>` per node type, which is how per-type selection colors work ([styles.css:1459-1467](../../src/styles.css#L1459)).
 
-**(f) The dotted dark grid — how it is drawn.** Not by CSS. `FlowCanvas` renders React Flow's `<Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#26262e" />` ([FlowCanvas.tsx:508](../../src/canvas/FlowCanvas.tsx#L508)) — an SVG pattern React Flow manages. The CSS only sets the pane color: `.react-flow { background: var(--bg); }` ([styles.css:203](../../src/styles.css#L203)). The `--dot` token is a leftover.
+**(f) The dotted dark grid — how it is drawn.** Not by CSS. `FlowCanvas` renders React Flow's `<Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#26262e" />` ([FlowCanvas.tsx:491](../../src/canvas/FlowCanvas.tsx#L491)) — an SVG pattern React Flow manages. The CSS only sets the pane color: `.react-flow { background: var(--bg); }` ([styles.css:203](../../src/styles.css#L203)). The `--dot` token is a leftover.
 
 **(g) The LOD rect classes.** When the zoom is below `LOD_THRESHOLD = 0.28` ([LodContext.tsx:10](../../src/canvas/LodContext.tsx#L10)), one provider ([LodContext.tsx:14-17](../../src/canvas/LodContext.tsx#L14)) flips a boolean; `AssetNode`, `GenImageNode`, `GenVideoNode` then return `<div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />` ([AssetNode.tsx:34-36](../../src/canvas/nodes/AssetNode.tsx#L34)). The class itself is tiny: `.asset-lod { width: 100%; height: 100%; border-radius: var(--radius); }` ([styles.css:177](../../src/styles.css#L177)) — the color is inline because it is per-card data (the probed average color, chapter 08).
 
@@ -508,15 +514,15 @@ A **tween** is one animation that moves a value from A to B over a duration alon
 | [genFeature.ts](../../src/gen/genFeature.ts#L988) | 988–1037 | node positions after Rearrange: `gsap.to(proxy, { t: 1, duration: 0.45, ease: "power3.inOut", onUpdate })` writing to `canvasStore` with `snapshot: false`; kept in `rearrangeTween` so a second click can `.kill()` the first | **data tween** (no DOM) — see 4.9 |
 | [ContextMenu.tsx](../../src/canvas/ContextMenu.tsx#L48) | 48–52 | the right-click menu box: `fromTo` scale 0.94→1, opacity 0→1, 0.13 s | entrance |
 
-| [LibraryView.tsx](../../src/library/LibraryView.tsx#L908) | 908 | library editor panel slides in from x=36, 0.26 s | entrance |
+| [LibraryView.tsx](../../src/library/LibraryView.tsx#L865) | 908 | library editor panel slides in from x=36, 0.26 s | entrance |
 | [PromptsView.tsx](../../src/prompts/PromptsView.tsx#L231) | 231–241, 302 | image strip expands (`height: 0 → "auto"`) and collapses (`gsap.to … height: 0, onComplete: setExpanded(false)`); editor pane fades in | expand/collapse + entrance |
 | [PromptPicker.tsx](../../src/prompts/PromptPicker.tsx#L76) | 76 | picker modal box rises y=16→0, scale 0.98→1, 0.18 s | entrance |
 
-Two files define their own local `reducedMotion()` helper ([LibraryView.tsx:61-62](../../src/library/LibraryView.tsx#L61), [PromptsView.tsx:30-31](../../src/prompts/PromptsView.tsx#L30)); the others call `matchMedia("(prefers-reduced-motion: reduce)").matches` inline. There is **no shared animation module** — a small duplication. There is no "camera glide" tween: viewport moves use React Flow's own `fitView({ duration })` / `zoomIn({ duration })` (keymap.ts), not GSAP.
+Two files define their own local `reducedMotion()` helper ([LibraryView.tsx:62-62](../../src/library/LibraryView.tsx#L62), [PromptsView.tsx:30-31](../../src/prompts/PromptsView.tsx#L30)); the others call `matchMedia("(prefers-reduced-motion: reduce)").matches` inline. There is **no shared animation module** — a small duplication. There is no "camera glide" tween: viewport moves use React Flow's own `fitView({ duration })` / `zoomIn({ duration })` (keymap.ts), not GSAP.
 
 ### 5.8 lucide-react — the icon set (version `^1.24.0`, [package.json:23](../../package.json#L23))
 
-lucide-react is a set of ~1,500 line icons shipped as React components. You import the ones you need by name — e.g. `import { Clapperboard, Hand, Image as ImageIcon, MousePointer2, StickyNote, Upload } from "lucide-react"` in [DockBar.tsx:6](../../src/canvas/DockBar.tsx#L6) — and render `<Hand size={14} />`. Each renders an inline `<svg>` that inherits `color` from CSS (`currentColor`), so `.like-btn svg, .select-btn svg { width: 13px; height: 13px }` ([styles.css:1728](../../src/styles.css#L1728)) can style them. I counted **24 files importing it and 34 distinct icon names** across `src/` after Phase 0 (grep `from "lucide-react"`; it was 36 files / 47 icons before the unmounted components were deleted). Because Vite tree-shakes named imports, only the icons used end up in the bundle. Note `Image` is always aliased (`Image as ImageIcon`) to avoid clashing with the browser's global `Image` constructor used by the probe code.
+lucide-react is a set of ~1,500 line icons shipped as React components. You import the ones you need by name — e.g. `import { Clapperboard, Hand, Image as ImageIcon, MousePointer2, StickyNote, Upload } from "lucide-react"` in [DockBar.tsx:8](../../src/canvas/DockBar.tsx#L8) — and render `<Hand size={14} />`. Each renders an inline `<svg>` that inherits `color` from CSS (`currentColor`), so `.like-btn svg, .select-btn svg { width: 13px; height: 13px }` ([styles.css:1728](../../src/styles.css#L1728)) can style them. I counted **24 files importing it and 34 distinct icon names** across `src/` after Phase 0 (grep `from "lucide-react"`; it was 36 files / 47 icons before the unmounted components were deleted). Because Vite tree-shakes named imports, only the icons used end up in the bundle. Note `Image` is always aliased (`Image as ImageIcon`) to avoid clashing with the browser's global `Image` constructor used by the probe code.
 
 ---
 
@@ -547,7 +553,7 @@ lucide-react is a set of ~1,500 line icons shipped as React components. You impo
 
 | File | Keys it owns | Registration |
 |---|---|---|
-| [LibraryView.tsx:945-1011](../../src/library/LibraryView.tsx#L945) | Esc, Ctrl+C (copy image), transport via `matchesKey`, W/S speed, Ctrl+A/Ctrl+D trim nudges — while the editor is open | capture ([L1011](../../src/library/LibraryView.tsx#L1011)); a second capture listener at [L1367](../../src/library/LibraryView.tsx#L1367) |
+| [LibraryView.tsx:902-1011](../../src/library/LibraryView.tsx#L902) | Esc, Ctrl+C (copy image), transport via `matchesKey`, W/S speed, Ctrl+A/Ctrl+D trim nudges — while the editor is open | capture ([L968](../../src/library/LibraryView.tsx#L968)); a second capture listener at [L1324](../../src/library/LibraryView.tsx#L1324) |
 | [Fullscreen.tsx:22-62](../../src/media/Fullscreen.tsx#L22) | Esc, Space (close image), transport via `matchesKey` | capture |
 | *(RightPanel, NodeEditor, MediaPreview, PlayerModal)* | Space / Esc / ←→ listeners in four unmounted files | **removed in Phase 0**, see §8 |
 | [SettingsView.tsx:124-132](../../src/docs/SettingsView.tsx#L124) | any key inside a `.key-input` (the recorder) | element `onKeyDown` (never reaches `useShortcuts` because the target is an `INPUT`) |
@@ -560,7 +566,7 @@ lucide-react is a set of ~1,500 line icons shipped as React components. You impo
 
 **Pattern 2 — the table is separable from the listener.** `keymap.ts` (the data) and `useShortcuts.ts` (the one `window` listener) are deliberately two files: a future host shell could register the same entries in its own shortcut registry and simply not mount the listener, and the cheatsheet would read the same table either way. (This used to be written down as a contract for one specific host app; that wording was removed in Phase 0, but the separation is still the design.)
 
-**Pattern 3 — one listener, explicit precedence.** A single `window` listener with a fixed if-chain is easy to reason about: you can read the order in §5.2 and know exactly which rule wins. Panels that need to "own" keys temporarily use capture-phase listeners plus `stopImmediatePropagation` rather than editing the global chain — a small **chain-of-responsibility**. **What it protects:** typing (inputs are never hijacked), the canvas-only rule (library/docs keys never delete canvas nodes — the comment at [useShortcuts.ts:42-43](../../src/shortcuts/useShortcuts.ts#L42)), and undo correctness (`deleteKeyCode={null}` routes Delete through the store's own snapshotting). **What would break if you did it differently:** registering one listener per component would make precedence depend on mount order and make "ignore when typing" something every component has to remember.
+**Pattern 3 — one listener, explicit precedence.** A single `window` listener with a fixed if-chain is easy to reason about: you can read the order in §5.2 and know exactly which rule wins. Panels that need to "own" keys temporarily use capture-phase listeners plus `stopImmediatePropagation` rather than editing the global chain — a small **chain-of-responsibility**. **What it protects:** typing (inputs are never hijacked), the canvas-only rule (library/docs keys never delete canvas nodes — the comment at [useShortcuts.ts:62-43](../../src/shortcuts/useShortcuts.ts#L62)), and undo correctness (`deleteKeyCode={null}` routes Delete through the store's own snapshotting). **What would break if you did it differently:** registering one listener per component would make precedence depend on mount order and make "ignore when typing" something every component has to remember.
 
 **Pattern 4 — pure cores make cheap tests.** The suite is almost entirely functions of the form `data in → data out` (`docsCore`, `libraryCore`, `promptsCore`, `autoLayout`, `batchOps`, the matchers). Where a store is involved, the tests go through its public API (`loadDoc`, `mutate`, `addGenNode`) and reset in `beforeEach`. Where the outside world is involved (IndexedDB, HTTP), a seam exists (the `StorageAdapter` interface, the engine transport) and the test plugs a fake into the seam (`fake-indexeddb`, a URL-routed `fetch`). This is **dependency inversion** paying off: the code under test never knows it is being tested. Evidence: [storage.test.ts:1-5](../../tests/storage.test.ts#L1) "proves the adapter contract without a browser"; [flowEngine.test.ts:1-6](../../tests/flowEngine.test.ts#L1) lists the seams it drives; [history.test.ts:1-4](../../tests/history.test.ts#L1) explains the factory.
 
@@ -582,10 +588,10 @@ lucide-react is a set of ~1,500 line icons shipped as React components. You impo
 1. **`npm run build` failed type-checking before Phase 0.** `npx tsc --noEmit` gave 7 errors, all in three files nobody imported: `NodeEditor.tsx` (`nodeEditor`, `setNodeEditor` missing on `AppState`), `SourceEditor.tsx` (`sourceEditorOpen`, `setSourceEditorOpen` missing on `DocsState`), `PlayerModal.tsx` (`playerNodeId`, `openPlayer` missing on `AppState`). `vite dev` does not type-check, so the app ran fine, but `"build": "tsc --noEmit && vite build"` ([package.json:8](../../package.json#L8)) stopped at `tsc`. Phase 0 deleted the three files; `tsc` is green, and `npm run check` ([package.json:11](../../package.json#L11)) plus the pre-commit hook keep it that way.
 2. **Dead code around shortcuts/styles — mostly gone since Phase 0:** `GenNode.tsx`, `PlayerModal.tsx` and `src/gen/imageGenFeature.ts` (plus its test) were deleted, and ~70 orphan CSS rules with them. What is left: the `--dot` token is still unused, one `.gen-node` selector survives inside a shared rule ([styles.css:142](../../src/styles.css#L142)), and a few orphan families the prune kept because they share names with live classes (`.se-*`, `.gcard-*`, `.ne-note`, `.mp-overlay`, `.plus-wrap`/`.plus-menu`, `.fd-hole`).
 3. **The cheatsheet is not the whole truth.** `Ctrl+C`, `Ctrl+V`, `D`, `F2`, and the ten video-transport keys do not appear in `?` (they are not in `SHORTCUTS`). The file header's "Every keyboard shortcut in the app lives in THIS list" is stale.
-4. **`?` and every fixed shortcut only work on the canvas tab** ([useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44)). On Library/Docs/Prompts/Settings only the Esc cascade runs.
+4. **`?` and every fixed shortcut only work on the canvas tab** ([useShortcuts.ts:64](../../src/shortcuts/useShortcuts.ts#L64)). On Library/Docs/Prompts/Settings only the Esc cascade runs.
 5. **Capture-phase listeners win silently.** If a key "does nothing" on the canvas, check whether the Library editor is open (F, A, D, W, S, arrows taken) or Fullscreen is up. (The right panel's Space listener that used to be on this list went with `RightPanel.tsx` in Phase 0.)
-6. **Space blurs the focused element** ([useShortcuts.ts:78-79](../../src/shortcuts/useShortcuts.ts#L78)). If you were on a focused button, holding Space to pan will drop that focus — intended, but surprising.
-7. **`Ctrl+W` is unbound on purpose** ([keymap.ts:6-7](../../src/shortcuts/keymap.ts#L6)); in the Tauri/WebView2 window I could not confirm from the code whether WebView2 would close anything on Ctrl+W (there is no Tauri accelerator or menu defined in `src-tauri/`), but the app deliberately does not rely on it. `Ctrl+Tab`/`Ctrl+Shift+Tab` are bound by the app; whether the WebView ever swallows them before the page sees them I also could not confirm from the code.
+6. **Space blurs the focused element** ([useShortcuts.ts:98-79](../../src/shortcuts/useShortcuts.ts#L98)). If you were on a focused button, holding Space to pan will drop that focus — intended, but surprising.
+7. **`Ctrl+W` is unbound on purpose** ([keymap.ts:12-7](../../src/shortcuts/keymap.ts#L12)); in the Tauri/WebView2 window I could not confirm from the code whether WebView2 would close anything on Ctrl+W (there is no Tauri accelerator or menu defined in `src-tauri/`), but the app deliberately does not rely on it. `Ctrl+Tab`/`Ctrl+Shift+Tab` are bound by the app; whether the WebView ever swallows them before the page sees them I also could not confirm from the code.
 8. **`metaKey` = Ctrl.** On Windows, Win+key mostly never reaches the page; on macOS this is what makes Cmd shortcuts work.
 9. **Backspace deletes nodes.** The `Delete` row matches `Backspace` too. Because typing in inputs is excluded, this is safe — but if you add a custom text surface that is *not* an input/textarea/contentEditable, Backspace will delete the selection instead of a character.
 10. **Rebinding can create collisions.** `matchesKey` for `canvas.delete` is checked before `dispatchShortcut`, so binding it to `Ctrl+D` hides "duplicate". Nothing warns.
@@ -604,7 +610,7 @@ lucide-react is a set of ~1,500 line icons shipped as React components. You impo
 ## 9. Check yourself
 
 1. **Q:** You press `V` while the cursor is in a generator's prompt box. What happens, and which line decides it?  
-   **A:** The letter `v` is typed; nothing else. `isEditableTarget(e)` at [useShortcuts.ts:21](../../src/shortcuts/useShortcuts.ts#L21) returns true for a `TEXTAREA` and the listener returns early.
+   **A:** The letter `v` is typed; nothing else. `isEditableTarget(e)` at [useShortcuts.ts:29](../../src/shortcuts/useShortcuts.ts#L29) returns true for a `TEXTAREA` and the listener returns early.
 
 2. **Q:** Why does the `Space (hold)` row in `SHORTCUTS` have `match: () => false`?  
    **A:** Space needs keydown *and* keyup (and `e.repeat`) handling, which a one-shot matcher cannot express; `useShortcuts` handles it. The row exists only so the cheatsheet lists it.
@@ -616,7 +622,7 @@ lucide-react is a set of ~1,500 line icons shipped as React components. You impo
    **A:** `localStorage["bcv:keys"]` through the `useKeymap` zustand store; `matchesKey(e, actionId)` → `keyOf(actionId)` reads the override or default.
 
 5. **Q:** Why is React Flow's built-in Delete key disabled?  
-   **A:** `deleteKeyCode={null}` ([FlowCanvas.tsx:487](../../src/canvas/FlowCanvas.tsx#L487)) so Delete goes through the keymap → `canvasStore.deleteSelected()`, which takes one clean undo snapshot.
+   **A:** `deleteKeyCode={null}` ([FlowCanvas.tsx:470](../../src/canvas/FlowCanvas.tsx#L470)) so Delete goes through the keymap → `canvasStore.deleteSelected()`, which takes one clean undo snapshot.
 
 6. **Q:** A test needs `IdbStorage`. What one line makes that possible in Node?  
    **A:** `import "fake-indexeddb/auto";` at the top of the test file.

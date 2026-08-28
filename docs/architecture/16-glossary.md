@@ -17,6 +17,7 @@
 
 - **ACL (access control list)** — the general name for "who may do what". Tauri's capability file is its ACL. *(03)*
 - **action (store action)** — a function inside a store that changes the store's data, e.g. `setView("library")`. *(01, 04)*
+- **action log** — the kernel's ring of the last 200 commands (id, name, source, duration, ok/error, params). The Terminal's *Actions* chip renders it; `terminal.clear` never empties it. *(17)*
 - **adapter** — an object that implements an agreed list of functions (an interface) so callers do not care which technology is behind it. `StorageAdapter` is the interface; `IdbStorage` is the IndexedDB adapter. *(04)*
 - **`ArrayBuffer` / `Uint8Array`** — raw bytes in JavaScript. `ArrayBuffer` is the block of memory; `Uint8Array` is a view of it as numbers 0–255. Posters are stored as `ArrayBuffer` in IndexedDB. *(03, 04, 08)*
 - **aspect (ratio)** — the width-to-height shape of an image/video: `"16:9" | "4:3" | "1:1" | "3:4" | "9:16"` (type `Aspect` in `types.ts`). *(05, 10)*
@@ -24,6 +25,7 @@
 - **asset protocol** — Tauri's special URL scheme that lets the webview load a file from disk. On Windows the URL looks like `http://asset.localhost/C%3A%5Cclips%5Ca.mp4`. `convertFileSrc(path)` makes such a URL. Enabled with scope `**` in `tauri.conf.json`. *(03, 08)*
 - **async / await / Promise** — a Promise is "a value that will arrive later"; `await` pauses the current function until it arrives while the rest of the page keeps running; `async` marks a function that returns a Promise. Every Tauri call and every IndexedDB call returns one. *(04, 09)*
 - **autosave** — `controller.ts` saves the open canvas to IndexedDB 500 ms after the last change (debounced on `rev`). *(04)*
+- **availability probe** — the small function app code injects into the command bus so it can answer "is a project open? is a canvas open?" without the kernel reading a store (`canvasOpen` = project open AND `canvasStore.id !== null`). *(17)*
 - **average color sampling** — drawing a poster onto a 1×1-pixel `<canvas>` and reading that one pixel; the browser averages all pixels for you. Used for LOD rectangles and the minimap (`avgColor`). *(08)*
 
 ## B
@@ -53,7 +55,11 @@
 - **char offset** — a character position counted from the start of a string (0-based). *(12)*
 - **chrome (UI chrome)** — the frame of bars, buttons and panels around the main content (here: around the React Flow surface). *(06)*
 - **`ClipboardItem`** — the browser API for putting a non-text thing (a PNG) on the clipboard. *(13)*
+- **command** — a named, schema-checked function the kernel runs on someone's behalf (`canvas.undo`, `gen.run { genId }`). Since Phase 2 every user-initiated mutation is a command; humans reach them through buttons and keys, agents through the gateway. *(07, 17)*
 - **command (Tauri command)** — a Rust function marked `#[tauri::command]` the page may call by name over IPC. This app has exactly one: `env_var`. *(03)*
+- **command bus** — the kernel module (`src/kernel/commands/bus.ts`) that owns the registry and runs `dispatch()`: look the name up, check availability, validate the params with zod, run the handler, answer with a value (`ok: true/false`), log it. *(17)*
+- **command palette** — the `Ctrl+K` overlay listing every registered command (fuzzy search; Enter runs a parameter-less one). Works on every tab. *(15, 17)*
+- **compact graph** — the agent view of the open canvas returned by `graph.get`: nodes with whitelisted data fields, edges as ids with kind/slot — never React Flow internals or bytes. *(17)*
 - **component** — a React function that returns a piece of screen (JSX). React calls it again whenever its inputs change. *(01, 04)*
 - **concurrency** — how many jobs may run at once (from `flowConfig`, default 2). *(09)*
 - **connection (React Flow)** — what React Flow hands us when the user drags a line between handles: `{ source, sourceHandle, target, targetHandle }`. *(05)*
@@ -83,11 +89,13 @@
 - **detail (terminal)** — an optional long payload (JSON body, stack trace) attached to a terminal line, hidden behind a toggle. *(09)*
 - **dev server** — Vite's local web server at `http://localhost:5173` that serves the app while you edit it. *(02)*
 - **`devicePixelRatio` (DPR) / physical vs CSS pixels** — on a 150 % Windows display one CSS pixel is 1.5 physical pixels. Tauri reports drop positions in physical pixels; the code divides by DPR. *(03, 08)*
+- **`dispatch(name, params, { source })`** — the one door into the app: sends a command through the bus and resolves to a `CommandResult` (`ok: true` with an optional value, or `ok: false` with a `KernelError`). It never throws. *(17)*
 - **dispatch (shortcuts)** — walk the list of matchers and run the action of the first that says yes. *(15)*
 - **`display: none`** — a CSS rule that hides an element but keeps it mounted; this is how the canvas is hidden on other tabs. *(14)*
 - **djb-style hash** — a tiny fast string hash (multiply by 33, add char code); not cryptographic. *(11)*
 - **`.docx`** — a Word file; really a ZIP archive of XML; the text is in `word/document.xml`. *(12)*
 - **DOM** — the live tree of HTML elements in a page. *(09)*
+- **double-snapshot guard** — a dev-only warning when a command registered `undo: "boundary"` (the bus snapshots for it) also snapshots inside its handler; keyed on the *active command* so background snapshots (settle-time rearrange) never trip it. *(17)*
 - **`DroppedFile`** — `{ path, name, ephemeral }`: the app's object for "a file that just arrived". *(03, 07)*
 - **dynamic `import()`** — load a module later, on demand (returns a Promise). Used to break import cycles and to load rarely used code. *(04, 14)*
 

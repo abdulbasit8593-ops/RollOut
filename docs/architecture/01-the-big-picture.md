@@ -180,7 +180,7 @@ These are the high-level traces. Later chapters zoom into each step.
                                        └ React renders TopBar + TabsBar + FlowCanvas + …
 ```
 
-Code: [main.rs:13-19](../../src-tauri/src/main.rs#L13-L19) → [main.tsx:16-20](../../src/main.tsx#L16-L20) → [BrollCanvasApp.tsx:48-54](../../src/BrollCanvasApp.tsx#L48-L54) → [controller.ts:101-105](../../src/state/controller.ts#L101-L105) (`initApp`) → [projectsStore.ts:55-93](../../src/projects/projectsStore.ts#L55-L93) (`init`) → [BrollCanvasApp.tsx:56-63](../../src/BrollCanvasApp.tsx#L56-L63) (the gate) → [controller.ts:108-132](../../src/state/controller.ts#L108-L132) (`enterProject`) → [controller.ts:146-158](../../src/state/controller.ts#L146-L158) (`openCanvas`).
+Code: [main.rs:13-19](../../src-tauri/src/main.rs#L13-L19) → [main.tsx:16-20](../../src/main.tsx#L16-L20) → [BrollCanvasApp.tsx:48-54](../../src/BrollCanvasApp.tsx#L48-L54) → [controller.ts:101-105](../../src/state/controller.ts#L101-L105) (`initApp`) → [projectsStore.ts:55-93](../../src/projects/projectsStore.ts#L55-L93) (`init`) → [BrollCanvasApp.tsx:56-63](../../src/BrollCanvasApp.tsx#L56-L63) (the gate) → [controller.ts:108-138](../../src/state/controller.ts#L108-L138) (`enterProject`) → [controller.ts:147-167](../../src/state/controller.ts#L147-L167) (`openCanvas`).
 
 Two details worth knowing now:
 
@@ -215,7 +215,7 @@ Two details worth knowing now:
                                                   AssetNode re-renders with the thumbnail
 ```
 
-Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCanvas.tsx:392-398](../../src/canvas/FlowCanvas.tsx#L392-L398) → [controller.ts:303-313](../../src/state/controller.ts#L303-L313) → [canvasStore.ts:229-256](../../src/state/canvasStore.ts#L229-L256) → [controller.ts:262-301](../../src/state/controller.ts#L262-L301). Full detail in chapters 07 and 08.
+Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCanvas.tsx:376-382](../../src/canvas/FlowCanvas.tsx#L376-L382) → [controller.ts:312-322](../../src/state/controller.ts#L312-L322) → [canvasStore.ts:239-266](../../src/state/canvasStore.ts#L239-L266) → [controller.ts:271-310](../../src/state/controller.ts#L271-L310). Full detail in chapters 07 and 08.
 
 ### 4.3 …you press Run on an Image Generator
 
@@ -267,6 +267,8 @@ The project is about 16,000 lines of TypeScript/TSX plus 20 lines of Rust (Phase
 | [src/docs/](../../src/docs/) | the Documents tab (parse scripts, marks, frames, canvas builder, settings) | 12 |
 | [src/prompts/](../../src/prompts/), [src/gallery/](../../src/gallery/) | the Prompts tab + picker; `galleryStore.ts` — the Gallery's store, kept after Phase 0 removed the Gallery's UI (its `publish` action is deprecated; nothing in `src/` imports the file, one test does) | 13 |
 | [src/shortcuts/](../../src/shortcuts/) | keymap (data), the key listener, the `?` cheatsheet | 15 |
+| [src/kernel/](../../src/kernel/) | the kernel: `protocol/` (the shared vocabulary — zod schemas for commands, events, runs, media, manifests) and `commands/` (the command bus + action log). Imports no React, React Flow, Tauri, zustand or app folder | 17 |
+| [src/commands/](../../src/commands/) | app-side registration of every core command over the existing functions (`defs/*.ts`), the bus hooks, the `Ctrl+K` palette | 17 |
 | [src/styles.css](../../src/styles.css) | ALL styling (theme tokens at the top) | 15 |
 | [src/utils/](../../src/utils/) | `newId`, file-name/format helpers | 04 |
 | [tests/](../../tests/) | vitest unit tests (14 files, 103 cases) | 15 |
@@ -314,12 +316,12 @@ Chapter 14 has the full dependency map and the table of who writes which store.
 | **Layered architecture** (shell → page → components → stores → features → storage) | whole app | each layer only knows the one below it; you can replace the bottom (storage, Tauri) without touching the top |
 | **Store / Controller / View** (a cousin of MVC) | `state/` | components never save or load; `controller.ts` is the single place that does, so autosave/undo rules live in one file ([controller.ts:2-3](../../src/state/controller.ts#L2-L3)) |
 | **Adapter** | `StorageAdapter` in [storage.ts:15-26](../../src/storage/storage.ts#L15-L26) | an alternate backend (files on disk, a server, a future host shell) swaps IndexedDB out by passing one object ([storage.ts:1-6](../../src/storage/storage.ts#L1-L6)) |
-| **Controlled component** | React Flow in [FlowCanvas.tsx:436-443](../../src/canvas/FlowCanvas.tsx#L436-L443) | our store owns the node/edge arrays; React Flow only *asks* to change them (`onNodesChange`), so undo/autosave see every change |
+| **Controlled component** | React Flow in [FlowCanvas.tsx:420-426](../../src/canvas/FlowCanvas.tsx#L420-L426) | our store owns the node/edge arrays; React Flow only *asks* to change them (`onNodesChange`), so undo/autosave see every change |
 | **Snapshot undo** | [canvasStore.ts:164-192](../../src/state/canvasStore.ts#L164-L192) | before each user action a deep copy of `{nodes, edges}` is pushed; background updates (thumbnails arriving) deliberately do **not** snapshot so Undo never undoes "data arriving" |
 | **Bounded worker pool** | [ingestQueue.ts](../../src/media/ingestQueue.ts), [jobQueue.ts](../../src/gen/jobQueue.ts) | dropping 500 files or running 4 generators must not start 500 decoders / 4 HTTP jobs at once; "2 at a time" protects the machine and the external API |
 | **Strategy / pluggable transport** | [engine.ts:73-75](../../src/gen/engine.ts#L73-L75) | the same `generateImage()` call can paint a fake or call Google Flow; callers do not care |
-| **Publish/subscribe** | `onEdgeCreated` in [canvasStore.ts:29-40](../../src/state/canvasStore.ts#L29-L40); `canvasStore.subscribe` for autosave | lets the generation feature react to "a connection was drawn" without the store importing the feature (which would be a circular import) |
-| **Dynamic `import()`** | e.g. [controller.ts:130](../../src/state/controller.ts#L130), [FlowCanvas.tsx:319](../../src/canvas/FlowCanvas.tsx#L319) | same reason — break import cycles; also loads code only when needed |
+| **Publish/subscribe** | `onEdgeCreated` in [canvasStore.ts:30-50](../../src/state/canvasStore.ts#L30-L50); `canvasStore.subscribe` for autosave | lets the generation feature react to "a connection was drawn" without the store importing the feature (which would be a circular import) |
+| **Dynamic `import()`** | e.g. [controller.ts:130](../../src/state/controller.ts#L130), [FlowCanvas.tsx:307](../../src/canvas/FlowCanvas.tsx#L307) | same reason — break import cycles; also loads code only when needed |
 | **Content-addressed identity** | Library ids `br_…` = hash of file bytes | identical files anywhere collapse into one entry; renames/moves do not break identity (chapter 11) |
 | **Schema versioning + migration funnel** | `SCHEMA_VERSION`, [migrations.ts](../../src/storage/migrations.ts) | old saved canvases keep loading after the data shape changes |
 | **Data, not code** | [keymap.ts](../../src/shortcuts/keymap.ts) | the shortcut list is a table; the cheatsheet and the listener both read it, so they can never disagree |
@@ -360,7 +362,7 @@ Plus two correctness rules: every persisted change goes through `canvasStore` (s
 - **Generation is real by default in the app.** `engine.ts` resolves to `"flow"` mode whenever a window exists ([engine.ts:38-47](../../src/gen/engine.ts#L38-L47)); only tests default to the placeholder. But `flowConfig.testMode` is `true`, which forces the cheapest models on the wire ([flowConfig.ts:41-48](../../src/gen/flow/flowConfig.ts#L41-L48)). If FlowPilot is not running you get a loud failure card, by design.
 - **Two queues, same idea.** `IngestQueue` (thumbnails) and `jobQueue` (generation) are both "N at a time" pools; the second adds priority lanes and terminal narration.
 - **The canvas never unmounts while you visit other tabs**, but the Library/Prompts/Docs/Settings views do (their stores keep the data; their local UI state resets).
-- **Undo is per canvas and in memory only.** Switching canvases calls `loadDoc`, which resets `past`/`future` ([canvasStore.ts:343-354](../../src/state/canvasStore.ts#L343-L354)).
+- **Undo is per canvas and in memory only.** Switching canvases calls `loadDoc`, which resets `past`/`future` ([canvasStore.ts:353-364](../../src/state/canvasStore.ts#L353-L364)).
 
 ---
 

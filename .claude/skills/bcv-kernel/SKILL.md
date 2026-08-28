@@ -20,6 +20,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 ## The protocol package (Phase 1)
 `src/kernel/protocol/` is the vocabulary: `KernelError` (`{code, message, detail?}`, message never carries the code), `RunStatus` + `assertTransition`, `EVENT_NAMES` + `assertPayloadSerializable` (no bytes in events), `MediaHandle` + `handleId`, `CommandSpec`/invocation/result envelopes, the manifest zod schemas (`parsePluginManifest` names field + fix). Add new shapes there, `.describe()` every zod field, and keep `tests/kernelImports.test.ts` green (it greps `src/kernel/**` for forbidden runtime imports). Handbook pages: `docs/handbook/`.
 
+## The command bus (Phase 2)
+- `src/kernel/commands/bus.ts` is the only door in: `dispatch(name, params, { source })` → lookup → injected `availableWhen` probes → zod → handler → result → events → action log. It never throws; failures are `ok:false` values. It never imports a store — probes/snapshot/emit/log come from `src/commands/hooks.ts`.
+- Adding a command: `src/commands/defs/<namespace>.ts`, `reg(bus, spec, handler)`; `name` = `namespace.verbObject`; every zod field `.describe()`d; resolve ids → `KernelError("NOT_FOUND", …)`; `undo:"internal"` when the body snapshots, `"none"` when it never does, `"boundary"` only for a brand-new non-snapshotting handler; `agentVisible:false` for native pickers; `await` lazily-initialised stores. Then add it to `docs/handbook/command-catalog.md` (`tests/commandCatalog.test.ts` checks) and make the UI `run()`/`dispatch` it — never call the function from a `.tsx` file (`tests/commandGate.test.ts`).
+- `keymap.ts` dispatches by name and must never import `src/commands/` or anything touching `window` at import time (Node test). Keys stay data.
+- I12 exemptions (stay direct): hydration and status patches, layout `mutate({snapshot:false})`, per-pointer-move changes, selection-only mutates, drag-start snapshots, per-keystroke text edits, pure UI state — the list is in `docs/handbook/commands.md`.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

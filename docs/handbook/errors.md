@@ -9,7 +9,7 @@ description: The B-Roll Canvas KernelError house style (code, short message, lon
 KernelError { code: "SCREAMING_CASE", message: "short, card-safe", detail?: "what to do next" }
 ```
 
-- `code` is machine-readable (`CONFIG_MISSING`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …).
+- `code` is machine-readable (`CONFIG_MISSING`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_RESULT`, `COMMAND_EXISTS`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (list in [commands.md](commands.md)). The Terminal shows caller mistakes as `warn` and real failures as `error`.
 - `message` is what a card or an agent shows — it **never** contains the code.
 - `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the FlowPilot `NETWORK` checklist is the house style). The Terminal shows it under a toggle with a copy button.
 

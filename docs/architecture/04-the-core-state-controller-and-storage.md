@@ -161,10 +161,10 @@ This is the exact boot order. Every step is a real line.
 10. The user clicks a project row → `open(id)` ([ProjectGate.tsx:29-32](../../src/projects/ProjectGate.tsx#L29)): first `useProjects.getState().openProject(id)` (sets `activeId`, bumps `lastOpenedAt`, persists — [projectsStore.ts:110-119](../../src/projects/projectsStore.ts#L110)), then `void enterProject(id)`.
 11. Because `activeId` is now non-null, `BrollCanvasApp` re-renders and mounts the full editor (React Flow included). Meanwhile…
 12. **`enterProject`** ([controller.ts:108-132](../../src/state/controller.ts#L108)) lists this project's canvas metas and reads the `WorkspaceIndex` ([controller.ts:110-111](../../src/state/controller.ts#L110)). It picks a target: the index's `activeId` if it belongs to this project; else the first id in `index.order` that belongs to this project; else the first meta; else `null` ([controller.ts:113-116](../../src/state/controller.ts#L113)). If `null` (a brand-new project), it creates an empty `"Canvas 1"` doc, saves it, appends it to the index ([controller.ts:118-123](../../src/state/controller.ts#L118)). It clears the Documents tab selection if that document belongs to another project ([controller.ts:125-126](../../src/state/controller.ts#L125)), sets `view` to `"canvas"` ([controller.ts:127](../../src/state/controller.ts#L127)), and calls `openCanvas(target)` ([controller.ts:128](../../src/state/controller.ts#L128)).
-13. **`openCanvas`** ([controller.ts:146-158](../../src/state/controller.ts#L146)) loads the raw doc from storage ([controller.ts:148](../../src/state/controller.ts#L148)), runs `migrateDoc` on it ([controller.ts:149](../../src/state/controller.ts#L149)), stamps a `projectId` if somehow missing ([controller.ts:151](../../src/state/controller.ts#L151)), and calls `canvasStore.getState().loadDoc(doc)` ([controller.ts:152](../../src/state/controller.ts#L152)) — which replaces nodes/edges/viewport, empties `past`/`future`, and resets `rev` to 0 ([canvasStore.ts:343-354](../../src/state/canvasStore.ts#L343)). Then `lastSavedRev = 0` ([controller.ts:153](../../src/state/controller.ts#L153)) so the fresh load is not re-saved.
-14. `getRf()?.setViewport(doc.viewport)` ([controller.ts:154](../../src/state/controller.ts#L154)) restores the camera *if* React Flow has already mounted. (My reading: at this moment it may not have — the gate was on screen a few milliseconds ago. That is why `FlowCanvas`'s `onInit` *also* does `rf.setViewport(canvasStore.getState().viewport)` ([FlowCanvas.tsx:478-481](../../src/canvas/FlowCanvas.tsx#L478)). Whichever side arrives last wins, so the viewport is restored either way.)
-15. The index's `activeId` is updated ([controller.ts:155-156](../../src/state/controller.ts#L155)) and **`refreshTabList(doc.id)`** ([controller.ts:91-99](../../src/state/controller.ts#L91)) rebuilds the tab strip: metas ordered by `index.order`, unknown ones appended, then **filtered to the active project** ([controller.ts:98](../../src/state/controller.ts#L98)) and pushed into `useApp.setCanvases(list, activeId)`.
-16. `TabsBar` selected `canvases` and `activeId` ([TabsBar.tsx:19-20](../../src/canvas/TabsBar.tsx#L19)), so it re-renders with the tabs. `FlowCanvas` selected `nodes`/`edges` ([FlowCanvas.tsx:234-235](../../src/canvas/FlowCanvas.tsx#L234)) so the cards appear. **The user sees their canvas.**
+13. **`openCanvas`** ([controller.ts:147-158](../../src/state/controller.ts#L147)) loads the raw doc from storage ([controller.ts:149](../../src/state/controller.ts#L149)), runs `migrateDoc` on it ([controller.ts:150](../../src/state/controller.ts#L150)), stamps a `projectId` if somehow missing ([controller.ts:152](../../src/state/controller.ts#L152)), and calls `canvasStore.getState().loadDoc(doc)` ([controller.ts:153](../../src/state/controller.ts#L153)) — which replaces nodes/edges/viewport, empties `past`/`future`, and resets `rev` to 0 ([canvasStore.ts:353-354](../../src/state/canvasStore.ts#L353)). Then `lastSavedRev = 0` ([controller.ts:154](../../src/state/controller.ts#L154)) so the fresh load is not re-saved.
+14. `getRf()?.setViewport(doc.viewport)` ([controller.ts:155](../../src/state/controller.ts#L155)) restores the camera *if* React Flow has already mounted. (My reading: at this moment it may not have — the gate was on screen a few milliseconds ago. That is why `FlowCanvas`'s `onInit` *also* does `rf.setViewport(canvasStore.getState().viewport)` ([FlowCanvas.tsx:461-481](../../src/canvas/FlowCanvas.tsx#L461)). Whichever side arrives last wins, so the viewport is restored either way.)
+15. The index's `activeId` is updated ([controller.ts:156-156](../../src/state/controller.ts#L156)) and **`refreshTabList(doc.id)`** ([controller.ts:91-99](../../src/state/controller.ts#L91)) rebuilds the tab strip: metas ordered by `index.order`, unknown ones appended, then **filtered to the active project** ([controller.ts:98](../../src/state/controller.ts#L98)) and pushed into `useApp.setCanvases(list, activeId)`.
+16. `TabsBar` selected `canvases` and `activeId` ([TabsBar.tsx:13-20](../../src/canvas/TabsBar.tsx#L13)), so it re-renders with the tabs. `FlowCanvas` selected `nodes`/`edges` ([FlowCanvas.tsx:223-235](../../src/canvas/FlowCanvas.tsx#L223)) so the cards appear. **The user sees their canvas.**
 17. Last, back in `enterProject`, a dynamic `import("../library/libraryStore")` runs `pruneCanvasRoots(ix.order, projectId)` ([controller.ts:129-131](../../src/state/controller.ts#L129)) so the Library forgets "canvas roots" that point at canvases that no longer exist (chapter 11).
 
 What is async: everything from step 7 on (IndexedDB calls). What is saved: a new `Canvas 1` doc + index (step 12) only for an empty project; the `activeId` in the index (step 15); the project's `lastOpenedAt` (step 10). What is undoable: nothing — `loadDoc` empties history.
@@ -173,10 +173,10 @@ What is async: everything from step 7 on (IndexedDB calls). What is saved: a new
 
 Say the user drags a card 40 px to the right.
 
-1. React Flow fires `onNodeDragStart` → `canvasStore.getState().snapshot()` ([FlowCanvas.tsx:497-500](../../src/canvas/FlowCanvas.tsx#L497)). `snapshot` deep-copies `{nodes, edges}` onto `past` and empties `future` ([canvasStore.ts:164-168](../../src/state/canvasStore.ts#L164)). **One undo step per drag.**
-2. While dragging, React Flow fires `onNodesChange` many times per second with "position" changes. `onNodesChange` applies them with `applyNodeChanges` and bumps `rev` each time ([canvasStore.ts:127-128](../../src/state/canvasStore.ts#L127)). No snapshot here — otherwise Undo would need 60 presses to undo one drag.
+1. React Flow fires `onNodeDragStart` → `canvasStore.getState().snapshot()` ([FlowCanvas.tsx:480-500](../../src/canvas/FlowCanvas.tsx#L480)). `snapshot` deep-copies `{nodes, edges}` onto `past` and empties `future` ([canvasStore.ts:164-168](../../src/state/canvasStore.ts#L164)). **One undo step per drag.**
+2. While dragging, React Flow fires `onNodesChange` many times per second with "position" changes. `onNodesChange` applies them with `applyNodeChanges` and bumps `rev` each time ([canvasStore.ts:138-128](../../src/state/canvasStore.ts#L138)). No snapshot here — otherwise Undo would need 60 presses to undo one drag.
 3. Each `set(...)` wakes every subscriber. The controller's subscription ([controller.ts:66-68](../../src/state/controller.ts#L66)) sees `s.rev !== prev.rev && s.id` and calls `scheduleSave()` ([controller.ts:34-37](../../src/state/controller.ts#L34)), which clears any pending timer and starts a new 500 ms one. **Debounce.**
-4. The user lets go. 500 ms of quiet pass. The timer fires `saveNow()` ([controller.ts:39-63](../../src/state/controller.ts#L39)): it clears the timer, reads the store, returns early if `!s.id || s.rev === lastSavedRev` ([controller.ts:45](../../src/state/controller.ts#L45)), calls `s.serialize()` ([controller.ts:46](../../src/state/controller.ts#L46)) to build a `CanvasDoc` ([canvasStore.ts:356-368](../../src/state/canvasStore.ts#L356)), stamps `projectId` if missing ([controller.ts:47](../../src/state/controller.ts#L47)), `await getStorage().saveCanvas(doc)` ([controller.ts:49](../../src/state/controller.ts#L49)), then `lastSavedRev = s.rev` ([controller.ts:50](../../src/state/controller.ts#L50)), logs `canvas.saved` with node/edge counts and ms ([controller.ts:51-56](../../src/state/controller.ts#L51)), and updates the tab strip's `name`/`updatedAt` for that canvas ([controller.ts:58-62](../../src/state/controller.ts#L58)).
+4. The user lets go. 500 ms of quiet pass. The timer fires `saveNow()` ([controller.ts:39-63](../../src/state/controller.ts#L39)): it clears the timer, reads the store, returns early if `!s.id || s.rev === lastSavedRev` ([controller.ts:45](../../src/state/controller.ts#L45)), calls `s.serialize()` ([controller.ts:46](../../src/state/controller.ts#L46)) to build a `CanvasDoc` ([canvasStore.ts:366-368](../../src/state/canvasStore.ts#L366)), stamps `projectId` if missing ([controller.ts:47](../../src/state/controller.ts#L47)), `await getStorage().saveCanvas(doc)` ([controller.ts:49](../../src/state/controller.ts#L49)), then `lastSavedRev = s.rev` ([controller.ts:50](../../src/state/controller.ts#L50)), logs `canvas.saved` with node/edge counts and ms ([controller.ts:51-56](../../src/state/controller.ts#L51)), and updates the tab strip's `name`/`updatedAt` for that canvas ([controller.ts:58-62](../../src/state/controller.ts#L58)).
 5. `IdbStorage.saveCanvas` does `d.put("canvases", doc, doc.id)` ([storage.ts:59-62](../../src/storage/storage.ts#L59)). The whole doc (all nodes and edges) is written as one record.
 
 Timeline diagram:
@@ -198,9 +198,9 @@ Important: `rev` counts *every* store write including selection clicks (React Fl
 ### 4.3 Life of Undo (Ctrl+Z)
 
 1. Key press → the keymap entry calls `canvasStore.getState().undo()` ([keymap.ts:131](../../src/shortcuts/keymap.ts#L131)).
-2. `undo` ([canvasStore.ts:169-180](../../src/state/canvasStore.ts#L169)) takes the last `Snap` from `past`. If none, returns `s` unchanged (no re-render). Otherwise it pushes a snapshot of the *current* nodes/edges onto `future`, restores `nodes`/`edges` from the snapshot, and bumps `rev`.
+2. `undo` ([canvasStore.ts:182-180](../../src/state/canvasStore.ts#L182)) takes the last `Snap` from `past`. If none, returns `s` unchanged (no re-render). Otherwise it pushes a snapshot of the *current* nodes/edges onto `future`, restores `nodes`/`edges` from the snapshot, and bumps `rev`.
 3. Because `rev` moved, autosave fires 500 ms later — **undo is persisted like any edit.**
-4. `redo` is the mirror ([canvasStore.ts:181-192](../../src/state/canvasStore.ts#L181)).
+4. `redo` is the mirror ([canvasStore.ts:194-192](../../src/state/canvasStore.ts#L194)).
 
 History model diagram:
 
@@ -213,57 +213,57 @@ redo  →    [S0][S1]                        S2              [P]
 new edit → snapshot(): [S0][S1][S2']       P'              []   ← future is thrown away
 ```
 
-The cap: `past.slice(-(HISTORY_LIMIT - 1))` keeps the newest 49, then the new one is added = 50 ([canvasStore.ts:42](../../src/state/canvasStore.ts#L42), [canvasStore.ts:166](../../src/state/canvasStore.ts#L166)).
+The cap: `past.slice(-(HISTORY_LIMIT - 1))` keeps the newest 49, then the new one is added = 50 ([canvasStore.ts:43](../../src/state/canvasStore.ts#L43), [canvasStore.ts:178](../../src/state/canvasStore.ts#L178)).
 
 **Which actions take a snapshot (are undoable)** — checked in the code:
-- `onConnect` (a hand-drawn edge) — [canvasStore.ts:146](../../src/state/canvasStore.ts#L146)
-- `mutate(fn)` by default — [canvasStore.ts:153](../../src/state/canvasStore.ts#L153)
-- `addGenNode` — [canvasStore.ts:197](../../src/state/canvasStore.ts#L197)
-- `addTextNode` — [canvasStore.ts:214](../../src/state/canvasStore.ts#L214)
-- `addAssetPlaceholders` (only if `files.length > 0`) — [canvasStore.ts:231](../../src/state/canvasStore.ts#L231)
-- `commitPrompt` (only if the prompt actually changed) — [canvasStore.ts:275](../../src/state/canvasStore.ts#L275)
-- `deleteSelected` (only if something is doomed) — [canvasStore.ts:290](../../src/state/canvasStore.ts#L290)
-- `duplicateSelected` — [canvasStore.ts:303](../../src/state/canvasStore.ts#L303)
-- Plus explicit `snapshot()` calls from outside: drag start and selection-drag start in FlowCanvas ([FlowCanvas.tsx:498](../../src/canvas/FlowCanvas.tsx#L498), [FlowCanvas.tsx:503](../../src/canvas/FlowCanvas.tsx#L503)), the batch "append to prompts" modal ([FlowCanvas.tsx:193](../../src/canvas/FlowCanvas.tsx#L193)), and others (11 call sites in `src/`: three in `FlowCanvas`, two each in `frameAssign.ts` and `spawnGens.ts`, one each in `ToolsRail`, `clipboard`, `genFeature`, `LibraryView`).
+- `onConnect` (a hand-drawn edge) — [canvasStore.ts:157](../../src/state/canvasStore.ts#L157)
+- `mutate(fn)` by default — [canvasStore.ts:164](../../src/state/canvasStore.ts#L164)
+- `addGenNode` — [canvasStore.ts:210](../../src/state/canvasStore.ts#L210)
+- `addTextNode` — [canvasStore.ts:224](../../src/state/canvasStore.ts#L224)
+- `addAssetPlaceholders` (only if `files.length > 0`) — [canvasStore.ts:241](../../src/state/canvasStore.ts#L241)
+- `commitPrompt` (only if the prompt actually changed) — [canvasStore.ts:285](../../src/state/canvasStore.ts#L285)
+- `deleteSelected` (only if something is doomed) — [canvasStore.ts:300](../../src/state/canvasStore.ts#L300)
+- `duplicateSelected` — [canvasStore.ts:313](../../src/state/canvasStore.ts#L313)
+- Plus explicit `snapshot()` calls from outside: drag start and selection-drag start in FlowCanvas ([FlowCanvas.tsx:481](../../src/canvas/FlowCanvas.tsx#L481), [FlowCanvas.tsx:486](../../src/canvas/FlowCanvas.tsx#L486)), the batch "append to prompts" modal ([FlowCanvas.tsx:486](../../src/canvas/FlowCanvas.tsx#L486)), and others (11 call sites in `src/`: three in `FlowCanvas`, two each in `frameAssign.ts` and `spawnGens.ts`, one each in `ToolsRail`, `clipboard`, `genFeature`, `LibraryView`).
 
 **Which deliberately do NOT snapshot:**
 - `onNodesChange` / `onEdgesChange` — continuous; would flood history.
 - `setViewport` — panning is not an edit.
-- `updateNodeData` — "Patch one node's data without an undo snapshot (status/progress)" ([canvasStore.ts:83](../../src/state/canvasStore.ts#L83)).
+- `updateNodeData` — "Patch one node's data without an undo snapshot (status/progress)" ([canvasStore.ts:84](../../src/state/canvasStore.ts#L84)).
 - `hydrateAsset` — background data arriving ([canvasStore.ts:6-9](../../src/state/canvasStore.ts#L6)).
 - `refreshEdges`, `rename`, `selectAll`, `clearSelection`, `loadDoc`.
 - `mutate(fn, { snapshot: false })` — used 27 times, mostly by the generation feature for layout nudges and status flips (grep `snapshot: false`).
 
-Note that `undo` restores **only nodes and edges**. The canvas name and viewport are not part of a `Snap` ([canvasStore.ts:46-49](../../src/state/canvasStore.ts#L46)).
+Note that `undo` restores **only nodes and edges**. The canvas name and viewport are not part of a `Snap` ([canvasStore.ts:47-49](../../src/state/canvasStore.ts#L47)).
 
 ### 4.4 Life of a tab switch
 
 1. Click a tab → `switchToCanvas(c.id)` ([TabsBar.tsx:36](../../src/canvas/TabsBar.tsx#L36)).
-2. `switchToCanvas` ([controller.ts:160-166](../../src/state/controller.ts#L160)) returns if already active; else `await saveNow()` first — "never lose an edit to a fast tab switch" ([controller.ts:163](../../src/state/controller.ts#L163)). `saveNow` also cancels the pending timer, so the old canvas cannot be saved *after* the store has been swapped.
+2. `switchToCanvas` ([controller.ts:161-166](../../src/state/controller.ts#L161)) returns if already active; else `await saveNow()` first — "never lose an edit to a fast tab switch" ([controller.ts:164](../../src/state/controller.ts#L164)). `saveNow` also cancels the pending timer, so the old canvas cannot be saved *after* the store has been swapped.
 3. `await openCanvas(id)` — same as boot steps 13–16. `loadDoc` swaps the whole store contents; history resets.
-4. Console: `canvas.switch` with ms ([controller.ts:165](../../src/state/controller.ts#L165)).
+4. Console: `canvas.switch` with ms ([controller.ts:166](../../src/state/controller.ts#L166)).
 
 Keyboard versions: `Ctrl+Tab` / `Ctrl+Shift+Tab` → `cycleCanvas(±1)` ([keymap.ts:165](../../src/shortcuts/keymap.ts#L165), [keymap.ts:172](../../src/shortcuts/keymap.ts#L172)); `Ctrl+1…9` → `jumpToCanvas(n)` ([keymap.ts:207](../../src/shortcuts/keymap.ts#L207)). Both read `useApp.canvases` (already filtered to the project and ordered) and call `switchToCanvas`.
 
 ### 4.5 Life of a file drop (the core's part — media details are chapter 08)
 
 1. OS drop lands in `FlowCanvas`, which converts the screen point to canvas coordinates and calls `ingestFiles(files, pos)` ([FlowCanvas.tsx:396](../../src/canvas/FlowCanvas.tsx#L396)).
-2. `ingestFiles` ([controller.ts:303-313](../../src/state/controller.ts#L303)): `filterMedia` drops non-media files and toasts how many were ignored ([controller.ts:305-306](../../src/state/controller.ts#L305)); returns if nothing is left; logs `ingest.dropped`; calls `canvasStore.addAssetPlaceholders(kept, origin)` ([controller.ts:310](../../src/state/controller.ts#L310)) which takes ONE snapshot, lays the files out on a grid and inserts `"processing"` cards instantly ([canvasStore.ts:229-256](../../src/state/canvasStore.ts#L229)); then `app.bumpQueue(created.length)` ([controller.ts:311](../../src/state/controller.ts#L311)) so the status bar shows the count; then `enqueueProbe(created)`.
-3. `enqueueProbe` ([controller.ts:262-301](../../src/state/controller.ts#L262)): for each new card, immediately corrects `kind` from the file name ([controller.ts:264-266](../../src/state/controller.ts#L264)) and pushes a job into `queue` — an `IngestQueue(2)` ([controller.ts:252](../../src/state/controller.ts#L252)), so **at most two probes run at once**. Each job: `toMediaSrc` → `probeAndPoster` → `getStorage().setPoster("poster:<nodeId>", blob)` → `primePosterUrl` → `hydrateAsset(nodeId, {status:"ready", …}, size)`; on error `hydrateAsset(nodeId, {status:"error", error})`; `finally bumpQueue(-1)` ([controller.ts:268-298](../../src/state/controller.ts#L268)).
+2. `ingestFiles` ([controller.ts:312-313](../../src/state/controller.ts#L312)): `filterMedia` drops non-media files and toasts how many were ignored ([controller.ts:314-306](../../src/state/controller.ts#L314)); returns if nothing is left; logs `ingest.dropped`; calls `canvasStore.addAssetPlaceholders(kept, origin)` ([controller.ts:319](../../src/state/controller.ts#L319)) which takes ONE snapshot, lays the files out on a grid and inserts `"processing"` cards instantly ([canvasStore.ts:239-256](../../src/state/canvasStore.ts#L239)); then `app.bumpQueue(created.length)` ([controller.ts:320](../../src/state/controller.ts#L320)) so the status bar shows the count; then `enqueueProbe(created)`.
+3. `enqueueProbe` ([controller.ts:271-301](../../src/state/controller.ts#L271)): for each new card, immediately corrects `kind` from the file name ([controller.ts:273-266](../../src/state/controller.ts#L273)) and pushes a job into `queue` — an `IngestQueue(2)` ([controller.ts:261](../../src/state/controller.ts#L261)), so **at most two probes run at once**. Each job: `toMediaSrc` → `probeAndPoster` → `getStorage().setPoster("poster:<nodeId>", blob)` → `primePosterUrl` → `hydrateAsset(nodeId, {status:"ready", …}, size)`; on error `hydrateAsset(nodeId, {status:"error", error})`; `finally bumpQueue(-1)` ([controller.ts:277-298](../../src/state/controller.ts#L277)).
 4. Each `hydrateAsset` bumps `rev` (no snapshot) → autosave. The card flips from spinner to poster.
 
 So: the snapshot (undo step) is taken once at step 2; the poster bytes are saved in the `posters` store; the node JSON (with `posterKey`) is saved by autosave.
 
 ### 4.6 Life of "delete this canvas"
 
-Two buttons in the tab strip's delete menu ([TabsBar.tsx:74-90](../../src/canvas/TabsBar.tsx#L74)): **Safe delete** → `deleteActiveCanvas("safe")`, **Delete canvas + its library items** → `deleteActiveCanvas("purge")`.
+Two buttons in the tab strip's delete menu ([TabsBar.tsx:68-90](../../src/canvas/TabsBar.tsx#L68)): **Safe delete** → `deleteActiveCanvas("safe")`, **Delete canvas + its library items** → `deleteActiveCanvas("purge")`.
 
-`deleteActiveCanvas` ([controller.ts:194-230](../../src/state/controller.ts#L194)):
-1. Reads the index; `others` = every other canvas id in the global order ([controller.ts:199-200](../../src/state/controller.ts#L199)).
-2. Dynamically imports `libraryStore` ([controller.ts:201](../../src/state/controller.ts#L201)) — see §7 for why.
+`deleteActiveCanvas` ([controller.ts:195-230](../../src/state/controller.ts#L195)):
+1. Reads the index; `others` = every other canvas id in the global order ([controller.ts:200-200](../../src/state/controller.ts#L200)).
+2. Dynamically imports `libraryStore` ([controller.ts:208](../../src/state/controller.ts#L208)) — see §7 for why.
 3. **safe** and there is another canvas: pick the target (the one just before it in order, else the first); load it; if the current canvas has nodes, append them to the target shifted right of the target's right-most node + 140 px, append all edges, save the target, and tell the library to `retargetCanvasRoot(id, targetId, target.name)` ([controller.ts:202-215](../../src/state/controller.ts#L202)).
-4. **purge** (or safe with no other canvas): `useLibrary.getState().purgeCanvasRoot(id)` — forget library items that only lived on this canvas ([controller.ts:217](../../src/state/controller.ts#L217)).
-5. `storage.deleteCanvas(id)`; rebuild `order` without it; if `order` is now empty, create a fresh `"Canvas 1"` ([controller.ts:219-226](../../src/state/controller.ts#L219)); pick `nextId` (the previous neighbour or the first); `setIndex`; `openCanvas(nextId)` ([controller.ts:227-229](../../src/state/controller.ts#L227)).
+4. **purge** (or safe with no other canvas): `useLibrary.getState().purgeCanvasRoot(id)` — forget library items that only lived on this canvas ([controller.ts:224](../../src/state/controller.ts#L224)).
+5. `storage.deleteCanvas(id)`; rebuild `order` without it; if `order` is now empty, create a fresh `"Canvas 1"` ([controller.ts:226-226](../../src/state/controller.ts#L226)); pick `nextId` (the previous neighbour or the first); `setIndex`; `openCanvas(nextId)` ([controller.ts:227-229](../../src/state/controller.ts#L227)).
 
 Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **not** deleted from the `posters` store (I found no `deletePoster` call in this path).
 
@@ -301,7 +301,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 **(c) Logic, top to bottom.**
 - Four selectors ([L42-45](../../src/BrollCanvasApp.tsx#L42)). Note `useProjects((s) => s.activeId !== null)` selects a *boolean*, so the component re-renders only when a project opens/closes, not on every project rename.
-- `useShortcuts()` ([L46](../../src/BrollCanvasApp.tsx#L46)) — installs `keydown`/`keyup`/`blur` listeners on `window` once ([useShortcuts.ts:17-101](../../src/shortcuts/useShortcuts.ts#L17)).
+- `useShortcuts()` ([L46](../../src/BrollCanvasApp.tsx#L46)) — installs `keydown`/`keyup`/`blur` listeners on `window` once ([useShortcuts.ts:25-101](../../src/shortcuts/useShortcuts.ts#L25)).
 - The boot effect ([L48-54](../../src/BrollCanvasApp.tsx#L48)): `booted` is a `useRef(false)`. StrictMode in dev mounts, unmounts, and mounts again, running the effect twice; the ref survives, so `initApp()` runs once. The dependency array is `[storage]`, so if a host ever passed a *different* adapter object later the effect would re-run — but the guard would still skip `initApp`. (So, in practice, `setStorage` is effectively called once.)
 - **The gate branch** ([L56-63](../../src/BrollCanvasApp.tsx#L56)): when `ready` is true and no project is open, only `<ProjectGate/>` and `<Toasts/>` render. Everything else — including `ReactFlowProvider` — is unmounted.
 - **The editor tree** ([L65-98](../../src/BrollCanvasApp.tsx#L65)): `ReactFlowProvider` (React Flow's context — must wrap anything that uses React Flow hooks) → `div.app-shell` → `TopBar` always; `TabsBar` only when `view === "canvas"` ([L69](../../src/BrollCanvasApp.tsx#L69)); `div.canvas-wrap` is **always mounted but hidden with `display:none`** when another view is active ([L70](../../src/BrollCanvasApp.tsx#L70)). Inside: `LeftRail`, optional `LinesNav`, `div.canvas-stage` with `FlowCanvas`, `CanvasActions`, `LibraryEditor`, `RenameBar`, `DockBar`, `StatusBar`; then `CanvasLibPanel`, `TerminalPanel`, `ToolsRail host="canvas"` ([L71-83](../../src/BrollCanvasApp.tsx#L71)). The other views mount only when selected: `LibraryView`, `PromptsView`, `DocsView`, `SettingsView` ([L85-88](../../src/BrollCanvasApp.tsx#L85)). Then global overlays: `PromptPicker`, `FullscreenOverlay`, `Cheatsheet`, `Toasts`, `ContextMenu`, and the `.boot` overlay while `!ready` ([L89-95](../../src/BrollCanvasApp.tsx#L89)).
@@ -387,14 +387,14 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `activeId` | `null` | id of the open canvas | `setCanvases` | `TabsBar`, `switchToCanvas`, `deleteActiveCanvas` |
 | `tool` | `"select"` | `Tool` | `setTool` (4 callers: two in `DockBar`, two in `keymap`) | `FlowCanvas`, `DockBar` |
 | `spaceHeld` | `false` | Space is held → temporary hand tool | `setSpaceHeld` ← `useShortcuts` | `FlowCanvas` (`handActive`) |
-| `interacting` | `false` | "true while panning / dragging nodes — hover preview stays away" | `setInteracting` ← `FlowCanvas` move/drag start/stop ([FlowCanvas.tsx:492-506](../../src/canvas/FlowCanvas.tsx#L492); also clears `hover`, [L135](../../src/state/appStore.ts#L135)) | `AssetNode` and `GenVideoNode` — their mouse-enter handler refuses to set `hover` while `app.interacting` is true ([AssetNode.tsx:41](../../src/canvas/nodes/AssetNode.tsx#L41), [GenVideoNode.tsx:33](../../src/canvas/nodes/GenVideoNode.tsx#L33)) |
+| `interacting` | `false` | "true while panning / dragging nodes — hover preview stays away" | `setInteracting` ← `FlowCanvas` move/drag start/stop ([FlowCanvas.tsx:475-506](../../src/canvas/FlowCanvas.tsx#L475); also clears `hover`, [L135](../../src/state/appStore.ts#L135)) | `AssetNode` and `GenVideoNode` — their mouse-enter handler refuses to set `hover` while `app.interacting` is true ([AssetNode.tsx:41](../../src/canvas/nodes/AssetNode.tsx#L41), [GenVideoNode.tsx:33](../../src/canvas/nodes/GenVideoNode.tsx#L33)) |
 | `view` | `"canvas"` | which top-level surface: canvas/library/prompts/docs/settings | `setView` (also clears `hover`, [L137](../../src/state/appStore.ts#L137)) | `BrollCanvasApp`, `TopBar`, `useShortcuts` |
 | `promptPicker` | `null` | which generator (or master-prompt) is asking for a prompt | `openPromptPicker` / `closePromptPicker` | `PromptPicker` |
 | `hover` | `null` | `HoverTarget` — the one card currently showing its inline hover video | `setHover` ← `AssetNode`, `GenVideoNode` | `AssetNode`, `GenVideoNode` (inline hover video) |
 | `cheatsheetOpen` | `false` | `?` overlay | `toggleCheatsheet` | `Cheatsheet` |
 | `focusPromptId` | `null` | a generator whose prompt box should grab focus (set by + button) | `setFocusPrompt` | generator nodes |
 | `ctxMenu` | `null` | the open right-click menu | `openCtxMenu` (7 call sites: `clipboard.ts`, four in `FlowCanvas.tsx`, `TextEditor.tsx`, `LibraryView.tsx`) / `closeCtxMenu` | `ContextMenu` ([ContextMenu.tsx:42](../../src/canvas/ContextMenu.tsx#L42)) |
-| `pendingFocus` | `null` | after a canvas switch, center on the node stamped `{lineId\|markId: value}` | `setPendingFocus` ← `LinesNav.jumpToStamp` | `FlowCanvas` effect ([FlowCanvas.tsx:261-274](../../src/canvas/FlowCanvas.tsx#L261)) |
+| `pendingFocus` | `null` | after a canvas switch, center on the node stamped `{lineId\|markId: value}` | `setPendingFocus` ← `LinesNav.jumpToStamp` | `FlowCanvas` effect ([FlowCanvas.tsx:249-274](../../src/canvas/FlowCanvas.tsx#L249)) |
 | `promptAppend` | `null` | batch "Append to prompts…" modal target | `setPromptAppend` | `FlowCanvas` modal |
 | `inspectorW` | read from `localStorage["bcv:inspectorW"]` ([L120-126](../../src/state/appStore.ts#L120)) | resizable panel widths, keyed by a string: `"canvaslib"` (the canvas's library tool panel in `ToolsRail`), `"terminal"`, `"lib-editor"` — **persisted**. (The setter's parameter is still called `projectId` because the removed right panel keyed by project id.) | `setInspectorW` writes localStorage ([L146-153](../../src/state/appStore.ts#L146)); called from `ToolsRail`, `TerminalPanel`, `LibraryView` | the same three files (`ToolsRail.tsx:115`, `TerminalPanel.tsx:123`, `LibraryView.tsx:1016`) |
 | `fullscreen` | `null` | `{kind, src, name?, libraryItemId?}` for the fullscreen overlay | `setFullscreen` (6 call sites: `GenImageNode`, `GenVideoNode`, two in `LibraryView`, two in `Fullscreen.tsx` to close) | `FullscreenOverlay` |
@@ -414,65 +414,67 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 **(a) Purpose.** "State of the ONE canvas currently on screen: its nodes, edges, name, viewport, and the undo/redo history. Switching tabs swaps this store's contents." ([canvasStore.ts:1-4](../../src/state/canvasStore.ts#L1)).
 
-**(b) Why vanilla `createStore` + `useStore` instead of `create`.** Look at the imports: `createStore` from `zustand/vanilla` and `useStore as useZustand` from `zustand` ([canvasStore.ts:22-23](../../src/state/canvasStore.ts#L22)). The file exports a **factory**, `createCanvasStore()` ([L115](../../src/state/canvasStore.ts#L115)), builds the app's single live instance with it, `canvasStore = createCanvasStore()` ([L386](../../src/state/canvasStore.ts#L386)), and wraps that instance in a hook, `useCanvas(selector) = useZustand(canvasStore, selector)` ([L389-391](../../src/state/canvasStore.ts#L389)). The comment says why: *"The app's single live instance. Tests call createCanvasStore() themselves."* ([L372](../../src/state/canvasStore.ts#L372)). [tests/history.test.ts](../../tests/history.test.ts) calls `createCanvasStore()` three times ([history.test.ts:15](../../tests/history.test.ts#L15), [L42](../../tests/history.test.ts#L42), [L69](../../tests/history.test.ts#L69)) so each test gets a clean, isolated store with no React and no leftover state. With `create()` you get one global hook-store you cannot re-create.
+**(b) Why vanilla `createStore` + `useStore` instead of `create`.** Look at the imports: `createStore` from `zustand/vanilla` and `useStore as useZustand` from `zustand` ([canvasStore.ts:22-23](../../src/state/canvasStore.ts#L22)). The file exports a **factory**, `createCanvasStore()` ([L126](../../src/state/canvasStore.ts#L126)), builds the app's single live instance with it, `canvasStore = createCanvasStore()` ([L399](../../src/state/canvasStore.ts#L399)), and wraps that instance in a hook, `useCanvas(selector) = useZustand(canvasStore, selector)` ([L402-391](../../src/state/canvasStore.ts#L402)). The comment says why: *"The app's single live instance. Tests call createCanvasStore() themselves."* ([L385](../../src/state/canvasStore.ts#L385)). [tests/history.test.ts](../../tests/history.test.ts) calls `createCanvasStore()` three times ([history.test.ts:15](../../tests/history.test.ts#L15), [L42](../../tests/history.test.ts#L42), [L69](../../tests/history.test.ts#L69)) so each test gets a clean, isolated store with no React and no leftover state. With `create()` you get one global hook-store you cannot re-create.
 
 **(c) Exports.**
 
 | Export | Line | What | Who uses it |
 | --- | --- | --- | --- |
-| `onEdgeCreated(fn)` | [L35-37](../../src/state/canvasStore.ts#L35) | register a listener for "a user just drew a connection" | `genFeature.ts:789` |
-| `DUPLICATE_OFFSET = 28` | [L44](../../src/state/canvasStore.ts#L44) | px offset for duplicates/pastes | `duplicateSelected`; no outside caller found |
-| `CanvasState` | [L51-108](../../src/state/canvasStore.ts#L51) | the state type | everywhere via `useCanvas` |
-| `createCanvasStore()` | [L115](../../src/state/canvasStore.ts#L115) | the factory | `canvasStore` here + tests |
-| `cascadeFrom(pos, nodes)` | [L376-384](../../src/state/canvasStore.ts#L376) | nudge a position down-right (32 px steps, up to 16 times) until no node's top-left is within 24 px | `addGenNode`, `addTextNode`, `ToolsRail.tsx:49` |
-| `canvasStore` | [L386](../../src/state/canvasStore.ts#L386) | the live vanilla store | controller, features, keymap — 28 files in `src/` import from `canvasStore.ts` |
-| `useCanvas(selector)` | [L389-391](../../src/state/canvasStore.ts#L389) | the React hook | components |
+| `onEdgeCreated(fn)` | [L36-37](../../src/state/canvasStore.ts#L36) | register a listener for "a user just drew a connection" | `genFeature.ts:789` |
+| `DUPLICATE_OFFSET = 28` | [L45](../../src/state/canvasStore.ts#L45) | px offset for duplicates/pastes | `duplicateSelected`; no outside caller found |
+| `CanvasState` | [L52-108](../../src/state/canvasStore.ts#L52) | the state type | everywhere via `useCanvas` |
+| `createCanvasStore()` | [L126](../../src/state/canvasStore.ts#L126) | the factory | `canvasStore` here + tests |
+| `cascadeFrom(pos, nodes)` | [L389-384](../../src/state/canvasStore.ts#L389) | nudge a position down-right (32 px steps, up to 16 times) until no node's top-left is within 24 px | `addGenNode`, `addTextNode`, `ToolsRail.tsx:49` |
+| `canvasStore` | [L399](../../src/state/canvasStore.ts#L399) | the live vanilla store | controller, features, keymap — 28 files in `src/` import from `canvasStore.ts` |
+| `useCanvas(selector)` | [L402-391](../../src/state/canvasStore.ts#L402) | the React hook | components |
 
 **Every field and action of `CanvasState`:**
 
 | Member | Line | Snapshot? | Bumps `rev`? | What it does |
 | --- | --- | --- | --- | --- |
-| `id` | [L52](../../src/state/canvasStore.ts#L52) | | | canvas id or `null` before anything is loaded |
-| `name` | [L53](../../src/state/canvasStore.ts#L53) | | | canvas name (default `"Canvas 1"`) |
-| `projectId` | [L54](../../src/state/canvasStore.ts#L54) | | | owning project; set by `loadDoc`, written out by `serialize` |
-| `nodes` / `edges` | [L55-56](../../src/state/canvasStore.ts#L55) | | | React Flow arrays — **the document** |
-| `viewport` | [L57](../../src/state/canvasStore.ts#L57) | | | `{x,y,zoom}` |
-| `past` / `future` | [L58-59](../../src/state/canvasStore.ts#L58) | | | undo / redo stacks of `Snap` |
-| `rev` | [L61](../../src/state/canvasStore.ts#L61) | | | "bumps on every persisted-worthy change; the controller autosaves on it" |
-| `onNodesChange(changes)` | [L127-128](../../src/state/canvasStore.ts#L127) | no | yes | React Flow plumbing: `applyNodeChanges` (drag, select, resize, dimensions) |
-| `onEdgesChange(changes)` | [L129-130](../../src/state/canvasStore.ts#L129) | no | yes | same for edges |
-| `onConnect(conn)` | [L131-149](../../src/state/canvasStore.ts#L131) | **yes** | yes | builds the edge with `buildEdgeForConnection` (chapter 05 edge rules); refuses duplicates with same source/target/kind/slot ([L133-144](../../src/state/canvasStore.ts#L133)); adds it; then `notifyEdgeCreated(edge)` |
-| `setViewport(v)` | [L150](../../src/state/canvasStore.ts#L150) | no | yes | camera moved (from `onMoveEnd`) |
+| `id` | [L53](../../src/state/canvasStore.ts#L53) | | | canvas id or `null` before anything is loaded |
+| `name` | [L54](../../src/state/canvasStore.ts#L54) | | | canvas name (default `"Canvas 1"`) |
+| `projectId` | [L55](../../src/state/canvasStore.ts#L55) | | | owning project; set by `loadDoc`, written out by `serialize` |
+| `nodes` / `edges` | [L56-56](../../src/state/canvasStore.ts#L56) | | | React Flow arrays — **the document** |
+| `viewport` | [L58](../../src/state/canvasStore.ts#L58) | | | `{x,y,zoom}` |
+| `past` / `future` | [L59-59](../../src/state/canvasStore.ts#L59) | | | undo / redo stacks of `Snap` |
+| `rev` | [L62](../../src/state/canvasStore.ts#L62) | | | "bumps on every persisted-worthy change; the controller autosaves on it" |
+| `onNodesChange(changes)` | [L138-128](../../src/state/canvasStore.ts#L138) | no | yes | React Flow plumbing: `applyNodeChanges` (drag, select, resize, dimensions) |
+| `onEdgesChange(changes)` | [L140-130](../../src/state/canvasStore.ts#L140) | no | yes | same for edges |
+| `onConnect(conn)` | [L142-149](../../src/state/canvasStore.ts#L142) | **yes** | yes | builds the edge with `buildEdgeForConnection` (chapter 05 edge rules); refuses duplicates with same source/target/kind/slot ([L144-144](../../src/state/canvasStore.ts#L144)); adds it; then `notifyEdgeCreated(edge)` |
+| `setViewport(v)` | [L161](../../src/state/canvasStore.ts#L161) | no | yes | camera moved (from `onMoveEnd`) |
 | `snapshot()` | [L164-168](../../src/state/canvasStore.ts#L164) | — | no | push deep copy on `past` (cap 50), clear `future` |
-| `undo()` / `redo()` | [L169-192](../../src/state/canvasStore.ts#L169) | — | yes | pop/push between stacks; restore `nodes`/`edges` only |
-| `mutate(fn, opts)` | [L152-157](../../src/state/canvasStore.ts#L152) | default yes; `{snapshot:false}` no | yes | generic graph mutation: gives `fn` a shallow-copied draft `{nodes, edges}`; `fn` returns a new pair (or mutates and returns nothing); store takes the result. 34 call sites — the main door for feature code |
-| `updateNodeData(id, patch)` | [L158-162](../../src/state/canvasStore.ts#L158) | no | yes | merge a patch into one node's `data` (status/progress) — 22 call sites |
-| `rename(name)` | [L194](../../src/state/canvasStore.ts#L194) | no | yes | trims; empty keeps old name |
-| `addGenNode(kind, pos)` | [L196-211](../../src/state/canvasStore.ts#L196) | yes | yes | new generator with default settings baked in (`imageGen`: nano-banana-2 / 9:16 / batch 1; `videoGen`: omni-flash / frames / 8 s / batch 1), width 380, cascaded position; returns the id |
-| `addTextNode(pos)` | [L213-227](../../src/state/canvasStore.ts#L213) | yes | yes | new sticky note, selected; deselects the rest |
-| `addAssetPlaceholders(files, origin, positions?)` | [L229-256](../../src/state/canvasStore.ts#L229) | yes (if any files) | yes | creates `"processing"` asset cards on `gridPositions` (or given positions); marks `dup` when the same `path` already exists on this canvas; returns `{nodeId, file}[]` |
-| `hydrateAsset(id, patch, size?)` | [L258-270](../../src/state/canvasStore.ts#L258) | no | yes | merge data patch + optional width/height |
-| `commitPrompt(id, prompt)` | [L272-280](../../src/state/canvasStore.ts#L272) | yes (only if changed) | yes | prompt box blur / commit |
-| `refreshEdges()` | [L282-283](../../src/state/canvasStore.ts#L282) | no | yes | shallow-remap every edge so React Flow re-validates them — works around a React Flow v12 quirk where edges added in the same tick as their nodes get dropped ([L98-100](../../src/state/canvasStore.ts#L98)) |
-| `deleteSelected()` | [L285-297](../../src/state/canvasStore.ts#L285) | yes (if anything) | yes | removes selected nodes, selected edges, and edges touching removed nodes |
-| `duplicateSelected()` | [L299-330](../../src/state/canvasStore.ts#L299) | yes | yes | deep-clones selected nodes with new ids at +28/+28; clones only edges whose both ends are in the selection, remapped to the clone ids ([L315-324](../../src/state/canvasStore.ts#L315)); selects the clones |
-| `selectAll()` / `clearSelection()` | [L332-341](../../src/state/canvasStore.ts#L332) | no | **no** | selection flags only |
-| `loadDoc(doc)` | [L343-354](../../src/state/canvasStore.ts#L343) | — | resets to 0 | replace everything, empty history |
-| `serialize()` | [L356-368](../../src/state/canvasStore.ts#L356) | — | — | build a `CanvasDoc` with `SCHEMA_VERSION`, fresh `updatedAt`, and a new id if none |
+| `undo()` / `redo()` | [L182-192](../../src/state/canvasStore.ts#L182) | — | yes | pop/push between stacks; restore `nodes`/`edges` only |
+| `mutate(fn, opts)` | [L163-157](../../src/state/canvasStore.ts#L163) | default yes; `{snapshot:false}` no | yes | generic graph mutation: gives `fn` a shallow-copied draft `{nodes, edges}`; `fn` returns a new pair (or mutates and returns nothing); store takes the result. 34 call sites — the main door for feature code |
+| `updateNodeData(id, patch)` | [L169-162](../../src/state/canvasStore.ts#L169) | no | yes | merge a patch into one node's `data` (status/progress) — 22 call sites |
+| `rename(name)` | [L207](../../src/state/canvasStore.ts#L207) | no | yes | trims; empty keeps old name |
+| `addGenNode(kind, pos)` | [L209-211](../../src/state/canvasStore.ts#L209) | yes | yes | new generator with default settings baked in (`imageGen`: nano-banana-2 / 9:16 / batch 1; `videoGen`: omni-flash / frames / 8 s / batch 1), width 380, cascaded position; returns the id |
+| `addTextNode(pos)` | [L223-227](../../src/state/canvasStore.ts#L223) | yes | yes | new sticky note, selected; deselects the rest |
+| `addAssetPlaceholders(files, origin, positions?)` | [L239-256](../../src/state/canvasStore.ts#L239) | yes (if any files) | yes | creates `"processing"` asset cards on `gridPositions` (or given positions); marks `dup` when the same `path` already exists on this canvas; returns `{nodeId, file}[]` |
+| `hydrateAsset(id, patch, size?)` | [L268-270](../../src/state/canvasStore.ts#L268) | no | yes | merge data patch + optional width/height |
+| `commitPrompt(id, prompt)` | [L282-280](../../src/state/canvasStore.ts#L282) | yes (only if changed) | yes | prompt box blur / commit |
+| `refreshEdges()` | [L292-283](../../src/state/canvasStore.ts#L292) | no | yes | shallow-remap every edge so React Flow re-validates them — works around a React Flow v12 quirk where edges added in the same tick as their nodes get dropped ([L99-100](../../src/state/canvasStore.ts#L99)) |
+| `deleteSelected()` | [L295-297](../../src/state/canvasStore.ts#L295) | yes (if anything) | yes | removes selected nodes, selected edges, and edges touching removed nodes |
+| `duplicateSelected()` | [L309-330](../../src/state/canvasStore.ts#L309) | yes | yes | deep-clones selected nodes with new ids at +28/+28; clones only edges whose both ends are in the selection, remapped to the clone ids ([L325-324](../../src/state/canvasStore.ts#L325)); selects the clones |
+| `selectAll()` / `clearSelection()` | [L342-341](../../src/state/canvasStore.ts#L342) | no | **no** | selection flags only |
+| `loadDoc(doc)` | [L353-354](../../src/state/canvasStore.ts#L353) | — | resets to 0 | replace everything, empty history |
+| `serialize()` | [L366-368](../../src/state/canvasStore.ts#L366) | — | — | build a `CanvasDoc` with `SCHEMA_VERSION`, fresh `updatedAt`, and a new id if none |
 
 **(d) Internal logic worth knowing.**
-- `snap(nodes, edges)` = `structuredClone({nodes, edges})` ([L111-113](../../src/state/canvasStore.ts#L111)). Deep copy matters: later code does `{ ...n, data: { ...n.data, ...patch } }` (new objects), but React Flow's `applyNodeChanges` may also hand back node objects that share sub-objects; cloning guarantees a snapshot can never be mutated from under you.
-- `notifyEdgeCreated` runs listeners inside `queueMicrotask` ([L38-40](../../src/state/canvasStore.ts#L38)). The `set` that adds the edge has already run synchronously on the line before ([L147](../../src/state/canvasStore.ts#L147)); the microtask delays the listeners until `onConnect` *and* whatever called it (React Flow's own connect handler) have fully returned. The code has no comment saying why; my reading: it stops feature code from mutating the store again while React Flow is still in the middle of its connect handling.
-- `mutate` builds `draft = { nodes: [...get().nodes], edges: [...get().edges] }` ([L154](../../src/state/canvasStore.ts#L154)) — **shallow** copies of the arrays. A feature may push/filter/map safely, but must not mutate node objects in place (the snapshot is separate, so undo is safe; but React would miss the change since object identity is unchanged). All callers I read use map/filter.
+- `snap(nodes, edges)` = `structuredClone({nodes, edges})` ([L122-113](../../src/state/canvasStore.ts#L122)). Deep copy matters: later code does `{ ...n, data: { ...n.data, ...patch } }` (new objects), but React Flow's `applyNodeChanges` may also hand back node objects that share sub-objects; cloning guarantees a snapshot can never be mutated from under you.
+- `notifyEdgeCreated` runs listeners inside `queueMicrotask` ([L39-40](../../src/state/canvasStore.ts#L39)). The `set` that adds the edge has already run synchronously on the line before ([L158](../../src/state/canvasStore.ts#L158)); the microtask delays the listeners until `onConnect` *and* whatever called it (React Flow's own connect handler) have fully returned. The code has no comment saying why; my reading: it stops feature code from mutating the store again while React Flow is still in the middle of its connect handling.
+- `mutate` builds `draft = { nodes: [...get().nodes], edges: [...get().edges] }` ([L165](../../src/state/canvasStore.ts#L165)) — **shallow** copies of the arrays. A feature may push/filter/map safely, but must not mutate node objects in place (the snapshot is separate, so undo is safe; but React would miss the change since object identity is unchanged). All callers I read use map/filter.
 
 **(e) Gotchas.**
 - `rename` bumps `rev` (so the new name is saved) but takes no snapshot, so **renaming a canvas is not undoable**.
 - Selection via click goes through `onNodesChange` → bumps `rev` → autosave. `selectAll`/`clearSelection` do not bump `rev`. Harmless inconsistency; noting it so nobody "fixes" the wrong side.
-- `addAssetPlaceholders` sets `kind: "video"` as a placeholder ("corrected below; placeholder until kind known" — [L245](../../src/state/canvasStore.ts#L245)); the *controller* corrects it immediately in `enqueueProbe` ([controller.ts:264-266](../../src/state/controller.ts#L264)).
+- `addAssetPlaceholders` sets `kind: "video"` as a placeholder ("corrected below; placeholder until kind known" — [L255](../../src/state/canvasStore.ts#L255)); the *controller* corrects it immediately in `enqueueProbe` ([controller.ts:273-266](../../src/state/controller.ts#L273)).
 
 ### 5.6 [src/state/controller.ts](../../src/state/controller.ts) — the receptionist
 
 **(a) Purpose.** "The controller is the traffic cop between the two stores and storage. Components never talk to storage directly — they call these functions." ([controller.ts:1-3](../../src/state/controller.ts#L1)). The header also carries the file-drop trace ([controller.ts:5-10](../../src/state/controller.ts#L5)).
+
+**Phase 2 (2026-08-29).** The UI no longer calls these functions directly — it dispatches `workspace.*` / `project.*` / `canvas.ingestFiles` / `canvas.importViaPicker` commands whose handlers (`src/commands/defs/workspace.ts`, `project.ts`, `canvas.ts`) call them; the "Called by" column below therefore names the *command* path for user actions (`TabsBar.tsx` → `workspace.switchCanvas` → `switchToCanvas`). Two bodies changed: `leaveProject` now calls `canvasStore.reset()` so the gate never sits over a live, autosaving canvas (C3), and `deleteActiveCanvas` chooses its neighbours inside the active project (decision D1, `tests/controller.test.ts`).
 
 **(b) Exports and callers (all verified by grep):**
 
@@ -483,45 +485,45 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `enterProject(projectId)` | [L108](../../src/state/controller.ts#L108) | `ProjectGate.tsx:31` |
 | `refreshTabs()` | [L136](../../src/state/controller.ts#L136) | `docs/canvasBuilder.ts:274` (after building canvases behind the UI's back) |
 | `leaveProject()` | [L141](../../src/state/controller.ts#L141) | `TopBar.tsx:14` |
-| `switchToCanvas(id)` | [L160](../../src/state/controller.ts#L160) | `TabsBar.tsx:36`, `LinesNav.tsx:41`, and `jumpToCanvas`/`cycleCanvas` |
-| `createCanvas()` | [L168](../../src/state/controller.ts#L168) | `TabsBar.tsx:60`, `keymap.ts:158` (Ctrl+T) |
-| `duplicateActiveCanvas()` | [L179](../../src/state/controller.ts#L179) | `TabsBar.tsx:65` |
-| `deleteActiveCanvas(mode)` | [L194](../../src/state/controller.ts#L194) | `TabsBar.tsx:77` (safe), `TabsBar.tsx:86` (purge) |
-| `renameActiveCanvas(name)` | [L232](../../src/state/controller.ts#L232) | `TabsBar.tsx:25` |
-| `jumpToCanvas(n)` | [L237](../../src/state/controller.ts#L237) | `keymap.ts:207` |
-| `cycleCanvas(dir)` | [L242](../../src/state/controller.ts#L242) | `keymap.ts:165,172` |
-| `enqueueProbe(created)` | [L262](../../src/state/controller.ts#L262) | `ingestFiles`; `gen/genFeature.ts:531,567` (reference uploads reuse the pipeline) |
-| `ingestFiles(files, origin)` | [L303](../../src/state/controller.ts#L303) | `FlowCanvas.tsx:396` (OS drop) and `importViaPicker` |
-| `importViaPicker(originClient, screenToFlow)` | [L315](../../src/state/controller.ts#L315) | `DockBar.tsx:81` (Import button) |
+| `switchToCanvas(id)` | [L161](../../src/state/controller.ts#L161) | `TabsBar.tsx:36`, `LinesNav.tsx:41`, and `jumpToCanvas`/`cycleCanvas` |
+| `createCanvas()` | [L169](../../src/state/controller.ts#L169) | `TabsBar.tsx:60`, `keymap.ts:158` (Ctrl+T) |
+| `duplicateActiveCanvas()` | [L180](../../src/state/controller.ts#L180) | `TabsBar.tsx:65` |
+| `deleteActiveCanvas(mode)` | [L195](../../src/state/controller.ts#L195) | `TabsBar.tsx:77` (safe), `TabsBar.tsx:86` (purge) |
+| `renameActiveCanvas(name)` | [L241](../../src/state/controller.ts#L241) | `TabsBar.tsx:25` |
+| `jumpToCanvas(n)` | [L246](../../src/state/controller.ts#L246) | `keymap.ts:207` |
+| `cycleCanvas(dir)` | [L251](../../src/state/controller.ts#L251) | `keymap.ts:165,172` |
+| `enqueueProbe(created)` | [L271](../../src/state/controller.ts#L271) | `ingestFiles`; `gen/genFeature.ts:531,567` (reference uploads reuse the pipeline) |
+| `ingestFiles(files, origin)` | [L312](../../src/state/controller.ts#L312) | `FlowCanvas.tsx:396` (OS drop) and `importViaPicker` |
+| `importViaPicker(originClient, screenToFlow)` | [L324](../../src/state/controller.ts#L324) | `DockBar.tsx:81` (Import button) |
 
 **(c) Module-level state (the controller is a singleton by virtue of being a module):**
 - `AUTOSAVE_MS = 500`, `saveTimer`, `lastSavedRev` ([L30-32](../../src/state/controller.ts#L30)).
 - `canvasStore.subscribe(...)` ([L66-68](../../src/state/controller.ts#L66)) — runs at import time. "One subscription drives autosave for the whole app."
-- `queue = new IngestQueue(2)` ([L252](../../src/state/controller.ts#L252)); its `onPending` is set to an empty function because the counter is bumped explicitly ([L253-255](../../src/state/controller.ts#L253)).
+- `queue = new IngestQueue(2)` ([L261](../../src/state/controller.ts#L261)); its `onPending` is set to an empty function because the counter is bumped explicitly ([L262-255](../../src/state/controller.ts#L262)).
 
 **(d) Private helpers.**
 - `emptyDoc(name, projectId?)` ([L72-83](../../src/state/controller.ts#L72)) — a blank `CanvasDoc` with `newId("canvas")`.
 - `inActiveProject(meta)` ([L86-89](../../src/state/controller.ts#L86)) — the tab-strip filter.
 - `refreshTabList(activeId)` ([L91-99](../../src/state/controller.ts#L91)) — metas + index → ordered, project-filtered list → `useApp.setCanvases`.
-- `openCanvas(id)` ([L146-158](../../src/state/controller.ts#L146)) — load + migrate + adopt + `loadDoc` + viewport + index + tabs (trace 4.1 steps 13–16).
+- `openCanvas(id)` ([L147-158](../../src/state/controller.ts#L147)) — load + migrate + adopt + `loadDoc` + viewport + index + tabs (trace 4.1 steps 13–16).
 
 **(e) Canvas lifecycle functions one by one.**
 - `enterProject` — trace 4.1 steps 12–17. Note the odd formatting on [L128](../../src/state/controller.ts#L128): `await openCanvas(target);  {` followed by a block on L129-131. That `{ … }` is a bare block statement (valid JS, just a scoping brace), not a condition. It runs after `openCanvas` finishes.
 - `switchToCanvas` — trace 4.4.
-- `createCanvas` ([L168-177](../../src/state/controller.ts#L168)) — `saveNow()`; name = `Canvas ${visibleCount + 1}`; stamp the active project; save; append to `index.order`; set active; `openCanvas`.
-- `duplicateActiveCanvas` ([L179-192](../../src/state/controller.ts#L179)) — `saveNow()`; `copy = { ...serialize(), id: newId("canvas"), name: "<name> copy", updatedAt }` (same `projectId` travels inside `serialize()`); save; insert right after the original in `index.order`; `openCanvas(copy.id)`. Note: the copy shares **the same `posterKey`/`blobKey` strings** as the original, so both canvases point at the same poster bytes. Deleting one canvas does not delete posters (see 4.6), so this is safe today.
+- `createCanvas` ([L169-177](../../src/state/controller.ts#L169)) — `saveNow()`; name = `Canvas ${visibleCount + 1}`; stamp the active project; save; append to `index.order`; set active; `openCanvas`.
+- `duplicateActiveCanvas` ([L180-192](../../src/state/controller.ts#L180)) — `saveNow()`; `copy = { ...serialize(), id: newId("canvas"), name: "<name> copy", updatedAt }` (same `projectId` travels inside `serialize()`); save; insert right after the original in `index.order`; `openCanvas(copy.id)`. Note: the copy shares **the same `posterKey`/`blobKey` strings** as the original, so both canvases point at the same poster bytes. Deleting one canvas does not delete posters (see 4.6), so this is safe today.
 - `deleteActiveCanvas` — trace 4.6.
-- `renameActiveCanvas` ([L232-235](../../src/state/controller.ts#L232)) — `canvasStore.rename(name)` then `void saveNow()` (immediate, not debounced).
-- `jumpToCanvas` / `cycleCanvas` ([L237-248](../../src/state/controller.ts#L237)) — index math over `useApp.canvases`, then `switchToCanvas`. `cycleCanvas` wraps around with `(at + dir + len) % len`.
-- `leaveProject` — trace 4.7. `refreshTabs` — public wrapper over `refreshTabList` for the docs pipeline.
+- `renameActiveCanvas` ([L241-235](../../src/state/controller.ts#L241)) — `canvasStore.rename(name)` then `void saveNow()` (immediate, not debounced).
+- `jumpToCanvas` / `cycleCanvas` ([L246-248](../../src/state/controller.ts#L246)) — index math over `useApp.canvases`, then `switchToCanvas`. `cycleCanvas` wraps around with `(at + dir + len) % len`.
+- `leaveProject` — trace 4.7; since Phase 2 it also `reset()`s the canvas store (`id` back to `null`, so the autosave gate closes and the bus's `canvasOpen` probe turns false). `refreshTabs` — public wrapper over `refreshTabList` for the docs pipeline (still called by `buildDocCanvasesReport`).
 
-**(f) Ingestion functions.** `ingestFiles`, `enqueueProbe`, `importViaPicker` — trace 4.5. `importViaPicker` ([L315-318](../../src/state/controller.ts#L315)) awaits `pickMediaFiles()` (native dialog in Tauri, `<input type=file>` in the browser — [platform.ts:39-67](../../src/platform/platform.ts#L39)), then calls `ingestFiles` at the converted screen point.
+**(f) Ingestion functions.** `ingestFiles`, `enqueueProbe`, `importViaPicker` — trace 4.5. `importViaPicker` ([L324-318](../../src/state/controller.ts#L324)) awaits `pickMediaFiles()` (native dialog in Tauri, `<input type=file>` in the browser — [platform.ts:39-67](../../src/platform/platform.ts#L39)), then calls `ingestFiles` at the converted screen point.
 
 **(g) Gotchas.**
 - `saveNow` captures `s = canvasStore.getState()` *before* its `await`, and sets `lastSavedRev = s.rev` after. Because zustand state objects are immutable snapshots, this is the rev of what was actually written, even if the store changed during the write. Good.
 - `saveNow` is `void`-ed (not awaited) by the timer and by `renameActiveCanvas`. `switchToCanvas`/`createCanvas`/`duplicate`/`leaveProject` *do* await it, so the swap never races the write.
-- `index.order` and `index.activeId` are **global across projects**, not per project. Project scoping is applied on read (`enterProject`, `refreshTabList`). So `deleteActiveCanvas`'s `others` contains other projects' canvases too; a "safe delete" target is chosen by *global* neighbour order ([L204](../../src/state/controller.ts#L204)). My reading: this could move nodes onto a canvas in another project if the global neighbour belongs elsewhere. I could not find code that guards against that.
-- The fallback `emptyDoc("Canvas 1")` at [L223](../../src/state/controller.ts#L223) has **no** `projectId`. `openCanvas` stamps it in memory ([L151](../../src/state/controller.ts#L151)) but the doc is saved unstamped first and only re-saved stamped once `rev` moves; until then `refreshTabList` filters it out (no `projectId`). My reading: only reachable when the *entire* index becomes empty, which means the deleted canvas was the last canvas of every project.
+- `index.order` and `index.activeId` are **global across projects**, not per project. Project scoping is applied on read (`enterProject`, `refreshTabList`). Until Phase 2 `deleteActiveCanvas` chose the safe-delete target and the next canvas by *global* neighbour order, so a safe delete could move nodes onto a canvas of another project and then open it. Phase 2 filters the order through `useApp.canvases` (the active project's tabs) before picking neighbours, and the empty-order fallback stamps the fresh canvas with the active project (decision D1; `tests/controller.test.ts` proves both).
+- The fallback `emptyDoc("Canvas 1")` at [L223](../../src/state/controller.ts#L223) has **no** `projectId`. `openCanvas` stamps it in memory ([L152](../../src/state/controller.ts#L152)) but the doc is saved unstamped first and only re-saved stamped once `rev` moves; until then `refreshTabList` filters it out (no `projectId`). My reading: only reachable when the *entire* index becomes empty, which means the deleted canvas was the last canvas of every project.
 
 ### 5.7 [src/storage/storage.ts](../../src/storage/storage.ts) — the filing room
 
@@ -574,18 +576,18 @@ IndexedDB database "broll-canvas"  (version 1)
 
 ### 5.8 [src/storage/migrations.ts](../../src/storage/migrations.ts) — fixing old saves on load
 
-**(a) Purpose.** One function, `migrateDoc(doc)`, that `openCanvas` runs on every loaded doc ([controller.ts:149](../../src/state/controller.ts#L149)). It is the "single migration funnel".
+**(a) Purpose.** One function, `migrateDoc(doc)`, that `openCanvas` runs on every loaded doc ([controller.ts:150](../../src/state/controller.ts#L150)). It is the "single migration funnel".
 
-**(b) Exports.** `migrateDoc(doc: CanvasDoc): CanvasDoc` ([migrations.ts:17](../../src/storage/migrations.ts#L17)). Private: `widenGens(nodes)` ([L10-15](../../src/storage/migrations.ts#L10)).
+**(b) Exports.** `migrateDoc(doc: CanvasDoc): CanvasDoc` ([migrations.ts:20](../../src/storage/migrations.ts#L20)). Private: `widenGens(nodes)` ([L12-15](../../src/storage/migrations.ts#L12)).
 
 **(c) What it does, in order:**
-1. If `schemaVersion !== SCHEMA_VERSION`, stamp the current version and carry on — "Unknown future version — load best-effort rather than crashing" ([L20-23](../../src/storage/migrations.ts#L20)). There is a commented-out slot for a real `migrateV1toV2` ([L19](../../src/storage/migrations.ts#L19)).
-2. `widenGens` ([L29](../../src/storage/migrations.ts#L29)): old `imageGen` nodes saved at width 320 become 380; old `videoGen` at 320 or 380 become 440. (Card widths grew over time.)
-3. For every node ([L32-52](../../src/storage/migrations.ts#L32)):
-   - strip `zIndex` to 0 — "piles now order by array position, and a React Flow v12 quirk makes edges inherit a node's zIndex and vanish" ([L26-27](../../src/storage/migrations.ts#L26), [L33](../../src/storage/migrations.ts#L33));
-   - for result cards (`genImage`/`genVideo`) whose `status` is `"queued"` or `"generating"`: set `status: "failed"` with error `"Interrupted — the app closed while this was generating."` — "the job is gone, so the card loads as failed instead of spinning forever" ([L36-45](../../src/storage/migrations.ts#L36));
-   - for result cards without a numeric `seq`: fill `seq` by array order so batch ordering is stable ([L46-50](../../src/storage/migrations.ts#L46)).
-4. For every edge ([L53-63](../../src/storage/migrations.ts#L53)): default `type` to `"flow"`; rename `targetHandle` `"in"` → `"ref"` unless the edge is a `result` edge (the old videoGen single "in" handle became the ingredients input); default `data` to `{ kind: "link", deletable: true, tone: "normal", ...existing }`.
+1. If `schemaVersion !== SCHEMA_VERSION`, stamp the current version and carry on — "Unknown future version — load best-effort rather than crashing" ([L22-23](../../src/storage/migrations.ts#L22)). There is a commented-out slot for a real `migrateV1toV2` ([L19](../../src/storage/migrations.ts#L19)).
+2. `widenGens` ([L31](../../src/storage/migrations.ts#L31)): old `imageGen` nodes saved at width 320 become 380; old `videoGen` at 320 or 380 become 440. (Card widths grew over time.)
+3. For every node ([L34-52](../../src/storage/migrations.ts#L34)):
+   - strip `zIndex` to 0 — "piles now order by array position, and a React Flow v12 quirk makes edges inherit a node's zIndex and vanish" ([L28-27](../../src/storage/migrations.ts#L28), [L35](../../src/storage/migrations.ts#L35));
+   - for result cards (`genImage`/`genVideo`) whose `status` is `"queued"` or `"generating"`: set `status: "failed"` with error `"Interrupted — the app closed while this was generating."` — "the job is gone, so the card loads as failed instead of spinning forever" ([L38-45](../../src/storage/migrations.ts#L38));
+   - for result cards without a numeric `seq`: fill `seq` by array order so batch ordering is stable ([L48-50](../../src/storage/migrations.ts#L48)).
+4. For every edge ([L55-63](../../src/storage/migrations.ts#L55)): default `type` to `"flow"`; rename `targetHandle` `"in"` → `"ref"` unless the edge is a `result` edge (the old videoGen single "in" handle became the ingredients input); default `data` to `{ kind: "link", deletable: true, tone: "normal", ...existing }`.
 
 **(d) Gotchas.**
 - The header comment ([migrations.ts:1-7](../../src/storage/migrations.ts#L1)) now describes exactly what the function does: *"any doc whose version differs is stamped to SCHEMA_VERSION, then the unconditional normalizations below run (generator widths, zIndex reset, interrupted generations → failed, result seq fill, edge defaults). Version-gated steps slot in at the marked line."* Phase 0 rewrote it — until then it claimed the function was "a no-op today", while `SCHEMA_VERSION` was already 2 ([types.ts:8](../../src/types.ts#L8)) and five real normalizations ran.
@@ -667,9 +669,9 @@ The header says projects are "the app's outer shell (think Photoshop documents):
 **(c) Logic.**
 - Local React state with `useState`: `name`, `category` (default `"Ai UGC"`), `armed` (which delete button is in its "Sure?" state) ([L24-26](../../src/projects/ProjectGate.tsx#L24)).
 - `list` = projects sorted by `lastOpenedAt` desc, then `createdAt` desc ([L27](../../src/projects/ProjectGate.tsx#L27)).
-- `open(id)` = `openProject(id)` then `void enterProject(id)` ([L29-32](../../src/projects/ProjectGate.tsx#L29)). `create()` = `await createProject(name, category)` then `open(id)` if not null ([L34-37](../../src/projects/ProjectGate.tsx#L34)).
-- Left column: rows (`.gate-row`) with a two-click delete: first click arms (`"Sure?"`) and auto-disarms after 2600 ms; second click calls `deleteProject` ([L57-72](../../src/projects/ProjectGate.tsx#L57)). `e.stopPropagation()` keeps the click from also opening the project.
-- Right column: name input (`Enter` creates — [L86](../../src/projects/ProjectGate.tsx#L86)), nine category chips (`.facet-chip`, locked ones `disabled` with a "coming soon" title — [L88-103](../../src/projects/ProjectGate.tsx#L88)), and the Create button ([L104-106](../../src/projects/ProjectGate.tsx#L104)).
+- `open(id)` = `openProject(id)` then `void enterProject(id)` ([L29-32](../../src/projects/ProjectGate.tsx#L29)). `create()` = `await createProject(name, category)` then `open(id)` if not null ([L31-37](../../src/projects/ProjectGate.tsx#L31)).
+- Left column: rows (`.gate-row`) with a two-click delete: first click arms (`"Sure?"`) and auto-disarms after 2600 ms; second click calls `deleteProject` ([L54-72](../../src/projects/ProjectGate.tsx#L54)). `e.stopPropagation()` keeps the click from also opening the project.
+- Right column: name input (`Enter` creates — [L83](../../src/projects/ProjectGate.tsx#L83)), nine category chips (`.facet-chip`, locked ones `disabled` with a "coming soon" title — [L85-103](../../src/projects/ProjectGate.tsx#L85)), and the Create button ([L101-106](../../src/projects/ProjectGate.tsx#L101)).
 
 **(d) Gotchas.** The gate is a direct importer of `controller.enterProject` — the only place outside the editor that calls the controller. The gate does not render the editor's `ReactFlowProvider`, so `getRf()` is `null` while it is on screen.
 
@@ -691,7 +693,7 @@ Vitest runs with `environment: "node"` ([vite.config.ts:23-27](../../vite.config
 | --- | --- | --- | --- |
 | every component | `useApp` | `useApp(selector)` reads; `useApp.getState().action()` writes | this chapter |
 | every canvas component / feature | `canvasStore` | `useCanvas(selector)`; `canvasStore.getState().mutate/updateNodeData/...` | this chapter (API), 05/09/10 (callers) |
-| `FlowCanvas` | `canvasStore` | passes `nodes`, `edges`, `onNodesChange`, `onEdgesChange`, `onConnect` as React Flow props ([FlowCanvas.tsx:404-411](../../src/canvas/FlowCanvas.tsx#L404)); calls `snapshot()` on drag start; `setViewport` on move end; `setRf` on init | 05 |
+| `FlowCanvas` | `canvasStore` | passes `nodes`, `edges`, `onNodesChange`, `onEdgesChange`, `onConnect` as React Flow props ([FlowCanvas.tsx:388-411](../../src/canvas/FlowCanvas.tsx#L388)); calls `snapshot()` on drag start; `setViewport` on move end; `setRf` on init | 05 |
 | `TabsBar`, `TopBar`, `LinesNav`, `keymap`, `DockBar`, `ProjectGate`, `canvasBuilder` | controller | the exported lifecycle functions (table in 5.6) | 06, 12, 15 |
 | `gen/genFeature` | controller | `enqueueProbe(created)` for reference uploads | 09, 10 |
 | `gen/*` | `canvasStore` | `onEdgeCreated(listener)` — reacts to hand-drawn `ref` edges (re-layout piles, one image per frame slot) | 09, 10 |
@@ -716,7 +718,7 @@ Vitest runs with `environment: "node"` ([vite.config.ts:23-27](../../vite.config
 | IndexedDB `broll-gallery` | `items` (keyPath `id`), `roots` (keyPath `id`) | the retired Gallery's images: scanned image folders (`roots`) and images "published" from a canvas. Written only by the deprecated `useGallery.publish` (no UI caller since Phase 0 removed the canvas's "Make available globally" menu item and the inspector); no reader UI; deleted once per machine by the library migration — `libraryStore.migrateGalleryData` copies it into the library and then drops the database ([libraryStore.ts:241-305](../../src/library/libraryStore.ts#L241)). On a machine where that migration already ran, the database simply no longer exists | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) |
 | IndexedDB `broll-prompts` | `prompts` (keyPath `id`) | prompt entries (global) | [promptsStore.ts:22-26](../../src/prompts/promptsStore.ts#L22) |
 | `localStorage` | `bcv:inspectorW` | resizable panel widths by key (`canvaslib`, `terminal`, `lib-editor`) as JSON | [appStore.ts:122](../../src/state/appStore.ts#L122), [L151](../../src/state/appStore.ts#L151) |
-| `localStorage` | `bcv:keys` | shortcut overrides (JSON) | [keymap.ts:252](../../src/shortcuts/keymap.ts#L252), [L262](../../src/shortcuts/keymap.ts#L262) |
+| `localStorage` | `bcv:keys` | shortcut overrides (JSON) | [keymap.ts:252](../../src/shortcuts/keymap.ts#L252), [L288](../../src/shortcuts/keymap.ts#L288) |
 | `localStorage` | `bcv:engine-mode` | `"flow"` or `"placeholder"` | [engine.ts:41](../../src/gen/engine.ts#L41), [L59](../../src/gen/engine.ts#L59) |
 | `localStorage` | `bcv:terminal-open` | `"1"`/`"0"` | [terminalStore.ts:52](../../src/terminal/terminalStore.ts#L52), [L61](../../src/terminal/terminalStore.ts#L61) |
 | `localStorage` | `bcv:galleryMigrated` | `"1"` once the gallery→library migration ran | [libraryStore.ts:242-243](../../src/library/libraryStore.ts#L242) |
@@ -751,11 +753,11 @@ If you wanted to call something "the kernel", it would be **React + zustand**: R
 | --- | --- | --- |
 | **Store / controller / view** | stores ↔ controller ↔ components | "Components never talk to storage directly — they call these functions" ([controller.ts:3](../../src/state/controller.ts#L3)). Trade-off: one more hop for every save; benefit: one place to change autosave, ordering, and logging. |
 | **Adapter / dependency inversion** | `StorageAdapter` + `IdbStorage` + `setStorage` | "an alternate backend … implements the same nine methods and is passed to `<BrollCanvasApp storage={…}/>` — nothing else changes" ([storage.ts:3-5](../../src/storage/storage.ts#L3)). Protects the storage seam. What breaks without it: every `openDB` call would need rewriting to files. |
-| **Factory + singleton** | `createCanvasStore()` + `canvasStore` | "Tests call createCanvasStore() themselves" ([canvasStore.ts:372](../../src/state/canvasStore.ts#L372)). Benefit: isolated tests. |
+| **Factory + singleton** | `createCanvasStore()` + `canvasStore` | "Tests call createCanvasStore() themselves" ([canvasStore.ts:385](../../src/state/canvasStore.ts#L385)). Benefit: isolated tests. |
 | **Memento (snapshot undo)** — "memento" is the classic name for "keep a full copy of the old state so you can go back to it" | `past`/`future`/`snapshot()` | header comment on the history model ([canvasStore.ts:6-9](../../src/state/canvasStore.ts#L6)). Trade-off: whole-document copies cost memory (50 × document size) but are trivially correct; a diff-based undo would be smaller and much more bug-prone. Protects: undo correctness — hydration and status flips never create "ghost" undo steps. |
-| **Revision counter + debounce** | `rev`, `lastSavedRev`, `scheduleSave` | "bumps on every persisted-worthy change; the controller autosaves on it" ([canvasStore.ts:60](../../src/state/canvasStore.ts#L60)). Protects: IndexedDB is not hammered during a drag; nothing is lost on tab switch because `switchToCanvas` awaits `saveNow()`. |
-| **Pub/sub to avoid import cycles** | `onEdgeCreated` | "Feature modules can subscribe to 'a user just drew a connection' without the store importing them (avoids an import cycle)" ([canvasStore.ts:29-32](../../src/state/canvasStore.ts#L29)). `genFeature` imports `canvasStore`; if `canvasStore` imported `genFeature` back, one of them would see `undefined` at load. |
-| **Dynamic `import()` (lazy module load)** | `controller.ts` → `libraryStore` ([controller.ts:130](../../src/state/controller.ts#L130), [L201](../../src/state/controller.ts#L201)) | The textbook reason for `import()` is to break an import cycle. **I could not confirm a cycle here.** I traced `libraryStore.ts`'s imports ([libraryStore.ts:10-43](../../src/library/libraryStore.ts#L10)): `zustand`, `media/ingestQueue`, `media/probe`, `media/posterUrls`, `platform/platform`, `storage/storage`, `utils/ids`, `terminal/terminalStore`, `library/libraryCore`, `libraryFs`, `libraryStorage`, `exporter`, `types` — and none of those (nor their own imports) lead back to `controller.ts`, `appStore.ts` or `canvasStore.ts`. (`canvasBridge.ts` does import `canvasStore` and `useApp`, but `libraryStore` does not import `canvasBridge`; only `FlowCanvas` does.) The code has no comment. What the lazy import *does* do for sure: the whole library module is not evaluated until a project is entered or a canvas is deleted, and the controller gets a Promise instead of a direct call. My reading: either a cycle existed in an earlier version, or it was written defensively. |
+| **Revision counter + debounce** | `rev`, `lastSavedRev`, `scheduleSave` | "bumps on every persisted-worthy change; the controller autosaves on it" ([canvasStore.ts:61](../../src/state/canvasStore.ts#L61)). Protects: IndexedDB is not hammered during a drag; nothing is lost on tab switch because `switchToCanvas` awaits `saveNow()`. |
+| **Pub/sub to avoid import cycles** | `onEdgeCreated` | "Feature modules can subscribe to 'a user just drew a connection' without the store importing them (avoids an import cycle)" ([canvasStore.ts:30-32](../../src/state/canvasStore.ts#L30)). `genFeature` imports `canvasStore`; if `canvasStore` imported `genFeature` back, one of them would see `undefined` at load. |
+| **Dynamic `import()` (lazy module load)** | `controller.ts` → `libraryStore` ([controller.ts:130](../../src/state/controller.ts#L130), [L208](../../src/state/controller.ts#L208)) | The textbook reason for `import()` is to break an import cycle. **I could not confirm a cycle here.** I traced `libraryStore.ts`'s imports ([libraryStore.ts:10-43](../../src/library/libraryStore.ts#L10)): `zustand`, `media/ingestQueue`, `media/probe`, `media/posterUrls`, `platform/platform`, `storage/storage`, `utils/ids`, `terminal/terminalStore`, `library/libraryCore`, `libraryFs`, `libraryStorage`, `exporter`, `types` — and none of those (nor their own imports) lead back to `controller.ts`, `appStore.ts` or `canvasStore.ts`. (`canvasBridge.ts` does import `canvasStore` and `useApp`, but `libraryStore` does not import `canvasBridge`; only `FlowCanvas` does.) The code has no comment. What the lazy import *does* do for sure: the whole library module is not evaluated until a project is entered or a canvas is deleted, and the controller gets a Promise instead of a direct call. My reading: either a cycle existed in an earlier version, or it was written defensively. |
 | **Bounded worker pool** | `IngestQueue(2)` | "N probe jobs run at once (decoders are expensive), everything else waits its turn" ([ingestQueue.ts:1-4](../../src/media/ingestQueue.ts#L1)). Protects: dropping 500 files does not open 500 decoders. |
 | **Schema versioning + migration funnel** | `SCHEMA_VERSION`, `migrateDoc` | "Bumped whenever the saved canvas JSON shape changes" ([types.ts:7](../../src/types.ts#L7)); best-effort load for unknown versions. Protects: old saves never crash the app. |
 | **Module-level handle (service locator)** — "service locator" = a global place where you go to fetch an object someone else put there | `rfInstance.ts` | lets non-React code drive the camera; cost: nullable. |
@@ -788,9 +790,9 @@ If you wanted to call something "the kernel", it would be **React + zustand**: R
 5. **`getRf()` may be `null`** while the gate shows or before `FlowCanvas` mounts. Always `getRf()?.`.
 6. **StrictMode runs effects twice in dev.** Without the `booted` ref, `initApp` would run twice and `useProjects.init` would race itself (it has its own `if (get().ready) return` guard too — [projectsStore.ts:56](../../src/projects/projectsStore.ts#L56)).
 7. **`canvasStore` vs `useCanvas`.** Inside a component, use `useCanvas(selector)` so it re-renders. In plain functions (controller, features, keymap), use `canvasStore.getState()`. Calling `canvasStore.getState()` inside render gives you a value that never updates.
-8. **Selecting arrays in selectors re-renders on every write.** `useCanvas((s) => s.nodes.filter(...))` returns a new array each time → re-render each time. The codebase avoids this by selecting primitives (e.g. the joined-ids string at [FlowCanvas.tsx:246](../../src/canvas/FlowCanvas.tsx#L246)).
+8. **Selecting arrays in selectors re-renders on every write.** `useCanvas((s) => s.nodes.filter(...))` returns a new array each time → re-render each time. The codebase avoids this by selecting primitives (e.g. the joined-ids string at [FlowCanvas.tsx:234](../../src/canvas/FlowCanvas.tsx#L234)).
 9. **Posters are never garbage-collected.** Deleting a canvas/project does not call `deletePoster`. Duplicating a canvas shares poster keys. Over time the `posters` store only grows. The only `deletePoster` callers in all of `src/` are in the Prompts tab (`getStorage().deletePoster?.(img.blobKey)` at [promptsStore.ts:154](../../src/prompts/promptsStore.ts#L154), [L193](../../src/prompts/promptsStore.ts#L193), [L249](../../src/prompts/promptsStore.ts#L249)) — so prompt images are cleaned up; canvas posters, generated images/videos and library blobs are not.
-10. **`display:none` canvas.** The canvas is hidden, not unmounted, on other tabs. Shortcuts are blocked on other views by `useShortcuts` ([useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44)), not by unmounting.
+10. **`display:none` canvas.** The canvas is hidden, not unmounted, on other tabs. Shortcuts are blocked on other views by `useShortcuts` ([useShortcuts.ts:64](../../src/shortcuts/useShortcuts.ts#L64)), not by unmounting.
 11. **Stale docs — mostly fixed in Phase 0.** `migrations.ts`'s header used to say "no-op today" (rewritten, see 5.8); README used to say "15 tests" (now just "vitest unit tests"; today 14 files / 103 cases); the old design notes that claimed one `getStorage` consumer and one Tauri-touching file were deleted before Phase 0. What is still true and worth remembering: `getStorage()` has 11 callers (5.7) and 7 files import `@tauri-apps` (chapter 03); only [platform.ts:2](../../src/platform/platform.ts#L2) still makes the "only file" claim.
 12. **Dead or unused bits.** Removed in Phase 0: `openInspector`, `setRightTab`, `rightTab`, `inspectorNodeId`, `rightOpen`, `leftOpen`, `galleryDockOpen` and their setters in appStore; the dead `view: "gallery"` member; the never-mounted components `HoverPreview`, `LeftPanel`, `GalleryDock`, `RightPanel`, `NodeEditor`, `PlayerModal` (and seven more, see chapter 17). Still present: `DUPLICATE_OFFSET` has no outside importer; `renameProject` has no UI caller; `AssetNodeData.contentHash` is unused (its comment says so); `galleryStore.ts` has no importer in `src/` (one test imports it) and its `publish` action is marked DEPRECATED, so the `broll-gallery` database is no longer written by anything the user can click.
 13. **Windows / WebView2 realities.** All storage here is *inside the webview profile*; uninstalling or clearing WebView2 data deletes it. The app never writes canvases to your Documents folder — only library/export features write real files (chapter 11).

@@ -151,7 +151,7 @@ The machine has four layers. The **engine** is the front door: two functions, `g
 
 Assume: batch `1`, prompt `castor oil hero shot`, picker model `nano-banana-pro`, aspect `9:16`, `testMode` left at its default `true`, terminal open.
 
-1. **User clicks Run** on an `ImageGenNode`. The button's `onClick` calls `generateImages(id)` ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127)). (Right-click "Run all" does the same for every selected generator — [FlowCanvas.tsx:166-173](../../src/canvas/FlowCanvas.tsx#L166-L173).)
+1. **User clicks Run** on an `ImageGenNode`. The button's `onClick` calls `generateImages(id)` ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127)). (Right-click "Run all" does the same for every selected generator — [FlowCanvas.tsx:151-166](../../src/canvas/FlowCanvas.tsx#L151-L166).)
 2. **`generateImages`** ([genFeature.ts:190](../../src/gen/genFeature.ts#L190)) reads the node's settings, computes positions, and writes its first terminal line ([genFeature.ts:202](../../src/gen/genFeature.ts#L202)):
    `[INFO] [gen] run: 1× image — nano-banana-pro · 9:16 — "castor oil hero shot"`
 3. It builds one `genImage` node with `data.status = "queued"` and inserts it with `insertBatch` ([genFeature.ts:166-175](../../src/gen/genFeature.ts#L166-L175)). That is **one undo snapshot** (`canvasStore.mutate` defaults to taking one — chapter 04) and it **bumps the status-bar counter** (`useApp.bumpQueue(+1)`, [appStore.ts:158](../../src/state/appStore.ts#L158)). The user now sees a card with a clock icon and the word **Queued** ([GenImageNode.tsx:44-49](../../src/canvas/nodes/GenImageNode.tsx#L44-L49)).
@@ -165,7 +165,7 @@ Assume: batch `1`, prompt `castor oil hero shot`, picker model `nano-banana-pro`
 7. **`pump()`** ([jobQueue.ts:43-52](../../src/gen/jobQueue.ts#L43-L52)) sees `running (0) < concurrency (2)`, takes the first job from the first non-empty lane, does `running++`, and calls `job.start()`.
 8. **`start`** ([jobQueue.ts:61-83](../../src/gen/jobQueue.ts#L61-L83)) writes
    `[DEBUG] [queue] #1 start image "castor oil hero shot" 1/1 (waited 0ms, running 1, queued 0)`,
-   calls `onPhase("generating")` → genFeature patches the card to `status: "generating"` with `updateNodeData` (no undo snapshot — [canvasStore.ts:158-162](../../src/state/canvasStore.ts#L158-L162)) → **the user sees the spinner and "Generating…"** ([GenImageNode.tsx:50-55](../../src/canvas/nodes/GenImageNode.tsx#L50-L55)). Then it calls `opts.run()`.
+   calls `onPhase("generating")` → genFeature patches the card to `status: "generating"` with `updateNodeData` (no undo snapshot — [canvasStore.ts:169-173](../../src/state/canvasStore.ts#L169-L173)) → **the user sees the spinner and "Generating…"** ([GenImageNode.tsx:50-55](../../src/canvas/nodes/GenImageNode.tsx#L50-L55)). Then it calls `opts.run()`.
    > Note the ordering: the card says "Generating…" **before** any HTTP request has been sent. It means "the local queue started this job", not "Google started rendering". See §8.
 9. **`flowTransport.generateImage`** ([flowClient.ts:314-331](../../src/gen/flow/flowClient.ts#L314-L331)): `requireConfig()` returns `baseUrl = "http://127.0.0.1:8001"`; `wireModel("nano-banana-pro", "image")` → `effectiveModel(...)` → because `testMode` is on it becomes **`"Nano Banana 2"`**, not the picker's Nano Banana Pro ([flowConfig.ts:59-62](../../src/gen/flow/flowConfig.ts#L59-L62)). It builds `settings = { mode: "image", modelName: "Nano Banana 2", aspectRatio: "9:16", quantity: "x1" }` (no `seconds`, no `subMode`) and writes
    `[DEBUG] [flow] image submit → Nano Banana 2 9:16` (detail: `prompt: castor oil hero shot`) ([flowClient.ts:324](../../src/gen/flow/flowClient.ts#L324)).
@@ -223,7 +223,7 @@ Steps 1–10 are identical up to the `POST`. Then `fetch` throws (connection ref
 
 The error travels back into the queue's rejection handler ([jobQueue.ts:74-81](../../src/gen/jobQueue.ts#L74-L81)): `running--`, `errorParts(err)` turns it into `message = "NETWORK: Could not reach FlowPilot."` and `detail = <stack + checklist>`; the queue writes
 `[ERROR] [queue] #1 FAILED image "castor oil hero shot" 1/1 — NETWORK: Could not reach FlowPilot.` (with the detail behind the toggle, and a red copy button),
-calls `onPhase("failed")`, **re-throws** (rejects) the Promise, and `pump()`s the next job. genFeature's `catch` ([genFeature.ts:244](../../src/gen/genFeature.ts#L244)) patches the card to `status: "failed", error: "NETWORK: Could not reach FlowPilot."`. The user sees a red triangle, **Failed**, and that exact text on the card ([GenImageNode.tsx:56-61](../../src/canvas/nodes/GenImageNode.tsx#L56-L61)). If the terminal panel is closed, the tools-rail terminal icon grows a red badge with the unseen-error count ([ToolsRail.tsx:103](../../src/canvas/ToolsRail.tsx#L103)).
+calls `onPhase("failed")`, **re-throws** (rejects) the Promise, and `pump()`s the next job. genFeature's `catch` ([genFeature.ts:244](../../src/gen/genFeature.ts#L244)) patches the card to `status: "failed", error: "NETWORK: Could not reach FlowPilot."`. The user sees a red triangle, **Failed**, and that exact text on the card ([GenImageNode.tsx:56-61](../../src/canvas/nodes/GenImageNode.tsx#L56-L61)). If the terminal panel is closed, the tools-rail terminal icon grows a red badge with the unseen-error count ([ToolsRail.tsx:37](../../src/canvas/ToolsRail.tsx#L37)).
 
 The test `"service unreachable → NETWORK error…"` ([flowEngine.test.ts:308-329](../../tests/flowEngine.test.ts#L308-L329)) pins exactly this behaviour, including that the detail contains `run.py`.
 
@@ -250,7 +250,7 @@ Steps 1–8 are identical, except the engine's debug line says `→ placeholder 
 
 ### 4.6 Reload while a generation is in flight → "Interrupted"
 
-The queue and its jobs live only in memory. If the app closes while a card is `queued` or `generating`, the saved document still says so. On the next load, `openCanvas` runs `migrateDoc` ([controller.ts:149](../../src/state/controller.ts#L149)), and the migration rewrites any `genImage`/`genVideo` node with status `queued`/`generating` to `status: "failed", error: "Interrupted — the app closed while this was generating."` ([migrations.ts:36-45](../../src/storage/migrations.ts#L36-L45)). So the card shows **Failed / Interrupted** instead of spinning forever. The test `"loads queued/generating result cards as failed, leaves ready alone"` ([flowEngine.test.ts:366-387](../../tests/flowEngine.test.ts#L366-L387)) pins this. (Nothing re-submits the job; the user presses Run again.)
+The queue and its jobs live only in memory. If the app closes while a card is `queued` or `generating`, the saved document still says so. On the next load, `openCanvas` runs `migrateDoc` ([controller.ts:150](../../src/state/controller.ts#L150)), and the migration rewrites any `genImage`/`genVideo` node with status `queued`/`generating` to `status: "failed", error: "Interrupted — the app closed while this was generating."` ([migrations.ts:38-47](../../src/storage/migrations.ts#L38-L47)). So the card shows **Failed / Interrupted** instead of spinning forever. The test `"loads queued/generating result cards as failed, leaves ready alone"` ([flowEngine.test.ts:366-387](../../tests/flowEngine.test.ts#L366-L387)) pins this. (Nothing re-submits the job; the user presses Run again.)
 
 ---
 
@@ -577,9 +577,11 @@ Private: `copyText` ([25-44](../../src/terminal/TerminalPanel.tsx#L25-L44)), `FI
   - filter chips `.term-filters` / `.term-chip` with the error count in bold when `> 0` ([194-205](../../src/terminal/TerminalPanel.tsx#L194-L205)).
   - body `.term-body`: the lines, or `"The app will narrate its work here."` / `"No entries at this level."` when empty.
 
-**(d) Gotchas.** There is no keyboard shortcut for the terminal (grep of `src/shortcuts` finds none); the toggle is the `SquareTerminal` icon in `ToolsRail` ([ToolsRail.tsx:97-104](../../src/canvas/ToolsRail.tsx#L97-L104)), which also shows the unseen-error badge (`.rail-badge`) while closed.
+**(d) Gotchas.** There is no keyboard shortcut for the terminal (grep of `src/shortcuts` finds none); the toggle is the `SquareTerminal` icon in `ToolsRail` ([ToolsRail.tsx:31-38](../../src/canvas/ToolsRail.tsx#L31-L38)), which also shows the unseen-error badge (`.rail-badge`) while closed.
 
 ---
+
+**Phase 2 additions.** (1) A sixth chip, **Actions**, swaps the body for [ActionsPanel.tsx](../../src/terminal/ActionsPanel.tsx): the kernel's *action log* (the last 200 commands, newest first — time, source badge `ui`/`keyboard`/`agent`, name, duration, `ok` or the error code; hover shows the parameters or the error detail) with an **Undo** button on the most recent undoable entry of the open canvas. The tooltip says why it is not "undo *that* action": snapshot undo is last-in-first-out, so the button reverts the most recent snapshot, which may belong to a later drag or Run. The panel reads the log with `useSyncExternalStore` (the log keeps the same array reference until it changes). (2) Until Phase 3 builds the event hub, the bus's `command.completed` / `command.failed` events are narrated here by the `cmd` tag (`debug` for completions, `warn` for caller mistakes such as `BAD_PARAMS` or `NOT_AVAILABLE`, `error` for real failures with the detail under the toggle). `terminal.clear` empties the log lines but never the action log (C17).
 
 ### 5.10 `src/terminal/TerminalDrawer.tsx` — removed in Phase 0
 
@@ -682,7 +684,7 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 
 ### 7.3 What the design protects
 
-- **Undo correctness** — only the card insertion is a snapshot; phase patches use `updateNodeData` which deliberately takes no snapshot ([canvasStore.ts:83](../../src/state/canvasStore.ts#L83)), so Ctrl+Z never has to "un-generate" a status tick.
+- **Undo correctness** — only the card insertion is a snapshot; phase patches use `updateNodeData` which deliberately takes no snapshot ([canvasStore.ts:84](../../src/state/canvasStore.ts#L84)), so Ctrl+Z never has to "un-generate" a status tick.
 - **Credits** — test mode and the Lite mapping.
 - **Debuggability** — every failure is on the card *and* in the terminal with full detail and a copy button; the first terminal line of a session is the engine banner.
 - **Offline / no-FlowPilot behaviour** — `NOT_CONFIGURED` before any network, `NETWORK` with a checklist, the placeholder as a one-click fallback.
@@ -708,7 +710,7 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 5. **FlowPilot and `docs.html` are not in this repo.** Grep finds `docs.html` and `run.py` only inside code comments (`flowClient.ts`, `flowConfig.ts`, `flowTypes.ts`, one line of `TerminalPanel.tsx`), two error-message strings in `flowClient.ts` (the `NOT_CONFIGURED` detail at [flowClient.ts:95-96](../../src/gen/flow/flowClient.ts#L95-L96) and the NETWORK checklist at [flowClient.ts:116](../../src/gen/flow/flowClient.ts#L116)), and the tests — never as a real file. You need the separate FlowPilot program running at `127.0.0.1:8001` (and it may need CORS for the webview origin).
 6. **Default engine differs by environment.** App window → `flow` (unless you toggled); tests → `placeholder`. The stored toggle is in `localStorage["bcv:engine-mode"]`.
 7. **`setFlowConfig` has no UI.** `baseUrl`, `projectId`, `testMode`, `concurrency`, poll settings are code-only.
-8. **Stale tooltips:** the Run buttons still say "Generate (placeholder renders for now)" ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127), [VideoGenNode.tsx:169](../../src/canvas/nodes/VideoGenNode.tsx#L169)) although the app defaults to FlowPilot.
+8. **Stale tooltips:** the Run buttons still say "Generate (placeholder renders for now)" ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127), [VideoGenNode.tsx:167](../../src/canvas/nodes/VideoGenNode.tsx#L167)) although the app defaults to FlowPilot.
 9. **Stale docs and retired files:** README line 160 still says the Terminal is a "drawer at the very bottom" (it is a right-docked panel; the old `TerminalDrawer.tsx` was removed in Phase 0). `src/gen/` today holds `engine.ts`, `jobQueue.ts`, `placeholder.ts`, `models.ts`, `genFeature.ts`, `batchOps.ts` and the `flow/` folder — `imageGenFeature.ts`, an older image-only feature file that only its own test imported, was removed in Phase 0 together with that test; production has always used `genFeature.ts`.
 10. **Unused exports** (grep-confirmed): `queueStats` (tests only), `effectivePriority` (tests only), `VIDEO_CARD`/`VIDEO_RENDER` (nobody), `FlowErrorCode "SPEC_MISSING"` (never thrown). (`TerminalDrawer`, the old never-mounted export, was removed in Phase 0.)
 11. **Video size and colour are approximations.** Width/height come from the requested render size; `avgColor` from the thumbnail (or grey `#3a3a44` if it could not be decoded). Image size is real.

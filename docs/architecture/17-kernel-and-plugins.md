@@ -34,6 +34,20 @@
 - **Not done by the agent:** the Chrome smoke of a hand-cancelled card (edit a `genImage` node's `data.status` to `"cancelled"` in DevTools → IndexedDB → `broll-canvas/canvases`, reload, expect a gray non-error card) — left for the user; the automated proof is `tests/genStatus.test.ts`.
 - Tests: 14 files / 103 → 18 files / 137.
 
+### Phase 2 — The command bus (2026-08-29)
+
+Plan: `docs/superpowers/plans/2026-08-29-phase-2-command-bus.md` (decisions D1–D10 at its top, all approved). Every user-initiated mutation now goes through `dispatch()`; the doorway functions did not change.
+
+- `src/kernel/commands/` created: `actionLog.ts` (ring of 200 `ActionEntry`, `subscribe` for React), `bus.ts` (`createCommandBus`, the app singleton `commandBus`, `dispatch` / `registerCommand` / `listCommands` / `getActiveCommand`, `closestNames`, the `noteSnapshot` guard). Pipeline: lookup (`UNKNOWN_COMMAND` names the 3 closest) → `availableWhen` guard through **injected probes** (`NOT_AVAILABLE`) → zod parse (`BAD_PARAMS` with `z.prettifyError`) → `undo:"boundary"` snapshot hook → handler with `ctx { commandId, source, pluginId?, ctx, dispatch, emit, log }` (the active-command flag covers only the handler's synchronous window) → optional result parse (`BAD_RESULT`) → `command.dispatched/completed/failed` events → action log. Failures are values; `dispatch` never throws. `tests/kernelImports.test.ts` now also forbids `src/commands/` from the kernel.
+- `src/commands/` created (app side): `hooks.ts` (availability = project open AND `canvasStore.id !== null` — C3; snapshot; correlation stamps; terminal logger; an **event stub** that narrates `command.*` to the Terminal until Phase 3), `defs/{canvas,gen,workspace,project,view,bridges,queries}.ts` (69 commands — the catalog: `docs/handbook/command-catalog.md`), `registerCore.ts` (idempotent per bus — C2), `define.ts` (`reg()` typing helper), `schemas.ts`, `graphView.ts` (`compactGraph`), `ui.ts` (`run()` = dispatch + toast on failure), `fuzzy.ts` + `CommandPalette.tsx` (Ctrl+K). Bridge handlers `await` the lazily-initialised library/prompts/docs stores before reading them.
+- Store hooks: `canvasStore` exports `defaultGenData(kind)`, gained `reset()` (called by `leaveProject`), and `snapshot()` calls the guard; `rfInstance.clearRf()` runs when `FlowCanvas` unmounts (the gate).
+- **Persisted shape:** `SCHEMA_VERSION` 3 → **4**: edge `data.slot` normalized (`frameFirst→first`, `frameLast→last`, `ref→` removed) — the shape `spawnGens.ts` used to write. `spawnGens.ts` rewritten to write `defaultGenData` + `edgeRules.refEdge`; ingredient video spawns are born in `mode:"ingredients"` (D2).
+- Extractions (verbatim moves): `library/canvasIn.ts` (`specOfItem`, `addItemToCanvas`, `placeScreenshotNode` — the last hand-rolled id replaced by `newId`, C18), `prompts/applyPrompt.ts` (`applyPromptToGenerator` through `commitPrompt`, D3), `canvasBuilder.buildDocCanvasesReport` (per-canvas ids + `live` flag; `buildDocCanvases` kept as a wrapper).
+- Body changes (each with a test): `deleteActiveCanvas` picks neighbours inside the active project and stamps the fallback canvas with the project (D1); `workspace.deleteCanvas {mode:"safe"}` refuses on a single-canvas project (`SINGLE_CANVAS`); `libraryStore.migrateGalleryData` guards `localStorage` (Node, C22).
+- UI: every doorway call site dispatches (`git show dfa9c8a --stat`); `keymap.ts` dispatches by name and imports only the bus + `useApp`; `KEY_ACTIONS` ids renamed to command names with a one-time `bcv:keys` migration (D4); `useShortcuts` handles `Ctrl+K` and the palette-Esc before the canvas-only gate (D6); Terminal gained the **Actions** chip (`ActionsPanel.tsx`, LIFO Undo).
+- Gate: `tests/commandGate.test.ts` + `scripts/verify.sh` grep — no `.tsx` outside `src/commands/` calls a doorway function. Tests 18 files / 137 → 27 files / 185.
+- **Not done by the agent:** the Chrome/Tauri click-through smokes (every doorway of chapter 07 §3.2, Ctrl+K on each tab, the Actions chip, a failing command's toast + warn line) — left for the user; the automated proofs are the tests above.
+
 ## Vocabulary (Phase 1)
 
 | Name | File | One line |
@@ -47,6 +61,26 @@
 | `CommandSpec`, `CommandInvocation`, `CommandResult`, `assertCommandName` | `protocol/commands.ts` | what a command declares / one call / its outcome; `namespace.verbObject` |
 | `PluginManifestSchema` & friends, `parsePluginManifest` | `protocol/manifests.ts` | what a plugin declares; errors name field + fix |
 | `genStatusPresentation` | `canvas/nodes/genStatus.ts` | status → `{ kind, label, className, isError, spin }` for both result cards |
+
+## Vocabulary (Phase 2)
+
+| Name | File | One line |
+| --- | --- | --- |
+| `dispatch`, `registerCommand`, `listCommands`, `commandBus`, `createCommandBus` | `kernel/commands/bus.ts` | the bus: lookup → guard → parse → handler → result → events → log; failures are values |
+| `BusHooks` | `kernel/commands/bus.ts` | what app code injects: `availability()`, `snapshot()`, `emit()`, `log()`, `context()` |
+| `CommandCtx` | `kernel/commands/bus.ts` | what a handler gets: `commandId`, `source`, correlation `ctx`, child `dispatch`, `emit`, `log` |
+| `ActionLog`, `ActionEntry`, `createActionLog` | `kernel/commands/actionLog.ts` | ring of 200 command outcomes with `subscribe` (React reads it with `useSyncExternalStore`) |
+| `noteSnapshot` | `kernel/commands/bus.ts` | the double-snapshot guard `canvasStore.snapshot()` calls |
+| `closestNames` | `kernel/commands/bus.ts` | edit-distance suggestions for `UNKNOWN_COMMAND` |
+| `registerCoreCommands`, `installBusHooks` | `commands/registerCore.ts`, `commands/hooks.ts` | boot wiring (idempotent per bus) |
+| `reg` | `commands/define.ts` | `reg(bus, spec, handler)` — infers typed params from the zod schema |
+| `run` | `commands/ui.ts` | `dispatch` + toast the short message on failure — what `.tsx` files call |
+| `compactGraph` | `commands/graphView.ts` | the `graph.get` view: whitelisted data per node type, edges as ids |
+| `fuzzyScore`, `paramsLess`, `CommandPalette` | `commands/fuzzy.ts`, `commands/CommandPalette.tsx` | Ctrl+K |
+| `defaultGenData`, `reset` | `state/canvasStore.ts` | the one generator-defaults definition; the gate-time store reset |
+| `specOfItem`, `addItemToCanvas`, `placeScreenshotNode` | `library/canvasIn.ts` | Library → canvas |
+| `applyPromptToGenerator` | `prompts/applyPrompt.ts` | prompt picker → generator (undoable) |
+| `buildDocCanvasesReport` | `docs/canvasBuilder.ts` | Build canvases with per-canvas ids/live flags |
 
 ## Decision log
 
@@ -79,3 +113,23 @@
 | 2026-08-29 | `cancelled` cards reuse the queued gray + `.gencancel`; `rearrange`'s `isKeep` still treats only `generating` as in-flight, so a cancelled card piles like a failed one | Calm, non-error look was the spec's intent; piling cancelled results is the useful default | A red state; keeping cancelled cards in the full column |
 | 2026-08-29 | `tests/kernelImports.test.ts` reads sources via `import.meta.glob(…, { query: "?raw" })` instead of `node:fs` | tsconfig has no `@types/node`; adding it would be an unnamed dependency (ask-first) | `@types/node` devDependency |
 | 2026-08-29 | Phase 1 was implemented inline (one session, sequential commits) and then reviewed by a three-lens workflow (spec conformance · zod 4 API + tests · wire-format design) | The code was fully specified by the plan; parallel writers would have added risk, not speed; an independent review still catches what the author cannot | Subagent-per-task execution |
+| 2026-08-29 | Phase 2 D1: safe-delete refuses on a single-canvas project (`SINGLE_CANVAS`) and `deleteActiveCanvas` chooses its neighbours inside the active project; the empty-order fallback stamps the fresh canvas with the project | A silent purge is data loss; the global index let a safe delete merge nodes into — and then open — another project's canvas (harvest finding) | Documenting the degrade only (spec P2.2 allowed it); leaving the cross-project merge |
+| 2026-08-29 | Phase 2 D2: `spawnIngredientGens` video generators are born in `mode:"ingredients"` | The row's own label; otherwise the card opens in frames mode with its ingredient edges on a ghosted handle. Not a wire change | Keeping `mode:"frames"` (the addGenNode default) |
+| 2026-08-29 | Phase 2 D3: `prompts.pickForGenerator` writes through `commitPrompt` (undoable, `internal`) | Picking a prompt overwrites the typed one; one Ctrl+Z should bring it back | `updateNodeData` + `undo:"boundary"` (a new snapshot path for a one-word change) |
+| 2026-08-29 | Phase 2 D4: `KEY_ACTIONS` canvas ids are the command names (`canvas.deleteSelection`, `canvas.copySelection`, `canvas.pasteGraph`); `loadOverrides()` migrates `bcv:keys` once; `editor.*` ids stay local | Spec P2.4: align the namespaces; rebinds must survive | Aliasing in `keyOf` (two names forever) |
+| 2026-08-29 | Phase 2 D5: camera, tool and help keys are commands (`view.*`, `tool.set`, `help.*`) | The palette and agents see the whole keymap; the bodies moved from `keymap.ts` to `commands/defs/view.ts` | Leaving them direct (spec allowed either) |
+| 2026-08-29 | Phase 2 D6: `Ctrl+K` and the palette's Esc are handled before the canvas-only gate in `useShortcuts` | A palette that works on one tab is not a palette | A `SHORTCUTS` row with a real matcher (canvas-only) |
+| 2026-08-29 | Phase 2 D7: `canvas.deleteEdge` deletes any edge by id (`NOT_FOUND` for unknown ids); the ✕-only-on-deletable rule stays a UI rule | Matches today's "Delete connection" menu; the empty snapshot the body took for an unknown id is gone | Refusing `deletable:false` edges (would remove a menu ability) |
+| 2026-08-29 | Phase 2 D8: the action log records every command (selection-only ones too); `terminal.clear` never clears it | C17: audit data lives in the kernel; filtering is Phase 3's structured-terminal job | A `logged` flag on `CommandSpec` |
+| 2026-08-29 | Phase 2 D9: `gen.run` returns `void` (Phase 4 gives run ids); `canvas.connect` returns `{ edgeId }` or `REJECTED` by diffing `edges.length` (the store's `onConnect` is silent); `canvas.undo/redo` return `{ applied }` | Bodies unchanged; agents get the one signal they need | Changing `generateImages/onConnect` to return ids |
+| 2026-08-29 | Phase 2 D10: the bus validates a declared `result` schema (`BAD_RESULT`) | Catches wrong query shapes in tests, not in an agent's lap | Trusting handlers |
+| 2026-08-29 | The double-snapshot guard covers only the handler's **synchronous** window (`active` is cleared in a `finally` right after the handler call, before the `await`) | Async handlers (pickers, generation) snapshot after an `await`, and the settle-time `rearrange` snapshot must never warn (I5); a counter/Set would false-positive across overlapping commands | Tracking async handlers with a Set of active ids |
+| 2026-08-29 | `src/commands/` is an app folder (not under `src/kernel/`) and `keymap.ts` never imports it | The registrations pull the whole app (controller, genFeature, gsap, Tauri dialog); `mouseTracker` and `window` would break `tests/keymap.test.ts` in Node | Registering from inside each feature module (scattered, hard to audit) |
+| 2026-08-29 | `canvas.setNodeParams` takes a `strictObject` whitelist (`model, aspect, batch, videoModel, mode, durationSec, text, name`) — never `status`, `genId`, `batchId`, `picked` | Agents must not forge card status or provenance; TextNode's per-keystroke patch stays direct (exempt) | An open `patch: record` |
+| 2026-08-29 | `gen.run` never exposes the test-only `instant` option | With `instant:true` the settle-time rearrange snapshot would land inside the awaited handler and (were the command `boundary`) trip the guard; agents watch node statuses instead | An `await: boolean` param |
+| 2026-08-29 | Bridge handlers `await` the lazily-initialised stores (`useLibrary/usePrompts/useDocs.init()`), `docs.buildCanvases` refuses empty documents (`EMPTY_DOC`) and documents of another project (`WRONG_PROJECT`), `library.sendNodeToLibrary` pre-checks readiness (`NOT_READY`/`UNSUPPORTED_NODE`) | The stores only init when their tab mounts — an agent dispatch before that saw empty maps; `refreshTabs` lists only the active project | Letting the bodies fail silently |
+| 2026-08-29 | `canvasBridge` and `canvasBuilder` are loaded with dynamic `import()` inside their handlers | `canvasBridge` imports `@tauri-apps/plugin-fs` at module top; `canvasBuilder` was lazy before (DocsView) — keep the boot bundle the same | Static imports in `defs/bridges.ts` |
+| 2026-08-29 | The palette is mounted on the gate branch too | Agents and users can run `system.status` / `terminal.*` / `project.*` there; consistency | Canvas-only mount |
+| 2026-08-29 | The Documents master-prompt branch of the prompt picker stays direct (`useDocs.patchMasterPrompt`) | Documents-tab state, not a canvas mutation; Phase 7 owns tab commands | A `docs.patchMasterPrompt` command now |
+| 2026-08-29 | Known, not fixed (logged for a later phase): the Library editor's capture-phase Ctrl+A / Ctrl+D handlers do not stop propagation, so with the editor open on the canvas tab they also select-all / duplicate on the canvas; `ToolsRail.specOf` (now `specOfItem`) and `canvasBuilder.itemAbsPath` resolve a Library item's path two different ways | Pre-existing, outside the Phase 2 scope ("bodies move, they do not change") | Fixing silently mid-phase |
+| 2026-08-29 | Phase 2 was implemented inline (sequential `phase-2:` commits through the husky hook) after a three-agent signature harvest, then reviewed by a three-lens workflow (spec · tests/Node-safety · design) whose must-fixes were applied before close-out | The pattern that worked in Phases 0–1; parallel agent batches larger than five kept hitting session limits | Subagent-per-task execution |

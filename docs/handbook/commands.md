@@ -33,3 +33,40 @@ A **command** is a named, schema-checked function the kernel runs on someone's b
 ## Describing commands to humans and agents
 
 `describeCommand(spec)` projects a spec to a `CommandDescriptor` — the same fields plus `paramsSchema`/`resultSchema` as JSON Schema (`z.toJSONSchema`). The palette, `commands.list` (Phase 2) and the MCP `describe_command` tool (Phase 10) all serve this projection.
+
+## The bus (Phase 2)
+
+```text
+dispatch(name, params, { source })            ← ui | keyboard | agent | plugin | system
+   │ lookup            unknown → UNKNOWN_COMMAND ("Did you mean: canvas.undo, canvas.redo, …?")
+   │ availableWhen     canvasOpen / projectOpen answered by INJECTED probes (the kernel never reads a store)
+   │ zod parse         BAD_PARAMS with the flattened issues in `detail`
+   │ undo:"boundary"   → hooks.snapshot() (brand-new handlers only)
+   │ handler(params, ctx)   ctx = { commandId, source, pluginId?, ctx: EventCtx, dispatch, emit, log }
+   │ result schema     BAD_RESULT when a declared result does not parse
+   │ events            command.dispatched / completed / failed (stubbed to the Terminal until Phase 3)
+   └ action log        ring of 200 — every outcome, success or failure
+→ CommandResult  { ok: true, value?, durationMs } | { ok: false, error: KernelErrorLike, durationMs }   (never throws)
+```
+
+**Registering.** From an app-side file (`src/commands/defs/<namespace>.ts`), never from `src/kernel/`:
+
+```ts
+reg(bus, {
+  name: "canvas.addTextNote", title: "Add text note",
+  description: "Add a sticky note; connect it to any node to attach information.",
+  params: z.object({ pos: PointSchema.optional().describe("flow position; default: the screen centre") }),
+  result: z.object({ nodeId: z.string().describe("the new node id") }),
+  undo: "internal", availableWhen: "canvasOpen", agentVisible: true,
+}, ({ pos }) => ({ nodeId: canvasStore.getState().addTextNode(pos ?? centerFlow()) }));
+```
+
+Rules: resolve ids first and throw `KernelError("NOT_FOUND", …)` for unknown ones; `undo:"internal"` when the body snapshots, `"none"` when it never does, `"boundary"` only for a brand-new handler that does not snapshot itself (the guard warns in dev if it does); `agentVisible:false` for anything that opens a native picker; `await` a lazily-initialised store before reading it. UI files call `run(name, params)` (`src/commands/ui.ts`) — dispatch plus a toast on failure — or `dispatch` directly when they need the value. `tests/commandGate.test.ts` fails if a `.tsx` file calls a doorway function.
+
+**Dispatching from a handler.** `ctx.dispatch(childName, params)` runs a child command with `ctx.commandId` = the parent id (correlation). `ctx.emit(name, payload)` stamps the parent's ids on the event.
+
+**I12 scope — what stays direct by design.** `hydrateAsset`, status/progress `updateNodeData`, layout `mutate({ snapshot: false })`, `onNodesChange` / `onEdgesChange` / `setViewport` per pointer move, selection-only mutates, drag-start snapshots, the `openMediaEditor` stamp, TextNode's per-keystroke patch, the generation jobs' own writes, and pure UI state (`setRenamingNode`, `setFullscreen`, `openPromptPicker`, `setPromptAppend`, `setLibOpen`, `setSpaceHeld`, `openCtxMenu`). Everything a user *decides* is a command.
+
+**Error codes the core uses.** `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` (the bus); `NOT_FOUND`, `NOT_A_GENERATOR`, `REJECTED` (connect), `EMPTY_CLIPBOARD`, `SINGLE_CANVAS`, `CATEGORY_DISABLED`, `NO_CANVAS_VIEW`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `EMPTY_DOC`, `WRONG_PROJECT` (handlers). Handler throws without a code become `INTERNAL`.
+
+The full list of commands with parameters: [command-catalog.md](command-catalog.md). The queries agents call first: `graph.get` (the compact canvas), `workspace.list`, `system.status`, `commands.list`.

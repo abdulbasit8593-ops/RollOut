@@ -1,0 +1,149 @@
+---
+name: bcv-handbook-command-catalog
+description: Every command registered by the B-Roll Canvas core (Phase 2), grouped by namespace, with its parameters, undo mode, availability and agent visibility; use to find the exact command name and params before dispatching or when writing a plugin that calls the app.
+---
+
+# Command catalog (core, Phase 2)
+
+Generated from the live registry (`commands.list` / `describeCommand`); the drift test `tests/commandCatalog.test.ts` fails when a registered command is missing here. A trailing `?` marks an optional parameter. **Undo**: `internal` = the body takes its own snapshot (one Ctrl+Z), `none` = never snapshots. **Available**: `canvasOpen` needs a project AND a canvas, `projectOpen` a project, `always` also works on the project gate. **Agent**: exposed through `commands.list` and the MCP gateway (Phase 10).
+
+## `canvas.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `canvas.addGenerator` | `kind` `pos?` | internal | canvasOpen | yes | Add an image or video generator card. |
+| `canvas.addTextNote` | `pos?` | internal | canvasOpen | yes | Add a sticky note; connect it to any node to attach information. |
+| `canvas.appendPrompts` | `genIds` `text` | internal | canvasOpen | yes | Append text to the end of every listed generator's prompt (one undo step). |
+| `canvas.clearSelection` | — | none | canvasOpen | yes | Deselect every node and edge. |
+| `canvas.commitPrompt` | `nodeId` `prompt` | internal | canvasOpen | yes | Replace a generator's prompt (one undo step when it actually changed). |
+| `canvas.connect` | `source` `target` `sourceHandle` `targetHandle` | internal | canvasOpen | yes | Draw an edge between two handles. The store applies the wiring rules and refuses duplicates or illegal pairs (REJECTED). |
+| `canvas.copySelection` | — | none | canvasOpen | yes | Copy the selection (and its whole workflow) to the in-app clipboard. |
+| `canvas.deleteEdge` | `edgeId` | internal | canvasOpen | yes | Remove one edge by id. |
+| `canvas.deleteNodes` | `nodeIds` | internal | canvasOpen | yes | Delete the given nodes and every edge touching them. |
+| `canvas.deleteSelection` | — | internal | canvasOpen | no | Delete the selected nodes and edges. |
+| `canvas.duplicateSelection` | `nodeIds?` | internal | canvasOpen | yes | Clone the selected nodes (and the edges between them) 28 px down-right. |
+| `canvas.importViaPicker` | `originClient?` | internal | canvasOpen | no | Open the native file picker and add the chosen media to the canvas. |
+| `canvas.ingestFiles` | `files` `origin?` | internal | canvasOpen | yes | Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import. |
+| `canvas.pasteGraph` | `which` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
+| `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
+| `canvas.renameNode` | `nodeId` `name` | none | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. |
+| `canvas.selectAll` | — | none | canvasOpen | yes | Select every node and edge. |
+| `canvas.setNodeParams` | `nodeIds` `patch` | none | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. Not undoable — matches the settings pills. |
+| `canvas.undo` | — | none | canvasOpen | yes | Undo the most recent snapshot on this canvas (last-in-first-out). |
+
+## `gen.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `gen.addReferenceUploads` | `genId` | internal | canvasOpen | no | Open the native picker and wire the chosen images (or videos, when the model allows) into a generator as references. |
+| `gen.assignFrame` | `sourceId` `slot` | internal | canvasOpen | yes | Use an image already on the canvas as the first or last frame of every SELECTED video generator (each gets its own clone of the image). Select the generators first. |
+| `gen.assignFrameFromSpec` | `spec` `slot` | internal | canvasOpen | yes | Use an image that may not be on the canvas (a Library item, a file) as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
+| `gen.collapseRefs` | `genId` | none | canvasOpen | yes | Pile a generator's unliked ingredient references (frame slots and liked ones stay). |
+| `gen.deleteUnpicked` | `genId` `batchId` | internal | canvasOpen | yes | Delete every result of a batch that is not picked (one undo step). |
+| `gen.expandBatch` | `genId` `batchId` | none | canvasOpen | yes | Spread a whole result batch into a column. |
+| `gen.expandRefs` | `genId` | none | canvasOpen | yes | Spread a generator's reference pile into a column. |
+| `gen.expandStack` | `nodeId` | none | canvasOpen | yes | Spread the pile this card sits in (a reference pile or a result batch). |
+| `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). |
+| `gen.rearrange` | `nodeIds?` | internal | canvasOpen | yes | Auto-arrange generators, references and results: the given nodes, else the selection, else the whole canvas (one undo step). |
+| `gen.recollapseBatch` | `genId` `batchId` | none | canvasOpen | yes | Pile the unpicked results of a batch back up. |
+| `gen.run` | `genId` | internal | canvasOpen | yes | Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. |
+| `gen.setFrameUpload` | `genId` `slot` | internal | canvasOpen | no | Open the native picker and put the chosen image into a video generator's first or last frame slot. |
+| `gen.spawnFrameGenerators` | `imageIds` `slot` | internal | canvasOpen | yes | For each image, add a video generator to its right with that image as the first or last frame. |
+| `gen.spawnIngredientGenerators` | `imageIds` `kind` `mode` | internal | canvasOpen | yes | Add a generator fed by the images as ingredients — one generator for all of them, or one per image. |
+| `gen.toggleLike` | `nodeId` | none | canvasOpen | yes | Toggle the heart on a card; liked cards never pile up on Rearrange. |
+| `gen.togglePick` | `nodeId` | none | canvasOpen | yes | Toggle a result card as a keeper; the rest of its batch piles up. |
+
+## `workspace.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `workspace.createCanvas` | — | none | projectOpen | yes | Create an empty canvas in the open project and switch to it. |
+| `workspace.cycleCanvas` | `dir` | none | projectOpen | yes | Open the next (1) or previous (-1) canvas, wrapping around. |
+| `workspace.deleteCanvas` | `mode` | none | canvasOpen | yes | Delete the open canvas. mode safe: first move its nodes and edges onto the neighbouring canvas of this project and re-file its Library clips there (refused when the project has only this canvas). mode purge: delete it together with its Library items. Destructive and NOT undoable — the neighbour is edited in storage while closed, and opening a canvas clears undo history. |
+| `workspace.duplicateCanvas` | — | none | canvasOpen | yes | Copy the open canvas (nodes, edges, viewport) into a new canvas right after it and open the copy. |
+| `workspace.jumpToCanvas` | `index` | none | projectOpen | yes | Open the N-th canvas of the tab strip (1-based). |
+| `workspace.list` | — | none | projectOpen | yes | The canvases of the open project in tab order, plus which one is open. |
+| `workspace.renameCanvas` | `name` | none | canvasOpen | yes | Rename the open canvas (saved immediately; not undoable). |
+| `workspace.switchCanvas` | `canvasId` | none | projectOpen | yes | Open another canvas of this project (the current one autosaves first). Undo history does not carry across canvases. |
+
+## `project.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `project.create` | `name` `category` | none | always | yes | Create a project (does not open it — call project.enter next). Only the enabled categories are accepted. |
+| `project.delete` | `projectId` | none | always | yes | Delete a project AND its canvases and documents. Destructive; not undoable. |
+| `project.enter` | `projectId` | none | always | yes | Open a project: its last canvas loads (or a first one is created) and the Canvas tab shows. |
+| `project.leave` | — | none | projectOpen | yes | Autosave and return to the project gate. |
+
+## `view.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `view.fitAll` | — | none | canvasOpen | yes | Zoom and pan so every node is visible. |
+| `view.set` | `view` | none | projectOpen | yes | Switch the visible tab: canvas, library, prompts, docs (Documents) or settings. |
+| `view.zoomIn` | — | none | canvasOpen | yes | Zoom the canvas in one step. |
+| `view.zoomOut` | — | none | canvasOpen | yes | Zoom the canvas out one step. |
+| `view.zoomTo` | `zoom` | none | canvasOpen | yes | Set the zoom factor (1 = 100%). |
+| `view.zoomToSelection` | — | none | canvasOpen | yes | Zoom to the selected nodes; fits everything when nothing is selected. |
+
+## `tool.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `tool.set` | `tool` | none | canvasOpen | yes | Choose the cursor tool: select (box-select, drag nodes) or hand (pan). |
+
+## `help.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `help.toggleCheatsheet` | `open?` | none | always | no | Show or hide the keyboard cheatsheet overlay. |
+| `help.togglePalette` | `open?` | none | always | no | Show or hide the Ctrl+K command palette. |
+
+## `terminal.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `terminal.clear` | — | none | always | yes | Drop every Terminal entry (the kernel action log is kept). |
+| `terminal.toggle` | `open?` | none | always | yes | Open or close the Terminal panel. |
+
+## `library.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `library.addItemToCanvas` | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
+| `library.assignItemFrame` | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
+| `library.screenshotToCanvas` | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
+| `library.sendNodeToLibrary` | `nodeId` | none | canvasOpen | yes | File a ready video card (a generated clip or an uploaded video) into the Library under a Canvas · <name> root. |
+
+## `prompts.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `prompts.pickForGenerator` | `genId` `text` | internal | canvasOpen | yes | Replace a generator's prompt with the given text (one undo step). |
+| `prompts.sendImageToCanvas` | `promptId` `imageId` `versionId?` | internal | projectOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
+
+## `docs.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `docs.buildCanvases` | `docId` | none | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
+
+## `graph.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `graph.get` | — | none | canvasOpen | yes | The compact view of the open canvas: nodes with whitelisted data (prompts, statuses, models, names), edges as ids with kind/slot, the camera and the revision. Call this before acting on node ids. |
+
+## `system.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `system.status` | — | none | always | yes | A quick health snapshot: engine mode, test mode, busy counter, the visible tab, whether a project/canvas is open, and the command count. |
+
+## `commands.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
+
+_69 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema._

@@ -5,7 +5,8 @@
 - Gates: `npm run check` before every commit; `npm run build` before ending a
   session. Vitest is Node — kernel code never touches DOM/Tauri directly.
 - After Phase 2: ALL user-initiated mutations go through dispatch(). New user
-  actions = commands with zod schemas. After Phase 5: media moves as
+  actions = commands with zod schemas (src/commands/defs/, catalog in
+  docs/handbook/command-catalog.md; exempt classes listed in docs/handbook/commands.md). After Phase 5: media moves as
   MediaHandles only — bytes are written once; events/commands never carry
   Blobs; nothing fetch()es whole media for display.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
