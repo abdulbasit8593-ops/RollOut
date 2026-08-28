@@ -236,10 +236,10 @@ The overrides are **not** part of the canvas document and are not undoable; they
 | `ShortcutEntry` ([L18](../../src/shortcuts/keymap.ts#L18)) | interface | `{ keys, label, group, match, action }` — the shape of one row | `SHORTCUTS`, `Cheatsheet` |
 | `SHORTCUTS` ([L22](../../src/commands/defs/view.ts#L22)) | const array | the 19 fixed bindings (table below) | `dispatchShortcut`, `Cheatsheet.tsx`, `tests/keymap.test.ts` |
 | `isEditableTarget(e)` ([L197](../../src/shortcuts/keymap.ts#L197)) | function | true if the event target is `INPUT`, `TEXTAREA`, `SELECT` or `isContentEditable` — "duck-typed so it's testable outside a browser" | `useShortcuts.ts:21`, `tests/keymap.test.ts` |
-| `dispatchShortcut(e)` ([L217](../../src/shortcuts/keymap.ts#L217)) | function | Ctrl+digit special case (dispatches `workspace.jumpToCanvas`), then first matching row's `action`; returns true if handled | `useShortcuts.ts:85` |
-| `KeyAction` ([L237](../../src/shortcuts/keymap.ts#L237)) | interface | `{ id, label, def }` — one rebindable action | `KEY_ACTIONS` |
-| `KEY_ACTIONS` ([L243](../../src/shortcuts/keymap.ts#L243)) | const array | 10 rebindable actions with default combos | `SettingsView.tsx:90`, `keyOf` |
-| `useKeymap` ([L307](../../src/shortcuts/keymap.ts#L307)) | zustand store | `{ overrides, setKey }` — user overrides, persisted to `localStorage["bcv:keys"]` | `SettingsView.tsx:116,127,131`, `keyOf` |
+| `dispatchShortcut(e)` ([L208](../../src/shortcuts/keymap.ts#L208)) | function | Ctrl+digit special case (dispatches `workspace.jumpToCanvas`), then first matching row's `action`; returns true if handled | `useShortcuts.ts:85` |
+| `KeyAction` ([L231](../../src/shortcuts/keymap.ts#L231)) | interface | `{ id, label, def }` — one rebindable action | `KEY_ACTIONS` |
+| `KEY_ACTIONS` ([L237](../../src/shortcuts/keymap.ts#L237)) | const array | 10 rebindable actions with default combos | `SettingsView.tsx:90`, `keyOf` |
+| `useKeymap` ([L281](../../src/shortcuts/keymap.ts#L281)) | zustand store | `{ overrides, setKey }` — user overrides, persisted to `localStorage["bcv:keys"]` | `SettingsView.tsx:116,127,131`, `keyOf` |
 | `keyOf(actionId)` ([L293](../../src/shortcuts/keymap.ts#L293)) | function | override if any, else default combo, else `""` | only `matchesKey` inside this file — exported but I found no outside callers |
 | `comboFromEvent(e)` ([L305](../../src/shortcuts/keymap.ts#L305)) | function | builds `"Ctrl+Shift+Space"`-style strings from an event; `null` for lone modifiers | `SettingsView.tsx:130` (the recorder) |
 | `matchesKey(e, actionId)` ([L317](../../src/shortcuts/keymap.ts#L317)) | function | does this event equal the (possibly overridden) combo? | `useShortcuts.ts:46,51,67`, `LibraryView.tsx:969-992`, `Fullscreen.tsx:32-57` |
@@ -250,26 +250,26 @@ Private helpers: `ctrl(e)` ([L27](../../src/shortcuts/keymap.ts#L27)) = `ctrlKey
 
 | # | `keys` (display) | `label` | `group` | `match` (what must be true) | `action` → command | Lines |
 |---|---|---|---|---|---|---|
-| 1 | `V` | Select tool | Tools | `plain(e,"v")` — no Ctrl/Meta/Alt, key `v` | `tool.set { tool: "select" }` | [41-47](../../src/shortcuts/keymap.ts#L32) |
-| 2 | `H` | Hand tool (pan) | Tools | `plain(e,"h")` | `tool.set { tool: "hand" }` | [48-54](../../src/shortcuts/keymap.ts#L58) |
-| 3 | `Space (hold)` | Temporary hand tool | Tools | **always false** (display only) | no-op; real work in `useShortcuts` | [55-61](../../src/shortcuts/keymap.ts#L58) |
-| 4 | `F` | Fit everything in view | View | `plain(e,"f")` | `view.fitAll` | [64-70](../../src/shortcuts/keymap.ts#L60) |
-| 5 | `Z` | Zoom to selection | View | `plain(e,"z")` | `view.zoomToSelection` (falls back to fit-all when nothing is selected) | [71-77](../../src/shortcuts/keymap.ts#L95) |
-| 6 | `Ctrl + =` | Zoom in | View | Ctrl and key `=` **or** `+` | `view.zoomIn` | [78-84](../../src/shortcuts/keymap.ts#L95) |
-| 7 | `Ctrl + -` | Zoom out | View | Ctrl and key `-` | `view.zoomOut` | [85-91](../../src/shortcuts/keymap.ts#L95) |
-| 8 | `Ctrl + 0` | Zoom to 100% | View | Ctrl and key `0` | `view.zoomTo { zoom: 1 }` | [92-98](../../src/shortcuts/keymap.ts#L95) |
-| 9 | `Delete` | Delete selection | Edit | **no** Ctrl and key `Delete` **or** `Backspace` | `canvas.deleteSelection` | [101-107](../../src/shortcuts/keymap.ts#L97) |
-| 10 | `Ctrl + A` | Select all | Edit | Ctrl, no Shift, key `a` | `canvas.selectAll` | [108-114](../../src/shortcuts/keymap.ts#L132) |
-| 11 | `Ctrl + D` | Duplicate selection | Edit | Ctrl and key `d` | `canvas.duplicateSelection` | [115-121](../../src/shortcuts/keymap.ts#L139) |
-| 12 | `Ctrl + Z` | Undo | Edit | Ctrl, no Shift, key `z` | `canvas.undo` | [122-128](../../src/shortcuts/keymap.ts#L139) |
-| 13 | `Ctrl + Shift + Z` | Redo | Edit | (Ctrl, Shift, `z`) **or** (Ctrl, `y`) | `canvas.redo` | [129-135](../../src/shortcuts/keymap.ts#L139) |
-| 14 | `Esc` | Clear selection / close overlay | Edit | key `Escape` | cheatsheet open → `help.toggleCheatsheet {open:false}`; palette open → `help.togglePalette {open:false}`; else `canvas.clearSelection` | [136-147](../../src/shortcuts/keymap.ts#L139) |
-| 15 | `Ctrl + T` | New canvas | Canvases | Ctrl and key `t` | `workspace.createCanvas` | [150-156](../../src/shortcuts/keymap.ts#L177) |
-| 16 | `Ctrl + Tab` | Next canvas | Canvases | Ctrl, no Shift, key `Tab` | `workspace.cycleCanvas { dir: 1 }` | [157-163](../../src/shortcuts/keymap.ts#L154) |
-| 17 | `Ctrl + Shift + Tab` | Previous canvas | Canvases | Ctrl, Shift, key `Tab` | `workspace.cycleCanvas { dir: -1 }` | [164-170](../../src/shortcuts/keymap.ts#L161) |
-| 18 | `Ctrl + 1…9` | Jump to canvas 1…9 | Canvases | Ctrl, no Shift/Alt, key between `"1"` and `"9"` | no-op here; `dispatchShortcut` handles it first with `workspace.jumpToCanvas { index }` | [171-177](../../src/shortcuts/keymap.ts#L168) |
-| 19 | `?` | Show this cheatsheet | Help | key `?` | `help.toggleCheatsheet` | [180-186](../../src/shortcuts/keymap.ts#L193) |
-| 20 | `Ctrl + K` | Command palette (every tab) | Help | **always false** (display only) | no-op; `useShortcuts` handles `Ctrl+K` before the canvas-only gate → `help.togglePalette` | [187-193](../../src/shortcuts/keymap.ts#L184) |
+| 1 | `V` | Select tool | Tools | `plain(e,"v")` — no Ctrl/Meta/Alt, key `v` | `tool.set { tool: "select" }` | [41-47](../../src/shortcuts/keymap.ts#L41) |
+| 2 | `H` | Hand tool (pan) | Tools | `plain(e,"h")` | `tool.set { tool: "hand" }` | [48-54](../../src/shortcuts/keymap.ts#L48) |
+| 3 | `Space (hold)` | Temporary hand tool | Tools | **always false** (display only) | no-op; real work in `useShortcuts` | [55-61](../../src/shortcuts/keymap.ts#L55) |
+| 4 | `F` | Fit everything in view | View | `plain(e,"f")` | `view.fitAll` | [64-70](../../src/shortcuts/keymap.ts#L64) |
+| 5 | `Z` | Zoom to selection | View | `plain(e,"z")` | `view.zoomToSelection` (falls back to fit-all when nothing is selected) | [71-77](../../src/shortcuts/keymap.ts#L71) |
+| 6 | `Ctrl + =` | Zoom in | View | Ctrl and key `=` **or** `+` | `view.zoomIn` | [78-84](../../src/shortcuts/keymap.ts#L78) |
+| 7 | `Ctrl + -` | Zoom out | View | Ctrl and key `-` | `view.zoomOut` | [85-91](../../src/shortcuts/keymap.ts#L85) |
+| 8 | `Ctrl + 0` | Zoom to 100% | View | Ctrl and key `0` | `view.zoomTo { zoom: 1 }` | [92-98](../../src/shortcuts/keymap.ts#L92) |
+| 9 | `Delete` | Delete selection | Edit | **no** Ctrl and key `Delete` **or** `Backspace` | `canvas.deleteSelection` | [101-107](../../src/shortcuts/keymap.ts#L101) |
+| 10 | `Ctrl + A` | Select all | Edit | Ctrl, no Shift, key `a` | `canvas.selectAll` | [108-114](../../src/shortcuts/keymap.ts#L108) |
+| 11 | `Ctrl + D` | Duplicate selection | Edit | Ctrl and key `d` | `canvas.duplicateSelection` | [115-121](../../src/shortcuts/keymap.ts#L115) |
+| 12 | `Ctrl + Z` | Undo | Edit | Ctrl, no Shift, key `z` | `canvas.undo` | [122-128](../../src/shortcuts/keymap.ts#L122) |
+| 13 | `Ctrl + Shift + Z` | Redo | Edit | (Ctrl, Shift, `z`) **or** (Ctrl, `y`) | `canvas.redo` | [129-135](../../src/shortcuts/keymap.ts#L129) |
+| 14 | `Esc` | Clear selection / close overlay | Edit | key `Escape` | cheatsheet open → `help.toggleCheatsheet {open:false}`; palette open → `help.togglePalette {open:false}`; else `canvas.clearSelection` | [136-147](../../src/shortcuts/keymap.ts#L136) |
+| 15 | `Ctrl + T` | New canvas | Canvases | Ctrl and key `t` | `workspace.createCanvas` | [150-156](../../src/shortcuts/keymap.ts#L150) |
+| 16 | `Ctrl + Tab` | Next canvas | Canvases | Ctrl, no Shift, key `Tab` | `workspace.cycleCanvas { dir: 1 }` | [157-163](../../src/shortcuts/keymap.ts#L157) |
+| 17 | `Ctrl + Shift + Tab` | Previous canvas | Canvases | Ctrl, Shift, key `Tab` | `workspace.cycleCanvas { dir: -1 }` | [164-170](../../src/shortcuts/keymap.ts#L164) |
+| 18 | `Ctrl + 1…9` | Jump to canvas 1…9 | Canvases | Ctrl, no Shift/Alt, key between `"1"` and `"9"` | no-op here; `dispatchShortcut` handles it first with `workspace.jumpToCanvas { index }` | [171-177](../../src/shortcuts/keymap.ts#L171) |
+| 19 | `?` | Show this cheatsheet | Help | key `?` | `help.toggleCheatsheet` | [180-186](../../src/shortcuts/keymap.ts#L180) |
+| 20 | `Ctrl + K` | Command palette (every tab) | Help | **always false** (display only) | no-op; `useShortcuts` handles `Ctrl+K` before the canvas-only gate → `help.togglePalette` | [187-193](../../src/shortcuts/keymap.ts#L187) |
 
 Things to notice in the matchers:
 - **Ctrl and Meta are one thing** everywhere (`ctrl()`), so the same table works on macOS. On Windows, Meta is the Windows key; most Win+letter combos are taken by the OS before the app sees them, so in practice this means Ctrl.
@@ -313,14 +313,14 @@ Phase 2 renamed the three canvas ids to the command names they trigger (decision
 
 | Step | Line | Check | Result |
 |---|---|---|---|
-| 1 | [49](../../src/shortcuts/useShortcuts.ts#L49) | `isEditableTarget(e)` | return — inputs behave natively |
-| 2 | [52](../../src/shortcuts/useShortcuts.ts#L52) | `Ctrl+K` (any tab) | dispatch `help.togglePalette`, `preventDefault`, return |
-| 3 | [59](../../src/shortcuts/useShortcuts.ts#L59) | `Escape` cascade (palette → library editor → canvas lib panel → docs lib panel) | close one layer, `preventDefault`, return |
-| 4 | [84](../../src/shortcuts/useShortcuts.ts#L84) | `app.view !== "canvas"` | return — canvas shortcuts must not fire under the other tabs |
-| 5 | [86](../../src/shortcuts/useShortcuts.ts#L86) | `matchesKey(e,"canvas.copySelection")` | dispatch `canvas.copySelection`, return |
-| 6 | [91](../../src/shortcuts/useShortcuts.ts#L91) | `matchesKey(e,"canvas.pasteGraph")` | `pasteAt({...lastMouse})` — pastes directly or opens the chooser; either way ends in `canvas.pasteGraph` |
-| 7 | [97](../../src/shortcuts/useShortcuts.ts#L97) | `F2` with exactly one selected node | toggle `app.setRenamingNode(id)` (UI state; the rename bar's Enter dispatches `canvas.renameNode`) |
-| 8 | [108](../../src/shortcuts/useShortcuts.ts#L108) | `matchesKey(e,"canvas.deleteSelection")` (default `D`) | dispatch `canvas.deleteSelection`, return |
+| 1 | [29](../../src/shortcuts/useShortcuts.ts#L29) | `isEditableTarget(e)` | return — inputs behave natively |
+| 2 | [32](../../src/shortcuts/useShortcuts.ts#L32) | `Ctrl+K` (any tab) | dispatch `help.togglePalette`, `preventDefault`, return |
+| 3 | [39](../../src/shortcuts/useShortcuts.ts#L39) | `Escape` cascade (palette → library editor → canvas lib panel → docs lib panel) | close one layer, `preventDefault`, return |
+| 4 | [64](../../src/shortcuts/useShortcuts.ts#L64) | `app.view !== "canvas"` | return — canvas shortcuts must not fire under the other tabs |
+| 5 | [66](../../src/shortcuts/useShortcuts.ts#L66) | `matchesKey(e,"canvas.copySelection")` | dispatch `canvas.copySelection`, return |
+| 6 | [71](../../src/shortcuts/useShortcuts.ts#L71) | `matchesKey(e,"canvas.pasteGraph")` | `pasteAt({...lastMouse})` — pastes directly or opens the chooser; either way ends in `canvas.pasteGraph` |
+| 7 | [77](../../src/shortcuts/useShortcuts.ts#L77) | `F2` with exactly one selected node | toggle `app.setRenamingNode(id)` (UI state; the rename bar's Enter dispatches `canvas.renameNode`) |
+| 8 | [87](../../src/shortcuts/useShortcuts.ts#L87) | `matchesKey(e,"canvas.deleteSelection")` (default `D`) | dispatch `canvas.deleteSelection`, return |
 | 9 | [93](../../src/shortcuts/useShortcuts.ts#L93) | Space | set `spaceHeld`, blur focused element, `preventDefault`, return |
 | 10 | [105](../../src/shortcuts/useShortcuts.ts#L105) | `dispatchShortcut(e)` | if true → `preventDefault` |
 
