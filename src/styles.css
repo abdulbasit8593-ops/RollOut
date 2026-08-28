@@ -1969,6 +1969,9 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
   overflow: hidden; word-break: break-word;
 }
+/* cancelled: calm gray like queued, with a slash icon; NOT an error */
+.asset-card.genimg.gencancel { color: var(--text-faint, #7d877f); background: #14141a; }
+.asset-card.genimg.gencancel::after { animation: none; opacity: 0; }
 
 /* ---- terminal, debug-first ---- */
 .term-badge {
