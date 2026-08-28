@@ -1,0 +1,391 @@
+/**
+ * State of the ONE canvas currently on screen: its nodes, edges, name,
+ * viewport, and the undo/redo history. Switching tabs swaps this store's
+ * contents (see state/controller.ts).
+ *
+ * History model: we push a snapshot of {nodes, edges} BEFORE every discrete
+ * mutation (add, delete, connect, duplicate, drag-start, prompt commit,
+ * hydration is NOT snapshotted — it's background data arriving, not a user
+ * action). Undo pops from `past`, redo from `future`.
+ */
+import {
+  applyEdgeChanges,
+  applyNodeChanges,
+  type Connection,
+  type Edge,
+  type EdgeChange,
+  type Node,
+  type NodeChange,
+  type Viewport,
+  type XYPosition,
+} from "@xyflow/react";
+import { createStore, type StoreApi } from "zustand/vanilla";
+import { useStore as useZustand } from "zustand";
+import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind } from "../types";
+import { newId } from "../utils/ids";
+import { gridPositions } from "../media/gridPlace";
+import { buildEdgeForConnection } from "../canvas/edgeRules";
+
+/**
+ * Feature modules can subscribe to "a user just drew a connection" without
+ * the store importing them (avoids an import cycle).
+ */
+type EdgeCreatedListener = (edge: Edge) => void;
+const edgeCreatedListeners: EdgeCreatedListener[] = [];
+export function onEdgeCreated(fn: EdgeCreatedListener): void {
+  edgeCreatedListeners.push(fn);
+}
+function notifyEdgeCreated(edge: Edge): void {
+  queueMicrotask(() => edgeCreatedListeners.forEach((fn) => fn(edge)));
+}
+
+const HISTORY_LIMIT = 50;
+/** How far duplicated / pasted nodes are offset from their originals. */
+export const DUPLICATE_OFFSET = 28;
+
+interface Snap {
+  nodes: Node[];
+  edges: Edge[];
+}
+
+export interface CanvasState {
+  id: string | null;
+  name: string;
+  projectId?: string;
+  nodes: Node[];
+  edges: Edge[];
+  viewport: Viewport;
+  past: Snap[];
+  future: Snap[];
+  /** bumps on every persisted-worthy change; the controller autosaves on it */
+  rev: number;
+
+  // React Flow plumbing
+  onNodesChange: (changes: NodeChange[]) => void;
+  onEdgesChange: (changes: EdgeChange[]) => void;
+  onConnect: (conn: Connection) => void;
+  setViewport: (v: Viewport) => void;
+
+  // history
+  snapshot: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  /**
+   * Generic graph mutation used by feature code (gen/genFeature.ts).
+   * Takes an undo snapshot by default; pass { snapshot: false } for
+   * background updates (status hydration, layout nudges).
+   */
+  mutate: (
+    fn: (draft: { nodes: Node[]; edges: Edge[] }) => { nodes: Node[]; edges: Edge[] } | void,
+    opts?: { snapshot?: boolean },
+  ) => void;
+  /** Patch one node's data without an undo snapshot (status/progress). */
+  updateNodeData: (nodeId: string, patch: Record<string, unknown>) => void;
+
+  // mutations (each takes its own snapshot)
+  rename: (name: string) => void;
+  addGenNode: (kind: GenKind, pos: XYPosition) => string;
+  addTextNode: (pos: XYPosition) => string;
+  addAssetPlaceholders: (
+    files: DroppedFile[],
+    origin: XYPosition,
+    positions?: XYPosition[],
+  ) => { nodeId: string; file: DroppedFile }[];
+  hydrateAsset: (nodeId: string, patch: Partial<AssetNodeData>, size?: { width: number; height: number }) => void;
+  commitPrompt: (nodeId: string, prompt: string) => void;
+  deleteSelected: () => void;
+  /** shallow-remap edges so React Flow revalidates them (v12 drops edges
+      added in the same tick as their nodes and never retries) */
+  refreshEdges: () => void;
+  duplicateSelected: () => void;
+  selectAll: () => void;
+  clearSelection: () => void;
+
+  // document lifecycle
+  loadDoc: (doc: CanvasDoc) => void;
+  serialize: () => CanvasDoc;
+}
+
+/** Structured deep copy — nodes/edges are plain JSON-ish objects. */
+function snap(nodes: Node[], edges: Edge[]): Snap {
+  return structuredClone({ nodes, edges });
+}
+
+export function createCanvasStore(): StoreApi<CanvasState> {
+  return createStore<CanvasState>((set, get) => ({
+    id: null,
+    name: "Canvas 1",
+    projectId: undefined,
+    nodes: [],
+    edges: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+    past: [],
+    future: [],
+    rev: 0,
+
+    onNodesChange: (changes) =>
+      set((s) => ({ nodes: applyNodeChanges(changes, s.nodes), rev: s.rev + 1 })),
+    onEdgesChange: (changes) =>
+      set((s) => ({ edges: applyEdgeChanges(changes, s.edges), rev: s.rev + 1 })),
+    onConnect: (conn) => {
+      const edge = buildEdgeForConnection(conn, get().nodes);
+      // one connection per (source, target, kind) — no duplicate notes/refs
+      if (
+        edge &&
+        get().edges.some(
+          (e) =>
+            e.source === edge.source &&
+            e.target === edge.target &&
+            (e.data as { kind?: string } | undefined)?.kind === (edge.data as { kind?: string } | undefined)?.kind &&
+            (e.data as { slot?: string } | undefined)?.slot === (edge.data as { slot?: string } | undefined)?.slot,
+        )
+      )
+        return;
+      if (!edge) return;
+      get().snapshot();
+      set((s) => ({ edges: [...s.edges, edge], rev: s.rev + 1 }));
+      notifyEdgeCreated(edge);
+    },
+    setViewport: (v) => set((s) => ({ viewport: v, rev: s.rev + 1 })),
+
+    mutate: (fn, opts) => {
+      if (opts?.snapshot !== false) get().snapshot();
+      const draft = { nodes: [...get().nodes], edges: [...get().edges] };
+      const out = fn(draft) ?? draft;
+      set((s) => ({ nodes: out.nodes, edges: out.edges, rev: s.rev + 1 }));
+    },
+    updateNodeData: (nodeId, patch) =>
+      set((s) => ({
+        rev: s.rev + 1,
+        nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n)),
+      })),
+
+    snapshot: () =>
+      set((s) => ({
+        past: [...s.past.slice(-(HISTORY_LIMIT - 1)), snap(s.nodes, s.edges)],
+        future: [],
+      })),
+    undo: () =>
+      set((s) => {
+        const prev = s.past[s.past.length - 1];
+        if (!prev) return s;
+        return {
+          past: s.past.slice(0, -1),
+          future: [...s.future, snap(s.nodes, s.edges)],
+          nodes: prev.nodes,
+          edges: prev.edges,
+          rev: s.rev + 1,
+        };
+      }),
+    redo: () =>
+      set((s) => {
+        const next = s.future[s.future.length - 1];
+        if (!next) return s;
+        return {
+          future: s.future.slice(0, -1),
+          past: [...s.past, snap(s.nodes, s.edges)],
+          nodes: next.nodes,
+          edges: next.edges,
+          rev: s.rev + 1,
+        };
+      }),
+
+    rename: (name) => set((s) => ({ name: name.trim() || s.name, rev: s.rev + 1 })),
+
+    addGenNode: (kind, pos) => {
+      get().snapshot();
+      const node: Node = {
+        id: newId(kind),
+        type: kind,
+        position: cascadeFrom(pos, get().nodes),
+        // both generators carry their settings from birth
+        data:
+          kind === "imageGen"
+            ? { prompt: "", model: "nano-banana-2", aspect: "9:16", batch: 1 }
+            : { prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 },
+        width: 380,
+      };
+      set((s) => ({ nodes: [...s.nodes, node], rev: s.rev + 1 }));
+      return node.id;
+    },
+
+    addTextNode: (pos) => {
+      get().snapshot();
+      const node: Node = {
+        id: newId("text"),
+        type: "text",
+        position: cascadeFrom(pos, get().nodes),
+        data: { text: "" },
+        selected: true,
+      };
+      set((s) => ({
+        nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node],
+        rev: s.rev + 1,
+      }));
+      return node.id;
+    },
+
+    addAssetPlaceholders: (files, origin, positions) => {
+      if (files.length === 0) return [];
+      get().snapshot();
+      const spots = positions ?? gridPositions(files.length, origin);
+      const existingPaths = new Set(
+        get()
+          .nodes.filter((n) => n.type === "asset")
+          .map((n) => (n.data as AssetNodeData).path),
+      );
+      const created: { nodeId: string; file: DroppedFile }[] = [];
+      const nodes: Node[] = files.map((f, i) => {
+        const id = newId("asset");
+        created.push({ nodeId: id, file: f });
+        const data: AssetNodeData = {
+          path: f.path,
+          name: f.name,
+          kind: "video", // corrected below; placeholder until kind known
+          status: "processing",
+          ephemeral: f.ephemeral,
+          origin: "uploaded",
+          dup: existingPaths.has(f.path) || undefined,
+        };
+        existingPaths.add(f.path);
+        return { id, type: "asset", position: spots[i], data, width: 170, height: 236 };
+      });
+      set((s) => ({ nodes: [...s.nodes, ...nodes], rev: s.rev + 1 }));
+      return created;
+    },
+
+    hydrateAsset: (nodeId, patch, size) =>
+      set((s) => ({
+        rev: s.rev + 1,
+        nodes: s.nodes.map((n) =>
+          n.id === nodeId
+            ? {
+                ...n,
+                ...(size ? { width: size.width, height: size.height } : null),
+                data: { ...n.data, ...patch },
+              }
+            : n,
+        ),
+      })),
+
+    commitPrompt: (nodeId, prompt) => {
+      const node = get().nodes.find((n) => n.id === nodeId);
+      if (!node || (node.data as { prompt?: string }).prompt === prompt) return;
+      get().snapshot();
+      set((s) => ({
+        rev: s.rev + 1,
+        nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, prompt } } : n)),
+      }));
+    },
+
+    refreshEdges: () =>
+      set((st) => ({ rev: st.rev + 1, edges: st.edges.map((e) => ({ ...e })) })),
+
+    deleteSelected: () => {
+      const { nodes, edges } = get();
+      const doomed = new Set(nodes.filter((n) => n.selected).map((n) => n.id));
+      const doomedEdges = edges.filter((e) => e.selected || doomed.has(e.source) || doomed.has(e.target));
+      if (doomed.size === 0 && doomedEdges.length === 0) return;
+      get().snapshot();
+      const doomedEdgeIds = new Set(doomedEdges.map((e) => e.id));
+      set((s) => ({
+        rev: s.rev + 1,
+        nodes: s.nodes.filter((n) => !doomed.has(n.id)),
+        edges: s.edges.filter((e) => !doomedEdgeIds.has(e.id)),
+      }));
+    },
+
+    duplicateSelected: () => {
+      const { nodes, edges } = get();
+      const selected = nodes.filter((n) => n.selected);
+      if (selected.length === 0) return;
+      get().snapshot();
+      const idMap = new Map<string, string>();
+      const clones: Node[] = selected.map((n) => {
+        const id = newId(n.type ?? "node");
+        idMap.set(n.id, id);
+        return {
+          ...structuredClone(n),
+          id,
+          selected: true,
+          position: { x: n.position.x + DUPLICATE_OFFSET, y: n.position.y + DUPLICATE_OFFSET },
+        };
+      });
+      // Only edges fully inside the selection travel with the copy.
+      const edgeClones: Edge[] = edges
+        .filter((e) => idMap.has(e.source) && idMap.has(e.target))
+        .map((e) => ({
+          ...structuredClone(e),
+          id: newId("edge"),
+          source: idMap.get(e.source)!,
+          target: idMap.get(e.target)!,
+          selected: false,
+        }));
+      set((s) => ({
+        rev: s.rev + 1,
+        nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...clones],
+        edges: [...s.edges, ...edgeClones],
+      }));
+    },
+
+    selectAll: () =>
+      set((s) => ({
+        nodes: s.nodes.map((n) => ({ ...n, selected: true })),
+        edges: s.edges.map((e) => ({ ...e, selected: true })),
+      })),
+    clearSelection: () =>
+      set((s) => ({
+        nodes: s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+        edges: s.edges.map((e) => (e.selected ? { ...e, selected: false } : e)),
+      })),
+
+    loadDoc: (doc) =>
+      set({
+        id: doc.id,
+        name: doc.name,
+        projectId: doc.projectId,
+        nodes: doc.nodes,
+        edges: doc.edges,
+        viewport: doc.viewport,
+        past: [],
+        future: [],
+        rev: 0,
+      }),
+
+    serialize: () => {
+      const s = get();
+      return {
+        projectId: get().projectId,
+        schemaVersion: SCHEMA_VERSION,
+        id: s.id ?? newId("canvas"),
+        name: s.name,
+        viewport: s.viewport,
+        nodes: s.nodes,
+        edges: s.edges,
+        updatedAt: Date.now(),
+      };
+    },
+  }));
+}
+
+/** The app's single live instance. Tests call createCanvasStore() themselves. */
+
+/** New nodes cascade instead of stacking: nudge down-right until the spot
+ *  isn't already occupied by another node's top-left corner. */
+export function cascadeFrom(pos: XYPosition, nodes: Node[]): XYPosition {
+  let p = { ...pos };
+  for (let i = 0; i < 16; i++) {
+    const occupied = nodes.some((n) => Math.abs(n.position.x - p.x) < 24 && Math.abs(n.position.y - p.y) < 24);
+    if (!occupied) return p;
+    p = { x: p.x + 32, y: p.y + 32 };
+  }
+  return p;
+}
+
+export const canvasStore = createCanvasStore();
+
+/** React hook over the vanilla store. */
+export function useCanvas<T>(selector: (s: CanvasState) => T): T {
+  return useZustand(canvasStore, selector);
+}

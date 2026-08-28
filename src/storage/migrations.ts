@@ -1,0 +1,64 @@
+/**
+ * Canvas documents carry a schemaVersion so future shape changes can migrate
+ * old saves instead of breaking them. v1 is the first shape, so this is a
+ * no-op today — the pattern just exists before it's needed (merge contract).
+ */
+import { SCHEMA_VERSION, type CanvasDoc } from "../types";
+
+function widenGens(nodes: { type?: string; width?: number | string }[]): void {
+  for (const n of nodes) {
+    if (n.type === "imageGen" && n.width === 320) n.width = 380;
+    if (n.type === "videoGen" && (n.width === 320 || n.width === 380)) n.width = 440;
+  }
+}
+
+export function migrateDoc(doc: CanvasDoc): CanvasDoc {
+  let out = doc;
+  // if (out.schemaVersion === 1) { out = migrateV1toV2(out); }
+  if (out.schemaVersion !== SCHEMA_VERSION) {
+    // Unknown future version — load best-effort rather than crashing.
+    out = { ...out, schemaVersion: SCHEMA_VERSION };
+  }
+  // Normalization (still v1): edges saved before the typed-edge system get
+  // the flow renderer and default data so old canvases draw correctly.
+  // Node zIndex is also stripped — piles now order by array position, and a
+  // React Flow v12 quirk makes edges inherit a node's zIndex and vanish.
+  let seqFill = 1;
+  widenGens(out.nodes as { type?: string; width?: number | string }[]);
+  out = {
+    ...out,
+    nodes: out.nodes.map((n) => {
+      let next = n.zIndex ? { ...n, zIndex: 0 } : n;
+      // results saved before stable ordering get seq by original array order
+      const isResult = next.type === "genImage" || next.type === "genVideo";
+      // v2: "queued"/"generating" can only be true while the app is running.
+      // Finding one at load time means the app closed mid-generation — the
+      // job is gone, so the card loads as failed instead of spinning forever.
+      const st = (next.data as { status?: string } | undefined)?.status;
+      if (isResult && (st === "queued" || st === "generating")) {
+        next = {
+          ...next,
+          data: { ...next.data, status: "failed", error: "Interrupted — the app closed while this was generating." },
+        };
+      }
+      const d = next.data as { seq?: number } | undefined;
+      if (isResult && typeof d?.seq !== "number") {
+        next = { ...next, data: { ...next.data, seq: seqFill } };
+      }
+      if (isResult) seqFill = Math.max(seqFill + 1, (next.data as { seq?: number }).seq! + 1);
+      return next;
+    }),
+    edges: out.edges.map((e) => ({
+      ...e,
+      type: e.type ?? "flow",
+      // videoGen's old single "in" handle became the "ref" (ingredients)
+      // input — but generator→result edges keep their "in".
+      targetHandle:
+        e.targetHandle === "in" && (e.data as { kind?: string } | undefined)?.kind !== "result"
+          ? "ref"
+          : e.targetHandle,
+      data: { kind: "link", deletable: true, tone: "normal", ...(e.data ?? {}) },
+    })),
+  };
+  return out;
+}

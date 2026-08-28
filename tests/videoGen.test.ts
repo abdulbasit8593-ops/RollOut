@@ -1,0 +1,121 @@
+/**
+ * Video generation graph logic + the video-specific connection rules.
+ */
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { canvasStore } from "../src/state/canvasStore";
+import { generateVideos, slotEdgeOf } from "../src/gen/genFeature";
+import { isValidConnection } from "../src/canvas/edgeRules";
+import { clampDuration } from "../src/gen/models";
+import type { FlowEdgeData, GenVideoData } from "../src/types";
+
+function emptyDoc() {
+  return {
+    schemaVersion: 1 as const,
+    id: "c-vtest",
+    name: "vtest",
+    nodes: [],
+    edges: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+    updatedAt: 0,
+  };
+}
+
+const genVideos = () => canvasStore.getState().nodes.filter((n) => n.type === "genVideo");
+
+/** Drop one fake ready image + one fake ready video asset on the canvas. */
+function seedAssets() {
+  const created = canvasStore.getState().addAssetPlaceholders(
+    [
+      { path: "/pic.png", name: "pic.png", ephemeral: false },
+      { path: "/clip.mp4", name: "clip.mp4", ephemeral: false },
+    ],
+    { x: 0, y: 0 },
+  );
+  canvasStore.getState().hydrateAsset(created[0].nodeId, { kind: "image", status: "ready" });
+  canvasStore.getState().hydrateAsset(created[1].nodeId, { kind: "video", status: "ready" });
+  return { imageId: created[0].nodeId, videoId: created[1].nodeId };
+}
+
+beforeEach(() => {
+  canvasStore.getState().loadDoc(emptyDoc());
+});
+
+describe("generateVideos", () => {
+  it("creates <batch> preview nodes carrying the model + duration, then ready", async () => {
+    const genId = canvasStore.getState().addGenNode("videoGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { batch: 2, durationSec: 6, prompt: "castor pack demo" });
+
+    await generateVideos(genId, { instant: true });
+
+    const vids = genVideos();
+    expect(vids).toHaveLength(2);
+    for (const v of vids) {
+      const d = v.data as GenVideoData;
+      expect(d.status).toBe("ready");
+      expect(d.durationSec).toBe(6);
+      expect(d.blobKey).toBeTruthy();
+      expect(d.posterKey).toBeTruthy();
+      const edge = canvasStore.getState().edges.find((e) => e.source === genId && e.target === v.id);
+      expect((edge!.data as FlowEdgeData).kind).toBe("result");
+      expect((edge!.data as FlowEdgeData).deletable).toBe(false);
+    }
+  });
+});
+
+describe("video connection rules", () => {
+  it("frame slots accept images, never videos", () => {
+    const genId = canvasStore.getState().addGenNode("videoGen", { x: 500, y: 0 });
+    const { imageId, videoId } = seedAssets();
+    const nodes = canvasStore.getState().nodes;
+    expect(isValidConnection({ source: imageId, target: genId, sourceHandle: "out", targetHandle: "frameFirst" }, nodes)).toBe(true);
+    expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "frameFirst" }, nodes)).toBe(false);
+  });
+
+  it("video refs are legal ONLY on Omni Flash in Ingredients mode", () => {
+    const genId = canvasStore.getState().addGenNode("videoGen", { x: 500, y: 0 });
+    const { videoId } = seedAssets();
+
+    // default: omni-flash but FRAMES mode → videos rejected on the ref input
+    let nodes = canvasStore.getState().nodes;
+    expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(false);
+
+    canvasStore.getState().updateNodeData(genId, { mode: "ingredients" });
+    nodes = canvasStore.getState().nodes;
+    expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(true);
+
+    canvasStore.getState().updateNodeData(genId, { videoModel: "veo-3-1" });
+    nodes = canvasStore.getState().nodes;
+    expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(false);
+  });
+
+  it("a new frame-slot connection replaces the previous one", async () => {
+    const genId = canvasStore.getState().addGenNode("videoGen", { x: 700, y: 0 });
+    const { imageId } = seedAssets();
+    const second = canvasStore.getState().addAssetPlaceholders(
+      [{ path: "/pic2.png", name: "pic2.png", ephemeral: false }],
+      { x: 0, y: 400 },
+    );
+    canvasStore.getState().hydrateAsset(second[0].nodeId, { kind: "image", status: "ready" });
+
+    canvasStore.getState().onConnect({ source: imageId, target: genId, sourceHandle: "out", targetHandle: "frameFirst" });
+    await Promise.resolve(); // flush the edge-created microtask
+    canvasStore.getState().onConnect({ source: second[0].nodeId, target: genId, sourceHandle: "out", targetHandle: "frameFirst" });
+    await Promise.resolve();
+
+    const slot = slotEdgeOf(genId, "first");
+    expect(slot?.source).toBe(second[0].nodeId);
+    const slotEdges = canvasStore
+      .getState()
+      .edges.filter((e) => e.target === genId && (e.data as FlowEdgeData).slot === "first");
+    expect(slotEdges).toHaveLength(1);
+  });
+});
+
+describe("duration clamping", () => {
+  it("clamps 10s down when switching Omni → Veo", () => {
+    expect(clampDuration("veo-3-1", 10)).toBe(8);
+    expect(clampDuration("omni-flash", 10)).toBe(10);
+    expect(clampDuration("veo-3-1", 6)).toBe(6);
+  });
+});

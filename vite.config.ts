@@ -1,0 +1,28 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// Vite config. `strictPort` matters for Tauri: tauri.conf.json points at 5173.
+export default defineConfig({
+  plugins: [react()],
+  clearScreen: false,
+  server: {
+    port: 5173,
+    strictPort: true,
+    // NEVER watch src-tauri: cargo locks DLLs in target/ mid-compile and the
+    // watcher crashes with EBUSY on Windows (killing the whole dev command).
+    // Both forms on purpose — the function matcher works even where glob
+    // ignores are flaky (chokidar v4 / Node 24 on Windows).
+    watch: {
+      ignored: [
+        "**/src-tauri/**",
+        (p: string) => p.replaceAll("\\", "/").includes("/src-tauri/"),
+      ],
+    },
+  },
+  test: {
+    environment: "node",
+    globals: true,
+    include: ["tests/**/*.test.ts"],
+  },
+});

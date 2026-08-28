@@ -1,0 +1,280 @@
+/**
+ * The pipeline: "Build canvases" turns a structured document into two
+ * generation canvases inside the same project —
+ *
+ *   "{doc} · UGC"      one video generator per line, its prompt fully
+ *                      composed (master prompt + He/She says + spoken line
+ *                      with extras), duration and model taken from the line
+ *   "{doc} · B-Rolls"  per b-roll mark: the assigned clip as a video asset,
+ *                      or an image generator seeded with the marked text
+ *
+ * Rebuildable: nodes are stamped with their line/mark id, so pressing the
+ * button again updates prompts and settings in place, adds nodes for new
+ * lines, and removes ones whose line is gone — while your hand-arranged
+ * positions and any generated results survive.
+ */
+import type { Node } from "@xyflow/react";
+import { getStorage } from "../storage/storage";
+import { SCHEMA_VERSION, type CanvasDoc, type VideoModelId } from "../types";
+import { newId } from "../utils/ids";
+import { canvasStore } from "../state/canvasStore";
+import { refreshTabs, saveNow } from "../state/controller";
+import { useLibrary } from "../library/libraryStore";
+import type { LibraryRoot } from "../library/types";
+import type { LibraryItem } from "../library/types";
+import { log } from "../terminal/terminalStore";
+import { linePrompt, lineSpokenText } from "./docsCore";
+import type { DocEntry, DocModel } from "./types";
+
+export function docVideoModel(m: DocModel): VideoModelId {
+  return m === "omni" ? "omni-flash" : "veo-3-1";
+}
+
+export interface UgcSpec {
+  lineId: string;
+  label: string;
+  /** the spoken line, for result naming: "P1-L1 - First, apples." */
+  lineText: string;
+  prompt: string;
+  durationSec: number;
+  videoModel: VideoModelId;
+}
+
+export function ugcSpecs(doc: DocEntry): UgcSpec[] {
+  const mp = doc.masterPrompts[0];
+  const out: UgcSpec[] = [];
+  let hooks = 0;
+  let paras = 0;
+  for (const group of doc.groups) {
+    const tag = group.kind === "hook" ? `H${++hooks}` : `P${++paras}`;
+    group.lines.forEach((line, i) => {
+      out.push({
+        lineId: line.id,
+        label: `${tag}-L${i + 1}`,
+        lineText: lineSpokenText(line),
+        prompt: linePrompt(mp, lineSpokenText(line)),
+        durationSec: line.durationSec,
+        videoModel: docVideoModel(line.model),
+      });
+    });
+  }
+  return out;
+}
+
+export type BrollSpec =
+  | { kind: "clip"; markId: string; mediaKind?: "video" | "image"; name: string; path: string; blobKey?: string; posterKey?: string; durationSec?: number; width?: number; height?: number }
+  | { kind: "gen"; markId: string; prompt: string };
+
+function itemAbsPath(item: LibraryItem, roots: LibraryRoot[]): string {
+  for (const loc of item.locations) {
+    if (!roots.some((r) => r.id === loc.rootId)) continue;
+    if (loc.absPath) return loc.absPath;
+  }
+  return "";
+}
+
+export function brollSpecs(doc: DocEntry, items: Record<string, LibraryItem>, roots: LibraryRoot[] = []): BrollSpec[] {
+  const out: BrollSpec[] = [];
+  for (const group of doc.groups)
+    for (const line of group.lines)
+      for (const mark of line.brolls) {
+        const item = mark.clip ? items[mark.clip.itemId] : undefined;
+        if (mark.clip && item) {
+          out.push({
+            kind: "clip",
+            markId: mark.id,
+            mediaKind: (item.mediaKind ?? "video") as "video" | "image",
+            name: item.name,
+            path: itemAbsPath(item, roots),
+            blobKey: item.mediaBlobKey,
+            posterKey: item.posterKey,
+            durationSec: item.durationSec,
+            width: item.width,
+            height: item.height,
+          });
+        } else {
+          out.push({ kind: "gen", markId: mark.id, prompt: mark.text });
+        }
+      }
+  return out;
+}
+
+
+/** Formula positions can land on kept nodes — nudge down-right until free. */
+function freeSpot(pos: { x: number; y: number }, nodes: Node[]): { x: number; y: number } {
+  let p = { ...pos };
+  for (let i = 0; i < 16; i++) {
+    if (!nodes.some((n) => Math.abs(n.position.x - p.x) < 30 && Math.abs(n.position.y - p.y) < 30)) return p;
+    p = { x: p.x + 36, y: p.y + 36 };
+  }
+  return p;
+}
+
+/* ------------------------------ reconciliation ----------------------------- */
+
+function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; added: number; updated: number; removed: number } {
+  const byStamp = new Map<string, Node>();
+  for (const n of existing) {
+    const st = (n.data as { lineId?: string }).lineId;
+    if (n.type === "videoGen" && st) byStamp.set(st, n);
+  }
+  const specIds = new Set(specs.map((sp) => sp.lineId));
+  let added = 0;
+  let updated = 0;
+  const kept = existing.filter((n) => {
+    const st = (n.data as { lineId?: string }).lineId;
+    return !(n.type === "videoGen" && st && !specIds.has(st));
+  });
+  const removed = existing.length - kept.length;
+  const next = kept.map((n) => {
+    const st = (n.data as { lineId?: string }).lineId;
+    if (n.type !== "videoGen" || !st) return n;
+    const sp = specs.find((x) => x.lineId === st)!;
+    const d = n.data as { prompt?: string; durationSec?: number; videoModel?: string };
+    const changed = d.prompt !== sp.prompt || d.durationSec !== sp.durationSec || d.videoModel !== sp.videoModel;
+    if (!changed) return n; // untouched lines stay byte-identical on the canvas
+    updated++;
+    return { ...n, data: { ...n.data, prompt: sp.prompt, durationSec: sp.durationSec, videoModel: sp.videoModel, mode: "frames", label: sp.label, lineText: sp.lineText } };
+  });
+  specs.forEach((sp, i) => {
+    if (byStamp.has(sp.lineId)) return;
+    added++;
+    next.push({
+      id: newId("videoGen"),
+      type: "videoGen",
+      // one column on the far left; every gen's result tree grows rightward
+      position: freeSpot({ x: 90, y: 90 + i * 360 }, next),
+      width: 380,
+      data: { prompt: sp.prompt, videoModel: sp.videoModel, mode: "frames", durationSec: sp.durationSec, batch: 1, lineId: sp.lineId, label: sp.label, lineText: sp.lineText },
+    } as Node);
+  });
+  return { nodes: next, added, updated, removed };
+}
+
+function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; added: number; updated: number; removed: number } {
+  const byStamp = new Map<string, Node>();
+  for (const n of existing) {
+    const st = (n.data as { markId?: string }).markId;
+    if (st) byStamp.set(st, n);
+  }
+  const specIds = new Set(specs.map((sp) => sp.markId));
+  let added = 0;
+  let updated = 0;
+  const kept = existing.filter((n) => {
+    const st = (n.data as { markId?: string }).markId;
+    return !(st && !specIds.has(st));
+  });
+  const removed = existing.length - kept.length;
+  const next = kept.map((n) => {
+    const st = (n.data as { markId?: string }).markId;
+    if (!st) return n;
+    const sp = specs.find((x) => x.markId === st)!;
+    if (sp.kind === "gen" && n.type === "imageGen") {
+      const d = n.data as { prompt?: string };
+      if (d.prompt === sp.prompt) return n;
+      updated++;
+      return { ...n, data: { ...n.data, prompt: sp.prompt } };
+    }
+    if (sp.kind === "clip" && n.type === "asset") {
+      const d = n.data as { path?: string; name?: string };
+      if (d.path === sp.path && d.name === sp.name) return n;
+      updated++;
+      return { ...n, data: { ...n.data, path: sp.path, blobKey: sp.blobKey, posterKey: sp.posterKey, name: sp.name } };
+    }
+    // clip↔gen flips: drop and re-add below
+    byStamp.delete(st);
+    return null;
+  });
+  const flat = next.filter((n): n is Node => n !== null);
+  const flippedRemovals = next.length - flat.length;
+  specs.forEach((sp, i) => {
+    if (byStamp.has(sp.markId)) return;
+    added++;
+    const position = freeSpot({ x: 90, y: 90 + i * 380 }, flat);
+    if (sp.kind === "gen") {
+      flat.push({
+        id: newId("imageGen"),
+        type: "imageGen",
+        position,
+        width: 380,
+        data: { prompt: sp.prompt, model: "nano-banana-2", aspect: "9:16", batch: 1, markId: sp.markId },
+      } as Node);
+    } else {
+      flat.push({
+        id: newId("asset"),
+        type: "asset",
+        position,
+        width: 176,
+        height: 313,
+        data: {
+          kind: sp.mediaKind ?? "video",
+          name: sp.name,
+          path: sp.path,
+          blobKey: sp.blobKey,
+          posterKey: sp.posterKey,
+          status: "ready",
+          durationSec: sp.durationSec,
+          width: sp.width,
+          height: sp.height,
+          markId: sp.markId,
+        },
+      } as Node);
+    }
+  });
+  return { nodes: flat, added, updated, removed: removed + flippedRemovals };
+}
+
+/* --------------------------------- driver ---------------------------------- */
+
+async function upsertCanvas(
+  doc: DocEntry,
+  suffix: string,
+  reconcile: (existing: Node[]) => { nodes: Node[]; added: number; updated: number; removed: number },
+): Promise<{ added: number; updated: number; removed: number }> {
+  const storage = getStorage();
+  const name = `${doc.name} · ${suffix}`;
+  const metas = await storage.listCanvases();
+  const meta = metas.find((m) => m.projectId === doc.projectId && m.name === name);
+
+  // the target may be the canvas that's open right now — edit it live
+  const live = canvasStore.getState();
+  if (meta && live.id === meta.id) {
+    const r = reconcile(live.nodes);
+    canvasStore.getState().mutate((d) => ({ nodes: r.nodes, edges: d.edges }));
+    await saveNow();
+    return r;
+  }
+
+  const target: CanvasDoc = meta
+    ? (await storage.loadCanvas(meta.id))!
+    : {
+        schemaVersion: SCHEMA_VERSION,
+        id: newId("canvas"),
+        name,
+        projectId: doc.projectId,
+        viewport: { x: 0, y: 0, zoom: 0.8 },
+        nodes: [],
+        edges: [],
+        updatedAt: Date.now(),
+      };
+  const r = reconcile(target.nodes as Node[]);
+  await storage.saveCanvas({ ...target, nodes: r.nodes, updatedAt: Date.now() });
+  if (!meta) {
+    const index = await storage.getIndex();
+    await storage.setIndex({ ...index, order: [...index.order, target.id] });
+  }
+  return r;
+}
+
+export async function buildDocCanvases(doc: DocEntry): Promise<string> {
+  const items = useLibrary.getState().items;
+  const ugc = await upsertCanvas(doc, "UGC", (ex) => reconcileUgc(ex, ugcSpecs(doc)));
+  const roots = useLibrary.getState().roots;
+  const broll = await upsertCanvas(doc, "B-Rolls", (ex) => reconcileBroll(ex, brollSpecs(doc, items, roots)));
+  await refreshTabs(); // without this the new canvases exist but stay invisible
+  const msg =
+    `UGC: +${ugc.added} ~${ugc.updated} −${ugc.removed} · ` +
+    `B-Rolls: +${broll.added} ~${broll.updated} −${broll.removed}`;
+  log("build", `"${doc.name}" → ${msg}`);
+  return msg;
+}

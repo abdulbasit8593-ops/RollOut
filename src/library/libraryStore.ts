@@ -1,0 +1,533 @@
+/**
+ * The library's state + orchestration. Components render from here and call
+ * in; the pure logic lives in libraryCore.ts, the IO in libraryFs.ts.
+ *
+ * Scan flow (Add directory / Rescan):
+ *   pick root → walk + fingerprint (progress ticks) → read the root's
+ *   sidecar manifest → mergeScan (dedupe by content id, adopt manifest
+ *   metadata) → persist → write the manifest back → queue poster probes.
+ */
+import { create } from "zustand";
+import { IngestQueue } from "../media/ingestQueue";
+import { probeAndPoster } from "../media/probe";
+import { getStorage } from "../storage/storage";
+import { primePosterUrl } from "../media/posterUrls";
+import { isTauri } from "../platform/platform";
+import {
+  applyFilters,
+  collectFacets,
+  dropRoot,
+  mergeScan,
+  toManifest,
+  upsertExternalItem,
+  type ExternalEntry,
+} from "./libraryCore";
+import { getPosterUrl } from "../media/posterUrls";
+import { newId } from "../utils/ids";
+import { log } from "../terminal/terminalStore";
+import {
+  downloadJson,
+  itemSrc,
+  pickLibraryRoot,
+  readRootManifest,
+  scanRoot,
+  writeRootManifest,
+} from "./libraryFs";
+import { exportItems, pickExportFolder, type ExportProgress } from "./exporter";
+import { deleteItems as dbDeleteItems, deleteRoot as dbDeleteRoot, loadLibrary, saveItems, saveRoot } from "./libraryStorage";
+import {
+  EMPTY_FILTERS,
+  type LibraryFilters,
+  type LibraryItem,
+  type LibraryRoot,
+} from "./types";
+
+interface LibraryState {
+  ready: boolean;
+  roots: LibraryRoot[];
+  items: Record<string, LibraryItem>;
+  filters: LibraryFilters;
+  selectedId: string | null;
+  /** the item open in the player/editor panel (double-click) */
+  editingId: string | null;
+  hoveredId: string | null;
+  exporting: ExportProgress | null;
+  /** rootId → progress text while a scan runs */
+  scanning: Record<string, string>;
+  probing: number;
+  /** per-root scan progress: found so far / finished flag */
+  scanProgress: Record<string, { found: number; done: boolean }>;
+  /** the export bucket — right-click clips to add them; only these export */
+  bucketIds: string[];
+
+  init: () => Promise<void>;
+  addDirectory: () => Promise<void>;
+  rescanRoot: (rootId: string) => Promise<void>;
+  removeRoot: (rootId: string) => Promise<void>;
+  updateItem: (id: string, patch: Partial<LibraryItem>) => void;
+  setFilters: (patch: Partial<LibraryFilters>) => void;
+  clearFilters: () => void;
+  select: (id: string | null) => void;
+  openEditor: (id: string | null) => void;
+  purgeOffline: () => void;
+  /** canvas lifecycle: purge a deleted canvas's root+exclusive items,
+      retarget a safely-deleted canvas's root onto the surviving canvas,
+      prune roots whose canvas no longer exists */
+  purgeCanvasRoot: (canvasId: string) => void;
+  retargetCanvasRoot: (oldCanvasId: string, newCanvasId: string, newName: string) => void;
+  pruneCanvasRoots: (liveCanvasIds: string[], projectId: string | null) => void;
+  migrateGalleryData: () => Promise<void>;
+  resetLibrary: () => void;
+  seedFake: (n: number) => void;
+  setHovered: (id: string | null) => void;
+  exportManifests: () => Promise<void>;
+  exportBrolls: () => Promise<void>;
+  toggleBucket: (id: string) => void;
+  /** clips sent over from a canvas tab land under a "Canvas · name" root */
+  ingestExternal: (
+    entry: ExternalEntry & { mediaBlob?: Blob; posterBlob?: Blob },
+    ctx: { canvasId: string; canvasName: string },
+  ) => Promise<string>;
+}
+
+const probeQueue = new IngestQueue(2);
+const manifestTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export const useLibrary = create<LibraryState>((set, get) => {
+  /* ------------------------------ internals ------------------------------ */
+
+  const persistItems = (ids?: string[]) => {
+    const all = Object.values(get().items);
+    void saveItems(ids ? all.filter((it) => ids.includes(it.id)) : all);
+  };
+
+  /** Debounced sidecar write for every root an item touches (desktop). */
+  const scheduleManifest = (rootIds: Iterable<string>) => {
+    if (!isTauri) return;
+    for (const rootId of rootIds) {
+      clearTimeout(manifestTimers.get(rootId));
+      manifestTimers.set(
+        rootId,
+        setTimeout(() => {
+          const root = get().roots.find((r) => r.id === rootId);
+          if (!root || root.kind === "canvas") return;
+          void writeRootManifest(root, toManifest(get().items, rootId, Date.now()));
+        }, 1500),
+      );
+    }
+  };
+
+  /** Fill duration / dimensions / poster for items that lack them. */
+  const queueProbes = () => {
+    const { items, roots } = get();
+    for (const item of Object.values(items)) {
+      if (item.missing || item.posterKey || item.probeQueued) continue;
+      if ((item.mediaKind ?? "video") === "image") {
+        if (item.width) continue;
+        const isrc = itemSrc(item, roots);
+        if (!isrc) continue;
+        set((s2) => ({ items: { ...s2.items, [item.id]: { ...s2.items[item.id], probeQueued: true } } }));
+        probeQueue.enqueue({
+          run: async () => {
+            await new Promise<void>((resolve) => {
+              const img = new Image();
+              img.onload = () => {
+                get().updateItem(item.id, { width: img.naturalWidth, height: img.naturalHeight });
+                resolve();
+              };
+              img.onerror = () => resolve();
+              img.src = isrc;
+            });
+          },
+        });
+        continue;
+      }
+      const src = itemSrc(item, roots);
+      if (!src) continue;
+      set((s) => ({
+        probing: s.probing + 1,
+        items: { ...s.items, [item.id]: { ...s.items[item.id], probeQueued: true } },
+      }));
+      probeQueue.enqueue({
+        run: async () => {
+          try {
+            const result = await probeAndPoster(src, "video");
+            const posterKey = `libposter:${item.id}`;
+            await getStorage().setPoster(posterKey, result.poster);
+            primePosterUrl(posterKey, result.poster);
+            get().updateItem(item.id, {
+              posterKey,
+              durationSec: result.durationSec,
+              width: result.width,
+              height: result.height,
+            });
+          } catch (err) {
+            console.warn("library.probe", { id: item.id, err: String(err) });
+          } finally {
+            set((s) => ({ probing: Math.max(0, s.probing - 1) }));
+          }
+        },
+      });
+    }
+  };
+
+  const runScan = async (root: LibraryRoot) => {
+    set((s) => ({ scanning: { ...s.scanning, [root.id]: "scanning…" } }));
+    try {
+      const entries = await scanRoot(root, (p) =>
+        set((s) => ({
+          scanning: { ...s.scanning, [root.id]: `${p.hashed}/${p.found} fingerprinted` },
+        })),
+      );
+      const manifest = await readRootManifest(root);
+      const merged = mergeScan(get().items, root.id, entries, manifest, Date.now());
+      const updatedRoot = { ...root, lastScanAt: Date.now() };
+      set((s) => ({
+        items: merged,
+        roots: s.roots.map((r) => (r.id === root.id ? updatedRoot : r)),
+      }));
+      persistItems();
+      void saveRoot(updatedRoot);
+      if (isTauri) void writeRootManifest(updatedRoot, toManifest(merged, root.id, Date.now()));
+      queueProbes();
+    } finally {
+      set((s) => {
+        const scanning = { ...s.scanning };
+        delete scanning[root.id];
+        return { scanning };
+      });
+    }
+  };
+
+  /* -------------------------------- public -------------------------------- */
+
+  return {
+    ready: false,
+    roots: [],
+    items: {},
+    filters: EMPTY_FILTERS,
+    selectedId: null,
+    editingId: null,
+    hoveredId: null,
+    exporting: null,
+    scanning: {},
+    probing: 0,
+    scanProgress: {},
+    bucketIds: [],
+
+    init: async () => {
+      console.log("[boot] library.init start", performance.now().toFixed(0));
+      if (get().ready) return;
+      const { items, roots } = await loadLibrary();
+      const map: Record<string, LibraryItem> = {};
+      for (const it of items) map[it.id] = { ...it, probeQueued: false };
+      // Browser-demo roots can't survive a reload — their items go missing.
+      const live = roots.filter((r) => !r.ephemeral);
+      let cleaned = map;
+      for (const dead of roots.filter((r) => r.ephemeral)) {
+        cleaned = dropRoot(cleaned, dead.id);
+        void dbDeleteRoot(dead.id);
+      }
+      set({ ready: true, roots: live, items: cleaned });
+      // canvas-generated clips: warm their blob URLs so cards/editor can play
+      for (const it of Object.values(cleaned)) {
+        if (it.mediaBlobKey) void getPosterUrl(it.mediaBlobKey);
+      }
+      queueProbes();
+      console.log("[boot] library.init end", performance.now().toFixed(0));
+      void get().migrateGalleryData();
+    },
+
+    migrateGalleryData: async () => {
+      if (localStorage.getItem("bcv:galleryMigrated")) return;
+      localStorage.setItem("bcv:galleryMigrated", "1");
+      try {
+        const dbs = (await indexedDB.databases?.()) ?? [];
+        if (!dbs.some((d) => d.name === "broll-gallery")) return;
+        const { openDB } = await import("idb");
+        const gdb = await openDB("broll-gallery", 1);
+        const groots = (await gdb.getAll("roots")) as { id: string; path: string; name: string }[];
+        const gitems = (await gdb.getAll("items")) as {
+          id: string;
+          name: string;
+          source: { kind: string; projectId?: string; projectName?: string; blobKey?: string; posterKey?: string };
+          liked?: boolean;
+          tags: string[];
+          category?: string;
+          width?: number;
+          height?: number;
+        }[];
+        // folders become library directories (rescanned as image sources)
+        for (const gr of groots) {
+          if (get().roots.some((r) => r.path === gr.path)) continue;
+          const root = { id: newId("root"), kind: "fs", path: gr.path, name: gr.name, addedAt: Date.now() } as import("./types").LibraryRoot;
+          set((st) => ({ roots: [...st.roots, root] }));
+          void saveRoot(root as never);
+          void runScan(root as never);
+        }
+        // published images become app-owned library items
+        const now = Date.now();
+        const items = { ...get().items };
+        let n = 0;
+        for (const gi of gitems) {
+          if (gi.source.kind !== "published") continue;
+          const blob = gi.source.blobKey ?? gi.source.posterKey;
+          if (!blob) continue;
+          if (Object.values(items).some((it) => it.mediaBlobKey === blob)) continue;
+          const id = newId("item");
+          items[id] = {
+            id,
+            hash: `pub:${blob}`,
+            size: 0,
+            locations: [],
+            mediaBlobKey: blob,
+            posterKey: gi.source.posterKey,
+            name: gi.name,
+            description: "",
+            categories: [gi.category ?? `From: ${gi.source.projectName ?? "project"}`],
+            tags: gi.tags ?? [],
+            stars: gi.liked ? 3 : 0,
+            color: null,
+            width: gi.width,
+            height: gi.height,
+            mediaKind: "image",
+            origin: { projectId: gi.source.projectId, projectName: gi.source.projectName },
+            addedAt: now,
+            updatedAt: now,
+          } as never;
+          n++;
+        }
+        if (n > 0) {
+          set({ items });
+          persistItems();
+        }
+        gdb.close();
+        indexedDB.deleteDatabase("broll-gallery");
+        log("library", `migrated gallery: ${groots.length} folder(s), ${n} published image(s)`);
+      } catch (err) {
+        log("library", `gallery migration skipped: ${String(err)}`);
+      }
+    },
+
+    addDirectory: async () => {
+      const root = await pickLibraryRoot();
+      if (!root) return;
+      if (get().roots.some((r) => r.path === root.path && !root.ephemeral)) return;
+      set((s) => ({ roots: [...s.roots, root] }));
+      void saveRoot(root);
+      await runScan(root);
+    },
+
+    rescanRoot: async (rootId) => {
+      const root = get().roots.find((r) => r.id === rootId);
+      if (root && root.kind !== "canvas") await runScan(root);
+    },
+
+    removeRoot: async (rootId) => {
+      set((s) => ({
+        roots: s.roots.filter((r) => r.id !== rootId),
+        items: dropRoot(s.items, rootId),
+        filters: s.filters.rootId === rootId ? { ...s.filters, rootId: null } : s.filters,
+      }));
+      void dbDeleteRoot(rootId);
+      persistItems();
+    },
+
+    updateItem: (id, patch) => {
+      const current = get().items[id];
+      if (!current) return;
+      const next = { ...current, ...patch, updatedAt: Date.now() };
+      set((s) => ({ items: { ...s.items, [id]: next } }));
+      void saveItems([next]);
+      scheduleManifest(new Set(next.locations.map((l) => l.rootId)));
+    },
+
+    setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
+    clearFilters: () => set((s) => ({ filters: { ...EMPTY_FILTERS, rootId: s.filters.rootId, sort: s.filters.sort } })),
+    select: (id) => set({ selectedId: id }),
+    openEditor: (id) => set({ editingId: id, selectedId: id, hoveredId: null }),
+
+    /** Drop every item whose files are gone (the "file offline" ghosts). */
+    purgeCanvasRoot: (canvasId) => {
+      const root = get().roots.find((r) => r.kind === "canvas" && r.path === `canvas://${canvasId}`);
+      if (!root) return;
+      const items = { ...get().items };
+      const goners: string[] = [];
+      for (const it of Object.values(items)) {
+        const locs = it.locations.filter((l) => l.rootId !== root.id);
+        if (locs.length === it.locations.length) continue;
+        if (locs.length === 0 && !(it as { global?: boolean }).global) {
+          delete items[it.id];
+          goners.push(it.id);
+        } else items[it.id] = { ...it, locations: locs };
+      }
+      set({ roots: get().roots.filter((r) => r.id !== root.id), items });
+      void dbDeleteRoot(root.id);
+      if (goners.length) void dbDeleteItems(goners);
+      persistItems();
+      log("library", `purged canvas root ${canvasId}: ${goners.length} item(s)`);
+    },
+    retargetCanvasRoot: (oldCanvasId, newCanvasId, newName) => {
+      const roots = [...get().roots];
+      const oldRoot = roots.find((r) => r.kind === "canvas" && r.path === `canvas://${oldCanvasId}`);
+      if (!oldRoot) return;
+      const target = roots.find((r) => r.kind === "canvas" && r.path === `canvas://${newCanvasId}`);
+      if (!target) {
+        const moved = { ...oldRoot, path: `canvas://${newCanvasId}`, name: `Canvas · ${newName}` };
+        set({ roots: roots.map((r) => (r.id === oldRoot.id ? moved : r)) });
+        void saveRoot(moved as never);
+        return;
+      }
+      const items = { ...get().items };
+      for (const it of Object.values(items)) {
+        if (!it.locations.some((l) => l.rootId === oldRoot.id)) continue;
+        items[it.id] = {
+          ...it,
+          locations: it.locations.map((l) => (l.rootId === oldRoot.id ? { ...l, rootId: target.id } : l)),
+        };
+      }
+      set({ roots: roots.filter((r) => r.id !== oldRoot.id), items });
+      void dbDeleteRoot(oldRoot.id);
+      persistItems();
+    },
+    pruneCanvasRoots: (liveCanvasIds, projectId) => {
+      const live = new Set(liveCanvasIds.map((id) => `canvas://${id}`));
+      for (const r of get().roots) {
+        if (r.kind !== "canvas" || live.has(r.path)) continue;
+        // only this project's roots — plus legacy unstamped junk
+        if (r.projectId && r.projectId !== projectId) continue;
+        get().purgeCanvasRoot(r.path.slice("canvas://".length));
+      }
+    },
+
+    purgeOffline: () => {
+      const items = Object.fromEntries(Object.entries(get().items).filter(([, it]) => !it.missing));
+      const removed = Object.keys(get().items).length - Object.keys(items).length;
+      set({ items });
+      log("library", `purged ${removed} offline item(s)`);
+    },
+
+    /** Nuke the library: items, roots, progress. A clean slate. */
+    resetLibrary: () => {
+      set({ items: {}, roots: get().roots.filter(() => false), scanProgress: {}, selectedId: null, editingId: null });
+      log("library", "library reset");
+    },
+
+    /** Dev: seed N fake items to prove the grid at scale. */
+    seedFake: (n: number) => {
+      const items = { ...get().items };
+      const aspects: [number, number][] = [[9, 16], [16, 9], [1, 1], [4, 5], [3, 4]];
+      for (let i = 0; i < n; i++) {
+        const [w, h] = aspects[i % aspects.length];
+        const id = `seed_${Date.now()}_${i}`;
+        items[id] = {
+          id,
+          hash: id,
+          size: 0,
+          locations: [],
+          name: `seed clip ${i + 1}`,
+          description: "",
+          categories: i % 7 === 0 ? ["seeded"] : [],
+          tags: [],
+          stars: 0,
+          color: null,
+          width: w * 120,
+          height: h * 120,
+          mediaKind: i % 3 === 2 ? "image" : "video",
+          addedAt: Date.now() - i * 1000,
+          updatedAt: Date.now(),
+        } as never;
+      }
+      set({ items });
+      log("library", `seeded ${n} fake item(s)`);
+    },
+    setHovered: (id) => set({ hoveredId: id }),
+
+    exportBrolls: async () => {
+      if (get().exporting) return;
+      const items = get().bucketIds.map((id) => get().items[id]).filter(Boolean);
+      if (items.length === 0) return;
+      const dest = await pickExportFolder();
+      if (!dest) return;
+      set({ exporting: { total: items.length, done: 0, current: "" } });
+      try {
+        const result = await exportItems(items, get().roots, dest, (p) => set({ exporting: p }));
+        console.info("library.export.done", result);
+      } finally {
+        set({ exporting: null });
+      }
+    },
+
+    toggleBucket: (id) =>
+      set((s) => ({
+        bucketIds: s.bucketIds.includes(id) ? s.bucketIds.filter((x) => x !== id) : [...s.bucketIds, id],
+      })),
+
+    ingestExternal: async (entry, ctx) => {
+      // find-or-create the virtual root for this canvas
+      const path = `canvas://${ctx.canvasId}`;
+      let root = get().roots.find((r) => r.path === path);
+      if (!root) {
+        root = {
+          id: newId("root"),
+          kind: "canvas",
+          path,
+          name: `Canvas · ${ctx.canvasName}`,
+          addedAt: Date.now(),
+          projectId: (await import("../projects/projectsStore")).useProjects.getState().activeId ?? undefined,
+        };
+        set((s) => ({ roots: [...s.roots, root!] }));
+        void saveRoot(root);
+      }
+      const { items, id } = upsertExternalItem(get().items, root.id, entry, Date.now());
+      // store the bytes + poster so the clip outlives its canvas node
+      const patch: Partial<LibraryItem> = {};
+      if (entry.mediaBlob) {
+        const mediaBlobKey = `libmedia:${id}`;
+        await getStorage().setPoster(mediaBlobKey, entry.mediaBlob);
+        primePosterUrl(mediaBlobKey, entry.mediaBlob, true);
+        patch.mediaBlobKey = mediaBlobKey;
+      }
+      if (entry.posterBlob) {
+        const posterKey = `libposter:${id}`;
+        await getStorage().setPoster(posterKey, entry.posterBlob);
+        primePosterUrl(posterKey, entry.posterBlob, true);
+        patch.posterKey = posterKey;
+      }
+      const merged = { ...items, [id]: { ...items[id], ...patch } };
+      set({ items: merged });
+      void saveItems([merged[id]]);
+      return id;
+    },
+
+    exportManifests: async () => {
+      const { roots, items } = get();
+      if (isTauri) {
+        for (const root of roots) {
+          if (root.kind === "canvas") continue;
+          await writeRootManifest(root, toManifest(items, root.id, Date.now()));
+        }
+      } else {
+        downloadJson("broll-library.json", {
+          schema: "broll-library",
+          version: 1,
+          updatedAt: Date.now(),
+          roots: roots.map((r) => ({ id: r.id, name: r.name })),
+          items,
+        });
+      }
+    },
+  };
+});
+
+/** Selector helpers used by the components. */
+export function useFilteredItems(): LibraryItem[] {
+  const items = useLibrary((s) => s.items);
+  const filters = useLibrary((s) => s.filters);
+  return applyFilters(Object.values(items), filters);
+}
+
+export function useFacets(): { tags: string[]; categories: string[] } {
+  const items = useLibrary((s) => s.items);
+  return collectFacets(Object.values(items));
+}

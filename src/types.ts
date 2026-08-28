@@ -1,0 +1,188 @@
+/**
+ * Shared types for the whole app. If you are new to the codebase, read this
+ * file first — every other module speaks in these words.
+ */
+import type { Edge, Node, Viewport } from "@xyflow/react";
+
+/** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts */
+export const SCHEMA_VERSION = 2;
+
+/** The two cursor tools in the dock. */
+export type Tool = "select" | "hand";
+
+/** Generation node flavors. */
+export type GenKind = "imageGen" | "videoGen";
+
+/** Image models available in the picker (only these two for now). */
+export type ModelId = "nano-banana-pro" | "nano-banana-2";
+/** Video models. */
+export type VideoModelId = "veo-3-1" | "omni-flash";
+/** Video reference mode: first/last frame slots, or a pile of ingredients. */
+export type VideoMode = "frames" | "ingredients";
+export type Aspect = "16:9" | "4:3" | "1:1" | "3:4" | "9:16";
+export type Batch = 1 | 2 | 3 | 4;
+
+export type AssetKind = "video" | "image";
+export type AssetStatus = "processing" | "ready" | "error";
+
+/** Data stored inside a generation node (image or video generator). */
+export interface GenNodeData {
+  prompt: string;
+  batch?: Batch;
+  /** image-gen settings */
+  model?: ModelId;
+  aspect?: Aspect;
+  /** video-gen settings */
+  videoModel?: VideoModelId;
+  mode?: VideoMode;
+  durationSec?: number;
+  /** true when this node's reference images are stacked into a pile */
+  refsCollapsed?: boolean;
+  /** React Flow requires node data to be an open record. */
+  [key: string]: unknown;
+}
+
+/** Real job lifecycle of a generated result card. */
+export type GenStatus = "queued" | "generating" | "ready" | "failed";
+
+/** Data of an image produced by a generation node (the "image preview box"). */
+export interface GenImageData {
+  status: GenStatus;
+  /** human-readable failure reason when status === "failed" */
+  error?: string;
+  /** id of the imageGen node that produced it + which Run click (batch) */
+  genId: string;
+  batchId: string;
+  /** blob key in storage (posters store) once ready */
+  blobKey?: string;
+  prompt: string;
+  model: ModelId;
+  aspect: Aspect;
+  width?: number;
+  height?: number;
+  name: string;
+  avgColor?: string;
+  /** curation state within its batch */
+  picked?: boolean;
+  dimmed?: boolean;
+  stacked?: boolean;
+  liked?: boolean;
+  /** management (metadata panel) */
+  tags?: string[];
+  category?: string;
+  [key: string]: unknown;
+}
+
+/** Data of a video produced by a video generation node. */
+export interface GenVideoData {
+  status: GenStatus;
+  /** human-readable failure reason when status === "failed" */
+  error?: string;
+  genId: string;
+  batchId: string;
+  /** webm blob key once ready + a jpeg poster key for the card */
+  blobKey?: string;
+  posterKey?: string;
+  prompt: string;
+  videoModel: VideoModelId;
+  durationSec: number;
+  width?: number;
+  height?: number;
+  name: string;
+  avgColor?: string;
+  picked?: boolean;
+  dimmed?: boolean;
+  stacked?: boolean;
+  liked?: boolean;
+  tags?: string[];
+  category?: string;
+  [key: string]: unknown;
+}
+
+/** Data carried by every edge (see canvas/edges/FlowEdge.tsx). */
+export interface FlowEdgeData {
+  /** ref = feeds a generator · result = generator output · link = misc
+   *  note = a text node attaching information to any node */
+  kind: "ref" | "result" | "link" | "note";
+  /** which frame slot a video-gen reference fills (frames mode) */
+  slot?: "first" | "last";
+  /** user-initiated edges get the mid-point ✕; auto (result) edges don't */
+  deletable?: boolean;
+  tone?: "normal" | "accent" | "dim";
+  /** when a stack is collapsed, the one visible edge shows this count */
+  countLabel?: number;
+  [key: string]: unknown;
+}
+
+/** Data stored inside a dropped media (asset) node. */
+export interface AssetNodeData {
+  /** Absolute file path in Tauri mode; a blob: URL in browser demo mode. */
+  path: string;
+  /** blob-store key when the bytes live in storage (e.g. prompt images) */
+  blobKey?: string;
+  name: string;
+  kind: AssetKind;
+  status: AssetStatus;
+  /**
+   * true when the file came from browser drag-and-drop (blob URL). Those
+   * assets only live for the session — the badge in the UI says "session".
+   */
+  ephemeral?: boolean;
+  /** true when the same path already existed on this canvas at drop time. */
+  dup?: boolean;
+  /** shown as a badge on cards ("uploaded" vs generated) */
+  origin?: "uploaded";
+  /** stacked = collapsed into a reference pile next to a generator */
+  stacked?: boolean;
+  /** ♥ — liked cards are never collapsed into piles by Rearrange */
+  liked?: boolean;
+  /** management (metadata panel) */
+  tags?: string[];
+  category?: string;
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  /** Key of the poster thumbnail in storage (see media/posterUrls.ts). */
+  posterKey?: string;
+  /** Average poster color, used by the zoomed-out LOD rectangles + minimap. */
+  avgColor?: string;
+  /** Reserved for the future join with ClipPilot's global library (E6). Unused. */
+  contentHash?: string;
+  error?: string;
+  [key: string]: unknown;
+}
+
+/** One saved canvas document — exactly what goes to storage as JSON. */
+export interface CanvasDoc {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  viewport: Viewport;
+  nodes: Node[];
+  edges: Edge[];
+  updatedAt: number;
+  projectId?: string;
+}
+
+/** Lightweight listing info for the tab strip. */
+export interface CanvasMeta {
+  id: string;
+  name: string;
+  updatedAt: number;
+  /** which project this canvas belongs to (unstamped = legacy, adopted on boot) */
+  projectId?: string;
+}
+
+/** A file arriving from an OS drop, the picker, or browser drag-and-drop. */
+export interface DroppedFile {
+  path: string;
+  name: string;
+  ephemeral: boolean;
+}
+
+/** Data of a sticky text-note node. Its outgoing "note" edges attach the
+ *  text as information to any node they reach. */
+export interface TextNodeData {
+  text: string;
+  [key: string]: unknown;
+}

@@ -1,0 +1,55 @@
+{
+  "index": "H1-L1",
+  "kind": "hook",
+  "order": {
+    "group": 1,
+    "line": 1,
+    "documentLine": 1
+  },
+  "line": "This will break down everything trapped in your gut, biofilm, parasites, and years of stuck waste.",
+  "prompt": "Static camera. Strong american accent. She says: \"This will break down everything trapped in your gut, biofilm, parasites, and years of stuck waste.\"",
+  "leftExtras": [],
+  "rightExtras": [],
+  "words": 16,
+  "durationSec": 8,
+  "model": "veo-3.1",
+  "startFrame": null,
+  "endFrame": null,
+  "brolls": [
+    {
+      "order": 1,
+      "text": "biofilm",
+      "start": 53,
+      "end": 60,
+      "startFrame": null,
+      "endFrame": null,
+      "clip": null
+    },
+    {
+      "order": 2,
+      "text": "parasites,",
+      "start": 62,
+      "end": 72,
+      "startFrame": null,
+      "endFrame": null,
+      "clip": {
+        "itemId": "br_3d0610655ab264e1",
+        "name": "Large_intestine_swollen_red_infl…_202606180432",
+        "posterKey": "libposter:br_3d0610655ab264e1"
+      }
+    },
+    {
+      "order": 3,
+      "text": "and years of stuck waste.",
+      "start": 73,
+      "end": 98,
+      "startFrame": null,
+      "endFrame": null,
+      "clip": {
+        "itemId": "br_8a9b6cc8f972f639",
+        "name": "01-03",
+        "posterKey": "libposter:br_8a9b6cc8f972f639"
+      }
+    }
+  ]
+}

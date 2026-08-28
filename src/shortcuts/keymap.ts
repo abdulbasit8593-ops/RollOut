@@ -1,0 +1,304 @@
+/**
+ * Every keyboard shortcut in the app lives in THIS list. The `?` cheatsheet
+ * renders from it, so the list is also the documentation — add an entry here
+ * and it ships with its own help text.
+ *
+ * Deliberately unbound: Ctrl+W (browsers/OS windows own it) — close canvases
+ * from the tab strip instead.
+ */
+import { useApp } from "../state/appStore";
+import { canvasStore } from "../state/canvasStore";
+import {
+  createCanvas,
+  cycleCanvas,
+  jumpToCanvas,
+} from "../state/controller";
+import { getRf } from "../canvas/rfInstance";
+
+export interface ShortcutEntry {
+  keys: string; // display text, e.g. "Ctrl+Z"
+  label: string;
+  group: "Tools" | "View" | "Edit" | "Canvases" | "Help";
+  match: (e: KeyboardEvent) => boolean;
+  action: () => void;
+}
+
+/** ctrl on Windows/Linux, cmd on macOS — treated the same everywhere. */
+function ctrl(e: KeyboardEvent): boolean {
+  return e.ctrlKey || e.metaKey;
+}
+function plain(e: KeyboardEvent, key: string): boolean {
+  return !ctrl(e) && !e.altKey && e.key.toLowerCase() === key;
+}
+
+function fitAll(): void {
+  getRf()?.fitView({ padding: 0.15, duration: 250 });
+}
+function zoomToSelection(): void {
+  const selected = canvasStore.getState().nodes.filter((n) => n.selected);
+  if (selected.length === 0) return fitAll();
+  getRf()?.fitView({ nodes: selected.map((n) => ({ id: n.id })), padding: 0.35, duration: 250 });
+}
+
+export const SHORTCUTS: ShortcutEntry[] = [
+  // Tools -------------------------------------------------------------
+  {
+    keys: "V",
+    label: "Select tool",
+    group: "Tools",
+    match: (e) => plain(e, "v"),
+    action: () => useApp.getState().setTool("select"),
+  },
+  {
+    keys: "H",
+    label: "Hand tool (pan)",
+    group: "Tools",
+    match: (e) => plain(e, "h"),
+    action: () => useApp.getState().setTool("hand"),
+  },
+  {
+    keys: "Space (hold)",
+    label: "Temporary hand tool",
+    group: "Tools",
+    match: () => false, // handled specially in useShortcuts (keydown+keyup)
+    action: () => undefined,
+  },
+
+  // View ---------------------------------------------------------------
+  {
+    keys: "F",
+    label: "Fit everything in view",
+    group: "View",
+    match: (e) => plain(e, "f"),
+    action: fitAll,
+  },
+  {
+    keys: "Z",
+    label: "Zoom to selection",
+    group: "View",
+    match: (e) => plain(e, "z"),
+    action: zoomToSelection,
+  },
+  {
+    keys: "Ctrl + =",
+    label: "Zoom in",
+    group: "View",
+    match: (e) => ctrl(e) && (e.key === "=" || e.key === "+"),
+    action: () => getRf()?.zoomIn({ duration: 150 }),
+  },
+  {
+    keys: "Ctrl + -",
+    label: "Zoom out",
+    group: "View",
+    match: (e) => ctrl(e) && e.key === "-",
+    action: () => getRf()?.zoomOut({ duration: 150 }),
+  },
+  {
+    keys: "Ctrl + 0",
+    label: "Zoom to 100%",
+    group: "View",
+    match: (e) => ctrl(e) && e.key === "0",
+    action: () => getRf()?.zoomTo(1, { duration: 150 }),
+  },
+
+  // Edit ---------------------------------------------------------------
+  {
+    keys: "Delete",
+    label: "Delete selection",
+    group: "Edit",
+    match: (e) => !ctrl(e) && (e.key === "Delete" || e.key === "Backspace"),
+    action: () => canvasStore.getState().deleteSelected(),
+  },
+  {
+    keys: "Ctrl + A",
+    label: "Select all",
+    group: "Edit",
+    match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "a",
+    action: () => canvasStore.getState().selectAll(),
+  },
+  {
+    keys: "Ctrl + D",
+    label: "Duplicate selection",
+    group: "Edit",
+    match: (e) => ctrl(e) && e.key.toLowerCase() === "d",
+    action: () => canvasStore.getState().duplicateSelected(),
+  },
+  {
+    keys: "Ctrl + Z",
+    label: "Undo",
+    group: "Edit",
+    match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z",
+    action: () => canvasStore.getState().undo(),
+  },
+  {
+    keys: "Ctrl + Shift + Z",
+    label: "Redo",
+    group: "Edit",
+    match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y"),
+    action: () => canvasStore.getState().redo(),
+  },
+  {
+    keys: "Esc",
+    label: "Clear selection / close overlay",
+    group: "Edit",
+    match: (e) => e.key === "Escape",
+    action: () => {
+      const app = useApp.getState();
+      if (app.cheatsheetOpen) return app.toggleCheatsheet(false);
+      if (app.rightOpen) return app.toggleRight(false);
+      canvasStore.getState().clearSelection();
+    },
+  },
+
+  // Canvases -----------------------------------------------------------
+  {
+    keys: "Ctrl + T",
+    label: "New canvas",
+    group: "Canvases",
+    match: (e) => ctrl(e) && e.key.toLowerCase() === "t",
+    action: () => void createCanvas(),
+  },
+  {
+    keys: "Ctrl + Tab",
+    label: "Next canvas",
+    group: "Canvases",
+    match: (e) => ctrl(e) && !e.shiftKey && e.key === "Tab",
+    action: () => void cycleCanvas(1),
+  },
+  {
+    keys: "Ctrl + Shift + Tab",
+    label: "Previous canvas",
+    group: "Canvases",
+    match: (e) => ctrl(e) && e.shiftKey && e.key === "Tab",
+    action: () => void cycleCanvas(-1),
+  },
+  {
+    keys: "Ctrl + 1…9",
+    label: "Jump to canvas 1…9",
+    group: "Canvases",
+    match: (e) => ctrl(e) && e.key >= "1" && e.key <= "9",
+    action: () => undefined, // needs the digit — handled in useShortcuts
+  },
+
+  // Help ---------------------------------------------------------------
+  {
+    keys: "?",
+    label: "Show this cheatsheet",
+    group: "Help",
+    match: (e) => e.key === "?",
+    action: () => useApp.getState().toggleCheatsheet(),
+  },
+];
+
+/** true when the event target is a place people type. (Duck-typed so it's testable outside a browser.) */
+export function isEditableTarget(e: Event): boolean {
+  const t = e.target as { tagName?: unknown; isContentEditable?: unknown } | null;
+  if (!t || typeof t.tagName !== "string") return false;
+  const tag = t.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable === true;
+}
+
+/**
+ * Run the first matching shortcut. Returns true when one handled the event.
+ * (Pure enough to unit-test with fake event objects.)
+ */
+export function dispatchShortcut(e: KeyboardEvent): boolean {
+  // Ctrl+1..9 needs the digit, so it's special-cased before the table.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9") {
+    void jumpToCanvas(Number(e.key));
+    return true;
+  }
+  for (const entry of SHORTCUTS) {
+    if (entry.match(e)) {
+      entry.action();
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ===================== rebindable actions (Settings-editable) =====================
+ * A second, user-editable layer on top of the fixed table above. Every
+ * action has a default combo; overrides persist; consumers call
+ * matchesKey(e, id) at event time. */
+import { create } from "zustand";
+
+export interface KeyAction {
+  id: string;
+  label: string;
+  def: string;
+}
+
+export const KEY_ACTIONS: KeyAction[] = [
+  { id: "canvas.delete", label: "Canvas · delete selection", def: "D" },
+  { id: "canvas.copy", label: "Canvas · copy selection", def: "Ctrl+C" },
+  { id: "canvas.paste", label: "Canvas · paste", def: "Ctrl+V" },
+  { id: "editor.playPause", label: "Video · play / pause", def: "Ctrl+Space" },
+  { id: "editor.restart", label: "Video · restart from In point", def: "Ctrl+Shift+Space" },
+  { id: "editor.screenshot", label: "Video · take screenshot", def: "F" },
+  { id: "editor.seekBackFrames", label: "Video · back 3 frames", def: "ArrowLeft" },
+  { id: "editor.seekFwdFrames", label: "Video · forward 3 frames", def: "ArrowRight" },
+  { id: "editor.seekBack5s", label: "Video · back 5 seconds", def: "Ctrl+ArrowLeft" },
+  { id: "editor.seekFwd5s", label: "Video · forward 5 seconds", def: "Ctrl+ArrowRight" },
+];
+
+interface KeymapState {
+  overrides: Record<string, string>;
+  setKey: (actionId: string, combo: string | null) => void;
+}
+
+export const useKeymap = create<KeymapState>((set) => ({
+  overrides: (() => {
+    try {
+      return JSON.parse(localStorage.getItem("bcv:keys") ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  })(),
+  setKey: (actionId, combo) =>
+    set((s) => {
+      const overrides = { ...s.overrides };
+      if (combo == null) delete overrides[actionId];
+      else overrides[actionId] = combo;
+      localStorage.setItem("bcv:keys", JSON.stringify(overrides));
+      return { overrides };
+    }),
+}));
+
+export function keyOf(actionId: string): string {
+  const o = useKeymap.getState().overrides[actionId];
+  if (o) return o;
+  return KEY_ACTIONS.find((a) => a.id === actionId)?.def ?? "";
+}
+
+function normalizeKeyName(k: string): string {
+  if (k === " ") return "Space";
+  return k.length === 1 ? k.toUpperCase() : k;
+}
+
+/** Build a combo string from a keyboard event (the Settings recorder). */
+export function comboFromEvent(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): string | null {
+  const k = e.key;
+  if (k === "Control" || k === "Shift" || k === "Alt" || k === "Meta") return null;
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.altKey) parts.push("Alt");
+  parts.push(normalizeKeyName(k));
+  return parts.join("+");
+}
+
+/** Does the event match the (possibly overridden) combo for the action? */
+export function matchesKey(
+  e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  actionId: string,
+): boolean {
+  const combo = keyOf(actionId);
+  if (!combo) return false;
+  const parts = combo.split("+");
+  const key = parts[parts.length - 1];
+  if ((e.ctrlKey || e.metaKey) !== parts.includes("Ctrl")) return false;
+  if (e.shiftKey !== parts.includes("Shift")) return false;
+  if (e.altKey !== parts.includes("Alt")) return false;
+  return normalizeKeyName(e.key) === key;
+}

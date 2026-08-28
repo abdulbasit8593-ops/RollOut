@@ -1,0 +1,318 @@
+/**
+ * The controller is the traffic cop between the two stores and storage.
+ * Components never talk to storage directly — they call these functions.
+ *
+ * Life of a file drop (also traced in docs/CODE_TOUR.md):
+ *   platform.listenForOsFileDrops  ->  controller.ingestFiles
+ *   -> canvasStore.addAssetPlaceholders (cards appear instantly)
+ *   -> IngestQueue runs probeAndPoster per file (2 at a time)
+ *   -> poster saved to storage + primed as an object URL
+ *   -> canvasStore.hydrateAsset flips the card to "ready"
+ */
+import type { XYPosition } from "@xyflow/react";
+import { useApp } from "./appStore";
+import { canvasStore } from "./canvasStore";
+import { getStorage } from "../storage/storage";
+import { IngestQueue } from "../media/ingestQueue";
+import { probeAndPoster } from "../media/probe";
+import { primePosterUrl } from "../media/posterUrls";
+import { filterMedia, pickMediaFiles, toMediaSrc } from "../platform/platform";
+import { kindFromName } from "../utils/format";
+import { newId } from "../utils/ids";
+import { SCHEMA_VERSION, type CanvasDoc, type DroppedFile } from "../types";
+import { migrateDoc } from "../storage/migrations";
+import { getRf } from "../canvas/rfInstance";
+import { useProjects, oldestProjectId } from "../projects/projectsStore";
+import { useDocs } from "../docs/docsStore";
+
+/* ------------------------------ autosave ------------------------------ */
+
+const AUTOSAVE_MS = 500;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let lastSavedRev = 0;
+
+function scheduleSave(): void {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_MS);
+}
+
+export async function saveNow(): Promise<void> {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const s = canvasStore.getState();
+  if (!s.id || s.rev === lastSavedRev) return;
+  const doc = s.serialize();
+  if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
+  const t0 = performance.now();
+  await getStorage().saveCanvas(doc);
+  lastSavedRev = s.rev;
+  console.info("canvas.saved", {
+    id: doc.id,
+    nodes: doc.nodes.length,
+    edges: doc.edges.length,
+    ms: Math.round(performance.now() - t0),
+  });
+  // Refresh the tab strip's updatedAt/name.
+  const app = useApp.getState();
+  app.setCanvases(
+    app.canvases.map((c) => (c.id === doc.id ? { ...c, name: doc.name, updatedAt: doc.updatedAt } : c)),
+    app.activeId,
+  );
+}
+
+// One subscription drives autosave for the whole app.
+canvasStore.subscribe((s, prev) => {
+  if (s.rev !== prev.rev && s.id) scheduleSave();
+});
+
+/* --------------------------- canvas lifecycle -------------------------- */
+
+function emptyDoc(name: string, projectId?: string): CanvasDoc {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: newId("canvas"),
+    name,
+    projectId,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [],
+    edges: [],
+    updatedAt: Date.now(),
+  };
+}
+
+/** Canvases visible right now = the active project's canvases. */
+function inActiveProject(meta: { projectId?: string }): boolean {
+  const active = useProjects.getState().activeId;
+  return !!active && meta.projectId === active;
+}
+
+async function refreshTabList(activeId: string | null): Promise<void> {
+  const storage = getStorage();
+  const [metas, index] = await Promise.all([storage.listCanvases(), storage.getIndex()]);
+  const byId = new Map(metas.map((m) => [m.id, m]));
+  const ordered = index.order.map((id) => byId.get(id)).filter((m) => m !== undefined);
+  for (const m of metas) if (!index.order.includes(m.id)) ordered.push(m);
+  // the tab strip only shows the active project's canvases
+  useApp.getState().setCanvases(ordered.filter(inActiveProject), activeId);
+}
+
+export async function initApp(): Promise<void> {
+  // Boot loads projects only — the gate decides what opens next.
+  await useProjects.getState().init();
+  useApp.getState().setReady(true);
+}
+
+/** Open a project: pick (or create) one of ITS canvases and load it. */
+export async function enterProject(projectId: string): Promise<void> {
+  const storage = getStorage();
+  const metas = (await storage.listCanvases()).filter((m) => m.projectId === projectId);
+  const index = await storage.getIndex();
+
+  let target =
+    index.activeId && metas.some((m) => m.id === index.activeId)
+      ? index.activeId
+      : index.order.find((id) => metas.some((m) => m.id === id)) ?? metas[0]?.id ?? null;
+
+  if (!target) {
+    const doc = emptyDoc("Canvas 1", projectId);
+    await storage.saveCanvas(doc);
+    await storage.setIndex({ order: [...index.order, doc.id], activeId: doc.id });
+    target = doc.id;
+  }
+  // a document selected in another project must not leak across
+  const ds = useDocs.getState();
+  if (ds.selectedId && ds.docs[ds.selectedId]?.projectId !== projectId) ds.select(null);
+  useApp.getState().setView("canvas");
+  await openCanvas(target);  {
+    const ix = await getStorage().getIndex();
+    void import("../library/libraryStore").then(({ useLibrary }) => useLibrary.getState().pruneCanvasRoots(ix.order, projectId));
+  }
+}
+
+/** Re-read canvas metas into the tab strip (e.g. after the doc pipeline
+ *  creates canvases behind the UI's back). */
+export async function refreshTabs(): Promise<void> {
+  await refreshTabList(useApp.getState().activeId);
+}
+
+/** Back to the gate (autosaving first). */
+export async function leaveProject(): Promise<void> {
+  await saveNow();
+  useProjects.getState().closeProject();
+}
+
+async function openCanvas(id: string): Promise<void> {
+  const storage = getStorage();
+  const raw = await storage.loadCanvas(id);
+  const doc = raw ? migrateDoc(raw) : emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
+  // defensive adoption for anything that slipped through unstamped
+  if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
+  canvasStore.getState().loadDoc(doc);
+  lastSavedRev = 0;
+  getRf()?.setViewport(doc.viewport); // restore where the user left off
+  const index = await storage.getIndex();
+  await storage.setIndex({ ...index, activeId: doc.id });
+  await refreshTabList(doc.id);
+}
+
+export async function switchToCanvas(id: string): Promise<void> {
+  if (useApp.getState().activeId === id) return;
+  const t0 = performance.now();
+  await saveNow(); // never lose an edit to a fast tab switch
+  await openCanvas(id);
+  console.info("canvas.switch", { id, ms: Math.round(performance.now() - t0) });
+}
+
+export async function createCanvas(): Promise<void> {
+  await saveNow();
+  const storage = getStorage();
+  const n = useApp.getState().canvases.length + 1;
+  const doc = emptyDoc(`Canvas ${n}`, useProjects.getState().activeId ?? undefined);
+  await storage.saveCanvas(doc);
+  const index = await storage.getIndex();
+  await storage.setIndex({ order: [...index.order, doc.id], activeId: doc.id });
+  await openCanvas(doc.id);
+}
+
+export async function duplicateActiveCanvas(): Promise<void> {
+  await saveNow();
+  const s = canvasStore.getState();
+  if (!s.id) return;
+  const copy: CanvasDoc = { ...s.serialize(), id: newId("canvas"), name: `${s.name} copy`, updatedAt: Date.now() };
+  const storage = getStorage();
+  await storage.saveCanvas(copy);
+  const index = await storage.getIndex();
+  const at = index.order.indexOf(s.id);
+  const order = [...index.order];
+  order.splice(at === -1 ? order.length : at + 1, 0, copy.id);
+  await storage.setIndex({ order, activeId: copy.id });
+  await openCanvas(copy.id);
+}
+
+export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Promise<void> {
+  const app = useApp.getState();
+  const id = app.activeId;
+  if (!id) return;
+  const storage = getStorage();
+  const index0 = await storage.getIndex();
+  const others = index0.order.filter((x) => x !== id);
+  const { useLibrary } = await import("../library/libraryStore");
+  if (mode === "safe" && others.length > 0) {
+    // move every node/edge onto the surviving canvas, offset clear of it
+    const targetId = others[Math.max(0, index0.order.indexOf(id) - 1)] ?? others[0];
+    const target = await storage.loadCanvas(targetId);
+    const cur = canvasStore.getState();
+    if (target && cur.nodes.length > 0) {
+      const tRight = target.nodes.length ? Math.max(...target.nodes.map((n: { position: { x: number }; width?: unknown }) => n.position.x + (typeof n.width === "number" ? n.width : 300))) : 0;
+      const mLeft = Math.min(...cur.nodes.map((n) => n.position.x));
+      const dx = tRight + 140 - mLeft;
+      target.nodes = [...target.nodes, ...cur.nodes.map((n) => ({ ...n, selected: false, position: { x: n.position.x + dx, y: n.position.y } }))];
+      target.edges = [...target.edges, ...cur.edges];
+      await storage.saveCanvas(target);
+      useLibrary.getState().retargetCanvasRoot(id, targetId, target.name);
+    }
+  } else {
+    useLibrary.getState().purgeCanvasRoot(id);
+  }
+  await storage.deleteCanvas(id);
+  const index = await storage.getIndex();
+  const order = index.order.filter((x) => x !== id);
+  if (order.length === 0) {
+    const doc = emptyDoc("Canvas 1");
+    await storage.saveCanvas(doc);
+    order.push(doc.id);
+  }
+  const nextId = order[Math.max(0, index.order.indexOf(id) - 1)] ?? order[0];
+  await storage.setIndex({ order, activeId: nextId });
+  await openCanvas(nextId);
+}
+
+export function renameActiveCanvas(name: string): void {
+  canvasStore.getState().rename(name);
+  void saveNow();
+}
+
+export async function jumpToCanvas(indexOneBased: number): Promise<void> {
+  const target = useApp.getState().canvases[indexOneBased - 1];
+  if (target) await switchToCanvas(target.id);
+}
+
+export async function cycleCanvas(dir: 1 | -1): Promise<void> {
+  const { canvases, activeId } = useApp.getState();
+  if (canvases.length < 2) return;
+  const at = canvases.findIndex((c) => c.id === activeId);
+  const next = canvases[(at + dir + canvases.length) % canvases.length];
+  await switchToCanvas(next.id);
+}
+
+/* ------------------------------ ingestion ------------------------------ */
+
+const queue = new IngestQueue(2);
+queue.onPending = () => {
+  /* the counter is bumped explicitly below so it also covers "waiting" */
+};
+
+/**
+ * Queue probe+poster jobs for freshly created placeholder nodes. Exported so
+ * the image-gen feature (reference uploads) reuses the exact same pipeline.
+ * Callers bumpQueue(+n) beforehand; each job bumps -1 as it finishes.
+ */
+export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): void {
+  for (const { nodeId, file } of created) {
+    const kind = kindFromName(file.name) ?? "video";
+    // Correct the placeholder's kind immediately (grid was built kind-blind).
+    canvasStore.getState().hydrateAsset(nodeId, { kind });
+    queue.enqueue({
+      run: async () => {
+        const t0 = performance.now();
+        try {
+          const src = toMediaSrc(file.path, file.ephemeral);
+          const result = await probeAndPoster(src, kind);
+          const posterKey = `poster:${nodeId}`;
+          await getStorage().setPoster(posterKey, result.poster);
+          primePosterUrl(posterKey, result.poster);
+          const landscape = result.width >= result.height;
+          const size = landscape ? { width: 272, height: 189 } : { width: 172, height: 330 };
+          canvasStore.getState().hydrateAsset(
+            nodeId,
+            {
+              status: "ready",
+              durationSec: result.durationSec,
+              width: result.width,
+              height: result.height,
+              posterKey,
+              avgColor: result.avgColor,
+            },
+            size,
+          );
+          console.info("ingest.job", { path: file.name, ms: Math.round(performance.now() - t0), ok: true });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          canvasStore.getState().hydrateAsset(nodeId, { status: "error", error: message });
+          console.warn("ingest.job", { path: file.name, ms: Math.round(performance.now() - t0), ok: false, message });
+        } finally {
+          useApp.getState().bumpQueue(-1);
+        }
+      },
+    });
+  }
+}
+
+export function ingestFiles(files: DroppedFile[], origin: XYPosition): void {
+  const app = useApp.getState();
+  const { kept, ignored } = filterMedia(files);
+  if (ignored > 0) app.toast(`${ignored} non-media file${ignored === 1 ? "" : "s"} ignored`);
+  if (kept.length === 0) return;
+
+  console.info("ingest.dropped", { count: kept.length });
+  const created = canvasStore.getState().addAssetPlaceholders(kept, origin);
+  app.bumpQueue(created.length);
+  enqueueProbe(created);
+}
+
+export async function importViaPicker(originClient: { x: number; y: number }, screenToFlow: (p: { x: number; y: number }) => XYPosition): Promise<void> {
+  const files = await pickMediaFiles();
+  if (files.length > 0) ingestFiles(files, screenToFlow(originClient));
+}

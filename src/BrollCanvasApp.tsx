@@ -1,0 +1,99 @@
+/**
+ * The whole app as ONE mountable component — this is the merge surface for
+ * ClipPilot (see docs/MERGE_CONTRACT.md). The standalone entry (main.tsx)
+ * renders it with defaults; ClipPilot will render it inside a tab and pass
+ * its own StorageAdapter.
+ */
+import { useEffect, useRef } from "react";
+import { ReactFlowProvider } from "@xyflow/react";
+import { useApp } from "./state/appStore";
+import { initApp } from "./state/controller";
+import { setStorage, type StorageAdapter } from "./storage/storage";
+import { useShortcuts } from "./shortcuts/useShortcuts";
+import { TopBar } from "./canvas/TopBar";
+import { TabsBar } from "./canvas/TabsBar";
+import { FlowCanvas } from "./canvas/FlowCanvas";
+import { DockBar } from "./canvas/DockBar";
+import { StatusBar } from "./canvas/StatusBar";
+import { CanvasActions } from "./canvas/CanvasActions";
+import { LibraryView } from "./library/LibraryView";
+import { PromptsView } from "./prompts/PromptsView";
+import { PromptPicker } from "./prompts/PromptPicker";
+import { DocsView } from "./docs/DocsView";
+import { SettingsView } from "./docs/SettingsView";
+import { TerminalPanel } from "./terminal/TerminalPanel";
+import { Toasts } from "./canvas/Toasts";
+import { ContextMenu } from "./canvas/ContextMenu";
+import { Cheatsheet } from "./shortcuts/Cheatsheet";
+import { ProjectGate } from "./projects/ProjectGate";
+import { LinesNav } from "./canvas/LinesNav";
+import { CanvasLibPanel, ToolsRail } from "./canvas/ToolsRail";
+import { LeftRail } from "./canvas/LeftRail";
+import { LibraryEditor } from "./library/LibraryView";
+import { RenameBar } from "./canvas/RenameBar";
+import { FullscreenOverlay } from "./media/Fullscreen";
+import { useProjects } from "./projects/projectsStore";
+
+export interface BrollCanvasAppProps {
+  /** Optional storage override — ClipPilot passes its own adapter here. */
+  storage?: StorageAdapter;
+}
+
+export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
+  const linesOpen = useApp((s) => s.linesOpen);
+  const ready = useApp((s) => s.ready);
+  const view = useApp((s) => s.view);
+  const projectOpen = useProjects((s) => s.activeId !== null);
+  useShortcuts();
+
+  const booted = useRef(false);
+  useEffect(() => {
+    if (booted.current) return; // React StrictMode double-invokes effects in dev
+    booted.current = true;
+    if (storage) setStorage(storage);
+    void initApp();
+  }, [storage]);
+
+  if (ready && !projectOpen) {
+    return (
+      <>
+        <ProjectGate />
+        <Toasts />
+      </>
+    );
+  }
+
+  return (
+    <ReactFlowProvider>
+      <div className="app-shell">
+        <TopBar />
+        {view === "canvas" && <TabsBar />}
+        <div className="canvas-wrap" style={view === "canvas" ? undefined : { display: "none" }} onContextMenu={(e) => e.preventDefault()}>
+          <LeftRail />
+          {linesOpen && <LinesNav />}
+          <div className="canvas-stage">
+          <FlowCanvas />
+          <CanvasActions />
+          <LibraryEditor />
+          <RenameBar />
+          <DockBar />
+          <StatusBar />
+          </div>
+          <CanvasLibPanel />
+          <TerminalPanel />
+          <ToolsRail host="canvas" />
+        </div>
+        {view === "library" && <LibraryView />}
+        {view === "prompts" && <PromptsView />}
+        {view === "docs" && <DocsView />}
+        {view === "settings" && <SettingsView />}
+        <PromptPicker />
+        <FullscreenOverlay />
+      </div>
+      <Cheatsheet />
+      <Toasts />
+      <ContextMenu />
+      {!ready && <div className="boot">Loading canvas…</div>}
+    </ReactFlowProvider>
+  );
+}
