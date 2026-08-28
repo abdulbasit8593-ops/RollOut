@@ -13,3 +13,7 @@ export function setRf(rf: ReactFlowInstance): void {
 export function getRf(): ReactFlowInstance | null {
   return instance;
 }
+/** FlowCanvas unmounts at the project gate: a stale instance must not answer (C3). */
+export function clearRf(): void {
+  instance = null;
+}

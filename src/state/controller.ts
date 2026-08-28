@@ -140,6 +140,7 @@ export async function refreshTabs(): Promise<void> {
 /** Back to the gate (autosaving first). */
 export async function leaveProject(): Promise<void> {
   await saveNow();
+  canvasStore.getState().reset(); // the gate must not sit over a live, autosaving canvas (C3)
   useProjects.getState().closeProject();
 }
 

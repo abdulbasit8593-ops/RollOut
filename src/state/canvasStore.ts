@@ -21,7 +21,8 @@ import {
 } from "@xyflow/react";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { useStore as useZustand } from "zustand";
-import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind } from "../types";
+import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData } from "../types";
+import { noteSnapshot } from "../kernel/commands/bus";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
@@ -105,6 +106,16 @@ export interface CanvasState {
   // document lifecycle
   loadDoc: (doc: CanvasDoc) => void;
   serialize: () => CanvasDoc;
+  /** Back to the pristine store (project left): id null closes the autosave gate (C3). */
+  reset: () => void;
+}
+
+/** The settings every generator carries from birth — the ONE definition
+ *  (addGenNode and spawnGens write it; canvasBuilder writes its own stamped variant). */
+export function defaultGenData(kind: GenKind): GenNodeData {
+  return kind === "imageGen"
+    ? { prompt: "", model: "nano-banana-2", aspect: "9:16", batch: 1 }
+    : { prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 };
 }
 
 /** Structured deep copy — nodes/edges are plain JSON-ish objects. */
@@ -161,11 +172,13 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n)),
       })),
 
-    snapshot: () =>
+    snapshot: () => {
+      noteSnapshot(); // Phase 2 double-snapshot guard (dev warning only)
       set((s) => ({
         past: [...s.past.slice(-(HISTORY_LIMIT - 1)), snap(s.nodes, s.edges)],
         future: [],
-      })),
+      }));
+    },
     undo: () =>
       set((s) => {
         const prev = s.past[s.past.length - 1];
@@ -200,10 +213,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         type: kind,
         position: cascadeFrom(pos, get().nodes),
         // both generators carry their settings from birth
-        data:
-          kind === "imageGen"
-            ? { prompt: "", model: "nano-banana-2", aspect: "9:16", batch: 1 }
-            : { prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 },
+        data: defaultGenData(kind),
         width: 380,
       };
       set((s) => ({ nodes: [...s.nodes, node], rev: s.rev + 1 }));
@@ -366,6 +376,9 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         updatedAt: Date.now(),
       };
     },
+
+    reset: () =>
+      set({ id: null, name: "Canvas 1", projectId: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 }),
   }));
 }
 

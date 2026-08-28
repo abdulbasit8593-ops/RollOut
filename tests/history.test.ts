@@ -3,7 +3,8 @@
  * from the app singleton).
  */
 import { describe, expect, it } from "vitest";
-import { createCanvasStore } from "../src/state/canvasStore";
+import { createCanvasStore, defaultGenData } from "../src/state/canvasStore";
+import { SCHEMA_VERSION } from "../src/types";
 
 function docShape(store: ReturnType<typeof createCanvasStore>) {
   const s = store.getState();
@@ -80,5 +81,27 @@ describe("canvas history", () => {
     s().deleteSelected();
     expect(s().nodes.map((n) => n.id)).toEqual([vid]);
     expect(s().edges).toHaveLength(0);
+  });
+});
+
+describe("canvas store — Phase 2 hooks", () => {
+  it("defaultGenData is exactly what addGenNode writes", () => {
+    const store = createCanvasStore();
+    const s = () => store.getState();
+    const img = s().addGenNode("imageGen", { x: 0, y: 0 });
+    const vid = s().addGenNode("videoGen", { x: 500, y: 0 });
+    expect(s().nodes.find((n) => n.id === img)!.data).toEqual(defaultGenData("imageGen"));
+    expect(s().nodes.find((n) => n.id === vid)!.data).toEqual(defaultGenData("videoGen"));
+    expect(defaultGenData("videoGen")).toEqual({ prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 });
+  });
+
+  it("reset() empties the store and clears the id so the autosave s.id gate closes (C3)", () => {
+    const store = createCanvasStore();
+    const s = () => store.getState();
+    s().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c1", name: "one", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+    s().addGenNode("imageGen", { x: 0, y: 0 });
+    expect(s().id).toBe("c1");
+    s().reset();
+    expect(s()).toMatchObject({ id: null, nodes: [], edges: [], past: [], future: [], rev: 0, name: "Canvas 1" });
   });
 });

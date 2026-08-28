@@ -39,7 +39,7 @@ import { spawnFrameGens, spawnIngredientGens } from "./spawnGens";
 import { sendToLibrary } from "../library/canvasBridge";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
-import { getRf, setRf } from "./rfInstance";
+import { clearRf, getRf, setRf } from "./rfInstance";
 
 function isValidConnection(conn: Edge | Connection): boolean {
   return edgeRuleValid(conn, canvasStore.getState().nodes);
@@ -387,6 +387,9 @@ export function FlowCanvas() {
     });
     useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items });
   };
+
+  // The project gate unmounts this component: forget the React Flow instance (C3).
+  useEffect(() => () => clearRf(), []);
 
   // OS file drops -> asset nodes at the drop point.
   useEffect(() => {
