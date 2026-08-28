@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 1 — The protocol package
+- `zod@^4` added; `src/kernel/protocol/` (ids, errors, status, events, media, commands, manifests) with zod schemas, every field described; `tests/kernelImports.test.ts` enforces the kernel folder rule.
+- `GenStatus` gained `"cancelled"`; `SCHEMA_VERSION` 2 → 3 (stamp-only) with the first schema tests (`tests/migrations.test.ts`); `canvasBuilder` loads stored canvases through `migrateDoc`.
+- Pure `genStatusPresentation()`; both result cards render a gray, non-error **Cancelled** state.
+- `docs/handbook/` kernel handbook skeleton (docs-as-skills format).
+- Tests 14 files / 103 → 18 files / 132.
+
 ## Phase 0 — Stabilize, de-ClipPilot, bootstrap self-management
 - Repository put under git; `npm run check` gate added.
 - Deleted 13 unmounted component files (3 of them broke `tsc`), `gallery/galleryMedia.ts`, `gen/imageGenFeature.ts` (+ duplicate test); `tsc` and `npm run build` green again.

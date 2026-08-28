@@ -17,6 +17,9 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 ## Money paths (ask first)
 `src/gen/flow/flowConfig.ts` (`testMode: true` HARD RULE) and `src/gen/flow/flowClient.ts` (`WIRE_MODEL`). Anything that changes what is sent to FlowPilot, including which default video model a node runs, is ask-first.
 
+## The protocol package (Phase 1)
+`src/kernel/protocol/` is the vocabulary: `KernelError` (`{code, message, detail?}`, message never carries the code), `RunStatus` + `assertTransition`, `EVENT_NAMES` + `assertPayloadSerializable` (no bytes in events), `MediaHandle` + `handleId`, `CommandSpec`/invocation/result envelopes, the manifest zod schemas (`parsePluginManifest` names field + fix). Add new shapes there, `.describe()` every zod field, and keep `tests/kernelImports.test.ts` green (it greps `src/kernel/**` for forbidden runtime imports). Handbook pages: `docs/handbook/`.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

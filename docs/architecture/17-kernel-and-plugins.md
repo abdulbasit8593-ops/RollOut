@@ -22,6 +22,30 @@
 - Added: `CLAUDE.md`, `.claude/skills/{bcv-kernel,bcv-plugin-author,bcv-docs,bcv-verify}`, `scripts/scaffold.mjs`, `scripts/verify.sh`, husky pre-commit hook running `npm run check`, `CHANGELOG.md`, this chapter.
 - Persisted data: unchanged. `SCHEMA_VERSION` stays 2. No IndexedDB database or key was touched.
 
+### Phase 1 — The protocol package (2026-08-29)
+
+- `zod@^4` (4.5.1) added — the first runtime schema dependency.
+- `src/kernel/protocol/` created: `ids.ts` (re-exported `newId`, `ID_PREFIXES` cmd/run/evt/plg), `errors.ts` (`KernelError`, duck-typed `toKernelError`, `isKernelErrorLike`), `status.ts` (`RunStatus` ×6, `LEGAL_TRANSITIONS`, `assertTransition`, `isTerminal`, `GEN_STATUS_TO_RUN_STATUS` ×5, `runStatusFromCard`), `events.ts` (`EVENT_NAMES` ×21, `EventCtx`, `EventEnvelope`, `makeEvent`, `assertPayloadSerializable`), `media.ts` (`MediaHandle` blob/file/ephemeral, `MediaMeta`, `handleId`), `commands.ts` (`CommandSpec`, `CommandInvocation`, `CommandResult`, zod envelopes, `assertCommandName`), `manifests.ts` (zod schemas for data types, ports, node types, settings, docs, plugins; `parsePluginManifest`), `index.ts` barrel. No React/DOM/Tauri/store imports — enforced by `tests/kernelImports.test.ts` (reads the sources through Vite's raw glob; type-only imports are ignored).
+- **Persisted shape:** `GenStatus` gained `"cancelled"`; `SCHEMA_VERSION` 2 → 3. The existing unconditional stamp branch in `migrations.ts` IS the migration (stamp-only, no data rewrite). `tests/migrations.test.ts` is the first real schema test set (v2 + cancelled card → 3 untouched; v1 and v99 load without throwing; the Interrupted rule unchanged). A v3 doc opened by an older build is silently stamped back to 2 — acceptable for a single-user desktop app.
+- `canvasBuilder.upsertCanvas` now loads stored canvases through `migrateDoc` (the same funnel `openCanvas` uses) before reconciling and re-saving.
+- `src/canvas/nodes/genStatus.ts`: pure `genStatusPresentation(status, error?)`; both result cards branch on it — `queued`/`generating`/`cancelled` share the calm gray look (`cancelled` adds `.gencancel` and a slash icon), `failed` stays red, `ready` is the media. Nothing produces `"cancelled"` until Phase 4 wires `run.cancel`.
+- `docs/handbook/` skeleton: `index`, `commands`, `events`, `runs-and-processes`, `media-plane` (stub), `plugins` (stub), `errors` — all with Agent-Skills frontmatter.
+- Tests: 14 files / 103 → 18 files / 132.
+
+## Vocabulary (Phase 1)
+
+| Name | File | One line |
+| --- | --- | --- |
+| `newId`, `ID_PREFIXES` | `protocol/ids.ts` | the app's id factory + the kernel's prefixes (`cmd`, `run`, `evt`, `plg`) |
+| `KernelError`, `toKernelError`, `isKernelErrorLike` | `protocol/errors.ts` | `{ code, message, detail? }`; message never carries the code; anything with a string `code` is adopted |
+| `RunStatus`, `LEGAL_TRANSITIONS`, `assertTransition`, `isTerminal` | `protocol/status.ts` | queued → running → done \| failed \| cancelled \| interrupted (queued may also go straight to cancelled/failed) |
+| `GEN_STATUS_TO_RUN_STATUS`, `runStatusFromCard` | `protocol/status.ts` | card words → run status; `interrupted` derived from the `Interrupted` error text |
+| `EVENT_NAMES`, `EventCtx`, `EventEnvelope`, `makeEvent`, `assertPayloadSerializable` | `protocol/events.ts` | the catalog + the no-bytes rule |
+| `MediaHandle`, `MediaMeta`, `handleId` | `protocol/media.ts` | how media is referred to without moving bytes; `handleId` = `<src>:<locator>` |
+| `CommandSpec`, `CommandInvocation`, `CommandResult`, `assertCommandName` | `protocol/commands.ts` | what a command declares / one call / its outcome; `namespace.verbObject` |
+| `PluginManifestSchema` & friends, `parsePluginManifest` | `protocol/manifests.ts` | what a plugin declares; errors name field + fix |
+| `genStatusPresentation` | `canvas/nodes/genStatus.ts` | status → `{ kind, label, className, isError, spin }` for both result cards |
+
 ## Decision log
 
 | Date | Decision | Why | Alternatives rejected |
@@ -44,3 +68,9 @@
 | 2026-08-29 | Tests stay under `tests/`; `test.include` / `tsconfig` not widened | One place to look; `scripts/scaffold.mjs` already writes tests there; no risk of a co-located test silently not running | Widening `include` to `src/**/*.test.ts` |
 | 2026-08-29 | Phase 1 landed P1.7's `GenStatus`/`SCHEMA_VERSION` change *before* the protocol package | `status.ts`'s 5-row table type-checks against the new `GenStatus`; the migration tests ride in the same commit as the bump (I7) | Bumping inside the protocol commit |
 | 2026-08-29 | The user granted permission to delete their existing local projects/canvases if a migration ever needs it ("I have saved all the data") — recorded, **not exercised**: Phase 1's bump is stamp-only | Keeps the standing "never delete user data" rule honest: an explicit, dated permission exists if a destructive migration becomes necessary | Deleting the databases pre-emptively (no reason to) |
+| 2026-08-29 | Run transition table: `queued → running \| cancelled \| failed`; `running → done \| failed \| cancelled \| interrupted`; terminal states allow nothing | Matches what jobQueue can already do (a waiting job may be rejected or cancelled before it starts) and what Phase 4's cancel needs; `interrupted` only ever comes from a load-time derivation | Allowing `interrupted` from `queued` (a queued job has nothing to interrupt) |
+| 2026-08-29 | `handleId` = `<src>:<locator>` with the locator untouched | Keys nest (`poster:genvid:<id>`) and paths contain `:`; the variant prefix alone keeps `blob:x` and `file:x` apart | Hashing the locator (unreadable in logs); splitting on `:` (breaks nested keys) |
+| 2026-08-29 | `assertPayloadSerializable` rejects Blob / ArrayBuffer / typed arrays and arrays of `{id, position, data}`-shaped objects (node arrays) — a heuristic | Cheap, catches the two ways bytes and whole graphs leak into events; anything else that fails `JSON.stringify` will surface in Phase 10's wire tests | A full structured-clone check (over-broad: Dates and Maps are fine) |
+| 2026-08-29 | `cancelled` cards reuse the queued gray + `.gencancel`; `rearrange`'s `isKeep` still treats only `generating` as in-flight, so a cancelled card piles like a failed one | Calm, non-error look was the spec's intent; piling cancelled results is the useful default | A red state; keeping cancelled cards in the full column |
+| 2026-08-29 | `tests/kernelImports.test.ts` reads sources via `import.meta.glob(…, { query: "?raw" })` instead of `node:fs` | tsconfig has no `@types/node`; adding it would be an unnamed dependency (ask-first) | `@types/node` devDependency |
+| 2026-08-29 | Phase 1 was implemented inline (one session, sequential commits) and then reviewed by a three-lens workflow (spec conformance · zod 4 API + tests · wire-format design) | The code was fully specified by the plan; parallel writers would have added risk, not speed; an independent review still catches what the author cannot | Subagent-per-task execution |

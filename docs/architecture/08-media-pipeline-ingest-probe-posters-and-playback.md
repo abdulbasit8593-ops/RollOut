@@ -471,7 +471,7 @@ CSS: card [`styles.css:147-151`](../../src/styles.css#L147), hover video sizing 
 
 | Export | What it does | Who uses it |
 | --- | --- | --- |
-| `GenVideoNode = memo(GenVideoNodeInner)` ([`:134`](../../src/canvas/nodes/GenVideoNode.tsx#L134)) | node component for `type: "genVideo"` | `FlowCanvas.tsx` `nodeTypes` |
+| `GenVideoNode = memo(GenVideoNodeInner)` ([`:134`](../../src/canvas/nodes/GenVideoNode.tsx#L128)) | node component for `type: "genVideo"` | `FlowCanvas.tsx` `nodeTypes` |
 
 Differences from `AssetNode`:
 - Two poster-store lookups: `posterUrl = usePosterUrl(d.posterKey)` (JPEG) and `clipUrl = usePosterUrl(d.blobKey)` (the webm) ([`:22-23`](../../src/canvas/nodes/GenVideoNode.tsx#L22)). Both come from the same blob store; the clip plays from an object URL, never from a path.

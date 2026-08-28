@@ -394,7 +394,7 @@ Type `@` at the **end** of the prompt → `setMentionOpen(v.endsWith("@"))` ([Im
 
 **(a) Purpose.** The preview box for a generated image with four faces: queued, generating, failed, ready; plus dimmed/stacked looks (header lines 1-11).
 
-**(b) Export.** `GenImageNode` ([121](../../src/canvas/nodes/GenImageNode.tsx#L121)), node type `genImage` ([FlowCanvas.tsx:291](../../src/canvas/FlowCanvas.tsx#L291)).
+**(b) Export.** `GenImageNode` ([117](../../src/canvas/nodes/GenImageNode.tsx#L117)), node type `genImage` ([FlowCanvas.tsx:291](../../src/canvas/FlowCanvas.tsx#L291)).
 
 **(c) Logic.** `usePosterUrl(status === "ready" ? blobKey : undefined)` ([27](../../src/canvas/nodes/GenImageNode.tsx#L27)); `useStackInfo(id)` ([28](../../src/canvas/nodes/GenImageNode.tsx#L28)); LOD short-circuit to a flat `avgColor` rectangle ([30-32](../../src/canvas/nodes/GenImageNode.tsx#L30-L32)). Wrapper class `genimg-wrap dimmed` when `d.dimmed` ([39](../../src/canvas/nodes/GenImageNode.tsx#L39)). Faces: `queued` ([44-49](../../src/canvas/nodes/GenImageNode.tsx#L44-L49)), `generating` ([50-55](../../src/canvas/nodes/GenImageNode.tsx#L50-L55)), `failed` with `d.error` ([56-61](../../src/canvas/nodes/GenImageNode.tsx#L56-L61)), `ready` ([62-113](../../src/canvas/nodes/GenImageNode.tsx#L62-L113)): `<img>` or colour block, `generated` flag, name, and — **only when not stacked** — the ♥ button (`toggleLike`), a fullscreen button (`setFullscreen`, chapter 06), and the ✓ button (`togglePick`); the `× N` badge when `stack?.isTop`. Handles: target `in` (where the result edge lands) and source `out` (drag into a generator) ([115-116](../../src/canvas/nodes/GenImageNode.tsx#L115-L116)). Clicks are **not** handled here — see §4.4.
 
@@ -404,7 +404,7 @@ Type `@` at the **end** of the prompt → `setMentionOpen(v.endsWith("@"))` ([Im
 
 **(a) Purpose.** Same as the image card, plus hover-to-play inline (header lines 1-6).
 
-**(b) Export.** `GenVideoNode` ([134](../../src/canvas/nodes/GenVideoNode.tsx#L134)), node type `genVideo` ([FlowCanvas.tsx:292](../../src/canvas/FlowCanvas.tsx#L292)).
+**(b) Export.** `GenVideoNode` ([128](../../src/canvas/nodes/GenVideoNode.tsx#L128)), node type `genVideo` ([FlowCanvas.tsx:292](../../src/canvas/FlowCanvas.tsx#L292)).
 
 **(c) Logic.** Two URLs: `posterUrl` from `d.posterKey`, `clipUrl` from `d.blobKey` ([22-23](../../src/canvas/nodes/GenVideoNode.tsx#L22-L23)). `hovered` = the app store's `hover.nodeId === id` ([25](../../src/canvas/nodes/GenVideoNode.tsx#L25)); `onEnter` reports hover only when ready, not stacked, and the user is not panning/dragging (`app.interacting`) ([31-35](../../src/canvas/nodes/GenVideoNode.tsx#L31-L35)). While hovered a muted looping `<video>` replaces the poster ([74-75](../../src/canvas/nodes/GenVideoNode.tsx#L74-L75)). Duration badge `.dur` ([82](../../src/canvas/nodes/GenVideoNode.tsx#L82)). ♥, fullscreen, ✓ and badge as in the image card ([85-124](../../src/canvas/nodes/GenVideoNode.tsx#L85-L124)).
 

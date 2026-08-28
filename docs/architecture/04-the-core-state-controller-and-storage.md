@@ -320,7 +320,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 | Export | Line | What |
 | --- | --- | --- |
-| `SCHEMA_VERSION = 2` | [L8](../../src/types.ts#L8) | version stamped into every saved `CanvasDoc`; "bumped whenever the saved canvas JSON shape changes" |
+| `SCHEMA_VERSION = 3` (2 before Phase 1) | [L10](../../src/types.ts#L10) | version stamped into every saved `CanvasDoc`; "bumped whenever the saved canvas JSON shape changes" |
 | `Tool` | [L11](../../src/types.ts#L11) | `"select" \| "hand"` — the two cursor tools |
 | `GenKind` | [L14](../../src/types.ts#L14) | `"imageGen" \| "videoGen"` — generator node types |
 | `ModelId` | [L17](../../src/types.ts#L17) | image models `"nano-banana-pro" \| "nano-banana-2"` |
@@ -330,7 +330,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `Batch` | [L23](../../src/types.ts#L23) | `1 \| 2 \| 3 \| 4` |
 | `AssetKind` / `AssetStatus` | [L25-26](../../src/types.ts#L25) | `"video" \| "image"` / `"processing" \| "ready" \| "error"` |
 | `GenNodeData` | [L29-43](../../src/types.ts#L29) | data inside a generator node: `prompt`, `batch`, image settings (`model`, `aspect`), video settings (`videoModel`, `mode`, `durationSec`), `refsCollapsed`, plus `[key: string]: unknown` because React Flow requires node data to be an open record ([L41](../../src/types.ts#L41)) |
-| `GenStatus` | [L46](../../src/types.ts#L46) | `"queued" \| "generating" \| "ready" \| "failed"` |
+| `GenStatus` | [L49](../../src/types.ts#L49) | `"queued" \| "generating" \| "ready" \| "failed" \| "cancelled"` — `cancelled` added in Phase 1 |
 | `GenImageData` | [L49-74](../../src/types.ts#L49) | a generated image card: `status`, `error`, `genId`, `batchId`, `blobKey` (key in the posters store), `prompt`, `model`, `aspect`, size, `name`, `avgColor`, curation flags (`picked`, `dimmed`, `stacked`, `liked`), `tags`, `category` |
 | `GenVideoData` | [L77-100](../../src/types.ts#L77) | same idea for video: `blobKey` (webm) + `posterKey` (jpeg), `videoModel`, `durationSec` |
 | `FlowEdgeData` | [L103-115](../../src/types.ts#L103) | every edge's data: `kind` (`ref` feeds a generator · `result` generator output · `link` misc · `note` text attachment), `slot` (`first`/`last` frame), `deletable`, `tone`, `countLabel` |

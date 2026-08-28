@@ -329,17 +329,19 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 
 **(a)** Header ([1–11](../../src/canvas/nodes/GenImageNode.tsx#L1)): states generating / ready / dimmed / stacked, click rules.
 
-**(b)** `GenImageNode = memo(GenImageNodeInner)` ([121](../../src/canvas/nodes/GenImageNode.tsx#L121)).
+**(b)** `GenImageNode = memo(GenImageNodeInner)` ([117](../../src/canvas/nodes/GenImageNode.tsx#L117)).
 
 **(c) Logic.** Hooks ([26–28](../../src/canvas/nodes/GenImageNode.tsx#L26)): LOD, `url = usePosterUrl(status === "ready" ? blobKey : undefined)` (generated images store the full image under `blobKey` in the posters store), `useStackInfo`. No hover. Wrapper `genimg-wrap` + `dimmed` ([38–41](../../src/canvas/nodes/GenImageNode.tsx#L38)); CSS greys dimmed cards ([styles.css:406](../../src/styles.css#L406)). Status branches: `queued` (clock, calm — [44](../../src/canvas/nodes/GenImageNode.tsx#L44)), `generating` (spinner + shimmer sweep from CSS `::after`, [styles.css:397](../../src/styles.css#L397)), `failed` (`.genfail` with the error, [56](../../src/canvas/nodes/GenImageNode.tsx#L56)), else ready ([62–113](../../src/canvas/nodes/GenImageNode.tsx#L62)): `<img className="poster">` or flat color; `generated` flag; name; when not stacked: ♥ `like-btn` (`toggleLike`), `fs-btn` (sets `useApp.fullscreen` with the object URL — the fullscreen overlay is chapter 06), and the `select-btn` check (`togglePick`, which re-curates the batch in `genFeature`); `.stack-count` for the top pile card. Handles: `in` (`.tiny-handle`, visible on hover only — [styles.css:381](../../src/styles.css#L381)) and `out` (`.media-out-handle`).
 
 **(d) Gotcha.** The model name shown while generating comes from `modelById(d.model).name` ([48](../../src/canvas/nodes/GenImageNode.tsx#L48)) — `modelById` falls back to `MODELS[1]` for unknown ids ([models.ts:45](../../src/gen/models.ts#L45)).
 
+**(e) Phase 1.** The status branches no longer compare `d.status` inline: both result cards call the pure helper [`genStatusPresentation`](../../src/canvas/nodes/genStatus.ts) (`{ kind, label, className, isError, spin }`) and branch on `p.kind` — `queued`, `generating` and the new gray `cancelled` state share one block, `failed` is red, `ready` shows the media. The helper is unit-tested in `tests/genStatus.test.ts` because the cards themselves cannot render in vitest's Node environment.
+
 ### 5.9 `src/canvas/nodes/GenVideoNode.tsx` — a generated video result
 
 **(a)** Header ([1–6](../../src/canvas/nodes/GenVideoNode.tsx#L1)): "HOVERING plays the clip inline, muted, right inside the card — no floating preview. Only the hovered card ever mounts a `<video>`, so the one-decoder rule holds."
 
-**(b)** `GenVideoNode = memo(GenVideoNodeInner)` ([134](../../src/canvas/nodes/GenVideoNode.tsx#L134)).
+**(b)** `GenVideoNode = memo(GenVideoNodeInner)` ([128](../../src/canvas/nodes/GenVideoNode.tsx#L128)).
 
 **(c) Logic.** Two URL hooks: `posterUrl` from `posterKey` and `clipUrl` from `blobKey` ([22–23](../../src/canvas/nodes/GenVideoNode.tsx#L22)) — the clip bytes (webm) and the poster are both in the posters store. `hovered` boolean selector ([25](../../src/canvas/nodes/GenVideoNode.tsx#L25)). `onEnter` requires `status === "ready"`, not stacked, not interacting ([31–35](../../src/canvas/nodes/GenVideoNode.tsx#L31)). Render ([74–80](../../src/canvas/nodes/GenVideoNode.tsx#L74)): **`hovered && clipUrl` → `<video className="poster" src={clipUrl} muted autoPlay loop playsInline>`**, else poster `<img>`, else flat color. Badges: `generated`, `.dur` (`durationSec`s), name, ♥, fullscreen (uses `d.src ?? posterUrl` — [103](../../src/canvas/nodes/GenVideoNode.tsx#L103)), select check, stack count. Handles `in`/`out` like the image card.
 
@@ -542,7 +544,7 @@ Note that React Flow's own `Node`/`Edge` types are imported from `@xyflow/react`
 | [1750–1754](../../src/styles.css#L1750) | `.append-box`; videoGen `.gen2-card` 440 px |
 | [1787–1792](../../src/styles.css#L1787) | `.fs-btn` |
 | [1893–1899](../../src/styles.css#L1893) | `.card-badges` (one right-aligned badge column) |
-| [1957–1971](../../src/styles.css#L1957) | `.queued` and `.genfail` result states |
+| [1957–1974](../../src/styles.css#L1957) | `.queued`, `.genfail` and (Phase 1) `.gencancel` result states |
 
 Classes React Flow itself adds that we rely on: `.react-flow__node`, `.react-flow__node-<type>` (e.g. `.react-flow__node-videoGen`), `.react-flow__handle`, `.connectionindicator` (a handle that could accept the current drag), `.react-flow__pane`, `.react-flow__panel.right/left`, `.react-flow__selection`, `.react-flow__nodesselection-rect`.
 

@@ -227,7 +227,7 @@ The whole build, as a flow:
       ├─► upsertCanvas(doc, "UGC", reconcileUgc ∘ ugcSpecs)
       │      ├─ storage.listCanvases() → find "{doc} · UGC" in this project
       │      ├─ is it the OPEN canvas?  yes → canvasStore.mutate (undo snapshot) + saveNow()
-      │      │                          no  → loadCanvas / new CanvasDoc → reconcile → saveCanvas (+ setIndex if new)
+      │      │                          no  → loadCanvas → migrateDoc (Phase 1) / new CanvasDoc → reconcile → saveCanvas (+ setIndex if new)
       │      └─ returns { added, updated, removed }
       │
       ├─► upsertCanvas(doc, "B-Rolls", reconcileBroll ∘ brollSpecs(doc, library.items, library.roots))

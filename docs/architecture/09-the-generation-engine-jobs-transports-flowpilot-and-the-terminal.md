@@ -621,11 +621,11 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 | `VideoMode` | [21](../../src/types.ts#L21) | `"frames" \| "ingredients"` | `subMode` on the wire |
 | `Aspect` | [22](../../src/types.ts#L22) | `"16:9" \| "4:3" \| "1:1" \| "3:4" \| "9:16"` | keys of `ASPECT_CARD`/`ASPECT_RENDER`, `aspectRatio` on the wire |
 | `Batch` | [23](../../src/types.ts#L23) | `1 \| 2 \| 3 \| 4` | how many jobs one Run creates |
-| `GenStatus` | [46](../../src/types.ts#L46) | `"queued" \| "generating" \| "ready" \| "failed"` | the card's `data.status` — the same four words as `JobPhase` |
+| `GenStatus` | [49](../../src/types.ts#L49) | `"queued" \| "generating" \| "ready" \| "failed" \| "cancelled"` | the card's `data.status` — `JobPhase`'s four words plus `cancelled` (Phase 1) |
 | `GenImageData` | [49-74](../../src/types.ts#L49-L74) | `status, error?, genId, batchId, blobKey?, prompt, model, aspect, width?, height?, name, avgColor?, …` | what genFeature patches from the engine result |
 | `GenVideoData` | [77-100](../../src/types.ts#L77-L100) | adds `posterKey?`, `videoModel`, `durationSec` | same |
 
-`GenStatus` (the card) and `JobPhase` (the engine) are two names for the same four words on purpose: the engine reports a phase, the feature writes it as the card's status.
+`GenStatus` (the card) and `JobPhase` (the engine) share four words on purpose: the engine reports a phase, the feature writes it as the card's status. Since Phase 1 the card has a fifth word, `cancelled`, that the engine cannot yet produce — Phase 4 adds a `cancelled` phase when `run.cancel` lands. The kernel maps card words to run statuses in [status.ts](../../src/kernel/protocol/status.ts) (`GEN_STATUS_TO_RUN_STATUS`).
 
 ---
 
