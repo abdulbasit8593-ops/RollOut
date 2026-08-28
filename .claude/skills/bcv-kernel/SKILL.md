@@ -1,0 +1,23 @@
+---
+name: bcv-kernel
+description: Guards the B-Roll Canvas kernel rules — invariants I1–I14, "commands are the only user-initiated mutation path", one snapshot per user action, media as handles — for any work under src/kernel/, src/state/, src/storage/, or the controller.
+---
+
+# bcv-kernel
+
+Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen/engine.ts`, `src/gen/jobQueue.ts`.
+
+## The five rules
+1. Components read stores and call actions/commands; they never touch storage or Tauri directly.
+2. One user action = one undo snapshot; hydration and status patches never snapshot (`mutate(fn, { snapshot: false })`, `updateNodeData`). Known pre-existing pair: a Run snapshots at insert and again at settle-time rearrange — do not multiply it.
+3. Every persisted-worthy change bumps `rev`; autosave (500 ms, `s.id` gate) is the only writer of canvases.
+4. Persisted-shape change ⇒ bump `SCHEMA_VERSION` + migration + test in the same commit. The funnel restamps any mismatch and normalizes unconditionally — never make it reject.
+5. Kernel code (`src/kernel/`) imports no React, no `@xyflow/react`, no `@tauri-apps/*`, no slice stores — inject probes/adapters from app code instead.
+
+## Money paths (ask first)
+`src/gen/flow/flowConfig.ts` (`testMode: true` HARD RULE) and `src/gen/flow/flowClient.ts` (`WIRE_MODEL`). Anything that changes what is sent to FlowPilot, including which default video model a node runs, is ask-first.
+
+## Checklists
+- Invariants I1–I14 with the command that proves each: `references/invariants.md`.
+- Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.
+- Gate: `bash scripts/verify.sh` must end with `PASS: gate green` before claiming done.
