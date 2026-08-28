@@ -163,36 +163,6 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
       });
     }
   }
-  const pubImgs = selNodes.filter(
-    (n) => n.type === "genImage" || (n.type === "asset" && (n.data as { kind?: string }).kind === "image"),
-  );
-  if (pubImgs.length > 0) {
-    items.push({
-      label: `Make available globally (${pubImgs.length} image${pubImgs.length === 1 ? "" : "s"})`,
-      run: () => {
-        void Promise.all([import("../gallery/galleryStore"), import("../projects/projectsStore")]).then(
-          ([{ useGallery }, { useProjects }]) => {
-            const proj = useProjects.getState();
-            const project = proj.activeId ? proj.projects[proj.activeId] : undefined;
-            if (!project) return;
-            for (const n of pubImgs) {
-              const d = n.data as { name?: string; blobKey?: string; posterKey?: string; width?: number; height?: number };
-              useGallery.getState().publish({
-                name: d.name ?? "image",
-                projectId: project.id,
-                projectName: project.name,
-                blobKey: d.blobKey,
-                posterKey: d.posterKey,
-                width: d.width,
-                height: d.height,
-              });
-            }
-            log("gallery", `published ${pubImgs.length} image(s) from the selection`);
-          },
-        );
-      },
-    });
-  }
   items.push({
     label: `Run all (${genSel.length})`,
     run: () => {

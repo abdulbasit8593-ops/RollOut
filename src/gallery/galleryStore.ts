@@ -181,6 +181,9 @@ export const useGallery = create<GalleryState>((set, get) => {
       }));
     },
 
+    // DEPRECATED (Phase 0): no reader UI remains after GalleryView/GalleryDock were
+    // retired and the library migration deletes broll-gallery. Removal is a
+    // product decision — see docs/architecture/17-kernel-and-plugins.md.
     publish: (spec) => {
       // one publish per identity (blob) per project
       const dupe = Object.values(get().items).find(
