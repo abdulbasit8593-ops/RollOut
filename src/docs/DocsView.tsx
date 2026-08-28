@@ -34,6 +34,7 @@ import { PromptPicker } from "../prompts/PromptPicker";
 import { LibraryView } from "../library/LibraryView";
 import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
+import { dispatch } from "../kernel/commands/bus";
 import { usePosterUrl } from "../media/posterUrls";
 import { downloadJson, itemSrc } from "../library/libraryFs";
 import { useLibrary } from "../library/libraryStore";
@@ -817,9 +818,8 @@ function Editor({ doc }: { doc: DocEntry }) {
           title="Create/refresh this script's UGC and B-Rolls canvases in this project"
           disabled={doc.groups.length === 0}
           onClick={() => {
-            void import("./canvasBuilder").then(async ({ buildDocCanvases }) => {
-              const summary = await buildDocCanvases(doc);
-              useApp.getState().toast(`Canvases built — ${summary}`);
+            void dispatch("docs.buildCanvases", { docId: doc.id }).then((r) => {
+              useApp.getState().toast(r.ok ? `Canvases built — ${(r.value as { summary: string }).summary}` : r.error.message);
             });
           }}
         >

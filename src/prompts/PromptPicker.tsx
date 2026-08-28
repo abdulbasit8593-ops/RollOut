@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Film, Image as ImageIcon, Search, X } from "lucide-react";
 import { useApp } from "../state/appStore";
-import { canvasStore } from "../state/canvasStore";
+import { run } from "../commands/ui";
 import { usePosterUrl } from "../media/posterUrls";
 import { usePrompts } from "./promptsStore";
 import { coverImages, searchPrompts } from "./promptsCore";
@@ -95,7 +95,7 @@ export function PromptPicker() {
         useDocs.getState().patchMasterPrompt(picker.mp.docId, picker.mp.mpId, { text }),
       );
     } else {
-      canvasStore.getState().updateNodeData(picker.genId, { prompt: text });
+      void run("prompts.pickForGenerator", { genId: picker.genId, text });
     }
     useApp.getState().toast("Prompt applied");
     close();

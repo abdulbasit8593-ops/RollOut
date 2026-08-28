@@ -2,7 +2,8 @@
  *  Enter commits (node + its library twin), Esc or F2 closes. */
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../state/appStore";
-import { canvasStore, useCanvas } from "../state/canvasStore";
+import { useCanvas } from "../state/canvasStore";
+import { run } from "../commands/ui";
 
 export function RenameBar() {
   const nodeId = useApp((s) => s.renamingNode);
@@ -19,10 +20,7 @@ export function RenameBar() {
   }, [nodeId, name]);
   if (!nodeId) return null;
   const commit = () => {
-    const node = canvasStore.getState().nodes.find((n) => n.id === nodeId);
-    canvasStore.getState().updateNodeData(nodeId, { name: val });
-    const libId = (node?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
-    if (libId) void import("../library/libraryStore").then(({ useLibrary }) => useLibrary.getState().updateItem(libId, { name: val }));
+    void run("canvas.renameNode", { nodeId, name: val }); // renames the Library twin too
     useApp.getState().setRenamingNode(null);
   };
   return (

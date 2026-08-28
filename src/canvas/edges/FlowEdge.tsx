@@ -8,6 +8,7 @@ import { BaseEdge, EdgeLabelRenderer, getBezierPath, getStraightPath, type EdgeP
 import { X } from "lucide-react";
 import type { FlowEdgeData } from "../../types";
 import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { run } from "../../commands/ui";
 
 const TONE_STROKE: Record<string, string> = {
   normal: "#5b6784",
@@ -91,11 +92,7 @@ export function FlowEdge(props: EdgeProps) {
   const showX = Boolean(data.deletable) && !data.countLabel && (!slotLabel || selected);
   const xOffsetY = slotLabel ? 19 : 0; // sit below the tag when both show
 
-  const removeEdge = () =>
-    canvasStore.getState().mutate((draft) => ({
-      nodes: draft.nodes,
-      edges: draft.edges.filter((e) => e.id !== id),
-    }));
+  const removeEdge = () => void run("canvas.deleteEdge", { edgeId: id });
 
   return (
     <>

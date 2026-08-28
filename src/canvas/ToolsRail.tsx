@@ -11,8 +11,7 @@ import { LibraryBig, SquareTerminal } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useTerminal } from "../terminal/terminalStore";
 import { LibraryView } from "../library/LibraryView";
-import { assignFrameFromSpec } from "./frameAssign";
-import { addItemToCanvas, specOfItem } from "../library/canvasIn";
+import { run } from "../commands/ui";
 
 /** The slim tools strip — a REAL flex column at its host view's right edge,
  *  part of the layout skeleton (nothing floats, nothing overlaps). */
@@ -32,7 +31,7 @@ export function ToolsRail({ host }: { host: "canvas" | "docs" }) {
       <button
         className={`rail-btn rail-term ${termOpen ? "on" : ""}`}
         title="Terminal — live narration of every generation, poll and error"
-        onClick={() => useTerminal.getState().toggle()}
+        onClick={() => void run("terminal.toggle")}
       >
         <SquareTerminal size={16} />
         {!termOpen && unseen > 0 && <span className="rail-badge">{unseen}</span>}
@@ -73,14 +72,14 @@ export function CanvasLibPanel() {
           <LibraryView
             embed={{
               mode: "canvas",
-              onDouble: addItemToCanvas,
+              onDouble: (item) => void run("library.addItemToCanvas", { itemId: item.id }),
               menuExtras: (item) => [
-                { label: "Add to canvas", run: () => addItemToCanvas(item) },
+                { label: "Add to canvas", run: () => void run("library.addItemToCanvas", { itemId: item.id }) },
                 ...((item.mediaKind ?? "video") === "image"
                   ? [
-                      { label: "Set as START frame (selected gens)", run: () => assignFrameFromSpec(specOfItem(item), "first") },
-                      { label: "Set as END frame (selected gens)", run: () => assignFrameFromSpec(specOfItem(item), "last") },
-                      { label: "Add as ingredient (selected gens)", run: () => assignFrameFromSpec(specOfItem(item), "ingredient") },
+                      { label: "Set as START frame (selected gens)", run: () => void run("library.assignItemFrame", { itemId: item.id, slot: "first" }) },
+                      { label: "Set as END frame (selected gens)", run: () => void run("library.assignItemFrame", { itemId: item.id, slot: "last" }) },
+                      { label: "Add as ingredient (selected gens)", run: () => void run("library.assignItemFrame", { itemId: item.id, slot: "ingredient" }) },
                     ]
                   : []),
               ],

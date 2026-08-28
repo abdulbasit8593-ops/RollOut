@@ -10,10 +10,10 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { NoteAnchor, NoteBadge } from "./noteBits";
 import { BookOpen, ChevronDown, Copy, Image as ImageIcon, ImagePlus, Trash2 } from "lucide-react";
 import type { Aspect, Batch, FlowEdgeData, GenNodeData, ModelId } from "../../types";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { useCanvas } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { ASPECTS, cycleBatch, DEFAULT_ASPECT, DEFAULT_BATCH, modelById } from "../../gen/models";
-import { addRefUploads, collapseRefs, expandRefs, generateImages } from "../../gen/genFeature";
+import { run } from "../../commands/ui";
 import { ModelPicker } from "../ModelPicker";
 
 function ImageGenNodeInner({ id, data, selected }: NodeProps) {
@@ -65,8 +65,10 @@ function ImageGenNodeInner({ id, data, selected }: NodeProps) {
     return () => window.removeEventListener("pointerdown", onDown, true);
   }, [menu, mentionOpen]);
 
-  const patch = (p: Record<string, unknown>) => canvasStore.getState().updateNodeData(id, p);
-  const commitPrompt = () => canvasStore.getState().commitPrompt(id, prompt);
+  const patch = (p: Record<string, unknown>) => void run("canvas.setNodeParams", { nodeIds: [id], patch: p });
+  const commitPrompt = () => {
+    if (prompt !== d.prompt) void run("canvas.commitPrompt", { nodeId: id, prompt });
+  };
 
   const onPromptChange = (v: string) => {
     setPrompt(v);
@@ -77,15 +79,11 @@ function ImageGenNodeInner({ id, data, selected }: NodeProps) {
     const next = `${prompt.slice(0, -1)}@${index + 1} `;
     setPrompt(next);
     setMentionOpen(false);
-    canvasStore.getState().commitPrompt(id, next);
+    void run("canvas.commitPrompt", { nodeId: id, prompt: next });
     taRef.current?.focus();
   };
 
-  const deleteNode = () =>
-    canvasStore.getState().mutate((draft) => ({
-      nodes: draft.nodes.filter((n) => n.id !== id),
-      edges: draft.edges.filter((e) => e.source !== id && e.target !== id),
-    }));
+  const deleteNode = () => void run("canvas.deleteNodes", { nodeIds: [id] });
 
   const copyPrompt = () => {
     void navigator.clipboard.writeText(prompt);
@@ -117,14 +115,14 @@ function ImageGenNodeInner({ id, data, selected }: NodeProps) {
             <button
               className="chip-btn nodrag"
               title={d.refsCollapsed ? "Show the reference images" : "Stack the reference images"}
-              onClick={() => (d.refsCollapsed ? expandRefs(id) : collapseRefs(id))}
+              onClick={() => void run(d.refsCollapsed ? "gen.expandRefs" : "gen.collapseRefs", { genId: id })}
             >
               {refNames.length} refs {d.refsCollapsed ? "▸" : "▾"}
             </button>
           )}
           {refNames.length === 1 && <span className="chip-info">1 ref</span>}
           <span className="grow" />
-          <button className="run-btn nodrag" title="Generate (placeholder renders for now)" onClick={() => void generateImages(id)}>
+          <button className="run-btn nodrag" title="Generate (placeholder renders for now)" onClick={() => void run("gen.run", { genId: id })}>
             Run
           </button>
         </div>
@@ -211,7 +209,7 @@ function ImageGenNodeInner({ id, data, selected }: NodeProps) {
         title="Reference images — click to upload, or drag an image node's output here"
         onClick={(e) => {
           e.stopPropagation();
-          void addRefUploads(id);
+          void run("gen.addReferenceUploads", { genId: id });
         }}
       >
         <ImagePlus size={13} style={{ pointerEvents: "none" }} />

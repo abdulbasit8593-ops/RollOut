@@ -7,7 +7,7 @@
  * done with plain pointer events + a ghost element instead.
  */
 import type { GenKind } from "../types";
-import { canvasStore } from "../state/canvasStore";
+import { dispatch } from "../kernel/commands/bus";
 import { getRf } from "./rfInstance";
 
 const CLICK_DISTANCE = 5; // px of movement below which a "drag" is a click
@@ -50,7 +50,7 @@ export function startDockDrag(kind: GenKind, e: React.PointerEvent, onClick: () 
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
     const rf = getRf();
     if (el?.closest(".react-flow") && rf) {
-      canvasStore.getState().addGenNode(kind, rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }));
+      void dispatch("canvas.addGenerator", { kind, pos: rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }) });
     }
   };
 

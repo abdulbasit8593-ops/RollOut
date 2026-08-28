@@ -5,13 +5,13 @@
 import { BookOpen, FileText, FolderOpen, LibraryBig, Settings, Workflow } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useProjects } from "../projects/projectsStore";
-import { leaveProject } from "../state/controller";
+import { run } from "../commands/ui";
 
 function ProjectChip() {
   const project = useProjects((s) => (s.activeId ? s.projects[s.activeId] : undefined));
   if (!project) return null;
   return (
-    <button className="project-chip" title="Back to projects (autosaves)" onClick={() => void leaveProject()}>
+    <button className="project-chip" title="Back to projects (autosaves)" onClick={() => void run("project.leave")}>
       <FolderOpen size={12} />
       <span className="ell">{project.name}</span>
     </button>
@@ -20,7 +20,7 @@ function ProjectChip() {
 
 export function TopBar() {
   const view = useApp((s) => s.view);
-  const setView = useApp((s) => s.setView);
+  const setView = (view: "canvas" | "library" | "prompts" | "docs" | "settings") => void run("view.set", { view });
 
   return (
     <div className="topbar">

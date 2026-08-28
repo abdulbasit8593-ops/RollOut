@@ -21,7 +21,7 @@ import { usePosterUrl } from "../../media/posterUrls";
 import { toMediaSrc } from "../../platform/platform";
 import { formatDuration } from "../../utils/format";
 import { LodContext } from "../LodContext";
-import { toggleLike } from "../../gen/genFeature";
+import { run } from "../../commands/ui";
 import { useStackInfo } from "../stackInfo";
 
 function AssetNodeInner({ id, data, selected }: NodeProps) {
@@ -79,7 +79,7 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                toggleLike(id);
+                void run("gen.toggleLike", { nodeId: id });
               }}
             >
               <Heart size={12} fill={d.liked ? "currentColor" : "none"} />

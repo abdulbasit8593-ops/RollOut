@@ -12,7 +12,7 @@ import type { GenVideoData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
 import { videoModelById } from "../../gen/models";
-import { toggleLike, togglePick } from "../../gen/genFeature";
+import { run } from "../../commands/ui";
 import { LodContext } from "../LodContext";
 import { useStackInfo } from "../stackInfo";
 import { genStatusPresentation } from "./genStatus";
@@ -83,7 +83,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                toggleLike(id);
+                void run("gen.toggleLike", { nodeId: id });
               }}
             >
               <Heart size={12} fill={d.liked ? "currentColor" : "none"} />
@@ -108,7 +108,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                togglePick(id);
+                void run("gen.togglePick", { nodeId: id });
               }}
             >
               <Check size={13} />

@@ -9,4 +9,6 @@ echo "== ClipPilot gate (must be empty; chapter 17 is the historical log and may
 if grep -rniE "clippilot|merge[ _-]?(contract|surface)" src README.md docs/architecture --exclude=17-kernel-and-plugins.md; then
   echo "FAIL: ClipPilot mentions remain"; exit 1
 fi
+echo "== Phase 2 gate: UI files dispatch commands, never call doorways directly (tests/commandGate.test.ts is the full list)"
+if grep -rnE "(^|[^A-Za-z0-9_])(ingestFiles|importViaPicker|generateImages|generateVideos|addItemToCanvas|sendPromptImageToCanvas|buildDocCanvases|spawnFrameGens|spawnIngredientGens|assignFrameFromSpec|deleteActiveCanvas|sendToLibrary)\(" src --include=*.tsx | grep -v "^src/commands/"; then echo "FAIL: a UI file calls a doorway directly"; exit 1; fi
 echo "PASS: gate green"

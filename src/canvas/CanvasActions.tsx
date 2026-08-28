@@ -1,21 +1,22 @@
 /**
  * Floating actions at the top-center of the canvas. One button for now:
  * Rearrange — re-runs the self-managing layout for the current selection,
- * or for the whole canvas when nothing is selected.
+ * or for the whole canvas when nothing is selected (gen.rearrange applies
+ * that rule; the toast only needs to know which case it was).
  */
 import { LayoutGrid } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
-import { rearrange } from "../gen/genFeature";
+import { run } from "../commands/ui";
 
 export function CanvasActions() {
   const toast = useApp((s) => s.toast);
 
   const onRearrange = () => {
-    const all = canvasStore.getState().nodes;
-    const selected = all.filter((n) => n.selected).map((n) => n.id);
-    rearrange(selected.length > 0 ? selected : all.map((n) => n.id));
-    toast(selected.length > 0 ? "Selection rearranged" : "Canvas rearranged");
+    const hasSelection = canvasStore.getState().nodes.some((n) => n.selected);
+    void run("gen.rearrange").then((r) => {
+      if (r.ok) toast(hasSelection ? "Selection rearranged" : "Canvas rearranged");
+    });
   };
 
   return (

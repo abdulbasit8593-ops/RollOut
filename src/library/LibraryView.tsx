@@ -38,7 +38,7 @@ import {
   X,
 } from "lucide-react";
 import { useFacets, useFilteredItems, useLibrary } from "./libraryStore";
-import { placeScreenshotNode } from "./canvasIn";
+import { dispatch } from "../kernel/commands/bus";
 import { matchesKey } from "../shortcuts/keymap";
 import { itemSrc } from "./libraryFs";
 import { absolutePath } from "./libraryCore";
@@ -650,7 +650,8 @@ async function takeScreenshotInner(
   });
   // beside its source node, when this video lives on the open canvas
   crumb("node-place");
-  const placed = placeScreenshotNode({ itemId: id, sourceItemId: item.id, name, width: video.videoWidth, height: video.videoHeight });
+  const shot = await dispatch("library.screenshotToCanvas", { itemId: id, sourceItemId: item.id, name, width: video.videoWidth, height: video.videoHeight });
+  const placed = shot.ok && (shot.value as { nodeId: string | null }).nodeId;
   crumb("toast");
   useApp.getState().toast(
     `${placed ? "Screenshot beside the video" : "Screenshot in the library"} · frame @ ${targetT.toFixed(1)}s (${capturePath})`,

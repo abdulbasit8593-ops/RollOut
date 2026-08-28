@@ -13,7 +13,7 @@ import { useCanvas, canvasStore } from "../state/canvasStore";
 import { useDocs } from "../docs/docsStore";
 import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
-import { switchToCanvas } from "../state/controller";
+import { dispatch } from "../kernel/commands/bus";
 import { getRf } from "./rfInstance";
 
 const SEP = "\u241E";
@@ -38,7 +38,7 @@ async function jumpToStamp(key: "lineId" | "markId", value: string, docName: str
   const meta = metas.find((m) => m.projectId === projectId && m.name === `${docName} · ${suffix}`);
   if (!meta) return useApp.getState().toast("Build the canvases first");
   useApp.getState().setPendingFocus({ key, value });
-  await switchToCanvas(meta.id);
+  await dispatch("workspace.switchCanvas", { canvasId: meta.id });
 }
 
 export function LinesNav() {

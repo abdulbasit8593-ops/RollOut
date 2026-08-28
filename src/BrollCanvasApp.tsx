@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { useApp } from "./state/appStore";
 import { initApp } from "./state/controller";
+import { registerCoreCommands } from "./commands/registerCore";
 import { setStorage, type StorageAdapter } from "./storage/storage";
 import { useShortcuts } from "./shortcuts/useShortcuts";
 import { TopBar } from "./canvas/TopBar";
@@ -50,6 +51,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
     if (booted.current) return; // React StrictMode double-invokes effects in dev
     booted.current = true;
     if (storage) setStorage(storage);
+    registerCoreCommands(); // the bus is the only door in (Phase 2)
     void initApp();
   }, [storage]);
 

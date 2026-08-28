@@ -6,13 +6,7 @@
 import { useState } from "react";
 import { CopyPlus, Plus, Trash2 } from "lucide-react";
 import { useApp } from "../state/appStore";
-import {
-  createCanvas,
-  deleteActiveCanvas,
-  duplicateActiveCanvas,
-  renameActiveCanvas,
-  switchToCanvas,
-} from "../state/controller";
+import { run } from "../commands/ui";
 
 export function TabsBar() {
   const [delMenu, setDelMenu] = useState(false);
@@ -22,7 +16,7 @@ export function TabsBar() {
   const [draft, setDraft] = useState("");
 
   const commit = () => {
-    if (editingId && draft.trim()) renameActiveCanvas(draft.trim());
+    if (editingId && draft.trim()) void run("workspace.renameCanvas", { name: draft.trim() });
     setEditingId(null);
   };
 
@@ -33,7 +27,7 @@ export function TabsBar() {
           <div
             key={c.id}
             className={`tab ${c.id === activeId ? "active" : ""}`}
-            onClick={() => void switchToCanvas(c.id)}
+            onClick={() => void run("workspace.switchCanvas", { canvasId: c.id })}
             onDoubleClick={() => {
               if (c.id !== activeId) return;
               setEditingId(c.id);
@@ -57,12 +51,12 @@ export function TabsBar() {
             )}
           </div>
         ))}
-        <button className="icon-btn tab-new" title="New canvas (Ctrl+T)" onClick={() => void createCanvas()}>
+        <button className="icon-btn tab-new" title="New canvas (Ctrl+T)" onClick={() => void run("workspace.createCanvas")}>
           <Plus size={15} />
         </button>
       </div>
       <div className="tab-actions">
-        <button className="icon-btn" title="Duplicate this canvas" onClick={() => void duplicateActiveCanvas()}>
+        <button className="icon-btn" title="Duplicate this canvas" onClick={() => void run("workspace.duplicateCanvas")}>
           <CopyPlus size={15} />
         </button>
         <span className="del-wrap">
@@ -74,7 +68,7 @@ export function TabsBar() {
             <button
               onClick={() => {
                 setDelMenu(false);
-                void deleteActiveCanvas("safe");
+                void run("workspace.deleteCanvas", { mode: "safe" });
               }}
             >
               Safe delete — move nodes to the other canvas
@@ -83,7 +77,7 @@ export function TabsBar() {
               className="danger"
               onClick={() => {
                 setDelMenu(false);
-                void deleteActiveCanvas("purge");
+                void run("workspace.deleteCanvas", { mode: "purge" });
               }}
             >
               Delete canvas + its library items

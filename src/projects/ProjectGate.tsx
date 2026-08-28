@@ -7,7 +7,7 @@ import { useState } from "react";
 import { FolderOpen, Plus, Trash2 } from "lucide-react";
 import { useProjects } from "./projectsStore";
 import { ENABLED_CATEGORIES, PROJECT_CATEGORIES, type ProjectCategory } from "./types";
-import { enterProject } from "../state/controller";
+import { run } from "../commands/ui";
 
 function relTime(t: number): string {
   if (!t) return "never opened";
@@ -26,14 +26,11 @@ export function ProjectGate() {
   const [armed, setArmed] = useState<string | null>(null);
   const list = Object.values(projects).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || b.createdAt - a.createdAt);
 
-  const open = (id: string) => {
-    useProjects.getState().openProject(id);
-    void enterProject(id);
-  };
+  const open = (id: string) => void run("project.enter", { projectId: id });
 
   const create = async () => {
-    const id = await useProjects.getState().createProject(name, category);
-    if (id) open(id);
+    const r = await run("project.create", { name, category });
+    if (r.ok) open((r.value as { projectId: string }).projectId);
   };
 
   return (
@@ -61,7 +58,7 @@ export function ProjectGate() {
                       e.stopPropagation();
                       if (armed === p.id) {
                         setArmed(null);
-                        void useProjects.getState().deleteProject(p.id);
+                        void run("project.delete", { projectId: p.id });
                       } else {
                         setArmed(p.id);
                         setTimeout(() => setArmed((a) => (a === p.id ? null : a)), 2600);

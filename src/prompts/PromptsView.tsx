@@ -24,7 +24,7 @@ import { usePosterUrl } from "../media/posterUrls";
 import { useApp } from "../state/appStore";
 import { copyImageToClipboard, usePrompts } from "./promptsStore";
 import { coverImages, searchPrompts } from "./promptsCore";
-import { sendPromptImageToCanvas } from "./canvasOut";
+import { run } from "../commands/ui";
 import type { PromptEntry, PromptImage } from "./types";
 
 const reducedMotion = () =>
@@ -174,14 +174,14 @@ function VersionChip({
   );
 }
 
-function ImageTile({ promptId, versionId, img, title }: { promptId: string; versionId: string; img: PromptImage; title: string }) {
+function ImageTile({ promptId, versionId, img }: { promptId: string; versionId: string; img: PromptImage; title: string }) {
   const url = usePosterUrl(img.blobKey);
   const toast = useApp((s) => s.toast);
   return (
     <div
       className="pr-tile"
       title="Double-click: copy to canvas"
-      onDoubleClick={() => sendPromptImageToCanvas(img, title)}
+      onDoubleClick={() => void run("prompts.sendImageToCanvas", { promptId, imageId: img.id })}
     >
       {url ? <img src={url} alt="" loading="lazy" decoding="async" /> : <span className="pr-thumb-empty" />}
       <span className="pr-tile-actions">

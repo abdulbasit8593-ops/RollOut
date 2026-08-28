@@ -2,7 +2,8 @@
  * The canvas itself. This component wires React Flow to our stores:
  *  - nodes/edges + change handlers come from canvasStore
  *  - the active tool decides whether left-drag pans or box-selects
- *  - OS file drops land here and go to controller.ingestFiles
+ *  - OS file drops land here and dispatch canvas.ingestFiles (Phase 2: every
+ *    user action here is a command; see src/commands/)
  */
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useStoreApi, SelectionMode, Background,
@@ -15,15 +16,14 @@ import { useStoreApi, SelectionMode, Background,
   type Node,
   type ReactFlowInstance, } from "@xyflow/react";
 import { useApp } from "../state/appStore";
-import { appendedPrompt, planDuration, planModel, planQuantity } from "../gen/batchOps";
-import { generateImages, generateVideos } from "../gen/genFeature";
+import { planDuration, planModel, planQuantity } from "../gen/batchOps";
+import { dispatch } from "../kernel/commands/bus";
+import { run } from "../commands/ui";
 import { ASPECTS, clampDuration } from "../gen/models";
-import { assignFrame } from "./frameAssign";
 import { log } from "../terminal/terminalStore";
 import { TextNode } from "./nodes/TextNode";
 import { useViewport } from "@xyflow/react";
 import { canvasStore, useCanvas } from "../state/canvasStore";
-import { ingestFiles } from "../state/controller";
 import { listenForOsFileDrops } from "../platform/platform";
 import type { AssetNodeData, GenImageData, GenVideoData } from "../types";
 import { AssetNode } from "./nodes/AssetNode";
@@ -33,10 +33,7 @@ import { GenImageNode } from "./nodes/GenImageNode";
 import { GenVideoNode } from "./nodes/GenVideoNode";
 import { FlowEdge } from "./edges/FlowEdge";
 import { isValidConnection as edgeRuleValid } from "./edgeRules";
-import { deleteUnpicked, expandStackFor, rearrange, recollapseBatch } from "../gen/genFeature";
 import { isDisplayable } from "../preview/displayable";
-import { spawnFrameGens, spawnIngredientGens } from "./spawnGens";
-import { sendToLibrary } from "../library/canvasBridge";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
 import { clearRf, getRf, setRf } from "./rfInstance";
@@ -60,7 +57,6 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
   if (genSel.length === 0) return items;
   const ids = selNodes.map((n) => n.id);
   const fresh = () => canvasStore.getState().nodes.filter((n) => ids.includes(n.id));
-  const store = () => canvasStore.getState();
 
   const qtyIds = planQuantity(selNodes);
   items.push({
@@ -68,7 +64,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
     children: ([1, 2, 3, 4] as const).map((q) => ({
       label: `×${q}`,
       run: () => {
-        for (const id of qtyIds) store().updateNodeData(id, { batch: q });
+        if (qtyIds.length) void run("canvas.setNodeParams", { nodeIds: qtyIds, patch: { batch: q } });
         log("batch", `quantity ×${q} on ${qtyIds.length} generator(s)`);
       },
     })),
@@ -80,7 +76,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
         label: `${sec}s`,
         run: () => {
           const plan = planDuration(fresh(), sec);
-          for (const id of plan.apply) store().updateNodeData(id, { durationSec: sec });
+          if (plan.apply.length) void run("canvas.setNodeParams", { nodeIds: plan.apply, patch: { durationSec: sec } });
           log("batch", `duration ${sec}s on ${plan.apply.length} video gen(s)${plan.skipped ? ` · ${plan.skipped} skipped (model limit)` : ""}`);
         },
       })),
@@ -98,7 +94,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
           const vids = planModel(fresh(), "videoGen");
           for (const id of vids) {
             const cur = canvasStore.getState().nodes.find((n) => n.id === id)?.data as { durationSec?: number };
-            store().updateNodeData(id, { videoModel: vm, durationSec: clampDuration(vm, cur?.durationSec ?? 8) });
+            void run("canvas.setNodeParams", { nodeIds: [id], patch: { videoModel: vm, durationSec: clampDuration(vm, cur?.durationSec ?? 8) } });
           }
           log("batch", `video model ${label} on ${vids.length} gen(s)`);
         },
@@ -117,7 +113,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
         label,
         run: () => {
           const imgs = planModel(fresh(), "imageGen");
-          for (const id of imgs) store().updateNodeData(id, { model: mid });
+          if (imgs.length) void run("canvas.setNodeParams", { nodeIds: imgs, patch: { model: mid } });
           log("batch", `image model ${label} on ${imgs.length} gen(s)`);
         },
       })),
@@ -130,7 +126,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
         label: a,
         run: () => {
           const imgs = planModel(fresh(), "imageGen");
-          for (const id of imgs) store().updateNodeData(id, { aspect: a });
+          if (imgs.length) void run("canvas.setNodeParams", { nodeIds: imgs, patch: { aspect: a } });
           log("batch", `aspect ${a} on ${imgs.length} image gen(s)`);
         },
       })),
@@ -157,7 +153,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
         children: images.length
           ? images.map((img) => ({
               label: ((img.data as { name?: string }).name ?? "image").slice(0, 32),
-              run: () => assignFrame(img.id, slot),
+              run: () => void run("gen.assignFrame", { sourceId: img.id, slot }),
             }))
           : [{ label: "No images on this canvas yet", run: () => {} }],
       });
@@ -166,10 +162,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
   items.push({
     label: `Run all (${genSel.length})`,
     run: () => {
-      for (const g of genSel) {
-        if (g.type === "imageGen") void generateImages(g.id);
-        else void generateVideos(g.id);
-      }
+      for (const g of genSel) void dispatch("gen.run", { genId: g.id });
       log("batch", `ran ${genSel.length} generator(s)`);
     },
   });
@@ -190,11 +183,7 @@ function PromptAppendModal() {
   const apply = () => {
     const add = text.trim();
     if (add) {
-      canvasStore.getState().snapshot();
-      for (const id of target.ids) {
-        const cur = (canvasStore.getState().nodes.find((n) => n.id === id)?.data as { prompt?: string })?.prompt ?? "";
-        canvasStore.getState().updateNodeData(id, { prompt: appendedPrompt(cur, add) });
-      }
+      void run("canvas.appendPrompts", { genIds: target.ids, text: add });
       log("batch", `appended to ${target.ids.length} prompt(s)`);
     }
     close();
@@ -235,7 +224,6 @@ export function FlowCanvas() {
   const edges = useCanvas((s) => s.edges);
   const onNodesChange = useCanvas((s) => s.onNodesChange);
   const onEdgesChange = useCanvas((s) => s.onEdgesChange);
-  const onConnect = useCanvas((s) => s.onConnect);
 
   const tool = useApp((s) => s.tool);
   const spaceHeld = useApp((s) => s.spaceHeld);
@@ -308,9 +296,9 @@ export function FlowCanvas() {
       return;
     }
     const d = node.data as { stacked?: boolean; dimmed?: boolean; genId?: string; batchId?: string };
-    if (d.stacked) return expandStackFor(node.id);
+    if (d.stacked) return void run("gen.expandStack", { nodeId: node.id });
     if (d.dimmed && (node.type === "genImage" || node.type === "genVideo")) {
-      return recollapseBatch(d.genId!, d.batchId!);
+      return void run("gen.recollapseBatch", { genId: d.genId!, batchId: d.batchId! });
     }
     // single click selects only — the inspector opens on double-click
   };
@@ -326,10 +314,10 @@ export function FlowCanvas() {
     const d = node.data as { stacked?: boolean; dimmed?: boolean };
     const items: import("../state/appStore").CtxMenuItem[] = [];
     if (d.stacked) {
-      items.push({ label: "Expand pile", run: () => expandStackFor(node.id) });
+      items.push({ label: "Expand pile", run: () => void run("gen.expandStack", { nodeId: node.id }) });
       if ((node.type === "genImage" || node.type === "genVideo") && d.dimmed) {
         const g = node.data as GenImageData;
-        items.push({ label: "Delete unselected", danger: true, run: () => deleteUnpicked(g.genId, g.batchId) });
+        items.push({ label: "Delete unselected", danger: true, run: () => void run("gen.deleteUnpicked", { genId: g.genId, batchId: g.batchId }) });
       }
     }
     const isReadyVideo =
@@ -338,7 +326,7 @@ export function FlowCanvas() {
         (node.data as AssetNodeData).kind === "video" &&
         (node.data as AssetNodeData).status === "ready");
     if (isReadyVideo) {
-      items.push({ label: "Send to Library", run: () => void sendToLibrary(node.id) });
+      items.push({ label: "Send to Library", run: () => void run("library.sendNodeToLibrary", { nodeId: node.id }) });
     }
     const selIds = canvasStore
       .getState()
@@ -354,36 +342,29 @@ export function FlowCanvas() {
       const imgs = selNodes.filter((n) => n.type === "asset" && (n.data as { kind?: string }).kind === "image").map((n) => n.id);
       if (imgs.length === 1) {
         items.push(
-          { label: "→ Video gen · START frame", run: () => spawnFrameGens(imgs, "first") },
-          { label: "→ Video gen · END frame", run: () => spawnFrameGens(imgs, "last") },
-          { label: "→ Video gen · ingredient", run: () => spawnIngredientGens(imgs, "videoGen", "one") },
-          { label: "→ Image gen · ingredient", run: () => spawnIngredientGens(imgs, "imageGen", "one") },
+          { label: "→ Video gen · START frame", run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "first" }) },
+          { label: "→ Video gen · END frame", run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "last" }) },
+          { label: "→ Video gen · ingredient", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "videoGen", mode: "one" }) },
+          { label: "→ Image gen · ingredient", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "imageGen", mode: "one" }) },
         );
       } else if (imgs.length > 1) {
         items.push(
-          { label: `Each of ${imgs.length} → video gen (START)`, run: () => spawnFrameGens(imgs, "first") },
-          { label: `Each of ${imgs.length} → video gen (END)`, run: () => spawnFrameGens(imgs, "last") },
-          { label: "Each → video gen (ingredient)", run: () => spawnIngredientGens(imgs, "videoGen", "each") },
-          { label: `All → ONE video gen (ingredients)`, run: () => spawnIngredientGens(imgs, "videoGen", "one") },
-          { label: `All → ONE image gen (ingredients)`, run: () => spawnIngredientGens(imgs, "imageGen", "one") },
+          { label: `Each of ${imgs.length} → video gen (START)`, run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "first" }) },
+          { label: `Each of ${imgs.length} → video gen (END)`, run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "last" }) },
+          { label: "Each → video gen (ingredient)", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "videoGen", mode: "each" }) },
+          { label: `All → ONE video gen (ingredients)`, run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "videoGen", mode: "one" }) },
+          { label: `All → ONE image gen (ingredients)`, run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "imageGen", mode: "one" }) },
         );
       }
     }
     items.push({
       label: scope.length > 1 ? `Delete ${scope.length} node(s)` : "Delete",
       danger: true,
-      run: () => {
-        const cs = canvasStore.getState();
-        cs.mutate(
-          (d) => ({ nodes: d.nodes.map((n) => ({ ...n, selected: scope.includes(n.id) })), edges: d.edges }),
-          { snapshot: false },
-        );
-        cs.deleteSelected();
-      },
+      run: () => void run("canvas.deleteNodes", { nodeIds: scope }),
     });
     items.push({
       label: selIds.length > 1 ? "Rearrange selection" : "Rearrange",
-      run: () => rearrange(scope),
+      run: () => void run("gen.rearrange", { nodeIds: scope }),
     });
     useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items });
   };
@@ -396,7 +377,7 @@ export function FlowCanvas() {
     return listenForOsFileDrops((files, client) => {
       const rf = getRf();
       if (!rf) return;
-      ingestFiles(files, rf.screenToFlowPosition(client));
+      void dispatch("canvas.ingestFiles", { files, origin: rf.screenToFlowPosition(client) });
     });
   }, []);
 
@@ -411,7 +392,7 @@ export function FlowCanvas() {
         defaultEdgeOptions={{ type: "flow" }}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        onConnect={(c) => void dispatch("canvas.connect", c)}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
@@ -423,9 +404,9 @@ export function FlowCanvas() {
             {
               label: `Delete ${selNodes.length} node(s)`,
               danger: true,
-              run: () => canvasStore.getState().deleteSelected(),
+              run: () => void run("canvas.deleteSelection"),
             },
-            { label: "Rearrange selection", run: () => rearrange(selNodes.map((n) => n.id)) },
+            { label: "Rearrange selection", run: () => void run("gen.rearrange", { nodeIds: selNodes.map((n) => n.id) }) },
           ];
           useApp.getState().openCtxMenu({ x: (e as React.MouseEvent).clientX, y: (e as React.MouseEvent).clientY, items });
         }}
@@ -438,8 +419,7 @@ export function FlowCanvas() {
               {
                 label: "Delete connection",
                 danger: true,
-                run: () =>
-                  canvasStore.getState().mutate((d) => ({ nodes: d.nodes, edges: d.edges.filter((x) => x.id !== edge.id) })),
+                run: () => void run("canvas.deleteEdge", { edgeId: edge.id }),
               },
             ],
           });
@@ -461,7 +441,7 @@ export function FlowCanvas() {
             (x) => x.source === from && x.target === tid && (x.data as { kind?: string } | undefined)?.kind === "note",
           );
           if (tid && tid !== from && !already) {
-            canvasStore.getState().onConnect({ source: from, sourceHandle: "note-out", target: tid, targetHandle: "note" } as Connection);
+            void dispatch("canvas.connect", { source: from, sourceHandle: "note-out", target: tid, targetHandle: "note" });
           }
         }}
         disableKeyboardA11y
@@ -472,7 +452,7 @@ export function FlowCanvas() {
           useApp.getState().openCtxMenu({
             x: ev.clientX,
             y: ev.clientY,
-            items: [{ label: "Add text note", run: () => canvasStore.getState().addTextNode(pos) }],
+            items: [{ label: "Add text note", run: () => void run("canvas.addTextNote", { pos }) }],
           });
         }}
         isValidConnection={isValidConnection}

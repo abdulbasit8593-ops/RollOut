@@ -12,6 +12,7 @@ import { useApp } from "../state/appStore";
 import { newId } from "../utils/ids";
 import { log } from "../terminal/terminalStore";
 import { getRf } from "./rfInstance";
+import { dispatch } from "../kernel/commands/bus";
 
 interface Clip {
   selection: { nodes: Node[]; edges: Edge[] };
@@ -114,13 +115,13 @@ export function pasteAt(screen: { x: number; y: number }): void {
   const at = getRf()?.screenToFlowPosition(screen) ?? { x: 0, y: 0 };
   const selN = clip.selection.nodes.length;
   const wfN = clip.workflow.nodes.length;
-  if (wfN <= selN) return pasteGraph("selection", at);
+  if (wfN <= selN) return void dispatch("canvas.pasteGraph", { which: "selection", at }, { source: "keyboard" });
   useApp.getState().openCtxMenu({
     x: screen.x,
     y: screen.y,
     items: [
-      { label: `Paste selection (${selN})`, run: () => pasteGraph("selection", at) },
-      { label: `Paste whole workflow (${wfN})`, run: () => pasteGraph("workflow", at) },
+      { label: `Paste selection (${selN})`, run: () => void dispatch("canvas.pasteGraph", { which: "selection", at }, { source: "keyboard" }) },
+      { label: `Paste whole workflow (${wfN})`, run: () => void dispatch("canvas.pasteGraph", { which: "workflow", at }, { source: "keyboard" }) },
     ],
   });
 }

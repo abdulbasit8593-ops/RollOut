@@ -13,7 +13,7 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "@xyflo
 import { NoteAnchor, NoteBadge } from "./noteBits";
 import { BookOpen, ChevronDown, Clapperboard, Copy, ImagePlus, Layers, Trash2 } from "lucide-react";
 import type { FlowEdgeData, GenNodeData, VideoMode, VideoModelId } from "../../types";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { useCanvas } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { ASPECTS, DEFAULT_ASPECT,
   clampDuration,
@@ -25,7 +25,7 @@ import { ASPECTS, DEFAULT_ASPECT,
   videoModelById,
   videoRefsAllowed,
 } from "../../gen/models";
-import { addRefUploads, collapseRefs, expandRefs, generateVideos, setFrameUpload } from "../../gen/genFeature";
+import { run } from "../../commands/ui";
 import { ModelPicker } from "../ModelPicker";
 
 function VideoGenNodeInner({ id, data, selected }: NodeProps) {
@@ -93,8 +93,10 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
     return () => window.removeEventListener("pointerdown", onDown, true);
   }, [menu, mentionOpen]);
 
-  const patch = (p: Record<string, unknown>) => canvasStore.getState().updateNodeData(id, p);
-  const commitPrompt = () => canvasStore.getState().commitPrompt(id, prompt);
+  const patch = (p: Record<string, unknown>) => void run("canvas.setNodeParams", { nodeIds: [id], patch: p });
+  const commitPrompt = () => {
+    if (prompt !== d.prompt) void run("canvas.commitPrompt", { nodeId: id, prompt });
+  };
 
   const onPromptChange = (v: string) => {
     setPrompt(v);
@@ -104,7 +106,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
     const next = `${prompt.slice(0, -1)}@${index + 1} `;
     setPrompt(next);
     setMentionOpen(false);
-    canvasStore.getState().commitPrompt(id, next);
+    void run("canvas.commitPrompt", { nodeId: id, prompt: next });
     taRef.current?.focus();
   };
 
@@ -114,11 +116,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
     setMenu(null);
   };
 
-  const deleteNode = () =>
-    canvasStore.getState().mutate((draft) => ({
-      nodes: draft.nodes.filter((n) => n.id !== id),
-      edges: draft.edges.filter((e) => e.source !== id && e.target !== id),
-    }));
+  const deleteNode = () => void run("canvas.deleteNodes", { nodeIds: [id] });
 
   const copyPrompt = () => {
     void navigator.clipboard.writeText(prompt);
@@ -152,7 +150,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
             <button
               className="chip-btn nodrag"
               title={d.refsCollapsed ? "Show the reference pile" : "Stack the references"}
-              onClick={() => (d.refsCollapsed ? expandRefs(id) : collapseRefs(id))}
+              onClick={() => void run(d.refsCollapsed ? "gen.expandRefs" : "gen.collapseRefs", { genId: id })}
             >
               {ingredientCount} refs {d.refsCollapsed ? "▸" : "▾"}
             </button>
@@ -167,7 +165,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
           <button
             className="run-btn nodrag"
             title="Generate (placeholder renders for now)"
-            onClick={() => void generateVideos(id)}
+            onClick={() => void run("gen.run", { genId: id })}
           >
             Run
           </button>
@@ -279,7 +277,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
         onClick={(e) => {
           if (mode !== "ingredients") return;
           e.stopPropagation();
-          void addRefUploads(id);
+          void run("gen.addReferenceUploads", { genId: id });
         }}
       >
         <ImagePlus size={13} style={{ pointerEvents: "none" }} />
@@ -295,7 +293,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
         onClick={(e) => {
           if (mode !== "frames") return;
           e.stopPropagation();
-          void setFrameUpload(id, "first");
+          void run("gen.setFrameUpload", { genId: id, slot: "first" });
         }}
       >
         <span className="slot-label">1</span>
@@ -311,7 +309,7 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
         onClick={(e) => {
           if (mode !== "frames") return;
           e.stopPropagation();
-          void setFrameUpload(id, "last");
+          void run("gen.setFrameUpload", { genId: id, slot: "last" });
         }}
       >
         <span className="slot-label">2</span>
