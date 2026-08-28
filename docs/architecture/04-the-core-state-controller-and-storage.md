@@ -15,7 +15,7 @@ You asked: *"how is the core execution happening — are we using a kernel on to
 1. **React** — the UI engine. It is a library we did not write. It re-draws parts of the screen whenever the data they show changes. (Think of it as the "screen driver".)
 2. **Two zustand stores** — `useApp` in [appStore.ts](../../src/state/appStore.ts) holds *UI* state (which tab is open, which panel is open, toasts). `canvasStore` in [canvasStore.ts](../../src/state/canvasStore.ts) holds the *one open canvas*: its nodes, edges, viewport and undo history. (Think of these as the "RAM" of the app.)
 3. **The controller** — [controller.ts](../../src/state/controller.ts) is the only module that loads and saves canvases, switches between canvases, and ingests dropped files. (Think of it as the "receptionist" — the UI never walks into the filing room itself.)
-4. **The `StorageAdapter` interface** — [storage.ts](../../src/storage/storage.ts) is the one door to persistent storage (IndexedDB today; disk files later, in the ClipPilot merge). (Think of it as the "filing room".)
+4. **The `StorageAdapter` interface** — [storage.ts](../../src/storage/storage.ts) is the one door to persistent storage (IndexedDB today; an alternate backend — files on disk, a server, a future host shell — implements the same nine methods later). (Think of it as the "filing room".)
 5. **Projects** — [projectsStore.ts](../../src/projects/projectsStore.ts) + [ProjectGate.tsx](../../src/projects/ProjectGate.tsx) decide *which* canvases you can see. Every canvas belongs to exactly one project.
 
 Everything else in the app — the Library tab (chapter 11), the Documents tab (chapter 12), Prompts (chapter 13), the generation engine (chapter 09) — is a separate "vertical slice": a folder with its own zustand store and its own IndexedDB database, that *plugs into* this spine by importing from it. They are not loaded by the core; they are simply imported by `BrollCanvasApp.tsx`, which lists them all by name.
@@ -150,21 +150,21 @@ The controller also installs one **subscription** on `canvasStore`: each time `r
 This is the exact boot order. Every step is a real line.
 
 1. **`index.html`** has `<div id="root"></div>` and `<script type="module" src="/src/main.tsx">` ([index.html:16-17](../../index.html#L16)). Vite (chapter 02) serves that script.
-2. **[main.tsx](../../src/main.tsx)** imports the React Flow CSS and `styles.css` ([main.tsx:7-8](../../src/main.tsx#L7)), logs `[boot] main.tsx` with a timestamp ([main.tsx:10](../../src/main.tsx#L10)), installs two window-level error loggers ([main.tsx:11-12](../../src/main.tsx#L11)), and calls `createRoot(...).render(<StrictMode><BrollCanvasApp /></StrictMode>)` ([main.tsx:15-19](../../src/main.tsx#L15)).
-3. **`BrollCanvasApp`** ([BrollCanvasApp.tsx:42](../../src/BrollCanvasApp.tsx#L42)) runs. It reads `linesOpen`, `ready`, `view` from `useApp` and `projectOpen` from `useProjects` ([BrollCanvasApp.tsx:43-46](../../src/BrollCanvasApp.tsx#L43)). `ready` is `false` at first ([appStore.ts:115](../../src/state/appStore.ts#L115)), `activeId` is `null` ([projectsStore.ts:53](../../src/projects/projectsStore.ts#L53)).
-4. It calls `useShortcuts()` ([BrollCanvasApp.tsx:47](../../src/BrollCanvasApp.tsx#L47)) — a hook that installs the global keyboard listeners (chapter 15).
-5. Because `ready` is false, the gate branch is skipped and the full editor tree renders ([BrollCanvasApp.tsx:66-98](../../src/BrollCanvasApp.tsx#L66)) with a "Loading canvas…" overlay ([BrollCanvasApp.tsx:96](../../src/BrollCanvasApp.tsx#L96)) because `!ready`.
-6. After the first draw, the `useEffect` runs ([BrollCanvasApp.tsx:50-55](../../src/BrollCanvasApp.tsx#L50)). The `booted` ref guard makes sure the body runs once even though StrictMode runs effects twice in dev ([BrollCanvasApp.tsx:51](../../src/BrollCanvasApp.tsx#L51)). If a `storage` prop was given (ClipPilot case), `setStorage(storage)` is called ([BrollCanvasApp.tsx:53](../../src/BrollCanvasApp.tsx#L53)). Then `void initApp()` ([BrollCanvasApp.tsx:54](../../src/BrollCanvasApp.tsx#L54)). (`void` just means "I know this returns a Promise and I am not waiting for it.")
+2. **[main.tsx](../../src/main.tsx)** imports the React Flow CSS and `styles.css` ([main.tsx:8-9](../../src/main.tsx#L8)), logs `[boot] main.tsx` with a timestamp ([main.tsx:11](../../src/main.tsx#L11)), installs two window-level error loggers ([main.tsx:12-13](../../src/main.tsx#L12)), and calls `createRoot(...).render(<StrictMode><BrollCanvasApp /></StrictMode>)` ([main.tsx:16-20](../../src/main.tsx#L16)).
+3. **`BrollCanvasApp`** ([BrollCanvasApp.tsx:41](../../src/BrollCanvasApp.tsx#L41)) runs. It reads `linesOpen`, `ready`, `view` from `useApp` and `projectOpen` from `useProjects` ([BrollCanvasApp.tsx:42-45](../../src/BrollCanvasApp.tsx#L42)). `ready` is `false` at first ([appStore.ts:100](../../src/state/appStore.ts#L100)), `activeId` is `null` ([projectsStore.ts:53](../../src/projects/projectsStore.ts#L53)).
+4. It calls `useShortcuts()` ([BrollCanvasApp.tsx:46](../../src/BrollCanvasApp.tsx#L46)) — a hook that installs the global keyboard listeners (chapter 15).
+5. Because `ready` is false, the gate branch is skipped and the full editor tree renders ([BrollCanvasApp.tsx:65-98](../../src/BrollCanvasApp.tsx#L65)) with a "Loading canvas…" overlay ([BrollCanvasApp.tsx:95](../../src/BrollCanvasApp.tsx#L95)) because `!ready`.
+6. After the first draw, the `useEffect` runs ([BrollCanvasApp.tsx:49-54](../../src/BrollCanvasApp.tsx#L49)). The `booted` ref guard makes sure the body runs once even though StrictMode runs effects twice in dev ([BrollCanvasApp.tsx:50](../../src/BrollCanvasApp.tsx#L50)). If a `storage` prop was given (a test, or a future host shell), `setStorage(storage)` is called ([BrollCanvasApp.tsx:52](../../src/BrollCanvasApp.tsx#L52)). Then `void initApp()` ([BrollCanvasApp.tsx:53](../../src/BrollCanvasApp.tsx#L53)). (`void` just means "I know this returns a Promise and I am not waiting for it.")
 7. **`initApp`** ([controller.ts:101-105](../../src/state/controller.ts#L101)) does only two things: `await useProjects.getState().init()` and then `useApp.getState().setReady(true)`. The comment says why: *"Boot loads projects only — the gate decides what opens next."* ([controller.ts:102](../../src/state/controller.ts#L102)).
 8. **`useProjects.init`** ([projectsStore.ts:55-93](../../src/projects/projectsStore.ts#L55)) opens the `broll-projects` IndexedDB database, reads all projects. If there are **zero** projects but there are canvases or documents from an older version of the app, it creates a project called `"My project"` and stamps every unstamped canvas with its id ([projectsStore.ts:62-90](../../src/projects/projectsStore.ts#L62)) — the one-time migration. Then `set({ ready: true, projects: map })`.
-9. `setReady(true)` ([appStore.ts:151](../../src/state/appStore.ts#L151)) changes `useApp.ready`. `BrollCanvasApp` selected `ready`, so it re-renders. Now `ready && !projectOpen` is true → it returns only `<ProjectGate />` and `<Toasts />` ([BrollCanvasApp.tsx:57-64](../../src/BrollCanvasApp.tsx#L57)). The whole editor tree unmounts.
+9. `setReady(true)` ([appStore.ts:131](../../src/state/appStore.ts#L131)) changes `useApp.ready`. `BrollCanvasApp` selected `ready`, so it re-renders. Now `ready && !projectOpen` is true → it returns only `<ProjectGate />` and `<Toasts />` ([BrollCanvasApp.tsx:56-63](../../src/BrollCanvasApp.tsx#L56)). The whole editor tree unmounts.
 10. The user clicks a project row → `open(id)` ([ProjectGate.tsx:29-32](../../src/projects/ProjectGate.tsx#L29)): first `useProjects.getState().openProject(id)` (sets `activeId`, bumps `lastOpenedAt`, persists — [projectsStore.ts:110-119](../../src/projects/projectsStore.ts#L110)), then `void enterProject(id)`.
 11. Because `activeId` is now non-null, `BrollCanvasApp` re-renders and mounts the full editor (React Flow included). Meanwhile…
 12. **`enterProject`** ([controller.ts:108-132](../../src/state/controller.ts#L108)) lists this project's canvas metas and reads the `WorkspaceIndex` ([controller.ts:110-111](../../src/state/controller.ts#L110)). It picks a target: the index's `activeId` if it belongs to this project; else the first id in `index.order` that belongs to this project; else the first meta; else `null` ([controller.ts:113-116](../../src/state/controller.ts#L113)). If `null` (a brand-new project), it creates an empty `"Canvas 1"` doc, saves it, appends it to the index ([controller.ts:118-123](../../src/state/controller.ts#L118)). It clears the Documents tab selection if that document belongs to another project ([controller.ts:125-126](../../src/state/controller.ts#L125)), sets `view` to `"canvas"` ([controller.ts:127](../../src/state/controller.ts#L127)), and calls `openCanvas(target)` ([controller.ts:128](../../src/state/controller.ts#L128)).
 13. **`openCanvas`** ([controller.ts:146-158](../../src/state/controller.ts#L146)) loads the raw doc from storage ([controller.ts:148](../../src/state/controller.ts#L148)), runs `migrateDoc` on it ([controller.ts:149](../../src/state/controller.ts#L149)), stamps a `projectId` if somehow missing ([controller.ts:151](../../src/state/controller.ts#L151)), and calls `canvasStore.getState().loadDoc(doc)` ([controller.ts:152](../../src/state/controller.ts#L152)) — which replaces nodes/edges/viewport, empties `past`/`future`, and resets `rev` to 0 ([canvasStore.ts:343-354](../../src/state/canvasStore.ts#L343)). Then `lastSavedRev = 0` ([controller.ts:153](../../src/state/controller.ts#L153)) so the fresh load is not re-saved.
-14. `getRf()?.setViewport(doc.viewport)` ([controller.ts:154](../../src/state/controller.ts#L154)) restores the camera *if* React Flow has already mounted. (My reading: at this moment it may not have — the gate was on screen a few milliseconds ago. That is why `FlowCanvas`'s `onInit` *also* does `rf.setViewport(canvasStore.getState().viewport)` ([FlowCanvas.tsx:514-517](../../src/canvas/FlowCanvas.tsx#L514)). Whichever side arrives last wins, so the viewport is restored either way.)
+14. `getRf()?.setViewport(doc.viewport)` ([controller.ts:154](../../src/state/controller.ts#L154)) restores the camera *if* React Flow has already mounted. (My reading: at this moment it may not have — the gate was on screen a few milliseconds ago. That is why `FlowCanvas`'s `onInit` *also* does `rf.setViewport(canvasStore.getState().viewport)` ([FlowCanvas.tsx:478-481](../../src/canvas/FlowCanvas.tsx#L478)). Whichever side arrives last wins, so the viewport is restored either way.)
 15. The index's `activeId` is updated ([controller.ts:155-156](../../src/state/controller.ts#L155)) and **`refreshTabList(doc.id)`** ([controller.ts:91-99](../../src/state/controller.ts#L91)) rebuilds the tab strip: metas ordered by `index.order`, unknown ones appended, then **filtered to the active project** ([controller.ts:98](../../src/state/controller.ts#L98)) and pushed into `useApp.setCanvases(list, activeId)`.
-16. `TabsBar` selected `canvases` and `activeId` ([TabsBar.tsx:19-20](../../src/canvas/TabsBar.tsx#L19)), so it re-renders with the tabs. `FlowCanvas` selected `nodes`/`edges` ([FlowCanvas.tsx:264-265](../../src/canvas/FlowCanvas.tsx#L264)) so the cards appear. **The user sees their canvas.**
+16. `TabsBar` selected `canvases` and `activeId` ([TabsBar.tsx:19-20](../../src/canvas/TabsBar.tsx#L19)), so it re-renders with the tabs. `FlowCanvas` selected `nodes`/`edges` ([FlowCanvas.tsx:234-235](../../src/canvas/FlowCanvas.tsx#L234)) so the cards appear. **The user sees their canvas.**
 17. Last, back in `enterProject`, a dynamic `import("../library/libraryStore")` runs `pruneCanvasRoots(ix.order, projectId)` ([controller.ts:129-131](../../src/state/controller.ts#L129)) so the Library forgets "canvas roots" that point at canvases that no longer exist (chapter 11).
 
 What is async: everything from step 7 on (IndexedDB calls). What is saved: a new `Canvas 1` doc + index (step 12) only for an empty project; the `activeId` in the index (step 15); the project's `lastOpenedAt` (step 10). What is undoable: nothing — `loadDoc` empties history.
@@ -173,7 +173,7 @@ What is async: everything from step 7 on (IndexedDB calls). What is saved: a new
 
 Say the user drags a card 40 px to the right.
 
-1. React Flow fires `onNodeDragStart` → `canvasStore.getState().snapshot()` ([FlowCanvas.tsx:533-536](../../src/canvas/FlowCanvas.tsx#L533)). `snapshot` deep-copies `{nodes, edges}` onto `past` and empties `future` ([canvasStore.ts:164-168](../../src/state/canvasStore.ts#L164)). **One undo step per drag.**
+1. React Flow fires `onNodeDragStart` → `canvasStore.getState().snapshot()` ([FlowCanvas.tsx:497-500](../../src/canvas/FlowCanvas.tsx#L497)). `snapshot` deep-copies `{nodes, edges}` onto `past` and empties `future` ([canvasStore.ts:164-168](../../src/state/canvasStore.ts#L164)). **One undo step per drag.**
 2. While dragging, React Flow fires `onNodesChange` many times per second with "position" changes. `onNodesChange` applies them with `applyNodeChanges` and bumps `rev` each time ([canvasStore.ts:127-128](../../src/state/canvasStore.ts#L127)). No snapshot here — otherwise Undo would need 60 presses to undo one drag.
 3. Each `set(...)` wakes every subscriber. The controller's subscription ([controller.ts:66-68](../../src/state/controller.ts#L66)) sees `s.rev !== prev.rev && s.id` and calls `scheduleSave()` ([controller.ts:34-37](../../src/state/controller.ts#L34)), which clears any pending timer and starts a new 500 ms one. **Debounce.**
 4. The user lets go. 500 ms of quiet pass. The timer fires `saveNow()` ([controller.ts:39-63](../../src/state/controller.ts#L39)): it clears the timer, reads the store, returns early if `!s.id || s.rev === lastSavedRev` ([controller.ts:45](../../src/state/controller.ts#L45)), calls `s.serialize()` ([controller.ts:46](../../src/state/controller.ts#L46)) to build a `CanvasDoc` ([canvasStore.ts:356-368](../../src/state/canvasStore.ts#L356)), stamps `projectId` if missing ([controller.ts:47](../../src/state/controller.ts#L47)), `await getStorage().saveCanvas(doc)` ([controller.ts:49](../../src/state/controller.ts#L49)), then `lastSavedRev = s.rev` ([controller.ts:50](../../src/state/controller.ts#L50)), logs `canvas.saved` with node/edge counts and ms ([controller.ts:51-56](../../src/state/controller.ts#L51)), and updates the tab strip's `name`/`updatedAt` for that canvas ([controller.ts:58-62](../../src/state/controller.ts#L58)).
@@ -224,7 +224,7 @@ The cap: `past.slice(-(HISTORY_LIMIT - 1))` keeps the newest 49, then the new on
 - `commitPrompt` (only if the prompt actually changed) — [canvasStore.ts:275](../../src/state/canvasStore.ts#L275)
 - `deleteSelected` (only if something is doomed) — [canvasStore.ts:290](../../src/state/canvasStore.ts#L290)
 - `duplicateSelected` — [canvasStore.ts:303](../../src/state/canvasStore.ts#L303)
-- Plus explicit `snapshot()` calls from outside: drag start and selection-drag start in FlowCanvas ([FlowCanvas.tsx:534](../../src/canvas/FlowCanvas.tsx#L534), [FlowCanvas.tsx:539](../../src/canvas/FlowCanvas.tsx#L539)), the batch "append to prompts" modal ([FlowCanvas.tsx:223](../../src/canvas/FlowCanvas.tsx#L223)), and others (12 call sites in `src/`).
+- Plus explicit `snapshot()` calls from outside: drag start and selection-drag start in FlowCanvas ([FlowCanvas.tsx:498](../../src/canvas/FlowCanvas.tsx#L498), [FlowCanvas.tsx:503](../../src/canvas/FlowCanvas.tsx#L503)), the batch "append to prompts" modal ([FlowCanvas.tsx:193](../../src/canvas/FlowCanvas.tsx#L193)), and others (11 call sites in `src/`: three in `FlowCanvas`, two each in `frameAssign.ts` and `spawnGens.ts`, one each in `ToolsRail`, `clipboard`, `genFeature`, `LibraryView`).
 
 **Which deliberately do NOT snapshot:**
 - `onNodesChange` / `onEdgesChange` — continuous; would flood history.
@@ -232,7 +232,7 @@ The cap: `past.slice(-(HISTORY_LIMIT - 1))` keeps the newest 49, then the new on
 - `updateNodeData` — "Patch one node's data without an undo snapshot (status/progress)" ([canvasStore.ts:83](../../src/state/canvasStore.ts#L83)).
 - `hydrateAsset` — background data arriving ([canvasStore.ts:6-9](../../src/state/canvasStore.ts#L6)).
 - `refreshEdges`, `rename`, `selectAll`, `clearSelection`, `loadDoc`.
-- `mutate(fn, { snapshot: false })` — used 30+ times by the generation feature for layout nudges and status flips (grep `snapshot: false`).
+- `mutate(fn, { snapshot: false })` — used 27 times, mostly by the generation feature for layout nudges and status flips (grep `snapshot: false`).
 
 Note that `undo` restores **only nodes and edges**. The canvas name and viewport are not part of a `Snap` ([canvasStore.ts:46-49](../../src/state/canvasStore.ts#L46)).
 
@@ -243,11 +243,11 @@ Note that `undo` restores **only nodes and edges**. The canvas name and viewport
 3. `await openCanvas(id)` — same as boot steps 13–16. `loadDoc` swaps the whole store contents; history resets.
 4. Console: `canvas.switch` with ms ([controller.ts:165](../../src/state/controller.ts#L165)).
 
-Keyboard versions: `Ctrl+Tab` / `Ctrl+Shift+Tab` → `cycleCanvas(±1)` ([keymap.ts:166](../../src/shortcuts/keymap.ts#L166), [keymap.ts:173](../../src/shortcuts/keymap.ts#L173)); `Ctrl+1…9` → `jumpToCanvas(n)` ([keymap.ts:208](../../src/shortcuts/keymap.ts#L208)). Both read `useApp.canvases` (already filtered to the project and ordered) and call `switchToCanvas`.
+Keyboard versions: `Ctrl+Tab` / `Ctrl+Shift+Tab` → `cycleCanvas(±1)` ([keymap.ts:165](../../src/shortcuts/keymap.ts#L165), [keymap.ts:172](../../src/shortcuts/keymap.ts#L172)); `Ctrl+1…9` → `jumpToCanvas(n)` ([keymap.ts:207](../../src/shortcuts/keymap.ts#L207)). Both read `useApp.canvases` (already filtered to the project and ordered) and call `switchToCanvas`.
 
 ### 4.5 Life of a file drop (the core's part — media details are chapter 08)
 
-1. OS drop lands in `FlowCanvas`, which converts the screen point to canvas coordinates and calls `ingestFiles(files, pos)` ([FlowCanvas.tsx:428](../../src/canvas/FlowCanvas.tsx#L428)).
+1. OS drop lands in `FlowCanvas`, which converts the screen point to canvas coordinates and calls `ingestFiles(files, pos)` ([FlowCanvas.tsx:396](../../src/canvas/FlowCanvas.tsx#L396)).
 2. `ingestFiles` ([controller.ts:303-313](../../src/state/controller.ts#L303)): `filterMedia` drops non-media files and toasts how many were ignored ([controller.ts:305-306](../../src/state/controller.ts#L305)); returns if nothing is left; logs `ingest.dropped`; calls `canvasStore.addAssetPlaceholders(kept, origin)` ([controller.ts:310](../../src/state/controller.ts#L310)) which takes ONE snapshot, lays the files out on a grid and inserts `"processing"` cards instantly ([canvasStore.ts:229-256](../../src/state/canvasStore.ts#L229)); then `app.bumpQueue(created.length)` ([controller.ts:311](../../src/state/controller.ts#L311)) so the status bar shows the count; then `enqueueProbe(created)`.
 3. `enqueueProbe` ([controller.ts:262-301](../../src/state/controller.ts#L262)): for each new card, immediately corrects `kind` from the file name ([controller.ts:264-266](../../src/state/controller.ts#L264)) and pushes a job into `queue` — an `IngestQueue(2)` ([controller.ts:252](../../src/state/controller.ts#L252)), so **at most two probes run at once**. Each job: `toMediaSrc` → `probeAndPoster` → `getStorage().setPoster("poster:<nodeId>", blob)` → `primePosterUrl` → `hydrateAsset(nodeId, {status:"ready", …}, size)`; on error `hydrateAsset(nodeId, {status:"error", error})`; `finally bumpQueue(-1)` ([controller.ts:268-298](../../src/state/controller.ts#L268)).
 4. Each `hydrateAsset` bumps `rev` (no snapshot) → autosave. The card flips from spinner to poster.
@@ -269,48 +269,48 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 ### 4.7 Life of "back to projects"
 
-`TopBar`'s project chip → `leaveProject()` ([TopBar.tsx:14](../../src/canvas/TopBar.tsx#L14)) → `await saveNow(); useProjects.getState().closeProject()` ([controller.ts:141-144](../../src/state/controller.ts#L141)) → `activeId = null` ([projectsStore.ts:121](../../src/projects/projectsStore.ts#L121)) → `BrollCanvasApp` re-renders the gate ([BrollCanvasApp.tsx:57](../../src/BrollCanvasApp.tsx#L57)). The canvas store still holds the old canvas in memory; it is simply not shown, and `enterProject` will `loadDoc` over it next time.
+`TopBar`'s project chip → `leaveProject()` ([TopBar.tsx:14](../../src/canvas/TopBar.tsx#L14)) → `await saveNow(); useProjects.getState().closeProject()` ([controller.ts:141-144](../../src/state/controller.ts#L141)) → `activeId = null` ([projectsStore.ts:121](../../src/projects/projectsStore.ts#L121)) → `BrollCanvasApp` re-renders the gate ([BrollCanvasApp.tsx:56](../../src/BrollCanvasApp.tsx#L56)). The canvas store still holds the old canvas in memory; it is simply not shown, and `enterProject` will `loadDoc` over it next time.
 
 ---
 
 ## 5. File by file
 
-### 5.1 [src/main.tsx](../../src/main.tsx) — the 19-line entry point
+### 5.1 [src/main.tsx](../../src/main.tsx) — the 20-line entry point
 
-**(a) Purpose.** Mount `<BrollCanvasApp/>` into `#root`. Nothing else. The header comment says why it is tiny: *"the whole app lives in `<BrollCanvasApp/>` so ClipPilot can mount it later (merge contract)"* ([main.tsx:1-4](../../src/main.tsx#L1)).
+**(a) Purpose.** Mount `<BrollCanvasApp/>` into `#root`. Nothing else. The header comment says why it is tiny: *"the whole app lives in `<BrollCanvasApp/>` so it can be mounted by tests (or a future host shell) with a different StorageAdapter"* ([main.tsx:1-5](../../src/main.tsx#L1)).
 
 **(b) Exports.** None.
 
 **(c) Logic.**
-- Imports the React Flow stylesheet and the app stylesheet ([main.tsx:7-8](../../src/main.tsx#L7)) — CSS imports are how Vite bundles styles.
-- Logs boot time ([main.tsx:10](../../src/main.tsx#L10)) and registers `window` `error` and `unhandledrejection` listeners that print to the console ([main.tsx:11-12](../../src/main.tsx#L11)). These are the only "global" handlers in the app; they make crashes visible in the WebView2 devtools.
-- `createRoot(document.getElementById("root")!).render(<StrictMode><BrollCanvasApp /></StrictMode>)` ([main.tsx:15-19](../../src/main.tsx#L15)).
+- Imports the React Flow stylesheet and the app stylesheet ([main.tsx:8-9](../../src/main.tsx#L8)) — CSS imports are how Vite bundles styles.
+- Logs boot time ([main.tsx:11](../../src/main.tsx#L11)) and registers `window` `error` and `unhandledrejection` listeners that print to the console ([main.tsx:12-13](../../src/main.tsx#L12)). These are the only "global" handlers in the app; they make crashes visible in the WebView2 devtools.
+- `createRoot(document.getElementById("root")!).render(<StrictMode><BrollCanvasApp /></StrictMode>)` ([main.tsx:16-20](../../src/main.tsx#L16)).
 
-**(d) Gotchas.** `import BrollCanvasApp` appears *after* the `console.log` lines ([main.tsx:13](../../src/main.tsx#L13)), but ES module imports are **hoisted** (the JavaScript engine treats every `import` as if it were written at the top of the file, and loads them all first) — the module is loaded before any line runs. The log order you see in the console is still: module graph loads, then `[boot] main.tsx`.
+**(d) Gotchas.** `import BrollCanvasApp` appears *after* the `console.log` lines ([main.tsx:14](../../src/main.tsx#L14)), but ES module imports are **hoisted** (the JavaScript engine treats every `import` as if it were written at the top of the file, and loads them all first) — the module is loaded before any line runs. The log order you see in the console is still: module graph loads, then `[boot] main.tsx`.
 
 ### 5.2 [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) — the one mountable component
 
-**(a) Purpose.** The whole UI as ONE component, the "merge surface" for ClipPilot ([BrollCanvasApp.tsx:1-6](../../src/BrollCanvasApp.tsx#L1)).
+**(a) Purpose.** The whole UI as ONE component. The header says who mounts it: *"The standalone entry (main.tsx) renders it with defaults; tests and future alternate backends can pass their own StorageAdapter through the `storage` prop"* ([BrollCanvasApp.tsx:1-5](../../src/BrollCanvasApp.tsx#L1)).
 
 **(b) Exports.**
 
 | Export | What | Who uses it |
 | --- | --- | --- |
-| `BrollCanvasAppProps` (interface, [L37-40](../../src/BrollCanvasApp.tsx#L37)) | `{ storage?: StorageAdapter }` — the optional storage override | a future host (ClipPilot); `main.tsx` passes nothing |
-| `default BrollCanvasApp` ([L42](../../src/BrollCanvasApp.tsx#L42)) | the component | `main.tsx` |
+| `BrollCanvasAppProps` (interface, [L36-39](../../src/BrollCanvasApp.tsx#L36)) | `{ storage?: StorageAdapter }` — the optional storage override ("test injection / future alternate backends") | tests, or a future host shell; `main.tsx` passes nothing |
+| `default BrollCanvasApp` ([L41](../../src/BrollCanvasApp.tsx#L41)) | the component | `main.tsx` |
 
 **(c) Logic, top to bottom.**
-- Four selectors ([L43-46](../../src/BrollCanvasApp.tsx#L43)). Note `useProjects((s) => s.activeId !== null)` selects a *boolean*, so the component re-renders only when a project opens/closes, not on every project rename.
-- `useShortcuts()` ([L47](../../src/BrollCanvasApp.tsx#L47)) — installs `keydown`/`keyup`/`blur` listeners on `window` once ([useShortcuts.ts:17-101](../../src/shortcuts/useShortcuts.ts#L17)).
-- The boot effect ([L49-55](../../src/BrollCanvasApp.tsx#L49)): `booted` is a `useRef(false)`. StrictMode in dev mounts, unmounts, and mounts again, running the effect twice; the ref survives, so `initApp()` runs once. The dependency array is `[storage]`, so if a host ever passed a *different* adapter object later the effect would re-run — but the guard would still skip `initApp`. (So, in practice, `setStorage` is effectively called once.)
-- **The gate branch** ([L57-64](../../src/BrollCanvasApp.tsx#L57)): when `ready` is true and no project is open, only `<ProjectGate/>` and `<Toasts/>` render. Everything else — including `ReactFlowProvider` — is unmounted.
-- **The editor tree** ([L66-98](../../src/BrollCanvasApp.tsx#L66)): `ReactFlowProvider` (React Flow's context — must wrap anything that uses React Flow hooks) → `div.app-shell` → `TopBar` always; `TabsBar` only when `view === "canvas"` ([L70](../../src/BrollCanvasApp.tsx#L70)); `div.canvas-wrap` is **always mounted but hidden with `display:none`** when another view is active ([L71](../../src/BrollCanvasApp.tsx#L71)). Inside: `LeftRail`, optional `LinesNav`, `div.canvas-stage` with `FlowCanvas`, `CanvasActions`, `LibraryEditor`, `RenameBar`, `DockBar`, `StatusBar`; then `CanvasLibPanel`, `TerminalPanel`, `ToolsRail host="canvas"` ([L72-84](../../src/BrollCanvasApp.tsx#L72)). The other views mount only when selected: `LibraryView`, `PromptsView`, `DocsView`, `SettingsView` ([L86-89](../../src/BrollCanvasApp.tsx#L86)). Then global overlays: `PromptPicker`, `FullscreenOverlay`, `Cheatsheet`, `Toasts`, `ContextMenu`, and the `.boot` overlay while `!ready` ([L90-96](../../src/BrollCanvasApp.tsx#L90)).
-- `onContextMenu={(e) => e.preventDefault()}` on `.canvas-wrap` ([L71](../../src/BrollCanvasApp.tsx#L71)) kills the browser's default right-click menu so the app's own `ContextMenu` can own right-click.
+- Four selectors ([L42-45](../../src/BrollCanvasApp.tsx#L42)). Note `useProjects((s) => s.activeId !== null)` selects a *boolean*, so the component re-renders only when a project opens/closes, not on every project rename.
+- `useShortcuts()` ([L46](../../src/BrollCanvasApp.tsx#L46)) — installs `keydown`/`keyup`/`blur` listeners on `window` once ([useShortcuts.ts:17-101](../../src/shortcuts/useShortcuts.ts#L17)).
+- The boot effect ([L48-54](../../src/BrollCanvasApp.tsx#L48)): `booted` is a `useRef(false)`. StrictMode in dev mounts, unmounts, and mounts again, running the effect twice; the ref survives, so `initApp()` runs once. The dependency array is `[storage]`, so if a host ever passed a *different* adapter object later the effect would re-run — but the guard would still skip `initApp`. (So, in practice, `setStorage` is effectively called once.)
+- **The gate branch** ([L56-63](../../src/BrollCanvasApp.tsx#L56)): when `ready` is true and no project is open, only `<ProjectGate/>` and `<Toasts/>` render. Everything else — including `ReactFlowProvider` — is unmounted.
+- **The editor tree** ([L65-98](../../src/BrollCanvasApp.tsx#L65)): `ReactFlowProvider` (React Flow's context — must wrap anything that uses React Flow hooks) → `div.app-shell` → `TopBar` always; `TabsBar` only when `view === "canvas"` ([L69](../../src/BrollCanvasApp.tsx#L69)); `div.canvas-wrap` is **always mounted but hidden with `display:none`** when another view is active ([L70](../../src/BrollCanvasApp.tsx#L70)). Inside: `LeftRail`, optional `LinesNav`, `div.canvas-stage` with `FlowCanvas`, `CanvasActions`, `LibraryEditor`, `RenameBar`, `DockBar`, `StatusBar`; then `CanvasLibPanel`, `TerminalPanel`, `ToolsRail host="canvas"` ([L71-83](../../src/BrollCanvasApp.tsx#L71)). The other views mount only when selected: `LibraryView`, `PromptsView`, `DocsView`, `SettingsView` ([L85-88](../../src/BrollCanvasApp.tsx#L85)). Then global overlays: `PromptPicker`, `FullscreenOverlay`, `Cheatsheet`, `Toasts`, `ContextMenu`, and the `.boot` overlay while `!ready` ([L89-95](../../src/BrollCanvasApp.tsx#L89)).
+- `onContextMenu={(e) => e.preventDefault()}` on `.canvas-wrap` ([L70](../../src/BrollCanvasApp.tsx#L70)) kills the browser's default right-click menu so the app's own `ContextMenu` can own right-click.
 
 **(d) Gotchas.**
 - Why hide the canvas with `display:none` instead of unmounting it? My reading: unmounting React Flow would destroy its internal viewport/measurement state and re-measure 2000 cards on every tab switch; hiding keeps it warm. The code has no comment stating this, so treat it as my reading.
-- `view` can be `"gallery"` per the type ([appStore.ts:45](../../src/state/appStore.ts#L45)), but **no branch here renders a gallery view** and I found no `setView("gallery")` call anywhere in `src/`. The `"gallery"` value looks dead (the old Gallery was folded into the Library — see `migrateGalleryData` in [libraryStore.ts:241](../../src/library/libraryStore.ts#L241)). Note that `GalleryView.tsx`, `GalleryDock.tsx` and `galleryStore.ts` still exist, and `galleryStore`'s `publish` action is still called from the canvas ("Make available globally") — see the master table in §6 — so the gallery is half-retired, not fully removed.
-- The CSS classes used here (`app-shell`, `canvas-wrap`, `boot`, `gate`) are defined in [styles.css:38-40](../../src/styles.css#L38) and [styles.css:1500](../../src/styles.css#L1500) (chapter 15).
+- The `view` union ([appStore.ts:43](../../src/state/appStore.ts#L43)) has exactly the five values this file branches on: `canvas`, `library`, `prompts`, `docs`, `settings`. Until Phase 0 it also carried a dead `"gallery"` member that nothing set or rendered (the old Gallery was folded into the Library — see `migrateGalleryData` in [libraryStore.ts:241](../../src/library/libraryStore.ts#L241)); Phase 0 removed that member together with `GalleryView.tsx` / `GalleryDock.tsx` and the canvas's "Make available globally" menu item. `galleryStore.ts` stays (one test imports it) with its `publish` action marked DEPRECATED — see the master table in §6.
+- The CSS classes used here (`app-shell`, `canvas-wrap`, `boot`, `gate`) are defined in [styles.css:38-40](../../src/styles.css#L38) and [styles.css:1418](../../src/styles.css#L1418) (chapter 15).
 
 ### 5.3 [src/types.ts](../../src/types.ts) — the vocabulary
 
@@ -334,7 +334,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `GenImageData` | [L49-74](../../src/types.ts#L49) | a generated image card: `status`, `error`, `genId`, `batchId`, `blobKey` (key in the posters store), `prompt`, `model`, `aspect`, size, `name`, `avgColor`, curation flags (`picked`, `dimmed`, `stacked`, `liked`), `tags`, `category` |
 | `GenVideoData` | [L77-100](../../src/types.ts#L77) | same idea for video: `blobKey` (webm) + `posterKey` (jpeg), `videoModel`, `durationSec` |
 | `FlowEdgeData` | [L103-115](../../src/types.ts#L103) | every edge's data: `kind` (`ref` feeds a generator · `result` generator output · `link` misc · `note` text attachment), `slot` (`first`/`last` frame), `deletable`, `tone`, `countLabel` |
-| `AssetNodeData` | [L118-153](../../src/types.ts#L118) | a dropped file card: `path` (absolute path in Tauri, `blob:` URL in browser), optional `blobKey`, `name`, `kind`, `status`, `ephemeral` (session-only blob), `dup`, `origin: "uploaded"`, `stacked`, `liked`, `tags`, `category`, `durationSec`, `width`, `height`, `posterKey`, `avgColor`, `contentHash` (**reserved, unused** — [L149-150](../../src/types.ts#L149)), `error` |
+| `AssetNodeData` | [L118-153](../../src/types.ts#L118) | a dropped file card: `path` (absolute path in Tauri, `blob:` URL in browser), optional `blobKey`, `name`, `kind`, `status`, `ephemeral` (session-only blob), `dup`, `origin: "uploaded"`, `stacked`, `liked`, `tags`, `category`, `durationSec`, `width`, `height`, `posterKey`, `avgColor`, `contentHash` (**unused today** — its comment at [L149-150](../../src/types.ts#L149) says "Content hash for dedupe/provenance (Media Plane, Phase 5/12). Unused today."), `error` |
 | `CanvasDoc` | [L156-165](../../src/types.ts#L156) | **the saved JSON shape**: `schemaVersion`, `id`, `name`, `viewport`, `nodes`, `edges`, `updatedAt`, `projectId?` |
 | `CanvasMeta` | [L168-174](../../src/types.ts#L168) | tab-strip listing: `id`, `name`, `updatedAt`, `projectId?` ("unstamped = legacy, adopted on boot") |
 | `DroppedFile` | [L177-181](../../src/types.ts#L177) | `{ path, name, ephemeral }` — a file arriving from OS drop, picker, or browser DnD |
@@ -364,19 +364,19 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 ### 5.4 [src/state/appStore.ts](../../src/state/appStore.ts) — UI state
 
-**(a) Purpose.** "App-level UI state: the tab strip, the active tool, which overlays are open…, toasts, and the ingest counter. Everything about the canvas *content* lives in canvasStore instead." ([appStore.ts:1-5](../../src/state/appStore.ts#L1)).
+**(a) Purpose.** "App-level UI state: the tab strip, the active tool, which view is showing, the single hover slot (inline card video), the fullscreen slot, panel widths, toasts, and the ingest counter. Everything about the canvas *content* lives in canvasStore instead." ([appStore.ts:1-6](../../src/state/appStore.ts#L1)). Phase 0 rewrote this header when it removed the inspector / side-panel / frame-dock fields — see (d).
 
-**(b) How it is built.** `export const useApp = create<AppState>((set) => ({ ... }))` ([appStore.ts:114](../../src/state/appStore.ts#L114)). `create` from `zustand` returns a **hook that is also the store**: call `useApp(selector)` inside a component to subscribe; call `useApp.getState()` / `useApp.setState()` / `useApp.subscribe()` anywhere. Every action is a tiny function that calls `set(partial)` — zustand **shallow-merges** the partial into the state object (it copies the top-level fields you passed over the old ones, leaving every other field untouched, like `{ ...old, ...partial }`) and notifies subscribers.
+**(b) How it is built.** `export const useApp = create<AppState>((set) => ({ ... }))` ([appStore.ts:99](../../src/state/appStore.ts#L99)). `create` from `zustand` returns a **hook that is also the store**: call `useApp(selector)` inside a component to subscribe; call `useApp.getState()` / `useApp.setState()` / `useApp.subscribe()` anywhere. Every action is a tiny function that calls `set(partial)` — zustand **shallow-merges** the partial into the state object (it copies the top-level fields you passed over the old ones, leaving every other field untouched, like `{ ...old, ...partial }`) and notifies subscribers.
 
 **(c) Exports.**
 
 | Export | Line | What |
 | --- | --- | --- |
-| `CtxMenuItem` | [L9-15](../../src/state/appStore.ts#L9) | one right-click menu row: `label`, `danger?`, `run?`, `children?` (flyout) |
-| `CtxMenu` | [L16-20](../../src/state/appStore.ts#L16) | `{ x, y, items }` |
-| `HoverTarget` | [L22-27](../../src/state/appStore.ts#L22) | `{ nodeId, x, y }` — screen coords captured on mouse-enter |
-| `AppState` | [L34-110](../../src/state/appStore.ts#L34) | the full state + actions type |
-| `useApp` | [L114](../../src/state/appStore.ts#L114) | the store/hook |
+| `CtxMenuItem` | [L10-16](../../src/state/appStore.ts#L10) | one right-click menu row: `label`, `danger?`, `run?`, `children?` (flyout) |
+| `CtxMenu` | [L17-21](../../src/state/appStore.ts#L17) | `{ x, y, items }` |
+| `HoverTarget` | [L23-25](../../src/state/appStore.ts#L23) | `{ nodeId }` — which card is showing its inline hover video (it also carried screen coords `x, y` until Phase 0; nothing used them) |
+| `AppState` | [L32-95](../../src/state/appStore.ts#L32) | the full state + actions type |
+| `useApp` | [L99](../../src/state/appStore.ts#L99) | the store/hook |
 
 **Every field of `AppState`:**
 
@@ -387,31 +387,27 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `activeId` | `null` | id of the open canvas | `setCanvases` | `TabsBar`, `switchToCanvas`, `deleteActiveCanvas` |
 | `tool` | `"select"` | `Tool` | `setTool` (4 callers: two in `DockBar`, two in `keymap`) | `FlowCanvas`, `DockBar` |
 | `spaceHeld` | `false` | Space is held → temporary hand tool | `setSpaceHeld` ← `useShortcuts` | `FlowCanvas` (`handActive`) |
-| `interacting` | `false` | "true while panning / dragging nodes — hover preview stays away" | `setInteracting` ← `FlowCanvas` move/drag start/stop ([FlowCanvas.tsx:528-542](../../src/canvas/FlowCanvas.tsx#L528); also clears `hover`, [L155](../../src/state/appStore.ts#L155)) | `AssetNode` and `GenVideoNode` — their mouse-enter handler refuses to set `hover` while `app.interacting` is true ([AssetNode.tsx:41](../../src/canvas/nodes/AssetNode.tsx#L41), [GenVideoNode.tsx:33](../../src/canvas/nodes/GenVideoNode.tsx#L33)); also `HoverPreview`, a component that is **not mounted anywhere today** (see gotchas) |
-| `view` | `"canvas"` | which top-level surface: canvas/library/prompts/docs/settings/(gallery) | `setView` (also clears `hover`, [L157](../../src/state/appStore.ts#L157)) | `BrollCanvasApp`, `TopBar`, `useShortcuts` |
+| `interacting` | `false` | "true while panning / dragging nodes — hover preview stays away" | `setInteracting` ← `FlowCanvas` move/drag start/stop ([FlowCanvas.tsx:492-506](../../src/canvas/FlowCanvas.tsx#L492); also clears `hover`, [L135](../../src/state/appStore.ts#L135)) | `AssetNode` and `GenVideoNode` — their mouse-enter handler refuses to set `hover` while `app.interacting` is true ([AssetNode.tsx:41](../../src/canvas/nodes/AssetNode.tsx#L41), [GenVideoNode.tsx:33](../../src/canvas/nodes/GenVideoNode.tsx#L33)) |
+| `view` | `"canvas"` | which top-level surface: canvas/library/prompts/docs/settings | `setView` (also clears `hover`, [L137](../../src/state/appStore.ts#L137)) | `BrollCanvasApp`, `TopBar`, `useShortcuts` |
 | `promptPicker` | `null` | which generator (or master-prompt) is asking for a prompt | `openPromptPicker` / `closePromptPicker` | `PromptPicker` |
-| `hover` | `null` | `HoverTarget` for the hover preview card | `setHover` ← `AssetNode`, `GenVideoNode`, `DocsView` | `AssetNode`, `GenVideoNode` (inline hover video), `HoverPreview` (not mounted) |
-| `inspectorNodeId` | `null` | node shown in the right panel | `setInspectorNode`, `openInspector` | `RightPanel` |
-| `rightTab` | `"metadata"` | `"preview" \| "metadata"` | `setRightTab`, `openInspector` | **nobody** — see gotchas |
-| `rightOpen` / `leftOpen` | `false` / `false` | side panels open | `toggleRight` / `toggleLeft` ← `FlowCanvas`, `RightPanel`, `LeftPanel`, `keymap` | `FlowCanvas` (CSS class), `RightPanel`, `keymap`, `LeftPanel` (not mounted) |
+| `hover` | `null` | `HoverTarget` — the one card currently showing its inline hover video | `setHover` ← `AssetNode`, `GenVideoNode` | `AssetNode`, `GenVideoNode` (inline hover video) |
 | `cheatsheetOpen` | `false` | `?` overlay | `toggleCheatsheet` | `Cheatsheet` |
 | `focusPromptId` | `null` | a generator whose prompt box should grab focus (set by + button) | `setFocusPrompt` | generator nodes |
-| `ctxMenu` | `null` | the open right-click menu | `openCtxMenu` (8 call sites: `clipboard.ts`, four in `FlowCanvas.tsx`, `GalleryDock.tsx`, `TextEditor.tsx`, `LibraryView.tsx`) / `closeCtxMenu` | `ContextMenu` ([ContextMenu.tsx:42](../../src/canvas/ContextMenu.tsx#L42)) |
-| `pendingFocus` | `null` | after a canvas switch, center on the node stamped `{lineId\|markId: value}` | `setPendingFocus` ← `LinesNav.jumpToStamp` | `FlowCanvas` effect ([FlowCanvas.tsx:293-306](../../src/canvas/FlowCanvas.tsx#L293)) |
+| `ctxMenu` | `null` | the open right-click menu | `openCtxMenu` (7 call sites: `clipboard.ts`, four in `FlowCanvas.tsx`, `TextEditor.tsx`, `LibraryView.tsx`) / `closeCtxMenu` | `ContextMenu` ([ContextMenu.tsx:42](../../src/canvas/ContextMenu.tsx#L42)) |
+| `pendingFocus` | `null` | after a canvas switch, center on the node stamped `{lineId\|markId: value}` | `setPendingFocus` ← `LinesNav.jumpToStamp` | `FlowCanvas` effect ([FlowCanvas.tsx:261-274](../../src/canvas/FlowCanvas.tsx#L261)) |
 | `promptAppend` | `null` | batch "Append to prompts…" modal target | `setPromptAppend` | `FlowCanvas` modal |
-| `inspectorW` | read from `localStorage["bcv:inspectorW"]` ([L140-146](../../src/state/appStore.ts#L140)) | panel widths, keyed by a string — the right panel uses the project id as key, other panels use fixed keys like `"terminal"`, `"lib-editor"`, `` `node-editor:${projectId}` `` — **persisted** | `setInspectorW` writes localStorage ([L167-174](../../src/state/appStore.ts#L167)); called from `RightPanel`, `NodeEditor`, `ToolsRail`, `TerminalPanel`, `LibraryView` | the same five files (`RightPanel.tsx:166`, `NodeEditor.tsx:32`, `ToolsRail.tsx:115`, `TerminalPanel.tsx:123`, `LibraryView.tsx:1016`) |
-| `fullscreen` | `null` | `{kind, src, name?, libraryItemId?}` for the fullscreen overlay | `setFullscreen` (11 callers) | `FullscreenOverlay` |
-| `galleryDockOpen` | `false` | the frame dock | `setGalleryDockOpen` ← `GalleryDock.tsx:142,155`, `LeftPanel.tsx:123` | `GalleryDock` — but **neither `GalleryDock` nor `LeftPanel` is mounted anywhere** (grepping `src/` for `<GalleryDock` finds nothing and no file imports `GalleryDock.tsx`), so this flag drives nothing on screen today |
-| `libOpen` | `{ canvas: false, docs: true }` | the embedded library panel, per hosting view | `setLibOpen` ([L164](../../src/state/appStore.ts#L164)) | `CanvasLibPanel`, `DocsView`, `useShortcuts` (Esc cascade) |
+| `inspectorW` | read from `localStorage["bcv:inspectorW"]` ([L120-126](../../src/state/appStore.ts#L120)) | resizable panel widths, keyed by a string: `"canvaslib"` (the canvas's library tool panel in `ToolsRail`), `"terminal"`, `"lib-editor"` — **persisted**. (The setter's parameter is still called `projectId` because the removed right panel keyed by project id.) | `setInspectorW` writes localStorage ([L146-153](../../src/state/appStore.ts#L146)); called from `ToolsRail`, `TerminalPanel`, `LibraryView` | the same three files (`ToolsRail.tsx:115`, `TerminalPanel.tsx:123`, `LibraryView.tsx:1016`) |
+| `fullscreen` | `null` | `{kind, src, name?, libraryItemId?}` for the fullscreen overlay | `setFullscreen` (6 call sites: `GenImageNode`, `GenVideoNode`, two in `LibraryView`, two in `Fullscreen.tsx` to close) | `FullscreenOverlay` |
+| `libOpen` | `{ canvas: false, docs: true }` | the embedded library panel, per hosting view | `setLibOpen` ([L143](../../src/state/appStore.ts#L143)) | `CanvasLibPanel`, `DocsView`, `useShortcuts` (Esc cascade) |
 | `renamingNode` | `null` | F2 inline rename target | `setRenamingNode` ← `useShortcuts.ts:60` (F2 toggles it), `RenameBar.tsx:26,38` (clears it on commit / Esc) | `RenameBar` |
 | `linesOpen` | `false` | Lines & B-Rolls navigator | `setLinesOpen` ← `LeftRail` | `BrollCanvasApp`, `LeftRail` |
-| `queuePending` | `0` | number of probe/generation jobs still running — never below 0 ([L184](../../src/state/appStore.ts#L184)) | `bumpQueue(±n)` (10 call sites: two in `controller.ts`, five in `genFeature.ts`, three in `imageGenFeature.ts`) | `StatusBar` ([StatusBar.tsx:8](../../src/canvas/StatusBar.tsx#L8)), `EmptyHint` ([EmptyHint.tsx:7](../../src/canvas/EmptyHint.tsx#L7)) |
-| `toasts` | `[]` | at most 4 `{id, text}`; each auto-dismisses after 2600 ms ([L185-190](../../src/state/appStore.ts#L185)) | `toast`, `dismissToast` | `Toasts` |
+| `queuePending` | `0` | number of probe/generation jobs still running — never below 0 ([L158](../../src/state/appStore.ts#L158)) | `bumpQueue(±n)` (7 call sites: two in `controller.ts`, five in `genFeature.ts`) | `StatusBar` ([StatusBar.tsx:8](../../src/canvas/StatusBar.tsx#L8)), `EmptyHint` ([EmptyHint.tsx:7](../../src/canvas/EmptyHint.tsx#L7)) |
+| `toasts` | `[]` | at most 4 `{id, text}`; each auto-dismisses after 2600 ms ([L159-164](../../src/state/appStore.ts#L159)) | `toast`, `dismissToast` | `Toasts` |
 
 **(d) Gotchas.**
-- `openInspector`, `setRightTab` and the `rightTab` field have **no callers outside this file** (grepped `src/`). They look like leftovers from an older right-panel design. `dismissToast` is called only from inside `toast` itself ([L188](../../src/state/appStore.ts#L188)).
-- Three components that read this store — `HoverPreview` ([src/preview/HoverPreview.tsx](../../src/preview/HoverPreview.tsx), reads `hover` and `interacting`), `LeftPanel` ([src/panels/LeftPanel.tsx](../../src/panels/LeftPanel.tsx), reads `leftOpen`, writes `galleryDockOpen`) and `GalleryDock` ([src/canvas/GalleryDock.tsx](../../src/canvas/GalleryDock.tsx), reads and writes `galleryDockOpen`) — are **not rendered anywhere**: grepping `src/` for `<HoverPreview`, `<LeftPanel` and `<GalleryDock` finds nothing, and `BrollCanvasApp.tsx` does not import them. (The `LeftPanel.tsx` *module* is still loaded, because `FlowCanvas`, `GalleryDock`, `spawnGens` and `ToolsRail` import its helper functions `assignFrame` / `assignFrameFromSpec` — only the `LeftPanel` component itself is unused.) Consequences: `leftOpen` is never written (its only writer, `toggleLeft`, is called only from the unmounted `LeftPanel`), and `galleryDockOpen` is written/read only by unmounted code. `interacting`, on the other hand, **is** live: `FlowCanvas` sets it on move/drag and `AssetNode`/`GenVideoNode` check it before starting a hover ([AssetNode.tsx:41](../../src/canvas/nodes/AssetNode.tsx#L41), [GenVideoNode.tsx:33](../../src/canvas/nodes/GenVideoNode.tsx#L33)). The hover video you actually see comes from `GenVideoNode`/`AssetNode` reading `hover` directly (chapters 06 and 08), not from `HoverPreview`.
-- `inspectorW` is the **only** field in this store that persists, and it uses `localStorage` directly rather than the `StorageAdapter`. So "every persisted byte flows through StorageAdapter" (MERGE_CONTRACT §2) is not literally true — see the master table in §6.
+- **What Phase 0 removed from this store.** The leftovers of an older side-panel design — the fields `inspectorNodeId`, `rightTab`, `rightOpen`, `leftOpen`, `galleryDockOpen` and the actions `openInspector`, `setInspectorNode`, `setRightTab`, `toggleLeft`, `toggleRight`, `setGalleryDockOpen` — were removed in Phase 0. Their only readers were components that were never mounted (`RightPanel`, `LeftPanel`, `GalleryDock`, `HoverPreview`), deleted in the same phase; the frame-assignment helpers that used to live inside `LeftPanel.tsx` moved verbatim to [frameAssign.ts](../../src/canvas/frameAssign.ts). The live touches that went with the fields were `FlowCanvas`'s `onPaneClick` and its `rf-right-open`/`rf-left-open` CSS classes, and the keymap's Esc branch that checked `rightOpen`. `dismissToast` is still called only from inside `toast` itself ([L162](../../src/state/appStore.ts#L162)).
+- `interacting` and `hover` **are** live: `FlowCanvas` sets `interacting` on move/drag, and `AssetNode`/`GenVideoNode` check it before starting a hover ([AssetNode.tsx:41](../../src/canvas/nodes/AssetNode.tsx#L41), [GenVideoNode.tsx:33](../../src/canvas/nodes/GenVideoNode.tsx#L33)). The hover video you see comes from those two node components reading `hover` directly (chapters 06 and 08); `HoverTarget` shrank to `{ nodeId }` in Phase 0 because nothing used its coordinates.
+- `inspectorW` is the **only** field in this store that persists, and it uses `localStorage` directly rather than the `StorageAdapter`. So "every persisted byte flows through the adapter" is not literally true — see the master table in §6.
 - `toast` uses `setTimeout` + `useApp.getState().dismissToast(id)` — a store action scheduling a later store action. Fine, but it means toasts cannot be tested without a timer.
 
 ### 5.5 [src/state/canvasStore.ts](../../src/state/canvasStore.ts) — the open canvas
@@ -424,12 +420,12 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 | Export | Line | What | Who uses it |
 | --- | --- | --- | --- |
-| `onEdgeCreated(fn)` | [L35-37](../../src/state/canvasStore.ts#L35) | register a listener for "a user just drew a connection" | `genFeature.ts:789`, `imageGenFeature.ts:449` |
+| `onEdgeCreated(fn)` | [L35-37](../../src/state/canvasStore.ts#L35) | register a listener for "a user just drew a connection" | `genFeature.ts:789` |
 | `DUPLICATE_OFFSET = 28` | [L44](../../src/state/canvasStore.ts#L44) | px offset for duplicates/pastes | `duplicateSelected`; no outside caller found |
 | `CanvasState` | [L51-108](../../src/state/canvasStore.ts#L51) | the state type | everywhere via `useCanvas` |
 | `createCanvasStore()` | [L115](../../src/state/canvasStore.ts#L115) | the factory | `canvasStore` here + tests |
 | `cascadeFrom(pos, nodes)` | [L376-384](../../src/state/canvasStore.ts#L376) | nudge a position down-right (32 px steps, up to 16 times) until no node's top-left is within 24 px | `addGenNode`, `addTextNode`, `ToolsRail.tsx:49` |
-| `canvasStore` | [L386](../../src/state/canvasStore.ts#L386) | the live vanilla store | controller, features, keymap — 36 files in `src/` import from `canvasStore.ts` |
+| `canvasStore` | [L386](../../src/state/canvasStore.ts#L386) | the live vanilla store | controller, features, keymap — 28 files in `src/` import from `canvasStore.ts` |
 | `useCanvas(selector)` | [L389-391](../../src/state/canvasStore.ts#L389) | the React hook | components |
 
 **Every field and action of `CanvasState`:**
@@ -449,8 +445,8 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | `setViewport(v)` | [L150](../../src/state/canvasStore.ts#L150) | no | yes | camera moved (from `onMoveEnd`) |
 | `snapshot()` | [L164-168](../../src/state/canvasStore.ts#L164) | — | no | push deep copy on `past` (cap 50), clear `future` |
 | `undo()` / `redo()` | [L169-192](../../src/state/canvasStore.ts#L169) | — | yes | pop/push between stacks; restore `nodes`/`edges` only |
-| `mutate(fn, opts)` | [L152-157](../../src/state/canvasStore.ts#L152) | default yes; `{snapshot:false}` no | yes | generic graph mutation: gives `fn` a shallow-copied draft `{nodes, edges}`; `fn` returns a new pair (or mutates and returns nothing); store takes the result. 45 call sites — the main door for feature code |
-| `updateNodeData(id, patch)` | [L158-162](../../src/state/canvasStore.ts#L158) | no | yes | merge a patch into one node's `data` (status/progress) — 27 call sites |
+| `mutate(fn, opts)` | [L152-157](../../src/state/canvasStore.ts#L152) | default yes; `{snapshot:false}` no | yes | generic graph mutation: gives `fn` a shallow-copied draft `{nodes, edges}`; `fn` returns a new pair (or mutates and returns nothing); store takes the result. 34 call sites — the main door for feature code |
+| `updateNodeData(id, patch)` | [L158-162](../../src/state/canvasStore.ts#L158) | no | yes | merge a patch into one node's `data` (status/progress) — 22 call sites |
 | `rename(name)` | [L194](../../src/state/canvasStore.ts#L194) | no | yes | trims; empty keeps old name |
 | `addGenNode(kind, pos)` | [L196-211](../../src/state/canvasStore.ts#L196) | yes | yes | new generator with default settings baked in (`imageGen`: nano-banana-2 / 9:16 / batch 1; `videoGen`: omni-flash / frames / 8 s / batch 1), width 380, cascaded position; returns the id |
 | `addTextNode(pos)` | [L213-227](../../src/state/canvasStore.ts#L213) | yes | yes | new sticky note, selected; deselects the rest |
@@ -483,19 +479,19 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 | Export | Line | Called by |
 | --- | --- | --- |
 | `saveNow()` | [L39](../../src/state/controller.ts#L39) | the autosave timer; `switchToCanvas`, `createCanvas`, `duplicateActiveCanvas`, `leaveProject`, `renameActiveCanvas` (inside this file); `docs/canvasBuilder.ts:244` |
-| `initApp()` | [L101](../../src/state/controller.ts#L101) | `BrollCanvasApp.tsx:54` |
+| `initApp()` | [L101](../../src/state/controller.ts#L101) | `BrollCanvasApp.tsx:53` |
 | `enterProject(projectId)` | [L108](../../src/state/controller.ts#L108) | `ProjectGate.tsx:31` |
 | `refreshTabs()` | [L136](../../src/state/controller.ts#L136) | `docs/canvasBuilder.ts:274` (after building canvases behind the UI's back) |
 | `leaveProject()` | [L141](../../src/state/controller.ts#L141) | `TopBar.tsx:14` |
 | `switchToCanvas(id)` | [L160](../../src/state/controller.ts#L160) | `TabsBar.tsx:36`, `LinesNav.tsx:41`, and `jumpToCanvas`/`cycleCanvas` |
-| `createCanvas()` | [L168](../../src/state/controller.ts#L168) | `TabsBar.tsx:60`, `keymap.ts:159` (Ctrl+T) |
+| `createCanvas()` | [L168](../../src/state/controller.ts#L168) | `TabsBar.tsx:60`, `keymap.ts:158` (Ctrl+T) |
 | `duplicateActiveCanvas()` | [L179](../../src/state/controller.ts#L179) | `TabsBar.tsx:65` |
 | `deleteActiveCanvas(mode)` | [L194](../../src/state/controller.ts#L194) | `TabsBar.tsx:77` (safe), `TabsBar.tsx:86` (purge) |
 | `renameActiveCanvas(name)` | [L232](../../src/state/controller.ts#L232) | `TabsBar.tsx:25` |
-| `jumpToCanvas(n)` | [L237](../../src/state/controller.ts#L237) | `keymap.ts:208` |
-| `cycleCanvas(dir)` | [L242](../../src/state/controller.ts#L242) | `keymap.ts:166,173` |
-| `enqueueProbe(created)` | [L262](../../src/state/controller.ts#L262) | `ingestFiles`; `gen/genFeature.ts:531,567`; `gen/imageGenFeature.ts:267` (reference uploads reuse the pipeline) |
-| `ingestFiles(files, origin)` | [L303](../../src/state/controller.ts#L303) | `FlowCanvas.tsx:428` (OS drop) and `importViaPicker` |
+| `jumpToCanvas(n)` | [L237](../../src/state/controller.ts#L237) | `keymap.ts:207` |
+| `cycleCanvas(dir)` | [L242](../../src/state/controller.ts#L242) | `keymap.ts:165,172` |
+| `enqueueProbe(created)` | [L262](../../src/state/controller.ts#L262) | `ingestFiles`; `gen/genFeature.ts:531,567` (reference uploads reuse the pipeline) |
+| `ingestFiles(files, origin)` | [L303](../../src/state/controller.ts#L303) | `FlowCanvas.tsx:396` (OS drop) and `importViaPicker` |
 | `importViaPicker(originClient, screenToFlow)` | [L315](../../src/state/controller.ts#L315) | `DockBar.tsx:81` (Import button) |
 
 **(c) Module-level state (the controller is a singleton by virtue of being a module):**
@@ -529,7 +525,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 ### 5.7 [src/storage/storage.ts](../../src/storage/storage.ts) — the filing room
 
-**(a) Purpose.** "Storage lives behind one small interface. The standalone app uses the IndexedDB adapter below; when this becomes ClipPilot's B-Roll tab, ClipPilot hands in its own adapter (project folders on disk) and nothing else changes." ([storage.ts:1-6](../../src/storage/storage.ts#L1)).
+**(a) Purpose.** "Storage lives behind one small interface. The standalone app uses the IndexedDB adapter below; an alternate backend (project folders on disk, a server) implements the same nine methods and is passed to `<BrollCanvasApp storage={…}/>` — nothing else changes." ([storage.ts:1-6](../../src/storage/storage.ts#L1)).
 
 **(b) Exports.**
 
@@ -570,42 +566,42 @@ IndexedDB database "broll-canvas"  (version 1)
 
 **(d) Why posters are stored as `{buf, type}` and not as `Blob`.** The test file says it: *"Posters travel as ArrayBuffer records precisely so this works in any structured-clone environment."* ([storage.test.ts:3-4](../../tests/storage.test.ts#L3)). IndexedDB stores values by structured clone; `ArrayBuffer` is supported everywhere including `fake-indexeddb` in Node, while `Blob` support varies.
 
-**(e) What "swappable" buys — the ClipPilot merge contract.** `docs/MERGE_CONTRACT.md` §2: ClipPilot implements the same nine methods over its project directories (canvas JSONs as files, posters in a cache dir) and passes it via the `storage` prop. Nothing above the adapter changes. This is **dependency inversion**: the high-level controller depends on an interface it owns, not on IndexedDB.
+**(e) What "swappable" buys.** An alternate backend — project folders on disk, a server, a future host shell — implements the same nine methods and is passed in through the `storage` prop; nothing above the adapter changes. This is **dependency inversion**: the high-level controller depends on an interface it owns, not on IndexedDB. (A test does exactly this today: [tests/storage.test.ts](../../tests/storage.test.ts) drives `IdbStorage` through the interface on top of `fake-indexeddb`.)
 
 **(f) Gotchas.**
-- The doc comment in MERGE_CONTRACT says "only `state/controller.ts` does [touch storage] (grep for `getStorage(` to verify: one consumer module)" ([MERGE_CONTRACT.md:27](../../docs/MERGE_CONTRACT.md#L27)). **That is out of date.** Grepping `getStorage(` in `src/` finds 14 files besides `storage.ts` itself: 13 real callers — controller, projectsStore, genFeature, imageGenFeature, libraryStore, canvasBridge, exporter, promptsStore, posterUrls, openMediaEditor, LinesNav, canvasBuilder, RightPanel — plus a mention in a comment in libraryStorage. (`BrollCanvasApp` calls `setStorage`, not `getStorage`.) Most of them only use the poster store as a generic blob store. The *contract* still holds (everything goes through the interface), but the "one consumer module" claim does not.
-- `getStorage()` builds `IdbStorage` lazily. If ClipPilot ever called `getStorage()` before `setStorage(...)`, it would silently get IndexedDB. `BrollCanvasApp` calls `setStorage` inside the same effect before `initApp`, so order is correct today.
+- **The controller is not the only consumer.** The original design note said only `state/controller.ts` touches storage. Grepping `getStorage(` in `src/` finds 12 files besides `storage.ts` itself: 11 real callers — controller, projectsStore, genFeature, libraryStore, canvasBridge, exporter, promptsStore, posterUrls, openMediaEditor, LinesNav, canvasBuilder — plus a mention in a comment in libraryStorage. (`BrollCanvasApp` calls `setStorage`, not `getStorage`. Two more callers, `imageGenFeature` and `RightPanel`, were removed in Phase 0.) Most of them only use the poster store as a generic blob store. The *contract* holds (everything goes through the interface), but "one consumer module" does not.
+- `getStorage()` builds `IdbStorage` lazily. If a host ever called `getStorage()` before `setStorage(...)`, it would silently get IndexedDB. `BrollCanvasApp` calls `setStorage` inside the same effect before `initApp`, so order is correct today.
 
 ### 5.8 [src/storage/migrations.ts](../../src/storage/migrations.ts) — fixing old saves on load
 
 **(a) Purpose.** One function, `migrateDoc(doc)`, that `openCanvas` runs on every loaded doc ([controller.ts:149](../../src/state/controller.ts#L149)). It is the "single migration funnel".
 
-**(b) Exports.** `migrateDoc(doc: CanvasDoc): CanvasDoc` ([migrations.ts:15](../../src/storage/migrations.ts#L15)). Private: `widenGens(nodes)` ([L8-13](../../src/storage/migrations.ts#L8)).
+**(b) Exports.** `migrateDoc(doc: CanvasDoc): CanvasDoc` ([migrations.ts:17](../../src/storage/migrations.ts#L17)). Private: `widenGens(nodes)` ([L10-15](../../src/storage/migrations.ts#L10)).
 
 **(c) What it does, in order:**
-1. If `schemaVersion !== SCHEMA_VERSION`, stamp the current version and carry on — "Unknown future version — load best-effort rather than crashing" ([L18-21](../../src/storage/migrations.ts#L18)). There is a commented-out slot for a real `migrateV1toV2` ([L17](../../src/storage/migrations.ts#L17)).
-2. `widenGens` ([L27](../../src/storage/migrations.ts#L27)): old `imageGen` nodes saved at width 320 become 380; old `videoGen` at 320 or 380 become 440. (Card widths grew over time.)
-3. For every node ([L30-50](../../src/storage/migrations.ts#L30)):
-   - strip `zIndex` to 0 — "piles now order by array position, and a React Flow v12 quirk makes edges inherit a node's zIndex and vanish" ([L24-25](../../src/storage/migrations.ts#L24), [L31](../../src/storage/migrations.ts#L31));
-   - for result cards (`genImage`/`genVideo`) whose `status` is `"queued"` or `"generating"`: set `status: "failed"` with error `"Interrupted — the app closed while this was generating."` — "the job is gone, so the card loads as failed instead of spinning forever" ([L34-43](../../src/storage/migrations.ts#L34));
-   - for result cards without a numeric `seq`: fill `seq` by array order so batch ordering is stable ([L44-48](../../src/storage/migrations.ts#L44)).
-4. For every edge ([L51-61](../../src/storage/migrations.ts#L51)): default `type` to `"flow"`; rename `targetHandle` `"in"` → `"ref"` unless the edge is a `result` edge (the old videoGen single "in" handle became the ingredients input); default `data` to `{ kind: "link", deletable: true, tone: "normal", ...existing }`.
+1. If `schemaVersion !== SCHEMA_VERSION`, stamp the current version and carry on — "Unknown future version — load best-effort rather than crashing" ([L20-23](../../src/storage/migrations.ts#L20)). There is a commented-out slot for a real `migrateV1toV2` ([L19](../../src/storage/migrations.ts#L19)).
+2. `widenGens` ([L29](../../src/storage/migrations.ts#L29)): old `imageGen` nodes saved at width 320 become 380; old `videoGen` at 320 or 380 become 440. (Card widths grew over time.)
+3. For every node ([L32-52](../../src/storage/migrations.ts#L32)):
+   - strip `zIndex` to 0 — "piles now order by array position, and a React Flow v12 quirk makes edges inherit a node's zIndex and vanish" ([L26-27](../../src/storage/migrations.ts#L26), [L33](../../src/storage/migrations.ts#L33));
+   - for result cards (`genImage`/`genVideo`) whose `status` is `"queued"` or `"generating"`: set `status: "failed"` with error `"Interrupted — the app closed while this was generating."` — "the job is gone, so the card loads as failed instead of spinning forever" ([L36-45](../../src/storage/migrations.ts#L36));
+   - for result cards without a numeric `seq`: fill `seq` by array order so batch ordering is stable ([L46-50](../../src/storage/migrations.ts#L46)).
+4. For every edge ([L53-63](../../src/storage/migrations.ts#L53)): default `type` to `"flow"`; rename `targetHandle` `"in"` → `"ref"` unless the edge is a `result` edge (the old videoGen single "in" handle became the ingredients input); default `data` to `{ kind: "link", deletable: true, tone: "normal", ...existing }`.
 
 **(d) Gotchas.**
-- The header comment says *"v1 is the first shape, so this is a no-op today"* ([migrations.ts:2-4](../../src/storage/migrations.ts#L2)). **Stale**: `SCHEMA_VERSION` is 2 ([types.ts:8](../../src/types.ts#L8)) and the function does five real normalizations. CODE_TOUR ("v1 no-op today", [CODE_TOUR.md:22](../../docs/CODE_TOUR.md#L22)) and MERGE_CONTRACT ("currently 1", [MERGE_CONTRACT.md:39](../../docs/MERGE_CONTRACT.md#L39)) are stale too.
+- The header comment ([migrations.ts:1-7](../../src/storage/migrations.ts#L1)) now describes exactly what the function does: *"any doc whose version differs is stamped to SCHEMA_VERSION, then the unconditional normalizations below run (generator widths, zIndex reset, interrupted generations → failed, result seq fill, edge defaults). Version-gated steps slot in at the marked line."* Phase 0 rewrote it — until then it claimed the function was "a no-op today", while `SCHEMA_VERSION` was already 2 ([types.ts:8](../../src/types.ts#L8)) and five real normalizations ran.
 - Migration is applied **on load only**; the saved record stays old until the next autosave rewrites it. That is fine: every load goes through the same funnel.
 - `widenGens` mutates `out.nodes` in place (it is the array returned by IndexedDB, not shared with anything).
 
 ### 5.9 [src/utils/ids.ts](../../src/utils/ids.ts) — `newId`
 
-`newId(prefix)` returns `` `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}` `` ([ids.ts:2-4](../../src/utils/ids.ts#L2)) — e.g. `asset_m0k3z1a_7q2x9p`. Base-36 timestamp + 6 random base-36 characters. "unique enough for local docs" ([ids.ts:1](../../src/utils/ids.ts#L1)). Called in 18 files (`canvas`, `asset`, `imageGen`, `videoGen`, `text`, `edge`, `proj`, `line`, `item`, `root`, …). Because the prefix is the node/edge type, an id tells you what it is at a glance — useful in the console. Not a content hash; duplicates of the same file get different ids.
+`newId(prefix)` returns `` `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}` `` ([ids.ts:2-4](../../src/utils/ids.ts#L2)) — e.g. `asset_m0k3z1a_7q2x9p`. Base-36 timestamp + 6 random base-36 characters. "unique enough for local docs" ([ids.ts:1](../../src/utils/ids.ts#L1)). Called in 17 files (`canvas`, `asset`, `imageGen`, `videoGen`, `text`, `edge`, `proj`, `line`, `item`, `root`, …). Because the prefix is the node/edge type, an id tells you what it is at a glance — useful in the console. Not a content hash; duplicates of the same file get different ids.
 
 ### 5.10 [src/utils/format.ts](../../src/utils/format.ts) — two tiny pure helpers
 
 | Export | Line | What | Callers |
 | --- | --- | --- | --- |
-| `formatDuration(sec)` | [L2-8](../../src/utils/format.ts#L2) | `7.3 → "0:07"`, `83.9 → "1:24"`; `""` for `undefined`/`NaN`/`Infinity` | `AssetNode`, `LibraryView`, `RightPanel`, `HoverPreview`, `PlayerModal` |
-| `kindFromName(name)` | [L13-18](../../src/utils/format.ts#L13) | by extension: `mp4 mov webm m4v mkv` → `"video"`; `jpg jpeg png webp gif bmp` → `"image"`; else `null` ([L11-12](../../src/utils/format.ts#L11)) | `controller.enqueueProbe`, `platform.filterMedia`, `genFeature`, `imageGenFeature` |
+| `formatDuration(sec)` | [L2-8](../../src/utils/format.ts#L2) | `7.3 → "0:07"`, `83.9 → "1:24"`; `""` for `undefined`/`NaN`/`Infinity` | `AssetNode`, `LibraryView` |
+| `kindFromName(name)` | [L13-18](../../src/utils/format.ts#L13) | by extension: `mp4 mov webm m4v mkv` → `"video"`; `jpg jpeg png webp gif bmp` → `"image"`; else `null` ([L11-12](../../src/utils/format.ts#L11)) | `controller.enqueueProbe`, `platform.filterMedia`, `genFeature` |
 
 Tested in [tests/format.test.ts](../../tests/format.test.ts). These two sets of extensions are **the** definition of "media" for drops and the picker (the picker's filter list in [platform.ts:43-45](../../src/platform/platform.ts#L43) repeats them by hand — keep both in sync).
 
@@ -615,8 +611,8 @@ Tested in [tests/format.test.ts](../../tests/format.test.ts). These two sets of 
 
 | Export | Line | Who |
 | --- | --- | --- |
-| `setRf(rf)` | [L10-12](../../src/canvas/rfInstance.ts#L10) | `FlowCanvas.tsx:515` in `onInit` |
-| `getRf()` | [L13-15](../../src/canvas/rfInstance.ts#L13) | controller (`setViewport`), keymap (zoom/fit), FlowCanvas (OS drop → `screenToFlowPosition`), DockBar, dockDrag, clipboard, GalleryDock, LinesNav, NodeEditor, ToolsRail, genFeature, imageGenFeature, RightPanel, canvasOut — 14 files |
+| `setRf(rf)` | [L10-12](../../src/canvas/rfInstance.ts#L10) | `FlowCanvas.tsx:479` in `onInit` |
+| `getRf()` | [L13-15](../../src/canvas/rfInstance.ts#L13) | controller (`setViewport`), keymap (zoom/fit), FlowCanvas (OS drop → `screenToFlowPosition`), DockBar, dockDrag, clipboard, LinesNav, ToolsRail, genFeature, canvasOut — 10 files |
 
 Why it exists: React Flow exposes its API through a React hook (`useReactFlow`) that only works inside components under `ReactFlowProvider`. The controller and the keymap are plain modules, so they need a side door. The trade-off: `getRf()` can return `null` (before `FlowCanvas` mounts, or while the gate is showing), so **every caller uses `getRf()?.`**.
 
@@ -658,7 +654,7 @@ The header says projects are "the app's outer shell (think Photoshop documents):
 
 **(c) Its own database:** `openDB("broll-projects", 1)` with one store `projects` using `keyPath: "id"` (in-line key — the record's own `id` field is the key) ([L16-20](../../src/projects/projectsStore.ts#L16)). `getDb()` caches the open Promise ([L13-15](../../src/projects/projectsStore.ts#L13)).
 
-**(d) Scoping rule.** Canvases (`CanvasDoc.projectId`) and documents (`broll-docs` records carry `projectId`) are **project-scoped**. Library items, prompts, and shortcuts are **global** — they have no `projectId` filter (the Library's *canvas roots* do carry a `projectId`, see `pruneCanvasRoots` in [libraryStore.ts:393-401](../../src/library/libraryStore.ts#L393)). This is why `useProjects` is imported in 14 files across `src/` (grep `projectsStore"`): anything that writes a canvas or a doc reads `activeId` to stamp it.
+**(d) Scoping rule.** Canvases (`CanvasDoc.projectId`) and documents (`broll-docs` records carry `projectId`) are **project-scoped**. Library items, prompts, and shortcuts are **global** — they have no `projectId` filter (the Library's *canvas roots* do carry a `projectId`, see `pruneCanvasRoots` in [libraryStore.ts:393-401](../../src/library/libraryStore.ts#L393)). This is why `useProjects` is imported in 10 files across `src/` (grep `projectsStore"`): anything that writes a canvas or a doc reads `activeId` to stamp it.
 
 **(e) Gotchas.** `deleteProject` (and `init`) reach into `broll-docs` directly with their own `openDB("broll-docs", 1)` instead of going through `docsStore`. The code has no comment saying why; my reading is that it keeps `projectsStore` from importing the (much bigger) docs module, which itself imports `projectsStore` ([docsStore.ts:27](../../src/docs/docsStore.ts#L27)) — a static import back would be an import cycle. It wraps the call in try/catch because the docs DB may not exist yet ([L147-149](../../src/projects/projectsStore.ts#L147)). The posters of deleted canvases are, again, not deleted.
 
@@ -681,7 +677,7 @@ The header says projects are "the app's outer shell (think Photoshop documents):
 
 - [tests/history.test.ts](../../tests/history.test.ts) — "Undo/redo over a fresh store instance (the factory keeps tests isolated from the app singleton)". Three cases: add/duplicate/delete round-trips through undo/redo ([L14-39](../../tests/history.test.ts#L14)); a hand-drawn `ref` edge is undoable and `duplicateSelected` remaps internal edges to the clones ([L41-66](../../tests/history.test.ts#L41)); deleting a node removes its edges ([L68-83](../../tests/history.test.ts#L68)). Note how the second test first hydrates the asset to `kind:"image", status:"ready"` — because `buildEdgeForConnection` (chapter 05) only accepts a legal connection.
 - [tests/storage.test.ts](../../tests/storage.test.ts) — imports `fake-indexeddb/auto` ([L6](../../tests/storage.test.ts#L6)) so IndexedDB exists in Node; proves the adapter contract: save/list/load/delete + index round-trip ([L24-41](../../tests/storage.test.ts#L24)), and poster bytes + MIME type survive the `{buf,type}` round-trip ([L43-53](../../tests/storage.test.ts#L43)).
-- [tests/projects.test.ts](../../tests/projects.test.ts) — nine categories with only Ai UGC enabled ([L7-12](../../tests/projects.test.ts#L7)); `createProject` refuses locked categories and trims names ([L14-19](../../tests/projects.test.ts#L14)); `oldestProjectId` picks the smallest `createdAt` ([L21-27](../../tests/projects.test.ts#L21)). This test uses the real `useProjects` singleton (not a factory), which works because `fake-indexeddb` starts empty per test file.
+- [tests/projects.test.ts](../../tests/projects.test.ts) — first (added in Phase 0) a characterization test of the `deleteProject` cascade: two projects, three canvases, one index; deleting project A removes only A's canvases and index entries and clears `activeId`, while B survives ([L8-39](../../tests/projects.test.ts#L8)). Then: nine categories with only Ai UGC enabled ([L42-47](../../tests/projects.test.ts#L42)); `createProject` refuses locked categories and trims names ([L49-54](../../tests/projects.test.ts#L49)); `oldestProjectId` picks the smallest `createdAt` ([L56-61](../../tests/projects.test.ts#L56)). This test uses the real `useProjects` singleton (not a factory) and the real `getStorage()` adapter, which works because `fake-indexeddb` starts empty per test file.
 
 Vitest runs with `environment: "node"` ([vite.config.ts:23-27](../../vite.config.ts#L23)) — no DOM, which is why `posterUrls.makeObjectUrl` and `terminalStore` guard for missing browser APIs.
 
@@ -695,15 +691,15 @@ Vitest runs with `environment: "node"` ([vite.config.ts:23-27](../../vite.config
 | --- | --- | --- | --- |
 | every component | `useApp` | `useApp(selector)` reads; `useApp.getState().action()` writes | this chapter |
 | every canvas component / feature | `canvasStore` | `useCanvas(selector)`; `canvasStore.getState().mutate/updateNodeData/...` | this chapter (API), 05/09/10 (callers) |
-| `FlowCanvas` | `canvasStore` | passes `nodes`, `edges`, `onNodesChange`, `onEdgesChange`, `onConnect` as React Flow props ([FlowCanvas.tsx:441-443](../../src/canvas/FlowCanvas.tsx#L441)); calls `snapshot()` on drag start; `setViewport` on move end; `setRf` on init | 05 |
+| `FlowCanvas` | `canvasStore` | passes `nodes`, `edges`, `onNodesChange`, `onEdgesChange`, `onConnect` as React Flow props ([FlowCanvas.tsx:404-411](../../src/canvas/FlowCanvas.tsx#L404)); calls `snapshot()` on drag start; `setViewport` on move end; `setRf` on init | 05 |
 | `TabsBar`, `TopBar`, `LinesNav`, `keymap`, `DockBar`, `ProjectGate`, `canvasBuilder` | controller | the exported lifecycle functions (table in 5.6) | 06, 12, 15 |
-| `gen/genFeature`, `gen/imageGenFeature` | controller | `enqueueProbe(created)` for reference uploads | 09, 10 |
+| `gen/genFeature` | controller | `enqueueProbe(created)` for reference uploads | 09, 10 |
 | `gen/*` | `canvasStore` | `onEdgeCreated(listener)` — reacts to hand-drawn `ref` edges (re-layout piles, one image per frame slot) | 09, 10 |
 | controller | `library/libraryStore` | **dynamic** `import()` → `pruneCanvasRoots`, `retargetCanvasRoot`, `purgeCanvasRoot` | 11 |
 | controller | `docs/docsStore` | static import: `useDocs.getState().select(null)` on project switch | 12 |
 | controller | `media/*`, `platform/*` | `IngestQueue`, `probeAndPoster`, `primePosterUrl`, `filterMedia`, `pickMediaFiles`, `toMediaSrc` | 08, 03 |
 | controller | `canvas/rfInstance` | `getRf()?.setViewport` | 05 |
-| 13 files | `storage.getStorage()` | mostly `getPoster`/`setPoster` as a generic blob store; `listCanvases`/`loadCanvas` in LinesNav, canvasBuilder, projectsStore | 08, 11, 12, 13 |
+| 11 files | `storage.getStorage()` | mostly `getPoster`/`setPoster` as a generic blob store; `listCanvases`/`loadCanvas` in LinesNav, canvasBuilder, projectsStore | 08, 11, 12, 13 |
 | `projectsStore` | `terminal/terminalStore` | `log("project", …)` | 09 |
 | anything writing a canvas/doc | `useProjects` | `useProjects.getState().activeId` to stamp `projectId` | this chapter |
 
@@ -713,23 +709,23 @@ Vitest runs with `environment: "node"` ([vite.config.ts:23-27](../../vite.config
 | --- | --- | --- | --- |
 | IndexedDB `broll-canvas` | `canvases` (key = canvas id) | `CanvasDoc` — nodes, edges, viewport, name, projectId | [storage.ts:42](../../src/storage/storage.ts#L42) |
 | IndexedDB `broll-canvas` | `meta` (key `"index"`) | `WorkspaceIndex` — tab order + last active canvas (global) | [storage.ts:43](../../src/storage/storage.ts#L43) |
-| IndexedDB `broll-canvas` | `posters` (key = string) | `{buf, type}` blobs: ingest posters `poster:*`, generated images `genimg:*`, generated videos `genvid:*` + `poster:genvid:*`, library `libposter:*` / `libmedia:*`, prompt images `promptimg:*` | [storage.ts:44](../../src/storage/storage.ts#L44); writers in controller, genFeature, imageGenFeature, libraryStore, promptsStore |
+| IndexedDB `broll-canvas` | `posters` (key = string) | `{buf, type}` blobs: ingest posters `poster:*`, generated images `genimg:*`, generated videos `genvid:*` + `poster:genvid:*`, library `libposter:*` / `libmedia:*`, prompt images `promptimg:*` | [storage.ts:44](../../src/storage/storage.ts#L44); writers in controller, genFeature, libraryStore, promptsStore |
 | IndexedDB `broll-projects` | `projects` (keyPath `id`) | `Project` records | [projectsStore.ts:16-20](../../src/projects/projectsStore.ts#L16) |
 | IndexedDB `broll-docs` | `docs` (keyPath `id`), `settings` (key `"extras"`) | script documents (project-scoped), extras settings | [docsStore.ts:43-47](../../src/docs/docsStore.ts#L43) |
 | IndexedDB `broll-library` | `items`, `roots` (keyPath `id`) | library items and roots (global) | [libraryStorage.ts:14-19](../../src/library/libraryStorage.ts#L14) |
-| IndexedDB `broll-gallery` | `items` (keyPath `id`), `roots` (keyPath `id`) | the Gallery's images: scanned image folders (`roots`) and images "published" from a canvas. **Half-retired:** `libraryStore.migrateGalleryData` copies it into the library once per machine and then deletes the database ([libraryStore.ts:241-305](../../src/library/libraryStore.ts#L241)), but `useGallery.publish` still writes new `items` into it today — from the canvas right-click "Make available globally" ([FlowCanvas.tsx:180](../../src/canvas/FlowCanvas.tsx#L180)), `NodeEditor` ([NodeEditor.tsx:92](../../src/canvas/NodeEditor.tsx#L92)) and the inspector ([RightPanel.tsx:348](../../src/panels/RightPanel.tsx#L348)), all via dynamic `import()` — so the database is re-created the first time anyone publishes. Its readers (`GalleryView`, `GalleryDock`) are not mounted, so nothing shows those items | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) |
+| IndexedDB `broll-gallery` | `items` (keyPath `id`), `roots` (keyPath `id`) | the retired Gallery's images: scanned image folders (`roots`) and images "published" from a canvas. Written only by the deprecated `useGallery.publish` (no UI caller since Phase 0 removed the canvas's "Make available globally" menu item and the inspector); no reader UI; deleted once per machine by the library migration — `libraryStore.migrateGalleryData` copies it into the library and then drops the database ([libraryStore.ts:241-305](../../src/library/libraryStore.ts#L241)). On a machine where that migration already ran, the database simply no longer exists | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) |
 | IndexedDB `broll-prompts` | `prompts` (keyPath `id`) | prompt entries (global) | [promptsStore.ts:22-26](../../src/prompts/promptsStore.ts#L22) |
-| `localStorage` | `bcv:inspectorW` | right-panel width per project (JSON) | [appStore.ts:142](../../src/state/appStore.ts#L142), [L172](../../src/state/appStore.ts#L172) |
-| `localStorage` | `bcv:keys` | shortcut overrides (JSON) | [keymap.ts:253](../../src/shortcuts/keymap.ts#L253), [L263](../../src/shortcuts/keymap.ts#L263) |
+| `localStorage` | `bcv:inspectorW` | resizable panel widths by key (`canvaslib`, `terminal`, `lib-editor`) as JSON | [appStore.ts:122](../../src/state/appStore.ts#L122), [L151](../../src/state/appStore.ts#L151) |
+| `localStorage` | `bcv:keys` | shortcut overrides (JSON) | [keymap.ts:252](../../src/shortcuts/keymap.ts#L252), [L262](../../src/shortcuts/keymap.ts#L262) |
 | `localStorage` | `bcv:engine-mode` | `"flow"` or `"placeholder"` | [engine.ts:41](../../src/gen/engine.ts#L41), [L59](../../src/gen/engine.ts#L59) |
 | `localStorage` | `bcv:terminal-open` | `"1"`/`"0"` | [terminalStore.ts:52](../../src/terminal/terminalStore.ts#L52), [L61](../../src/terminal/terminalStore.ts#L61) |
 | `localStorage` | `bcv:galleryMigrated` | `"1"` once the gallery→library migration ran | [libraryStore.ts:242-243](../../src/library/libraryStore.ts#L242) |
 | `localStorage` | `bcv:linesnav:<projectId>` (one key per project) | Lines navigator width | [LinesNav.tsx:57](../../src/canvas/LinesNav.tsx#L57) |
 | `localStorage` | `bcv:tiles:<surface>` (one key per grid surface) | tile size slider per grid surface | [SizeCtl.tsx:6](../../src/media/SizeCtl.tsx#L6) |
 
-| Disk (Tauri fs plugin) | user-chosen folders/files | library scans, exports, docs uploads, gallery media — **not** via StorageAdapter | chapters 11, 12 (9 files import `@tauri-apps`) |
+| Disk (Tauri fs plugin) | user-chosen folders/files | library scans, exports, prompt images — **not** via StorageAdapter | chapters 03, 11, 13 (7 files import `@tauri-apps`) |
 
-So: **six IndexedDB databases** (`broll-canvas`, `broll-projects`, `broll-docs`, `broll-library`, `broll-prompts`, and the half-retired `broll-gallery`) and **five fixed `localStorage` keys** (`bcv:inspectorW`, `bcv:keys`, `bcv:engine-mode`, `bcv:terminal-open`, `bcv:galleryMigrated`) plus **two key families** (`bcv:linesnav:<projectId>`, `bcv:tiles:<surface>`). Verified by grepping `openDB(`, `indexedDB` and `localStorage` across `src/` — there are no other persistence calls. (The six `openDB` sites: `storage.ts:40`, `projectsStore.ts:16`, `docsStore.ts:43`, `libraryStorage.ts:14`, `galleryStore.ts:44`, `promptsStore.ts:22`; `projectsStore.ts:67,144` and `libraryStore.ts:248` open `broll-docs` / `broll-gallery` again by name without creating new databases.)
+So: **six IndexedDB databases** (`broll-canvas`, `broll-projects`, `broll-docs`, `broll-library`, `broll-prompts`, and the retired `broll-gallery`, which only the deprecated `useGallery.publish` could still create) and **five fixed `localStorage` keys** (`bcv:inspectorW`, `bcv:keys`, `bcv:engine-mode`, `bcv:terminal-open`, `bcv:galleryMigrated`) plus **two key families** (`bcv:linesnav:<projectId>`, `bcv:tiles:<surface>`). Verified by grepping `openDB(`, `indexedDB` and `localStorage` across `src/` — there are no other persistence calls. (The six `openDB` sites: `storage.ts:40`, `projectsStore.ts:16`, `docsStore.ts:43`, `libraryStorage.ts:14`, `galleryStore.ts:44`, `promptsStore.ts:22`; `projectsStore.ts:67,144` and `libraryStore.ts:248` open `broll-docs` / `broll-gallery` again by name without creating new databases.)
 
 The Settings "Factory reset" button knows this list too: it removes every `bcv:*` localStorage key and deletes `broll-canvas`, `broll-library`, `broll-projects`, `broll-docs`, `broll-gallery` ([SettingsView.tsx:72-80](../../src/docs/SettingsView.tsx#L72)). **It does not delete `broll-prompts`** — I could not find it in that list, so prompts survive a factory reset.
 
@@ -753,8 +749,8 @@ If you wanted to call something "the kernel", it would be **React + zustand**: R
 
 | Pattern | Where | Evidence / why |
 | --- | --- | --- |
-| **Store / controller / view** | stores ↔ controller ↔ components | "Components never talk to storage directly — they call these functions" ([controller.ts:3](../../src/state/controller.ts#L3)); CODE_TOUR house rule "Components never import storage.ts or Tauri APIs directly". Trade-off: one more hop for every save; benefit: one place to change autosave, ordering, and logging. |
-| **Adapter / dependency inversion** | `StorageAdapter` + `IdbStorage` + `setStorage` | "ClipPilot hands in its own adapter … and nothing else changes" ([storage.ts:3-5](../../src/storage/storage.ts#L3)). Protects the merge. What breaks without it: every `openDB` call would need rewriting to files. |
+| **Store / controller / view** | stores ↔ controller ↔ components | "Components never talk to storage directly — they call these functions" ([controller.ts:3](../../src/state/controller.ts#L3)). Trade-off: one more hop for every save; benefit: one place to change autosave, ordering, and logging. |
+| **Adapter / dependency inversion** | `StorageAdapter` + `IdbStorage` + `setStorage` | "an alternate backend … implements the same nine methods and is passed to `<BrollCanvasApp storage={…}/>` — nothing else changes" ([storage.ts:3-5](../../src/storage/storage.ts#L3)). Protects the storage seam. What breaks without it: every `openDB` call would need rewriting to files. |
 | **Factory + singleton** | `createCanvasStore()` + `canvasStore` | "Tests call createCanvasStore() themselves" ([canvasStore.ts:372](../../src/state/canvasStore.ts#L372)). Benefit: isolated tests. |
 | **Memento (snapshot undo)** — "memento" is the classic name for "keep a full copy of the old state so you can go back to it" | `past`/`future`/`snapshot()` | header comment on the history model ([canvasStore.ts:6-9](../../src/state/canvasStore.ts#L6)). Trade-off: whole-document copies cost memory (50 × document size) but are trivially correct; a diff-based undo would be smaller and much more bug-prone. Protects: undo correctness — hydration and status flips never create "ghost" undo steps. |
 | **Revision counter + debounce** | `rev`, `lastSavedRev`, `scheduleSave` | "bumps on every persisted-worthy change; the controller autosaves on it" ([canvasStore.ts:60](../../src/state/canvasStore.ts#L60)). Protects: IndexedDB is not hammered during a drag; nothing is lost on tab switch because `switchToCanvas` awaits `saveNow()`. |
@@ -763,7 +759,7 @@ If you wanted to call something "the kernel", it would be **React + zustand**: R
 | **Bounded worker pool** | `IngestQueue(2)` | "N probe jobs run at once (decoders are expensive), everything else waits its turn" ([ingestQueue.ts:1-4](../../src/media/ingestQueue.ts#L1)). Protects: dropping 500 files does not open 500 decoders. |
 | **Schema versioning + migration funnel** | `SCHEMA_VERSION`, `migrateDoc` | "Bumped whenever the saved canvas JSON shape changes" ([types.ts:7](../../src/types.ts#L7)); best-effort load for unknown versions. Protects: old saves never crash the app. |
 | **Module-level handle (service locator)** — "service locator" = a global place where you go to fetch an object someone else put there | `rfInstance.ts` | lets non-React code drive the camera; cost: nullable. |
-| **One mountable root** | `BrollCanvasApp` with a `storage` prop | MERGE_CONTRACT §1: "The entire UI is one component". |
+| **One mountable root** | `BrollCanvasApp` with a `storage` prop | [BrollCanvasApp.tsx:1-5](../../src/BrollCanvasApp.tsx#L1): "The whole app as ONE mountable component … tests and future alternate backends can pass their own StorageAdapter". |
 | **Project scoping on read** | `inActiveProject`, `enterProject` filter | keeps the storage layout flat (one `canvases` store, one global index) while the UI shows one project at a time. |
 
 ### 7.3 What the design protects
@@ -771,7 +767,7 @@ If you wanted to call something "the kernel", it would be **React + zustand**: R
 - **Performance rules**: selectors keep re-renders narrow (`useApp((s) => s.view)` only wakes on `view`); the canvas stays mounted (`display:none`) across tab changes; autosave is debounced; probes are pooled.
 - **Undo correctness**: only *user* actions snapshot; background updates (`hydrateAsset`, `updateNodeData`, `mutate({snapshot:false})`) do not.
 - **Offline / crash behavior**: everything is local (IndexedDB); the migration turns `queued/generating` into `failed` on load so a crash mid-generation never leaves a spinner forever.
-- **The merge**: `main.tsx` tiny, `BrollCanvasApp` one component, `StorageAdapter` nine methods.
+- **Portability** (tests today; a different backend or host shell tomorrow): `main.tsx` tiny, `BrollCanvasApp` one component, `StorageAdapter` nine methods.
 
 ### 7.4 How to extend it
 
@@ -792,11 +788,11 @@ If you wanted to call something "the kernel", it would be **React + zustand**: R
 5. **`getRf()` may be `null`** while the gate shows or before `FlowCanvas` mounts. Always `getRf()?.`.
 6. **StrictMode runs effects twice in dev.** Without the `booted` ref, `initApp` would run twice and `useProjects.init` would race itself (it has its own `if (get().ready) return` guard too — [projectsStore.ts:56](../../src/projects/projectsStore.ts#L56)).
 7. **`canvasStore` vs `useCanvas`.** Inside a component, use `useCanvas(selector)` so it re-renders. In plain functions (controller, features, keymap), use `canvasStore.getState()`. Calling `canvasStore.getState()` inside render gives you a value that never updates.
-8. **Selecting arrays in selectors re-renders on every write.** `useCanvas((s) => s.nodes.filter(...))` returns a new array each time → re-render each time. The codebase avoids this by selecting primitives (e.g. the joined-ids string at [FlowCanvas.tsx:278](../../src/canvas/FlowCanvas.tsx#L278)).
+8. **Selecting arrays in selectors re-renders on every write.** `useCanvas((s) => s.nodes.filter(...))` returns a new array each time → re-render each time. The codebase avoids this by selecting primitives (e.g. the joined-ids string at [FlowCanvas.tsx:246](../../src/canvas/FlowCanvas.tsx#L246)).
 9. **Posters are never garbage-collected.** Deleting a canvas/project does not call `deletePoster`. Duplicating a canvas shares poster keys. Over time the `posters` store only grows. The only `deletePoster` callers in all of `src/` are in the Prompts tab (`getStorage().deletePoster?.(img.blobKey)` at [promptsStore.ts:154](../../src/prompts/promptsStore.ts#L154), [L193](../../src/prompts/promptsStore.ts#L193), [L249](../../src/prompts/promptsStore.ts#L249)) — so prompt images are cleaned up; canvas posters, generated images/videos and library blobs are not.
 10. **`display:none` canvas.** The canvas is hidden, not unmounted, on other tabs. Shortcuts are blocked on other views by `useShortcuts` ([useShortcuts.ts:44](../../src/shortcuts/useShortcuts.ts#L44)), not by unmounting.
-11. **Stale docs.** MERGE_CONTRACT says schemaVersion is "currently 1" and "one consumer module" uses `getStorage` — both out of date. CODE_TOUR says `platform.ts` is "THE ONLY file that touches Tauri" — now 9 files import `@tauri-apps`. `migrations.ts`'s own header says "no-op today" — it is not. README says "15 tests" — there are 15 test *files* and many more tests.
-12. **Dead or unused bits I found:** `openInspector`, `setRightTab`, `rightTab` in appStore (no callers); `view: "gallery"` (never set — `setView` is only ever called with `canvas`/`library`/`prompts`/`docs`/`settings` — and never rendered); `DUPLICATE_OFFSET` has no outside importer; `renameProject` has no UI caller; `AssetNodeData.contentHash` is reserved-unused (documented); the components `HoverPreview`, `LeftPanel` and `GalleryDock` exist and read appStore but are mounted nowhere (so `leftOpen` and `galleryDockOpen` currently drive nothing on screen; `interacting` is still live because `AssetNode`/`GenVideoNode` read it). The `broll-gallery` database is still *written* by "Make available globally" but nothing mounted *reads* it.
+11. **Stale docs — mostly fixed in Phase 0.** `migrations.ts`'s header used to say "no-op today" (rewritten, see 5.8); README used to say "15 tests" (now just "vitest unit tests"; today 14 files / 103 cases); the old design notes that claimed one `getStorage` consumer and one Tauri-touching file were deleted before Phase 0. What is still true and worth remembering: `getStorage()` has 11 callers (5.7) and 7 files import `@tauri-apps` (chapter 03); only [platform.ts:2](../../src/platform/platform.ts#L2) still makes the "only file" claim.
+12. **Dead or unused bits.** Removed in Phase 0: `openInspector`, `setRightTab`, `rightTab`, `inspectorNodeId`, `rightOpen`, `leftOpen`, `galleryDockOpen` and their setters in appStore; the dead `view: "gallery"` member; the never-mounted components `HoverPreview`, `LeftPanel`, `GalleryDock`, `RightPanel`, `NodeEditor`, `PlayerModal` (and seven more, see chapter 17). Still present: `DUPLICATE_OFFSET` has no outside importer; `renameProject` has no UI caller; `AssetNodeData.contentHash` is unused (its comment says so); `galleryStore.ts` has no importer in `src/` (one test imports it) and its `publish` action is marked DEPRECATED, so the `broll-gallery` database is no longer written by anything the user can click.
 13. **Windows / WebView2 realities.** All storage here is *inside the webview profile*; uninstalling or clearing WebView2 data deletes it. The app never writes canvases to your Documents folder — only library/export features write real files (chapter 11).
 14. **The bare block after `await openCanvas(target);`** on [controller.ts:128-131](../../src/state/controller.ts#L128) is not a bug, just unusual formatting.
 15. **`broll-prompts` is missing from the factory-reset list** ([SettingsView.tsx:74](../../src/docs/SettingsView.tsx#L74)) — prompts survive a "wipe everything".

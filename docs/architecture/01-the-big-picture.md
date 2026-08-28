@@ -117,7 +117,7 @@ Read these once; every chapter uses them.
 Walk the diagram from the outside in:
 
 1. **The shell** ([src-tauri/src/main.rs](../../src-tauri/src/main.rs)) is 20 lines of Rust. It registers two plugins (dialog, fs), one command (`env_var`), and runs. The comment at the top says it plainly: *"the Rust side is deliberately minimal. Everything (probing, thumbnails, storage) happens in the webview"* ([main.rs:1-3](../../src-tauri/src/main.rs#L1-L3)).
-2. **The web page** starts at [index.html](../../index.html), which loads [src/main.tsx](../../src/main.tsx). That file renders one React component, `<BrollCanvasApp/>` ([main.tsx:15-19](../../src/main.tsx#L15-L19)). Everything else hangs off that component.
+2. **The web page** starts at [index.html](../../index.html), which loads [src/main.tsx](../../src/main.tsx). That file renders one React component, `<BrollCanvasApp/>` ([main.tsx:16-20](../../src/main.tsx#L16-L20)). Everything else hangs off that component.
 3. **Components** draw the screen. They *read* from stores with hooks like `useApp((s) => s.view)` and *write* by calling store actions or feature functions. They do not hold important data themselves.
 4. **Stores** are the app's working memory. There are eight; each "tab" owns one, and any module may read or write any store (chapter 14 covers the consequences).
 5. **Feature/controller code** does the real work: loading and saving canvases, ingesting files, running generators, scanning folders, parsing scripts. It changes stores; React notices and re-renders.
@@ -142,7 +142,7 @@ What *does* play the role people usually mean by "the core" is this small set of
 | The drawing engine | React Flow inside [FlowCanvas.tsx](../../src/canvas/FlowCanvas.tsx) | turns the node/edge arrays into a zoomable picture |
 | Projects | [projectsStore.ts](../../src/projects/projectsStore.ts) | which project is open; scopes canvases and documents |
 
-Chapter 04 is entirely about that core. The other tabs (Library, Documents, Prompts, Gallery) were added later as **vertical slices**: each has its own folder, its own store, and its own IndexedDB database, and each plugs into the core through (a) `appStore.view` to be shown, (b) a few explicit "bridge" files to put things onto the canvas, and (c) the shared thumbnail store. That is why the program *feels* like "a core plus things added on top" — it grew that way — but the mechanism is plain imports, not a kernel.
+Chapter 04 is entirely about that core. The other tabs (Library, Documents, Prompts — and, until Phase 0, a Gallery) were added later as **vertical slices**: each has its own folder, its own store, and its own IndexedDB database, and each plugs into the core through (a) `appStore.view` to be shown, (b) a few explicit "bridge" files to put things onto the canvas, and (c) the shared thumbnail store. That is why the program *feels* like "a core plus things added on top" — it grew that way — but the mechanism is plain imports, not a kernel.
 
 ### 3.3 The five sentences that explain 80% of the code
 
@@ -180,12 +180,12 @@ These are the high-level traces. Later chapters zoom into each step.
                                        └ React renders TopBar + TabsBar + FlowCanvas + …
 ```
 
-Code: [main.rs:13-19](../../src-tauri/src/main.rs#L13-L19) → [main.tsx:15-19](../../src/main.tsx#L15-L19) → [BrollCanvasApp.tsx:49-55](../../src/BrollCanvasApp.tsx#L49-L55) → [controller.ts:101-105](../../src/state/controller.ts#L101-L105) (`initApp`) → [projectsStore.ts:55-93](../../src/projects/projectsStore.ts#L55-L93) (`init`) → [BrollCanvasApp.tsx:57-64](../../src/BrollCanvasApp.tsx#L57-L64) (the gate) → [controller.ts:108-132](../../src/state/controller.ts#L108-L132) (`enterProject`) → [controller.ts:146-158](../../src/state/controller.ts#L146-L158) (`openCanvas`).
+Code: [main.rs:13-19](../../src-tauri/src/main.rs#L13-L19) → [main.tsx:16-20](../../src/main.tsx#L16-L20) → [BrollCanvasApp.tsx:48-54](../../src/BrollCanvasApp.tsx#L48-L54) → [controller.ts:101-105](../../src/state/controller.ts#L101-L105) (`initApp`) → [projectsStore.ts:55-93](../../src/projects/projectsStore.ts#L55-L93) (`init`) → [BrollCanvasApp.tsx:56-63](../../src/BrollCanvasApp.tsx#L56-L63) (the gate) → [controller.ts:108-132](../../src/state/controller.ts#L108-L132) (`enterProject`) → [controller.ts:146-158](../../src/state/controller.ts#L146-L158) (`openCanvas`).
 
 Two details worth knowing now:
 
-- `booted` is a `useRef` guard ([BrollCanvasApp.tsx:49-52](../../src/BrollCanvasApp.tsx#L49-L52)) because React's **StrictMode** runs effects twice in development; without the guard, `initApp()` would run twice.
-- `BrollCanvasApp` accepts an optional `storage` prop ([BrollCanvasApp.tsx:37-40](../../src/BrollCanvasApp.tsx#L37-L40)). It exists for a planned future where this whole app is mounted inside another app ("ClipPilot") with a different storage backend — see [docs/MERGE_CONTRACT.md](../MERGE_CONTRACT.md).
+- `booted` is a `useRef` guard ([BrollCanvasApp.tsx:48-51](../../src/BrollCanvasApp.tsx#L48-L51)) because React's **StrictMode** runs effects twice in development; without the guard, `initApp()` would run twice.
+- `BrollCanvasApp` accepts an optional `storage` prop ([BrollCanvasApp.tsx:36-39](../../src/BrollCanvasApp.tsx#L36-L39)). Its comment says what it is for: "test injection / future alternate backends" — a test, or one day a different host shell, can mount the whole app and hand it a different `StorageAdapter` (chapter 04).
 
 ### 4.2 …you drop a video file from Explorer onto the window
 
@@ -215,7 +215,7 @@ Two details worth knowing now:
                                                   AssetNode re-renders with the thumbnail
 ```
 
-Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCanvas.tsx:424-430](../../src/canvas/FlowCanvas.tsx#L424-L430) → [controller.ts:303-313](../../src/state/controller.ts#L303-L313) → [canvasStore.ts:229-256](../../src/state/canvasStore.ts#L229-L256) → [controller.ts:262-301](../../src/state/controller.ts#L262-L301). Full detail in chapters 07 and 08.
+Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCanvas.tsx:392-398](../../src/canvas/FlowCanvas.tsx#L392-L398) → [controller.ts:303-313](../../src/state/controller.ts#L303-L313) → [canvasStore.ts:229-256](../../src/state/canvasStore.ts#L229-L256) → [controller.ts:262-301](../../src/state/controller.ts#L262-L301). Full detail in chapters 07 and 08.
 
 ### 4.3 …you press Run on an Image Generator
 
@@ -240,13 +240,13 @@ Code: [genFeature.ts](../../src/gen/genFeature.ts) → [engine.ts:97-116](../../
 
 ### 4.4 …you click "Library" in the top bar
 
-Nothing is loaded from the network and no page navigation happens. `TopBar` calls `setView("library")` ([TopBar.tsx:41](../../src/canvas/TopBar.tsx#L41)); `BrollCanvasApp` re-renders: the canvas wrapper gets `display:none` (it stays mounted, so React Flow keeps its state) and `<LibraryView/>` is mounted ([BrollCanvasApp.tsx:70-89](../../src/BrollCanvasApp.tsx#L70-L89)). That is the whole "tab" mechanism — chapter 14.
+Nothing is loaded from the network and no page navigation happens. `TopBar` calls `setView("library")` ([TopBar.tsx:41](../../src/canvas/TopBar.tsx#L41)); `BrollCanvasApp` re-renders: the canvas wrapper gets `display:none` (it stays mounted, so React Flow keeps its state) and `<LibraryView/>` is mounted ([BrollCanvasApp.tsx:69-88](../../src/BrollCanvasApp.tsx#L69-L88)). That is the whole "tab" mechanism — chapter 14.
 
 ---
 
 ## 5. File by file — the folder map
 
-The project is about 20,000 lines of TypeScript/TSX plus 20 lines of Rust. Here is where everything lives and which chapter explains it.
+The project is about 16,000 lines of TypeScript/TSX plus 20 lines of Rust (Phase 0 removed roughly 4,000 lines of unmounted leftovers — chapter 17 lists them). Here is where everything lives and which chapter explains it.
 
 | Path | What lives there | Chapter |
 | --- | --- | --- |
@@ -258,20 +258,19 @@ The project is about 20,000 lines of TypeScript/TSX plus 20 lines of Rust. Here 
 | [src/storage/](../../src/storage/) | `StorageAdapter` + IndexedDB implementation, migrations | 04 |
 | [src/projects/](../../src/projects/) | projects store, gate screen, types | 04, 14 |
 | [src/platform/platform.ts](../../src/platform/platform.ts) | Tauri vs browser: file drops, pickers, media URLs | 03, 08 |
-| [src/canvas/](../../src/canvas/) | React Flow wiring, node & edge components, dock, tabs strip, rails, context menu, clipboard, layout math | 05, 06, 07 |
-| [src/panels/](../../src/panels/) | `LeftPanel.tsx` / `RightPanel.tsx` — the side panels of an earlier design. **Neither component is mounted today**; only two helper functions from `LeftPanel.tsx` (`assignFrame`, `assignFrameFromSpec`) are still used | 06 |
-| [src/preview/](../../src/preview/) | `displayable.ts` (live: "what can this node show?"); `HoverPreview.tsx` and `PlayerModal.tsx` are **unmounted leftovers** (`PlayerModal` even breaks the type check) | 06, 08 |
+| [src/canvas/](../../src/canvas/) | React Flow wiring, node & edge components, dock, tabs strip, rails, context menu, clipboard, layout math, frame-slot assignment ([frameAssign.ts](../../src/canvas/frameAssign.ts)), the double-click bridge to the media editor ([openMediaEditor.ts](../../src/canvas/openMediaEditor.ts)) | 05, 06, 07 |
+| [src/preview/](../../src/preview/) | one file, `displayable.ts`, one function, `isDisplayable` — "can this node be shown as media?" (used by the double-click → `openMediaEditor` path and the context menu). The unmounted `HoverPreview.tsx` / `PlayerModal.tsx` that lived here were removed in Phase 0 | 06, 08 |
 | [src/media/](../../src/media/) | probing files for thumbnails, the ingest queue, poster URL cache, grid placement, fullscreen | 08 |
 | [src/gen/](../../src/gen/) | generation: engine seam, job queue, placeholder painter, FlowPilot client, models catalog, the feature brain | 09, 10 |
 | [src/terminal/](../../src/terminal/) | the terminal drawer and its store | 09, 14 |
 | [src/library/](../../src/library/) | the Library tab (scan, hash, manifests, editor, export, canvas bridge) | 11 |
 | [src/docs/](../../src/docs/) | the Documents tab (parse scripts, marks, frames, canvas builder, settings) | 12 |
-| [src/prompts/](../../src/prompts/), [src/gallery/](../../src/gallery/) | the Prompts tab + picker; the Gallery | 13 |
+| [src/prompts/](../../src/prompts/), [src/gallery/](../../src/gallery/) | the Prompts tab + picker; `galleryStore.ts` — the Gallery's store, kept after Phase 0 removed the Gallery's UI (its `publish` action is deprecated; nothing in `src/` imports the file, one test does) | 13 |
 | [src/shortcuts/](../../src/shortcuts/) | keymap (data), the key listener, the `?` cheatsheet | 15 |
 | [src/styles.css](../../src/styles.css) | ALL styling (theme tokens at the top) | 15 |
 | [src/utils/](../../src/utils/) | `newId`, file-name/format helpers | 04 |
-| [tests/](../../tests/) | vitest unit tests (15 files) | 15 |
-| [docs/](../) | older docs: `CODE_TOUR.md`, `MERGE_CONTRACT.md`, `LIBRARY_FORMAT.md`, and this guide | — |
+| [tests/](../../tests/) | vitest unit tests (14 files, 103 cases) | 15 |
+| [docs/](../) | this guide; [BCV_PLATFORM_PROMPT.md](../BCV_PLATFORM_PROMPT.md) (the platform-conversion work order) and [BCV_PREFLIGHT.md](../BCV_PREFLIGHT.md) (its code-level verification) | 00, 17 |
 
 ---
 
@@ -314,13 +313,13 @@ Chapter 14 has the full dependency map and the table of who writes which store.
 | --- | --- | --- |
 | **Layered architecture** (shell → page → components → stores → features → storage) | whole app | each layer only knows the one below it; you can replace the bottom (storage, Tauri) without touching the top |
 | **Store / Controller / View** (a cousin of MVC) | `state/` | components never save or load; `controller.ts` is the single place that does, so autosave/undo rules live in one file ([controller.ts:2-3](../../src/state/controller.ts#L2-L3)) |
-| **Adapter** | `StorageAdapter` in [storage.ts:15-26](../../src/storage/storage.ts#L15-L26) | the planned ClipPilot merge swaps IndexedDB for files on disk by passing one object |
+| **Adapter** | `StorageAdapter` in [storage.ts:15-26](../../src/storage/storage.ts#L15-L26) | an alternate backend (files on disk, a server, a future host shell) swaps IndexedDB out by passing one object ([storage.ts:1-6](../../src/storage/storage.ts#L1-L6)) |
 | **Controlled component** | React Flow in [FlowCanvas.tsx:436-443](../../src/canvas/FlowCanvas.tsx#L436-L443) | our store owns the node/edge arrays; React Flow only *asks* to change them (`onNodesChange`), so undo/autosave see every change |
 | **Snapshot undo** | [canvasStore.ts:164-192](../../src/state/canvasStore.ts#L164-L192) | before each user action a deep copy of `{nodes, edges}` is pushed; background updates (thumbnails arriving) deliberately do **not** snapshot so Undo never undoes "data arriving" |
 | **Bounded worker pool** | [ingestQueue.ts](../../src/media/ingestQueue.ts), [jobQueue.ts](../../src/gen/jobQueue.ts) | dropping 500 files or running 4 generators must not start 500 decoders / 4 HTTP jobs at once; "2 at a time" protects the machine and the external API |
 | **Strategy / pluggable transport** | [engine.ts:73-75](../../src/gen/engine.ts#L73-L75) | the same `generateImage()` call can paint a fake or call Google Flow; callers do not care |
 | **Publish/subscribe** | `onEdgeCreated` in [canvasStore.ts:29-40](../../src/state/canvasStore.ts#L29-L40); `canvasStore.subscribe` for autosave | lets the generation feature react to "a connection was drawn" without the store importing the feature (which would be a circular import) |
-| **Dynamic `import()`** | e.g. [controller.ts:130](../../src/state/controller.ts#L130), [FlowCanvas.tsx:351](../../src/canvas/FlowCanvas.tsx#L351) | same reason — break import cycles; also loads code only when needed |
+| **Dynamic `import()`** | e.g. [controller.ts:130](../../src/state/controller.ts#L130), [FlowCanvas.tsx:319](../../src/canvas/FlowCanvas.tsx#L319) | same reason — break import cycles; also loads code only when needed |
 | **Content-addressed identity** | Library ids `br_…` = hash of file bytes | identical files anywhere collapse into one entry; renames/moves do not break identity (chapter 11) |
 | **Schema versioning + migration funnel** | `SCHEMA_VERSION`, [migrations.ts](../../src/storage/migrations.ts) | old saved canvases keep loading after the data shape changes |
 | **Data, not code** | [keymap.ts](../../src/shortcuts/keymap.ts) | the shortcut list is a table; the cheatsheet and the listener both read it, so they can never disagree |
@@ -328,10 +327,10 @@ Chapter 14 has the full dependency map and the table of who writes which store.
 
 ### 7.2 What the design protects (the "house rules")
 
-The README and CODE_TOUR state four performance rules; chapter 08 checks each one against today's code:
+The README states four performance rules ([README.md:188](../../README.md#L188)); chapter 08 checks each one against today's code:
 
 1. asset cards never contain a `<video>` element (only posters) — still true;
-2. "one hover player and one modal player in the whole app" — the *intent* survives but the mechanism changed: the old `HoverPreview`/`PlayerModal` components are no longer mounted; instead only the one *hovered* `GenVideoNode` mounts a `<video>`, and fullscreen playback uses `FullscreenOverlay`;
+2. "only the hovered card mounts one, plus one fullscreen player" — true: only the one *hovered* `AssetNode`/`GenVideoNode` mounts a `<video>`, and fullscreen playback uses `FullscreenOverlay` (the older `HoverPreview`/`PlayerModal` components that once did this job had been unmounted for a long time and were removed in Phase 0);
 3. imports go through a small queue (`IngestQueue`, 2 at a time) — still true;
 4. when zoomed far out, cards draw as flat colored rectangles (LOD — level of detail) — still true.
 
@@ -342,7 +341,7 @@ Plus two correctness rules: every persisted change goes through `canvasStore` (s
 - **Stores as shared memory are simple but invisible.** Any file can change any store; to find out who changed a field you grep for its setter. There is no event log. (Chapter 14.)
 - **Everything in the webview** keeps Rust trivial and lets the app run in a plain browser for development, but it means heavy work (hashing gigabytes, decoding videos for thumbnails) runs in the page's JavaScript, bounded only by the queues.
 - **Six separate IndexedDB databases** (`broll-canvas`, `broll-projects`, `broll-library`, `broll-docs`, `broll-prompts`, `broll-gallery`) plus five fixed `localStorage` keys (`bcv:engine-mode`, `bcv:galleryMigrated`, `bcv:keys`, `bcv:inspectorW`, `bcv:terminal-open`) and two key families (`bcv:linesnav:<projectId>`, `bcv:tiles:<surface>`) — chapter 04 has the master table. Simple per-slice, but there is no single "export everything" and no cross-DB transactions.
-- **Some older docs are stale.** Example: [CODE_TOUR.md](../CODE_TOUR.md) and the comment at [platform.ts:2](../../src/platform/platform.ts#L2) say `platform.ts` is the only file that touches Tauri; today nine files import `@tauri-apps/*` directly (chapter 03 lists them). This guide was written from the code, not from the older docs.
+- **One code comment is stale.** The header at [platform.ts:2](../../src/platform/platform.ts#L2) says `platform.ts` is the only file that touches Tauri; today seven files import `@tauri-apps/*` directly (chapter 03 lists them). The older prose docs that repeated the claim (`CODE_TOUR.md`, `MERGE_CONTRACT.md`) no longer exist; this guide was written from the code.
 
 ### 7.4 How you would extend it (preview)
 
@@ -355,7 +354,7 @@ Plus two correctness rules: every persisted change goes through `canvasStore` (s
 
 ## 8. Things that trip people up
 
-- **The release build is currently broken, the dev build is not.** `npm run build` runs `tsc --noEmit` first (a type check), and as of 22 Aug 2026 that fails with 7 errors in three files that nothing imports any more: [NodeEditor.tsx](../../src/canvas/NodeEditor.tsx), [SourceEditor.tsx](../../src/docs/SourceEditor.tsx), [PlayerModal.tsx](../../src/preview/PlayerModal.tsx) (they reference store fields like `nodeEditor`, `sourceEditorOpen`, `playerNodeId` that were removed). `npm run tauri dev` still works because Vite's dev server does not type-check and never loads those files. `npm run tauri build` would fail at `beforeBuildCommand`. Deleting the three files (or fixing them) unblocks the build. Chapters 02, 06, 08 and 12 say more.
+- **The release build was broken until Phase 0 fixed it (28 Aug 2026); the dev build never was.** `npm run build` runs `tsc --noEmit` first (a type check). As of 22 Aug 2026 that failed with 7 errors in three files that nothing imported any more — `NodeEditor.tsx`, `SourceEditor.tsx`, `PlayerModal.tsx` — because they referenced store fields (`nodeEditor`, `sourceEditorOpen`, `playerNodeId`) that had been removed. `npm run tauri dev` kept working because Vite's dev server does not type-check and never loaded those files. Phase 0 deleted the three files (and ten more unmounted leftovers); `npm run check` (`tsc --noEmit && vitest run`) is now green and a pre-commit hook runs it before every commit. Chapters 02 and 17 say more.
 - **"Where is the backend?"** There is no server of our own. The "backend-like" work is in the page; the only network calls go to FlowPilot (a separate local program) and, optionally, OpenRouter.
 - **Browser mode vs desktop mode.** `npm run dev` in Chrome runs the same code; `isTauri` is false, so dropped files become temporary `blob:` URLs marked `ephemeral` (they vanish on reload) and native dialogs become `<input type=file>`. Many features degrade gracefully; some (writing manifests, exporting) are desktop-only.
 - **Generation is real by default in the app.** `engine.ts` resolves to `"flow"` mode whenever a window exists ([engine.ts:38-47](../../src/gen/engine.ts#L38-L47)); only tests default to the placeholder. But `flowConfig.testMode` is `true`, which forces the cheapest models on the wire ([flowConfig.ts:41-48](../../src/gen/flow/flowConfig.ts#L41-L48)). If FlowPilot is not running you get a loud failure card, by design.
@@ -368,7 +367,7 @@ Plus two correctness rules: every persisted change goes through `canvasStore` (s
 ## 9. Check yourself
 
 1. **Is there a Rust "backend" that processes videos?** — No. Rust only opens the window, exposes dialogs/fs/asset URLs, and one `env_var` command. Thumbnails, hashing and parsing all run in the webview.
-2. **What is the single root React component, and why does it exist as one piece?** — `BrollCanvasApp`; so another app (ClipPilot) could mount it as a tab and pass its own storage adapter.
+2. **What is the single root React component, and why does it exist as one piece?** — `BrollCanvasApp`; so a test (or, one day, a different host shell) can mount the whole app in one line and pass its own storage adapter.
 3. **Name the two core stores and what each holds.** — `appStore` (UI state: view, tool, panels, toasts, tab list) and `canvasStore` (the open canvas: nodes, edges, viewport, undo history, `rev`).
 4. **How does a change on the canvas get saved?** — every mutation bumps `rev`; a `canvasStore.subscribe` in `controller.ts` debounces 500 ms and calls `saveNow()` → `StorageAdapter.saveCanvas` → IndexedDB.
 5. **What is "a tab" technically?** — a string in `appStore.view`; `BrollCanvasApp` shows the matching component (canvas is hidden with `display:none`, the others mount/unmount).

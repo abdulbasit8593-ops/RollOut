@@ -1,6 +1,6 @@
 # Chapter 03 — Tauri — the desktop shell, and every place the frontend talks to it
 
-> **Files covered:** [src-tauri/src/main.rs](../../src-tauri/src/main.rs) · [src-tauri/tauri.conf.json](../../src-tauri/tauri.conf.json) · [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml) · [src-tauri/build.rs](../../src-tauri/build.rs) · [src-tauri/capabilities/default.json](../../src-tauri/capabilities/default.json) · [src/platform/platform.ts](../../src/platform/platform.ts) · and the Tauri-touching parts of [src/docs/docsStore.ts](../../src/docs/docsStore.ts), [src/gallery/galleryMedia.ts](../../src/gallery/galleryMedia.ts), [src/gallery/galleryStore.ts](../../src/gallery/galleryStore.ts), [src/library/canvasBridge.ts](../../src/library/canvasBridge.ts), [src/library/exporter.ts](../../src/library/exporter.ts), [src/library/libraryFs.ts](../../src/library/libraryFs.ts), [src/panels/RightPanel.tsx](../../src/panels/RightPanel.tsx), [src/prompts/promptsStore.ts](../../src/prompts/promptsStore.ts)
+> **Files covered:** [src-tauri/src/main.rs](../../src-tauri/src/main.rs) · [src-tauri/tauri.conf.json](../../src-tauri/tauri.conf.json) · [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml) · [src-tauri/build.rs](../../src-tauri/build.rs) · [src-tauri/capabilities/default.json](../../src-tauri/capabilities/default.json) · [src/platform/platform.ts](../../src/platform/platform.ts) · and the Tauri-touching parts of [src/docs/docsStore.ts](../../src/docs/docsStore.ts), [src/gallery/galleryStore.ts](../../src/gallery/galleryStore.ts), [src/library/canvasBridge.ts](../../src/library/canvasBridge.ts), [src/library/exporter.ts](../../src/library/exporter.ts), [src/library/libraryFs.ts](../../src/library/libraryFs.ts), [src/prompts/promptsStore.ts](../../src/prompts/promptsStore.ts) (two more Tauri-touching files, `gallery/galleryMedia.ts` and `panels/RightPanel.tsx`, were removed in Phase 0 — their sections below keep their headings and say so)
 > **Read this after:** chapter 01 (the big picture) and chapter 02 (how the program is built and run).   **Time to read:** ~50 min
 
 ---
@@ -112,8 +112,7 @@ Compared to **Electron**: Electron ships a full Chromium browser plus Node.js in
  │     ├─ platform.ts  ← the official seam (isTauri, toMediaSrc,        │
  │     │                 pickMediaFiles, listenForOsFileDrops)          │
  │     ├─ libraryFs.ts / exporter.ts / canvasBridge.ts   (plugin-fs)    │
- │     ├─ galleryStore.ts / promptsStore.ts / RightPanel (fs + dialog)  │
- │     ├─ galleryMedia.ts (convertFileSrc)                              │
+ │     ├─ galleryStore.ts / promptsStore.ts               (fs + dialog) │
  │     └─ docsStore.ts   (invoke "env_var")                             │
  │                                                                      │
  │   window.__TAURI_INTERNALS__  ← injected by Tauri; absent in Chrome  │
@@ -143,7 +142,7 @@ Think of a **hotel**. The Rust host is the building and its front desk. Our Reac
 
 ### 4.1 Life of a start-up (dev mode and built app)
 
-1. **Dev:** you run `npm run tauri dev` ([package.json:11](../../package.json#L11) maps `tauri` to the Tauri CLI). The CLI reads [tauri.conf.json](../../src-tauri/tauri.conf.json), runs `build.beforeDevCommand` = `npm run dev` ([tauri.conf.json:7](../../src-tauri/tauri.conf.json#L7)), which starts Vite on port 5173. Vite's port is fixed with `strictPort: true` ([vite.config.ts:10-11](../../vite.config.ts#L10)) because the conf file hard-codes `devUrl: "http://localhost:5173"` ([tauri.conf.json:8](../../src-tauri/tauri.conf.json#L8)).
+1. **Dev:** you run `npm run tauri dev` ([package.json:12](../../package.json#L12) maps `tauri` to the Tauri CLI). The CLI reads [tauri.conf.json](../../src-tauri/tauri.conf.json), runs `build.beforeDevCommand` = `npm run dev` ([tauri.conf.json:7](../../src-tauri/tauri.conf.json#L7)), which starts Vite on port 5173. Vite's port is fixed with `strictPort: true` ([vite.config.ts:10-11](../../vite.config.ts#L10)) because the conf file hard-codes `devUrl: "http://localhost:5173"` ([tauri.conf.json:8](../../src-tauri/tauri.conf.json#L8)).
 2. The CLI compiles the Rust crate with Cargo (first time: minutes; later: seconds). While Cargo compiles, Vite must NOT watch `src-tauri/` — Cargo locks DLLs in `target/` and the watcher would crash with `EBUSY` (the OS error code for "file is busy/locked") on Windows; see the comment at [vite.config.ts:12-15](../../vite.config.ts#L12).
 3. The compiled host runs `main()` ([main.rs:13](../../src-tauri/src/main.rs#L13)): builds the app, opens the window, points the webview at `devUrl`.
 4. **Built app:** `npm run tauri build` runs `beforeBuildCommand` = `npm run build` ([tauri.conf.json:9](../../src-tauri/tauri.conf.json#L9)) which type-checks and bundles to `dist/`, then Cargo compiles the host with the `dist/` files embedded (`frontendDist: "../dist"`, [tauri.conf.json:10](../../src-tauri/tauri.conf.json#L10)), then the bundler writes an `.msi` ([tauri.conf.json:31](../../src-tauri/tauri.conf.json#L31)).
@@ -218,12 +217,12 @@ User action: a clip was dropped onto the canvas earlier (see 4.4); now the user 
    WebView2 decodes the bytes with its own codecs and paints frames
 ```
 
-1. `toMediaSrc` is the single decision point ([platform.ts:22-25](../../src/platform/platform.ts#L22)). Callers: [AssetNode.tsx:90,94](../../src/canvas/nodes/AssetNode.tsx#L90) (hover video and image poster), [controller.ts:271](../../src/state/controller.ts#L271) (the offscreen probe that makes the poster), [displayable.ts:50](../../src/preview/displayable.ts#L50) (the right panel / player), [libraryFs.ts:233,235](../../src/library/libraryFs.ts#L233) (library playback) and [canvasBridge.ts:70](../../src/library/canvasBridge.ts#L70) (fetching the bytes of a session file).
+1. `toMediaSrc` is the single decision point ([platform.ts:22-25](../../src/platform/platform.ts#L22)). Callers: [AssetNode.tsx:90,94](../../src/canvas/nodes/AssetNode.tsx#L90) (hover video and image poster), [controller.ts:271](../../src/state/controller.ts#L271) (the offscreen probe that makes the poster), [libraryFs.ts:233,235](../../src/library/libraryFs.ts#L233) (library playback) and [canvasBridge.ts:70](../../src/library/canvasBridge.ts#L70) (fetching the bytes of a session file). (A fifth caller, `displayable.ts`, fed the old right panel / player modal; it was cut down to `isDisplayable` in Phase 0 and no longer builds URLs.)
 2. `convertFileSrc` is NOT implemented in the npm package; the package just calls the injected function ([core.js:234-236](../../node_modules/@tauri-apps/api/core.js#L234)). The injected function (in the Tauri crate's `scripts/core.js`) does `encodeURIComponent(filePath)` and, because the OS name is `windows`, builds `http://asset.localhost/<encoded>` (it would be `asset://localhost/<encoded>` on macOS/Linux, and `https://asset.localhost/…` only if `useHttpsScheme` were set in the window config — it is not).
 3. The Rust side answers like a small web server (`SafePathBuf` in step 2 is Tauri's guard that rejects any path containing `..`; `403` means "forbidden", `404` means "not found"). Two facts matter for this app: the **scope check** (step 3 above) is what `assetProtocol.scope: ["**"]` in [tauri.conf.json:25](../../src-tauri/tauri.conf.json#L25) feeds, and **Range support** is what lets `<video>` seek/scrub without downloading the whole file. Also the `protocol-asset` Cargo feature ([Cargo.toml:12](../../src-tauri/Cargo.toml#L12)) must be on, or the handler does not exist at all — the comment on line 11 says exactly this.
 4. Decoding happens in WebView2. That is why some `.mkv`/HEVC files show an error card even though they are valid files ([README.md:188](../../README.md#L188)): the Rust side never looks at the video content; it just ships bytes.
 
-What is async: the HTTP fetch and decode. Nothing is saved or undoable here. Gallery images take the same path through `galleryMedia.ts` ([galleryMedia.ts:9,16](../../src/gallery/galleryMedia.ts#L9)).
+What is async: the HTTP fetch and decode. Nothing is saved or undoable here.
 
 ### 4.4 Life of "the OS drops a file onto the window"
 
@@ -240,7 +239,7 @@ User action: drags `a.mp4` from Explorer and lets go over the canvas.
                         │  client = position / window.devicePixelRatio            (lines 84-86)
                         │  files  = paths.map(p => ({ path: p, name: baseName(p), ephemeral: false }))  (87-91)
                         ▼
-  FlowCanvas.tsx:425  listenForOsFileDrops((files, client) => ingestFiles(files, rf.screenToFlowPosition(client)))
+  FlowCanvas.tsx:393  listenForOsFileDrops((files, client) => ingestFiles(files, rf.screenToFlowPosition(client)))
                         ▼
   controller.ts:303   ingestFiles → filterMedia (platform.ts:33) → addAssetPlaceholders → queue probes
                         ▼
@@ -248,7 +247,7 @@ User action: drags `a.mp4` from Explorer and lets go over the canvas.
 ```
 
 1. The window's `dragDropEnabled: true` ([tauri.conf.json:18](../../src-tauri/tauri.conf.json#L18)) tells Tauri to install its own OS-level drop handler. That handler is the only way to get a **real path** (`C:\…\a.mp4`) — an HTML5 `drop` event in a browser only gives you a `File` object, never a path.
-2. `listenForOsFileDrops` ([platform.ts:77-121](../../src/platform/platform.ts#L77)) is installed once in a `useEffect` in [FlowCanvas.tsx:424-430](../../src/canvas/FlowCanvas.tsx#L424) and its return value is the cleanup function.
+2. `listenForOsFileDrops` ([platform.ts:77-121](../../src/platform/platform.ts#L77)) is installed once in a `useEffect` in [FlowCanvas.tsx:392-398](../../src/canvas/FlowCanvas.tsx#L392) and its return value is the cleanup function.
 3. Inside, `getCurrentWebview().onDragDropEvent(...)` ([platform.ts:81-82](../../src/platform/platform.ts#L81)) subscribes to four Tauri events at once (enter/over/drop/leave — see [webview.js:548-578](../../node_modules/@tauri-apps/api/webview.js#L548)). The app only reacts to `type === "drop"` ([platform.ts:83](../../src/platform/platform.ts#L83)).
 4. **Physical → CSS pixels.** Tauri hands over a `PhysicalPosition` ([webview.js:574](../../node_modules/@tauri-apps/api/webview.js#L574)). On a 150 % scaled Windows display, a drop at physical (1500, 900) is CSS (1000, 600). Line 84-86 divides by `window.devicePixelRatio` ("Tauri reports a *physical* position; convert to CSS pixels."). Without this, drops would land further right/down the more the display is scaled.
 5. The subscription is async (the `.then` at [platform.ts:94-97](../../src/platform/platform.ts#L94)). The `disposed` flag handles the race (two things finishing in an unpredictable order) where React unmounts the canvas before the subscription Promise resolves: if that happens, the freshly received `un` function is called right away.
@@ -262,7 +261,7 @@ User action: clicks **Import** in the dock ([DockBar.tsx:81](../../src/canvas/Do
 
 1. Desktop: `openDialog({ multiple: true, title: "Import media", filters: [...] })` ([platform.ts:41-47](../../src/platform/platform.ts#L41)). Under the hood this is `invoke("plugin:dialog|open", { options })` ([plugin-dialog index.js:85](../../node_modules/@tauri-apps/plugin-dialog/dist-js/index.js#L85)). The Rust side checks the ACL (`dialog:default` includes `allow-open`), shows the Windows file picker, and resolves with a string, an array of strings, or `null` if cancelled. Line 48 normalises all three into an array; line 49 maps each path into a `DroppedFile` with `ephemeral: false`.
 2. Browser: creates a hidden `<input type="file" multiple accept="video/*,image/*">`, clicks it, and resolves with blob URLs marked `ephemeral: true` ([platform.ts:52-66](../../src/platform/platform.ts#L52)). Note: if the user cancels the browser dialog, `onchange` never fires and the Promise never resolves — the caller just waits forever (harmless, but worth knowing).
-3. Other callers of `pickMediaFiles`: adding reference images/videos to a generator ([genFeature.ts:477](../../src/gen/genFeature.ts#L477), [genFeature.ts:538](../../src/gen/genFeature.ts#L538), [imageGenFeature.ts:223](../../src/gen/imageGenFeature.ts#L223)). Those are chapter 10's business.
+3. Other callers of `pickMediaFiles`: adding reference images/videos to a generator ([genFeature.ts:477](../../src/gen/genFeature.ts#L477), [genFeature.ts:538](../../src/gen/genFeature.ts#L538)). Those are chapter 10's business.
 
 ### 4.6 Life of "the Library reads a directory" (the fs plugin end to end)
 
@@ -296,11 +295,7 @@ User action: Library tab → **Add directory** → `useLibrary.addDirectory` ([l
 
 ### 4.7 Life of "Save this media to disk" (right panel)
 
-User action: in the right panel click **Download** ([RightPanel.tsx:321](../../src/panels/RightPanel.tsx#L321)) → `downloadNode` ([RightPanel.tsx:72-107](../../src/panels/RightPanel.tsx#L72)).
-
-1. Desktop ([RightPanel.tsx:81-92](../../src/panels/RightPanel.tsx#L81)): `saveDialog({ defaultPath, title: "Save as…" })` → `plugin:dialog|save` ([index.js:115](../../node_modules/@tauri-apps/plugin-dialog/dist-js/index.js#L115)) → returns the chosen path or `null`. Then either `writeFile(dest, bytes)` for generated media whose bytes live in the blob store (`plugin:fs|write_file`, needs `fs:allow-write-file`), or `copyFile(d.path, dest)` for a dropped asset that still sits on disk (`plugin:fs|copy_file`, needs `fs:allow-copy-file`).
-2. Browser ([RightPanel.tsx:93-101](../../src/panels/RightPanel.tsx#L93)): an `<a download>` click with a blob URL (`browserDownload`, lines 62-69).
-3. Both paths end in a toast; errors are caught and toasted ([RightPanel.tsx:102-106](../../src/panels/RightPanel.tsx#L102)). Nothing is undoable; nothing is stored in the app.
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* The right panel's **Download** button was the only caller of the `save` dialog and of `writeFile`/`copyFile` for a single node; the live way to get media onto disk is the Library's export (section 5.10).
 
 ---
 
@@ -377,8 +372,8 @@ User action: in the right panel click **Download** ([RightPanel.tsx:321](../../s
 | [7-8](../../src-tauri/Cargo.toml#L7) | `[build-dependencies] tauri-build = { version = "2", features = [] }` | A crate used only by `build.rs` (no optional features turned on). It generates the Windows resource data (icon, manifest) and the ACL/permission schemas into `gen/`. |
 | [11](../../src-tauri/Cargo.toml#L11) | comment: "`protocol-asset` powers convertFileSrc so the webview can play local files." | The reason for the feature on the next line. |
 | [12](../../src-tauri/Cargo.toml#L12) | `tauri = { version = "2", features = ["protocol-asset"] }` | The Tauri runtime itself. Cargo features are optional compile-time switches; `protocol-asset` compiles in the asset protocol handler. Without it, `assetProtocol.enable: true` in the conf has nothing to enable. The lockfile resolved this to tauri 2.11.5. |
-| [13](../../src-tauri/Cargo.toml#L13) | `tauri-plugin-dialog = "2"` | Native dialogs (open/save/message). Rust half of `@tauri-apps/plugin-dialog`. Resolved 2.7.1 (the npm side is `^2.7.1`, [package.json:15](../../package.json#L15)). |
-| [14](../../src-tauri/Cargo.toml#L14) | `tauri-plugin-fs = "2"` | File system. Rust half of `@tauri-apps/plugin-fs`. Resolved 2.5.1; the npm side is pinned exactly `2.5.1` ([package.json:16](../../package.json#L16)) — the two halves of a plugin must agree on command names/argument shapes, so pinning is sensible. |
+| [13](../../src-tauri/Cargo.toml#L13) | `tauri-plugin-dialog = "2"` | Native dialogs (open/save/message). Rust half of `@tauri-apps/plugin-dialog`. Resolved 2.7.1 (the npm side is `^2.7.1`, [package.json:17](../../package.json#L17)). |
+| [14](../../src-tauri/Cargo.toml#L14) | `tauri-plugin-fs = "2"` | File system. Rust half of `@tauri-apps/plugin-fs`. Resolved 2.5.1; the npm side is pinned exactly `2.5.1` ([package.json:18](../../package.json#L18)) — the two halves of a plugin must agree on command names/argument shapes, so pinning is sensible. |
 | [15](../../src-tauri/Cargo.toml#L15) | `serde = { version = "1", features = ["derive"] }` | Rust's serialisation library. |
 | [16](../../src-tauri/Cargo.toml#L16) | `serde_json = "1"` | JSON for serde. |
 
@@ -404,9 +399,9 @@ About `serde`/`serde_json`: `main.rs` does not import either. They are part of t
 | Permission (line) | Unlocks (plugin command) | Needed by |
 | --- | --- | --- |
 | `core:default` ([8](../../src-tauri/capabilities/default.json#L8)) | The default sets of all core modules: `core:app`, `core:event`, `core:image`, `core:menu`, `core:path`, `core:resources`, `core:tray`, `core:webview`, `core:window` (this list is generated by Tauri's own `build.rs` — the `define_default_permission_set` function). Two pieces of it are actually used: **`core:event:default`** (`allow-listen`/`allow-unlisten`/`allow-emit`/`allow-emit-to` — only the first two matter here), which `getCurrentWebview().onDragDropEvent` relies on, and **`core:resources:default`** (`allow-close`), which is what lets `file.close()` in `libraryFs.ts` release an open file handle (`plugin:resources\|close`). | [platform.ts:81-82](../../src/platform/platform.ts#L81), [libraryFs.ts:62](../../src/library/libraryFs.ts#L62) |
-| `dialog:default` ([9](../../src-tauri/capabilities/default.json#L9)) | `allow-open`, `allow-save`, `allow-message` (from the plugin's `permissions/default.toml`). | `open` dialogs: [platform.ts:41](../../src/platform/platform.ts#L41), [libraryFs.ts:88](../../src/library/libraryFs.ts#L88), [exporter.ts:28](../../src/library/exporter.ts#L28), [galleryStore.ts:104](../../src/gallery/galleryStore.ts#L104), [promptsStore.ts:209](../../src/prompts/promptsStore.ts#L209). `save` dialog: [RightPanel.tsx:82](../../src/panels/RightPanel.tsx#L82). `message` is unused — I found no caller. |
+| `dialog:default` ([9](../../src-tauri/capabilities/default.json#L9)) | `allow-open`, `allow-save`, `allow-message` (from the plugin's `permissions/default.toml`). | `open` dialogs: [platform.ts:41](../../src/platform/platform.ts#L41), [libraryFs.ts:88](../../src/library/libraryFs.ts#L88), [exporter.ts:28](../../src/library/exporter.ts#L28), [galleryStore.ts:104](../../src/gallery/galleryStore.ts#L104) (no UI caller since Phase 0), [promptsStore.ts:209](../../src/prompts/promptsStore.ts#L209). `save` dialog: no caller since Phase 0 (it belonged to the removed right panel). `message` is unused — I found no caller. |
 | `fs:default` ([10](../../src-tauri/capabilities/default.json#L10)) | `create-app-specific-dirs`, `read-app-specific-dirs-recursive`, and `deny-default` (which denies the WebView2 data folder on Windows). Read/mkdir access to the app's own config/data/cache/log folders. | Nothing in `src/` uses app-specific dirs; the app never asks Tauri for `$APPDATA`. Kept as the template default. The `deny-default` part matters: even though every other scope below is `**`, Tauri's **deny** rules win over allow rules, so the frontend still cannot read the WebView2 profile folder (where its own IndexedDB lives). |
-| `fs:allow-read-dir` with `path: "**"` ([11-18](../../src-tauri/capabilities/default.json#L11)) | `read_dir` — list a folder. | `readDir` in [libraryFs.ts:119](../../src/library/libraryFs.ts#L119) (library scan) and [galleryStore.ts:54](../../src/gallery/galleryStore.ts#L54) (gallery scan). |
+| `fs:allow-read-dir` with `path: "**"` ([11-18](../../src-tauri/capabilities/default.json#L11)) | `read_dir` — list a folder. | `readDir` in [libraryFs.ts:119](../../src/library/libraryFs.ts#L119) (library scan) and [galleryStore.ts:54](../../src/gallery/galleryStore.ts#L54) (gallery scan — no UI caller since Phase 0). |
 | `fs:allow-stat` `**` ([19-26](../../src-tauri/capabilities/default.json#L19)) | `stat` — size, dates, is-dir. | [libraryFs.ts:128](../../src/library/libraryFs.ts#L128) (file size for the fingerprint), [canvasBridge.ts:51](../../src/library/canvasBridge.ts#L51). |
 | `fs:allow-exists` `**` ([27-34](../../src-tauri/capabilities/default.json#L27)) | `exists`. | [libraryFs.ts:185](../../src/library/libraryFs.ts#L185) (is there a manifest?). |
 | `fs:allow-open` `**` ([35-42](../../src-tauri/capabilities/default.json#L35)) | `open` — get a file handle (a numeric "resource id" that lives in the Rust process). | [libraryFs.ts:56](../../src/library/libraryFs.ts#L56). |
@@ -414,8 +409,8 @@ About `serde`/`serde_json`: `main.rs` does not import either. They are part of t
 | `fs:allow-write-text-file` `**` ([51-58](../../src-tauri/capabilities/default.json#L51)) | `write_text_file`. | [libraryFs.ts:202](../../src/library/libraryFs.ts#L202) (write manifest JSON). |
 | `fs:allow-read` ([59](../../src-tauri/capabilities/default.json#L59)) | `read` on an already-open handle. No path scope because it takes a handle, not a path. | `file.read` in [libraryFs.ts:48](../../src/library/libraryFs.ts#L48). |
 | `fs:allow-seek` ([60](../../src-tauri/capabilities/default.json#L60)) | `seek` on an open handle. | `file.seek` in [libraryFs.ts:44](../../src/library/libraryFs.ts#L44). |
-| `fs:allow-write-file` `**` ([61-68](../../src-tauri/capabilities/default.json#L61)) | `write_file` (and, per the generated manifest, also `open` and `write`). | `writeFile` in [exporter.ts:154,161](../../src/library/exporter.ts#L154) and [RightPanel.tsx:87](../../src/panels/RightPanel.tsx#L87). |
-| `fs:allow-copy-file` `**` ([69-76](../../src-tauri/capabilities/default.json#L69)) | `copy_file`. | `copyFile` in [exporter.ts:166](../../src/library/exporter.ts#L166) and [RightPanel.tsx:89](../../src/panels/RightPanel.tsx#L89). |
+| `fs:allow-write-file` `**` ([61-68](../../src-tauri/capabilities/default.json#L61)) | `write_file` (and, per the generated manifest, also `open` and `write`). | `writeFile` in [exporter.ts:154,161](../../src/library/exporter.ts#L154). |
+| `fs:allow-copy-file` `**` ([69-76](../../src-tauri/capabilities/default.json#L69)) | `copy_file`. | `copyFile` in [exporter.ts:166](../../src/library/exporter.ts#L166). |
 | `fs:allow-mkdir` `**` ([77-84](../../src-tauri/capabilities/default.json#L77)) | `mkdir`. | **Unused** — I grepped `src/` for `mkdir` and found no caller. Granted but idle. |
 | `fs:allow-read-file` `**` ([85-92](../../src-tauri/capabilities/default.json#L85)) | `read_file` — whole file as bytes. | `readFile` in [promptsStore.ts:216](../../src/prompts/promptsStore.ts#L216) (example images for prompts). |
 
@@ -433,12 +428,12 @@ About `serde`/`serde_json`: `main.rs` does not import either. They are part of t
 
 | Export | Lines | What it does | Callers |
 | --- | --- | --- | --- |
-| `isTauri: boolean` | [18-19](../../src/platform/platform.ts#L18) | `typeof window !== "undefined" && "__TAURI_INTERNALS__" in window`. Evaluated once at import. True inside the Tauri webview (dev or built), false in Chrome and in Node/vitest. | [docsStore.ts:9](../../src/docs/docsStore.ts#L9), [canvasBridge.ts:14](../../src/library/canvasBridge.ts#L14), [exporter.ts:14](../../src/library/exporter.ts#L14), [libraryFs.ts:14](../../src/library/libraryFs.ts#L14), [libraryStore.ts:15](../../src/library/libraryStore.ts#L15), [LibraryView.tsx:46](../../src/library/LibraryView.tsx#L46), [RightPanel.tsx:33](../../src/panels/RightPanel.tsx#L33), [promptsStore.ts:13](../../src/prompts/promptsStore.ts#L13) |
-| `toMediaSrc(path, ephemeral?)` | [22-25](../../src/platform/platform.ts#L22) | Returns `path` unchanged when `ephemeral` or not Tauri (it is already a `blob:` URL), else `convertFileSrc(path)`. | [AssetNode.tsx:90,94](../../src/canvas/nodes/AssetNode.tsx#L90), [controller.ts:271](../../src/state/controller.ts#L271), [displayable.ts:50](../../src/preview/displayable.ts#L50), [libraryFs.ts:233,235](../../src/library/libraryFs.ts#L233), [canvasBridge.ts:70](../../src/library/canvasBridge.ts#L70) |
+| `isTauri: boolean` | [18-19](../../src/platform/platform.ts#L18) | `typeof window !== "undefined" && "__TAURI_INTERNALS__" in window`. Evaluated once at import. True inside the Tauri webview (dev or built), false in Chrome and in Node/vitest. | [docsStore.ts:9](../../src/docs/docsStore.ts#L9), [canvasBridge.ts:14](../../src/library/canvasBridge.ts#L14), [exporter.ts:14](../../src/library/exporter.ts#L14), [libraryFs.ts:14](../../src/library/libraryFs.ts#L14), [libraryStore.ts:15](../../src/library/libraryStore.ts#L15), [LibraryView.tsx:46](../../src/library/LibraryView.tsx#L46), [promptsStore.ts:13](../../src/prompts/promptsStore.ts#L13) |
+| `toMediaSrc(path, ephemeral?)` | [22-25](../../src/platform/platform.ts#L22) | Returns `path` unchanged when `ephemeral` or not Tauri (it is already a `blob:` URL), else `convertFileSrc(path)`. | [AssetNode.tsx:90,94](../../src/canvas/nodes/AssetNode.tsx#L90), [controller.ts:271](../../src/state/controller.ts#L271), [libraryFs.ts:233,235](../../src/library/libraryFs.ts#L233), [canvasBridge.ts:70](../../src/library/canvasBridge.ts#L70) |
 | `filterMedia(files)` | [33-36](../../src/platform/platform.ts#L33) | Keep files whose name has a known media extension (`kindFromName` from `utils/format.ts`, explained in chapter 04); return `{ kept, ignored }`. Pure; no Tauri. | [controller.ts:305](../../src/state/controller.ts#L305) |
-| `pickMediaFiles()` | [39-67](../../src/platform/platform.ts#L39) | Native multi-file dialog (desktop) or `<input type=file>` (browser) → `DroppedFile[]`. | [controller.ts:316](../../src/state/controller.ts#L316), [genFeature.ts:477,538](../../src/gen/genFeature.ts#L477), [imageGenFeature.ts:223](../../src/gen/imageGenFeature.ts#L223) |
+| `pickMediaFiles()` | [39-67](../../src/platform/platform.ts#L39) | Native multi-file dialog (desktop) or `<input type=file>` (browser) → `DroppedFile[]`. | [controller.ts:316](../../src/state/controller.ts#L316), [genFeature.ts:477,538](../../src/gen/genFeature.ts#L477) |
 | `interface DropHandler` | [69-71](../../src/platform/platform.ts#L69) | `(files, client: {x,y}) => void` — the callback shape for drops. | `listenForOsFileDrops` |
-| `listenForOsFileDrops(onDrop)` | [77-121](../../src/platform/platform.ts#L77) | Subscribe to OS file drops (Tauri event) or HTML5 drops (browser); returns an unsubscribe function. | [FlowCanvas.tsx:425](../../src/canvas/FlowCanvas.tsx#L425) |
+| `listenForOsFileDrops(onDrop)` | [77-121](../../src/platform/platform.ts#L77) | Subscribe to OS file drops (Tauri event) or HTML5 drops (browser); returns an unsubscribe function. | [FlowCanvas.tsx:393](../../src/canvas/FlowCanvas.tsx#L393) |
 
 Not exported: `baseName(p)` ([27-30](../../src/platform/platform.ts#L27)) — last segment after `\` or `/`.
 
@@ -449,8 +444,8 @@ Not exported: `baseName(p)` ([27-30](../../src/platform/platform.ts#L27)) — la
 - Browser branch of drops: `dragover` must call `preventDefault()` or the browser will not allow the drop at all ([105](../../src/platform/platform.ts#L105)).
 
 **(d) Gotchas.**
-- **The header comment at line 2 — "The ONLY file that talks to Tauri" — is stale.** Eight other files import `@tauri-apps/*` directly: `docsStore.ts`, `galleryMedia.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `RightPanel.tsx`, `promptsStore.ts`. The same stale claim is repeated in [CODE_TOUR.md:45](../CODE_TOUR.md#L45) ("THE ONLY file that touches Tauri") and [CODE_TOUR.md:140](../CODE_TOUR.md#L140) ("Components never import … Tauri APIs directly") — `RightPanel.tsx` is a component and does. The *canvas* slice still obeys the rule; the Library/Gallery/Prompts/Docs slices added later call Tauri themselves.
-- Two files re-implement `isTauri` locally instead of importing it: [galleryMedia.ts:6](../../src/gallery/galleryMedia.ts#L6) and [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39). Same expression, same result; just duplication.
+- **The header comment at line 2 — "The ONLY file that talks to Tauri" — is stale.** Six other files import `@tauri-apps/*` directly: `docsStore.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `promptsStore.ts`. None of them is a React component — the one component that did import Tauri, `RightPanel.tsx`, was removed in Phase 0 (together with `galleryMedia.ts`, which brought the count down from eight). The *canvas* slice still obeys the rule; the Library/Prompts/Docs slices (and the retired Gallery's store) call Tauri themselves.
+- One file re-implements `isTauri` locally instead of importing it: [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39). Same expression, same result; just duplication. (`galleryMedia.ts` had a second copy until Phase 0.)
 - `isTauri` is computed at import time. In vitest (Node, no `window`), it is `false`, so any code path under `if (isTauri)` is invisible to tests.
 
 ### 5.6 `src/docs/docsStore.ts` — the `invoke("env_var")` call (only the Tauri part)
@@ -463,37 +458,26 @@ Not exported: `baseName(p)` ([27-30](../../src/platform/platform.ts#L27)) — la
 
 ### 5.7 `src/gallery/galleryMedia.ts` — `convertFileSrc` for gallery images
 
-**(a) Purpose.** Turn a gallery item or a canvas image into a URL an `<img>` can show.
-
-**(b) Exports.**
-
-| Export | Lines | What it does | Callers |
-| --- | --- | --- | --- |
-| `gallerySrc(item)` | [8-11](../../src/gallery/galleryMedia.ts#L8) | `fs` items → `convertFileSrc(absPath)` on desktop, `null` in browser (browser cannot show a disk path); `published` items → the poster-URL cache (`peekPosterUrl`, chapter 08). | [GalleryView.tsx:120,169](../../src/gallery/GalleryView.tsx#L120), [GalleryDock.tsx:210](../../src/canvas/GalleryDock.tsx#L210) |
-| `canvasImageSrc(img)` | [13-18](../../src/gallery/galleryMedia.ts#L13) | Prefer blob/poster key; else `convertFileSrc(path)` on desktop or the raw `path` (a blob URL) in browser. | [GalleryDock.tsx:59,180](../../src/canvas/GalleryDock.tsx#L59) |
-| `probeImageDims(src)` | [21-28](../../src/gallery/galleryMedia.ts#L21) | Load an `Image` to read `naturalWidth/Height`. Pure browser. | [GalleryDock.tsx:60](../../src/canvas/GalleryDock.tsx#L60) |
-| `nodeSizeFor(w,h)` | [31-35](../../src/gallery/galleryMedia.ts#L31) | Card size: 300 px tall, width by ratio, clamped 110-560. Pure. | [GalleryDock.tsx:66](../../src/canvas/GalleryDock.tsx#L66) |
-
-**(c) Gotcha.** Uses its own local `isTauri` ([6](../../src/gallery/galleryMedia.ts#L6)) and calls `convertFileSrc` directly instead of `toMediaSrc`. Behaviour is identical to `toMediaSrc(path, false)`.
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* Its only importers were the removed `GalleryView.tsx` and `GalleryDock.tsx`; it carried a private copy of `isTauri` and called `convertFileSrc` directly. The live equivalent for any disk path is `toMediaSrc` (5.5).
 
 ### 5.8 `src/gallery/galleryStore.ts` — folder pick + recursive image scan (only the Tauri part)
 
-**(a) Purpose of the Tauri part.** Let the user add an image folder and scan it recursively for image files.
+**(a) Purpose of the Tauri part.** Let the user add an image folder and scan it recursively for image files. Note: since Phase 0 removed `GalleryView.tsx`, **nothing in `src/` imports this store** (one test, `tests/batchOps.test.ts`, imports its pure `canvasImages` helper, which is why the file stays); the calls below are still compiled in but unreachable from the UI.
 
 **(b) The calls.** `readDir` from `@tauri-apps/plugin-fs` ([11](../../src/gallery/galleryStore.ts#L11)), `open as openDialog` from `@tauri-apps/plugin-dialog` ([12](../../src/gallery/galleryStore.ts#L12)), local `isTauri` ([39](../../src/gallery/galleryStore.ts#L39)).
 - `walkImages(dir, out)` ([53-62](../../src/gallery/galleryStore.ts#L53)): `readDir(dir)`, skip dot-files, build the child path with the same `\`-or-`/` trick as the library, recurse into directories, push files matching `IMG_EXT` ([38](../../src/gallery/galleryStore.ts#L38)). No `stat` here — the gallery does not fingerprint, it keys items by absolute path.
 - `addRoot` ([102-110](../../src/gallery/galleryStore.ts#L102)): `if (!isTauri) return;` — **no browser fallback at all**; then `openDialog({ directory: true, title: "Add an image folder to the Gallery" })`, save the root to IndexedDB, `rescan()`.
 - `rescan` ([112-153](../../src/gallery/galleryStore.ts#L112)): `if (!isTauri) return;`, then for each root `walkImages`, add new files, delete vanished ones. A root that fails to read (`catch` at 125-127) is simply skipped — its items drop out.
 
-Callers: [GalleryView.tsx:88,91](../../src/gallery/GalleryView.tsx#L88). The rest of the file (publishing images from a canvas, `canvasImages`, `imageIdentity`) is chapter 13.
+Callers: none since Phase 0 (they were `GalleryView.tsx:88,91`, deleted). The rest of the file (`publish`, now marked DEPRECATED, `canvasImages`, `imageIdentity`) is chapter 13.
 
-**(c) Gotcha.** Unlike the Library, the Gallery's folder features are silently no-ops in browser mode — the buttons exist but do nothing.
+**(c) Gotcha.** Unlike the Library, the Gallery's folder features were silently no-ops in browser mode — the buttons existed but did nothing. Since Phase 0 the buttons do not exist at all.
 
 ### 5.9 `src/library/canvasBridge.ts` — "Send to Library" uses `stat`
 
 **(a) Purpose.** Move a video from the canvas into the Library, fingerprinting it so duplicates collapse.
 
-**(b) Export.** `sendToLibrary(nodeId)` ([17-95](../../src/library/canvasBridge.ts#L17)), called from the canvas context menu ([FlowCanvas.tsx:373](../../src/canvas/FlowCanvas.tsx#L373)).
+**(b) Export.** `sendToLibrary(nodeId)` ([17-95](../../src/library/canvasBridge.ts#L17)), called from the canvas context menu ([FlowCanvas.tsx:341](../../src/canvas/FlowCanvas.tsx#L341)).
 
 **(c) The Tauri part.** `import { stat } from "@tauri-apps/plugin-fs"` ([8](../../src/library/canvasBridge.ts#L8)). For an `asset` node with a real path (`isTauri && !d.ephemeral`, [50](../../src/library/canvasBridge.ts#L50)): `stat(d.path)` for the size ([51-52](../../src/library/canvasBridge.ts#L51)), then `fingerprintPath(d.path, size)` ([53](../../src/library/canvasBridge.ts#L53)) which opens/seeks/reads via plugin-fs (5.11), and `ingestExternal` with `absPath: d.path` — the Library keeps a *reference* to the file on disk, not a copy. Otherwise (generated clips, or browser/session files) the bytes are fetched as a blob (`fetch(toMediaSrc(d.path, d.ephemeral))`, [70](../../src/library/canvasBridge.ts#L70)) and stored in the blob store. Note that the `fetch` in desktop mode for a non-ephemeral path would go through the asset protocol — but that branch is only taken when `!isTauri || d.ephemeral`, so in practice it fetches a blob URL.
 
@@ -546,11 +530,7 @@ Internals: `CHUNK = 128 KB` ([21](../../src/library/libraryFs.ts#L21)); `sha256H
 
 ### 5.12 `src/panels/RightPanel.tsx` — save dialog + `writeFile`/`copyFile` (only the Tauri part)
 
-**(a) Purpose of the Tauri part.** The **Download** button in the canvas inspector saves a node's media to a location the user picks.
-
-**(b) The calls.** `save as saveDialog` from `@tauri-apps/plugin-dialog` ([24](../../src/panels/RightPanel.tsx#L24)); `copyFile, writeFile` from `@tauri-apps/plugin-fs` ([25](../../src/panels/RightPanel.tsx#L25)); `isTauri` ([33](../../src/panels/RightPanel.tsx#L33)). `downloadNode(node, src)` ([72-107](../../src/panels/RightPanel.tsx#L72)) is described in trace 4.7. Called at [321](../../src/panels/RightPanel.tsx#L321).
-
-**(c) Gotcha.** This is the one React **component** file that imports Tauri directly (contradicting CODE_TOUR line 140). `browserDownload` ([62-69](../../src/panels/RightPanel.tsx#L62)) is a third copy of the same `<a download>` helper (the others are `downloadBlob` in `exporter.ts` and `downloadJson` in `libraryFs.ts`).
+*Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).* It was the one React component that imported Tauri directly (`save` dialog, `writeFile`, `copyFile`) and the third copy of the "download a blob" helper; with it gone, no component imports `@tauri-apps/*` and no code calls the `save` dialog.
 
 ### 5.13 `src/prompts/promptsStore.ts` — pick images + `readFile` (only the Tauri part)
 
@@ -577,10 +557,8 @@ Internals: `CHUNK = 128 KB` ([21](../../src/library/libraryFs.ts#L21)); `sha256H
 | [platform.ts:41](../../src/platform/platform.ts#L41) | `open` (`plugin-dialog`) | `plugin:dialog\|open` | Import media picker | `<input type=file>` |
 | [platform.ts:81-82](../../src/platform/platform.ts#L81) | `getCurrentWebview().onDragDropEvent` (`@tauri-apps/api/webview`) | listen `tauri://drag-*` events | OS file drops with real paths | HTML5 `dragover`/`drop` → blob URLs |
 | [docsStore.ts:306](../../src/docs/docsStore.ts#L306) | `invoke("env_var")` (`@tauri-apps/api/core`) | custom command → `main.rs:9` | read `OPENROUTER_API_KEY` | skipped; toast "not found" |
-| [galleryMedia.ts:9](../../src/gallery/galleryMedia.ts#L9) | `convertFileSrc` | asset protocol | gallery `fs` item URL | `null` (cannot show) |
-| [galleryMedia.ts:16](../../src/gallery/galleryMedia.ts#L16) | `convertFileSrc` | asset protocol | canvas image by path | raw path (blob URL) |
-| [galleryStore.ts:54](../../src/gallery/galleryStore.ts#L54) | `readDir` (`plugin-fs`) | `plugin:fs\|read_dir` | recursive image scan | none (`rescan` returns early) |
-| [galleryStore.ts:104](../../src/gallery/galleryStore.ts#L104) | `open({directory:true})` (`plugin-dialog`) | `plugin:dialog\|open` | add image folder | none (`addRoot` returns early) |
+| [galleryStore.ts:54](../../src/gallery/galleryStore.ts#L54) | `readDir` (`plugin-fs`) | `plugin:fs\|read_dir` | recursive image scan (no UI caller since Phase 0) | none (`rescan` returns early) |
+| [galleryStore.ts:104](../../src/gallery/galleryStore.ts#L104) | `open({directory:true})` (`plugin-dialog`) | `plugin:dialog\|open` | add image folder (no UI caller since Phase 0) | none (`addRoot` returns early) |
 | [canvasBridge.ts:51](../../src/library/canvasBridge.ts#L51) | `stat` (`plugin-fs`) | `plugin:fs\|stat` | size for fingerprint | fetch blob + `fingerprintBlob` |
 | [exporter.ts:28](../../src/library/exporter.ts#L28) | `open({directory:true})` | `plugin:dialog\|open` | choose export folder | returns `"downloads"` |
 | [exporter.ts:154,161](../../src/library/exporter.ts#L154) | `writeFile` (`plugin-fs`) | `plugin:fs\|write_file` | write rendered/stored `.webm` | `<a download>` |
@@ -596,13 +574,10 @@ Internals: `CHUNK = 128 KB` ([21](../../src/library/libraryFs.ts#L21)); `sha256H
 | [libraryFs.ts:186](../../src/library/libraryFs.ts#L186) | `readTextFile` | `plugin:fs\|read_text_file` | read manifest | `File.text()` |
 | [libraryFs.ts:202](../../src/library/libraryFs.ts#L202) | `writeTextFile` | `plugin:fs\|write_text_file` | write manifest | returns `false` |
 | [libraryFs.ts:233,235](../../src/library/libraryFs.ts#L233) | `toMediaSrc` → `convertFileSrc` | asset protocol | library playback URL | cached blob URL |
-| [RightPanel.tsx:82](../../src/panels/RightPanel.tsx#L82) | `save` (`plugin-dialog`) | `plugin:dialog\|save` | "Save as…" | `<a download>` |
-| [RightPanel.tsx:87](../../src/panels/RightPanel.tsx#L87) | `writeFile` | `plugin:fs\|write_file` | save generated bytes | `<a download>` |
-| [RightPanel.tsx:89](../../src/panels/RightPanel.tsx#L89) | `copyFile` | `plugin:fs\|copy_file` | save dropped asset | fetch + `<a download>` |
 | [promptsStore.ts:209](../../src/prompts/promptsStore.ts#L209) | `open({multiple:true})` (`plugin-dialog`) | `plugin:dialog\|open` | pick example images | `<input type=file>` |
 | [promptsStore.ts:216](../../src/prompts/promptsStore.ts#L216) | `readFile` (`plugin-fs`) | `plugin:fs\|read_file` | image bytes | `File` object is already bytes |
 
-Indirect users of `isTauri` (no Tauri API call of their own, just a branch): [libraryStore.ts:106,191,505](../../src/library/libraryStore.ts#L106) (write manifests only on desktop), [LibraryView.tsx:183,191,1310](../../src/library/LibraryView.tsx#L183) (tooltip text, "Browser demo" note, show absolute path). Those are the only two files that import `isTauri` without also calling a Tauri API (I grepped `src/`). Note: [displayable.ts:55](../../src/preview/displayable.ts#L55) hides `path` when `d.ephemeral` is set — it tests the node's own flag, not `isTauri`.
+The table has 24 rows in 7 files (`grep -rn '@tauri-apps' src` finds 13 import lines in those 7 files; before Phase 0 it was 9 files, with `galleryMedia.ts` and `RightPanel.tsx`). Indirect users of `isTauri` (no Tauri API call of their own, just a branch): [libraryStore.ts:106,191,505](../../src/library/libraryStore.ts#L106) (write manifests only on desktop), [LibraryView.tsx:183,191,1310](../../src/library/LibraryView.tsx#L183) (tooltip text, "Browser demo" note, show absolute path). Those are the only two files that import `isTauri` without also calling a Tauri API (I grepped `src/`).
 
 ### 6.2 Contracts with other chapters
 
@@ -610,11 +585,10 @@ Indirect users of `isTauri` (no Tauri API call of their own, just a branch): [li
 | --- | --- | --- |
 | platform → canvas ingestion | `listenForOsFileDrops` callback → `ingestFiles(files, flowPos)`; `pickMediaFiles` → `importViaPicker`; `filterMedia` | 04 (`controller.ts`), 07 (every way a node gets on the canvas) |
 | platform → media pipeline | `toMediaSrc` gives the probe ([controller.ts:271](../../src/state/controller.ts#L271)) a URL it can load into an offscreen `<video>` | 08 |
-| platform → canvas cards / panels | `toMediaSrc` in `AssetNode.tsx`, `displayable.ts` | 05, 06 |
+| platform → canvas cards | `toMediaSrc` in `AssetNode.tsx` | 05 |
 | Tauri fs + dialog → Library | `libraryFs.ts`, `exporter.ts`, `canvasBridge.ts` are called by `libraryStore.ts` actions | 11 |
-| Tauri fs + dialog → Gallery / Prompts | `galleryStore.addRoot/rescan`, `galleryMedia`, `promptsStore.addImages` | 13 |
+| Tauri fs + dialog → Gallery / Prompts | `galleryStore.addRoot/rescan` (unreachable from the UI since Phase 0), `promptsStore.addImages` | 13 |
 | Tauri command → Documents | `invoke("env_var")` in `docsStore.aiStructure` | 12 |
-| Tauri dialog+fs → right panel | `downloadNode` | 06 |
 | Tauri conf → dock drag | `dragDropEnabled: true` forces `dockDrag.ts` to use pointer events ([dockDrag.ts:1-8](../../src/canvas/dockDrag.ts#L1)) | 06 |
 | Tauri conf → build | `devUrl`/`frontendDist`/`beforeDevCommand` tie to Vite and npm scripts | 02 |
 | storage (IndexedDB) | **not** Tauri: it lives in WebView2's own profile folder, keyed by `identifier` | 04 |
@@ -625,11 +599,11 @@ Indirect users of `isTauri` (no Tauri API call of their own, just a branch): [li
 
 ### 7.1 Pattern: thin host, fat webview ("all logic in the page")
 
-The whole Rust side is 20 lines and contains zero business logic. The first comment in [main.rs:1-3](../../src-tauri/src/main.rs#L1) states the rule and [CODE_TOUR.md:52](../CODE_TOUR.md#L52) repeats it ("minimal Rust shell: window + asset protocol + file dialog. No logic."). Concretely Rust does **not**: probe videos (done with an offscreen `<video>` in the webview, chapter 08), make thumbnails (a `<canvas>` in the webview), run ffmpeg (there is none), store canvases (IndexedDB in the webview, chapter 04), talk to generation APIs (`fetch` from the webview, chapter 09), or keep any state.
+The whole Rust side is 20 lines and contains zero business logic. The first comment in [main.rs:1-3](../../src-tauri/src/main.rs#L1) states the rule ("the Rust side is deliberately minimal"). Concretely Rust does **not**: probe videos (done with an offscreen `<video>` in the webview, chapter 08), make thumbnails (a `<canvas>` in the webview), run ffmpeg (there is none), store canvases (IndexedDB in the webview, chapter 04), talk to generation APIs (`fetch` from the webview, chapter 09), or keep any state.
 
 Why (supported by the code and docs):
 - **Browser demo mode must work.** [platform.ts:2-4](../../src/platform/platform.ts#L2): "…so the app also runs as a plain browser demo (`npm run dev` in Chrome)". If probing or storage were in Rust, Chrome could not run the app at all. [README.md:21-28](../../README.md#L21) sells this mode.
-- **The merge target.** README line 3 and `docs/MERGE_CONTRACT.md` say this app is designed to become a tab inside another Tauri app (ClipPilot). A frontend-only app with a single `StorageAdapter` seam (chapter 04) can be dropped into another host; a pile of custom Rust commands could not.
+- **Portability: alternate backends, a future host shell.** [main.tsx:1-5](../../src/main.tsx#L1) and [storage.ts:1-6](../../src/storage/storage.ts#L1) say the whole app is one mountable component with a single `StorageAdapter` seam (chapter 04), so tests — or a future host shell — can mount it with a different backend. A frontend-only app can be dropped into another host; a pile of custom Rust commands could not. (The README now frames the next step as a kernel + plugin platform: [README.md:3](../../README.md#L3), [chapter 17](17-kernel-and-plugins.md).)
 - **Fewer moving parts.** One command, two off-the-shelf plugins, nothing to keep in sync between Rust and TypeScript types.
 
 Trade-offs (these are visible consequences, not guesses):
@@ -641,7 +615,7 @@ Trade-offs (these are visible consequences, not guesses):
 
 `platform.ts` is an **adapter**: one small module with two implementations behind each function (Tauri / browser), chosen by the `isTauri` flag. The rest of the *canvas* code depends on `DroppedFile { path, name, ephemeral }` and never on Tauri types. You could swap Tauri for Electron by rewriting `platform.ts` alone — for the canvas slice.
 
-The caveat: the later slices (Library, Gallery, Prompts, Docs, right panel) call `@tauri-apps/*` directly and each carries its own `if (isTauri)` branches. The seam is therefore **distributed** across nine files, not one. The behaviour is still consistent (every call has a browser fallback or a clean early return), but the "only file" promise in the comment no longer holds. My reading: this is the natural drift of adding features fast; if the ClipPilot merge ever needs to re-route file access, it will have to touch all nine files, and section 6.1 is the checklist.
+The caveat: the later slices (Library, Prompts, Docs, and the retired Gallery's store) call `@tauri-apps/*` directly and each carries its own `if (isTauri)` branches. The seam is therefore **distributed** across seven files, not one (nine before Phase 0). The behaviour is still consistent (every call has a browser fallback or a clean early return), but the "only file" promise in the comment no longer holds. My reading: this is the natural drift of adding features fast; if a future host shell (or the platform conversion, chapter 17) ever needs to re-route file access, it will have to touch all seven files, and section 6.1 is the checklist.
 
 ### 7.3 Pattern: capability-based security (deny by default)
 
@@ -668,7 +642,7 @@ Tauri v2's ACL is an allow-list. The page cannot call `plugin:fs|remove`, `plugi
 
 ## 8. Things that trip people up
 
-1. **"ONLY file that talks to Tauri" is false** ([platform.ts:2](../../src/platform/platform.ts#L2), [CODE_TOUR.md:45](../CODE_TOUR.md#L45), [CODE_TOUR.md:140](../CODE_TOUR.md#L140)). Nine files import `@tauri-apps/*`. Use the table in 6.1.
+1. **"ONLY file that talks to Tauri" is false** ([platform.ts:2](../../src/platform/platform.ts#L2)). Seven files import `@tauri-apps/*` (nine before Phase 0). Use the table in 6.1.
 2. **HTML5 drag-and-drop is dead inside the app on Windows.** Because of `dragDropEnabled: true`, any future "drag this chip" feature must use pointer events like [dockDrag.ts](../../src/canvas/dockDrag.ts) ([README.md:187](../../README.md#L187): "Keep it that way for any future drag features."). It works in Chrome, so a feature can look fine in browser mode and silently not work in the desktop app.
 3. **Physical vs CSS pixels.** Drop positions from Tauri must be divided by `devicePixelRatio` ([platform.ts:84-86](../../src/platform/platform.ts#L84)). If you ever use other Tauri position/size APIs (window size, cursor position), remember they are physical too.
 4. **`isTauri` is decided once at import.** Tests (Node) and Chrome see `false`. Desktop-only paths are untested by vitest.
@@ -680,7 +654,7 @@ Tauri v2's ACL is an allow-list. The page cannot call `plugin:fs|remove`, `plugi
 10. **Codec errors are WebView2's, not the file's** ([README.md:188](../../README.md#L188)).
 11. **`pickMediaFiles` in the browser never resolves on cancel** (no `onchange`). Harmless today because callers just `await` and nothing else waits on them.
 12. **`fs:allow-mkdir` and `dialog` `message` are granted but unused** — not bugs, just slack in the key card.
-13. **Three copies of the "download a blob" helper** (`downloadBlob`, `downloadJson`, `browserDownload`) and **two extra copies of `isTauri`** (`galleryMedia.ts`, `galleryStore.ts`). Duplication, not divergence — but if one is fixed, fix all.
+13. **Two copies of the "download a blob" helper** (`downloadBlob` in `exporter.ts`, `downloadJson` in `libraryFs.ts`; a third, `browserDownload`, left with the right panel in Phase 0) and **one extra copy of `isTauri`** ([galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39); `galleryMedia.ts` had another until Phase 0). Duplication, not divergence — but if one is fixed, fix all.
 14. **Vite must ignore `src-tauri/`** ([vite.config.ts:12-20](../../vite.config.ts#L12)) — otherwise Cargo's locked DLLs crash the watcher on Windows.
 15. **`identifier` is the app's identity on disk.** Changing `com.tavio.brollcanvas` would orphan the existing WebView2 profile and therefore all IndexedDB data.
 16. **`serde`/`serde_json` in Cargo.toml look unused** from `main.rs`'s point of view; they are template defaults and become necessary with any struct-typed command.
@@ -696,6 +670,6 @@ Tauri v2's ACL is an allow-list. The page cannot call `plugin:fs|remove`, `plugi
 5. **Q:** Why divide the drop position by `window.devicePixelRatio`? **A:** Tauri reports physical pixels; the page and React Flow think in CSS pixels ([platform.ts:85](../../src/platform/platform.ts#L85)).
 6. **Q:** Which permission lets `libraryFs.ts` read only the first and last 128 KB of a big file, and why is that better than `readFile`? **A:** `fs:allow-open` + `fs:allow-seek` + `fs:allow-read` (handle-based); it avoids shipping the whole file over IPC just to fingerprint it.
 7. **Q:** What does `csp: null` allow, and name one thing in the app that relies on it today. **A:** It injects no Content Security Policy, so the page may load/fetch from anywhere; Google Fonts in `index.html` and the OpenRouter `fetch` rely on that.
-8. **Q:** In browser mode, what happens when you click the Gallery's "Add folder"? **A:** Nothing — `addRoot` returns early when `!isTauri` ([galleryStore.ts:103](../../src/gallery/galleryStore.ts#L103)). Compare the Library, which falls back to `showDirectoryPicker()`.
+8. **Q:** In browser mode, what happens when you click the Library's **Add directory**? **A:** It falls back to `showDirectoryPicker()` (the File System Access API) and keeps session-only handles ([libraryFs.ts:93-108](../../src/library/libraryFs.ts#L93)). Compare the retired Gallery's `addRoot`, which simply returned early when `!isTauri` ([galleryStore.ts:103](../../src/gallery/galleryStore.ts#L103)) — and which has had no button since Phase 0.
 9. **Q:** You add `await remove(path)` from `@tauri-apps/plugin-fs` to delete a file. Will TypeScript or vitest warn you that it cannot work? **A:** No. It fails at runtime in the desktop app with "not allowed by ACL" until you add `fs:allow-remove` to the capability and rebuild.
-10. **Q:** How many `.tsx`/`.ts` files import `@tauri-apps/*`, and which one is a React component? **A:** Nine: `platform.ts`, `docsStore.ts`, `galleryMedia.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `promptsStore.ts`, and the component `RightPanel.tsx`.
+10. **Q:** How many `.tsx`/`.ts` files import `@tauri-apps/*`, and is any of them a React component? **A:** Seven: `platform.ts`, `docsStore.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `promptsStore.ts` — none is a component. (The one component that did, `RightPanel.tsx`, was removed in Phase 0 along with `galleryMedia.ts`.)

@@ -14,7 +14,7 @@ The app is really two programs glued together. One is a **web page** (TypeScript
 
 After this chapter you will know every script in `package.json`, every line of every config file, which tool runs when, where the output lands on disk, and how the same code knows whether it is running in Chrome (demo) or inside the desktop window.
 
-One honest fact up front, because it changes how you read the rest: **as of today (2026-08-23) the release build is broken.** `npx tsc --noEmit` (the type check that `npm run build` starts with) fails with 7 errors in three *dead files* (files nothing imports): `src/canvas/NodeEditor.tsx`, `src/docs/SourceEditor.tsx` and `src/preview/PlayerModal.tsx`. They reach for store fields that no longer exist. So `npm run build` fails, and therefore `npm run tauri build` fails too. `npm run dev` and `npm run tauri dev` still work, because Vite only strips types and never checks them. Section 4.5 shows the exact errors; section 8 tells you how to fix it.
+One honest fact up front, because it explains a few scars you will still see: **until Phase 0 (28 August 2026) the release build was broken.** `npx tsc --noEmit` (the type check that `npm run build` starts with) failed with 7 errors in three *dead files* (files nothing imports): `src/canvas/NodeEditor.tsx`, `src/docs/SourceEditor.tsx` and `src/preview/PlayerModal.tsx`. They reached for store fields that no longer existed, so `npm run build` failed and therefore `npm run tauri build` failed too — while `npm run dev` and `npm run tauri dev` kept working, because Vite only strips types and never checks them. Phase 0 deleted the three files (the migration log in [chapter 17](17-kernel-and-plugins.md) lists them); today `tsc` is green, `npm run build` writes `dist/`, and a new script, `npm run check` (`tsc --noEmit && vitest run`), is the gate a pre-commit hook runs before every commit. Section 4.5 keeps the story of the old errors because it is the clearest example of how the type check and the bundler differ.
 
 ---
 
@@ -70,7 +70,7 @@ One honest fact up front, because it changes how you read the rest: **as of toda
 - **identifier** — the app's reverse-domain id (`com.tavio.brollcanvas`). Windows and Tauri use it to name the app's data folder.
 - **`.gitignore`** — a list of files git must not track (downloaded packages, build outputs).
 - **stray file** — a file in the repo that nothing imports. I flag these honestly in section 8.
-- **dead file / dead code** — source code that is still in the repo but nothing imports or calls it. It does not run, but `tsc` still type-checks it (because `tsconfig.json` includes the whole `src/` folder). Three such files currently break the build (section 4.5).
+- **dead file / dead code** — source code that is still in the repo but nothing imports or calls it. It does not run, but `tsc` still type-checks it (because `tsconfig.json` includes the whole `src/` folder). Three such files broke the build until Phase 0 removed them (section 4.5).
 - **exit code** — the number a program hands back to the shell when it ends. `0` means "ok"; anything else means "failed". `a && b` runs `b` only if `a` exited with `0`.
 
 ---
@@ -134,24 +134,26 @@ Walk through it left to right. On the **left** is the web app. You write TypeScr
 
 ## 4. Step by step: what happens when… (the traces)
 
-Before the traces, a quick "which command when" table, because the five npm scripts are easy to mix up:
+Before the traces, a quick "which command when" table, because the six npm scripts you type (plus one lifecycle script, `prepare`) are easy to mix up:
 
 | You want to… | Run | Needs | Produces |
 | --- | --- | --- | --- |
 | Edit the UI quickly, see it in Chrome | `npm run dev` | Node | a server at `http://localhost:5173`; nothing on disk |
 | Edit the UI and see it in the real desktop window (real file paths, dialogs) | `npm run tauri dev` | Node + Rust + MSVC + WebView2 | `src-tauri/target/debug/broll-canvas.exe` + a window; hot reload still works |
-| Check types and make a production bundle (no desktop) | `npm run build` | Node | `dist/` — **fails today** at the type-check step (7 errors in 3 dead files, see 4.5) |
+| Check types and make a production bundle (no desktop) | `npm run build` | Node | `dist/` (green since Phase 0; 4.5 keeps the story of the old failure) |
 | Look at that production bundle in a browser | `npm run preview` | `dist/` from the previous row | a local server |
-| Make the installer | `npm run tauri build` | everything above + WiX (downloaded by Tauri) | `src-tauri/target/release/broll-canvas.exe` + `…/release/bundle/msi/*.msi` — **fails today** because it starts with `npm run build` (see 4.6) |
+| Make the installer | `npm run tauri build` | everything above + WiX (downloaded by Tauri) | `src-tauri/target/release/broll-canvas.exe` + `…/release/bundle/msi/*.msi` (the frontend half is green since Phase 0; no release build has been made on this machine yet, see 4.6) |
 | Run the unit tests | `npm run test` | Node | a pass/fail report |
+| Run the gate every commit must pass (type check + tests) | `npm run check` | Node | a pass/fail report — the husky pre-commit hook runs exactly this |
 
 ### 4.1 Life of `npm install`
 
 1. You type `npm install` in the project root (README says so at [README.md:14](../../README.md#L14)).
-2. npm reads [package.json:13-35](../../package.json#L13): 11 runtime dependencies and 8 devDependencies.
-3. npm reads [package-lock.json](../../package-lock.json) (`"lockfileVersion": 3`) and installs the **exact** versions recorded there — 186 packages in total (I counted the `node_modules/…` entries in the lock file), counting everything the direct ones pull in.
+2. npm reads [package.json:15-38](../../package.json#L15): 11 runtime dependencies and 9 devDependencies.
+3. npm reads [package-lock.json](../../package-lock.json) (`"lockfileVersion": 3`) and installs the **exact** versions recorded there — 187 packages in total (I counted the `node_modules/…` entries in the lock file), counting everything the direct ones pull in.
 4. The packages land in `node_modules/`. Among them is `@tauri-apps/cli`, whose `bin` entry makes a `tauri` command available to npm scripts. On Windows it pulls an extra platform-specific package, `@tauri-apps/cli-win32-x64-msvc` (I checked `node_modules/@tauri-apps/`; that folder contains `api`, `cli`, `cli-win32-x64-msvc`, `plugin-dialog`, `plugin-fs`).
-5. Nothing is compiled yet. `npm install` never touches Rust.
+5. At the end npm runs the `prepare` lifecycle script, `husky` ([package.json:13](../../package.json#L13)), which installs the git hooks from `.husky/`. The one hook, `.husky/pre-commit`, is a single line: `npm run check`. (Added in Phase 0.)
+6. Nothing is compiled yet. `npm install` never touches Rust.
 
 Nothing here is undoable or saved in the app's sense; it is pure tooling.
 
@@ -174,12 +176,12 @@ This is the same in Chrome and inside the Tauri window.
 
 1. The browser engine parses [index.html](../../index.html). It sets an empty icon (`href="data:,"` at [index.html:5](../../index.html#L5), which stops the browser from asking the server for `/favicon.ico` — my reading of why it is there), pre-connects to Google Fonts and requests the Inter and Poppins font families ([index.html:6-11](../../index.html#L6)), sets the tab title "B-Roll Canvas" ([index.html:13](../../index.html#L13)), and creates the empty `<div id="root">` ([index.html:16](../../index.html#L16)).
 2. The last line, `<script type="module" src="/src/main.tsx">` ([index.html:17](../../index.html#L17)), asks for a **TypeScript** file. A browser cannot run TSX. In dev, Vite intercepts the request and hands back transpiled JavaScript. In a production build, Vite has already rewritten this tag to point at `assets/index-<hash>.js`.
-3. [main.tsx:5-8](../../src/main.tsx#L5) imports React's `StrictMode`, `createRoot` from `react-dom/client`, React Flow's stylesheet (`@xyflow/react/dist/style.css`), and the app's own `styles.css`. Vite turns CSS imports into `<style>` tags in dev and into one `assets/index-<hash>.css` file in build.
-4. [main.tsx:10](../../src/main.tsx#L10) logs `[boot] main.tsx <ms>` — the time since the page started (`performance.now()`). This is the first line you see in the devtools console.
-5. [main.tsx:11-12](../../src/main.tsx#L11) install two global listeners: any uncaught error and any unhandled promise rejection are logged with the tags `[global-error]` / `[global-rejection]`. Without these, a crash in a background job could be silent.
-6. [main.tsx:13](../../src/main.tsx#L13) imports the one-and-only app component, `BrollCanvasApp`. Note this import comes **after** the listeners so that even a crash while loading the app is caught (my reading of the ordering; the file does not say so).
-7. [main.tsx:15-19](../../src/main.tsx#L15): `createRoot(document.getElementById("root")!)` makes a React root on the div, and `.render(<StrictMode><BrollCanvasApp/></StrictMode>)` draws the app.
-8. Inside `BrollCanvasApp` a `useEffect` boots the app once ([BrollCanvasApp.tsx:49-55](../../src/BrollCanvasApp.tsx#L49)). The guard `booted.current` exists because, as its comment says, "React StrictMode double-invokes effects in dev". From here on, chapter 04 owns the story (`initApp`, storage, stores).
+3. [main.tsx:6-9](../../src/main.tsx#L6) imports React's `StrictMode`, `createRoot` from `react-dom/client`, React Flow's stylesheet (`@xyflow/react/dist/style.css`), and the app's own `styles.css`. Vite turns CSS imports into `<style>` tags in dev and into one `assets/index-<hash>.css` file in build.
+4. [main.tsx:11](../../src/main.tsx#L11) logs `[boot] main.tsx <ms>` — the time since the page started (`performance.now()`). This is the first line you see in the devtools console.
+5. [main.tsx:12-13](../../src/main.tsx#L12) install two global listeners: any uncaught error and any unhandled promise rejection are logged with the tags `[global-error]` / `[global-rejection]`. Without these, a crash in a background job could be silent.
+6. [main.tsx:14](../../src/main.tsx#L14) imports the one-and-only app component, `BrollCanvasApp`. Note this import comes **after** the listeners so that even a crash while loading the app is caught (my reading of the ordering; the file does not say so).
+7. [main.tsx:16-20](../../src/main.tsx#L16): `createRoot(document.getElementById("root")!)` makes a React root on the div, and `.render(<StrictMode><BrollCanvasApp/></StrictMode>)` draws the app.
+8. Inside `BrollCanvasApp` a `useEffect` boots the app once ([BrollCanvasApp.tsx:48-54](../../src/BrollCanvasApp.tsx#L48)). The guard `booted.current` exists because, as its comment says, "React StrictMode double-invokes effects in dev". From here on, chapter 04 owns the story (`initApp`, storage, stores).
 
 Async: font loading and everything after `initApp()`. Saved: nothing yet. Undoable: nothing.
 
@@ -200,7 +202,7 @@ Async: font loading and everything after `initApp()`. Saved: nothing yet. Undoab
   │             │               │                     │◀── HMR websocket ─┼──────────────────────┤ live reload
 ```
 
-1. `npm run tauri dev` → npm finds `"tauri": "tauri"` at [package.json:11](../../package.json#L11) and runs the Tauri CLI binary with the extra argument `dev`. (README: [README.md:15](../../README.md#L15).)
+1. `npm run tauri dev` → npm finds `"tauri": "tauri"` at [package.json:12](../../package.json#L12) and runs the Tauri CLI binary with the extra argument `dev`. (README: [README.md:15](../../README.md#L15).)
 2. The CLI reads [src-tauri/tauri.conf.json](../../src-tauri/tauri.conf.json). The `build` block ([tauri.conf.json:6-11](../../src-tauri/tauri.conf.json#L6)) is the contract:
    - `"beforeDevCommand": "npm run dev"` ([L7](../../src-tauri/tauri.conf.json#L7)) — what to start first;
    - `"devUrl": "http://localhost:5173"` ([L8](../../src-tauri/tauri.conf.json#L8)) — where the window should point in dev.
@@ -213,7 +215,7 @@ Async: font loading and everything after `initApp()`. Saved: nothing yet. Undoab
 9. Before any page script runs, Tauri injects its JavaScript bridge into the page. The generated file `__global-api-script.js` in the build output lists what gets injected: Tauri's `bundle.global.js` plus the `api-iife.js` of the dialog and fs plugins. This is what creates `window.__TAURI_INTERNALS__`, so `isTauri` ([platform.ts:18-19](../../src/platform/platform.ts#L18)) is `true`.
 10. Edit a `.tsx` file → Vite HMR updates the page inside the window, exactly as in Chrome. Edit `main.rs` → the Tauri CLI notices (it watches `src-tauri/` itself), recompiles, and relaunches the window. Vite deliberately does **not** watch `src-tauri/` (step 5 of trace 4.2).
 
-**Why this command still works today even though the type check is broken.** Nothing in this trace runs `tsc`. `beforeDevCommand` is `npm run dev`, which is just `vite`, and Vite's esbuild transform *strips* the types from each file without *checking* them (define: "strip" = delete the type annotations so plain JavaScript is left). So the 7 type errors described in 4.5 never stop `tauri dev`; the three broken files are not even loaded, because nothing imports them. You only meet the errors when you run `npm run build` or `npm run tauri build`.
+**Why this command kept working while the type check was broken (before Phase 0).** Nothing in this trace runs `tsc`. `beforeDevCommand` is `npm run dev`, which is just `vite`, and Vite's esbuild transform *strips* the types from each file without *checking* them (define: "strip" = delete the type annotations so plain JavaScript is left). So the 7 type errors described in 4.5 never stopped `tauri dev`; the three broken files were not even loaded, because nothing imported them. You only met the errors when you ran `npm run build` or `npm run tauri build`. The lesson still applies to any future type error — which is why `npm run check` exists.
 
 Where does the data go in this mode? WebView2 stores the page's IndexedDB under the app identifier. On this machine I found `%LOCALAPPDATA%\com.tavio.brollcanvas\EBWebView\Default\IndexedDB\http_localhost_5173.indexeddb.leveldb`. Note the origin in the name: `http_localhost_5173`. A release build serves the page from a different origin (see 4.6), so **dev-mode canvases and release-build canvases are two separate databases** (my reading, based on that folder name and Tauri's documented `tauri.localhost` origin for production on Windows).
 
@@ -224,17 +226,17 @@ Where does the data go in this mode? WebView2 stores the page's IndexedDB under 
 3. `vite build`: Vite reads [index.html](../../index.html) as the entry, follows `/src/main.tsx` and every import, transpiles TSX with esbuild, bundles with Rollup, minifies, and writes `dist/`: an `index.html` whose script/link tags now point at `assets/index-<hash>.js` and `assets/index-<hash>.css`. The hashes change when content changes, so browsers never cache a stale file.
 4. Type checking and bundling are separate on purpose: Vite's esbuild transform strips types without checking them (fast); `tsc` checks them without emitting (correct). Together they give both speed and safety.
 
-**What actually happens today (I ran `npx tsc --noEmit` in the repo root on 2026-08-23).** Step 2 fails. tsc prints 7 errors and exits with code 2 (a non-zero *exit code* is how a program tells the shell "I failed"; `&&` then refuses to run `vite build`). All 7 errors are the same kind — `TS2339: Property '…' does not exist on type '…'` — and all live in three files that **nothing imports** (I grepped `src/` for `NodeEditor`, `SourceEditor` and `PlayerModal`: zero importers). They are leftovers that still reach for store fields that were removed from `appStore.ts` / `docsStore.ts`:
+**What happened before Phase 0 (I ran `npx tsc --noEmit` in the repo root on 2026-08-23; the files were deleted on 2026-08-28).** Step 2 failed. tsc printed 7 errors and exited with code 2 (a non-zero *exit code* is how a program tells the shell "I failed"; `&&` then refuses to run `vite build`). All 7 errors were the same kind — `TS2339: Property '…' does not exist on type '…'` — and all lived in three files that **nothing imported** (I grepped `src/` for `NodeEditor`, `SourceEditor` and `PlayerModal`: zero importers). They were leftovers that still reached for store fields that had been removed from `appStore.ts` / `docsStore.ts`:
 
-| File | Lines | Missing field it asks for | On which store type |
+| File (all three deleted in Phase 0) | Lines | Missing field it asked for | On which store type |
 | --- | --- | --- | --- |
-| [src/canvas/NodeEditor.tsx](../../src/canvas/NodeEditor.tsx) | [L24](../../src/canvas/NodeEditor.tsx#L24), [L61](../../src/canvas/NodeEditor.tsx#L61), [L85](../../src/canvas/NodeEditor.tsx#L85) | `nodeEditor`, `setNodeEditor` | `AppState` |
-| [src/docs/SourceEditor.tsx](../../src/docs/SourceEditor.tsx) | [L41](../../src/docs/SourceEditor.tsx#L41), [L60](../../src/docs/SourceEditor.tsx#L60) | `sourceEditorOpen`, `setSourceEditorOpen` | `DocsState` |
-| [src/preview/PlayerModal.tsx](../../src/preview/PlayerModal.tsx) | [L25](../../src/preview/PlayerModal.tsx#L25), [L26](../../src/preview/PlayerModal.tsx#L26) | `playerNodeId`, `openPlayer` | `AppState` |
+| `src/canvas/NodeEditor.tsx` | 24, 61, 85 | `nodeEditor`, `setNodeEditor` | `AppState` |
+| `src/docs/SourceEditor.tsx` | 41, 60 | `sourceEditorOpen`, `setSourceEditorOpen` | `DocsState` |
+| `src/preview/PlayerModal.tsx` | 25, 26 | `playerNodeId`, `openPlayer` | `AppState` |
 
-Because tsc checks **every** file under `src/` ([tsconfig.json:16](../../tsconfig.json#L16)), not just the ones the app imports, dead files still count. The result: `npm run build` stops before `vite build`, no `dist/` is written, and (next trace) `npm run tauri build` cannot even start its Rust step. The fix is small: delete the three files (nothing uses them), or bring them back in line with the stores. Chapter 06 (`NodeEditor`, `PlayerModal`) and chapter 12 (`SourceEditor`) say more about what these three were.
+Because tsc checks **every** file under `src/` ([tsconfig.json:16](../../tsconfig.json#L16)), not just the ones the app imports, dead files still counted. The result was: `npm run build` stopped before `vite build`, no `dist/` was written, and (next trace) `npm run tauri build` could not even start its Rust step. **Phase 0 took the small fix: it deleted the three files** (nothing used them), together with ten more unmounted leftovers — the full list is in the migration log of [chapter 17](17-kernel-and-plugins.md). After that, `npx tsc --noEmit` exits 0 (I re-ran `npm run check` on 2026-08-28: type check clean, 14 test files / 103 tests green, about 1.3 s).
 
-On this machine there is **no `dist/` folder** right now. Given the failure above, `npm run build` *cannot* produce one until those three files are fixed or removed. (`dist/` is generated output either way.)
+On this machine `dist/` now exists: `index.html` plus `assets/index-<hash>.js`, `assets/index-<hash>.css` and three lazily loaded chunks (`canvasBuilder-*.js`, `openMediaEditor-*.js`, `galleryStore-*.js` — one per dynamic `import()` in the source). It was written by `npm run build` after Phase 0. It is generated output and git-ignored.
 
 ### 4.6 Life of `npm run tauri build` (the installer)
 
@@ -256,7 +258,7 @@ On this machine there is **no `dist/` folder** right now. Given the failure abov
 ```
 
 1. `npm run tauri build` → Tauri CLI with argument `build` ([package.json:11](../../package.json#L11); README [README.md:16](../../README.md#L16)).
-2. The CLI runs `"beforeBuildCommand": "npm run build"` ([tauri.conf.json:9](../../src-tauri/tauri.conf.json#L9)) → trace 4.5 → `dist/` exists. **Today this is where the command stops**: `npm run build` fails at `tsc --noEmit` (7 errors in three dead files, listed in 4.5), the CLI sees the non-zero exit code and aborts, so steps 3–8 below never run. Everything after this point describes what happens once those three files are fixed or deleted.
+2. The CLI runs `"beforeBuildCommand": "npm run build"` ([tauri.conf.json:9](../../src-tauri/tauri.conf.json#L9)) → trace 4.5 → `dist/` exists. Until Phase 0 this is where the command stopped: `npm run build` failed at `tsc --noEmit` (7 errors in three dead files, listed in 4.5), the CLI saw the non-zero exit code and aborted. Since Phase 0 the frontend half is green; steps 3–8 below describe the Rust half, which has not yet been run on this machine (no `target/release/` exists — see step 7).
 3. The CLI runs `cargo build --release` in `src-tauri/`. `build.rs` runs again. Then, while compiling `main.rs`, the macro `tauri::generate_context!()` ([main.rs:18](../../src-tauri/src/main.rs#L18)) reads `tauri.conf.json`, finds `"frontendDist": "../dist"` ([tauri.conf.json:10](../../src-tauri/tauri.conf.json#L10) — the path is relative to `src-tauri/`), and **compiles every file of `dist/` into the binary as data**. This is why the final exe needs no web server and no loose files: the page is inside the program.
 4. `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` ([main.rs:4](../../src-tauri/src/main.rs#L4)) takes effect only now. In plain words: "when this is NOT a debug build, mark the exe as a Windows GUI program", so double-clicking it opens the window without a black console window behind it. Debug builds keep the console so you can see Rust-side messages.
 5. Output: `src-tauri/target/release/broll-canvas.exe` (the name comes from `name = "broll-canvas"` at [Cargo.toml:2](../../src-tauri/Cargo.toml#L2)).
@@ -270,11 +272,11 @@ On this machine there is **no `dist/` folder** right now. Given the failure abov
 2. vitest reads the **same** [vite.config.ts](../../vite.config.ts). The first line `/// <reference types="vitest/config" />` ([vite.config.ts:1](../../vite.config.ts#L1)) tells TypeScript that a `test` key is allowed in the config object.
 3. The `test` block ([vite.config.ts:23-27](../../vite.config.ts#L23)):
    - `environment: "node"` — tests run in plain Node. There is no `window`, no `document`, no IndexedDB.
-   - `globals: true` — `describe`, `it`, `expect` exist as globals. In practice **every test file still imports them from `"vitest"` explicitly** (I checked all 15 files), so this setting is belt-and-braces; the matching `"vitest/globals"` entry in [tsconfig.json:14](../../tsconfig.json#L14) keeps the types consistent.
-   - `include: ["tests/**/*.test.ts"]` — only files under `tests/` ending in `.test.ts` are tests. There are 15 such files today, holding **107** `it(...)` cases in total (I counted). README's line "15 tests" ([README.md:197](../../README.md#L197)) is out of date: 15 is the number of *files*.
-4. Tests that touch storage import `"fake-indexeddb/auto"` as their first import (6 files: `storage`, `flowEngine`, `genFeature`, `imageGenFeature`, `projects`, `videoGen`). That package installs a full in-memory IndexedDB onto the Node global, so the real `IdbStorage` class is tested unchanged ([tests/storage.test.ts:1-8](../../tests/storage.test.ts#L1)). The test file's own comment says why posters travel as `ArrayBuffer` records: "precisely so this works in any structured-clone environment".
+   - `globals: true` — `describe`, `it`, `expect` exist as globals. In practice **every test file still imports them from `"vitest"` explicitly** (I checked all 14 files), so this setting is belt-and-braces; the matching `"vitest/globals"` entry in [tsconfig.json:14](../../tsconfig.json#L14) keeps the types consistent.
+   - `include: ["tests/**/*.test.ts"]` — only files under `tests/` ending in `.test.ts` are tests. There are 14 such files today, holding **103** `it(...)` cases in total (I counted; Phase 0 removed `imageGenFeature.test.ts`, whose 5 cases were verbatim duplicates of `genFeature.test.ts`, and added a `deleteProject` cascade test to `projects.test.ts`). README used to say "15 tests" — that was the number of *files*; the line now just says "vitest unit tests" ([README.md:195](../../README.md#L195)).
+4. Tests that touch storage import `"fake-indexeddb/auto"` as their first import (5 files: `storage`, `flowEngine`, `genFeature`, `projects`, `videoGen`). That package installs a full in-memory IndexedDB onto the Node global, so the real `IdbStorage` class is tested unchanged ([tests/storage.test.ts:1-8](../../tests/storage.test.ts#L1)). The test file's own comment says why posters travel as `ArrayBuffer` records: "precisely so this works in any structured-clone environment".
 5. vitest transpiles each test and the `src/` files it imports on the fly, runs them, and prints a pass/fail summary. Chapter 15 covers what each test file proves.
-6. Like Vite, vitest **strips types, it does not check them**. So the 7 type errors from 4.5 do not affect the tests. I ran `npx vitest run` on 2026-08-23: `Test Files 15 passed (15)`, `Tests 107 passed (107)`, about 6 seconds. "Tests pass" and "the build is green" are therefore two different facts in this repo.
+6. Like Vite, vitest **strips types, it does not check them**. So type errors (like the 7 from 4.5, before Phase 0) never affect the tests. I ran `npm run check` on 2026-08-28: type check clean, `Test Files 14 passed (14)`, `Tests 103 passed (103)`, about 1.3 seconds. "Tests pass" and "the build is green" are still two different facts in this repo — which is exactly why `check` runs both.
 
 ### 4.8 How the code knows which world it is in
 
@@ -285,7 +287,7 @@ On this machine there is **no `dist/` folder** right now. Given the failure abov
    - `pickMediaFiles()` ([platform.ts:39-67](../../src/platform/platform.ts#L39)): desktop → native multi-file dialog from `@tauri-apps/plugin-dialog`; browser → a hidden `<input type="file">`.
    - `listenForOsFileDrops()` ([platform.ts:77-121](../../src/platform/platform.ts#L77)): desktop → `getCurrentWebview().onDragDropEvent(...)` with real paths; browser → HTML5 `drop` events with blob URLs.
    - `docsStore.ts` only calls `invoke("env_var", …)` when `isTauri` ([docsStore.ts:304-310](../../src/docs/docsStore.ts#L304)); otherwise it shows a toast.
-4. Fourteen files import `isTauri`, `toMediaSrc`, `pickMediaFiles` or `listenForOsFileDrops` from `platform.ts` (list in section 6). Two files, [galleryMedia.ts:6](../../src/gallery/galleryMedia.ts#L6) and [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39), re-declare their **own private copy** of the same `isTauri` expression instead of importing it. Same logic, two extra places to keep in sync.
+4. Eleven files import `isTauri`, `toMediaSrc`, `pickMediaFiles` or `listenForOsFileDrops` from `platform.ts` (list in section 6). One file, [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39), re-declares its **own private copy** of the same `isTauri` expression instead of importing it (a second copy, in `galleryMedia.ts`, went away in Phase 0). Same logic, one extra place to keep in sync.
 
 ---
 
@@ -304,40 +306,43 @@ On this machine there is **no `dist/` folder** right now. Given the failure abov
 | [L4](../../package.json#L4) | `"version": "0.1.0"` | Matches `tauri.conf.json` and `Cargo.toml` (all three say 0.1.0 — keep them in step by hand; nothing syncs them). |
 | [L5](../../package.json#L5) | `"type": "module"` | `.js` files (including Vite's handling of `vite.config.ts`) use `import`/`export`. |
 
-**Scripts** ([L6-12](../../package.json#L6)):
+**Scripts** ([L6-14](../../package.json#L6)):
 
 | Script | Exact command | What it does | Who uses it |
 | --- | --- | --- | --- |
 | `npm run dev` | `vite` | Start the dev server on 5173 (trace 4.2). | You (browser demo); the Tauri CLI via `beforeDevCommand`. |
-| `npm run build` | `tsc --noEmit && vite build` | Type-check everything, then bundle into `dist/` (trace 4.5). **Fails today** at the type check — 7 errors in three dead files (4.5). | You; the Tauri CLI via `beforeBuildCommand`. |
+| `npm run build` | `tsc --noEmit && vite build` | Type-check everything, then bundle into `dist/` (trace 4.5). Green since Phase 0. | You; the Tauri CLI via `beforeBuildCommand`. |
 | `npm run preview` | `vite preview` | Serve the already-built `dist/` folder on a local port so you can look at the production bundle in a browser. Not mentioned in README. It needs `dist/` to exist. | Manual use only; I found no other caller. |
 | `npm run test` | `vitest run` | Run all tests once (trace 4.7). | You / CI. |
+| `npm run check` | `tsc --noEmit && vitest run` | The gate: type-check everything, then run every test once. Added in Phase 0. | You, before every commit; the husky pre-commit hook (`.husky/pre-commit`) runs it automatically. |
 | `npm run tauri` | `tauri` | Pass-through to the Tauri CLI; `npm run tauri dev` and `npm run tauri build` append the sub-command (traces 4.4, 4.6). | You. |
+| (`prepare`) | `husky` | A lifecycle script npm runs by itself at the end of `npm install`; it installs the git hooks from `.husky/`. Never typed by hand. | npm. |
 
-**Runtime dependencies** ([L13-25](../../package.json#L13)). "Installed" is the exact version pinned in `package-lock.json`.
+**Runtime dependencies** ([L15-27](../../package.json#L15)). "Installed" is the exact version pinned in `package-lock.json`.
 
 | Package | Range → installed | What it is | Where the app uses it (grep of `src/`) |
 | --- | --- | --- | --- |
-| `@tauri-apps/api` | `^2.11.1` → 2.11.1 | Tauri's JavaScript side: `invoke` (IPC), `convertFileSrc` (asset protocol), `getCurrentWebview`. | [platform.ts:12-13](../../src/platform/platform.ts#L12) (`convertFileSrc`, `getCurrentWebview`), [docsStore.ts:8](../../src/docs/docsStore.ts#L8) (`invoke`), [galleryMedia.ts:2](../../src/gallery/galleryMedia.ts#L2) (`convertFileSrc`). |
-| `@tauri-apps/plugin-dialog` | `^2.7.1` → 2.7.2 | JS half of the native open/save file dialog plugin. | [platform.ts:14](../../src/platform/platform.ts#L14), [galleryStore.ts:12](../../src/gallery/galleryStore.ts#L12), [exporter.ts:13](../../src/library/exporter.ts#L13), [libraryFs.ts:13](../../src/library/libraryFs.ts#L13), [RightPanel.tsx:24](../../src/panels/RightPanel.tsx#L24) (`save`), [promptsStore.ts:9](../../src/prompts/promptsStore.ts#L9). |
-| `@tauri-apps/plugin-fs` | `2.5.1` (exact) → 2.5.1 | JS half of the file-system plugin: `readDir`, `stat`, `readFile`, `writeFile`, `copyFile`, `open`+`SeekMode`… | [galleryStore.ts:11](../../src/gallery/galleryStore.ts#L11), [canvasBridge.ts:8](../../src/library/canvasBridge.ts#L8), [exporter.ts:12](../../src/library/exporter.ts#L12), [libraryFs.ts:12](../../src/library/libraryFs.ts#L12), [RightPanel.tsx:25](../../src/panels/RightPanel.tsx#L25), [promptsStore.ts:10](../../src/prompts/promptsStore.ts#L10). Pinned exactly, and `Cargo.toml`'s `tauri-plugin-fs = "2"` resolved to the same 2.5.1 in `Cargo.lock` — the JS and Rust halves of a plugin must match. |
-| `@xyflow/react` | `^12.11.2` → 12.11.2 | React Flow, the node-and-edge canvas library. | 31 files under `src/` (all of `src/canvas/**`, the gen feature files, stores, panels, `types.ts`) plus [tests/batchOps.test.ts](../../tests/batchOps.test.ts). Its stylesheet is imported at [main.tsx:7](../../src/main.tsx#L7). Chapter 05. |
+| `@tauri-apps/api` | `^2.11.1` → 2.11.1 | Tauri's JavaScript side: `invoke` (IPC), `convertFileSrc` (asset protocol), `getCurrentWebview`. | [platform.ts:12-13](../../src/platform/platform.ts#L12) (`convertFileSrc`, `getCurrentWebview`), [docsStore.ts:8](../../src/docs/docsStore.ts#L8) (`invoke`). |
+| `@tauri-apps/plugin-dialog` | `^2.7.1` → 2.7.2 | JS half of the native open/save file dialog plugin. | [platform.ts:14](../../src/platform/platform.ts#L14), [galleryStore.ts:12](../../src/gallery/galleryStore.ts#L12), [exporter.ts:13](../../src/library/exporter.ts#L13), [libraryFs.ts:13](../../src/library/libraryFs.ts#L13), [promptsStore.ts:9](../../src/prompts/promptsStore.ts#L9). (The only `save` dialog caller, the right panel, was removed in Phase 0.) |
+| `@tauri-apps/plugin-fs` | `2.5.1` (exact) → 2.5.1 | JS half of the file-system plugin: `readDir`, `stat`, `readFile`, `writeFile`, `copyFile`, `open`+`SeekMode`… | [galleryStore.ts:11](../../src/gallery/galleryStore.ts#L11), [canvasBridge.ts:8](../../src/library/canvasBridge.ts#L8), [exporter.ts:12](../../src/library/exporter.ts#L12), [libraryFs.ts:12](../../src/library/libraryFs.ts#L12), [promptsStore.ts:10](../../src/prompts/promptsStore.ts#L10). Pinned exactly, and `Cargo.toml`'s `tauri-plugin-fs = "2"` resolved to the same 2.5.1 in `Cargo.lock` — the JS and Rust halves of a plugin must match. |
+| `@xyflow/react` | `^12.11.2` → 12.11.2 | React Flow, the node-and-edge canvas library. | 28 files under `src/` (all of `src/canvas/**`, the gen feature files, stores, `types.ts`) plus [tests/batchOps.test.ts](../../tests/batchOps.test.ts). Its stylesheet is imported at [main.tsx:8](../../src/main.tsx#L8). Chapter 05. |
 | `fflate` | `0.8.3` (exact) → 0.8.3 | Tiny zip/unzip library. A `.docx` is a zip of XML. | [docsStore.ts:7](../../src/docs/docsStore.ts#L7) (`unzipSync`, `strFromU8`). Chapter 12. |
-| `gsap` | `3.13.0` (exact) → 3.13.0 | Animation ("tween") library — moves nodes and panels smoothly. | [genFeature.ts:23](../../src/gen/genFeature.ts#L23), [ContextMenu.tsx:6](../../src/canvas/ContextMenu.tsx#L6), [FrameGallery.tsx:11](../../src/docs/FrameGallery.tsx#L11), [LibraryView.tsx:19](../../src/library/LibraryView.tsx#L19), [RightPanel.tsx:11](../../src/panels/RightPanel.tsx#L11), [PromptPicker.tsx:8](../../src/prompts/PromptPicker.tsx#L8), [PromptsView.tsx:11](../../src/prompts/PromptsView.tsx#L11). |
+| `gsap` | `3.13.0` (exact) → 3.13.0 | Animation ("tween") library — moves nodes and panels smoothly. | [genFeature.ts:23](../../src/gen/genFeature.ts#L23), [ContextMenu.tsx:6](../../src/canvas/ContextMenu.tsx#L6), [LibraryView.tsx:19](../../src/library/LibraryView.tsx#L19), [PromptPicker.tsx:8](../../src/prompts/PromptPicker.tsx#L8), [PromptsView.tsx:11](../../src/prompts/PromptsView.tsx#L11). |
 | `idb` | `^8.0.3` → 8.0.3 | A thin promise-based wrapper over the browser's IndexedDB API. | [storage.ts:7](../../src/storage/storage.ts#L7), [docsStore.ts:6](../../src/docs/docsStore.ts#L6), [galleryStore.ts:10](../../src/gallery/galleryStore.ts#L10), [libraryStorage.ts:7](../../src/library/libraryStorage.ts#L7), [projectsStore.ts:7](../../src/projects/projectsStore.ts#L7), [promptsStore.ts:8](../../src/prompts/promptsStore.ts#L8). Chapter 04 and the tab chapters. |
-| `lucide-react` | `^1.24.0` → 1.30.0 locked (1.24.0 in `node_modules` — see 5.2) | Icon components (`<Trash2/>`, `<Play/>`…). | 36 `.tsx` files across `canvas/`, `docs/`, `library/`, `panels/`, `prompts/`, `terminal/`… |
-| `react` | `^19.2.7` → 19.2.8 locked (19.2.7 in `node_modules` — see 5.2) | The UI library. | 43 files import from `"react"`. |
-| `react-dom` | `^19.2.7` → 19.2.8 locked | React's browser renderer. | Only [main.tsx:6](../../src/main.tsx#L6) (`createRoot`). |
+| `lucide-react` | `^1.24.0` → 1.30.0 | Icon components (`<Trash2/>`, `<Play/>`…). | 24 `.tsx` files across `canvas/`, `docs/`, `library/`, `prompts/`, `terminal/`… |
+| `react` | `^19.2.7` → 19.2.8 | The UI library. | 30 files import from `"react"`. |
+| `react-dom` | `^19.2.7` → 19.2.8 | React's browser renderer. | Only [main.tsx:7](../../src/main.tsx#L7) (`createRoot`). |
 | `zustand` | `^5.0.14` → 5.0.14 | Small state-store library (chapter 04 defines "store"). | 12 files. Nine import `create`/`createStore` from `"zustand"`: `appStore.ts`, `canvasStore.ts`, `docsStore.ts`, `galleryStore.ts`, `libraryStore.ts`, `projectsStore.ts`, `promptsStore.ts`, `terminalStore.ts`, `keymap.ts`. Three import only the `useShallow` helper from `"zustand/react/shallow"`: `stackInfo.ts`, `ImageGenNode.tsx`, `VideoGenNode.tsx`. |
 
-**Dev dependencies** ([L26-35](../../package.json#L26)):
+**Dev dependencies** ([L28-38](../../package.json#L28)):
 
 | Package | Range → installed | Role |
 | --- | --- | --- |
 | `@tauri-apps/cli` | `^2.11.4` → 2.11.4 | The `tauri` command (`dev`, `build`, `icon`, …). Ships a native binary per OS; Windows gets `@tauri-apps/cli-win32-x64-msvc`. |
 | `@types/react`, `@types/react-dom` | `^19.2.17` → 19.2.18, `^19.2.3` → 19.2.4 | Type definitions so `tsc` understands React's API. Not shipped. |
 | `@vitejs/plugin-react` | `^5.0.0` → 5.2.0 | Vite plugin: JSX transform + React Fast Refresh. Registered at [vite.config.ts:7](../../vite.config.ts#L7). |
-| `fake-indexeddb` | `^6.2.5` → 6.2.5 | In-memory IndexedDB for tests (6 test files import `fake-indexeddb/auto`). Not imported anywhere in `src/`. |
+| `fake-indexeddb` | `^6.2.5` → 6.2.5 | In-memory IndexedDB for tests (5 test files import `fake-indexeddb/auto`). Not imported anywhere in `src/`. |
+| `husky` | `^9.1.7` → 9.1.7 | Git hooks manager. The `prepare` script installs its hooks; `.husky/pre-commit` runs `npm run check`. Added in Phase 0. |
 | `typescript` | `~5.9.3` → 5.9.3 | The `tsc` compiler. The `~` keeps it on 5.9.x — a deliberate tighter pin than the others. |
 | `vite` | `^7.0.0` → 7.3.6 | Dev server + bundler. |
 | `vitest` | `^4.1.10` → 4.1.10 | Test runner that reuses the Vite config. |
@@ -348,11 +353,11 @@ Gotcha: three packages (`@tauri-apps/plugin-fs`, `fflate`, `gsap`) are pinned to
 
 **(a) Purpose.** The frozen list of exact versions and download checksums ("integrity" hashes) for every package, so every machine installs identical bits.
 
-**(b) What is at the top.** `"lockfileVersion": 3` (npm 7+ format). The `packages[""]` entry repeats `package.json`'s dependency ranges. Below it, one entry per installed package (186 in total) with `version`, `resolved` (download URL), `integrity` (checksum) and `dev: true` for build-only packages.
+**(b) What is at the top.** `"lockfileVersion": 3` (npm 7+ format). The `packages[""]` entry repeats `package.json`'s dependency ranges. Below it, one entry per installed package (187 in total) with `version`, `resolved` (download URL), `integrity` (checksum) and `dev: true` for build-only packages.
 
 **(c) Useful numbers I pulled from it** (so you do not have to open a 94 KB file): esbuild 0.28.2 and Rollup 4.62.4 are the engines under Vite 7.3.6; `@xyflow/system` 0.0.79 is React Flow's framework-free core.
 
-**(d) Gotcha.** The `node_modules/` on this machine is slightly **behind** the lock file: installed `react` and `react-dom` are 19.2.7 (lock says 19.2.8), `esbuild` 0.28.1 (lock 0.28.2), `rollup` 4.62.2 (lock 4.62.4), `lucide-react` 1.24.0 (lock 1.30.0). That means the lock was updated (Aug 9) after the last `npm install` (Jul 16). A fresh `npm install` will bring them in line. Harmless today, but it shows why the lock file, not `node_modules`, is the source of truth.
+**(d) Note.** On 23 Aug 2026 the `node_modules/` on this machine was slightly **behind** the lock file (`react`/`react-dom` 19.2.7 vs 19.2.8, `esbuild` 0.28.1 vs 0.28.2, `rollup` 4.62.2 vs 4.62.4, `lucide-react` 1.24.0 vs 1.30.0): the lock had been updated (Aug 9) after the last `npm install` (Jul 16). The `npm install` that added husky in Phase 0 brought them in line. It shows why the lock file, not `node_modules`, is the source of truth: run `npm install` after pulling a changed lock file.
 
 ### 5.3 [vite.config.ts](../../vite.config.ts)
 
@@ -421,13 +426,13 @@ The comment at [L12-15](../../vite.config.ts#L12) is the reason for the double i
 
 ### 5.6 [src/main.tsx](../../src/main.tsx)
 
-**(a) Purpose.** The smallest possible boot file. Its own comment ([main.tsx:1-4](../../src/main.tsx#L1)): "Deliberately tiny: the whole app lives in `<BrollCanvasApp/>` so ClipPilot can mount it later (merge contract)." The merge contract is `docs/MERGE_CONTRACT.md`; the idea is that another app (ClipPilot) will one day render `<BrollCanvasApp storage={…}/>` inside its own tab and stop using this file.
+**(a) Purpose.** The smallest possible boot file. Its own comment ([main.tsx:1-5](../../src/main.tsx#L1)): "Deliberately tiny: the whole app lives in `<BrollCanvasApp/>` so it can be mounted by tests (or a future host shell) with a different StorageAdapter." So a test — or, one day, a different host shell — can render `<BrollCanvasApp storage={…}/>` itself and never use this file.
 
 **(b) Exports.** None. It runs for its side effects only.
 
 **(c) Logic.** Covered step by step in trace 4.3: imports (styles first, so CSS is on the page before the first render), a boot timestamp log, two global error loggers, then `createRoot(...).render(<StrictMode><BrollCanvasApp/></StrictMode>)`.
 
-**(d) Gotchas.** `StrictMode` makes React run effects twice in development. The app handles that in `BrollCanvasApp` with a `booted` ref ([BrollCanvasApp.tsx:49-52](../../src/BrollCanvasApp.tsx#L49)). If you ever write a new top-level effect that does I/O, copy that guard. The `!` after `getElementById("root")` tells TypeScript "trust me, it is not null" — true because `index.html` always has the div.
+**(d) Gotchas.** `StrictMode` makes React run effects twice in development. The app handles that in `BrollCanvasApp` with a `booted` ref ([BrollCanvasApp.tsx:48-51](../../src/BrollCanvasApp.tsx#L48)). If you ever write a new top-level effect that does I/O, copy that guard. The `!` after `getElementById("root")` tells TypeScript "trust me, it is not null" — true because `index.html` always has the div.
 
 ### 5.7 [.gitignore](../../.gitignore) (and [src-tauri/.gitignore](../../src-tauri/.gitignore))
 
@@ -439,10 +444,11 @@ The comment at [L12-15](../../vite.config.ts#L12) is the reason for the double i
 | [.gitignore:2](../../.gitignore#L2) | `dist` | Output of `vite build`; fully reproducible. |
 | [.gitignore:3](../../.gitignore#L3) | `src-tauri/target` | cargo's build folder (debug/release exes, every compiled crate, incremental caches — gigabytes). |
 | [.gitignore:4](../../.gitignore#L4) | `*.local` | Any file ending in `.local` — the usual place for personal secrets/settings (e.g. `.env.local`). I found **no** such file in the repo today, so this is a precaution. |
+| [.gitignore:5](../../.gitignore#L5) | `*.code-workspace` | VS Code workspace files are editor state, not source. Added in Phase 0 for `src-tauri/B Roll Software.code-workspace` (5.15). |
 | [src-tauri/.gitignore:1](../../src-tauri/.gitignore#L1) | `target` | Same cargo folder, seen from inside `src-tauri/`. |
 | [src-tauri/.gitignore:2](../../src-tauri/.gitignore#L2) | `gen` | `src-tauri/gen/schemas/` is written by `build.rs` (see 5.13). It is rewritten when the config/capabilities change — the copies here are dated Jul 11–12 while the last debug build was Aug 9, so unchanged content is left alone (my reading from the file dates). |
 
-**(b) Gotcha.** This folder is **not a git repository** right now (`git rev-parse` fails). The `.gitignore` files are ready for the day it becomes one. `Cargo.lock` and `package-lock.json` are *not* ignored — correct, they must be committed so builds are reproducible.
+**(b) Gotcha.** This folder became a **git repository in Phase 0** (`git init -b main`, 28 Aug 2026; the baseline commit was taken before any code change). A husky pre-commit hook (`.husky/pre-commit`) runs `npm run check` on every commit, so a commit that breaks the type check or a test is refused. `Cargo.lock` and `package-lock.json` are *not* ignored — correct, they must be committed so builds are reproducible.
 
 ### 5.8 [src-tauri/tauri.conf.json](../../src-tauri/tauri.conf.json)
 
@@ -535,9 +541,9 @@ The comment at [L12-15](../../vite.config.ts#L12) is the reason for the double i
 | [L2-3](../../src-tauri/capabilities/default.json#L2) | `identifier: "default"`, description | Name of this capability set. |
 | [L4-6](../../src-tauri/capabilities/default.json#L4) | `windows: ["main"]` | Applies to the window labelled `main` (the default label of the one window in `tauri.conf.json`). |
 | [L8](../../src-tauri/capabilities/default.json#L8) | `core:default` | Tauri's basic commands (events, window, webview, path, app, image, resources, menu, tray — per `acl-manifests.json`). |
-| [L9](../../src-tauri/capabilities/default.json#L9) | `dialog:default` | Open/save/message dialogs — used by `pickMediaFiles` and the Library/Prompts/Gallery pickers. |
+| [L9](../../src-tauri/capabilities/default.json#L9) | `dialog:default` | Open/save/message dialogs — used by `pickMediaFiles` and the Library/Prompts pickers (and by the retired Gallery's folder picker in `galleryStore.ts`, which has no UI caller since Phase 0). |
 | [L10](../../src-tauri/capabilities/default.json#L10) | `fs:default` | The fs plugin's default (safe) set. |
-| [L11-18](../../src-tauri/capabilities/default.json#L11) | `fs:allow-read-dir` on path `**` | List any directory — Library scans ([libraryFs.ts:12](../../src/library/libraryFs.ts#L12)), Gallery folder import. |
+| [L11-18](../../src-tauri/capabilities/default.json#L11) | `fs:allow-read-dir` on path `**` | List any directory — Library scans ([libraryFs.ts:12](../../src/library/libraryFs.ts#L12)); `galleryStore.rescan` (no UI caller since Phase 0). |
 | [L19-26](../../src-tauri/capabilities/default.json#L19) | `fs:allow-stat` on `**` | File size/mtime — fingerprinting, `canvasBridge.ts`. |
 | [L27-34](../../src-tauri/capabilities/default.json#L27) | `fs:allow-exists` on `**` | Does a file exist — sidecar checks. |
 | [L35-42](../../src-tauri/capabilities/default.json#L35) | `fs:allow-open` on `**` | Open a file handle (for `SeekMode` head/tail reads in `libraryFs.ts`). |
@@ -545,7 +551,7 @@ The comment at [L12-15](../../vite.config.ts#L12) is the reason for the double i
 | [L51-58](../../src-tauri/capabilities/default.json#L51) | `fs:allow-write-text-file` on `**` | Write those sidecars. |
 | [L59](../../src-tauri/capabilities/default.json#L59) | `fs:allow-read` | Read bytes from an open handle. |
 | [L60](../../src-tauri/capabilities/default.json#L60) | `fs:allow-seek` | Seek inside an open handle (tail fingerprint). |
-| [L61-68](../../src-tauri/capabilities/default.json#L61) | `fs:allow-write-file` on `**` | Write binary files — Library export, RightPanel "save as". |
+| [L61-68](../../src-tauri/capabilities/default.json#L61) | `fs:allow-write-file` on `**` | Write binary files — Library export (`exporter.ts`). The right panel's "save as" was its other caller until Phase 0 removed that panel. |
 | [L69-76](../../src-tauri/capabilities/default.json#L69) | `fs:allow-copy-file` on `**` | Byte-copy untouched clips on export. |
 | [L77-84](../../src-tauri/capabilities/default.json#L77) | `fs:allow-mkdir` on `**` | Create folders. Granted, but **this looks unused — I grepped `src/` for `mkdir` and found no caller**. |
 | [L85-92](../../src-tauri/capabilities/default.json#L85) | `fs:allow-read-file` on `**` | Read whole binary files — prompts import (`readFile` in `promptsStore.ts`). |
@@ -573,9 +579,9 @@ You never edit these. If they look stale, run any `cargo build`/`tauri dev` and 
 
 | Lines | Claim | Verdict |
 | --- | --- | --- |
-| [L9-17](../../README.md#L9) | Desktop: `npm install`, `npm run tauri dev`, `npm run tauri build` → `.msi`. "You already have the full toolchain from ClipPilot (Rust, Node, WebView2)." | Matches `package.json` and `tauri.conf.json` (`targets: ["msi"]`). The toolchain sentence is the only place prerequisites are named. |
+| [L9-17](../../README.md#L9) | Desktop: `npm install`, `npm run tauri dev`, `npm run tauri build` → `.msi`. "You need the Tauri toolchain (Rust via rustup, Node, the WebView2 runtime, MSVC build tools)." | Matches `package.json` and `tauri.conf.json` (`targets: ["msi"]`). The toolchain sentence is the only place prerequisites are named (Phase 0 rewrote it; it used to point at another project's toolchain). |
 | [L21-28](../../README.md#L21) | Browser demo: `npm run dev` then `http://localhost:5173` in Chrome; dropped files are session-only. | Matches `vite.config.ts` port and `platform.ts` blob-URL branch. |
-| [L194-198](../../README.md#L194) | Scripts: `dev`, `build` ("typecheck + production bundle (also used by tauri build)"), `test` ("15 tests: history, storage, keymap, grid, format"), `tauri` pass-through. | `dev`/`build`/`tauri` correct. **`test` is stale**: there are 15 test *files* and 107 test cases, covering far more than the five topics listed (also autoLayout, batchOps, docs, flowEngine, genFeature, imageGenFeature, library, projects, prompts, videoGen). `preview` is not listed. |
+| [L192-198](../../README.md#L192) | Scripts: `dev`, `build` ("typecheck + production bundle (also used by tauri build)"), `test` ("vitest unit tests"), `check` ("typecheck + tests — the gate every commit must pass"), `tauri` pass-through. | All correct (Phase 0 replaced the old, stale "15 tests: history, storage, keymap, grid, format" line — there are 14 test *files* and 103 cases). `preview` and the `prepare` lifecycle script are not listed. |
 | [L208](../../README.md#L208) | Rust/toolchain complaints → `rustup update`. | Reasonable; the machine's toolchain is `stable-x86_64-pc-windows-msvc`, rustc 1.96.1. |
 | [L209](../../README.md#L209) | Port 5173 busy → close the other server; "the port is strict on purpose so Tauri finds it." | Matches [vite.config.ts:11](../../vite.config.ts#L11). |
 | [L210](../../README.md#L210) | Red error card → hover for reason. | Runtime behaviour; chapter 08. |
@@ -585,7 +591,7 @@ You never edit these. If they look stale, run any `cargo build`/`tauri dev` and 
 - `icons/` — `icon.ico`, `icon.png`, `32x32.png`, `128x128.png`, `128x128@2x.png`. Referenced by `tauri.conf.json` and embedded by `build.rs`.
 - `Cargo.lock` — exact Rust versions; committed (not ignored).
 - `target/` — cargo output. Today: `debug/` (with `broll-canvas.exe`, `deps/`, `build/`, `incremental/`), `flycheck0/` (rust-analyzer's separate check folder), `.rustc_info.json` (records rustc 1.96.1 and the MSVC target), `CACHEDIR.TAG` (tells backup tools to skip it).
-- `B Roll Software.code-workspace` — a VS Code workspace file whose only folder entry is `"../.."`, i.e. the repo root. Harmless, oddly placed; nothing in the build reads it.
+- `B Roll Software.code-workspace` — a VS Code workspace file whose only folder entry is `"../.."`, i.e. the repo root. Harmless, oddly placed; nothing in the build reads it, and it is git-ignored since Phase 0 (`*.code-workspace`).
 
 ---
 
@@ -598,14 +604,14 @@ The build/run layer does not read or write app stores. Its contracts are files, 
 | Tauri CLI → Vite | `beforeDevCommand` / `devUrl` / `beforeBuildCommand` / `frontendDist` in [tauri.conf.json:6-11](../../src-tauri/tauri.conf.json#L6); port 5173 in [vite.config.ts:10-11](../../vite.config.ts#L10); `dist/` default out dir | this chapter |
 | Rust shell → page | injected `window.__TAURI_INTERNALS__` (from `build.rs`'s `__global-api-script.js` list) | Tauri; read by [platform.ts:18-19](../../src/platform/platform.ts#L18) — chapter 03 |
 | page → Rust | `invoke("env_var", { name })` at [docsStore.ts:306](../../src/docs/docsStore.ts#L306) ↔ `fn env_var` at [main.rs:8-11](../../src-tauri/src/main.rs#L8) | chapter 12 (caller), chapter 03 (shell) |
-| page → disk files | `convertFileSrc` (asset protocol), enabled by `protocol-asset` ([Cargo.toml:12](../../src-tauri/Cargo.toml#L12)) + `assetProtocol.scope` ([tauri.conf.json:23-26](../../src-tauri/tauri.conf.json#L23)); used in [platform.ts:24](../../src/platform/platform.ts#L24), [galleryMedia.ts:9,16](../../src/gallery/galleryMedia.ts#L9) | chapters 03, 08 |
-| page → dialogs / fs | `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, gated by [capabilities/default.json](../../src-tauri/capabilities/default.json); callers: `platform.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `RightPanel.tsx`, `promptsStore.ts` | chapter 03 (plumbing), 11/13 (features) |
-| `platform.ts` → features | `isTauri` (imported by `docsStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `libraryStore.ts`, `LibraryView.tsx`, `RightPanel.tsx`, `promptsStore.ts`), `toMediaSrc` (`AssetNode.tsx`, `canvasBridge.ts`, `libraryFs.ts`, `displayable.ts`, `controller.ts`), `pickMediaFiles` (`genFeature.ts`, `imageGenFeature.ts`, `controller.ts`), `listenForOsFileDrops` ([FlowCanvas.tsx:27](../../src/canvas/FlowCanvas.tsx#L27)), `filterMedia` ([controller.ts:19](../../src/state/controller.ts#L19)) | chapter 03 owns `platform.ts` in depth |
-| `main.tsx` → app | renders `<BrollCanvasApp/>` ([main.tsx:15-19](../../src/main.tsx#L15)); the component boots `initApp()` ([BrollCanvasApp.tsx:54](../../src/BrollCanvasApp.tsx#L54)) | chapter 04 (`controller.initApp`), chapter 01 |
+| page → disk files | `convertFileSrc` (asset protocol), enabled by `protocol-asset` ([Cargo.toml:12](../../src-tauri/Cargo.toml#L12)) + `assetProtocol.scope` ([tauri.conf.json:23-26](../../src-tauri/tauri.conf.json#L23)); used in [platform.ts:24](../../src/platform/platform.ts#L24) | chapters 03, 08 |
+| page → dialogs / fs | `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, gated by [capabilities/default.json](../../src-tauri/capabilities/default.json); callers: `platform.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `promptsStore.ts` | chapter 03 (plumbing), 11/13 (features) |
+| `platform.ts` → features | `isTauri` (imported by `docsStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `libraryStore.ts`, `LibraryView.tsx`, `promptsStore.ts`), `toMediaSrc` (`AssetNode.tsx`, `canvasBridge.ts`, `libraryFs.ts`, `controller.ts`), `pickMediaFiles` (`genFeature.ts`, `controller.ts`), `listenForOsFileDrops` ([FlowCanvas.tsx:27](../../src/canvas/FlowCanvas.tsx#L27)), `filterMedia` ([controller.ts:19](../../src/state/controller.ts#L19)) | chapter 03 owns `platform.ts` in depth |
+| `main.tsx` → app | renders `<BrollCanvasApp/>` ([main.tsx:16-20](../../src/main.tsx#L16)); the component boots `initApp()` ([BrollCanvasApp.tsx:53](../../src/BrollCanvasApp.tsx#L53)) | chapter 04 (`controller.initApp`), chapter 01 |
 | tests → src | `vitest` config in [vite.config.ts:23-27](../../vite.config.ts#L23) + `fake-indexeddb/auto` | chapter 15 |
 | env → page | `OPENROUTER_API_KEY` read from the exe's environment | chapter 12 |
 
-Events/listeners this layer installs: the two `window` listeners in [main.tsx:11-12](../../src/main.tsx#L11) (`error`, `unhandledrejection`). They only log.
+Events/listeners this layer installs: the two `window` listeners in [main.tsx:12-13](../../src/main.tsx#L12) (`error`, `unhandledrejection`). They only log.
 
 ---
 
@@ -613,15 +619,15 @@ Events/listeners this layer installs: the two `window` listeners in [main.tsx:11
 
 ### 7.1 Patterns and why they are here
 
-**Two-process, thin-shell architecture.** One Rust process owns the window and OS access; one web page owns all logic. Evidence: [main.rs:1-3](../../src-tauri/src/main.rs#L1) ("the Rust side is deliberately minimal… Everything… happens in the webview") and the fact that the whole frontend makes exactly **one** `invoke` call. Why: the README explains the product goal — the app must later be absorbed as a tab inside ClipPilot ([main.tsx:1-4](../../src/main.tsx#L1), `docs/MERGE_CONTRACT.md`). Logic that lives in Rust would not move with a React component; logic in the page does. Trade-off: heavy work (video probing, thumbnails) runs in the browser engine, which is slower than native and limited by WebView2's codecs ([README.md:188](../../README.md#L188)).
+**Two-process, thin-shell architecture.** One Rust process owns the window and OS access; one web page owns all logic. Evidence: [main.rs:1-3](../../src-tauri/src/main.rs#L1) ("the Rust side is deliberately minimal… Everything… happens in the webview") and the fact that the whole frontend makes exactly **one** `invoke` call. Why: the frontend is meant to be portable — one mountable component with a swappable storage seam, so tests or a future host shell can mount it with a different backend ([main.tsx:1-5](../../src/main.tsx#L1), [storage.ts:1-6](../../src/storage/storage.ts#L1)). Logic that lives in Rust would not move with a React component; logic in the page does. (The README now frames the next step as a kernel + plugin platform — [README.md:3](../../README.md#L3) and [chapter 17](17-kernel-and-plugins.md).) Trade-off: heavy work (video probing, thumbnails) runs in the browser engine, which is slower than native and limited by WebView2's codecs ([README.md:188](../../README.md#L188)).
 
 **Build-time embedding (single-file deploy).** `generate_context!()` bakes `dist/` into the exe. Why: the installed app needs no web server, no loose files, and cannot drift from its frontend. Trade-off: every frontend change needs a full release rebuild; and `dist/` must exist *before* cargo runs, which is exactly what `beforeBuildCommand` guarantees.
 
 **Config as a contract across tools.** The port number, the `dist` folder and the version are agreed by convention between `vite.config.ts`, `tauri.conf.json`, `package.json` and `Cargo.toml`. Why: three independent tools (Vite, Tauri CLI, cargo) cannot read each other's config. The code defends the fragile part with `strictPort` and a comment ([vite.config.ts:5](../../vite.config.ts#L5)). What breaks if you ignore it: Vite drifts to 5174, the Tauri window loads an empty 5173 forever.
 
-**Check-only compiler + type-stripping bundler.** `tsc --noEmit` for correctness, esbuild for speed ([package.json:8](../../package.json#L8)). Why (my reading, standard Vite practice): esbuild cannot type-check, and tsc is too slow to run on every save. Trade-off: types are only enforced on `npm run build` and in the editor, never by the dev server — a type error will not stop `npm run dev`. The repo is a live example of that trade-off today: three dead files carry 7 type errors, `npm run tauri dev` and all 107 tests run fine, and only `npm run build` / `npm run tauri build` fail (4.5).
+**Check-only compiler + type-stripping bundler.** `tsc --noEmit` for correctness, esbuild for speed ([package.json:8](../../package.json#L8)). Why (my reading, standard Vite practice): esbuild cannot type-check, and tsc is too slow to run on every save. Trade-off: types are only enforced on `npm run build` and in the editor, never by the dev server — a type error will not stop `npm run dev`. The repo was a live example of that trade-off until Phase 0: three dead files carried 7 type errors, `npm run tauri dev` and all the tests ran fine, and only `npm run build` / `npm run tauri build` failed (4.5). `npm run check` and the pre-commit hook now close that gap.
 
-**Platform adapter / seam.** `platform.ts` wraps every "am I in Tauri?" decision behind four functions so the rest of the app is platform-blind ([platform.ts:1-4](../../src/platform/platform.ts#L1): "Everything else calls these four helpers, so the app also runs as a plain browser demo"). This is the adapter pattern: one file translates between the app's needs (give me files, give me a playable URL) and the current host (Tauri or Chrome). Trade-off and drift: the promise "the ONLY file that talks to Tauri" no longer holds — 9 files import `@tauri-apps/*` and two re-declare `isTauri` (section 8). Chapter 03 goes deeper.
+**Platform adapter / seam.** `platform.ts` wraps every "am I in Tauri?" decision behind four functions so the rest of the app is platform-blind ([platform.ts:1-4](../../src/platform/platform.ts#L1): "Everything else calls these four helpers, so the app also runs as a plain browser demo"). This is the adapter pattern: one file translates between the app's needs (give me files, give me a playable URL) and the current host (Tauri or Chrome). Trade-off and drift: the promise "the ONLY file that talks to Tauri" no longer holds — 7 files import `@tauri-apps/*` and one re-declares `isTauri` (section 8). Chapter 03 goes deeper.
 
 **Allow-list security (capabilities).** Tauri 2 refuses every plugin command unless a capability names it. Evidence: [capabilities/default.json](../../src-tauri/capabilities/default.json) enumerates thirteen fs permissions. Why: a webview that can read arbitrary disk must be explicitly trusted per command. Trade-off: the app grants `"**"` everywhere and sets `csp: null`, so the allow-list is wide; what it still protects is the *kind* of operation (e.g. no `fs:allow-remove` is granted, so the page cannot delete files through the plugin — I checked, there is no remove/rename entry).
 
@@ -633,7 +639,7 @@ Events/listeners this layer installs: the two `window` listeners in [main.tsx:11
 | --- | --- | --- |
 | Node.js + npm | README: "Rust, Node, WebView2" ([README.md:11](../../README.md#L11)) | Node v24.14.1, npm 11.11.0. The Vite comment mentions "Node 24 on Windows" ([vite.config.ts:15](../../vite.config.ts#L15)). |
 | Rust (rustup, cargo, rustc) | README ([README.md:11](../../README.md#L11), [L208](../../README.md#L208) "`rustup update`") | rustup 1.29.0, cargo/rustc 1.96.1, toolchain `stable-x86_64-pc-windows-msvc` (from `target/.rustc_info.json`). |
-| MSVC build tools (Visual Studio C++ Build Tools / Windows SDK) | **Not stated in the repo** — my reading: the `-msvc` toolchain needs Microsoft's linker, and `build.rs` compiles a Windows resource file, which needs the SDK's `rc.exe`/equivalent. | Present (the debug exe built successfully on Aug 9). |
+| MSVC build tools (Visual Studio C++ Build Tools / Windows SDK) | Stated since Phase 0 ([README.md:11](../../README.md#L11): "MSVC build tools"). Why they are needed: the `-msvc` toolchain needs Microsoft's linker, and `build.rs` compiles a Windows resource file, which needs the SDK's `rc.exe`/equivalent. | Present (the debug exe built successfully on Aug 9). |
 | WebView2 runtime | README ([README.md:11](../../README.md#L11)) | Present (Windows 10 with Edge ships it; `%LOCALAPPDATA%\com.tavio.brollcanvas\EBWebView` exists). |
 | WiX toolset (for the MSI) | **Not stated** — my reading: Tauri's CLI downloads it on first `tauri build`. | Not verified; no release build exists here. |
 | Internet access at first run | Not stated | Needed once for `npm install`, `cargo` crate downloads, and on every start for Google Fonts (falls back to Segoe UI offline). |
@@ -646,16 +652,16 @@ Events/listeners this layer installs: the two `window` listeners in [main.tsx:11
 - **Change the dev port**: change [vite.config.ts:10](../../vite.config.ts#L10) **and** [tauri.conf.json:8](../../src-tauri/tauri.conf.json#L8).
 - **Change the window size/title**: [tauri.conf.json:15-17](../../src-tauri/tauri.conf.json#L15). In dev, Tauri relaunches the window automatically.
 - **Add a test**: create `tests/<name>.test.ts`; it is picked up by the `include` pattern. If it touches storage, make `import "fake-indexeddb/auto";` the **first** line, before any `src/` import.
-- **Ship a new version**: first make `npx tsc --noEmit` pass (today that means deleting or repairing `NodeEditor.tsx`, `SourceEditor.tsx`, `PlayerModal.tsx` — see 4.5), bump the version in all three files (`package.json`, `tauri.conf.json`, `Cargo.toml`), run `npm run tauri build`, collect the MSI from `src-tauri/target/release/bundle/msi/`.
+- **Ship a new version**: run `npm run check` (green since Phase 0), bump the version in all three files (`package.json`, `tauri.conf.json`, `Cargo.toml`), run `npm run tauri build`, collect the MSI from `src-tauri/target/release/bundle/msi/`.
 
 ---
 
 ## 8. Things that trip people up
 
-**Read this one first — the release build is broken today (2026-08-23).** `npx tsc --noEmit` fails with 7 `TS2339` errors in three files nothing imports: [src/canvas/NodeEditor.tsx](../../src/canvas/NodeEditor.tsx) (`nodeEditor`, `setNodeEditor` missing on `AppState`), [src/docs/SourceEditor.tsx](../../src/docs/SourceEditor.tsx) (`sourceEditorOpen`, `setSourceEditorOpen` missing on `DocsState`), [src/preview/PlayerModal.tsx](../../src/preview/PlayerModal.tsx) (`playerNodeId`, `openPlayer` missing on `AppState`). Because `npm run build` is `tsc --noEmit && vite build`, it stops at the first half; because `npm run tauri build` starts with `npm run build`, it stops too. `npm run dev`, `npm run tauri dev` and `npm run test` all still work, because Vite and vitest strip types without checking them. **Fix: delete the three files (I found zero importers), or update them to the current store fields; then `npx tsc --noEmit` should exit 0 and the build pipeline in 4.5/4.6 runs as described.** Full table of the errors in 4.5.
+**Read this one first — the release build was broken until Phase 0 (2026-08-28).** `npx tsc --noEmit` failed with 7 `TS2339` errors in three files nothing imported: `src/canvas/NodeEditor.tsx` (`nodeEditor`, `setNodeEditor` missing on `AppState`), `src/docs/SourceEditor.tsx` (`sourceEditorOpen`, `setSourceEditorOpen` missing on `DocsState`), `src/preview/PlayerModal.tsx` (`playerNodeId`, `openPlayer` missing on `AppState`). Because `npm run build` is `tsc --noEmit && vite build`, it stopped at the first half; because `npm run tauri build` starts with `npm run build`, it stopped too. `npm run dev`, `npm run tauri dev` and `npm run test` all still worked, because Vite and vitest strip types without checking them. **Phase 0 deleted the three files** (zero importers); `npx tsc --noEmit` exits 0, `npm run build` writes `dist/`, and `npm run check` guards every commit through the pre-commit hook. The old error table is kept in 4.5 as a worked example.
 
-1. **"Only `platform.ts` touches Tauri" is no longer true.** `platform.ts`'s header ([platform.ts:2](../../src/platform/platform.ts#L2)) and `docs/CODE_TOUR.md` both say so, but 9 files import `@tauri-apps/*` today (`docsStore.ts`, `galleryMedia.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `RightPanel.tsx`, `platform.ts`, `promptsStore.ts`), and [galleryMedia.ts:6](../../src/gallery/galleryMedia.ts#L6) / [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39) each keep a private copy of `isTauri`. Stale comment; the design intent still stands.
-2. **README's test count is stale.** "15 tests" ([README.md:197](../../README.md#L197)) is 15 files / 107 cases.
+1. **"Only `platform.ts` touches Tauri" is no longer true.** `platform.ts`'s header ([platform.ts:2](../../src/platform/platform.ts#L2)) says so, but 7 files import `@tauri-apps/*` today (`docsStore.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `platform.ts`, `promptsStore.ts`), and [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39) keeps a private copy of `isTauri`. Stale comment; the design intent still stands. (Before Phase 0 it was nine files; `galleryMedia.ts` and `RightPanel.tsx` are gone.)
+2. **Test counts drift.** README used to say "15 tests" (that was the number of *files*); the line now just says "vitest unit tests". Today: 14 files / 103 cases. If you quote a number, re-count.
 3. **Port 5173 is sacred.** If another Vite project is running, `npm run dev` fails on purpose; `npm run tauri dev` would otherwise hang on a blank window. Close the other server ([README.md:209](../../README.md#L209)).
 4. **Two IndexedDB homes.** Dev-mode data lives under the `http://localhost:5173` origin (folder name seen on disk: `http_localhost_5173.indexeddb.leveldb`); an installed release build uses a different origin, so its canvases start empty. Chrome's demo mode is a third, separate database. None of these sync.
 5. **`src-tauri/` must never be watched by Vite.** The EBUSY crash described at [vite.config.ts:12-15](../../vite.config.ts#L12) kills the whole dev command. If you restructure folders, keep both ignore matchers.
@@ -665,10 +671,10 @@ Events/listeners this layer installs: the two `window` listeners in [main.tsx:11
 9. **Google Fonts are fetched at every start** ([index.html:6-11](../../index.html#L6)). Offline, the look changes slightly (Segoe UI fallback). This is also an outbound network request an installed desktop app makes.
 10. **`csp: null` and `assetProtocol.scope: ["**"]`** are the most permissive settings. Fine for a personal tool; worth tightening before wide distribution.
 11. **Three copies of the version string** (`package.json`, `tauri.conf.json`, `Cargo.toml`). Nothing checks they agree.
-12. **`node_modules` is slightly behind `package-lock.json`** on this machine (react/react-dom 19.2.7 vs 19.2.8, esbuild, rollup, lucide-react 1.24.0 vs 1.30.0). Run `npm install` after pulling a changed lock file.
-13. **No `dist/` and no `target/release/` exist here.** Only the debug exe has been built on this machine. `npm run preview` will fail until `npm run build` has run — and `npm run build` itself cannot succeed until the three dead files at the top of this section are dealt with.
-14. **Stray files.** `a.json` at the repo root is a sample document-line JSON (`"index": "H1-L1"`, `"kind": "hook"`…); nothing imports it. `public/` is empty. `src-tauri/B Roll Software.code-workspace` is a VS Code workspace pointing at `../..`; the build ignores it.
-15. **This folder is not a git repository** even though `.gitignore` files are in place.
+12. **`node_modules` can fall behind `package-lock.json`.** It did on this machine until Phase 0's `npm install` (see 5.2). Run `npm install` after pulling a changed lock file.
+13. **`dist/` exists, `target/release/` does not.** `npm run build` has been run since Phase 0, so `npm run preview` works; but no release exe or MSI has been built on this machine yet (only the debug exe from Aug 9).
+14. **Stray files.** `a.json` at the repo root is a sample document-line JSON (`"index": "H1-L1"`, `"kind": "hook"`…); nothing imports it (Phase 0 committed it as-is because three chapters cite it). `public/` is empty. `src-tauri/B Roll Software.code-workspace` is a VS Code workspace pointing at `../..`; the build ignores it and git ignores it too.
+15. **This folder is a git repository since Phase 0** (28 Aug 2026), with a husky pre-commit hook that runs `npm run check`. Commits that fail the type check or a test are refused.
 16. **Debug vs release console.** In `tauri dev` a console window may appear behind the app (debug builds are console programs); in release it is hidden by the `windows_subsystem` attribute ([main.rs:4](../../src-tauri/src/main.rs#L4)). The page's own `console.log` output never goes to that console; it goes to the WebView2 devtools (Tauri enables them in debug builds by default — Tauri's documented behaviour, not set anywhere in this repo).
 17. **`globals: true` in vitest is effectively unused** — every test imports `describe/it/expect` explicitly. Removing it would also require removing `"vitest/globals"` from `tsconfig.json`; leaving both is harmless.
 18. **`beforeDevCommand` runs `npm run dev`, not Vite directly**, so any change you make to the `dev` script (flags, env) is picked up by Tauri too.
@@ -707,5 +713,5 @@ Events/listeners this layer installs: the two `window` listeners in [main.tsx:11
 10. **Q:** Where does a test get an IndexedDB from, given `environment: "node"`?
     **A:** From `import "fake-indexeddb/auto"` at the top of the test file, which installs an in-memory IndexedDB on Node's global.
 
-11. **Q:** Today `npm run tauri dev` opens the app fine and all 107 tests pass, yet `npm run tauri build` fails before cargo even starts. How can both be true?
-    **A:** `tauri dev` runs Vite, and vitest runs the tests; both strip TypeScript types without checking them. `tauri build` first runs `npm run build`, which starts with `tsc --noEmit`, and tsc checks every file under `src/` — including three dead files (`NodeEditor.tsx`, `SourceEditor.tsx`, `PlayerModal.tsx`) that reference store fields that no longer exist. tsc exits non-zero, `&&` stops the chain, the Tauri CLI aborts.
+11. **Q:** Before Phase 0, `npm run tauri dev` opened the app fine and all the tests passed, yet `npm run tauri build` failed before cargo even started. How could both be true?
+    **A:** `tauri dev` runs Vite, and vitest runs the tests; both strip TypeScript types without checking them. `tauri build` first runs `npm run build`, which starts with `tsc --noEmit`, and tsc checks every file under `src/` — including, back then, three dead files (`NodeEditor.tsx`, `SourceEditor.tsx`, `PlayerModal.tsx`) that referenced store fields that no longer existed. tsc exited non-zero, `&&` stopped the chain, the Tauri CLI aborted. Phase 0 deleted the files; `npm run check` now catches this class of problem before a commit.
