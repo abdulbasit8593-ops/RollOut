@@ -6,7 +6,7 @@
 - Commands `run.cancel {runId | nodeId}`, `run.cancelAll`, `system.snapshot` (72 total); the ✕ on queued/generating result cards; `KernelApi` (`src/kernel/kernel.ts` + `commands/kernelWiring.ts`).
 - The **Processes** tab (`view: "processes"`): active runs with Cancel, recent finished, queue/ingest/busy counters, the action-log tail, the ONE shared engine chip (`engine.modeChanged`).
 - Ingest probes are `ingest.probe` runs (not cancellable); `ingestStats()`.
-- Tests 32 files / 226 → 33 files / 250; `flowEngine.test.ts` untouched (one error entry per failed job still pinned).
+- Tests 32 files / 226 → 34 files / 253; `flowEngine.test.ts` untouched (one error entry per failed job still pinned).
 
 ## Phase 3 — Event bus + structured terminal
 - `src/kernel/events/`: the hub (microtask delivery, `ns.*`/`*` patterns, keep-last throttle, DEV payload guard, contained listeners) + the synchronous `work.pendingChanged` stream.

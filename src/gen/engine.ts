@@ -91,6 +91,7 @@ function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx |
   const ctrl = new AbortController();
   attachCancel(run.runId, () => ctrl.abort());
   const runCtx: EventCtx = { ...ctx, runId: run.runId };
+  // only the "generating" phase moves the run here; the settle transitions (done/failed/cancelled) live in track()
   const onPhase = (onStatus: ((p: JobPhase) => void) | undefined) => (phase: JobPhase) => {
     if (phase === "generating") safeTransition(run.runId, "running");
     onStatus?.(phase);
@@ -101,7 +102,8 @@ function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx |
       safeTransition(run.runId, "done");
       return result;
     } catch (err) {
-      if (isCancellation(err) || ctrl.signal.aborted) safeTransition(run.runId, "cancelled");
+      // the queue already folded "aborted" into the rejection, so the card, the terminal and the run agree on ONE predicate
+      if (isCancellation(err)) safeTransition(run.runId, "cancelled");
       else safeTransition(run.runId, "failed", err);
       throw err;
     }
@@ -146,7 +148,7 @@ export async function generateImage(req: GenerateRequest): Promise<GenerateResul
     run: (jctx) =>
       transport().generateImage(
         { prompt: req.prompt, model: req.model, aspect: req.aspect, width: w, height: h, seed: req.seed, priority: req.priority ?? "normal" },
-        { signal: jctx.signal, progress: jctx.progress },
+        { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
       ),
   }));
 }
@@ -193,7 +195,7 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
     run: (jctx) =>
       transport().generateVideo(
         { prompt: req.prompt, model: req.model, aspect, subMode: req.mode ?? "frames", width: w, height: h, durationSec: req.durationSec, seed: req.seed, priority: req.priority ?? "normal" },
-        { signal: jctx.signal, progress: jctx.progress },
+        { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
       ),
   }));
 }

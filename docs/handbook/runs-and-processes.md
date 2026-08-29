@@ -71,7 +71,7 @@ The owner of the work owns the `AbortController`; everything below only **observ
 4. **The card.** `genFeature`'s catch branches on `isCancellation(err)` → `updateNodeData({ status: "cancelled" })`: a calm gray state, no error text, **no undo snapshot** (a cancel is not a user edit of the graph; the batch insert stays the one undo step). It piles like a failed card.
 5. **The run.** The engine sees the rejection, `transition(runId, "cancelled")` → `run.finished { status: "cancelled" }`.
 
-What cancel does **not** do: recall a job Google already has (credits may still be spent — the terminal says so), cancel an ingest probe, or touch a card that already finished (`run.cancel` answers `NOT_FOUND`).
+What cancel does **not** do: recall a job Google already has (credits may still be spent — the terminal says so; a cancel during the media *download* prints a second honesty line, because then the job definitely finished), cancel an ingest probe, or touch a card that already finished (`run.cancel {nodeId}` answers `cancelled: 0` — clicking ✕ as a job settles is a harmless no-op; an unknown `runId` is `NOT_FOUND`). A finished run drops its `cancel`, so `getRuns().recent` rows are never cancellable.
 
 ## The Processes tab
 
@@ -83,4 +83,4 @@ What cancel does **not** do: recall a job Google already has (credits may still 
 
 ## The NOT_CONFIGURED error story
 
-Every error that reaches a card or an agent has the house shape `{ code, message, detail? }` (`docs/handbook/errors.md`). The canonical example is a Run in flow mode with no FlowPilot base URL: `requireConfig()` throws `FlowApiError` with code `NOT_CONFIGURED` **before any network call**; the queue writes ONE error line with the detail ("Set baseUrl via setFlowConfig() … run.py"), the card shows `NOT_CONFIGURED: FlowPilot base URL is not configured.`, the run finishes `failed` with that plain error on the record and on `run.finished`, and `tests/flowEngine.test.ts` pins that no fetch happened. The spec's older name for this code, `CONFIG_MISSING`, does not exist in code — `NOT_CONFIGURED` is the word.
+Every error that reaches a card or an agent has the house shape `{ code, message, detail? }` (`docs/handbook/errors.md` — the same story, told from the error side). The canonical example is a Run in flow mode with no FlowPilot base URL: `requireConfig()` throws `FlowApiError` with code `NOT_CONFIGURED` **before any network call**; the queue writes ONE error line with the detail ("Set baseUrl via setFlowConfig() … run.py"), the card shows `NOT_CONFIGURED: FlowPilot base URL is not configured.`, the run finishes `failed` with that plain error on the record and on `run.finished`, and `tests/flowEngine.test.ts` pins that no fetch happened. The spec's older name for this code, `CONFIG_MISSING`, does not exist in code — `NOT_CONFIGURED` is the word.

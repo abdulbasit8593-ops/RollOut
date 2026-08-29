@@ -1,6 +1,6 @@
 /**
  * The one error shape that crosses kernel boundaries.
- *   code    — machine-readable, SCREAMING_CASE (e.g. "CONFIG_MISSING", "BAD_PARAMS")
+ *   code    — machine-readable, SCREAMING_CASE (e.g. "NOT_CONFIGURED", "BAD_PARAMS")
  *   message — short, card/agent-safe, NEVER contains the code
  *   detail  — long, says what to do next (stack, response body, a checklist)
  * Modeled on the app's FlowApiError/errorParts house style, but the kernel
@@ -26,7 +26,7 @@ export class KernelError extends Error {
 
 /** The wire shape of an error — what CommandResult.error and events carry. */
 export const KernelErrorSchema = z.object({
-  code: z.string().describe("machine-readable SCREAMING_CASE code, e.g. CONFIG_MISSING"),
+  code: z.string().describe("machine-readable SCREAMING_CASE code, e.g. NOT_CONFIGURED"),
   message: z.string().describe("short, card/agent-safe; never contains the code"),
   detail: z.string().optional().describe("long text that says what to do next"),
 });

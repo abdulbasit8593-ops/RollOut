@@ -52,13 +52,16 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
       <NoteBadge nodeId={id} />
       {p.kind !== "ready" ? (
         <div className={p.className} title={p.isError ? (d.error ?? "Generation failed") : d.prompt}>
-          {(p.kind === "queued" || p.kind === "generating") && (
+          {!d.stacked && (p.kind === "queued" || p.kind === "generating") && (
             <button
               className="gen-cancel-btn nodrag"
               title="Cancel this generation"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                void run("run.cancel", { nodeId: id });
+                void run("run.cancel", { nodeId: id }).then((r) => {
+                  if (r.ok && (r.value as { cancelled: number }).cancelled > 0) useApp.getState().toast("Generation cancelled");
+                });
               }}
             >
               <X size={12} />
@@ -68,6 +71,8 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
           <div>{p.label}</div>
           {p.isError ? (
             <div className="small-name fail-reason">{d.error ?? "unknown error"}</div>
+          ) : p.kind === "cancelled" ? (
+            <div className="small-name">stopped by you — no result</div>
           ) : (
             <div className="small-name">
               {videoModelById(d.videoModel).name} · {d.durationSec}s

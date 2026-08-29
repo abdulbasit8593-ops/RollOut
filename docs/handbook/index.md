@@ -15,6 +15,6 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | [runs-and-processes.md](runs-and-processes.md) | the run registry (guarantee/enrich split), the state machine, cancellation end to end, the Processes tab, `KernelApi`/`system.snapshot`, the `NOT_CONFIGURED` story | Phase 4: runs are live |
 | [media-plane.md](media-plane.md) | `MediaHandle`, `MediaMeta`, `handleId` | stub until Phase 5 |
 | [plugins.md](plugins.md) | manifests, contribution points, the citizenship contract | stub until Phase 7 |
-| [errors.md](errors.md) | `KernelError` house style, the CONFIG_MISSING story | Phase 1 |
+| [errors.md](errors.md) | `KernelError` house style, the NOT_CONFIGURED story | Phase 1 |
 
 Source of truth for every shape: `src/kernel/protocol/` (zod schemas with `.describe()` on every field). The folder rule — no React, React Flow, Tauri, zustand or slice imports under `src/kernel/` — is enforced by `tests/kernelImports.test.ts`. The bus lives in `src/kernel/commands/`; the app registers its commands from `src/commands/` (Phase 2).

@@ -145,7 +145,7 @@ Let us drop `shot_01.mp4` and `notes.txt` onto the canvas.
 
 12. **React re-renders the card.** `AssetNode` is subscribed through React Flow's node props. Now `d.status === "ready"`, so `usePosterUrl(d.posterKey)` ([`AssetNode.tsx:30`](../../src/canvas/nodes/AssetNode.tsx#L30)) finds the cached URL synchronously (it was primed in step 10) and the card renders `<img className="poster" src="blob:…">` ([`:91-92`](../../src/canvas/nodes/AssetNode.tsx#L91)) plus the `uploaded` flag, the duration badge (`formatDuration`), and the file name ([`:98-102`](../../src/canvas/nodes/AssetNode.tsx#L98)).
 
-13. **Counter down, next task.** `finally { workPending(-1, "ingest", { nodeId }) }` ([controller.ts:323](../../src/state/controller.ts#L323)) — and the probe outcome is announced as `ingest.probed {nodeId, ok, ms[, error]}`; the queue's own `.finally` decrements `running` and calls `pump()` again ([`ingestQueue.ts:40-44`](../../src/media/ingestQueue.ts#L40)).
+13. **Counter down, next task.** `finally { workPending(-1, "ingest", { nodeId }) }` ([controller.ts:323](../../src/state/controller.ts#L323)) — and the probe outcome is announced as `ingest.probed {nodeId, ok, ms[, error]}` and moves the probe's `ingest.probe` run to `done`/`failed` (Phase 4, `safeTransition`); the queue's own `.finally` decrements `running` and calls `pump()` again ([`ingestQueue.ts:40-44`](../../src/media/ingestQueue.ts#L40)).
 
 14. **Autosave.** The `canvasStore.subscribe` in [`controller.ts:66-68`](../../src/state/controller.ts#L66) saw `rev` change (twice: placeholder + hydrate) and scheduled `saveNow` 500 ms later; the console shows `canvas.saved`. The poster bytes were already saved in step 10; the canvas JSON only stores the *key* `poster:<nodeId>`.
 

@@ -39,6 +39,8 @@ export interface EventHub {
   flushThrottled(): void;
   /** Deliver ONE pending throttled key now (e.g. the old canvas's pending change on switch). No-op when nothing is pending. */
   flushThrottledKey(key: string): void;
+  /** Forget ONE pending throttled key WITHOUT delivering it (a run that was reset away). No-op when nothing is pending. */
+  dropThrottledKey(key: string): void;
 }
 
 export function matchesPattern(pattern: EventPattern, name: string): boolean {
@@ -137,6 +139,12 @@ export function createEventHub(opts: { guardPayloads?: boolean } = {}): EventHub
       clearTimeout(p.timer);
       pending.delete(key);
       hub.emit(p.name, p.payload, p.ctx);
+    },
+    dropThrottledKey(key) {
+      const p = pending.get(key);
+      if (!p) return;
+      clearTimeout(p.timer);
+      pending.delete(key);
     },
   };
   return hub;

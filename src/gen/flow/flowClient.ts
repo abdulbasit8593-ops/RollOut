@@ -218,7 +218,7 @@ async function runJob(
   settings: FlowPilotSettings,
   ctx: TransportCtx | undefined,
   logTag: string,
-): Promise<{ job: GenerationJob; clip: JobClip }> {
+): Promise<{ job: GenerationJob; clip: JobClip; jobId: string }> {
   const signal = ctx?.signal;
   // 1 · SUBMIT
   const payload = { prompt, settings, ...(projectId ? { projectId } : {}) };
@@ -264,7 +264,7 @@ async function runJob(
     } else if (++unchangedPolls % 10 === 0) {
       term.debug("flow", `job ${jobId}: still ${j.status} (${elapsed()})`);
     }
-    ctx?.progress?.(undefined, `still ${j.status} at Google, ${elapsed()}`);
+    if (j.status !== "complete" && j.status !== "failed") ctx?.progress?.(undefined, `still ${j.status} at Google, ${elapsed()}`); // never "still complete"
     if (j.status === "failed") {
       throw new FlowApiError(j.error || "Google Flow marked the generation failed.", {
         code: "JOB_FAILED",
@@ -275,7 +275,7 @@ async function runJob(
   }, `job ${jobId}`, signal);
   } catch (e) {
     // the honest line: we can stop listening, we cannot recall a job Google already has
-    if (isCancellation(e)) term.info("flow", `${logTag} job ${jobId} cancelled after ${elapsed()} — FlowPilot may still finish it server-side; we stopped listening`);
+    if (isCancellation(e)) term.withCtx(ctx?.ctx).info("flow", `${logTag} job ${jobId} cancelled after ${elapsed()} — FlowPilot may still finish it server-side; we stopped listening`);
     throw e;
   }
   term.info("flow", `${logTag} job ${jobId} complete in ${elapsed()} — downloading media`);
@@ -289,7 +289,18 @@ async function runJob(
       detail: JSON.stringify(job, null, 2),
     });
   }
-  return { job, clip: clips[0] };
+  return { job, clip: clips[0], jobId };
+}
+
+/** The download window: the job is COMPLETE server-side, so a cancel here means credits were spent — say so (review S7). */
+async function downloadBytes(url: string, ctx: TransportCtx | undefined, jobId: string, what: string): Promise<Blob> {
+  ctx?.progress?.(undefined, `downloading ${what}…`); // a heartbeat, so a long download never looks stalled
+  try {
+    return await fetchBytes(url, ctx?.signal);
+  } catch (e) {
+    if (isCancellation(e)) term.withCtx(ctx?.ctx).info("flow", `${what} download cancelled — job ${jobId} finished server-side; the media exists and credits were spent`);
+    throw e;
+  }
 }
 
 /* ------------------------- local pixel inspection ------------------------ */
@@ -335,8 +346,8 @@ export const flowTransport: FlowTransport = {
     };
     term.debug("flow", `image submit → ${modelName} ${req.aspect}`, `prompt: ${req.prompt}`);
 
-    const { clip } = await runJob(baseUrl, projectId, req.prompt, settings, ctx, "image");
-    const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`, ctx?.signal);
+    const { clip, jobId } = await runJob(baseUrl, projectId, req.prompt, settings, ctx, "image");
+    const blob = await downloadBytes(`${baseUrl}${clip.clipUrl}`, ctx, jobId, "media");
     const { width, height, avgColor } = await inspectImage(blob, { w: req.width, h: req.height });
     term.debug("flow", `image done → ${clip.mediaName ?? "?"} ${width}×${height} (${Math.round(blob.size / 1024)} KB)`);
     return { blob, width, height, avgColor };
@@ -359,17 +370,18 @@ export const flowTransport: FlowTransport = {
       `prompt: ${req.prompt}`,
     );
 
-    const { clip } = await runJob(baseUrl, projectId, req.prompt, settings, ctx, "video");
-    const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`, ctx?.signal);
+    const { clip, jobId } = await runJob(baseUrl, projectId, req.prompt, settings, ctx, "video");
+    const blob = await downloadBytes(`${baseUrl}${clip.clipUrl}`, ctx, jobId, "media");
 
     // Poster: best-effort thumbnail — a missing thumb must not fail the job.
     let poster: Blob;
     try {
       poster = clip.thumbUrl
-        ? await fetchBytes(`${baseUrl}${clip.thumbUrl}`, ctx?.signal)
+        ? await downloadBytes(`${baseUrl}${clip.thumbUrl}`, ctx, jobId, "thumbnail")
         : new Blob([], { type: "image/jpeg" });
       if (!clip.thumbUrl) term.warn("flow", `video ${clip.mediaName ?? "?"} came without a thumbUrl`);
     } catch (e) {
+      if (isCancellation(e)) throw e; // a cancel is not a missing thumbnail
       term.warn("flow", `thumbnail fetch failed for ${clip.mediaName ?? "?"} — card shows a flat poster`,
         e instanceof Error ? e.message : String(e));
       poster = new Blob([], { type: "image/jpeg" });

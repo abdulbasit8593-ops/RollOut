@@ -280,6 +280,7 @@
 - **result / result card** — a `genImage` or `genVideo` node: one output card of a Run (`RESULT_KINDS`). *(07, 10)*
 - **`rev`** — a revision counter in `canvasStore` that goes up on every change worth saving; the autosave compares it with `lastSavedRev`. *(04, 06, 07)*
 - **root (library)** — a folder the user pointed the Library at (a "directory" in the UI), or a virtual canvas root; type `LibraryRoot`. *(11)*
+- **run (kernel)** — one unit of slow work the kernel tracks (a generation, an ingest probe) with a guaranteed lifecycle `queued → running → done | failed | cancelled | interrupted`; lives in `src/kernel/runs/runRegistry.ts`; "stalled" is a derived flag, not a status. *(17)*
 - **Rust / rustup** — the compiled language of the shell / the installer-updater for the Rust toolchain (`rustc` + `cargo`). *(01, 02)*
 
 ## S
@@ -310,7 +311,6 @@
 
 ## T
 
-- **run (kernel)** — one unit of slow work the kernel tracks (a generation, an ingest probe) with a guaranteed lifecycle `queued → running → done | failed | cancelled | interrupted`; lives in `src/kernel/runs/runRegistry.ts`; "stalled" is a derived flag, not a status. *(17)*
 - **tab / view** — in this app just a string in `appStore.view` (`"canvas" | "library" | "prompts" | "docs" | "settings" | "processes"`; the never-used `"gallery"` member was removed in Phase 0, `"processes"` — the runs/queue/cancel tab — was added in Phase 4), not a browser tab. *(14)*
 - **tainted canvas** — drawing a cross-origin image/video onto a `<canvas>` marks it tainted and `toBlob()` refuses; file-served media (`asset.localhost`) counts as cross-origin, so the clip editor re-fetches bytes into a same-origin `blob:` URL. *(11)*
 - **Tauri** — the framework that wraps a web page in a native window (Rust host + webview), provides file dialogs, file access, the asset protocol and IPC. Version 2. *(01, 03)*

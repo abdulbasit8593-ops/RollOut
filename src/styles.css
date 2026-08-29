@@ -2104,7 +2104,8 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
   display: flex; align-items: center; justify-content: center; cursor: pointer;
   opacity: 0; transition: opacity 0.13s; z-index: 6; backdrop-filter: blur(2px);
 }
-.react-flow__node:hover .gen-cancel-btn { opacity: 1; }
+.react-flow__node:hover .gen-cancel-btn, .gen-cancel-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .gen-cancel-btn { opacity: 0.75; } }
 .gen-cancel-btn:hover { border-color: var(--danger, #e5636e); color: var(--danger, #e5636e); }
 
 /* ---- Processes tab (Phase 4) ---- */

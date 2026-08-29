@@ -6,6 +6,7 @@
  * every endpoint path, auth header, and poll shape goes there and ONLY there.
  */
 import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
+import type { EventCtx } from "../../kernel/protocol/events";
 
 /** Priority lane a job is submitted on (Flow-side and local-queue-side). */
 export type JobPriority = "low" | "normal" | "high";
@@ -63,6 +64,8 @@ export interface FlowVideoResult {
 export interface TransportCtx {
   signal?: AbortSignal;
   progress?: (pct?: number, note?: string) => void;
+  /** correlation ids (runId, nodeId, commandId…) for the transport's own terminal lines */
+  ctx?: EventCtx;
 }
 
 /** What a generator implementation must provide. */

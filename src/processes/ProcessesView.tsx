@@ -1,14 +1,15 @@
 /**
  * The Processes tab (Phase 4, P4.6): what the kernel is doing right now.
- *   • active runs — label · kind · node link · status (stalled = yellow, not a
+ *   • active runs — label · kind · card link · status (stalled = yellow, not a
  *     status) · waited · elapsed · progress note · Cancel
  *   • recently finished runs (the registry's ring)
  *   • pressure: queue slots, ingest depth, the busy counter, terminal lines
  *   • the ONE shared engine chip, and the tail of the action log
- * Renders fine with zero runs. Reads the registry on every run.* event and on
- * a 1 s tick (elapsed times, stall detection); every mutation goes through the
- * bus (`run(...)`). Hardcoded in the TopBar now; Phase 7 turns it into a tab
- * contribution — the proof that contributions work.
+ * Renders fine with zero runs. The registry is read through one cached
+ * snapshot (useSyncExternalStore) invalidated by run.* events and, while
+ * something is active, by a 1 s tick (elapsed times, stall detection); every
+ * mutation goes through the bus (`run(...)`). Hardcoded in the TopBar now;
+ * Phase 7 turns it into a tab contribution — the proof that contributions work.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Ban, Crosshair, XCircle } from "lucide-react";
@@ -18,33 +19,80 @@ import { commandBus } from "../kernel/commands/bus";
 import { queueStats } from "../gen/jobQueue";
 import { ingestStats } from "../state/controller";
 import { useApp } from "../state/appStore";
+import { canvasStore } from "../state/canvasStore";
 import { useTerminal } from "../terminal/terminalStore";
 import { run } from "../commands/ui";
 import { EngineChip } from "../gen/EngineChip";
 
+/* ---- the registry as an external store: one cached snapshot, invalidated by events and the tick ---- */
+let version = 0;
+let cachedVersion = -1;
+let cached = runRegistry.getRuns();
+const listeners = new Set<() => void>();
+function invalidate(): void {
+  version++;
+  for (const l of listeners) l();
+}
+on("run.*", invalidate); // module evaluation, like the appStore adapter
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+function snapshot() {
+  if (cachedVersion !== version) {
+    cached = runRegistry.getRuns();
+    cachedVersion = version;
+  }
+  return cached;
+}
+function useRuns() {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/** A clock that only ticks while it is needed (ms = 0 → no interval). */
 function useTick(ms: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms);
+    if (ms <= 0) return;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      invalidate(); // elapsed / stalled are derived at read time
+    }, ms);
     return () => clearInterval(id);
   }, [ms]);
   return now;
 }
 
-/** The registry as React state: re-read on every run.* event and on the tick. */
-function useRuns(now: number) {
-  const [, bump] = useState(0);
-  useEffect(() => on("run.*", () => bump((n) => n + 1)), []);
-  void now;
-  return runRegistry.getRuns();
-}
-
+const ACTIVE_CAP = 50;
+const RECENT_CAP = 30;
 const secs = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
 const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour12: false });
 
-function showNode(nodeId: string) {
-  useApp.getState().setPendingFocus({ key: "id", value: nodeId });
-  void run("view.set", { view: "canvas" });
+/** Show the run's card: switch to its canvas first (a run outlives tab switches), then the canvas view, then focus. */
+async function showNode(r: RunView): Promise<void> {
+  if (!r.nodeId) return;
+  if (r.canvasId && r.canvasId !== canvasStore.getState().id) {
+    const sw = await run("workspace.switchCanvas", { canvasId: r.canvasId });
+    if (!sw.ok) return;
+  }
+  const v = await run("view.set", { view: "canvas" });
+  if (!v.ok) return;
+  useApp.getState().setPendingFocus({ key: "id", value: r.nodeId });
+}
+
+async function cancelRun(runId: string): Promise<void> {
+  const r = await run("run.cancel", { runId });
+  if (r.ok) useApp.getState().toast("Run cancelled");
+}
+
+function HeaderRow() {
+  return (
+    <div className="proc-row proc-header">
+      <span>run</span><span>kind</span><span /><span>status</span><span>waited</span><span>elapsed</span><span>progress</span><span />
+    </div>
+  );
 }
 
 function RunRow({ r, now }: { r: RunView; now: number }) {
@@ -55,9 +103,9 @@ function RunRow({ r, now }: { r: RunView; now: number }) {
   return (
     <div className={`proc-row ${statusClass}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
       <span className="proc-label ell">{r.label}</span>
-      <span className="proc-kind">{r.pluginId ?? r.kind}</span>
+      <span className="proc-kind" title={r.pluginId ? `plugin ${r.pluginId}` : "core"}>{r.kind}</span>
       {r.nodeId ? (
-        <button className="chip-btn" title="Show this card on the canvas" onClick={() => showNode(r.nodeId!)}>
+        <button className="chip-btn" title="Show this card on the canvas" onClick={() => void showNode(r)}>
           <Crosshair size={11} /> card
         </button>
       ) : (
@@ -68,7 +116,7 @@ function RunRow({ r, now }: { r: RunView; now: number }) {
       <span className="proc-ms" title="running time">{r.startedAt !== undefined ? secs(elapsed) : "—"}</span>
       <span className="proc-note ell">{r.error ? r.error.message : progress}</span>
       {r.cancellable ? (
-        <button className="chip-btn" title="Cancel this run" onClick={() => void run("run.cancel", { runId: r.runId })}>
+        <button className="chip-btn" title="Cancel this run" onClick={() => void cancelRun(r.runId)}>
           <XCircle size={11} /> Cancel
         </button>
       ) : (
@@ -79,8 +127,8 @@ function RunRow({ r, now }: { r: RunView; now: number }) {
 }
 
 export function ProcessesView() {
-  const now = useTick(1000);
-  const { active, recent } = useRuns(now);
+  const { active, recent } = useRuns();
+  const now = useTick(active.length > 0 ? 1000 : 0);
   const queue = queueStats();
   const ingest = ingestStats();
   const pending = useApp((s) => s.queuePending);
@@ -88,6 +136,8 @@ export function ProcessesView() {
   const actions = useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);
   const cancellable = active.filter((r) => r.cancellable).length;
   const stalled = active.filter((r) => r.stalled).length;
+  const shownActive = active.slice(0, ACTIVE_CAP);
+  const shownRecent = recent.slice(0, RECENT_CAP);
 
   return (
     <div className="processes-view">
@@ -97,7 +147,7 @@ export function ProcessesView() {
           <EngineChip />
         </div>
         <div className="proc-card">
-          <div className="proc-card-title">Queue</div>
+          <div className="proc-card-title">Generation queue</div>
           <div className="proc-big">{queue.running}<small> running</small></div>
           <div className="proc-sub">{queue.queued} waiting for a slot</div>
         </div>
@@ -109,7 +159,7 @@ export function ProcessesView() {
         <div className="proc-card">
           <div className="proc-card-title">Busy counter</div>
           <div className="proc-big">{pending}</div>
-          <div className="proc-sub">what the status bar shows</div>
+          <div className="proc-sub">generations + ingests still in flight (the status bar shows this)</div>
         </div>
         <div className="proc-card">
           <div className="proc-card-title">Terminal</div>
@@ -121,7 +171,7 @@ export function ProcessesView() {
       <div className="proc-section">
         <div className="proc-head">
           <span className="proc-title">Active runs</span>
-          <em>{active.length}</em>
+          <em>{active.length > ACTIVE_CAP ? `${ACTIVE_CAP} of ${active.length}` : active.length}</em>
           {stalled > 0 && <span className="proc-status stalled">{stalled} stalled — no signal for 2 min</span>}
           <span className="grow" />
           {cancellable > 0 && (
@@ -134,10 +184,9 @@ export function ProcessesView() {
           <div className="term-empty">Nothing is running. Press Run on a generator or drop media onto the canvas.</div>
         ) : (
           <div className="proc-table">
-            <div className="proc-row proc-header">
-              <span>run</span><span>kind</span><span /><span>status</span><span>waited</span><span>elapsed</span><span>progress</span><span />
-            </div>
-            {active.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+            <HeaderRow />
+            {shownActive.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+            {active.length > ACTIVE_CAP && <div className="term-empty">+{active.length - ACTIVE_CAP} more</div>}
           </div>
         )}
       </div>
@@ -145,13 +194,14 @@ export function ProcessesView() {
       <div className="proc-section">
         <div className="proc-head">
           <span className="proc-title">Recently finished</span>
-          <em>{recent.length}</em>
+          <em>{recent.length > RECENT_CAP ? `${RECENT_CAP} of ${recent.length}` : recent.length}</em>
         </div>
         {recent.length === 0 ? (
           <div className="term-empty">Finished runs (the last 100) will be listed here.</div>
         ) : (
           <div className="proc-table">
-            {recent.slice(0, 30).map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+            <HeaderRow />
+            {shownRecent.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
           </div>
         )}
       </div>

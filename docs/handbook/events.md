@@ -35,11 +35,11 @@ emitThrottled(`canvas.changed:${id}`, "canvas.changed", payload, ctx, 100); // b
 
 Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class instances, or React Flow node/edge objects (`assertPayloadSerializable` runs on every emit in DEV — `emitThrottled` validates at CALL time, so the blame lands on the call site — and fails the test that tried). Anything that fires per pointer move MUST go through `emitThrottled` (C9). Throttle keys are a global caller-owned namespace and keep-last replaces the *name* too — never reuse one key for two event names; follow the `canvas.changed:${canvasId}` convention. Register app-side sources at module evaluation in a module tests already import — there is no kernel bootstrap in vitest.
 
-## Catalog (live events — Phases 3–4)
+## Catalog (live events — Phases 3–4; `tests/eventsCatalog.test.ts` fails when an `EVENT_NAMES` entry is missing here)
 
 | Name | Fires when | Payload | Delivery |
 | --- | --- | --- | --- |
-| `command.dispatched` / `completed` / `failed` | the bus starts / finishes / rejects a command | id, name, source, undo, durationMs, error? | microtask |
+| `command.dispatched` / `command.completed` / `command.failed` | the bus starts / finishes / rejects a command | id, name, source, undo, durationMs, error? | microtask |
 | `canvas.changed` | **the store's `rev` moved** (throttled ~10/s per canvas, `reason:"store"`), or a canvas was edited in storage (`"safe-delete"`, `"docs-build"`) | canvasId, rev?, reason | throttled (store) / microtask (handlers) |
 | `canvas.saved` | autosave wrote — after the IndexedDB put | canvasId, rev, nodes, edges, ms | microtask |
 | `canvas.opened` | `openCanvas` loaded a document into the store | canvasId, name, nodes | microtask |
@@ -53,7 +53,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `run.progress` | the owner/transport enriched a run (`progress`) — also the heartbeat behind `stalled` | runId, pct?, note? | throttled 100 ms per run, flushed before `run.finished` |
 | `run.finished` | a run reached a terminal status | runId, kind, status, waitedMs, durationMs, error? | microtask |
 | `engine.modeChanged` | `setEngineMode` switched placeholder ⇄ flow | mode | microtask |
-| `media.*`, `plugin.*`, `docsHub.indexed` | reserved: Phases 5, 7, 8 | — | — |
+| `media.urlMinted`, `media.probeCached` · `plugin.activated`, `plugin.failed`, `plugin.installed`, `plugin.disabled` · `docsHub.indexed` | reserved: Phases 5, 7, 8 (declared in `EVENT_NAMES`, nothing emits them yet) | — | — |
 
 ## The `canvas.changed` warning
 

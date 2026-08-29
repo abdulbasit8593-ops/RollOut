@@ -25,7 +25,7 @@ export function registerRunCommands(bus: CommandBus): void {
       name: "run.cancel",
       title: "Cancel run",
       description:
-        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run). The card turns cancelled (calm, not an error); FlowPilot may still finish server-side.",
+        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); FlowPilot may still finish server-side.",
       params: z
         .object({
           runId: z.string().optional().describe("run id (from run.* events or the Processes tab)"),
@@ -44,11 +44,9 @@ export function registerRunCommands(bus: CommandBus): void {
         }
         return { cancelled: 1, runIds: [runId] };
       }
+      // a card whose run just finished is a harmless race (the ✕ was clicked as the job settled) — not an error
       const hit = runRegistry.cancelByNode(nodeId!);
-      if (!hit) {
-        throw new KernelError("NOT_FOUND", `No cancellable run on node "${nodeId}".`, "Only queued/generating result cards have a run; ingest probes cannot be cancelled.");
-      }
-      return { cancelled: 1, runIds: [hit.runId] };
+      return hit ? { cancelled: 1, runIds: [hit.runId] } : { cancelled: 0, runIds: [] };
     },
   );
 

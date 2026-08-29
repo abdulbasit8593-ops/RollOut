@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventHub } from "../src/kernel/events/hub";
 import { createRunRegistry, RECENT_LIMIT } from "../src/kernel/runs/runRegistry";
 import { LEGAL_TRANSITIONS, RUN_STATUSES, type RunStatus } from "../src/kernel/protocol/status";
@@ -12,7 +12,7 @@ import { useApp } from "../src/state/appStore";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
 import { eventHub } from "../src/kernel/events/hub";
 import { setEngineMode } from "../src/gen/engine";
-import { generateImages } from "../src/gen/genFeature";
+import { generateImages, generateVideos } from "../src/gen/genFeature";
 import { canvasStore } from "../src/state/canvasStore";
 import { ingestFiles, ingestStats } from "../src/state/controller";
 import { migrateDoc } from "../src/storage/migrations";
@@ -26,6 +26,27 @@ function emptyDoc(id = "c-runs"): CanvasDoc {
   return { schemaVersion: SCHEMA_VERSION, id, name: "runs", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
 }
 const cardStatus = (id: string) => (canvasStore.getState().nodes.find((n) => n.id === id)?.data as { status?: string; error?: string } | undefined);
+
+/** A job that holds a queue slot until released — the afterEach releases leftovers, because a leaked slot would wedge the module-level queue for every later test. */
+const releasers: (() => void)[] = [];
+function hog(label = "hog"): () => void {
+  let release!: () => void;
+  void submitJob({ label, run: () => new Promise<void>((r) => (release = r)) });
+  const fn = () => release();
+  releasers.push(fn);
+  return fn;
+}
+const offs: (() => void)[] = [];
+beforeEach(() => {
+  expect(queueStats(), "a previous test leaked a queue slot").toEqual({ running: 0, queued: 0 });
+});
+afterEach(async () => {
+  for (const r of releasers.splice(0)) r();
+  for (const off of offs.splice(0)) off();
+  await new Promise((r) => setTimeout(r, 0)); // released hogs settle before the next leak check
+  eventHub.flushThrottled();
+});
+
 
 const errorEntries = () => useTerminal.getState().entries.filter((e) => e.level === "error");
 const infoLine = (re: RegExp) => useTerminal.getState().entries.some((e) => e.level === "info" && re.test(e.text));
@@ -50,7 +71,7 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
     expect(run.createdAt).toBe(1_000);
     await Promise.resolve();
     expect(events).toEqual([
-      { name: "run.created", payload: { runId: run.runId, kind: "gen.image", label: "image x", nodeId: "n1", canvasId: "c1" }, ctx: { runId: run.runId, nodeId: "n1", canvasId: "c1", commandId: "cmd_1" } },
+      { name: "run.created", payload: { runId: run.runId, kind: "gen.image", label: "image x", nodeId: "n1", canvasId: "c1", commandId: "cmd_1" }, ctx: { runId: run.runId, nodeId: "n1", canvasId: "c1", commandId: "cmd_1" } },
     ]);
     expect(reg.getRuns().active.map((r) => r.runId)).toEqual([run.runId]);
   });
@@ -65,8 +86,10 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
         if (from !== "queued" && from !== "running") reg.transition(run.runId, from as RunStatus);
         const legal = LEGAL_TRANSITIONS[from].includes(to);
         const attempt = () => reg.transition(run.runId, to);
-        if (legal) expect(attempt).not.toThrow();
-        else expect(attempt).toThrowError(expect.objectContaining({ code: "BAD_TRANSITION" }));
+        if (legal) {
+          expect(attempt).not.toThrow();
+          expect(reg.getRun(run.runId)?.status).toBe(to);
+        } else expect(attempt).toThrowError(expect.objectContaining({ code: "BAD_TRANSITION" }));
       }
     }
   });
@@ -123,15 +146,16 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
       const run = reg.createRun({ kind: "gen.image", label: "i" });
       reg.transition(run.runId, "running");
       reg.progress(run.runId, 10, "submitted");
+      vi.advanceTimersByTime(100); // the throttle window closes → the timer delivers pct 10
       reg.progress(run.runId, 20, "still queued at Google, 5 s");
       expect(reg.getRuns().active[0].progress).toEqual({ pct: 20, note: "still queued at Google, 5 s" });
-      reg.transition(run.runId, "done");
+      reg.transition(run.runId, "done"); // pct 20 is still pending → flushed BEFORE statusChanged/finished
       vi.useRealTimers();
       await Promise.resolve();
       const names = events.map((e) => e.name);
-      // created, statusChanged(running), progress (flushed), statusChanged(done), finished
-      expect(names).toEqual(["run.created", "run.statusChanged", "run.progress", "run.statusChanged", "run.finished"]);
-      expect(events[2].payload).toEqual({ runId: run.runId, pct: 20, note: "still queued at Google, 5 s" });
+      expect(names).toEqual(["run.created", "run.statusChanged", "run.progress", "run.progress", "run.statusChanged", "run.finished"]);
+      expect(events[2].payload).toEqual({ runId: run.runId, pct: 10, note: "submitted" });
+      expect(events[3].payload).toEqual({ runId: run.runId, pct: 20, note: "still queued at Google, 5 s" });
       // a late progress for a finished/unknown run is ignored, never thrown
       expect(() => reg.progress(run.runId, 99, "late")).not.toThrow();
       expect(() => reg.progress("run_nope", 1)).not.toThrow();
@@ -178,6 +202,9 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
     expect(reg.cancelAll()).toBe(2); // a + b (b again — the owner's abort is idempotent)
     expect(cancelA).toHaveBeenCalledTimes(1);
     expect(cancelB).toHaveBeenCalledTimes(2);
+    reg.transition(a.runId, "cancelled");
+    expect(reg.getRuns().recent[0].cancellable).toBe(false); // a finished run drops its cancel (review M1)
+    expect(reg.cancelRun(a.runId)).toBe(false);
   });
 
   it("unknown ids: transition throws NOT_FOUND; attachCancel throws NOT_FOUND", () => {
@@ -206,6 +233,7 @@ describe("cancellation plumbing — the queue observes the owner's signal (P4.3,
     useTerminal.getState().clear();
     let releaseBlocker!: () => void;
     const blocker = submitJob({ label: "blocker", run: () => new Promise<void>((r) => (releaseBlocker = r)) });
+    releasers.push(() => releaseBlocker());
     const ctrl = new AbortController();
     const run = vi.fn(async () => "never");
     const phases: string[] = [];
@@ -295,10 +323,12 @@ describe("cancellation plumbing — the FlowPilot wire (P4.3, F2/F3)", () => {
     const notes: string[] = [];
     const p = flowTransport.generateImage(req, { signal: ctrl.signal, progress: (_pct, note) => notes.push(note ?? "") });
     await vi.waitFor(() => expect(notes.some((n) => n.startsWith("still queued at Google"))).toBe(true));
+    const fetchesAtAbort = seen.length;
     const t0 = Date.now();
     ctrl.abort();
     await expect(p).rejects.toMatchObject({ code: "CANCELLED" });
-    expect(Date.now() - t0).toBeLessThan(500);
+    expect(seen.length).toBe(fetchesAtAbort); // no further poll after the abort — the loop really stopped
+    expect(Date.now() - t0).toBeLessThan(2000);
     expect(seen.length).toBeGreaterThanOrEqual(2);
     expect(seen.every((s) => s === ctrl.signal)).toBe(true);
     expect(notes[0]).toBe("job accepted — waiting for Google Flow");
@@ -313,9 +343,36 @@ describe("cancellation plumbing — the FlowPilot wire (P4.3, F2/F3)", () => {
     await expect(flowTransport.generateImage(req, { signal: ctrl.signal })).rejects.toMatchObject({ code: "CANCELLED" });
     expect(errorEntries()).toEqual([]);
   });
+
+  it("abort during the media download: CANCELLED, no \"still complete\" note, and the honesty line says the media exists server-side", async () => {
+    setFlowConfig({ pollIntervalMs: 5 });
+    useTerminal.getState().clear();
+    const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/generate-and-return")) return jsonRes({ success: true, accepted: true, jobId: "job-2" });
+      if (url.includes("/api/generation-job")) return jsonRes({ success: true, job: { jobId: "job-2", status: "complete", result: { clips: [{ clipUrl: "/media/clip.png", mediaName: "clip.png" }] } } });
+      // the media download hangs until the signal aborts — like a real slow transfer
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true }));
+    });
+    vi.stubGlobal("fetch", fn);
+    const ctrl = new AbortController();
+    const notes: string[] = [];
+    const p = flowTransport.generateImage(req, { signal: ctrl.signal, progress: (_pct, note) => notes.push(note ?? "") });
+    await vi.waitFor(() => expect(notes.at(-1)).toBe("downloading media…"));
+    ctrl.abort();
+    await expect(p).rejects.toMatchObject({ code: "CANCELLED" });
+    expect(notes.some((n) => n.startsWith("still complete"))).toBe(false);
+    expect(errorEntries()).toEqual([]);
+    expect(infoLine(/media download cancelled .* finished server-side/)).toBe(true);
+  });
 });
 
 describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", () => {
+  // safeTransition swallows an illegal move into console.warn — the adoption tests must prove it never fires
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
   const jsonRes = (obj: unknown) => new Response(JSON.stringify(obj), { status: 200, headers: { "Content-Type": "application/json" } });
   function mockPendingForever() {
     const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -334,6 +391,8 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     setFlowConfig({ concurrency: 2, pollIntervalMs: 2500, baseUrl: "http://127.0.0.1:8001", testMode: true });
     vi.unstubAllGlobals();
     runRegistry.reset();
+    expect(warn.mock.calls.filter((c: unknown[]) => String(c[0]).startsWith("[runs]"))).toEqual([]);
+    warn.mockRestore();
   });
 
   it("cancel while running on the real wire: the poll aborts, the card goes cancelled (no error text), no snapshot, no error entry, the run finishes cancelled", async () => {
@@ -344,7 +403,7 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     setFlowConfig({ pollIntervalMs: 5 });
     mockPendingForever();
     const finished: Record<string, unknown>[] = [];
-    const off = eventHub.on("run.finished", (e) => finished.push(e.payload as Record<string, unknown>));
+    offs.push(eventHub.on("run.finished", (e) => finished.push(e.payload as Record<string, unknown>)));
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { prompt: "castor oil", batch: 1 });
     await generateImages(genId, { ctx: { commandId: "cmd_cancel", canvasId: "c-runs" } });
@@ -362,9 +421,10 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     expect(cardStatus(card.id)?.error).toBeUndefined();
     // the cancel itself never snapshots; the ONE extra snapshot is the settle-time rearrange every
     // finished batch takes — and it already holds the card as cancelled, so undo cannot resurrect "generating"
+    await vi.waitFor(() => expect(canvasStore.getState().past.length).toBe(pastAfterInsert + 1));
     const later = canvasStore.getState().past.slice(pastAfterInsert);
-    expect(later.length).toBeLessThanOrEqual(1);
-    for (const snap of later) expect((snap.nodes.find((n) => n.id === card.id)?.data as { status?: string })?.status).toBe("cancelled");
+    expect(later).toHaveLength(1); // the settle rearrange, and nothing else
+    expect((later[0].nodes.find((n) => n.id === card.id)!.data as { status?: string }).status).toBe("cancelled");
     expect(errorEntries()).toEqual([]);
     expect(infoLine(/may still finish it server-side/)).toBe(true);
     await vi.waitFor(() => expect(finished).toHaveLength(1));
@@ -377,7 +437,6 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     expect(queueLines.length).toBeGreaterThanOrEqual(2);
     for (const l of queueLines) expect(l.ctx?.runId).toBe(active.runId);
     expect(useApp.getState().queuePending).toBe(0);
-    off();
   });
 
   it("cancel while waiting (placeholder mode, concurrency 1): the transport is never asked, the card goes cancelled", async () => {
@@ -385,8 +444,7 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     useTerminal.getState().clear();
     runRegistry.reset();
     setFlowConfig({ concurrency: 1 });
-    let release!: () => void;
-    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const release = hog();
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
     await generateImages(genId, { ctx: { canvasId: "c-runs" } });
@@ -402,15 +460,39 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     const recent = runRegistry.getRuns().recent.filter((r) => r.kind === "gen.image");
     expect(recent.map((r) => r.status).sort()).toEqual(["cancelled", "done"]);
     expect(recent.find((r) => r.status === "cancelled")?.startedAt).toBeUndefined(); // never started
+    // F10 on the placeholder path too: every queue line of this batch carries the run id
+    const lines = useTerminal.getState().entries.filter((e) => e.tag === "queue" && e.ctx?.nodeId);
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    for (const l of lines) expect(l.ctx?.runId).toMatch(/^run_/);
+  });
+
+  it("the video path: cancel while waiting → a calm cancelled card, no error entry (the branch is a hand copy of the image one)", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    useTerminal.getState().clear();
+    runRegistry.reset();
+    setFlowConfig({ concurrency: 1 });
+    hog();
+    const genId = canvasStore.getState().addGenNode("videoGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 1 });
+    await generateVideos(genId, { ctx: { canvasId: "c-runs" } });
+    const card = canvasStore.getState().nodes.find((n) => n.type === "genVideo")!;
+    expect(runRegistry.getRuns().active.filter((r) => r.kind === "gen.video")).toHaveLength(1);
+    expect(runRegistry.cancelByNode(card.id)).toBeDefined();
+    await vi.waitFor(() => expect(cardStatus(card.id)?.status).toBe("cancelled"));
+    expect(cardStatus(card.id)?.error).toBeUndefined();
+    expect(errorEntries()).toEqual([]);
+    expect(runRegistry.getRuns().recent.find((r) => r.kind === "gen.video")?.status).toBe("cancelled");
   });
 
   it("a cancelled card survives reload unchanged — the stale-card rule only rewrites queued/generating", () => {
     const doc = emptyDoc("c-mig");
+    doc.schemaVersion = 3; // a v3 document (the gate names it) — the stamp-to-current branch runs too
     doc.nodes = [
       { id: "g1", type: "genImage", position: { x: 0, y: 0 }, data: { status: "cancelled", genId: "gen", batchId: "b", prompt: "", picked: false, seq: 1 } },
       { id: "g2", type: "genImage", position: { x: 0, y: 0 }, data: { status: "generating", genId: "gen", batchId: "b", prompt: "", picked: false, seq: 2 } },
     ] as CanvasDoc["nodes"];
     const out = migrateDoc(doc);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const byId = (id: string) => out.nodes.find((n) => n.id === id)!.data as { status: string; error?: string };
     expect(byId("g1")).toMatchObject({ status: "cancelled" });
     expect(byId("g1").error).toBeUndefined();
@@ -433,9 +515,9 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     const recent = runRegistry.getRuns().recent.filter((r) => r.kind === "ingest.probe");
     expect(recent).toHaveLength(2);
     for (const r of recent) {
-      expect(["done", "failed"]).toContain(r.status); // Node has no decoder → failed, with the probe error as plain data
+      expect(r.status).toBe("failed"); // Node has no decoder (probe.ts touches `document`) → failed, with the probe error as plain data
       expect(r.nodeId).toBeTruthy();
-      if (r.status === "failed") expect(typeof r.error?.message).toBe("string");
+      expect(typeof r.error?.message).toBe("string");
     }
   });
 });
@@ -457,8 +539,7 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     useTerminal.getState().clear();
     runRegistry.reset();
     setFlowConfig({ concurrency: 1 });
-    let release!: () => void;
-    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const release = hog();
     const bus = testBus();
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 1 });
@@ -468,9 +549,9 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value).toMatchObject({ cancelled: 1, runIds: [expect.stringMatching(/^run_/)] });
     await vi.waitFor(() => expect(cardStatus(card.id)?.status).toBe("cancelled"));
-    const again = await bus.dispatch("run.cancel", { nodeId: card.id });
-    expect(again.ok).toBe(false);
-    if (!again.ok) expect(again.error.code).toBe("NOT_FOUND");
+    const again = await bus.dispatch("run.cancel", { nodeId: card.id }); // the ✕ clicked as the job settled: a no-op, not an error
+    expect(again.ok).toBe(true);
+    if (again.ok) expect(again.value).toEqual({ cancelled: 0, runIds: [] });
     const both = await bus.dispatch("run.cancel", { nodeId: "a", runId: "b" });
     if (!both.ok) expect(both.error.code).toBe("BAD_PARAMS");
     expect(both.ok).toBe(false);
@@ -486,8 +567,7 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     canvasStore.getState().loadDoc(emptyDoc());
     runRegistry.reset();
     setFlowConfig({ concurrency: 1 });
-    let release!: () => void;
-    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const release = hog();
     const bus = testBus();
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 3 });
@@ -519,13 +599,13 @@ describe("engine.modeChanged (F7)", () => {
   afterEach(() => setEngineMode("placeholder"));
   it("setEngineMode announces the new mode once; the same mode is silent", async () => {
     const seen: string[] = [];
-    const off = eventHub.on("engine.modeChanged", (e) => seen.push((e.payload as { mode: string }).mode));
+    offs.push(eventHub.on("engine.modeChanged", (e) => seen.push((e.payload as { mode: string }).mode)));
     setEngineMode("flow");
+    expect(kernel.getSnapshot().engineMode).toBe("flow"); // the snapshot provider is live, not a cached default
     setEngineMode("flow");
     setEngineMode("placeholder");
     await Promise.resolve();
     expect(seen).toEqual(["flow", "placeholder"]);
-    off();
   });
 });
 
@@ -539,8 +619,7 @@ describe("KernelApi + system.snapshot (P4.2, F9)", () => {
     canvasStore.getState().loadDoc(emptyDoc());
     runRegistry.reset();
     setFlowConfig({ concurrency: 1 });
-    let release!: () => void;
-    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const release = hog();
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 1 });
     await generateImages(genId, { ctx: { canvasId: "c-runs" } });
@@ -550,7 +629,7 @@ describe("KernelApi + system.snapshot (P4.2, F9)", () => {
     const r = await bus.dispatch("system.snapshot", {});
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const snap = r.value as { runs: { kind: string; status: string; cancellable: boolean }[]; queue: { running: number; queued: number }; canvas: { nodes: unknown[] } | null; engineMode: string; pending: number; ingest: { pending: number }; schemaVersion: number };
+    const snap = r.value as { project: { id: string | null }; runs: { kind: string; status: string; cancellable: boolean }[]; queue: { running: number; queued: number }; canvas: { nodes: unknown[] } | null; engineMode: string; testMode: boolean; pending: number; ingest: { pending: number }; schemaVersion: number; when: number };
     expect(() => assertPayloadSerializable(snap)).not.toThrow();
     expect(snap.queue).toEqual({ running: 1, queued: 1 });
     expect(snap.runs.map((x) => [x.kind, x.status, x.cancellable])).toEqual([["gen.image", "queued", true]]);
@@ -559,6 +638,9 @@ describe("KernelApi + system.snapshot (P4.2, F9)", () => {
     expect(snap.pending).toBe(1);
     expect(snap.ingest).toEqual({ pending: 0 });
     expect(snap.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(snap.project).toEqual({ id: null }); // no project is entered in this suite
+    expect(snap.testMode).toBe(true);
+    expect(typeof snap.when).toBe("number");
     // the same object the gateway will hold
     expect(kernel.getSnapshot().runs).toHaveLength(1);
     expect(kernel.cancelRun(snap.runs.length ? kernel.getRuns().active[0].runId : "")).toBe(true);
@@ -579,6 +661,7 @@ describe("the Processes tab id (P4.6)", () => {
     expect(r.ok).toBe(true);
     expect(useApp.getState().view).toBe("processes");
     const st = await bus.dispatch("system.status", {});
+    expect(st.ok).toBe(true);
     if (st.ok) expect((st.value as { view: string }).view).toBe("processes");
     await bus.dispatch("view.set", { view: "canvas" });
     const bad = await bus.dispatch("view.set", { view: "task-manager" });

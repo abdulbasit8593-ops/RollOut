@@ -32,6 +32,8 @@ export interface JobRunCtx {
   signal?: AbortSignal;
   /** enrich the run ("still queued at Google, 45 s"); forwarded to opts.onProgress */
   progress: (pct?: number, note?: string) => void;
+  /** the correlation ids, so a transport can narrate with term.withCtx */
+  ctx?: EventCtx;
 }
 
 export interface JobOptions<T> {
@@ -86,7 +88,7 @@ export function submitJob<T>(opts: JobOptions<T>): Promise<T> {
   const signal = opts.signal;
 
   const t = term.withCtx(opts.ctx);
-  const jctx: JobRunCtx = { signal, progress: (pct, note) => opts.onProgress?.(pct, note) };
+  const jctx: JobRunCtx = { signal, progress: (pct, note) => opts.onProgress?.(pct, note), ctx: opts.ctx };
 
   return new Promise<T>((resolve, reject) => {
     const onAbortWhileQueued = () => {
@@ -134,7 +136,8 @@ export function submitJob<T>(opts: JobOptions<T>): Promise<T> {
             if (isCancellation(err) || signal?.aborted) {
               t.info("queue", `#${id} cancelled ${opts.label} after ${elapsed()}s`);
               opts.onPhase?.("cancelled");
-              reject(err instanceof Error ? err : cancelledError());
+              // ONE predicate for everyone downstream (genFeature, the engine): the rejection IS a cancellation
+              reject(isCancellation(err) && err instanceof Error ? err : cancelledError(`the transport said: ${errorParts(err).message}`));
               return;
             }
             const { message, detail } = errorParts(err);
@@ -150,6 +153,7 @@ export function submitJob<T>(opts: JobOptions<T>): Promise<T> {
     opts.onPhase?.("queued");
     if (signal?.aborted) {
       onAbortWhileQueued(); // cancelled before it was even submitted
+      pump(); // the lane may hold others (a concurrency bump while jobs waited)
       return;
     }
     signal?.addEventListener("abort", onAbortWhileQueued, { once: true });

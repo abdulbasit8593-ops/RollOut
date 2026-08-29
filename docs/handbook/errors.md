@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-errors
-description: The B-Roll Canvas KernelError house style (code, short message, long detail that says what to do next), toKernelError duck-typing, and the canonical CONFIG_MISSING story; use when raising or displaying an error.
+description: The B-Roll Canvas KernelError house style (code, short message, long detail that says what to do next), toKernelError duck-typing, and the canonical NOT_CONFIGURED story; use when raising or displaying an error.
 ---
 
 # Errors
@@ -9,7 +9,7 @@ description: The B-Roll Canvas KernelError house style (code, short message, lon
 KernelError { code: "SCREAMING_CASE", message: "short, card-safe", detail?: "what to do next" }
 ```
 
-- `code` is machine-readable (`CONFIG_MISSING`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_RESULT`, `COMMAND_EXISTS`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (list in [commands.md](commands.md)). The Terminal shows caller mistakes as `warn` and real failures as `error`.
+- `code` is machine-readable (`NOT_CONFIGURED`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_RESULT`, `COMMAND_EXISTS`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (list in [commands.md](commands.md)). The Terminal shows caller mistakes as `warn` and real failures as `error`.
 - `message` is what a card or an agent shows — it **never** contains the code.
 - `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the FlowPilot `NETWORK` checklist is the house style). The Terminal shows it under a toggle with a copy button.
 
@@ -21,7 +21,7 @@ A node needs an API key the user never set. The executor's config check throws:
 
 ```text
 KernelError {
-  code: "CONFIG_MISSING",
+  code: "NOT_CONFIGURED",
   message: "WeatherGen needs an API key.",
   detail: "Set it in Settings → Plugins → WeatherGen → API key. The node cannot run without it. (setting: weathergen.apiKey)"
 }

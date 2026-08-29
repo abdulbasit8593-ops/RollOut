@@ -132,7 +132,7 @@ export function createRunRegistry(opts: { hub?: EventHub; now?: () => number } =
       }) as RunRecord;
       active.set(r.runId, r);
       beats.set(r.runId, r.createdAt);
-      hub.emit("run.created", compact({ runId: r.runId, kind: r.kind, label: r.label, pluginId: r.pluginId, nodeId: r.nodeId, canvasId: r.canvasId }), runCtx(r));
+      hub.emit("run.created", compact({ runId: r.runId, kind: r.kind, label: r.label, pluginId: r.pluginId, nodeId: r.nodeId, canvasId: r.canvasId, commandId: r.commandId }), runCtx(r));
       return r;
     },
 
@@ -152,6 +152,7 @@ export function createRunRegistry(opts: { hub?: EventHub; now?: () => number } =
         return;
       }
       r.endedAt = t;
+      delete r.cancel; // a finished run is not cancellable — and this releases the owner's AbortController (review M1)
       hub.flushThrottledKey(progressKey(runId)); // a trailing progress note must never land after run.finished (F12)
       hub.emit("run.statusChanged", compact({ runId, status: to, error: r.error }), ctx);
       active.delete(runId);
@@ -214,6 +215,7 @@ export function createRunRegistry(opts: { hub?: EventHub; now?: () => number } =
     },
 
     reset() {
+      for (const id of active.keys()) hub.dropThrottledKey(progressKey(id)); // no ghost run.progress after a reset
       active.clear();
       recent.length = 0;
       beats.clear();

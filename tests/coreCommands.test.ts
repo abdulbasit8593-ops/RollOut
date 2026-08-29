@@ -40,7 +40,7 @@ const EXPECTED = [
 describe("core command registry", () => {
   it("registers every command the spec names, with valid names and describable schemas", () => {
     const names = bus.listCommands().map((d) => d.name);
-    for (const n of EXPECTED) expect(names, `missing ${n}`).toContain(n);
+    expect([...names].sort()).toEqual([...EXPECTED].sort()); // set equality: a new command must be listed here too
     for (const n of names) expect(n).toMatch(COMMAND_NAME_RE);
     for (const n of names) expect(() => describeCommand(bus.getSpec(n)!)).not.toThrow();
   });
