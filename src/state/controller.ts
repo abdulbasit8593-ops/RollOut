@@ -11,6 +11,8 @@
  */
 import type { XYPosition } from "@xyflow/react";
 import { useApp } from "./appStore";
+import { eventHub } from "../kernel/events/hub";
+import { workPending } from "../kernel/events/work";
 import { canvasStore } from "./canvasStore";
 import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
@@ -276,7 +278,8 @@ queue.onPending = () => {
 /**
  * Queue probe+poster jobs for freshly created placeholder nodes. Exported so
  * the image-gen feature (reference uploads) reuses the exact same pipeline.
- * Callers bumpQueue(+n) beforehand; each job bumps -1 as it finishes.
+ * Callers announce work.pendingChanged(+n) beforehand; each job announces -1
+ * as it finishes (Phase 3 — the counter lives behind the event hub now).
  */
 export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): void {
   for (const { nodeId, file } of created) {
@@ -306,13 +309,13 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
             },
             size,
           );
-          console.info("ingest.job", { path: file.name, ms: Math.round(performance.now() - t0), ok: true });
+          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0) }, { nodeId });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           canvasStore.getState().hydrateAsset(nodeId, { status: "error", error: message });
-          console.warn("ingest.job", { path: file.name, ms: Math.round(performance.now() - t0), ok: false, message });
+          eventHub.emit("ingest.probed", { nodeId, ok: false, ms: Math.round(performance.now() - t0), error: message }, { nodeId });
         } finally {
-          useApp.getState().bumpQueue(-1);
+          workPending(-1, "ingest", { nodeId });
         }
       },
     });
@@ -325,9 +328,9 @@ export function ingestFiles(files: DroppedFile[], origin: XYPosition): void {
   if (ignored > 0) app.toast(`${ignored} non-media file${ignored === 1 ? "" : "s"} ignored`);
   if (kept.length === 0) return;
 
-  console.info("ingest.dropped", { count: kept.length });
+  eventHub.emit("ingest.dropped", { count: kept.length });
   const created = canvasStore.getState().addAssetPlaceholders(kept, origin);
-  app.bumpQueue(created.length);
+  workPending(created.length, "ingest");
   enqueueProbe(created);
 }
 

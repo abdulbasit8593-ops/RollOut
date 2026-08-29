@@ -5,6 +5,7 @@
  * *content* lives in canvasStore instead.
  */
 import { create } from "zustand";
+import { eventHub } from "../kernel/events/hub";
 import type { CanvasMeta, Tool } from "../types";
 
 export interface CtxMenuItem {
@@ -92,7 +93,6 @@ export interface AppState {
   setRenamingNode: (id: string | null) => void;
   setLinesOpen: (open: boolean) => void;
   closeCtxMenu: () => void;
-  bumpQueue: (delta: number) => void;
   toast: (text: string) => void;
   dismissToast: (id: number) => void;
 }
@@ -160,7 +160,6 @@ export const useApp = create<AppState>((set) => ({
   setFocusPrompt: (nodeId) => set({ focusPromptId: nodeId }),
   openCtxMenu: (menu) => set({ ctxMenu: menu }),
   closeCtxMenu: () => set({ ctxMenu: null }),
-  bumpQueue: (delta) => set((s) => ({ queuePending: Math.max(0, s.queuePending + delta) })),
   toast: (text) =>
     set((s) => {
       const id = toastSeq++;
@@ -169,3 +168,12 @@ export const useApp = create<AppState>((set) => ({
     }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
+
+// The one adapter between the kernel's work stream and the UI counter
+// (StatusBar "processing N…", EmptyHint). Installed HERE, at module
+// evaluation, because every test that generates or ingests imports this
+// store — there is no kernel bootstrap in vitest (Phase 3). Clamped at 0 (C27).
+eventHub.on("work.pendingChanged", (e) => {
+  const { delta } = e.payload as { delta: number };
+  useApp.setState((s) => ({ queuePending: Math.max(0, s.queuePending + delta) }));
+});

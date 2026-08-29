@@ -19,6 +19,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import { canvasStore, onEdgeCreated } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
+import { workPending } from "../kernel/events/work";
 import { getRf } from "../canvas/rfInstance";
 import gsap from "gsap";
 import {
@@ -171,7 +172,7 @@ function insertBatch(genId: string, created: Node[]): void {
     edges: [...draft.edges, ...newEdges],
   }));
   if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
-  useApp.getState().bumpQueue(created.length);
+  workPending(created.length, "gen", { nodeId: genId });
 }
 
 function batchPositions(gen: Node, count: number, card: { w: number; h: number }) {
@@ -243,7 +244,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean }
       // canvas and in the terminal.
       canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
     } finally {
-      useApp.getState().bumpQueue(-1);
+      workPending(-1, "gen", { nodeId: n.id });
     }
   });
   const settle = Promise.all(jobs).then(() => {
@@ -313,7 +314,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean }
     } catch (err) {
       canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
     } finally {
-      useApp.getState().bumpQueue(-1);
+      workPending(-1, "gen", { nodeId: n.id });
     }
   });
   const settle = Promise.all(jobs).then(() => {
@@ -527,7 +528,7 @@ export async function addRefUploads(genId: string): Promise<void> {
     { snapshot: false },
   );
   canvasStore.getState().updateNodeData(genId, { refsCollapsed: false });
-  useApp.getState().bumpQueue(created.length);
+  workPending(created.length, "ingest", { nodeId: genId });
   enqueueProbe(created);
 }
 
@@ -563,7 +564,7 @@ export async function setFrameUpload(genId: string, slot: "first" | "last"): Pro
     }),
     { snapshot: false },
   );
-  useApp.getState().bumpQueue(created.length);
+  workPending(created.length, "ingest", { nodeId: genId });
   enqueueProbe(created);
 }
 
