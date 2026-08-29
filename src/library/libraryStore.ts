@@ -22,7 +22,6 @@ import {
   upsertExternalItem,
   type ExternalEntry,
 } from "./libraryCore";
-import { getPosterUrl } from "../media/posterUrls";
 import { newId } from "../utils/ids";
 import { log } from "../terminal/terminalStore";
 import {
@@ -95,6 +94,7 @@ interface LibraryState {
 const probeQueue = new IngestQueue(2);
 const manifestTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+let initOnce: Promise<void> | null = null; // one in-flight init, whoever asks first (StrictMode, bridges, boot) — Phase 5, G9
 export const useLibrary = create<LibraryState>((set, get) => {
   /* ------------------------------ internals ------------------------------ */
 
@@ -217,8 +217,9 @@ export const useLibrary = create<LibraryState>((set, get) => {
     scanProgress: {},
     bucketIds: [],
 
-    init: async () => {
-      console.log("[boot] library.init start", performance.now().toFixed(0));
+    init: () =>
+      initOnce ??
+      (initOnce = (async () => {
       if (get().ready) return;
       const { items, roots } = await loadLibrary();
       const map: Record<string, LibraryItem> = {};
@@ -231,14 +232,10 @@ export const useLibrary = create<LibraryState>((set, get) => {
         void dbDeleteRoot(dead.id);
       }
       set({ ready: true, roots: live, items: cleaned });
-      // canvas-generated clips: warm their blob URLs so cards/editor can play
-      for (const it of Object.values(cleaned)) {
-        if (it.mediaBlobKey) void getPosterUrl(it.mediaBlobKey);
-      }
+      // no eager warm-up: blob-backed clips resolve lazily through the URL cache (useItemSrc) — boot reads zero clips (G9)
       queueProbes();
-      console.log("[boot] library.init end", performance.now().toFixed(0));
       void get().migrateGalleryData();
-    },
+      })()),
 
     migrateGalleryData: async () => {
       if (typeof localStorage === "undefined") return; // Node (tests, commands dispatched headless): nothing to migrate

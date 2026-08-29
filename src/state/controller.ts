@@ -28,6 +28,7 @@ import { migrateDoc } from "../storage/migrations";
 import { getRf } from "../canvas/rfInstance";
 import { useProjects, oldestProjectId } from "../projects/projectsStore";
 import { useDocs } from "../docs/docsStore";
+import { term } from "../terminal/terminalStore";
 
 /* ------------------------------ autosave ------------------------------ */
 
@@ -102,9 +103,29 @@ async function refreshTabList(activeId: string | null): Promise<void> {
   useApp.getState().setCanvases(ordered.filter(inActiveProject), activeId);
 }
 
+/** One traced boot step: the Terminal shows what took how long. */
+async function bootStep(name: string, fn: () => Promise<void>): Promise<void> {
+  const t0 = performance.now();
+  await fn();
+  term.info("boot", `${name} ready in ${Math.round(performance.now() - t0)} ms`);
+}
+
+/**
+ * Boot (Phase 5, G9): every slice store is initialised ONCE here, before the
+ * gate — no more "the Library is empty until its tab was opened" for agents,
+ * bridges or project entry. The inits memoize their in-flight promise, so a
+ * view mounting later just joins. Boot reads zero media bytes: nothing warms
+ * clip URLs any more (they resolve lazily through the kernel URL cache).
+ */
 export async function initApp(): Promise<void> {
-  // Boot loads projects only — the gate decides what opens next.
-  await useProjects.getState().init();
+  const t0 = performance.now();
+  await bootStep("projects", () => useProjects.getState().init());
+  await Promise.all([
+    bootStep("library", async () => (await import("../library/libraryStore")).useLibrary.getState().init()),
+    bootStep("docs", () => useDocs.getState().init()),
+    bootStep("prompts", async () => (await import("../prompts/promptsStore")).usePrompts.getState().init()),
+  ]);
+  term.info("boot", `app ready in ${Math.round(performance.now() - t0)} ms (no media read at boot)`);
   useApp.getState().setReady(true);
 }
 
@@ -129,10 +150,11 @@ export async function enterProject(projectId: string): Promise<void> {
   const ds = useDocs.getState();
   if (ds.selectedId && ds.docs[ds.selectedId]?.projectId !== projectId) ds.select(null);
   useApp.getState().setView("canvas");
-  await openCanvas(target);  {
-    const ix = await getStorage().getIndex();
-    void import("../library/libraryStore").then(({ useLibrary }) => useLibrary.getState().pruneCanvasRoots(ix.order, projectId));
-  }
+  await openCanvas(target);
+  // the Library's virtual canvas roots follow the project — awaited, on an initialised store (Phase 5, G9)
+  const { useLibrary } = await import("../library/libraryStore");
+  await useLibrary.getState().init();
+  useLibrary.getState().pruneCanvasRoots((await getStorage().getIndex()).order, projectId);
 }
 
 /** Re-read canvas metas into the tab strip (e.g. after the doc pipeline

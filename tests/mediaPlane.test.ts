@@ -13,7 +13,9 @@ import { createEventHub } from "../src/kernel/events/hub";
 import { acquireVideoSlot, resetVideoSlots, videoSlotStats } from "../src/kernel/media/videoSlots";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { canonicalPath, contentPosterKey, createProbeCache, hashString, probeCache, probeCacheKey, type ProbeCacheRecord } from "../src/kernel/media/probeCache";
-import { configureProbe, ingestFiles, probeDeps } from "../src/state/controller";
+import { configureProbe, ingestFiles, initApp, probeDeps } from "../src/state/controller";
+import { useTerminal } from "../src/terminal/terminalStore";
+import { useApp } from "../src/state/appStore";
 import { canvasStore } from "../src/state/canvasStore";
 import { eventHub } from "../src/kernel/events/hub";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
@@ -319,5 +321,42 @@ describe("Library ← Canvas passes references; one identity for one clip (P5.4.
     expect(await getStorage().getPoster(`libposter:${item.id}`)).toBeNull();
     expect((node("gv_a").data as { libraryItemId?: string }).libraryItemId).toBe(item.id);
     expect((node("gv_b").data as { libraryItemId?: string }).libraryItemId).toBe(item.id);
+  });
+});
+
+describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, traced, with zero media reads", () => {
+  it("init() memoizes its in-flight promise (StrictMode, bridges and boot all join the same load)", async () => {
+    const { usePrompts } = await import("../src/prompts/promptsStore");
+    const { useDocs } = await import("../src/docs/docsStore");
+    const { useLibrary } = await import("../src/library/libraryStore");
+    const p1 = usePrompts.getState().init();
+    const p2 = usePrompts.getState().init();
+    expect(p1).toBe(p2);
+    const d1 = useDocs.getState().init();
+    expect(useDocs.getState().init()).toBe(d1);
+    expect(useLibrary.getState().init()).toBe(useLibrary.getState().init());
+    await Promise.all([p1, d1]);
+    expect(usePrompts.getState().ready).toBe(true);
+    expect(useDocs.getState().ready).toBe(true);
+  });
+
+  it("initApp awaits projects, then library/docs/prompts, traces each step to the Terminal, and never reads a blob", async () => {
+    useTerminal.getState().clear();
+    const reads = vi.spyOn(getStorage(), "getPoster");
+    await initApp();
+    expect(useApp.getState().ready).toBe(true);
+    const boot = useTerminal.getState().entries.filter((e) => e.tag === "boot" && e.level === "info").map((e) => e.text);
+    for (const step of ["projects", "library", "docs", "prompts"]) expect(boot.some((t) => t.startsWith(`${step} ready in`)), step).toBe(true);
+    expect(boot.at(-1)).toMatch(/^app ready in \d+ ms/);
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+  });
+
+  it("the eager clip/image warm-ups are gone from the sources; blob-backed items resolve through useItemSrc", () => {
+    expect(SOURCES["/src/library/libraryStore.ts"]).not.toContain("getPosterUrl(it.mediaBlobKey)");
+    expect(SOURCES["/src/prompts/promptsStore.ts"]).not.toContain("getPosterUrl(img.blobKey)");
+    expect(SOURCES["/src/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBe(3); // hover card, image thumb, editor
+    expect(SOURCES["/src/docs/DocsView.tsx"]).toContain("useItemSrc(");
+    expect(SOURCES["/src/state/controller.ts"]).toContain("await useLibrary.getState().init();");
   });
 });

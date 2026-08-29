@@ -37,7 +37,8 @@ import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
 import { usePosterUrl } from "../media/posterUrls";
 import { useVideoSlot } from "../media/useVideoSlot";
-import { downloadJson, itemSrc } from "../library/libraryFs";
+import { useItemSrc } from "../library/useItemSrc";
+import { downloadJson } from "../library/libraryFs";
 import { useLibrary } from "../library/libraryStore";
 import { log } from "../terminal/terminalStore";
 import { useProjects } from "../projects/projectsStore";
@@ -577,8 +578,9 @@ function ClipCard({ mark, lineId }: { mark: BrollMark; lineId: string }) {
   const [hover, setHover] = useState(false);
   const item = mark.clip ? items[mark.clip.itemId] : undefined;
   // images (and poster-less clips) fall back to the file itself
-  const poster = posterFromKey ?? (item ? itemSrc(item, roots) : null);
-  const src = hover && item && (item.mediaKind ?? "video") === "video" ? itemSrc(item, roots) : null;
+  const liveSrc = useItemSrc(item, roots); // blob-backed clips resolve lazily (G9)
+  const poster = posterFromKey ?? liveSrc;
+  const src = hover && item && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
   useVideoSlot("docs.card", !!src); // rule 6
   const handlers = useClickDouble(
     () => {

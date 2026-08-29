@@ -169,6 +169,7 @@ interface DocsState {
   patchMasterPrompt: (docId: string, mpId: string, patch: { name?: string; text?: string; voice?: "he" | "she" }) => void;
 }
 
+let initOnce: Promise<void> | null = null; // one in-flight init (Phase 5, G9)
 export const useDocs = create<DocsState>((set, get) => {
   const persist = (id: string) => {
     const doc = get().docs[id];
@@ -217,7 +218,9 @@ export const useDocs = create<DocsState>((set, get) => {
     midTab: "text" as const,
     preview: null,
 
-    init: async () => {
+    init: () =>
+      initOnce ??
+      (initOnce = (async () => {
       if (get().ready) return;
       const d = await getDb();
       const [docs, extras] = await Promise.all([d.getAll("docs"), d.get("settings", "extras")]);
@@ -233,7 +236,7 @@ export const useDocs = create<DocsState>((set, get) => {
         if (!raw.projectId && adopt) void d.put("docs", entry); // stamp legacy docs once
       }
       set({ ready: true, docs: map, extras: (extras as ExtrasSettings) ?? DEFAULT_EXTRAS });
-    },
+      })()),
 
     uploadDocument: async () => {
       const file = await new Promise<File | null>((res) => {

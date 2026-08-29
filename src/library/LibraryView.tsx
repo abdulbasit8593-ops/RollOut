@@ -42,7 +42,8 @@ import { dispatch } from "../kernel/commands/bus";
 import { matchesKey } from "../shortcuts/keymap";
 import { itemSrc } from "./libraryFs";
 import { absolutePath } from "./libraryCore";
-import { usePosterUrl } from "../media/posterUrls";
+import { getPosterUrl, usePosterUrl } from "../media/posterUrls";
+import { useItemSrc } from "./useItemSrc";
 import { useVideoSlot } from "../media/useVideoSlot";
 import { urlCache } from "../kernel/media/urlCache";
 import { acquireVideoSlot } from "../kernel/media/videoSlots";
@@ -326,7 +327,8 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
   const inBucket = useLibrary((s) => s.bucketIds.includes(item.id));
   const posterUrl = usePosterUrl(item.posterKey);
   const [videoOn, setVideoOn] = useState(false);
-  const src = hovered && !item.missing && (item.mediaKind ?? "video") === "video" ? itemSrc(item, roots) : null;
+  const liveSrc = useItemSrc(item, roots); // blob-backed clips resolve lazily (G9)
+  const src = hovered && !item.missing && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
   useVideoSlot("library.hover", !!src); // rule 6
   useEffect(() => {
     if (!hovered) setVideoOn(false);
@@ -414,14 +416,14 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
 
 function ImageThumb({ item }: { item: LibraryItem }) {
   const roots = useLibrary((s) => s.roots);
-  const src = itemSrc(item, roots);
+  const src = useItemSrc(item, roots);
   return src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <div className="lib-thumb-empty"><Loader2 size={15} className="spin" /></div>;
 }
 
 
 /** Copy an image item to the OS clipboard as PNG (works in Chrome/Explorer). */
 async function copyItemImage(item: LibraryItem, roots: import("./types").LibraryRoot[]): Promise<void> {
-  const src = itemSrc(item, roots);
+  const src = item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : itemSrc(item, roots);
   if (!src) return;
   try {
     const blob: Blob = await new Promise((resolve, reject) => {
@@ -991,7 +993,8 @@ function Editor() {
   // hooks MUST all precede this early return — see the ordering assert below
   const manualW = useApp((s2) => s2.inspectorW["lib-editor"] ?? null);
   const editDrag = useRef<{ x: number; w: number } | null>(null);
-  const rawSrc = item && !item.missing ? itemSrc(item, roots) : null;
+  const liveSrc = useItemSrc(item, roots); // blob-backed clips resolve lazily (G9)
+  const rawSrc = item && !item.missing ? liveSrc : null;
   const heavy = (item?.durationSec ?? 0) > 240 || (item?.size ?? 0) > 80 * 1024 * 1024;
   const playSrc = useSameOriginSrc(rawSrc, heavy ? Number.MAX_SAFE_INTEGER : (item?.size ?? 0));
   useVideoSlot("library.editor", !!(playSrc ?? rawSrc) && !!item && (item.mediaKind ?? "video") === "video"); // rule 6

@@ -10,7 +10,7 @@ import { registerDbCloser } from "../kernel/services/databases";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { getStorage } from "../storage/storage";
-import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
+import { primePosterUrl } from "../media/posterUrls";
 import { isTauri } from "../platform/platform";
 import { useApp } from "../state/appStore";
 import { newId } from "../utils/ids";
@@ -91,6 +91,7 @@ interface PromptsState {
   removeImage: (promptId: string, versionId: string, imageId: string) => void;
 }
 
+let initOnce: Promise<void> | null = null; // one in-flight init (Phase 5, G9)
 export const usePrompts = create<PromptsState>((set, get) => {
   const persist = (id: string) => {
     const p = get().prompts[id];
@@ -120,17 +121,16 @@ export const usePrompts = create<PromptsState>((set, get) => {
     activeVersion: {},
     filters: { query: "", kind: "all" },
 
-    init: async () => {
-      if (get().ready) return;
-      const d = await getDb();
-      const all = (await d.getAll("prompts")) as PromptEntry[];
-      const map: Record<string, PromptEntry> = {};
-      for (const p of all) {
-        map[p.id] = p;
-        for (const v of p.versions) for (const img of v.images) void getPosterUrl(img.blobKey);
-      }
-      set({ ready: true, prompts: map });
-    },
+    init: () =>
+      initOnce ??
+      (initOnce = (async () => {
+        if (get().ready) return;
+        const d = await getDb();
+        const all = (await d.getAll("prompts")) as PromptEntry[];
+        const map: Record<string, PromptEntry> = {};
+        for (const p of all) map[p.id] = p; // no eager image warm-up: tiles resolve lazily through usePosterUrl (G9)
+        set({ ready: true, prompts: map });
+      })()),
 
     createPrompt: (kind = "image") => {
       const id = newId("prompt");
