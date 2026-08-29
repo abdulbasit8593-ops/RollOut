@@ -4,6 +4,7 @@
  */
 import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
+import { registerDbCloser } from "../kernel/services/databases";
 import { unzipSync, strFromU8 } from "fflate";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "../platform/platform";
@@ -55,6 +56,11 @@ function getDb(): Promise<IDBPDatabase> {
   }
   return db;
 }
+registerDbCloser("broll-docs", async () => {
+  const p = db;
+  db = null;
+  if (p) (await p).close();
+});
 
 function newLine(text: string): DocLine {
   return {

@@ -1,0 +1,61 @@
+/**
+ * The kernel's own IndexedDB (`broll-kernel`, Phase 5). Every database in the
+ * app is `openDB(name, 1, {upgrade})` and stores can only be added on a
+ * version bump, so this one is VERSIONED from day one: bump
+ * KERNEL_DB_VERSION and add the store to `upgradeKernelDb`, which is
+ * idempotent (it only creates what is missing). Phases 7, 8, 10 and 12 add
+ * their stores here. The connection is memoized and registered with the
+ * database list so a factory reset can close it first.
+ */
+import { openDB, type IDBPDatabase } from "idb";
+import { registerDbCloser } from "./databases";
+
+export const KERNEL_DB_NAME = "broll-kernel";
+export const KERNEL_DB_VERSION = 1;
+
+/** Stores by version: 1 = probeCache (Phase 5). */
+export const KERNEL_STORES = {
+  /** key: probe cache key (path|size|mtime hash) → { meta, posterKey } */
+  probeCache: "probeCache",
+} as const;
+
+/** The minimal surface `upgradeKernelDb` needs — the real IDBPDatabase, or a fake in tests. */
+export interface UpgradeTarget {
+  objectStoreNames: { contains(name: string): boolean };
+  createObjectStore(name: string): unknown;
+}
+
+/** Idempotent: creates whatever is missing for KERNEL_DB_VERSION, whatever `oldVersion` was. */
+export function upgradeKernelDb(db: UpgradeTarget, _oldVersion: number): void {
+  for (const store of Object.values(KERNEL_STORES)) {
+    if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+  }
+}
+
+let open: Promise<IDBPDatabase> | null = null;
+
+export function openKernelDb(): Promise<IDBPDatabase> {
+  if (!open) {
+    open = openDB(KERNEL_DB_NAME, KERNEL_DB_VERSION, {
+      upgrade: (d, oldVersion) => upgradeKernelDb(d as unknown as UpgradeTarget, oldVersion),
+      blocking: () => {
+        // a newer version wants to open elsewhere — let go of ours
+        void closeKernelDb();
+      },
+    });
+  }
+  return open;
+}
+
+export async function closeKernelDb(): Promise<void> {
+  const p = open;
+  if (!p) return;
+  open = null;
+  try {
+    (await p).close();
+  } catch {
+    /* an open that failed has nothing to close */
+  }
+}
+
+registerDbCloser(KERNEL_DB_NAME, closeKernelDb);

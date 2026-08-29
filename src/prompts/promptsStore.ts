@@ -6,6 +6,7 @@
  */
 import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
+import { registerDbCloser } from "../kernel/services/databases";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { getStorage } from "../storage/storage";
@@ -27,6 +28,11 @@ function getDb(): Promise<IDBPDatabase> {
   }
   return db;
 }
+registerDbCloser("broll-prompts", async () => {
+  const p = db;
+  db = null;
+  if (p) (await p).close();
+});
 
 async function imageDims(blob: Blob): Promise<{ width?: number; height?: number }> {
   try {

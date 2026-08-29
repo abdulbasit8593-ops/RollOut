@@ -5,6 +5,7 @@ import { useState } from "react";
 import { KEY_ACTIONS, comboFromEvent, useKeymap } from "../shortcuts/keymap";
 import { Plus, X } from "lucide-react";
 import { useDocs } from "./docsStore";
+import { deleteAllDatabases } from "../kernel/services/databases";
 
 function WordList({ side, title, hint }: { side: "left" | "right"; title: string; hint: string }) {
   const words = useDocs((s) => s.extras[side]);
@@ -70,14 +71,13 @@ export function SettingsView() {
             if (!window.confirm("Factory reset: delete ALL projects and the entire library?")) return;
             if (!window.confirm("Absolutely sure? Everything goes.")) return;
             for (const k of Object.keys(localStorage)) if (k.startsWith("bcv:")) localStorage.removeItem(k);
-            void Promise.allSettled(
-              ["broll-canvas", "broll-library", "broll-projects", "broll-docs", "broll-gallery"].map(
-                (n) => new Promise((res) => {
-                  const rq = indexedDB.deleteDatabase(n);
-                  rq.onsuccess = rq.onerror = rq.onblocked = () => res(null);
-                }),
-              ),
-            ).then(() => location.reload());
+            // the ONE list of databases (kernel/services/databases.ts) — connections are closed first, and
+            // "blocked" is reported instead of being mistaken for done (Phase 5, G5)
+            void deleteAllDatabases().then((r) => {
+              const left = [...r.blocked, ...r.failed];
+              if (left.length > 0) window.alert(`Not everything could be deleted (${left.join(", ")}) — another window may still be open. Reloading; run the reset again if data remains.`);
+              location.reload();
+            });
           }}
         >
           Factory reset — wipe projects + library

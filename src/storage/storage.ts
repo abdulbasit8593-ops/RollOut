@@ -6,6 +6,7 @@
  */
 import { openDB, type IDBPDatabase } from "idb";
 import type { CanvasDoc, CanvasMeta } from "../types";
+import { registerDbCloser } from "../kernel/services/databases";
 
 export interface WorkspaceIndex {
   order: string[];
@@ -36,36 +37,52 @@ interface PosterRecord {
 
 const DB_NAME = "broll-canvas";
 
-function db(): Promise<IDBPDatabase> {
-  return openDB(DB_NAME, 1, {
-    upgrade(d) {
-      d.createObjectStore("canvases"); // key: canvas id -> CanvasDoc
-      d.createObjectStore("meta"); //     key: "index"   -> WorkspaceIndex
-      d.createObjectStore("posters"); //  key: posterKey -> PosterRecord
-    },
-  });
-}
-
 export class IdbStorage implements StorageAdapter {
+  /** ONE connection per adapter (Phase 5, G13) — a 500-file drop used to open a connection per setPoster. */
+  private open: Promise<IDBPDatabase> | null = null;
+  private db(): Promise<IDBPDatabase> {
+    if (!this.open) {
+      this.open = openDB(DB_NAME, 1, {
+        upgrade(d) {
+          d.createObjectStore("canvases"); // key: canvas id -> CanvasDoc
+          d.createObjectStore("meta"); //     key: "index"   -> WorkspaceIndex
+          d.createObjectStore("posters"); //  key: posterKey -> PosterRecord
+        },
+        blocking: () => void this.close(), // a newer version wants in elsewhere — let go
+      });
+    }
+    return this.open;
+  }
+  /** Release the connection (a factory reset must delete the database without being "blocked"). */
+  async close(): Promise<void> {
+    const p = this.open;
+    if (!p) return;
+    this.open = null;
+    try {
+      (await p).close();
+    } catch {
+      /* a failed open has nothing to close */
+    }
+  }
   async listCanvases(): Promise<CanvasMeta[]> {
-    const d = await db();
+    const d = await this.db();
     const docs = (await d.getAll("canvases")) as CanvasDoc[];
     return docs.map((c) => ({ id: c.id, name: c.name, updatedAt: c.updatedAt, projectId: c.projectId }));
   }
   async loadCanvas(id: string): Promise<CanvasDoc | null> {
-    const d = await db();
+    const d = await this.db();
     return ((await d.get("canvases", id)) as CanvasDoc | undefined) ?? null;
   }
   async saveCanvas(doc: CanvasDoc): Promise<void> {
-    const d = await db();
+    const d = await this.db();
     await d.put("canvases", doc, doc.id);
   }
   async deleteCanvas(id: string): Promise<void> {
-    const d = await db();
+    const d = await this.db();
     await d.delete("canvases", id);
   }
   async getIndex(): Promise<WorkspaceIndex> {
-    const d = await db();
+    const d = await this.db();
     return (
       ((await d.get("meta", "index")) as WorkspaceIndex | undefined) ?? {
         order: [],
@@ -74,21 +91,21 @@ export class IdbStorage implements StorageAdapter {
     );
   }
   async setIndex(ix: WorkspaceIndex): Promise<void> {
-    const d = await db();
+    const d = await this.db();
     await d.put("meta", ix, "index");
   }
   async getPoster(key: string): Promise<Blob | null> {
-    const d = await db();
+    const d = await this.db();
     const rec = (await d.get("posters", key)) as PosterRecord | undefined;
     return rec ? new Blob([rec.buf], { type: rec.type }) : null;
   }
   async setPoster(key: string, blob: Blob): Promise<void> {
-    const d = await db();
+    const d = await this.db();
     const rec: PosterRecord = { buf: await blob.arrayBuffer(), type: blob.type };
     await d.put("posters", rec, key);
   }
   async deletePoster(key: string): Promise<void> {
-    const d = await db();
+    const d = await this.db();
     await d.delete("posters", key);
   }
 }
@@ -110,3 +127,7 @@ export function getStorage(): StorageAdapter {
   }
   return current;
 }
+
+registerDbCloser("broll-canvas", async () => {
+  if (current instanceof IdbStorage) await current.close();
+});

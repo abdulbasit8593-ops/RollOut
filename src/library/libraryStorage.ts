@@ -5,6 +5,7 @@
  * keys (it's a generic blob store).
  */
 import { openDB, type IDBPDatabase } from "idb";
+import { registerDbCloser } from "../kernel/services/databases";
 import type { LibraryItem, LibraryRoot } from "./types";
 
 let db: Promise<IDBPDatabase> | null = null;
@@ -20,6 +21,11 @@ function getDb(): Promise<IDBPDatabase> {
   }
   return db;
 }
+registerDbCloser("broll-library", async () => {
+  const p = db;
+  db = null;
+  if (p) (await p).close();
+});
 
 export async function loadLibrary(): Promise<{ items: LibraryItem[]; roots: LibraryRoot[] }> {
   const d = await getDb();

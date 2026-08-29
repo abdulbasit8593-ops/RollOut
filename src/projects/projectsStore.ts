@@ -8,6 +8,7 @@ import { openDB, type IDBPDatabase } from "idb";
 import { getStorage } from "../storage/storage";
 import { newId } from "../utils/ids";
 import { log } from "../terminal/terminalStore";
+import { registerDbCloser } from "../kernel/services/databases";
 import { ENABLED_CATEGORIES, type Project, type ProjectCategory } from "./types";
 
 let db: Promise<IDBPDatabase> | null = null;
@@ -21,6 +22,11 @@ function getDb(): Promise<IDBPDatabase> {
   }
   return db;
 }
+registerDbCloser("broll-projects", async () => {
+  const p = db;
+  db = null;
+  if (p) (await p).close();
+});
 
 /** Oldest project = the adoption target for anything unstamped. */
 export function oldestProjectId(projects: Record<string, Project>): string | null {
