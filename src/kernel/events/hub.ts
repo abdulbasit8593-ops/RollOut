@@ -14,6 +14,8 @@
 import {
   assertEventName,
   assertPayloadSerializable,
+  EVENT_NAMES,
+  isKnownEventName,
   makeEvent,
   type EventCtx,
   type EventEnvelope,
@@ -35,6 +37,8 @@ export interface EventHub {
   listenerCount(pattern?: EventPattern): number;
   /** Tests / shutdown: deliver every pending throttled key now. */
   flushThrottled(): void;
+  /** Deliver ONE pending throttled key now (e.g. the old canvas's pending change on switch). No-op when nothing is pending. */
+  flushThrottledKey(key: string): void;
 }
 
 export function matchesPattern(pattern: EventPattern, name: string): boolean {
@@ -44,6 +48,9 @@ export function matchesPattern(pattern: EventPattern, name: string): boolean {
 }
 
 const DEV = Boolean(import.meta.env?.DEV);
+
+/** Core namespaces from the catalog — a name like "canvas.change" in one of them is almost certainly a typo (DEV warning). */
+const CORE_NAMESPACES = new Set(EVENT_NAMES.map((n) => n.split(".")[0]));
 
 export function createEventHub(opts: { guardPayloads?: boolean } = {}): EventHub {
   const guard = opts.guardPayloads ?? DEV;
@@ -65,7 +72,12 @@ export function createEventHub(opts: { guardPayloads?: boolean } = {}): EventHub
 
   const make = <T>(name: EventName, payload: T, ctx?: EventCtx): EventEnvelope<T> => {
     assertEventName(name);
-    if (guard) assertPayloadSerializable(payload); // DEV only: a bad payload fails a test, not a user
+    if (guard) {
+      assertPayloadSerializable(payload); // DEV only: a bad payload fails a test, not a user
+      if (!isKnownEventName(name) && CORE_NAMESPACES.has(name.split(".")[0])) {
+        console.warn(`[events] "${name}" is not in EVENT_NAMES — a typo, or extend the catalog (protocol/events.ts + handbook)`);
+      }
+    }
     return makeEvent(name, payload, ctx);
   };
 
@@ -81,6 +93,9 @@ export function createEventHub(opts: { guardPayloads?: boolean } = {}): EventHub
       return env;
     },
     emitThrottled(key, name, payload, ctx, ms = 100) {
+      // validate EAGERLY — a bad name/payload must blame the call site, not a later timer callback
+      assertEventName(name);
+      if (guard) assertPayloadSerializable(payload);
       const cur = pending.get(key);
       if (cur) {
         cur.name = name;
@@ -103,7 +118,7 @@ export function createEventHub(opts: { guardPayloads?: boolean } = {}): EventHub
       }
       set.add(cb);
       return () => {
-        set.delete(cb);
+        if (!set.delete(cb)) return; // idempotent: a double-called disposer must not tear down a LATER subscription under the same pattern
         if (set.size === 0) subs.delete(pattern);
       };
     },
@@ -114,11 +129,14 @@ export function createEventHub(opts: { guardPayloads?: boolean } = {}): EventHub
       return n;
     },
     flushThrottled() {
-      for (const [key, p] of [...pending]) {
-        clearTimeout(p.timer);
-        pending.delete(key);
-        hub.emit(p.name, p.payload, p.ctx);
-      }
+      for (const key of [...pending.keys()]) hub.flushThrottledKey(key);
+    },
+    flushThrottledKey(key) {
+      const p = pending.get(key);
+      if (!p) return;
+      clearTimeout(p.timer);
+      pending.delete(key);
+      hub.emit(p.name, p.payload, p.ctx);
     },
   };
   return hub;

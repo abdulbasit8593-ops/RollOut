@@ -177,9 +177,10 @@ function insertBatch(genId: string, created: Node[]): void {
   workPending(created.length, "gen", { nodeId: genId });
 }
 
-/** A result card moved in its lifecycle — announced only for the live canvas (E3). */
-function announceStatus(nodeId: string, status: string, genId: string, batchId: string): void {
-  const canvasId = canvasStore.getState().id;
+/** A result card moved in its lifecycle (E3). The canvasId is CAPTURED at run
+ *  start — generations outlive tab switches, and reading the store at settle
+ *  time would stamp another canvas's id on this card (review S5). */
+function announceStatus(canvasId: string | null | undefined, nodeId: string, status: string, genId: string, batchId: string): void {
   if (!canvasId) return;
   eventHub.emit("node.statusChanged", { nodeId, status, genId, batchId }, { canvasId, nodeId });
 }
@@ -224,7 +225,8 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
     return { id: newId("genimg"), type: "genImage", position: pos, data, width: card.w, height: card.h };
   });
   insertBatch(genId, created);
-  for (const n of created) announceStatus(n.id, "queued", genId, batchId);
+  const runCanvasId = opts?.ctx?.canvasId ?? canvasStore.getState().id;
+  for (const n of created) announceStatus(runCanvasId, n.id, "queued", genId, batchId);
 
   const jobs = created.map(async (n, i) => {
     const jobCtx: EventCtx = { ...opts?.ctx, nodeId: n.id };
@@ -239,7 +241,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
         onStatus: (phase) => {
           if (phase === "generating") {
             canvasStore.getState().updateNodeData(n.id, { status: "generating" });
-            announceStatus(n.id, "generating", genId, batchId);
+            announceStatus(runCanvasId, n.id, "generating", genId, batchId);
           }
         },
       });
@@ -253,13 +255,13 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
         height: result.height,
         avgColor: result.avgColor,
       });
-      announceStatus(n.id, "ready", genId, batchId);
+      announceStatus(runCanvasId, n.id, "ready", genId, batchId);
     } catch (err) {
       // The queue already error-logged the full detail; the card carries the
       // same code-prefixed short reason so failures read identically on the
       // canvas and in the terminal.
       canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
-      announceStatus(n.id, "failed", genId, batchId);
+      announceStatus(runCanvasId, n.id, "failed", genId, batchId);
     } finally {
       workPending(-1, "gen", { nodeId: n.id });
     }
@@ -284,7 +286,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
   const card = ASPECT_CARD[aspect];
   const positions = batchPositions(gen, batch, card);
   const batchId = newId("batch");
-  term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${gd.mode ?? DEFAULT_VIDEO_MODE} — "${prompt.trim().slice(0, 60)}"`);
+  term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${gd.mode ?? DEFAULT_VIDEO_MODE} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
     const data: GenVideoData = {
       status: "queued",
@@ -299,7 +301,8 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
     return { id: newId("genvid"), type: "genVideo", position: pos, data, width: card.w, height: card.h };
   });
   insertBatch(genId, created);
-  for (const n of created) announceStatus(n.id, "queued", genId, batchId);
+  const runCanvasId = opts?.ctx?.canvasId ?? canvasStore.getState().id;
+  for (const n of created) announceStatus(runCanvasId, n.id, "queued", genId, batchId);
 
   const jobs = created.map(async (n, i) => {
     const jobCtx: EventCtx = { ...opts?.ctx, nodeId: n.id };
@@ -316,7 +319,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
         onStatus: (phase) => {
           if (phase === "generating") {
             canvasStore.getState().updateNodeData(n.id, { status: "generating" });
-            announceStatus(n.id, "generating", genId, batchId);
+            announceStatus(runCanvasId, n.id, "generating", genId, batchId);
           }
         },
       });
@@ -334,10 +337,10 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
         height: result.height,
         avgColor: result.avgColor,
       });
-      announceStatus(n.id, "ready", genId, batchId);
+      announceStatus(runCanvasId, n.id, "ready", genId, batchId);
     } catch (err) {
       canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
-      announceStatus(n.id, "failed", genId, batchId);
+      announceStatus(runCanvasId, n.id, "failed", genId, batchId);
     } finally {
       workPending(-1, "gen", { nodeId: n.id });
     }

@@ -35,11 +35,11 @@ describe("correlation ids travel from the command to the queue narration", () =>
     const off = eventHub.on("node.statusChanged", (e) => statuses.push((e.payload as { status: string }).status));
     const r = await bus.dispatch("gen.run", { genId });
     expect(r.ok).toBe(true);
-    await new Promise((res) => setTimeout(res, 80)); // the placeholder job settles
+    const { vi } = await import("vitest");
+    await vi.waitFor(() => expect(statuses.at(-1)).toBe("ready"), { timeout: 5000 }); // the placeholder job settles
     await Promise.resolve();
     expect(statuses[0]).toBe("queued");
     expect(statuses).toContain("generating");
-    expect(statuses.at(-1)).toBe("ready");
     const queueLine = useTerminal.getState().entries.find((e) => e.tag === "queue");
     expect(queueLine?.ctx?.commandId).toBe(r.id);
     off();

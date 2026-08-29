@@ -123,3 +123,46 @@ describe("event hub — emitThrottled (fake timers)", () => {
     expect(got).toHaveLength(3);
   });
 });
+
+describe("event hub — review hardening", () => {
+  it("a double-called unsubscribe never tears down a later subscription under the same pattern", async () => {
+    const hub = createEventHub();
+    const got: string[] = [];
+    const offA = hub.on("canvas.saved", () => got.push("a"));
+    offA();
+    hub.on("canvas.saved", () => got.push("b"));
+    offA(); // stale disposer, called again
+    expect(hub.listenerCount("canvas.saved")).toBe(1);
+    hub.emit("canvas.saved", {});
+    await Promise.resolve();
+    expect(got).toEqual(["b"]);
+  });
+
+  it("flushThrottledKey delivers one pending key and leaves the others; emitThrottled validates eagerly", async () => {
+    vi.useFakeTimers();
+    const hub = createEventHub({ guardPayloads: true });
+    const got: string[] = [];
+    hub.on("canvas.changed", (e) => got.push((e.payload as { canvasId: string }).canvasId));
+    hub.emitThrottled("a", "canvas.changed", { canvasId: "a" });
+    hub.emitThrottled("b", "canvas.changed", { canvasId: "b" });
+    hub.flushThrottledKey("a");
+    hub.flushThrottledKey("nope"); // no-op
+    vi.useRealTimers();
+    await Promise.resolve();
+    expect(got).toEqual(["a"]);
+    expect(() => hub.emitThrottled("x", "canvas.changed", { blob: new Blob(["x"]) })).toThrowError(expect.objectContaining({ code: "BAD_PAYLOAD" }));
+    hub.flushThrottled();
+    await Promise.resolve();
+    expect(got.sort()).toEqual(["a", "b"]);
+  });
+
+  it("warns (DEV) about an unknown name in a core namespace — a typo, not a plugin", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const hub = createEventHub({ guardPayloads: true });
+    hub.emit("canvas.change" as never, {}); // missing the trailing d
+    hub.emit("weatherGen.fetched", {}); // plugin namespace: silent
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain("canvas.change");
+    warn.mockRestore();
+  });
+});

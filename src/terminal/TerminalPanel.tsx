@@ -86,6 +86,7 @@ function TermLine({ e }: { e: TermEntry }) {
   const nodeId = e.ctx?.nodeId;
   const showNode = nodeId
     ? () => {
+        if (window.getSelection()?.toString()) return; // the user is copying text, not navigating
         useApp.getState().setPendingFocus({ key: "id", value: nodeId });
         void run("view.set", { view: "canvas" });
       }

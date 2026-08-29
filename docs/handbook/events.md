@@ -21,7 +21,8 @@ const off = on("canvas.*", (e) => { … });   // exact name, "namespace.*", or "
 
 - Listeners run in a **microtask** — right after the emitting code finishes, so they always see the store already updated. In tests: `await Promise.resolve()` after the action (fake timers leave microtasks real).
 - Exception: `work.pendingChanged` is delivered **synchronously** (its consumer is a counter read right after awaits).
-- A throwing listener is contained (`console.warn`) and never stops the others (C29). `off()` unsubscribes.
+- A throwing listener is contained (`console.warn`) and never stops the others (C29). `off()` unsubscribes (idempotent).
+- `listenerCount(pattern)` counts registrations under that exact pattern key — `listenerCount("canvas.saved")` is 0 even while a `canvas.*` subscriber would receive it.
 - **Never bridge `"*"` into the Terminal** — it would evict real errors from the 600-entry ring (C17).
 
 ## Emitting
@@ -32,14 +33,14 @@ emit("canvas.saved", { canvasId, rev }, { canvasId });                     // pl
 emitThrottled(`canvas.changed:${id}`, "canvas.changed", payload, ctx, 100); // bursts: keep-last, ≤1 per window per key
 ```
 
-Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class instances, or React Flow node/edge objects (`assertPayloadSerializable` runs on every emit in DEV and fails the test that tried). Anything that fires per pointer move MUST go through `emitThrottled` (C9). Register app-side sources at module evaluation in a module tests already import — there is no kernel bootstrap in vitest.
+Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class instances, or React Flow node/edge objects (`assertPayloadSerializable` runs on every emit in DEV — `emitThrottled` validates at CALL time, so the blame lands on the call site — and fails the test that tried). Anything that fires per pointer move MUST go through `emitThrottled` (C9). Throttle keys are a global caller-owned namespace and keep-last replaces the *name* too — never reuse one key for two event names; follow the `canvas.changed:${canvasId}` convention. Register app-side sources at module evaluation in a module tests already import — there is no kernel bootstrap in vitest.
 
 ## Catalog (Phase 3 — live events)
 
 | Name | Fires when | Payload | Delivery |
 | --- | --- | --- | --- |
 | `command.dispatched` / `completed` / `failed` | the bus starts / finishes / rejects a command | id, name, source, undo, durationMs, error? | microtask |
-| `canvas.changed` | **the store's `rev` moved** (throttled ~10/s per canvas, `reason:"store"`), or a canvas was edited in storage (`"safe-delete"`, `"docs-build"`) | canvasId, rev?, reason | throttled |
+| `canvas.changed` | **the store's `rev` moved** (throttled ~10/s per canvas, `reason:"store"`), or a canvas was edited in storage (`"safe-delete"`, `"docs-build"`) | canvasId, rev?, reason | throttled (store) / microtask (handlers) |
 | `canvas.saved` | autosave wrote — after the IndexedDB put | canvasId, rev, nodes, edges, ms | microtask |
 | `canvas.opened` | `openCanvas` loaded a document into the store | canvasId, name, nodes | microtask |
 | `canvas.edgeCreated` | a user drew a connection (after the legacy `onEdgeCreated` listeners) | canvasId, edgeId, source, target, kind, slot | microtask |
@@ -51,7 +52,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 
 ## The `canvas.changed` warning
 
-`canvas.changed` means "**rev moved**", not "content changed": selection clicks, rename, viewport pans, the `refreshEdges` rAF and hydration all bump `rev` (and `selectAll`/`clearSelection` do NOT — C6 asymmetry). Phase 5 consumers must not treat it as a content signal. It is gated on a stable id, so the `createCanvasStore()` test factory and `loadDoc`'s rev reset never emit.
+`canvas.changed` means "**rev moved**", not "content changed": selection clicks, rename, viewport pans, the `refreshEdges` rAF and hydration all bump `rev` (and `selectAll`/`clearSelection` do NOT — C6 asymmetry). Phase 5 consumers must not treat it as a content signal. It is gated on a stable id, so the `createCanvasStore()` test factory and `loadDoc`'s rev reset never emit; a pending throttled change is flushed the moment the canvas switches, so it always arrives before the next canvas's `canvas.opened`. Still: always key on `payload.canvasId`, never on "the current canvas".
 
 ## Correlation
 

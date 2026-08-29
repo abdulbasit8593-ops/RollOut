@@ -16,6 +16,7 @@ const doc = (id: string): CanvasDoc => ({
 
 describe("canvas.changed", () => {
   afterEach(() => {
+    eventHub.flushThrottled(); // a pending key whose fake timer died would swallow later real-timer emits
     vi.useRealTimers();
   });
 

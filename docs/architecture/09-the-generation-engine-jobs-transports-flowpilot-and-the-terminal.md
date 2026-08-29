@@ -192,7 +192,7 @@ The same trace as a sequence diagram, with the terminal column on the right:
  genFeature        engine        jobQueue       flowClient         FlowPilot(HTTP)     IndexedDB     Terminal line
  ──────────        ──────        ────────       ──────────         ───────────────     ─────────     ─────────────
  insert "queued"                                                                                     [INFO][gen] run: 1× image …
- card; bumpQueue+1
+ card; workPending +1
  generateImage() ─▶ debug ──────────────────────────────────────────────────────────────────────────▶ [DEBUG][gen] image "…" 1/1 → FlowPilot
                     submitJob() ─▶ push lane
                                    onPhase(queued)                                                   [DEBUG][queue] #1 queued … [normal] (position 1, running 0)
@@ -654,7 +654,7 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 | `genFeature.ts` → `canvasStore` | `updateNodeData` (status/blobKey patches), `mutate` (insert cards) | chapter 04 |
 | `genFeature.ts` → storage | `getStorage().setPoster(key, blob)` → IndexedDB `posters` store | chapter 04 |
 | `genFeature.ts` → `posterUrls.ts` | `primePosterUrl(key, blob)`; cards read with `usePosterUrl` | chapter 08 |
-| `genFeature.ts` → `appStore` | `bumpQueue(±1)` → `queuePending` → StatusBar "processing N…" | chapter 04 / 06 |
+| `genFeature.ts` → the event hub | `workPending(±1, "gen")` → `work.pendingChanged` → the appStore adapter → `queuePending` → StatusBar "processing N…" | chapter 04 / 06 / 17 |
 | `migrations.ts` → cards | rewrites stale `queued/generating` to `failed` "Interrupted" | chapter 04 |
 | `models.ts` → UI | `MODELS`, `VIDEO_MODELS`, `ASPECTS`, `cycleBatch`, `clampDuration`, `videoRefsAllowed`, `modelById`, `videoModelById` | chapters 05 (nodes, `ModelPicker`, `edgeRules`), 10 (`batchOps`) |
 | `engine.ts` → `models.ts` | `ASPECT_RENDER` | this chapter |

@@ -158,6 +158,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       get().snapshot();
       set((s) => ({ edges: [...s.edges, edge], rev: s.rev + 1 }));
       notifyEdgeCreated(edge); // genFeature's listener — its microtask is queued FIRST, so it runs before hub subscribers (E6)
+      if (!get().id) return; // factory stores (tests) stay silent, like canvas.changed and node.statusChanged
       eventHub.emit(
         "canvas.edgeCreated",
         {
@@ -280,7 +281,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     hydrateAsset: (nodeId, patch, size) => {
       if (patch.status !== undefined && get().id) {
-        eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
+        const cur = (get().nodes.find((n) => n.id === nodeId)?.data as { status?: string } | undefined)?.status;
+        if (cur !== patch.status) eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
       }
       set((s) => ({
         rev: s.rev + 1,
@@ -422,6 +424,9 @@ export const canvasStore = createCanvasStore();
 // rev also bumps on selection clicks, rename, viewport moves, refreshEdges
 // and hydration.
 canvasStore.subscribe((s, prev) => {
+  // A pending throttled change of the OLD canvas is delivered NOW (still correctly
+  // attributed), not up to 100 ms later when another canvas is already open (review S2).
+  if (prev.id && s.id !== prev.id) eventHub.flushThrottledKey(`canvas.changed:${prev.id}`);
   if (s.id && s.id === prev.id && s.rev > prev.rev) {
     eventHub.emitThrottled(`canvas.changed:${s.id}`, "canvas.changed", { canvasId: s.id, rev: s.rev, reason: "store" }, { canvasId: s.id }, 100);
   }

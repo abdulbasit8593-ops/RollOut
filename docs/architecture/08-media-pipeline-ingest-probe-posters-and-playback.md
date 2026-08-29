@@ -129,7 +129,7 @@ Let us drop `shot_01.mp4` and `notes.txt` onto the canvas.
 
 4. **Placeholder cards appear instantly (synchronous, undoable).** `canvasStore.addAssetPlaceholders(kept, origin)` ([`canvasStore.ts:239-256`](../../src/state/canvasStore.ts#L239)) first takes **one undo snapshot** ([`:241`](../../src/state/canvasStore.ts#L241)), computes grid spots with `gridPositions` ([`:242`](../../src/state/canvasStore.ts#L242)), and builds one node per file with `status: "processing"`, `kind: "video"` (a guess, fixed in the next step — see the comment at [`:255`](../../src/state/canvasStore.ts#L255)), `origin: "uploaded"`, and `dup: true` if the same path is already on this canvas ([`:259`](../../src/state/canvasStore.ts#L259)). Node size is `170×236` ([`:262`](../../src/state/canvasStore.ts#L262)). It bumps `rev` so autosave will fire. `AssetNode` renders the spinner branch ([`AssetNode.tsx:57-62`](../../src/canvas/nodes/AssetNode.tsx#L57)).
 
-5. **The counter goes up.** `app.bumpQueue(created.length)` ([`controller.ts:320`](../../src/state/controller.ts#L320)) adds to `queuePending` in the UI store ([`appStore.ts:158`](../../src/state/appStore.ts#L158)). `StatusBar` shows `processing 1…` ([`StatusBar.tsx:14`](../../src/canvas/StatusBar.tsx#L14)) and `EmptyHint` hides while anything is pending ([`EmptyHint.tsx:8`](../../src/canvas/EmptyHint.tsx#L8)).
+5. **The counter goes up.** `workPending(created.length, "ingest")` announces a synchronous `work.pendingChanged` event ([controller.ts:338](../../src/state/controller.ts#L338)); the one adapter in [appStore.ts:177](../../src/state/appStore.ts#L177) folds it into `queuePending` (Phase 3 — `bumpQueue` is gone). `StatusBar` shows `processing 1…` ([`StatusBar.tsx:14`](../../src/canvas/StatusBar.tsx#L14)) and `EmptyHint` hides while anything is pending ([`EmptyHint.tsx:8`](../../src/canvas/EmptyHint.tsx#L8)).
 
 6. **`enqueueProbe` fixes the kind and queues the job.** [`controller.ts:271-301`](../../src/state/controller.ts#L271). For each created node it calls `kindFromName` again ([`:273`](../../src/state/controller.ts#L273)) and immediately `hydrateAsset(nodeId, { kind })` ([`:275`](../../src/state/controller.ts#L275)) so an image placeholder is not labelled as a video. Then `queue.enqueue({ run })` ([`:276`](../../src/state/controller.ts#L276)) — the `run` closure (a closure is a function that remembers the variables around it — here `nodeId`, `file` and `kind`) is the whole per-file job.
 
@@ -145,7 +145,7 @@ Let us drop `shot_01.mp4` and `notes.txt` onto the canvas.
 
 12. **React re-renders the card.** `AssetNode` is subscribed through React Flow's node props. Now `d.status === "ready"`, so `usePosterUrl(d.posterKey)` ([`AssetNode.tsx:30`](../../src/canvas/nodes/AssetNode.tsx#L30)) finds the cached URL synchronously (it was primed in step 10) and the card renders `<img className="poster" src="blob:…">` ([`:91-92`](../../src/canvas/nodes/AssetNode.tsx#L91)) plus the `uploaded` flag, the duration badge (`formatDuration`), and the file name ([`:98-102`](../../src/canvas/nodes/AssetNode.tsx#L98)).
 
-13. **Counter down, next task.** `finally { bumpQueue(-1) }` ([`controller.ts:305`](../../src/state/controller.ts#L305)); the queue's own `.finally` decrements `running` and calls `pump()` again ([`ingestQueue.ts:40-44`](../../src/media/ingestQueue.ts#L40)).
+13. **Counter down, next task.** `finally { workPending(-1, "ingest", { nodeId }) }` ([controller.ts:323](../../src/state/controller.ts#L323)) — and the probe outcome is announced as `ingest.probed {nodeId, ok, ms[, error]}`; the queue's own `.finally` decrements `running` and calls `pump()` again ([`ingestQueue.ts:40-44`](../../src/media/ingestQueue.ts#L40)).
 
 14. **Autosave.** The `canvasStore.subscribe` in [`controller.ts:66-68`](../../src/state/controller.ts#L66) saw `rev` change (twice: placeholder + hydrate) and scheduled `saveNow` 500 ms later; the console shows `canvas.saved`. The poster bytes were already saved in step 10; the canvas JSON only stores the *key* `poster:<nodeId>`.
 
@@ -158,14 +158,14 @@ t = 0 ms     ingest.dropped {count: 500}
              500 placeholder cards in a 8-column grid, all spinners
              StatusBar: "processing 500…"
 t = 0 ms     queue: running 2, waiting 498
-t ≈ 300 ms   ingest.job shot_001.mp4 ok   → card 1 ready, pump → running 2, waiting 497
-t ≈ 350 ms   ingest.job shot_002.mp4 ok   → card 2 ready ...
+t ≈ 300 ms   ingest.probed {ok} card 1    → card 1 ready, pump → running 2, waiting 497
+t ≈ 350 ms   ingest.probed {ok} card 2    → card 2 ready ...
 ...          (UI stays responsive: each job awaits browser events, never blocks)
 t ≈ 500 ms   canvas.saved (first autosave after 500 ms of quiet... but every
              hydrate bumps rev, so in practice saves happen every ~500 ms
              while the queue is busy — scheduleSave resets the timer)
 ...
-t ≈ 2–4 min  last ingest.job → queuePending 0 → "processing" badge disappears
+t ≈ 2–4 min  last ingest.probed → work.pendingChanged −1 → queuePending 0 → "processing" badge disappears
 ```
 
 ### 4.3 Life of an *image* file
@@ -526,7 +526,7 @@ Both are pure-logic vitest tests (Node environment, see `vite.config.ts` `test.e
 | `platform.listenForOsFileDrops` → `FlowCanvas` | callback with `(files, client)` → `ingestFiles` | chapter 05 |
 | `DockBar` → `controller.importViaPicker` | direct call | chapter 06 |
 | `controller.ingestFiles` → `canvasStore.addAssetPlaceholders`, `hydrateAsset` | store actions (the only two the pipeline uses; `hydrateAsset` is deliberately non-undoable) | chapter 04 |
-| `controller` → `appStore.bumpQueue`, `toast` | store actions; read back by `StatusBar`, `EmptyHint` | chapter 04/06 |
+| `controller` → the event hub (`work.pendingChanged`, `ingest.*`) + `appStore.toast` | the `queuePending` adapter reads the stream; `StatusBar`, `EmptyHint` read the counter | chapter 04/06/17 |
 | `controller`, `genFeature`, `libraryStore`, `promptsStore` → `storage.setPoster/getPoster` | `StorageAdapter` | chapter 04 |
 | every card/tile → `posterUrls.usePosterUrl/peek/prime` | module cache | this chapter |
 | `AssetNode`/`GenVideoNode` → `appStore.hover` | `setHover({ nodeId })`; cleared by `setInteracting`/`setView` | chapter 04 |
@@ -646,8 +646,8 @@ README says ([`README.md:188`](../../README.md#L188)): "asset cards never contai
 9. **What does zooming below 28 % do, and why is only one component watching the zoom?**
    `LodProvider` flips `LodContext` to `true`; every media card returns a flat `avgColor` div. One subscriber avoids 2,000 selectors running per viewport tick.
 
-10. **What do `ingest.dropped` and `ingest.job` tell you in the console?**
-    `ingest.dropped {count}` — how many media files passed the filter; `ingest.job {path, ms, ok[, message]}` — per-file probe time and success, or the error shown on the red card.
+10. **What do `ingest.dropped` and `ingest.probed` tell you?**
+    Since Phase 3 they are EVENTS on the kernel hub (`eventHub.on("ingest.*", …)`), not console lines: `ingest.dropped {count}` — how many media files passed the filter; `ingest.probed {nodeId, ok, ms[, error]}` — per-file probe time and outcome (the `error` string is what the red card shows). The old `console.info("ingest.job")` output is gone.
 
 11. **Which part of a drop is undoable?**
     Only the placeholder insertion (one snapshot). Hydration is background data and takes no snapshot.

@@ -252,7 +252,15 @@ export function FlowCanvas() {
     const n = canvasStore.getState().nodes.find(
       (x) => (pendingFocus.key === "id" ? x.id === pendingFocus.value : (x.data as Record<string, unknown>)[pendingFocus.key] === pendingFocus.value),
     );
-    if (!n) return; // still on the wrong canvas — wait for the switch
+    if (!n) {
+      // lineId/markId stamps live on another canvas — wait for the switch. A node ID
+      // miss on the open canvas can only mean the card is gone: clear + say so (review S4).
+      if (pendingFocus.key === "id") {
+        useApp.getState().setPendingFocus(null);
+        useApp.getState().toast("That card is no longer on this canvas");
+      }
+      return;
+    }
     useApp.getState().setPendingFocus(null);
     requestAnimationFrame(() => void getRf()?.fitView({ nodes: [{ id: n.id }], duration: 420, maxZoom: 1, padding: 0.4 }));
     canvasStore.getState().mutate(

@@ -118,7 +118,7 @@ All traces below use one setup unless said otherwise: a fresh image generator at
    - When the job actually starts, `onStatus("generating")` fires and the card is patched `status: "generating"` via `updateNodeData` (lines 226-228, **no snapshot**) → the card shows the spinner face ([GenImageNode.tsx:50-55](../../src/canvas/nodes/GenImageNode.tsx#L50-L55)).
    - On success: `blobKey = "genimg:" + n.id` (line 230); `await getStorage().setPoster(blobKey, result.blob)` writes the bytes to IndexedDB (line 231); `primePosterUrl(blobKey, result.blob)` puts an object URL in the session cache so the card can show it without a storage round-trip (line 232, [posterUrls.ts:41-45](../../src/media/posterUrls.ts#L41-L45)); then `updateNodeData(n.id, { status: "ready", blobKey, width, height, avgColor })` (lines 233-239). The card's `usePosterUrl(d.blobKey)` ([GenImageNode.tsx:27](../../src/canvas/nodes/GenImageNode.tsx#L27)) resolves and the `<img>` appears with the `generated` flag.
    - On failure: `updateNodeData(n.id, { status: "failed", error: errorParts(err).message })` (line 244) — the card shows the red **Failed** face with the reason ([GenImageNode.tsx:56-61](../../src/canvas/nodes/GenImageNode.tsx#L56-L61)). The comment at lines 241-243 explains why the message is the same short code-prefixed text the terminal shows.
-   - `finally`: `bumpQueue(-1)` (line 246).
+   - `finally`: `workPending(-1, "gen", { nodeId })` — a synchronous `work.pendingChanged` event (Phase 3; was `bumpQueue(-1)`).
 9. When **all** jobs settle (success or failure), `rearrange([genId])` runs (lines 249-252) — "generations tidy themselves". With `{ instant: true }` (tests) the function awaits this; otherwise it returns right after step 6 and the rest happens in the background.
 
 What is undoable: step 6 only (the insert of three queued cards + edges). Status/blob patches are not snapshotted (by design — see the history model comment at [canvasStore.ts:6-9](../../src/state/canvasStore.ts#L6-L9)). The final `rearrange` takes its own snapshot (see 4.12).
@@ -457,7 +457,7 @@ All tests run in Node (`environment: "node"`, [vite.config.ts](../../vite.config
 | --- | --- | --- |
 | brain → canvas store | `canvasStore.getState().mutate / updateNodeData / snapshot / addGenNode / addAssetPlaceholders / refreshEdges` | chapter 04 |
 | canvas store → brain | `onEdgeCreated(listener)` pub/sub, fired from `onConnect` as a microtask ([canvasStore.ts:30-50](../../src/state/canvasStore.ts#L30-L50)) | chapter 04 |
-| brain → app store | `useApp.getState().bumpQueue / toast / setFocusPrompt`; cards read `focusPromptId`, `hover`, `interacting` | chapter 04 / 06 |
+| brain → app store | `useApp.getState().toast / setFocusPrompt` (+ `workPending` through the event hub — Phase 3); cards read `focusPromptId`, `hover`, `interacting` | chapter 04 / 06 / 17 |
 | brain → engine | `generateImage / generateVideo` with `onStatus` ([engine.ts:97,142](../../src/gen/engine.ts#L97)) | chapter 09 |
 | brain → storage | `getStorage().setPoster(key, blob)` with keys `genimg:<id>`, `genvid:<id>`, `poster:genvid:<id>` | chapter 04 |
 | brain → poster cache | `primePosterUrl(key, blob)`; cards use `usePosterUrl(key)` | chapter 08 |

@@ -579,7 +579,7 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 | `renamingNode` | id \| null | useShortcuts F2, RenameBar | RenameBar |
 | `inspectorW` | `Record<string, number>` hydrated from `localStorage["bcv:inspectorW"]` ([appStore.ts:120-126](../../src/state/appStore.ts#L120)), written back on every change ([appStore.ts:146-153](../../src/state/appStore.ts#L146)) | CanvasLibPanel (`"canvaslib"`), TerminalPanel (`"terminal"`), LibraryView (`"lib-editor"`) | same |
 | `pendingFocus` | `{ key, value } \| null` | LinesNav, FlowCanvas (clears) | FlowCanvas |
-| `queuePending` | number | `bumpQueue` (controller, gen features) | StatusBar, EmptyHint |
+| `queuePending` | number | the `work.pendingChanged` adapter (Phase 3; the controller and gen features emit `workPending(±n)` — `bumpQueue` is gone) | StatusBar, EmptyHint |
 | `canvases`, `activeId` | `CanvasMeta[]`, id | controller | TabsBar, keymap |
 | `promptAppend` | `{ ids } \| null` | FlowCanvas batch menu | FlowCanvas's `PromptAppendModal` |
 | `galleryDockOpen`, `inspectorNodeId`, `rightOpen`, `rightTab`, `leftOpen` | (removed in Phase 0 — their only readers were the deleted panels) | — | — |

@@ -8,7 +8,7 @@
  *     → undo:"boundary" ⇒ hooks.snapshot()
  *     → handler(params, ctx)  — active-command flag set for its synchronous window
  *     → optional result parse (BAD_RESULT)
- *     → command.completed / command.failed event (stubbed to the terminal until Phase 3)
+ *     → command.completed / command.failed event on the hub (the Terminal subscribes to failures)
  *     → action log (ring 200)
  *
  * Failures are VALUES (CommandResult ok:false), never throws across the bus.
