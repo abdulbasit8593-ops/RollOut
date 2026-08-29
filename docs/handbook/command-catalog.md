@@ -53,6 +53,13 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `gen.toggleLike` | `nodeId` | none | canvasOpen | yes | Toggle the heart on a card; liked cards never pile up on Rearrange. |
 | `gen.togglePick` | `nodeId` | none | canvasOpen | yes | Toggle a result card as a keeper; the rest of its batch piles up. |
 
+## `run.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `run.cancel` | `runId?`, `nodeId?` (exactly one) | none | projectOpen | yes | Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run). The card turns cancelled (calm, not an error); FlowPilot may still finish server-side. |
+| `run.cancelAll` | — | none | projectOpen | yes | Stop every queued or running generation at once (ingest probes are not cancellable and are left alone). Returns the run ids asked to stop. |
+
 ## `workspace.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -146,4 +153,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_69 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_71 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

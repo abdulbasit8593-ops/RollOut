@@ -2095,3 +2095,14 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
 .term-link:hover { text-decoration: underline dotted; color: var(--text, #d6ded7); }
 .term-copy.ai { opacity: 0.7; color: var(--accent, #58b17c); }
 .term-line:hover .term-copy.ai { opacity: 1; }
+
+/* ---- Cancel ✕ on queued/generating result cards (Phase 4) ---- */
+.gen-cancel-btn {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px;
+  border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.4);
+  background: rgba(12, 12, 16, 0.55); color: rgba(255, 255, 255, 0.8);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  opacity: 0; transition: opacity 0.13s; z-index: 6; backdrop-filter: blur(2px);
+}
+.react-flow__node:hover .gen-cancel-btn { opacity: 1; }
+.gen-cancel-btn:hover { border-color: var(--danger, #e5636e); color: var(--danger, #e5636e); }

@@ -34,6 +34,7 @@ const EXPECTED = [
   "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
   "prompts.sendImageToCanvas", "prompts.pickForGenerator", "docs.buildCanvases",
   "graph.get", "system.status", "commands.list",
+  "run.cancel", "run.cancelAll",
 ];
 
 describe("core command registry", () => {

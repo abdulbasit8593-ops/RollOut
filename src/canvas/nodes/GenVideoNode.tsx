@@ -7,7 +7,7 @@
 import { memo, useContext } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { NoteAnchor, NoteBadge } from "./noteBits";
-import { Check, Heart, Maximize2 } from "lucide-react";
+import { Check, Heart, Maximize2, X } from "lucide-react";
 import type { GenVideoData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
@@ -52,6 +52,18 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
       <NoteBadge nodeId={id} />
       {p.kind !== "ready" ? (
         <div className={p.className} title={p.isError ? (d.error ?? "Generation failed") : d.prompt}>
+          {(p.kind === "queued" || p.kind === "generating") && (
+            <button
+              className="gen-cancel-btn nodrag"
+              title="Cancel this generation"
+              onClick={(e) => {
+                e.stopPropagation();
+                void run("run.cancel", { nodeId: id });
+              }}
+            >
+              <X size={12} />
+            </button>
+          )}
           <GenStatusIcon icon={p.icon} />
           <div>{p.label}</div>
           {p.isError ? (

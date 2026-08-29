@@ -16,6 +16,8 @@ import { generateImages } from "../src/gen/genFeature";
 import { canvasStore } from "../src/state/canvasStore";
 import { ingestFiles, ingestStats } from "../src/state/controller";
 import { migrateDoc } from "../src/storage/migrations";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { registerCoreCommands } from "../src/commands/registerCore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 
 function emptyDoc(id = "c-runs"): CanvasDoc {
@@ -433,5 +435,80 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
       expect(r.nodeId).toBeTruthy();
       if (r.status === "failed") expect(typeof r.error?.message).toBe("string");
     }
+  });
+});
+
+describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
+  function testBus() {
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    return bus;
+  }
+  afterEach(() => {
+    setFlowConfig({ concurrency: 2 });
+    runRegistry.reset();
+  });
+
+  it("run.cancel {nodeId} stops a waiting card; the result names the run; a second try, both ids, or no id are refused", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    useTerminal.getState().clear();
+    runRegistry.reset();
+    setFlowConfig({ concurrency: 1 });
+    let release!: () => void;
+    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const bus = testBus();
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 1 });
+    await generateImages(genId, { ctx: { canvasId: "c-runs" } });
+    const card = canvasStore.getState().nodes.find((n) => n.type === "genImage")!;
+    const r = await bus.dispatch("run.cancel", { nodeId: card.id });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value).toMatchObject({ cancelled: 1, runIds: [expect.stringMatching(/^run_/)] });
+    await vi.waitFor(() => expect(cardStatus(card.id)?.status).toBe("cancelled"));
+    const again = await bus.dispatch("run.cancel", { nodeId: card.id });
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.error.code).toBe("NOT_FOUND");
+    const both = await bus.dispatch("run.cancel", { nodeId: "a", runId: "b" });
+    if (!both.ok) expect(both.error.code).toBe("BAD_PARAMS");
+    expect(both.ok).toBe(false);
+    const none = await bus.dispatch("run.cancel", {});
+    expect(none.ok).toBe(false);
+    const unknown = await bus.dispatch("run.cancel", { runId: "run_nope" });
+    if (!unknown.ok) expect(unknown.error.code).toBe("NOT_FOUND");
+    release();
+    expect(errorEntries()).toEqual([]);
+  });
+
+  it("run.cancelAll stops every cancellable run and lists their ids", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    runRegistry.reset();
+    setFlowConfig({ concurrency: 1 });
+    let release!: () => void;
+    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const bus = testBus();
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 3 });
+    await generateImages(genId, { ctx: { canvasId: "c-runs" } });
+    const pastAfterInsert = canvasStore.getState().past.length;
+    const r = await bus.dispatch("run.cancelAll", {});
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect((r.value as { cancelled: number; runIds: string[] }).cancelled).toBe(3);
+      expect((r.value as { runIds: string[] }).runIds).toHaveLength(3);
+    }
+    const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
+    await vi.waitFor(() => expect(cards.map((c) => cardStatus(c.id)?.status)).toEqual(["cancelled", "cancelled", "cancelled"]));
+    expect(runRegistry.getRuns().active.filter((x) => x.kind === "gen.image")).toEqual([]);
+    release();
+    // undo never resurrects a status: step 1 = the settle-time rearrange (positions only, cards stay
+    // cancelled), step 2 = the batch insert itself (the cards vanish)
+    await vi.waitFor(() => expect(canvasStore.getState().past.length).toBe(pastAfterInsert + 1));
+    await bus.dispatch("canvas.undo", {});
+    const stillThere = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
+    expect(stillThere).toHaveLength(3);
+    expect(stillThere.every((n) => (n.data as { status?: string }).status === "cancelled")).toBe(true);
+    await bus.dispatch("canvas.undo", {});
+    expect(canvasStore.getState().nodes.filter((n) => n.type === "genImage")).toHaveLength(0);
   });
 });
