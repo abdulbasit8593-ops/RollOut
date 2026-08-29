@@ -14,6 +14,8 @@ import { appendedPrompt } from "../../gen/batchOps";
 import { clampDuration } from "../../gen/models";
 import type { VideoModelId } from "../../types";
 import { reg } from "../define";
+import { verdictFor } from "../../canvas/edgeRules";
+import { capacityConflicts } from "../../kernel/registry/nodeTypes";
 import { ClientPointSchema, DroppedFileSchema, GenParamsPatchSchema, NodeIdsSchema, PointSchema } from "../schemas";
 
 const nodes = () => canvasStore.getState().nodes;
@@ -224,12 +226,12 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.connect",
       title: "Connect",
-      description: "Draw an edge between two handles. The store applies the wiring rules and refuses duplicates or illegal pairs (REJECTED).",
+      description: "Draw an edge between two handles. The registry's wiring rules decide (nodes.describe lists every port and rule); an illegal pair or a duplicate is REJECTED with the reason.",
       params: z.object({
         source: z.string().describe("source node id"),
         target: z.string().describe("target node id"),
-        sourceHandle: z.string().nullable().default(null).describe("source handle id, e.g. out or note-out"),
-        targetHandle: z.string().nullable().default(null).describe("target handle id, e.g. ref, frameFirst, frameLast, in, note"),
+        sourceHandle: z.string().nullable().default(null).describe("source handle id (out, or note-out for a text note); omit to use the type's output port"),
+        targetHandle: z.string().nullable().default(null).describe("target handle id: ref, frameFirst, frameLast, or note (a text note always docks at note); kernel-owned in/out ports are refused"),
       }),
       result: z.object({ edgeId: z.string().describe("the new edge id") }),
       undo: "internal",
@@ -239,12 +241,17 @@ export function registerCanvasCommands(bus: CommandBus): void {
     (p) => {
       requireNode(p.source);
       requireNode(p.target);
-      const before = canvasStore.getState().edges.length;
-      canvasStore.getState().onConnect(p);
-      const after = canvasStore.getState().edges;
-      if (after.length === before) {
-        throw new KernelError("REJECTED", "That connection is not allowed or already exists.", "Check the handle ids and the wiring rules (edgeRules.isValidConnection).");
+      const s = canvasStore.getState();
+      const v = verdictFor(p, s.nodes);
+      if (!v.valid) throw new KernelError("REJECTED", `Not allowed: ${v.reason}.`, "nodes.describe lists every port with its data type, capacity and the connection rules.");
+      const probe = { id: "", source: p.source, target: p.target, targetHandle: v.targetHandle ?? p.targetHandle, data: { kind: v.kind, slot: v.slot } };
+      if (capacityConflicts(probe, s.edges, s.nodes.find((n) => n.id === p.target)?.type).duplicate) {
+        throw new KernelError("REJECTED", "Already wired: that source is connected to that port.", "graph.get lists the edges; canvas.deleteEdge removes one.");
       }
+      const before = s.edges.length;
+      s.onConnect(p);
+      const after = canvasStore.getState().edges;
+      if (after.length === before) throw new KernelError("REJECTED", "That connection is not allowed.", "nodes.describe lists every port and the connection rules.");
       return { edgeId: after[after.length - 1].id };
     },
   );

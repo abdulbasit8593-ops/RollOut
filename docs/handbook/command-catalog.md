@@ -16,7 +16,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.appendPrompts` | `genIds` `text` | internal | canvasOpen | yes | Append text to the end of every listed generator's prompt (one undo step). |
 | `canvas.clearSelection` | — | none | canvasOpen | yes | Deselect every node and edge. |
 | `canvas.commitPrompt` | `nodeId` `prompt` | internal | canvasOpen | yes | Replace a generator's prompt (one undo step when it actually changed). |
-| `canvas.connect` | `source` `target` `sourceHandle?` `targetHandle?` | internal | canvasOpen | yes | Draw an edge between two handles. The store applies the wiring rules and refuses duplicates or illegal pairs (REJECTED). |
+| `canvas.connect` | `source` `target` `sourceHandle?` `targetHandle?` | internal | canvasOpen | yes | Draw an edge between two handles. The registry's wiring rules decide (nodes.describe lists every port and rule); an illegal pair or a duplicate is REJECTED with the reason. |
 | `canvas.copySelection` | — | none | canvasOpen | yes | Copy the selection (and its whole workflow) to the in-app clipboard. |
 | `canvas.deleteEdge` | `edgeId` | internal | canvasOpen | yes | Remove one edge by id. |
 | `canvas.deleteNodes` | `nodeIds` | internal | canvasOpen | yes | Delete the given nodes and every edge touching them. |

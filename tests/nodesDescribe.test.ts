@@ -33,7 +33,9 @@ describe("nodes.describe — the teaching card", () => {
     expect(by("imageGen").ports.map((p) => p.id)).toEqual(["note", "ref"]);
     expect(by("videoGen").ports.map((p) => p.id)).toEqual(["note", "ref", "frameFirst", "frameLast"]);
     expect(by("genImage").ports.map((p) => p.id)).toEqual(["note", "out"]);
-    expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "media", resolvesFrom: "kind" });
+    expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "media", resolveType: { fromData: "kind" } });
+    expect(by("videoGen").ports.find((p) => p.id === "frameFirst")).toMatchObject({ capacity: 1, slot: "first" });
+    expect(by("imageGen").ports.find((p) => p.id === "ref")).not.toHaveProperty("predicate");
     expect(by("videoGen").ports.find((p) => p.id === "ref")).toMatchObject({ predicate: "videoRefsAllowed", capacity: "many" });
     expect(by("videoGen").defaultInPort).toBe("ref");
     expect(by("imageGen").defaultInPort).toBeUndefined();

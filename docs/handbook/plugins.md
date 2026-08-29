@@ -29,7 +29,7 @@ A plugin is a folder with a **manifest** (data), a **bundle** (code), and **docs
 
 - `id` is **kebab-case** (`weather-gen`) — used for folders, storage keys (`<pluginId>.<key>`), the consent screen.
 - `namespace` is **camelCase** (`weatherGen`) — every command and event the plugin registers must start with `<namespace>.` (`weatherGen.fetch`, `weatherGen.fetched`). `parsePluginManifest` rejects a `contributes.commands` entry outside the namespace.
-- Node type, port and setting ids are camelCase; tab, theme and settings-section ids are kebab-case.
+- Node type and setting ids are camelCase; port ids are camelCase or kebab (`ref`, `frameFirst`, `note-out`); tab, theme and settings-section ids are kebab-case.
 
 ## Contributing a node type (Phase 6 — the registry is live)
 
@@ -38,7 +38,7 @@ A node type is a manifest the kernel registry holds (`registerNodeType`, `src/ke
 1. **Ports.** One entry per handle: `id` (camelCase or kebab, e.g. `ref`, `note-out`), `direction`, `dataType` (`image`, `video`, `media`, `annotation`, or one you contribute under `contributes.dataTypes`), `capacity` (`1` = the next connection replaces the previous edge; `"many"`), `label`. Put `"system": true` on ports only the kernel writes to (result edges). Add a `note` in-port (`annotation`, `many`) if sticky notes may attach.
 2. **Rules that need code.** JSON cannot hold a function, so a manifest *names* code: `"predicate": "myRule"` on a port + `registerConnectionPredicate("myRule", ({ source, target, sourceType, targetPort }) => boolean)` beside the manifest; `"resolveType": { "fromData": "kind" }` when a port's real data type is read from node data.
 3. **`defaults`** — plain JSON only (never a status or an id): what a fresh node's `data` starts with. `defaultInPort` if a handle-less connection should land somewhere.
-4. **`agent`** — `description` (one honest sentence: what it does) and `paramsHint` (how to fill `data`). `nodes.describe` shows exactly these.
+4. **`agent`** — `description` (one honest sentence: what it does) and `paramsHint` (how to fill `data`). `nodes.describe` shows exactly these. A port that carries an app-side edge label declares it (`"slot": "first"`).
 5. **`ui`** — `component` is the *name* of your React component (the host maps names to components; the kernel never imports React) and `minimapColor` (a colour, or `{ fromData: "avgColor", fallback }`).
 6. **Tests** — `connectionVerdict` for each port you expect to accept and refuse; `capacityConflicts` for a capacity-1 port; a `nodes.describe("<yourType>")` snapshot.
 

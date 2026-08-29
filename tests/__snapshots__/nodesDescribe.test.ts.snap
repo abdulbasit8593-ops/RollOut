@@ -50,7 +50,9 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, four
           "direction": "out",
           "id": "out",
           "label": "Media",
-          "resolvesFrom": "kind",
+          "resolveType": {
+            "fromData": "kind",
+          },
         },
       ],
     },
@@ -186,6 +188,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, four
           "direction": "in",
           "id": "frameFirst",
           "label": "First frame",
+          "slot": "first",
         },
         {
           "capacity": 1,
@@ -193,6 +196,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, four
           "direction": "in",
           "id": "frameLast",
           "label": "Last frame",
+          "slot": "last",
         },
       ],
     },
@@ -204,7 +208,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, four
     "A capacity-1 port keeps ONE edge: connecting something new to it replaces the previous edge (a video generator's frameFirst / frameLast).",
     "A connection without a targetHandle lands on the node type's defaultInPort (a video generator's ref); node types without one need a targetHandle.",
     "Kernel-owned ports are not listed here: a generator's out port and a result card's in port carry result edges the kernel writes when a run finishes. Agents wire references, never results.",
-    "The same source → target → handle pair is never wired twice (canvas.connect refuses the duplicate).",
+    "The same source → target → port is never wired twice (canvas.connect answers REJECTED: already wired). A sourceHandle you name must be a real out port; leave it out to use the default.",
   ],
 }
 `;

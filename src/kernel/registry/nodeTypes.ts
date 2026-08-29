@@ -14,7 +14,7 @@
  */
 import { NodeTypeManifestSchema, type NodeTypeManifest, type PortSpec } from "../protocol/manifests";
 import { KernelError } from "../protocol/errors";
-import { compatible, getDataType, listDataTypes } from "./dataTypes";
+import { compatible, getDataType, isUnion, listDataTypes } from "./dataTypes";
 
 export interface NodeLike {
   id: string;
@@ -48,15 +48,41 @@ export interface Verdict {
   kind: "ref" | "note" | null;
   /** the handle the edge docks at (annotation edges always dock at `note`; a handle-less ref keeps `undefined`) */
   targetHandle: string | undefined;
-  slot: "first" | "last" | undefined;
+  /** the target port's `slot` (the manifest names it: frameFirst → first), carried on the edge for the app */
+  slot: string | undefined;
 }
 
 const manifests = new Map<string, NodeTypeManifest>();
 const predicates = new Map<string, ConnectionPredicate>();
 
-export function registerNodeType(manifest: NodeTypeManifest): void {
+/**
+ * Register a node type. Beyond the shape, the manifest must REFER to things
+ * that exist: every port's data type is registered, `defaultInPort` names an
+ * in-port, port ids are unique per direction. Registering the SAME manifest
+ * twice is a no-op (module re-evaluation under HMR); a DIFFERENT manifest for
+ * an existing id is refused unless `{ replace: true }` — a plugin cannot
+ * silently hijack `asset`.
+ */
+export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: boolean } = {}): void {
   const r = NodeTypeManifestSchema.safeParse(manifest);
-  if (!r.success) throw new KernelError("BAD_MANIFEST", `Node type "${String((manifest as { id?: unknown }).id)}" is invalid.`, r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n"));
+  const id = String((manifest as { id?: unknown }).id);
+  if (!r.success) throw new KernelError("BAD_MANIFEST", `Node type "${id}" is invalid.`, r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n"));
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  r.data.ports.forEach((port, i) => {
+    if (!getDataType(port.dataType)) problems.push(`ports.${i}.dataType: unknown data type "${port.dataType}" — register it first (registerDataType) or use image | video | media | annotation`);
+    const key = `${port.direction}:${port.id}`;
+    if (seen.has(key)) problems.push(`ports.${i}.id: "${port.id}" is declared twice as an ${port.direction} port`);
+    seen.add(key);
+  });
+  if (r.data.defaultInPort && !r.data.ports.some((p) => p.id === r.data.defaultInPort && p.direction === "in")) {
+    problems.push(`defaultInPort: "${r.data.defaultInPort}" is not one of the in ports`);
+  }
+  if (problems.length) throw new KernelError("BAD_MANIFEST", `Node type "${id}" refers to things that do not exist.`, problems.join("\n"));
+  const existing = manifests.get(r.data.id);
+  if (existing && !opts.replace && JSON.stringify(existing) !== JSON.stringify(r.data)) {
+    throw new KernelError("BAD_MANIFEST", `Node type "${r.data.id}" is already registered with a different manifest.`, "Pick another id, or pass { replace: true } if you really mean to redefine it.");
+  }
   manifests.set(r.data.id, r.data);
 }
 
@@ -76,14 +102,19 @@ export function portOf(type: string | undefined, handleId: string, direction: "i
   return getNodeType(type)?.ports.find((p) => p.id === handleId && p.direction === direction);
 }
 
-/** The effective data type of a port on a given node (`resolveType: { fromData }` reads node data). */
+/**
+ * The effective data type of a port on a given node: `resolveType: { fromData }`
+ * reads node data, and the value counts ONLY when it names the port's own type
+ * or one of its union members (an asset with `kind: "annotation"` is not a
+ * note; `kind: "audio"` resolves to nothing). Otherwise the declared type stays.
+ */
 export function resolvePortType(port: PortSpec, data: Record<string, unknown>): string {
   if (!port.resolveType) return port.dataType;
   const v = data[port.resolveType.fromData];
-  return typeof v === "string" && v.length > 0 ? v : port.dataType;
+  if (typeof v !== "string" || v.length === 0) return port.dataType;
+  if (v === port.dataType || getDataType(port.dataType)?.accepts?.includes(v)) return v;
+  return port.dataType;
 }
-
-const SLOT_OF: Record<string, "first" | "last"> = { frameFirst: "first", frameLast: "last" };
 
 function invalid(reason: string): Verdict {
   return { valid: false, reason, kind: null, targetHandle: undefined, slot: undefined };
@@ -107,16 +138,18 @@ export function connectionVerdict(
   if (!sm) return invalid(`unknown source node type "${String(source.type)}"`);
   if (!tm) return invalid(`unknown target node type "${String(target.type)}"`);
 
-  const outPort = (sourceHandle ? sm.ports.find((p) => p.id === sourceHandle && p.direction === "out") : undefined) ?? sm.ports.find((p) => p.direction === "out" && !p.system);
-  if (!outPort) return invalid(`"${sm.id}" has no output port`);
+  // the source's out port: the named handle (which must exist), else the first non-system out port
+  const outPort = sourceHandle ? sm.ports.find((p) => p.id === sourceHandle && p.direction === "out") : sm.ports.find((p) => p.direction === "out" && !p.system);
+  if (!outPort) return invalid(sourceHandle ? `"${sm.id}" has no output "${sourceHandle}"` : `"${sm.id}" has no output port`);
   if (outPort.system) return invalid(`"${sm.id}.${outPort.id}" is kernel-owned (result edges only)`);
   const sourceType = resolvePortType(outPort, source.data);
+  if (isUnion(sourceType)) return invalid(`"${sm.id}" has not resolved its output type (${sourceType}: ${outPort.resolveType ? `set data.${outPort.resolveType.fromData}` : "declare a concrete type"})`);
 
   // an annotation attaches to ANY node that has an annotation-in port and always docks there (the note anchor)
   if (sourceType === "annotation") {
     const notePort = tm.ports.find((p) => p.direction === "in" && p.dataType === "annotation");
     if (!notePort) return invalid(`"${tm.id}" takes no notes`);
-    return { valid: true, reason: "", kind: "note", targetHandle: notePort.id, slot: undefined };
+    return { valid: true, reason: "", kind: "note", targetHandle: notePort.id, slot: notePort.slot };
   }
 
   const handle = targetHandle ?? tm.defaultInPort ?? null;
@@ -130,7 +163,7 @@ export function connectionVerdict(
     if (!fn) return invalid(`predicate "${port.predicate}" is not registered`);
     if (!fn({ source, target, sourceType, targetPort: port })) return invalid(`"${tm.id}.${port.id}" refuses ${sourceType} for this node's settings`);
   }
-  return { valid: true, reason: "", kind: "ref", targetHandle: targetHandle ?? undefined, slot: SLOT_OF[port.id] };
+  return { valid: true, reason: "", kind: "ref", targetHandle: targetHandle ?? undefined, slot: port.slot };
 }
 
 /** The minimap colour for a node: a static colour, or `data[fromData]` with a fallback; unknown types are neutral grey. */
@@ -151,29 +184,45 @@ export function defaultsFor(type: string): Record<string, unknown> {
 }
 
 export interface CapacityConflicts {
-  /** an identical edge (source, target, kind, slot) already exists — the store ignores the new one */
+  /** an edge with the same source, target, kind and TARGET PORT already exists — the store ignores the new one */
   duplicate: boolean;
   /** edges the new one displaces: a capacity-1 target port holds ONE edge — the previous occupant leaves */
   evict: EdgeLike[];
 }
 
 /**
- * Capacity in one place (P6.6/H8). `duplicate` is the store's four-field
- * match; `evict` is every existing edge on the same capacity-1 target port
- * (a frame slot). Callers decide WHEN (the onEdgeCreated listener applies
- * evictions in its microtask; frame assignment applies them synchronously)
- * and own any cascade (deleting a previous frame clone).
+ * Which in-port of `targetType` an edge lands on: its `data.slot` names a port
+ * (the manifest says `frameFirst` carries slot `first`), else its `targetHandle`,
+ * else the type's `defaultInPort`. `undefined` when nothing resolves.
+ */
+export function targetPortOf(edge: EdgeLike, targetType: string | undefined): PortSpec | undefined {
+  const m = getNodeType(targetType);
+  if (!m) return undefined;
+  const slot = edge.data?.slot;
+  if (typeof slot === "string") {
+    const bySlot = m.ports.find((p) => p.direction === "in" && p.slot === slot);
+    if (bySlot) return bySlot;
+  }
+  const handle = edge.targetHandle ?? m.defaultInPort;
+  return handle ? m.ports.find((p) => p.id === handle && p.direction === "in") : undefined;
+}
+
+/**
+ * Capacity in one place (P6.6/H8). `duplicate` = same source, target, kind and
+ * resolved target port; `evict` = every existing edge on the same capacity-1
+ * target port (a frame slot). Both sides resolve their port the same way, so a
+ * handle-less edge and an explicit one on the same port agree. Callers decide
+ * WHEN (the onEdgeCreated listener applies evictions in its microtask; frame
+ * assignment applies them synchronously) and own any cascade (deleting a
+ * previous frame clone).
  */
 export function capacityConflicts(edge: EdgeLike, edges: readonly EdgeLike[], targetType: string | undefined): CapacityConflicts {
   const kind = edge.data?.kind;
-  const slot = edge.data?.slot;
-  const duplicate = edges.some((e) => e.id !== edge.id && e.source === edge.source && e.target === edge.target && e.data?.kind === kind && e.data?.slot === slot);
-  const handle = edge.targetHandle ?? getNodeType(targetType)?.defaultInPort ?? null;
-  const port = handle ? portOf(targetType, handle, "in") : undefined;
-  const evict =
-    port && port.capacity === 1
-      ? edges.filter((e) => e.id !== edge.id && e.target === edge.target && (e.data?.slot ?? undefined) === (slot ?? undefined) && (e.data?.slot !== undefined || (e.targetHandle ?? undefined) === (edge.targetHandle ?? undefined)))
-      : [];
+  const port = targetPortOf(edge, targetType);
+  const samePort = (e: EdgeLike) => (port ? targetPortOf(e, targetType)?.id === port.id : (e.targetHandle ?? undefined) === (edge.targetHandle ?? undefined) && (e.data?.slot ?? undefined) === (edge.data?.slot ?? undefined));
+  const others = edges.filter((e) => e.id !== edge.id && e.target === edge.target);
+  const duplicate = others.some((e) => e.source === edge.source && e.data?.kind === kind && samePort(e));
+  const evict = port && port.capacity === 1 ? others.filter(samePort) : [];
   return { duplicate, evict };
 }
 
@@ -187,7 +236,9 @@ export interface PortCard {
   /** the id of a code predicate that must also say yes (e.g. videoRefsAllowed: video ingredients only on Omni Flash + Ingredients) */
   predicate?: string;
   /** the node-data field the concrete data type is read from (an asset out port is image OR video by data.kind) */
-  resolvesFrom?: string;
+  resolveType?: { fromData: string };
+  /** the FlowEdgeData.slot edges into this port carry (graph.get shows it) */
+  slot?: string;
 }
 
 export interface NodeTypeCard {
@@ -217,7 +268,7 @@ export const CONNECTION_RULES: readonly string[] = [
   "A capacity-1 port keeps ONE edge: connecting something new to it replaces the previous edge (a video generator's frameFirst / frameLast).",
   "A connection without a targetHandle lands on the node type's defaultInPort (a video generator's ref); node types without one need a targetHandle.",
   "Kernel-owned ports are not listed here: a generator's out port and a result card's in port carry result edges the kernel writes when a run finishes. Agents wire references, never results.",
-  "The same source → target → handle pair is never wired twice (canvas.connect refuses the duplicate).",
+  "The same source → target → port is never wired twice (canvas.connect answers REJECTED: already wired). A sourceHandle you name must be a real out port; leave it out to use the default.",
 ];
 
 /**
@@ -249,7 +300,8 @@ export function describeNodeTypes(query?: string | null): NodeTypesDescription {
           capacity: p.capacity,
           label: p.label,
           ...(p.predicate ? { predicate: p.predicate } : {}),
-          ...(p.resolveType ? { resolvesFrom: p.resolveType.fromData } : {}),
+          ...(p.resolveType ? { resolveType: { fromData: p.resolveType.fromData } } : {}),
+          ...(p.slot ? { slot: p.slot } : {}),
         })),
     }));
   // the data types the listed ports use (plus a union's members); every type when nothing is filtered

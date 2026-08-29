@@ -95,8 +95,8 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     ports: [
       NOTE_IN,
       { id: "ref", dataType: "media", direction: "in", capacity: "many", label: "Ingredients", predicate: "videoRefsAllowed" },
-      { id: "frameFirst", dataType: "image", direction: "in", capacity: 1, label: "First frame" },
-      { id: "frameLast", dataType: "image", direction: "in", capacity: 1, label: "Last frame" },
+      { id: "frameFirst", dataType: "image", direction: "in", capacity: 1, label: "First frame", slot: "first" },
+      { id: "frameLast", dataType: "image", direction: "in", capacity: 1, label: "Last frame", slot: "last" },
       { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Results", system: true },
     ],
     // TODAY's dock default (defaultGenData): omni-flash — NOT DEFAULT_VIDEO_MODEL (veo-3-1). Unified in P6.3b.

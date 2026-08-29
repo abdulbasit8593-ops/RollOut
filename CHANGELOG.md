@@ -6,6 +6,7 @@
 - Rulebook proof: `tests/edgeRules.characterization.test.ts` pins every source × target × handle × videoGen model/mode cell (913 lines); the rewrite changed exactly 15 cells — text → text / self / missing no longer build a dangling note edge (H5).
 - Capacity: `canvasStore.onConnect` (duplicate), the `onEdgeCreated` listener (evict, still in its microtask), `setFrameUpload`, `assignFrame`/`assignFrameFromSpec` (evict; the `frameClone` cascade stays caller-side) all call `capacityConflicts`.
 - `nodes.describe { query? }` — the teaching card for agents (73 commands). Handbook `node-types.md` (new), `plugins.md` node recipe, the `bcv-plugin-author` scaffold fixed (`namespace` emitted, `trust` dropped, the test parses the manifest). Tests 35 files / 282 → 38 files / 298.
+- Review round (three lenses): `duplicate`/`evict` keyed on the resolved target port (`targetPortOf`; `PortSpec.slot` replaces the kernel's hard-coded handle names); an unresolved or foreign `data.kind` is never a source; a named `sourceHandle` must exist; `registerNodeType` validates references and refuses hijacking a taken id; `canvas.connect` throws the verdict's reason; the card uses manifest names; 395 new characterization cells (all invalid). Tests 38 files / 304.
 - Not changed (ask-first pending): `DEFAULT_VIDEO_MODEL` stays `veo-3-1` while the dock default stays `omni-flash` (P6.3b waits for the user's choice).
 
 ## Phase 5 — The Media Plane

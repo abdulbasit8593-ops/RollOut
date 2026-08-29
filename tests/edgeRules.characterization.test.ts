@@ -12,20 +12,25 @@ import type { Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 import { buildEdgeForConnection, isValidConnection, refEdge, resultEdge } from "../src/canvas/edgeRules";
 
-type SourceKind = "asset:image" | "asset:video" | "genImage" | "genVideo" | "imageGen" | "videoGen" | "text" | "missing";
-type TargetKind = "asset" | "genImage" | "genVideo" | "imageGen" | "videoGen" | "text" | "missing";
-const SOURCES: SourceKind[] = ["asset:image", "asset:video", "genImage", "genVideo", "imageGen", "videoGen", "text", "missing"];
-const TARGETS: TargetKind[] = ["asset", "genImage", "genVideo", "imageGen", "videoGen", "text", "missing"];
+type SourceKind = "asset:image" | "asset:video" | "genImage" | "genVideo" | "imageGen" | "videoGen" | "text" | "missing" | "asset:nokind" | "asset:audio" | "asset:annotation";
+type TargetKind = "asset" | "genImage" | "genVideo" | "imageGen" | "videoGen" | "text" | "missing" | "unknown";
+// the review round appended three asset shapes (no kind / a foreign kind / kind "annotation") and an unregistered target type —
+// the old rulebook refused the assets (not an image/video source) and accepted a note onto an unknown type; the registry refuses all
+const SOURCES: SourceKind[] = ["asset:image", "asset:video", "genImage", "genVideo", "imageGen", "videoGen", "text", "missing", "asset:nokind", "asset:audio", "asset:annotation"];
+const TARGETS: TargetKind[] = ["asset", "genImage", "genVideo", "imageGen", "videoGen", "text", "missing", "unknown"];
 const HANDLES: (string | null)[] = ["ref", "frameFirst", "frameLast", "in", "out", "note", null];
 const MODELS = [undefined, "veo-3-1", "omni-flash"] as const;
 const MODES = [undefined, "frames", "ingredients"] as const;
 
 function node(id: string, kind: SourceKind | TargetKind, extra: Record<string, unknown> = {}): Node | null {
   if (kind === "missing") return null;
+  if (kind === "unknown") return { id, type: "weatherGenUnregistered", position: { x: 0, y: 0 }, data: { text: "?" } };
   const [type, assetKind] = kind.split(":");
   const base: Record<string, unknown> =
     type === "asset"
-      ? { kind: assetKind ?? "video", status: "ready", path: `C:/${id}.mp4`, name: id }
+      ? assetKind === "nokind"
+        ? { status: "ready", path: `C:/${id}.bin`, name: id }
+        : { kind: assetKind ?? "video", status: "ready", path: `C:/${id}.mp4`, name: id }
       : type === "genImage"
         ? { status: "ready", genId: "g", batchId: "b", prompt: "", model: "nano-banana-2", aspect: "9:16", name: id, picked: false }
         : type === "genVideo"
@@ -79,7 +84,7 @@ function grid(): string[] {
 describe("edgeRules characterization (P6.1) — the rulebook as it is today", () => {
   it("every source × target × handle (× videoGen model/mode) cell — verdict and built edge", () => {
     const lines = grid();
-    expect(lines.length).toBeGreaterThan(800);
+    expect(lines.length).toBeGreaterThan(1200);
     expect(lines).toMatchSnapshot();
   });
 
@@ -114,5 +119,8 @@ describe("edgeRules characterization (P6.1) — the rulebook as it is today", ()
     const vid = node("S", "asset:video")!;
     expect(isValidConnection({ source: "S", target: "T", sourceHandle: "out", targetHandle: "ref" }, [vid, ingredients])).toBe(true);
     expect(isValidConnection({ source: "S", target: "T", sourceHandle: "out", targetHandle: "ref" }, [vid, node("T", "videoGen", { mode: "ingredients" })!])).toBe(false);
+    // review round: a named sourceHandle must exist (the old rulebook ignored sourceHandle and would have drawn from a phantom handle)
+    expect(isValidConnection({ source: "S", target: "T", sourceHandle: "bogus", targetHandle: "ref" }, [img, frames])).toBe(false);
+    expect(buildEdgeForConnection({ source: "S", target: "T", sourceHandle: "bogus", targetHandle: "ref" }, [img, frames])).toBeNull();
   });
 });

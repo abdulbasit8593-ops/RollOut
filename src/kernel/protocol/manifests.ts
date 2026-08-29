@@ -49,6 +49,10 @@ export const PortSpecSchema = z
       .strictObject({ fromData: z.string().describe("the node-data field that names the concrete data type, e.g. kind") })
       .optional()
       .describe("the port's effective data type is read from node data at connection time — an asset's out port is image OR video by data.kind"),
+    slot: z
+      .string()
+      .optional()
+      .describe("the FlowEdgeData.slot value every edge into this port carries (frameFirst → first, frameLast → last); the app reads slots, the registry resolves them back to the port"),
   })
   .describe("one handle on a node type");
 export type PortSpec = z.infer<typeof PortSpecSchema>;

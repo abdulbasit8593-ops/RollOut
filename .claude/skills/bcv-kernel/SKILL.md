@@ -45,6 +45,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Databases: one list (`src/kernel/services/databases.ts`); a new store goes into `kernelDb.ts` with a `KERNEL_DB_VERSION` bump and an idempotent upgrade; a new database registers a closer. Boot: slice inits are awaited in `initApp` and must memoize their in-flight promise; nothing reads media at boot.
 - The instruments (`system.snapshot.media`, the Processes Media card) must stay flat across tab switches — `tests/mediaPlane.test.ts` simulates it; the handbook page `media-plane.md` tells the complete story.
 
+## Registries (Phase 6)
+- A node type is a JSON manifest (`NodeTypeManifestSchema`) in `src/kernel/registry/nodeTypes.ts`; the six core ones live in `src/canvas/nodeManifests.ts`. Anything that must be CODE is named by id (`predicate: "videoRefsAllowed"` + `registerConnectionPredicate`; `resolveType: { fromData }`); `ui.component` is a component NAME the host resolves (`NODE_COMPONENTS` in `FlowCanvas.tsx`). A manifest must refer to registered data types; a different manifest for a taken id needs `{ replace: true }`.
+- `connectionVerdict` is the ONE legality rule; `edgeRules.ts` keeps its exported signatures and calls it (`verdictFor` exposes the reason to `canvas.connect`). It judges NEW connections only — the registry never re-validates stored edges on load. Mode-gating stays a UI affordance.
+- Capacity only through `capacityConflicts(edge, edges, targetType) → { duplicate, evict }` (keyed on the resolved target port via `targetPortOf`); the `onEdgeCreated` eviction stays inside its microtask; cascades (the `frameClone` delete) stay caller-side.
+- Every rulebook change must show in `tests/edgeRules.characterization.test.ts` — re-baseline ONLY with the flipped cells listed in the commit. Agents read `nodes.describe`; the page is `docs/handbook/node-types.md`.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

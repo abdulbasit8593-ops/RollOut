@@ -56,6 +56,8 @@ describe("kernel folder rule (§4)", () => {
   it("src/kernel/protocol exists and no .tsx file lives under src/kernel", () => {
     const keys = Object.keys(SOURCES);
     expect(keys).toContain("/src/kernel/protocol/index.ts");
+    expect(keys).toContain("/src/kernel/registry/nodeTypes.ts"); // Phase 6: the rule must keep covering the registries
+    expect(keys).toContain("/src/kernel/registry/dataTypes.ts");
     expect(keys.filter((k) => k.endsWith(".tsx") || k.endsWith(".jsx"))).toEqual([]);
   });
 

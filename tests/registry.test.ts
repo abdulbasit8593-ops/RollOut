@@ -8,7 +8,8 @@ import "../src/canvas/nodeManifests";
 import { CORE_NODE_TYPES } from "../src/canvas/nodeManifests";
 import { CORE_DATA_TYPES } from "../src/canvas/dataTypes";
 import { compatible, getDataType, listDataTypes, registerDataType } from "../src/kernel/registry/dataTypes";
-import { capacityConflicts, connectionVerdict, defaultsFor, getNodeType, listNodeTypes, minimapColorFor, portOf, registerNodeType, resolvePortType } from "../src/kernel/registry/nodeTypes";
+import { capacityConflicts, connectionVerdict, defaultsFor, describeNodeTypes, getNodeType, listNodeTypes, minimapColorFor, portOf, registerConnectionPredicate, registerNodeType, resolvePortType, targetPortOf } from "../src/kernel/registry/nodeTypes";
+import { isValidConnection } from "../src/canvas/edgeRules";
 import { NodeTypeManifestSchema, PortSpecSchema } from "../src/kernel/protocol/manifests";
 import { defaultGenData } from "../src/state/canvasStore";
 
@@ -22,12 +23,18 @@ describe("data types (P6.2, H2)", () => {
     expect(compatible("media", "video")).toBe(true);
     expect(compatible("image", "video")).toBe(false);
     expect(compatible("annotation", "image")).toBe(false);
-    expect(compatible("image", "media")).toBe(true); // an unresolved union source is accepted by one of its members
+    expect(compatible("image", "media")).toBe(false); // an unresolved union SOURCE never enters a concrete port (review round)
     expect(CORE_DATA_TYPES.every((t) => t.color)).toBe(true);
   });
 
-  it("a bad data-type manifest is refused with BAD_MANIFEST naming the field", () => {
+  it("a bad data-type manifest is refused with BAD_MANIFEST naming the field; the same manifest twice is a no-op, a different one for a taken id is refused unless replace", () => {
     expect(() => registerDataType({ id: "Bad Id", name: "x" } as never)).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+    expect(() => registerDataType(CORE_DATA_TYPES[0])).not.toThrow(); // HMR re-evaluation
+    expect(() => registerDataType({ id: "image", name: "Hijacked" })).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+    expect(getDataType("image")?.name).toBe(CORE_DATA_TYPES[0].name);
+    registerDataType({ ...CORE_DATA_TYPES[0], description: "replaced on purpose" }, { replace: true });
+    expect(getDataType("image")?.description).toBe("replaced on purpose");
+    registerDataType(CORE_DATA_TYPES[0], { replace: true }); // restore
   });
 });
 
@@ -64,11 +71,41 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     expect(() => registerNodeType({ ...CORE_NODE_TYPES[0], ports: [{ id: "x", dataType: "image", direction: "in", capacity: 2 }] } as never)).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
   });
 
+  it("a manifest must refer to things that exist: unknown data type, a defaultInPort that names no in-port, a port id declared twice (review round)", () => {
+    const base = { ...CORE_NODE_TYPES.find((m) => m.id === "imageGen")!, id: "zzBad" };
+    const err = (m: unknown) => {
+      try { registerNodeType(m as never); return null; } catch (e) { return e as { code: string; detail?: string }; }
+    };
+    expect(err({ ...base, ports: [{ id: "ref", dataType: "imgae", direction: "in", capacity: "many", label: "x" }] })).toMatchObject({ code: "BAD_MANIFEST", detail: expect.stringContaining("imgae") });
+    expect(err({ ...base, defaultInPort: "nope" })).toMatchObject({ code: "BAD_MANIFEST", detail: expect.stringContaining("defaultInPort") });
+    expect(err({ ...base, ports: [...base.ports, { id: "ref", dataType: "image", direction: "in", capacity: 1, label: "again" }] })).toMatchObject({ code: "BAD_MANIFEST", detail: expect.stringContaining("twice") });
+    expect(getNodeType("zzBad")).toBeUndefined();
+  });
+
+  it("re-registration: the same manifest is a no-op, a different one for a taken id is refused unless replace — a plugin cannot hijack asset", () => {
+    const asset = CORE_NODE_TYPES.find((m) => m.id === "asset")!;
+    expect(() => registerNodeType(asset)).not.toThrow();
+    expect(() => registerNodeType({ ...asset, name: "Hijacked" })).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+    expect(getNodeType("asset")?.name).toBe(asset.name);
+    registerNodeType({ ...asset, name: "Replaced on purpose" }, { replace: true });
+    expect(getNodeType("asset")?.name).toBe("Replaced on purpose");
+    registerNodeType(asset, { replace: true }); // restore
+    expect(listNodeTypes()).toHaveLength(6);
+  });
+
+  it("frame slots name their slot in the manifest (no hard-coded handle ids in the kernel)", () => {
+    expect(portOf("videoGen", "frameFirst", "in")?.slot).toBe("first");
+    expect(portOf("videoGen", "frameLast", "in")?.slot).toBe("last");
+    expect(portOf("videoGen", "ref", "in")?.slot).toBeUndefined();
+  });
+
   it("resolvePortType reads node data for union ports; minimap colours are static or data-driven; unknown types are neutral grey", () => {
     const out = portOf("asset", "out", "out")!;
     expect(resolvePortType(out, { kind: "image" })).toBe("image");
     expect(resolvePortType(out, { kind: "video" })).toBe("video");
     expect(resolvePortType(out, {})).toBe("media");
+    expect(resolvePortType(out, { kind: "annotation" })).toBe("media"); // only the union's own members count
+    expect(resolvePortType(out, { kind: "audio" })).toBe("media");
     expect(minimapColorFor("asset", { avgColor: "#123456" })).toBe("#123456");
     expect(minimapColorFor("genVideo", {})).toBe("#4a4a55");
     expect(minimapColorFor("imageGen", {})).toBe("#a78bfa");
@@ -116,6 +153,67 @@ describe("connectionVerdict — the rulebook's cells, by registry (P6.4)", () =>
     expect(connectionVerdict(N("w", "weatherGen"), imageGen, "ref")).toMatchObject({ valid: false, reason: expect.stringContaining("unknown source") });
   });
 
+  it("an unresolved or foreign data.kind is never a source (the old isImageSource said no; so does the registry) — review round", () => {
+    for (const data of [{}, { kind: "" }, { kind: "audio" }, { kind: "annotation" }, { kind: "media" }, { kind: 7 }]) {
+      const a = N("a", "asset", data as Record<string, unknown>);
+      expect(connectionVerdict(a, imageGen, "ref").valid, JSON.stringify(data)).toBe(false);
+      expect(connectionVerdict(a, omniIngredients, "ref").valid, JSON.stringify(data)).toBe(false); // even into the media port
+      expect(connectionVerdict(a, omniFrames, "frameFirst").valid, JSON.stringify(data)).toBe(false);
+      expect(connectionVerdict(a, img, "note").kind, JSON.stringify(data)).toBeNull(); // kind: "annotation" does not make a note
+    }
+    expect(connectionVerdict(N("a", "asset", {}), omniIngredients, "ref").reason).toContain("set data.kind");
+  });
+
+  it("a named sourceHandle must be a real out port; omitted = the default out port (review round)", () => {
+    expect(connectionVerdict(img, imageGen, "ref", "out").valid).toBe(true);
+    expect(connectionVerdict(img, imageGen, "ref", null).valid).toBe(true);
+    expect(connectionVerdict(img, imageGen, "ref", "bogus")).toMatchObject({ valid: false, reason: expect.stringContaining("no output \"bogus\"") });
+    expect(connectionVerdict(img, imageGen, "ref", "note").valid).toBe(false); // an in-port is not an out port
+    expect(connectionVerdict(note, img, "note", "out").valid).toBe(false); // a note has note-out, not out
+    expect(isValidConnection({ source: "i", target: "ig", sourceHandle: "bogus", targetHandle: "ref" }, [img, imageGen] as never)).toBe(false);
+  });
+
+  it("a plugin node type goes through the same door: registered, wired, capacity-1 without a slot, described (review round)", () => {
+    registerConnectionPredicate("zzAlways", () => true);
+    registerNodeType({
+      id: "zzWeather",
+      name: "Weather",
+      category: "generators",
+      defaultInPort: "single",
+      ports: [
+        { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" },
+        { id: "sky", dataType: "image", direction: "in", capacity: 1, label: "Sky", predicate: "zzAlways" },
+        { id: "single", dataType: "image", direction: "in", capacity: 1, label: "Single (default)" },
+        { id: "a", dataType: "image", direction: "in", capacity: "many", label: "A" },
+        { id: "b", dataType: "image", direction: "in", capacity: "many", label: "B" },
+        { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Out" },
+      ],
+      defaults: { city: "Lahore" },
+      agent: { description: "Draws a weather card." },
+      ui: { component: "WeatherNode", minimapColor: "#123456" },
+    });
+    const w = N("w", "zzWeather", {});
+    expect(connectionVerdict(img, w, "sky")).toMatchObject({ valid: true, kind: "ref", targetHandle: "sky", slot: undefined });
+    expect(connectionVerdict(vid, w, "sky").valid).toBe(false);
+    expect(connectionVerdict(note, w, "sky")).toMatchObject({ valid: true, kind: "note", targetHandle: "note" });
+    expect(isValidConnection({ source: "i", target: "w", sourceHandle: "out", targetHandle: "sky" }, [img, w] as never)).toBe(true);
+    expect(connectionVerdict(w, imageGen, "ref").valid).toBe(true); // its out port is not kernel-owned: a weather card can feed an image generator
+    expect(minimapColorFor("zzWeather", {})).toBe("#123456");
+    const E = (id: string, source: string, targetHandle: string | undefined, data: Record<string, unknown> = { kind: "ref" }) => ({ id, source, target: "w", targetHandle, data });
+    // capacity-1 without a slot keys on the port; a handle-less edge lands on the default port and agrees with an explicit one
+    expect(capacityConflicts(E("n", "x", "sky"), [E("p", "y", "sky"), E("q", "y", "a")], "zzWeather").evict.map((e) => e.id)).toEqual(["p"]);
+    expect(capacityConflicts(E("n", "x", undefined), [E("p", "y", "single")], "zzWeather").evict.map((e) => e.id)).toEqual(["p"]);
+    expect(capacityConflicts(E("n", "x", "single"), [E("p", "y", undefined)], "zzWeather").evict.map((e) => e.id)).toEqual(["p"]);
+    // two different many-ports are NOT duplicates of each other; the same port is
+    expect(capacityConflicts(E("n", "y", "b"), [E("p", "y", "a")], "zzWeather").duplicate).toBe(false);
+    expect(capacityConflicts(E("n", "y", "a"), [E("p", "y", "a")], "zzWeather").duplicate).toBe(true);
+    expect(targetPortOf(E("n", "y", undefined), "zzWeather")?.id).toBe("single");
+    const card = describeNodeTypes("weather").nodeTypes[0];
+    expect(card.ports.map((p) => p.id)).toEqual(["note", "sky", "single", "a", "b", "out"]);
+    expect(card.ports.find((p) => p.id === "sky")).toMatchObject({ predicate: "zzAlways", capacity: 1 });
+    expect(card.ports.find((p) => p.id === "sky")).not.toHaveProperty("slot");
+  });
+
   it("notes: an annotation lands on any node with a note anchor, always at `note`; never on another note, itself, or nothing", () => {
     for (const t of [img, imageGen, omniFrames, result]) expect(connectionVerdict(note, t, "ref")).toMatchObject({ valid: true, kind: "note", targetHandle: "note" });
     expect(connectionVerdict(note, N("t2", "text"), "note").valid).toBe(false);
@@ -135,5 +233,12 @@ describe("capacityConflicts (P6.6, H8)", () => {
     expect(capacityConflicts(E("x", "b", "vg", { kind: "ref" }, "ref"), edges, "videoGen").duplicate).toBe(true);
     expect(capacityConflicts(E("x", "n", "vg", { kind: "note" }, "note"), edges, "videoGen").duplicate).toBe(true);
     expect(capacityConflicts(E("x", "c", "vg", { kind: "ref" }), edges, "videoGen").evict).toEqual([]); // handle-less → the default port (many)
+    // a slot names the port even when the handle disagrees or is missing (review round: slot wins)
+    expect(capacityConflicts(E("x", "c", "vg", { kind: "ref", slot: "first" }), edges, "videoGen").evict).toEqual([edges[0]]);
+    expect(capacityConflicts(E("x", "c", "vg", { kind: "ref", slot: "first" }, "ref"), edges, "videoGen").evict).toEqual([edges[0]]);
+    // duplicate is keyed on the resolved port: a handle-less ref and an explicit ref from the same source are the same edge
+    expect(capacityConflicts(E("x", "b", "vg", { kind: "ref" }), edges, "videoGen").duplicate).toBe(true);
+    // an unknown target type: nothing to evict, duplicate still computed on raw handle + slot
+    expect(capacityConflicts(E("x", "a", "vg", { kind: "ref", slot: "first" }, "frameFirst"), edges, "nope")).toEqual({ duplicate: true, evict: [] });
   });
 });

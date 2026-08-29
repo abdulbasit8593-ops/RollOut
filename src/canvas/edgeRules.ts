@@ -28,19 +28,20 @@ import { connectionVerdict, type NodeLike, type Verdict } from "../kernel/regist
 
 const like = (n: Node | undefined): NodeLike | undefined => (n ? { id: n.id, type: n.type, data: n.data as Record<string, unknown> } : undefined);
 
-function verdict(conn: Edge | Connection, nodes: Node[]): Verdict {
+/** The registry's verdict for a connection over the given nodes — `reason` says why when it is not valid. */
+export function verdictFor(conn: Edge | Connection, nodes: Node[]): Verdict {
   const source = conn.source ? nodes.find((n) => n.id === conn.source) : undefined;
   const target = conn.target ? nodes.find((n) => n.id === conn.target) : undefined;
   return connectionVerdict(like(source), like(target), conn.targetHandle, conn.sourceHandle);
 }
 
 export function isValidConnection(conn: Edge | Connection, nodes: Node[]): boolean {
-  return verdict(conn, nodes).valid;
+  return verdictFor(conn, nodes).valid;
 }
 
 /** Build the enriched edge for a user-drawn connection (null = illegal). */
 export function buildEdgeForConnection(conn: Connection, nodes: Node[]): Edge | null {
-  const v = verdict(conn, nodes);
+  const v = verdictFor(conn, nodes);
   if (!v.valid || !v.kind) return null;
   if (v.kind === "note") {
     return {
@@ -53,7 +54,7 @@ export function buildEdgeForConnection(conn: Connection, nodes: Node[]): Edge | 
       data: { kind: "note" } satisfies FlowEdgeData,
     };
   }
-  const data: FlowEdgeData = { kind: "ref", slot: v.slot, deletable: true, tone: "normal" };
+  const data: FlowEdgeData = { kind: "ref", slot: v.slot as FlowEdgeData["slot"], deletable: true, tone: "normal" };
   return {
     id: newId("edge"),
     type: "flow",

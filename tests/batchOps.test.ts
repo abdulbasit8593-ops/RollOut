@@ -97,6 +97,19 @@ describe("frame dock assignment", () => {
     s = canvasStore.getState();
     expect(s.nodes.filter((n) => (n.data as { frameClone?: boolean }).frameClone)).toHaveLength(2);
     expect(s.edges.filter((e) => (e.data as { slot?: string }).slot === "first")).toHaveLength(2);
+
+    // review round (H8): a slot that somehow holds TWO occupants (a legacy document) is emptied whole — both stale
+    // edges and both stale clones go, and exactly one edge remains per generator
+    canvasStore.getState().mutate((d) => ({
+      nodes: [...d.nodes, { id: "stale", type: "genImage", position: { x: 0, y: 0 }, data: { status: "ready", name: "stale", frameClone: true } } as never],
+      edges: [...d.edges, { id: "stale-e", source: "stale", target: g1, sourceHandle: "out", targetHandle: "frameFirst", type: "flow", data: { kind: "ref", slot: "first", deletable: true, tone: "normal" } } as never],
+    }), { snapshot: false });
+    expect(canvasStore.getState().edges.filter((e) => e.target === g1 && (e.data as { slot?: string }).slot === "first")).toHaveLength(2);
+    assignFrame("img1", "first");
+    s = canvasStore.getState();
+    expect(s.edges.filter((e) => e.target === g1 && (e.data as { slot?: string }).slot === "first")).toHaveLength(1);
+    expect(s.nodes.find((n) => n.id === "stale")).toBeUndefined();
+    expect(s.nodes.filter((n) => (n.data as { frameClone?: boolean }).frameClone)).toHaveLength(2);
   });
 });
 

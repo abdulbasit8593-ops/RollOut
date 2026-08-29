@@ -285,9 +285,17 @@ export function FlowCanvas() {
   }, []);
 
   // Phase 6: the type → component table is generated from the registered manifests (a plugin node type
-  // registers its manifest + a component name; the name resolves here, host-side)
+  // registers its manifest + a component name; the name resolves here, host-side). The registry is static
+  // after boot until Phase 7 (plugins load later and will need a change signal + registerNodeComponent).
   const nodeTypes = useMemo(
-    () => Object.fromEntries(listNodeTypes().flatMap((m) => (NODE_COMPONENTS[m.ui.component] ? [[m.id, NODE_COMPONENTS[m.ui.component]] as const] : []))),
+    () =>
+      Object.fromEntries(
+        listNodeTypes().flatMap((m) => {
+          const comp = NODE_COMPONENTS[m.ui.component];
+          if (!comp) log("canvas", `node type "${m.id}" names an unknown component "${m.ui.component}" — it renders as a plain box`);
+          return comp ? [[m.id, comp] as const] : [];
+        }),
+      ),
     [],
   );
   const edgeTypes = useMemo(() => ({ flow: FlowEdge }), []);
