@@ -1,0 +1,63 @@
+/**
+ * Phase 6, P6.5 (H9) — `nodes.describe`: the teaching card an agent reads
+ * before canvas.connect. The full unfiltered answer is snapshotted (the
+ * manifests ARE the docs, so a manifest change shows up here on purpose).
+ */
+import "fake-indexeddb/auto";
+import { describe, expect, it } from "vitest";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { registerCoreCommands } from "../src/commands/registerCore";
+import { NodeTypesDescriptionSchema } from "../src/commands/schemas";
+import { CONNECTION_RULES, describeNodeTypes } from "../src/kernel/registry/nodeTypes";
+import { assertPayloadSerializable } from "../src/kernel/protocol/events";
+import "../src/canvas/nodeManifests";
+
+const bus = createCommandBus();
+registerCoreCommands(bus);
+
+describe("nodes.describe — the teaching card", () => {
+  it("unfiltered: six node types, four data types, the rules; validates against its own schema; plain JSON", () => {
+    const d = describeNodeTypes();
+    expect(d.query).toBeNull();
+    expect(d.nodeTypes.map((n) => n.id)).toEqual(["asset", "genImage", "genVideo", "imageGen", "text", "videoGen"]);
+    expect(d.dataTypes.map((t) => t.id)).toEqual(["annotation", "image", "media", "video"]);
+    expect(d.rules).toEqual([...CONNECTION_RULES]);
+    expect(NodeTypesDescriptionSchema.safeParse(d).success).toBe(true);
+    expect(() => assertPayloadSerializable(d)).not.toThrow();
+    expect(d).toMatchSnapshot();
+  });
+
+  it("kernel-owned ports are not listed: a generator has no out port here, a result card no in port", () => {
+    const d = describeNodeTypes();
+    const by = (id: string) => d.nodeTypes.find((n) => n.id === id)!;
+    expect(by("imageGen").ports.map((p) => p.id)).toEqual(["note", "ref"]);
+    expect(by("videoGen").ports.map((p) => p.id)).toEqual(["note", "ref", "frameFirst", "frameLast"]);
+    expect(by("genImage").ports.map((p) => p.id)).toEqual(["note", "out"]);
+    expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "media", resolvesFrom: "kind" });
+    expect(by("videoGen").ports.find((p) => p.id === "ref")).toMatchObject({ predicate: "videoRefsAllowed", capacity: "many" });
+    expect(by("videoGen").defaultInPort).toBe("ref");
+    expect(by("imageGen").defaultInPort).toBeUndefined();
+  });
+
+  it("query filters on id / name / category / description (case-insensitive) and narrows the data types to the ones in use", () => {
+    const video = describeNodeTypes("VIDEO");
+    expect(video.query).toBe("video");
+    expect(video.nodeTypes.map((n) => n.id)).toEqual(["asset", "genVideo", "videoGen"]); // asset: its description says image or video
+    expect(video.dataTypes.map((t) => t.id)).toEqual(["annotation", "image", "media", "video"]); // media pulls in its members
+    const notes = describeNodeTypes("notes");
+    expect(notes.nodeTypes.map((n) => n.id)).toEqual(["text"]);
+    expect(notes.dataTypes.map((t) => t.id)).toEqual(["annotation"]);
+    expect(describeNodeTypes("weather").nodeTypes).toEqual([]);
+    expect(describeNodeTypes("   ").query).toBeNull();
+  });
+
+  it("through the bus: agent-visible, always available, undo none; the result is a fresh copy every time", async () => {
+    expect(bus.getSpec("nodes.describe")).toMatchObject({ agentVisible: true, availableWhen: "always", undo: "none" });
+    const r = await bus.dispatch("nodes.describe", { query: "image" });
+    expect(r.ok).toBe(true);
+    const v = (r as { value: ReturnType<typeof describeNodeTypes> }).value;
+    expect(v.nodeTypes.map((n) => n.id)).toEqual(["asset", "genImage", "imageGen", "videoGen"]); // videoGen takes image references
+    const again = await bus.dispatch("nodes.describe", {});
+    expect((again as { value: ReturnType<typeof describeNodeTypes> }).value.nodeTypes[0].defaults).not.toBe(describeNodeTypes().nodeTypes[0].defaults);
+  });
+});

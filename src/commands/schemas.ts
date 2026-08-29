@@ -168,3 +168,39 @@ export const KernelSnapshotSchema = z
   .describe("the one JSON an agent reads to orient (kernel.getSnapshot)");
 
 export const CommandListSchema = z.array(CommandDescriptorSchema).describe("agent-visible command descriptors");
+
+export const PortCardSchema = z
+  .object({
+    id: z.string().describe("handle id — use it as sourceHandle / targetHandle in canvas.connect"),
+    direction: z.enum(["in", "out"]).describe("in = target handle, out = source handle"),
+    dataType: z.string().describe("data type id (see dataTypes)"),
+    capacity: z.union([z.literal(1), z.literal("many")]).describe("1 = the next connection replaces the previous edge"),
+    label: z.string(),
+    predicate: z.string().optional().describe("a code rule that must also say yes for the target node's settings"),
+    resolvesFrom: z.string().optional().describe("the node-data field the concrete type is read from (asset.out: data.kind)"),
+  })
+  .describe("one connectable port (kernel-owned ports are not listed)");
+
+export const NodeTypeCardSchema = z
+  .object({
+    id: z.string().describe("node type id (CanvasDoc.nodes[].type)"),
+    name: z.string(),
+    category: z.string(),
+    description: z.string().describe("what this node does"),
+    paramsHint: z.string().optional().describe("how to fill node data (canvas.setNodeParams)"),
+    defaultInPort: z.string().optional().describe("where a handle-less connection lands; absent = give a targetHandle"),
+    defaults: z.record(z.string(), z.unknown()).describe("the node data a fresh node of this type starts with"),
+    ports: z.array(PortCardSchema),
+  })
+  .describe("one node type as an agent should understand it");
+
+export const NodeTypesDescriptionSchema = z
+  .object({
+    query: z.string().nullable().describe("the filter that was applied (null = everything)"),
+    nodeTypes: z.array(NodeTypeCardSchema).describe("matching node types, sorted by id"),
+    dataTypes: z
+      .array(z.object({ id: z.string(), name: z.string(), description: z.string().optional(), accepts: z.array(z.string()).optional().describe("a union type: the concrete types it stands for") }))
+      .describe("the data types the listed ports use (every type when unfiltered)"),
+    rules: z.array(z.string()).describe("the connection rules in plain words"),
+  })
+  .describe("the teaching card: what each node type is and what connects to what (nodes.describe)");

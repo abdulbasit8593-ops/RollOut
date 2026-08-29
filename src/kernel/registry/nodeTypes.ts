@@ -14,7 +14,7 @@
  */
 import { NodeTypeManifestSchema, type NodeTypeManifest, type PortSpec } from "../protocol/manifests";
 import { KernelError } from "../protocol/errors";
-import { compatible } from "./dataTypes";
+import { compatible, getDataType, listDataTypes } from "./dataTypes";
 
 export interface NodeLike {
   id: string;
@@ -175,6 +175,96 @@ export function capacityConflicts(edge: EdgeLike, edges: readonly EdgeLike[], ta
       ? edges.filter((e) => e.id !== edge.id && e.target === edge.target && (e.data?.slot ?? undefined) === (slot ?? undefined) && (e.data?.slot !== undefined || (e.targetHandle ?? undefined) === (edge.targetHandle ?? undefined)))
       : [];
   return { duplicate, evict };
+}
+
+/** One port as an agent sees it (kernel-owned ports are not listed — only the kernel writes result edges). */
+export interface PortCard {
+  id: string;
+  direction: "in" | "out";
+  dataType: string;
+  capacity: 1 | "many";
+  label: string;
+  /** the id of a code predicate that must also say yes (e.g. videoRefsAllowed: video ingredients only on Omni Flash + Ingredients) */
+  predicate?: string;
+  /** the node-data field the concrete data type is read from (an asset out port is image OR video by data.kind) */
+  resolvesFrom?: string;
+}
+
+export interface NodeTypeCard {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  paramsHint?: string;
+  /** where a handle-less connection lands; absent = a targetHandle is required */
+  defaultInPort?: string;
+  defaults: Record<string, unknown>;
+  ports: PortCard[];
+}
+
+export interface NodeTypesDescription {
+  query: string | null;
+  nodeTypes: NodeTypeCard[];
+  dataTypes: { id: string; name: string; description?: string; accepts?: string[] }[];
+  /** the connection rules in plain words (what connectionVerdict enforces) */
+  rules: string[];
+}
+
+/** The rules connectionVerdict enforces, in words an agent can act on. */
+export const CONNECTION_RULES: readonly string[] = [
+  "A connection is legal when the source node's out port carries a data type the target port accepts (media = image or video), the target port is not kernel-owned, and the port's predicate (if it has one) says yes for the target node's current settings.",
+  "A text note (annotation) connects to ANY node type that has a note port and always docks at `note` — never to another note, to itself, or to a missing node.",
+  "A capacity-1 port keeps ONE edge: connecting something new to it replaces the previous edge (a video generator's frameFirst / frameLast).",
+  "A connection without a targetHandle lands on the node type's defaultInPort (a video generator's ref); node types without one need a targetHandle.",
+  "Kernel-owned ports are not listed here: a generator's out port and a result card's in port carry result edges the kernel writes when a run finishes. Agents wire references, never results.",
+  "The same source → target → handle pair is never wired twice (canvas.connect refuses the duplicate).",
+];
+
+/**
+ * The teaching card for agents (nodes.describe, H9): the manifests' agent
+ * sections, their port tables (system ports omitted), the data types those
+ * ports use, and the rules in words. `query` is a case-insensitive substring
+ * on id / name / category / description. Plain JSON, sorted by id.
+ */
+export function describeNodeTypes(query?: string | null): NodeTypesDescription {
+  const q = query?.trim().toLowerCase() ?? "";
+  const hit = (m: NodeTypeManifest) => !q || [m.id, m.name, m.category, m.agent.description].some((t) => t.toLowerCase().includes(q));
+  const nodeTypes: NodeTypeCard[] = listNodeTypes()
+    .filter(hit)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      category: m.category,
+      description: m.agent.description,
+      ...(m.agent.paramsHint ? { paramsHint: m.agent.paramsHint } : {}),
+      ...(m.defaultInPort ? { defaultInPort: m.defaultInPort } : {}),
+      defaults: structuredClone(m.defaults),
+      ports: m.ports
+        .filter((p) => !p.system)
+        .map((p) => ({
+          id: p.id,
+          direction: p.direction,
+          dataType: p.dataType,
+          capacity: p.capacity,
+          label: p.label,
+          ...(p.predicate ? { predicate: p.predicate } : {}),
+          ...(p.resolveType ? { resolvesFrom: p.resolveType.fromData } : {}),
+        })),
+    }));
+  // the data types the listed ports use (plus a union's members); every type when nothing is filtered
+  const used = new Set<string>();
+  if (q) {
+    for (const n of nodeTypes) for (const p of n.ports) {
+      used.add(p.dataType);
+      for (const member of getDataType(p.dataType)?.accepts ?? []) used.add(member);
+    }
+  }
+  const dataTypes = listDataTypes()
+    .filter((t) => !q || used.has(t.id))
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((t) => ({ id: t.id, name: t.name, ...(t.description ? { description: t.description } : {}), ...(t.accepts ? { accepts: [...t.accepts] } : {}) }));
+  return { query: q || null, nodeTypes, dataTypes, rules: [...CONNECTION_RULES] };
 }
 
 /** Tests only. */
