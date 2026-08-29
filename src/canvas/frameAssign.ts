@@ -3,15 +3,31 @@
  * in Phase 0). Each selected video generator gets its own duplicate of the
  * chosen image, wired as the first/last frame slot — or as an ingredient —
  * so one popular frame never fans a dozen edges across the canvas.
- * Re-assigning a slot removes the previous dock-made duplicate and its edge.
+ * Re-assigning a slot removes the previous dock-made duplicate and its edge:
+ * WHICH edge leaves is the registry's capacity rule (`capacityConflicts`,
+ * Phase 6 H8); the clone-delete cascade stays here, because only this file
+ * knows it made the clone.
  */
-import type { Node } from "@xyflow/react";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
+import type { Edge, Node } from "@xyflow/react";
 import { refEdge } from "./edgeRules";
-import { slotEdgeOf } from "../gen/genFeature";
+import { capacityConflicts } from "../kernel/registry/nodeTypes";
 import { newId } from "../utils/ids";
 import { log } from "../terminal/terminalStore";
+
+/** Drop the slot's previous edge — and, when its source was a dock-made duplicate, that clone and every edge touching it. */
+function evictSlot(next: Edge, gen: Node, nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge[] } {
+  for (const prev of capacityConflicts(next, edges, gen.type).evict) {
+    edges = edges.filter((e) => e.id !== prev.id);
+    const prevSrc = nodes.find((n) => n.id === prev.source);
+    if ((prevSrc?.data as { frameClone?: boolean } | undefined)?.frameClone) {
+      nodes = nodes.filter((n) => n.id !== prev.source);
+      edges = edges.filter((e) => e.source !== prev.source && e.target !== prev.source);
+    }
+  }
+  return { nodes, edges };
+}
 
 export function assignFrame(sourceId: string, slot: "first" | "last") {
   const store = canvasStore.getState();
@@ -28,17 +44,7 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
       let nodes = [...d.nodes];
       let edges = [...d.edges];
       for (const gen of gens) {
-        // out with the old assignment (and its dock-made duplicate)
-        const prev = slotEdgeOf(gen.id, slot);
-        if (prev) {
-          edges = edges.filter((e) => e.id !== prev.id);
-          const prevSrc = nodes.find((n) => n.id === prev.source);
-          if ((prevSrc?.data as { frameClone?: boolean } | undefined)?.frameClone) {
-            nodes = nodes.filter((n) => n.id !== prev.source);
-            edges = edges.filter((e) => e.source !== prev.source && e.target !== prev.source);
-          }
-        }
-        // in with a per-generator duplicate
+        // a per-generator duplicate, wired into the slot
         const clone: Node = {
           id: newId(source.type === "genImage" ? "genimg" : "asset"),
           type: source.type,
@@ -47,8 +53,11 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
           height: typeof source.height === "number" ? source.height : 313,
           data: { ...source.data, selected: false, stacked: false, dimmed: false, genId: undefined, frameClone: true },
         } as Node;
+        const next = refEdge(clone.id, gen.id, slot);
+        // out with the old assignment (and its dock-made duplicate), then in with the new
+        ({ nodes, edges } = evictSlot(next, gen, nodes, edges));
         nodes.push(clone);
-        edges.push(refEdge(clone.id, gen.id, slot));
+        edges.push(next);
       }
       return { nodes, edges };
     },
@@ -83,17 +92,6 @@ export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "i
       let nodes = [...d.nodes];
       let edges = [...d.edges];
       for (const gen of gens) {
-        if (slot !== "ingredient") {
-          const prev = slotEdgeOf(gen.id, slot);
-          if (prev) {
-            edges = edges.filter((e) => e.id !== prev.id);
-            const prevSrc = nodes.find((n) => n.id === prev.source);
-            if ((prevSrc?.data as { frameClone?: boolean } | undefined)?.frameClone) {
-              nodes = nodes.filter((n) => n.id !== prev.source);
-              edges = edges.filter((e) => e.source !== prev.source && e.target !== prev.source);
-            }
-          }
-        }
         const clone: Node = {
           id: newId("asset"),
           type: "asset",
@@ -115,8 +113,11 @@ export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "i
             frameClone: true,
           },
         } as Node;
+        const next = slot === "ingredient" ? refEdge(clone.id, gen.id) : refEdge(clone.id, gen.id, slot);
+        // a frame slot holds one edge: the previous occupant (and its clone) leaves; an ingredient just joins
+        if (slot !== "ingredient") ({ nodes, edges } = evictSlot(next, gen, nodes, edges));
         nodes.push(clone);
-        edges.push(slot === "ingredient" ? refEdge(clone.id, gen.id) : refEdge(clone.id, gen.id, slot));
+        edges.push(next);
       }
       return { nodes, edges };
     },

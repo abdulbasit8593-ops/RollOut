@@ -33,6 +33,7 @@ import {
   type Sized,
 } from "../canvas/autoLayout";
 import { refEdge, resultEdge } from "../canvas/edgeRules";
+import { capacityConflicts } from "../kernel/registry/nodeTypes";
 import { generateImage, generateVideo } from "./engine";
 import { errorParts, isCancellation } from "./flow/flowTypes";
 import { term } from "../terminal/terminalStore";
@@ -595,12 +596,13 @@ export async function setFrameUpload(genId: string, slot: "first" | "last"): Pro
   const pos = slot === "first" ? slotPositions[0] : slotPositions[1];
 
   const created = canvasStore.getState().addAssetPlaceholders([image], { x: 0, y: 0 }, [pos]);
-  const old = slotEdgeOf(genId, slot);
+  const fresh = created.map((c) => refEdge(c.nodeId, genId, slot));
   canvasStore.getState().mutate(
-    (draft) => ({
-      nodes: draft.nodes,
-      edges: [...draft.edges.filter((e) => e.id !== old?.id), ...created.map((c) => refEdge(c.nodeId, genId, slot))],
-    }),
+    (draft) => {
+      // the slot holds one edge: the previous occupant leaves (H8)
+      const gone = new Set(fresh.flatMap((e) => capacityConflicts(e, draft.edges, gen.type).evict.map((x) => x.id)));
+      return { nodes: draft.nodes, edges: [...draft.edges.filter((e) => !gone.has(e.id)), ...fresh] };
+    },
     { snapshot: false },
   );
   workPending(created.length, "ingest", { nodeId: genId });
@@ -831,17 +833,14 @@ onEdgeCreated((edge) => {
   const d = edgeData(edge);
   if (d?.kind !== "ref") return;
 
-  // Frame slots hold exactly ONE image — a new connection replaces the old.
+  // Frame slots hold exactly ONE image — a new connection replaces the old (the registry's capacity rule, H8;
+  // still applied here, inside the listener's microtask, so the snapshot the store took covers both edges).
   if (d.slot) {
     canvasStore.getState().mutate(
-      (draft) => ({
-        nodes: draft.nodes,
-        edges: draft.edges.filter(
-          (e) =>
-            e.id === edge.id ||
-            !(e.target === edge.target && (e.data as FlowEdgeData | undefined)?.slot === d.slot),
-        ),
-      }),
+      (draft) => {
+        const gone = new Set(capacityConflicts(edge, draft.edges, draft.nodes.find((n) => n.id === edge.target)?.type).evict.map((e) => e.id));
+        return { nodes: draft.nodes, edges: gone.size ? draft.edges.filter((e) => !gone.has(e.id)) : draft.edges };
+      },
       { snapshot: false },
     );
     return;

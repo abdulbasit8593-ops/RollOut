@@ -29,7 +29,7 @@ import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
-import { defaultsFor } from "../kernel/registry/nodeTypes";
+import { capacityConflicts, defaultsFor } from "../kernel/registry/nodeTypes";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -143,19 +143,9 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       set((s) => ({ edges: applyEdgeChanges(changes, s.edges), rev: s.rev + 1 })),
     onConnect: (conn) => {
       const edge = buildEdgeForConnection(conn, get().nodes);
-      // one connection per (source, target, kind) — no duplicate notes/refs
-      if (
-        edge &&
-        get().edges.some(
-          (e) =>
-            e.source === edge.source &&
-            e.target === edge.target &&
-            (e.data as { kind?: string } | undefined)?.kind === (edge.data as { kind?: string } | undefined)?.kind &&
-            (e.data as { slot?: string } | undefined)?.slot === (edge.data as { slot?: string } | undefined)?.slot,
-        )
-      )
-        return;
       if (!edge) return;
+      // one connection per (source, target, kind, slot) — the registry's capacity rule (Phase 6, H8)
+      if (capacityConflicts(edge, get().edges, get().nodes.find((n) => n.id === edge.target)?.type).duplicate) return;
       get().snapshot();
       set((s) => ({ edges: [...s.edges, edge], rev: s.rev + 1 }));
       notifyEdgeCreated(edge); // genFeature's listener — its microtask is queued FIRST, so it runs before hub subscribers (E6)
