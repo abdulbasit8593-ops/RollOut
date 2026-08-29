@@ -7,9 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { matchesKey } from "../shortcuts/keymap";
+import { useVideoSlot } from "./useVideoSlot";
 
 export function FullscreenOverlay() {
   const fs = useApp((s) => s.fullscreen);
+  useVideoSlot("canvas.fullscreen", fs?.kind === "video"); // rule 6: the one fullscreen <video>
   const vidRef = useRef<HTMLVideoElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });

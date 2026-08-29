@@ -4,6 +4,7 @@
  * poster JPEG and an average color for the zoomed-out LOD rectangles.
  * No ffmpeg, no sidecar — WebView2's own decoders do the work.
  */
+import { acquireVideoSlot } from "../kernel/media/videoSlots";
 import type { AssetKind } from "../types";
 
 export interface ProbeResult {
@@ -63,6 +64,7 @@ function drawPoster(source: CanvasImageSource, w: number, h: number): { poster: 
 }
 
 async function probeVideo(src: string): Promise<ProbeResult> {
+  const releaseSlot = acquireVideoSlot("probe"); // rule 6: an offscreen decoder is still a decoder
   const video = document.createElement("video");
   video.muted = true;
   video.preload = "auto";
@@ -96,6 +98,7 @@ async function probeVideo(src: string): Promise<ProbeResult> {
   } finally {
     video.removeAttribute("src");
     video.load(); // release the decoder
+    releaseSlot();
   }
 }
 

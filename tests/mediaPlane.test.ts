@@ -10,6 +10,8 @@ import { closeKernelDb, KERNEL_DB_NAME, KERNEL_DB_VERSION, KERNEL_STORES, openKe
 import { IdbStorage } from "../src/storage/storage";
 import { createUrlCache } from "../src/kernel/media/urlCache";
 import { createEventHub } from "../src/kernel/events/hub";
+import { acquireVideoSlot, resetVideoSlots, videoSlotStats } from "../src/kernel/media/videoSlots";
+import { createMediaService } from "../src/kernel/media/mediaService";
 import { getPosterUrl, peekPosterUrl, primePosterUrl } from "../src/media/posterUrls";
 import { getStorage } from "../src/storage/storage";
 
@@ -139,5 +141,61 @@ describe("the URL cache (P5.1, G1/G2) — one object URL per key per session, co
     expect(peekPosterUrl("poster:shim")).toBe(url);
     primePosterUrl("poster:primed", new Blob(["x"]));
     expect(peekPosterUrl("poster:primed")).toMatch(/^blob:/);
+  });
+});
+
+describe("video slots + MediaService (P5.1, G7, G12)", () => {
+  it("every mounted <video> is counted; release is idempotent; peak is remembered per session", () => {
+    resetVideoSlots();
+    const a = acquireVideoSlot("canvas.hover");
+    const b = acquireVideoSlot("probe");
+    const c = acquireVideoSlot("probe");
+    expect(videoSlotStats()).toEqual({ active: 3, peak: 3, bySurface: { "canvas.hover": 1, probe: 2 } });
+    b();
+    b(); // a double release never goes negative
+    expect(videoSlotStats()).toEqual({ active: 2, peak: 3, bySurface: { "canvas.hover": 1, probe: 1 } });
+    a();
+    c();
+    expect(videoSlotStats()).toEqual({ active: 0, peak: 3, bySurface: {} });
+  });
+
+  it("url / posterUrl / meta by handle kind; stats merge the cache, the probe source and the slots", async () => {
+    resetVideoSlots();
+    const blobs = new Map<string, Blob>([
+      ["genvid:n1", new Blob(["clip"])],
+      ["poster:genvid:n1", new Blob(["poster"])],
+      ["poster:h:abc", new Blob(["file-poster"])],
+    ]);
+    const cache = createUrlCache({ readBlob: async (k) => blobs.get(k) ?? null }, { hub: createEventHub() });
+    const fileUrl = vi.fn((p: string) => `asset://${p}`);
+    const probe = { meta: vi.fn(async (h: { src: string }) => (h.src === "file" ? { kind: "video" as const, posterKey: "poster:h:abc", width: 10, height: 10 } : null)), stats: () => ({ hits: 2, misses: 1 }) };
+    const svc = createMediaService({ urlCache: cache, fileUrl, probe });
+    expect(await svc.url({ src: "blob", key: "genvid:n1" })).toMatch(/^blob:/);
+    expect(await svc.url({ src: "file", path: "C:/x.mp4" })).toBe("asset://C:/x.mp4");
+    expect(await svc.url({ src: "ephemeral", url: "blob:session-1" })).toBe("blob:session-1");
+    expect(await svc.url({ src: "blob", key: "gone" })).toBeNull();
+    expect(await svc.posterUrl({ src: "blob", key: "poster:genvid:n1" })).toBe(cache.peek("poster:genvid:n1"));
+    expect(await svc.posterUrl({ src: "blob", key: "genvid:n1" })).toBe(cache.peek("poster:genvid:n1")); // the nested convention
+    expect(await svc.posterUrl({ src: "file", path: "C:/x.mp4" })).toBe(cache.peek("poster:h:abc")); // via the probe cache
+    expect(await svc.posterUrl({ src: "ephemeral", url: "blob:s" })).toBeNull();
+    expect(await svc.meta({ src: "file", path: "C:/x.mp4" })).toMatchObject({ kind: "video", posterKey: "poster:h:abc" });
+    const rel = acquireVideoSlot("canvas.fullscreen");
+    expect(svc.stats()).toMatchObject({ urls: 3, probeCacheHits: 2, probeCacheMisses: 1, activeVideoSlots: 1, peakVideoSlots: 1, foreignUrls: 0 });
+    rel();
+    expect(svc.stats().activeVideoSlots).toBe(0);
+    expect(fileUrl).toHaveBeenCalledWith("C:/x.mp4");
+  });
+
+  it("rule 6 in the source: the six live <video> sites and the offscreen creators report a slot; the canvas-wrap editor mounts only on the canvas tab", () => {
+    const six = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"];
+    for (const f of six) expect(SOURCES[f], f).toContain("useVideoSlot(");
+    expect(SOURCES["/src/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(2); // hover card + editor
+    for (const f of ["/src/media/probe.ts", "/src/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
+    expect(SOURCES["/src/BrollCanvasApp.tsx"]).toContain('view === "canvas" && <LibraryEditor />');
+    // the scratch caches are counted, and the screenshot cache is bounded
+    expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('registerForeign("library.editor"');
+    expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');
+    expect(SOURCES["/src/platform/platform.ts"]).toContain('registerForeign("platform.drop"');
+    expect(SOURCES["/src/library/libraryFs.ts"]).toContain('registerForeign("library.browserFile"');
   });
 });

@@ -14,6 +14,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { DroppedFile } from "../types";
 import { kindFromName } from "../utils/format";
+import { urlCache } from "../kernel/media/urlCache";
 
 export const isTauri: boolean =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -22,6 +23,13 @@ export const isTauri: boolean =
 export function toMediaSrc(path: string, ephemeral?: boolean): string {
   if (ephemeral || !isTauri) return path; // already a blob: URL in browser mode
   return convertFileSrc(path);
+}
+
+/** Browser demo: a session blob URL for a dropped File — counted by the media plane, never revoked (it IS the path). */
+function sessionUrl(f: File): string {
+  const url = URL.createObjectURL(f);
+  urlCache.registerForeign("platform.drop", url, f.size);
+  return url;
 }
 
 function baseName(p: string): string {
@@ -56,7 +64,7 @@ export async function pickMediaFiles(): Promise<DroppedFile[]> {
     input.accept = "video/*,image/*";
     input.onchange = () => {
       const files = Array.from(input.files ?? []).map((f) => ({
-        path: URL.createObjectURL(f),
+        path: sessionUrl(f),
         name: f.name,
         ephemeral: true,
       }));
@@ -106,7 +114,7 @@ export function listenForOsFileDrops(onDrop: DropHandler): () => void {
   const drop = (e: DragEvent) => {
     e.preventDefault();
     const files: DroppedFile[] = Array.from(e.dataTransfer?.files ?? []).map((f) => ({
-      path: URL.createObjectURL(f),
+      path: sessionUrl(f),
       name: f.name,
       ephemeral: true,
     }));

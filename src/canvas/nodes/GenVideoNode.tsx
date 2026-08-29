@@ -11,6 +11,7 @@ import { Check, Heart, Maximize2, X } from "lucide-react";
 import type { GenVideoData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
+import { useVideoSlot } from "../../media/useVideoSlot";
 import { videoModelById } from "../../gen/models";
 import { run } from "../../commands/ui";
 import { LodContext } from "../LodContext";
@@ -26,6 +27,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
   const p = genStatusPresentation(d.status);
+  useVideoSlot("canvas.hover", hovered && !!clipUrl && p.kind === "ready" && !lowDetail); // rule 6
 
   if (lowDetail) {
     return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;

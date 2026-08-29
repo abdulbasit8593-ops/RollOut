@@ -10,6 +10,7 @@
  * falls back to triggering downloads.
  */
 import { copyFile, writeFile } from "@tauri-apps/plugin-fs";
+import { acquireVideoSlot } from "../kernel/media/videoSlots";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "../platform/platform";
 import { absolutePath, sanitizeFilename } from "./libraryCore";
@@ -50,6 +51,7 @@ function downloadBlob(filename: string, blob: Blob): void {
 /** Realtime trim+speed render of one clip to a webm blob. */
 async function renderEdited(src: string, item: LibraryItem): Promise<Blob> {
   const edit = item.edit!;
+  const releaseSlot = acquireVideoSlot("export"); // rule 6
   const video = document.createElement("video");
   video.src = src;
   video.crossOrigin = "anonymous";
@@ -113,6 +115,7 @@ async function renderEdited(src: string, item: LibraryItem): Promise<Blob> {
   rec.stop();
   await stopped;
   video.src = "";
+  releaseSlot();
   return new Blob(chunks, { type: mime ?? "video/webm" });
 }
 

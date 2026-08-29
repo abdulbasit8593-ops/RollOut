@@ -78,7 +78,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <div className="canvas-stage">
           <FlowCanvas />
           <CanvasActions />
-          <LibraryEditor />
+          {view === "canvas" && <LibraryEditor />} {/* the Library tab and the Documents embed mount their own Editor — one clip, one <video> (Phase 5, G7) */}
           <RenameBar />
           <DockBar />
           <StatusBar />

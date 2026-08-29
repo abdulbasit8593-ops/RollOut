@@ -1,0 +1,104 @@
+/**
+ * MediaService (Phase 5, P5.1/G12) — the one door to media for plugins and
+ * agents: a handle in, a URL / a poster URL / facts out, plus the instruments
+ * that make the seven golden rules checkable. A PROMOTION of existing code:
+ * URLs come from the kernel URL cache (never revoked, one per key), file
+ * paths from the injected `fileUrl` (the Tauri asset protocol — disk video
+ * streams, it never enters JS memory for display), facts from the probe
+ * cache (Task 4). The kernel imports neither storage/ nor platform/, so
+ * `src/media/mediaWiring.ts` configures the singleton at module evaluation.
+ */
+import type { MediaHandle, MediaMeta } from "../protocol/media";
+import { urlCache as defaultUrlCache, type UrlCache } from "./urlCache";
+import { videoSlotStats } from "./videoSlots";
+
+export interface MediaStats {
+  /** blob-store keys with a live object URL */
+  urls: number;
+  /** bytes behind the live URLs (+ registered foreign URLs) */
+  blobBytesEstimate: number;
+  /** object URLs minted outside the cache that registered themselves */
+  foreignUrls: number;
+  probeCacheHits: number;
+  probeCacheMisses: number;
+  /** mounted <video> elements right now (on screen + offscreen) */
+  activeVideoSlots: number;
+  peakVideoSlots: number;
+}
+
+/** What the probe cache (Task 4) plugs in. */
+export interface MediaProbeSource {
+  meta(h: MediaHandle): Promise<MediaMeta | null>;
+  stats(): { hits: number; misses: number };
+}
+
+export interface MediaServiceDeps {
+  urlCache: UrlCache;
+  /** disk path → a src a <video>/<img> can load */
+  fileUrl: (path: string) => string;
+  probe: MediaProbeSource | null;
+}
+
+export interface MediaService {
+  /** something a <video>/<img> can load, or null when the bytes are gone */
+  url(h: MediaHandle): Promise<string | null>;
+  /** the poster's URL: `poster:` keys as-is, `poster:<key>` for stored clips, the probe cache for files */
+  posterUrl(h: MediaHandle): Promise<string | null>;
+  /** facts from the probe cache (files) — null when never probed */
+  meta(h: MediaHandle): Promise<MediaMeta | null>;
+  stats(): MediaStats;
+  configure(d: Partial<MediaServiceDeps>): void;
+}
+
+export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaService {
+  const d: MediaServiceDeps = {
+    urlCache: deps.urlCache ?? defaultUrlCache,
+    fileUrl: deps.fileUrl ?? ((p) => p),
+    probe: deps.probe ?? null,
+  };
+  const svc: MediaService = {
+    configure(patch) {
+      Object.assign(d, patch);
+    },
+    async url(h) {
+      switch (h.src) {
+        case "blob":
+          return d.urlCache.get(h.key);
+        case "file":
+          return d.fileUrl(h.path);
+        case "ephemeral":
+          return h.url;
+      }
+    },
+    async posterUrl(h) {
+      if (h.src === "blob") {
+        if (h.key.startsWith("poster:")) return d.urlCache.get(h.key);
+        const nested = await d.urlCache.get(`poster:${h.key}`); // the genvid convention: poster:genvid:<id>
+        if (nested) return nested;
+      }
+      if (h.src === "ephemeral") return null;
+      const meta = await svc.meta(h);
+      return meta?.posterKey ? d.urlCache.get(meta.posterKey) : null;
+    },
+    meta: (h) => (d.probe ? d.probe.meta(h) : Promise.resolve(null)),
+    stats() {
+      const u = d.urlCache.stats();
+      const p = d.probe?.stats() ?? { hits: 0, misses: 0 };
+      const v = videoSlotStats();
+      return {
+        urls: u.urls,
+        blobBytesEstimate: u.blobBytesEstimate,
+        foreignUrls: u.foreignUrls,
+        probeCacheHits: p.hits,
+        probeCacheMisses: p.misses,
+        activeVideoSlots: v.active,
+        peakVideoSlots: v.peak,
+      };
+    },
+  };
+  return svc;
+}
+
+/** The app singleton — wired by src/media/mediaWiring.ts. */
+export const mediaService: MediaService = createMediaService();
+export const configureMediaService = (d: Partial<MediaServiceDeps>): void => mediaService.configure(d);

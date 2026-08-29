@@ -36,6 +36,7 @@ import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
 import { usePosterUrl } from "../media/posterUrls";
+import { useVideoSlot } from "../media/useVideoSlot";
 import { downloadJson, itemSrc } from "../library/libraryFs";
 import { useLibrary } from "../library/libraryStore";
 import { log } from "../terminal/terminalStore";
@@ -578,6 +579,7 @@ function ClipCard({ mark, lineId }: { mark: BrollMark; lineId: string }) {
   // images (and poster-less clips) fall back to the file itself
   const poster = posterFromKey ?? (item ? itemSrc(item, roots) : null);
   const src = hover && item && (item.mediaKind ?? "video") === "video" ? itemSrc(item, roots) : null;
+  useVideoSlot("docs.card", !!src); // rule 6
   const handlers = useClickDouble(
     () => {
       const active = useDocs.getState().activeBroll;

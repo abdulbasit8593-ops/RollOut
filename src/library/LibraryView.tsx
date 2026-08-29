@@ -43,6 +43,9 @@ import { matchesKey } from "../shortcuts/keymap";
 import { itemSrc } from "./libraryFs";
 import { absolutePath } from "./libraryCore";
 import { usePosterUrl } from "../media/posterUrls";
+import { useVideoSlot } from "../media/useVideoSlot";
+import { urlCache } from "../kernel/media/urlCache";
+import { acquireVideoSlot } from "../kernel/media/videoSlots";
 import { formatDuration } from "../utils/format";
 import { isTauri } from "../platform/platform";
 import { SizeCtl, useTileSize } from "../media/SizeCtl";
@@ -324,6 +327,7 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
   const posterUrl = usePosterUrl(item.posterKey);
   const [videoOn, setVideoOn] = useState(false);
   const src = hovered && !item.missing && (item.mediaKind ?? "video") === "video" ? itemSrc(item, roots) : null;
+  useVideoSlot("library.hover", !!src); // rule 6
   useEffect(() => {
     if (!hovered) setVideoOn(false);
   }, [hovered]);
@@ -439,7 +443,8 @@ async function copyItemImage(item: LibraryItem, roots: import("./types").Library
   }
 }
 
-const shotVidCache = new Map<string, HTMLVideoElement>();
+const shotVidCache = new Map<string, HTMLVideoElement>(); // bounded to ONE element (Phase 5, G2) — see takeScreenshotInner
+let shotSlotRelease: (() => void) | null = null;
 
 /** Flash a small preview of the EXACT captured pixels — ground truth. */
 function showShotProof(blob: Blob, label: string): void {
@@ -488,6 +493,7 @@ function useSameOriginSrc(src: string | null, sizeHint = 0): string | null {
         if (b.size === 0) throw new Error("empty blob");
         const url = URL.createObjectURL(b);
         editorBlobCache.set(src, url);
+        urlCache.registerForeign("library.editor", url, b.size); // counted by MediaService.stats (rule 7 exception: the un-taint copy)
         if (alive) setOut(url);
       })
       .catch(() => {}); // keep playing the direct source
@@ -560,8 +566,20 @@ async function takeScreenshotInner(
     try {
       let off = shotVidCache.get(video.currentSrc);
       if (!off) {
+        // one offscreen <video> at a time: release the previous decoder + revoke its URL (Phase 5, G2)
+        for (const [k, prev] of shotVidCache) {
+          const prevUrl = prev.src;
+          prev.removeAttribute("src");
+          prev.load();
+          urlCache.releaseForeign("library.screenshot", prevUrl);
+          shotVidCache.delete(k);
+        }
+        shotSlotRelease?.();
         const resp = await fetch(video.currentSrc);
-        const url = URL.createObjectURL(await resp.blob());
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        urlCache.registerForeign("library.screenshot", url, blob.size);
+        shotSlotRelease = acquireVideoSlot("library.screenshot");
         off = document.createElement("video");
         off.muted = true;
         off.preload = "auto";
@@ -976,6 +994,7 @@ function Editor() {
   const rawSrc = item && !item.missing ? itemSrc(item, roots) : null;
   const heavy = (item?.durationSec ?? 0) > 240 || (item?.size ?? 0) > 80 * 1024 * 1024;
   const playSrc = useSameOriginSrc(rawSrc, heavy ? Number.MAX_SAFE_INTEGER : (item?.size ?? 0));
+  useVideoSlot("library.editor", !!(playSrc ?? rawSrc) && !!item && (item.mediaKind ?? "video") === "video"); // rule 6
   // when the same-origin blob lands mid-viewing, the element remounts —
   // carry position and play-state across seamlessly
   const resumeRef = useRef<{ t: number; playing: boolean } | null>(null);
@@ -1116,7 +1135,8 @@ function Editor() {
                 onLoadedMetadata={onLoadedMetadata}
                 onError={() => {
                   if (playSrc && playSrc !== rawSrc && rawSrc) {
-                    if (rawSrc) editorBlobCache.delete(rawSrc);
+                    editorBlobCache.delete(rawSrc);
+                    urlCache.releaseForeign("library.editor", playSrc); // revoke, do not leak
                     // the raw source always plays; the next open refetches
                   }
                 }}

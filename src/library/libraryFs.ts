@@ -13,6 +13,7 @@ import { open, readDir, readTextFile, stat, writeTextFile, exists, SeekMode } fr
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isTauri, toMediaSrc } from "../platform/platform";
 import { peekPosterUrl } from "../media/posterUrls";
+import { urlCache } from "../kernel/media/urlCache";
 import { absolutePath, isMediaFile, manifestPathFor, parseManifest, type ScanEntry } from "./libraryCore";
 import type { LibraryItem, LibraryManifest, LibraryRoot } from "./types";
 import { MANIFEST_NAME } from "./types";
@@ -240,6 +241,7 @@ export function itemSrc(item: LibraryItem, roots: LibraryRoot[]): string | null 
     if (!file) continue;
     const url = URL.createObjectURL(file);
     browserUrls.set(key, url);
+    urlCache.registerForeign("library.browserFile", url, file.size); // counted (browser demo only)
     return url;
   }
   return null;

@@ -18,6 +18,7 @@ import { AlertTriangle, Heart, Loader2 } from "lucide-react";
 import type { AssetNodeData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
+import { useVideoSlot } from "../../media/useVideoSlot";
 import { toMediaSrc } from "../../platform/platform";
 import { formatDuration } from "../../utils/format";
 import { LodContext } from "../LodContext";
@@ -30,6 +31,7 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
   const posterUrl = usePosterUrl(d.status === "ready" ? (d.posterKey ?? (d as { blobKey?: string }).blobKey) : undefined);
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
+  useVideoSlot("canvas.hover", hovered && d.kind === "video" && !lowDetail); // rule 6: the hovered card's <video>
 
   if (lowDetail) {
     return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;
