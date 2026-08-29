@@ -132,11 +132,11 @@ A multi-node drag (dragging one of several selected cards) is the same, but the 
 
 1. The user hovers an image card; `.media-out-handle` becomes visible ([styles.css:589](../../src/styles.css#L589)). They press on it and drag.
 2. React Flow fires `onConnectStart` ([FlowCanvas.tsx:427](../../src/canvas/FlowCanvas.tsx#L427)). The source is not a text node, so `connectFrom.current` stays `null` and nothing else happens.
-3. While dragging over handles, React Flow calls our `isValidConnection` prop ([FlowCanvas.tsx:458](../../src/canvas/FlowCanvas.tsx#L458) → [FlowCanvas.tsx:41](../../src/canvas/FlowCanvas.tsx#L41)), which calls `edgeRules.isValidConnection(conn, canvasStore.getState().nodes)` ([edgeRules.ts:33](../../src/canvas/edgeRules.ts#L33)). For target `videoGen` and handle `frameFirst` it returns `isImageSource(source)` ([edgeRules.ts:48](../../src/canvas/edgeRules.ts#L48)) — true for a `genImage` or an `asset` whose `kind === "image"`.
+3. While dragging over handles, React Flow calls our `isValidConnection` prop ([FlowCanvas.tsx](../../src/canvas/FlowCanvas.tsx)), which calls `edgeRules.isValidConnection(conn, canvasStore.getState().nodes)` → the registry's `connectionVerdict` ([nodeTypes.ts](../../src/kernel/registry/nodeTypes.ts)): the asset's `out` port resolves to `image` (`data.kind`), `videoGen.frameFirst` is an `image` port with capacity 1, no predicate — valid. So the handle lights up.
 4. The user releases on the `frameFirst` handle. React Flow calls `onConnect(conn)` — this is `canvasStore.onConnect` ([canvasStore.ts:142](../../src/state/canvasStore.ts#L142)).
-5. The store calls `buildEdgeForConnection(conn, nodes)` ([edgeRules.ts:60](../../src/canvas/edgeRules.ts#L60)): validity is re-checked, `slot` becomes `"first"` because the target handle is `frameFirst` ([edgeRules.ts:75](../../src/canvas/edgeRules.ts#L75)), and the edge gets `data: { kind: "ref", slot: "first", deletable: true, tone: "normal" }`, `type: "flow"`.
-6. The store refuses duplicates (same source, target, kind and slot — [canvasStore.ts:145](../../src/state/canvasStore.ts#L145)), takes a **snapshot**, appends the edge, bumps `rev`, and calls `notifyEdgeCreated(edge)` which runs listeners in a **microtask** ([canvasStore.ts:39](../../src/state/canvasStore.ts#L39)).
-7. The listener in `genFeature.ts` ([genFeature.ts:789](../../src/gen/genFeature.ts#L789)) sees `kind === "ref"` with a `slot`: it removes any *other* edge into the same target with the same slot ("Frame slots hold exactly ONE image — a new connection replaces the old", [genFeature.ts:793](../../src/gen/genFeature.ts#L793)) with `{ snapshot: false }`, so the replacement is part of the same undo step.
+5. The store calls `buildEdgeForConnection(conn, nodes)` ([edgeRules.ts](../../src/canvas/edgeRules.ts)): the verdict is taken once more, `slot` is `"first"` because the port is `frameFirst`, and the edge gets `data: { kind: "ref", slot: "first", deletable: true, tone: "normal" }`, `type: "flow"`.
+6. The store refuses duplicates (`capacityConflicts(edge, edges, "videoGen").duplicate` — same source, target, kind and slot; [canvasStore.ts](../../src/state/canvasStore.ts)), takes a **snapshot**, appends the edge, bumps `rev`, and calls `notifyEdgeCreated(edge)` which runs listeners in a **microtask**.
+7. The listener in `genFeature.ts` ([genFeature.ts](../../src/gen/genFeature.ts)) sees `kind === "ref"` with a `slot`: it asks `capacityConflicts(...).evict` for the previous occupant of that capacity-1 port ("Frame slots hold exactly ONE image — a new connection replaces the old") and removes it with `{ snapshot: false }`, so the replacement is part of the same undo step as the new edge.
 8. React re-renders: `FlowEdge` draws the new line with a "First frame" tag ([FlowEdge.tsx:91](../../src/canvas/edges/FlowEdge.tsx#L91)); `VideoGenNode`'s `firstFilled` selector ([VideoGenNode.tsx:77](../../src/canvas/nodes/VideoGenNode.tsx#L77)) flips true, so slot 1 turns orange (`.ref-handle.slot.filled`, [styles.css:568](../../src/styles.css#L568)) and the chip reads `1✓ 2· frames`.
 9. Saved by autosave; undoable as one step.
 
@@ -295,7 +295,7 @@ After `</ReactFlow>` but still inside `<LodProvider>`: `<PromptAppendModal />` a
 
 ### 5.6 The `nodeTypes` registry — the one table to memorize
 
-Registered at [FlowCanvas.tsx:274–296](../../src/canvas/FlowCanvas.tsx#L274):
+**Phase 6:** this table is no longer typed by hand in `FlowCanvas.tsx`. Each row is a **node-type manifest** (plain JSON, `NodeTypeManifestSchema`) in [src/canvas/nodeManifests.ts](../../src/canvas/nodeManifests.ts), registered with the kernel registry ([src/kernel/registry/nodeTypes.ts](../../src/kernel/registry/nodeTypes.ts)). `FlowCanvas` builds React Flow's `nodeTypes` from `listNodeTypes()` through a name → component map (`NODE_COMPONENTS`; the kernel never sees React), and `minimapColor` is `minimapColorFor(type, data)` (an unknown type is neutral grey). The handbook page [node-types.md](../handbook/node-types.md) explains every manifest field. The columns below still describe what each component renders:
 
 | `type` string | Component | `data` type (types.ts) | Handles (id · kind · side · CSS class) | Reads LOD? | Can mount `<video>`? |
 | --- | --- | --- | --- | --- | --- |
@@ -420,35 +420,37 @@ The doorway it used to open lives on: right-click an image card and pick "→ Vi
 
 ### 5.17 `src/canvas/edgeRules.ts` — the rulebook
 
-**(a)** Header ([1–13](../../src/canvas/edgeRules.ts#L1)): "Both React Flow (validation) and the store (edge creation) read from here, so the rules live once."
+**(a) Header.** "Both React Flow (validation) and the store (edge creation) read from here, so the rules live once." **Phase 6:** the rules are no longer *written* here — they are **data**. The six manifests declare every port (data type, capacity, predicate), and the kernel registry's [`connectionVerdict`](../../src/kernel/registry/nodeTypes.ts) decides. The exported signatures did not change; the characterization snapshot (`tests/edgeRules.characterization.test.ts`, every source × target × handle × videoGen model/mode cell) proves the answers did not either — except the 15 cells listed under H5 in chapter 17.
 
 **(b) Exports.**
 
-| Export | Lines | What | Callers |
-| --- | --- | --- | --- |
-| `isValidConnection(conn, nodes)` | [33–57](../../src/canvas/edgeRules.ts#L33) | the legality test | `FlowCanvas` (React Flow prop), `buildEdgeForConnection` |
-| `buildEdgeForConnection(conn, nodes)` | [60–87](../../src/canvas/edgeRules.ts#L60) | user-drawn connection → typed edge or `null` | `canvasStore.onConnect` |
-| `resultEdge(genId, resultNodeId)` | [90–101](../../src/canvas/edgeRules.ts#L90) | generator `out` → result `in`, `kind: "result"`, `deletable: false` | `genFeature.ts:168` |
-| `refEdge(sourceId, genId, slot?)` | [104–116](../../src/canvas/edgeRules.ts#L104) | system-made reference edge (`out` → `ref`/`frameFirst`/`frameLast`), `deletable: true` | `genFeature.ts` (uploads, `newGenFromImage`/`newVideoFromMedia`), `frameAssign.ts` (`assignFrame`, `assignFrameFromSpec`) |
+| Export | What | Callers |
+| --- | --- | --- |
+| `isValidConnection(conn, nodes)` | `connectionVerdict(...).valid` | `FlowCanvas` (React Flow prop), tests |
+| `buildEdgeForConnection(conn, nodes)` | a valid verdict → the typed edge (`{ kind: "note" }` docked at `note`, or `{ kind: "ref", slot, deletable: true, tone: "normal" }`), else `null` | `canvasStore.onConnect` |
+| `resultEdge(genId, resultNodeId)` | generator `out` → result `in`, `kind: "result"`, `deletable: false` (both ends are **system** ports) | `genFeature.ts` |
+| `refEdge(sourceId, genId, slot?)` | system-made reference edge (`out` → `ref`/`frameFirst`/`frameLast`), `deletable: true` | `genFeature.ts` (uploads, `newGenFromImage`/`newVideoFromMedia`), `frameAssign.ts` |
 
-Local helpers: `isImageSource` ([19–24](../../src/canvas/edgeRules.ts#L19)) = `genImage` or `asset` with `kind === "image"`; `isVideoSource` ([26–31](../../src/canvas/edgeRules.ts#L26)) = `genVideo` or `asset` with `kind === "video"`.
+The old local helpers `isImageSource`/`isVideoSource` are gone: the asset's `out` port declares `resolveType: { fromData: "kind" }`, so its data type is `image` or `video` per node; `genImage.out` is `image`, `genVideo.out` is `video`.
 
-**(c) The legal-connections table** (what `isValidConnection` returns `true` for):
+**(c) The legal-connections table** (what the manifests say — the registry computes it):
 
-| Source | Target node | Target handle | Extra condition |
-| --- | --- | --- | --- |
-| `text` | anything that is not `text` | any (forced to `note` later) | — ([40](../../src/canvas/edgeRules.ts#L40)) |
-| image source | `imageGen` | `ref` only | — ([42–44](../../src/canvas/edgeRules.ts#L42)) |
-| image source | `videoGen` | `frameFirst` / `frameLast` | — ([48](../../src/canvas/edgeRules.ts#L48)) |
-| image source | `videoGen` | `ref` (or missing handle → treated as `ref`) | — ([47–50](../../src/canvas/edgeRules.ts#L47)) |
-| video source | `videoGen` | `ref` | `videoRefsAllowed(model, mode)` = Omni Flash **and** Ingredients ([51–54](../../src/canvas/edgeRules.ts#L51)) |
-| anything else | — | — | `false` (including self-loops, missing nodes, and any *media* source aimed at a `genImage`/`genVideo`/`asset`/`text` target — only a `text` source may reach those) |
+| Source (resolved out type) | Target port | Extra condition |
+| --- | --- | --- |
+| `text` (`annotation`) | any node with a `note` in-port (all five media/generator types) | always docks at `note`; never another `text`, itself, or a missing node |
+| `image` (image asset, `genImage`) | `imageGen.ref` | — |
+| `image` | `videoGen.frameFirst` / `frameLast` (capacity 1) | — |
+| `image` | `videoGen.ref` (or a missing handle → `defaultInPort` = `ref`) | — |
+| `video` (video asset, `genVideo`) | `videoGen.ref` | predicate `videoRefsAllowed(model, mode)` = Omni Flash **and** Ingredients (a generator without `videoModel`/`mode` in its data is judged by the `models.ts` constants) |
+| anything else | — | `false`: self-loops, missing nodes, unknown types, `video` into an `image` port, any media into `genImage.in`/`genVideo.in` (system), and a generator as a *source* (`imageGen.out`/`videoGen.out` are system) |
 
-**(d) `buildEdgeForConnection` logic.** Text source → `{ kind: "note" }` edge with `targetHandle: "note"` and *no* legality check beyond that ([62–72](../../src/canvas/edgeRules.ts#L62)); otherwise re-validate, derive `slot` from the handle (`frameFirst→"first"`, `frameLast→"last"`), and return `{ kind: "ref", slot, deletable: true, tone: "normal" }` ([74–86](../../src/canvas/edgeRules.ts#L74)). Every edge gets `id: newId("edge")` ([ids.ts:2](../../src/utils/ids.ts#L2)) and `type: "flow"`.
+**(d) `buildEdgeForConnection` logic.** One call to `connectionVerdict`; `kind: "note"` edges take `targetHandle` from the verdict (always `note`), `kind: "ref"` edges keep the handle the user dropped on (`undefined` for a handle-less drop) and the verdict's `slot` (`frameFirst → "first"`, `frameLast → "last"`). Every edge gets `id: newId("edge")` and `type: "flow"`. **H5:** a text source is validated like everything else now — before Phase 6 the text branch skipped validation and built a dangling note edge for text → text / self / missing.
 
-**(e) The one-connection-per-slot rule lives in two places.** The store refuses an exact duplicate (same source/target/kind/slot, [canvasStore.ts:145](../../src/state/canvasStore.ts#L145)); the `onEdgeCreated` listener in `genFeature.ts` ([789–806](../../src/gen/genFeature.ts#L789)) removes the *previous* occupant of a slot when a new one arrives; `setFrameUpload` ([genFeature.ts:535](../../src/gen/genFeature.ts#L535)) and `assignFrame` ([frameAssign.ts:16](../../src/canvas/frameAssign.ts#L16)) do the same replacement for upload/dock-made slots.
+**(e) Capacity lives in ONE place:** [`capacityConflicts(edge, edges, targetType)`](../../src/kernel/registry/nodeTypes.ts) → `{ duplicate, evict }`. The store refuses a `duplicate` (same source/target/kind/slot, `canvasStore.onConnect`); the `onEdgeCreated` listener in `genFeature.ts` applies `evict` (the previous occupant of a capacity-1 slot) **inside its microtask** so the store's one snapshot covers both; `setFrameUpload` and `assignFrame`/`assignFrameFromSpec` apply `evict` synchronously (the `frameClone` delete cascade stays in `frameAssign.ts`, which made the clone).
 
-**(f) `FlowEdgeData.kind` values** ([types.ts:103–115](../../src/types.ts#L103)): `ref` (feeds a generator), `result` (generator output), `note` (text attached), `link` ("misc") — `link` is only produced by `migrations.ts:62` as a default for legacy edges lacking data (its other producer, `imageGenFeature.ts`, was removed in Phase 0). Nothing in `src/canvas/` creates `link` edges today.
+**(f) `FlowEdgeData.kind` values** ([types.ts](../../src/types.ts)): `ref` (feeds a generator), `result` (generator output), `note` (text attached), `link` ("misc") — `link` is only produced by `migrations.ts` as a default for legacy edges lacking data. Nothing in `src/canvas/` creates `link` edges today.
+
+**(g) Mode-gating is not a rule.** Which `videoGen` handles glow in Frames vs Ingredients mode is a UI affordance in `VideoGenNode`; the registry accepts a `ref` in Frames mode and a frame slot in Ingredients mode (the characterization pins it; agents wire mode-agnostically).
 
 ### 5.18 `src/canvas/stackInfo.ts` — "am I in a pile, how big, am I on top?"
 

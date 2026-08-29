@@ -48,6 +48,7 @@
 - **canvas root** — a virtual Library "directory" whose path is `canvas://<canvasId>`; clips sent from a canvas file under it. *(11, 14)*
 - **`CanvasDoc` / `CanvasMeta`** — the JSON shape of one saved canvas (`schemaVersion, id, name, viewport, nodes, edges, updatedAt, projectId`) / the light version for the tab strip. *(04)*
 - **capability / permission** — Tauri 2's allow-list: `src-tauri/capabilities/default.json` lists which commands (e.g. `fs:allow-read-dir`) the window may call on which paths. A call not allowed here is refused. *(03)*
+- **capacity (port)** — how many edges a port may hold: `1` (the next connection replaces the previous edge — the two frame slots) or `"many"`. Decided in one place, `capacityConflicts` → `{ duplicate, evict }`. *(05, 17)*
 - **`captureStream()`** — turns whatever is drawn on a `<canvas>` into a live video stream, like pointing a camera at it. *(09, 11)*
 - **capture phase** — `addEventListener(type, fn, true)`: the listener runs on the way *down* from `window`, before normal listeners. Overlays use it to grab a key before the global shortcuts. *(06, 15)*
 - **caret / selection / range** — the blinking text cursor / the highlighted span (`window.getSelection()`). *(12)*
@@ -63,6 +64,7 @@
 - **component** — a React function that returns a piece of screen (JSX). React calls it again whenever its inputs change. *(01, 04)*
 - **concurrency** — how many jobs may run at once (from `flowConfig`, default 2). *(09)*
 - **connection (React Flow)** — what React Flow hands us when the user drags a line between handles: `{ source, sourceHandle, target, targetHandle }`. *(05)*
+- **connection verdict** — the registry's answer to "may this connection be made?": `connectionVerdict(source, target, targetHandle, sourceHandle?)` → `{ valid, reason, kind, targetHandle, slot }`. `isValidConnection` is `.valid`; `buildEdgeForConnection` turns a valid verdict into the edge. *(05, 17)*
 - **content-addressed id** — an id derived from the bytes of the thing: `br_` + first 16 hex chars of the fingerprint. Same bytes anywhere ⇒ same id. *(11)*
 - **`contentEditable`** — an HTML attribute that makes a normal `<div>` typeable. `"plaintext-only"` forbids pasted formatting. *(12, 15)*
 - **context (React context)** — a way to hand a value to every component nested inside a *provider* without passing props by hand; `useContext` reads it (`LodContext`, `LibraryEmbedCtx`). *(05, 11)*
@@ -81,6 +83,7 @@
 
 ## D
 
+- **data type (registry)** — what flows through a port: `image`, `video`, `media` (a union: `accepts: ["image", "video"]`), `annotation` (a text note). A `DataTypeManifest` in the kernel registry (`src/kernel/registry/dataTypes.ts`); `compatible(portType, sourceType)` is the one type check. *(05, 17)*
 - **dead code** — code that exists in the repo but nothing imports or calls it. The chapters named the dead files they found (after grepping for callers); Phase 0 deleted them, so what is left is a few dead store *actions*. *(07, 08, 12, 13, 14, 17)*
 - **debounce** — wait until the trigger has been quiet for N ms, then act once (autosave 500 ms, manifest writes 1.5 s, line edits 350 ms). *(04, 11, 12)*
 - **debug build / release build** — fast-to-compile with checks / optimized for speed and size. cargo puts them in `target/debug/` and `target/release/`. *(02)*
@@ -201,6 +204,7 @@
 
 - **macro (Rust)** — code that writes code at compile time; names end in `!` (`generate_handler!`, `generate_context!`). *(02, 03)*
 - **manifest / sidecar** — the `.broll-library.json` file written into each Library root; "sidecar" = metadata riding beside the media. *(11)*
+- **manifest (node type)** — a plain JSON description of one node type (`NodeTypeManifestSchema`): its ports, `defaults`, `agent` text and `ui` (component *name*, minimap colour). Code the manifest needs — a connection predicate, a per-port type resolver — is referenced by id and registered beside it. The six core ones live in `src/canvas/nodeManifests.ts`. *(05, 17)*
 - **matcher** — a tiny function that looks at a key event and answers "is this my key?" *(15)*
 - **measured size** — React Flow measures each node's real pixel size after render (`node.measured.width/height`); helpers `w()`/`h()` prefer it. *(10)*
 - **`MediaRecorder`** — a browser API that records a media stream (e.g. a painted `<canvas>` + audio) into a `.webm` blob in real time. Used by the placeholder video painter and the Library exporter. *(03, 09, 11)*
@@ -224,6 +228,8 @@
 
 - **narrate** — write a human-readable line into the Terminal (`log(tag, text)` or `term.info(...)`). *(09)*
 - **`NodeChange` / `EdgeChange` / `applyNodeChanges`** — React Flow's small "something changed" messages and the helper that applies them to our arrays. *(05)*
+- **node-type registry** — the kernel module (`src/kernel/registry/nodeTypes.ts`) that holds the node-type manifests and answers for them: `connectionVerdict`, `capacityConflicts`, `minimapColorFor`, `defaultsFor`, `describeNodeTypes`. DOM-free, store-free; `FlowCanvas` builds React Flow's `nodeTypes` table from it. *(05, 17)*
+- **`nodes.describe` / teaching card** — the agent-visible command that returns the manifests' agent text, port tables (kernel-owned ports omitted), the data types and the connection rules in words; `query` filters by substring. *(17)*
 - **`node_modules/`** — the folder npm fills with packages; never edited, never committed. *(02)*
 - **non-destructive edit** — trim In/Out and speed saved as numbers (`ClipEdit`) next to the item; the file is never changed. *(11)*
 - **npm** — Node's package manager; downloads packages and runs the `"scripts"` in `package.json`. *(02)*
@@ -250,7 +256,9 @@
 - **pointer events / pointer capture** — `pointerdown/move/up`, the unified mouse/touch/pen events; `setPointerCapture` keeps sending moves to one element until release. *(06, 11)*
 - **polling** — asking "are you done yet?" repeatedly with a short sleep, until done or timeout. *(09)*
 - **port** — a number a server listens on; Vite uses `5173` (strict, so Tauri can find it). *(02)*
+- **port (node)** — one handle on a card, as the manifest declares it: `id`, `direction` (`in` = target, `out` = source), `dataType`, `capacity`, `label`, and optionally `system` (kernel-owned: only result edges — a generator's `out`, a result card's `in`), `predicate` (a rule by id), `resolveType` (read the real type from node data, e.g. an asset's `kind`). *(05, 17)*
 - **poster / poster key** — the thumbnail image of a clip or image (JPEG, ≤ 340 px long edge) stored in the blob store under a key like `poster:<nodeId>`; `usePosterUrl(key)` turns it into an `<img src>`. *(03, 04, 08)*
+- **predicate (connection)** — a small function a port names by id (`predicate: "videoRefsAllowed"`) and the registry calls with the two nodes and the source's resolved data type; JSON cannot hold a function, so the manifest names it. Today's one: a video may enter `videoGen.ref` only on Omni Flash + Ingredients. *(05, 17)*
 - **`preventDefault()` / `stopImmediatePropagation()`** — "do not do your built-in thing for this key" / "no other listener may see this event". *(15)*
 - **`prefers-reduced-motion`** — an OS accessibility setting ("animate less"); every GSAP call checks it and skips animation if set. *(10, 15)*
 - **poster:h:<hash>** — a content-keyed poster: one poster record per dropped file, shared by every node that shows it (Phase 5); the older `poster:<nodeId>` keys stay valid. *(08)*
@@ -277,6 +285,7 @@
 - **reconcile** — compare what exists with what should exist; add the missing, update the changed, remove the gone (`canvasBuilder.ts`). *(12)*
 - **reference (ref)** — an image or video wired *into* a generator as input via a `ref` edge; either an ingredient or a frame slot. *(07, 10)*
 - **regex** — a text-matching pattern like `/^\s*hook\s*(\d+)?/i`. *(12)*
+- **registry (node types / data types)** — see *node-type registry* and *data type (registry)*: the kernel's tables of manifests, and the functions that answer from them. *(05, 17)*
 - **remount** — React throws an element away and builds it fresh; changing a component's `key` forces it. *(12)*
 - **`requestAnimationFrame` (rAF)** — "call me right before the next screen paint" (~60×/s). *(05, 09, 11)*
 - **`requestVideoFrameCallback`** — fires when a video frame has actually been presented, with its `mediaTime`. *(11)*

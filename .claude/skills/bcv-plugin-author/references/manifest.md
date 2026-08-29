@@ -1,4 +1,15 @@
-# Manifest shapes (verbatim from docs/BCV_PLATFORM_PROMPT.md P1.6, v2.1) — these TypeScript shapes land in Phase 1 (src/kernel/protocol/manifests.ts)
+# Manifest shapes — the CODE wins: `src/kernel/protocol/manifests.ts` (Phase 1, extended in Phase 6)
+
+What the schemas say today (every field `.describe()`d; strict objects):
+
+- `DataTypeManifest {id, name, color?, accepts?, description?}` — `accepts` makes a union (`media` = `["image", "video"]`).
+- `PortSpec {id, dataType, direction, capacity: 1|"many", label, system?, predicate?, resolveType?: {fromData}}` — port ids are camelCase or kebab (`note-out`); `predicate` names a function registered with `registerConnectionPredicate`; `resolveType` reads the concrete type from node data.
+- `NodeTypeManifest {id, name, category, ports, defaultInPort?, defaults, dataSchema?, agent:{description, paramsHint?}, ui:{component, minimapColor?}}` — `minimapColor` is a colour or `{fromData: "avgColor", fallback}`.
+- `PluginManifest {id (kebab), namespace (camelCase), name, version (semver), apiVersion: 1, contributes:{commands?, tabs?, nodeTypes?, dataTypes?, themes?, settings?, docs?, settingsSections?}}` — there is NO `trust` field; the host decides provenance (`PluginRecord.trust`).
+- `parsePluginManifest(json)` → `{ok, value}` or `{ok: false, error: BAD_MANIFEST}` whose detail names every bad field; commands outside `<namespace>.` are rejected.
+
+The original spec text (P1.6, v2.1) for reference — superseded where it differs:
+
 
 **P1.6 — `manifests.ts`.** `DataTypeManifest`, `PortSpec {id, dataType,
 direction, capacity: 1|"many", label, system?}`, `NodeTypeManifest {id, name,

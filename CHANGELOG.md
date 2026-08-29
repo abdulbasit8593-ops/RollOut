@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 6 — Node-type & data-type registries
+- `src/kernel/registry/`: the node-type registry (`registerNodeType`, `registerConnectionPredicate`, `connectionVerdict` — the ONE legality rule, `capacityConflicts` — capacity in one place, `minimapColorFor`, `defaultsFor`, `describeNodeTypes`) and the data-type registry (`registerDataType`, `compatible`; `media` = image | video). Manifests are plain JSON; code (predicates, per-port type resolvers) is referenced by id. Protocol: port ids may be kebab (`note-out`), `PortSpec.predicate`/`resolveType`, `DataTypeManifest.accepts`, `NodeTypeManifest.defaultInPort`.
+- The six core manifests (`src/canvas/nodeManifests.ts`) + four data types (`src/canvas/dataTypes.ts`). `edgeRules.ts` keeps its exported signatures and consults the registry inside; `FlowCanvas` builds React Flow's `nodeTypes` and the minimap colours from the manifests (an unknown type is neutral grey); `defaultGenData` reads `defaultsFor`. Generator `out` ports are kernel-owned (`system`), like result cards' `in`.
+- Rulebook proof: `tests/edgeRules.characterization.test.ts` pins every source × target × handle × videoGen model/mode cell (913 lines); the rewrite changed exactly 15 cells — text → text / self / missing no longer build a dangling note edge (H5).
+- Capacity: `canvasStore.onConnect` (duplicate), the `onEdgeCreated` listener (evict, still in its microtask), `setFrameUpload`, `assignFrame`/`assignFrameFromSpec` (evict; the `frameClone` cascade stays caller-side) all call `capacityConflicts`.
+- `nodes.describe { query? }` — the teaching card for agents (73 commands). Handbook `node-types.md` (new), `plugins.md` node recipe, the `bcv-plugin-author` scaffold fixed (`namespace` emitted, `trust` dropped, the test parses the manifest). Tests 35 files / 282 → 38 files / 298.
+- Not changed (ask-first pending): `DEFAULT_VIDEO_MODEL` stays `veo-3-1` while the dock default stays `omni-flash` (P6.3b waits for the user's choice).
+
 ## Phase 5 — The Media Plane
 - `src/kernel/media/`: the URL cache (one object URL per key per session, counted, `media.urlMinted`), the probe cache (`broll-kernel`, `path|size|mtime` → `{meta, posterKey}` — a re-drop never touches a decoder; content-keyed shared posters `poster:h:<hash>`), video slots (every `<video>` counts; the editor double mount is gone), the Studio pool selector (`studio.poolChanged`), `MediaService` (`system.snapshot.media`, a Media card in Processes).
 - `src/kernel/services/`: `kernelDb` (versioned, idempotent upgrade) and the ONE database list behind Factory reset (closes first, reports blocked, includes the missed `broll-prompts`); the blob store keeps one connection per adapter.

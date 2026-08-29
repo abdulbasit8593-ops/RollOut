@@ -9,6 +9,8 @@ if (!id || !/^[a-z][a-z0-9-]*$/.test(id)) {
   console.error('usage: scaffold.mjs <plugin-id (kebab-case)> "<Plugin Name>"');
   process.exit(1);
 }
+// the camelCase namespace every command/event of the plugin must start with (weather-gen -> weatherGen)
+const namespace = id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 const root = join(process.cwd(), "src", "plugins", id);
 if (existsSync(root)) {
   console.error(`refusing: ${root} exists`);
@@ -19,12 +21,13 @@ mkdirSync(join(root, "docs"), { recursive: true });
 writeFileSync(
   join(root, "manifest.ts"),
   `// Plugin manifest for "${name}". Validated by the kernel (zod) from Phase 1 on.
+// Trust is NOT a manifest field — the host decides provenance (core | trusted) when it loads the plugin.
 export const manifest = {
   id: "${id}",
+  namespace: "${namespace}",
   name: "${name}",
   version: "0.1.0",
   apiVersion: 1,
-  trust: "core",
   contributes: { docs: { entry: "docs/index.md", title: "${name}" } },
 } as const;
 `,
@@ -60,12 +63,15 @@ writeFileSync(
   join(process.cwd(), "tests", `plugin-${id}.test.ts`),
   `import { describe, it, expect } from "vitest";
 import { manifest } from "../src/plugins/${id}/manifest";
+import { parsePluginManifest } from "../src/kernel/protocol/manifests";
 
 describe("plugin ${id}", () => {
-  it("has a well-formed manifest", () => {
+  it("has a well-formed manifest (the kernel parser accepts it)", () => {
     expect(manifest.id).toBe("${id}");
+    expect(manifest.namespace).toBe("${namespace}");
     expect(manifest.apiVersion).toBe(1);
     expect(manifest.contributes.docs.entry).toBe("docs/index.md");
+    expect(parsePluginManifest(manifest).ok).toBe(true);
   });
 });
 `,

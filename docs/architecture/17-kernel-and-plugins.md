@@ -126,6 +126,20 @@ Plan: `docs/superpowers/plans/2026-08-29-phase-5-media-plane.md` (decisions G1�
 | `studio.poolChanged` | `state/canvasStore.ts:454` (the ready-video id set changed — an empty pool after a switch announces too) | throttled 100 ms per canvas, flushed on switch | canvasId, nodeIds (sorted) | canvasId |
 | `media.urlReplaced` | `kernel/media/urlCache.ts:124` (`prime(replace=true)` swapped a URL) | microtask | key | — |
 
+### Phase 6 — Node-type & data-type registries (2026-08-29)
+
+Plan: `docs/superpowers/plans/2026-08-29-phase-6-registries.md` (decisions H1–H12, approved with "Go"; the ask-first default-video-model question (H12/P6.3b) was NOT answered, so that commit waits).
+
+- `tests/edgeRules.characterization.test.ts` **first** (P6.1): a generated grid — 8 sources (six types, image/video assets, a missing node) × 7 targets × 7 handles (`ref`, `frameFirst`, `frameLast`, `in`, `out`, `note`, `null`), videoGen × 9 model/mode variants, plus self-loops — one readable line per cell, snapshotted; `refEdge`/`resultEdge` snapshotted too. 913 lines pin the rulebook as it was.
+- `src/kernel/registry/` created (P6.2/P6.3, H1/H2): `dataTypes.ts` (`registerDataType`, `compatible` — equal, or the union `accepts` it) and `nodeTypes.ts` (`registerNodeType` — `BAD_MANIFEST` naming the field, `registerConnectionPredicate`, `portOf`, `resolvePortType`, `connectionVerdict`, `minimapColorFor`, `defaultsFor`, `capacityConflicts`, `describeNodeTypes`). Protocol additions: port ids may be kebab (`note-out`, H3), `PortSpec.predicate`/`resolveType` by id, `DataTypeManifest.accepts`, `NodeTypeManifest.defaultInPort`.
+- The six core manifests (`src/canvas/nodeManifests.ts`) and four data types (`src/canvas/dataTypes.ts`) register at module evaluation; `defaults` carry exactly what `defaultGenData` wrote (values unchanged, H7); `defaultGenData(kind)` returns `defaultsFor(kind)`.
+- `edgeRules.ts` rewritten over `connectionVerdict` with identical exported signatures (P6.4). The snapshot stayed byte-identical except **15 cells (H5)**: text → text @ref/frameFirst/frameLast/in/out/note/null (7), text → missing @… (7), self text (1) — `valid=false` before and after, but the old text branch BUILT a dangling note edge without validation; now `edge=null`. Found on the way: `imageGen.out`/`videoGen.out` must be `system` (a generator was never a hand-drawn source; the first rewrite made 200+ cells flip until the manifests said so).
+- `FlowCanvas` builds `nodeTypes` from `listNodeTypes()` through `NODE_COMPONENTS` (component names → components) and colours the minimap with `minimapColorFor` (H6; an unknown type is neutral grey, no more teal fall-through).
+- `nodes.describe { query? }` (P6.5, H9): the teaching card — agent text, port tables without system ports, the data types in use, `CONNECTION_RULES` in words; result schema `NodeTypesDescriptionSchema`; 73 commands; `tests/nodesDescribe.test.ts` snapshots the unfiltered card.
+- Capacity in one place (P6.6, H8): `canvasStore.onConnect` uses `duplicate`; the `onEdgeCreated` listener uses `evict` inside its microtask; `setFrameUpload` and `assignFrame`/`assignFrameFromSpec` use `evict` (the `frameClone` cascade stays in `frameAssign.ts`); `tests/videoGen.test.ts` slot replacement green unchanged.
+- Docs (I14): handbook `node-types.md` (new; the honesty note — about 65 `type ===` checks in 17 files stay hard-coded), `plugins.md` node recipe, `index.md`, `command-catalog.md` (73), ch05 §5.6/§5.17/§4.2, ch07 recipe + item 20, ch16 entries, this chapter; skill `bcv-plugin-author` (node recipe; `scripts/scaffold.mjs` now emits `namespace`, drops `trust`, and its test parses the manifest — it would have failed `parsePluginManifest` before); CHANGELOG.
+- Persisted shape unchanged (`SCHEMA_VERSION` 4). No money-path, Rust or capability edits; no new dependencies. Tests 35 files / 282 → 38 files / 298.
+
 ## Vocabulary (Phase 1)
 
 | Name | File | One line |
@@ -206,6 +220,22 @@ Plan: `docs/superpowers/plans/2026-08-29-phase-5-media-plane.md` (decisions G1�
 | `useItemSrc` | `library/useItemSrc.ts` | `itemSrc` as a hook — blob-backed items resolve lazily |
 | `completenessIndex`, `completenessForRev`, `markComplete`, `parseIndex` | `docs/completeness.ts` | documents completeness, rev-keyed |
 | `DroppedFile.size?` / `.lastModified?` | `types.ts`, `commands/schemas.ts` | the probe-cache key inputs |
+
+## Vocabulary (Phase 6)
+
+| Name | File | One line |
+| --- | --- | --- |
+| `registerDataType`, `getDataType`, `listDataTypes`, `compatible` | `kernel/registry/dataTypes.ts` | the data-type registry; `media` = image \| video |
+| `registerNodeType`, `registerConnectionPredicate`, `getNodeType`, `listNodeTypes`, `portOf`, `resolvePortType` | `kernel/registry/nodeTypes.ts` | the node-type registry and its lookups |
+| `connectionVerdict`, `Verdict`, `PredicateCtx` | `kernel/registry/nodeTypes.ts` | the ONE legality rule (`{ valid, reason, kind, targetHandle, slot }`) |
+| `capacityConflicts`, `CapacityConflicts` | `kernel/registry/nodeTypes.ts` | `{ duplicate, evict }` — capacity in one place |
+| `minimapColorFor`, `defaultsFor` | `kernel/registry/nodeTypes.ts` | the minimap colour and the fresh-node data, from the manifest |
+| `describeNodeTypes`, `CONNECTION_RULES`, `NodeTypeCard`, `PortCard` | `kernel/registry/nodeTypes.ts` | the teaching card behind `nodes.describe` |
+| `CORE_NODE_TYPES`, `videoRefsAllowed` predicate | `canvas/nodeManifests.ts` | the six core manifests (+ the one code predicate) |
+| `CORE_DATA_TYPES` | `canvas/dataTypes.ts` | image, video, media, annotation |
+| `NODE_COMPONENTS` | `canvas/FlowCanvas.tsx` | component name → React component (the host side of `ui.component`) |
+| `PortSpec.predicate` / `.resolveType`, `DataTypeManifest.accepts`, `NodeTypeManifest.defaultInPort`, `PORT_ID` | `kernel/protocol/manifests.ts` | the Phase 6 protocol additions |
+| `NodeTypesDescriptionSchema`, `NodeTypeCardSchema`, `PortCardSchema` | `commands/schemas.ts` | the `nodes.describe` result |
 
 ## Decision log
 
@@ -298,3 +328,14 @@ Plan: `docs/superpowers/plans/2026-08-29-phase-5-media-plane.md` (decisions G1�
 | 2026-08-29 | The spec gate names "handleId stability" for `tests/mediaPlane.test.ts`; it is proven in `tests/protocol.test.ts` (Phase 1) and cross-referenced from the media suite instead of duplicated | One proof per fact | Duplicating the assertion |
 | 2026-08-29 | `src/kernel/services/databases.ts` uses the `indexedDB` global (`deleteDatabase`) — a browser/Node-with-fake-indexeddb global, not a slice import; the kernel folder rule (no React/Tauri/zustand/slices) still holds | The reset registry is a kernel service by design (Phase 7 makes plugins append to it); the global is the platform, like `URL.createObjectURL` in the URL cache | An injected `deleteDatabase` (indirection for one call) |
 | 2026-08-29 | Logged, not changed: a Tauri re-drop still pays one `stat` IPC per file (the key needs size + mtime; the decode is what the cache saves); `MediaService.stats()` returns nine fields against the spec's five (`foreignUrls`, `peakVideoSlots`, `urlCacheHits`, `urlCacheMisses` — all described and drift-tested); `ProbeCacheRecord` carries `cachedAt`; `MediaService.url` is `Promise<string \| null>` (null = the bytes are gone) against the spec's `Promise<string>`; three transient minters (`showShotProof`, the two download helpers) revoke on a timer and stay uncounted; the 500-file re-drop is proven at 3 files in vitest and stays a manual smoke at scale; `videoSlots.peak` reads 2 in dev for one hover (StrictMode double effects) | Scale and house style | — |
+| 2026-08-29 | Phase 6 H1/H2: manifests are JSON; code (predicates, per-port type resolvers) is referenced BY ID and registered beside the manifest; `media` is a union data type (`accepts`) resolved per node from `data.kind` | The kernel may not hold app code in data; JSON is what `nodes.describe`, the Docs Hub and plugins exchange | Functions inside manifests (not serializable); a separate `assetImage`/`assetVideo` node type (would change saved documents) |
+| 2026-08-29 | Phase 6 H3: port ids may be kebab (`PORT_ID = /^[a-z][a-zA-Z0-9-]*$/`) because the text note's real handle is `note-out` | Renaming the handle would touch CSS, saved edges and the characterization | Renaming `note-out` to `noteOut` |
+| 2026-08-29 | Phase 6 H4: `connectionVerdict` is the one legality rule; `edgeRules.ts` keeps its exported signatures and calls it inside; mode-gating stays a UI affordance | 26 callers of `isValidConnection`/`buildEdgeForConnection` untouched; agents wire mode-agnostically | Moving the rulebook's callers to the registry directly |
+| 2026-08-29 | Phase 6 H5: text → text / self / missing no longer BUILD an edge (15 characterization cells re-baselined, listed in commit `82c19e5`); every other cell byte-identical | The old text branch skipped validation and produced a dangling note edge nothing could render | Preserving the dangling edge for byte-identity |
+| 2026-08-29 | Phase 6: `imageGen.out` and `videoGen.out` are `system` ports (like `genImage.in`/`genVideo.in`), and a system OUT port is refused on the source side | The old rulebook never let a generator be a source; the first rewrite flipped 200+ cells until the manifests said so — the characterization did its job | Special-casing generators in `connectionVerdict` |
+| 2026-08-29 | Phase 6 H6: `FlowCanvas` builds `nodeTypes` from the registry through `NODE_COMPONENTS` (names → components); `minimapColorFor` colours the minimap; an unknown type is neutral grey | React stays out of the kernel; a plugin registers a manifest + a component NAME | Storing components in manifests |
+| 2026-08-29 | Phase 6 H7: the manifests' `defaults` carry TODAY's values (`videoGen.videoModel: "omni-flash"`, the dock default) — `defaultGenData` reads `defaultsFor`; unification with `DEFAULT_VIDEO_MODEL` is P6.3b | Values must not move in a refactor commit; the model choice is ask-first (money path) | Writing `DEFAULT_VIDEO_MODEL` into the manifest now |
+| 2026-08-29 | Phase 6 H8: `capacityConflicts → { duplicate, evict }`; the five sites call it; the `onEdgeCreated` eviction stays inside its microtask; the `frameClone` cascade stays in `frameAssign.ts` | One snapshot must cover the new edge and the eviction; only `frameAssign` knows it made the clone | Evicting inside `onConnect` (would split the undo step); a cascade hook in the registry |
+| 2026-08-29 | Phase 6 H9: `nodes.describe` omits kernel-owned ports and filters by substring on id/name/category/description (so `video` also returns `asset`, whose description says "image or video") | The manifest schema says system ports are "omitted from agent-facing inputs"; a substring filter is honest and predictable | A field-by-field query language |
+| 2026-08-29 | Phase 6 H10/H11: the characterization grid is generated (not hand-listed); the handbook page carries the honesty note (about 65 `type ===`/`!==` checks in 17 files stay hard-coded — the plan's wider census said 78/18); the scaffold is fixed | A reviewer must see what the registry does NOT cover; the scaffold emitted a removed `trust` field and no `namespace` | Claiming registry coverage of piles/curation/displayable |
+| 2026-08-29 | Phase 6 H12 / P6.3b NOT executed: `DEFAULT_VIDEO_MODEL` stays `veo-3-1`, the dock default stays `omni-flash`; the user's "Go" did not name a model | Ask-first money path (spec §0); a refactor commit must not move a default | Picking `omni-flash` unasked |

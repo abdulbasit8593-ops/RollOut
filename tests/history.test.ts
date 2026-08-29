@@ -69,10 +69,13 @@ describe("canvas history", () => {
   it("deleting a node also removes its edges", () => {
     const store = createCanvasStore();
     const s = () => store.getState();
-    s().addGenNode("imageGen", { x: 0, y: 0 });
+    // a ready image feeding a video generator's ref input — a LEGAL edge (the old imageGen → videoGen @in pair never was)
+    const created = s().addAssetPlaceholders([{ path: "/a.png", name: "a.png", ephemeral: false }], { x: 0, y: 0 });
+    s().hydrateAsset(created[0].nodeId, { kind: "image", status: "ready" });
     s().addGenNode("videoGen", { x: 300, y: 0 });
     const [img, vid] = s().nodes.map((n) => n.id);
-    s().onConnect({ source: img, target: vid, sourceHandle: "out", targetHandle: "in" });
+    s().onConnect({ source: img, target: vid, sourceHandle: "out", targetHandle: "ref" });
+    expect(s().edges).toHaveLength(1);
 
     // select only the image node
     store.setState({
