@@ -38,6 +38,13 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Cancel by node until Phase 12 (`run.cancel {nodeId}` → newest active run on the card); `stalled` is derived at read time (no kernel timers); ingest probes are runs without `cancel`; the reload wording stays `failed` + "Interrupted —".
 - `system.snapshot` = `kernel.getSnapshot()` (`src/kernel/kernel.ts`, providers wired in `src/commands/kernelWiring.ts`) — extend it there and keep it serializable. New `view` ids go in four places: `appStore` (two unions), `TopBar`, `view.set`.
 
+## Media plane (Phase 5)
+- Bytes are written once; everything else passes keys/handles (`MediaHandle`, `src/kernel/protocol/media.ts`). Never copy a blob between slices — point at the key; a copy is a named rule-7 decision in chapter 17.
+- URLs: ask the kernel URL cache (`usePosterUrl`/`getPosterUrl` are shims over `src/kernel/media/urlCache.ts`). Never revoke a blob-key URL; a minter outside the cache registers (`urlCache.registerForeign`). Probes: consult the probe cache first (`enqueueProbe` does); posters of dropped files are `poster:h:<hash>` and shared.
+- Every mounted `<video>` reports a slot (`useVideoSlot(surface, active)`; offscreen creators `acquireVideoSlot`). The kernel may not import `storage/`/`platform/` — inject through `src/media/mediaWiring.ts`.
+- Databases: one list (`src/kernel/services/databases.ts`); a new store goes into `kernelDb.ts` with a `KERNEL_DB_VERSION` bump and an idempotent upgrade; a new database registers a closer. Boot: slice inits are awaited in `initApp` and must memoize their in-flight promise; nothing reads media at boot.
+- The instruments (`system.snapshot.media`, the Processes Media card) must stay flat across tab switches — `tests/mediaPlane.test.ts` simulates it; the handbook page `media-plane.md` tells the complete story.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

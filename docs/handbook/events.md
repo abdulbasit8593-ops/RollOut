@@ -35,7 +35,7 @@ emitThrottled(`canvas.changed:${id}`, "canvas.changed", payload, ctx, 100); // b
 
 Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class instances, or React Flow node/edge objects (`assertPayloadSerializable` runs on every emit in DEV — `emitThrottled` validates at CALL time, so the blame lands on the call site — and fails the test that tried). Anything that fires per pointer move MUST go through `emitThrottled` (C9). Throttle keys are a global caller-owned namespace and keep-last replaces the *name* too — never reuse one key for two event names; follow the `canvas.changed:${canvasId}` convention. Register app-side sources at module evaluation in a module tests already import — there is no kernel bootstrap in vitest.
 
-## Catalog (live events — Phases 3–4; `tests/eventsCatalog.test.ts` fails when an `EVENT_NAMES` entry is missing here)
+## Catalog (live events — Phases 3–5; `tests/eventsCatalog.test.ts` fails when an `EVENT_NAMES` entry is missing here)
 
 | Name | Fires when | Payload | Delivery |
 | --- | --- | --- | --- |

@@ -205,6 +205,8 @@
 - **measured size** — React Flow measures each node's real pixel size after render (`node.measured.width/height`); helpers `w()`/`h()` prefer it. *(10)*
 - **`MediaRecorder`** — a browser API that records a media stream (e.g. a painted `<canvas>` + audio) into a `.webm` blob in real time. Used by the placeholder video painter and the Library exporter. *(03, 09, 11)*
 - **`memo` (`React.memo`)** — wraps a component so React skips re-rendering it when its props did not change. All node components are wrapped. *(05, 08)*
+- **media plane** — the kernel's rules and code for showing media without moving bytes: handles, the URL cache, the probe cache, video slots, `MediaService` (`src/kernel/media/`, Phase 5); handbook `media-plane.md`. *(08, 17)*
+- **MediaService** — the one door to media for plugins and agents: `url(h)`, `posterUrl(h)`, `meta(h)`, `stats()` by handle (`src/kernel/media/mediaService.ts`); its stats are `system.snapshot.media` and the Processes Media card. *(08, 17)*
 - **merge (library)** — combine a fresh scan with known items without losing metadata. *(11)*
 - **microtask / `queueMicrotask`** — a tiny job that runs right after the current function finishes, before the browser paints. *(04, 05)*
 - **migration** — code that converts an old saved shape into the current one on load (`storage/migrations.ts`). *(04)*
@@ -251,8 +253,10 @@
 - **poster / poster key** — the thumbnail image of a clip or image (JPEG, ≤ 340 px long edge) stored in the blob store under a key like `poster:<nodeId>`; `usePosterUrl(key)` turns it into an `<img src>`. *(03, 04, 08)*
 - **`preventDefault()` / `stopImmediatePropagation()`** — "do not do your built-in thing for this key" / "no other listener may see this event". *(15)*
 - **`prefers-reduced-motion`** — an OS accessibility setting ("animate less"); every GSAP call checks it and skips animation if set. *(10, 15)*
+- **poster:h:<hash>** — a content-keyed poster: one poster record per dropped file, shared by every node that shows it (Phase 5); the older `poster:<nodeId>` keys stay valid. *(08)*
 - **primitive selector** — a selector that returns a string/number instead of a fresh array/object (often a joined string), so zustand's `Object.is` comparison can say "nothing changed". *(06, 13)*
 - **probe** — open a media file off-screen to read duration, width, height and make a poster (`probeAndPoster` in `media/probe.ts`). In the webview — no ffmpeg. *(04, 08)*
+- **probe cache** — `path|size|mtime` → `{meta, posterKey}` in the `broll-kernel` database; a re-dropped file hydrates from it without a decoder (`src/kernel/media/probeCache.ts`, Phase 5). *(08, 17)*
 - **process** — one running program as the OS sees it; processes cannot read each other's memory, only send messages. *(03)*
 - **project / project-scoped vs global / `ProjectGate`** — the outer folder every canvas and document lives in (only one open at a time, `useProjects.activeId`); canvases and documents carry a `projectId`, the library and prompts are global; `ProjectGate` is the first screen. *(04, 14)*
 - **prop** — an input passed to a component like an HTML attribute (`<ToolsRail host="canvas" />`). *(04)*
@@ -330,6 +334,7 @@
 
 - **uncontrolled input** — React seeds the text once and then stops re-rendering it; the DOM owns the text (so the caret never jumps). *(12)*
 - **unit test** — a small program that calls a function with known input and checks the output. *(12, 15)*
+- **URL cache** — one object URL per blob-store key per session, never revoked on purpose, counted and announced (`src/kernel/media/urlCache.ts`, Phase 5; `posterUrls.ts` is the hook over it). *(08, 17)*
 - **URL encoding (percent-encoding)** — `C:\a b.mp4` → `C%3A%5Ca%20b.mp4` (`encodeURIComponent`). *(03)*
 - **`useEffect` / `useRef` / `useState` / `useMemo`** — React hooks: run code after drawing (with cleanup) / a box whose value survives re-renders without causing them / local state / compute a value once and keep the same object. *(04, 05)*
 - **`useShallow`** — a zustand helper that compares the *contents* of a returned array/object instead of its identity, avoiding endless re-renders. *(05, 10)*
@@ -337,6 +342,7 @@
 ## V
 
 - **vertical slice** — a folder that owns its UI, its store and its persistence, touching the core only through a few imports (`library/`, `docs/`, `prompts/`, `gallery/`, `projects/`). *(04, 14)*
+- **video slot** — one mounted `<video>` element; every mount site reports one to the kernel registry so `activeVideoSlots` is a real count of decoders in use (`src/kernel/media/videoSlots.ts`, Phase 5). *(08, 17)*
 - **viewport** — where the camera is: `{ x, y, zoom }`; saved per canvas. *(04, 05)*
 - **virtualized grid / masonry** — render only the cards on screen (plus a margin), placed column by column at their own aspect ratios. *(11)*
 - **Vite** — the frontend bundler and dev server (uses esbuild and Rollup inside). *(01, 02)*

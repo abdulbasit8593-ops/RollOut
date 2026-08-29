@@ -286,7 +286,7 @@ The "enqueue/pump" pattern: `pump` is called from two places — when something 
 
 ### 5.3 [`src/media/posterUrls.ts`](../../src/media/posterUrls.ts) — poster key → object URL cache
 
-**Purpose.** "Poster blobs live in storage; the DOM wants object URLs. This module keeps a session cache of key → objectURL so 2,000 cards never re-read storage. URLs are kept for the app's lifetime (a few MB — cheap and simple)" ([`posterUrls.ts:1-5`](../../src/media/posterUrls.ts#L1)). In other words: it is the memoized bridge between "bytes in the database" and "a `src` attribute".
+**Purpose.** Poster blobs live in storage; the DOM wants object URLs. Since Phase 5 the session cache itself lives in the kernel — [`src/kernel/media/urlCache.ts`](../../src/kernel/media/urlCache.ts): ONE object URL per blob-store key per session, concurrent reads de-duplicated, never revoked (the reasoning below still holds), counted (`stats()`), announced (`media.urlMinted` on the first mint of a key). This module is the React hook plus thin shims over it, so the twelve call sites did not change; [`src/media/mediaWiring.ts`](../../src/media/mediaWiring.ts) injects the blob-store read and the file→URL resolver into the kernel (which may import neither `storage/` nor `platform/`). The full story — handles, the probe cache, video slots, the seven rules and their instruments — is the handbook page [`docs/handbook/media-plane.md`](../handbook/media-plane.md).
 
 | Export | What it does | Who calls it |
 | --- | --- | --- |
@@ -399,16 +399,16 @@ Tested in [`tests/format.test.ts`](../../tests/format.test.ts): durations ([`:4-
 
 **Gotcha.** The kind is decided by *file name only*. A `.mkv` that WebView2 cannot decode is still "video" and goes through the full probe, failing with the codec error. The lists here and the dialog filter in `pickMediaFiles` must be kept in sync by hand (they are today).
 
-### 5.9 [`src/state/controller.ts`](../../src/state/controller.ts) — the ingestion section (lines 250–318)
+### 5.9 [`src/state/controller.ts`](../../src/state/controller.ts) — the ingestion section (from line ~300; cache-first since Phase 5)
 
 Chapter 04 covers the rest of this file. The ingestion section owns three exports and one module-level queue:
 
 | Export | What it does | Who calls it |
 | --- | --- | --- |
-| `const queue = new IngestQueue(2)` ([`:261`](../../src/state/controller.ts#L261)) | the canvas's one probe queue (a *module singleton*: one instance created when the file first loads, shared by everyone who imports the module) | internal |
-| `enqueueProbe(created)` ([`:271-301`](../../src/state/controller.ts#L271)) | fix `kind`, queue one probe job per node; each job: `toMediaSrc` → `probeAndPoster` → `setPoster` + `primePosterUrl` → `hydrateAsset(ready \| error)` → `bumpQueue(-1)` | `ingestFiles`, `genFeature.ts:531,567` |
-| `ingestFiles(files, origin)` ([`:312-313`](../../src/state/controller.ts#L312)) | filter + toast → `ingest.dropped` log → placeholders → `bumpQueue(+n)` → `enqueueProbe` | [`FlowCanvas.tsx:396`](../../src/canvas/FlowCanvas.tsx#L396), `importViaPicker` |
-| `importViaPicker(originClient, screenToFlow)` ([`:324-318`](../../src/state/controller.ts#L324)) | `pickMediaFiles` then `ingestFiles` | [`DockBar.tsx:57`](../../src/canvas/DockBar.tsx#L57) |
+| `const queue = new IngestQueue(2)` ([`:302`](../../src/state/controller.ts#L302)) | the canvas's one probe queue (a *module singleton*: one instance created when the file first loads, shared by everyone who imports the module); `ingestStats()` reports its depth | internal, Processes |
+| `enqueueProbe(created)` ([`:341`](../../src/state/controller.ts#L341)) | fix `kind`, open an `ingest.probe` run, queue one job per node; each job (Phase 5): `identify` (size + mtime — the browser `File` knows them, Tauri `stat`s once) → **probe cache lookup** → hit: `hydrateAsset(ready)` from `{meta, posterKey}` with NO decoder · miss: `toMediaSrc` → `probeAndPoster` → `setPoster(poster:h:<hash>)` (content-keyed, shared) + `primePosterUrl` → `hydrateAsset` → `remember` → `ingest.probed {cached}` → `workPending(-1)` | `ingestFiles`, `genFeature` (reference uploads) |
+| `ingestFiles(files, origin)` ([`:405`](../../src/state/controller.ts#L405)) | filter + toast → `ingest.dropped` event → placeholders → `workPending(+n)` → `enqueueProbe` | [`FlowCanvas.tsx:396`](../../src/canvas/FlowCanvas.tsx#L396), `importViaPicker` |
+| `importViaPicker(originClient, screenToFlow)` ([`:417`](../../src/state/controller.ts#L417)) | `pickMediaFiles` then `ingestFiles` | [`DockBar.tsx:57`](../../src/canvas/DockBar.tsx#L57) |
 
 The header comment documents the exact chain ([`:5-10`](../../src/state/controller.ts#L5)) and matches the code today. The contract for `enqueueProbe` is in its comment: "Callers bumpQueue(+n) beforehand; each job bumps -1 as it finishes" ([`:269`](../../src/state/controller.ts#L269)). If you forget the `+n`, `queuePending` is clamped at 0 by `bumpQueue` ([`appStore.ts:158`](../../src/state/appStore.ts#L158)) so it cannot go negative — but the badge will not show. Note that the **same counter is also bumped by generation batches** — `genFeature.ts:174` (+n per Run) / `:246`, `:316` (−1 per finished card) — so the StatusBar's "processing N…" counts probes *and* running generations together (that is why `flowEngine.test.ts` checks `queuePending` returns to 0, see 5.17).
 
@@ -515,7 +515,19 @@ Round-trip test: [`storage.test.ts:43-53`](../../tests/storage.test.ts#L43) (wit
 
 ### 5.17 [`tests/format.test.ts`](../../tests/format.test.ts) and [`tests/gridPlace.test.ts`](../../tests/gridPlace.test.ts)
 
-Both are pure-logic vitest tests (Node environment, see `vite.config.ts` `test.environment: "node"`), which is why only the DOM-free pieces of the pipeline have tests. Covered above in 5.4 and 5.8. The queue, probe and poster cache have **no direct tests**; they are exercised indirectly by `flowEngine.test.ts` which asserts `queuePending` returns to 0 after failures ([`flowEngine.test.ts:305`](../../tests/flowEngine.test.ts#L305), [`:328`](../../tests/flowEngine.test.ts#L328)), and `history.test.ts` uses `addAssetPlaceholders` + `hydrateAsset` directly ([`history.test.ts:45-46`](../../tests/history.test.ts#L45)).
+Both are pure-logic vitest tests (Node environment, see `vite.config.ts` `test.environment: "node"`), which is why only the DOM-free pieces of the pipeline have tests. Covered above in 5.4 and 5.8. Since Phase 5 the media plane has its own suite, [`tests/mediaPlane.test.ts`](../../tests/mediaPlane.test.ts) (the URL cache with a spy on `URL.createObjectURL`, the probe cache hit path with an injected probe function, video slots, the pool, completeness, boot); before that the queue, probe and poster cache had no direct tests and were exercised only indirectly by `flowEngine.test.ts` which asserts `queuePending` returns to 0 after failures ([`flowEngine.test.ts:305`](../../tests/flowEngine.test.ts#L305), [`:328`](../../tests/flowEngine.test.ts#L328)), and `history.test.ts` uses `addAssetPlaceholders` + `hydrateAsset` directly ([`history.test.ts:45-46`](../../tests/history.test.ts#L45)).
+
+### 5.18 The media plane (Phase 5) — where the rules became code
+
+| Piece | File | One line |
+| --- | --- | --- |
+| the URL cache | [`src/kernel/media/urlCache.ts`](../../src/kernel/media/urlCache.ts) | one object URL per key per session, counted, `media.urlMinted` |
+| the probe cache | [`src/kernel/media/probeCache.ts`](../../src/kernel/media/probeCache.ts) + [`src/kernel/services/kernelDb.ts`](../../src/kernel/services/kernelDb.ts) | `path|size|mtime` → `{meta, posterKey}`; a re-drop never touches a decoder; posters content-keyed `poster:h:<hash>` |
+| video slots | [`src/kernel/media/videoSlots.ts`](../../src/kernel/media/videoSlots.ts) + [`src/media/useVideoSlot.ts`](../../src/media/useVideoSlot.ts) | every mounted `<video>` counts; the editor double mount is gone |
+| the Studio pool | [`src/kernel/media/pool.ts`](../../src/kernel/media/pool.ts) | `readyVideoPool` / `isReadyVideo` — the one ready-video predicate; `studio.poolChanged` |
+| `MediaService` | [`src/kernel/media/mediaService.ts`](../../src/kernel/media/mediaService.ts) | `url` / `posterUrl` / `meta` / `stats` by handle; `system.snapshot.media`, the Processes Media card |
+
+Read [`docs/handbook/media-plane.md`](../handbook/media-plane.md) for the seven golden rules, their instruments, the life of one video, and the named exceptions.
 
 ---
 

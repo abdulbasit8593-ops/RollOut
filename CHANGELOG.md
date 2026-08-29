@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 5 — The Media Plane
+- `src/kernel/media/`: the URL cache (one object URL per key per session, counted, `media.urlMinted`), the probe cache (`broll-kernel`, `path|size|mtime` → `{meta, posterKey}` — a re-drop never touches a decoder; content-keyed shared posters `poster:h:<hash>`), video slots (every `<video>` counts; the editor double mount is gone), the Studio pool selector (`studio.poolChanged`), `MediaService` (`system.snapshot.media`, a Media card in Processes).
+- `src/kernel/services/`: `kernelDb` (versioned, idempotent upgrade) and the ONE database list behind Factory reset (closes first, reports blocked, includes the missed `broll-prompts`); the blob store keeps one connection per adapter.
+- Library ← Canvas passes references (no `libmedia:` copies for canvas-born/disk media); both librarification doors agree on one `br_` identity; Send-to-Library stamps `libraryItemId`.
+- Boot awaits memoized library/docs/prompts inits with a Terminal trace and reads zero media bytes (warm-ups dropped; `useItemSrc`).
+- Documents completeness is a pure, rev-keyed index; `DroppedFile` gained optional `size`/`lastModified`.
+- Handbook `media-plane.md` written in full (seven golden rules + instruments, the life of one video, the named exceptions). Tests 34 files / 253 → 35 files / 276; `flowEngine`/`correlation`/`canvasEvents`/`runs` untouched.
+
 ## Phase 4 — Runs, cancellation, the Processes tab
 - `src/kernel/runs/`: the run registry — `RunRecord` lifecycle through the protocol matrix, `run.created/statusChanged/progress/finished` (plain data), last-100 ring, read-time `stalled`, cancel by run or by node.
 - Cancellation end to end: the engine owns one `AbortController` per job; the queue drops waiting jobs / races running ones; the transport takes `ctx: {signal, progress}` (the dead `onPhase` param is gone); `flowClient` passes the signal to every fetch, races the poll sleep, throws `CANCELLED` (never NETWORK) and reports every poll as progress; the placeholder aborts its sleeps and its capture loop. Cancelled cards are calm (no error text, no snapshot); cancel narrates at info.

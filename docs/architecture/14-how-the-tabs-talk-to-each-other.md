@@ -511,7 +511,7 @@ Chapter 12 covers every action. The cross-tab facts:
 | `libmedia:<itemId>` | [libraryStore.ts:486](../../src/library/libraryStore.ts#L486) | a library item's own bytes (sent-from-canvas clips, screenshots) | `LibraryView` editor, `exporter`, `ToolsRail.addItemToCanvas` |
 | `promptimg:<imgId>` | [promptsStore.ts:237](../../src/prompts/promptsStore.ts#L237) | a prompt's example image | `PromptsView`, `PromptPicker`, `canvasOut` (by reference) |
 
-**(b) The six IndexedDB databases.**
+**(b) The seven IndexedDB databases** (the one list: [`src/kernel/services/databases.ts`](../../src/kernel/services/databases.ts) — a drift test fails when an `openDB("broll-…")` literal is missing from it).
 
 | Database | Tables | Owner | Also opened directly by |
 |---|---|---|---|
@@ -521,6 +521,7 @@ Chapter 12 covers every action. The cross-tab facts:
 | `broll-library` | `items`, `roots` | [libraryStorage.ts:14-18](../../src/library/libraryStorage.ts#L14) | – |
 | `broll-prompts` | `prompts` | [promptsStore.ts:22-26](../../src/prompts/promptsStore.ts#L22) | – |
 | `broll-gallery` | `items`, `roots` | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) — written only by the deprecated `useGallery.publish` (no UI caller since Phase 0) | `libraryStore.migrateGalleryData` ([248](../../src/library/libraryStore.ts#L248)), which then deletes it |
+| `broll-kernel` | `probeCache` (v1) | [kernelDb.ts:37](../../src/kernel/services/kernelDb.ts#L37) — VERSIONED (`KERNEL_DB_VERSION`, idempotent upgrade; Phases 7/8/10/12 add stores here) | – |
 
 **(c) `localStorage` keys (all `bcv:`).**
 
@@ -534,9 +535,9 @@ Chapter 12 covers every action. The cross-tab facts:
 | `bcv:tiles:<surface>` | [SizeCtl.tsx:6](../../src/media/SizeCtl.tsx#L6) | tile size per grid |
 | `bcv:keys` | [keymap.ts:276, 263](../../src/shortcuts/keymap.ts#L276) | shortcut overrides |
 
-"Factory reset" clears them all ([SettingsView.tsx:72](../../src/docs/SettingsView.tsx#L72)).
+"Factory reset" clears them all through `deleteAllDatabases()` ([databases.ts:45](../../src/kernel/services/databases.ts#L45)): registered connections are closed first (`broll-canvas` self-closes on `blocking`), and a delete IndexedDB reports as **blocked** is shown to the user instead of being mistaken for success (Phase 5; the old hand-typed list missed `broll-prompts`).
 
-**(d) Pub/sub.** Only `onEdgeCreated` (§5.16). No event bus, no `CustomEvent`.
+**(d) Pub/sub.** Since Phase 3 the kernel event hub (`src/kernel/events/hub.ts`; handbook `events.md`) — `canvas.*`, `node.statusChanged`, `run.*`, `media.*`, `studio.poolChanged`… — plus the one legacy path `onEdgeCreated` (§5.16), which still runs before hub subscribers. No `CustomEvent`.
 
 **(e) Dynamic `import()` — every value import in `src/`, and why.** I ran a small script over all imports in `src/` (static and dynamic) to check for cycles: **there are zero file-level import cycles**, and **none of the dynamic imports below would create a cycle if it were made static**. So, apart from `onEdgeCreated` (which really does avoid a cycle), the dynamic imports are about *not loading a slice until it is needed* and about keeping a file's import list from advertising a dependency — my reading; the code has no comments saying why.
 
