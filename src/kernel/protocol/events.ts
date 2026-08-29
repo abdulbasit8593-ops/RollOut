@@ -34,6 +34,8 @@ export const EVENT_NAMES = [
   "docsHub.indexed",
   "work.pendingChanged",
   "terminal.entry",
+  "ingest.dropped",
+  "ingest.probed",
 ] as const;
 
 /** The kernel's own names (autocomplete). */
