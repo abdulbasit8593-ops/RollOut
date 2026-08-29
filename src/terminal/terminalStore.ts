@@ -11,6 +11,8 @@
  */
 import { create } from "zustand";
 import type { EventCtx } from "../kernel/protocol/events";
+import type { KernelErrorLike } from "../kernel/protocol/errors";
+import { eventHub } from "../kernel/events/hub";
 
 export type TermLevel = "debug" | "info" | "warn" | "error";
 
@@ -90,11 +92,15 @@ export const useTerminal = create<TerminalState>((set) => ({
     }),
   clear: () => set({ entries: [], unseenErrors: 0 }),
   setFilter: (f) => set({ filter: f }),
-  push: (level, tag, text, detail, ctx) =>
+  push: (level, tag, text, detail, ctx) => {
+    const id = nextId++;
     set((s) => ({
-      entries: [...s.entries.slice(-MAX + 1), { id: nextId++, time: stamp(), ts: Date.now(), level, tag, text, detail, ...(ctx ? { ctx } : {}) }],
+      entries: [...s.entries.slice(-MAX + 1), { id, time: stamp(), ts: Date.now(), level, tag, text, detail, ...(ctx ? { ctx } : {}) }],
       unseenErrors: level === "error" && !s.open ? s.unseenErrors + 1 : s.unseenErrors,
-    })),
+    }));
+    // ids only — never the text (a wildcard listener must not become a second log)
+    eventHub.emit("terminal.entry", { id, level, tag });
+  },
 }));
 
 /** Legacy signature — existing narrate-style call sites stay untouched. */
@@ -148,3 +154,13 @@ export const SOFT_CODES: ReadonlySet<string> = new Set([
   "CATEGORY_DISABLED", "NOT_A_GENERATOR", "EMPTY_DOC", "WRONG_PROJECT", "UNSUPPORTED_ITEM", "UNSUPPORTED_NODE",
   "NOT_READY", "NO_CANVAS_VIEW", "NO_SELECTION", "PROJECT_OPEN",
 ]);
+
+// Phase 3: the Terminal is a CONSUMER of the bus, not its private printer.
+// It subscribes to command.failed only — never to "*" (a wildcard would evict
+// real errors from the 600-entry ring, C17) and not to command.completed
+// (the Actions chip is the per-command audit view, E1).
+eventHub.on("command.failed", (e) => {
+  const p = e.payload as { name: string; error: KernelErrorLike };
+  const level = SOFT_CODES.has(p.error.code) ? "warn" : "error";
+  useTerminal.getState().push(level, "cmd", `${p.name} failed: ${p.error.message}`, p.error.detail, e.ctx);
+});
