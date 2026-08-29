@@ -24,6 +24,7 @@ import { useStore as useZustand } from "zustand";
 import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData } from "../types";
 import { noteSnapshot } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
+import { poolIds } from "../kernel/media/pool";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
@@ -436,3 +437,19 @@ canvasStore.subscribe((s, prev) => {
 export function useCanvas<T>(selector: (s: CanvasState) => T): T {
   return useZustand(canvasStore, selector);
 }
+
+// Phase 5 (G11): the Studio pool — the ready videos on the open canvas — announces its id
+// set whenever it changes (ids only, throttled per canvas; a switch flushes the old key).
+let lastPoolKey = "";
+canvasStore.subscribe((s, prev) => {
+  if (prev.id && s.id !== prev.id) {
+    eventHub.flushThrottledKey(`studio.poolChanged:${prev.id}`);
+    lastPoolKey = "";
+  }
+  if (!s.id || s.nodes === prev.nodes) return;
+  const ids = poolIds(s.nodes);
+  const key = ids.join(",");
+  if (key === lastPoolKey) return;
+  lastPoolKey = key;
+  eventHub.emitThrottled(`studio.poolChanged:${s.id}`, "studio.poolChanged", { canvasId: s.id, nodeIds: ids }, { canvasId: s.id }, 100);
+});

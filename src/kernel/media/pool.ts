@@ -1,0 +1,75 @@
+/**
+ * The Studio pool (Phase 5, P5.4.3/G11): every ready video on the canvas as a
+ * MediaHandle + facts, computed by ONE kernel selector that FlowCanvas's
+ * context menu, the `library.sendNodeToLibrary` guard and (Phase 9) the
+ * Studio all share. Piled cards are included — a pile is a layout fact, not a
+ * media fact. `status === "ready"` is the literal for both node types.
+ *
+ * Handle resolution: `blobKey` → blob (generated clips, blob-backed assets
+ * with `path: ""`), `ephemeral` → the session URL, else the disk path.
+ */
+import type { MediaHandle, MediaMeta } from "../protocol/media";
+
+export interface PoolNode {
+  id: string;
+  type?: string;
+  data: Record<string, unknown>;
+}
+
+export interface PoolEntry {
+  nodeId: string;
+  handle: MediaHandle;
+  meta: MediaMeta;
+}
+
+interface VideoData {
+  status?: string;
+  kind?: string;
+  blobKey?: string;
+  path?: string;
+  ephemeral?: boolean;
+  posterKey?: string;
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  avgColor?: string;
+  contentHash?: string;
+}
+
+/** A video card (generated or dropped) that has finished — the one predicate everybody uses. */
+export function isReadyVideo(n: PoolNode): boolean {
+  const d = n.data as VideoData;
+  if (d.status !== "ready") return false;
+  return n.type === "genVideo" || (n.type === "asset" && d.kind === "video");
+}
+
+/** Where the bytes are, as a handle — null when the card names no source. */
+export function handleOf(d: { blobKey?: string; path?: string; ephemeral?: boolean }): MediaHandle | null {
+  if (d.blobKey) return { src: "blob", key: d.blobKey };
+  if (!d.path) return null;
+  return d.ephemeral ? { src: "ephemeral", url: d.path } : { src: "file", path: d.path };
+}
+
+export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
+  const out: PoolEntry[] = [];
+  for (const n of nodes) {
+    if (!isReadyVideo(n)) continue;
+    const d = n.data as VideoData;
+    const handle = handleOf(d);
+    if (!handle) continue;
+    const meta: MediaMeta = { kind: "video" };
+    if (d.durationSec !== undefined) meta.durationSec = d.durationSec;
+    if (d.width) meta.width = d.width;
+    if (d.height) meta.height = d.height;
+    if (d.avgColor) meta.avgColor = d.avgColor;
+    if (d.posterKey) meta.posterKey = d.posterKey;
+    if (d.contentHash) meta.contentHash = d.contentHash;
+    out.push({ nodeId: n.id, handle, meta });
+  }
+  return out;
+}
+
+/** The pool's identity for change detection: sorted node ids. */
+export function poolIds(nodes: readonly PoolNode[]): string[] {
+  return nodes.filter(isReadyVideo).map((n) => n.id).sort();
+}

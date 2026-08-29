@@ -5,6 +5,7 @@
  *  - OS file drops land here and dispatch canvas.ingestFiles (Phase 2: every
  *    user action here is a command; see src/commands/)
  */
+import { isReadyVideo } from "../kernel/media/pool";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useStoreApi, SelectionMode, Background,
   BackgroundVariant,
@@ -328,12 +329,7 @@ export function FlowCanvas() {
         items.push({ label: "Delete unselected", danger: true, run: () => void run("gen.deleteUnpicked", { genId: g.genId, batchId: g.batchId }) });
       }
     }
-    const isReadyVideo =
-      (node.type === "genVideo" && (node.data as GenVideoData).status === "ready") ||
-      (node.type === "asset" &&
-        (node.data as AssetNodeData).kind === "video" &&
-        (node.data as AssetNodeData).status === "ready");
-    if (isReadyVideo) {
+    if (isReadyVideo(node)) { // the kernel pool predicate (Phase 5, G11) — the same one Studio and the bridge use
       items.push({ label: "Send to Library", run: () => void run("library.sendNodeToLibrary", { nodeId: node.id }) });
     }
     const selIds = canvasStore

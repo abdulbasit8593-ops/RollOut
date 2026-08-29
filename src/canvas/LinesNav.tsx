@@ -15,6 +15,7 @@ import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
 import { dispatch } from "../kernel/commands/bus";
 import { getRf } from "./rfInstance";
+import { completenessForRev, markComplete, parseIndex } from "../docs/completeness";
 
 const SEP = "\u241E";
 
@@ -61,34 +62,9 @@ export function LinesNav() {
   }, [storageKey]);
   const drag = useRef<{ x: number; w: number } | null>(null);
 
-  // done/liked per stamp, from the LIVE canvas (primitive selector)
-  const statusJoined = useCanvas((s) => {
-    const stampByGen = new Map<string, string>();
-    for (const n of s.nodes) {
-      const d = n.data as { lineId?: string; markId?: string };
-      const stamp = d.lineId ?? d.markId;
-      if (stamp && (n.type === "videoGen" || n.type === "imageGen")) stampByGen.set(n.id, stamp);
-    }
-    const acc = new Map<string, { done: boolean; liked: boolean }>();
-    for (const n of s.nodes) {
-      const d = n.data as { genId?: string; picked?: boolean; liked?: boolean };
-      if (!d.genId) continue;
-      const stamp = stampByGen.get(d.genId);
-      if (!stamp) continue;
-      const cur = acc.get(stamp) ?? { done: false, liked: false };
-      acc.set(stamp, { done: cur.done || !!d.picked, liked: cur.liked || !!d.liked });
-    }
-    return [...acc.entries()].map(([k, v]) => `${k}:${v.done ? 1 : 0}${v.liked ? 1 : 0}`).join(SEP);
-  });
-  const status = useMemo(() => {
-    const map = new Map<string, { done: boolean; liked: boolean }>();
-    if (statusJoined)
-      for (const part of statusJoined.split(SEP)) {
-        const [k, flags] = [part.slice(0, -3), part.slice(-2)];
-        map.set(k, { done: flags[0] === "1", liked: flags[1] === "1" });
-      }
-    return map;
-  }, [statusJoined]);
+  // done/liked per stamp, from the LIVE canvas — the completeness index, recomputed once per canvas rev (Phase 5, G10)
+  const statusJoined = useCanvas((s) => completenessForRev(s.rev, s.nodes));
+  const status = useMemo(() => parseIndex(statusJoined), [statusJoined]);
 
   // "Other": media on this canvas tied to no line/mark
   const otherJoined = useCanvas((s) => {
@@ -182,7 +158,7 @@ export function LinesNav() {
                 <span className="doc-broll-order">{i + 1}</span>
                 <span className="ell nav-preview">{b.text}</span>
                 {st?.liked && <Heart size={11} className="nav-liked" fill="currentColor" />}
-                <span className={`nav-clipdot ${b.hasClip || st?.done ? "done" : ""}`} />
+                <span className={`nav-clipdot ${markComplete(status, b.markId, b.hasClip) ? "done" : ""}`} />
               </div>
             );
           })}

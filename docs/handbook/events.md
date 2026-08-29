@@ -53,7 +53,10 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `run.progress` | the owner/transport enriched a run (`progress`) — also the heartbeat behind `stalled` | runId, pct?, note? | throttled 100 ms per run, flushed before `run.finished` |
 | `run.finished` | a run reached a terminal status | runId, kind, status, waitedMs, durationMs, error? | microtask |
 | `engine.modeChanged` | `setEngineMode` switched placeholder ⇄ flow | mode | microtask |
-| `media.urlMinted`, `media.probeCached` · `plugin.activated`, `plugin.failed`, `plugin.installed`, `plugin.disabled` · `docsHub.indexed` | reserved: Phases 5, 7, 8 (declared in `EVENT_NAMES`, nothing emits them yet) | — | — |
+| `studio.poolChanged` | the set of READY videos on the open canvas changed (the Studio pool, Phase 5) | canvasId, nodeIds (sorted) | throttled 100 ms per canvas, flushed on switch |
+| `media.urlMinted` | the URL cache minted the FIRST object URL for a blob-store key (Phase 5) | key, bytes | microtask |
+| `media.probeCached` | a dropped file was hydrated from the probe cache — no decoder touched (Phase 5) | cacheKey, posterKey, nodeId? | microtask |
+| `plugin.activated`, `plugin.failed`, `plugin.installed`, `plugin.disabled` · `docsHub.indexed` | reserved: Phases 7, 8 (declared in `EVENT_NAMES`, nothing emits them yet) | — | — |
 
 ## The `canvas.changed` warning
 

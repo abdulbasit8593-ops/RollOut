@@ -16,6 +16,8 @@ import { canonicalPath, contentPosterKey, createProbeCache, hashString, probeCac
 import { configureProbe, ingestFiles, initApp, probeDeps } from "../src/state/controller";
 import { useTerminal } from "../src/terminal/terminalStore";
 import { useApp } from "../src/state/appStore";
+import { completenessForRev, completenessIndex, markComplete, parseIndex, serializeIndex } from "../src/docs/completeness";
+import { handleOf, isReadyVideo, poolIds, readyVideoPool } from "../src/kernel/media/pool";
 import { canvasStore } from "../src/state/canvasStore";
 import { eventHub } from "../src/kernel/events/hub";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
@@ -358,5 +360,88 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     expect(SOURCES["/src/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBe(3); // hover card, image thumb, editor
     expect(SOURCES["/src/docs/DocsView.tsx"]).toContain("useItemSrc(");
     expect(SOURCES["/src/state/controller.ts"]).toContain("await useLibrary.getState().init();");
+  });
+});
+
+describe("documents completeness — a pure, rev-keyed index (P5.4.2, G10)", () => {
+  const gen = (id: string, stamp: Record<string, string>, type = "videoGen") => ({ id, type, data: { ...stamp } });
+  const take = (id: string, genId: string, flags: Record<string, boolean> = {}) => ({ id, type: "genVideo", data: { genId, status: "ready", ...flags } });
+
+  it("done = a take of the stamped generator is picked; liked likewise; unstamped generators and their takes are ignored", () => {
+    const nodes = [
+      gen("g1", { lineId: "L1" }),
+      gen("g2", { markId: "M1" }, "imageGen"),
+      gen("g3", {}),
+      take("t1", "g1"),
+      take("t2", "g1", { picked: true }),
+      take("t3", "g2", { liked: true }),
+      take("t4", "g3", { picked: true }),
+      { id: "a1", type: "asset", data: { status: "ready" } },
+    ];
+    const index = completenessIndex(nodes);
+    expect([...index.entries()]).toEqual([
+      ["L1", { done: true, liked: false }],
+      ["M1", { done: false, liked: true }],
+    ]);
+    expect(markComplete(index, "M1", false)).toBe(false);
+    expect(markComplete(index, "M1", true)).toBe(true); // the document assigned a clip
+    expect(markComplete(index, "L1", false)).toBe(true);
+    expect(markComplete(index, "nope", false)).toBe(false);
+    expect(parseIndex(serializeIndex(index))).toEqual(index);
+    expect(parseIndex("")).toEqual(new Map());
+  });
+
+  it("completenessForRev folds once per revision, not once per read", () => {
+    const nodes = [gen("g1", { lineId: "L1" }), take("t1", "g1", { picked: true })];
+    const a = completenessForRev(7, nodes);
+    const b = completenessForRev(7, [gen("g1", { lineId: "L1" })]); // same rev → the memo answers, nodes are not re-read
+    expect(b).toBe(a);
+    expect(completenessForRev(8, [gen("g1", { lineId: "L1" })])).toBe("");
+    expect(a).toBe("L1:10");
+  });
+});
+
+describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events", () => {
+  it("readyVideoPool: ready genVideo + ready video assets (piled ones too); images, in-flight cards and sourceless cards are out; handles by source", () => {
+    const nodes = [
+      { id: "v1", type: "genVideo", data: { status: "ready", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", durationSec: 4, width: 720, height: 1280, avgColor: "#123" } },
+      { id: "v2", type: "genVideo", data: { status: "generating", blobKey: "genvid:v2" } },
+      { id: "a1", type: "asset", data: { status: "ready", kind: "video", path: "C:/clips/a.mp4", posterKey: "poster:h:x" } },
+      { id: "a2", type: "asset", data: { status: "ready", kind: "video", path: "blob:session-1", ephemeral: true, stacked: true } },
+      { id: "a3", type: "asset", data: { status: "ready", kind: "video", path: "", blobKey: "libmedia:br_1" } },
+      { id: "a4", type: "asset", data: { status: "ready", kind: "image", path: "C:/pic.png" } },
+      { id: "a5", type: "asset", data: { status: "processing", kind: "video", path: "C:/x.mp4" } },
+      { id: "a6", type: "asset", data: { status: "ready", kind: "video" } },
+    ];
+    expect(nodes.filter(isReadyVideo).map((n) => n.id)).toEqual(["v1", "a1", "a2", "a3", "a6"]);
+    const pool = readyVideoPool(nodes);
+    expect(pool.map((e) => e.nodeId)).toEqual(["v1", "a1", "a2", "a3"]); // a6 names no source
+    expect(pool[0]).toEqual({ nodeId: "v1", handle: { src: "blob", key: "genvid:v1" }, meta: { kind: "video", durationSec: 4, width: 720, height: 1280, avgColor: "#123", posterKey: "poster:genvid:v1" } });
+    expect(pool[1].handle).toEqual({ src: "file", path: "C:/clips/a.mp4" });
+    expect(pool[2].handle).toEqual({ src: "ephemeral", url: "blob:session-1" }); // a piled card is still media
+    expect(pool[3].handle).toEqual({ src: "blob", key: "libmedia:br_1" }); // blob-backed asset with path ""
+    expect(handleOf({})).toBeNull();
+    expect(poolIds(nodes)).toEqual(["a1", "a2", "a3", "a6", "v1"]);
+  });
+
+  it("studio.poolChanged fires (ids only, throttled) when the live canvas pool changes, and only then", async () => {
+    const got: Record<string, unknown>[] = [];
+    const off = eventHub.on("studio.poolChanged", (e) => got.push(e.payload as Record<string, unknown>));
+    const doc: CanvasDoc = { schemaVersion: SCHEMA_VERSION, id: "c-pool", name: "pool", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
+    canvasStore.getState().loadDoc(doc);
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    got.length = 0;
+    const v = { id: "pv1", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", blobKey: "genvid:pv1", genId: "g", batchId: "b", prompt: "", picked: false, seq: 1 } };
+    canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, v] as typeof d.nodes, edges: d.edges }), { snapshot: false });
+    canvasStore.getState().updateNodeData("pv1", { picked: true }); // data change, same pool → coalesced, no second event
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got).toEqual([{ canvasId: "c-pool", nodeIds: ["pv1"] }]);
+    canvasStore.getState().updateNodeData("pv1", { status: "generating" }); // leaves the pool
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got.at(-1)).toEqual({ canvasId: "c-pool", nodeIds: [] });
+    off();
   });
 });

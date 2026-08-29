@@ -5,6 +5,7 @@
  * maps). Bodies live in library/canvasIn.ts, library/canvasBridge.ts,
  * prompts/canvasOut.ts, prompts/applyPrompt.ts, docs/canvasBuilder.ts.
  */
+import { isReadyVideo } from "../../kernel/media/pool";
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
@@ -112,7 +113,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
       const d = n.data as { status?: string; kind?: string; blobKey?: string; path?: string };
       const isVideo = n.type === "genVideo" || (n.type === "asset" && d.kind === "video");
       if (!isVideo) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a video card.`, "Only ready video cards can be sent to the Library.");
-      if (d.status !== "ready" || !(d.blobKey || d.path)) throw new KernelError("NOT_READY", `Video "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
+      if (!isReadyVideo(n) || !(d.blobKey || d.path)) throw new KernelError("NOT_READY", `Video "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
       const { sendToLibrary } = await import("../../library/canvasBridge");
       await sendToLibrary(nodeId);
     },
