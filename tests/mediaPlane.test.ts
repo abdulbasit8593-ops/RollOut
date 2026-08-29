@@ -12,6 +12,12 @@ import { createUrlCache } from "../src/kernel/media/urlCache";
 import { createEventHub } from "../src/kernel/events/hub";
 import { acquireVideoSlot, resetVideoSlots, videoSlotStats } from "../src/kernel/media/videoSlots";
 import { createMediaService } from "../src/kernel/media/mediaService";
+import { canonicalPath, contentPosterKey, createProbeCache, hashString, probeCache, probeCacheKey, type ProbeCacheRecord } from "../src/kernel/media/probeCache";
+import { configureProbe, ingestFiles, probeDeps } from "../src/state/controller";
+import { canvasStore } from "../src/state/canvasStore";
+import { eventHub } from "../src/kernel/events/hub";
+import { runRegistry } from "../src/kernel/runs/runRegistry";
+import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { getPosterUrl, peekPosterUrl, primePosterUrl } from "../src/media/posterUrls";
 import { getStorage } from "../src/storage/storage";
 
@@ -197,5 +203,85 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');
     expect(SOURCES["/src/platform/platform.ts"]).toContain('registerForeign("platform.drop"');
     expect(SOURCES["/src/library/libraryFs.ts"]).toContain('registerForeign("library.browserFile"');
+  });
+});
+
+describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", () => {
+  it("keys: one spelling per file (slashes, drive letter); size or mtime changes the key; the hash is stable", () => {
+    expect(canonicalPath("C:\\Clips\\a.mp4")).toBe("c:/Clips/a.mp4");
+    expect(canonicalPath("/home/x/a.mp4")).toBe("/home/x/a.mp4");
+    expect(probeCacheKey("C:\\Clips\\a.mp4", 10, 20)).toBe(probeCacheKey("c:/Clips/a.mp4", 10, 20));
+    expect(probeCacheKey("c:/Clips/a.mp4", 10, 20)).not.toBe(probeCacheKey("c:/Clips/a.mp4", 11, 20));
+    expect(probeCacheKey("c:/Clips/a.mp4", 10, 20)).not.toBe(probeCacheKey("c:/Clips/a.mp4", 10, 21));
+    expect(hashString("hello")).toBe(hashString("hello"));
+    expect(hashString("hello")).toMatch(/^[0-9a-f]{16}$/);
+    expect(contentPosterKey("abc")).toBe("poster:h:abc");
+  });
+
+  it("lookup misses count, remember stores, a hit counts + emits media.probeCached, meta(fileHandle) answers this session", async () => {
+    const hub = createEventHub({ guardPayloads: true });
+    const cached: Record<string, unknown>[] = [];
+    hub.on("media.probeCached", (e) => cached.push(e.payload as Record<string, unknown>));
+    const mem = new Map<string, ProbeCacheRecord>();
+    const pc = createProbeCache({ store: { get: async (k) => mem.get(k), put: async (k, r) => void mem.set(k, r) }, hub, now: () => 5 });
+    expect(await pc.lookup("c:/a.mp4", 1, 2)).toBeNull();
+    expect(pc.stats()).toEqual({ hits: 0, misses: 1 });
+    const key = await pc.remember("c:/a.mp4", 1, 2, { meta: { kind: "video", width: 4, height: 3, posterKey: "poster:h:k" }, posterKey: "poster:h:k" });
+    expect(mem.get(key)?.cachedAt).toBe(5);
+    const hit = await pc.lookup("C:\\a.mp4", 1, 2, { nodeId: "n1" });
+    expect(hit).toMatchObject({ cacheKey: key, posterKey: "poster:h:k", meta: { kind: "video", width: 4, height: 3 } });
+    expect(pc.stats()).toEqual({ hits: 1, misses: 1 });
+    await Promise.resolve();
+    expect(cached).toEqual([{ cacheKey: key, posterKey: "poster:h:k", nodeId: "n1" }]);
+    expect(await pc.meta({ src: "file", path: "c:/a.mp4" })).toMatchObject({ kind: "video", width: 4 });
+    expect(await pc.meta({ src: "file", path: "c:/other.mp4" })).toBeNull();
+    expect(await pc.meta({ src: "blob", key: "x" })).toBeNull();
+  });
+
+  it("end to end: the first drop probes N files; dropping the same files again probes NOTHING, shares the content-keyed posters, and every card is ready", async () => {
+    const doc: CanvasDoc = { schemaVersion: SCHEMA_VERSION, id: "c-probe", name: "p", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
+    canvasStore.getState().loadDoc(doc);
+    runRegistry.reset();
+    probeCache.reset();
+    const probe = vi.fn(async (_src: string, kind: "video" | "image") => ({ durationSec: kind === "video" ? 3 : undefined, width: 640, height: 360, poster: new Blob(["jpeg"], { type: "image/jpeg" }), avgColor: "rgb(1, 2, 3)" }));
+    const stat = vi.fn(async () => null);
+    const before = { ...probeDeps };
+    configureProbe({ probe, stat });
+    const probed: Record<string, unknown>[] = [];
+    const off = eventHub.on("ingest.probed", (e) => probed.push(e.payload as Record<string, unknown>));
+    try {
+      const files = [1, 2, 3].map((i) => ({ path: `C:/clips/v${i}.mp4`, name: `v${i}.mp4`, ephemeral: false, size: 1000 + i, lastModified: 1_700_000_000_000 }));
+      ingestFiles(files, { x: 0, y: 0 });
+      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
+      await vi.waitFor(() => expect(ready()).toHaveLength(3));
+      expect(probe).toHaveBeenCalledTimes(3);
+      expect(stat).not.toHaveBeenCalled(); // the drop already knew size + mtime
+      const firstKeys = ready().map((n) => (n.data as { posterKey: string }).posterKey);
+      for (const k of firstKeys) expect(k).toMatch(/^poster:h:[0-9a-f]{16}$/);
+      expect(new Set(firstKeys).size).toBe(3);
+      expect(probeCache.stats()).toEqual({ hits: 0, misses: 3 });
+      await vi.waitFor(() => expect(probed.filter((p) => p.cached === false)).toHaveLength(3));
+
+      // the same folder, dropped again (new node ids)
+      ingestFiles(files, { x: 500, y: 0 });
+      await vi.waitFor(() => expect(ready()).toHaveLength(6));
+      expect(probe).toHaveBeenCalledTimes(3); // NOT called again: no decoder work on a re-drop
+      expect(probeCache.stats()).toEqual({ hits: 3, misses: 3 });
+      const secondKeys = ready().slice(3).map((n) => (n.data as { posterKey: string }).posterKey);
+      expect(new Set(secondKeys)).toEqual(new Set(firstKeys)); // shared, content-keyed posters (G3)
+      const card = ready()[5].data as { durationSec?: number; width?: number; avgColor?: string };
+      expect(card).toMatchObject({ durationSec: 3, width: 640, avgColor: "rgb(1, 2, 3)" });
+      await vi.waitFor(() => expect(probed.filter((p) => p.cached === true)).toHaveLength(3));
+      expect(await getStorage().getPoster(firstKeys[0])).not.toBeNull(); // one poster record for both nodes
+      // ephemeral (browser session) drops never cache
+      ingestFiles([{ path: "blob:session", name: "s.mp4", ephemeral: true }], { x: 900, y: 0 });
+      await vi.waitFor(() => expect(ready()).toHaveLength(7));
+      expect(probe).toHaveBeenCalledTimes(4);
+      expect((ready()[6].data as { posterKey: string }).posterKey).not.toMatch(/^poster:h:/); // per-node key, as before
+    } finally {
+      configureProbe(before);
+      off();
+      runRegistry.reset();
+    }
   });
 });

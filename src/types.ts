@@ -184,6 +184,10 @@ export interface DroppedFile {
   path: string;
   name: string;
   ephemeral: boolean;
+  /** bytes — the browser File knows it; on Tauri the probe job stats the path (Phase 5 probe cache) */
+  size?: number;
+  /** epoch ms — same story; with `size` it keys the probe cache */
+  lastModified?: number;
 }
 
 /** Data of a sticky text-note node. Its outgoing "note" edges attach the

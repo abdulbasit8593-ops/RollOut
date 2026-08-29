@@ -6,6 +6,7 @@
  */
 import { configureUrlCache } from "../kernel/media/urlCache";
 import { configureMediaService } from "../kernel/media/mediaService";
+import { probeCache } from "../kernel/media/probeCache";
 import { getStorage } from "../storage/storage";
 import { toMediaSrc } from "../platform/platform";
 
@@ -14,4 +15,4 @@ configureUrlCache({ readBlob: (key) => getStorage().getPoster(key) });
 /** Disk path → something a <video>/<img> can load (asset protocol on Tauri, passthrough in the browser). */
 export const fileUrl = (path: string): string => toMediaSrc(path, false);
 
-configureMediaService({ fileUrl });
+configureMediaService({ fileUrl, probe: probeCache });

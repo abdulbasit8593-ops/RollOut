@@ -22,6 +22,8 @@ export const DroppedFileSchema = z
     path: z.string().describe("absolute path (desktop) or blob: URL (browser)"),
     name: z.string().describe("file name with extension"),
     ephemeral: z.boolean().describe("true when the path dies with the session (browser drops)"),
+    size: z.number().int().nonnegative().optional().describe("bytes, when known (keys the probe cache with lastModified)"),
+    lastModified: z.number().optional().describe("epoch ms, when known"),
   })
   .describe("a file as the platform layer reports it");
 

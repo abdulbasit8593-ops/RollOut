@@ -19,6 +19,18 @@ import { urlCache } from "../kernel/media/urlCache";
 export const isTauri: boolean =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Size + mtime of a disk file (one plugin-fs IPC; `fs:allow-stat **` is granted). null in the browser or on failure. */
+export async function statFile(path: string): Promise<{ size: number; lastModified: number } | null> {
+  if (!isTauri) return null;
+  try {
+    const { stat } = await import("@tauri-apps/plugin-fs");
+    const info = await stat(path);
+    return { size: Number(info.size), lastModified: info.mtime ? info.mtime.getTime() : 0 };
+  } catch {
+    return null;
+  }
+}
+
 /** Turn an asset "path" into something a <video>/<img> can load. */
 export function toMediaSrc(path: string, ephemeral?: boolean): string {
   if (ephemeral || !isTauri) return path; // already a blob: URL in browser mode
@@ -67,6 +79,8 @@ export async function pickMediaFiles(): Promise<DroppedFile[]> {
         path: sessionUrl(f),
         name: f.name,
         ephemeral: true,
+        size: f.size,
+        lastModified: f.lastModified,
       }));
       resolve(files);
     };
@@ -117,6 +131,8 @@ export function listenForOsFileDrops(onDrop: DropHandler): () => void {
       path: sessionUrl(f),
       name: f.name,
       ephemeral: true,
+      size: f.size,
+      lastModified: f.lastModified,
     }));
     if (files.length > 0) onDrop(files, { x: e.clientX, y: e.clientY });
   };

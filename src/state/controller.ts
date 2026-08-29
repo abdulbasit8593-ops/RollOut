@@ -19,7 +19,8 @@ import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
 import { primePosterUrl } from "../media/posterUrls";
-import { filterMedia, pickMediaFiles, toMediaSrc } from "../platform/platform";
+import { filterMedia, pickMediaFiles, statFile, toMediaSrc } from "../platform/platform";
+import { contentPosterKey, probeCache, probeCacheKey } from "../kernel/media/probeCache";
 import { kindFromName } from "../utils/format";
 import { newId } from "../utils/ids";
 import { SCHEMA_VERSION, type CanvasDoc, type DroppedFile } from "../types";
@@ -286,11 +287,34 @@ export function ingestStats(): { pending: number } {
   return { pending: queue.pending };
 }
 
+/** The probe job's two slow dependencies — swappable in tests (Node has no decoder). */
+export const probeDeps = { probe: probeAndPoster, stat: statFile };
+export function configureProbe(patch: Partial<typeof probeDeps>): void {
+  Object.assign(probeDeps, patch);
+}
+
+/** The cache key of a file — also the tail of its shared poster key. */
+const probeCacheKeyOf = (path: string, ident: { size: number; mtime: number }) => probeCacheKey(path, ident.size, ident.mtime);
+
+/** Card size from the media shape (the placeholder grid is shape-blind). */
+const cardSizeFor = (width: number, height: number) => (width >= height ? { width: 272, height: 189 } : { width: 172, height: 330 });
+
+/** size + mtime for the cache key: the browser File already knows them; a disk path is stat-ed once; session blobs never cache. */
+async function identify(file: DroppedFile): Promise<{ size: number; mtime: number } | null> {
+  if (file.size !== undefined && file.lastModified !== undefined) return { size: file.size, mtime: file.lastModified };
+  if (file.ephemeral) return null;
+  const st = await probeDeps.stat(file.path);
+  return st ? { size: st.size, mtime: st.lastModified } : null;
+}
+
 /**
  * Queue probe+poster jobs for freshly created placeholder nodes. Exported so
  * the image-gen feature (reference uploads) reuses the exact same pipeline.
  * Callers announce work.pendingChanged(+n) beforehand; each job announces -1
  * as it finishes (Phase 3 — the counter lives behind the event hub now).
+ * Phase 5: the probe cache is consulted FIRST — a hit hydrates the card from
+ * `{meta, posterKey}` without creating a <video>; posters of dropped files are
+ * content-keyed (`poster:h:<hash>`) and shared by every node of that file.
  */
 export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): void {
   for (const { nodeId, file } of created) {
@@ -304,13 +328,25 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
         const t0 = performance.now();
         safeTransition(run.runId, "running");
         try {
+          const ident = await identify(file);
+          const hit = ident ? await probeCache.lookup(file.path, ident.size, ident.mtime, { nodeId }) : null;
+          if (hit) {
+            // the cache knows this file: no decoder, no poster write — the shared poster URL resolves lazily
+            const m = hit.meta;
+            canvasStore.getState().hydrateAsset(
+              nodeId,
+              { status: "ready", durationSec: m.durationSec, width: m.width, height: m.height, posterKey: hit.posterKey, avgColor: m.avgColor },
+              cardSizeFor(m.width ?? 1, m.height ?? 1),
+            );
+            eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: true }, { nodeId, runId: run.runId });
+            safeTransition(run.runId, "done");
+            return;
+          }
           const src = toMediaSrc(file.path, file.ephemeral);
-          const result = await probeAndPoster(src, kind);
-          const posterKey = `poster:${nodeId}`;
+          const result = await probeDeps.probe(src, kind);
+          const posterKey = ident ? contentPosterKey(probeCacheKeyOf(file.path, ident)) : `poster:${nodeId}`;
           await getStorage().setPoster(posterKey, result.poster);
           primePosterUrl(posterKey, result.poster);
-          const landscape = result.width >= result.height;
-          const size = landscape ? { width: 272, height: 189 } : { width: 172, height: 330 };
           canvasStore.getState().hydrateAsset(
             nodeId,
             {
@@ -321,9 +357,15 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
               posterKey,
               avgColor: result.avgColor,
             },
-            size,
+            cardSizeFor(result.width, result.height),
           );
-          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0) }, { nodeId, runId: run.runId });
+          if (ident) {
+            await probeCache.remember(file.path, ident.size, ident.mtime, {
+              meta: { kind, durationSec: result.durationSec, width: result.width, height: result.height, avgColor: result.avgColor, posterKey },
+              posterKey,
+            });
+          }
+          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: false }, { nodeId, runId: run.runId });
           safeTransition(run.runId, "done");
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
