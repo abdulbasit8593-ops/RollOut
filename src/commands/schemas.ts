@@ -149,6 +149,17 @@ export const KernelSnapshotSchema = z
     queue: z.object({ running: z.number(), queued: z.number() }),
     pending: z.number().describe("the status-bar busy counter (gen + ingest)"),
     ingest: z.object({ pending: z.number() }),
+    media: z
+      .object({
+        urls: z.number().describe("blob-store keys with a live object URL"),
+        blobBytesEstimate: z.number().describe("bytes behind those URLs (+ registered foreign URLs)"),
+        foreignUrls: z.number().describe("object URLs minted outside the cache that registered themselves"),
+        probeCacheHits: z.number(),
+        probeCacheMisses: z.number(),
+        activeVideoSlots: z.number().describe("mounted <video> elements right now"),
+        peakVideoSlots: z.number(),
+      })
+      .describe("the media plane instruments (Phase 5)"),
     schemaVersion: z.number(),
     when: z.number().describe("epoch ms"),
   })

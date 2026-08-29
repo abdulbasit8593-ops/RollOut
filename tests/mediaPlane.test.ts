@@ -445,3 +445,20 @@ describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events
     off();
   });
 });
+
+describe("instruments (P5.5 gate): system.snapshot.media and the Processes Media card", () => {
+  it("system.snapshot carries the media stats, plain and complete", async () => {
+    const { createCommandBus } = await import("../src/kernel/commands/bus");
+    const { registerCoreCommands } = await import("../src/commands/registerCore");
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    const r = await bus.dispatch("system.snapshot", {});
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const media = (r.value as { media: Record<string, number> }).media;
+    expect(Object.keys(media).sort()).toEqual(["activeVideoSlots", "blobBytesEstimate", "foreignUrls", "peakVideoSlots", "probeCacheHits", "probeCacheMisses", "urls"]);
+    for (const v of Object.values(media)) expect(typeof v).toBe("number");
+    expect(SOURCES["/src/processes/ProcessesView.tsx"]).toContain("mediaService.stats()");
+  });
+});

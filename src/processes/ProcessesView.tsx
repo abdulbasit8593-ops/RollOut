@@ -23,6 +23,8 @@ import { canvasStore } from "../state/canvasStore";
 import { useTerminal } from "../terminal/terminalStore";
 import { run } from "../commands/ui";
 import { EngineChip } from "../gen/EngineChip";
+import { mediaService } from "../kernel/media/mediaService";
+import "../media/mediaWiring";
 
 /* ---- the registry as an external store: one cached snapshot, invalidated by events and the tick ---- */
 let version = 0;
@@ -134,6 +136,8 @@ export function ProcessesView() {
   const pending = useApp((s) => s.queuePending);
   const termCount = useTerminal((s) => s.entries.length);
   const actions = useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);
+  const media = mediaService.stats(); // re-read on every render (the tick while runs are active, run.* events, store changes)
+  const mb = (media.blobBytesEstimate / (1024 * 1024)).toFixed(1);
   const cancellable = active.filter((r) => r.cancellable).length;
   const stalled = active.filter((r) => r.stalled).length;
   const shownActive = active.slice(0, ACTIVE_CAP);
@@ -160,6 +164,11 @@ export function ProcessesView() {
           <div className="proc-card-title">Busy counter</div>
           <div className="proc-big">{pending}</div>
           <div className="proc-sub">generations + ingests still in flight (the status bar shows this)</div>
+        </div>
+        <div className="proc-card" title="The media plane (Phase 5): one object URL per clip per session — this number must not move when you switch tabs">
+          <div className="proc-card-title">Media</div>
+          <div className="proc-big">{media.urls}<small> URLs · {mb} MB</small></div>
+          <div className="proc-sub">{media.activeVideoSlots} video slot{media.activeVideoSlots === 1 ? "" : "s"} (peak {media.peakVideoSlots}) · probe cache {media.probeCacheHits} hit / {media.probeCacheMisses} miss</div>
         </div>
         <div className="proc-card">
           <div className="proc-card-title">Terminal</div>

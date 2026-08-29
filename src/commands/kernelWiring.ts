@@ -11,6 +11,8 @@ import { runRegistry } from "../kernel/runs/runRegistry";
 import { canvasStore } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { ingestStats } from "../state/controller";
+import { mediaService } from "../kernel/media/mediaService";
+import "../media/mediaWiring"; // the media plane is wired before anyone reads its stats
 import { useProjects } from "../projects/projectsStore";
 import { getEngineMode } from "../gen/engine";
 import { getFlowConfig } from "../gen/flow/flowConfig";
@@ -38,6 +40,7 @@ export const kernel: KernelApi = createKernel({
     queue: () => queueStats(),
     pending: () => useApp.getState().queuePending,
     ingest: () => ingestStats(),
+    media: () => mediaService.stats(),
     schemaVersion: SCHEMA_VERSION,
   },
 });

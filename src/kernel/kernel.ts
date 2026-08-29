@@ -11,6 +11,7 @@ import type { CommandResult } from "./protocol/commands";
 import type { EventHub, Listener } from "./events/hub";
 import type { EventPattern } from "./protocol/events";
 import type { RunRegistry, RunView } from "./runs/runRegistry";
+import type { MediaStats } from "./media/mediaService";
 
 export interface KernelSnapshot {
   project: { id: string | null; name?: string };
@@ -24,6 +25,8 @@ export interface KernelSnapshot {
   /** the status-bar busy counter (gen + ingest) */
   pending: number;
   ingest: { pending: number };
+  /** the media plane instruments (Phase 5): URLs, bytes, probe cache, video slots */
+  media: MediaStats;
   schemaVersion: number;
   /** epoch ms when this snapshot was taken */
   when: number;
@@ -37,6 +40,7 @@ export interface KernelProviders {
   queue(): { running: number; queued: number };
   pending(): number;
   ingest(): { pending: number };
+  media(): MediaStats;
   schemaVersion: number;
 }
 
@@ -64,6 +68,7 @@ export function createKernel(deps: { bus: CommandBus; hub: EventHub; runs: RunRe
       queue: p.queue(),
       pending: p.pending(),
       ingest: p.ingest(),
+      media: p.media(),
       schemaVersion: p.schemaVersion,
       when: Date.now(),
     }),
