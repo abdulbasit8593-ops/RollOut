@@ -2089,3 +2089,9 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
 .actions-name { color: var(--accent, #58b17c); overflow: hidden; text-overflow: ellipsis; }
 .actions-ms { color: var(--text-faint); margin-left: auto; }
 .actions-ok { flex: 0 0 auto; }
+
+/* ---- Terminal: clickable node entries + Copy for AI (Phase 3) ---- */
+.term-link { cursor: pointer; }
+.term-link:hover { text-decoration: underline dotted; color: var(--text, #d6ded7); }
+.term-copy.ai { opacity: 0.7; color: var(--accent, #58b17c); }
+.term-line:hover .term-copy.ai { opacity: 1; }

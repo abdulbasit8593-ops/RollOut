@@ -14,13 +14,14 @@
  * "Doc JSON" (print the selected document) survives from the old drawer.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { Braces, Check, ChevronDown, ChevronRight, Copy, Trash2 } from "lucide-react";
+import { Braces, Check, ChevronDown, ChevronRight, Copy, Crosshair, Sparkles, Trash2 } from "lucide-react";
 import { formatEntry, useTerminal, type TermEntry, type TermFilter } from "./terminalStore";
 import { engineBanner, getEngineMode, setEngineMode } from "../gen/engine";
 import { useApp } from "../state/appStore";
 import { useDocs } from "../docs/docsStore";
 import { documentJson } from "../docs/docsCore";
 import { ActionsPanel } from "./ActionsPanel";
+import { run } from "../commands/ui";
 import { commandBus } from "../kernel/commands/bus";
 
 /** Clipboard with WebView2-safe fallback. */
@@ -65,6 +66,31 @@ function TermLine({ e }: { e: TermEntry }) {
     }
   };
 
+  // "Copy for AI": everything an agent needs to diagnose this line in one paste (Phase 3).
+  const onCopyForAI = async (ev: MouseEvent) => {
+    ev.stopPropagation();
+    const payload = {
+      entry: { ...e, formatted: formatEntry(e) },
+      lastActions: commandBus.actionLog.entries().slice(-5),
+      engine: engineBanner(),
+      appVersion: __APP_VERSION__,
+      when: new Date().toISOString(),
+    };
+    if (await copyText(JSON.stringify(payload, null, 2))) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    }
+  };
+
+  // A line that knows its node is a link: click → center that card on the canvas.
+  const nodeId = e.ctx?.nodeId;
+  const showNode = nodeId
+    ? () => {
+        useApp.getState().setPendingFocus({ key: "id", value: nodeId });
+        void run("view.set", { view: "canvas" });
+      }
+    : undefined;
+
   return (
     <div className={`term-line lv-${e.level}`}>
       <div className="term-line-head">
@@ -72,6 +98,16 @@ function TermLine({ e }: { e: TermEntry }) {
         <span className="term-level">{e.level.toUpperCase()}</span>
         <span className="term-tag">[{e.tag}]</span>
         <span className="grow" />
+        {showNode && (
+          <button className="term-copy always" title="Show this card on the canvas" onClick={showNode}>
+            <Crosshair size={11} />
+          </button>
+        )}
+        {(e.level === "error" || e.level === "warn") && (
+          <button className="term-copy ai" title="Copy for AI — entry + last 5 actions + engine + version as JSON" onClick={onCopyForAI}>
+            <Sparkles size={11} />
+          </button>
+        )}
         <button
           className={`term-copy ${e.level === "error" ? "always" : ""}`}
           title="Copy this entry (message + detail)"
@@ -81,7 +117,9 @@ function TermLine({ e }: { e: TermEntry }) {
         </button>
       </div>
       <div className="term-msg">
-        <pre>{e.text}</pre>
+        <pre className={showNode ? "term-link" : undefined} onClick={showNode} title={showNode ? "Show this card on the canvas" : undefined}>
+          {e.text}
+        </pre>
         {e.detail && (
           <button className="term-detail-toggle" onClick={() => setExpanded((x) => !x)}>
             {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />} detail

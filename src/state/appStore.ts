@@ -55,7 +55,8 @@ export interface AppState {
   focusPromptId: string | null;
   ctxMenu: CtxMenu | null;
   /** after switching canvases, center on the node carrying this stamp */
-  pendingFocus: { key: "lineId" | "markId"; value: string } | null;
+  /** "id" matches node.id; "lineId"/"markId" match node.data[key] (Phase 3 widened it for clickable terminal entries; P9.1 reuses it) */
+  pendingFocus: { key: "id" | "lineId" | "markId"; value: string } | null;
   /** batch 'Append to prompts…' modal target */
   promptAppend: { ids: string[] } | null;
   /** inspector width per project (null/absent = auto), persisted */
@@ -85,7 +86,7 @@ export interface AppState {
   togglePalette: (open?: boolean) => void;
   setFocusPrompt: (nodeId: string | null) => void;
   openCtxMenu: (menu: CtxMenu) => void;
-  setPendingFocus: (f: { key: "lineId" | "markId"; value: string } | null) => void;
+  setPendingFocus: (f: { key: "id" | "lineId" | "markId"; value: string } | null) => void;
   setPromptAppend: (t: { ids: string[] } | null) => void;
   setInspectorW: (projectId: string, w: number | null) => void;
   setFullscreen: (f: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string } | null) => void;

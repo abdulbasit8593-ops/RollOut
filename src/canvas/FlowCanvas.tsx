@@ -250,7 +250,7 @@ export function FlowCanvas() {
   useEffect(() => {
     if (!pendingFocus) return;
     const n = canvasStore.getState().nodes.find(
-      (x) => (x.data as Record<string, unknown>)[pendingFocus.key] === pendingFocus.value,
+      (x) => (pendingFocus.key === "id" ? x.id === pendingFocus.value : (x.data as Record<string, unknown>)[pendingFocus.key] === pendingFocus.value),
     );
     if (!n) return; // still on the wrong canvas — wait for the switch
     useApp.getState().setPendingFocus(null);

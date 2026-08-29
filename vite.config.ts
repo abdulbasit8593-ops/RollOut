@@ -1,9 +1,12 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Vite config. `strictPort` matters for Tauri: tauri.conf.json points at 5173.
 export default defineConfig({
+  // one source of truth for the app version (package.json); "Copy for AI" embeds it
+  define: { __APP_VERSION__: JSON.stringify((JSON.parse(readFileSync("./package.json", "utf-8")) as { version: string }).version) },
   plugins: [react()],
   clearScreen: false,
   server: {
