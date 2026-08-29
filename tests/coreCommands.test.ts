@@ -57,6 +57,18 @@ describe("core command registry", () => {
     for (const a of KEY_ACTIONS) if (a.id.startsWith("canvas.")) expect(names.has(a.id), a.id).toBe(true);
   });
 
+  it("the app hooks route command events into the event hub (the Phase 2 terminal stub is gone)", async () => {
+    const { eventHub } = await import("../src/kernel/events/hub");
+    const seen: string[] = [];
+    const off = eventHub.on("command.*", (e) => seen.push(e.name));
+    const fresh = createCommandBus();
+    registerCoreCommands(fresh);
+    await fresh.dispatch("nope.nope");
+    await Promise.resolve();
+    expect(seen).toEqual(["command.failed"]);
+    off();
+  });
+
   it("registerCoreCommands is idempotent per bus (StrictMode, C2)", () => {
     expect(() => registerCoreCommands(bus)).not.toThrow();
   });

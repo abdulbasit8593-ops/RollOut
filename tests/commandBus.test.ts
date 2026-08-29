@@ -205,3 +205,13 @@ describe("closestNames", () => {
     expect(closestNames("canvas.und", ["gen.run", "canvas.undo", "canvas.redo", "view.set"], 2)).toEqual(["canvas.undo", "canvas.redo"]);
   });
 });
+
+describe("log hook correlation (Phase 3)", () => {
+  it("ctx.log hands the event ctx to the hook (additive 5th argument)", async () => {
+    const logs: unknown[] = [];
+    const bus = createCommandBus({ log: (level, tag, text, detail, ctx) => logs.push([level, tag, text, detail, ctx]) });
+    bus.registerCommand(spec("a.logs"), (_p, ctx) => ctx.log("info", "hello"));
+    await bus.dispatch("a.logs");
+    expect(logs[0]).toEqual(["info", "a.logs", "hello", undefined, expect.objectContaining({ commandId: expect.stringMatching(/^cmd_/) })]);
+  });
+});

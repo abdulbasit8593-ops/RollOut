@@ -36,7 +36,7 @@ export interface BusHooks {
   availability(): { canvasOpen: boolean; projectOpen: boolean };
   snapshot(): void;
   emit(name: EventName, payload: unknown, ctx?: EventCtx): void;
-  log(level: LogLevel, tag: string, text: string, detail?: string): void;
+  log(level: LogLevel, tag: string, text: string, detail?: string, ctx?: EventCtx): void;
   /** canvasId / projectId stamps for events and log entries */
   context(): EventCtx;
 }
@@ -250,7 +250,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         ctx,
         dispatch: (childName, childParams) => bus.dispatch(childName, childParams, { source, pluginId: opts.pluginId, ctx: evCtx }),
         emit: (evName, payload) => safeEmit(evName, payload),
-        log: (level, text, detail) => hooks.log(level, name, text, detail),
+        log: (level, text, detail) => hooks.log(level, name, text, detail, evCtx),
       };
 
       let value: unknown;
