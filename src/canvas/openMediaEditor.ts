@@ -9,6 +9,7 @@
  */
 import type { Node } from "@xyflow/react";
 import { canvasStore } from "../state/canvasStore";
+import { useApp } from "../state/appStore";
 import { useLibrary } from "../library/libraryStore";
 import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
@@ -51,7 +52,7 @@ export async function openMediaEditor(node: Node): Promise<void> {
   }
 
   const isImage = node.type === "genImage" || (node.type === "asset" && d.kind === "image");
-  const identity = d.blobKey ?? d.path ?? node.id;
+  const identity = d.blobKey ?? (d.path ? d.path.replaceAll("\\", "/") : undefined) ?? node.id; // the same relKey spelling as sendToLibrary
   const name = d.name ?? (isImage ? "image" : "video");
 
   // ONE identity for both librarification doors (Phase 5, G8): the fingerprint of the stored bytes —
@@ -62,11 +63,13 @@ export async function openMediaEditor(node: Node): Promise<void> {
     // takes already store their bytes under blobKey/posterKey — the library item points at those SAME keys
     // (no duplication); the one record read doubles as the URL warm-up so the editor resolves immediately
     const media = await getStorage().getPoster(d.blobKey);
-    if (media) {
-      primePosterUrl(d.blobKey, media);
-      hash = await fingerprintBlob(media);
-      size = media.size;
+    if (!media) {
+      useApp.getState().toast("This clip's bytes are missing — it cannot be opened");
+      return; // never mint a library item that points at nothing (review)
     }
+    primePosterUrl(d.blobKey, media);
+    hash = await fingerprintBlob(media);
+    size = media.size;
     if (d.posterKey) {
       const poster = await getStorage().getPoster(d.posterKey);
       if (poster) primePosterUrl(d.posterKey, poster);

@@ -50,18 +50,16 @@ export async function deleteAllDatabases(): Promise<{ deleted: string[]; blocked
       (name) =>
         new Promise<void>((resolve) => {
           const rq = indexedDB.deleteDatabase(name);
-          rq.onsuccess = () => {
-            out.deleted.push(name);
+          let settled = false; // blocked may be followed by success once the handle closes — a name is reported ONCE
+          const settle = (bucket: string[]) => {
+            if (settled) return;
+            settled = true;
+            bucket.push(name);
             resolve();
           };
-          rq.onerror = () => {
-            out.failed.push(name);
-            resolve();
-          };
-          rq.onblocked = () => {
-            out.blocked.push(name);
-            resolve();
-          };
+          rq.onsuccess = () => settle(out.deleted);
+          rq.onerror = () => settle(out.failed);
+          rq.onblocked = () => settle(out.blocked);
         }),
     ),
   );

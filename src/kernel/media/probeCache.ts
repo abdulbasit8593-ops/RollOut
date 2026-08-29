@@ -9,6 +9,11 @@
  *
  * Instruments: `media.probeCached {cacheKey, posterKey, nodeId?}` on every
  * hit; `stats()` = { hits, misses } (misses = probes that had to run).
+ *
+ * Key caveats (by design, documented): a file rewritten in place with the same
+ * length AND a preserved mtime (`cp -p`, `rsync --times`) serves the old
+ * facts until it is re-saved; symlinks/junctions are two paths, two records;
+ * a filesystem that reports no mtime keys on size alone.
  */
 import { openKernelDb, KERNEL_STORES } from "../services/kernelDb";
 import { eventHub, type EventHub } from "../events/hub";
@@ -54,24 +59,40 @@ export function contentPosterKey(cacheKey: string): string {
 export interface ProbeCacheStore {
   get(key: string): Promise<ProbeCacheRecord | undefined>;
   put(key: string, rec: ProbeCacheRecord): Promise<void>;
+  delete(key: string): Promise<void>;
+  /** canonical path → cache key, so `meta(fileHandle)` answers across sessions */
+  getPath(path: string): Promise<string | undefined>;
+  putPath(path: string, cacheKey: string): Promise<void>;
 }
 
 export interface ProbeCache extends MediaProbeSource {
   /** null = never probed (a miss is counted). A hit emits media.probeCached. */
   lookup(path: string, size: number, mtime: number, ctx?: { nodeId?: string }): Promise<(ProbeCacheRecord & { cacheKey: string }) | null>;
   remember(path: string, size: number, mtime: number, rec: Omit<ProbeCacheRecord, "cachedAt">): Promise<string>;
+  /** a record whose poster is gone (a partial reset) — drop it so the next drop probes again */
+  forget(cacheKey: string): Promise<void>;
   /** tests */
   reset(): void;
 }
 
 /** The kernel database as the store (the default). */
 export function kernelDbStore(): ProbeCacheStore {
+  const PATH = "path:"; // the path index lives in the same store under a prefixed key (values are cache keys)
   return {
     async get(key) {
       return (await (await openKernelDb()).get(KERNEL_STORES.probeCache, key)) as ProbeCacheRecord | undefined;
     },
     async put(key, rec) {
       await (await openKernelDb()).put(KERNEL_STORES.probeCache, rec, key);
+    },
+    async delete(key) {
+      await (await openKernelDb()).delete(KERNEL_STORES.probeCache, key);
+    },
+    async getPath(path) {
+      return (await (await openKernelDb()).get(KERNEL_STORES.probeCache, PATH + path)) as string | undefined;
+    },
+    async putPath(path, cacheKey) {
+      await (await openKernelDb()).put(KERNEL_STORES.probeCache, cacheKey, PATH + path);
     },
   };
 }
@@ -101,13 +122,21 @@ export function createProbeCache(deps: { store?: ProbeCacheStore; hub?: EventHub
     async remember(path, size, mtime, rec) {
       const cacheKey = probeCacheKey(path, size, mtime);
       await store.put(cacheKey, { ...rec, cachedAt: now() });
-      byPath.set(canonicalPath(path), cacheKey);
+      const c = canonicalPath(path);
+      byPath.set(c, cacheKey);
+      await store.putPath(c, cacheKey);
       return cacheKey;
+    },
+    async forget(cacheKey) {
+      await store.delete(cacheKey);
+      for (const [c, k] of byPath) if (k === cacheKey) byPath.delete(c);
     },
     async meta(h: MediaHandle) {
       if (h.src !== "file") return null;
-      const key = byPath.get(canonicalPath(h.path));
+      const c = canonicalPath(h.path);
+      const key = byPath.get(c) ?? (await store.getPath(c));
       if (!key) return null;
+      byPath.set(c, key);
       return (await store.get(key))?.meta ?? null;
     },
     stats: () => ({ hits, misses }),

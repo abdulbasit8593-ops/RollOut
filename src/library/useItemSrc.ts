@@ -12,6 +12,6 @@ import type { LibraryItem, LibraryRoot } from "./types";
 export function useItemSrc(item: LibraryItem | undefined, roots: LibraryRoot[]): string | null {
   const blobUrl = usePosterUrl(item?.mediaBlobKey);
   if (!item) return null;
-  if (item.mediaBlobKey) return blobUrl;
+  if (item.mediaBlobKey) return blobUrl ?? itemSrc(item, roots); // a blob-backed item with a disk location still plays from disk while the URL resolves
   return itemSrc(item, roots);
 }

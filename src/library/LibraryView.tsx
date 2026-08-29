@@ -327,7 +327,7 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
   const inBucket = useLibrary((s) => s.bucketIds.includes(item.id));
   const posterUrl = usePosterUrl(item.posterKey);
   const [videoOn, setVideoOn] = useState(false);
-  const liveSrc = useItemSrc(item, roots); // blob-backed clips resolve lazily (G9)
+  const liveSrc = useItemSrc(hovered ? item : undefined, roots); // blob-backed clips resolve lazily, and only while hovered (G9 / rule 5)
   const src = hovered && !item.missing && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
   useVideoSlot("library.hover", !!src); // rule 6
   useEffect(() => {
@@ -1328,7 +1328,7 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
   const editingId = useLibrary((s) => s.editingId);
   const items = useFilteredItems();
   useEffect(() => {
-    void init();
+    void init().then(() => useLibrary.getState().probeMissing()); // posters are probed when the tab mounts, never at boot (Phase 5, G9)
   }, [init]);
 
   // Type anywhere in the grid → it lands in the search box.

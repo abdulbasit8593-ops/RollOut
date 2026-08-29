@@ -56,6 +56,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `studio.poolChanged` | the set of READY videos on the open canvas changed (the Studio pool, Phase 5) | canvasId, nodeIds (sorted) | throttled 100 ms per canvas, flushed on switch |
 | `media.urlMinted` | the URL cache minted the FIRST object URL for a blob-store key (Phase 5) | key, bytes | microtask |
 | `media.probeCached` | a dropped file was hydrated from the probe cache — no decoder touched (Phase 5) | cacheKey, posterKey, nodeId? | microtask |
+| `media.urlReplaced` | `primePosterUrl(key, blob, replace=true)` swapped (and revoked) the URL of a key — mounted consumers re-resolve (Phase 5) | key | microtask |
 | `plugin.activated`, `plugin.failed`, `plugin.installed`, `plugin.disabled` · `docsHub.indexed` | reserved: Phases 7, 8 (declared in `EVENT_NAMES`, nothing emits them yet) | — | — |
 
 ## The `canvas.changed` warning

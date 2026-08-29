@@ -31,7 +31,7 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
   const posterUrl = usePosterUrl(d.status === "ready" ? (d.posterKey ?? (d as { blobKey?: string }).blobKey) : undefined);
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
-  useVideoSlot("canvas.hover", hovered && d.kind === "video" && !lowDetail); // rule 6: the hovered card's <video>
+  useVideoSlot("canvas.hover", hovered && d.kind === "video" && d.status === "ready" && !lowDetail); // rule 6: the hovered card's <video>
 
   if (lowDetail) {
     return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;

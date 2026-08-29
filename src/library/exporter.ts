@@ -11,6 +11,7 @@
  */
 import { copyFile, writeFile } from "@tauri-apps/plugin-fs";
 import { acquireVideoSlot } from "../kernel/media/videoSlots";
+import { getPosterUrl } from "../media/posterUrls";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "../platform/platform";
 import { absolutePath, sanitizeFilename } from "./libraryCore";
@@ -51,72 +52,75 @@ function downloadBlob(filename: string, blob: Blob): void {
 /** Realtime trim+speed render of one clip to a webm blob. */
 async function renderEdited(src: string, item: LibraryItem): Promise<Blob> {
   const edit = item.edit!;
-  const releaseSlot = acquireVideoSlot("export"); // rule 6
+  const releaseSlot = acquireVideoSlot("export"); // rule 6 — released in the finally, even when the export fails (review M4)
   const video = document.createElement("video");
-  video.src = src;
-  video.crossOrigin = "anonymous";
-  video.muted = false;
-  video.preservesPitch = true;
-  await new Promise<void>((res, rej) => {
-    video.onloadedmetadata = () => res();
-    video.onerror = () => rej(new Error("load failed"));
-  });
-
-  const w = video.videoWidth || item.width || 1080;
-  const h = video.videoHeight || item.height || 1920;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
-
-  const stream = canvas.captureStream(30);
-  // Route the element's audio into the recording (nothing hits the speakers).
   try {
-    const ac = new AudioContext();
-    const source = ac.createMediaElementSource(video);
-    const dest = ac.createMediaStreamDestination();
-    source.connect(dest);
-    const track = dest.stream.getAudioTracks()[0];
-    if (track) stream.addTrack(track);
-  } catch {
-    /* no audio track — video-only export */
-  }
+    video.src = src;
+    video.crossOrigin = "anonymous";
+    video.muted = false;
+    video.preservesPitch = true;
+    await new Promise<void>((res, rej) => {
+      video.onloadedmetadata = () => res();
+      video.onerror = () => rej(new Error("load failed"));
+    });
 
-  const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((m) =>
-    MediaRecorder.isTypeSupported(m),
-  );
-  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 12_000_000 } : undefined);
-  const chunks: BlobPart[] = [];
-  rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
-  const stopped = new Promise<void>((res) => (rec.onstop = () => res()));
+    const w = video.videoWidth || item.width || 1080;
+    const h = video.videoHeight || item.height || 1920;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
 
-  video.currentTime = edit.inSec;
-  video.playbackRate = edit.speed;
-  await new Promise<void>((res) => (video.onseeked = () => res()));
+    const stream = canvas.captureStream(30);
+    // Route the element's audio into the recording (nothing hits the speakers).
+    try {
+      const ac = new AudioContext();
+      const source = ac.createMediaElementSource(video);
+      const dest = ac.createMediaStreamDestination();
+      source.connect(dest);
+      const track = dest.stream.getAudioTracks()[0];
+      if (track) stream.addTrack(track);
+    } catch {
+      /* no audio track — video-only export */
+    }
 
-  let raf = 0;
-  const paint = () => {
-    ctx.drawImage(video, 0, 0, w, h);
-    raf = requestAnimationFrame(paint);
-  };
+    const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((m) =>
+      MediaRecorder.isTypeSupported(m),
+    );
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 12_000_000 } : undefined);
+    const chunks: BlobPart[] = [];
+    rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+    const stopped = new Promise<void>((res) => (rec.onstop = () => res()));
 
-  rec.start(250);
-  paint();
-  await video.play();
-  await new Promise<void>((res) => {
-    const check = () => {
-      if (video.currentTime >= edit.outSec - 0.03 || video.ended) res();
-      else setTimeout(check, 40);
+    video.currentTime = edit.inSec;
+    video.playbackRate = edit.speed;
+    await new Promise<void>((res) => (video.onseeked = () => res()));
+
+    let raf = 0;
+    const paint = () => {
+      ctx.drawImage(video, 0, 0, w, h);
+      raf = requestAnimationFrame(paint);
     };
-    check();
-  });
-  video.pause();
-  cancelAnimationFrame(raf);
-  rec.stop();
-  await stopped;
-  video.src = "";
-  releaseSlot();
-  return new Blob(chunks, { type: mime ?? "video/webm" });
+
+    rec.start(250);
+    paint();
+    await video.play();
+    await new Promise<void>((res) => {
+      const check = () => {
+        if (video.currentTime >= edit.outSec - 0.03 || video.ended) res();
+        else setTimeout(check, 40);
+      };
+      check();
+    });
+    video.pause();
+    cancelAnimationFrame(raf);
+    rec.stop();
+    await stopped;
+    return new Blob(chunks, { type: mime ?? "video/webm" });
+  } finally {
+    video.src = "";
+    releaseSlot();
+  }
 }
 
 function hasRealEdit(item: LibraryItem): boolean {
@@ -148,7 +152,7 @@ export async function exportItems(
     try {
       const loc = item.locations[0];
       const root = roots.find((r) => r.id === loc?.rootId);
-      const src = itemSrc(item, roots);
+      const src = item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : itemSrc(item, roots); // blob-backed clips resolve lazily (no boot warm-up)
       if (!loc || !src) throw new Error("no live location");
 
       if (hasRealEdit(item)) {

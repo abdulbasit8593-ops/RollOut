@@ -156,6 +156,8 @@ export const KernelSnapshotSchema = z
         foreignUrls: z.number().describe("object URLs minted outside the cache that registered themselves"),
         probeCacheHits: z.number(),
         probeCacheMisses: z.number(),
+        urlCacheHits: z.number().describe("URL cache answers from memory (a tab switch adds only these)"),
+        urlCacheMisses: z.number().describe("URL cache store reads"),
         activeVideoSlots: z.number().describe("mounted <video> elements right now"),
         peakVideoSlots: z.number(),
       })

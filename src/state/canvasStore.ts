@@ -440,11 +440,11 @@ export function useCanvas<T>(selector: (s: CanvasState) => T): T {
 
 // Phase 5 (G11): the Studio pool — the ready videos on the open canvas — announces its id
 // set whenever it changes (ids only, throttled per canvas; a switch flushes the old key).
-let lastPoolKey = "";
+let lastPoolKey: string | null = null; // null = "nothing announced yet for this canvas", so an EMPTY pool after a switch still announces
 canvasStore.subscribe((s, prev) => {
   if (prev.id && s.id !== prev.id) {
     eventHub.flushThrottledKey(`studio.poolChanged:${prev.id}`);
-    lastPoolKey = "";
+    lastPoolKey = null;
   }
   if (!s.id || s.nodes === prev.nodes) return;
   const ids = poolIds(s.nodes);

@@ -8,6 +8,7 @@
  */
 import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
+import { registerDbCloser } from "../kernel/services/databases";
 import { readDir } from "@tauri-apps/plugin-fs";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { Node } from "@xyflow/react";
@@ -49,6 +50,11 @@ function getDb() {
     });
   return db;
 }
+registerDbCloser("broll-gallery", async () => {
+  const p = db;
+  db = null;
+  if (p) (await p).close();
+});
 
 async function walkImages(dir: string, out: string[]): Promise<void> {
   const entries = await readDir(dir);

@@ -11,7 +11,7 @@ import { create } from "zustand";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
 import { getStorage } from "../storage/storage";
-import { primePosterUrl } from "../media/posterUrls";
+import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
 import { isTauri } from "../platform/platform";
 import {
   applyFilters,
@@ -60,6 +60,8 @@ interface LibraryState {
   bucketIds: string[];
 
   init: () => Promise<void>;
+  /** probe items that lack a poster/size — called when the Library tab mounts (never at boot) */
+  probeMissing: () => void;
   addDirectory: () => Promise<void>;
   rescanRoot: (rootId: string) => Promise<void>;
   removeRoot: (rootId: string) => Promise<void>;
@@ -94,7 +96,11 @@ interface LibraryState {
 const probeQueue = new IngestQueue(2);
 const manifestTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-let initOnce: Promise<void> | null = null; // one in-flight init, whoever asks first (StrictMode, bridges, boot) — Phase 5, G9
+let initOnce: Promise<void> | null = null;
+/** Tests only: forget the memoized load so initApp can be exercised again. */
+export function _resetInitForTests(): void {
+  initOnce = null;
+} // one in-flight init, whoever asks first (StrictMode, bridges, boot) — Phase 5, G9
 export const useLibrary = create<LibraryState>((set, get) => {
   /* ------------------------------ internals ------------------------------ */
 
@@ -126,11 +132,13 @@ export const useLibrary = create<LibraryState>((set, get) => {
       if (item.missing || item.posterKey || item.probeQueued) continue;
       if ((item.mediaKind ?? "video") === "image") {
         if (item.width) continue;
-        const isrc = itemSrc(item, roots);
-        if (!isrc) continue;
+        const cold = itemSrc(item, roots);
+        if (!cold && !item.mediaBlobKey) continue;
         set((s2) => ({ items: { ...s2.items, [item.id]: { ...s2.items[item.id], probeQueued: true } } }));
         probeQueue.enqueue({
           run: async () => {
+            const isrc = cold ?? (item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : null); // blob-backed: resolve lazily (no boot warm-up)
+            if (!isrc) return;
             await new Promise<void>((resolve) => {
               const img = new Image();
               img.onload = () => {
@@ -144,8 +152,8 @@ export const useLibrary = create<LibraryState>((set, get) => {
         });
         continue;
       }
-      const src = itemSrc(item, roots);
-      if (!src) continue;
+      const coldSrc = itemSrc(item, roots);
+      if (!coldSrc && !item.mediaBlobKey) continue;
       set((s) => ({
         probing: s.probing + 1,
         items: { ...s.items, [item.id]: { ...s.items[item.id], probeQueued: true } },
@@ -153,6 +161,8 @@ export const useLibrary = create<LibraryState>((set, get) => {
       probeQueue.enqueue({
         run: async () => {
           try {
+            const src = coldSrc ?? (item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : null);
+            if (!src) return;
             const result = await probeAndPoster(src, "video");
             const posterKey = `libposter:${item.id}`;
             await getStorage().setPoster(posterKey, result.poster);
@@ -232,10 +242,15 @@ export const useLibrary = create<LibraryState>((set, get) => {
         void dbDeleteRoot(dead.id);
       }
       set({ ready: true, roots: live, items: cleaned });
-      // no eager warm-up: blob-backed clips resolve lazily through the URL cache (useItemSrc) — boot reads zero clips (G9)
-      queueProbes();
-      void get().migrateGalleryData();
-      })()),
+      // no eager warm-up and NO probing at boot: blob-backed clips resolve lazily through the URL cache (useItemSrc),
+      // and missing posters are probed when the Library tab mounts (`probeMissing`) — boot reads zero media (G9)
+      await get().migrateGalleryData();
+      })().catch((e: unknown) => {
+        initOnce = null; // a failed load is retryable (review M3)
+        throw e;
+      })),
+
+    probeMissing: () => queueProbes(),
 
     migrateGalleryData: async () => {
       if (typeof localStorage === "undefined") return; // Node (tests, commands dispatched headless): nothing to migrate

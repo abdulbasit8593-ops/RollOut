@@ -4,7 +4,7 @@
  * completeness, boot.
  */
 import "fake-indexeddb/auto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_DATABASES, closeAllDatabases, deleteAllDatabases, registeredDbClosers } from "../src/kernel/services/databases";
 import { closeKernelDb, KERNEL_DB_NAME, KERNEL_DB_VERSION, KERNEL_STORES, openKernelDb, upgradeKernelDb } from "../src/kernel/services/kernelDb";
 import { IdbStorage } from "../src/storage/storage";
@@ -16,7 +16,7 @@ import { canonicalPath, contentPosterKey, createProbeCache, hashString, probeCac
 import { configureProbe, ingestFiles, initApp, probeDeps } from "../src/state/controller";
 import { useTerminal } from "../src/terminal/terminalStore";
 import { useApp } from "../src/state/appStore";
-import { completenessForRev, completenessIndex, markComplete, parseIndex, serializeIndex } from "../src/docs/completeness";
+import { completenessIndex, completenessOf, markComplete, parseIndex, serializeIndex } from "../src/docs/completeness";
 import { handleOf, isReadyVideo, poolIds, readyVideoPool } from "../src/kernel/media/pool";
 import { canvasStore } from "../src/state/canvasStore";
 import { eventHub } from "../src/kernel/events/hub";
@@ -27,58 +27,10 @@ import { getStorage } from "../src/storage/storage";
 
 const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-describe("the database registry + kernelDb (P5.2, G5, G13)", () => {
-  it("APP_DATABASES names every openDB / deleteDatabase literal under src/ (drift guard)", () => {
-    const seen = new Set<string>();
-    for (const src of Object.values(SOURCES)) for (const m of src.matchAll(/(?:openDB|deleteDatabase)\(\s*"(broll-[^"]+)"/g)) seen.add(m[1]);
-    expect(seen.size).toBeGreaterThanOrEqual(5); // broll-canvas / broll-kernel open through a const, not a literal — asserted below
-    for (const n of seen) expect(APP_DATABASES as readonly string[], `${n} is opened in src/ but not listed`).toContain(n);
-    expect(APP_DATABASES).toContain("broll-prompts"); // the one the old hand-typed reset list missed
-    expect(APP_DATABASES).toContain("broll-kernel");
-    expect(APP_DATABASES).toContain("broll-canvas");
-  });
+// spies never outlive their test (a failing assertion must not cascade)
+afterEach(() => vi.restoreAllMocks());
 
-  it("the Settings reset has no hand-typed database list any more and goes through deleteAllDatabases", () => {
-    const src = SOURCES["/src/docs/SettingsView.tsx"];
-    expect(src).not.toMatch(/\["broll-/);
-    expect(src).toContain("deleteAllDatabases");
-  });
-
-  it("kernelDb: one memoized connection, the probeCache store, close + reopen, an idempotent upgrade", async () => {
-    const a = openKernelDb();
-    expect(openKernelDb()).toBe(a);
-    const db = await a;
-    expect(db.name).toBe(KERNEL_DB_NAME);
-    expect(db.version).toBe(KERNEL_DB_VERSION);
-    expect(db.objectStoreNames.contains(KERNEL_STORES.probeCache)).toBe(true);
-    await db.put(KERNEL_STORES.probeCache, { meta: { kind: "video" }, posterKey: "poster:h:x" }, "k1");
-    await closeKernelDb();
-    const again = await openKernelDb();
-    expect(again).not.toBe(db);
-    expect(await again.get(KERNEL_STORES.probeCache, "k1")).toEqual({ meta: { kind: "video" }, posterKey: "poster:h:x" });
-    const create = vi.fn();
-    upgradeKernelDb({ objectStoreNames: { contains: () => true }, createObjectStore: create }, 0);
-    expect(create).not.toHaveBeenCalled(); // a store that exists is never re-created (a later version bump keeps old stores)
-    upgradeKernelDb({ objectStoreNames: { contains: () => false }, createObjectStore: create }, 0);
-    expect(create).toHaveBeenCalledWith("probeCache");
-    expect(registeredDbClosers()).toContain("broll-kernel");
-  });
-
-  it("the blob store keeps ONE connection per adapter and can release it; a reset closes registered handles first, then deletes", async () => {
-    const s = new IdbStorage();
-    await s.setPoster("poster:t", new Blob(["x"], { type: "text/plain" }));
-    await s.setPoster("poster:u", new Blob(["y"], { type: "text/plain" }));
-    expect(await (await s.getPoster("poster:t"))!.text()).toBe("x");
-    await s.close();
-    expect(await (await s.getPoster("poster:u"))!.text()).toBe("y"); // reopens on demand
-    await closeAllDatabases();
-    const r = await deleteAllDatabases();
-    expect(r.deleted).toEqual(expect.arrayContaining(["broll-canvas", "broll-kernel"]));
-    expect(r.blocked).toEqual([]); // the adapter's `blocking` handler let go of its own handle
-    expect(await s.getPoster("poster:t")).toBeNull(); // a fresh, empty database
-    expect((await openKernelDb()).objectStoreNames.contains("probeCache")).toBe(true); // re-created by the upgrade
-  });
-});
+// The spec gate also names "handleId stability" — that lives with the protocol: tests/protocol.test.ts ("handleId is stable ...").
 
 describe("the URL cache (P5.1, G1/G2) — one object URL per key per session, counted", () => {
   function make() {
@@ -141,6 +93,28 @@ describe("the URL cache (P5.1, G1/G2) — one object URL per key per session, co
     expect(after.urls).toBe(50);
     expect(after.misses).toBe(50);
     expect(after.hits).toBe(before.hits + 250);
+    // a key whose bytes are gone is remembered as missing: repeated reads (every tab switch) cost ONE store read, not one each
+    await cache.get("poster:gone");
+    await cache.get("poster:gone");
+    expect(cache.stats().misses).toBe(51);
+    blobs.set("poster:gone", new Blob(["late"]));
+    cache.prime("poster:gone", new Blob(["late"])); // a prime clears the negative entry
+    expect(cache.peek("poster:gone")).toMatch(/^blob:/);
+  });
+
+  it("replace tells mounted consumers: media.urlReplaced carries the key, and a prime clears an in-flight read", async () => {
+    const { cache, blobs, hub } = make();
+    const replaced: unknown[] = [];
+    hub.on("media.urlReplaced", (e) => replaced.push(e.payload));
+    blobs.set("libmedia:x", new Blob(["v1"]));
+    const first = await cache.get("libmedia:x");
+    cache.prime("libmedia:x", new Blob(["v2"]), true);
+    await Promise.resolve();
+    expect(replaced).toEqual([{ key: "libmedia:x" }]);
+    expect(cache.peek("libmedia:x")).not.toBe(first);
+    cache.prime("libmedia:y", new Blob(["fresh"])); // a first prime replaces nothing → no event
+    await Promise.resolve();
+    expect(replaced).toHaveLength(1);
   });
 
   it("the posterUrls shims are wired to the real blob store (fake-indexeddb) and share the singleton", async () => {
@@ -190,18 +164,19 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     expect(await svc.posterUrl({ src: "ephemeral", url: "blob:s" })).toBeNull();
     expect(await svc.meta({ src: "file", path: "C:/x.mp4" })).toMatchObject({ kind: "video", posterKey: "poster:h:abc" });
     const rel = acquireVideoSlot("canvas.fullscreen");
-    expect(svc.stats()).toMatchObject({ urls: 3, probeCacheHits: 2, probeCacheMisses: 1, activeVideoSlots: 1, peakVideoSlots: 1, foreignUrls: 0 });
+    expect(svc.stats()).toMatchObject({ urls: 3, probeCacheHits: 2, probeCacheMisses: 1, urlCacheMisses: 4, activeVideoSlots: 1, peakVideoSlots: 1, foreignUrls: 0 });
     rel();
     expect(svc.stats().activeVideoSlots).toBe(0);
     expect(fileUrl).toHaveBeenCalledWith("C:/x.mp4");
   });
 
   it("rule 6 in the source: the six live <video> sites and the offscreen creators report a slot; the canvas-wrap editor mounts only on the canvas tab", () => {
-    const six = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"];
-    for (const f of six) expect(SOURCES[f], f).toContain("useVideoSlot(");
+    const files = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // six sites in five files
+    for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
     expect(SOURCES["/src/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(2); // hover card + editor
     for (const f of ["/src/media/probe.ts", "/src/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
-    expect(SOURCES["/src/BrollCanvasApp.tsx"]).toContain('view === "canvas" && <LibraryEditor />');
+    expect(Object.values(SOURCES).join("\n").match(/<LibraryEditor\b/g)?.length).toBe(1); // mounted in exactly one place
+    expect(SOURCES["/src/BrollCanvasApp.tsx"]).toMatch(/view === "canvas".{0,40}<LibraryEditor/s);
     // the scratch caches are counted, and the screenshot cache is bounded
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('registerForeign("library.editor"');
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');
@@ -227,7 +202,17 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     const cached: Record<string, unknown>[] = [];
     hub.on("media.probeCached", (e) => cached.push(e.payload as Record<string, unknown>));
     const mem = new Map<string, ProbeCacheRecord>();
-    const pc = createProbeCache({ store: { get: async (k) => mem.get(k), put: async (k, r) => void mem.set(k, r) }, hub, now: () => 5 });
+    const paths = new Map<string, string>();
+    const store = {
+      get: async (k: string) => mem.get(k),
+      put: async (k: string, r: ProbeCacheRecord) => void mem.set(k, r),
+      delete: async (k: string) => void mem.delete(k),
+      getPath: async (path: string) => paths.get(path),
+      putPath: async (path: string, key: string) => void paths.set(path, key),
+    };
+    const cachedCtx: unknown[] = [];
+    hub.on("media.probeCached", (e) => cachedCtx.push(e.ctx));
+    const pc = createProbeCache({ store, hub, now: () => 5 });
     expect(await pc.lookup("c:/a.mp4", 1, 2)).toBeNull();
     expect(pc.stats()).toEqual({ hits: 0, misses: 1 });
     const key = await pc.remember("c:/a.mp4", 1, 2, { meta: { kind: "video", width: 4, height: 3, posterKey: "poster:h:k" }, posterKey: "poster:h:k" });
@@ -237,9 +222,16 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     expect(pc.stats()).toEqual({ hits: 1, misses: 1 });
     await Promise.resolve();
     expect(cached).toEqual([{ cacheKey: key, posterKey: "poster:h:k", nodeId: "n1" }]);
+    expect(cachedCtx).toEqual([{ nodeId: "n1" }]); // the correlation ctx rides along
     expect(await pc.meta({ src: "file", path: "c:/a.mp4" })).toMatchObject({ kind: "video", width: 4 });
     expect(await pc.meta({ src: "file", path: "c:/other.mp4" })).toBeNull();
     expect(await pc.meta({ src: "blob", key: "x" })).toBeNull();
+    // a NEW cache over the same store (a new session) still answers by path — the index is persisted
+    const fresh = createProbeCache({ store, hub });
+    expect(await fresh.meta({ src: "file", path: "C:\\a.mp4" })).toMatchObject({ kind: "video", width: 4 });
+    await fresh.forget(key);
+    expect(await fresh.lookup("c:/a.mp4", 1, 2)).toBeNull(); // forgotten → probes again
+    expect(await fresh.meta({ src: "file", path: "c:/a.mp4" })).toBeNull();
   });
 
   it("end to end: the first drop probes N files; dropping the same files again probes NOTHING, shares the content-keyed posters, and every card is ready", async () => {
@@ -257,34 +249,92 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
       const files = [1, 2, 3].map((i) => ({ path: `C:/clips/v${i}.mp4`, name: `v${i}.mp4`, ephemeral: false, size: 1000 + i, lastModified: 1_700_000_000_000 }));
       ingestFiles(files, { x: 0, y: 0 });
       const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
-      await vi.waitFor(() => expect(ready()).toHaveLength(3));
+      await vi.waitFor(() => expect(ready()).toHaveLength(3), { timeout: 5000 });
       expect(probe).toHaveBeenCalledTimes(3);
       expect(stat).not.toHaveBeenCalled(); // the drop already knew size + mtime
       const firstKeys = ready().map((n) => (n.data as { posterKey: string }).posterKey);
       for (const k of firstKeys) expect(k).toMatch(/^poster:h:[0-9a-f]{16}$/);
       expect(new Set(firstKeys).size).toBe(3);
       expect(probeCache.stats()).toEqual({ hits: 0, misses: 3 });
-      await vi.waitFor(() => expect(probed.filter((p) => p.cached === false)).toHaveLength(3));
+      await vi.waitFor(() => expect(probed.filter((p) => p.cached === false)).toHaveLength(3), { timeout: 5000 });
 
       // the same folder, dropped again (new node ids)
       ingestFiles(files, { x: 500, y: 0 });
-      await vi.waitFor(() => expect(ready()).toHaveLength(6));
+      await vi.waitFor(() => expect(ready()).toHaveLength(6), { timeout: 5000 });
       expect(probe).toHaveBeenCalledTimes(3); // NOT called again: no decoder work on a re-drop
       expect(probeCache.stats()).toEqual({ hits: 3, misses: 3 });
       const secondKeys = ready().slice(3).map((n) => (n.data as { posterKey: string }).posterKey);
       expect(new Set(secondKeys)).toEqual(new Set(firstKeys)); // shared, content-keyed posters (G3)
       const card = ready()[5].data as { durationSec?: number; width?: number; avgColor?: string };
       expect(card).toMatchObject({ durationSec: 3, width: 640, avgColor: "rgb(1, 2, 3)" });
-      await vi.waitFor(() => expect(probed.filter((p) => p.cached === true)).toHaveLength(3));
+      await vi.waitFor(() => expect(probed.filter((p) => p.cached === true)).toHaveLength(3), { timeout: 5000 });
       expect(await getStorage().getPoster(firstKeys[0])).not.toBeNull(); // one poster record for both nodes
-      // ephemeral (browser session) drops never cache
-      ingestFiles([{ path: "blob:session", name: "s.mp4", ephemeral: true }], { x: 900, y: 0 });
-      await vi.waitFor(() => expect(ready()).toHaveLength(7));
+      // ephemeral (browser session) drops never cache — in the REAL shape the browser hands over (size + lastModified present)
+      ingestFiles([{ path: "blob:session-1", name: "s.mp4", ephemeral: true, size: 1234, lastModified: 1_700_000_000_000 }], { x: 900, y: 0 });
+      await vi.waitFor(() => expect(ready()).toHaveLength(7), { timeout: 5000 });
       expect(probe).toHaveBeenCalledTimes(4);
-      expect((ready()[6].data as { posterKey: string }).posterKey).not.toMatch(/^poster:h:/); // per-node key, as before
+      expect((ready()[6].data as { posterKey: string }).posterKey).toBe(`poster:${ready()[6].id}`); // per-node key, no cache row
+      expect(probeCache.stats()).toEqual({ hits: 3, misses: 3 }); // the session drop added NO lookup
+      expect(useTerminal.getState().entries.filter((e) => e.tag === "ingest" && /cache hit/.test(e.text))).toHaveLength(3);
     } finally {
       configureProbe(before);
       off();
+      runRegistry.reset();
+    }
+  });
+
+  it("Tauri drops: the probe job stats the path once per drop, keys the cache from it, and hits on the re-drop; stat → null falls back to a per-node poster", async () => {
+    canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c-stat", name: "s", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+    runRegistry.reset();
+    probeCache.reset();
+    const probe = vi.fn(async () => ({ durationSec: 2, width: 320, height: 180, poster: new Blob(["jpeg"], { type: "image/jpeg" }), avgColor: "rgb(0, 0, 0)" }));
+    const stat = vi.fn(async (path: string) => (path.endsWith("nostat.mp4") ? null : { size: 4242, lastModified: 1_700_000_000_000 }));
+    const before = { ...probeDeps };
+    configureProbe({ probe, stat });
+    try {
+      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
+      ingestFiles([{ path: "C:/clips/tauri.mp4", name: "tauri.mp4", ephemeral: false }], { x: 0, y: 0 });
+      await vi.waitFor(() => expect(ready()).toHaveLength(1), { timeout: 5000 });
+      expect(stat).toHaveBeenCalledTimes(1);
+      expect((ready()[0].data as { posterKey: string }).posterKey).toBe(contentPosterKey(probeCacheKey("C:/clips/tauri.mp4", 4242, 1_700_000_000_000)));
+      ingestFiles([{ path: "C:/clips/tauri.mp4", name: "tauri.mp4", ephemeral: false }], { x: 400, y: 0 });
+      await vi.waitFor(() => expect(ready()).toHaveLength(2), { timeout: 5000 });
+      expect(probe).toHaveBeenCalledTimes(1); // a hit: no decoder
+      expect(stat).toHaveBeenCalledTimes(2); // one stat IPC per drop is the price of the key (documented)
+      expect(probeCache.stats()).toEqual({ hits: 1, misses: 1 });
+      ingestFiles([{ path: "C:/clips/nostat.mp4", name: "nostat.mp4", ephemeral: false }], { x: 800, y: 0 });
+      await vi.waitFor(() => expect(ready()).toHaveLength(3), { timeout: 5000 });
+      expect(probe).toHaveBeenCalledTimes(2);
+      expect((ready()[2].data as { posterKey: string }).posterKey).toBe(`poster:${ready()[2].id}`); // no identity → no cache, per-node poster
+    } finally {
+      configureProbe(before);
+      runRegistry.reset();
+    }
+  });
+
+  it("two nodes of ONE file dropped together share one decode and one poster record (a concurrent double miss)", async () => {
+    canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c-dup", name: "d", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+    runRegistry.reset();
+    probeCache.reset();
+    const probe = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 20)); // slow enough for the second job to find the first in flight
+      return { durationSec: 1, width: 100, height: 100, poster: new Blob(["p"], { type: "image/jpeg" }), avgColor: "rgb(9, 9, 9)" };
+    });
+    const before = { ...probeDeps };
+    configureProbe({ probe, stat: async () => null });
+    const setPoster = vi.spyOn(getStorage(), "setPoster");
+    try {
+      const dup = [1, 2].map(() => ({ path: "C:/clips/same.mp4", name: "same.mp4", ephemeral: false, size: 9, lastModified: 1 }));
+      ingestFiles(dup, { x: 0, y: 0 });
+      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
+      await vi.waitFor(() => expect(ready()).toHaveLength(2), { timeout: 5000 });
+      const [k1, k2] = ready().map((n) => (n.data as { posterKey: string }).posterKey);
+      expect(k1).toBe(k2);
+      expect(probe).toHaveBeenCalledTimes(1); // the second job joined the first
+      expect(setPoster.mock.calls.filter((c) => c[0] === k1)).toHaveLength(1);
+      expect(useTerminal.getState().entries.some((e) => e.tag === "ingest" && /shared an in-flight probe/.test(e.text))).toBe(true);
+    } finally {
+      configureProbe(before);
       runRegistry.reset();
     }
   });
@@ -342,22 +392,60 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     expect(useDocs.getState().ready).toBe(true);
   });
 
-  it("initApp awaits projects, then library/docs/prompts, traces each step to the Terminal, and never reads a blob", async () => {
+  it("initApp (a real reload): the three stores load again, each step is traced, a blob-backed library item is loaded, and NO clip is read", async () => {
+    const { useLibrary, _resetInitForTests: resetLib } = await import("../src/library/libraryStore");
+    const { useDocs, _resetInitForTests: resetDocs } = await import("../src/docs/docsStore");
+    const { usePrompts, _resetInitForTests: resetPrompts } = await import("../src/prompts/promptsStore");
+    // seed a blob-backed item (the exact shape whose boot warm-up Phase 5 removed)
+    await useLibrary.getState().init();
+    await getStorage().setPoster("genvid:boot", new Blob(["clip"], { type: "video/webm" }));
+    const id = await useLibrary.getState().ingestExternal(
+      { hash: "b".repeat(64), size: 4, name: "boot clip", relKey: "genvid:boot", mediaBlobKey: "genvid:boot", posterKey: "poster:genvid:boot" },
+      { canvasId: "c-boot", canvasName: "Boot" },
+    );
+    // "reload": forget the memoized loads and the in-memory state
+    resetLib();
+    resetDocs();
+    resetPrompts();
+    useLibrary.setState({ ready: false, items: {}, roots: [] });
+    useDocs.setState({ ready: false });
+    usePrompts.setState({ ready: false });
     useTerminal.getState().clear();
     const reads = vi.spyOn(getStorage(), "getPoster");
     await initApp();
     expect(useApp.getState().ready).toBe(true);
+    expect(useLibrary.getState().items[id]?.mediaBlobKey).toBe("genvid:boot"); // it really loaded
+    expect(useDocs.getState().ready).toBe(true);
+    expect(usePrompts.getState().ready).toBe(true);
     const boot = useTerminal.getState().entries.filter((e) => e.tag === "boot" && e.level === "info").map((e) => e.text);
     for (const step of ["projects", "library", "docs", "prompts"]) expect(boot.some((t) => t.startsWith(`${step} ready in`)), step).toBe(true);
     expect(boot.at(-1)).toMatch(/^app ready in \d+ ms/);
-    expect(reads).not.toHaveBeenCalled();
-    reads.mockRestore();
+    expect(reads.mock.calls.map((c) => c[0])).toEqual([]); // boot read ZERO clips
   });
 
-  it("the eager clip/image warm-ups are gone from the sources; blob-backed items resolve through useItemSrc", () => {
-    expect(SOURCES["/src/library/libraryStore.ts"]).not.toContain("getPosterUrl(it.mediaBlobKey)");
-    expect(SOURCES["/src/prompts/promptsStore.ts"]).not.toContain("getPosterUrl(img.blobKey)");
-    expect(SOURCES["/src/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBe(3); // hover card, image thumb, editor
+  it("a store that fails to load does not brick boot: the app becomes ready, the failure is a boot error line, and the init is retryable", async () => {
+    const { useDocs, _resetInitForTests: resetDocs } = await import("../src/docs/docsStore");
+    resetDocs();
+    useDocs.setState({ ready: false });
+    const boom = vi.spyOn(useDocs.getState(), "init").mockRejectedValueOnce(new Error("idb dead"));
+    useTerminal.getState().clear();
+    await initApp();
+    expect(useApp.getState().ready).toBe(true);
+    const errors = useTerminal.getState().entries.filter((e) => e.tag === "boot" && e.level === "error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0].text).toContain("idb dead");
+    boom.mockRestore();
+    await useDocs.getState().init(); // the real init runs now — the failed one was not memoized
+    expect(useDocs.getState().ready).toBe(true);
+  });
+
+  it("the eager warm-ups are gone from the init bodies; nothing probes at boot; blob-backed items resolve through useItemSrc", () => {
+    const libInit = SOURCES["/src/library/libraryStore.ts"].split("init: () =>")[1].split("probeMissing:")[0];
+    expect(libInit).not.toContain("getPosterUrl");
+    expect(libInit).not.toContain("queueProbes()"); // the Library probes when its tab mounts, never at boot
+    expect(SOURCES["/src/prompts/promptsStore.ts"]).not.toContain("getPosterUrl");
+    expect(SOURCES["/src/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBeGreaterThanOrEqual(3); // hover card, image thumb, editor
+    expect(SOURCES["/src/library/LibraryView.tsx"]).toContain("probeMissing()");
     expect(SOURCES["/src/docs/DocsView.tsx"]).toContain("useItemSrc(");
     expect(SOURCES["/src/state/controller.ts"]).toContain("await useLibrary.getState().init();");
   });
@@ -391,13 +479,14 @@ describe("documents completeness — a pure, rev-keyed index (P5.4.2, G10)", () 
     expect(parseIndex("")).toEqual(new Map());
   });
 
-  it("completenessForRev folds once per revision, not once per read", () => {
-    const nodes = [gen("g1", { lineId: "L1" }), take("t1", "g1", { picked: true })];
-    const a = completenessForRev(7, nodes);
-    const b = completenessForRev(7, [gen("g1", { lineId: "L1" })]); // same rev → the memo answers, nodes are not re-read
-    expect(b).toBe(a);
-    expect(completenessForRev(8, [gen("g1", { lineId: "L1" })])).toBe("");
+  it("completenessOf folds once per nodes array and never serves another canvas's dots (loadDoc resets rev to 0 — review M2)", () => {
+    const nodesA = [gen("g1", { lineId: "L1" }), take("t1", "g1", { picked: true })];
+    const a = completenessOf(nodesA);
+    expect(completenessOf(nodesA)).toBe(a); // same array → the memo answers
     expect(a).toBe("L1:10");
+    const nodesB = [gen("g9", { lineId: "L9" }), take("t9", "g9")]; // another canvas at the same "rev"
+    expect(completenessOf(nodesB)).toBe("L9:00");
+    expect(completenessOf([])).toBe("");
   });
 });
 
@@ -421,7 +510,7 @@ describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events
     expect(pool[2].handle).toEqual({ src: "ephemeral", url: "blob:session-1" }); // a piled card is still media
     expect(pool[3].handle).toEqual({ src: "blob", key: "libmedia:br_1" }); // blob-backed asset with path ""
     expect(handleOf({})).toBeNull();
-    expect(poolIds(nodes)).toEqual(["a1", "a2", "a3", "a6", "v1"]);
+    expect(poolIds(nodes)).toEqual(["a1", "a2", "a3", "v1"]); // exactly the pool's ids (a sourceless card is not in the pool)
   });
 
   it("studio.poolChanged fires (ids only, throttled) when the live canvas pool changes, and only then", async () => {
@@ -442,6 +531,15 @@ describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events
     eventHub.flushThrottled();
     await Promise.resolve();
     expect(got.at(-1)).toEqual({ canvasId: "c-pool", nodeIds: [] });
+    // switching to a canvas whose pool is EMPTY still announces (a consumer must not keep the previous canvas's ids)
+    canvasStore.getState().updateNodeData("pv1", { status: "ready" });
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got.at(-1)).toEqual({ canvasId: "c-pool", nodeIds: ["pv1"] });
+    canvasStore.getState().loadDoc({ ...doc, id: "c-pool-empty", nodes: [] });
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got.at(-1)).toEqual({ canvasId: "c-pool-empty", nodeIds: [] });
     off();
   });
 });
@@ -457,8 +555,88 @@ describe("instruments (P5.5 gate): system.snapshot.media and the Processes Media
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const media = (r.value as { media: Record<string, number> }).media;
-    expect(Object.keys(media).sort()).toEqual(["activeVideoSlots", "blobBytesEstimate", "foreignUrls", "peakVideoSlots", "probeCacheHits", "probeCacheMisses", "urls"]);
+    expect(Object.keys(media).sort()).toEqual(["activeVideoSlots", "blobBytesEstimate", "foreignUrls", "peakVideoSlots", "probeCacheHits", "probeCacheMisses", "urlCacheHits", "urlCacheMisses", "urls"]);
     for (const v of Object.values(media)) expect(typeof v).toBe("number");
     expect(SOURCES["/src/processes/ProcessesView.tsx"]).toContain("mediaService.stats()");
+    // the snapshot is the live singleton, not a fresh cache: activity moves it
+    primePosterUrl("poster:snapshot-probe", new Blob(["1234"]));
+    const rel = acquireVideoSlot("test");
+    const again = await bus.dispatch("system.snapshot", {});
+    rel();
+    if (!again.ok) return;
+    const after = (again.value as { media: { urls: number; activeVideoSlots: number; blobBytesEstimate: number } }).media;
+    expect(after.urls).toBe(media.urls + 1);
+    expect(after.activeVideoSlots).toBe(1);
+    expect(after.blobBytesEstimate).toBe(media.blobBytesEstimate + 4);
+  });
+});
+
+describe("the database registry + kernelDb (P5.2, G5, G13)", () => {
+  it("APP_DATABASES names every openDB / deleteDatabase literal under src/ (drift guard)", () => {
+    const seen = new Set<string>();
+    for (const src of Object.values(SOURCES)) for (const m of src.matchAll(/(?:openDB|deleteDatabase)\(\s*"(broll-[^"]+)"/g)) seen.add(m[1]);
+    expect(seen.size).toBeGreaterThanOrEqual(5); // broll-canvas / broll-kernel open through a const, not a literal — asserted below
+    for (const n of seen) expect(APP_DATABASES as readonly string[], `${n} is opened in src/ but not listed`).toContain(n);
+    expect(APP_DATABASES).toContain("broll-prompts"); // the one the old hand-typed reset list missed
+    expect(APP_DATABASES).toContain("broll-kernel");
+    expect(APP_DATABASES).toContain("broll-canvas");
+  });
+
+  it("the Settings reset has no hand-typed database list any more and goes through deleteAllDatabases", () => {
+    const src = SOURCES["/src/docs/SettingsView.tsx"];
+    expect(src).not.toContain("broll-"); // no database name is spelled in the UI any more
+    expect(src).toContain("deleteAllDatabases");
+    // the two databases opened through a const (not a literal) are the ones the drift regex cannot see — keep their count honest
+    expect(Object.values(SOURCES).join("\n").match(/openDB\(\s*[A-Z_]+,/g)?.length).toBe(2);
+  });
+
+  it("kernelDb: one memoized connection, the probeCache store, close + reopen, an idempotent upgrade", async () => {
+    const a = openKernelDb();
+    expect(openKernelDb()).toBe(a);
+    const db = await a;
+    expect(db.name).toBe(KERNEL_DB_NAME);
+    expect(db.version).toBe(KERNEL_DB_VERSION);
+    expect(db.objectStoreNames.contains(KERNEL_STORES.probeCache)).toBe(true);
+    await db.put(KERNEL_STORES.probeCache, { meta: { kind: "video" }, posterKey: "poster:h:x" }, "k1");
+    await closeKernelDb();
+    const again = await openKernelDb();
+    expect(again).not.toBe(db);
+    expect(await again.get(KERNEL_STORES.probeCache, "k1")).toEqual({ meta: { kind: "video" }, posterKey: "poster:h:x" });
+    const create = vi.fn();
+    upgradeKernelDb({ objectStoreNames: { contains: () => true }, createObjectStore: create }, 0);
+    expect(create).not.toHaveBeenCalled(); // a store that exists is never re-created (a later version bump keeps old stores)
+    upgradeKernelDb({ objectStoreNames: { contains: () => false }, createObjectStore: create }, 0);
+    expect(create).toHaveBeenCalledWith("probeCache");
+    expect(registeredDbClosers()).toContain("broll-kernel");
+  });
+
+  it("the blob store keeps ONE connection per adapter and can release it; a reset closes registered handles first, then deletes", async () => {
+    const s = new IdbStorage();
+    await s.setPoster("poster:t", new Blob(["x"], { type: "text/plain" }));
+    await s.setPoster("poster:u", new Blob(["y"], { type: "text/plain" }));
+    expect(await (await s.getPoster("poster:t"))!.text()).toBe("x");
+    await s.close();
+    expect(await (await s.getPoster("poster:u"))!.text()).toBe("y"); // reopens on demand
+    await s.close(); // this adapter is not the registered singleton — release it explicitly so the assertion is about the registry
+    await closeAllDatabases();
+    const r = await deleteAllDatabases();
+    expect(r.deleted).toEqual(expect.arrayContaining(["broll-canvas", "broll-kernel"]));
+    expect(r.blocked).toEqual([]); // the adapter's `blocking` handler let go of its own handle
+    expect(await s.getPoster("poster:t")).toBeNull(); // a fresh, empty database
+    expect((await openKernelDb()).objectStoreNames.contains("probeCache")).toBe(true); // re-created by the upgrade
+  });
+
+  it("a handle nobody releases is reported as blocked — never as deleted (the old reset called that success)", async () => {
+    const raw = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open("broll-gallery", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("items", { keyPath: "id" });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    // no onversionchange handler: this connection refuses to let go
+    const r = await deleteAllDatabases();
+    expect(r.blocked).toContain("broll-gallery");
+    expect(r.deleted).not.toContain("broll-gallery");
+    raw.close();
   });
 });

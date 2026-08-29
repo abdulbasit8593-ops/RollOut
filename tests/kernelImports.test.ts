@@ -88,3 +88,20 @@ describe("kernel folder rule (§4)", () => {
     expect(offendersIn("/src/kernel/protocol/x.ts", 'const x = await import("react");')).toHaveLength(1);
   });
 });
+
+describe("the kernel folders the rule must keep covering", () => {
+  it("sees the Phase 4/5 kernel files (deleting a folder must not silently shrink the rule)", () => {
+    const keys = Object.keys(SOURCES);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "/src/kernel/runs/runRegistry.ts",
+        "/src/kernel/media/urlCache.ts",
+        "/src/kernel/media/probeCache.ts",
+        "/src/kernel/media/mediaService.ts",
+        "/src/kernel/services/kernelDb.ts",
+        "/src/kernel/services/databases.ts",
+        "/src/kernel/kernel.ts",
+      ]),
+    );
+  });
+});

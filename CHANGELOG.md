@@ -6,7 +6,7 @@
 - Library ← Canvas passes references (no `libmedia:` copies for canvas-born/disk media); both librarification doors agree on one `br_` identity; Send-to-Library stamps `libraryItemId`.
 - Boot awaits memoized library/docs/prompts inits with a Terminal trace and reads zero media bytes (warm-ups dropped; `useItemSrc`).
 - Documents completeness is a pure, rev-keyed index; `DroppedFile` gained optional `size`/`lastModified`.
-- Handbook `media-plane.md` written in full (seven golden rules + instruments, the life of one video, the named exceptions). Tests 34 files / 253 → 35 files / 276; `flowEngine`/`correlation`/`canvasEvents`/`runs` untouched.
+- Handbook `media-plane.md` written in full (seven golden rules + instruments, the life of one video, the named exceptions). Review round: session drops never cache (the ephemeral check runs first), the completeness memo cannot go stale across canvases, a failed store load no longer bricks boot, stale probe-cache hits are forgotten, `media.urlReplaced` keeps mounted consumers honest, the Library probes when its tab mounts. Tests 34 files / 253 → 35 files / 282; `flowEngine`/`correlation`/`canvasEvents`/`runs` untouched.
 
 ## Phase 4 — Runs, cancellation, the Processes tab
 - `src/kernel/runs/`: the run registry — `RunRecord` lifecycle through the protocol matrix, `run.created/statusChanged/progress/finished` (plain data), last-100 ring, read-time `stalled`, cancel by run or by node.

@@ -215,7 +215,7 @@ Two details worth knowing now:
                                                   AssetNode re-renders with the thumbnail
 ```
 
-Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCanvas.tsx:376-382](../../src/canvas/FlowCanvas.tsx#L376-L382) → [controller.ts:312-322](../../src/state/controller.ts#L312-L322) → [canvasStore.ts:239-266](../../src/state/canvasStore.ts#L239-L266) → [controller.ts:271-310](../../src/state/controller.ts#L271-L310). Full detail in chapters 07 and 08.
+Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCanvas.tsx:376-382](../../src/canvas/FlowCanvas.tsx#L376-L382) → [controller.ts:312-322](../../src/state/controller.ts#L405) → [canvasStore.ts:239-266](../../src/state/canvasStore.ts#L239-L266) → [controller.ts:271-310](../../src/state/controller.ts#L341). Full detail in chapters 07 and 08.
 
 ### 4.3 …you press Run on an Image Generator
 
@@ -263,8 +263,8 @@ The project is about 16,000 lines of TypeScript/TSX plus 20 lines of Rust (Phase
 | [src/media/](../../src/media/) | probing files for thumbnails, the ingest queue, the poster-URL hook + shims over the kernel URL cache (`posterUrls.ts`), the media-plane wiring (`mediaWiring.ts`), `useVideoSlot`, grid placement, fullscreen | 08 |
 | [src/gen/](../../src/gen/) | generation: engine seam, job queue, placeholder painter, FlowPilot client, models catalog, the feature brain | 09, 10 |
 | [src/terminal/](../../src/terminal/) | the terminal drawer and its store | 09, 14 |
-| [src/library/](../../src/library/) | the Library tab (scan, hash, manifests, editor, export, canvas bridge) | 11 |
-| [src/docs/](../../src/docs/) | the Documents tab (parse scripts, marks, frames, canvas builder, settings) | 12 |
+| [src/library/](../../src/library/) | the Library tab (scan, hash, manifests, editor, export, canvas bridge); `useItemSrc.ts` — a library item's playable source as a hook (blob-backed items resolve lazily, Phase 5) | 11 |
+| [src/docs/](../../src/docs/) | the Documents tab (parse scripts, marks, frames, canvas builder, settings); `completeness.ts` — the documents completeness index (pure, Phase 5) | 12 |
 | [src/prompts/](../../src/prompts/), [src/gallery/](../../src/gallery/) | the Prompts tab + picker; `galleryStore.ts` — the Gallery's store, kept after Phase 0 removed the Gallery's UI (its `publish` action is deprecated; nothing in `src/` imports the file, one test does) | 13 |
 | [src/shortcuts/](../../src/shortcuts/) | keymap (data), the key listener, the `?` cheatsheet | 15 |
 | [src/kernel/](../../src/kernel/) | the kernel: `protocol/` (the shared vocabulary — zod schemas for commands, events, runs, media, manifests), `commands/` (the command bus + action log), `events/` (the event hub + the pending-work stream), `runs/` (the run registry — every slow job's guaranteed lifecycle, Phase 4), `media/` (the media plane, Phase 5: the URL cache, the probe cache, video slots, the Studio pool selector, `MediaService`), `services/` (`kernelDb` — the versioned `broll-kernel` database; the one list of app databases behind Factory reset) and `kernel.ts` (`KernelApi`: dispatch/on/getRuns/cancelRun/getSnapshot, assembled by injection). Imports no React, React Flow, Tauri, zustand or app folder | 17 |

@@ -69,7 +69,9 @@ export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
   return out;
 }
 
-/** The pool's identity for change detection: sorted node ids. */
+/** The pool's identity for change detection: the pool's node ids, sorted (exactly what `readyVideoPool` contains). */
 export function poolIds(nodes: readonly PoolNode[]): string[] {
-  return nodes.filter(isReadyVideo).map((n) => n.id).sort();
+  return readyVideoPool(nodes)
+    .map((e) => e.nodeId)
+    .sort();
 }

@@ -130,7 +130,7 @@ function RunRow({ r, now }: { r: RunView; now: number }) {
 
 export function ProcessesView() {
   const { active, recent } = useRuns();
-  const now = useTick(active.length > 0 ? 1000 : 0);
+  const now = useTick(active.length > 0 ? 1000 : 2000); // idle: a slow tick keeps the Media card honest (video slots move without runs)
   const queue = queueStats();
   const ingest = ingestStats();
   const pending = useApp((s) => s.queuePending);
@@ -168,7 +168,7 @@ export function ProcessesView() {
         <div className="proc-card" title="The media plane (Phase 5): one object URL per clip per session — this number must not move when you switch tabs">
           <div className="proc-card-title">Media</div>
           <div className="proc-big">{media.urls}<small> URLs · {mb} MB</small></div>
-          <div className="proc-sub">{media.activeVideoSlots} video slot{media.activeVideoSlots === 1 ? "" : "s"} (peak {media.peakVideoSlots}) · probe cache {media.probeCacheHits} hit / {media.probeCacheMisses} miss</div>
+          <div className="proc-sub">{media.activeVideoSlots} video slot{media.activeVideoSlots === 1 ? "" : "s"} (peak {media.peakVideoSlots}) · probe cache {media.probeCacheHits} hit / {media.probeCacheMisses} miss · URL cache {media.urlCacheHits} hit / {media.urlCacheMisses} read · {media.foreignUrls} foreign</div>
         </div>
         <div className="proc-card">
           <div className="proc-card-title">Terminal</div>

@@ -18,7 +18,8 @@ import { canvasStore } from "./canvasStore";
 import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
-import { primePosterUrl } from "../media/posterUrls";
+import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
+import type { ProbeResult } from "../media/probe";
 import { filterMedia, pickMediaFiles, statFile, toMediaSrc } from "../platform/platform";
 import { contentPosterKey, probeCache, probeCacheKey } from "../kernel/media/probeCache";
 import { kindFromName } from "../utils/format";
@@ -120,11 +121,17 @@ async function bootStep(name: string, fn: () => Promise<void>): Promise<void> {
 export async function initApp(): Promise<void> {
   const t0 = performance.now();
   await bootStep("projects", () => useProjects.getState().init());
-  await Promise.all([
+  // a slice that fails to load must not brick the app: it is logged, the rest boots, and its init is retryable (review M3)
+  const results = await Promise.allSettled([
     bootStep("library", async () => (await import("../library/libraryStore")).useLibrary.getState().init()),
     bootStep("docs", () => useDocs.getState().init()),
     bootStep("prompts", async () => (await import("../prompts/promptsStore")).usePrompts.getState().init()),
   ]);
+  for (const r of results) {
+    if (r.status !== "rejected") continue;
+    const err = r.reason;
+    term.error("boot", `a store failed to load — the app continues without it: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
+  }
   term.info("boot", `app ready in ${Math.round(performance.now() - t0)} ms (no media read at boot)`);
   useApp.getState().setReady(true);
 }
@@ -323,11 +330,14 @@ const cardSizeFor = (width: number, height: number) => (width >= height ? { widt
 
 /** size + mtime for the cache key: the browser File already knows them; a disk path is stat-ed once; session blobs never cache. */
 async function identify(file: DroppedFile): Promise<{ size: number; mtime: number } | null> {
+  if (file.ephemeral) return null; // FIRST: a session blob URL is new every session and every re-drop — a cache row could never hit (review M1)
   if (file.size !== undefined && file.lastModified !== undefined) return { size: file.size, mtime: file.lastModified };
-  if (file.ephemeral) return null;
   const st = await probeDeps.stat(file.path);
   return st ? { size: st.size, mtime: st.lastModified } : null;
 }
+
+/** Probes in flight by cache key — two nodes of one file dropped together share ONE decode and one poster. */
+const probing = new Map<string, Promise<{ result: ProbeResult; posterKey: string }>>();
 
 /**
  * Queue probe+poster jobs for freshly created placeholder nodes. Exported so
@@ -335,8 +345,10 @@ async function identify(file: DroppedFile): Promise<{ size: number; mtime: numbe
  * Callers announce work.pendingChanged(+n) beforehand; each job announces -1
  * as it finishes (Phase 3 — the counter lives behind the event hub now).
  * Phase 5: the probe cache is consulted FIRST — a hit hydrates the card from
- * `{meta, posterKey}` without creating a <video>; posters of dropped files are
- * content-keyed (`poster:h:<hash>`) and shared by every node of that file.
+ * `{meta, posterKey}` without creating a <video> (after checking the shared
+ * poster still exists); posters of dropped files are content-keyed
+ * (`poster:h:<hash>`) and shared by every node of that file; two nodes of one
+ * file probed together share one in-flight decode.
  */
 export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): void {
   for (const { nodeId, file } of created) {
@@ -349,50 +361,64 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
       run: async () => {
         const t0 = performance.now();
         safeTransition(run.runId, "running");
+        const ctx = { nodeId, runId: run.runId };
         try {
           const ident = await identify(file);
+          const cacheKey = ident ? probeCacheKeyOf(file.path, ident) : null;
           const hit = ident ? await probeCache.lookup(file.path, ident.size, ident.mtime, { nodeId }) : null;
-          if (hit) {
-            // the cache knows this file: no decoder, no poster write — the shared poster URL resolves lazily
+          // a hit counts only while its shared poster still exists (a partial reset can wipe posters but not the cache)
+          if (hit && (await getPosterUrl(hit.posterKey))) {
             const m = hit.meta;
             canvasStore.getState().hydrateAsset(
               nodeId,
               { status: "ready", durationSec: m.durationSec, width: m.width, height: m.height, posterKey: hit.posterKey, avgColor: m.avgColor },
               cardSizeFor(m.width ?? 1, m.height ?? 1),
             );
-            eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: true }, { nodeId, runId: run.runId });
+            term.debug("ingest", `cache hit ${file.name} — no decoder touched`, undefined, ctx);
+            eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: true }, ctx);
             safeTransition(run.runId, "done");
             return;
           }
-          const src = toMediaSrc(file.path, file.ephemeral);
-          const result = await probeDeps.probe(src, kind);
-          const posterKey = ident ? contentPosterKey(probeCacheKeyOf(file.path, ident)) : `poster:${nodeId}`;
-          await getStorage().setPoster(posterKey, result.poster);
-          primePosterUrl(posterKey, result.poster);
+          if (hit) await probeCache.forget(hit.cacheKey); // a stale record (its poster is gone): probe again and re-remember
+          let job = cacheKey ? probing.get(cacheKey) : undefined;
+          const joined = Boolean(job);
+          if (!job) {
+            job = (async () => {
+              const src = toMediaSrc(file.path, file.ephemeral);
+              const result = await probeDeps.probe(src, kind);
+              const posterKey = cacheKey ? contentPosterKey(cacheKey) : `poster:${nodeId}`;
+              await getStorage().setPoster(posterKey, result.poster);
+              primePosterUrl(posterKey, result.poster);
+              if (ident && cacheKey) {
+                await probeCache.remember(file.path, ident.size, ident.mtime, {
+                  meta: { kind, durationSec: result.durationSec, width: result.width, height: result.height, avgColor: result.avgColor, posterKey },
+                  posterKey,
+                });
+              }
+              return { result, posterKey };
+            })();
+            if (cacheKey) {
+              const k = cacheKey;
+              probing.set(k, job);
+              job.then(
+                () => probing.delete(k),
+                () => probing.delete(k),
+              );
+            }
+          }
+          const { result, posterKey } = await job;
           canvasStore.getState().hydrateAsset(
             nodeId,
-            {
-              status: "ready",
-              durationSec: result.durationSec,
-              width: result.width,
-              height: result.height,
-              posterKey,
-              avgColor: result.avgColor,
-            },
+            { status: "ready", durationSec: result.durationSec, width: result.width, height: result.height, posterKey, avgColor: result.avgColor },
             cardSizeFor(result.width, result.height),
           );
-          if (ident) {
-            await probeCache.remember(file.path, ident.size, ident.mtime, {
-              meta: { kind, durationSec: result.durationSec, width: result.width, height: result.height, avgColor: result.avgColor, posterKey },
-              posterKey,
-            });
-          }
-          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: false }, { nodeId, runId: run.runId });
+          if (joined) term.debug("ingest", `${file.name} shared an in-flight probe`, undefined, ctx);
+          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: false }, ctx);
           safeTransition(run.runId, "done");
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           canvasStore.getState().hydrateAsset(nodeId, { status: "error", error: message });
-          eventHub.emit("ingest.probed", { nodeId, ok: false, ms: Math.round(performance.now() - t0), error: message }, { nodeId, runId: run.runId });
+          eventHub.emit("ingest.probed", { nodeId, ok: false, ms: Math.round(performance.now() - t0), error: message }, ctx);
           safeTransition(run.runId, "failed", err);
         } finally {
           workPending(-1, "ingest", { nodeId });

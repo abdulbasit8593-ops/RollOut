@@ -15,7 +15,7 @@ import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
 import { dispatch } from "../kernel/commands/bus";
 import { getRf } from "./rfInstance";
-import { completenessForRev, markComplete, parseIndex } from "../docs/completeness";
+import { completenessOf, markComplete, parseIndex } from "../docs/completeness";
 
 const SEP = "\u241E";
 
@@ -62,8 +62,8 @@ export function LinesNav() {
   }, [storageKey]);
   const drag = useRef<{ x: number; w: number } | null>(null);
 
-  // done/liked per stamp, from the LIVE canvas — the completeness index, recomputed once per canvas rev (Phase 5, G10)
-  const statusJoined = useCanvas((s) => completenessForRev(s.rev, s.nodes));
+  // done/liked per stamp, from the LIVE canvas — the completeness index, folded once per nodes array (Phase 5, G10)
+  const statusJoined = useCanvas((s) => completenessOf(s.nodes));
   const status = useMemo(() => parseIndex(statusJoined), [statusJoined]);
 
   // "Other": media on this canvas tied to no line/mark

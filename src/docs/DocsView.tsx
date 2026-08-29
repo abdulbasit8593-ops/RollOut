@@ -578,7 +578,7 @@ function ClipCard({ mark, lineId }: { mark: BrollMark; lineId: string }) {
   const [hover, setHover] = useState(false);
   const item = mark.clip ? items[mark.clip.itemId] : undefined;
   // images (and poster-less clips) fall back to the file itself
-  const liveSrc = useItemSrc(item, roots); // blob-backed clips resolve lazily (G9)
+  const liveSrc = useItemSrc(hover || !posterFromKey ? item : undefined, roots); // lazily, and only when hovered or poster-less (G9 / rule 5)
   const poster = posterFromKey ?? liveSrc;
   const src = hover && item && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
   useVideoSlot("docs.card", !!src); // rule 6

@@ -169,7 +169,11 @@ interface DocsState {
   patchMasterPrompt: (docId: string, mpId: string, patch: { name?: string; text?: string; voice?: "he" | "she" }) => void;
 }
 
-let initOnce: Promise<void> | null = null; // one in-flight init (Phase 5, G9)
+let initOnce: Promise<void> | null = null;
+/** Tests only: forget the memoized load so initApp can be exercised again. */
+export function _resetInitForTests(): void {
+  initOnce = null;
+} // one in-flight init (Phase 5, G9)
 export const useDocs = create<DocsState>((set, get) => {
   const persist = (id: string) => {
     const doc = get().docs[id];
@@ -236,7 +240,10 @@ export const useDocs = create<DocsState>((set, get) => {
         if (!raw.projectId && adopt) void d.put("docs", entry); // stamp legacy docs once
       }
       set({ ready: true, docs: map, extras: (extras as ExtrasSettings) ?? DEFAULT_EXTRAS });
-      })()),
+      })().catch((e: unknown) => {
+        initOnce = null; // a failed load is retryable (review M3)
+        throw e;
+      })),
 
     uploadDocument: async () => {
       const file = await new Promise<File | null>((res) => {

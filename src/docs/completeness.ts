@@ -69,9 +69,13 @@ export function parseIndex(joined: string): CompletenessIndex {
   return map;
 }
 
-/** `rev`-keyed memo for the live-canvas selector: the fold runs once per canvas revision, not once per subscriber render. */
-let last: { rev: number; joined: string } | null = null;
-export function completenessForRev(rev: number, nodes: readonly NodeLike[]): string {
-  if (!last || last.rev !== rev) last = { rev, joined: serializeIndex(completenessIndex(nodes)) };
+/**
+ * Memo for the live-canvas selector, keyed on the NODES ARRAY IDENTITY: the store replaces the array on
+ * every mutation and `loadDoc` hands over a new one, so one canvas revision folds once and a canvas
+ * switch never serves the previous canvas's dots (a `rev` key would — `loadDoc` resets rev to 0).
+ */
+let last: { nodes: readonly NodeLike[]; joined: string } | null = null;
+export function completenessOf(nodes: readonly NodeLike[]): string {
+  if (!last || last.nodes !== nodes) last = { nodes, joined: serializeIndex(completenessIndex(nodes)) };
   return last.joined;
 }

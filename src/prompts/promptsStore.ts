@@ -91,7 +91,11 @@ interface PromptsState {
   removeImage: (promptId: string, versionId: string, imageId: string) => void;
 }
 
-let initOnce: Promise<void> | null = null; // one in-flight init (Phase 5, G9)
+let initOnce: Promise<void> | null = null;
+/** Tests only: forget the memoized load so initApp can be exercised again. */
+export function _resetInitForTests(): void {
+  initOnce = null;
+} // one in-flight init (Phase 5, G9)
 export const usePrompts = create<PromptsState>((set, get) => {
   const persist = (id: string) => {
     const p = get().prompts[id];
@@ -130,7 +134,10 @@ export const usePrompts = create<PromptsState>((set, get) => {
         const map: Record<string, PromptEntry> = {};
         for (const p of all) map[p.id] = p; // no eager image warm-up: tiles resolve lazily through usePosterUrl (G9)
         set({ ready: true, prompts: map });
-      })()),
+      })().catch((e: unknown) => {
+        initOnce = null; // a failed load is retryable (review M3)
+        throw e;
+      })),
 
     createPrompt: (kind = "image") => {
       const id = newId("prompt");

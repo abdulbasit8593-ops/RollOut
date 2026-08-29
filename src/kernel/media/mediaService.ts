@@ -21,6 +21,9 @@ export interface MediaStats {
   foreignUrls: number;
   probeCacheHits: number;
   probeCacheMisses: number;
+  /** URL cache answers from memory vs store reads — rule 5's instrument: a tab-switch loop adds hits only */
+  urlCacheHits: number;
+  urlCacheMisses: number;
   /** mounted <video> elements right now (on screen + offscreen) */
   activeVideoSlots: number;
   peakVideoSlots: number;
@@ -91,6 +94,8 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
         foreignUrls: u.foreignUrls,
         probeCacheHits: p.hits,
         probeCacheMisses: p.misses,
+        urlCacheHits: u.hits,
+        urlCacheMisses: u.misses,
         activeVideoSlots: v.active,
         peakVideoSlots: v.peak,
       };
