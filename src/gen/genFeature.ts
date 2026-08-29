@@ -20,6 +20,8 @@ import type { Edge, Node } from "@xyflow/react";
 import { canvasStore, onEdgeCreated } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { workPending } from "../kernel/events/work";
+import { eventHub } from "../kernel/events/hub";
+import type { EventCtx } from "../kernel/protocol/events";
 import { getRf } from "../canvas/rfInstance";
 import gsap from "gsap";
 import {
@@ -175,6 +177,13 @@ function insertBatch(genId: string, created: Node[]): void {
   workPending(created.length, "gen", { nodeId: genId });
 }
 
+/** A result card moved in its lifecycle — announced only for the live canvas (E3). */
+function announceStatus(nodeId: string, status: string, genId: string, batchId: string): void {
+  const canvasId = canvasStore.getState().id;
+  if (!canvasId) return;
+  eventHub.emit("node.statusChanged", { nodeId, status, genId, batchId }, { canvasId, nodeId });
+}
+
 function batchPositions(gen: Node, count: number, card: { w: number; h: number }) {
   const geo = genGeometry(gen);
   const batchIndex = batchesOf(gen.id).length;
@@ -188,7 +197,7 @@ function batchPositions(gen: Node, count: number, card: { w: number; h: number }
 
 /* ------------------------------ generation ------------------------------ */
 
-export async function generateImages(genId: string, opts?: { instant?: boolean }): Promise<void> {
+export async function generateImages(genId: string, opts?: { instant?: boolean; ctx?: EventCtx }): Promise<void> {
   const gen = byId(genId);
   if (!gen) return;
   const gd = gen.data as GenNodeData;
@@ -200,7 +209,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean }
   const card = ASPECT_CARD[aspect];
   const positions = batchPositions(gen, batch, card);
   const batchId = newId("batch");
-  term.info("gen", `run: ${batch}× image — ${model} · ${aspect} — "${prompt.trim().slice(0, 60)}"`);
+  term.info("gen", `run: ${batch}× image — ${model} · ${aspect} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
     const data: GenImageData = {
       status: "queued",
@@ -215,8 +224,10 @@ export async function generateImages(genId: string, opts?: { instant?: boolean }
     return { id: newId("genimg"), type: "genImage", position: pos, data, width: card.w, height: card.h };
   });
   insertBatch(genId, created);
+  for (const n of created) announceStatus(n.id, "queued", genId, batchId);
 
   const jobs = created.map(async (n, i) => {
+    const jobCtx: EventCtx = { ...opts?.ctx, nodeId: n.id };
     try {
       const result = await generateImage({
         prompt,
@@ -224,8 +235,12 @@ export async function generateImages(genId: string, opts?: { instant?: boolean }
         aspect,
         seed: (Date.now() % 100000) + i * 977,
         label: `image "${(n.data as GenImageData).name}" ${i + 1}/${created.length}`,
+        ctx: jobCtx,
         onStatus: (phase) => {
-          if (phase === "generating") canvasStore.getState().updateNodeData(n.id, { status: "generating" });
+          if (phase === "generating") {
+            canvasStore.getState().updateNodeData(n.id, { status: "generating" });
+            announceStatus(n.id, "generating", genId, batchId);
+          }
         },
       });
       const blobKey = `genimg:${n.id}`;
@@ -238,11 +253,13 @@ export async function generateImages(genId: string, opts?: { instant?: boolean }
         height: result.height,
         avgColor: result.avgColor,
       });
+      announceStatus(n.id, "ready", genId, batchId);
     } catch (err) {
       // The queue already error-logged the full detail; the card carries the
       // same code-prefixed short reason so failures read identically on the
       // canvas and in the terminal.
       canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
+      announceStatus(n.id, "failed", genId, batchId);
     } finally {
       workPending(-1, "gen", { nodeId: n.id });
     }
@@ -254,7 +271,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean }
   if (opts?.instant) await settle;
 }
 
-export async function generateVideos(genId: string, opts?: { instant?: boolean }): Promise<void> {
+export async function generateVideos(genId: string, opts?: { instant?: boolean; ctx?: EventCtx }): Promise<void> {
   const gen = byId(genId);
   if (!gen) return;
   const gd = gen.data as GenNodeData;
@@ -282,8 +299,10 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean }
     return { id: newId("genvid"), type: "genVideo", position: pos, data, width: card.w, height: card.h };
   });
   insertBatch(genId, created);
+  for (const n of created) announceStatus(n.id, "queued", genId, batchId);
 
   const jobs = created.map(async (n, i) => {
+    const jobCtx: EventCtx = { ...opts?.ctx, nodeId: n.id };
     try {
       const result = await generateVideo({
         prompt,
@@ -293,8 +312,12 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean }
         mode: gd.mode ?? DEFAULT_VIDEO_MODE,
         seed: (Date.now() % 100000) + i * 977,
         label: `video "${(n.data as GenVideoData).name}" ${i + 1}/${created.length}`,
+        ctx: jobCtx,
         onStatus: (phase) => {
-          if (phase === "generating") canvasStore.getState().updateNodeData(n.id, { status: "generating" });
+          if (phase === "generating") {
+            canvasStore.getState().updateNodeData(n.id, { status: "generating" });
+            announceStatus(n.id, "generating", genId, batchId);
+          }
         },
       });
       const blobKey = `genvid:${n.id}`;
@@ -311,8 +334,10 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean }
         height: result.height,
         avgColor: result.avgColor,
       });
+      announceStatus(n.id, "ready", genId, batchId);
     } catch (err) {
       canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
+      announceStatus(n.id, "failed", genId, batchId);
     } finally {
       workPending(-1, "gen", { nodeId: n.id });
     }

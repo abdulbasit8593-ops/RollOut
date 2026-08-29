@@ -53,10 +53,11 @@ export function registerGenCommands(bus: CommandBus): void {
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    async ({ genId }) => {
+    async ({ genId }, ctx) => {
       const n = requireGenerator(genId);
-      if (n.type === "imageGen") await generateImages(genId);
-      else await generateVideos(genId);
+      const runCtx = { ...ctx.ctx, commandId: ctx.commandId, nodeId: genId };
+      if (n.type === "imageGen") await generateImages(genId, { ctx: runCtx });
+      else await generateVideos(genId, { ctx: runCtx });
     },
   );
 

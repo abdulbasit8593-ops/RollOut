@@ -22,6 +22,7 @@ import { flowTransport } from "./flow/flowClient";
 import { getFlowConfig } from "./flow/flowConfig";
 import type { FlowTransport, JobPhase, JobPriority } from "./flow/flowTypes";
 import { term } from "../terminal/terminalStore";
+import type { EventCtx } from "../kernel/protocol/events";
 
 export type EngineMode = "placeholder" | "flow";
 
@@ -85,6 +86,8 @@ export interface GenerateRequest {
   label?: string;
   /** lifecycle reporter — drives the card's queued/generating states */
   onStatus?: (phase: JobPhase) => void;
+  /** correlation ids for the queue narration (Phase 3); additive, optional */
+  ctx?: EventCtx;
 }
 
 export interface GenerateResult {
@@ -97,11 +100,12 @@ export interface GenerateResult {
 export async function generateImage(req: GenerateRequest): Promise<GenerateResult> {
   const { w, h } = ASPECT_RENDER[req.aspect];
   const label = req.label ?? `image "${req.prompt.slice(0, 32)}"`;
-  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`);
+  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, req.ctx);
   return submitJob<GenerateResult>({
     label,
     priority: req.priority,
     onPhase: req.onStatus,
+    ctx: req.ctx,
     run: () =>
       transport().generateImage({
         prompt: req.prompt,
@@ -128,6 +132,8 @@ export interface GenerateVideoRequest {
   priority?: JobPriority;
   label?: string;
   onStatus?: (phase: JobPhase) => void;
+  /** correlation ids for the queue narration (Phase 3); additive, optional */
+  ctx?: EventCtx;
 }
 
 export interface GenerateVideoResult {
@@ -143,11 +149,12 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
   const aspect = req.aspect ?? "9:16";
   const { w, h } = ASPECT_RENDER[aspect];
   const label = req.label ?? `video "${req.prompt.slice(0, 32)}"`;
-  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`);
+  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, req.ctx);
   return submitJob<GenerateVideoResult>({
     label,
     priority: req.priority,
     onPhase: req.onStatus,
+    ctx: req.ctx,
     run: () =>
       transport().generateVideo({
         prompt: req.prompt,

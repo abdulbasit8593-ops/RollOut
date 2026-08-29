@@ -278,7 +278,10 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       return created;
     },
 
-    hydrateAsset: (nodeId, patch, size) =>
+    hydrateAsset: (nodeId, patch, size) => {
+      if (patch.status !== undefined && get().id) {
+        eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
+      }
       set((s) => ({
         rev: s.rev + 1,
         nodes: s.nodes.map((n) =>
@@ -290,7 +293,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
               }
             : n,
         ),
-      })),
+      }));
+    },
 
     commitPrompt: (nodeId, prompt) => {
       const node = get().nodes.find((n) => n.id === nodeId);

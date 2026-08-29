@@ -1,0 +1,60 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { canvasStore } from "../src/state/canvasStore";
+import { generateImages } from "../src/gen/genFeature";
+import { useTerminal } from "../src/terminal/terminalStore";
+import { eventHub } from "../src/kernel/events/hub";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { registerCoreCommands } from "../src/commands/registerCore";
+import { SCHEMA_VERSION } from "../src/types";
+
+beforeEach(() => {
+  canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c-corr", name: "c", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+  useTerminal.getState().clear();
+});
+
+describe("correlation ids travel from the command to the queue narration", () => {
+  it("generateImages(genId, { ctx }) stamps every queue line with the command id and the result node id", async () => {
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
+    await generateImages(genId, { instant: true, ctx: { commandId: "cmd_test" } });
+    const lines = useTerminal.getState().entries.filter((e) => e.tag === "queue");
+    expect(lines.length).toBeGreaterThanOrEqual(4); // queued + start (+ done) per job
+    for (const l of lines) {
+      expect(l.ctx?.commandId).toBe("cmd_test");
+      expect(l.ctx?.nodeId).toMatch(/^genimg_/);
+    }
+  });
+
+  it("gen.run passes its own command id; node.statusChanged fires queued → generating → ready per card", async () => {
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    const statuses: string[] = [];
+    const off = eventHub.on("node.statusChanged", (e) => statuses.push((e.payload as { status: string }).status));
+    const r = await bus.dispatch("gen.run", { genId });
+    expect(r.ok).toBe(true);
+    await new Promise((res) => setTimeout(res, 80)); // the placeholder job settles
+    await Promise.resolve();
+    expect(statuses[0]).toBe("queued");
+    expect(statuses).toContain("generating");
+    expect(statuses.at(-1)).toBe("ready");
+    const queueLine = useTerminal.getState().entries.find((e) => e.tag === "queue");
+    expect(queueLine?.ctx?.commandId).toBe(r.id);
+    off();
+  });
+
+  it("an asset probe failure announces node.statusChanged error (hydrateAsset, gated on the live store)", async () => {
+    const { ingestFiles } = await import("../src/state/controller");
+    const { useApp } = await import("../src/state/appStore");
+    const { vi } = await import("vitest");
+    const statuses: string[] = [];
+    const off = eventHub.on("node.statusChanged", (e) => statuses.push((e.payload as { status: string }).status));
+    ingestFiles([{ path: "/x.png", name: "x.png", ephemeral: false }], { x: 0, y: 0 });
+    await vi.waitFor(() => expect(useApp.getState().queuePending).toBe(0), { timeout: 5000 });
+    await Promise.resolve();
+    expect(statuses).toContain("error"); // the Node probe fails — the card flips processing → error
+    off();
+  });
+});
