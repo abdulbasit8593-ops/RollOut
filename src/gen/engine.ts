@@ -26,6 +26,7 @@ import { isCancellation, type FlowTransport, type JobPhase, type JobPriority } f
 import { term } from "../terminal/terminalStore";
 import type { EventCtx } from "../kernel/protocol/events";
 import { attachCancel, createRun, progress as runProgress, safeTransition } from "../kernel/runs/runRegistry";
+import { eventHub } from "../kernel/events/hub";
 
 export type EngineMode = "placeholder" | "flow";
 
@@ -65,6 +66,7 @@ export function setEngineMode(next: EngineMode): void {
     /* ignore */
   }
   term.info("gen", engineBanner());
+  eventHub.emit("engine.modeChanged", { mode: next }); // the shared EngineChip and system.status re-read from this (Phase 4, F7)
 }
 
 /** One honest sentence about where pixels come from right now. */

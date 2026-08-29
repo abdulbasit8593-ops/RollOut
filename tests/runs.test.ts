@@ -512,3 +512,17 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     expect(canvasStore.getState().nodes.filter((n) => n.type === "genImage")).toHaveLength(0);
   });
 });
+
+describe("engine.modeChanged (F7)", () => {
+  afterEach(() => setEngineMode("placeholder"));
+  it("setEngineMode announces the new mode once; the same mode is silent", async () => {
+    const seen: string[] = [];
+    const off = eventHub.on("engine.modeChanged", (e) => seen.push((e.payload as { mode: string }).mode));
+    setEngineMode("flow");
+    setEngineMode("flow");
+    setEngineMode("placeholder");
+    await Promise.resolve();
+    expect(seen).toEqual(["flow", "placeholder"]);
+    off();
+  });
+});

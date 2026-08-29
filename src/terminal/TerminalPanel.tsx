@@ -16,7 +16,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Braces, Check, ChevronDown, ChevronRight, Copy, Crosshair, Sparkles, Trash2 } from "lucide-react";
 import { formatEntry, useTerminal, type TermEntry, type TermFilter } from "./terminalStore";
-import { engineBanner, getEngineMode, setEngineMode } from "../gen/engine";
+import { engineBanner } from "../gen/engine";
+import { EngineChip } from "../gen/EngineChip";
 import { useApp } from "../state/appStore";
 import { useDocs } from "../docs/docsStore";
 import { documentJson } from "../docs/docsCore";
@@ -129,28 +130,6 @@ function TermLine({ e }: { e: TermEntry }) {
         {e.detail && expanded && <pre className="term-detail">{e.detail}</pre>}
       </div>
     </div>
-  );
-}
-
-/** Header chip: which engine answers Run clicks. Click to switch. */
-function EngineChip() {
-  // subscribe to entries so the chip re-reads the mode after setEngineMode
-  // logs its banner (the mode itself lives outside React state)
-  useTerminal((s) => s.entries.length);
-  const mode = getEngineMode();
-  const flow = mode === "flow";
-  return (
-    <button
-      className={`term-engine ${flow ? "flow" : "fake"}`}
-      title={engineBanner()}
-      onClick={() => {
-        const next = flow ? "placeholder" : "flow";
-        setEngineMode(next);
-        useApp.getState().toast(next === "flow" ? "Engine: FlowPilot (live)" : "Engine: placeholder (fake, free)");
-      }}
-    >
-      {flow ? "FlowPilot" : "Placeholder"}
-    </button>
   );
 }
 
