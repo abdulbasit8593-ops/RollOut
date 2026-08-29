@@ -13,6 +13,8 @@ import { useLibrary } from "../library/libraryStore";
 import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
 import { primePosterUrl } from "../media/posterUrls";
+import { fingerprintBlob, fingerprintPath } from "../library/libraryFs";
+import { isTauri, statFile, toMediaSrc } from "../platform/platform";
 
 function hashIdentity(str: string): string {
   let a = 5381;
@@ -38,6 +40,7 @@ export async function openMediaEditor(node: Node): Promise<void> {
     kind?: string;
     genId?: string;
     prompt?: string;
+    ephemeral?: boolean;
   };
   const lib = useLibrary.getState();
 
@@ -51,27 +54,51 @@ export async function openMediaEditor(node: Node): Promise<void> {
   const identity = d.blobKey ?? d.path ?? node.id;
   const name = d.name ?? (isImage ? "image" : "video");
 
+  // ONE identity for both librarification doors (Phase 5, G8): the fingerprint of the stored bytes —
+  // the same `br_…` id `sendToLibrary` computes. The identity hash is only the fallback when no bytes are reachable.
+  let hash = `c${hashIdentity(identity)}`;
+  let size = 0;
+  if (d.blobKey) {
+    // takes already store their bytes under blobKey/posterKey — the library item points at those SAME keys
+    // (no duplication); the one record read doubles as the URL warm-up so the editor resolves immediately
+    const media = await getStorage().getPoster(d.blobKey);
+    if (media) {
+      primePosterUrl(d.blobKey, media);
+      hash = await fingerprintBlob(media);
+      size = media.size;
+    }
+    if (d.posterKey) {
+      const poster = await getStorage().getPoster(d.posterKey);
+      if (poster) primePosterUrl(d.posterKey, poster);
+    }
+  } else if (d.path && isTauri && !d.ephemeral) {
+    const st = await statFile(d.path);
+    if (st) {
+      hash = await fingerprintPath(d.path, st.size);
+      size = st.size;
+    }
+  } else if (d.path) {
+    try {
+      const blob = await (await fetch(toMediaSrc(d.path, d.ephemeral))).blob();
+      hash = await fingerprintBlob(blob);
+      size = blob.size;
+    } catch {
+      /* session URL gone — keep the identity fallback */
+    }
+  }
+
   const entry: Parameters<typeof lib.ingestExternal>[0] = {
-    hash: `c${hashIdentity(identity)}`,
-    size: 0,
+    hash,
+    size,
     name,
     relKey: identity,
     absPath: !d.blobKey && d.path ? d.path : undefined,
     durationSec: d.durationSec,
     width: d.width,
     height: d.height,
+    ...(d.blobKey ? { mediaBlobKey: d.blobKey } : {}),
+    ...(d.posterKey ? { posterKey: d.posterKey } : {}),
   };
-  // takes already store their bytes under blobKey/posterKey — the library
-  // item points at those SAME keys (no duplication), and we warm the URL
-  // cache so the editor's <video>/<img> resolves immediately
-  if (d.blobKey) {
-    const media = await getStorage().getPoster(d.blobKey);
-    if (media) primePosterUrl(d.blobKey, media);
-    if (d.posterKey) {
-      const poster = await getStorage().getPoster(d.posterKey);
-      if (poster) primePosterUrl(d.posterKey, poster);
-    }
-  }
 
   const cs = canvasStore.getState();
   const id = await lib.ingestExternal(entry, { canvasId: cs.id ?? "canvas", canvasName: cs.name });

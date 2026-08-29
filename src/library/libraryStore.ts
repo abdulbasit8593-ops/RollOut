@@ -83,9 +83,11 @@ interface LibraryState {
   exportManifests: () => Promise<void>;
   exportBrolls: () => Promise<void>;
   toggleBucket: (id: string) => void;
-  /** clips sent over from a canvas tab land under a "Canvas · name" root */
+  /** clips sent over from a canvas tab land under a "Canvas · name" root. Pass KEYS (`mediaBlobKey`/`posterKey`) when the
+   *  bytes are already in the blob store — the item points at them, nothing is copied (Phase 5, G8); blobs are the
+   *  session-only fallback and get copied under `libmedia:`/`libposter:`. */
   ingestExternal: (
-    entry: ExternalEntry & { mediaBlob?: Blob; posterBlob?: Blob },
+    entry: ExternalEntry & { mediaBlob?: Blob; posterBlob?: Blob; mediaBlobKey?: string; posterKey?: string },
     ctx: { canvasId: string; canvasName: string },
   ) => Promise<string>;
 }
@@ -481,15 +483,19 @@ export const useLibrary = create<LibraryState>((set, get) => {
         void saveRoot(root);
       }
       const { items, id } = upsertExternalItem(get().items, root.id, entry, Date.now());
-      // store the bytes + poster so the clip outlives its canvas node
+      // point at the bytes that already exist (G8); copy only session-only blobs so the clip outlives its canvas node
       const patch: Partial<LibraryItem> = {};
-      if (entry.mediaBlob) {
+      if (entry.mediaBlobKey) {
+        patch.mediaBlobKey = entry.mediaBlobKey;
+      } else if (entry.mediaBlob) {
         const mediaBlobKey = `libmedia:${id}`;
         await getStorage().setPoster(mediaBlobKey, entry.mediaBlob);
-        primePosterUrl(mediaBlobKey, entry.mediaBlob, true);
+        primePosterUrl(mediaBlobKey, entry.mediaBlob, true); // replace revokes the orphaned URL (Phase 5, G2)
         patch.mediaBlobKey = mediaBlobKey;
       }
-      if (entry.posterBlob) {
+      if (entry.posterKey) {
+        patch.posterKey = entry.posterKey;
+      } else if (entry.posterBlob) {
         const posterKey = `libposter:${id}`;
         await getStorage().setPoster(posterKey, entry.posterBlob);
         primePosterUrl(posterKey, entry.posterBlob, true);

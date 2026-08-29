@@ -285,3 +285,39 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     }
   });
 });
+
+describe("Library ← Canvas passes references; one identity for one clip (P5.4.1, G8)", () => {
+  it("both doors yield ONE item that points at the canvas keys — no libmedia/libposter copy, one location, both nodes stamped", async () => {
+    const doc: CanvasDoc = { schemaVersion: SCHEMA_VERSION, id: "c-lib", name: "Lib canvas", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
+    canvasStore.getState().loadDoc(doc);
+    await getStorage().setPoster("genvid:v1", new Blob(["clip bytes v1 — the same bytes twice"], { type: "video/webm" }));
+    await getStorage().setPoster("poster:genvid:v1", new Blob(["poster"], { type: "image/jpeg" }));
+    const { useLibrary } = await import("../src/library/libraryStore");
+    await useLibrary.getState().init();
+    const { sendToLibrary } = await import("../src/library/canvasBridge");
+    const { openMediaEditor } = await import("../src/canvas/openMediaEditor");
+    const take = (id: string) => ({
+      id,
+      type: "genVideo",
+      position: { x: 0, y: 0 },
+      data: { status: "ready", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", name: "take", genId: "g", batchId: "b", prompt: "", picked: false, seq: 1, durationSec: 4, width: 720, height: 1280 },
+    });
+    const a = take("gv_a");
+    const b = take("gv_b"); // a duplicate card of the same bytes
+    canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, a, b] as typeof d.nodes, edges: d.edges }), { snapshot: false });
+    const node = (id: string) => canvasStore.getState().nodes.find((n) => n.id === id)!;
+    await openMediaEditor(node("gv_a")); // door 1: double-click
+    await sendToLibrary("gv_b"); // door 2: Send to Library
+    const items = Object.values(useLibrary.getState().items).filter((i) => i.mediaBlobKey === "genvid:v1");
+    expect(items).toHaveLength(1);
+    const item = items[0];
+    expect(item.id).toMatch(/^br_[0-9a-f]{16}$/);
+    expect(item.id).not.toMatch(/^br_c/); // the fingerprint, not the identity hash
+    expect(item.posterKey).toBe("poster:genvid:v1");
+    expect(item.locations).toHaveLength(1); // both doors name the clip by its blob key
+    expect(await getStorage().getPoster(`libmedia:${item.id}`)).toBeNull(); // no copy
+    expect(await getStorage().getPoster(`libposter:${item.id}`)).toBeNull();
+    expect((node("gv_a").data as { libraryItemId?: string }).libraryItemId).toBe(item.id);
+    expect((node("gv_b").data as { libraryItemId?: string }).libraryItemId).toBe(item.id);
+  });
+});
