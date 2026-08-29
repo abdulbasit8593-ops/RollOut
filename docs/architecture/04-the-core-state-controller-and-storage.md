@@ -474,6 +474,8 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 **(a) Purpose.** "The controller is the traffic cop between the two stores and storage. Components never talk to storage directly — they call these functions." ([controller.ts:1-3](../../src/state/controller.ts#L1)). The header also carries the file-drop trace ([controller.ts:5-10](../../src/state/controller.ts#L5)).
 
+**Phase 3 (2026-08-29).** The controller became an event source: `saveNow` announces `canvas.saved` (only AFTER the IndexedDB put), `openCanvas` announces `canvas.opened`, the ingest pipeline announces `ingest.dropped` / `ingest.probed` and counts through the synchronous `work.pendingChanged` stream (`bumpQueue` is gone — one adapter in `appStore.ts` keeps `queuePending` for the StatusBar). `canvas.switch` stays console-only (chapter 17, E2).
+
 **Phase 2 (2026-08-29).** The UI no longer calls these functions directly — it dispatches `workspace.*` / `project.*` / `canvas.ingestFiles` / `canvas.importViaPicker` commands whose handlers (`src/commands/defs/workspace.ts`, `project.ts`, `canvas.ts`) call them; the "Called by" column below therefore names the *command* path for user actions (`TabsBar.tsx` → `workspace.switchCanvas` → `switchToCanvas`). Two bodies changed: `leaveProject` now calls `canvasStore.reset()` so the gate never sits over a live, autosaving canvas (C3), and `deleteActiveCanvas` chooses its neighbours inside the active project (decision D1, `tests/controller.test.ts`).
 
 **(b) Exports and callers (all verified by grep):**

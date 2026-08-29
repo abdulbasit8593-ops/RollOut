@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3 — Event bus + structured terminal
+- `src/kernel/events/`: the hub (microtask delivery, `ns.*`/`*` patterns, keep-last throttle, DEV payload guard, contained listeners) + the synchronous `work.pendingChanged` stream.
+- Sources: the command bus emits for real; `canvas.changed` (throttled ~10/s, "rev moved"), `canvas.saved` (after the IndexedDB put), `canvas.opened`, `canvas.edgeCreated` (after `onEdgeCreated`), `node.statusChanged`, `ingest.dropped/probed`; the 7 `bumpQueue` sites replaced (adapter in `appStore.ts`, clamp at 0).
+- Structured terminal: entries carry `ts` + correlation `ctx` (`term.withCtx`); subscribes to `command.failed` (never `*`); announces `terminal.entry`; clickable node entries center the card; **Copy for AI** on warn/error with `__APP_VERSION__`.
+- Correlation end to end: `gen.run` → generators → engine → job queue narration (three additive `ctx?` fields).
+- Tests 27 files / 195 → 32 files / 223; `flowEngine.test.ts` untouched (one error entry per failed job still pinned).
+
 ## Phase 2 — The command bus
 - `src/kernel/commands/`: the bus (`dispatch`, registry, injected availability probes, zod-validated params, action log ring of 200, double-snapshot guard) — failures are values, never throws.
 - `src/commands/`: 69 core commands registered over the existing doorway functions (canvas, gen, workspace, project, view/tool/help/terminal, library, prompts, docs, and the `graph.get` / `workspace.list` / `system.status` / `commands.list` queries); every UI button, menu and key dispatches (`tests/commandGate.test.ts` + `verify.sh` enforce it).

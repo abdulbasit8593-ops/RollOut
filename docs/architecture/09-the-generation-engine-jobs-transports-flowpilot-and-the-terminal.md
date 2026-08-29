@@ -289,7 +289,7 @@ The queue and its jobs live only in memory. If the app closes while a card is `q
 
 ---
 
-### 5.2 [src/gen/jobQueue.ts](../../src/gen/jobQueue.ts) — three lanes, two slots, one narrator
+### 5.2 [src/gen/jobQueue.ts](../../src/gen/jobQueue.ts) — three lanes, two slots, one narrator (Phase 3: `JobOptions.ctx?` stamps every narration line; `onPhase` reports all four steps — queued, generating, ready, failed)
 
 **(a) Purpose.** A small in-memory queue so that (header, [jobQueue.ts:1-12](../../src/gen/jobQueue.ts#L1-L12)) *"at most `concurrency` requests hit the API at once (like ingestQueue), priority lanes are respected (high → normal → low, FIFO within a lane), every lifecycle transition … is reported to the caller AND narrated in the terminal with timings."* It is **transport-agnostic**: `run` is any async function.
 
@@ -550,6 +550,8 @@ Two plain-words causes: (1) the FlowPilot program is not started; (2) it is star
 
 ---
 
+**Phase 3 (structured terminal).** `TermEntry` gained `ts?: number` (numeric time — `time` is a locale string) and `ctx?: EventCtx` (correlation ids); `push` takes them as optional 5th argument, `term.debug/info/warn/error` take a 4th, and `term.withCtx(ctx)` pre-binds them for a whole flow (the job queue narrates through it, so every `queue` line carries the command id and the result card id). `formatEntry` appends ` · node=… cmd=…` when ids are present. The store also SUBSCRIBES to the event hub: `command.failed` becomes a `cmd` line (soft codes warn, real failures error — `SOFT_CODES` lives here now), and every push announces `terminal.entry {id, level, tag}` — ids only, never the text. It never subscribes to `*` (a wildcard would evict real errors from the 600-entry ring).
+
 ### 5.9 [src/terminal/TerminalPanel.tsx](../../src/terminal/TerminalPanel.tsx) — the right-docked terminal (the one that is mounted)
 
 **(a) Purpose.** The terminal as *"a right-docked panel (a real flex sibling of the canvas, like the embedded library) toggled by the Terminal icon in the tools rail. Open by default"* ([TerminalPanel.tsx:1-15](../../src/terminal/TerminalPanel.tsx#L1-L15)). Mounted exactly once, in [BrollCanvasApp.tsx:82](../../src/BrollCanvasApp.tsx#L82), inside `.canvas-wrap` next to `CanvasLibPanel` and `ToolsRail`.
@@ -582,6 +584,8 @@ Private: `copyText` ([25-44](../../src/terminal/TerminalPanel.tsx#L25-L44)), `FI
 ---
 
 **Phase 2 additions.** (1) A sixth chip, **Actions**, swaps the body for [ActionsPanel.tsx](../../src/terminal/ActionsPanel.tsx): the kernel's *action log* (the last 200 commands, newest first — time, source badge `ui`/`keyboard`/`agent`, name, duration, `ok` or the error code; hover shows the parameters or the error detail) with an **Undo** button on the most recent undoable entry of the open canvas. The tooltip says why it is not "undo *that* action": snapshot undo is last-in-first-out, so the button reverts the most recent snapshot, which may belong to a later drag or Run. The panel reads the log with `useSyncExternalStore` (the log keeps the same array reference until it changes). (2) Until Phase 3 builds the event hub, the bus's `command.completed` / `command.failed` events are narrated here by the `cmd` tag (`debug` for completions, `warn` for caller mistakes such as `BAD_PARAMS` or `NOT_AVAILABLE`, `error` for real failures with the detail under the toggle). `terminal.clear` empties the log lines but never the action log (C17).
+
+**Phase 3 additions to the panel.** A line whose `ctx` carries a `nodeId` is a link (dotted underline + a crosshair button): clicking sets `pendingFocus {key:"id", value}` and dispatches `view.set canvas`, so the canvas centers that card and the jump itself is logged. Warn and error lines get **Copy for AI** (the sparkles button): one JSON paste with the formatted entry, the last 5 action-log entries, `engineBanner()` and `__APP_VERSION__` (defined in vite.config.ts from package.json).
 
 ### 5.10 `src/terminal/TerminalDrawer.tsx` — removed in Phase 0
 

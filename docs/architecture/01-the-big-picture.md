@@ -267,7 +267,7 @@ The project is about 16,000 lines of TypeScript/TSX plus 20 lines of Rust (Phase
 | [src/docs/](../../src/docs/) | the Documents tab (parse scripts, marks, frames, canvas builder, settings) | 12 |
 | [src/prompts/](../../src/prompts/), [src/gallery/](../../src/gallery/) | the Prompts tab + picker; `galleryStore.ts` — the Gallery's store, kept after Phase 0 removed the Gallery's UI (its `publish` action is deprecated; nothing in `src/` imports the file, one test does) | 13 |
 | [src/shortcuts/](../../src/shortcuts/) | keymap (data), the key listener, the `?` cheatsheet | 15 |
-| [src/kernel/](../../src/kernel/) | the kernel: `protocol/` (the shared vocabulary — zod schemas for commands, events, runs, media, manifests) and `commands/` (the command bus + action log). Imports no React, React Flow, Tauri, zustand or app folder | 17 |
+| [src/kernel/](../../src/kernel/) | the kernel: `protocol/` (the shared vocabulary — zod schemas for commands, events, runs, media, manifests), `commands/` (the command bus + action log) and `events/` (the event hub + the pending-work stream). Imports no React, React Flow, Tauri, zustand or app folder | 17 |
 | [src/commands/](../../src/commands/) | app-side registration of every core command over the existing functions (`defs/*.ts`), the bus hooks, the `Ctrl+K` palette | 17 |
 | [src/styles.css](../../src/styles.css) | ALL styling (theme tokens at the top) | 15 |
 | [src/utils/](../../src/utils/) | `newId`, file-name/format helpers | 04 |

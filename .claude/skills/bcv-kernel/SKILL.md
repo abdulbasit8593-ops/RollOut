@@ -26,6 +26,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - `keymap.ts` dispatches by name and must never import `src/commands/` or anything touching `window` at import time (Node test). Keys stay data.
 - I12 exemptions (stay direct): hydration and status patches, layout `mutate({snapshot:false})`, per-pointer-move changes, selection-only mutates, drag-start snapshots, per-keystroke text edits, pure UI state — the list is in `docs/handbook/commands.md`.
 
+## Events (Phase 3)
+- Emit through `src/kernel/events/hub.ts`: plain data only (ids, keys, handles — the DEV guard walks every payload), `namespace.nounPastTense` names from `EVENT_NAMES` (extend the catalog + `docs/handbook/events.md` + chapter 17 together). Delivery is a microtask; only `work.pendingChanged` is synchronous — do not add more sync streams without a written reason.
+- Anything that can fire per pointer move goes through `emitThrottled(key, …)` (C9). `canvas.changed` means "rev moved", never "content changed".
+- Never subscribe the Terminal to `"*"` (C17). App-side sources and adapters register at module evaluation in modules tests already import (appStore, canvasStore, terminalStore) — there is no kernel bootstrap in vitest.
+- Correlation: pass `ctx` down (`generate*({ctx})` → `GenerateRequest.ctx` → `JobOptions.ctx`); narrate with `term.withCtx(ctx)`.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

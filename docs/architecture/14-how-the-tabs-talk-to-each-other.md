@@ -492,7 +492,8 @@ Chapter 12 covers every action. The cross-tab facts:
 | Library editor / fullscreen | Canvas | `takeScreenshot` → dyn `canvasStore` → places a node beside the source | no (`mutate` with snapshot? — it uses `ingestExternal` then a store write; see chapter 11) | both |
 | Canvas context menu | Gallery | *(removed in Phase 0 — the "Make available globally" item is gone; `useGallery.publish` is deprecated)* | – | – |
 | Canvas tab strip | Library canvas roots | `controller.deleteActiveCanvas` → `retargetCanvasRoot` / `purgeCanvasRoot`; `enterProject` → `pruneCanvasRoots` | – | `broll-library` |
-| Everything | Terminal | `log` / `term.*` → `useTerminal.push` | – | memory only |
+| Everything | Terminal | `log` / `term.*` → `useTerminal.push` (Phase 3: entries carry `ctx` correlation ids and announce `terminal.entry`) | – | memory only |
+| Everything | everything | **the event hub** (Phase 3): `eventHub.on("canvas.*" \| "*", cb)` — the catalog lives in chapter 17 and `docs/handbook/events.md`; `work.pendingChanged` → the `queuePending` adapter in `appStore.ts`; `command.failed` → the Terminal | – | memory only |
 | Docs tab / Settings | Terminal | `TerminalPanel.printDocJson` reads `useDocs`; engine chip calls `setEngineMode` | – | `bcv:engine-mode` |
 | Project chip / gate | everything | `leaveProject` → `closeProject` (unmounts the canvas tree); `enterProject` → view, docs guard, library prune | – | `broll-projects` |
 | Esc key | Library editor / embedded library | `useShortcuts` → `useLibrary.openEditor(null)` / `appStore.setLibOpen` | – | – |

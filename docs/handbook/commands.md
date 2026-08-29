@@ -63,7 +63,7 @@ reg(bus, {
 
 Rules: resolve ids first and throw `KernelError("NOT_FOUND", …)` for unknown ones; `undo:"internal"` when the body snapshots, `"none"` when it never does, `"boundary"` only for a brand-new handler that does not snapshot itself (the guard warns in dev if it does); `agentVisible:false` for anything that opens a native picker; `await` a lazily-initialised store before reading it. UI files call `run(name, params)` (`src/commands/ui.ts`) — dispatch plus a toast on failure — or `dispatch` directly when they need the value. `tests/commandGate.test.ts` fails if a `.tsx` file calls a doorway function.
 
-**Dispatching from a handler.** `ctx.dispatch(childName, params)` runs a child command with `ctx.commandId` = the parent id (correlation). `ctx.emit(name, payload)` stamps the parent's ids on the event.
+**Dispatching from a handler.** `ctx.dispatch(childName, params)` runs a child command with `ctx.commandId` = the parent id (correlation). `ctx.emit(name, payload)` stamps this command's ids on the event and goes through the real hub (Phase 3); `ctx.log(level, text, detail?)` writes a correlated Terminal line.
 
 **I12 scope — what stays direct by design.** `hydrateAsset`, status/progress `updateNodeData`, layout `mutate({ snapshot: false })`, `onNodesChange` / `onEdgesChange` / `setViewport` per pointer move, selection-only mutates, drag-start snapshots, the `openMediaEditor` stamp, TextNode's per-keystroke patch, the generation jobs' own writes, and pure UI state (`setRenamingNode`, `setFullscreen`, `openPromptPicker`, `setPromptAppend`, `setLibOpen`, `setSpaceHeld`, `openCtxMenu`). Everything a user *decides* is a command.
 

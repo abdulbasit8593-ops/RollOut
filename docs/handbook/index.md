@@ -11,7 +11,7 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | --- | --- | --- |
 | [commands.md](commands.md) | `CommandSpec`, invocation/result envelopes, naming, the bus pipeline, registering, the I12 scope | Phase 2: the bus is live |
 | [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested) |
-| [events.md](events.md) | the event catalog, `EventCtx`, the no-bytes rule | Phase 1 shapes; the hub lands in Phase 3 |
+| [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live |
 | [runs-and-processes.md](runs-and-processes.md) | `RunStatus` state machine, the card-word mapping | Phase 1 shapes; RunRecords land in Phase 4 |
 | [media-plane.md](media-plane.md) | `MediaHandle`, `MediaMeta`, `handleId` | stub until Phase 5 |
 | [plugins.md](plugins.md) | manifests, contribution points, the citizenship contract | stub until Phase 7 |

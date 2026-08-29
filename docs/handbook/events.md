@@ -1,38 +1,58 @@
 ---
 name: bcv-handbook-events
-description: The B-Roll Canvas event catalog, the EventCtx correlation ids, event-name rules for plugins, and the rule that payloads carry ids and handles but never bytes; use when emitting or subscribing to kernel events.
+description: The B-Roll Canvas event hub — the catalog with payloads and delivery modes, how to subscribe (patterns, microtask semantics, containment) and emit (plain data only, throttling), and the canvas.changed warning; use when emitting or subscribing to kernel events.
 ---
 
 # Events — the only door out
 
-An **event** is a plain-data envelope the kernel emits after something happened. Anyone may subscribe; nobody may mutate through an event.
+An **event** is a plain-data envelope announcing something that already happened. Anyone may subscribe; nobody may mutate through an event. The hub is `src/kernel/events/hub.ts` (Phase 3); the shapes are `src/kernel/protocol/events.ts` (Phase 1).
 
 ```ts
-EventEnvelope { id: "evt_…", name, ts, ctx?: EventCtx, payload }   // ctx is present only when given
-EventCtx      { commandId?, runId?, nodeId?, canvasId?, projectId?, pluginId? }   // all optional strings
+EventEnvelope { id: "evt_…", name, ts, ctx?: EventCtx, payload }   // ctx present only when given
+EventCtx      { commandId?, runId?, nodeId?, canvasId?, projectId?, pluginId? }
 ```
 
-Both have zod schemas (`EventEnvelopeSchema`, `EventCtxSchema`) because Phase 10 sends them across a process boundary.
+## Subscribing
 
-## Names
+```ts
+import { on } from "src/kernel/events/hub";
+const off = on("canvas.*", (e) => { … });   // exact name, "namespace.*", or "*"
+```
 
-`namespace.nounPastTense` or `namespace.changed`, camelCase (`EVENT_NAME_RE`; `assertEventName` throws `BAD_EVENT_NAME`). The kernel's own names are the `EVENT_NAMES` tuple (`CoreEventName`, autocompleted); plugins emit under their manifest `namespace` (`weatherGen.fetched`) — `EventName` is open to any well-formed `a.b`, and `isKnownEventName` tells the hub whether to warn about an unknown one in dev. Subscriptions (Phase 3) accept an `EventPattern`: an exact name, `namespace.*`, or `*`.
+- Listeners run in a **microtask** — right after the emitting code finishes, so they always see the store already updated. In tests: `await Promise.resolve()` after the action (fake timers leave microtasks real).
+- Exception: `work.pendingChanged` is delivered **synchronously** (its consumer is a counter read right after awaits).
+- A throwing listener is contained (`console.warn`) and never stops the others (C29). `off()` unsubscribes.
+- **Never bridge `"*"` into the Terminal** — it would evict real errors from the 600-entry ring (C17).
 
-## Catalog (Phase 1)
+## Emitting
 
-| Name | Fires when | Payload carries |
-| --- | --- | --- |
-| `command.dispatched` / `completed` / `failed` | the bus starts / finishes / rejects a command | command id, name, source, duration, error |
-| `run.created` / `statusChanged` / `progress` / `finished` | a run is created / moves in the state machine / reports progress / ends | run id, kind, status, pct, note |
-| `canvas.changed` | the canvas store's `rev` moved (throttled; includes selection and viewport moves — not "content changed") | canvas id, rev |
-| `canvas.saved` / `opened` / `edgeCreated` | autosave wrote / a canvas was opened / a connection was drawn | canvas id, edge id |
-| `node.statusChanged` | a result card's status changed | node id, status |
-| `media.urlMinted` / `probeCached` | the media plane minted a URL / served a probe from cache | handle id, key |
-| `plugin.activated` / `failed` / `installed` / `disabled` | plugin lifecycle | plugin id, error |
-| `docsHub.indexed` | the Docs Hub rebuilt its index (the Documents tab owns the `docs` id) | counts |
-| `work.pendingChanged` | the pending-work counter moved | delta |
-| `terminal.entry` | a line was written to the Terminal | entry id, level, tag |
+```ts
+import { emit, emitThrottled } from "src/kernel/events/hub";
+emit("canvas.saved", { canvasId, rev }, { canvasId });                     // plain data only
+emitThrottled(`canvas.changed:${id}`, "canvas.changed", payload, ctx, 100); // bursts: keep-last, ≤1 per window per key
+```
 
-## The rule
+Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class instances, or React Flow node/edge objects (`assertPayloadSerializable` runs on every emit in DEV and fails the test that tried). Anything that fires per pointer move MUST go through `emitThrottled` (C9). Register app-side sources at module evaluation in a module tests already import — there is no kernel bootstrap in vitest.
 
-**Payloads are plain JSON data: ids, keys and `MediaHandle`s.** `assertPayloadSerializable(payload)` throws `BAD_PAYLOAD` on bytes (Blob, ArrayBuffer, typed arrays), non-JSON values (Date, Map, Set, functions, bigint, class instances — call `toJSON()` first), React Flow node or edge objects (send the id), and circular references. A compact agent graph (`{ id, type, position, data }` with whitelisted data, `{ id, source, target }` edges) is plain data and passes. It is used in tests and as the hub's dev-mode guard (Phase 3).
+## Catalog (Phase 3 — live events)
+
+| Name | Fires when | Payload | Delivery |
+| --- | --- | --- | --- |
+| `command.dispatched` / `completed` / `failed` | the bus starts / finishes / rejects a command | id, name, source, undo, durationMs, error? | microtask |
+| `canvas.changed` | **the store's `rev` moved** (throttled ~10/s per canvas, `reason:"store"`), or a canvas was edited in storage (`"safe-delete"`, `"docs-build"`) | canvasId, rev?, reason | throttled |
+| `canvas.saved` | autosave wrote — after the IndexedDB put | canvasId, rev, nodes, edges, ms | microtask |
+| `canvas.opened` | `openCanvas` loaded a document into the store | canvasId, name, nodes | microtask |
+| `canvas.edgeCreated` | a user drew a connection (after the legacy `onEdgeCreated` listeners) | canvasId, edgeId, source, target, kind, slot | microtask |
+| `node.statusChanged` | a result card or asset moved in its lifecycle | nodeId, status, genId?, batchId? | microtask |
+| `work.pendingChanged` | pending work (+/−) — feeds the status-bar counter | delta, reason: ingest/gen | **sync** |
+| `ingest.dropped` / `ingest.probed` | files entered the pipeline / one probe finished | count · nodeId, ok, ms, error? | microtask |
+| `terminal.entry` | a line was written to the Terminal | id, level, tag (never the text) | microtask |
+| `run.*`, `media.*`, `plugin.*`, `docsHub.indexed` | reserved: Phases 4, 5, 7, 8 | — | — |
+
+## The `canvas.changed` warning
+
+`canvas.changed` means "**rev moved**", not "content changed": selection clicks, rename, viewport pans, the `refreshEdges` rAF and hydration all bump `rev` (and `selectAll`/`clearSelection` do NOT — C6 asymmetry). Phase 5 consumers must not treat it as a content signal. It is gated on a stable id, so the `createCanvasStore()` test factory and `loadDoc`'s rev reset never emit.
+
+## Correlation
+
+`dispatch → handler ctx → generateImages/Videos({ctx}) → GenerateRequest.ctx → JobOptions.ctx → term.withCtx(ctx)` — every queue narration line carries `{commandId, nodeId}`, and `formatEntry` appends the ids. One connection has TWO delivery paths by design: `onEdgeCreated` (legacy, genFeature's slot logic) runs before hub subscribers of `canvas.edgeCreated` — pinned by `tests/canvasEvents.test.ts`.

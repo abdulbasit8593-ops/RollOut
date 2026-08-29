@@ -71,6 +71,7 @@
 - **controller** — `src/state/controller.ts`: a module of plain async functions (`enterProject`, `switchToCanvas`, `ingestFiles` …) that coordinate stores and storage. Components call it; they never touch storage. *(04)*
 - **`convertFileSrc`** — the JavaScript helper that turns a disk path into an asset-protocol URL. Wrapped as `toMediaSrc` in `platform.ts`. *(03)*
 - **core / host process** — the Rust program (`main.rs`) that creates the window ("the Rust side"). *(03)*
+- **correlation id** — the ids (`commandId`, `nodeId`, `runId`…) stamped on events and Terminal lines so you can trace one action end to end; carried in `EventCtx`. *(09, 17)*
 - **CORS** — browser rules about which web origins may call which servers; a refusal shows up as a network error from `fetch`. *(09)*
 - **crate** — a Rust package (the Rust word for "library"). *(02)*
 - **credits** — the currency Google Flow charges per generation. The placeholder costs zero. *(09)*
@@ -109,10 +110,12 @@
 - **engine** — the two functions in `gen/engine.ts` (`generateImage`, `generateVideo`) that every caller uses to turn a prompt into pixels. *(09)*
 - **enqueue / pump** — put a job in the line / start as many waiting jobs as the limit allows (called again whenever a job finishes). *(08, 09)*
 - **envelope** — a fixed outer shape around every response; FlowPilot's is `{ success, error }`. *(09)*
+- **envelope (event)** — the plain-data record one event travels as: `{ id: "evt_…", name, ts, ctx?, payload }`. *(17)*
 - **environment variable** — a named value set in the OS (e.g. `OPENROUTER_API_KEY`). The page cannot read it; Rust can (`env_var` command). *(03, 12)*
 - **ephemeral** — "lives only this session". Browser-mode drops give `blob:` URLs, not paths; such assets get `ephemeral: true` and a "session" badge. *(03, 07, 08)*
 - **ES module (ESM)** — JavaScript files that use `import`/`export`; `"type": "module"` in `package.json`. *(02)*
 - **event (Tauri event)** — a message from Rust to the page ("files were dropped here"); the page `listen`s for it. *(03)*
+- **event hub** — the kernel module (`src/kernel/events/hub.ts`) everything announces changes through: `emit` (delivered in a microtask), `on` (exact / `ns.*` / `*` patterns), `emitThrottled` (bursts keep the last value). *(17)*
 - **extras (left/right)** — the extra spoken words of a line (`leftExtras`, `rightExtras`), kept separate from `line.text`. *(12)*
 
 ## F
@@ -313,6 +316,7 @@
 - **terminal** — the app's own log panel (not the OS terminal): a store of lines with a level; everything narrates into it. *(09, 14)*
 - **test environment** — the pretend world a test runs in; `node` = plain Node, no DOM. *(02)*
 - **test mode (`testMode`)** — a `flowConfig` flag, `true` by default, that forces the cheapest model names onto every wire request. *(09)*
+- **throttle** — deliver at most once per time window; the hub's `emitThrottled` keeps the LAST value of a burst (a 3-second drag becomes ~10 `canvas.changed` per second, not 300). *(17)*
 - **timeout** — a deadline after which we give up waiting. *(09)*
 - **toast** — a small message at the bottom that disappears by itself after ~2.6 s (`useApp.getState().toast("…")`). *(03, 06)*
 - **transpile** — convert source from one syntax to another (TypeScript/JSX → plain JavaScript) without running it. *(02)*
