@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 4 — Runs, cancellation, the Processes tab
+- `src/kernel/runs/`: the run registry — `RunRecord` lifecycle through the protocol matrix, `run.created/statusChanged/progress/finished` (plain data), last-100 ring, read-time `stalled`, cancel by run or by node.
+- Cancellation end to end: the engine owns one `AbortController` per job; the queue drops waiting jobs / races running ones; the transport takes `ctx: {signal, progress}` (the dead `onPhase` param is gone); `flowClient` passes the signal to every fetch, races the poll sleep, throws `CANCELLED` (never NETWORK) and reports every poll as progress; the placeholder aborts its sleeps and its capture loop. Cancelled cards are calm (no error text, no snapshot); cancel narrates at info.
+- Commands `run.cancel {runId | nodeId}`, `run.cancelAll`, `system.snapshot` (72 total); the ✕ on queued/generating result cards; `KernelApi` (`src/kernel/kernel.ts` + `commands/kernelWiring.ts`).
+- The **Processes** tab (`view: "processes"`): active runs with Cancel, recent finished, queue/ingest/busy counters, the action-log tail, the ONE shared engine chip (`engine.modeChanged`).
+- Ingest probes are `ingest.probe` runs (not cancellable); `ingestStats()`.
+- Tests 32 files / 226 → 33 files / 250; `flowEngine.test.ts` untouched (one error entry per failed job still pinned).
+
 ## Phase 3 — Event bus + structured terminal
 - `src/kernel/events/`: the hub (microtask delivery, `ns.*`/`*` patterns, keep-last throttle, DEV payload guard, contained listeners) + the synchronous `work.pendingChanged` stream.
 - Sources: the command bus emits for real; `canvas.changed` (throttled ~10/s, "rev moved"), `canvas.saved` (after the IndexedDB put), `canvas.opened`, `canvas.edgeCreated` (after `onEdgeCreated`), `node.statusChanged`, `ingest.dropped/probed`; the 7 `bumpQueue` sites replaced (adapter in `appStore.ts`, clamp at 0).

@@ -32,6 +32,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Never subscribe the Terminal to `"*"` (C17). App-side sources and adapters register at module evaluation in modules tests already import (appStore, canvasStore, terminalStore) — there is no kernel bootstrap in vitest.
 - Correlation: pass `ctx` down (`generate*({ctx})` → `GenerateRequest.ctx` → `JobOptions.ctx`); narrate with `term.withCtx(ctx)`.
 
+## Runs (Phase 4)
+- Every slow job is a `RunRecord` (`src/kernel/runs/runRegistry.ts`): `createRun` → `transition` through the protocol matrix (`BAD_TRANSITION` otherwise; owners call `safeTransition` so bookkeeping never breaks the work) → `run.finished`. Records are plain data (`error` = `{code, message, detail?}`) — never Blobs, nodes or error instances.
+- The OWNER holds the `AbortController` (the engine); the queue only observes `JobOptions.signal`; transports take `ctx: {signal, progress}` and check `isCancellation(e)` BEFORE wrapping into NETWORK. A cancel narrates at info — never write an error entry for one (one error per FAILED job is pinned by `tests/flowEngine.test.ts`).
+- Cancel by node until Phase 12 (`run.cancel {nodeId}` → newest active run on the card); `stalled` is derived at read time (no kernel timers); ingest probes are runs without `cancel`; the reload wording stays `failed` + "Interrupted —".
+- `system.snapshot` = `kernel.getSnapshot()` (`src/kernel/kernel.ts`, providers wired in `src/commands/kernelWiring.ts`) — extend it there and keep it serializable. New `view` ids go in four places: `appStore` (two unions), `TopBar`, `view.set`.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

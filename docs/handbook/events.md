@@ -35,7 +35,7 @@ emitThrottled(`canvas.changed:${id}`, "canvas.changed", payload, ctx, 100); // b
 
 Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class instances, or React Flow node/edge objects (`assertPayloadSerializable` runs on every emit in DEV — `emitThrottled` validates at CALL time, so the blame lands on the call site — and fails the test that tried). Anything that fires per pointer move MUST go through `emitThrottled` (C9). Throttle keys are a global caller-owned namespace and keep-last replaces the *name* too — never reuse one key for two event names; follow the `canvas.changed:${canvasId}` convention. Register app-side sources at module evaluation in a module tests already import — there is no kernel bootstrap in vitest.
 
-## Catalog (Phase 3 — live events)
+## Catalog (live events — Phases 3–4)
 
 | Name | Fires when | Payload | Delivery |
 | --- | --- | --- | --- |
@@ -48,7 +48,12 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `work.pendingChanged` | pending work (+/−) — feeds the status-bar counter | delta, reason: ingest/gen | **sync** |
 | `ingest.dropped` / `ingest.probed` | files entered the pipeline / one probe finished | count · nodeId, ok, ms, error? | microtask |
 | `terminal.entry` | a line was written to the Terminal | id, level, tag (never the text) | microtask |
-| `run.*`, `media.*`, `plugin.*`, `docsHub.indexed` | reserved: Phases 4, 5, 7, 8 | — | — |
+| `run.created` | the registry opened a run (`createRun`) | runId, kind, label, pluginId?, nodeId?, canvasId? | microtask |
+| `run.statusChanged` | a legal transition happened (`transition`) | runId, status, error? (plain `{code, message}`) | microtask |
+| `run.progress` | the owner/transport enriched a run (`progress`) — also the heartbeat behind `stalled` | runId, pct?, note? | throttled 100 ms per run, flushed before `run.finished` |
+| `run.finished` | a run reached a terminal status | runId, kind, status, waitedMs, durationMs, error? | microtask |
+| `engine.modeChanged` | `setEngineMode` switched placeholder ⇄ flow | mode | microtask |
+| `media.*`, `plugin.*`, `docsHub.indexed` | reserved: Phases 5, 7, 8 | — | — |
 
 ## The `canvas.changed` warning
 
@@ -56,4 +61,4 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 
 ## Correlation
 
-`dispatch → handler ctx → generateImages/Videos({ctx}) → GenerateRequest.ctx → JobOptions.ctx → term.withCtx(ctx)` — every queue narration line carries `{commandId, nodeId}`, and `formatEntry` appends the ids. One connection has TWO delivery paths by design: `onEdgeCreated` (legacy, genFeature's slot logic) runs before hub subscribers of `canvas.edgeCreated` — pinned by `tests/canvasEvents.test.ts`.
+`dispatch → handler ctx → generateImages/Videos({ctx}) → GenerateRequest.ctx → engine openRun (adds runId) → JobOptions.ctx → term.withCtx(ctx)` — every queue narration line carries `{commandId, nodeId, runId}`, and `formatEntry` appends the ids. The `run.*` events carry the same ctx, so a run, its command and its card can be joined from any side (see `runs-and-processes.md`). One connection has TWO delivery paths by design: `onEdgeCreated` (legacy, genFeature's slot logic) runs before hub subscribers of `canvas.edgeCreated` — pinned by `tests/canvasEvents.test.ts`.

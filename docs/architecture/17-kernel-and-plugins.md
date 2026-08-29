@@ -79,6 +79,31 @@ Plan: `docs/superpowers/plans/2026-08-29-phase-3-event-bus.md` (decisions E1–E
 
 Consumers today: the `queuePending` adapter (`appStore.ts:177`) and the terminal's `command.failed` subscription (`terminalStore.ts:162`). Everything else is for Phase 4+ and agents.
 
+### Phase 4 — Runs, cancellation, the Processes tab (2026-08-29)
+
+Plan: `docs/superpowers/plans/2026-08-29-phase-4-runs.md` (decisions F1–F12, approved without vetoes).
+
+- `src/kernel/runs/runRegistry.ts` created: `RunRecord` (ids and strings only; `error` is the plain `{code, message, detail?}` shape, never a class instance), `createRun` → `transition` through `assertTransition` (a finished run answers `BAD_TRANSITION`, an unknown id `NOT_FOUND`) → the last 100 finished in a ring; `progress` = enrich + heartbeat (throttled `run.progress`, flushed before `run.finished` — F12); `getRuns()` returns plain copies with `cancellable` and **`stalled` derived at read time** (running + no heartbeat for 120 s; no kernel timer — F6); `attachCancel` / `cancelRun` / `cancelByNode` (newest active run on a node — cards carry no runId until Phase 12) / `cancelAll`; `safeTransition` for owners (bookkeeping must never break the work). The four `run.*` names declared in Phase 1 are finally emitted.
+- Cancellation end to end (F1–F4): the **engine** owns one `AbortController` per job and the RunRecord (`openRun` in `engine.ts`: create, attach cancel, `runId` into the ctx, running on "generating", done/failed/cancelled at settle); `jobQueue` only observes `JobOptions.signal` — a waiting job leaves its lane (`run` never called), a running job is raced against the abort so the slot frees at once and the late transport settle is dropped by a settled guard; the transport's dead `onPhase?` parameter was **replaced** by `ctx?: TransportCtx {signal, progress}` (F2); `flowClient` passes the signal to both fetches, races the poll sleep (`abortableSleep`), checks `isCancellation` BEFORE wrapping into NETWORK, reports every poll as a progress note ("still queued at Google, 45 s" — P4.5) and prints the honesty line ("FlowPilot may still finish it server-side; we stopped listening"); the placeholder aborts its fake-latency sleep and its rAF capture (recorder + tracks stopped). `FlowErrorCode` gained `CANCELLED`, `JobPhase` gained `cancelled`, `isCancellation(err)` / `cancelledError()` live in `flowTypes.ts`. A cancel narrates at **info** — the one-error-per-failed-job pin in `flowEngine.test.ts` is untouched.
+- Cards: `genFeature`'s two catches branch on `isCancellation` → `status: "cancelled"` (no error text, no snapshot, `node.statusChanged`); queued/generating result cards gained a ✕ (`gen-cancel-btn`) that dispatches `run.cancel {nodeId}`. Commands `run.cancel {runId | nodeId}` (exactly one) and `run.cancelAll {}` (`src/commands/defs/run.ts`, F5). Ingest probes are `ingest.probe` runs — visible, not cancellable (F8); `controller.ingestStats()` exposes the depth.
+- `engine.modeChanged {mode}` is emitted by `setEngineMode` (`EVENT_NAMES` extended); the EngineChip moved to `src/gen/EngineChip.tsx` (one shared component, `useSyncExternalStore` on the hub) and the Terminal's entries-count re-render hack is gone (F7). Behavior unchanged — the credit-spend confirm remains Phase 7 (money path).
+- `KernelApi` (`src/kernel/kernel.ts`: `dispatch, on, getRuns, cancelRun, getSnapshot`) is assembled by injection in `src/commands/kernelWiring.ts` (the kernel folder may not import slices); `system.snapshot` serves `getSnapshot()` to agents — project, the compact graph or null, active runs, engine/test mode, queue slots, ingest depth, the busy counter, schema version (F9).
+- The **Processes** tab: `view: "processes"` (the union in `appStore`, `TopBar`, `view.set`), `src/processes/ProcessesView.tsx` — active runs with Cancel, recent finished, queue/ingest/busy/terminal counters, the action-log tail, the shared engine chip; reads the registry on `run.*` events and a 1 s tick; renders with zero runs. Hardcoded in the TopBar — Phase 7 converts it (the proof contributions work).
+- Persisted shape unchanged (`SCHEMA_VERSION` 4): `"cancelled"` was a legal saved word since v3 and the stale-card rule only rewrites `queued`/`generating`; the reload wording stays `failed` + "Interrupted —" (spec P4.5). No money-path edits.
+- Tests 32 files / 226 → 33 files / 250 (`tests/runs.test.ts`: the transition matrix, ring, stalled derivation, cancel-while-waiting never calls the transport, cancel-while-running frees the slot before the transport settles, the mocked never-completing poll aborts in ms, zero error entries on cancel, no snapshot, `migrateDoc` keeps `cancelled`, probe runs, `run.cancel`/`run.cancelAll`/`system.snapshot` through the bus, `engine.modeChanged`, the `processes` tab id). `flowEngine.test.ts` and `correlation.test.ts` untouched-green.
+
+#### Event catalog (Phase 4 additions)
+
+| Event | Source (file:line) | Delivery | Payload | ctx |
+| --- | --- | --- | --- | --- |
+| `run.created` | `kernel/runs/runRegistry.ts:135` (`createRun`; engine `openRun`, controller `enqueueProbe`) | microtask | runId, kind, label, pluginId?, nodeId?, canvasId? | runId, nodeId, canvasId, commandId, pluginId |
+| `run.statusChanged` | `kernel/runs/runRegistry.ts:151` (non-terminal) · `:156` (terminal) | microtask | runId, status, error? (plain) | same |
+| `run.progress` | `kernel/runs/runRegistry.ts:171` (`progress`; fed by `flowClient.ts:240/267`) | throttled 100 ms per run, flushed before `run.finished` | runId, pct?, note? | same |
+| `run.finished` | `kernel/runs/runRegistry.ts:163` | microtask | runId, kind, status, waitedMs, durationMs, error? | same |
+| `engine.modeChanged` | `gen/engine.ts:69` (`setEngineMode`) | microtask | mode | — |
+
+Consumers today: the `queuePending` adapter, the terminal's `command.failed` subscription, the Processes tab (`run.*`), the shared EngineChip (`engine.modeChanged`). No `run.statusChanged → terminal` bridge exists, on purpose: `jobQueue` owns the one error line per failed job.
+
 ## Vocabulary (Phase 1)
 
 | Name | File | One line |
@@ -124,6 +149,23 @@ Consumers today: the `queuePending` adapter (`appStore.ts:177`) and the terminal
 | `announceStatus` | `gen/genFeature.ts` | one `node.statusChanged` per result-card lifecycle step |
 | `pendingFocus {key:"id"}` | `state/appStore.ts` | clickable terminal entries center a card by node id (P9.1 reuses it) |
 | `__APP_VERSION__` | `vite.config.ts` + `src/globals.d.ts` | the package.json version as a global (Copy for AI) |
+
+## Vocabulary (Phase 4)
+
+| Name | File | One line |
+| --- | --- | --- |
+| `runRegistry`, `createRunRegistry`, `createRun`, `transition`, `progress`, `getRuns`, `attachCancel`, `cancelRun`, `cancelByNode`, `cancelAll`, `safeTransition`, `RunRecord`, `RunView` | `kernel/runs/runRegistry.ts` | the run lifecycle the kernel guarantees; plain-data views with `cancellable` + `stalled` |
+| `KernelApi`, `createKernel`, `KernelSnapshot` | `kernel/kernel.ts` | dispatch / on / getRuns / cancelRun / getSnapshot, providers injected |
+| `kernel` | `commands/kernelWiring.ts` | the assembled app KernelApi (`system.snapshot` serves it) |
+| `TransportCtx`, `isCancellation`, `cancelledError`, `FlowErrorCode "CANCELLED"`, `JobPhase "cancelled"` | `gen/flow/flowTypes.ts` | the cancel vocabulary at the transport seam |
+| `JobOptions.signal` / `.onProgress`, `JobRunCtx` | `gen/jobQueue.ts` | the queue observes the owner's signal; `run(ctx)` gets `{signal, progress}` |
+| `abortableSleep`, `throwIfAborted` | `gen/abortable.ts` | every sleep in the gen stack can be interrupted |
+| `openRun` | `gen/engine.ts` | one RunRecord + AbortController per job; runId into the ctx |
+| `ingestStats()` | `state/controller.ts` | probes running + waiting |
+| `EngineChip`, `useEngineMode` | `gen/EngineChip.tsx` | the one shared chip, hub-subscribed |
+| `ProcessesView` | `processes/ProcessesView.tsx` | the Processes tab |
+| `run.cancel`, `run.cancelAll`, `system.snapshot` | `commands/defs/run.ts`, `commands/defs/queries.ts` | the three new commands (72 total) |
+| `.gen-cancel-btn` | `canvas/nodes/GenImageNode.tsx`, `GenVideoNode.tsx`, `styles.css` | the ✕ on queued/generating result cards |
 
 ## Decision log
 
@@ -184,3 +226,14 @@ Consumers today: the `queuePending` adapter (`appStore.ts:177`) and the terminal
 | 2026-08-29 | The hub guards payloads (assertPayloadSerializable) in DEV only; prod skips the walk | A bad payload should fail a test, not cost a user a deep object walk per event | Always-on guard (per-event cost on hot paths like canvas.changed) |
 | 2026-08-29 | `terminal.entry` carries ids only (id, level, tag), never the text | A wildcard listener must not become a second log; the text lives in the store (C17) | Full-entry payloads |
 | 2026-08-29 | Phase 3 review round (three lenses, no must-fixes) applied: the video Run line carries its ctx like the image one; hub unsubscribe is idempotent (a stale disposer can no longer tear down a later subscription); a pending throttled `canvas.changed` is FLUSHED the moment the canvas id changes, so it lands before the next `canvas.opened` instead of arriving stale; `emitThrottled` validates name+payload at call time; a DEV warning flags unknown names in core namespaces; `announceStatus` captures the canvasId at run start (a mid-run tab switch no longer stamps the wrong canvas); factory stores stay silent for `canvas.edgeCreated`; `hydrateAsset` emits only on a real status change; selecting text in a clickable terminal line no longer jumps the canvas; clicking a deleted card's line clears the focus and toasts; chapters 06–10 swept for the dead `bumpQueue`/`ingest.job` wording; `tests/batchOps.test.ts` gained `fake-indexeddb` (a pre-existing load-dependent flake: the 500 ms autosave timer could fire mid-suite with no IndexedDB); `tests/correlation.test.ts` waits for "ready" instead of sleeping 80 ms | Every finding verified against the code by the reviewing agents; each fix carries or extends a test | Cancelling (instead of flushing) the pending change on switch — would silently drop a real change notification |
+| 2026-08-29 | Phase 4 F1: the ENGINE owns the AbortController and the RunRecord; `jobQueue` only observes `JobOptions.signal`; `submitJob` keeps returning a bare Promise | The record needs `cancel` attached where it is created (pre-flight B4 rows 2/4); tests keep awaiting the promise | Queue-owned controllers (spec P4.3 first sentence) |
+| 2026-08-29 | Phase 4 F2: the transport's `onPhase?` parameter is REPLACED by `ctx?: {signal, progress}`; its phase reports became progress notes | Zero production callers (the engine passed one argument); two optional callbacks on one method is a trap | Keeping `onPhase` beside `ctx` |
+| 2026-08-29 | Phase 4 F3/F4: `CANCELLED` code + `cancelled` phase + `isCancellation()` checked BEFORE the NETWORK wrap; a cancel narrates at info, writes no error text, takes no snapshot | The pre-flight blocker row; the one-error-per-failed-job pin must survive | Treating cancel as a red failure |
+| 2026-08-29 | Phase 4 F5: `run.cancel {runId \| nodeId}` (exactly one; `nodeId` = newest active run on that card) + `run.cancelAll`; the ✕ on queued/generating cards | Cards carry no runId until Phase 12 | Adding `runId` to card data now (a schema bump for one button) |
+| 2026-08-29 | Phase 4 F6: `stalled` is derived at read time from a heartbeat (`getRuns`), no 15 s kernel sweep | Same visibility for agents and the tab, zero background timers, testable with an injected clock | The spec's interval sweep |
+| 2026-08-29 | Phase 4 F7: `engine.modeChanged` event + one shared EngineChip; behavior unchanged (toggle + toast) | Pre-flight B4 row 7; the credit-spend confirm is a Phase 7 money-path decision | A tiny zustand store for the mode |
+| 2026-08-29 | Phase 4 F8: `ingestStats()` exported from the controller; probe runs are not cancellable | The IngestQueue already exposes `pending`; probes finish in ms | Deriving depth from the `work.pendingChanged` stream |
+| 2026-08-29 | Phase 4 F9: `KernelApi` assembled by injection (`kernel.ts` + `commands/kernelWiring.ts`); agents reach `getSnapshot()` through `system.snapshot`; `media:` waits for Phase 5 | The kernel-imports gate forbids slice imports; a command gives the snapshot a production caller and a test | A kernel bootstrap that imports the app |
+| 2026-08-29 | Phase 4 F10–F12: `runId` joins the ctx chain (every queue line reads `run=`); cancel tests run with real timers + `pollIntervalMs: 5` (queueMicrotask cannot be faked); a pending `run.progress` is flushed before `run.finished` | Phase 3 built the chain for this; the flow suite house style; the Phase 3 stale-throttle rule | Fake-timer cancel tests |
+| 2026-08-29 | A `transition` on a FINISHED run throws `BAD_TRANSITION` (looked up in the ring), not `NOT_FOUND`; owners use `safeTransition` | "no legal targets — terminal state" is the honest message; a bookkeeping slip must never break a generation | Throwing NOT_FOUND for finished runs; letting transition throw into the engine |
+| 2026-08-29 | The settle-time `rearrange` snapshot is NOT counted against "cancel never snapshots": every finished batch takes exactly that one snapshot, and it already holds the card as `cancelled`, so undo cannot resurrect "generating" (`tests/runs.test.ts` pins both facts) | Found while writing the gate test | Skipping the rearrange for cancelled batches (would change layout behavior) |

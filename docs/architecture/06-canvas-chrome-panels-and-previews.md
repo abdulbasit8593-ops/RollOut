@@ -92,6 +92,7 @@ window
     │   ├── <PromptsView/>   (view === "prompts")              :86
     │   ├── <DocsView/>      (view === "docs")                 :87
     │   ├── <SettingsView/>  (view === "settings")             :88
+    │   ├── <ProcessesView/> (view === "processes")            Phase 4 — runs, queue, cancel
     │   ├── <PromptPicker/>  (overlay, chapter 13)             :89
     │   └── <FullscreenOverlay/>  (fixed, z 200)               :90
     ├── <Cheatsheet/>   (modal, chapter 15)                    :92
@@ -566,7 +567,7 @@ The width feeds a CSS variable (`--tile-w`) so "tiles keep their own aspect-rati
 
 | Field | Type / default | Written by | Read by |
 | --- | --- | --- | --- |
-| `view` | `"canvas"\|"library"\|"prompts"\|"docs"\|"settings"`, `"canvas"` (the unused `"gallery"` value was removed in Phase 0) | TopBar | BrollCanvasApp, useShortcuts |
+| `view` | `"canvas"\|"library"\|"prompts"\|"docs"\|"settings"\|"processes"`, `"canvas"` (the unused `"gallery"` value was removed in Phase 0; `"processes"` arrived in Phase 4) | TopBar (through `view.set`) | BrollCanvasApp, useShortcuts |
 | `tool` | `"select"\|"hand"` | DockBar, keymap V/H | DockBar, FlowCanvas |
 | `spaceHeld` | bool | useShortcuts | FlowCanvas |
 | `interacting` | bool (also clears `hover`) | FlowCanvas | nodes |

@@ -10,9 +10,9 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | Page | What it covers | Status |
 | --- | --- | --- |
 | [commands.md](commands.md) | `CommandSpec`, invocation/result envelopes, naming, the bus pipeline, registering, the I12 scope | Phase 2: the bus is live |
-| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested) |
-| [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live |
-| [runs-and-processes.md](runs-and-processes.md) | `RunStatus` state machine, the card-word mapping | Phase 1 shapes; RunRecords land in Phase 4 |
+| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 72 commands after Phase 4 |
+| [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live; Phase 4 added `run.*` + `engine.modeChanged` |
+| [runs-and-processes.md](runs-and-processes.md) | the run registry (guarantee/enrich split), the state machine, cancellation end to end, the Processes tab, `KernelApi`/`system.snapshot`, the `NOT_CONFIGURED` story | Phase 4: runs are live |
 | [media-plane.md](media-plane.md) | `MediaHandle`, `MediaMeta`, `handleId` | stub until Phase 5 |
 | [plugins.md](plugins.md) | manifests, contribution points, the citizenship contract | stub until Phase 7 |
 | [errors.md](errors.md) | `KernelError` house style, the CONFIG_MISSING story | Phase 1 |

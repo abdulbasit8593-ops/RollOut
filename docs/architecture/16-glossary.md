@@ -310,7 +310,8 @@
 
 ## T
 
-- **tab / view** — in this app just a string in `appStore.view` (`"canvas" | "library" | "prompts" | "docs" | "settings"`; the never-used `"gallery"` member was removed in Phase 0), not a browser tab. *(14)*
+- **run (kernel)** — one unit of slow work the kernel tracks (a generation, an ingest probe) with a guaranteed lifecycle `queued → running → done | failed | cancelled | interrupted`; lives in `src/kernel/runs/runRegistry.ts`; "stalled" is a derived flag, not a status. *(17)*
+- **tab / view** — in this app just a string in `appStore.view` (`"canvas" | "library" | "prompts" | "docs" | "settings" | "processes"`; the never-used `"gallery"` member was removed in Phase 0, `"processes"` — the runs/queue/cancel tab — was added in Phase 4), not a browser tab. *(14)*
 - **tainted canvas** — drawing a cross-origin image/video onto a `<canvas>` marks it tainted and `toBlob()` refuses; file-served media (`asset.localhost`) counts as cross-origin, so the clip editor re-fetches bytes into a same-origin `blob:` URL. *(11)*
 - **Tauri** — the framework that wraps a web page in a native window (Rust host + webview), provides file dialogs, file access, the asset protocol and IPC. Version 2. *(01, 03)*
 - **terminal** — the app's own log panel (not the OS terminal): a store of lines with a level; everything narrates into it. *(09, 14)*
