@@ -8,6 +8,20 @@ import { setFlowConfig } from "../src/gen/flow/flowConfig";
 import { flowTransport } from "../src/gen/flow/flowClient";
 import { isCancellation } from "../src/gen/flow/flowTypes";
 import { useTerminal } from "../src/terminal/terminalStore";
+import { useApp } from "../src/state/appStore";
+import { runRegistry } from "../src/kernel/runs/runRegistry";
+import { eventHub } from "../src/kernel/events/hub";
+import { setEngineMode } from "../src/gen/engine";
+import { generateImages } from "../src/gen/genFeature";
+import { canvasStore } from "../src/state/canvasStore";
+import { ingestFiles, ingestStats } from "../src/state/controller";
+import { migrateDoc } from "../src/storage/migrations";
+import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
+
+function emptyDoc(id = "c-runs"): CanvasDoc {
+  return { schemaVersion: SCHEMA_VERSION, id, name: "runs", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
+}
+const cardStatus = (id: string) => (canvasStore.getState().nodes.find((n) => n.id === id)?.data as { status?: string; error?: string } | undefined);
 
 const errorEntries = () => useTerminal.getState().entries.filter((e) => e.level === "error");
 const infoLine = (re: RegExp) => useTerminal.getState().entries.some((e) => e.level === "info" && re.test(e.text));
@@ -294,5 +308,130 @@ describe("cancellation plumbing — the FlowPilot wire (P4.3, F2/F3)", () => {
     ctrl.abort();
     await expect(flowTransport.generateImage(req, { signal: ctrl.signal })).rejects.toMatchObject({ code: "CANCELLED" });
     expect(errorEntries()).toEqual([]);
+  });
+});
+
+describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", () => {
+  const jsonRes = (obj: unknown) => new Response(JSON.stringify(obj), { status: 200, headers: { "Content-Type": "application/json" } });
+  function mockPendingForever() {
+    const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      const url = String(input);
+      if (url.includes("/api/generate-and-return")) return jsonRes({ success: true, accepted: true, jobId: "job-9" });
+      if (url.includes("/api/generation-job")) return jsonRes({ success: true, job: { id: "job-9", status: "generating" } });
+      return new Response(new Blob(["bytes"]), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  }
+
+  afterEach(() => {
+    setEngineMode("placeholder");
+    setFlowConfig({ concurrency: 2, pollIntervalMs: 2500, baseUrl: "http://127.0.0.1:8001", testMode: true });
+    vi.unstubAllGlobals();
+    runRegistry.reset();
+  });
+
+  it("cancel while running on the real wire: the poll aborts, the card goes cancelled (no error text), no snapshot, no error entry, the run finishes cancelled", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    useTerminal.getState().clear();
+    runRegistry.reset();
+    setEngineMode("flow");
+    setFlowConfig({ pollIntervalMs: 5 });
+    mockPendingForever();
+    const finished: Record<string, unknown>[] = [];
+    const off = eventHub.on("run.finished", (e) => finished.push(e.payload as Record<string, unknown>));
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "castor oil", batch: 1 });
+    await generateImages(genId, { ctx: { commandId: "cmd_cancel", canvasId: "c-runs" } });
+    const card = canvasStore.getState().nodes.find((n) => n.type === "genImage")!;
+    const pastAfterInsert = canvasStore.getState().past.length;
+    await vi.waitFor(() => {
+      const r = runRegistry.getRuns().active.find((x) => x.nodeId === card.id);
+      expect(r?.status).toBe("running");
+      expect(r?.progress?.note).toMatch(/still generating at Google/);
+    });
+    const active = runRegistry.getRuns().active.find((x) => x.nodeId === card.id)!;
+    expect(active).toMatchObject({ kind: "gen.image", commandId: "cmd_cancel", canvasId: "c-runs", cancellable: true, stalled: false });
+    expect(runRegistry.cancelByNode(card.id)?.runId).toBe(active.runId);
+    await vi.waitFor(() => expect(cardStatus(card.id)?.status).toBe("cancelled"));
+    expect(cardStatus(card.id)?.error).toBeUndefined();
+    // the cancel itself never snapshots; the ONE extra snapshot is the settle-time rearrange every
+    // finished batch takes — and it already holds the card as cancelled, so undo cannot resurrect "generating"
+    const later = canvasStore.getState().past.slice(pastAfterInsert);
+    expect(later.length).toBeLessThanOrEqual(1);
+    for (const snap of later) expect((snap.nodes.find((n) => n.id === card.id)?.data as { status?: string })?.status).toBe("cancelled");
+    expect(errorEntries()).toEqual([]);
+    expect(infoLine(/may still finish it server-side/)).toBe(true);
+    await vi.waitFor(() => expect(finished).toHaveLength(1));
+    expect(finished[0]).toMatchObject({ runId: active.runId, status: "cancelled" });
+    expect(finished[0].error).toBeUndefined();
+    const recent = runRegistry.getRuns().recent.find((r) => r.runId === active.runId);
+    expect(recent?.status).toBe("cancelled");
+    // every queue line for this job carries the run id (F10)
+    const queueLines = useTerminal.getState().entries.filter((e) => e.tag === "queue" && e.ctx?.nodeId === card.id);
+    expect(queueLines.length).toBeGreaterThanOrEqual(2);
+    for (const l of queueLines) expect(l.ctx?.runId).toBe(active.runId);
+    expect(useApp.getState().queuePending).toBe(0);
+    off();
+  });
+
+  it("cancel while waiting (placeholder mode, concurrency 1): the transport is never asked, the card goes cancelled", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    useTerminal.getState().clear();
+    runRegistry.reset();
+    setFlowConfig({ concurrency: 1 });
+    let release!: () => void;
+    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
+    await generateImages(genId, { ctx: { canvasId: "c-runs" } });
+    const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
+    expect(cards).toHaveLength(2);
+    expect(runRegistry.getRuns().active.filter((r) => r.kind === "gen.image").map((r) => r.status)).toEqual(["queued", "queued"]);
+    expect(runRegistry.cancelByNode(cards[1].id)).toBeDefined();
+    await vi.waitFor(() => expect(cardStatus(cards[1].id)?.status).toBe("cancelled"));
+    expect(cardStatus(cards[0].id)?.status).toBe("queued");
+    release();
+    await vi.waitFor(() => expect(cardStatus(cards[0].id)?.status).toBe("ready"));
+    expect(errorEntries()).toEqual([]);
+    const recent = runRegistry.getRuns().recent.filter((r) => r.kind === "gen.image");
+    expect(recent.map((r) => r.status).sort()).toEqual(["cancelled", "done"]);
+    expect(recent.find((r) => r.status === "cancelled")?.startedAt).toBeUndefined(); // never started
+  });
+
+  it("a cancelled card survives reload unchanged — the stale-card rule only rewrites queued/generating", () => {
+    const doc = emptyDoc("c-mig");
+    doc.nodes = [
+      { id: "g1", type: "genImage", position: { x: 0, y: 0 }, data: { status: "cancelled", genId: "gen", batchId: "b", prompt: "", picked: false, seq: 1 } },
+      { id: "g2", type: "genImage", position: { x: 0, y: 0 }, data: { status: "generating", genId: "gen", batchId: "b", prompt: "", picked: false, seq: 2 } },
+    ] as CanvasDoc["nodes"];
+    const out = migrateDoc(doc);
+    const byId = (id: string) => out.nodes.find((n) => n.id === id)!.data as { status: string; error?: string };
+    expect(byId("g1")).toMatchObject({ status: "cancelled" });
+    expect(byId("g1").error).toBeUndefined();
+    expect(byId("g2").status).toBe("failed");
+    expect(byId("g2").error).toContain("Interrupted");
+  });
+
+  it("every ingest probe is an ingest.probe run: not cancellable, finishes with the probe outcome; ingestStats reports the depth", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    runRegistry.reset();
+    const files = [{ path: "C:/x/a.mp4", name: "a.mp4", ephemeral: false }, { path: "C:/x/b.mp4", name: "b.mp4", ephemeral: false }];
+    ingestFiles(files, { x: 0, y: 0 });
+    const active = runRegistry.getRuns().active.filter((r) => r.kind === "ingest.probe");
+    expect(active).toHaveLength(2);
+    expect(active.map((r) => r.cancellable)).toEqual([false, false]);
+    expect(active.map((r) => r.label)).toEqual(["probe a.mp4", "probe b.mp4"]);
+    expect(ingestStats().pending).toBe(2);
+    await vi.waitFor(() => expect(runRegistry.getRuns().active.filter((r) => r.kind === "ingest.probe")).toHaveLength(0), { timeout: 5000 });
+    expect(ingestStats().pending).toBe(0);
+    const recent = runRegistry.getRuns().recent.filter((r) => r.kind === "ingest.probe");
+    expect(recent).toHaveLength(2);
+    for (const r of recent) {
+      expect(["done", "failed"]).toContain(r.status); // Node has no decoder → failed, with the probe error as plain data
+      expect(r.nodeId).toBeTruthy();
+      if (r.status === "failed") expect(typeof r.error?.message).toBe("string");
+    }
   });
 });

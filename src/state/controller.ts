@@ -13,6 +13,7 @@ import type { XYPosition } from "@xyflow/react";
 import { useApp } from "./appStore";
 import { eventHub } from "../kernel/events/hub";
 import { workPending } from "../kernel/events/work";
+import { createRun, safeTransition } from "../kernel/runs/runRegistry";
 import { canvasStore } from "./canvasStore";
 import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
@@ -280,6 +281,11 @@ queue.onPending = () => {
   /* the counter is bumped explicitly below so it also covers "waiting" */
 };
 
+/** Ingest depth for the Processes tab / system.snapshot (Phase 4, F8): probes running + waiting. */
+export function ingestStats(): { pending: number } {
+  return { pending: queue.pending };
+}
+
 /**
  * Queue probe+poster jobs for freshly created placeholder nodes. Exported so
  * the image-gen feature (reference uploads) reuses the exact same pipeline.
@@ -291,9 +297,12 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
     const kind = kindFromName(file.name) ?? "video";
     // Correct the placeholder's kind immediately (grid was built kind-blind).
     canvasStore.getState().hydrateAsset(nodeId, { kind });
+    // each probe is a kernel run — visible in Processes, NOT cancellable (no cancel attached; Phase 4)
+    const run = createRun({ kind: "ingest.probe", label: `probe ${file.name}`, nodeId, canvasId: canvasStore.getState().id ?? undefined });
     queue.enqueue({
       run: async () => {
         const t0 = performance.now();
+        safeTransition(run.runId, "running");
         try {
           const src = toMediaSrc(file.path, file.ephemeral);
           const result = await probeAndPoster(src, kind);
@@ -314,11 +323,13 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
             },
             size,
           );
-          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0) }, { nodeId });
+          eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0) }, { nodeId, runId: run.runId });
+          safeTransition(run.runId, "done");
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           canvasStore.getState().hydrateAsset(nodeId, { status: "error", error: message });
-          eventHub.emit("ingest.probed", { nodeId, ok: false, ms: Math.round(performance.now() - t0), error: message }, { nodeId });
+          eventHub.emit("ingest.probed", { nodeId, ok: false, ms: Math.round(performance.now() - t0), error: message }, { nodeId, runId: run.runId });
+          safeTransition(run.runId, "failed", err);
         } finally {
           workPending(-1, "ingest", { nodeId });
         }

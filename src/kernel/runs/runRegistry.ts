@@ -224,6 +224,19 @@ export function createRunRegistry(opts: { hub?: EventHub; now?: () => number } =
 
 /** The app singleton. Tests build their own with createRunRegistry() when they need isolation. */
 export const runRegistry: RunRegistry = createRunRegistry();
+
+/**
+ * For owners (the engine, the ingest controller): move a run but never let a
+ * bookkeeping bug (a double settle, a late transport) break the real work —
+ * the illegal move is logged, the generation result still flows.
+ */
+export function safeTransition(runId: string, to: RunStatus, error?: unknown): void {
+  try {
+    runRegistry.transition(runId, to, error);
+  } catch (e) {
+    console.warn(`[runs] ${runId} → ${to} ignored:`, e instanceof Error ? e.message : e);
+  }
+}
 export const createRun: RunRegistry["createRun"] = (init) => runRegistry.createRun(init);
 export const transition: RunRegistry["transition"] = (id, to, err) => runRegistry.transition(id, to, err);
 export const progress: RunRegistry["progress"] = (id, pct, note) => runRegistry.progress(id, pct, note);

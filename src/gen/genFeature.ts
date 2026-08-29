@@ -34,7 +34,7 @@ import {
 } from "../canvas/autoLayout";
 import { refEdge, resultEdge } from "../canvas/edgeRules";
 import { generateImage, generateVideo } from "./engine";
-import { errorParts } from "./flow/flowTypes";
+import { errorParts, isCancellation } from "./flow/flowTypes";
 import { term } from "../terminal/terminalStore";
 import {
   ASPECT_CARD,
@@ -257,11 +257,17 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
       });
       announceStatus(runCanvasId, n.id, "ready", genId, batchId);
     } catch (err) {
-      // The queue already error-logged the full detail; the card carries the
-      // same code-prefixed short reason so failures read identically on the
-      // canvas and in the terminal.
-      canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
-      announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+      if (isCancellation(err)) {
+        // the user stopped it — a calm state, not a failure: no error text, no snapshot (Phase 4)
+        canvasStore.getState().updateNodeData(n.id, { status: "cancelled" });
+        announceStatus(runCanvasId, n.id, "cancelled", genId, batchId);
+      } else {
+        // The queue already error-logged the full detail; the card carries the
+        // same code-prefixed short reason so failures read identically on the
+        // canvas and in the terminal.
+        canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
+        announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+      }
     } finally {
       workPending(-1, "gen", { nodeId: n.id });
     }
@@ -339,8 +345,13 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
       });
       announceStatus(runCanvasId, n.id, "ready", genId, batchId);
     } catch (err) {
-      canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
-      announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+      if (isCancellation(err)) {
+        canvasStore.getState().updateNodeData(n.id, { status: "cancelled" });
+        announceStatus(runCanvasId, n.id, "cancelled", genId, batchId);
+      } else {
+        canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
+        announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+      }
     } finally {
       workPending(-1, "gen", { nodeId: n.id });
     }

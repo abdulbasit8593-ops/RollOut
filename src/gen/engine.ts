@@ -9,8 +9,10 @@
  *                          "flow"        → Google Flow API  (flow/flowClient)
  *
  * Callers receive real lifecycle phases through `onStatus`
- * (queued → generating → ready/failed) and a rejection carries a
+ * (queued → generating → ready/failed/cancelled) and a rejection carries a
  * card-ready message; the queue has already error-logged the full detail.
+ * Since Phase 4 every job is also a kernel RunRecord (src/kernel/runs) with a
+ * working `cancel` — see openRun() below.
  * While flowConfig.testMode is on, everything sent over the wire is forced
  * to veo-3.1-lite at low priority (see flow/flowConfig.ts).
  */
@@ -20,9 +22,10 @@ import { submitJob } from "./jobQueue";
 import { placeholderTransport } from "./placeholder";
 import { flowTransport } from "./flow/flowClient";
 import { getFlowConfig } from "./flow/flowConfig";
-import type { FlowTransport, JobPhase, JobPriority } from "./flow/flowTypes";
+import { isCancellation, type FlowTransport, type JobPhase, type JobPriority } from "./flow/flowTypes";
 import { term } from "../terminal/terminalStore";
 import type { EventCtx } from "../kernel/protocol/events";
+import { attachCancel, createRun, progress as runProgress, safeTransition } from "../kernel/runs/runRegistry";
 
 export type EngineMode = "placeholder" | "flow";
 
@@ -75,6 +78,35 @@ function transport(): FlowTransport {
   return mode === "flow" ? flowTransport : placeholderTransport;
 }
 
+/**
+ * Phase 4: every job is a RunRecord the kernel tracks. The engine owns the
+ * AbortController (the queue only observes its signal — F1), attaches
+ * `cancel` to the record, moves it running/done/failed/cancelled, and stamps
+ * `runId` into the correlation ctx so every queue line reads `run=…`.
+ */
+function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined) {
+  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, commandId: ctx?.commandId, pluginId: ctx?.pluginId });
+  const ctrl = new AbortController();
+  attachCancel(run.runId, () => ctrl.abort());
+  const runCtx: EventCtx = { ...ctx, runId: run.runId };
+  const onPhase = (onStatus: ((p: JobPhase) => void) | undefined) => (phase: JobPhase) => {
+    if (phase === "generating") safeTransition(run.runId, "running");
+    onStatus?.(phase);
+  };
+  const track = async <T>(job: Promise<T>): Promise<T> => {
+    try {
+      const result = await job;
+      safeTransition(run.runId, "done");
+      return result;
+    } catch (err) {
+      if (isCancellation(err) || ctrl.signal.aborted) safeTransition(run.runId, "cancelled");
+      else safeTransition(run.runId, "failed", err);
+      throw err;
+    }
+  };
+  return { runId: run.runId, signal: ctrl.signal, runCtx, onPhase, track, onProgress: (pct?: number, note?: string) => runProgress(run.runId, pct, note) };
+}
+
 export interface GenerateRequest {
   prompt: string;
   model: ModelId;
@@ -100,18 +132,21 @@ export interface GenerateResult {
 export async function generateImage(req: GenerateRequest): Promise<GenerateResult> {
   const { w, h } = ASPECT_RENDER[req.aspect];
   const label = req.label ?? `image "${req.prompt.slice(0, 32)}"`;
-  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, req.ctx);
-  return submitJob<GenerateResult>({
+  const r = openRun("gen.image", label, req.ctx);
+  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, r.runCtx);
+  return r.track(submitJob<GenerateResult>({
     label,
     priority: req.priority,
-    onPhase: req.onStatus,
-    ctx: req.ctx,
+    onPhase: r.onPhase(req.onStatus),
+    onProgress: r.onProgress,
+    ctx: r.runCtx,
+    signal: r.signal,
     run: (jctx) =>
       transport().generateImage(
         { prompt: req.prompt, model: req.model, aspect: req.aspect, width: w, height: h, seed: req.seed, priority: req.priority ?? "normal" },
         { signal: jctx.signal, progress: jctx.progress },
       ),
-  });
+  }));
 }
 
 /* ------------------------------- video seam ------------------------------- */
@@ -144,16 +179,19 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
   const aspect = req.aspect ?? "9:16";
   const { w, h } = ASPECT_RENDER[aspect];
   const label = req.label ?? `video "${req.prompt.slice(0, 32)}"`;
-  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, req.ctx);
-  return submitJob<GenerateVideoResult>({
+  const r = openRun("gen.video", label, req.ctx);
+  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, r.runCtx);
+  return r.track(submitJob<GenerateVideoResult>({
     label,
     priority: req.priority,
-    onPhase: req.onStatus,
-    ctx: req.ctx,
+    onPhase: r.onPhase(req.onStatus),
+    onProgress: r.onProgress,
+    ctx: r.runCtx,
+    signal: r.signal,
     run: (jctx) =>
       transport().generateVideo(
         { prompt: req.prompt, model: req.model, aspect, subMode: req.mode ?? "frames", width: w, height: h, durationSec: req.durationSec, seed: req.seed, priority: req.priority ?? "normal" },
         { signal: jctx.signal, progress: jctx.progress },
       ),
-  });
+  }));
 }
