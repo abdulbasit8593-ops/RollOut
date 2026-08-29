@@ -504,8 +504,8 @@ Chapter 12 covers every action. The cross-tab facts:
 
 | Key shape | Written by | What it holds | Read by |
 |---|---|---|---|
-| `poster:h:<hash>` | [controller.ts:376](../../src/state/controller.ts#L376) via [probeCache.ts:55](../../src/kernel/media/probeCache.ts#L55) | the thumbnail of a dropped file, **content-keyed and shared** by every node of that file (Phase 5; hash of `path|size|mtime`) | `AssetNode`, `canvasBridge`, `openMediaEditor`, the probe cache |
-| `poster:<nodeId>` | [controller.ts:376](../../src/state/controller.ts#L376) (browser-session files only since Phase 5) | thumbnail of a session-only upload | `AssetNode`, `displayable`, `canvasBridge`, `openMediaEditor` |
+| `poster:h:<hash>` | [controller.ts:389](../../src/state/controller.ts#L389) via [probeCache.ts:55](../../src/kernel/media/probeCache.ts#L55) | the thumbnail of a dropped file, **content-keyed and shared** by every node of that file (Phase 5; hash of `path|size|mtime`) | `AssetNode`, `canvasBridge`, `openMediaEditor`, the probe cache |
+| `poster:<nodeId>` | [controller.ts:389](../../src/state/controller.ts#L389) (browser-session files only since Phase 5) | thumbnail of a session-only upload | `AssetNode`, `displayable`, `canvasBridge`, `openMediaEditor` |
 | `genimg:<nodeId>` | [genFeature.ts:230](../../src/gen/genFeature.ts#L230) | a generated image (the full bytes, also used as its poster) | `GenImageNode`, `PromptPicker`/prompts (if copied), `openMediaEditor` |
 | `genvid:<nodeId>` + `poster:genvid:<nodeId>` | [genFeature.ts:299-302](../../src/gen/genFeature.ts#L299) | a generated video and its poster | `GenVideoNode`, `canvasBridge`, `openMediaEditor` |
 | `libposter:<itemId>` | [libraryStore.ts:155](../../src/library/libraryStore.ts#L155), [496](../../src/library/libraryStore.ts#L496) (session-only sends; canvas-born items point at the canvas keys since Phase 5) | a library clip's poster | `LibraryView`, `DocsView` clip cards, `canvasBuilder` |

@@ -26,7 +26,7 @@ import { mediaService } from "src/kernel/media/mediaService";
 await mediaService.url(h);        // blob → the cached object URL · file → fileUrl(path) · ephemeral → the url
 await mediaService.posterUrl(h);  // poster: keys as-is · poster:<key> for stored clips · the probe cache for files
 await mediaService.meta(h);       // facts from the probe cache (files); null when never probed
-mediaService.stats();             // { urls, blobBytesEstimate, foreignUrls, probeCacheHits, probeCacheMisses, activeVideoSlots, peakVideoSlots }
+mediaService.stats();             // { urls, blobBytesEstimate, foreignUrls, probeCacheHits, probeCacheMisses, urlCacheHits, urlCacheMisses, activeVideoSlots, peakVideoSlots }
 ```
 
 The kernel may import neither `storage/` nor `platform/`, so the two app things it needs are **injected** at module evaluation by `src/media/mediaWiring.ts`: `readBlob(key)` (= the blob store read) and `fileUrl(path)` (= `toMediaSrc`). `posterUrls.ts` imports that wiring, so every existing `usePosterUrl` consumer is wired for free.
