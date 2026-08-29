@@ -21,6 +21,7 @@ import { PromptsView } from "./prompts/PromptsView";
 import { PromptPicker } from "./prompts/PromptPicker";
 import { DocsView } from "./docs/DocsView";
 import { SettingsView } from "./docs/SettingsView";
+import { ProcessesView } from "./processes/ProcessesView";
 import { TerminalPanel } from "./terminal/TerminalPanel";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
@@ -90,6 +91,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
         {view === "prompts" && <PromptsView />}
         {view === "docs" && <DocsView />}
         {view === "settings" && <SettingsView />}
+        {view === "processes" && <ProcessesView />}
         <PromptPicker />
         <FullscreenOverlay />
       </div>

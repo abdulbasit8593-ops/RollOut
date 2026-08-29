@@ -2106,3 +2106,32 @@ body.noting .note-anchor { opacity: 1; background: #f2c14e !important; }
 }
 .react-flow__node:hover .gen-cancel-btn { opacity: 1; }
 .gen-cancel-btn:hover { border-color: var(--danger, #e5636e); color: var(--danger, #e5636e); }
+
+/* ---- Processes tab (Phase 4) ---- */
+.processes-view { flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; background: var(--bg); }
+.proc-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.proc-card { min-width: 150px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; gap: 4px; }
+.proc-card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
+.proc-big { font-size: 22px; font-weight: 600; color: var(--text); }
+.proc-big small { font-size: 11px; font-weight: 400; color: var(--text-dim); margin-left: 4px; }
+.proc-sub { font-size: 11px; color: var(--text-dim); }
+.proc-section { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.proc-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.proc-title { font-weight: 600; color: var(--text); }
+.proc-head em { font-style: normal; color: var(--text-faint); }
+.proc-table { display: flex; flex-direction: column; font-size: 12px; }
+.proc-row { display: grid; grid-template-columns: minmax(160px, 2fr) 90px 64px 84px 60px 60px minmax(120px, 2fr) 84px; gap: 8px; align-items: center; padding: 5px 12px; border-bottom: 1px solid var(--border); color: var(--text-dim); }
+.proc-row:last-child { border-bottom: 0; }
+.proc-row.proc-header { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
+.proc-label { color: var(--text); }
+.proc-kind, .proc-ms, .proc-note { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
+.proc-status { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-strong); justify-self: start; }
+.proc-status.queued { color: var(--text-faint); }
+.proc-status.running { color: #6fa3c7; border-color: #6fa3c7; }
+.proc-status.done { color: var(--accent); border-color: var(--accent); }
+.proc-status.failed { color: var(--danger, #e5636e); border-color: var(--danger, #e5636e); }
+.proc-status.cancelled, .proc-status.interrupted { color: var(--text-faint); }
+.proc-status.stalled { color: #d8b45a; border-color: #d8b45a; }
+.proc-row.stalled .proc-label { color: #d8b45a; }
+.proc-actions { max-height: 260px; overflow-y: auto; }
+.processes-view .term-empty { padding: 14px 12px; }

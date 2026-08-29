@@ -29,8 +29,8 @@ export function registerViewCommands(bus: CommandBus): void {
     {
       name: "view.set",
       title: "Show tab",
-      description: "Switch the visible tab: canvas, library, prompts, docs (Documents) or settings.",
-      params: z.object({ view: z.enum(["canvas", "library", "prompts", "docs", "settings"]).describe("tab id") }),
+      description: "Switch the visible tab: canvas, library, prompts, docs (Documents), settings or processes (runs, queue, cancel).",
+      params: z.object({ view: z.enum(["canvas", "library", "prompts", "docs", "settings", "processes"]).describe("tab id") }),
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,

@@ -87,7 +87,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `view.fitAll` | — | none | canvasOpen | yes | Zoom and pan so every node is visible. |
-| `view.set` | `view` | none | projectOpen | yes | Switch the visible tab: canvas, library, prompts, docs (Documents) or settings. |
+| `view.set` | `view` | none | projectOpen | yes | Switch the visible tab: canvas, library, prompts, docs (Documents), settings or processes (runs, queue, cancel). |
 | `view.zoomIn` | — | none | canvasOpen | yes | Zoom the canvas in one step. |
 | `view.zoomOut` | — | none | canvasOpen | yes | Zoom the canvas out one step. |
 | `view.zoomTo` | `zoom?` | none | canvasOpen | yes | Set the zoom factor (1 = 100%). |

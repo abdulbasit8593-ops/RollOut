@@ -569,3 +569,19 @@ describe("KernelApi + system.snapshot (P4.2, F9)", () => {
     expect(kernel.getSnapshot().canvas).toBeNull();
   });
 });
+
+describe("the Processes tab id (P4.6)", () => {
+  it("view.set accepts processes and system.status reports it", async () => {
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    const r = await bus.dispatch("view.set", { view: "processes" });
+    expect(r.ok).toBe(true);
+    expect(useApp.getState().view).toBe("processes");
+    const st = await bus.dispatch("system.status", {});
+    if (st.ok) expect((st.value as { view: string }).view).toBe("processes");
+    await bus.dispatch("view.set", { view: "canvas" });
+    const bad = await bus.dispatch("view.set", { view: "task-manager" });
+    expect(bad.ok).toBe(false);
+  });
+});

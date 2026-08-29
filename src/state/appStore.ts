@@ -40,8 +40,8 @@ export interface AppState {
   /** true while panning / dragging nodes — hover preview stays away */
   interacting: boolean;
 
-  /** which top-level surface is showing */
-  view: "canvas" | "library" | "prompts" | "docs" | "settings";
+  /** which top-level surface is showing ("processes" since Phase 4) */
+  view: "canvas" | "library" | "prompts" | "docs" | "settings" | "processes";
   /** the generator asking for a prompt from the library, if any */
   promptPicker:
     | { genId: string; kind: "image" | "video" }
@@ -77,7 +77,7 @@ export interface AppState {
   setSpaceHeld: (v: boolean) => void;
   setInteracting: (v: boolean) => void;
   setHover: (h: HoverTarget | null) => void;
-  setView: (view: "canvas" | "library" | "prompts" | "docs" | "settings") => void;
+  setView: (view: "canvas" | "library" | "prompts" | "docs" | "settings" | "processes") => void;
   openPromptPicker: (
     picker: { genId: string; kind: "image" | "video" } | { mp: { docId: string; mpId: string }; kind: "image" | "video" },
   ) => void;

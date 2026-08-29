@@ -2,7 +2,7 @@
  * Top bar: breadcrumb (app name / editable canvas name) + live zoom readout,
  * matching the reference layout.
  */
-import { BookOpen, FileText, FolderOpen, LibraryBig, Settings, Workflow } from "lucide-react";
+import { Activity, BookOpen, FileText, FolderOpen, LibraryBig, Settings, Workflow } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useProjects } from "../projects/projectsStore";
 import { run } from "../commands/ui";
@@ -20,7 +20,7 @@ function ProjectChip() {
 
 export function TopBar() {
   const view = useApp((s) => s.view);
-  const setView = (view: "canvas" | "library" | "prompts" | "docs" | "settings") => void run("view.set", { view });
+  const setView = (view: "canvas" | "library" | "prompts" | "docs" | "settings" | "processes") => void run("view.set", { view });
 
   return (
     <div className="topbar">
@@ -40,6 +40,9 @@ export function TopBar() {
         </button>
         <button className={view === "library" ? "on" : ""} onClick={() => setView("library")}>
           <LibraryBig size={12} /> Library
+        </button>
+        <button className={view === "processes" ? "on" : ""} title="Processes — runs, queue, cancel (Phase 4; a tab contribution from Phase 7)" onClick={() => setView("processes")}>
+          <Activity size={12} /> Processes
         </button>
         <button className={view === "settings" ? "on" : ""} title="Settings" onClick={() => setView("settings")}>
           <Settings size={13} />
