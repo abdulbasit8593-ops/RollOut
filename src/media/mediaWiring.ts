@@ -1,0 +1,14 @@
+/**
+ * Wires the kernel media plane to the app (Phase 5, G1): the kernel may not
+ * import storage/ or platform/, so the blob-store read and the file→URL
+ * resolver are injected here, at module evaluation. `posterUrls.ts` imports
+ * this file, so every existing importer of the poster hook is wired for free.
+ */
+import { configureUrlCache } from "../kernel/media/urlCache";
+import { getStorage } from "../storage/storage";
+import { toMediaSrc } from "../platform/platform";
+
+configureUrlCache({ readBlob: (key) => getStorage().getPoster(key) });
+
+/** Disk path → something a <video>/<img> can load (asset protocol on Tauri, passthrough in the browser). */
+export const fileUrl = (path: string): string => toMediaSrc(path, false);

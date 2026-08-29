@@ -1,61 +1,40 @@
 /**
- * Poster blobs live in storage; the DOM wants object URLs. This module keeps
- * a session cache of key -> objectURL so 2,000 cards never re-read storage.
- * URLs are kept for the app's lifetime (a few MB — cheap and simple).
+ * Poster blobs live in storage; the DOM wants object URLs. Since Phase 5 the
+ * session cache itself lives in the kernel (`src/kernel/media/urlCache.ts`,
+ * counted and instrumented); this module is the React hook plus thin shims,
+ * so the 12 existing call sites did not change. URLs are kept for the app's
+ * lifetime on purpose — see the cache header for why.
  */
 import { useEffect, useState } from "react";
-import { getStorage } from "../storage/storage";
+import "./mediaWiring"; // injects the blob-store read into the kernel cache
+import { urlCache } from "../kernel/media/urlCache";
 
-const urls = new Map<string, string>();
-const inflight = new Map<string, Promise<string | null>>();
-
-/** Object URLs only exist in browsers; tests run the logic without them. */
-function makeObjectUrl(blob: Blob): string | null {
-  return typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
-    ? URL.createObjectURL(blob)
-    : null;
-}
-
-export async function getPosterUrl(key: string): Promise<string | null> {
-  const hit = urls.get(key);
-  if (hit) return hit;
-  const pending = inflight.get(key);
-  if (pending) return pending;
-  const p = (async () => {
-    const blob = await getStorage().getPoster(key);
-    if (!blob) return null;
-    const url = makeObjectUrl(blob);
-    if (url) urls.set(key, url);
-    return url;
-  })().finally(() => inflight.delete(key));
-  inflight.set(key, p);
-  return p;
+export function getPosterUrl(key: string): Promise<string | null> {
+  return urlCache.get(key);
 }
 
 /** Synchronous cache peek — null until getPosterUrl/primePosterUrl ran. */
 export function peekPosterUrl(key: string): string | null {
-  return urls.get(key) ?? null;
+  return urlCache.peek(key);
 }
 
-/** Register a freshly generated poster without a storage round-trip. */
+/** Register a freshly generated poster without a storage round-trip (`replace` revokes the orphaned URL). */
 export function primePosterUrl(key: string, blob: Blob, replace = false): void {
-  if (!replace && urls.has(key)) return;
-  const url = makeObjectUrl(blob);
-  if (url) urls.set(key, url);
+  urlCache.prime(key, blob, replace);
 }
 
 /** React hook: resolves a poster key to a displayable URL. */
 export function usePosterUrl(key: string | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(key ? (urls.get(key) ?? null) : null);
+  const [url, setUrl] = useState<string | null>(key ? urlCache.peek(key) : null);
   useEffect(() => {
     if (!key) return;
-    const cached = urls.get(key);
+    const cached = urlCache.peek(key);
     if (cached) {
       setUrl(cached);
       return;
     }
     let alive = true;
-    getPosterUrl(key).then((u) => {
+    void urlCache.get(key).then((u) => {
       if (alive) setUrl(u);
     });
     return () => {
