@@ -145,6 +145,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `system.snapshot` | — | none | always | yes | The one JSON to orient on: project, the open canvas graph (or null), active runs with status/progress/cancellable, engine mode, test mode, queue slots, ingest depth, the busy counter and the schema version. |
 | `system.status` | — | none | always | yes | A quick health snapshot: engine mode, test mode, busy counter, the visible tab, whether a project/canvas is open, and the command count. |
 
 ## `commands.*`
@@ -153,4 +154,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_71 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_72 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

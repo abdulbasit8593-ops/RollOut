@@ -11,7 +11,8 @@ import { getFlowConfig } from "../../gen/flow/flowConfig";
 import { SCHEMA_VERSION } from "../../types";
 import { reg } from "../define";
 import { compactGraph } from "../graphView";
-import { CommandListSchema, CompactGraphSchema, SystemStatusSchema } from "../schemas";
+import { CommandListSchema, CompactGraphSchema, KernelSnapshotSchema, SystemStatusSchema } from "../schemas";
+import { kernel } from "../kernelWiring";
 
 export function registerQueryCommands(bus: CommandBus): void {
   reg(
@@ -58,6 +59,21 @@ export function registerQueryCommands(bus: CommandBus): void {
         schemaVersion: SCHEMA_VERSION,
       };
     },
+  );
+
+  reg(
+    bus,
+    {
+      name: "system.snapshot",
+      title: "Snapshot",
+      description: "The one JSON to orient on: project, the open canvas graph (or null), active runs with status/progress/cancellable, engine mode, test mode, queue slots, ingest depth, the busy counter and the schema version.",
+      params: z.object({}),
+      result: KernelSnapshotSchema,
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    () => kernel.getSnapshot(),
   );
 
   reg(

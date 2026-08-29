@@ -34,7 +34,7 @@ const EXPECTED = [
   "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
   "prompts.sendImageToCanvas", "prompts.pickForGenerator", "docs.buildCanvases",
   "graph.get", "system.status", "commands.list",
-  "run.cancel", "run.cancelAll",
+  "run.cancel", "run.cancelAll", "system.snapshot",
 ];
 
 describe("core command registry", () => {
@@ -46,7 +46,7 @@ describe("core command registry", () => {
   });
 
   it("queries are agentVisible and undo:none; picker commands are hidden from agents; undo/redo never snapshot", () => {
-    for (const q of ["graph.get", "workspace.list", "system.status", "commands.list"]) expect(bus.getSpec(q)).toMatchObject({ undo: "none", agentVisible: true });
+    for (const q of ["graph.get", "workspace.list", "system.status", "system.snapshot", "commands.list"]) expect(bus.getSpec(q)).toMatchObject({ undo: "none", agentVisible: true });
     for (const p of ["canvas.importViaPicker", "gen.addReferenceUploads", "gen.setFrameUpload"]) expect(bus.getSpec(p)!.agentVisible).toBe(false);
     expect(bus.getSpec("canvas.undo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.redo")!.undo).toBe("none");

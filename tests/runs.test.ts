@@ -18,6 +18,8 @@ import { ingestFiles, ingestStats } from "../src/state/controller";
 import { migrateDoc } from "../src/storage/migrations";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
+import { assertPayloadSerializable } from "../src/kernel/protocol/events";
+import { kernel } from "../src/commands/kernelWiring";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 
 function emptyDoc(id = "c-runs"): CanvasDoc {
@@ -524,5 +526,46 @@ describe("engine.modeChanged (F7)", () => {
     await Promise.resolve();
     expect(seen).toEqual(["flow", "placeholder"]);
     off();
+  });
+});
+
+describe("KernelApi + system.snapshot (P4.2, F9)", () => {
+  afterEach(() => {
+    setFlowConfig({ concurrency: 2 });
+    runRegistry.reset();
+  });
+
+  it("the snapshot is plain, serializable data with the active runs, queue pressure and the open graph", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    runRegistry.reset();
+    setFlowConfig({ concurrency: 1 });
+    let release!: () => void;
+    void submitJob({ label: "hog", run: () => new Promise<void>((r) => (release = r)) });
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 1 });
+    await generateImages(genId, { ctx: { canvasId: "c-runs" } });
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    const r = await bus.dispatch("system.snapshot", {});
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const snap = r.value as { runs: { kind: string; status: string; cancellable: boolean }[]; queue: { running: number; queued: number }; canvas: { nodes: unknown[] } | null; engineMode: string; pending: number; ingest: { pending: number }; schemaVersion: number };
+    expect(() => assertPayloadSerializable(snap)).not.toThrow();
+    expect(snap.queue).toEqual({ running: 1, queued: 1 });
+    expect(snap.runs.map((x) => [x.kind, x.status, x.cancellable])).toEqual([["gen.image", "queued", true]]);
+    expect(snap.canvas?.nodes.length).toBe(2);
+    expect(snap.engineMode).toBe("placeholder");
+    expect(snap.pending).toBe(1);
+    expect(snap.ingest).toEqual({ pending: 0 });
+    expect(snap.schemaVersion).toBe(SCHEMA_VERSION);
+    // the same object the gateway will hold
+    expect(kernel.getSnapshot().runs).toHaveLength(1);
+    expect(kernel.cancelRun(snap.runs.length ? kernel.getRuns().active[0].runId : "")).toBe(true);
+    release();
+    await vi.waitFor(() => expect(kernel.getRuns().active).toHaveLength(0));
+    expect(kernel.getSnapshot().canvas).not.toBeNull();
+    canvasStore.getState().reset();
+    expect(kernel.getSnapshot().canvas).toBeNull();
   });
 });

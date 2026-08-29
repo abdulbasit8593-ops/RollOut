@@ -3,6 +3,8 @@
  * read those strings through describeCommand / commands.list.
  */
 import { z } from "zod";
+import { RunStatusSchema } from "../kernel/protocol/status";
+import { KernelErrorSchema } from "../kernel/protocol/errors";
 import { CommandDescriptorSchema } from "../kernel/protocol/commands";
 
 export const PointSchema = z
@@ -114,5 +116,40 @@ export const SystemStatusSchema = z
     schemaVersion: z.number().describe("saved-canvas schema version"),
   })
   .describe("a quick health/status snapshot");
+
+export const RunViewSchema = z
+  .object({
+    runId: z.string(),
+    kind: z.string().describe("gen.image | gen.video | ingest.probe | a plugin kind"),
+    label: z.string(),
+    pluginId: z.string().optional(),
+    nodeId: z.string().optional(),
+    canvasId: z.string().optional(),
+    commandId: z.string().optional(),
+    status: RunStatusSchema,
+    error: KernelErrorSchema.optional(),
+    createdAt: z.number(),
+    startedAt: z.number().optional(),
+    endedAt: z.number().optional(),
+    progress: z.object({ pct: z.number().optional(), note: z.string().optional() }).optional(),
+    cancellable: z.boolean().describe("run.cancel can stop it (ingest probes cannot be)"),
+    stalled: z.boolean().describe("running with no signal for 2 min — a flag, not a status"),
+  })
+  .describe("one kernel run (plain data)");
+
+export const KernelSnapshotSchema = z
+  .object({
+    project: z.object({ id: z.string().nullable(), name: z.string().optional() }),
+    canvas: CompactGraphSchema.nullable().describe("graph.get of the open canvas, or null"),
+    runs: z.array(RunViewSchema).describe("active runs (finished ones: run.* events / the Processes tab)"),
+    engineMode: z.enum(["placeholder", "flow"]),
+    testMode: z.boolean(),
+    queue: z.object({ running: z.number(), queued: z.number() }),
+    pending: z.number().describe("the status-bar busy counter (gen + ingest)"),
+    ingest: z.object({ pending: z.number() }),
+    schemaVersion: z.number(),
+    when: z.number().describe("epoch ms"),
+  })
+  .describe("the one JSON an agent reads to orient (kernel.getSnapshot)");
 
 export const CommandListSchema = z.array(CommandDescriptorSchema).describe("agent-visible command descriptors");
