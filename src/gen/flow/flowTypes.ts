@@ -10,8 +10,8 @@ import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
 /** Priority lane a job is submitted on (Flow-side and local-queue-side). */
 export type JobPriority = "low" | "normal" | "high";
 
-/** Lifecycle phases a job reports back to the UI. */
-export type JobPhase = "queued" | "generating" | "ready" | "failed";
+/** Lifecycle phases a job reports back to the UI ("cancelled" since Phase 4). */
+export type JobPhase = "queued" | "generating" | "ready" | "failed" | "cancelled";
 
 export interface FlowImageRequest {
   prompt: string;
@@ -53,14 +53,22 @@ export interface FlowVideoResult {
 }
 
 /**
- * What a generator implementation must provide. `onPhase` lets the transport
- * report server-side transitions (a Flow job that is accepted but not yet
- * running reports "queued"; when the backend starts rendering it reports
- * "generating"). Local implementations may skip phases they don't have.
+ * What the owner hands a transport for ONE job (Phase 4, F2):
+ *   signal   — abort it to cancel; the transport passes it to every fetch and
+ *              races every sleep against it, then throws CANCELLED.
+ *   progress — enrich the run ("still queued at Google, 45 s"); the kernel
+ *              treats each call as a heartbeat, so a polling job never looks
+ *              stalled. Local implementations may report nothing.
  */
+export interface TransportCtx {
+  signal?: AbortSignal;
+  progress?: (pct?: number, note?: string) => void;
+}
+
+/** What a generator implementation must provide. */
 export interface FlowTransport {
-  generateImage(req: FlowImageRequest, onPhase?: (p: JobPhase) => void): Promise<FlowImageResult>;
-  generateVideo(req: FlowVideoRequest, onPhase?: (p: JobPhase) => void): Promise<FlowVideoResult>;
+  generateImage(req: FlowImageRequest, ctx?: TransportCtx): Promise<FlowImageResult>;
+  generateVideo(req: FlowVideoRequest, ctx?: TransportCtx): Promise<FlowVideoResult>;
 }
 
 /** Machine-readable error codes surfaced on cards and in the terminal. */
@@ -71,7 +79,8 @@ export type FlowErrorCode =
   | "TIMEOUT" // poll deadline exceeded
   | "JOB_FAILED" // API reported the job itself failed
   | "BAD_RESPONSE" // response didn't match the expected shape
-  | "NETWORK"; // fetch threw (offline, DNS, CORS…)
+  | "NETWORK" // fetch threw (offline, DNS, CORS…)
+  | "CANCELLED"; // the owner aborted the job (Phase 4) — never an error on cards or in the terminal
 
 /**
  * The one error type the transport throws. `message` is short and card-safe;
@@ -100,4 +109,23 @@ export function errorParts(err: unknown): { message: string; detail?: string } {
   }
   if (err instanceof Error) return { message: err.message, detail: err.stack };
   return { message: String(err) };
+}
+
+/** The one CANCELLED error the stack throws — cards/terminal treat it as a calm state, not a failure. */
+export function cancelledError(detail?: string): FlowApiError {
+  return new FlowApiError("Cancelled.", { code: "CANCELLED", detail });
+}
+
+/**
+ * True for anything that means "the owner stopped this": our CANCELLED error,
+ * the DOM AbortError a fetch throws when its signal aborts, or any duck-typed
+ * error with code CANCELLED. Callers check this BEFORE wrapping into NETWORK.
+ */
+export function isCancellation(err: unknown): boolean {
+  if (err instanceof FlowApiError) return err.code === "CANCELLED";
+  if (typeof err === "object" && err !== null) {
+    const e = err as { name?: unknown; code?: unknown };
+    return e.name === "AbortError" || e.code === "CANCELLED";
+  }
+  return false;
 }

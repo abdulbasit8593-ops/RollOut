@@ -29,14 +29,17 @@
  *     Chrome profile FlowPilot drives.
  */
 import { effectiveModel, getFlowConfig } from "./flowConfig";
+import { abortableSleep, throwIfAborted } from "../abortable";
 import {
+  cancelledError,
   FlowApiError,
+  isCancellation,
   type FlowImageRequest,
   type FlowImageResult,
   type FlowTransport,
+  type TransportCtx,
   type FlowVideoRequest,
   type FlowVideoResult,
-  type JobPhase,
 } from "./flowTypes";
 import { term } from "../../terminal/terminalStore";
 
@@ -104,11 +107,13 @@ function requireConfig(): { baseUrl: string; projectId: string } {
  * { success:true, … }; failures come as non-2xx with { success:false, error }.
  * The response body always lands in `detail` for the terminal's copy button.
  */
-async function fetchJson<T extends { success: boolean; error?: string }>(url: string, init?: RequestInit): Promise<T> {
+async function fetchJson<T extends { success: boolean; error?: string }>(url: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url, signal ? { ...init, signal } : init);
   } catch (e) {
+    // an abort is the owner's decision, not a network failure — check BEFORE wrapping (Phase 4, F3)
+    if (isCancellation(e) || signal?.aborted) throw cancelledError("aborted while contacting FlowPilot");
     throw new FlowApiError("Could not reach FlowPilot.", {
       code: "NETWORK",
       detail:
@@ -137,11 +142,12 @@ async function fetchJson<T extends { success: boolean; error?: string }>(url: st
 }
 
 /** Binary fetch (clip/thumbnail). On error the endpoint emits the envelope. */
-async function fetchBytes(url: string): Promise<Blob> {
+async function fetchBytes(url: string, signal?: AbortSignal): Promise<Blob> {
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await fetch(url, signal ? { signal } : undefined);
   } catch (e) {
+    if (isCancellation(e) || signal?.aborted) throw cancelledError("aborted while downloading media bytes");
     throw new FlowApiError("Could not reach FlowPilot for media bytes.", {
       code: "NETWORK",
       detail: e instanceof Error ? `${e.message}\n${e.stack ?? ""}` : String(e),
@@ -161,11 +167,12 @@ async function fetchBytes(url: string): Promise<Blob> {
   return res.blob();
 }
 
-/** Generic poll loop: calls `check` until it returns a value or deadline. */
-async function pollUntil<T>(check: () => Promise<T | undefined>, label: string): Promise<T> {
+/** Generic poll loop: calls `check` until it returns a value, the deadline, or an abort (the sleep is raced against the signal). */
+async function pollUntil<T>(check: () => Promise<T | undefined>, label: string, signal?: AbortSignal): Promise<T> {
   const { pollIntervalMs, pollTimeoutMs } = getFlowConfig();
   const t0 = Date.now();
   for (;;) {
+    throwIfAborted(signal, `polling ${label}`);
     const hit = await check();
     if (hit !== undefined) return hit;
     if (Date.now() - t0 > pollTimeoutMs) {
@@ -174,7 +181,7 @@ async function pollUntil<T>(check: () => Promise<T | undefined>, label: string):
         detail: `Waited ${Math.round((Date.now() - t0) / 1000)}s (pollTimeoutMs=${pollTimeoutMs}).`,
       });
     }
-    await new Promise((r) => setTimeout(r, pollIntervalMs));
+    await abortableSleep(pollIntervalMs, signal);
   }
 }
 
@@ -209,17 +216,18 @@ async function runJob(
   projectId: string,
   prompt: string,
   settings: FlowPilotSettings,
-  onPhase: ((p: JobPhase) => void) | undefined,
+  ctx: TransportCtx | undefined,
   logTag: string,
 ): Promise<{ job: GenerationJob; clip: JobClip }> {
+  const signal = ctx?.signal;
   // 1 · SUBMIT
   const payload = { prompt, settings, ...(projectId ? { projectId } : {}) };
   term.debug("flow", `POST /api/generate-and-return (${logTag})`, JSON.stringify(payload, null, 2));
-  const submit = await fetchJson<SubmitResponse>(`${baseUrl}/api/generate-and-return`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  const submit = await fetchJson<SubmitResponse>(
+    `${baseUrl}/api/generate-and-return`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+    signal,
+  );
   if (submit.accepted === false || !submit.jobId) {
     const fields = submit.errors ? Object.entries(submit.errors).map(([f, m]) => `${f}: ${m}`).join("\n") : "";
     throw new FlowApiError("FlowPilot refused the request (settings validation).", {
@@ -229,17 +237,19 @@ async function runJob(
   }
   const jobId = submit.jobId;
   term.info("flow", `${logTag} job accepted → ${jobId}, waiting for Google Flow`, JSON.stringify(submit, null, 2));
-  onPhase?.("queued");
+  ctx?.progress?.(undefined, "job accepted — waiting for Google Flow");
 
   // 2 · POLL — narrate every status change; tick while nothing changes so a
-  //     long wait is visibly alive; first tick past "queued" flips the card.
-  let reportedGenerating = false;
+  //     long wait is visibly alive; every poll is a progress note (a heartbeat
+  //     for the run, so a long Google queue never looks stalled — P4.5).
   let lastStatus = "queued";
   let unchangedPolls = 0;
   const t0 = Date.now();
   const elapsed = () => `${Math.round((Date.now() - t0) / 1000)}s`;
-  const job = await pollUntil<GenerationJob>(async () => {
-    const poll = await fetchJson<JobResponse>(`${baseUrl}/api/generation-job?jobId=${encodeURIComponent(jobId)}`);
+  let job: GenerationJob;
+  try {
+  job = await pollUntil<GenerationJob>(async () => {
+    const poll = await fetchJson<JobResponse>(`${baseUrl}/api/generation-job?jobId=${encodeURIComponent(jobId)}`, undefined, signal);
     const j = poll.job;
     if (!j) {
       throw new FlowApiError("FlowPilot poll response had no job.", {
@@ -254,10 +264,7 @@ async function runJob(
     } else if (++unchangedPolls % 10 === 0) {
       term.debug("flow", `job ${jobId}: still ${j.status} (${elapsed()})`);
     }
-    if (j.status !== "queued" && !reportedGenerating) {
-      reportedGenerating = true;
-      onPhase?.("generating");
-    }
+    ctx?.progress?.(undefined, `still ${j.status} at Google, ${elapsed()}`);
     if (j.status === "failed") {
       throw new FlowApiError(j.error || "Google Flow marked the generation failed.", {
         code: "JOB_FAILED",
@@ -265,7 +272,12 @@ async function runJob(
       });
     }
     return j.status === "complete" ? j : undefined;
-  }, `job ${jobId}`);
+  }, `job ${jobId}`, signal);
+  } catch (e) {
+    // the honest line: we can stop listening, we cannot recall a job Google already has
+    if (isCancellation(e)) term.info("flow", `${logTag} job ${jobId} cancelled after ${elapsed()} — FlowPilot may still finish it server-side; we stopped listening`);
+    throw e;
+  }
   term.info("flow", `${logTag} job ${jobId} complete in ${elapsed()} — downloading media`);
 
   // 3 · Pick the clip (quantity is x1 → exactly one expected)
@@ -311,7 +323,7 @@ async function inspectImage(
 /* ------------------------------ the transport ---------------------------- */
 
 export const flowTransport: FlowTransport = {
-  async generateImage(req: FlowImageRequest, onPhase?: (p: JobPhase) => void): Promise<FlowImageResult> {
+  async generateImage(req: FlowImageRequest, ctx?: TransportCtx): Promise<FlowImageResult> {
     const { baseUrl, projectId } = requireConfig();
     const modelName = wireModel(String(req.model), "image");
     // image mode: seconds/subMode must be ABSENT (validator refuses them)
@@ -323,14 +335,14 @@ export const flowTransport: FlowTransport = {
     };
     term.debug("flow", `image submit → ${modelName} ${req.aspect}`, `prompt: ${req.prompt}`);
 
-    const { clip } = await runJob(baseUrl, projectId, req.prompt, settings, onPhase, "image");
-    const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`);
+    const { clip } = await runJob(baseUrl, projectId, req.prompt, settings, ctx, "image");
+    const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`, ctx?.signal);
     const { width, height, avgColor } = await inspectImage(blob, { w: req.width, h: req.height });
     term.debug("flow", `image done → ${clip.mediaName ?? "?"} ${width}×${height} (${Math.round(blob.size / 1024)} KB)`);
     return { blob, width, height, avgColor };
   },
 
-  async generateVideo(req: FlowVideoRequest, onPhase?: (p: JobPhase) => void): Promise<FlowVideoResult> {
+  async generateVideo(req: FlowVideoRequest, ctx?: TransportCtx): Promise<FlowVideoResult> {
     const { baseUrl, projectId } = requireConfig();
     const modelName = wireModel(String(req.model), "video");
     const settings: FlowPilotSettings = {
@@ -347,14 +359,14 @@ export const flowTransport: FlowTransport = {
       `prompt: ${req.prompt}`,
     );
 
-    const { clip } = await runJob(baseUrl, projectId, req.prompt, settings, onPhase, "video");
-    const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`);
+    const { clip } = await runJob(baseUrl, projectId, req.prompt, settings, ctx, "video");
+    const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`, ctx?.signal);
 
     // Poster: best-effort thumbnail — a missing thumb must not fail the job.
     let poster: Blob;
     try {
       poster = clip.thumbUrl
-        ? await fetchBytes(`${baseUrl}${clip.thumbUrl}`)
+        ? await fetchBytes(`${baseUrl}${clip.thumbUrl}`, ctx?.signal)
         : new Blob([], { type: "image/jpeg" });
       if (!clip.thumbUrl) term.warn("flow", `video ${clip.mediaName ?? "?"} came without a thumbUrl`);
     } catch (e) {

@@ -10,8 +10,10 @@ import type {
   FlowTransport,
   FlowVideoRequest,
   FlowVideoResult,
-  JobPhase,
+  TransportCtx,
 } from "./flow/flowTypes";
+import { cancelledError } from "./flow/flowTypes";
+import { abortableSleep, throwIfAborted } from "./abortable";
 
 /** Small deterministic hash so the same prompt gives the same colors. */
 function hash(str: string): number {
@@ -27,7 +29,7 @@ function hsl(h: number, s: number, l: number): string {
   return `hsl(${h % 360}, ${s}%, ${l}%)`;
 }
 
-async function paintImage(req: FlowImageRequest): Promise<FlowImageResult> {
+async function paintImage(req: FlowImageRequest, signal?: AbortSignal): Promise<FlowImageResult> {
   const { width: w, height: h } = req;
   const seed = hash(`${req.prompt}|${req.model}|${req.seed}`);
   const hue = seed % 360;
@@ -63,15 +65,15 @@ async function paintImage(req: FlowImageRequest): Promise<FlowImageResult> {
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/jpeg", 0.85),
   );
-  // Fake latency so the "Generating…" state is visible and staggered.
-  await new Promise((r) => setTimeout(r, 900 + (seed % 1400)));
+  // Fake latency so the "Generating…" state is visible and staggered (abortable — Phase 4).
+  await abortableSleep(900 + (seed % 1400), signal);
   return { blob, width: w, height: h, avgColor };
 }
 
 /** How long the placeholder actually records (the badge shows the chosen duration). */
 const CAPTURE_MS = 2400;
 
-async function paintVideo(req: FlowVideoRequest): Promise<FlowVideoResult> {
+async function paintVideo(req: FlowVideoRequest, signal?: AbortSignal): Promise<FlowVideoResult> {
   const { width: w, height: h } = req;
   const seed = hash(`${req.prompt}|${req.model}|${req.durationSec}|${req.seed}`);
   const hue = seed % 360;
@@ -130,30 +132,43 @@ async function paintVideo(req: FlowVideoRequest): Promise<FlowVideoResult> {
   rec.start();
 
   const t0 = performance.now();
-  await new Promise<void>((resolve) => {
-    const tick = () => {
-      const elapsed = performance.now() - t0;
-      drawFrame(elapsed / 1000);
-      if (elapsed >= CAPTURE_MS) resolve();
-      else requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+  const stopCapture = () => {
+    rec.stop();
+    stream.getTracks().forEach((tr) => tr.stop());
+  };
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tick = () => {
+        if (signal?.aborted) {
+          reject(cancelledError("placeholder video aborted mid-capture")); // checked inside the rAF tick (Phase 4)
+          return;
+        }
+        const elapsed = performance.now() - t0;
+        drawFrame(elapsed / 1000);
+        if (elapsed >= CAPTURE_MS) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  } catch (e) {
+    stopCapture(); // release the recorder + tracks before re-throwing
+    throw e;
+  }
 
-  rec.stop();
-  stream.getTracks().forEach((tr) => tr.stop());
+  stopCapture();
   await done;
   const blob = new Blob(chunks, { type: mime ?? "video/webm" });
   return { blob, poster, width: w, height: h, avgColor };
 }
 
 export const placeholderTransport: FlowTransport = {
-  generateImage(req: FlowImageRequest, onPhase?: (p: JobPhase) => void): Promise<FlowImageResult> {
-    onPhase?.("queued");
-    return paintImage(req);
+  // async so a pre-aborted signal becomes a rejection, never a synchronous throw into the queue
+  async generateImage(req: FlowImageRequest, ctx?: TransportCtx): Promise<FlowImageResult> {
+    throwIfAborted(ctx?.signal, "the placeholder image");
+    return paintImage(req, ctx?.signal);
   },
-  generateVideo(req: FlowVideoRequest, onPhase?: (p: JobPhase) => void): Promise<FlowVideoResult> {
-    onPhase?.("queued");
-    return paintVideo(req);
+  async generateVideo(req: FlowVideoRequest, ctx?: TransportCtx): Promise<FlowVideoResult> {
+    throwIfAborted(ctx?.signal, "the placeholder video");
+    return paintVideo(req, ctx?.signal);
   },
 };

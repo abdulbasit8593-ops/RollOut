@@ -106,16 +106,11 @@ export async function generateImage(req: GenerateRequest): Promise<GenerateResul
     priority: req.priority,
     onPhase: req.onStatus,
     ctx: req.ctx,
-    run: () =>
-      transport().generateImage({
-        prompt: req.prompt,
-        model: req.model,
-        aspect: req.aspect,
-        width: w,
-        height: h,
-        seed: req.seed,
-        priority: req.priority ?? "normal",
-      }),
+    run: (jctx) =>
+      transport().generateImage(
+        { prompt: req.prompt, model: req.model, aspect: req.aspect, width: w, height: h, seed: req.seed, priority: req.priority ?? "normal" },
+        { signal: jctx.signal, progress: jctx.progress },
+      ),
   });
 }
 
@@ -155,17 +150,10 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
     priority: req.priority,
     onPhase: req.onStatus,
     ctx: req.ctx,
-    run: () =>
-      transport().generateVideo({
-        prompt: req.prompt,
-        model: req.model,
-        aspect,
-        subMode: req.mode ?? "frames",
-        width: w,
-        height: h,
-        durationSec: req.durationSec,
-        seed: req.seed,
-        priority: req.priority ?? "normal",
-      }),
+    run: (jctx) =>
+      transport().generateVideo(
+        { prompt: req.prompt, model: req.model, aspect, subMode: req.mode ?? "frames", width: w, height: h, durationSec: req.durationSec, seed: req.seed, priority: req.priority ?? "normal" },
+        { signal: jctx.signal, progress: jctx.progress },
+      ),
   });
 }

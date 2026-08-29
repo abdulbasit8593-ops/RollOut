@@ -1,7 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import "fake-indexeddb/auto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventHub } from "../src/kernel/events/hub";
 import { createRunRegistry, RECENT_LIMIT } from "../src/kernel/runs/runRegistry";
 import { LEGAL_TRANSITIONS, RUN_STATUSES, type RunStatus } from "../src/kernel/protocol/status";
+import { queueStats, submitJob } from "../src/gen/jobQueue";
+import { setFlowConfig } from "../src/gen/flow/flowConfig";
+import { flowTransport } from "../src/gen/flow/flowClient";
+import { isCancellation } from "../src/gen/flow/flowTypes";
+import { useTerminal } from "../src/terminal/terminalStore";
+
+const errorEntries = () => useTerminal.getState().entries.filter((e) => e.level === "error");
+const infoLine = (re: RegExp) => useTerminal.getState().entries.some((e) => e.level === "info" && re.test(e.text));
 
 /** A registry on its own hub with a controllable clock. */
 function makeRegistry() {
@@ -165,5 +174,125 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
     const view = reg.getRuns().active[0];
     (view as { status: RunStatus }).status = "done";
     expect(reg.getRun(run.runId)?.status).toBe("queued");
+  });
+});
+
+describe("cancellation plumbing — the queue observes the owner's signal (P4.3, F1)", () => {
+  afterEach(() => {
+    setFlowConfig({ concurrency: 2, pollIntervalMs: 2500, baseUrl: "http://127.0.0.1:8001" });
+    vi.unstubAllGlobals();
+  });
+
+  it("cancel while waiting: the job leaves its lane, run() is never invoked, phase cancelled, an INFO line, zero error entries", async () => {
+    setFlowConfig({ concurrency: 1 });
+    useTerminal.getState().clear();
+    let releaseBlocker!: () => void;
+    const blocker = submitJob({ label: "blocker", run: () => new Promise<void>((r) => (releaseBlocker = r)) });
+    const ctrl = new AbortController();
+    const run = vi.fn(async () => "never");
+    const phases: string[] = [];
+    const victim = submitJob({ label: "victim", signal: ctrl.signal, run, onPhase: (ph) => phases.push(ph) });
+    expect(queueStats()).toEqual({ running: 1, queued: 1 });
+    ctrl.abort();
+    await expect(victim).rejects.toSatisfy(isCancellation);
+    expect(run).not.toHaveBeenCalled();
+    expect(phases).toEqual(["queued", "cancelled"]);
+    expect(queueStats()).toEqual({ running: 1, queued: 0 });
+    releaseBlocker();
+    await blocker;
+    expect(queueStats()).toEqual({ running: 0, queued: 0 });
+    expect(errorEntries()).toEqual([]);
+    expect(infoLine(/cancelled victim while waiting/)).toBe(true);
+  });
+
+  it("cancel while running: the slot frees at once (the next job starts), the late transport settle is dropped — no double decrement", async () => {
+    setFlowConfig({ concurrency: 1 });
+    useTerminal.getState().clear();
+    let settleLate!: (v: string) => void;
+    const ctrl = new AbortController();
+    const phases: string[] = [];
+    const slow = submitJob<string>({
+      label: "slow",
+      signal: ctrl.signal,
+      onPhase: (ph) => phases.push(ph),
+      run: (jctx) => {
+        expect(jctx.signal).toBe(ctrl.signal);
+        return new Promise<string>((r) => (settleLate = r));
+      },
+    });
+    expect(queueStats()).toEqual({ running: 1, queued: 0 });
+    const next = submitJob({ label: "next", run: async () => "ok" });
+    expect(queueStats()).toEqual({ running: 1, queued: 1 });
+    ctrl.abort();
+    await expect(slow).rejects.toSatisfy(isCancellation);
+    expect(phases).toEqual(["queued", "generating", "cancelled"]);
+    await expect(next).resolves.toBe("ok");
+    settleLate("too late");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(queueStats()).toEqual({ running: 0, queued: 0 });
+    expect(phases).toEqual(["queued", "generating", "cancelled"]); // no second phase from the late settle
+    expect(errorEntries()).toEqual([]);
+  });
+
+  it("a pre-aborted signal: queued then cancelled, never started", async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const run = vi.fn(async () => 1);
+    const phases: string[] = [];
+    await expect(submitJob({ label: "dead", signal: ctrl.signal, run, onPhase: (ph) => phases.push(ph) })).rejects.toSatisfy(isCancellation);
+    expect(run).not.toHaveBeenCalled();
+    expect(phases).toEqual(["queued", "cancelled"]);
+    expect(queueStats()).toEqual({ running: 0, queued: 0 });
+  });
+});
+
+describe("cancellation plumbing — the FlowPilot wire (P4.3, F2/F3)", () => {
+  const jsonRes = (obj: unknown) => new Response(JSON.stringify(obj), { status: 200, headers: { "Content-Type": "application/json" } });
+  /** submit accepted, the poll says "queued" forever; records the signal every fetch carried; honours an aborted signal like a real fetch */
+  function mockPendingForever() {
+    const seen: (AbortSignal | undefined)[] = [];
+    const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.signal ?? undefined);
+      if (init?.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      const url = String(input);
+      if (url.includes("/api/generate-and-return")) return jsonRes({ success: true, accepted: true, jobId: "job-1" });
+      if (url.includes("/api/generation-job")) return jsonRes({ success: true, job: { id: "job-1", status: "queued" } });
+      return new Response(new Blob(["bytes"]), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fn);
+    return { fn, seen };
+  }
+  const req = { prompt: "p", model: "nano-banana-pro", aspect: "9:16" as const, width: 720, height: 1280, seed: 1, priority: "normal" as const };
+
+  afterEach(() => {
+    setFlowConfig({ concurrency: 2, pollIntervalMs: 2500, baseUrl: "http://127.0.0.1:8001" });
+    vi.unstubAllGlobals();
+  });
+
+  it("abort during the poll: CANCELLED promptly (not NETWORK/TIMEOUT), every fetch carried the signal, progress notes flowed, the honesty line at info, zero error entries", async () => {
+    setFlowConfig({ pollIntervalMs: 5 });
+    useTerminal.getState().clear();
+    const { seen } = mockPendingForever();
+    const ctrl = new AbortController();
+    const notes: string[] = [];
+    const p = flowTransport.generateImage(req, { signal: ctrl.signal, progress: (_pct, note) => notes.push(note ?? "") });
+    await vi.waitFor(() => expect(notes.some((n) => n.startsWith("still queued at Google"))).toBe(true));
+    const t0 = Date.now();
+    ctrl.abort();
+    await expect(p).rejects.toMatchObject({ code: "CANCELLED" });
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.every((s) => s === ctrl.signal)).toBe(true);
+    expect(notes[0]).toBe("job accepted — waiting for Google Flow");
+    expect(errorEntries()).toEqual([]);
+    expect(infoLine(/may still finish it server-side/)).toBe(true);
+  });
+
+  it("a fetch that throws AbortError becomes CANCELLED — never NETWORK", async () => {
+    mockPendingForever();
+    const ctrl = new AbortController();
+    ctrl.abort();
+    await expect(flowTransport.generateImage(req, { signal: ctrl.signal })).rejects.toMatchObject({ code: "CANCELLED" });
+    expect(errorEntries()).toEqual([]);
   });
 });
