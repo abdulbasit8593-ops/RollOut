@@ -13,6 +13,8 @@ import { COMMAND_NAME_RE } from "./commands";
 
 const KEBAB = /^[a-z][a-z0-9-]*$/;
 const CAMEL = /^[a-z][a-zA-Z0-9]*$/;
+/** Handle ids: camelCase or kebab — the text note's real handle is `note-out` (Phase 6, H3). */
+const PORT_ID = /^[a-z][a-zA-Z0-9-]*$/;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 
 export const DataTypeManifestSchema = z
@@ -20,6 +22,7 @@ export const DataTypeManifestSchema = z
     id: z.string().regex(CAMEL, "camelCase id, e.g. image").describe("data type id, camelCase"),
     name: z.string().describe("human name"),
     color: z.string().optional().describe("CSS color for docs/minimap (handles keep their own CSS)"),
+    accepts: z.array(z.string()).optional().describe("for a union type: the concrete type ids it stands for (media = image | video)"),
     description: z.string().optional().describe("what flows through ports of this type"),
   })
   .describe("a data type a port can carry");
@@ -27,7 +30,7 @@ export type DataTypeManifest = z.infer<typeof DataTypeManifestSchema>;
 
 export const PortSpecSchema = z
   .strictObject({
-    id: z.string().regex(CAMEL, "camelCase handle id, e.g. ref, frameFirst").describe("handle id, e.g. ref, frameFirst, out, note"),
+    id: z.string().regex(PORT_ID, "handle id: camelCase or kebab, e.g. ref, frameFirst, note-out").describe("handle id, e.g. ref, frameFirst, out, note, note-out"),
     dataType: z.string().describe("a data type id"),
     direction: z.enum(["in", "out"]).describe("target (in) or source (out) handle"),
     capacity: z.literal([1, "many"], { error: 'capacity must be 1 or "many"' }).describe('how many edges may attach: 1 or "many"'),
@@ -38,6 +41,14 @@ export const PortSpecSchema = z
       .describe(
         "true = kernel-owned port: users/agents cannot connect to it (isValidConnection rejects drags), only the kernel/executor creates edges on it (kind result, not deletable), capacity is still enforced, and it is omitted from agent-facing inputs",
       ),
+    predicate: z
+      .string()
+      .optional()
+      .describe("id of a connection predicate registered in CODE beside the manifest (e.g. videoRefsAllowed) — a JSON manifest cannot hold a function; the registry calls it with the two nodes and the source's resolved data type"),
+    resolveType: z
+      .strictObject({ fromData: z.string().describe("the node-data field that names the concrete data type, e.g. kind") })
+      .optional()
+      .describe("the port's effective data type is read from node data at connection time — an asset's out port is image OR video by data.kind"),
   })
   .describe("one handle on a node type");
 export type PortSpec = z.infer<typeof PortSpecSchema>;
@@ -48,6 +59,7 @@ export const NodeTypeManifestSchema = z
     name: z.string().describe("human name"),
     category: z.string().describe("palette group, e.g. generators, media, notes"),
     ports: z.array(PortSpecSchema).describe("all handles"),
+    defaultInPort: z.string().optional().describe("the input port a handle-less connection lands on (the video generator's ref); absent = a handle is required"),
     defaults: z.record(z.string(), z.unknown()).describe("initial node data — plain JSON only; never status or ids"),
     dataSchema: z.record(z.string(), z.unknown()).optional().describe("JSON Schema of node data (Phase 6/10)"),
     agent: z

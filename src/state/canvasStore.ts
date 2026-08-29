@@ -28,6 +28,8 @@ import { poolIds } from "../kernel/media/pool";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
+import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
+import { defaultsFor } from "../kernel/registry/nodeTypes";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -112,12 +114,10 @@ export interface CanvasState {
   reset: () => void;
 }
 
-/** The settings every generator carries from birth — the ONE definition
- *  (addGenNode and spawnGens write it; canvasBuilder writes its own stamped variant). */
+/** The settings every generator carries from birth — the ONE definition, read from the node-type
+ *  manifest (Phase 6, H7; addGenNode and spawnGens write it; canvasBuilder writes its own stamped variant). */
 export function defaultGenData(kind: GenKind): GenNodeData {
-  return kind === "imageGen"
-    ? { prompt: "", model: "nano-banana-2", aspect: "9:16", batch: 1 }
-    : { prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 };
+  return defaultsFor(kind) as GenNodeData;
 }
 
 /** Structured deep copy — nodes/edges are plain JSON-ish objects. */
