@@ -5,6 +5,8 @@
  *  - OS file drops land here and dispatch canvas.ingestFiles (Phase 2: every
  *    user action here is a command; see src/commands/)
  */
+import type { ComponentType } from "react";
+import type { NodeProps } from "@xyflow/react";
 import { isReadyVideo } from "../kernel/media/pool";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useStoreApi, SelectionMode, Background,
@@ -26,7 +28,7 @@ import { TextNode } from "./nodes/TextNode";
 import { useViewport } from "@xyflow/react";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { listenForOsFileDrops } from "../platform/platform";
-import type { AssetNodeData, GenImageData, GenVideoData } from "../types";
+import type { GenImageData } from "../types";
 import { AssetNode } from "./nodes/AssetNode";
 import { ImageGenNode } from "./nodes/ImageGenNode";
 import { VideoGenNode } from "./nodes/VideoGenNode";
@@ -34,6 +36,7 @@ import { GenImageNode } from "./nodes/GenImageNode";
 import { GenVideoNode } from "./nodes/GenVideoNode";
 import { FlowEdge } from "./edges/FlowEdge";
 import { isValidConnection as edgeRuleValid } from "./edgeRules";
+import { listNodeTypes, minimapColorFor } from "../kernel/registry/nodeTypes";
 import { isDisplayable } from "../preview/displayable";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
@@ -43,12 +46,13 @@ function isValidConnection(conn: Edge | Connection): boolean {
   return edgeRuleValid(conn, canvasStore.getState().nodes);
 }
 
+/** The minimap colour comes from the node-type manifest (static, or data.avgColor with a fallback; unknown types neutral grey). */
 function minimapColor(n: Node): string {
-  if (n.type === "asset") return (n.data as AssetNodeData).avgColor ?? "#4a4a55";
-  if (n.type === "genImage") return (n.data as GenImageData).avgColor ?? "#4a4a55";
-  if (n.type === "genVideo") return (n.data as GenVideoData).avgColor ?? "#4a4a55";
-  return n.type === "imageGen" ? "#a78bfa" : "#2dd4bf";
+  return minimapColorFor(n.type, n.data as Record<string, unknown>);
 }
+
+/** The React components the manifests name in `ui.component` — React stays out of the kernel; the registry only knows names. */
+const NODE_COMPONENTS: Record<string, ComponentType<NodeProps>> = { AssetNode, ImageGenNode, VideoGenNode, GenImageNode, GenVideoNode, TextNode };
 
 
 /** The batch section shared by node right-click and selection-box right-click. */
@@ -280,15 +284,10 @@ export function FlowCanvas() {
     return () => window.removeEventListener("pointerdown", onDown, true);
   }, []);
 
+  // Phase 6: the type → component table is generated from the registered manifests (a plugin node type
+  // registers its manifest + a component name; the name resolves here, host-side)
   const nodeTypes = useMemo(
-    () => ({
-      imageGen: ImageGenNode,
-      videoGen: VideoGenNode,
-      asset: AssetNode,
-      genImage: GenImageNode,
-      genVideo: GenVideoNode,
-      text: TextNode,
-    }),
+    () => Object.fromEntries(listNodeTypes().flatMap((m) => (NODE_COMPONENTS[m.ui.component] ? [[m.id, NODE_COMPONENTS[m.ui.component]] as const] : []))),
     [],
   );
   const edgeTypes = useMemo(() => ({ flow: FlowEdge }), []);

@@ -2,10 +2,11 @@
  * Phase 6, P6.1 — the rulebook, characterized BEFORE it is rewritten over the
  * registry. Every cell of source × target × handle (× the videoGen model/mode
  * variants) is generated, and `isValidConnection` + `buildEdgeForConnection`
- * verdicts are snapshotted as one readable line per cell. The rewrite must
- * leave this snapshot byte-identical — with one logged exception (H5: text →
- * text / self / missing, which today builds a dangling edge without any
- * validation). `refEdge` / `resultEdge` outputs are snapshotted too.
+ * verdicts are snapshotted as one readable line per cell. The rewrite left
+ * this snapshot byte-identical — with ONE logged exception (H5): text → text /
+ * self / missing used to BUILD a dangling note edge without validation; since
+ * P6.4 they build null (the 15 re-baselined cells are listed in that commit).
+ * `refEdge` / `resultEdge` outputs are snapshotted too.
  */
 import type { Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
@@ -95,13 +96,14 @@ describe("edgeRules characterization (P6.1) — the rulebook as it is today", ()
   it("the asymmetries the rewrite must decide on (recorded, not endorsed)", () => {
     const text = node("S", "text")!;
     const other = node("T", "text")!;
-    // text → text: INVALID for React Flow, yet buildEdgeForConnection builds it (no validation in the text branch)
+    // text → text was INVALID for React Flow yet buildEdgeForConnection built it (the old text branch skipped validation —
+    // a dangling edge, since a text node renders no note anchor). FIXED in P6.4 (H5): validation runs for notes too.
     const conn = { source: "S", target: "T", sourceHandle: "note-out", targetHandle: "note" };
     expect(isValidConnection(conn, [text, other])).toBe(false);
-    expect(buildEdgeForConnection(conn, [text, other])).not.toBeNull();
-    // text → self and text → a missing target build too
-    expect(buildEdgeForConnection({ source: "S", target: "S", sourceHandle: "note-out", targetHandle: "note" }, [text])).not.toBeNull();
-    expect(buildEdgeForConnection({ source: "S", target: "nope", sourceHandle: "note-out", targetHandle: "note" }, [text])).not.toBeNull();
+    expect(buildEdgeForConnection(conn, [text, other])).toBeNull();
+    // text → self and text → a missing target no longer build either
+    expect(buildEdgeForConnection({ source: "S", target: "S", sourceHandle: "note-out", targetHandle: "note" }, [text])).toBeNull();
+    expect(buildEdgeForConnection({ source: "S", target: "nope", sourceHandle: "note-out", targetHandle: "note" }, [text])).toBeNull();
     // mode-gating is a UI affordance: a ref in FRAMES mode and a frame slot in INGREDIENTS mode are both legal here
     const img = node("S", "asset:image")!;
     const frames = node("T", "videoGen", { videoModel: "omni-flash", mode: "frames" })!;

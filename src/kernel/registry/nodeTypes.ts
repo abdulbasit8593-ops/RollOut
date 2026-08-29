@@ -109,6 +109,7 @@ export function connectionVerdict(
 
   const outPort = (sourceHandle ? sm.ports.find((p) => p.id === sourceHandle && p.direction === "out") : undefined) ?? sm.ports.find((p) => p.direction === "out" && !p.system);
   if (!outPort) return invalid(`"${sm.id}" has no output port`);
+  if (outPort.system) return invalid(`"${sm.id}.${outPort.id}" is kernel-owned (result edges only)`);
   const sourceType = resolvePortType(outPort, source.data);
 
   // an annotation attaches to ANY node that has an annotation-in port and always docks there (the note anchor)

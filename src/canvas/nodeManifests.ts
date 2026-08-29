@@ -76,7 +76,8 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     ports: [
       NOTE_IN,
       { id: "ref", dataType: "image", direction: "in", capacity: "many", label: "References" },
-      { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Results" },
+      // kernel-owned: only resultEdge writes from a generator (a generator is never a user-drawn source)
+      { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Results", system: true },
     ],
     defaults: { prompt: "", model: DEFAULT_MODEL, aspect: DEFAULT_ASPECT, batch: DEFAULT_BATCH },
     agent: {
@@ -96,7 +97,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       { id: "ref", dataType: "media", direction: "in", capacity: "many", label: "Ingredients", predicate: "videoRefsAllowed" },
       { id: "frameFirst", dataType: "image", direction: "in", capacity: 1, label: "First frame" },
       { id: "frameLast", dataType: "image", direction: "in", capacity: 1, label: "Last frame" },
-      { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Results" },
+      { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Results", system: true },
     ],
     // TODAY's dock default (defaultGenData): omni-flash — NOT DEFAULT_VIDEO_MODEL (veo-3-1). Unified in P6.3b.
     defaults: { prompt: "", videoModel: "omni-flash", mode: DEFAULT_VIDEO_MODE, durationSec: DEFAULT_DURATION, batch: DEFAULT_BATCH },

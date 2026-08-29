@@ -3,90 +3,69 @@
  * user-drawn connection becomes a typed edge. Both React Flow (validation)
  * and the store (edge creation) read from here, so the rules live once.
  *
- * Legal connections:
+ * Phase 6: the rules are no longer written here — they are DATA. The six
+ * node-type manifests (`nodeManifests.ts`) declare every port with its data
+ * type, capacity and predicate, and the kernel registry's `connectionVerdict`
+ * decides. The exported signatures are unchanged; the characterization
+ * snapshot (`tests/edgeRules.characterization.test.ts`) pins every cell.
+ *
+ * Legal connections (as the manifests say):
  *   image sources → imageGen "ref"                      reference image
  *   image sources → videoGen "ref" / "frameFirst" / "frameLast"
  *   VIDEO sources → videoGen "ref"  ONLY when the target runs
- *                   Omni Flash in Ingredients mode
+ *                   Omni Flash in Ingredients mode (the `videoRefsAllowed` predicate)
+ *   a text note   → any node with a note anchor (never another note, itself, or nothing)
  * (image sources = uploaded image assets, generated images;
  *  video sources = uploaded video assets, generated videos)
+ * Mode-gating (which handles are connectable right now) is a UI affordance in
+ * VideoGenNode, not a rule here — programmatic wiring stays mode-agnostic.
  */
 import type { Connection, Edge, Node } from "@xyflow/react";
-import type { AssetNodeData, FlowEdgeData, GenNodeData } from "../types";
+import type { FlowEdgeData } from "../types";
 import { newId } from "../utils/ids";
-import { DEFAULT_VIDEO_MODE, DEFAULT_VIDEO_MODEL, videoRefsAllowed } from "../gen/models";
+import "./nodeManifests"; // the six core manifests register at module evaluation
+import { connectionVerdict, type NodeLike, type Verdict } from "../kernel/registry/nodeTypes";
 
-function isImageSource(node: Node | undefined): boolean {
-  if (!node) return false;
-  if (node.type === "genImage") return true;
-  if (node.type === "asset") return (node.data as AssetNodeData).kind === "image";
-  return false;
-}
+const like = (n: Node | undefined): NodeLike | undefined => (n ? { id: n.id, type: n.type, data: n.data as Record<string, unknown> } : undefined);
 
-function isVideoSource(node: Node | undefined): boolean {
-  if (!node) return false;
-  if (node.type === "genVideo") return true;
-  if (node.type === "asset") return (node.data as AssetNodeData).kind === "video";
-  return false;
+function verdict(conn: Edge | Connection, nodes: Node[]): Verdict {
+  const source = conn.source ? nodes.find((n) => n.id === conn.source) : undefined;
+  const target = conn.target ? nodes.find((n) => n.id === conn.target) : undefined;
+  return connectionVerdict(like(source), like(target), conn.targetHandle, conn.sourceHandle);
 }
 
 export function isValidConnection(conn: Edge | Connection, nodes: Node[]): boolean {
-  if (!conn.source || !conn.target || conn.source === conn.target) return false;
-  const source = nodes.find((n) => n.id === conn.source);
-  const target = nodes.find((n) => n.id === conn.target);
-  if (!source || !target) return false;
-
-  // a text note may attach to ANY node (via its "note" anchor)
-  if (source.type === "text") return target.type !== "text";
-
-  if (target.type === "imageGen") {
-    return conn.targetHandle === "ref" && isImageSource(source);
-  }
-
-  if (target.type === "videoGen") {
-    const handle = conn.targetHandle ?? "ref";
-    if (handle === "frameFirst" || handle === "frameLast") return isImageSource(source);
-    if (handle !== "ref") return false;
-    if (isImageSource(source)) return true;
-    if (isVideoSource(source)) {
-      const d = target.data as GenNodeData;
-      return videoRefsAllowed(d.videoModel ?? DEFAULT_VIDEO_MODEL, d.mode ?? DEFAULT_VIDEO_MODE);
-    }
-  }
-  return false;
+  return verdict(conn, nodes).valid;
 }
 
 /** Build the enriched edge for a user-drawn connection (null = illegal). */
 export function buildEdgeForConnection(conn: Connection, nodes: Node[]): Edge | null {
-  const src = nodes.find((n) => n.id === conn.source);
-  if (src?.type === "text") {
+  const v = verdict(conn, nodes);
+  if (!v.valid || !v.kind) return null;
+  if (v.kind === "note") {
     return {
       id: newId("edge"),
-      source: conn.source!,
-      target: conn.target!,
+      source: conn.source,
+      target: conn.target,
       sourceHandle: conn.sourceHandle ?? undefined,
-      targetHandle: "note", // notes always dock at the top anchor
+      targetHandle: v.targetHandle, // notes always dock at the top anchor
       type: "flow",
       data: { kind: "note" } satisfies FlowEdgeData,
     };
   }
-  if (!isValidConnection(conn, nodes)) return null;
-  const handle = conn.targetHandle ?? undefined;
-  const slot: FlowEdgeData["slot"] =
-    handle === "frameFirst" ? "first" : handle === "frameLast" ? "last" : undefined;
-  const data: FlowEdgeData = { kind: "ref", slot, deletable: true, tone: "normal" };
+  const data: FlowEdgeData = { kind: "ref", slot: v.slot, deletable: true, tone: "normal" };
   return {
     id: newId("edge"),
     type: "flow",
     source: conn.source,
     target: conn.target,
     sourceHandle: conn.sourceHandle ?? undefined,
-    targetHandle: handle,
+    targetHandle: v.targetHandle,
     data,
   };
 }
 
-/** Auto edge from a generator to one of its results (never deletable). */
+/** Result edge: generator "out" → result card "in" (kernel-made; not deletable). */
 export function resultEdge(genId: string, resultNodeId: string): Edge {
   const data: FlowEdgeData = { kind: "result", deletable: false, tone: "normal" };
   return {
@@ -100,7 +79,7 @@ export function resultEdge(genId: string, resultNodeId: string): Edge {
   };
 }
 
-/** System-made ref edge (upload buttons / "+ → generate"), still detachable. */
+/** System-made reference edge (uploads, spawned generators, frame assignment): "out" → ref / frameFirst / frameLast. */
 export function refEdge(sourceId: string, genId: string, slot?: FlowEdgeData["slot"]): Edge {
   const data: FlowEdgeData = { kind: "ref", slot, deletable: true, tone: "normal" };
   const targetHandle = slot === "first" ? "frameFirst" : slot === "last" ? "frameLast" : "ref";

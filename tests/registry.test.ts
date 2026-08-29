@@ -40,6 +40,10 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     expect(portOf("text", "note-out", "out")).toMatchObject({ dataType: "annotation" });
     expect(portOf("genImage", "in", "in")?.system).toBe(true);
     expect(portOf("genVideo", "in", "in")?.system).toBe(true);
+    // a generator's out port is kernel-owned too: only resultEdge writes from it, so a generator is never a user-drawn source
+    expect(portOf("imageGen", "out", "out")?.system).toBe(true);
+    expect(portOf("videoGen", "out", "out")?.system).toBe(true);
+    expect(portOf("asset", "out", "out")?.system).toBeUndefined();
     expect(portOf("videoGen", "frameFirst", "in")).toMatchObject({ dataType: "image", capacity: 1 });
     expect(portOf("videoGen", "ref", "in")).toMatchObject({ dataType: "media", predicate: "videoRefsAllowed" });
     expect(getNodeType("videoGen")?.defaultInPort).toBe("ref");
@@ -104,6 +108,8 @@ describe("connectionVerdict — the rulebook's cells, by registry (P6.4)", () =>
   it("system ports, results, self, missing, unknown", () => {
     expect(connectionVerdict(img, result, "in")).toMatchObject({ valid: false, reason: expect.stringContaining("kernel-owned") });
     expect(connectionVerdict(imageGen, result, "in").valid).toBe(false);
+    expect(connectionVerdict(imageGen, N("ig2", "imageGen"), "ref")).toMatchObject({ valid: false, reason: expect.stringContaining("no output port") }); // generator → generator: never (no user-facing out port)
+    expect(connectionVerdict(imageGen, omniFrames, "ref", "out")).toMatchObject({ valid: false, reason: expect.stringContaining("kernel-owned") }); // naming the system out port does not unlock it
     expect(connectionVerdict(img, img, "ref").valid).toBe(false);
     expect(connectionVerdict(undefined, imageGen, "ref").valid).toBe(false);
     expect(connectionVerdict(img, undefined, "ref").valid).toBe(false);
