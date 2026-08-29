@@ -50,12 +50,12 @@ export async function saveNow(): Promise<void> {
   const t0 = performance.now();
   await getStorage().saveCanvas(doc);
   lastSavedRev = s.rev;
-  console.info("canvas.saved", {
-    id: doc.id,
-    nodes: doc.nodes.length,
-    edges: doc.edges.length,
-    ms: Math.round(performance.now() - t0),
-  });
+  // announced only AFTER the IndexedDB put — a listener may rely on the bytes being there
+  eventHub.emit(
+    "canvas.saved",
+    { canvasId: doc.id, rev: s.rev, nodes: doc.nodes.length, edges: doc.edges.length, ms: Math.round(performance.now() - t0) },
+    { canvasId: doc.id, ...(doc.projectId ? { projectId: doc.projectId } : {}) },
+  );
   // Refresh the tab strip's updatedAt/name.
   const app = useApp.getState();
   app.setCanvases(
@@ -158,6 +158,11 @@ async function openCanvas(id: string): Promise<void> {
   const index = await storage.getIndex();
   await storage.setIndex({ ...index, activeId: doc.id });
   await refreshTabList(doc.id);
+  eventHub.emit(
+    "canvas.opened",
+    { canvasId: doc.id, name: doc.name, nodes: doc.nodes.length },
+    { canvasId: doc.id, ...(doc.projectId ? { projectId: doc.projectId } : {}) },
+  );
 }
 
 export async function switchToCanvas(id: string): Promise<void> {

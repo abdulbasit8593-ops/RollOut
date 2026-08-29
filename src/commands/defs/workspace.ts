@@ -75,8 +75,8 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
         );
       }
       const r = await deleteActiveCanvas(mode);
-      if (r.mergedInto) ctx.emit("canvas.changed", { canvasId: r.mergedInto, reason: "safe-delete merged nodes into it" });
-      ctx.emit("canvas.opened", { canvasId: r.openedId });
+      // openCanvas announces canvas.opened for the survivor itself (Phase 3) — emitting it here would double it (E9)
+      if (r.mergedInto) ctx.emit("canvas.changed", { canvasId: r.mergedInto, reason: "safe-delete" });
       return { canvasId: r.openedId };
     },
   );

@@ -183,7 +183,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
       if (doc.projectId !== useProjects.getState().activeId) throw new KernelError("WRONG_PROJECT", `Document "${doc.name}" belongs to another project.`, "Open that project first; canvases are built inside the document's project.");
       const { buildDocCanvasesReport } = await import("../../docs/canvasBuilder");
       const report = await buildDocCanvasesReport(doc);
-      for (const c of report.canvases) ctx.emit("canvas.changed", { canvasId: c.id, live: c.live, added: c.added, updated: c.updated, removed: c.removed });
+      for (const c of report.canvases) ctx.emit("canvas.changed", { canvasId: c.id, reason: "docs-build", live: c.live, added: c.added, updated: c.updated, removed: c.removed });
       return report;
     },
   );

@@ -69,3 +69,34 @@ describe("deleteActiveCanvas chooses neighbours inside the active project (D1)",
     expect((await storage.loadCanvas(open.id!))?.projectId).toBe(a);
   });
 });
+
+describe("canvas.saved / canvas.opened (Phase 3)", () => {
+  it("openCanvas announces the canvas; saveNow announces only after the IDB put; nothing-to-save stays silent", async () => {
+    const { switchToCanvas, saveNow } = await import("../src/state/controller");
+    const { eventHub } = await import("../src/kernel/events/hub");
+    const { getStorage } = await import("../src/storage/storage");
+    const p = useProjects.getState();
+    const a = (await p.createProject("Ev", "Ai UGC"))!;
+    p.openProject(a);
+    const storage = getStorage();
+    await storage.saveCanvas(doc("cE1", a));
+    await storage.saveCanvas(doc("cE2", a));
+    await storage.setIndex({ order: ["cE1", "cE2"], activeId: "cE1" });
+    useApp.getState().setCanvases((await storage.listCanvases()).filter((m) => m.projectId === a), "cE1");
+    canvasStore.getState().loadDoc((await storage.loadCanvas("cE1"))!);
+    const got: string[] = [];
+    const off = eventHub.on("canvas.*", (e) => got.push(`${e.name}:${(e.payload as { canvasId: string }).canvasId}`));
+    canvasStore.getState().addTextNode({ x: 0, y: 0 }); // rev moves → a save is due
+    await switchToCanvas("cE2"); // saveNow(cE1) then openCanvas(cE2)
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got.filter((g) => !g.startsWith("canvas.changed"))).toEqual(["canvas.saved:cE1", "canvas.opened:cE2"]);
+    expect((await storage.loadCanvas("cE1"))!.nodes).toHaveLength(1); // the put happened before the event
+    const before = got.length;
+    await saveNow(); // nothing to save → no event
+    await Promise.resolve();
+    expect(got).toHaveLength(before);
+    off();
+    p.closeProject();
+  });
+});

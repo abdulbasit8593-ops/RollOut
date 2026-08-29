@@ -23,6 +23,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { useStore as useZustand } from "zustand";
 import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData } from "../types";
 import { noteSnapshot } from "../kernel/commands/bus";
+import { eventHub } from "../kernel/events/hub";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
@@ -156,7 +157,19 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       if (!edge) return;
       get().snapshot();
       set((s) => ({ edges: [...s.edges, edge], rev: s.rev + 1 }));
-      notifyEdgeCreated(edge);
+      notifyEdgeCreated(edge); // genFeature's listener — its microtask is queued FIRST, so it runs before hub subscribers (E6)
+      eventHub.emit(
+        "canvas.edgeCreated",
+        {
+          canvasId: get().id,
+          edgeId: edge.id,
+          source: edge.source,
+          target: edge.target,
+          kind: (edge.data as { kind?: string } | undefined)?.kind,
+          slot: (edge.data as { slot?: string } | undefined)?.slot,
+        },
+        get().id ? { canvasId: get().id! } : undefined,
+      );
     },
     setViewport: (v) => set((s) => ({ viewport: v, rev: s.rev + 1 })),
 
@@ -397,6 +410,18 @@ export function cascadeFrom(pos: XYPosition, nodes: Node[]): XYPosition {
 }
 
 export const canvasStore = createCanvasStore();
+
+// Phase 3: the ONE canvas the app shows announces "rev moved" — throttled
+// (drags fire per pointer move, C9), gated on a stable id (loadDoc sets rev
+// back to 0 and changes the id; reset() clears it; the createCanvasStore()
+// test factory never reaches this subscription). It is NOT a content signal:
+// rev also bumps on selection clicks, rename, viewport moves, refreshEdges
+// and hydration.
+canvasStore.subscribe((s, prev) => {
+  if (s.id && s.id === prev.id && s.rev > prev.rev) {
+    eventHub.emitThrottled(`canvas.changed:${s.id}`, "canvas.changed", { canvasId: s.id, rev: s.rev, reason: "store" }, { canvasId: s.id }, 100);
+  }
+});
 
 /** React hook over the vanilla store. */
 export function useCanvas<T>(selector: (s: CanvasState) => T): T {
