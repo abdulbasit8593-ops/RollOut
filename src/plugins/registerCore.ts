@@ -1,0 +1,24 @@
+/**
+ * The core plugins (Phase 7, P7.5): the tabs that ship with the app but are
+ * plain plugins — registered here in dogfood order, activated by the host at
+ * boot. `DISABLED_CORE_PLUGINS` is the code-level switch the gate asks for:
+ * a listed plugin registers (Settings shows it as disabled) but never
+ * activates, so its tab, commands and overlays are simply absent.
+ */
+import type { PluginManifest } from "../kernel/protocol/manifests";
+import type { Activate } from "../kernel/plugins/context";
+import type { PluginHost } from "../kernel/plugins/host";
+
+export interface CorePlugin {
+  manifest: PluginManifest;
+  activate: Activate;
+}
+
+/** Converted in P7.5 order: processes → prompts → settings → terminal. */
+export const CORE_PLUGINS: CorePlugin[] = [];
+
+export const DISABLED_CORE_PLUGINS = new Set<string>();
+
+export function registerCorePlugins(host: PluginHost, plugins: CorePlugin[] = CORE_PLUGINS, disabled: Set<string> = DISABLED_CORE_PLUGINS): void {
+  for (const p of plugins) host.register(p.manifest, p.activate, { trust: "core", origin: "bundled", enabled: !disabled.has(p.manifest.id) });
+}

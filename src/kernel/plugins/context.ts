@@ -56,6 +56,8 @@ export interface TabContributionInput {
   scope?: "global" | "project";
   /** a lucide icon NAME the host resolves (e.g. "Activity") */
   icon?: string;
+  /** render the icon alone in the top bar */
+  iconOnly?: boolean;
   /** the React component — opaque to the kernel */
   component: unknown;
 }

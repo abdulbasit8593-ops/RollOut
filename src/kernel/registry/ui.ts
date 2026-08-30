@@ -13,6 +13,8 @@ export interface TabContribution {
   order: number;
   scope: "global" | "project";
   icon?: string;
+  /** render the icon alone (Settings today) */
+  iconOnly?: boolean;
   component: unknown;
   pluginId: string;
 }
@@ -55,11 +57,11 @@ function taken(kind: string, id: string, owner: string): KernelError {
   return new KernelError("BAD_MANIFEST", `A ${kind} with id "${id}" already exists (registered by "${owner}").`, "Pick another id; contribution ids are global.");
 }
 
-export function registerTab(t: { id: string; title: string; order?: number; scope?: "global" | "project"; icon?: string; component: unknown; pluginId: string }): () => void {
+export function registerTab(t: { id: string; title: string; order?: number; scope?: "global" | "project"; icon?: string; iconOnly?: boolean; component: unknown; pluginId: string }): () => void {
   if (!KEBAB.test(t.id)) throw new KernelError("BAD_MANIFEST", `Tab id "${t.id}" is not kebab-case.`, "Use lowercase letters, digits and dashes, e.g. docs-hub.");
   const cur = tabs.get(t.id);
   if (cur) throw taken("tab", t.id, cur.pluginId);
-  const rec: TabContribution = { id: t.id, title: t.title, order: t.order ?? 100, scope: t.scope ?? "global", icon: t.icon, component: t.component, pluginId: t.pluginId };
+  const rec: TabContribution = { id: t.id, title: t.title, order: t.order ?? 100, scope: t.scope ?? "global", icon: t.icon, iconOnly: t.iconOnly, component: t.component, pluginId: t.pluginId };
   tabs.set(t.id, rec);
   bump();
   return () => {

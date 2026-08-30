@@ -16,13 +16,12 @@ import { FlowCanvas } from "./canvas/FlowCanvas";
 import { DockBar } from "./canvas/DockBar";
 import { StatusBar } from "./canvas/StatusBar";
 import { CanvasActions } from "./canvas/CanvasActions";
-import { LibraryView } from "./library/LibraryView";
-import { PromptsView } from "./prompts/PromptsView";
 import { PromptPicker } from "./prompts/PromptPicker";
-import { DocsView } from "./docs/DocsView";
-import { SettingsView } from "./docs/SettingsView";
-import { ProcessesView } from "./processes/ProcessesView";
 import { TerminalPanel } from "./terminal/TerminalPanel";
+import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
+import { activatePlugins, pluginHost } from "./plugins/hostWiring";
+import { registerCorePlugins } from "./plugins/registerCore";
+import { settingsService } from "./state/settingsWiring";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
@@ -54,7 +53,12 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
     booted.current = true;
     if (storage) setStorage(storage);
     registerCoreCommands(); // the bus is the only door in (Phase 2)
-    void initApp();
+    registerCorePlugins(pluginHost); // the core plugins declare themselves (Phase 7)
+    void (async () => {
+      await settingsService.load(); // values in memory before anything can run (J15)
+      await activatePlugins(); // tabs, overlays, panels, commands — each activation contained
+      await initApp();
+    })();
   }, [storage]);
 
   if (ready && !projectOpen) {
@@ -85,14 +89,12 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           </div>
           <CanvasLibPanel />
           <TerminalPanel />
+          <PluginPanels slot="canvas-right" />
           <ToolsRail host="canvas" />
         </div>
-        {view === "library" && <LibraryView />}
-        {view === "prompts" && <PromptsView />}
-        {view === "docs" && <DocsView />}
-        {view === "settings" && <SettingsView />}
-        {view === "processes" && <ProcessesView />}
+        <PluginTabs /> {/* every non-canvas tab, from the registry (Phase 7) */}
         <PromptPicker />
+        <PluginOverlays />
         <FullscreenOverlay />
       </div>
       <Cheatsheet />

@@ -5,10 +5,8 @@
  *  - OS file drops land here and dispatch canvas.ingestFiles (Phase 2: every
  *    user action here is a command; see src/commands/)
  */
-import type { ComponentType } from "react";
-import type { NodeProps } from "@xyflow/react";
 import { isReadyVideo } from "../kernel/media/pool";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useStoreApi, SelectionMode, Background,
   BackgroundVariant,
   Controls,
@@ -24,19 +22,14 @@ import { dispatch } from "../kernel/commands/bus";
 import { run } from "../commands/ui";
 import { ASPECTS, clampDuration } from "../gen/models";
 import { log } from "../terminal/terminalStore";
-import { TextNode } from "./nodes/TextNode";
 import { useViewport } from "@xyflow/react";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { listenForOsFileDrops } from "../platform/platform";
 import type { GenImageData } from "../types";
-import { AssetNode } from "./nodes/AssetNode";
-import { ImageGenNode } from "./nodes/ImageGenNode";
-import { VideoGenNode } from "./nodes/VideoGenNode";
-import { GenImageNode } from "./nodes/GenImageNode";
-import { GenVideoNode } from "./nodes/GenVideoNode";
 import { FlowEdge } from "./edges/FlowEdge";
 import { isValidConnection as edgeRuleValid } from "./edgeRules";
-import { listNodeTypes, minimapColorFor } from "../kernel/registry/nodeTypes";
+import { minimapColorFor } from "../kernel/registry/nodeTypes";
+import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
 import { isDisplayable } from "../preview/displayable";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
@@ -50,9 +43,6 @@ function isValidConnection(conn: Edge | Connection): boolean {
 function minimapColor(n: Node): string {
   return minimapColorFor(n.type, n.data as Record<string, unknown>);
 }
-
-/** The React components the manifests name in `ui.component` — React stays out of the kernel; the registry only knows names. */
-const NODE_COMPONENTS: Record<string, ComponentType<NodeProps>> = { AssetNode, ImageGenNode, VideoGenNode, GenImageNode, GenVideoNode, TextNode };
 
 
 /** The batch section shared by node right-click and selection-box right-click. */
@@ -284,20 +274,9 @@ export function FlowCanvas() {
     return () => window.removeEventListener("pointerdown", onDown, true);
   }, []);
 
-  // Phase 6: the type → component table is generated from the registered manifests (a plugin node type
-  // registers its manifest + a component name; the name resolves here, host-side). The registry is static
-  // after boot until Phase 7 (plugins load later and will need a change signal + registerNodeComponent).
-  const nodeTypes = useMemo(
-    () =>
-      Object.fromEntries(
-        listNodeTypes().flatMap((m) => {
-          const comp = NODE_COMPONENTS[m.ui.component];
-          if (!comp) log("canvas", `node type "${m.id}" names an unknown component "${m.ui.component}" — it renders as a plain box`);
-          return comp ? [[m.id, comp] as const] : [];
-        }),
-      ),
-    [],
-  );
+  // Phase 6/7: the type → component table is generated from the registered manifests and the host-side
+  // component registry; a plugin registering a node type after mount updates it (useSyncExternalStore)
+  const nodeTypes = useSyncExternalStore(subscribeNodeComponents, nodeTypesTable, nodeTypesTable);
   const edgeTypes = useMemo(() => ({ flow: FlowEdge }), []);
 
   // One click = metadata panel; double click = preview panel; piles expand;

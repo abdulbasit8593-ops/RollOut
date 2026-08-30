@@ -10,6 +10,8 @@ import { canvasStore } from "../../state/canvasStore";
 import { getRf } from "../../canvas/rfInstance";
 import { useTerminal } from "../../terminal/terminalStore";
 import { reg } from "../define";
+import { KernelError } from "../../kernel/protocol/errors";
+import { getTab, listTabs } from "../../kernel/registry/ui";
 
 const openFlag = z.object({ open: z.boolean().optional().describe("force open (true) or closed (false); omit to toggle") });
 
@@ -29,13 +31,16 @@ export function registerViewCommands(bus: CommandBus): void {
     {
       name: "view.set",
       title: "Show tab",
-      description: "Switch the visible tab: canvas, library, prompts, docs (Documents), settings or processes (runs, queue, cancel).",
-      params: z.object({ view: z.enum(["canvas", "library", "prompts", "docs", "settings", "processes"]).describe("tab id") }),
+      description: "Switch the visible tab by id: canvas, docs (Documents), library, prompts, processes (runs, queue, cancel), settings — or a tab a plugin contributed (the registry decides; an unknown id is NOT_FOUND).",
+      params: z.object({ view: z.string().describe("tab id (a registered tab: core or plugin)") }),
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    ({ view }) => useApp.getState().setView(view),
+    ({ view }) => {
+      if (!getTab(view)) throw new KernelError("NOT_FOUND", `No tab "${view}".`, `Registered tabs: ${listTabs().map((t) => t.id).join(", ")}.`);
+      useApp.getState().setView(view);
+    },
   );
 
   reg(

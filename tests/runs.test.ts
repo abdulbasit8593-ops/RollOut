@@ -9,6 +9,7 @@ import { flowTransport } from "../src/gen/flow/flowClient";
 import { isCancellation } from "../src/gen/flow/flowTypes";
 import { useTerminal } from "../src/terminal/terminalStore";
 import { useApp } from "../src/state/appStore";
+import { getTab, registerTab } from "../src/kernel/registry/ui";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
 import { eventHub } from "../src/kernel/events/hub";
 import { setEngineMode } from "../src/gen/engine";
@@ -657,6 +658,7 @@ describe("the Processes tab id (P4.6)", () => {
     const bus = createCommandBus();
     registerCoreCommands(bus);
     bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    if (!getTab("processes")) registerTab({ id: "processes", title: "Processes", scope: "global", component: null, pluginId: "core" }); // Phase 7: tabs are contributions
     const r = await bus.dispatch("view.set", { view: "processes" });
     expect(r.ok).toBe(true);
     expect(useApp.getState().view).toBe("processes");
