@@ -112,8 +112,10 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
             title="Fullscreen"
             onClick={(e) => {
               e.stopPropagation();
-              const media = ((d as { src?: string }).src ?? posterUrl) as string | null;
-              if (media) useApp.getState().setFullscreen({ kind: "video", src: media, name: d.name });
+              // ready → the REAL clip (the blob URL resolved above); otherwise the poster as an IMAGE.
+              // The old code reached for a never-written d.src and fullscreened the poster JPEG as a <video> (Phase 9 fix, L7).
+              if (clipUrl) useApp.getState().setFullscreen({ kind: "video", src: clipUrl, name: d.name });
+              else if (posterUrl) useApp.getState().setFullscreen({ kind: "image", src: posterUrl, name: d.name });
             }}
           >
             <Maximize2 size={10} />

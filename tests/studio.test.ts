@@ -40,3 +40,42 @@ describe("the Studio feed (P9.1, L1/L9)", () => {
     expect(late.pool()).toHaveLength(2);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Task 2 — the fullscreen slot extension + the GenVideoNode fix (source-pinned)
+// ---------------------------------------------------------------------------
+
+const RAW = import.meta.glob("/src/{canvas/nodes/GenVideoNode.tsx,media/Fullscreen.tsx,media/useMediaUrl.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+describe("the fullscreen slot (P9.2, L6/L7)", () => {
+  it("appStore.fullscreen accepts loop + onEnded and old callers are untouched", async () => {
+    const { useApp } = await import("../src/state/appStore");
+    let ended = 0;
+    useApp.getState().setFullscreen({ kind: "video", src: "blob:x", name: "clip", loop: false, onEnded: () => void (ended += 1) });
+    const fs = useApp.getState().fullscreen!;
+    expect(fs.loop).toBe(false);
+    fs.onEnded?.();
+    expect(ended).toBe(1);
+    useApp.getState().setFullscreen({ kind: "video", src: "blob:y" }); // an old-style caller — no loop/onEnded
+    expect(useApp.getState().fullscreen).toMatchObject({ src: "blob:y" });
+    useApp.getState().setFullscreen(null);
+    expect(useApp.getState().fullscreen).toBeNull();
+  });
+
+  it("the overlay defaults to looping and forwards onEnded; the GenVideoNode bug is gone (clipUrl for video, poster as IMAGE)", () => {
+    const overlay = RAW["/src/media/Fullscreen.tsx"];
+    expect(overlay).toContain("loop={fs.loop ?? true}");
+    expect(overlay).toContain("onEnded={fs.onEnded}");
+    const node = RAW["/src/canvas/nodes/GenVideoNode.tsx"];
+    expect(node).not.toContain("d as { src?: string }"); // the never-written field is not consulted any more
+    expect(node).toContain('setFullscreen({ kind: "video", src: clipUrl');
+    expect(node).toContain('setFullscreen({ kind: "image", src: posterUrl');
+  });
+
+  it("useMediaUrl exists, rides the one URL cache and re-resolves on media.urlReplaced (L3)", () => {
+    const hook = RAW["/src/media/useMediaUrl.ts"];
+    expect(hook).toContain("mediaService.url(handle)");
+    expect(hook).toContain('on("media.urlReplaced"');
+    expect(hook).toContain("urlCache.peek");
+  });
+});
