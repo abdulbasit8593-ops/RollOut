@@ -38,6 +38,7 @@ const EXPECTED = [
   "nodes.describe",
   "settings.describe", "settings.get", "settings.set", "secrets.set", "secrets.clear", "secrets.has",
   "theme.list", "theme.set", "engine.setMode",
+  "plugins.list", "plugins.consent", "plugins.enable", "plugins.disable", "plugins.install", "plugins.uninstall", "plugins.reload",
 ];
 
 describe("core command registry", () => {
@@ -54,6 +55,13 @@ describe("core command registry", () => {
     expect(bus.getSpec("canvas.undo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.redo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.addGenerator")!.undo).toBe("internal");
+  });
+
+  it("Phase 8: plugins.* management is UI-only (K17) — a non-UI dispatch is REJECTED before anything loads; plugins.list stays agent-visible", async () => {
+    for (const n of ["plugins.consent", "plugins.enable", "plugins.disable", "plugins.install", "plugins.uninstall", "plugins.reload"]) expect(bus.getSpec(n)!.agentVisible).toBe(false);
+    expect(bus.getSpec("plugins.list")!.agentVisible).toBe(true);
+    const r = await bus.dispatch("plugins.enable", { id: "x" }, { source: "plugin" });
+    expect(r).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("human decision") } });
   });
 
   it("every KEY_ACTIONS id in the canvas namespace is a registered command (D4)", () => {

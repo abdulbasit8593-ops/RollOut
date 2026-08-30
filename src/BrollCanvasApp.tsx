@@ -18,6 +18,7 @@ import { StatusBar } from "./canvas/StatusBar";
 import { CanvasActions } from "./canvas/CanvasActions";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
+import { discoverInstalledPlugins } from "./plugins/installedWiring";
 import { registerCorePlugins } from "./plugins/registerCore";
 import { loadSettingsAndApply } from "./state/settingsWiring";
 import { term } from "./terminal/terminalStore";
@@ -65,6 +66,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
       };
       await step("settings", loadSettingsAndApply); // values in memory and FlowPilot config applied before anything can run (J15, P7.2.4)
       await step("theme", applyStoredTheme); // the remembered token map, before the boot overlay lifts
+      await step("installed plugins", discoverInstalledPlugins); // <appData>/plugins discovered + registered behind consent (Phase 8, K15)
       await step("plugins", activatePlugins); // tabs, overlays, panels, commands — each activation contained by the host
       await step("app", initApp);
       useApp.getState().setReady(true); // initApp sets it too; this covers an initApp that threw

@@ -13,7 +13,7 @@ import { mediaService } from "../kernel/media/mediaService";
 import { createPluginHost, type PluginHost } from "../kernel/plugins/host";
 import { registerTab } from "../kernel/registry/ui";
 import { configureExecutorRunner } from "../kernel/registry/executors";
-import { applyTheme, configureThemeApplier, getTheme } from "../kernel/registry/themes";
+import { activeTheme, applyTheme, configureThemeApplier, getTheme } from "../kernel/registry/themes";
 import { registerBuiltInThemes } from "../theme/themes";
 import { settingsService } from "../state/settingsWiring";
 import { term } from "../terminal/terminalStore";
@@ -70,6 +70,10 @@ export async function activatePlugins(): Promise<void> {
   const list = pluginHost.list();
   const failed = list.filter((p) => p.status === "failed");
   term.info("boot", `plugins ready in ${Math.round(performance.now() - t0)} ms — ${list.filter((p) => p.status === "active").length} active${failed.length ? `, ${failed.length} FAILED (${failed.map((p) => p.manifest.id).join(", ")})` : ""}`);
+  // Phase 8 (K15): a stored theme owned by an INSTALLED plugin does not exist until that plugin
+  // activates — the earlier theme step fell back to the default; re-apply now that it is registered.
+  const stored = settingsService.get<string>("kernel", "theme") ?? "default";
+  if (activeTheme() !== stored && getTheme(stored)) applyStoredTheme();
 }
 
 // ---- themes (Phase 7, P7.4): the kernel holds token maps; the DOM applier lives here

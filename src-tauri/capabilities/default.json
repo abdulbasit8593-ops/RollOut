@@ -89,6 +89,17 @@
           "path": "**"
         }
       ]
+    },
+    {
+      "identifier": "fs:allow-remove",
+      "allow": [
+        {
+          "path": "$APPDATA/plugins/*"
+        },
+        {
+          "path": "$APPDATA/plugins/**"
+        }
+      ]
     }
   ]
 }

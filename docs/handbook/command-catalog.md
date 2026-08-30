@@ -184,6 +184,18 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `theme.list` | — | none | always | yes | Every registered theme (built-in and plugin-contributed) and which one is active. |
 | `theme.set` | `id` | none | always | yes | Apply a registered theme to the whole app (its token map goes onto :root — edges, minimap and timeline repaint too) and remember it across restarts. |
 
+## `plugins.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `plugins.list` | — | none | always | yes | Every plugin installed under `<appData>/plugins` with its consent state, host status and declared contributions; `available` says whether this build can install at all (desktop only). |
+| `plugins.consent` | `id` `accept` | none | always | no | Accept (enable + activate) or decline (keep it listed, inert) a newly installed plugin version. UI only: enabling arbitrary code is a human decision. |
+| `plugins.enable` | `id` | none | always | no | Switch a consented installed plugin on (persists; it activates now). UI only. An unconsented version is refused — the consent screen comes first. |
+| `plugins.disable` | `id` | none | always | no | Switch an installed plugin off (persists; its tabs, commands, themes and settings form disappear now). UI only. |
+| `plugins.install` | `path` `replace?` | none | always | no | Install a plugin from a folder or a .zip the user picked (zip-slip guarded, size-capped). The destination folder is named by the manifest id. UI only. |
+| `plugins.uninstall` | `id` `confirm` `forgetSecrets` | none | always | no | Deactivate, forget the plugin and its stored settings, then delete its folder (or tombstone it when removal is not granted). Secrets go only when asked. UI only; confirm must be the plugin id. |
+| `plugins.reload` | `id` | none | always | no | Deactivate, re-read the folder and import a FRESH copy of the bundle — the author's fast loop. UI only. |
+
 ## `system.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -197,4 +209,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_80 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_87 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
