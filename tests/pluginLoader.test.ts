@@ -16,7 +16,8 @@ import type { EventEnvelope } from "../src/kernel/protocol/events";
 import type { PluginManifest } from "../src/kernel/protocol/manifests";
 import { createPluginHost } from "../src/kernel/plugins/host";
 import type { PluginContext, SettingsAccess } from "../src/kernel/plugins/context";
-import { createInstalledPluginsService, type PluginFs } from "../src/kernel/plugins/installed";
+import { zipSync, strToU8 } from "fflate";
+import { createInstalledPluginsService, extractPluginZip, INSTALL_CAPS, type PluginFs } from "../src/kernel/plugins/installed";
 import { listTabs, resetUi } from "../src/kernel/registry/ui";
 import { resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { resetExecutors } from "../src/kernel/registry/executors";
@@ -86,7 +87,7 @@ const goodFiles = (version = "1.0.0"): Record<string, string> => ({
   "/appdata/plugins/good-plugin/docs/references/extra.md": "# Extra\n",
 });
 
-function memFs(initial: Record<string, string>): PluginFs & { files: Map<string, string>; dirs: Set<string> } {
+function memFs(initial: Record<string, string | Uint8Array>): PluginFs & { files: Map<string, string | Uint8Array>; dirs: Set<string> } {
   const files = new Map(Object.entries(initial));
   const dirs = new Set<string>(["/appdata"]);
   const addParents = (p: string) => {
@@ -97,7 +98,7 @@ function memFs(initial: Record<string, string>): PluginFs & { files: Map<string,
   const readTextFile = async (p: string) => {
     const v = files.get(p);
     if (v === undefined) throw new Error(`no such file: ${p}`);
-    return v;
+    return typeof v === "string" ? v : new TextDecoder().decode(v);
   };
   return {
     files,
@@ -126,10 +127,14 @@ function memFs(initial: Record<string, string>): PluginFs & { files: Map<string,
       return [...names.entries()].map(([name, isDirectory]) => ({ name, isDirectory }));
     },
     readTextFile,
-    readFile: async (p) => new TextEncoder().encode(await readTextFile(p)),
+    readFile: async (p) => {
+      const v = files.get(p);
+      if (v === undefined) throw new Error(`no such file: ${p}`);
+      return typeof v === "string" ? new TextEncoder().encode(v) : v;
+    },
     writeFile: async (p, bytes) => {
       addParents(p);
-      files.set(p, new TextDecoder().decode(bytes));
+      files.set(p, bytes);
     },
     copyFile: async (from, to) => {
       addParents(to);
@@ -164,8 +169,14 @@ interface ModInstance {
   deactivated: number;
 }
 
-function loaderHarness(files: Record<string, string>, opts: { records?: InstalledRecord[]; noFs?: boolean } = {}) {
+function loaderHarness(files: Record<string, string | Uint8Array>, opts: { records?: InstalledRecord[]; noFs?: boolean; withRemove?: boolean } = {}) {
   const fs = opts.noFs ? null : memFs(files);
+  if (fs && opts.withRemove) {
+    fs.remove = async (p: string) => {
+      for (const f of [...fs.files.keys()]) if (f === p || f.startsWith(`${p}/`)) fs.files.delete(f);
+      for (const d of [...fs.dirs]) if (d === p || d.startsWith(`${p}/`)) fs.dirs.delete(d);
+    };
+  }
   const state = memState(opts.records);
   const bus = createCommandBus();
   const hub = createEventHub({ guardPayloads: true });
@@ -204,9 +215,18 @@ function loaderHarness(files: Record<string, string>, opts: { records?: Installe
     if (code === "MOD:noactivate") return { answer: 42 };
     throw new Error(`SyntaxError in bundle (${code})`);
   };
-  const svc = createInstalledPluginsService({ fs, importBundle, host, state, hub, log, toast: () => {}, settings: { clearPlugin: async () => {} } });
-  return { svc, fs, state, host, hub, events, logs, instances };
+  const cleared: [string, { secrets: boolean }][] = [];
+  const toasts: string[] = [];
+  const svc = createInstalledPluginsService({ fs, importBundle, host, state, hub, log, toast: (msg) => void toasts.push(msg), settings: { clearPlugin: async (id, o) => void cleared.push([id, o]) } });
+  return { svc, fs, state, host, hub, events, logs, instances, cleared, toasts };
 }
+
+/** Read a stored file back as text whatever the map holds. */
+const text = (fs: { files: Map<string, string | Uint8Array> }, p: string): string => {
+  const v = fs.files.get(p);
+  if (v === undefined) throw new Error(`no such file: ${p}`);
+  return typeof v === "string" ? v : new TextDecoder().decode(v);
+};
 
 describe("installed-plugins service — discovery, consent, enable/disable, reload (P8.1/P8.2, K1-K4)", () => {
   beforeEach(() => {
@@ -375,5 +395,128 @@ describe("installed-plugins service — discovery, consent, enable/disable, relo
     expect(docs.map((d) => d.path)).toEqual(["docs/index.md", "docs/references/extra.md"]);
     expect(docs[0].markdown).toContain("# Good");
     expect(await h.svc.readDocs("nope")).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task 4 — install (folder / zip with the zip-slip guards) and uninstall
+// ---------------------------------------------------------------------------
+
+describe("install and uninstall (P8.2, K7/K8)", () => {
+  beforeEach(() => {
+    resetUi();
+    resetSettingsSections();
+    resetExecutors();
+    resetThemes();
+  });
+
+  it("extractPluginZip guards zip-slip, caps and the manifest; ONE wrapper folder is stripped", () => {
+    const mk = (name: string) => zipSync({ [name]: strToU8("x"), "plugin.json": strToU8("{}") });
+    expect(() => extractPluginZip(mk("../evil.js"))).toThrowError(expect.objectContaining({ code: "REJECTED", message: expect.stringContaining("..") }));
+    expect(() => extractPluginZip(mk("/abs.js"))).toThrowError(expect.objectContaining({ code: "REJECTED" }));
+    expect(() => extractPluginZip(mk("C:/evil.js"))).toThrowError(expect.objectContaining({ code: "REJECTED" }));
+    expect(() => extractPluginZip(mk("a\\..\\b.js"))).toThrowError(expect.objectContaining({ code: "REJECTED" }));
+    const big = zipSync({ "plugin.json": strToU8("{}"), "ui/bundle.js": new Uint8Array(INSTALL_CAPS.fileBytes + 1) });
+    expect(() => extractPluginZip(big)).toThrowError(expect.objectContaining({ code: "REJECTED", message: expect.stringContaining("too large") }));
+    expect(() => extractPluginZip(zipSync({ "readme.md": strToU8("no manifest") }))).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+    const ok = extractPluginZip(zipSync({ "storm/plugin.json": strToU8("{}"), "storm/ui/bundle.js": strToU8("m") }));
+    expect(ok.stripped).toBe("storm");
+    expect(Object.keys(ok.files).sort()).toEqual(["plugin.json", "ui/bundle.js"]);
+  });
+
+  it("installs from a folder: files land under the MANIFEST id, consent is asked, plugin.installed fires", async () => {
+    const h = loaderHarness({
+      "/src/my-copy/plugin.json": JSON.stringify(GOOD),
+      "/src/my-copy/ui/bundle.js": "MOD:good",
+      "/src/my-copy/docs/index.md": "# Good docs\n",
+      "/src/my-copy/assets/a.txt": "asset",
+    });
+    await h.svc.discover();
+    const r = await h.svc.install("/src/my-copy");
+    expect(r).toEqual({ id: "good-plugin", version: "1.0.0", replaced: false });
+    expect(text(h.fs!, "/appdata/plugins/good-plugin/plugin.json")).toBe(JSON.stringify(GOOD));
+    expect(text(h.fs!, "/appdata/plugins/good-plugin/ui/bundle.js")).toBe("MOD:good");
+    expect(h.fs!.files.has("/appdata/plugins/good-plugin/docs/index.md")).toBe(true);
+    expect(h.fs!.files.has("/appdata/plugins/good-plugin/assets/a.txt")).toBe(true);
+    expect(h.svc.list()).toMatchObject([{ id: "good-plugin", needsConsent: true }]);
+    expect(h.host.list()).toMatchObject([{ status: "disabled", trust: "trusted", origin: "appData" }]);
+    expect(h.instances).toHaveLength(0); // still nothing imported before consent
+    expect(h.toasts.some((t) => t.includes("review it in Settings"))).toBe(true);
+    await new Promise((res) => setTimeout(res, 0));
+    expect(h.events.filter((e) => e.name === "plugin.installed")).toHaveLength(1);
+  });
+
+  it("installs from a .zip with a wrapper folder; a slip zip is refused with NOTHING written", async () => {
+    const h = loaderHarness({ "/downloads/good.zip": zipSync({ "storm/plugin.json": strToU8(JSON.stringify(GOOD)), "storm/ui/bundle.js": strToU8("MOD:good") }) });
+    await h.svc.discover();
+    const r = await h.svc.install("/downloads/good.zip");
+    expect(r.id).toBe("good-plugin");
+    expect(text(h.fs!, "/appdata/plugins/good-plugin/ui/bundle.js")).toBe("MOD:good");
+    const h2 = loaderHarness({ "/d/evil.zip": zipSync({ "../evil.js": strToU8("x"), "plugin.json": strToU8(JSON.stringify(GOOD)) }) });
+    await h2.svc.discover();
+    await expect(h2.svc.install("/d/evil.zip")).rejects.toMatchObject({ code: "REJECTED" });
+    expect([...h2.fs!.files.keys()].filter((f) => f.startsWith("/appdata"))).toEqual([]);
+    expect(h2.host.list()).toEqual([]);
+  });
+
+  it("a second install of the same id is refused without replace; with replace the new version lands and re-asks consent", async () => {
+    const h = loaderHarness({
+      ...goodFiles(),
+      "/src/v2/plugin.json": JSON.stringify({ ...GOOD, version: "2.0.0" }),
+      "/src/v2/ui/bundle.js": "MOD:good",
+    });
+    await h.svc.discover();
+    await h.svc.consent("good-plugin", true);
+    await expect(h.svc.install("/src/v2")).rejects.toMatchObject({ code: "REJECTED", message: expect.stringContaining("already installed") });
+    const r = await h.svc.install("/src/v2", { replace: true });
+    expect(r).toEqual({ id: "good-plugin", version: "2.0.0", replaced: true });
+    expect(text(h.fs!, "/appdata/plugins/good-plugin/plugin.json")).toContain("2.0.0");
+    expect(h.instances[0].deactivated).toBe(1); // the running v1 module was torn down
+    expect(h.svc.list()).toMatchObject([{ needsConsent: true, record: { consentedVersion: "1.0.0", version: "2.0.0" } }]);
+    expect(h.host.list()).toMatchObject([{ status: "disabled" }]); // off until the new version is consented
+    expect(listTabs()).toEqual([]);
+  });
+
+  it("uninstall with fs.remove: folder + record + host entry + settings gone, secrets kept unless asked, the module deactivated", async () => {
+    const h = loaderHarness(goodFiles(), { withRemove: true });
+    await h.svc.discover();
+    await h.svc.consent("good-plugin", true);
+    const r = await h.svc.uninstall("good-plugin", { forgetSecrets: false });
+    expect(r.removed).toBe(true);
+    expect([...h.fs!.files.keys()].some((f) => f.includes("good-plugin"))).toBe(false);
+    expect(h.state.map.has("good-plugin")).toBe(false);
+    expect(h.svc.list()).toEqual([]);
+    expect(h.host.list()).toEqual([]);
+    expect(listTabs()).toEqual([]);
+    expect(h.cleared).toEqual([["good-plugin", { secrets: false }]]);
+    expect(h.instances[0].deactivated).toBe(1);
+  });
+
+  it("uninstall WITHOUT fs.remove tombstones: hidden now and after a reboot, the folder named for hand deletion; a fresh install revives the id", async () => {
+    const h = loaderHarness(goodFiles());
+    await h.svc.discover();
+    await h.svc.consent("good-plugin", true);
+    const r = await h.svc.uninstall("good-plugin", { forgetSecrets: true });
+    expect(r.removed).toBe(false);
+    expect(h.fs!.files.has("/appdata/plugins/good-plugin/plugin.json")).toBe(true);
+    expect(h.state.map.get("good-plugin")).toMatchObject({ tombstone: true, enabled: false });
+    expect(h.svc.list()).toEqual([]);
+    expect(h.host.list()).toEqual([]);
+    expect(h.logs.some((l) => l.level === "warn" && l.text.includes("delete it by hand"))).toBe(true);
+    expect(h.cleared).toEqual([["good-plugin", { secrets: true }]]);
+    resetUi();
+    const h2 = loaderHarness({ ...goodFiles(), "/src/fresh/plugin.json": JSON.stringify(GOOD), "/src/fresh/ui/bundle.js": "MOD:good" }, { records: [...h.state.map.values()] });
+    await h2.svc.discover();
+    expect(h2.svc.list()).toEqual([]); // still tombstoned
+    const r2 = await h2.svc.install("/src/fresh");
+    expect(r2.replaced).toBe(false);
+    expect(h2.svc.list()).toMatchObject([{ id: "good-plugin", needsConsent: true }]); // a clean slate — consent again
+    expect(h2.state.map.get("good-plugin")).toMatchObject({ tombstone: false, consentedVersion: null });
+  });
+
+  it("no fs (the browser): install and uninstall are NOT_AVAILABLE", async () => {
+    const h = loaderHarness({}, { noFs: true });
+    await expect(h.svc.install("/x")).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    await expect(h.svc.uninstall("x", { forgetSecrets: false })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
   });
 });

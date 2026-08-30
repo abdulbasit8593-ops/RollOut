@@ -24,6 +24,7 @@
  * Kernel folder rule: the file system, the importer and the persistence are
  * injected — nothing here imports Tauri, React or a slice.
  */
+import { unzipSync } from "fflate";
 import { KernelError, toKernelError, type KernelErrorLike } from "../protocol/errors";
 import { parsePluginManifest, type PluginManifest } from "../protocol/manifests";
 import type { EventHub } from "../events/hub";
@@ -77,6 +78,51 @@ export interface InstalledPluginsDeps {
   now?(): number;
 }
 
+/** Install limits (K8) — a plugin package is code + a few assets, not a media library. */
+export const INSTALL_CAPS = { fileBytes: 20 * 1024 * 1024, totalBytes: 50 * 1024 * 1024, entries: 2000 } as const;
+
+/**
+ * Unpack a plugin .zip with the zip-slip guards (K8): no `..` segments, no
+ * absolute paths, no drive letters, size and entry caps. A single top-level
+ * wrapper folder is stripped when plugin.json sits inside it.
+ */
+export function extractPluginZip(bytes: Uint8Array): { files: Record<string, Uint8Array>; stripped: string | null } {
+  let raw: Record<string, Uint8Array>;
+  try {
+    raw = unzipSync(bytes);
+  } catch (e) {
+    throw new KernelError("BAD_MANIFEST", "The .zip could not be read.", toKernelError(e).message);
+  }
+  const entries = Object.entries(raw).filter(([name, data]) => !(name.endsWith("/") && data.length === 0));
+  if (entries.length > INSTALL_CAPS.entries) throw new KernelError("REJECTED", `The .zip has too many files (${entries.length}).`, `The cap is ${INSTALL_CAPS.entries} files.`);
+  let total = 0;
+  let files: Record<string, Uint8Array> = {};
+  for (const [name, data] of entries) {
+    const norm = name.replaceAll("\\", "/");
+    if (norm.split("/").some((s) => s === "..") || norm.startsWith("/") || /^[A-Za-z]:/.test(norm)) {
+      throw new KernelError("REJECTED", `The .zip contains an unsafe path: "${name}" (.. and absolute paths are zip-slip).`, "Every entry must be a plain relative path inside the plugin folder.");
+    }
+    if (data.length > INSTALL_CAPS.fileBytes) throw new KernelError("REJECTED", `"${name}" is too large (${data.length} bytes).`, `The cap is ${INSTALL_CAPS.fileBytes} bytes per file.`);
+    total += data.length;
+    if (total > INSTALL_CAPS.totalBytes) throw new KernelError("REJECTED", "The .zip is too large.", `The cap is ${INSTALL_CAPS.totalBytes} bytes in total.`);
+    files[norm] = data;
+  }
+  if (Object.keys(files).length === 0) throw new KernelError("BAD_MANIFEST", "The .zip is empty.");
+  let stripped: string | null = null;
+  if (!files["plugin.json"]) {
+    const roots = new Set(Object.keys(files).map((p) => p.split("/")[0]));
+    const root = roots.size === 1 ? [...roots][0] : null;
+    if (root && files[`${root}/plugin.json`]) {
+      stripped = root;
+      const inner: Record<string, Uint8Array> = {};
+      for (const [p, d] of Object.entries(files)) inner[p.slice(root.length + 1)] = d;
+      files = inner;
+    }
+  }
+  if (!files["plugin.json"]) throw new KernelError("BAD_MANIFEST", "The .zip has no plugin.json at its root.", "The manifest must sit at the top of the zip (or inside ONE wrapper folder).");
+  return { files, stripped };
+}
+
 export interface InstalledPluginsService {
   /** Boot: ensure the dir, read every folder, validate, register with the host. Contained — never throws. */
   discover(): Promise<void>;
@@ -85,6 +131,10 @@ export interface InstalledPluginsService {
   consent(id: string, accept: boolean): Promise<void>;
   /** Settings → Plugins toggle. Enabling an unconsented version is refused — consent first. */
   setEnabled(id: string, enabled: boolean): Promise<void>;
+  /** Install from a folder or a .zip (the path comes from the UI picker). The destination is `<plugins>/<manifest.id>` — the manifest names the folder, not the source. */
+  install(path: string, opts?: { replace?: boolean }): Promise<{ id: string; version: string; replaced: boolean }>;
+  /** Deactivate, unregister, clear the stored settings (secrets only when asked), then delete the folder — or tombstone it when removal is not granted (K7). */
+  uninstall(id: string, opts: { forgetSecrets: boolean }): Promise<{ removed: boolean; dir: string }>;
   /** Dev hot reload: unregister, re-read the folder, import a FRESH module, re-activate if enabled. */
   reload(id: string): Promise<void>;
   /** Every markdown under the plugin's docs/ (the Docs Hub source for installed plugins). */
@@ -248,6 +298,119 @@ export function createInstalledPluginsService(deps: InstalledPluginsDeps): Insta
       const np = plugins.get(id);
       if (np && !np.problem && np.record?.enabled && consented(np)) await deps.host.activate(id);
       log("info", id, `reloaded — ${np?.problem ? `broken: ${np.problem.message}` : `version ${np?.manifest?.version}, ${deps.host.list().find((x) => x.manifest.id === id)?.status ?? "not registered"}`}`, undefined, { pluginId: id });
+    },
+
+    async install(path, opts = {}) {
+      const fs = deps.fs;
+      if (!fs) throw new KernelError("NOT_AVAILABLE", "Installed plugins need the desktop app.", "Install works in the Tauri build only — the browser has no file system.");
+      const pluginsDir = (await ensureDir())!;
+
+      // 1) gather the source as relative path → bytes (nothing is written yet)
+      let files: Record<string, Uint8Array>;
+      if (path.toLowerCase().endsWith(".zip")) {
+        files = extractPluginZip(await fs.readFile(path)).files;
+      } else {
+        files = {};
+        let total = 0;
+        let count = 0;
+        const walk = async (dir: string, rel: string): Promise<void> => {
+          for (const e of await fs.readDir(dir)) {
+            if (e.isDirectory) await walk(fs.join(dir, e.name), `${rel}${e.name}/`);
+            else {
+              const data = await fs.readFile(fs.join(dir, e.name));
+              count += 1;
+              total += data.length;
+              if (count > INSTALL_CAPS.entries) throw new KernelError("REJECTED", "The folder has too many files.", `The cap is ${INSTALL_CAPS.entries} files.`);
+              if (data.length > INSTALL_CAPS.fileBytes) throw new KernelError("REJECTED", `"${rel}${e.name}" is too large (${data.length} bytes).`, `The cap is ${INSTALL_CAPS.fileBytes} bytes per file.`);
+              if (total > INSTALL_CAPS.totalBytes) throw new KernelError("REJECTED", "The folder is too large.", `The cap is ${INSTALL_CAPS.totalBytes} bytes in total.`);
+              files[`${rel}${e.name}`] = data;
+            }
+          }
+        };
+        await walk(path, "");
+      }
+
+      // 2) validate the SOURCE manifest before writing anything
+      const manifestBytes = files["plugin.json"];
+      if (!manifestBytes) throw new KernelError("BAD_MANIFEST", "No plugin.json found.", `${path} is not a plugin package.`);
+      let rawJson: unknown;
+      try {
+        rawJson = JSON.parse(new TextDecoder().decode(manifestBytes));
+      } catch (e) {
+        throw new KernelError("BAD_MANIFEST", "plugin.json is not valid JSON.", toKernelError(e).message);
+      }
+      const parsed = parsePluginManifest(rawJson);
+      if (!parsed.ok) throw parsed.error;
+      const m = parsed.value;
+      if (!files["ui/bundle.js"]) throw new KernelError("BAD_MANIFEST", `"${m.id}" has no ui/bundle.js.`, "The bundle must be ONE self-contained ES module — no relative or bare imports.");
+
+      // 3) the destination is named by the MANIFEST id, never by the source folder
+      const dest = fs.join(pluginsDir, m.id);
+      const already = plugins.get(m.id);
+      const replaced = already !== undefined;
+      if (replaced && !opts.replace) {
+        throw new KernelError("REJECTED", `"${m.id}" is already installed (version ${already.manifest?.version ?? "unknown"}).`, `Pass replace to overwrite it with ${m.version} — consent is asked again when the version changes.`);
+      }
+      if (hostHas(m.id)) await deps.host.unregister(m.id);
+      const oldRecord = (await deps.state.getAll()).find((r) => r.id === m.id);
+      if (oldRecord?.tombstone) await deps.state.delete(m.id); // a fresh install revives a tombstoned id with a clean slate
+      plugins.delete(m.id);
+      if (replaced && fs.remove) {
+        try {
+          await fs.remove(dest); // no stale files from the previous version
+        } catch (e) {
+          log("warn", m.id, `could not clean ${dest} before the replace`, toKernelError(e).detail, { pluginId: m.id });
+        }
+      }
+
+      // 4) write, then 5) load like any discovered folder
+      for (const [rel, data] of Object.entries(files)) {
+        const parts = rel.split("/");
+        await fs.mkdir(parts.length > 1 ? fs.join(dest, ...parts.slice(0, -1)) : dest);
+        await fs.writeFile(fs.join(dest, ...parts), data);
+      }
+      await loadOne(pluginsDir, m.id);
+      const p = plugins.get(m.id);
+      if (p?.problem) throw new KernelError(p.problem.code, p.problem.message, p.problem.detail);
+      if (replaced) deps.hub.emit("plugin.installed", { pluginId: m.id, version: m.version, origin: "appData" }, { pluginId: m.id }); // a first install emits inside loadOne
+      if (p?.record?.enabled && consented(p)) await deps.host.activate(m.id); // a same-version replace resumes where it was
+      const standing = p?.needsConsent ? "waiting for consent in Settings → Plugins" : p?.record?.enabled ? "active" : "disabled";
+      log("info", m.id, `installed ${m.id} ${m.version}${replaced ? " (replaced)" : ""} — ${standing}`, undefined, { pluginId: m.id });
+      deps.toast(p?.needsConsent ? `Plugin "${m.name}" installed — review it in Settings → Plugins` : `Plugin "${m.name}" ${m.version} installed`);
+      return { id: m.id, version: m.version, replaced };
+    },
+
+    async uninstall(id, opts) {
+      const fs = deps.fs;
+      if (!fs) throw new KernelError("NOT_AVAILABLE", "Installed plugins need the desktop app.", "Uninstall works in the Tauri build only.");
+      const p = plugins.get(id);
+      if (!p) throw new KernelError("NOT_FOUND", `No installed plugin "${id}".`, installedIds());
+      // settings first — clearPlugin needs the specs that host.unregister forgets (secrets are enumerated by spec)
+      try {
+        await deps.settings.clearPlugin(id, { secrets: opts.forgetSecrets });
+      } catch (e) {
+        log("warn", id, "could not clear the plugin's settings", toKernelError(e).detail, { pluginId: id });
+      }
+      if (hostHas(id)) await deps.host.unregister(id); // deactivates, its theme restores the default, its specs vanish
+      plugins.delete(id);
+      let removed = false;
+      if (fs.remove) {
+        try {
+          await fs.remove(p.dir);
+          removed = true;
+          await deps.state.delete(id);
+        } catch (e) {
+          log("warn", id, `could not delete ${p.dir} — tombstoned instead`, toKernelError(e).detail, { pluginId: id });
+        }
+      }
+      if (!removed) {
+        const record = p.record ?? { id, version: p.manifest?.version ?? "0.0.0", enabled: false, consentedVersion: null, declinedVersion: null, installedAt: now(), tombstone: false };
+        await deps.state.put({ ...record, enabled: false, tombstone: true });
+        log("warn", "plugins", `"${id}" is uninstalled but its folder stays — delete it by hand: ${p.dir}`, "Folder removal (fs remove) is not granted in this build; the plugin is tombstoned and never loads again.");
+      }
+      log("info", id, `uninstalled ${id}${opts.forgetSecrets ? " — its secrets were forgotten" : " — its secrets were kept"}`, undefined, { pluginId: id });
+      deps.hub.emit("plugin.disabled", { pluginId: id }, { pluginId: id });
+      return { removed, dir: p.dir };
     },
 
     async readDocs(id) {
