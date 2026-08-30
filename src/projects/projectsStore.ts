@@ -155,13 +155,20 @@ export const useProjects = create<ProjectsState>((set, get) => {
       } catch {
         /* docs db may not exist yet */
       }
+      // …and its Studio sequences (Phase 9, L5 — same dynamic-import pattern as the docs cascade)
+      try {
+        const { deleteSequencesForProject } = await import("../plugins/studio/store");
+        await deleteSequencesForProject(id);
+      } catch {
+        /* the studio db may not exist yet */
+      }
       await getDb().then((d) => d.delete("projects", id));
       set((s) => {
         const projects = { ...s.projects };
         delete projects[id];
         return { projects, activeId: s.activeId === id ? null : s.activeId };
       });
-      log("project", `deleted "${p.name}" and its canvases/documents`);
+      log("project", `deleted "${p.name}" and its canvases/documents/sequences`);
     },
   };
 });

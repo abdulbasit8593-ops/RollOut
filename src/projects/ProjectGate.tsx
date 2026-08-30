@@ -53,7 +53,7 @@ export function ProjectGate() {
                   </span>
                   <button
                     className={`gate-del ${armed === p.id ? "armed" : ""}`}
-                    title={armed === p.id ? "Click again to delete the project AND its canvases/documents" : "Delete project"}
+                    title={armed === p.id ? "Click again to delete the project AND its canvases/documents/sequences" : "Delete project"}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (armed === p.id) {

@@ -6,6 +6,7 @@
  * ctx.media.pool()). Later tasks append: the sequences store (Task 4), the
  * plugin + commands (Task 5), the player (Task 6), the I11 proof (Task 8).
  */
+import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { readyVideoPool, type PoolNode } from "../src/kernel/media/pool";
@@ -38,6 +39,70 @@ describe("the Studio feed (P9.1, L1/L9)", () => {
     const late = createMediaService();
     late.configure({ poolNodes: () => NODES });
     expect(late.pool()).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task 4 — sequences: broll-studio persistence, project scoping, the cascade
+// ---------------------------------------------------------------------------
+
+describe("sequences (P9.2, L5/L9)", () => {
+  it("create snapshots clips from the pool (handle/name/poster/duration + the requested marker); unknown pool ids are NOT_FOUND", async () => {
+    const s = await import("../src/plugins/studio/store");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    s.resetStudioForTests();
+    useProjects.setState({ activeId: "p1" });
+    s.useStudio.setState({ pool: readyVideoPool(NODES) });
+    const seq = await s.createSequence("Cut A", ["a1", "v1"]); // click order, not pool order
+    expect(seq.projectId).toBe("p1");
+    expect(seq.clips).toEqual([
+      { handle: { src: "file", path: "C:/clips/beach.mp4" }, nodeId: "a1", name: "beach.mp4", requested: false, durationSec: 12.4 },
+      { handle: { src: "blob", key: "genvid:v1" }, nodeId: "v1", name: "Sunset take 3", requested: true, posterKey: "poster:genvid:v1", durationSec: 8 },
+    ]);
+    expect(s.sequenceDuration(seq)).toBeCloseTo(20.4);
+    await expect(s.createSequence("X", ["nope"])).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining("nope") });
+  });
+
+  it("rename / addTo / moveClip / removeClip round-trip with 0-based bounds; delete forgets", async () => {
+    const s = await import("../src/plugins/studio/store");
+    const seq0 = s.useStudio.getState().sequences[0];
+    await s.renameSequence(seq0.id, "Cut A2");
+    await s.addToSequence(seq0.id, ["v1"]);
+    let seq = await s.moveClip(seq0.id, 2, 0); // a sequence may repeat a clip
+    expect(seq.clips.map((c) => c.nodeId)).toEqual(["v1", "a1", "v1"]);
+    seq = await s.removeClip(seq0.id, 1);
+    expect(seq.clips.map((c) => c.nodeId)).toEqual(["v1", "v1"]);
+    expect(seq.name).toBe("Cut A2");
+    await expect(s.moveClip(seq0.id, 0, 5)).rejects.toMatchObject({ code: "REJECTED" });
+    await expect(s.removeClip(seq0.id, -1)).rejects.toMatchObject({ code: "REJECTED" });
+    await expect(s.renameSequence("nope", "x")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("persists across a fresh load, filters by the ACTIVE project, and the project.delete cascade removes only that project's rows", async () => {
+    const s = await import("../src/plugins/studio/store");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    const { allDatabases } = await import("../src/kernel/services/databases");
+    expect(allDatabases()).toContain("broll-studio");
+    useProjects.setState({ activeId: "p2" });
+    s.useStudio.setState({ pool: readyVideoPool(NODES) });
+    await s.createSequence("P2 cut", ["v1"]);
+    s.resetStudioForTests();
+    useProjects.setState({ activeId: "p1" });
+    await s.initStudio();
+    expect(s.useStudio.getState().sequences.map((x) => x.name)).toEqual(["Cut A2"]);
+    s.resetStudioForTests();
+    useProjects.setState({ activeId: "p2" });
+    await s.loadSequences();
+    expect(s.useStudio.getState().sequences.map((x) => x.name)).toEqual(["P2 cut"]);
+    expect(await s.deleteSequencesForProject("p1")).toBe(1);
+    await s.loadSequences();
+    expect(s.useStudio.getState().sequences.map((x) => x.name)).toEqual(["P2 cut"]);
+    await s.deleteSequence(s.useStudio.getState().sequences[0].id);
+    expect(s.useStudio.getState().sequences).toEqual([]);
+    useProjects.setState({ activeId: null });
+    await expect(s.createSequence("x", [])).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    await s.loadSequences();
+    expect(s.useStudio.getState().sequences).toEqual([]);
   });
 });
 

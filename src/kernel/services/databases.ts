@@ -17,6 +17,7 @@ export const APP_DATABASES = [
   "broll-prompts",
   "broll-gallery", // legacy; deleted by the library migration, listed so a reset never leaves it behind
   "broll-kernel", // Phase 5: the probe cache (and later kernel stores)
+  "broll-studio", // Phase 9: Studio sequences (project-scoped by field)
 ] as const;
 export type AppDatabase = (typeof APP_DATABASES)[number];
 
