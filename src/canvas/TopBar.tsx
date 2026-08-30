@@ -5,13 +5,13 @@
  * by `order`. Icons are lucide NAMES the manifest gives; this map resolves them.
  */
 import { useSyncExternalStore, type ComponentType } from "react";
-import { Activity, BookMarked, BookOpen, Box, Cloud, FileText, FolderOpen, Layers, LibraryBig, Palette, Puzzle, Settings, Sparkles, SquareTerminal, Wand2, Workflow } from "lucide-react";
+import { Activity, BookMarked, BookOpen, Box, Clapperboard, Cloud, FileText, FolderOpen, Layers, LibraryBig, Palette, Puzzle, Settings, Sparkles, SquareTerminal, Wand2, Workflow } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useProjects } from "../projects/projectsStore";
 import { run } from "../commands/ui";
 import { listTabs, subscribeUi, type TabContribution } from "../kernel/registry/ui";
 
-const ICONS: Record<string, ComponentType<{ size?: number }>> = { Activity, BookMarked, BookOpen, Box, Cloud, FileText, FolderOpen, Layers, LibraryBig, Palette, Puzzle, Settings, Sparkles, SquareTerminal, Wand2, Workflow };
+const ICONS: Record<string, ComponentType<{ size?: number }>> = { Activity, BookMarked, BookOpen, Box, Clapperboard, Cloud, FileText, FolderOpen, Layers, LibraryBig, Palette, Puzzle, Settings, Sparkles, SquareTerminal, Wand2, Workflow };
 
 function ProjectChip() {
   const project = useProjects((s) => (s.activeId ? s.projects[s.activeId] : undefined));

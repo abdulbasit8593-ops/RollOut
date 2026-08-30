@@ -22,6 +22,7 @@ import type { PoolEntry } from "../../kernel/media/pool";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { newId } from "../../utils/ids";
 import { useProjects } from "../../projects/projectsStore";
+import { useApp } from "../../state/appStore";
 
 // ---------------------------------------------------------------------- data
 
@@ -228,6 +229,73 @@ export async function deleteSequencesForProject(projectId: string): Promise<numb
   for (const s of doomed) await d.delete("sequences", s.id);
   useStudio.setState((st) => ({ sequences: st.sequences.filter((s) => s.projectId !== projectId) }));
   return doomed.length;
+}
+
+// ------------------------------------------------------------------ playback
+
+/**
+ * Play a sequence through the fullscreen slot (P9.2, L10): ONE <video>, the
+ * src swapped clip by clip (rule 6), as ONE cancellable kernel run — the
+ * Processes ✕ works, and closing the player (Esc/✕/backdrop) cancels the run
+ * too. Unresolvable clips (bytes gone) are skipped with a warning; a fully
+ * unresolvable sequence fails before any UI flashes.
+ */
+export async function playSequence(id: string): Promise<{ runId: string; clips: number; skipped: number }> {
+  const c = ctx;
+  if (!c) throw new KernelError("NOT_AVAILABLE", "Studio is not active.", "Enable the Studio plugin in Settings → Plugins.");
+  const seq = seqOf(id);
+  if (useStudio.getState().playing) throw new KernelError("REJECTED", "A sequence is already playing.", "Stop it first — the ✕ in Processes, or close the player.");
+  if (seq.clips.length === 0) throw new KernelError("REJECTED", `"${seq.name}" has no clips.`, "Add clips from the pool first.");
+
+  const srcs: (string | null)[] = [];
+  for (const clip of seq.clips) srcs.push(await c.media.url(clip.handle));
+  const playable = srcs.map((src, i) => ({ src, i })).filter((x): x is { src: string; i: number } => x.src !== null);
+  const skipped = seq.clips.length - playable.length;
+  if (playable.length === 0) {
+    throw new KernelError("NOT_FOUND", `No clip of "${seq.name}" can be resolved.`, "The bytes are gone (a factory reset, or deleted disk files). Rebuild the sequence from the pool.");
+  }
+
+  const run = c.runs.start("studio.playSequence", `Play "${seq.name}" (${playable.length} clip${playable.length === 1 ? "" : "s"})`);
+  for (let i = 0; i < seq.clips.length; i += 1) {
+    if (srcs[i] === null) c.log.warn(`clip ${i + 1} "${seq.clips[i].name}" skipped — its bytes are gone`);
+  }
+
+  let pos = 0;
+  const cleanup = () => {
+    unwatch();
+    useStudio.setState({ playing: null });
+  };
+  const advance = (): void => {
+    if (run.finished) return;
+    pos += 1;
+    if (pos >= playable.length) {
+      run.progress(100);
+      run.done();
+      cleanup();
+      useApp.getState().setFullscreen(null);
+      c.log.info(`"${seq.name}" finished (${playable.length} clip${playable.length === 1 ? "" : "s"})`);
+      return;
+    }
+    showCurrent();
+  };
+  const showCurrent = (): void => {
+    const { src, i } = playable[pos];
+    const clip = seq.clips[i];
+    useStudio.setState({ playing: { runId: run.runId, sequenceId: seq.id, index: i } });
+    run.progress(Math.round((pos / playable.length) * 100), clip.name);
+    useApp.getState().setFullscreen({ kind: "video", src, name: `${seq.name} · ${pos + 1}/${playable.length} — ${clip.name}`, loop: false, onEnded: advance });
+  };
+  run.onCancel(() => {
+    cleanup();
+    useApp.getState().setFullscreen(null); // idempotent when the close CAUSED the cancel
+    c.log.info(`playback of "${seq.name}" stopped`);
+  });
+  showCurrent();
+  // the player closing under us (Esc, ✕, backdrop) means STOP — cancel through the kernel so Processes agrees
+  const unwatch = useApp.subscribe((s2) => {
+    if (s2.fullscreen === null && !run.finished) void c.commands.dispatch("run.cancel", { runId: run.runId });
+  });
+  return { runId: run.runId, clips: playable.length, skipped };
 }
 
 /** Tests only. */

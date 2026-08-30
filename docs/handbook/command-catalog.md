@@ -205,6 +205,19 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `plugins.uninstall` | `id` `confirm` `forgetSecrets` | none | always | no | Deactivate, forget the plugin and its stored settings, then delete its folder (or tombstone it when removal is not granted). Secrets go only when asked. UI only; confirm must be the plugin id. |
 | `plugins.reload` | `id` | none | always | no | Deactivate, re-read the folder and import a FRESH copy of the bundle — the author's fast loop. UI only. |
 
+## `studio.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `studio.listSequences` *(plugin: studio)* | — | none | projectOpen | yes | Every sequence of the open project: name, clips (with the requested-duration marker), total duration. |
+| `studio.createSequence` *(plugin: studio)* | `name` `nodeIds` | none | canvasOpen | yes | Create a named sequence from READY videos of the open canvas (pool nodeIds, in the given order). Clips snapshot their handle, name, poster and duration — the sequence outlives its cards. |
+| `studio.addToSequence` *(plugin: studio)* | `sequenceId` `nodeIds` | none | canvasOpen | yes | Append READY pool videos (by nodeId, in order) to an existing sequence. |
+| `studio.moveClip` *(plugin: studio)* | `sequenceId` `from` `to` | none | projectOpen | yes | Move a clip from one 0-based position to another (the drag and the arrow buttons both dispatch this). |
+| `studio.removeClip` *(plugin: studio)* | `sequenceId` `index` | none | projectOpen | yes | Remove the clip at a 0-based position (the clip's bytes are untouched — only the list entry goes). |
+| `studio.renameSequence` *(plugin: studio)* | `sequenceId` `name` | none | projectOpen | yes | Give a sequence a new name. |
+| `studio.deleteSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Forget a sequence (its clips' bytes are untouched). UI only — deleting user data is a human decision. |
+| `studio.play` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Play the whole sequence through the fullscreen player as ONE cancellable run (the ✕ in Processes, or close the player). UI only. |
+
 ## `system.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

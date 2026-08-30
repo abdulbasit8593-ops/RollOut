@@ -43,6 +43,77 @@ describe("the Studio feed (P9.1, L1/L9)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Task 5 — the plugin: activation surface + human-only gates (P9.1/P9.3, L11)
+// ---------------------------------------------------------------------------
+
+describe("the Studio plugin", () => {
+  it("activates ONLY on the public ctx (project tab, 8 commands, the pool via ctx.media.pool()); delete/play refuse non-UI; agent results carry no handles; deactivation cleans", async () => {
+    const { createCommandBus } = await import("../src/kernel/commands/bus");
+    const { registerCoreCommands } = await import("../src/commands/registerCore");
+    const { createEventHub } = await import("../src/kernel/events/hub");
+    const { createRunRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { createPluginHost } = await import("../src/kernel/plugins/host");
+    const { KernelError } = await import("../src/kernel/protocol/errors");
+    const { listTabs, resetUi } = await import("../src/kernel/registry/ui");
+    const { resetSettingsSections } = await import("../src/kernel/registry/settingsSections");
+    const { registerCorePlugins } = await import("../src/plugins/registerCore");
+    const studio = await import("../src/plugins/studio");
+    const st = await import("../src/plugins/studio/store");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    resetUi();
+    resetSettingsSections();
+    st.resetStudioForTests();
+    useProjects.setState({ activeId: "p9" });
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ projectOpen: true, canvasOpen: true }) });
+    const hub = createEventHub({ guardPayloads: true });
+    const runs = createRunRegistry({ hub });
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs,
+      media: createMediaService({ poolNodes: () => NODES }),
+      settings: {
+        registerSettings: () => {},
+        get: () => undefined,
+        set: async () => {},
+        require: () => {
+          throw new KernelError("CONFIG_MISSING", "not set");
+        },
+        onChange: () => () => {},
+      },
+      kernel: { getRuns: (o) => runs.getRuns(o), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    registerCorePlugins(host, [studio], new Set());
+    await host.activateAll();
+    expect(listTabs().map((t) => [t.id, t.scope, t.order])).toEqual([["studio", "project", 15]]);
+    for (const n of ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.play"]) expect(bus.getSpec(n), n).toBeDefined();
+    expect(bus.getSpec("studio.deleteSequence")!.agentVisible).toBe(false);
+    expect(bus.getSpec("studio.play")!.agentVisible).toBe(false);
+    expect(bus.getSpec("studio.listSequences")!.agentVisible).toBe(true);
+    expect(st.useStudio.getState().pool.map((e) => e.nodeId)).toEqual(["v1", "a1"]); // the feed came through ctx.media.pool()
+    const created = await bus.dispatch("studio.createSequence", { name: "Bus cut", nodeIds: ["v1"] });
+    expect(created.ok).toBe(true);
+    const listed = await bus.dispatch("studio.listSequences", {});
+    expect(listed.ok && (listed.value as { name: string; clips: { requested: boolean }[] }[]).find((x) => x.name === "Bus cut")?.clips[0].requested).toBe(true);
+    expect(JSON.stringify((listed as { value: unknown }).value)).not.toContain("handle"); // facts only — no file paths for agents
+    const sid = (created as { value: { id: string } }).value.id;
+    expect(await bus.dispatch("studio.deleteSequence", { sequenceId: sid }, { source: "plugin" })).toMatchObject({ ok: false, error: { code: "REJECTED" } });
+    expect(await bus.dispatch("studio.play", { sequenceId: sid }, { source: "plugin" })).toMatchObject({ ok: false, error: { code: "REJECTED" } });
+    await host.deactivate("studio");
+    expect(listTabs()).toEqual([]);
+    expect(bus.getSpec("studio.play")).toBeUndefined();
+    await st.deleteSequencesForProject("p9");
+    useProjects.setState({ activeId: null });
+  }, 20000);
+});
+
+// ---------------------------------------------------------------------------
 // Task 4 — sequences: broll-studio persistence, project scoping, the cascade
 // ---------------------------------------------------------------------------
 
