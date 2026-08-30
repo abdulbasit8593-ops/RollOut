@@ -63,6 +63,7 @@ describe("the Settings plugin", () => {
       ["shortcuts", 30, "core"],
       ["library-hygiene", 40, "core"],
       ["plugins", 50, "settings"],
+      ["theme", 60, "settings"],
       ["danger-zone", 90, "settings"],
     ]);
     await host.deactivate("settings");

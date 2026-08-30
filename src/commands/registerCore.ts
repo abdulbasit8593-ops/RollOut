@@ -15,6 +15,7 @@ import { registerQueryCommands } from "./defs/queries";
 import { registerRunCommands } from "./defs/run";
 import { registerNodeCommands } from "./defs/nodes";
 import { registerSettingsCommands } from "./defs/settings";
+import { registerThemeCommands } from "./defs/theme";
 
 const done = new WeakSet<CommandBus>();
 
@@ -33,4 +34,5 @@ export function registerCoreCommands(bus: CommandBus = commandBus): void {
   registerRunCommands(bus);
   registerNodeCommands(bus);
   registerSettingsCommands(bus);
+  registerThemeCommands(bus);
 }

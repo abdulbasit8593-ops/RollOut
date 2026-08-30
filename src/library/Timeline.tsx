@@ -3,6 +3,7 @@
  * the region outside [in, out] dimmed, two draggable handles, a playhead,
  * and click-to-seek. Pure pointer math — commit happens on release.
  */
+import { cssToken } from "../theme/cssToken";
 import { useEffect, useRef } from "react";
 import { getPeaks } from "./waveform";
 
@@ -78,22 +79,22 @@ export function Timeline({
       for (let x = 0; x < w; x += 2) {
         const p = peaks[Math.floor((x / w) * peaks.length)] ?? 0;
         const bar = Math.max(1.5, p * (H * 0.42));
-        ctx.fillStyle = x >= inX && x <= outX ? "#8e9bc4" : "#3a3f4e";
+        ctx.fillStyle = x >= inX && x <= outX ? cssToken("--wave") : cssToken("--wave-dim");
         ctx.fillRect(x, mid - bar, 1.4, bar * 2);
       }
     } else {
-      ctx.fillStyle = "#3a3f4e";
+      ctx.fillStyle = cssToken("--wave-dim");
       ctx.fillRect(0, mid - 1, w, 2);
     }
 
     // shade the unused ends
-    ctx.fillStyle = "rgba(10, 10, 14, 0.55)";
+    ctx.fillStyle = cssToken("--timeline-shade");
     ctx.fillRect(0, 0, inX, H);
     ctx.fillRect(outX, 0, w - outX, H);
 
     // in/out handles
     for (const x of [inX, outX]) {
-      ctx.fillStyle = "#e8e8ee";
+      ctx.fillStyle = cssToken("--handle");
       ctx.fillRect(x - 1, 0, 2, H);
       ctx.fillRect(x - 4, 0, 8, 4);
       ctx.fillRect(x - 4, H - 4, 8, 4);
@@ -101,7 +102,7 @@ export function Timeline({
 
     // playhead
     const px = xOf(Math.min(Math.max(currentTime, 0), duration));
-    ctx.fillStyle = "#e8762c";
+    ctx.fillStyle = cssToken("--accent");
     ctx.fillRect(px - 1, 0, 2, H);
   };
 

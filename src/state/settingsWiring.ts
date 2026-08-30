@@ -15,4 +15,9 @@ settingsService.configure({
   emit: (name, payload) => void eventHub.emit(name, payload),
 });
 
+// the app's own settings ("kernel" is the pseudo-plugin): the theme now, the FlowPilot section in Task 10
+settingsService.registerSettings("kernel", "B-Roll Canvas", [
+  { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default green-black theme.", default: "default" },
+]);
+
 export { settingsService };

@@ -169,6 +169,13 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `secrets.clear` | `pluginId` `key` | none | always | no | Delete one stored secret; the plugin sees CONFIG_MISSING until it is set again. |
 | `secrets.has` | `pluginId` `key` | none | always | yes | Whether a secret setting has a stored value (never the value itself), and whether the store is the OS keychain. |
 
+## `theme.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `theme.list` | — | none | always | yes | Every registered theme (built-in and plugin-contributed) and which one is active. |
+| `theme.set` | `id` | none | always | yes | Apply a registered theme to the whole app (its token map goes onto :root — edges, minimap and timeline repaint too) and remember it across restarts. |
+
 ## `system.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -182,4 +189,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_77 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_79 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

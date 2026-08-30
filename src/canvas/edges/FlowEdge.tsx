@@ -9,15 +9,15 @@ import { X } from "lucide-react";
 import type { FlowEdgeData } from "../../types";
 import { canvasStore, useCanvas } from "../../state/canvasStore";
 import { run } from "../../commands/ui";
+import { cssToken } from "../../theme/cssToken";
+import { useThemeVersion } from "../../theme/useThemeVersion";
 
-const TONE_STROKE: Record<string, string> = {
-  normal: "#5b6784",
-  accent: "#e8762c",
-  dim: "#363b49",
-};
+/** Edge colours come from the theme tokens (Phase 7): an SVG stroke cannot say var(--x), so cssToken reads :root. */
+const toneStroke = (tone: string): string => (tone === "accent" ? cssToken("--accent") : tone === "dim" ? cssToken("--edge-dim") : cssToken("--edge"));
 
 export function FlowEdge(props: EdgeProps) {
   const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected } = props;
+  useThemeVersion(); // repaint when a theme is applied
   const data = (props.data ?? {}) as FlowEdgeData;
   const tone = data.tone ?? "normal";
 
@@ -86,7 +86,7 @@ export function FlowEdge(props: EdgeProps) {
 
   const lit = selected || neighborSelected;
   const isNote = data.kind === "note";
-  const stroke = isNote ? "#f2c14e" : lit ? (tone === "dim" ? "#5a6580" : "#ff9a52") : TONE_STROKE[tone];
+  const stroke = isNote ? cssToken("--note") : lit ? (tone === "dim" ? cssToken("--edge-dim-lit") : cssToken("--accent-lit")) : toneStroke(tone);
   const width = (tone === "accent" ? 3 : 2.4) + (lit ? 0.6 : 0);
   const slotLabel = data.slot === "first" ? "First frame" : data.slot === "last" ? "Last frame" : null;
   const showX = Boolean(data.deletable) && !data.countLabel && (!slotLabel || selected);

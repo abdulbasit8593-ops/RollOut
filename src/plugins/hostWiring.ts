@@ -12,6 +12,8 @@ import { runRegistry } from "../kernel/runs/runRegistry";
 import { mediaService } from "../kernel/media/mediaService";
 import { createPluginHost, type PluginHost } from "../kernel/plugins/host";
 import { registerTab } from "../kernel/registry/ui";
+import { applyTheme, configureThemeApplier, getTheme } from "../kernel/registry/themes";
+import { registerBuiltInThemes } from "../theme/themes";
 import { settingsService } from "../state/settingsWiring";
 import { term } from "../terminal/terminalStore";
 import { useApp } from "../state/appStore";
@@ -63,4 +65,32 @@ export async function activatePlugins(): Promise<void> {
   const list = pluginHost.list();
   const failed = list.filter((p) => p.status === "failed");
   term.info("boot", `plugins ready in ${Math.round(performance.now() - t0)} ms — ${list.filter((p) => p.status === "active").length} active${failed.length ? `, ${failed.length} FAILED (${failed.map((p) => p.manifest.id).join(", ")})` : ""}`);
+}
+
+// ---- themes (Phase 7, P7.4): the kernel holds token maps; the DOM applier lives here
+configureThemeApplier({
+  apply(tokens, clear, css) {
+    if (typeof document === "undefined") return;
+    const st = document.documentElement.style;
+    for (const k of clear) st.removeProperty(k);
+    for (const [k, v] of Object.entries(tokens)) st.setProperty(k, v);
+    let el = document.getElementById("bcv-theme-css") as HTMLStyleElement | null;
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "bcv-theme-css";
+      document.head.appendChild(el);
+    }
+    el.textContent = css;
+  },
+});
+registerBuiltInThemes();
+
+/** Apply the remembered theme (the kernel setting `theme`) — after the settings loaded, before the shell paints. */
+export function applyStoredTheme(): void {
+  const id = settingsService.get<string>("kernel", "theme") ?? "default";
+  try {
+    applyTheme(getTheme(id) ? id : "default");
+  } catch (e) {
+    term.warn("theme", `could not apply theme "${id}"`, e instanceof Error ? e.message : String(e));
+  }
 }

@@ -18,6 +18,7 @@ export const manifest: PluginManifest = {
     commands: ["settings.factoryReset", "settings.clearSecrets", "settings.listPlugins"],
     settingsSections: [
       { id: "plugins", title: "Plugins", order: 50 },
+      { id: "theme", title: "Theme", order: 60 },
       { id: "danger-zone", title: "Danger zone", order: 90 },
     ],
     docs: { entry: "docs/index.md", title: "Settings" },

@@ -17,7 +17,7 @@ import { DockBar } from "./canvas/DockBar";
 import { StatusBar } from "./canvas/StatusBar";
 import { CanvasActions } from "./canvas/CanvasActions";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
-import { activatePlugins, pluginHost } from "./plugins/hostWiring";
+import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
 import { registerCorePlugins } from "./plugins/registerCore";
 import { settingsService } from "./state/settingsWiring";
 import { Toasts } from "./canvas/Toasts";
@@ -54,6 +54,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
     registerCorePlugins(pluginHost); // the core plugins declare themselves (Phase 7)
     void (async () => {
       await settingsService.load(); // values in memory before anything can run (J15)
+      applyStoredTheme(); // the remembered token map, before the shell paints
       await activatePlugins(); // tabs, overlays, panels, commands — each activation contained
       await initApp();
     })();

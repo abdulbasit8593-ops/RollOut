@@ -30,6 +30,8 @@ import { FlowEdge } from "./edges/FlowEdge";
 import { isValidConnection as edgeRuleValid } from "./edgeRules";
 import { minimapColorFor } from "../kernel/registry/nodeTypes";
 import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
+import { cssToken } from "../theme/cssToken";
+import { useThemeVersion } from "../theme/useThemeVersion";
 import { isDisplayable } from "../preview/displayable";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
@@ -277,6 +279,7 @@ export function FlowCanvas() {
   // Phase 6/7: the type → component table is generated from the registered manifests and the host-side
   // component registry; a plugin registering a node type after mount updates it (useSyncExternalStore)
   const nodeTypes = useSyncExternalStore(subscribeNodeComponents, nodeTypesTable, nodeTypesTable);
+  useThemeVersion(); // the dots and the minimap mask read theme tokens (Phase 7)
   const edgeTypes = useMemo(() => ({ flow: FlowEdge }), []);
 
   // One click = metadata panel; double click = preview panel; piles expand;
@@ -478,14 +481,14 @@ export function FlowCanvas() {
         }}
         onSelectionDragStop={() => setInteracting(false)}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#26262e" />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color={cssToken("--grid-dot")} />
         <MiniMap
           position="bottom-right"
           pannable
           zoomable
           nodeColor={minimapColor}
           nodeStrokeColor="transparent"
-          maskColor="rgba(10, 10, 14, 0.75)"
+          maskColor={cssToken("--minimap-mask")}
         />
         <ZoomBadge />
         <Controls position="bottom-right" showInteractive={false} />

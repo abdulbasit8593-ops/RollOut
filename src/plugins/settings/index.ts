@@ -9,14 +9,16 @@ import { registerSettingsPluginCommands } from "./commands";
 import { SettingsView } from "./SettingsView";
 import { PluginsCard } from "./PluginsCard";
 import { DangerZone } from "./DangerZone";
+import { ThemePicker } from "./ThemePicker";
 
 export const activate: Activate = (ctx) => {
   const tab = manifest.contributes.tabs![0];
   ctx.tabs.add({ ...tab, iconOnly: true, component: SettingsView });
   ctx.settingsSections.add({ id: "plugins", title: "Plugins", order: 50, component: PluginsCard });
+  ctx.settingsSections.add({ id: "theme", title: "Theme", order: 60, component: ThemePicker });
   ctx.settingsSections.add({ id: "danger-zone", title: "Danger zone", order: 90, component: DangerZone });
   registerSettingsPluginCommands(ctx);
-  ctx.log.debug("Settings tab, 2 sections and 3 commands registered");
+  ctx.log.debug("Settings tab, 3 sections and 3 commands registered");
 };
 
 export { manifest };
