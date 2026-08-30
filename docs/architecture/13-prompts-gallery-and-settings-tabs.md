@@ -285,6 +285,8 @@ Same as 4.6 but the asker is a document: `openPromptPicker({ mp: { docId, mpId }
 
 ### 5.4 `src/prompts/PromptsView.tsx` — the tab
 
+**Phase 7:** the whole slice is the `prompts` core plugin at `src/plugins/prompts/` (the tab is `ctx.tabs.add`, the picker `ctx.ui.overlay`, the four commands `ctx.commands.register`); toasts go through `ctx.ui.toast`, images through `ctx.storageBlobs("promptimg:")`, the tab switch after "copy to canvas" through `ctx.commands.dispatch("view.set")`. `src/prompts/promptsCore.ts` and `types.ts` are one-phase shims.
+
 **Purpose:** the full Prompts screen: sidebar index + editor. Header comment: "covers first, words second — because you hunt for an art style with your eyes, not by reading" ([PromptsView.tsx:1-9](../../src/prompts/PromptsView.tsx#L1)).
 
 Exports: `PromptsView` ([L388-399](../../src/prompts/PromptsView.tsx#L388)) and `PROMPTS_ICON = BookOpen` ([L401](../../src/prompts/PromptsView.tsx#L401)). I found **no importer** of `PROMPTS_ICON` (TopBar imports `BookOpen` from lucide directly) — it looks unused.
@@ -306,6 +308,8 @@ Internal components, top to bottom:
 **Gotcha:** `Editor` uses `const s = usePrompts.getState;` ([L316](../../src/prompts/PromptsView.tsx#L316)) and then `s().updatePrompt(...)` — calling store actions through `getState()` inside handlers avoids subscribing the component to the actions themselves. That is the pattern everywhere in this file (`usePrompts.getState().select(...)`).
 
 ### 5.5 `src/prompts/PromptPicker.tsx` — the picker overlay
+
+**Phase 7:** mounted ONCE (an overlay contribution) — the Documents tab no longer mounts a second copy. The request (`{ genId, kind }` or `{ mp, kind }`) lives in the plugin store behind `prompts.openPicker` / `prompts.closePicker`; a pick for a document dispatches `docs.setMasterPromptText` instead of importing `docsStore`.
 
 **Purpose:** "Text AND look side by side" ([PromptPicker.tsx:1-6](../../src/prompts/PromptPicker.tsx#L1)). Export: `PromptPicker` ([L60-148](../../src/prompts/PromptPicker.tsx#L60)).
 
@@ -371,6 +375,8 @@ Note that the new node carries **no `width`/`height` on the node object itself**
 
 ### 5.11 `src/docs/SettingsView.tsx` — Settings
 
+**Phase 7:** the tab is the `settings` core plugin (`src/plugins/settings/`; the old path is a shim). It renders the registered settings SECTIONS in order: the two extra-word lists (`src/docs/settingsSections.tsx`), Shortcuts (`src/shortcuts/settingsSection.tsx`), Library hygiene (`src/library/settingsSection.tsx`) — each registered from its slice through the kernel service `registerSettingsSection` — then the plugin's own FlowPilot, Plugins (status + the generated form of every plugin's declared settings, secrets masked), Theme and Danger zone. Factory reset is the command `settings.factoryReset { confirm: "RESET" }` (secrets survive; `settings.clearSecrets` is separate).
+
 **Purpose:** the Settings page. The header comment ([SettingsView.tsx:1-3](../../src/docs/SettingsView.tsx#L1)) only mentions "the two extra-word menus" — it is **out of date**; the page has four cards. Export: `SettingsView` ([L51-112](../../src/docs/SettingsView.tsx#L51)); rendered by `BrollCanvasApp` when `view === "settings"` ([BrollCanvasApp.tsx:88](../../src/BrollCanvasApp.tsx#L88)), reached by the ⚙ button ([TopBar.tsx:44](../../src/canvas/TopBar.tsx#L44)).
 
 | Card | Lines | Setting | Stored where | Who reads it |
@@ -385,6 +391,8 @@ Note that the new node carries **no `width`/`height` on the node object itself**
 CSS: `.settings-view` is a wrapping flex row ([styles.css:1186](../../src/styles.css#L1186)); `.set-card` ([L1187](../../src/styles.css#L1187)), `.set-block` ([L1821](../../src/styles.css#L1821)), `.keys-grid` / `.key-row` / `.key-input` ([L1921-1925](../../src/styles.css#L1921)). Oddly the file lives in `src/docs/` because it started as docs-only settings.
 
 ### 5.12 The 📖 button in `ImageGenNode.tsx` / `VideoGenNode.tsx`
+
+**Phase 7:** the button renders only when `hasCommand("prompts.openPicker")` (the Prompts plugin may be disabled) and dispatches `prompts.openPicker { genId, kind }` — `appStore.promptPicker` is gone.
 
 Both generators render a "floating settings pill" under the card (`gen-pill`). After a `pill-sep` comes an icon button titled **"Insert a prompt from your library"** with the lucide `BookOpen` icon ([ImageGenNode.tsx:161-170](../../src/canvas/nodes/ImageGenNode.tsx#L161), [VideoGenNode.tsx:215-224](../../src/canvas/nodes/VideoGenNode.tsx#L215)). Two details matter:
 

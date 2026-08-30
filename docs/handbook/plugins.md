@@ -1,57 +1,124 @@
 ---
 name: bcv-handbook-plugins
-description: What a B-Roll Canvas plugin declares (PluginManifest, node types, ports, data types, settings, docs), the node-manifest recipe, how trust is decided by the host, and the citizenship contract it signs; use when writing a plugin manifest or deciding what a plugin may contribute.
+description: How a B-Roll Canvas plugin is built and hosted (Phase 7) — the folder, the manifest, activate(ctx) member by member, the three citizenship obligations the SDK enforces, contribution points (tabs, overlays, panels, node types, data types, themes, settings, settings sections, commands, docs), disabled and failed states, the core plugins, and what Phase 8 adds; use when writing a plugin, converting a slice, or debugging why a plugin's tab or command is missing.
 ---
 
-# Plugins (stub — the host lands in Phase 7)
+# Plugins (Phase 7 — the host is live)
 
-A plugin is a folder with a **manifest** (data), a **bundle** (code), and **docs**. The manifest shapes are zod schemas in `src/kernel/protocol/manifests.ts` — strict objects, so a typo'd key is an error, not silently dropped. `parsePluginManifest(json)` returns either the value or a `BAD_MANIFEST` error whose detail names every bad field and the fix.
+**In one sentence:** a plugin is a folder with a *manifest* (data), an `activate(ctx)` function (code) and `docs/index.md`; the kernel's **host** gives it one `PluginContext`, and everything it registers through that context is tracked, attributed to it, and removed when it deactivates.
+
+## Words first
+
+- **Manifest** — the plain JSON that says what the plugin is and what it contributes. Shape: `PluginManifestSchema` in `src/kernel/protocol/manifests.ts` (strict — a typo is an error). `parsePluginManifest(json)` names every bad field and the fix.
+- **Host** — `src/kernel/plugins/host.ts`: keeps the registered plugins, activates them in order, builds each one's context, contains failures. It is kernel code: DOM-free, store-free; everything app-specific is *injected* by `src/plugins/hostWiring.ts`.
+- **PluginContext (`ctx`)** — the one object a plugin gets at activation. There is no other door.
+- **Contribution** — something a plugin adds to the app through `ctx`: a tab, an overlay, a panel, a node type, a data type, a theme, a settings section, a command, an event listener, a run.
+- **Citizenship contract** — the three things every plugin owes the user (Terminal, Processes, Docs). The SDK wires them; an author cannot forget.
+- **Disposer** — a function that undoes one registration. The host keeps every disposer a context hands out.
+
+## The folder
+
+```text
+src/plugins/<id>/
+  manifest.ts      export const manifest: PluginManifest
+  index.ts         export const activate: Activate; export { manifest }
+  docs/index.md    Agent-Skills frontmatter (name, third-person description) + plain Markdown
+  … its files (views, store, commands.ts)
+```
+
+Core plugins are listed in `src/plugins/registerCore.ts` (`CORE_PLUGINS`, dogfood order: processes → prompts → settings → terminal) and registered by `registerCorePlugins(host)` before boot. `DISABLED_CORE_PLUGINS` is the code-level switch: a listed plugin registers (Settings shows it as `disabled`) but never activates — its tab, overlay, panel and commands are simply absent. Installed plugins (a folder under app data, a consent screen, enable/disable toggles) are Phase 8.
+
+## The manifest
 
 ```json
 {
   "id": "weather-gen", "namespace": "weatherGen", "name": "WeatherGen", "version": "0.1.0", "apiVersion": 1,
   "contributes": {
+    "tabs": [{ "id": "weather", "title": "Weather", "order": 35, "scope": "global", "icon": "Cloud" }],
     "commands": ["weatherGen.fetch"],
-    "docs": { "entry": "docs/index.md", "title": "WeatherGen" },
     "settings": [{ "key": "apiKey", "type": "secret", "label": "API key", "description": "OpenWeather key", "required": true }],
-    "nodeTypes": [{
-      "id": "weatherGen", "name": "Weather", "category": "generators",
-      "ports": [{ "id": "out", "dataType": "image", "direction": "out", "capacity": "many", "label": "Image" }],
-      "defaults": { "city": "Lahore" },
-      "agent": { "description": "Generates a weather card image for a city." },
-      "ui": { "component": "WeatherGenNode", "minimapColor": { "fromData": "avgColor", "fallback": "#4a4a55" } }
-    }]
+    "settingsSections": [{ "id": "weather", "title": "Weather", "order": 70 }],
+    "themes": [{ "id": "storm", "name": "Storm" }],
+    "nodeTypes": [ … a NodeTypeManifest, see node-types.md … ],
+    "docs": { "entry": "docs/index.md", "title": "WeatherGen" }
   }
 }
 ```
 
-## Names and namespaces
+- `id` is kebab-case (folders, storage keys `<id>.<key>`, the keychain service `bcv/<id>`); `namespace` is camelCase — every command and event the plugin registers starts with `<namespace>.`.
+- `contributes.*` is what the plugin *declares*. The host does not act on the declaration alone: `activate(ctx)` makes the registrations (so the tab can carry its React component, which JSON cannot). Declaring keeps Settings → Plugins honest ("contributes 1 tab, 1 command") and lets Phase 8's consent screen list what a plugin asks for.
+- A manifest cannot say it is trusted: the host stamps `trust: "core" | "trusted"` and `origin: "bundled" | "appData"`.
 
-- `id` is **kebab-case** (`weather-gen`) — used for folders, storage keys (`<pluginId>.<key>`), the consent screen.
-- `namespace` is **camelCase** (`weatherGen`) — every command and event the plugin registers must start with `<namespace>.` (`weatherGen.fetch`, `weatherGen.fetched`). `parsePluginManifest` rejects a `contributes.commands` entry outside the namespace.
-- Node type and setting ids are camelCase; port ids are camelCase or kebab (`ref`, `frameFirst`, `note-out`); tab, theme and settings-section ids are kebab-case.
+## `activate(ctx)` — the context, member by member
 
-## Contributing a node type (Phase 6 — the registry is live)
+```ts
+export const activate: Activate = (ctx) => {
+  ctx.tabs.add({ id: "weather", title: "Weather", order: 35, scope: "global", icon: "Cloud", component: WeatherView });
+  ctx.commands.register({ name: "fetch", … }, handler);          // becomes weatherGen.fetch
+  ctx.nodeTypes.register(weatherNode, { WeatherNode }, executor);  // manifest + components + how to run it
+  ctx.log.info("ready");
+  return () => { /* optional: your own teardown; the host removes every registration anyway */ };
+};
+```
 
-A node type is a manifest the kernel registry holds (`registerNodeType`, `src/kernel/registry/nodeTypes.ts`) — see [node-types.md](node-types.md) for every field. The recipe:
+| Member | What it does | What the SDK guarantees |
+| --- | --- | --- |
+| `ctx.id`, `ctx.namespace`, `ctx.manifest` | who you are | — |
+| `ctx.log.debug/info/warn/error(text, detail?)` | write to the Terminal | tag = your id, `ctx.pluginId` stamped; the Terminal's channel dropdown filters by it |
+| `ctx.commands.register(spec, handler)` | a command | a bare verb is namespaced (`fetch` → `weatherGen.fetch`); a foreign namespace throws `BAD_COMMAND_NAME`; a throw inside the handler comes back as `{ ok: false, error }` and is narrated |
+| `ctx.commands.dispatch(name, params)` | call any command | `source: "plugin"` + your id on the action log and every event the command emits |
+| `ctx.commands.has(name)` | feature detection | — |
+| `ctx.events.on(pattern, cb)` | listen to anything (`canvas.*`, `run.*`, `*`) | disposed on deactivate |
+| `ctx.events.emit(name, payload)` | announce | only `<namespace>.*`; `pluginId` stamped; a secret-looking value throws `BAD_PAYLOAD` (C30) |
+| `ctx.runs.start(kind, label, opts?)` → `RunHandle` | a unit of work | the kernel creates the `RunRecord` under your id and moves it to `running`; you `progress(pct, note)`, `done()` or `fail(err)`; a `fail` after the user cancelled becomes `cancelled`, a `fail` logs the error under your channel; `signal` aborts when the user hits ✕ |
+| `ctx.tabs.add({ id, title, order?, scope?, icon?, iconOnly?, component })` | a top-bar tab | rendered by the shell while it is the visible view; `view.set` accepts its id |
+| `ctx.ui.overlay(id, component)` | mounted once at the app shell (pickers, modals) | — |
+| `ctx.ui.toast(msg, level?)` | a toast | — |
+| `ctx.panels.add({ id, slot: "canvas-right", component })` | a panel beside the canvas (the Terminal lives there) | — |
+| `ctx.nodeTypes.register(manifest, components, executor?)` | a node type (see node-types.md) | the components register under the names the manifest uses; `gen.run` on such a node runs the executor inside a kernel run under your id |
+| `ctx.dataTypes.register(m)` | a data type | — |
+| `ctx.themes.register({ id, name, tokens, fontFaces?, css? })` | a theme (see theming.md) | — |
+| `ctx.settings.get/set/require/onChange` | your declared settings | `require` throws `CONFIG_MISSING` naming the Settings path; `set` on a `dangerous` value needs its confirm word |
+| `ctx.settingsSections.add({ id, title, order?, component })` | a card in Settings | — |
+| `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`) — handles only | — |
+| `ctx.storageBlobs(prefix)` | the shared blob store under `<id>:…` keys | a foreign prefix is `REJECTED` (core plugins keep legacy prefixes the host allow-lists — `prompts` → `promptimg:`) |
+| `ctx.kernel.getRuns / getSnapshot` | read the kernel | — |
+| `ctx.plugins.list()` | every plugin's status | — |
 
-1. **Ports.** One entry per handle: `id` (camelCase or kebab, e.g. `ref`, `note-out`), `direction`, `dataType` (`image`, `video`, `media`, `annotation`, or one you contribute under `contributes.dataTypes`), `capacity` (`1` = the next connection replaces the previous edge; `"many"`), `label`. Put `"system": true` on ports only the kernel writes to (result edges). Add a `note` in-port (`annotation`, `many`) if sticky notes may attach.
-2. **Rules that need code.** JSON cannot hold a function, so a manifest *names* code: `"predicate": "myRule"` on a port + `registerConnectionPredicate("myRule", ({ source, target, sourceType, targetPort }) => boolean)` beside the manifest; `"resolveType": { "fromData": "kind" }` when a port's real data type is read from node data.
-3. **`defaults`** — plain JSON only (never a status or an id): what a fresh node's `data` starts with. `defaultInPort` if a handle-less connection should land somewhere.
-4. **`agent`** — `description` (one honest sentence: what it does) and `paramsHint` (how to fill `data`). `nodes.describe` shows exactly these. A port that carries an app-side edge label declares it (`"slot": "first"`).
-5. **`ui`** — `component` is the *name* of your React component (the host maps names to components; the kernel never imports React) and `minimapColor` (a colour, or `{ fromData: "avgColor", fallback }`).
-6. **Tests** — `connectionVerdict` for each port you expect to accept and refuse; `capacityConflicts` for a capacity-1 port; a `nodes.describe("<yourType>")` snapshot.
+Everything registered through `ctx` is remembered; `deactivate` runs your returned function first, then every disposer in reverse (each contained), then emits `plugin.deactivated`.
 
-What the registry does **not** give a third-party node yet: piles/curation, `isDisplayable`, Send-to-Library, the Documents builder, the `graph.get` data whitelist — those checks are still `type === "…"` code (about 65 of them in 17 files) and become hooks in the plugin phases.
+## The three obligations (I13) — and what a throw does
 
-## Trust is not a manifest field
+1. **Terminal.** Lines carry your id; the Terminal's channel dropdown lists every plugin that has written one. A throw in `activate` marks you `failed`: `plugin.failed { pluginId, error }` is emitted, an error line lands under your channel, what you had registered so far is removed, and the NEXT plugin still activates. Settings → Plugins shows the error with its detail and a Copy button.
+2. **Processes.** Every `ctx.runs.start` is a row in the Processes tab with Cancel; a run you never finish stays visible as stalled.
+3. **Docs.** `contributes.docs` names `docs/index.md`; the Docs Hub (Phase 8) reads it, so does `.claude/skills/` at dev time.
 
-A manifest cannot claim to be trusted. The host decides **provenance** when it loads a plugin and keeps it in a `PluginRecord { manifest, trust: "core" | "trusted", origin: "bundled" | "appData", enabled }`: plugins that ship with the app are `core`; plugins installed under `<appData>/plugins/` are `trusted` only after the consent screen (Phase 8).
+## The canonical error
 
-## Other rules baked into the schemas
+```text
+KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be set.',
+              detail: "Set it in Settings → Plugins → WeatherGen → API key. The node cannot run without it. (setting: weather-gen.apiKey)" }
+```
 
-`apiVersion` is `1`; `version` is semver (`1.2.3`, `1.2.3-beta.1`); port `capacity` is `1` or `"many"`; a port marked `system: true` is kernel-owned (users and agents cannot connect to it, only the kernel/executor creates edges on it — result edges are not deletable — and it is omitted from agent-facing inputs); setting `type` ∈ `string | number | boolean | enum | secret`, secrets cannot carry a `default`, `enum` needs `options`; `settingsSections` are `{ id, title, order? }`; docs entry is always `docs/index.md`.
+`ctx.settings.require("apiKey")` throws exactly this; thrown inside an executor it fails the run, is narrated under the plugin's channel, and the Processes row shows it.
 
-## The citizenship contract (Phase 7)
+## The core plugins today
 
-Every plugin gets a `PluginContext`; the three obligations are wired by the SDK, not by author diligence: **Terminal** (`ctx.log` stamps `pluginId`; thrown errors are caught and shown), **Processes** (every unit of work is a run with the guaranteed lifecycle), **Docs** (`contributes.docs` feeds the Docs Hub).
+| Plugin | Contributes | Note |
+| --- | --- | --- |
+| `processes` | tab | the first conversion — zero coupling |
+| `prompts` | tab, overlay `prompt-picker`, 4 commands | picker state behind `prompts.openPicker`; images under the legacy `promptimg:` prefix; the docs branch dispatches `docs.setMasterPromptText` |
+| `settings` | tab (icon-only), sections FlowPilot / Plugins / Theme / Danger zone, 3 commands | sections from other slices come through the kernel service `registerSettingsSection` |
+| `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
+
+Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 8+ backlog).
+
+## Where things are enforced
+
+- `tests/pluginHost.test.ts` — the host and every ctx member; `tests/pluginPrompts/Settings/Terminal.test.ts` — the conversions; `tests/tabsRegistry.test.ts` — tabs and the literal audit.
+- `tests/kernelImports.test.ts` — `src/kernel/plugins/` imports no React/Tauri/zustand/slice (`plugins` is itself a slice the kernel may not import).
+- `tests/commandGate.test.ts` — a plugin's `.tsx` dispatches commands, never calls a doorway.
+
+## What Phase 8 adds
+
+Installed plugins from `<appData>/plugins/<id>/` (a single ES-module bundle), the consent screen listing the requested contributions, enable/disable and hot reload in Settings, the Docs Hub, and the removal of the one-phase shims at the old paths (`src/terminal/terminalStore.ts`, `src/prompts/*`, `src/processes/ProcessesView.tsx`, `src/docs/SettingsView.tsx`).

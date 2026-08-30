@@ -51,6 +51,13 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Capacity only through `capacityConflicts(edge, edges, targetType) → { duplicate, evict }` (keyed on the resolved target port via `targetPortOf`); the `onEdgeCreated` eviction stays inside its microtask; cascades (the `frameClone` delete) stay caller-side.
 - Every rulebook change must show in `tests/edgeRules.characterization.test.ts` — re-baseline ONLY with the flipped cells listed in the commit. Agents read `nodes.describe`; the page is `docs/handbook/node-types.md`.
 
+## Plugin host (Phase 7)
+- A plugin is `src/plugins/<id>/{manifest.ts,index.ts,docs/index.md}`; the host (`src/kernel/plugins/host.ts`) hands it ONE `PluginContext` and tracks every registration — never let a plugin reach a store, the bus or the hub directly; extend the ctx instead (and its test in `tests/pluginHost.test.ts`).
+- UI contributions are OPAQUE values in kernel registries (`registry/ui.ts`, `settingsSections.ts`, `themes.ts`); the host app renders them (`PluginSurfaces.tsx`, `TopBar`). `appStore.view` is a string — `view.set` validates; never compare `view` to a literal other than `canvas`/`docs`/`library` (the audit test).
+- Settings are declared (`contributes.settings`), read through `ctx.settings.require` (→ `CONFIG_MISSING`), stored in `broll-kernel` v2; secrets only through the `SecretStore` (keychain inside Tauri, the warned fallback elsewhere) — never in an event, a log line, a snapshot or the action log (the guards exist; keep them). A money-path setting is `dangerous` with a confirm word (`flowTestMode` → `SPEND`).
+- Boot order is fixed: commands → core plugins registered → settings loaded + FlowPilot applied → theme → plugins activated → `initApp`. The Terminal SERVICE is module-evaluated and always on; only its panel is a plugin.
+- Themes are token maps; new colours are tokens in `:root` + `DEFAULT_TOKENS` (the gate script fails on a new literal); JS reads `cssToken()`.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

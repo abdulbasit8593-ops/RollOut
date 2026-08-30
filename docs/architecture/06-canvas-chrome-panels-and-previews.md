@@ -188,6 +188,8 @@ I grepped every file in `src/` for imports of each component. This is the result
 
 ### 4.3 Life of a view switch (TopBar → Library and back)
 
+**Phase 7:** the button dispatches `view.set { view: "library" }`; the handler looks the id up in the tab registry (`NOT_FOUND` names the registered tabs) and then sets `appStore.view`; `PluginTabs` mounts the tab's component. A plugin tab takes exactly the same path.
+
 1. You click "Library" in the top bar → `setView("library")` ([TopBar.tsx:41](../../src/canvas/TopBar.tsx#L41)).
 2. `setView` writes `{ view, hover: null }` ([appStore.ts:137](../../src/state/appStore.ts#L137)) — it also clears any hover so no card keeps playing.
 3. `BrollCanvasApp` re-renders: `TabsBar` unmounts (`view === "canvas" &&` at [BrollCanvasApp.tsx:69](../../src/BrollCanvasApp.tsx#L69)); the whole `canvas-wrap` gets `style={{display:"none"}}` **but stays mounted** ([BrollCanvasApp.tsx:70](../../src/BrollCanvasApp.tsx#L70)) — so React Flow keeps its viewport and measured nodes; `<LibraryView/>` mounts ([BrollCanvasApp.tsx:85](../../src/BrollCanvasApp.tsx#L85)).
@@ -286,6 +288,8 @@ So **double-click opens the Library clip editor, not a preview modal and not an 
 
 ### 5.1 `src/BrollCanvasApp.tsx` — the layout (who mounts where)
 
+**Phase 7:** the shell renders `<PluginTabs/>` (the visible non-canvas tab from the registry — the canvas stays always-mounted-hidden), `<PluginOverlays/>` once at shell level (the prompt picker used to be mounted twice) and `<PluginPanels slot="canvas-right"/>` where the Terminal panel sits (`src/canvas/PluginSurfaces.tsx`). The boot effect is `registerCoreCommands → registerCorePlugins → loadSettingsAndApply → applyStoredTheme → activatePlugins → initApp`.
+
 **Purpose.** "The whole app as ONE mountable component… tests and future alternate backends can pass their own StorageAdapter through the `storage` prop" ([BrollCanvasApp.tsx:1-5](../../src/BrollCanvasApp.tsx#L1)). Chapter 04 covers boot; here we care about the JSX.
 
 | Export | What | Who uses |
@@ -338,6 +342,8 @@ Internal: `CLICK_DISTANCE = 5` ([dockDrag.ts:13](../../src/canvas/dockDrag.ts#L1
 **Gotchas.** Listeners are attached to the *button* (`target.addEventListener`), which only works because of `setPointerCapture` — without capture the button would stop receiving `pointermove` the moment the pointer left it. The ghost is a raw DOM element, not React; if an exception happened between create and `onUp` it would be orphaned (I found no such path, but it is why `ghost?.remove()` runs before anything else in `onUp`).
 
 ### 5.4 `src/canvas/TopBar.tsx` — the top bar
+
+**Phase 7:** the tab buttons are no longer literal JSX. `TopBar` renders `listTabs()` from the kernel UI registry (`src/kernel/registry/ui.ts`) through `useSyncExternalStore` — project-scoped tabs first, then the global group, sorted by `order`; icons are lucide NAMES a manifest gives (`ICONS` map), `iconOnly` keeps Settings icon-only. The unconverted core tabs (Documents, Canvas, Library) are registered by `src/plugins/hostWiring.ts`; Prompts, Processes and Settings come from their plugins. `appStore.view` is a plain string and `view.set` validates it against the registry.
 
 **Purpose.** Project chip + view switcher ([TopBar.tsx:21-49](../../src/canvas/TopBar.tsx#L21)). Height 42 px ([styles.css:48-52](../../src/styles.css#L48)).
 

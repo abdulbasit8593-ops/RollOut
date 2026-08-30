@@ -404,6 +404,8 @@ This is one 2067-line file (it was 2231 before Phase 0 pruned ~70 orphan rules f
 
 **(a) The token block** ([styles.css:4-26](../../src/styles.css#L4)). Everything the app calls "the theme" is 18 custom properties on `:root`:
 
+**Phase 7:** the block is 60 tokens now (surfaces, text, accent tints, identities, states, overlays, the canvas, shape, three fonts incl. `--font-mono`; `--dot` is gone) and `src/theme/themes.ts` `DEFAULT_TOKENS` mirrors it exactly — `scripts/check-theme-tokens.mjs` (inside `npm run check`) fails on drift, on a NEW literal colour below `:root` (124 one-off tints are pinned in `scripts/theme-literals.baseline.txt`) and on a raw mono stack. The JSX sites read `cssToken()`. The handbook page is `docs/handbook/theming.md`; the table below is the pre-Phase-7 block.
+
 | Token | Value | Meaning (from the comments) |
 |---|---|---|
 | `--bg` | `#0a100d` | "the app's black — green-tinted" |

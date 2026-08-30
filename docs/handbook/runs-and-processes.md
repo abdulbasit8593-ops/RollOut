@@ -75,7 +75,7 @@ What cancel does **not** do: recall a job Google already has (credits may still 
 
 ## The Processes tab
 
-`view: "processes"` (`src/processes/ProcessesView.tsx`, TopBar → **Processes**): active runs (label · kind · card link · status, stalled in yellow · waited · elapsed · progress note · Cancel), the recently finished ring, queue slots (`queueStats()` finally has a production caller), ingest depth (`ingestStats()`), the busy counter, the terminal line count, the last actions, and the ONE shared engine chip (`src/gen/EngineChip.tsx`, re-rendered by `engine.modeChanged`). It reads the registry on every `run.*` event and on a 1-second tick; every button dispatches a command. It renders fine with zero runs. Hardcoded in the TopBar for now — Phase 7 turns it into a tab contribution.
+`view: "processes"` (the `processes` core plugin, `src/plugins/processes/`, TopBar → **Processes**): active runs (label · kind · card link · status, stalled in yellow · waited · elapsed · progress note · Cancel), the recently finished ring, queue slots (`queueStats()` finally has a production caller), ingest depth (`ingestStats()`), the busy counter, the terminal line count, the last actions, and the ONE shared engine chip (`src/gen/EngineChip.tsx`, re-rendered by `engine.modeChanged`). It reads the registry on every `run.*` event and on a 1-second tick; every button dispatches a command. It renders fine with zero runs. Since Phase 7 it is a tab contribution of the `processes` plugin (the first conversion), and the engine chip is read-only — the switch lives in Settings → FlowPilot.
 
 ## `KernelApi` and `system.snapshot`
 

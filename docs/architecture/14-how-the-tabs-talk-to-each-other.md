@@ -671,15 +671,13 @@ README's statement ([README.md:93-95](../../README.md#L93)) — *"Canvases and d
 
 ### 7.4 How you would extend it
 
-**Add a new tab (say "Audio"):**
-1. Add `"audio"` to the `view` union and `setView` signature in [appStore.ts:43, 76](../../src/state/appStore.ts#L43).
-2. Add a button in [TopBar.tsx](../../src/canvas/TopBar.tsx) (left group if project-scoped, right `global` group if global).
-3. Create `src/audio/audioStore.ts` (`create(...)`, its own `openDB("broll-audio", …)`), and `src/audio/AudioView.tsx`.
-4. Mount it in [BrollCanvasApp.tsx:85-88](../../src/BrollCanvasApp.tsx#L85) as `{view === "audio" && <AudioView />}`.
-5. Decide scoping: stamp rows with `useProjects.getState().activeId` and add the cascade to `projectsStore.deleteProject` if per-project.
-6. If the new tab needs to put things on the canvas, write one bridge file that calls `canvasStore.getState().mutate(...)` and `setView("canvas")` — copy [canvasOut.ts](../../src/prompts/canvasOut.ts).
-7. If Factory reset should wipe it, add the database name to [SettingsView.tsx:74](../../src/docs/SettingsView.tsx#L74).
-8. Narrate into the Terminal with `log("audio", …)`.
+**Add a new tab (say "Audio") — Phase 7: it is a plugin.**
+1. `node scripts/scaffold.mjs audio "Audio"` → `src/plugins/audio/{manifest.ts,index.ts,docs/index.md}`.
+2. In the manifest declare `contributes.tabs: [{ id: "audio", title: "Audio", order: 35, scope: "global" | "project", icon: "AudioLines" }]` (and any commands/settings).
+3. In `activate(ctx)`: `ctx.tabs.add({ ...tab, component: AudioView })`; register its commands with `ctx.commands.register`; its store is its own (`openDB("broll-audio", …)` + `registerAppDatabase("broll-audio", closer)` so Factory reset covers it).
+4. Add it to `CORE_PLUGINS` in `src/plugins/registerCore.ts`. Nothing in `appStore`, `TopBar` or `BrollCanvasApp` changes — the registry renders it, `view.set` accepts it.
+5. If the tab needs to put things on the canvas, dispatch `canvas.ingestFiles` / `canvas.addGenerator` (or add a command to the canvas slice) — never import `canvasStore`.
+6. Narrate with `ctx.log`; run slow work with `ctx.runs.start`.
 
 **Add a new cross-tab hand-off that must wait for a canvas switch:** copy the `pendingFocus` pattern — a small field in `appStore`, set by the sender, consumed-and-cleared by an effect in `FlowCanvas` keyed on the canvas id.
 

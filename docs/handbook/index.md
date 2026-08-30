@@ -5,17 +5,19 @@ description: The B-Roll Canvas kernel handbook for plugin authors and agents —
 
 # Kernel handbook
 
-The kernel is small on purpose. Everything a plugin or an agent can do goes through **commands** (the only door in) and comes back as **events** (the only door out); every unit of work is a **run** with a guaranteed status; every piece of media travels as a **handle**, never as bytes; every node type is a **manifest** the registry answers for.
+The kernel is small on purpose. Everything a plugin or an agent can do goes through **commands** (the only door in) and comes back as **events** (the only door out); every unit of work is a **run** with a guaranteed status; every piece of media travels as a **handle**, never as bytes; every node type is a **manifest** the registry answers for; every tab, panel, theme and setting is a **contribution** a plugin makes through its context.
 
 | Page | What it covers | Status |
 | --- | --- | --- |
 | [commands.md](commands.md) | `CommandSpec`, invocation/result envelopes, naming, the bus pipeline, registering, the I12 scope | Phase 2: the bus is live |
-| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 73 commands after Phase 6 |
+| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 80 core commands after Phase 7 (+ the plugin commands, marked) |
 | [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live; Phase 4 added `run.*` + `engine.modeChanged` |
 | [runs-and-processes.md](runs-and-processes.md) | the run registry (guarantee/enrich split), the state machine, cancellation end to end, the Processes tab, `KernelApi`/`system.snapshot`, the `NOT_CONFIGURED` story | Phase 4: runs are live |
 | [media-plane.md](media-plane.md) | handles, the kernel URL cache, the probe cache, video slots, the seven golden rules with instruments, the life of one video, the named exceptions | Phase 5: the media plane is live |
 | [node-types.md](node-types.md) | the node-type and data-type registries, manifests field by field, the one connection rule, capacity, the legal-connections table, `nodes.describe`, what a third-party node cannot do yet | Phase 6: the registries are live |
-| [plugins.md](plugins.md) | manifests, contribution points, the node-manifest recipe, the citizenship contract | stub until Phase 7 (node types: Phase 6) |
+| [plugins.md](plugins.md) | the plugin host: the folder, the manifest, `activate(ctx)` member by member, the citizenship obligations the SDK enforces, contribution points, failed/disabled states, the core plugins | Phase 7: the host is live |
+| [settings.md](settings.md) | declarative settings and secrets: spec → form → storage (keychain or the warned fallback) → `require` → `CONFIG_MISSING`; dangerous settings and the FlowPilot section; the reset | Phase 7 |
+| [theming.md](theming.md) | the 60 tokens, themes as token maps, `cssToken()`, the one-off literals that stay, fonts/CSP, the type-size backlog | Phase 7 |
 | [errors.md](errors.md) | `KernelError` house style, the NOT_CONFIGURED story | Phase 1 |
 
 Source of truth for every shape: `src/kernel/protocol/` (zod schemas with `.describe()` on every field). The folder rule — no React, React Flow, Tauri, zustand or slice imports under `src/kernel/` — is enforced by `tests/kernelImports.test.ts`. The bus lives in `src/kernel/commands/`; the app registers its commands from `src/commands/` (Phase 2).

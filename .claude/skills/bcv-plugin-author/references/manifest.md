@@ -21,3 +21,7 @@ trust:"core"|"trusted", contributes:{commands?, tabs?, nodeTypes?, dataTypes?,
 themes?, settings?: SettingSpec[], docs?: DocsManifest, settingsSections?}}`.
 Zod-validate everything; validation errors must name the field and the fix.
 
+
+## The PluginContext (Phase 7) — what `activate(ctx)` receives
+
+`log` (a channel stamped with your id) · `commands.register/dispatch/has` (auto-namespaced; source "plugin") · `events.on/emit` (emit only `<namespace>.*`) · `runs.start(kind, label) → { runId, signal, progress, done, fail, onCancel }` · `tabs.add` · `ui.toast/overlay` · `panels.add({ slot: "canvas-right" })` · `nodeTypes.register(manifest, components, executor?)` · `dataTypes.register` · `themes.register({ id, name, tokens })` · `settings.get/set/require/onChange` (`require` → CONFIG_MISSING) · `settingsSections.add` · `media` · `storageBlobs("<id>:…")` · `kernel.getRuns/getSnapshot` · `plugins.list`. Full table: `docs/handbook/plugins.md`.

@@ -35,9 +35,16 @@ export const manifest = {
 
 writeFileSync(
   join(root, "index.ts"),
-  `import { manifest } from "./manifest";
-/** Activation entry — receives the PluginContext from Phase 7 on. */
-export function activate(): void {}
+  `import type { Activate } from "../../kernel/plugins/context";
+import { manifest } from "./manifest";
+
+/** Activation: register what the manifest declares, through the context (docs/handbook/plugins.md). */
+export const activate: Activate = (ctx) => {
+  ctx.log.debug("${name} activated");
+  // ctx.tabs.add({ ...manifest.contributes.tabs![0], component: MyView });
+  // ctx.commands.register({ name: "doThing", … }, handler);
+};
+
 export { manifest };
 `,
 );
@@ -62,8 +69,14 @@ description: Explains what the ${name} plugin contributes (tabs, node types, com
 writeFileSync(
   join(process.cwd(), "tests", `plugin-${id}.test.ts`),
   `import { describe, it, expect } from "vitest";
-import { manifest } from "../src/plugins/${id}/manifest";
+import { activate, manifest } from "../src/plugins/${id}";
 import { parsePluginManifest } from "../src/kernel/protocol/manifests";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { createEventHub } from "../src/kernel/events/hub";
+import { createRunRegistry } from "../src/kernel/runs/runRegistry";
+import { createMediaService } from "../src/kernel/media/mediaService";
+import { createSettingsService } from "../src/kernel/services/settings";
+import { createPluginHost } from "../src/kernel/plugins/host";
 
 describe("plugin ${id}", () => {
   it("has a well-formed manifest (the kernel parser accepts it)", () => {
@@ -72,6 +85,19 @@ describe("plugin ${id}", () => {
     expect(manifest.apiVersion).toBe(1);
     expect(manifest.contributes.docs.entry).toBe("docs/index.md");
     expect(parsePluginManifest(manifest).ok).toBe(true);
+  });
+
+  it("activates on a fresh host", async () => {
+    const hub = createEventHub();
+    const host = createPluginHost({
+      bus: createCommandBus(), hub, runs: createRunRegistry({ hub }), media: createMediaService(), settings: createSettingsService(),
+      kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+      log: () => {}, toast: () => {}, blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    host.register(manifest, activate);
+    await host.activateAll();
+    expect(host.list()[0].status).toBe("active");
   });
 });
 `,

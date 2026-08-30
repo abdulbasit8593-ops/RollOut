@@ -12,3 +12,4 @@ description: Keeps B-Roll Canvas documentation current — which architecture ch
 - Link check: `node scripts/checklinks.mjs docs/architecture` (copy the checker from the scratchpad into `scripts/` the first time it is needed; it validates every relative link and `#Lnn` line range).
 - The ClipPilot gate applies to docs too: `grep -rniE "clippilot|merge[ _-]?(contract|surface)" docs/architecture` must be empty (the platform prompt and the pre-flight report are exempt).
 - `CHANGELOG.md`: one bullet per phase.
+- Every plugin owns `src/plugins/<id>/docs/index.md` (Agent-Skills frontmatter); a change to a plugin's contributions updates that file AND the handbook page it belongs to (`plugins.md`, `settings.md`, `theming.md`, `node-types.md`). The Docs Hub (Phase 8) aggregates them.

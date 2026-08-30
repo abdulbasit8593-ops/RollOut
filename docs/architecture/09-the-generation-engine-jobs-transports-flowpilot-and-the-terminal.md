@@ -243,6 +243,8 @@ Steps 1–8 are identical, except the engine's debug line says `→ placeholder 
 
 ### 4.5 Toggling the engine
 
+**Phase 7 (P7.2.4, a money path the user approved):** the chip no longer toggles. The switch is Settings → FlowPilot, a radio that dispatches `engine.setMode { mode, confirm? }`; switching TO FlowPilot while test mode is OFF is refused without the word `SPEND`. Test mode itself is the declared setting `kernel.flowTestMode` — turning it OFF opens a confirm box whose warning spells out the credit spend. The chip in the Terminal header and the Processes tab is a read-only badge that opens Settings. The steps below describe the pre-Phase-7 chip.
+
 1. User clicks the **ENGINE chip** in the Terminal header (it reads `FlowPilot` in orange or `Placeholder` in yellow) — `EngineChip` ([TerminalPanel.tsx:95-114](../../src/terminal/TerminalPanel.tsx#L95-L114)).
 2. `setEngineMode(next)` ([engine.ts:55-64](../../src/gen/engine.ts#L55-L64)) changes the module variable `mode`, writes `localStorage["bcv:engine-mode"]`, and writes `term.info("gen", engineBanner())`:
    `[INFO] [gen] engine: LOCAL PLACEHOLDER — Run clicks paint fake gradients, no FlowPilot call is made (toggle in the Terminal header)` or
@@ -448,6 +450,8 @@ Everything else is private: `hash`, `hsl`, `paintImage`, `CAPTURE_MS`, `paintVid
 
 ### 5.6 [src/gen/flow/flowConfig.ts](../../src/gen/flow/flowConfig.ts) — knobs and the cheap-tier rule
 
+**Phase 7:** `flowConfig` is still the in-memory object every request reads, but it is no longer a hard-coded literal: `src/gen/flow/flowSettings.ts` declares `flowBaseUrl`, `flowProjectId`, `flowConcurrency` and `flowTestMode` as settings of the `kernel` pseudo-plugin (persisted in `broll-kernel`), `applyFlowSettings()` pushes them in at boot BEFORE any job can run, and `watchFlowSettings()` re-applies on change. `setFlowConfig` stays exported (the tests drive it directly).
+
 **(a) Purpose.** Runtime settings for the FlowPilot client, and the **HARD RULE** ([flowConfig.ts:7-18](../../src/gen/flow/flowConfig.ts#L7-L18)): *"while `testMode` is on — and it is ON BY DEFAULT — every request that reaches FlowPilot is forced to the cheapest tier for its mode, regardless of what the node's picker says … The card still displays the user's chosen model; only the wire request is overridden."*
 
 **(b) Exports.**
@@ -522,6 +526,8 @@ Two plain-words causes: (1) the FlowPilot program is not started; (2) it is star
 
 ### 5.8 [src/terminal/terminalStore.ts](../../src/terminal/terminalStore.ts) — the app-wide log store
 
+**Phase 7:** the file moved to `src/plugins/terminal/store.ts` (the old path is a one-phase shim that re-exports `log`, `term`, `useTerminal`, `formatEntry`, `SOFT_CODES`). The service is module-evaluated and always on; it gained a per-plugin **channel** (`channel`, `setChannel`, `visibleEntries`, `channelsOf` — entries are attributed by the `pluginId` the SDK stamps).
+
 **(a) Purpose.** One zustand store holding the terminal lines, plus two tiny APIs to write into it: legacy `log(tag, text)` (→ info) and `term.debug|info|warn|error(tag, text, detail?)` ([terminalStore.ts:1-11](../../src/terminal/terminalStore.ts#L1-L11)).
 
 **(b) Exports.**
@@ -559,6 +565,8 @@ Two plain-words causes: (1) the FlowPilot program is not started; (2) it is star
 **Phase 3 (structured terminal).** `TermEntry` gained `ts?: number` (numeric time — `time` is a locale string) and `ctx?: EventCtx` (correlation ids); `push` takes them as optional 5th argument, `term.debug/info/warn/error` take a 4th, and `term.withCtx(ctx)` pre-binds them for a whole flow (the job queue narrates through it, so every `queue` line carries the command id and the result card id). `formatEntry` appends ` · node=… cmd=…` when ids are present. The store also SUBSCRIBES to the event hub: `command.failed` becomes a `cmd` line (soft codes warn, real failures error — `SOFT_CODES` lives here now), and every push announces `terminal.entry {id, level, tag}` — ids only, never the text. It never subscribes to `*` (a wildcard would evict real errors from the 600-entry ring).
 
 ### 5.9 [src/terminal/TerminalPanel.tsx](../../src/terminal/TerminalPanel.tsx) — the right-docked terminal (the one that is mounted)
+
+**Phase 7:** the panel is a `canvas-right` PANEL contribution of the `terminal` plugin (`src/plugins/terminal/`): the shell renders the slot where the panel used to be hard-mounted. New: the channel dropdown next to the level chips; "Doc JSON" dispatches `docs.printJson` (no docs-store import); the engine chip is read-only.
 
 **(a) Purpose.** The terminal as *"a right-docked panel (a real flex sibling of the canvas, like the embedded library) toggled by the Terminal icon in the tools rail. Open by default"* ([TerminalPanel.tsx:1-15](../../src/terminal/TerminalPanel.tsx#L1-L15)). Mounted exactly once, in [BrollCanvasApp.tsx:82](../../src/BrollCanvasApp.tsx#L82), inside `.canvas-wrap` next to `CanvasLibPanel` and `ToolsRail`.
 

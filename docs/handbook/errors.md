@@ -21,10 +21,10 @@ A node needs an API key the user never set. The executor's config check throws:
 
 ```text
 KernelError {
-  code: "NOT_CONFIGURED",
-  message: "WeatherGen needs an API key.",
-  detail: "Set it in Settings → Plugins → WeatherGen → API key. The node cannot run without it. (setting: weathergen.apiKey)"
+  code: "CONFIG_MISSING",
+  message: 'WeatherGen needs "API key" to be set.',
+  detail: "Set it in Settings → Plugins → WeatherGen → API key. The node cannot run without it. (setting: weather-gen.apiKey)"
 }
 ```
 
-The card shows the short message; the Terminal shows the full detail under the plugin's channel with a copy button; the Processes row shows the failed run; clicking the entry focuses the node. Build every error like this.
+The card shows the short message; the Terminal shows the full detail under the plugin's channel with a copy button; the Processes row shows the failed run; clicking the entry focuses the node. Build every error like this. Since Phase 7 `ctx.settings.require(key)` throws exactly it (`settings.md`). Two codes that look alike: **`CONFIG_MISSING`** = a declared setting is unset (the user can fix it in Settings); **`NOT_CONFIGURED`** = a transport has no base URL / endpoint (the FlowPilot client) — both are soft codes the Terminal shows as warnings.
