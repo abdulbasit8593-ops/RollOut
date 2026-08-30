@@ -9,6 +9,7 @@
  * `src/media/mediaWiring.ts` configures the singleton at module evaluation.
  */
 import type { MediaHandle, MediaMeta } from "../protocol/media";
+import { readyVideoPool, type PoolEntry, type PoolNode } from "./pool";
 import { urlCache as defaultUrlCache, type UrlCache } from "./urlCache";
 import { videoSlotStats } from "./videoSlots";
 
@@ -40,6 +41,8 @@ export interface MediaServiceDeps {
   /** disk path → a src a <video>/<img> can load */
   fileUrl: (path: string) => string;
   probe: MediaProbeSource | null;
+  /** the live canvas nodes for pool() (Phase 9, L1) — the app injects `() => canvasStore.getState().nodes` */
+  poolNodes: (() => readonly PoolNode[]) | null;
 }
 
 export interface MediaService {
@@ -49,6 +52,8 @@ export interface MediaService {
   posterUrl(h: MediaHandle): Promise<string | null>;
   /** facts from the probe cache (files) — null when never probed */
   meta(h: MediaHandle): Promise<MediaMeta | null>;
+  /** the Studio feed (Phase 9, L1): every READY video of the OPEN canvas as { nodeId, nodeType, name, handle, meta } — [] when unwired */
+  pool(): PoolEntry[];
   stats(): MediaStats;
   configure(d: Partial<MediaServiceDeps>): void;
 }
@@ -58,6 +63,7 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
     urlCache: deps.urlCache ?? defaultUrlCache,
     fileUrl: deps.fileUrl ?? ((p) => p),
     probe: deps.probe ?? null,
+    poolNodes: deps.poolNodes ?? null,
   };
   const svc: MediaService = {
     configure(patch) {
@@ -84,6 +90,7 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
       return meta?.posterKey ? d.urlCache.get(meta.posterKey) : null;
     },
     meta: (h) => (d.probe ? d.probe.meta(h) : Promise.resolve(null)),
+    pool: () => readyVideoPool(d.poolNodes?.() ?? []),
     stats() {
       const u = d.urlCache.stats();
       const p = d.probe?.stats() ?? { hits: 0, misses: 0 };

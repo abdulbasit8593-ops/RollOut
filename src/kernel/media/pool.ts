@@ -18,6 +18,10 @@ export interface PoolNode {
 
 export interface PoolEntry {
   nodeId: string;
+  /** "genVideo" or "asset" — a Studio card labels a generated clip's duration as REQUESTED (Phase 9, L9) */
+  nodeType: string;
+  /** the card's display name (falls back to the node id) */
+  name: string;
   handle: MediaHandle;
   meta: MediaMeta;
 }
@@ -25,6 +29,7 @@ export interface PoolEntry {
 interface VideoData {
   status?: string;
   kind?: string;
+  name?: string;
   blobKey?: string;
   path?: string;
   ephemeral?: boolean;
@@ -64,7 +69,7 @@ export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
     if (d.avgColor) meta.avgColor = d.avgColor;
     if (d.posterKey) meta.posterKey = d.posterKey;
     if (d.contentHash) meta.contentHash = d.contentHash;
-    out.push({ nodeId: n.id, handle, meta });
+    out.push({ nodeId: n.id, nodeType: n.type ?? "unknown", name: d.name ?? n.id, handle, meta });
   }
   return out;
 }

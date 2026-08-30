@@ -103,8 +103,8 @@ export interface SettingsAccess {
   onChange(cb: (pluginId: string, key: string) => void): () => void;
 }
 
-/** The media plane as a plugin sees it: handles in, URLs/facts out — never `configure`. */
-export type PluginMedia = Pick<MediaService, "url" | "posterUrl" | "meta" | "stats">;
+/** The media plane as a plugin sees it: handles in, URLs/facts out, the ready-video pool of the open canvas (Phase 9) — never `configure`. */
+export type PluginMedia = Pick<MediaService, "url" | "posterUrl" | "meta" | "stats" | "pool">;
 
 export interface PluginContext {
   id: string;

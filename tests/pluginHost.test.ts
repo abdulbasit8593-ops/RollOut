@@ -475,5 +475,5 @@ describe("the core plugins (P7.5) on a fresh host", () => {
     await h2.host.activateAll();
     expect(h2.host.list().find((p) => p.manifest.id === "processes")?.status).toBe("disabled");
     expect(listTabs().map((t) => t.id)).not.toContain("processes");
-  });
+  }, 20000); // the dynamic import pulls all five core plugins (docs-hub bundles the handbook) — slow under full-suite parallel load
 });

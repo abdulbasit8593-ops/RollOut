@@ -9,10 +9,12 @@ import { configureMediaService } from "../kernel/media/mediaService";
 import { probeCache } from "../kernel/media/probeCache";
 import { getStorage } from "../storage/storage";
 import { toMediaSrc } from "../platform/platform";
+import { canvasStore } from "../state/canvasStore";
 
 configureUrlCache({ readBlob: (key) => getStorage().getPoster(key) });
 
 /** Disk path → something a <video>/<img> can load (asset protocol on Tauri, passthrough in the browser). */
 export const fileUrl = (path: string): string => toMediaSrc(path, false);
 
-configureMediaService({ fileUrl, probe: probeCache });
+// poolNodes: the Studio feed reads the OPEN canvas (Phase 9, L1) — ctx.media.pool() for plugins
+configureMediaService({ fileUrl, probe: probeCache, poolNodes: () => canvasStore.getState().nodes });

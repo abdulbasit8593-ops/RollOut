@@ -227,7 +227,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         onChange: (cb) => guarded(() => deps.settings.onChange((pid, key) => pid === id && cb(key))),
       },
       settingsSections: { add: (s) => void guarded(() => registerSettingsSection({ ...s, pluginId: id })) },
-      media: { url: (h) => deps.media.url(h), posterUrl: (h) => deps.media.posterUrl(h), meta: (h) => deps.media.meta(h), stats: () => deps.media.stats() },
+      media: { url: (h) => deps.media.url(h), posterUrl: (h) => deps.media.posterUrl(h), meta: (h) => deps.media.meta(h), pool: () => deps.media.pool(), stats: () => deps.media.stats() },
       storageBlobs(prefix): BlobAccess {
         const legacy = deps.legacyBlobPrefixes?.[id] ?? [];
         if (!prefix.startsWith(`${id}:`) && !legacy.includes(prefix)) {
