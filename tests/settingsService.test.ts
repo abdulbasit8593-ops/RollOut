@@ -145,16 +145,21 @@ describe("the IndexedDB adapters + the kernel database v2", () => {
     await closeKernelDb();
   });
 
-  it("KERNEL_DB_VERSION is 2 with settings + secrets stores; the upgrade is idempotent", async () => {
-    expect(KERNEL_DB_VERSION).toBe(2);
-    expect(KERNEL_STORES).toMatchObject({ probeCache: "probeCache", settings: "settings", secrets: "secrets" });
+  it("KERNEL_DB_VERSION is 3 with settings + secrets + plugins stores; the upgrade is idempotent", async () => {
+    expect(KERNEL_DB_VERSION).toBe(3);
+    expect(KERNEL_STORES).toMatchObject({ probeCache: "probeCache", settings: "settings", secrets: "secrets", plugins: "plugins" });
     const made: string[] = [];
     upgradeKernelDb({ objectStoreNames: { contains: (n) => n === "probeCache" }, createObjectStore: (n) => made.push(n as string) }, 1);
-    expect(made).toEqual(["settings", "secrets"]);
+    expect(made).toEqual(["settings", "secrets", "plugins"]);
+    // a Phase 7 database (v2: everything but plugins) gains ONLY the plugins store — nothing is dropped
+    const madeFromV2: string[] = [];
+    upgradeKernelDb({ objectStoreNames: { contains: (n) => n !== "plugins" }, createObjectStore: (n) => madeFromV2.push(n as string) }, 2);
+    expect(madeFromV2).toEqual(["plugins"]);
     const db = await openKernelDb();
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(db.objectStoreNames.contains("settings")).toBe(true);
     expect(db.objectStoreNames.contains("secrets")).toBe(true);
+    expect(db.objectStoreNames.contains("plugins")).toBe(true);
   });
 
   it("settings persist across service instances; the fallback secret store reports secure=false", async () => {

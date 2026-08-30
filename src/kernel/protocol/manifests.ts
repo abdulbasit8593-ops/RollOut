@@ -138,6 +138,8 @@ export const PluginManifestSchema = z
     id: z.string().regex(KEBAB, "kebab-case id, e.g. weather-gen").describe("plugin id, kebab-case; storage keys use <pluginId>."),
     namespace: z.string().regex(CAMEL, "camelCase namespace, e.g. weatherGen").describe("camelCase namespace for the plugin's commands and events (<namespace>.verbObject)"),
     name: z.string().describe("human name"),
+    author: z.string().optional().describe("author, shown on the consent screen (Phase 8); optional"),
+    description: z.string().optional().describe("one-line description, shown on the consent screen and in the Docs Hub sidebar (Phase 8); optional"),
     version: z.string().regex(SEMVER, "semver, e.g. 0.1.0").describe("semver"),
     apiVersion: z.literal(1, { error: "apiVersion must be 1 (the kernel API this build understands)" }).describe("kernel API version this plugin was built for"),
     contributes: z

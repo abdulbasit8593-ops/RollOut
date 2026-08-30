@@ -264,6 +264,14 @@ describe("protocol/manifests", () => {
     expect(PluginManifestSchema.safeParse({ ...GOOD, trust: "core" }).success).toBe(false);
   });
 
+  it("accepts the optional author and description (Phase 8 consent screen) and rejects wrong types", () => {
+    expect(PluginManifestSchema.safeParse({ ...GOOD, author: "Ada Lovelace", description: "A weather card generator." }).success).toBe(true);
+    expect(parsePluginManifest({ ...GOOD, author: "Ada Lovelace" }).ok).toBe(true);
+    const bad = parsePluginManifest({ ...GOOD, author: 5 });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error.detail).toMatch(/^author: /m);
+  });
+
   it("names the field and the fix on failure, including nested union branches and the namespace rule", () => {
     const r = parsePluginManifest({ ...GOOD, id: "Weather Gen", apiVersion: 2 });
     expect(r.ok).toBe(false);

@@ -62,7 +62,9 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `plugin.deactivated` | `kernel/plugins/host.ts` — after the author's Deactivate and every tracked disposer ran (Phase 7) | microtask | `{ pluginId }`; ctx `pluginId` |
 | `settings.changed` | `kernel/services/settings.ts` — a setting was set (Phase 7); the VALUE is never in the payload (C30) | microtask | `{ pluginId, key }` |
 | `theme.changed` | the theme registry applied a theme (`theme.set`, Phase 7) | microtask | `{ id }` |
-| `plugin.installed`, `plugin.disabled` · `docsHub.indexed` | reserved: Phase 8 (declared in `EVENT_NAMES`, nothing emits them yet) | — | — |
+| `plugin.installed` | `kernel/plugins/installed.ts` — an installed plugin was discovered for the first time, or installed/replaced via `plugins.install` (Phase 8) | microtask | `{ pluginId, version, origin: "appData" }`; ctx `pluginId` |
+| `plugin.disabled` | `kernel/plugins/host.ts` — `setEnabled(id, false)` deactivated the plugin and marked it `disabled` (Phase 8) | microtask | `{ pluginId }`; ctx `pluginId` |
+| `docsHub.indexed` | the docs-hub plugin — the documentation index was (re)built: at activation and on every `plugin.*` change (Phase 8) | microtask | `{ count, groups: [{ id, title, pages }] }` — counts and titles only, never markdown bodies; ctx `pluginId: "docs-hub"` |
 
 ## The `canvas.changed` warning
 

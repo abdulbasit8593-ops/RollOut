@@ -11,9 +11,9 @@ import { openDB, type IDBPDatabase } from "idb";
 import { registerDbCloser } from "./databases";
 
 export const KERNEL_DB_NAME = "broll-kernel";
-export const KERNEL_DB_VERSION = 2;
+export const KERNEL_DB_VERSION = 3;
 
-/** Stores by version: 1 = probeCache (Phase 5); 2 = settings + secrets (Phase 7). */
+/** Stores by version: 1 = probeCache (Phase 5); 2 = settings + secrets (Phase 7); 3 = plugins (Phase 8). */
 export const KERNEL_STORES = {
   /** key: probe cache key (path|size|mtime hash) → { meta, posterKey } */
   probeCache: "probeCache",
@@ -21,6 +21,8 @@ export const KERNEL_STORES = {
   settings: "settings",
   /** key: `bcv/<pluginId>/<key>` → a secret, ONLY in the unencrypted fallback (no keychain); the keychain adapter never writes here */
   secrets: "secrets",
+  /** key: plugin id → InstalledRecord { enabled, consentedVersion, declinedVersion, installedAt, tombstone } (Phase 8) */
+  plugins: "plugins",
 } as const;
 
 /** The minimal surface `upgradeKernelDb` needs — the real IDBPDatabase, or a fake in tests. */
