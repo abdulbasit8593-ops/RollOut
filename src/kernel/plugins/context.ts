@@ -23,11 +23,20 @@ import type { MediaService } from "../media/mediaService";
 import type { CommandSpec } from "../protocol/commands";
 import type { CommandResult } from "../protocol/commands";
 import type { EventCtx, EventName, EventPattern } from "../protocol/events";
-import type { DataTypeManifest, NodeTypeManifest, PluginManifest, SettingSpec } from "../protocol/manifests";
+import type { DataTypeManifest, NodeTypeManifest, PluginManifest, PluginRecord, SettingSpec } from "../protocol/manifests";
+import type { KernelErrorLike } from "../protocol/errors";
 import type { RunRegistry } from "../runs/runRegistry";
 import type { ThemeContribution } from "../registry/themes";
 
 export type ToastLevel = "info" | "warn" | "error";
+
+export type PluginStatusKind = "registered" | "active" | "failed" | "disabled";
+
+/** A registered plugin as the host reports it (Settings → Plugins, settings.listPlugins). */
+export interface PluginStatus extends PluginRecord {
+  status: PluginStatusKind;
+  error?: KernelErrorLike;
+}
 
 /** A log channel whose every line carries the plugin's id (tag = the plugin id). */
 export interface TermChannel {
@@ -132,6 +141,8 @@ export interface PluginContext {
   media: MediaService;
   storageBlobs(prefix: string): BlobAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
+  /** what the host knows about every plugin (read-only) */
+  plugins: { list(): PluginStatus[] };
 }
 
 export type Deactivate = () => void | Promise<void>;

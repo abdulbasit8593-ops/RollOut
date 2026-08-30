@@ -6,7 +6,8 @@
  *     reset can close them first — a deleteDatabase against an open handle
  *     is "blocked", and blocked must never be mistaken for done.
  * `tests/mediaPlane.test.ts` fails when a `openDB("…")` literal under src/ is
- * not listed. Phase 7 turns this into the reset registry plugins append to.
+ * not listed. Phase 7: plugins append their own databases with
+ * `registerAppDatabase(name, close?)` — a reset then covers them too.
  */
 export const APP_DATABASES = [
   "broll-canvas", // canvases, workspace index, the shared blob store ("posters")
@@ -20,10 +21,26 @@ export const APP_DATABASES = [
 export type AppDatabase = (typeof APP_DATABASES)[number];
 
 const closers = new Map<string, () => Promise<void>>();
+const pluginDatabases = new Set<string>();
 
 /** An opener that memoizes its connection registers how to close it (idempotent per name). */
-export function registerDbCloser(name: AppDatabase, close: () => Promise<void>): void {
+export function registerDbCloser(name: AppDatabase | string, close: () => Promise<void>): void {
   closers.set(name, close);
+}
+
+/** A plugin-owned database joins the reset list (Phase 7); pass its closer when the connection is memoized. */
+export function registerAppDatabase(name: string, close?: () => Promise<void>): () => void {
+  pluginDatabases.add(name);
+  if (close) closers.set(name, close);
+  return () => {
+    pluginDatabases.delete(name);
+    closers.delete(name);
+  };
+}
+
+/** Every database a reset deletes: the core list plus the plugin-owned ones. */
+export function allDatabases(): string[] {
+  return [...APP_DATABASES, ...pluginDatabases];
 }
 
 /** Close every registered connection (a reset calls this BEFORE deleteDatabase). Never throws. */
@@ -46,7 +63,7 @@ export async function deleteAllDatabases(): Promise<{ deleted: string[]; blocked
   await closeAllDatabases();
   const out = { deleted: [] as string[], blocked: [] as string[], failed: [] as string[] };
   await Promise.all(
-    APP_DATABASES.map(
+    allDatabases().map(
       (name) =>
         new Promise<void>((resolve) => {
           const rq = indexedDB.deleteDatabase(name);

@@ -583,7 +583,7 @@ describe("the database registry + kernelDb (P5.2, G5, G13)", () => {
   });
 
   it("the Settings reset has no hand-typed database list any more and goes through deleteAllDatabases", () => {
-    const src = SOURCES["/src/docs/SettingsView.tsx"];
+    const src = SOURCES["/src/plugins/settings/commands.ts"];
     expect(src).not.toContain("broll-"); // no database name is spelled in the UI any more
     expect(src).toContain("deleteAllDatabases");
     // the two databases opened through a const (not a literal) are the ones the drift regex cannot see — keep their count honest

@@ -22,14 +22,9 @@ import { registerExecutor, executorFor } from "../registry/executors";
 import { registerOverlay, registerPanel, registerTab } from "../registry/ui";
 import { registerSettingsSection } from "../registry/settingsSections";
 import { registerTheme } from "../registry/themes";
-import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, RunHandle } from "./context";
+import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle } from "./context";
 
-export type PluginStatusKind = "registered" | "active" | "failed" | "disabled";
-
-export interface PluginStatus extends PluginRecord {
-  status: PluginStatusKind;
-  error?: KernelErrorLike;
-}
+export type { PluginStatus, PluginStatusKind } from "./context";
 
 export interface PluginHost {
   /** Validate + remember a plugin (settings specs are registered at once so Settings can show them even when disabled). */
@@ -197,6 +192,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         };
       },
       kernel: { getRuns: deps.kernel.getRuns, getSnapshot: deps.kernel.getSnapshot },
+      plugins: { list: () => host.list() },
     };
     return ctx;
   }

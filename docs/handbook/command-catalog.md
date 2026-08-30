@@ -155,6 +155,9 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `settings.describe` | `pluginId?` | none | always | yes | Every declared setting of one plugin (or all): the spec the form is built from, the current non-secret values, and for each secret only whether it is set. |
 | `settings.get` | `pluginId` `key` | none | always | yes | The effective value of one non-secret setting (stored, else its default). For a secret it answers only { set: true\|false } — the value never leaves the store. |
 | `settings.set` | `pluginId` `key` `value` | none | always | yes | Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set. |
+| `settings.factoryReset` *(plugin: settings)* | `confirm` | none | always | no | Wipe every project, canvas, document, the library, the prompts, every preference, the action log, run history and the settings store; secrets are NOT touched. The confirm word must be RESET. |
+| `settings.clearSecrets` *(plugin: settings)* | `confirm` | none | always | no | Delete every stored secret of every plugin. Separate from the factory reset on purpose; the confirm word must be FORGET. |
+| `settings.listPlugins` *(plugin: settings)* | — | none | always | yes | Every registered plugin with its status (active, failed with the error, disabled), provenance and what it contributes. |
 
 ## `secrets.*`
 
