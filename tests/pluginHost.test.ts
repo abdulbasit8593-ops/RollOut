@@ -18,7 +18,7 @@ import { listOverlays, listPanels, listTabs, resetUi } from "../src/kernel/regis
 import { listSettingsSections, resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { executorFor, resetExecutors } from "../src/kernel/registry/executors";
 import { getNodeType } from "../src/kernel/registry/nodeTypes";
-import { listThemes, resetThemes } from "../src/kernel/registry/themes";
+import { activeTheme, applyTheme, listThemes, resetThemes } from "../src/kernel/registry/themes";
 import "../src/canvas/dataTypes";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -42,6 +42,7 @@ function fakeSettings(): SettingsAccess & { specs: Record<string, SettingSpec[]>
     values,
     listeners,
     registerSettings: (pid, _name, s) => void (specs[pid] = s),
+    unregisterSettings: (pid) => void delete specs[pid],
     get: (pid, key) => values.get(`${pid}.${key}`) as never,
     set: async (pid, key, v) => {
       values.set(`${pid}.${key}`, v);
@@ -341,6 +342,63 @@ describe("the PluginContext — citizenship wired by the SDK (I13)", () => {
     expect(changed).toEqual(["apiKey"]);
     ctx.ui.toast("hi");
     expect(h.toasts).toEqual(["hi"]);
+  });
+});
+
+describe("Phase 8 — setEnabled and unregister (K6)", () => {
+  it("setEnabled(false) tears down, marks disabled, emits plugin.disabled and restores the theme; setEnabled(true) re-activates; a retained ctx stays dead", async () => {
+    const h = harness();
+    let activations = 0;
+    h.host.register(WEATHER, (c) => {
+      activations++;
+      c.tabs.add({ id: "weather", title: "Weather", component: {} });
+      c.commands.register({ name: "ping", title: "Ping", description: "pings for the toggle test", params: z.object({}), undo: "none", availableWhen: "always", agentVisible: false }, () => "pong");
+      c.themes.register({ id: "storm", name: "Storm", tokens: { "--accent": "#123456" } });
+    });
+    await h.host.activateAll();
+    applyTheme("storm");
+    expect(activeTheme()).toBe("storm");
+    const kept = h.host.contextOf("weather-gen")!;
+    await h.host.setEnabled("weather-gen", false);
+    await flush();
+    expect(h.host.list()[0]).toMatchObject({ status: "disabled", enabled: false });
+    expect(listTabs()).toEqual([]);
+    expect(h.bus.getSpec("weatherGen.ping")).toBeUndefined();
+    expect(listThemes()).toEqual([]);
+    expect(activeTheme()).toBeNull(); // no registered "default" in this harness — the stylesheet shows
+    expect(h.events.find((e) => e.name === "theme.changed")).toMatchObject({ payload: { id: "default" } });
+    expect(h.events.filter((e) => e.name === "plugin.disabled")).toMatchObject([{ payload: { pluginId: "weather-gen" }, ctx: { pluginId: "weather-gen" } }]);
+    expect(() => kept.tabs.add({ id: "ghost", title: "x", component: {} })).toThrowError(expect.objectContaining({ code: "NOT_AVAILABLE" }));
+    await h.host.setEnabled("weather-gen", true);
+    await flush();
+    expect(activations).toBe(2);
+    expect(h.host.list()[0]).toMatchObject({ status: "active", enabled: true });
+    expect(listTabs().map((t) => t.id)).toEqual(["weather"]);
+    expect(h.bus.getSpec("weatherGen.ping")).toBeDefined();
+    await expect(h.host.setEnabled("nope", true)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("unregister frees the id (settings specs included) so the same id can register again — hot reload", async () => {
+    const h = harness();
+    h.host.register(WEATHER, (c) => void c.tabs.add({ id: "weather", title: "Weather", component: {} }));
+    await h.host.activateAll();
+    expect(h.settings.specs["weather-gen"]).toBeDefined();
+    await h.host.unregister("weather-gen");
+    expect(h.host.list()).toEqual([]);
+    expect(listTabs()).toEqual([]);
+    expect(h.settings.specs["weather-gen"]).toBeUndefined();
+    expect(h.events.find((e) => e.name === "plugin.deactivated")?.payload).toEqual({ pluginId: "weather-gen" });
+    let v2 = 0;
+    h.host.register({ ...WEATHER, version: "0.2.0" }, () => void v2++);
+    await h.host.activateAll();
+    expect(v2).toBe(1);
+    expect(h.host.list()[0].manifest.version).toBe("0.2.0");
+    await expect(h.host.unregister("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("register refuses a manifest whose declared command is outside its namespace (parsePluginManifest is in force)", () => {
+    const h = harness();
+    expect(() => h.host.register({ ...OTHER, contributes: { commands: ["weather.fetch"] } }, () => {})).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST", detail: expect.stringContaining("other.") }));
   });
 });
 

@@ -43,6 +43,25 @@ describe("the theme registry", () => {
     configureThemeApplier(null);
   });
 
+  it("unregisterTheme restores the default when the removed theme was ACTIVE — Phase 8: uninstall restores", () => {
+    const calls: { tokens: Record<string, string>; clear: string[] }[] = [];
+    configureThemeApplier({ apply: (tokens, clear) => calls.push({ tokens, clear }) });
+    registerBuiltInThemes();
+    const dispose = registerTheme({ id: "storm", name: "Storm", tokens: { "--accent": "#123456", "--custom": "x" }, pluginId: "storm-theme" });
+    applyTheme("storm");
+    dispose();
+    expect(listThemes().map((t) => t.id)).toEqual(["default", "slate"]);
+    expect(activeTheme()).toBe("default");
+    expect(calls.at(-1)!.tokens).toEqual(DEFAULT_TOKENS);
+    expect(calls.at(-1)!.clear).toEqual(["--custom"]); // the token storm added and the default does not set
+    const d2 = registerTheme({ id: "extra", name: "Extra", tokens: {}, pluginId: "p" });
+    const n = calls.length;
+    d2(); // removing a NON-active theme repaints nothing
+    expect(calls.length).toBe(n);
+    expect(activeTheme()).toBe("default");
+    configureThemeApplier(null);
+  });
+
   it("every token the app reads from JS exists in the default map; the dead --dot is gone; Slate overrides only known tokens", () => {
     for (const k of ["--edge", "--edge-dim", "--edge-dim-lit", "--accent-lit", "--note", "--grid-dot", "--minimap-mask", "--wave", "--wave-dim", "--timeline-shade", "--handle", "--accent", "--font-mono"]) expect(DEFAULT_TOKENS[k], k).toBeTruthy();
     expect(DEFAULT_TOKENS["--dot"]).toBeUndefined();

@@ -18,14 +18,14 @@
 import { KernelError, toKernelError } from "../protocol/errors";
 import { assertEventName, type EventName } from "../protocol/events";
 import { COMMAND_NAME_RE, type CommandSpec } from "../protocol/commands";
-import { PluginManifestSchema, type PluginManifest, type PluginRecord, type PluginTrust } from "../protocol/manifests";
+import { parsePluginManifest, type PluginManifest, type PluginRecord, type PluginTrust } from "../protocol/manifests";
 import type { CommandHandler } from "../commands/bus";
 import { registerDataType, unregisterDataType } from "../registry/dataTypes";
 import { registerNodeType, unregisterNodeType } from "../registry/nodeTypes";
 import { registerExecutor, executorFor } from "../registry/executors";
 import { registerOverlay, registerPanel, registerTab } from "../registry/ui";
 import { registerSettingsSection } from "../registry/settingsSections";
-import { registerTheme } from "../registry/themes";
+import { activeTheme, registerTheme } from "../registry/themes";
 import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle } from "./context";
 
 export type { PluginStatus, PluginStatusKind } from "./context";
@@ -38,6 +38,10 @@ export interface PluginHost {
   activate(id: string): Promise<void>;
   /** Tear a plugin down; waits for a pending activation first. */
   deactivate(id: string): Promise<void>;
+  /** Phase 8: flip a plugin on/off at run time. Off = deactivate + status `disabled` + `plugin.disabled`; on = activate. The CALLER persists the choice (the installed service / DISABLED_CORE_PLUGINS). */
+  setEnabled(id: string, enabled: boolean): Promise<void>;
+  /** Phase 8 (uninstall / hot reload): deactivate if needed, forget the entry AND its settings specs — the id may be registered again. */
+  unregister(id: string): Promise<void>;
   list(): PluginStatus[];
   contextOf(id: string): PluginContext | undefined;
   /** Run a plugin node type's executor inside a kernel run under the owning plugin's id. */
@@ -204,7 +208,18 @@ export function createPluginHost(deps: HostDeps): PluginHost {
           track(() => unregisterDataType(dm.id));
         },
       },
-      themes: { register: (t) => void guarded(() => registerTheme({ ...t, pluginId: id })) },
+      themes: {
+        register(t) {
+          guarded(() => {
+            const dispose = registerTheme({ ...t, pluginId: id });
+            return () => {
+              const wasActive = activeTheme() === t.id;
+              dispose(); // restores `default` (or the stylesheet) when this was the active theme
+              if (wasActive) deps.hub.emit("theme.changed", { id: activeTheme() ?? "default" }, { pluginId: id });
+            };
+          });
+        },
+      },
       settings: {
         get: (key) => deps.settings.get(id, key),
         set: (key, value, opts) => deps.settings.set(id, key, value, opts),
@@ -281,20 +296,22 @@ export function createPluginHost(deps: HostDeps): PluginHost {
 
   const host: PluginHost = {
     register(manifest, activate, opts = {}) {
-      const r = PluginManifestSchema.safeParse(manifest);
-      if (!r.success) {
-        throw new KernelError("BAD_MANIFEST", `Plugin manifest "${String((manifest as { id?: unknown }).id)}" is invalid.`, r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n"));
+      // parsePluginManifest, not the raw schema: it also enforces that every declared command starts with the manifest's namespace
+      const r = parsePluginManifest(manifest);
+      if (!r.ok) {
+        throw new KernelError("BAD_MANIFEST", `Plugin manifest "${String((manifest as { id?: unknown } | null)?.id)}" is invalid.`, r.error.detail ?? r.error.message);
       }
-      if (entries.has(r.data.id)) throw new KernelError("BAD_MANIFEST", `A plugin with id "${r.data.id}" is already registered.`, "Plugin ids are global.");
+      const m = r.value;
+      if (entries.has(m.id)) throw new KernelError("BAD_MANIFEST", `A plugin with id "${m.id}" is already registered.`, "Plugin ids are global.");
       const enabled = opts.enabled ?? true;
-      entries.set(r.data.id, {
-        record: { manifest: r.data, trust: opts.trust ?? "core", origin: opts.origin ?? "bundled", enabled },
+      entries.set(m.id, {
+        record: { manifest: m, trust: opts.trust ?? "core", origin: opts.origin ?? "bundled", enabled },
         activate,
         status: enabled ? "registered" : "disabled",
         live: { value: false },
         disposers: [],
       });
-      deps.settings.registerSettings(r.data.id, r.data.name, r.data.contributes.settings ?? []);
+      deps.settings.registerSettings(m.id, m.name, m.contributes.settings ?? []);
     },
 
     async activateAll() {
@@ -324,6 +341,29 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       e.ctx = undefined;
       e.status = "registered";
       deps.hub.emit("plugin.deactivated", { pluginId: id }, { pluginId: id });
+    },
+
+    async setEnabled(id, enabled) {
+      const e = entries.get(id);
+      if (!e) throw new KernelError("NOT_FOUND", `No plugin "${id}".`, `Registered: ${[...entries.keys()].join(", ") || "none"}.`);
+      e.record.enabled = enabled;
+      if (enabled) {
+        if (e.status === "disabled") e.status = "registered";
+        await activateEntry(e);
+      } else {
+        await host.deactivate(id); // no-op unless active; waits out a pending activation
+        e.status = "disabled";
+        e.error = undefined;
+        deps.hub.emit("plugin.disabled", { pluginId: id }, { pluginId: id });
+      }
+    },
+
+    async unregister(id) {
+      const e = entries.get(id);
+      if (!e) throw new KernelError("NOT_FOUND", `No plugin "${id}".`, `Registered: ${[...entries.keys()].join(", ") || "none"}.`);
+      await host.deactivate(id);
+      entries.delete(id);
+      deps.settings.unregisterSettings?.(id);
     },
 
     list: () => [...entries.values()].map((e) => ({ ...e.record, status: e.status, ...(e.error ? { error: e.error } : {}) })),

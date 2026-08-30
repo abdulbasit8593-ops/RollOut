@@ -94,6 +94,8 @@ export interface BlobAccess {
 /** What the host needs from the settings service (implemented in kernel/services/settings.ts). */
 export interface SettingsAccess {
   registerSettings(pluginId: string, pluginName: string, specs: SettingSpec[]): void;
+  /** forget the plugin's specs so Settings stops showing its form (Phase 8 unregister; values are cleared separately by clearPlugin) */
+  unregisterSettings?(pluginId: string): void;
   get<T = unknown>(pluginId: string, key: string): T | undefined;
   /** `confirm` = the typed word a `dangerous` setting demands for its dangerous value */
   set(pluginId: string, key: string, value: unknown, opts?: { confirm?: string }): Promise<void>;

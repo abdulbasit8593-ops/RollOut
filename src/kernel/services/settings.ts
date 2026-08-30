@@ -51,6 +51,10 @@ export interface SettingsService extends SettingsAccess {
   specOf(pluginId: string, key: string): SettingSpec | undefined;
   /** Forget one secret; the plugin sees CONFIG_MISSING until it is set again. */
   clearSecret(pluginId: string, key: string): Promise<void>;
+  /** Forget the plugin's specs (Settings stops rendering its form). Call clearPlugin FIRST when values should go too — without specs the secret keys cannot be enumerated. */
+  unregisterSettings(pluginId: string): void;
+  /** Delete one plugin's stored values (uninstall); its secrets only when asked. */
+  clearPlugin(pluginId: string, opts: { secrets: boolean }): Promise<void>;
   /** Forget every non-secret value; secrets too when asked (factory reset). */
   clearAll(opts: { secrets: boolean }): Promise<void>;
   /** Run `fn` (a factory reset that may delete the fallback store) and write the cached secrets back afterwards. */
@@ -232,6 +236,33 @@ export function createSettingsService(init: Partial<SettingsDeps> = {}): Setting
     },
 
     specOf: (pluginId, key) => specs.get(pluginId)?.specs.find((x) => x.key === key),
+
+    unregisterSettings(pluginId) {
+      specs.delete(pluginId);
+    },
+
+    async clearPlugin(pluginId, opts) {
+      const entry = specs.get(pluginId);
+      const prefix = `${pluginId}.`;
+      for (const k of [...values.keys()]) {
+        if (k.startsWith(prefix)) {
+          values.delete(k);
+          await deps.persistence.delete(k);
+        }
+      }
+      if (opts.secrets) {
+        for (const s of entry?.specs ?? []) {
+          if (s.type !== "secret") continue;
+          try {
+            await deps.secrets.delete(service(pluginId), s.key);
+          } catch (e) {
+            console.warn(`[settings] could not delete secret ${pluginId}.${s.key}`, e);
+          }
+        }
+        for (const k of [...secretCache.keys()]) if (k.startsWith(prefix)) secretCache.delete(k);
+      }
+      for (const s of entry?.specs ?? []) if (opts.secrets || s.type !== "secret") notify(pluginId, s.key);
+    },
 
     async clearSecret(pluginId, key) {
       const { spec: s } = spec(pluginId, key);

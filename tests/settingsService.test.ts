@@ -36,6 +36,27 @@ function fresh() {
 }
 
 describe("settings service (P7.2, J5)", () => {
+  it("Phase 8: unregisterSettings hides the form; clearPlugin deletes the values and, only when asked, the secrets", async () => {
+    const { svc, persistence, secrets } = fresh();
+    await svc.load();
+    await svc.set("weather", "count", 7);
+    await svc.set("weather", "apiKey", "sk-1");
+    await svc.set("other", "name", "keep");
+    await svc.clearPlugin("weather", { secrets: false });
+    expect(svc.get("weather", "city")).toBe("Lahore"); // back to the default
+    expect(svc.get("weather", "count")).toBeUndefined();
+    expect(await persistence.load()).toEqual({ "other.name": "keep" });
+    expect(svc.has("weather", "apiKey")).toBe(true); // the secret survived — uninstall asks first
+    expect(svc.require("weather", "apiKey")).toBe("sk-1");
+    await svc.clearPlugin("weather", { secrets: true });
+    expect(svc.has("weather", "apiKey")).toBe(false);
+    expect(await secrets.get("bcv/weather", "apiKey")).toBeNull();
+    expect(svc.get("other", "name")).toBe("keep");
+    svc.unregisterSettings("weather");
+    expect(svc.describe().map((d) => d.pluginId)).toEqual(["other"]);
+    expect(() => svc.get("weather", "city")).toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+  });
+
   it("defaults, validation by spec, persistence, and settings.changed without the value", async () => {
     const { svc, events, persistence } = fresh();
     await svc.load();

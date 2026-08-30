@@ -47,11 +47,34 @@ export function registerTheme(t: ThemeContribution): () => void {
   themes.set(t.id, rec);
   bump();
   return () => {
-    if (themes.get(t.id) === rec) {
-      themes.delete(t.id);
-      bump();
-    }
+    if (themes.get(t.id) === rec) unregisterTheme(t.id);
   };
+}
+
+/**
+ * Remove a theme (Phase 8: a plugin's themes go with the plugin). If it was
+ * the ACTIVE theme the app must not stay painted in a theme that no longer
+ * exists: the registered `default` theme is applied, or — if even that is
+ * gone (tests) — the applied tokens are cleared so the stylesheet shows.
+ */
+export function unregisterTheme(id: string): void {
+  if (!themes.has(id)) return;
+  const wasActive = activeId === id;
+  themes.delete(id);
+  if (wasActive) {
+    if (themes.has("default")) {
+      applyTheme("default");
+      return; // applyTheme bumped
+    }
+    try {
+      applier?.apply({}, appliedKeys, "");
+    } catch (e) {
+      console.warn(`[themes] the applier threw while clearing "${id}"`, e);
+    }
+    appliedKeys = [];
+    activeId = null;
+  }
+  bump();
 }
 
 export function listThemes(): ThemeContribution[] {
