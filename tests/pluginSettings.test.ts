@@ -14,7 +14,7 @@ import { createMediaService } from "../src/kernel/media/mediaService";
 import { createPluginHost } from "../src/kernel/plugins/host";
 import { KernelError } from "../src/kernel/protocol/errors";
 import { listSettingsSections, registerSettingsSection, resetSettingsSections } from "../src/kernel/registry/settingsSections";
-import { resetUi } from "../src/kernel/registry/ui";
+import { listOverlays, resetUi } from "../src/kernel/registry/ui";
 import { settingsService } from "../src/kernel/services/settings";
 import { allDatabases, registerAppDatabase, registeredDbClosers } from "../src/kernel/services/databases";
 import { createIdbFallbackSecretStore, createIdbSettingsPersistence } from "../src/kernel/services/settingsIdb";
@@ -70,6 +70,15 @@ describe("the Settings plugin", () => {
     ]);
     await host.deactivate("settings");
     expect(listSettingsSections().map((s) => s.id)).toEqual(["docs-extras-left", "docs-extras-right", "shortcuts", "library-hygiene"]);
+  });
+
+  it("Phase 8: the plugin mounts the consent overlay at the shell (and it goes with the plugin)", async () => {
+    const { host } = boot();
+    registerCorePlugins(host, [settings], new Set());
+    await host.activateAll();
+    expect(listOverlays().map((o) => [o.id, o.pluginId])).toContainEqual(["plugin-consent", "settings"]);
+    await host.deactivate("settings");
+    expect(listOverlays().some((o) => o.id === "plugin-consent")).toBe(false);
   });
 
   it("factoryReset needs the word, then clears bcv:* keys, the action log, run history and settings values — never secrets; clearSecrets needs its own word", async () => {

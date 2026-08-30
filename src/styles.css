@@ -2205,5 +2205,16 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .plugin-status.active { color: var(--ok); border-color: var(--ok); }
 .plugin-status.failed { color: var(--danger); border-color: var(--danger); }
 .plugin-status.disabled { color: var(--text-faint); }
+.plugin-status.needs-consent { color: var(--warn); border-color: var(--warn); }
+.plugin-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 2px 0 4px; }
+
+/* the consent screen (Phase 8, P8.2) */
+.consent-backdrop { position: fixed; inset: 0; z-index: 1200; background: var(--overlay-72); display: flex; align-items: center; justify-content: center; }
+.consent-modal { width: min(540px, 92vw); max-height: 84vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.consent-what { font-size: 12px; font-weight: 600; }
+.consent-list { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; color: var(--text-soft); }
+.consent-actions { justify-content: flex-end; }
+.consent-review { color: var(--warn); border-color: var(--warn); }
+.consent-enable { color: var(--white); background: var(--accent); border-color: var(--accent); }
 .term-channel { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 10.5px; padding: 1px 4px; margin-right: 4px; }
 .term-engine-go { opacity: 0.7; margin-left: 2px; }
