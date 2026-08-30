@@ -4,8 +4,11 @@
  * after an install), and on demand via reviewPlugin(id) — the "Review…"
  * buttons on the Plugins card. It lists the EXACT contributions the manifest
  * declares and says plainly that an installed plugin is arbitrary code (C23).
- * Enable → plugins.consent accept (activates now); Not now → decline (listed,
- * inert, not asked again for this version).
+ *
+ * Only the "Not now" BUTTON records a decline (persisted per version).
+ * Clicking outside or pressing Escape merely SNOOZES the screen for this
+ * session — an accidental click must never burn the one-time ask (review
+ * round, A1/C2); the disclosure line under the buttons says all of this.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { on } from "../../kernel/events/hub";
@@ -30,18 +33,23 @@ interface ConsentRow {
   };
 }
 
-// a tiny module-level signal so the Plugins card can re-open the screen for a declined plugin
+// module-level signals: a forced review (the card's Review… buttons) and the
+// session-only snooze set (backdrop / Escape — never a recorded decline)
 let forcedId: string | null = null;
+const snoozed = new Set<string>();
+let version = 0;
 const subs = new Set<() => void>();
-const notifyForced = () => {
+const bump = () => {
+  version += 1;
   for (const f of [...subs]) f();
 };
-/** Open the consent screen for one plugin (the card's "Review…" buttons). */
+/** Open the consent screen for one plugin (clears its snooze). */
 export function reviewPlugin(id: string): void {
+  snoozed.delete(id);
   forcedId = id;
-  notifyForced();
+  bump();
 }
-const subscribeForced = (f: () => void) => {
+const subscribe = (f: () => void) => {
   subs.add(f);
   return () => {
     subs.delete(f);
@@ -50,7 +58,7 @@ const subscribeForced = (f: () => void) => {
 
 export function ConsentOverlay() {
   const [rows, setRows] = useState<ConsentRow[]>([]);
-  const forced = useSyncExternalStore(subscribeForced, () => forcedId);
+  useSyncExternalStore(subscribe, () => version);
   const load = useCallback(() => {
     void run("plugins.list", {}).then((r) => {
       if (r.ok) setRows((r.value as { plugins: ConsentRow[] }).plugins);
@@ -61,28 +69,43 @@ export function ConsentOverlay() {
     return on("plugin.*", load);
   }, [load]);
 
-  const current = rows.find((p) => p.id === forced && !p.problem) ?? rows.find((p) => p.needsConsent);
+  const current = rows.find((p) => p.id === forcedId && !p.problem) ?? rows.find((p) => p.needsConsent && !snoozed.has(p.id));
+
+  const snooze = useCallback(() => {
+    if (current) snoozed.add(current.id);
+    forcedId = null;
+    bump();
+  }, [current]);
+
+  useEffect(() => {
+    if (!current) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") snooze();
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [current, snooze]);
+
   if (!current) return null;
 
   const answer = (accept: boolean) => {
     forcedId = null;
-    notifyForced();
+    bump();
     void run("plugins.consent", { id: current.id, accept }).then(load);
-  };
-  const dismiss = () => {
-    // a forced review closes without an answer; a due consent is answered "Not now"
-    if (current.id === forced) {
-      forcedId = null;
-      notifyForced();
-    } else answer(false);
   };
   const c = current.contributions;
   const line = (label: string, items: string[]) => (items.length > 0 ? <li key={label}><b>{label}:</b> {items.join(", ")}</li> : null);
   const nothing = c && c.tabs.length === 0 && c.nodeTypes.length === 0 && c.themes.length === 0 && c.settings.length === 0 && c.commands.length === 0 && !c.docs;
 
   return (
-    <div className="consent-backdrop" onClick={dismiss}>
-      <div className="consent-modal" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="consent-backdrop"
+      onMouseDown={(e) => {
+        // mousedown ON the backdrop itself — a text-selection drag that ends outside the modal never lands here (review round)
+        if (e.target === e.currentTarget) snooze();
+      }}
+    >
+      <div className="consent-modal" role="dialog" aria-modal="true" aria-label={`Enable ${current.name ?? current.id}?`}>
         <div className="panel-title">
           Enable {current.name ?? current.id} {current.version ?? ""}?
         </div>
@@ -113,12 +136,16 @@ export function ConsentOverlay() {
           Once enabled it runs inside B-Roll Canvas with the same power as the app itself: it can read and write any file on this computer, reach the network, and use every command. Enable only plugins from authors you trust. You can disable or uninstall it any time in Settings → Plugins.
         </div>
         <div className="set-row consent-actions">
-          <button className="panel-btn" onClick={() => answer(false)}>
+          <button className="panel-btn" autoFocus onClick={() => answer(false)}>
             Not now
           </button>
           <button className="panel-btn consent-enable" onClick={() => answer(true)}>
             Enable
           </button>
+        </div>
+        <div className="lib-note">
+          "Not now" keeps it installed but inert, and you will not be asked again for this version ("Review again…" on its card reopens this). Clicking outside or Escape just closes this screen until the
+          next start.
         </div>
       </div>
     </div>

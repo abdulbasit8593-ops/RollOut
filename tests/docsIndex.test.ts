@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { buildIndex, extractHeadings, parseFrontmatter, resolveDocLink, searchDocs, slugify, type DocSource } from "../src/kernel/docs/docsIndex";
 
 const HANDBOOK = import.meta.glob("/docs/handbook/**/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const PLUGIN_INDEX = import.meta.glob("/src/plugins/*/docs/index.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 const src = (path: string, markdown: string, over: Partial<DocSource> = {}): DocSource => ({ id: `t:${path}`, group: "t", groupTitle: "Test", path, markdown, ...over });
 
@@ -49,6 +50,16 @@ describe("buildIndex", () => {
     expect(a).toMatchObject({ title: "The One", name: "bcv-one", description: "One thing." });
     expect(b).toMatchObject({ title: "From Heading", name: "", description: "" });
     expect(c.title).toBe("three-page");
+  });
+
+  it("every in-repo plugin docs/index.md carries Agent-Skills frontmatter — P8.4: sync-skills mirrors exactly these files", () => {
+    const entries = Object.entries(PLUGIN_INDEX);
+    expect(entries.length).toBeGreaterThanOrEqual(5);
+    for (const [path, md] of entries) {
+      const { data } = parseFrontmatter(md);
+      expect(data.name, path).toMatch(/^bcv-plugin-[a-z0-9-]+$/);
+      expect((data.description ?? "").length, path).toBeGreaterThan(40);
+    }
   });
 
   it("indexes the REAL handbook: every page has Agent-Skills frontmatter (name + description) — the P8.4 format is enforced", () => {

@@ -11,6 +11,8 @@ import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
 import { reg } from "../define";
 
+// dispatch() defaults source to "ui" (bus.ts); today's only OTHER sources are "keyboard" and "plugin",
+// and no agent dispatcher exists in src — the Phase 10 gateway MUST stamp its own source for this guard to hold.
 const uiOnly = (source: string, what: string): void => {
   if (source !== "ui") {
     throw new KernelError("REJECTED", `${what} is a human decision.`, "Only the Settings tab may do this — an installed plugin is arbitrary code with full disk access (C23).");
@@ -165,7 +167,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     {
       name: "plugins.install",
       title: "Install a plugin",
-      description: "Install a plugin from a folder or a .zip the user picked (zip-slip guarded, size-capped). The destination folder is named by the manifest id. UI only; consent is asked before anything runs.",
+      description: "Install a plugin from a folder or a .zip the user picked (zip-slip guarded, size-capped). The destination folder is named by the manifest id. UI only; a NEW version — or changed code under the same version — goes through consent before it runs.",
       params: z.object({ path: z.string().describe("the picked folder or .zip"), replace: z.boolean().optional().describe("overwrite an already-installed id (an upgrade re-asks consent when the version changed)") }),
       result: z.object({ id: z.string(), version: z.string(), replaced: z.boolean() }),
       undo: "none",

@@ -17,7 +17,11 @@ import { getDocsHub, resetDocsHub, setDocsHub, type DocsHubGroup } from "./store
 
 const IN_REPO_ID = /\/src\/plugins\/([^/]+)\//;
 
+// overlapping reindexes (a burst of plugin.* events) must not finish out of order (review round, B13)
+let generation = 0;
+
 async function reindex(ctx: PluginContext): Promise<void> {
+  const gen = ++generation;
   const sources: DocSource[] = [];
   for (const [path, markdown] of Object.entries(HANDBOOK)) sources.push({ id: `handbook:${path}`, group: "handbook", groupTitle: "Kernel handbook", path, markdown });
   const hostPlugins = ctx.plugins.list();
@@ -30,6 +34,7 @@ async function reindex(ctx: PluginContext): Promise<void> {
   for (const g of await readInstalledDocs()) {
     for (const page of g.pages) sources.push({ id: `${g.id}:${page.path}`, group: g.id, groupTitle: g.title, version: g.version, path: `/installed/${g.id}/${page.path}`, markdown: page.markdown });
   }
+  if (gen !== generation) return; // a newer reindex superseded this one during the disk read
   const entries = buildIndex(sources);
   const groups: DocsHubGroup[] = [];
   for (const e of entries) {
@@ -80,7 +85,7 @@ export const activate: Activate = (ctx) => {
     {
       name: "open",
       title: "Open a document",
-      description: "Show one document in the Docs Hub tab; with a slug it scrolls to that heading. Ids come from docsHub.search or docsHub.reindex.",
+      description: "Show one document in the Docs Hub tab; with a slug it scrolls to that heading. Ids come from docsHub.search.",
       params: z.object({ id: z.string().describe("the document id"), slug: z.string().optional().describe("a heading slug to scroll to") }),
       result: z.object({ id: z.string() }),
       undo: "none",

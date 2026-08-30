@@ -37,6 +37,14 @@ describe("Phase 2 gate — UI dispatches, never calls doorways", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("Phase 8: no .tsx imports the installed-plugins wiring — install/uninstall/consent go through plugins.* commands (UI-only, K17)", () => {
+    // the ONE exemption: the boot shell wires the discover step — it manages plugins through commands like everyone else
+    const offenders = Object.entries(UI)
+      .filter(([file, src]) => !file.startsWith("/src/commands/") && file !== "/src/BrollCanvasApp.tsx" && src.includes("plugins/installedWiring"))
+      .map(([file]) => file);
+    expect(offenders).toEqual([]);
+  });
+
   it("the checker sees a call and ignores the definition", () => {
     expect(offendersIn("/src/x.tsx", "void rearrange(ids);")).toEqual(["/src/x.tsx: rearrange("]);
     expect(offendersIn("/src/x.tsx", "export async function takeScreenshot() {}")).toEqual([]);

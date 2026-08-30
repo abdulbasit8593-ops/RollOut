@@ -62,6 +62,9 @@ describe("core command registry", () => {
     expect(bus.getSpec("plugins.list")!.agentVisible).toBe(true);
     const r = await bus.dispatch("plugins.enable", { id: "x" }, { source: "plugin" });
     expect(r).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("human decision") } });
+    // the uninstall confirm must be the plugin id — checked BEFORE the service loads (review round)
+    const c = await bus.dispatch("plugins.uninstall", { id: "storm-theme", confirm: "wrong", forgetSecrets: false });
+    expect(c).toMatchObject({ ok: false, error: { code: "REJECTED", detail: expect.stringContaining("storm-theme") } });
   });
 
   it("every KEY_ACTIONS id in the canvas namespace is a registered command (D4)", () => {

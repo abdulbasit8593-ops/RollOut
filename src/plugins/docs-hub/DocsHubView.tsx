@@ -37,8 +37,9 @@ export function DocsHubView() {
       return;
     }
     if (/^https?:/i.test(href)) {
-      void navigator.clipboard?.writeText(href);
-      useApp.getState().toast("Link copied — paste it in a browser");
+      const copy = navigator.clipboard?.writeText(href);
+      if (copy) copy.then(() => useApp.getState().toast("Link copied — paste it in a browser"), () => useApp.getState().toast(`Could not copy — the link is: ${href}`));
+      else useApp.getState().toast(`Open in a browser: ${href}`);
       return;
     }
     useApp.getState().toast(`No page for "${href}" here`);
@@ -49,6 +50,7 @@ export function DocsHubView() {
       <div className="dh-side">
         <input
           className="dh-search"
+          aria-label="Search the docs"
           placeholder="Search the docs…"
           value={s.query}
           onChange={(e) => {

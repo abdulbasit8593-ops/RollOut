@@ -105,6 +105,9 @@ describe("the kernel folders the rule must keep covering", () => {
         "/src/kernel/services/kernelDb.ts",
         "/src/kernel/services/databases.ts",
         "/src/kernel/kernel.ts",
+        "/src/kernel/plugins/installed.ts", // Phase 8: the installed-plugins loader stays under the rule
+        "/src/kernel/services/pluginStateIdb.ts",
+        "/src/kernel/docs/docsIndex.ts",
       ]),
     );
   });

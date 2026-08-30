@@ -7,7 +7,7 @@
  * global (K9), so `globalThis.BCV` exists before any bundle could load.
  */
 import { eventHub } from "../kernel/events/hub";
-import { createInstalledPluginsService, type InstalledPluginsService } from "../kernel/plugins/installed";
+import { createInstalledPluginsService, docsEligible, type InstalledPluginsService } from "../kernel/plugins/installed";
 import { createIdbPluginStatePersistence } from "../kernel/services/pluginStateIdb";
 import { settingsService } from "../state/settingsWiring";
 import { useApp } from "../state/appStore";
@@ -37,12 +37,13 @@ export async function discoverInstalledPlugins(): Promise<void> {
   await installedPlugins.discover();
 }
 
-// the Docs Hub indexes an installed plugin's docs/ ONLY while it is enabled (P8.3)
+// the Docs Hub indexes an installed plugin's docs/ ONLY while it is enabled AND its CURRENT version is
+// consented — an upgrade awaiting re-consent shows nothing (P8.3; review round, B2 — docsEligible is the one predicate)
 configureInstalledDocsReader(async () =>
   Promise.all(
     installedPlugins
       .list()
-      .filter((p) => p.manifest?.contributes.docs !== undefined && p.record?.enabled === true && !p.problem)
+      .filter(docsEligible)
       .map(async (p) => ({ id: p.id, title: p.manifest!.contributes.docs!.title, version: p.manifest!.version, pages: await installedPlugins.readDocs(p.id) })),
   ),
 );

@@ -17,7 +17,7 @@ import type { PluginManifest } from "../src/kernel/protocol/manifests";
 import { createPluginHost } from "../src/kernel/plugins/host";
 import type { PluginContext, SettingsAccess } from "../src/kernel/plugins/context";
 import { zipSync, strToU8 } from "fflate";
-import { createInstalledPluginsService, extractPluginZip, INSTALL_CAPS, type PluginFs } from "../src/kernel/plugins/installed";
+import { createInstalledPluginsService, docsEligible, extractPluginZip, INSTALL_CAPS, type PluginFs } from "../src/kernel/plugins/installed";
 import { listTabs, resetUi } from "../src/kernel/registry/ui";
 import { resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { resetExecutors } from "../src/kernel/registry/executors";
@@ -78,7 +78,7 @@ const GOOD: PluginManifest = {
   author: "Tester",
   version: "1.0.0",
   apiVersion: 1,
-  contributes: { tabs: [{ id: "good-tab", title: "Good" }] },
+  contributes: { tabs: [{ id: "good-tab", title: "Good" }], docs: { entry: "docs/index.md", title: "Good" } },
 };
 
 const goodFiles = (version = "1.0.0"): Record<string, string> => ({
@@ -473,7 +473,7 @@ describe("install and uninstall (P8.2, K7/K8)", () => {
     });
     await h.svc.discover();
     await h.svc.consent("good-plugin", true);
-    await expect(h.svc.install("/src/v2")).rejects.toMatchObject({ code: "REJECTED", message: expect.stringContaining("already installed") });
+    await expect(h.svc.install("/src/v2")).rejects.toMatchObject({ code: "ALREADY_INSTALLED", message: expect.stringContaining("already installed") });
     const r = await h.svc.install("/src/v2", { replace: true });
     expect(r).toEqual({ id: "good-plugin", version: "2.0.0", replaced: true });
     expect(text(h.fs!, "/appdata/plugins/good-plugin/plugin.json")).toContain("2.0.0");
@@ -524,6 +524,68 @@ describe("install and uninstall (P8.2, K7/K8)", () => {
     const h = loaderHarness({}, { noFs: true });
     await expect(h.svc.install("/x")).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
     await expect(h.svc.uninstall("x", { forgetSecrets: false })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+  });
+
+  it("review round: a broken folder FIXED on disk loads on the next discover; a third discover keeps ONE host entry and ONE plugin.installed", async () => {
+    const h = loaderHarness({ "/appdata/plugins/good-plugin/plugin.json": JSON.stringify(GOOD) }); // no bundle yet
+    await h.svc.discover();
+    expect(h.svc.list()[0].problem?.code).toBe("NOT_FOUND");
+    expect(h.host.list()).toEqual([]);
+    h.fs!.files.set("/appdata/plugins/good-plugin/ui/bundle.js", "MOD:good");
+    await h.svc.discover();
+    expect(h.svc.list()[0].problem).toBeUndefined();
+    expect(h.host.list()).toHaveLength(1);
+    await h.svc.discover();
+    expect(h.host.list()).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.events.filter((e) => e.name === "plugin.installed")).toHaveLength(1);
+  });
+
+  it("review round: a version DOWNGRADE on disk re-asks consent too (ANY version change does)", async () => {
+    const h = loaderHarness(goodFiles("1.1.0"));
+    await h.svc.discover();
+    await h.svc.consent("good-plugin", true);
+    resetUi();
+    const h2 = loaderHarness(goodFiles("1.0.0"), { records: [...h.state.map.values()] });
+    await h2.svc.discover();
+    expect(h2.svc.list()[0]).toMatchObject({ needsConsent: true, record: { version: "1.0.0", consentedVersion: "1.1.0" } });
+    expect(h2.host.list()[0].status).toBe("disabled");
+  });
+
+  it("review round: installing the plugin ONTO ITSELF (source = destination) survives — files buffer before any delete", async () => {
+    const h = loaderHarness(goodFiles(), { withRemove: true });
+    await h.svc.discover();
+    await h.svc.consent("good-plugin", true);
+    const r = await h.svc.install("/appdata/plugins/good-plugin", { replace: true });
+    expect(r).toEqual({ id: "good-plugin", version: "1.0.0", replaced: true });
+    expect(text(h.fs!, "/appdata/plugins/good-plugin/ui/bundle.js")).toBe("MOD:good");
+    expect(h.fs!.files.has("/appdata/plugins/good-plugin/docs/index.md")).toBe(true);
+    expect(h.host.list()).toMatchObject([{ status: "active" }]); // same bytes, same version — the consent stands and it resumes
+  });
+
+  it("review round: a SAME-version replace whose bundle bytes CHANGED clears the consent and stays off — new code needs a new yes", async () => {
+    const h = loaderHarness({ ...goodFiles(), "/src/tweak/plugin.json": JSON.stringify(GOOD), "/src/tweak/ui/bundle.js": "MOD:good-tweaked" }, { withRemove: true });
+    await h.svc.discover();
+    await h.svc.consent("good-plugin", true);
+    const r = await h.svc.install("/src/tweak", { replace: true });
+    expect(r.replaced).toBe(true);
+    expect(text(h.fs!, "/appdata/plugins/good-plugin/ui/bundle.js")).toBe("MOD:good-tweaked");
+    expect(h.svc.list()[0]).toMatchObject({ needsConsent: true, record: { consentedVersion: null, enabled: false } });
+    expect(h.host.list()[0].status).toBe("disabled");
+    expect(listTabs()).toEqual([]); // the new code did NOT run
+  });
+
+  it("review round: docsEligible — enabled alone is not enough, the CURRENT version must be consented (the Docs Hub filter)", async () => {
+    const h = loaderHarness(goodFiles());
+    await h.svc.discover();
+    expect(docsEligible(h.svc.list()[0])).toBe(false);
+    await h.svc.consent("good-plugin", true);
+    expect(docsEligible(h.svc.list()[0])).toBe(true);
+    resetUi();
+    const h2 = loaderHarness(goodFiles("1.1.0"), { records: [...h.state.map.values()] });
+    await h2.svc.discover();
+    expect(h2.svc.list()[0].record?.enabled).toBe(true); // still flagged on from 1.0.0…
+    expect(docsEligible(h2.svc.list()[0])).toBe(false); // …but 1.1.0 was never consented — its docs stay out of the Hub
   });
 });
 

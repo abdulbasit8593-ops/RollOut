@@ -66,6 +66,9 @@ export interface InstalledPlugin {
   problem?: KernelErrorLike;
 }
 
+/** May this plugin's docs/ appear in the Docs Hub? Enabled AND the CURRENT version consented — an upgrade awaiting re-consent shows nothing (review round, B2). */
+export const docsEligible = (p: InstalledPlugin): boolean => p.manifest?.contributes.docs !== undefined && !p.problem && p.record?.enabled === true && p.record.consentedVersion === p.manifest.version;
+
 export interface InstalledPluginsDeps {
   fs: PluginFs | null;
   importBundle: BundleImporter;
@@ -297,6 +300,8 @@ export function createInstalledPluginsService(deps: InstalledPluginsDeps): Insta
       await loadOne(await deps.fs.pluginsDir(), id);
       const np = plugins.get(id);
       if (np && !np.problem && np.record?.enabled && consented(np)) await deps.host.activate(id);
+      // announce even when the plugin stays inert, so the Plugins card and the consent screen refresh (review round, A6)
+      deps.hub.emit("plugin.installed", { pluginId: id, version: np?.manifest?.version ?? p.manifest?.version ?? "0.0.0", origin: "appData" }, { pluginId: id });
       log("info", id, `reloaded — ${np?.problem ? `broken: ${np.problem.message}` : `version ${np?.manifest?.version}, ${deps.host.list().find((x) => x.manifest.id === id)?.status ?? "not registered"}`}`, undefined, { pluginId: id });
     },
 
@@ -349,7 +354,16 @@ export function createInstalledPluginsService(deps: InstalledPluginsDeps): Insta
       const already = plugins.get(m.id);
       const replaced = already !== undefined;
       if (replaced && !opts.replace) {
-        throw new KernelError("REJECTED", `"${m.id}" is already installed (version ${already.manifest?.version ?? "unknown"}).`, `Pass replace to overwrite it with ${m.version} — consent is asked again when the version changes.`);
+        throw new KernelError("ALREADY_INSTALLED", `"${m.id}" is already installed (version ${already.manifest?.version ?? "unknown"}).`, `Pass replace to overwrite it with ${m.version} — consent is asked again when the version or the code changes.`);
+      }
+      // a SAME-version replace with different bundle bytes must re-ask consent — the old yes does not cover new code (review round, A3)
+      let sameVersionBundleChanged = false;
+      if (replaced && already.manifest?.version === m.version && already.record?.consentedVersion === m.version) {
+        try {
+          sameVersionBundleChanged = (await fs.readTextFile(fs.join(dest, "ui", "bundle.js"))) !== new TextDecoder().decode(files["ui/bundle.js"]);
+        } catch {
+          sameVersionBundleChanged = true;
+        }
       }
       if (hostHas(m.id)) await deps.host.unregister(m.id);
       const oldRecord = (await deps.state.getAll()).find((r) => r.id === m.id);
@@ -373,7 +387,13 @@ export function createInstalledPluginsService(deps: InstalledPluginsDeps): Insta
       const p = plugins.get(m.id);
       if (p?.problem) throw new KernelError(p.problem.code, p.problem.message, p.problem.detail);
       if (replaced) deps.hub.emit("plugin.installed", { pluginId: m.id, version: m.version, origin: "appData" }, { pluginId: m.id }); // a first install emits inside loadOne
-      if (p?.record?.enabled && consented(p)) await deps.host.activate(m.id); // a same-version replace resumes where it was
+      if (p?.record && sameVersionBundleChanged) {
+        p.record = { ...p.record, enabled: false, consentedVersion: null };
+        await deps.state.put(p.record);
+        flags(p);
+        await deps.host.setEnabled(m.id, false); // the host entry was registered enabled before the reset
+      }
+      if (p?.record?.enabled && consented(p)) await deps.host.activate(m.id); // an unchanged same-version replace resumes where it was
       const standing = p?.needsConsent ? "waiting for consent in Settings → Plugins" : p?.record?.enabled ? "active" : "disabled";
       log("info", m.id, `installed ${m.id} ${m.version}${replaced ? " (replaced)" : ""} — ${standing}`, undefined, { pluginId: m.id });
       deps.toast(p?.needsConsent ? `Plugin "${m.name}" installed — review it in Settings → Plugins` : `Plugin "${m.name}" ${m.version} installed`);

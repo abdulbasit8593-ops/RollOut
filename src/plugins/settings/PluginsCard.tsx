@@ -3,14 +3,17 @@
  * with its status — `failed` shows the error with its detail and a copy
  * button — and the auto-rendered form for its declared settings. Installed
  * plugins (origin appData) additionally get the consent badge, the on/off
- * toggle, Reload (the author's fast loop) and Uninstall; broken installed
- * folders are listed with their problem; the header installs from a folder or
- * a .zip. Everything dispatches commands — the card owns no logic.
+ * toggle, Reload (the author's fast loop) and Uninstall (an inline confirm
+ * panel: the secrets checkbox + type-the-id — one honest Cancel, review
+ * round A4); broken installed folders are listed with their problem; the
+ * header installs from a folder or a .zip. Everything dispatches commands —
+ * the card owns no logic.
  */
 import { useCallback, useEffect, useState } from "react";
 import { on } from "../../kernel/events/hub";
 import { run } from "../../commands/ui";
 import { settingsService } from "../../kernel/services/settings";
+import { useApp } from "../../state/appStore";
 import { SettingsForm } from "./SettingsForm";
 import { reviewPlugin } from "./ConsentOverlay";
 
@@ -53,49 +56,74 @@ async function pickAndInstall(zip: boolean): Promise<void> {
   );
   if (typeof path !== "string") return;
   const r = await run("plugins.install", { path });
-  if (!r.ok && r.error?.code === "REJECTED" && r.error.message.includes("already installed")) {
-    if (window.confirm(`${r.error.message} Replace it? Consent is asked again when the version changed.`)) await run("plugins.install", { path, replace: true });
+  if (!r.ok && r.error?.code === "ALREADY_INSTALLED") {
+    if (window.confirm(`${r.error.message} Replace it? Consent is asked again when the version or the code changed.`)) await run("plugins.install", { path, replace: true });
   }
 }
 
-/** Uninstall: name what goes, ask about the secrets, then type the id (K7 — deleting is not undoable). */
-function uninstallFlow(p: { id: string; name?: string; dir: string }): void {
-  if (!window.confirm(`Uninstall "${p.name ?? p.id}"?\n\nIts folder (${p.dir}) and its stored settings are deleted. This cannot be undone.`)) return;
-  const forgetSecrets = window.confirm("Also forget its stored secrets (API keys, tokens)?\n\nOK = forget them too · Cancel = keep them for a later reinstall");
-  const typed = window.prompt(`Type the plugin id (${p.id}) to confirm:`);
-  if (typed === null) return;
-  if (typed !== p.id) {
-    window.alert("The id did not match — nothing was deleted.");
-    return;
-  }
-  void run("plugins.uninstall", { id: p.id, confirm: typed, forgetSecrets });
-}
-
-function InstalledActions({ p }: { p: InstRow }) {
+/** The inline uninstall confirm (K7): names what goes, the secrets checkbox, type the id — Cancel really cancels. */
+function UninstallPanel({ p, onDone }: { p: InstRow; onDone: () => void }) {
+  const [forget, setForget] = useState(false);
+  const [typed, setTyped] = useState("");
   return (
-    <div className="plugin-actions">
-      {p.needsConsent && (
-        <button className="panel-btn consent-review" onClick={() => reviewPlugin(p.id)}>
-          Review &amp; enable…
+    <div className="set-danger-confirm">
+      <div className="set-warn">Uninstall "{p.name ?? p.id}"?</div>
+      <div className="lib-note">Its folder ({p.dir}) and its stored settings are deleted. This cannot be undone.</div>
+      <label className="lib-note">
+        <input type="checkbox" checked={forget} onChange={(e) => setForget(e.target.checked)} /> also forget its stored secrets (API keys, tokens) — keep them for a later reinstall otherwise
+      </label>
+      <input className="dh-search" placeholder={`type ${p.id} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type the plugin id to confirm" />
+      <div className="set-row">
+        <button className="panel-btn" onClick={onDone}>
+          Cancel
         </button>
-      )}
-      {p.declined && (
-        <button className="panel-btn" title="You declined this version — review it again" onClick={() => reviewPlugin(p.id)}>
-          Review again…
+        <button
+          className="panel-btn danger"
+          disabled={typed !== p.id}
+          onClick={() => {
+            onDone();
+            void run("plugins.uninstall", { id: p.id, confirm: typed, forgetSecrets: forget }).then((r) => {
+              // a tombstoned uninstall must be visible, not a Terminal secret (review round, A5)
+              if (r.ok && !(r.value as { removed: boolean }).removed) useApp.getState().toast(`Uninstalled — the folder could not be deleted; remove it by hand: ${p.dir}`);
+            });
+          }}
+        >
+          Delete
         </button>
-      )}
-      {!p.needsConsent && !p.declined && !p.problem && (
-        <button className="panel-btn" onClick={() => void run(p.enabled ? "plugins.disable" : "plugins.enable", { id: p.id })}>
-          {p.enabled ? "Disable" : "Enable"}
-        </button>
-      )}
-      <button className="panel-btn" title="Deactivate, re-read the folder and import a FRESH bundle — the author's fast loop" onClick={() => void run("plugins.reload", { id: p.id })}>
-        Reload
-      </button>
-      <button className="panel-btn danger" onClick={() => uninstallFlow(p)}>
-        Uninstall…
-      </button>
+      </div>
     </div>
+  );
+}
+
+function InstalledActions({ p, reload }: { p: InstRow; reload: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <div className="plugin-actions">
+        {p.needsConsent && (
+          <button className="panel-btn consent-review" onClick={() => reviewPlugin(p.id)}>
+            Review &amp; enable…
+          </button>
+        )}
+        {p.declined && (
+          <button className="panel-btn" title="You declined this version — review it again" onClick={() => reviewPlugin(p.id)}>
+            Review again…
+          </button>
+        )}
+        {!p.needsConsent && !p.declined && !p.problem && (
+          <button className="panel-btn" onClick={() => void run(p.enabled ? "plugins.disable" : "plugins.enable", { id: p.id })}>
+            {p.enabled ? "Disable" : "Enable"}
+          </button>
+        )}
+        <button className="panel-btn" title="Deactivate, re-read the folder and import a FRESH bundle — the author's fast loop" onClick={() => void run("plugins.reload", { id: p.id }).then(reload)}>
+          Reload
+        </button>
+        <button className="panel-btn danger" onClick={() => setConfirming((v) => !v)}>
+          Uninstall…
+        </button>
+      </div>
+      {confirming && <UninstallPanel p={p} onDone={() => setConfirming(false)} />}
+    </>
   );
 }
 
@@ -158,11 +186,11 @@ export function PluginsCard() {
                   declined
                 </span>
               )}
-              <span className={`plugin-status ${p.status}`} title={STATUS_HINT[p.status]}>
+              <span className={`plugin-status ${p.status}`} title={inst?.needsConsent ? "waiting for your consent — Review & enable" : STATUS_HINT[p.status]}>
                 {p.status}
               </span>
             </div>
-            {inst && <InstalledActions p={inst} />}
+            {inst && <InstalledActions p={inst} reload={load} />}
             {p.error && (
               <div className="fail-reason">
                 <b>{p.error.code}</b> {p.error.message}
@@ -193,7 +221,7 @@ export function PluginsCard() {
               {i.problem.detail && <pre className="term-detail">{i.problem.detail}</pre>}
             </div>
           )}
-          <InstalledActions p={i} />
+          <InstalledActions p={i} reload={load} />
         </div>
       ))}
       {settingsService
