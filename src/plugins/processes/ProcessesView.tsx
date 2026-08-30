@@ -1,0 +1,242 @@
+/**
+ * The Processes tab (Phase 4, P4.6): what the kernel is doing right now.
+ *   • active runs — label · kind · card link · status (stalled = yellow, not a
+ *     status) · waited · elapsed · progress note · Cancel
+ *   • recently finished runs (the registry's ring)
+ *   • pressure: queue slots, ingest depth, the busy counter, terminal lines
+ *   • the ONE shared engine chip, and the tail of the action log
+ * Renders fine with zero runs. The registry is read through one cached
+ * snapshot (useSyncExternalStore) invalidated by run.* events and, while
+ * something is active, by a 1 s tick (elapsed times, stall detection); every
+ * mutation goes through the bus (`run(...)`). Since Phase 7 this is a core
+ * PLUGIN (src/plugins/processes/): the tab is a contribution, and the run.*
+ * subscription below is made by activate() through ctx.events (disposed on
+ * deactivate) — the proof that contributions work.
+ */
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Ban, Crosshair, XCircle } from "lucide-react";
+import { runRegistry, type RunView } from "../../kernel/runs/runRegistry";
+import { commandBus } from "../../kernel/commands/bus";
+import { queueStats } from "../../gen/jobQueue";
+import { ingestStats } from "../../state/controller";
+import { useApp } from "../../state/appStore";
+import { canvasStore } from "../../state/canvasStore";
+import { useTerminal } from "../../terminal/terminalStore";
+import { run } from "../../commands/ui";
+import { EngineChip } from "../../gen/EngineChip";
+import { mediaService } from "../../kernel/media/mediaService";
+import "../../media/mediaWiring";
+
+/* ---- the registry as an external store: one cached snapshot, invalidated by events and the tick ---- */
+let version = 0;
+let cachedVersion = -1;
+let cached = runRegistry.getRuns();
+const listeners = new Set<() => void>();
+/** Invalidate the cached registry snapshot — activate() subscribes this to run.* through ctx.events. */
+export function invalidateRuns(): void {
+  version++;
+  for (const l of listeners) l();
+}
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+function snapshot() {
+  if (cachedVersion !== version) {
+    cached = runRegistry.getRuns();
+    cachedVersion = version;
+  }
+  return cached;
+}
+function useRuns() {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/** A clock that only ticks while it is needed (ms = 0 → no interval). */
+function useTick(ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (ms <= 0) return;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      invalidateRuns(); // elapsed / stalled are derived at read time
+    }, ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+const ACTIVE_CAP = 50;
+const RECENT_CAP = 30;
+const secs = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
+const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour12: false });
+
+/** Show the run's card: switch to its canvas first (a run outlives tab switches), then the canvas view, then focus. */
+async function showNode(r: RunView): Promise<void> {
+  if (!r.nodeId) return;
+  if (r.canvasId && r.canvasId !== canvasStore.getState().id) {
+    const sw = await run("workspace.switchCanvas", { canvasId: r.canvasId });
+    if (!sw.ok) return;
+  }
+  const v = await run("view.set", { view: "canvas" });
+  if (!v.ok) return;
+  useApp.getState().setPendingFocus({ key: "id", value: r.nodeId });
+}
+
+async function cancelRun(runId: string): Promise<void> {
+  const r = await run("run.cancel", { runId });
+  if (r.ok) useApp.getState().toast("Run cancelled");
+}
+
+function HeaderRow() {
+  return (
+    <div className="proc-row proc-header">
+      <span>run</span><span>kind</span><span /><span>status</span><span>waited</span><span>elapsed</span><span>progress</span><span />
+    </div>
+  );
+}
+
+function RunRow({ r, now }: { r: RunView; now: number }) {
+  const waited = r.startedAt !== undefined ? r.startedAt - r.createdAt : now - r.createdAt;
+  const elapsed = r.startedAt !== undefined ? (r.endedAt ?? now) - r.startedAt : 0;
+  const statusClass = r.stalled ? "stalled" : r.status;
+  const progress = r.progress?.pct !== undefined ? `${Math.round(r.progress.pct)}% ${r.progress.note ?? ""}` : (r.progress?.note ?? "");
+  return (
+    <div className={`proc-row ${statusClass}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
+      <span className="proc-label ell">{r.label}</span>
+      <span className="proc-kind" title={r.pluginId ? `plugin ${r.pluginId}` : "core"}>{r.kind}</span>
+      {r.nodeId ? (
+        <button className="chip-btn" title="Show this card on the canvas" onClick={() => void showNode(r)}>
+          <Crosshair size={11} /> card
+        </button>
+      ) : (
+        <span />
+      )}
+      <span className={`proc-status ${statusClass}`}>{r.stalled ? "stalled" : r.status}</span>
+      <span className="proc-ms" title="waited for a slot">{secs(waited)}</span>
+      <span className="proc-ms" title="running time">{r.startedAt !== undefined ? secs(elapsed) : "—"}</span>
+      <span className="proc-note ell">{r.error ? r.error.message : progress}</span>
+      {r.cancellable ? (
+        <button className="chip-btn" title="Cancel this run" onClick={() => void cancelRun(r.runId)}>
+          <XCircle size={11} /> Cancel
+        </button>
+      ) : (
+        <span />
+      )}
+    </div>
+  );
+}
+
+export function ProcessesView() {
+  const { active, recent } = useRuns();
+  const now = useTick(active.length > 0 ? 1000 : 2000); // idle: a slow tick keeps the Media card honest (video slots move without runs)
+  const queue = queueStats();
+  const ingest = ingestStats();
+  const pending = useApp((s) => s.queuePending);
+  const termCount = useTerminal((s) => s.entries.length);
+  const actions = useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);
+  const media = mediaService.stats(); // re-read on every render (the tick while runs are active, run.* events, store changes)
+  const mb = (media.blobBytesEstimate / (1024 * 1024)).toFixed(1);
+  const cancellable = active.filter((r) => r.cancellable).length;
+  const stalled = active.filter((r) => r.stalled).length;
+  const shownActive = active.slice(0, ACTIVE_CAP);
+  const shownRecent = recent.slice(0, RECENT_CAP);
+
+  return (
+    <div className="processes-view">
+      <div className="proc-cards">
+        <div className="proc-card">
+          <div className="proc-card-title">Engine</div>
+          <EngineChip />
+        </div>
+        <div className="proc-card">
+          <div className="proc-card-title">Generation queue</div>
+          <div className="proc-big">{queue.running}<small> running</small></div>
+          <div className="proc-sub">{queue.queued} waiting for a slot</div>
+        </div>
+        <div className="proc-card">
+          <div className="proc-card-title">Ingest</div>
+          <div className="proc-big">{ingest.pending}<small> probes</small></div>
+          <div className="proc-sub">running + waiting (not cancellable)</div>
+        </div>
+        <div className="proc-card">
+          <div className="proc-card-title">Busy counter</div>
+          <div className="proc-big">{pending}</div>
+          <div className="proc-sub">generations + ingests still in flight (the status bar shows this)</div>
+        </div>
+        <div className="proc-card" title="The media plane (Phase 5): one object URL per clip per session — this number must not move when you switch tabs">
+          <div className="proc-card-title">Media</div>
+          <div className="proc-big">{media.urls}<small> URLs · {mb} MB</small></div>
+          <div className="proc-sub">{media.activeVideoSlots} video slot{media.activeVideoSlots === 1 ? "" : "s"} (peak {media.peakVideoSlots}) · probe cache {media.probeCacheHits} hit / {media.probeCacheMisses} miss · URL cache {media.urlCacheHits} hit / {media.urlCacheMisses} read · {media.foreignUrls} foreign</div>
+        </div>
+        <div className="proc-card">
+          <div className="proc-card-title">Terminal</div>
+          <div className="proc-big">{termCount}<small> lines</small></div>
+          <div className="proc-sub">{actions.length} actions logged</div>
+        </div>
+      </div>
+
+      <div className="proc-section">
+        <div className="proc-head">
+          <span className="proc-title">Active runs</span>
+          <em>{active.length > ACTIVE_CAP ? `${ACTIVE_CAP} of ${active.length}` : active.length}</em>
+          {stalled > 0 && <span className="proc-status stalled">{stalled} stalled — no signal for 2 min</span>}
+          <span className="grow" />
+          {cancellable > 0 && (
+            <button className="chip-btn" title="Cancel every queued or running generation" onClick={() => void run("run.cancelAll", {})}>
+              <Ban size={11} /> Cancel all ({cancellable})
+            </button>
+          )}
+        </div>
+        {active.length === 0 ? (
+          <div className="term-empty">Nothing is running. Press Run on a generator or drop media onto the canvas.</div>
+        ) : (
+          <div className="proc-table">
+            <HeaderRow />
+            {shownActive.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+            {active.length > ACTIVE_CAP && <div className="term-empty">+{active.length - ACTIVE_CAP} more</div>}
+          </div>
+        )}
+      </div>
+
+      <div className="proc-section">
+        <div className="proc-head">
+          <span className="proc-title">Recently finished</span>
+          <em>{recent.length > RECENT_CAP ? `${RECENT_CAP} of ${recent.length}` : recent.length}</em>
+        </div>
+        {recent.length === 0 ? (
+          <div className="term-empty">Finished runs (the last 100) will be listed here.</div>
+        ) : (
+          <div className="proc-table">
+            <HeaderRow />
+            {shownRecent.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+          </div>
+        )}
+      </div>
+
+      <div className="proc-section">
+        <div className="proc-head">
+          <span className="proc-title">Last actions</span>
+          <em>{actions.length}</em>
+        </div>
+        {actions.length === 0 ? (
+          <div className="term-empty">Commands you run will be listed here.</div>
+        ) : (
+          <div className="actions-body proc-actions">
+            {[...actions].reverse().slice(0, 12).map((e) => (
+              <div key={e.id} className={`actions-row ${e.ok ? "" : "err"}`} title={e.error ? `${e.error.code}: ${e.error.message}` : undefined}>
+                <span className="term-time">{time(e.ts)}</span>
+                <span className={`actions-src src-${e.source}`}>{e.source}</span>
+                <span className="actions-name">{e.name}</span>
+                <span className="actions-ms">{e.durationMs} ms</span>
+                <span className="actions-ok">{e.ok ? "ok" : e.error?.code ?? "error"}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

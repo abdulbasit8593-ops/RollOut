@@ -21,7 +21,6 @@ import { kernel } from "../commands/kernelWiring";
 import { DocsView } from "../docs/DocsView";
 import { LibraryView } from "../library/LibraryView";
 import { PromptsView } from "../prompts/PromptsView";
-import { ProcessesView } from "../processes/ProcessesView";
 import { SettingsView } from "../docs/SettingsView";
 
 export const pluginHost: PluginHost = createPluginHost({
@@ -54,9 +53,8 @@ export const pluginHost: PluginHost = createPluginHost({
 registerTab({ id: "docs", title: "Documents", order: 10, scope: "project", icon: "FileText", component: DocsView, pluginId: "core" });
 registerTab({ id: "canvas", title: "Canvas", order: 20, scope: "project", icon: "Workflow", component: null, pluginId: "core" });
 registerTab({ id: "library", title: "Library", order: 20, scope: "global", icon: "LibraryBig", component: LibraryView, pluginId: "core" });
-// until their plugins land (P7.5 Tasks 4-6) the three converted tabs are registered here as core
+// until their plugins land (P7.5 Tasks 5-6) the two remaining converted tabs are registered here as core
 registerTab({ id: "prompts", title: "Prompts", order: 10, scope: "global", icon: "BookOpen", component: PromptsView, pluginId: "core" });
-registerTab({ id: "processes", title: "Processes", order: 30, scope: "global", icon: "Activity", component: ProcessesView, pluginId: "core" });
 registerTab({ id: "settings", title: "Settings", order: 40, scope: "global", icon: "Settings", iconOnly: true, component: SettingsView, pluginId: "core" });
 
 /** Activate every registered plugin with a boot trace; never throws (the host contains each failure). */

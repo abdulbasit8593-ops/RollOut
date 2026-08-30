@@ -353,3 +353,24 @@ describe("node types from plugins — executors run inside kernel runs (J13)", (
     expect(executorFor("weatherGen")).toBeUndefined();
   });
 });
+
+describe("the core plugins (P7.5) on a fresh host", () => {
+  it("processes registers its tab through the host; a disabled core plugin registers but never activates", async () => {
+    const { registerCorePlugins, CORE_PLUGINS } = await import("../src/plugins/registerCore");
+    const h = harness();
+    registerCorePlugins(h.host, CORE_PLUGINS, new Set());
+    await h.host.activateAll();
+    expect(h.host.list().map((p) => [p.manifest.id, p.status])).toEqual(CORE_PLUGINS.map((p) => [p.manifest.id, "active"]));
+    expect(listTabs().map((t) => t.id)).toContain("processes");
+    expect(h.hub.listenerCount("run.*")).toBeGreaterThanOrEqual(1);
+    await h.host.deactivate("processes");
+    expect(listTabs().map((t) => t.id)).not.toContain("processes");
+
+    const h2 = harness();
+    resetUi();
+    registerCorePlugins(h2.host, CORE_PLUGINS, new Set(["processes"]));
+    await h2.host.activateAll();
+    expect(h2.host.list().find((p) => p.manifest.id === "processes")?.status).toBe("disabled");
+    expect(listTabs().map((t) => t.id)).not.toContain("processes");
+  });
+});
