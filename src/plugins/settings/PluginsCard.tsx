@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { on } from "../../kernel/events/hub";
 import { run } from "../../commands/ui";
+import { settingsService } from "../../kernel/services/settings";
 import { SettingsForm } from "./SettingsForm";
 
 interface Row {
@@ -58,6 +59,17 @@ export function PluginsCard() {
           <SettingsForm pluginId={p.id} />
         </div>
       ))}
+      {settingsService
+        .describe()
+        .filter((d) => d.pluginId !== "kernel" && !plugins.some((p) => p.id === d.pluginId) && d.specs.length > 0)
+        .map((d) => (
+          <div key={d.pluginId} className="set-card plugin-card">
+            <div className="panel-title">
+              {d.pluginName} <small className="lib-note">app · not a plugin yet</small>
+            </div>
+            <SettingsForm pluginId={d.pluginId} />
+          </div>
+        ))}
     </div>
   );
 }

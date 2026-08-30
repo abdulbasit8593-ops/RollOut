@@ -6,8 +6,6 @@ import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
 import { registerDbCloser } from "../kernel/services/databases";
 import { unzipSync, strFromU8 } from "fflate";
-import { invoke } from "@tauri-apps/api/core";
-import { isTauri } from "../platform/platform";
 import { useApp } from "../state/appStore";
 import { newId } from "../utils/ids";
 import {
@@ -25,6 +23,7 @@ import {
   type DocxPara,
 } from "./docsCore";
 import { log } from "../terminal/terminalStore";
+import { resolveOpenRouterKey } from "./openrouterKey";
 import { oldestProjectId, useProjects } from "../projects/projectsStore";
 import {
   DEFAULT_EXTRAS,
@@ -322,18 +321,13 @@ export const useDocs = create<DocsState>((set, get) => {
       const doc = get().docs[docId];
       if (!doc || doc.source.length === 0) return;
       const toast = useApp.getState().toast;
-      let key: string | null = null;
-      if (isTauri) {
-        try {
-          key = await invoke<string | null>("env_var", { name: "OPENROUTER_API_KEY" });
-        } catch {
-          key = null;
-        }
-      }
+      // Phase 7 (P7.2.5): the declared secret first, the environment variable only while it is unset
+      const { key, source } = await resolveOpenRouterKey();
       if (!key) {
-        toast("OPENROUTER_API_KEY not found in your environment");
+        toast("No OpenRouter key — set it in Settings → Plugins → Documents → OpenRouter API key");
         return;
       }
+      if (source === "env") toast("Using OPENROUTER_API_KEY from the environment — store it in Settings → Documents to stop depending on it");
       toast("Asking the model to structure the script…");
       try {
         const numbered = doc.source.map((l, i) => `${i}: ${l}`).join("\n");

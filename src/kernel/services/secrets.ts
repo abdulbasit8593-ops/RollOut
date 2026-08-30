@@ -52,3 +52,23 @@ export function createIdbSecretStore(open: () => Promise<IDBPDatabase>, store: s
     keys: async (s) => ((await (await open()).getAllKeys(store)) as string[]).filter((x) => x.startsWith(`${s}/`)).map((x) => x.slice(s.length + 1)),
   };
 }
+
+/** What the Tauri adapter needs: `invoke` from @tauri-apps/api/core, injected by app wiring (the kernel imports no Tauri). */
+export type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+/**
+ * The OS keychain through the Rust `secret_*` commands (Phase 7, Task 11):
+ * Windows Credential Manager via the `keyring` crate. `keys()` cannot
+ * enumerate a keychain service — the settings service clears secrets by
+ * walking the registered specs instead, so it returns nothing here.
+ */
+export function createTauriSecretStore(invoke: InvokeFn): SecretStore {
+  return {
+    secure: true,
+    has: (service, key) => invoke<boolean>("secret_has", { service, key }),
+    get: async (service, key) => (await invoke<string | null>("secret_get", { service, key })) ?? null,
+    set: (service, key, value) => invoke<void>("secret_set", { service, key, value }),
+    delete: (service, key) => invoke<void>("secret_delete", { service, key }),
+    keys: async () => [],
+  };
+}
