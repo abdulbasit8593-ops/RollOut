@@ -1,1 +1,2 @@
+node scripts/sync-skills.mjs && git add .claude/skills
 npm run check

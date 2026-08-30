@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run && node scripts/check-theme-tokens.mjs",
+    "check": "tsc --noEmit && vitest run && node scripts/check-theme-tokens.mjs && node scripts/sync-skills.mjs --check",
     "tauri": "tauri",
     "prepare": "husky"
   },
