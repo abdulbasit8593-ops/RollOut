@@ -14,6 +14,7 @@ import { useApp } from "../state/appStore";
 import { isTauri } from "../platform/platform";
 import { term } from "./terminal/store";
 import { pluginHost } from "./hostWiring";
+import { configureInstalledDocsReader } from "./docs-hub/sources";
 import { importBundleFromSource } from "./installed/blobImporter";
 import { createTauriPluginFs } from "./installed/tauriFs";
 import { installSdkGlobal } from "./sdkGlobal";
@@ -35,3 +36,13 @@ export const installedPlugins: InstalledPluginsService = createInstalledPluginsS
 export async function discoverInstalledPlugins(): Promise<void> {
   await installedPlugins.discover();
 }
+
+// the Docs Hub indexes an installed plugin's docs/ ONLY while it is enabled (P8.3)
+configureInstalledDocsReader(async () =>
+  Promise.all(
+    installedPlugins
+      .list()
+      .filter((p) => p.manifest?.contributes.docs !== undefined && p.record?.enabled === true && !p.problem)
+      .map(async (p) => ({ id: p.id, title: p.manifest!.contributes.docs!.title, version: p.manifest!.version, pages: await installedPlugins.readDocs(p.id) })),
+  ),
+);

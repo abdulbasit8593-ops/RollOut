@@ -140,6 +140,14 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `docs.printJson` | `docId?` | none | projectOpen | yes | Write the selected document (or the one named) as JSON into the Terminal and return it — what the Terminal's Doc JSON button does. |
 | `docs.buildCanvases` | `docId` | internal | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
 
+## `docsHub.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `docsHub.search` *(plugin: docs-hub)* | `query` `limit?` | none | always | yes | Search every indexed document — the kernel handbook plus each enabled plugin's docs — over titles, frontmatter descriptions, headings and bodies. |
+| `docsHub.open` *(plugin: docs-hub)* | `id` `slug?` | none | always | yes | Show one document in the Docs Hub tab; with a slug it scrolls to that heading. Ids come from docsHub.search. |
+| `docsHub.reindex` *(plugin: docs-hub)* | — | none | always | yes | Rebuild the documentation index now (it also rebuilds itself on every plugin change) and emit docsHub.indexed. |
+
 ## `graph.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

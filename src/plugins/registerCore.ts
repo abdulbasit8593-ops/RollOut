@@ -12,6 +12,7 @@ import * as processes from "./processes";
 import * as prompts from "./prompts";
 import * as settings from "./settings";
 import * as terminal from "./terminal";
+import * as docsHub from "./docs-hub";
 
 export interface CorePlugin {
   manifest: PluginManifest;
@@ -19,7 +20,7 @@ export interface CorePlugin {
 }
 
 /** Converted in P7.5 order: processes → prompts → settings → terminal. */
-export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal];
+export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub];
 
 export const DISABLED_CORE_PLUGINS = new Set<string>();
 
