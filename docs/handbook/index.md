@@ -10,7 +10,7 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | Page | What it covers | Status |
 | --- | --- | --- |
 | [commands.md](commands.md) | `CommandSpec`, invocation/result envelopes, naming, the bus pipeline, registering, the I12 scope | Phase 2: the bus is live |
-| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 87 core commands after Phase 8 (+ the plugin commands, marked) |
+| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 88 core commands after Phase 9 (+ the plugin commands, marked) |
 | [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live; Phase 4 added `run.*` + `engine.modeChanged` |
 | [runs-and-processes.md](runs-and-processes.md) | the run registry (guarantee/enrich split), the state machine, cancellation end to end, the Processes tab, `KernelApi`/`system.snapshot`, the `NOT_CONFIGURED` story | Phase 4: runs are live |
 | [media-plane.md](media-plane.md) | handles, the kernel URL cache, the probe cache, video slots, the seven golden rules with instruments, the life of one video, the named exceptions | Phase 5: the media plane is live |

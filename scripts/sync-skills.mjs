@@ -19,8 +19,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGINS_DIR = join(ROOT, "src", "plugins");
 const SKILLS_DIR = join(ROOT, ".claude", "skills");
 const CHECK = process.argv.includes("--check");
-const MARKER = "AUTO-SYNCED";
-const markerFor = (id) => `<!-- ${MARKER} from src/plugins/${id}/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->`;
+// The FULL comment prefix, not a bare word: a hand-written skill whose PROSE merely mentions
+// "AUTO-SYNCED" must never be mistaken for a mirror (that once deleted bcv-plugin-author — Phase 9 fix).
+const MARKER = "<!-- AUTO-SYNCED from src/plugins/";
+const markerFor = (id) => `<!-- AUTO-SYNCED from src/plugins/${id}/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->`;
 
 /** index.md → SKILL.md: the marker goes right after the frontmatter block. */
 function toSkill(id, md) {

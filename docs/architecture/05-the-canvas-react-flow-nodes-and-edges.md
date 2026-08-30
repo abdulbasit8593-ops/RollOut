@@ -338,6 +338,7 @@ The `"in"` handles on result cards are target handles, but for any *media* sourc
 **(e) Phase 1.** The status branches no longer compare `d.status` inline: both result cards call the pure helper [`genStatusPresentation`](../../src/canvas/nodes/genStatus.ts) (`{ kind, label, className, isError, spin }`) and branch on `p.kind` — `queued`, `generating` and the new gray `cancelled` state share one block, `failed` is red, `ready` shows the media. The helper is unit-tested in `tests/genStatus.test.ts` because the cards themselves cannot render in vitest's Node environment.
 
 ### 5.9 `src/canvas/nodes/GenVideoNode.tsx` — a generated video result
+n> **Phase 9 (bug fix, L7):** the fullscreen button now plays the real clip when ready (the poster opens as an IMAGE otherwise) — see chapter 08 §5.14 and chapter 17.
 
 **(a)** Header ([1–6](../../src/canvas/nodes/GenVideoNode.tsx#L1)): "HOVERING plays the clip inline, muted, right inside the card — no floating preview. Only the hovered card ever mounts a `<video>`, so the one-decoder rule holds."
 

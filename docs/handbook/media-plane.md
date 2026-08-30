@@ -65,7 +65,7 @@ Decoders are the scarce resource. Every mounted `<video>` reports a slot: the si
 generated on the canvas        bytes → `genvid:<id>` once, poster → `poster:genvid:<id>` once (genFeature)
         │  no second write; the card's <video> resolves `genvid:<id>` through the URL cache (one mint)
         ▼
-visible in Studio (Phase 9)    the kernel pool: readyVideoPool(nodes) → { handle: {src:"blob", key:"genvid:<id>"}, meta }
+visible in Studio (LIVE since Phase 9: ctx.media.pool())    the kernel pool: readyVideoPool(nodes) → { handle: {src:"blob", key:"genvid:<id>"}, meta }
         │  no re-read, no re-probe: the SAME handle, the SAME cached URL; `studio.poolChanged` carries ids only
         ▼
 cataloged in the Library       Send-to-Library / double-click → ONE `br_<fingerprint>` item whose

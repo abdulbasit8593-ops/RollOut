@@ -111,8 +111,9 @@ KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be
 | `settings` | tab (icon-only), sections FlowPilot / Plugins / Theme / Danger zone, 3 commands | sections from other slices come through the kernel service `registerSettingsSection` |
 | `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
 | `docs-hub` | tab `docs-hub`, 3 commands, event `docsHub.indexed` | one search over the handbook + every enabled plugin's docs (Phase 8) |
+| `studio` | project tab `studio`, 8 commands, database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): built only on the public ctx — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run |
 
-Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 9+ backlog).
+Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 10+ backlog).
 
 ## Where things are enforced
 

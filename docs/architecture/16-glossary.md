@@ -260,6 +260,7 @@
 - **polling** — asking "are you done yet?" repeatedly with a short sleep, until done or timeout. *(09)*
 - **port** — a number a server listens on; Vite uses `5173` (strict, so Tauri can find it). *(02)*
 - **port (node)** — one handle on a card, as the manifest declares it: `id`, `direction` (`in` = target, `out` = source), `dataType`, `capacity`, `label`, and optionally `system` (kernel-owned: only result edges — a generator's `out`, a result card's `in`), `predicate` (a rule by id), `resolveType` (read the real type from node data, e.g. an asset's `kind`). *(05, 17)*
+- **pool (media / Studio)** — the kernel selector `readyVideoPool`: every READY video of the OPEN canvas as `{ nodeId, nodeType, name, handle, meta }`; plugins read it as `ctx.media.pool()`, and `studio.poolChanged` announces changes (ids only, throttled). *(08, 17)*
 - **poster / poster key** — the thumbnail image of a clip or image (JPEG, ≤ 340 px long edge) stored in the blob store under a key like `poster:<nodeId>`; `usePosterUrl(key)` turns it into an `<img src>`. *(03, 04, 08)*
 - **predicate (connection)** — a small function a port names by id (`predicate: "videoRefsAllowed"`) and the registry calls with the two nodes and the source's resolved data type; JSON cannot hold a function, so the manifest names it. Today's one: a video may enter `videoGen.ref` only on Omni Flash + Ingredients. *(05, 17)*
 - **`preventDefault()` / `stopImmediatePropagation()`** — "do not do your built-in thing for this key" / "no other listener may see this event". *(15)*
@@ -310,6 +311,7 @@
 - **selection box / `SelectionMode.Partial`** — the rectangle you drag to select many nodes / "partly inside is enough". *(05)*
 - **selector** — the small function you pass to a store hook (`useApp((s) => s.view)`) that picks one piece; the component re-renders only when that piece changes (compared with `Object.is`). *(04, 05)*
 - **semver range** — `^2.11.1` = any 2.x.y ≥ 2.11.1; `~5.9.3` = any 5.9.x ≥ 5.9.3; no symbol = exactly. *(02)*
+- **sequence (Studio)** — a named, ordered list of clips saved in `broll-studio`; each clip SNAPSHOTS its MediaHandle + name/poster/duration, so it outlives the canvas card; played fullscreen as ONE cancellable run. *(17)*
 - **`seq`** — a creation counter stamped into each result's data so ordering never depends on array position (piles reorder the array). *(10)*
 - **snapshot (undo)** — a deep copy (`structuredClone`) of `{nodes, edges}` pushed onto `past` *before* a user action so Ctrl+Z can restore it; `HISTORY_LIMIT` = 50. *(04)*
 - **`snapToGrid`** — while dragging, positions round to a 16 × 16 grid. *(05)*

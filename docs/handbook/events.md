@@ -53,7 +53,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `run.progress` | the owner/transport enriched a run (`progress`) — also the heartbeat behind `stalled` | runId, pct?, note? | throttled 100 ms per run, flushed before `run.finished` |
 | `run.finished` | a run reached a terminal status | runId, kind, status, waitedMs, durationMs, error? | microtask |
 | `engine.modeChanged` | `setEngineMode` switched placeholder ⇄ flow | mode | microtask |
-| `studio.poolChanged` | the set of READY videos on the open canvas changed (the Studio pool, Phase 5) | canvasId, nodeIds (sorted) | throttled 100 ms per canvas, flushed on switch |
+| `studio.poolChanged` | the set of READY videos on the open canvas changed (the Studio pool, Phase 5; first consumer: the Studio plugin since Phase 9 — it re-reads `ctx.media.pool()`; a plugin must NEVER emit this event itself) | canvasId, nodeIds (sorted) | throttled 100 ms per canvas, flushed on switch |
 | `media.urlMinted` | the URL cache minted the FIRST object URL for a blob-store key (Phase 5) | key, bytes | microtask |
 | `media.probeCached` | a dropped file was hydrated from the probe cache — no decoder touched (Phase 5) | cacheKey, posterKey, nodeId? | microtask |
 | `media.urlReplaced` | `primePosterUrl(key, blob, replace=true)` swapped (and revoked) the URL of a key — mounted consumers re-resolve (Phase 5) | key | microtask |

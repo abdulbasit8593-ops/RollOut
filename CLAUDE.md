@@ -22,7 +22,12 @@
   `docs/index.md` in Agent-Skills format and appear in the Docs Hub (rendered from
   marked tokens — never innerHTML); `scripts/sync-skills.mjs` mirrors plugin docs
   into `.claude/skills/` (the pre-commit hook runs it — edit the plugin's `docs/`,
-  never the mirror); the webview never reads the environment (secrets only).
+  never the mirror); the webview never reads the environment (secrets only). After
+  Phase 9: the Studio tab is the REFERENCE plugin — the media pool comes only from
+  `ctx.media.pool()` (re-read on `studio.poolChanged`; never emit that event from a
+  plugin), sequences live in `broll-studio` and carry MediaHandles never blobs,
+  playback is ONE cancellable run through the fullscreen slot (`loop?`/`onEnded?`),
+  and `view.revealNode` is how anything points at a card.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

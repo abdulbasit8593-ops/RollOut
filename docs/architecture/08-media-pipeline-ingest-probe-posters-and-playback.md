@@ -353,6 +353,7 @@ The Library does its own "justified masonry" math from `tileW` ([`LibraryView.ts
 - It used to have three consumers (`"library"`, `"gallery"` in `GalleryView`, `"gallerydock"` in `GalleryDock`); the two Gallery components were never mounted and were removed in Phase 0, so `bcv:tiles:library` is the only key that gets written. Chapters 06/13 cover the rest of that story.
 
 ### 5.6 [`src/media/Fullscreen.tsx`](../../src/media/Fullscreen.tsx) — the one fullscreen viewer
+n> **Phase 9:** the slot gained `loop?` and `onEnded?` (`appStore.fullscreen`); the element is `loop={fs.loop ?? true} onEnded={fs.onEnded}` — old callers keep looping, the Studio sequence player passes `loop:false` + `onEnded` to advance. See chapter 17, L6.
 
 **Purpose.** "Fullscreen viewer for images and videos. Images: wheel zooms (toward the cursor, 1–6×), drag pans while zoomed, double-click resets. Exit with Esc, Space, or a click anywhere off the media" ([`Fullscreen.tsx:1-5`](../../src/media/Fullscreen.tsx#L1)). Note: "toward the cursor" is in the comment, but the code zooms about the element's center (`transform: translate(...) scale(...)` with pan unchanged on wheel, [`:79-84`](../../src/media/Fullscreen.tsx#L79)) — I could not find cursor-anchored math; treat that comment phrase as aspirational.
 
@@ -466,6 +467,7 @@ CSS: card [`styles.css:147-151`](../../src/styles.css#L147), hover video sizing 
 - The `(d as { blobKey?: string }).blobKey` cast ([`:30`](../../src/canvas/nodes/AssetNode.tsx#L30)) is there because `blobKey` was added to `AssetNodeData` later ([`types.ts:121-122`](../../src/types.ts#L121)); the cast is now unnecessary but harmless.
 
 ### 5.14 [`src/canvas/nodes/GenVideoNode.tsx`](../../src/canvas/nodes/GenVideoNode.tsx) — the generated-video card (inline hover video)
+n> **Phase 9 (bug fix, L7):** the fullscreen button used to reach for a never-written `d.src` and fell back to the poster JPEG as a `<video src>`. It now plays the real clip (`clipUrl` from `d.blobKey`) when ready, and shows the poster as an IMAGE otherwise.
 
 **Purpose.** "HOVERING plays the clip inline, muted, right inside the card — no floating preview. Only the hovered card ever mounts a `<video>`, so the one-decoder rule holds" ([`GenVideoNode.tsx:1-6`](../../src/canvas/nodes/GenVideoNode.tsx#L1)).
 
