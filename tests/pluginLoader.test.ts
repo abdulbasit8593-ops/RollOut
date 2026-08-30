@@ -21,7 +21,8 @@ import { createInstalledPluginsService, extractPluginZip, INSTALL_CAPS, type Plu
 import { listTabs, resetUi } from "../src/kernel/registry/ui";
 import { resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { resetExecutors } from "../src/kernel/registry/executors";
-import { resetThemes } from "../src/kernel/registry/themes";
+import { activeTheme, applyTheme, getTheme, listThemes, resetThemes } from "../src/kernel/registry/themes";
+import { registerBuiltInThemes } from "../src/theme/themes";
 import { closeKernelDb } from "../src/kernel/services/kernelDb";
 import { createIdbPluginStatePersistence, type InstalledRecord, type PluginStatePersistence } from "../src/kernel/services/pluginStateIdb";
 
@@ -169,7 +170,7 @@ interface ModInstance {
   deactivated: number;
 }
 
-function loaderHarness(files: Record<string, string | Uint8Array>, opts: { records?: InstalledRecord[]; noFs?: boolean; withRemove?: boolean } = {}) {
+function loaderHarness(files: Record<string, string | Uint8Array>, opts: { records?: InstalledRecord[]; noFs?: boolean; withRemove?: boolean; importReal?: boolean } = {}) {
   const fs = opts.noFs ? null : memFs(files);
   if (fs && opts.withRemove) {
     fs.remove = async (p: string) => {
@@ -213,6 +214,11 @@ function loaderHarness(files: Record<string, string | Uint8Array>, opts: { recor
       };
     }
     if (code === "MOD:noactivate") return { answer: 42 };
+    if (opts.importReal && code.includes("export function activate")) {
+      // Node's import() cannot take a blob URL, so the fixture bundle is evaluated the plain way:
+      // strip the single `export` keyword and hand back { activate } — the shape a real import gives.
+      return new Function(`${code.replace("export function activate", "function activate")}\nreturn { activate };`)() as Record<string, unknown>;
+    }
     throw new Error(`SyntaxError in bundle (${code})`);
   };
   const cleared: [string, { secrets: boolean }][] = [];
@@ -518,5 +524,50 @@ describe("install and uninstall (P8.2, K7/K8)", () => {
     const h = loaderHarness({}, { noFs: true });
     await expect(h.svc.install("/x")).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
     await expect(h.svc.uninstall("x", { forgetSecrets: false })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task 7 — the storm-theme example plugin, end to end (THE acceptance fixture)
+// ---------------------------------------------------------------------------
+
+const STORM = import.meta.glob("/examples/plugins/storm-theme/**", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+describe("the storm-theme example installs end-to-end (P8.2 gate)", () => {
+  beforeEach(() => {
+    resetUi();
+    resetSettingsSections();
+    resetExecutors();
+    resetThemes();
+  });
+
+  it("discover → consent → the theme registers and applies; reload survives; uninstall restores the default", async () => {
+    const files: Record<string, string> = {};
+    for (const [abs, code] of Object.entries(STORM)) files[abs.replace("/examples/plugins/storm-theme", "/appdata/plugins/storm-theme")] = code;
+    expect(Object.keys(files).sort()).toEqual(["/appdata/plugins/storm-theme/docs/index.md", "/appdata/plugins/storm-theme/plugin.json", "/appdata/plugins/storm-theme/ui/bundle.js"]);
+    registerBuiltInThemes();
+    const h = loaderHarness(files, { withRemove: true, importReal: true });
+    await h.svc.discover();
+    expect(h.svc.list()).toMatchObject([{ id: "storm-theme", needsConsent: true, manifest: { author: "B-Roll Canvas examples", contributes: { themes: [{ id: "storm" }] } } }]);
+    expect(listThemes().map((t) => t.id)).toEqual(["default", "slate"]); // nothing ran yet
+
+    await h.svc.consent("storm-theme", true);
+    expect(h.host.list()).toMatchObject([{ status: "active", trust: "trusted", origin: "appData" }]);
+    expect(getTheme("storm")).toMatchObject({ pluginId: "storm-theme", tokens: { "--accent": "#5b8cff" } });
+    applyTheme("storm");
+    expect(activeTheme()).toBe("storm");
+    expect(h.logs.some((l) => l.tag === "storm-theme" && l.text.includes("Storm ready"))).toBe(true);
+
+    await h.svc.reload("storm-theme"); // the author's loop: fresh import, theme back, one entry
+    expect(activeTheme()).toBe("default"); // the deactivate restored the default paint
+    expect(getTheme("storm")).toBeDefined();
+    expect(await h.svc.readDocs("storm-theme")).toMatchObject([{ path: "docs/index.md" }]);
+
+    const r = await h.svc.uninstall("storm-theme", { forgetSecrets: false });
+    expect(r.removed).toBe(true);
+    expect(getTheme("storm")).toBeUndefined();
+    expect(activeTheme()).toBe("default");
+    expect(h.svc.list()).toEqual([]);
+    expect([...h.fs!.files.keys()]).toEqual([]);
   });
 });

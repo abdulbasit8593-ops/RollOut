@@ -10,7 +10,7 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | Page | What it covers | Status |
 | --- | --- | --- |
 | [commands.md](commands.md) | `CommandSpec`, invocation/result envelopes, naming, the bus pipeline, registering, the I12 scope | Phase 2: the bus is live |
-| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 80 core commands after Phase 7 (+ the plugin commands, marked) |
+| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 87 core commands after Phase 8 (+ the plugin commands, marked) |
 | [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live; Phase 4 added `run.*` + `engine.modeChanged` |
 | [runs-and-processes.md](runs-and-processes.md) | the run registry (guarantee/enrich split), the state machine, cancellation end to end, the Processes tab, `KernelApi`/`system.snapshot`, the `NOT_CONFIGURED` story | Phase 4: runs are live |
 | [media-plane.md](media-plane.md) | handles, the kernel URL cache, the probe cache, video slots, the seven golden rules with instruments, the life of one video, the named exceptions | Phase 5: the media plane is live |
@@ -19,5 +19,7 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | [settings.md](settings.md) | declarative settings and secrets: spec → form → storage (keychain or the warned fallback) → `require` → `CONFIG_MISSING`; dangerous settings and the FlowPilot section; the reset | Phase 7 |
 | [theming.md](theming.md) | the 60 tokens, themes as token maps, `cssToken()`, the one-off literals that stay, fonts/CSP, the type-size backlog | Phase 7 |
 | [errors.md](errors.md) | `KernelError` house style, the canonical `CONFIG_MISSING` story, `NOT_CONFIGURED` for transports | Phase 1, Phase 7 |
+| [installing-plugins.md](installing-plugins.md) | installing from a folder or a .zip, the consent screen (arbitrary code — the honest warning), enable/disable/reload, uninstall and the secrets question, troubleshooting | Phase 8: the loader is live |
+| [plugin-author-quickstart.md](plugin-author-quickstart.md) | a third-party plugin from zero: the three-file Storm walkthrough, the single-bundle rule, `globalThis.BCV` for components, docs-as-skills, re-consent on version bumps, hot reload | Phase 8 |
 
 Source of truth for every shape: `src/kernel/protocol/` (zod schemas with `.describe()` on every field). The folder rule — no React, React Flow, Tauri, zustand or slice imports under `src/kernel/` — is enforced by `tests/kernelImports.test.ts`. The bus lives in `src/kernel/commands/`; the app registers its commands from `src/commands/` (Phase 2).

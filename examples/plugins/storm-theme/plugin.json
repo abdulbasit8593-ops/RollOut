@@ -1,0 +1,13 @@
+{
+  "id": "storm-theme",
+  "namespace": "stormTheme",
+  "name": "Storm theme",
+  "author": "B-Roll Canvas examples",
+  "description": "A deep-blue recolour of the whole app — the install demo.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "contributes": {
+    "themes": [{ "id": "storm", "name": "Storm (deep blue)" }],
+    "docs": { "entry": "docs/index.md", "title": "Storm theme" }
+  }
+}
