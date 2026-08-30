@@ -115,7 +115,13 @@ export const useStudio = create<StudioState>((set) => ({
   sequences: [],
   activeSequenceId: null,
   playing: null,
-  refreshPool: () => set((st) => ({ pool: ctx?.media.pool() ?? [], selected: st.selected })),
+  refreshPool: () =>
+    set((st) => {
+      const pool = ctx?.media.pool() ?? [];
+      // prune ids that left the pool (a canvas switch, a deleted card) — a stale "3 selected" fed
+      // raw node-id error toasts into createSequence (review round, A1); click order is preserved
+      return { pool, selected: st.selected.filter((id) => pool.some((e) => e.nodeId === id)) };
+    }),
   select: (id, mode = "one") =>
     set((st) => {
       if (mode === "toggle") return { selected: st.selected.includes(id) ? st.selected.filter((x) => x !== id) : [...st.selected, id] };
@@ -246,13 +252,22 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   const seq = seqOf(id);
   if (useStudio.getState().playing) throw new KernelError("REJECTED", "A sequence is already playing.", "Stop it first — the ✕ in Processes, or close the player.");
   if (seq.clips.length === 0) throw new KernelError("REJECTED", `"${seq.name}" has no clips.`, "Add clips from the pool first.");
+  // reserve SYNCHRONOUSLY, before the first await — a double-click on Play must not start two runs (review round, B2)
+  useStudio.setState({ playing: { runId: "pending", sequenceId: seq.id, index: -1 } });
 
+  let playable: { src: string; i: number }[];
+  let skipped: number;
   const srcs: (string | null)[] = [];
-  for (const clip of seq.clips) srcs.push(await c.media.url(clip.handle));
-  const playable = srcs.map((src, i) => ({ src, i })).filter((x): x is { src: string; i: number } => x.src !== null);
-  const skipped = seq.clips.length - playable.length;
-  if (playable.length === 0) {
-    throw new KernelError("NOT_FOUND", `No clip of "${seq.name}" can be resolved.`, "The bytes are gone (a factory reset, or deleted disk files). Rebuild the sequence from the pool.");
+  try {
+    for (const clip of seq.clips) srcs.push(await c.media.url(clip.handle));
+    playable = srcs.map((src, i) => ({ src, i })).filter((x): x is { src: string; i: number } => x.src !== null);
+    skipped = seq.clips.length - playable.length;
+    if (playable.length === 0) {
+      throw new KernelError("NOT_FOUND", `No clip of "${seq.name}" can be resolved.`, "The bytes are gone (a factory reset, or deleted disk files). Rebuild the sequence from the pool.");
+    }
+  } catch (e) {
+    useStudio.setState({ playing: null }); // the reservation dies with the throw
+    throw e;
   }
 
   const run = c.runs.start("studio.playSequence", `Play "${seq.name}" (${playable.length} clip${playable.length === 1 ? "" : "s"})`);
@@ -261,8 +276,10 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   }
 
   let pos = 0;
+  let unwatch: (() => void) | null = null; // declared BEFORE cleanup closes over it — no TDZ tripwire (review round, B3)
+  let stopping = false;
   const cleanup = () => {
-    unwatch();
+    unwatch?.();
     useStudio.setState({ playing: null });
   };
   const advance = (): void => {
@@ -281,9 +298,24 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   const showCurrent = (): void => {
     const { src, i } = playable[pos];
     const clip = seq.clips[i];
+    const myPos = pos; // a stale onEnded/onError (double "ended", a re-end during the src swap) must advance ONCE (review round, B4)
     useStudio.setState({ playing: { runId: run.runId, sequenceId: seq.id, index: i } });
     run.progress(Math.round((pos / playable.length) * 100), clip.name);
-    useApp.getState().setFullscreen({ kind: "video", src, name: `${seq.name} · ${pos + 1}/${playable.length} — ${clip.name}`, loop: false, onEnded: advance });
+    useApp.getState().setFullscreen({
+      kind: "video",
+      src,
+      name: `${seq.name} · ${pos + 1}/${playable.length} — ${clip.name}`,
+      loop: false,
+      onEnded: () => {
+        if (pos === myPos) advance();
+      },
+      onError: () => {
+        // minted but undecodable (a deleted disk file, a codec WebView2 cannot play) — skip it like an unresolvable clip (review round, A2)
+        if (pos !== myPos) return;
+        c.log.warn(`clip ${pos + 1} "${clip.name}" failed to load — skipped`);
+        advance();
+      },
+    });
   };
   run.onCancel(() => {
     cleanup();
@@ -292,8 +324,11 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   });
   showCurrent();
   // the player closing under us (Esc, ✕, backdrop) means STOP — cancel through the kernel so Processes agrees
-  const unwatch = useApp.subscribe((s2) => {
-    if (s2.fullscreen === null && !run.finished) void c.commands.dispatch("run.cancel", { runId: run.runId });
+  unwatch = useApp.subscribe((s2, prev) => {
+    if (s2.fullscreen === null && prev.fullscreen !== null && !run.finished && !stopping) {
+      stopping = true;
+      void c.commands.dispatch("run.cancel", { runId: run.runId });
+    }
   });
   return { runId: run.runId, clips: playable.length, skipped };
 }

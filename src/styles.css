@@ -2256,7 +2256,9 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .studio-card.on .lib-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .studio-card-name { font-size: 11px; color: var(--text-soft); margin-top: 4px; }
 .studio-reveal { position: absolute; top: 6px; right: 6px; opacity: 0; }
-.studio-card:hover .studio-reveal { opacity: 1; }
+.studio-card:hover .studio-reveal, .studio-card:focus-within .studio-reveal { opacity: 1; }
+.studio-pool-head .lib-note, .seq-clip .lib-note { padding: 0; }
+.seq-clip.drop-target { border-color: var(--accent); background: var(--accent-07); }
 .studio-side { width: 300px; flex: 0 0 auto; border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; padding: 12px; gap: 6px; }
 .seq-panel { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
 .seq-clip { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); font-size: 11.5px; color: var(--text-soft); }

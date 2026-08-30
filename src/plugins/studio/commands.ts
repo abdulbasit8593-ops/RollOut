@@ -1,8 +1,9 @@
 /**
  * The Studio plugin's commands (Phase 9, L11): agents can READ and CURATE
- * sequences (list/create/add/move/remove/rename), but deleting user data and
- * seizing the screen stay human — `deleteSequence` and `play` refuse any
- * dispatch whose source is not the UI. Results carry clip FACTS, never
+ * sequences (list/create/add/move/remove/rename), but deleting the NAMED
+ * sequence and seizing the screen stay human — `deleteSequence` and `play`
+ * refuse any dispatch whose source is not the UI. (An agent can still empty a
+ * sequence clip by clip; the clips' bytes are untouched either way.) Results carry clip FACTS, never
  * handles (an asset clip's handle may name a disk path — the same privacy
  * stance as the graph whitelist).
  */

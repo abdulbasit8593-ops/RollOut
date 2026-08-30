@@ -33,7 +33,7 @@ function PoolCard({ e }: { e: PoolEntry }) {
         {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
         {hovered && liveSrc && <video className="hoverv on" src={liveSrc} muted autoPlay loop playsInline />}
         {e.meta.durationSec != null && (
-          <span className="dur" title={e.nodeType === "genVideo" ? "the REQUESTED length — generated clips are not probed" : "probed duration"}>
+          <span className="dur" title={e.nodeType === "genVideo" ? "~ the length you asked for — the generated file itself was not measured" : "measured from the file"}>
             {dur(e.meta.durationSec, e.nodeType === "genVideo")}
           </span>
         )}
@@ -112,7 +112,8 @@ export function StudioView() {
             <Clapperboard size={13} /> Pool
           </span>
           <span className="lib-note">
-            {pool.length} ready clip{pool.length === 1 ? "" : "s"} on this canvas · ~ marks a REQUESTED (not probed) duration
+            {pool.length} ready clip{pool.length === 1 ? "" : "s"} on this canvas — clips join a sequence in the order you click them
+            {pool.some((x) => x.nodeType === "genVideo") && <> · ~ = the length you asked for (the video file itself was not measured)</>}
           </span>
           <span className="grow" />
           {selected.length > 0 && (
@@ -147,7 +148,7 @@ export function StudioView() {
         {sequences.length === 0 && <div className="lib-note">Select clips in the pool and click "New sequence" — a sequence is a named, ordered cut you can play as one piece.</div>}
         {sequences.map((s) => (
           <button key={s.id} className={`dh-row ${s.id === activeId ? "on" : ""}`} onClick={() => useStudio.getState().setActiveSequence(s.id === activeId ? null : s.id)}>
-            {s.name} <span className="dh-hit-snippet">{s.clips.length} clip{s.clips.length === 1 ? "" : "s"} · {formatDuration(sequenceDuration(s))}</span>
+            {s.name} <span className="dh-hit-snippet">{s.clips.length} clip{s.clips.length === 1 ? "" : "s"} · {(s.clips.some((c) => c.requested) ? "~" : "") + formatDuration(sequenceDuration(s))}</span>
           </button>
         ))}
         {active && (

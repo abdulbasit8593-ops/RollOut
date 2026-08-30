@@ -56,7 +56,7 @@ export interface AppState {
   promptAppend: { ids: string[] } | null;
   /** inspector width per project (null/absent = auto), persisted */
   inspectorW: Record<string, number>;
-  fullscreen: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void } | null;
+  fullscreen: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void; onError?: () => void } | null;
   /** library tool panel, per hosting view */
   libOpen: { canvas: boolean; docs: boolean };
   /** F2 inline rename: the node being renamed */
@@ -80,7 +80,7 @@ export interface AppState {
   setPendingFocus: (f: { key: "id" | "lineId" | "markId"; value: string } | null) => void;
   setPromptAppend: (t: { ids: string[] } | null) => void;
   setInspectorW: (projectId: string, w: number | null) => void;
-  setFullscreen: (f: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void } | null) => void;
+  setFullscreen: (f: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void; onError?: () => void } | null) => void;
   setLibOpen: (view: "canvas" | "docs", open: boolean) => void;
   setRenamingNode: (id: string | null) => void;
   setLinesOpen: (open: boolean) => void;

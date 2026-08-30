@@ -7,9 +7,11 @@
  * plugin + commands (Task 5), the player (Task 6), the I11 proof (Task 8).
  */
 import "fake-indexeddb/auto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { readyVideoPool, type PoolNode } from "../src/kernel/media/pool";
+import type { PluginMedia } from "../src/kernel/plugins/context";
+import type { MediaHandle } from "../src/kernel/protocol/media";
 
 const NODES: PoolNode[] = [
   { id: "v1", type: "genVideo", data: { status: "ready", name: "Sunset take 3", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", durationSec: 8 } },
@@ -69,11 +71,12 @@ describe("the Studio plugin", () => {
     bus.setHooks({ availability: () => ({ projectOpen: true, canvasOpen: true }) });
     const hub = createEventHub({ guardPayloads: true });
     const runs = createRunRegistry({ hub });
+    let poolNodes: PoolNode[] = NODES; // swappable — the pool-change wiring is exercised below (review round)
     const host = createPluginHost({
       bus,
       hub,
       runs,
-      media: createMediaService({ poolNodes: () => NODES }),
+      media: createMediaService({ poolNodes: () => poolNodes }),
       settings: {
         registerSettings: () => {},
         get: () => undefined,
@@ -105,12 +108,46 @@ describe("the Studio plugin", () => {
     const sid = (created as { value: { id: string } }).value.id;
     expect(await bus.dispatch("studio.deleteSequence", { sequenceId: sid }, { source: "plugin" })).toMatchObject({ ok: false, error: { code: "REJECTED" } });
     expect(await bus.dispatch("studio.play", { sequenceId: sid }, { source: "plugin" })).toMatchObject({ ok: false, error: { code: "REJECTED" } });
+    // review round A1/B9: the kernel's studio.poolChanged drives a refresh, and the refresh PRUNES stale selection
+    st.useStudio.getState().select("v1");
+    st.useStudio.getState().select("a1", "toggle");
+    expect(st.useStudio.getState().selected).toEqual(["v1", "a1"]);
+    poolNodes = [NODES[0]]; // a1 left the canvas
+    hub.emit("studio.poolChanged", { canvasId: "c", nodeIds: ["v1"] }, { canvasId: "c" });
+    await new Promise((r2) => setTimeout(r2, 0));
+    expect(st.useStudio.getState().pool.map((e) => e.nodeId)).toEqual(["v1"]);
+    expect(st.useStudio.getState().selected).toEqual(["v1"]);
+    // review round B9: canvas.opened re-filters sequences to the ACTIVE project (a project switch lands there)
+    useProjects.setState({ activeId: "p9-other" });
+    hub.emit("canvas.opened", { canvasId: "c2" }, { canvasId: "c2" });
+    await new Promise((r2) => setTimeout(r2, 0));
+    expect(st.useStudio.getState().sequences).toEqual([]);
+    useProjects.setState({ activeId: "p9" });
+    hub.emit("canvas.opened", { canvasId: "c3" }, { canvasId: "c3" });
+    await new Promise((r2) => setTimeout(r2, 0));
+    expect(st.useStudio.getState().sequences.map((x) => x.name)).toEqual(["Bus cut"]);
     await host.deactivate("studio");
     expect(listTabs()).toEqual([]);
     expect(bus.getSpec("studio.play")).toBeUndefined();
     await st.deleteSequencesForProject("p9");
     useProjects.setState({ activeId: null });
   }, 20000);
+
+  it("review round: range selection spans in pool order from the last click; a missing anchor falls back to single-select", async () => {
+    const st = await import("../src/plugins/studio/store");
+    st.resetStudioForTests();
+    const four: PoolNode[] = ["r1", "r2", "r3", "r4"].map((id) => ({ id, type: "genVideo", data: { status: "ready", blobKey: `genvid:${id}` } }));
+    st.useStudio.setState({ pool: readyVideoPool(four) });
+    const sel = () => st.useStudio.getState().selected;
+    st.useStudio.getState().select("r2");
+    st.useStudio.getState().select("r4", "range");
+    expect(sel()).toEqual(["r2", "r3", "r4"]);
+    st.useStudio.getState().select("r1", "range"); // the anchor is r4 — the whole span re-appends in pool order
+    expect(sel()).toEqual(["r1", "r2", "r3", "r4"]);
+    st.useStudio.getState().select("r9", "range"); // an anchor/target outside the pool falls back to a single click
+    expect(sel()).toEqual(["r9"]);
+    st.resetStudioForTests();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -181,7 +218,21 @@ describe("sequence playback", () => {
     { id: "g1", type: "genVideo", data: { status: "ready", name: "gone clip", blobKey: "gone" } }, // bytes deleted — url resolves null
   ];
 
-  async function playerHarness() {
+  afterEach(async () => {
+    // the safety net a mid-test failure needs: close the player FIRST (arms the watcher → cancel), then reset everything (review round, B8)
+    const { useApp } = await import("../src/state/appStore");
+    const { runRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    const st = await import("../src/plugins/studio/store");
+    useApp.getState().setFullscreen(null);
+    await new Promise((r) => setTimeout(r, 0));
+    runRegistry.reset();
+    await st.deleteSequencesForProject("p-play");
+    st.resetStudioForTests();
+    useProjects.setState({ activeId: null });
+  });
+
+  async function playerHarness(opts: { urlGate?: Promise<void> } = {}) {
     const { createCommandBus } = await import("../src/kernel/commands/bus");
     const { registerCoreCommands } = await import("../src/commands/registerCore");
     const { createEventHub } = await import("../src/kernel/events/hub");
@@ -206,19 +257,22 @@ describe("sequence playback", () => {
     const hub = createEventHub({ guardPayloads: true });
     // the SINGLETON registry — run.cancel (a core command) consults it, exactly like the app wiring
     const runs = runRegistry;
-    // a hand-rolled media service: file → the path, blob → mock:<key>, the "gone" key → null (bytes deleted)
-    const media = {
-      url: async (h: { src: string; key?: string; path?: string; url?: string }) => (h.src === "file" ? h.path! : h.src === "ephemeral" ? h.url! : h.key === "gone" ? null : `mock:${h.key}`),
+    // a hand-rolled media service TYPED as PluginMedia — future contract drift fails the compile, not just runtime (review round, B1)
+    const media: PluginMedia = {
+      url: async (h: MediaHandle) => {
+        if (opts.urlGate) await opts.urlGate;
+        return h.src === "file" ? h.path : h.src === "ephemeral" ? h.url : h.key === "gone" ? null : `mock:${h.key}`;
+      },
       posterUrl: async () => null,
       meta: async () => null,
       pool: () => readyVideoPool(PLAY_NODES),
-      stats: () => ({}) as never,
+      stats: () => ({ urls: 0, blobBytesEstimate: 0, foreignUrls: 0, probeCacheHits: 0, probeCacheMisses: 0, urlCacheHits: 0, urlCacheMisses: 0, activeVideoSlots: 0, peakVideoSlots: 0 }),
     };
     const host = createPluginHost({
       bus,
       hub,
       runs,
-      media: media as never,
+      media,
       settings: { registerSettings: () => {}, get: () => undefined, set: async () => {}, require: () => { throw new KernelError("CONFIG_MISSING", "x"); }, onChange: () => () => {} },
       kernel: { getRuns: (o) => runs.getRuns(o), getSnapshot: () => ({}) as never },
       log: () => {},
@@ -229,14 +283,42 @@ describe("sequence playback", () => {
     registerCorePlugins(host, [studio], new Set());
     await host.activateAll();
     const flush = () => new Promise((r) => setTimeout(r, 0));
-    const cleanup = async () => {
-      await st.deleteSequencesForProject("p-play");
-      useProjects.setState({ activeId: null });
-      useApp.getState().setFullscreen(null);
-      st.resetStudioForTests();
-    };
-    return { bus, runs, st, useApp, flush, cleanup };
+    return { bus, runs, st, useApp, flush };
   }
+
+  it("review round: a double-click Play (second dispatch while URLs still resolve) starts exactly ONE run", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const h = await playerHarness({ urlGate: gate });
+    const seq = await h.st.createSequence("Race", ["v1"]);
+    const p1 = h.bus.dispatch("studio.play", { sequenceId: seq.id });
+    const p2 = h.bus.dispatch("studio.play", { sequenceId: seq.id });
+    release();
+    const results = await Promise.all([p1, p2]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.find((r) => !r.ok)).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("already playing") } });
+    expect(h.runs.getRuns().active).toHaveLength(1);
+    h.useApp.getState().fullscreen!.onEnded!(); // finish it
+    expect(h.runs.getRuns().active).toHaveLength(0);
+  }, 20000);
+
+  it("review round: a doubly-fired onEnded advances ONCE; onError skips the undecodable clip like an unresolvable one", async () => {
+    const h = await playerHarness();
+    const seq = await h.st.createSequence("Trio", ["v1", "a1", "v1"]);
+    const r = await h.bus.dispatch("studio.play", { sequenceId: seq.id });
+    expect(r.ok).toBe(true);
+    const end1 = h.useApp.getState().fullscreen!.onEnded!;
+    end1();
+    end1(); // a stale duplicate "ended" from the pre-swap element — must NOT double-advance
+    expect(h.useApp.getState().fullscreen!.name).toContain("2/3");
+    expect(h.st.useStudio.getState().playing?.index).toBe(1);
+    h.useApp.getState().fullscreen!.onError!(); // clip 2 minted but will not decode — skipped with a warning
+    expect(h.useApp.getState().fullscreen!.name).toContain("3/3");
+    h.useApp.getState().fullscreen!.onEnded!();
+    const runId = (r as { value: { runId: string } }).value.runId;
+    expect(h.runs.getRun(runId)?.status).toBe("done");
+    expect(h.useApp.getState().fullscreen).toBeNull();
+  }, 20000);
 
   it("plays clip by clip through ONE fullscreen video (loop off), advances on onEnded, finishes the run, and closes the player", async () => {
     const h = await playerHarness();
@@ -258,7 +340,6 @@ describe("sequence playback", () => {
     expect(h.runs.getRun(runId)?.status).toBe("done");
     expect(h.useApp.getState().fullscreen).toBeNull();
     expect(h.st.useStudio.getState().playing).toBeNull();
-    await h.cleanup();
   }, 20000);
 
   it("skips unresolvable clips (narrated), refuses a second play, and a user CLOSE cancels the run through the kernel", async () => {
@@ -273,7 +354,6 @@ describe("sequence playback", () => {
     const runId = (r as { value: { runId: string } }).value.runId;
     expect(h.runs.getRun(runId)?.status).toBe("cancelled");
     expect(h.st.useStudio.getState().playing).toBeNull();
-    await h.cleanup();
   }, 20000);
 
   it("run.cancel (the Processes ✕) closes the player; an all-unresolvable or empty sequence never starts a run", async () => {
@@ -291,7 +371,6 @@ describe("sequence playback", () => {
     const before = h.runs.getRuns().active.length;
     expect(await h.bus.dispatch("studio.play", { sequenceId: holey.id })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(h.runs.getRuns().active.length).toBe(before); // no zombie run
-    await h.cleanup();
   }, 20000);
 });
 

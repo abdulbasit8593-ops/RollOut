@@ -100,7 +100,7 @@ export function FullscreenOverlay() {
           onPointerUp={() => (drag.current = null)}
         />
       ) : (
-        <video ref={vidRef} src={fs.src} className="fs-media" controls autoPlay loop={fs.loop ?? true} onEnded={fs.onEnded} />
+        <video ref={vidRef} src={fs.src} className="fs-media" controls autoPlay loop={fs.loop ?? true} onEnded={fs.onEnded} onError={fs.onError} />
       )}
     </div>
   );

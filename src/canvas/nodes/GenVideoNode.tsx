@@ -11,6 +11,7 @@ import { Check, Heart, Maximize2, X } from "lucide-react";
 import type { GenVideoData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
+import { useMediaUrl } from "../../media/useMediaUrl";
 import { useVideoSlot } from "../../media/useVideoSlot";
 import { videoModelById } from "../../gen/models";
 import { run } from "../../commands/ui";
@@ -23,7 +24,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const d = data as GenVideoData;
   const lowDetail = useContext(LodContext);
   const posterUrl = usePosterUrl(d.status === "ready" ? d.posterKey : undefined);
-  const clipUrl = usePosterUrl(d.status === "ready" ? d.blobKey : undefined);
+  const clipUrl = useMediaUrl(d.status === "ready" && d.blobKey ? { src: "blob", key: d.blobKey } : null); // the handle idiom (Phase 9, L3)
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
   const p = genStatusPresentation(d.status);

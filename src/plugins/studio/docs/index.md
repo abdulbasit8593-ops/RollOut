@@ -1,11 +1,13 @@
 ---
 name: bcv-plugin-studio
-description: Explains the Studio tab of B-Roll Canvas — the ready-video pool of the open canvas fed by ctx.media.pool() with zero re-reads, named reorderable sequences persisted in broll-studio and played through the fullscreen slot as one cancellable run, the studio.* commands, and the explicit v0 non-goals; use when working on Studio, consuming the media pool from a plugin, or as the reference for a plugin built ONLY on the public PluginContext.
+description: Explains the Studio tab of B-Roll Canvas — the ready-video pool of the open canvas fed by ctx.media.pool() with zero re-reads, named reorderable sequences persisted in broll-studio and played through the fullscreen slot as one cancellable run, the studio.* commands, and the explicit v0 non-goals; use when working on Studio, consuming the media pool from a plugin, or as the reference plugin whose every KERNEL interaction goes through the public PluginContext.
 ---
 
 # Studio
 
-**In one sentence:** every READY video of the open canvas as poster cards, sequences you name and reorder, and a Play that runs the whole cut through the one fullscreen player — a core plugin built ONLY with the public `PluginContext` (the Phase 9 reference plugin).
+**In one sentence:** every READY video of the open canvas as poster cards, sequences you name and reorder, and a Play that runs the whole cut through the one fullscreen player — the Phase 9 reference plugin.
+
+**The honest boundary of "the reference plugin":** every KERNEL interaction goes through the public `PluginContext` — the pool via `ctx.media.pool()`, commands, events, runs and logging via ctx, ZERO kernel singletons imported (no other core plugin can say that). Three named app-layer exceptions, which in-repo plugins share and an installed third-party bundle cannot reach yet: the view dispatches with the app's `run()` and media hooks (`usePosterUrl` / `useMediaUrl` / `useVideoSlot` — the kernel has no React); the active project id and the fullscreen player come from the app stores (`useProjects` / `useApp` — `setFullscreen` is an I12-exempt surface; a `ctx.project` and a player surface are open SDK gaps, chapter 17); and `broll-studio` registers its closer directly with the kernel databases service (`ctx.databases` does not exist yet).
 
 ## What it contributes
 
@@ -31,5 +33,6 @@ A `Sequence` is a named ordered list of clips in `broll-studio`. A clip SNAPSHOT
 ## v0 NON-goals (the roadmap, not oversights)
 
 - No timeline scrubbing engine, no transitions, no export, no in/out trimming — those are future studio items and will slot into runs/workers when they come.
+- No clip SKIPPING during playback (close the player and press Play again) — the transport gains it with the future timeline. A clip that fails to load is skipped automatically, with a Terminal warning.
 - The pool is the OPEN canvas (the kernel feed's scope), not the whole project.
 - Generated clip durations are not probed.

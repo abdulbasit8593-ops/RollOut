@@ -80,7 +80,7 @@ export const activate: Activate = (ctx) => {
 | `ctx.themes.register({ id, name, tokens, fontFaces?, css? })` | a theme (see theming.md) | — |
 | `ctx.settings.get/set/require/onChange` | your declared settings | `require` throws `CONFIG_MISSING` naming the Settings path; `set` on a `dangerous` value needs its confirm word |
 | `ctx.settingsSections.add({ id, title, order?, component })` | a card in Settings | — |
-| `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`) — handles only, never `configure` | — |
+| `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`, `pool` — Phase 9: the ready-video pool of the open canvas) — handles only, never `configure` | — |
 | `ctx.storageBlobs(prefix)` | the shared blob store under `<id>:…` keys | a foreign prefix is `REJECTED` (core plugins keep legacy prefixes the host allow-lists — `prompts` → `promptimg:`) |
 | `ctx.kernel.getRuns / getSnapshot` | read the kernel | — |
 | `ctx.plugins.list()` | every plugin's status | — |
@@ -111,7 +111,7 @@ KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be
 | `settings` | tab (icon-only), sections FlowPilot / Plugins / Theme / Danger zone, 3 commands | sections from other slices come through the kernel service `registerSettingsSection` |
 | `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
 | `docs-hub` | tab `docs-hub`, 3 commands, event `docsHub.indexed` | one search over the handbook + every enabled plugin's docs (Phase 8) |
-| `studio` | project tab `studio`, 8 commands, database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): built only on the public ctx — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run |
+| `studio` | project tab `studio`, 8 commands, database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): every KERNEL interaction via the public ctx (zero kernel singletons) — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run; its app-layer exceptions are named in its docs |
 
 Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 10+ backlog).
 
