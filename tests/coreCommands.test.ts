@@ -36,6 +36,7 @@ const EXPECTED = [
   "graph.get", "system.status", "commands.list",
   "run.cancel", "run.cancelAll", "system.snapshot",
   "nodes.describe",
+  "settings.describe", "settings.get", "settings.set", "secrets.set", "secrets.clear", "secrets.has",
 ];
 
 describe("core command registry", () => {

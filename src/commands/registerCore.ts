@@ -14,6 +14,7 @@ import { registerBridgeCommands } from "./defs/bridges";
 import { registerQueryCommands } from "./defs/queries";
 import { registerRunCommands } from "./defs/run";
 import { registerNodeCommands } from "./defs/nodes";
+import { registerSettingsCommands } from "./defs/settings";
 
 const done = new WeakSet<CommandBus>();
 
@@ -31,4 +32,5 @@ export function registerCoreCommands(bus: CommandBus = commandBus): void {
   registerQueryCommands(bus);
   registerRunCommands(bus);
   registerNodeCommands(bus);
+  registerSettingsCommands(bus);
 }

@@ -30,6 +30,7 @@ import { getRf } from "../canvas/rfInstance";
 import { useProjects, oldestProjectId } from "../projects/projectsStore";
 import { useDocs } from "../docs/docsStore";
 import { term } from "../terminal/terminalStore";
+import { settingsService } from "./settingsWiring";
 
 /* ------------------------------ autosave ------------------------------ */
 
@@ -120,6 +121,11 @@ async function bootStep(name: string, fn: () => Promise<void>): Promise<void> {
  */
 export async function initApp(): Promise<void> {
   const t0 = performance.now();
+  // Phase 7: settings first — FlowPilot config and every plugin's values must be in memory before the first job
+  await bootStep("settings", () => settingsService.load());
+  if (!settingsService.isSecure() && settingsService.describe().some((d) => Object.values(d.secretsSet).some(Boolean))) {
+    term.warn("boot", "secrets are stored UNENCRYPTED (no OS keychain in this build) — dev mode", "Every secret field in Settings shows the same warning. The Tauri build stores secrets in Windows Credential Manager.");
+  }
   await bootStep("projects", () => useProjects.getState().init());
   // a slice that fails to load must not brick the app: it is logged, the rest boots, and its init is retryable (review M3)
   const results = await Promise.allSettled([

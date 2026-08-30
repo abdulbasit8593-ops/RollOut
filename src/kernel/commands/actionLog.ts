@@ -4,6 +4,7 @@
  * the Terminal — C17); the Terminal's "Actions" chip renders it. Plain data
  * only: params are the zod-parsed values, errors are KernelErrorLike.
  */
+import { SECRET_KEY_RE } from "../protocol/events";
 import type { CommandSource, UndoMode } from "../protocol/commands";
 import type { KernelErrorLike } from "../protocol/errors";
 import type { EventCtx } from "../protocol/events";
@@ -37,7 +38,7 @@ export function summarizeParams(v: unknown, depth = 0): unknown {
     return v.length > 5 ? [...head, `… (+${v.length - 5} more)`] : head;
   }
   const out: Record<string, unknown> = {};
-  for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = summarizeParams(val, depth + 1);
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = typeof val === "string" && SECRET_KEY_RE.test(k) ? "<secret>" : summarizeParams(val, depth + 1);
   return out;
 }
 

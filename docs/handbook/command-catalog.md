@@ -147,6 +147,22 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `nodes.describe` | `query?` | none | always | yes | Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect. |
 
+## `settings.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `settings.describe` | `pluginId?` | none | always | yes | Every declared setting of one plugin (or all): the spec the form is built from, the current non-secret values, and for each secret only whether it is set. |
+| `settings.get` | `pluginId` `key` | none | always | yes | The effective value of one non-secret setting (stored, else its default). For a secret it answers only { set: true\|false } — the value never leaves the store. |
+| `settings.set` | `pluginId` `key` `value` | none | always | yes | Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set. |
+
+## `secrets.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `secrets.set` | `pluginId` `key` `secret` | none | always | no | Store a secret setting (API key, token). The value goes to the OS keychain (or the unencrypted dev fallback) and is masked in the action log. |
+| `secrets.clear` | `pluginId` `key` | none | always | no | Delete one stored secret; the plugin sees CONFIG_MISSING until it is set again. |
+| `secrets.has` | `pluginId` `key` | none | always | yes | Whether a secret setting has a stored value (never the value itself), and whether the store is the OS keychain. |
+
 ## `system.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -160,4 +176,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_73 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_79 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

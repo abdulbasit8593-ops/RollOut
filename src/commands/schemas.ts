@@ -169,6 +169,18 @@ export const KernelSnapshotSchema = z
 
 export const CommandListSchema = z.array(CommandDescriptorSchema).describe("agent-visible command descriptors");
 
+export const SettingsDescriptionSchema = z
+  .array(
+    z.object({
+      pluginId: z.string(),
+      pluginName: z.string(),
+      specs: z.array(z.record(z.string(), z.unknown())).describe("the SettingSpec list from the manifest (key, type, label, description, required?, default?, options?)"),
+      values: z.record(z.string(), z.unknown()).describe("effective non-secret values (stored, else default)"),
+      secretsSet: z.record(z.string(), z.boolean()).describe("secret key → whether a value is stored (never the value)"),
+    }),
+  )
+  .describe("what the Settings tab renders (settings.describe)");
+
 export const PortCardSchema = z
   .object({
     id: z.string().describe("handle id — use it as sourceHandle / targetHandle in canvas.connect"),
