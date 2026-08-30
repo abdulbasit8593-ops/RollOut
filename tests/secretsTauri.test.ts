@@ -65,11 +65,9 @@ describe("the OpenRouter key (P7.2.5)", () => {
     settingsService.configure({ persistence: createMemorySettingsPersistence(), secrets: createMemorySecretStore() });
     settingsService.registerSettings("docs", "Documents", [{ key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "x" }]);
     await settingsService.load();
-    const env = async (name: string) => (name === "OPENROUTER_API_KEY" ? "env-key" : null);
-    expect(await resolveOpenRouterKey(env)).toEqual({ key: "env-key", source: "env" });
-    expect(await resolveOpenRouterKey(async () => null)).toEqual({ key: null, source: null });
+    // Phase 8 (Q3): the environment fallback is GONE — unset means unset
+    expect(await resolveOpenRouterKey()).toEqual({ key: null, source: null });
     await settingsService.set("docs", "openrouterApiKey", "secret-key");
-    expect(await resolveOpenRouterKey(env)).toEqual({ key: "secret-key", source: "secret" });
-    expect(await resolveOpenRouterKey(async () => { throw new Error("no tauri"); })).toEqual({ key: "secret-key", source: "secret" });
+    expect(await resolveOpenRouterKey()).toEqual({ key: "secret-key", source: "secret" });
   });
 });

@@ -6,20 +6,10 @@
 
 use keyring::{Entry, Error as KeyringError};
 
-/// The only environment variables the webview may read (Phase 7, C30): the
-/// generic reader became an allow-list so no plugin can read arbitrary
-/// variables. `OPENROUTER_API_KEY` stays readable for the one-time import into
-/// the keychain; the whole command is scheduled for removal in Phase 8.
-const ENV_ALLOWLIST: &[&str] = &["OPENROUTER_API_KEY"];
-
-/// Read an allow-listed environment variable. Returns None when unset or not allowed.
-#[tauri::command]
-fn env_var(name: String) -> Option<String> {
-    if !ENV_ALLOWLIST.contains(&name.as_str()) {
-        return None;
-    }
-    std::env::var(name).ok()
-}
+// Phase 8 (Q3): the `env_var` command and its OPENROUTER_API_KEY allow-list are
+// GONE — the webview no longer reads the environment at all. The one key that
+// used it lives as the declared secret `docs.openrouterApiKey` in the keychain
+// (Settings → Plugins → Documents).
 
 /// Every secret lives under a service named `bcv/<pluginId>` (Windows Credential Manager).
 fn entry(service: &str, key: &str) -> Result<Entry, String> {
@@ -64,7 +54,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![env_var, secret_set, secret_get, secret_has, secret_delete])
+        .invoke_handler(tauri::generate_handler![secret_set, secret_get, secret_has, secret_delete])
         .run(tauri::generate_context!())
         .expect("error while running B-Roll Canvas");
 }

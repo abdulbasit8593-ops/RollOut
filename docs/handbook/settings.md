@@ -53,7 +53,7 @@ A secret value never appears in an event payload (the DEV guard refuses string v
 
 ## The Documents secret
 
-`docs.openrouterApiKey` (Settings → Plugins → Documents) feeds the Documents tab's AI structuring. Until it is set, the `OPENROUTER_API_KEY` environment variable still works through the allow-listed Rust `env_var` command (the only variable it will read) — with a toast that says where to store the key. The environment fallback and `env_var` go away in Phase 8.
+`docs.openrouterApiKey` (Settings → Plugins → Documents) feeds the Documents tab's AI structuring, and it is the ONLY source: the `OPENROUTER_API_KEY` environment fallback and the Rust `env_var` command were removed in Phase 8 (Q3) — the webview no longer reads the environment at all, so no plugin can either. Until the secret is set, the AI button toasts where to set it.
 
 ## Where things are enforced
 

@@ -22,7 +22,7 @@ import {
   textToLines,
   type DocxPara,
 } from "./docsCore";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { resolveOpenRouterKey } from "./openrouterKey";
 import { oldestProjectId, useProjects } from "../projects/projectsStore";
 import {
@@ -321,13 +321,12 @@ export const useDocs = create<DocsState>((set, get) => {
       const doc = get().docs[docId];
       if (!doc || doc.source.length === 0) return;
       const toast = useApp.getState().toast;
-      // Phase 7 (P7.2.5): the declared secret first, the environment variable only while it is unset
-      const { key, source } = await resolveOpenRouterKey();
+      // Phase 8 (Q3): the declared secret is the ONLY source — the environment fallback is gone
+      const { key } = await resolveOpenRouterKey();
       if (!key) {
         toast("No OpenRouter key — set it in Settings → Plugins → Documents → OpenRouter API key");
         return;
       }
-      if (source === "env") toast("Using OPENROUTER_API_KEY from the environment — store it in Settings → Documents to stop depending on it");
       toast("Asking the model to structure the script…");
       try {
         const numbered = doc.source.map((l, i) => `${i}: ${l}`).join("\n");

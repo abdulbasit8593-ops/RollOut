@@ -1,39 +1,26 @@
 /**
- * Where the OpenRouter key comes from (Phase 7, P7.2.5, C30): the declared
- * secret `docs.openrouterApiKey` FIRST (Settings → Plugins → Documents), and
- * — only while that is unset — the OPENROUTER_API_KEY environment variable
- * through the allow-listed Rust `env_var` command, so nobody who only set the
- * variable loses the feature. The env fallback goes away in Phase 8.
+ * Where the OpenRouter key comes from (Phase 7 → Phase 8, C30): ONLY the
+ * declared secret `docs.openrouterApiKey` (Settings → Plugins → Documents).
+ * The OPENROUTER_API_KEY environment fallback and the Rust `env_var` command
+ * were removed in Phase 8 (Q3) — the webview no longer reads the environment
+ * at all, so no plugin can either.
  */
 import { settingsService } from "../kernel/services/settings";
-import { isTauri } from "../platform/platform";
 
 export const OPENROUTER_SETTING = { pluginId: "docs", key: "openrouterApiKey" } as const;
 
-async function tauriEnv(name: string): Promise<string | null> {
-  if (!isTauri) return null;
-  const { invoke } = await import("@tauri-apps/api/core");
-  return (await invoke<string | null>("env_var", { name })) ?? null;
-}
-
 export interface ResolvedKey {
   key: string | null;
-  source: "secret" | "env" | null;
+  source: "secret" | null;
 }
 
-export async function resolveOpenRouterKey(readEnv: (name: string) => Promise<string | null> = tauriEnv): Promise<ResolvedKey> {
+export async function resolveOpenRouterKey(): Promise<ResolvedKey> {
   try {
     if (settingsService.has(OPENROUTER_SETTING.pluginId, OPENROUTER_SETTING.key)) {
       return { key: settingsService.require<string>(OPENROUTER_SETTING.pluginId, OPENROUTER_SETTING.key), source: "secret" };
     }
   } catch {
-    /* not registered (tests) — fall through to the environment */
+    /* the spec is not registered (tests) — treated as unset */
   }
-  let env: string | null = null;
-  try {
-    env = await readEnv("OPENROUTER_API_KEY");
-  } catch {
-    env = null;
-  }
-  return env ? { key: env, source: "env" } : { key: null, source: null };
+  return { key: null, source: null };
 }

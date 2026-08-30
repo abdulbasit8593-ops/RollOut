@@ -26,10 +26,9 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
   ...FLOW_SETTINGS,
 ]);
 
-// the Documents slice's one secret (P7.2.5): the OpenRouter key used by "AI structure" — until it is set, the
-// allow-listed OPENROUTER_API_KEY environment variable still works (src/docs/openrouterKey.ts)
+// the Documents slice's one secret (P7.2.5, env fallback removed in Phase 8/Q3): the OpenRouter key used by "AI structure"
 settingsService.registerSettings("docs", "Documents", [
-  { key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "Used by the Documents tab's AI structuring (openai/gpt-4o-mini through openrouter.ai). Unset: the OPENROUTER_API_KEY environment variable is tried, then the button toasts where to set it." },
+  { key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "Used by the Documents tab's AI structuring (openai/gpt-4o-mini through openrouter.ai). Unset: the button toasts where to set it." },
 ]);
 
 let watching = false;
