@@ -19,7 +19,7 @@ import { CanvasActions } from "./canvas/CanvasActions";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
 import { registerCorePlugins } from "./plugins/registerCore";
-import { settingsService } from "./state/settingsWiring";
+import { loadSettingsAndApply } from "./state/settingsWiring";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
@@ -53,7 +53,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
     registerCoreCommands(); // the bus is the only door in (Phase 2)
     registerCorePlugins(pluginHost); // the core plugins declare themselves (Phase 7)
     void (async () => {
-      await settingsService.load(); // values in memory before anything can run (J15)
+      await loadSettingsAndApply(); // values in memory and FlowPilot config applied before anything can run (J15, P7.2.4)
       applyStoredTheme(); // the remembered token map, before the shell paints
       await activatePlugins(); // tabs, overlays, panels, commands — each activation contained
       await initApp();

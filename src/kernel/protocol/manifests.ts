@@ -105,6 +105,14 @@ export const SettingSpecSchema = z
     required: z.boolean().optional().describe("executors throw CONFIG_MISSING when a required setting is unset"),
     default: z.unknown().optional().describe("initial value (never for secrets)"),
     options: z.array(z.string()).optional().describe("choices for type enum"),
+    dangerous: z
+      .strictObject({
+        when: z.unknown().describe("the value that needs the confirm (e.g. false for a test-mode switch)"),
+        confirmWord: z.string().min(1).describe("the word the user must type, e.g. SPEND"),
+        warning: z.string().describe("what happens — spelled out (credits, deletion)"),
+      })
+      .optional()
+      .describe("setting this value needs a typed confirm word (money paths, C15); settings.set refuses without it"),
   })
   .superRefine((s, ctx) => {
     if (s.type === "secret" && s.default !== undefined) {

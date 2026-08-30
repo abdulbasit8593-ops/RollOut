@@ -162,7 +162,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       themes: { register: (t) => void track(registerTheme({ ...t, pluginId: id })) },
       settings: {
         get: (key) => deps.settings.get(id, key),
-        set: (key, value) => deps.settings.set(id, key, value),
+        set: (key, value, opts) => deps.settings.set(id, key, value, opts),
         require: (key) => deps.settings.require(id, key),
         onChange: (cb) => track(deps.settings.onChange((pid, key) => pid === id && cb(key))),
       },

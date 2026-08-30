@@ -1,15 +1,15 @@
 /**
- * The ONE engine chip (Phase 4, F7): shows — and toggles — where pixels come
- * from: FlowPilot (live Google Flow jobs) vs Placeholder (fake local
- * gradients). Mounted by the Terminal header and the Processes tab; both
- * re-render from the `engine.modeChanged` event, so the mode can stay a plain
- * module variable in engine.ts. Behavior is unchanged from the Phase 0 chip
- * (toggle + toast); the credit-spend confirm is a Phase 7 deliverable.
+ * The ONE engine chip (Phase 4, F7): shows where pixels come from — FlowPilot
+ * (live Google Flow jobs) vs Placeholder (fake local gradients). Mounted by
+ * the Terminal header and the Processes tab; both re-render from the
+ * `engine.modeChanged` event. Since Phase 7 (P7.2.4) it is READ-ONLY: the
+ * switch lives in Settings → FlowPilot behind the credit-spend confirm
+ * (engine.setMode); clicking the chip opens that section.
  */
 import { useSyncExternalStore } from "react";
-import { engineBanner, getEngineMode, setEngineMode, type EngineMode } from "./engine";
+import { engineBanner, getEngineMode, type EngineMode } from "./engine";
 import { on } from "../kernel/events/hub";
-import { useApp } from "../state/appStore";
+import { run } from "../commands/ui";
 
 const subscribe = (cb: () => void) => on("engine.modeChanged", cb);
 
@@ -22,15 +22,7 @@ export function EngineChip() {
   const mode = useEngineMode();
   const flow = mode === "flow";
   return (
-    <button
-      className={`term-engine ${flow ? "flow" : "fake"}`}
-      title={engineBanner()}
-      onClick={() => {
-        const next: EngineMode = flow ? "placeholder" : "flow";
-        setEngineMode(next);
-        useApp.getState().toast(next === "flow" ? "Engine: FlowPilot (live)" : "Engine: placeholder (fake, free)");
-      }}
-    >
+    <button className={`term-engine ${flow ? "flow" : "fake"}`} title={`${engineBanner()} — change it in Settings → FlowPilot`} onClick={() => void run("view.set", { view: "settings" })}>
       {flow ? "FlowPilot" : "Placeholder"}
     </button>
   );

@@ -62,6 +62,7 @@ describe("the Settings plugin", () => {
       ["docs-extras-right", 20, "core"],
       ["shortcuts", 30, "core"],
       ["library-hygiene", 40, "core"],
+      ["flowpilot", 45, "settings"],
       ["plugins", 50, "settings"],
       ["theme", 60, "settings"],
       ["danger-zone", 90, "settings"],

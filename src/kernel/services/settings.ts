@@ -169,9 +169,12 @@ export function createSettingsService(init: Partial<SettingsDeps> = {}): Setting
       return v !== undefined && v !== null && v !== "";
     },
 
-    async set(pluginId, key, value) {
+    async set(pluginId, key, value, opts = {}) {
       const { spec: s } = spec(pluginId, key);
       checkValue(s, value);
+      if (s.dangerous && value === s.dangerous.when && opts.confirm !== s.dangerous.confirmWord) {
+        throw new KernelError("REJECTED", `"${s.label}" needs the confirm word to be set to ${JSON.stringify(value)}.`, `${s.dangerous.warning} (confirm: "${s.dangerous.confirmWord}")`);
+      }
       const k = storageKey(pluginId, key);
       if (s.type === "secret") {
         await deps.secrets.set(service(pluginId), key, value as string);

@@ -46,7 +46,36 @@ function SecretField({ pluginId, spec, isSet }: { pluginId: string; spec: Settin
 }
 
 function Field({ pluginId, spec, value }: { pluginId: string; spec: SettingSpec; value: unknown }) {
-  const set = (v: unknown) => void run("settings.set", { pluginId, key: spec.key, value: v });
+  const [pending, setPending] = useState<unknown>(undefined); // a dangerous value waiting for its word
+  const [word, setWord] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const set = (v: unknown, confirm?: string) => {
+    if (spec.dangerous && v === spec.dangerous.when && confirm === undefined) {
+      setPending(v);
+      return;
+    }
+    void run("settings.set", { pluginId, key: spec.key, value: v, confirm }).then((r) => {
+      setError(r.ok ? null : r.error.message);
+      if (r.ok) {
+        setPending(undefined);
+        setWord("");
+      }
+    });
+  };
+  const confirmBox =
+    pending !== undefined && spec.dangerous ? (
+      <div className="set-row set-danger-confirm">
+        <small className="lib-note set-warn">⚠ {spec.dangerous.warning}</small>
+        <input className="meta-input" placeholder={spec.dangerous.confirmWord} value={word} onChange={(e) => setWord(e.target.value)} onKeyDown={(e) => e.key === "Enter" && set(pending, word)} />
+        <button className="panel-btn danger" disabled={word !== spec.dangerous.confirmWord} onClick={() => set(pending, word)}>
+          Confirm
+        </button>
+        <button className="panel-btn" onClick={() => setPending(undefined)}>
+          Cancel
+        </button>
+      </div>
+    ) : null;
+  const errorLine = error ? <div className="fail-reason">{error}</div> : null;
   const label = (
     <span className="key-label">
       {spec.label} {spec.required && <em title="required">*</em>}
@@ -54,10 +83,14 @@ function Field({ pluginId, spec, value }: { pluginId: string; spec: SettingSpec;
   );
   if (spec.type === "boolean") {
     return (
-      <label className="set-field row">
-        <input type="checkbox" checked={Boolean(value)} onChange={(e) => set(e.target.checked)} /> {label}
-        <small className="lib-note">{spec.description}</small>
-      </label>
+      <div className="set-field">
+        <label className="set-field row">
+          <input type="checkbox" checked={Boolean(value)} onChange={(e) => set(e.target.checked)} /> {label}
+          <small className="lib-note">{spec.description}</small>
+        </label>
+        {confirmBox}
+        {errorLine}
+      </div>
     );
   }
   if (spec.type === "enum") {
@@ -73,6 +106,8 @@ function Field({ pluginId, spec, value }: { pluginId: string; spec: SettingSpec;
           ))}
         </select>
         <small className="lib-note">{spec.description}</small>
+        {confirmBox}
+        {errorLine}
       </label>
     );
   }
@@ -86,16 +121,19 @@ function Field({ pluginId, spec, value }: { pluginId: string; spec: SettingSpec;
         onChange={(e) => set(spec.type === "number" ? Number(e.target.value) : e.target.value)}
       />
       <small className="lib-note">{spec.description}</small>
+      {confirmBox}
+      {errorLine}
     </label>
   );
 }
 
-export function SettingsForm({ pluginId }: { pluginId: string }) {
+export function SettingsForm({ pluginId, keys }: { pluginId: string; keys?: string[] }) {
   const d = useDescription(pluginId);
   if (!d || d.specs.length === 0) return null;
+  const specs = keys ? d.specs.filter((s) => keys.includes(s.key)) : d.specs;
   return (
     <div className="set-form">
-      {d.specs.map((spec) =>
+      {specs.map((spec) =>
         spec.type === "secret" ? <SecretField key={spec.key} pluginId={pluginId} spec={spec} isSet={Boolean(d.secretsSet[spec.key])} /> : <Field key={spec.key} pluginId={pluginId} spec={spec} value={d.values[spec.key]} />,
       )}
     </div>

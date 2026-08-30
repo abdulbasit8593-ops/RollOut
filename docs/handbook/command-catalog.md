@@ -156,7 +156,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `settings.describe` | `pluginId?` | none | always | yes | Every declared setting of one plugin (or all): the spec the form is built from, the current non-secret values, and for each secret only whether it is set. |
 | `settings.get` | `pluginId` `key` | none | always | yes | The effective value of one non-secret setting (stored, else its default). For a secret it answers only { set: true\|false } — the value never leaves the store. |
-| `settings.set` | `pluginId` `key` `value` | none | always | yes | Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set. |
+| `settings.set` | `pluginId` `key` `value` `confirm?` | none | always | yes | Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set. |
 | `settings.factoryReset` *(plugin: settings)* | `confirm` | none | always | no | Wipe every project, canvas, document, the library, the prompts, every preference, the action log, run history and the settings store; secrets are NOT touched. The confirm word must be RESET. |
 | `settings.clearSecrets` *(plugin: settings)* | `confirm` | none | always | no | Delete every stored secret of every plugin. Separate from the factory reset on purpose; the confirm word must be FORGET. |
 | `settings.listPlugins` *(plugin: settings)* | — | none | always | yes | Every registered plugin with its status (active, failed with the error, disabled), provenance and what it contributes. |
@@ -168,6 +168,12 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `secrets.set` | `pluginId` `key` `secret` | none | always | no | Store a secret setting (API key, token). The value goes to the OS keychain (or the unencrypted dev fallback) and is masked in the action log. |
 | `secrets.clear` | `pluginId` `key` | none | always | no | Delete one stored secret; the plugin sees CONFIG_MISSING until it is set again. |
 | `secrets.has` | `pluginId` `key` | none | always | yes | Whether a secret setting has a stored value (never the value itself), and whether the store is the OS keychain. |
+
+## `engine.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `engine.setMode` | `mode` `confirm?` | none | always | no | Choose where pixels come from: flow (FlowPilot — real Google Flow jobs) or placeholder (fake local gradients, free). Switching to flow while test mode is OFF needs the confirm word SPEND. |
 
 ## `theme.*`
 
@@ -189,4 +195,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_79 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_80 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

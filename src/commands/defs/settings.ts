@@ -55,16 +55,20 @@ export function registerSettingsCommands(bus: CommandBus): void {
       name: "settings.set",
       title: "Change a setting",
       description: "Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set.",
-      params: z.object({ ...Target, value: z.union([z.string(), z.number(), z.boolean()]).describe("the new value") }),
+      params: z.object({
+        ...Target,
+        value: z.union([z.string(), z.number(), z.boolean()]).describe("the new value"),
+        confirm: z.string().optional().describe("the typed confirm word a dangerous setting demands for its dangerous value (settings.describe shows it)"),
+      }),
       result: z.object({ ok: z.literal(true) }),
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
     },
-    async ({ pluginId, key, value }) => {
+    async ({ pluginId, key, value, confirm }) => {
       const spec = settingsService.specOf(pluginId, key);
       if (spec?.type === "secret") throw new KernelError("REJECTED", `"${spec.label}" is a secret.`, "Secrets are set from the Settings tab (secrets.set), never by an agent.");
-      await settingsService.set(pluginId, key, value);
+      await settingsService.set(pluginId, key, value, { confirm });
       return { ok: true as const };
     },
   );

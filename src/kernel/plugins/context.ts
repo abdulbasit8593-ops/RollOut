@@ -91,7 +91,8 @@ export interface BlobAccess {
 export interface SettingsAccess {
   registerSettings(pluginId: string, pluginName: string, specs: SettingSpec[]): void;
   get<T = unknown>(pluginId: string, key: string): T | undefined;
-  set(pluginId: string, key: string, value: unknown): Promise<void>;
+  /** `confirm` = the typed word a `dangerous` setting demands for its dangerous value */
+  set(pluginId: string, key: string, value: unknown, opts?: { confirm?: string }): Promise<void>;
   require<T = string>(pluginId: string, key: string): T;
   onChange(cb: (pluginId: string, key: string) => void): () => void;
 }
@@ -132,7 +133,7 @@ export interface PluginContext {
   themes: { register(t: Omit<ThemeContribution, "pluginId">): void };
   settings: {
     get<T = unknown>(key: string): T | undefined;
-    set(key: string, value: unknown): Promise<void>;
+    set(key: string, value: unknown, opts?: { confirm?: string }): Promise<void>;
     /** throws CONFIG_MISSING naming the Settings path when unset */
     require<T = string>(key: string): T;
     onChange(cb: (key: string) => void): () => void;

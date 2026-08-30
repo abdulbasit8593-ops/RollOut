@@ -8,6 +8,7 @@
 import { eventHub } from "../kernel/events/hub";
 import { settingsService } from "../kernel/services/settings";
 import { createIdbFallbackSecretStore, createIdbSettingsPersistence } from "../kernel/services/settingsIdb";
+import { FLOW_SETTINGS, applyFlowSettings, watchFlowSettings } from "../gen/flow/flowSettings";
 
 settingsService.configure({
   persistence: createIdbSettingsPersistence(),
@@ -18,6 +19,18 @@ settingsService.configure({
 // the app's own settings ("kernel" is the pseudo-plugin): the theme now, the FlowPilot section in Task 10
 settingsService.registerSettings("kernel", "B-Roll Canvas", [
   { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default green-black theme.", default: "default" },
+  ...FLOW_SETTINGS,
 ]);
+
+let watching = false;
+/** Boot: read the store, push the FlowPilot values into flowConfig BEFORE any job can run, and keep them applied. */
+export async function loadSettingsAndApply(): Promise<void> {
+  await settingsService.load();
+  applyFlowSettings();
+  if (!watching) {
+    watching = true;
+    watchFlowSettings();
+  }
+}
 
 export { settingsService };
