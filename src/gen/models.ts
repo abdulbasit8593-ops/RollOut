@@ -106,12 +106,14 @@ export const VIDEO_MODELS: VideoModelInfo[] = [
   },
 ];
 
+/** The ONE default video model — what a fresh generator is born with, runs as, and is shown as when its data has none (the user's decision, 2026-08-30; P6.3b). */
 export const DEFAULT_VIDEO_MODEL: VideoModelId = "veo-3-1";
 export const DEFAULT_VIDEO_MODE: VideoMode = "frames";
 export const DEFAULT_DURATION = 8;
 
+/** The model for an id — an unknown or missing id shows the ONE default (`DEFAULT_VIDEO_MODEL`, by id, never by list position; P6.3b). */
 export function videoModelById(id: VideoModelId | undefined): VideoModelInfo {
-  return VIDEO_MODELS.find((m) => m.id === id) ?? VIDEO_MODELS[1];
+  return VIDEO_MODELS.find((m) => m.id === id) ?? VIDEO_MODELS.find((m) => m.id === DEFAULT_VIDEO_MODEL)!;
 }
 
 /** Clamp a duration to what the model supports (used when switching models). */

@@ -4,7 +4,7 @@
  */
 import type { Edge, Node } from "@xyflow/react";
 import type { Batch, GenNodeData, VideoModelId } from "../types";
-import { clampDuration } from "./models";
+import { clampDuration, DEFAULT_VIDEO_MODEL } from "./models";
 
 export interface BatchPlan {
   apply: string[];
@@ -22,7 +22,7 @@ export function planDuration(nodes: Node[], sec: number): BatchPlan {
   const apply: string[] = [];
   let skipped = 0;
   for (const n of videos) {
-    const model = ((n.data as GenNodeData).videoModel ?? "veo-3-1") as VideoModelId;
+    const model = ((n.data as GenNodeData).videoModel ?? DEFAULT_VIDEO_MODEL) as VideoModelId;
     if (clampDuration(model, sec) === sec) apply.push(n.id);
     else skipped++;
   }

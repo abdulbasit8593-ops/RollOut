@@ -48,7 +48,7 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
     { "id": "frameLast",  "dataType": "image",      "direction": "in",  "capacity": 1,      "label": "Last frame",  "slot": "last" },
     { "id": "out",        "dataType": "video",      "direction": "out", "capacity": "many", "label": "Results", "system": true }
   ],
-  "defaults": { "prompt": "", "videoModel": "omni-flash", "mode": "frames", "durationSec": 8, "batch": 1 },
+  "defaults": { "prompt": "", "videoModel": "veo-3-1", "mode": "frames", "durationSec": 8, "batch": 1 },
   "agent": { "description": "Turns a prompt (plus references) into N video results…", "paramsHint": "data.prompt, data.videoModel …" },
   "ui": { "component": "VideoGenNode", "minimapColor": "#2dd4bf" }
 }

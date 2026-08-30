@@ -160,7 +160,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, four
         "durationSec": 8,
         "mode": "frames",
         "prompt": "",
-        "videoModel": "omni-flash",
+        "videoModel": "veo-3-1",
       },
       "description": "Turns a prompt (plus references) into N video results. Frames mode: one first-frame and one last-frame image. Ingredients mode: many image references, and video references too on Omni Flash. Run it with gen.run.",
       "id": "videoGen",

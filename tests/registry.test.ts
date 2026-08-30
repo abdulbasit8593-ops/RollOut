@@ -12,6 +12,7 @@ import { capacityConflicts, connectionVerdict, defaultsFor, describeNodeTypes, g
 import { isValidConnection } from "../src/canvas/edgeRules";
 import { NodeTypeManifestSchema, PortSpecSchema } from "../src/kernel/protocol/manifests";
 import { defaultGenData } from "../src/state/canvasStore";
+import { DEFAULT_VIDEO_MODEL } from "../src/gen/models";
 
 const N = (id: string, type: string, data: Record<string, unknown> = {}) => ({ id, type, data });
 
@@ -57,7 +58,7 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     expect(getNodeType("imageGen")?.defaultInPort).toBeUndefined();
     // defaults = exactly what defaultGenData wrote before Phase 6 (values unchanged until P6.3b)
     expect(defaultsFor("imageGen")).toEqual({ prompt: "", model: "nano-banana-2", aspect: "9:16", batch: 1 });
-    expect(defaultsFor("videoGen")).toEqual({ prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 });
+    expect(defaultsFor("videoGen")).toEqual({ prompt: "", videoModel: DEFAULT_VIDEO_MODEL, mode: "frames", durationSec: 8, batch: 1 }); // one default (P6.3b)
     expect(defaultGenData("videoGen")).toEqual(defaultsFor("videoGen"));
     expect(defaultsFor("imageGen")).not.toBe(defaultsFor("imageGen")); // a fresh copy every time
     expect(() => defaultsFor("nope")).toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));

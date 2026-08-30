@@ -99,8 +99,8 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       { id: "frameLast", dataType: "image", direction: "in", capacity: 1, label: "Last frame", slot: "last" },
       { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Results", system: true },
     ],
-    // TODAY's dock default (defaultGenData): omni-flash — NOT DEFAULT_VIDEO_MODEL (veo-3-1). Unified in P6.3b.
-    defaults: { prompt: "", videoModel: "omni-flash", mode: DEFAULT_VIDEO_MODE, durationSec: DEFAULT_DURATION, batch: DEFAULT_BATCH },
+    // one default everywhere (P6.3b): born as, run as and shown as DEFAULT_VIDEO_MODEL
+    defaults: { prompt: "", videoModel: DEFAULT_VIDEO_MODEL, mode: DEFAULT_VIDEO_MODE, durationSec: DEFAULT_DURATION, batch: DEFAULT_BATCH },
     agent: {
       description: "Turns a prompt (plus references) into N video results. Frames mode: one first-frame and one last-frame image. Ingredients mode: many image references, and video references too on Omni Flash. Run it with gen.run.",
       paramsHint: "data.prompt, data.videoModel (veo-3-1|omni-flash), data.mode (frames|ingredients), data.durationSec (model-dependent), data.batch (1-4) — set with canvas.setNodeParams.",

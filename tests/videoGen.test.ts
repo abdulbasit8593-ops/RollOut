@@ -76,14 +76,21 @@ describe("video connection rules", () => {
     const genId = canvasStore.getState().addGenNode("videoGen", { x: 500, y: 0 });
     const { videoId } = seedAssets();
 
-    // default: omni-flash but FRAMES mode → videos rejected on the ref input
+    // born as the ONE default (veo-3-1, P6.3b) in FRAMES mode → videos rejected on the ref input
     let nodes = canvasStore.getState().nodes;
     expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(false);
 
+    // Ingredients mode alone is not enough on the default model
     canvasStore.getState().updateNodeData(genId, { mode: "ingredients" });
+    nodes = canvasStore.getState().nodes;
+    expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(false);
+
+    // Omni Flash + Ingredients: legal
+    canvasStore.getState().updateNodeData(genId, { videoModel: "omni-flash" });
     nodes = canvasStore.getState().nodes;
     expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(true);
 
+    // back to Veo 3.1: refused again
     canvasStore.getState().updateNodeData(genId, { videoModel: "veo-3-1" });
     nodes = canvasStore.getState().nodes;
     expect(isValidConnection({ source: videoId, target: genId, sourceHandle: "out", targetHandle: "ref" }, nodes)).toBe(false);

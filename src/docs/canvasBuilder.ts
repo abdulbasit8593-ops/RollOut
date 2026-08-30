@@ -25,10 +25,12 @@ import type { LibraryRoot } from "../library/types";
 import type { LibraryItem } from "../library/types";
 import { log } from "../terminal/terminalStore";
 import { linePrompt, lineSpokenText } from "./docsCore";
+import { DEFAULT_VIDEO_MODEL } from "../gen/models";
 import type { DocEntry, DocModel } from "./types";
 
+/** A document that says "omni" wants Omni Flash; anything else is the one default (P6.3b). */
 export function docVideoModel(m: DocModel): VideoModelId {
-  return m === "omni" ? "omni-flash" : "veo-3-1";
+  return m === "omni" ? "omni-flash" : DEFAULT_VIDEO_MODEL;
 }
 
 export interface UgcSpec {

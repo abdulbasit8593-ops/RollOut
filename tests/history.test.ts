@@ -95,7 +95,7 @@ describe("canvas store — Phase 2 hooks", () => {
     const vid = s().addGenNode("videoGen", { x: 500, y: 0 });
     expect(s().nodes.find((n) => n.id === img)!.data).toEqual(defaultGenData("imageGen"));
     expect(s().nodes.find((n) => n.id === vid)!.data).toEqual(defaultGenData("videoGen"));
-    expect(defaultGenData("videoGen")).toEqual({ prompt: "", videoModel: "omni-flash", mode: "frames", durationSec: 8, batch: 1 });
+    expect(defaultGenData("videoGen")).toEqual({ prompt: "", videoModel: "veo-3-1", mode: "frames", durationSec: 8, batch: 1 }); // the one default (P6.3b, 2026-08-30)
   });
 
   it("reset() empties the store and clears the id so the autosave s.id gate closes (C3)", () => {
