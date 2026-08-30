@@ -167,6 +167,23 @@ Plan: `docs/superpowers/plans/2026-08-30-phase-7-plugin-host.md` (decisions J1�
 | `settings.changed` | `kernel/services/settings.ts` | microtask | pluginId, key (never the value) | — |
 | `theme.changed` | `commands/defs/theme.ts` (`theme.set`) | microtask | id | commandId |
 
+### Phase 8 — Dynamic install + consent, the Docs Hub, docs-as-skills (2026-08-31)
+
+- The plan (harvest corrections, decisions K1–K18, the ask-firsts): `docs/superpowers/plans/2026-08-30-phase-8-dynamic-install-docs-hub.md`. Q1 (`fs:allow-remove` scoped to `$APPDATA/plugins/**`), Q2 (`marked`, pinned exactly) and Q3 (remove `env_var` + the environment fallback) were approved 2026-08-31 ("Yes to all").
+- P8.1 — `src/kernel/plugins/installed.ts`: discovery of `<appData>/plugins/<id>/` over INJECTED adapters (`PluginFs`, `BundleImporter`, `PluginStatePersistence` — `broll-kernel` v3 gains the `plugins` store); `parsePluginManifest` on `plugin.json` (and now inside `host.register` too, so the namespace cross-check is live everywhere); the folder name must equal the manifest id; every broken folder becomes a `problem` on the listed entry plus ONE Terminal error line, and the next folder still loads (C29). The bundle imports LAZILY inside activate from a blob: URL (`src/plugins/installed/blobImporter.ts`) — origin-independent (dev, release, tests), and NO plugin code runs before consent (C23). App adapters: `src/plugins/installed/tauriFs.ts` (+ `installedWiring.ts`); boot gains the `installed plugins` step between theme and activation, and `activatePlugins` re-applies a stored theme an installed plugin owns.
+- P8.2 — consent per VERSION (`consentedVersion` / `declinedVersion` persisted; a new version re-asks; a declined version is not nagged). Host additions: `setEnabled` / `unregister`; themes and settings specs are torn down WITH their plugin (`unregisterTheme` re-applies `default` when the removed theme was active — "uninstall restores"). The manifest gains optional `author` + `description`. `globalThis.BCV = { apiVersion, React, h, Fragment }` (`sdkGlobal.ts`). Commands `plugins.list/consent/enable/disable/install/uninstall/reload` — management UI-only (K17). Install from a folder or a .zip (`extractPluginZip`: `..`, absolute and drive-letter paths refused, 20 MB/file, 50 MB total, 2000 entries, ONE wrapper folder stripped); a replace is the upgrade path and re-asks consent on a version change; uninstall clears the plugin's settings, asks about its secrets, then deletes the folder (Q1) or tombstones it. UI: the ConsentOverlay (the exact declared contributions + the arbitrary-code warning) and the Plugins-card toggles / Reload / Uninstall / Install pickers. The acceptance demo AND the loader fixture: `examples/plugins/storm-theme/`.
+- P8.3 — `src/kernel/docs/docsIndex.ts` (pure: hand-rolled frontmatter, headings with GitHub-style slugs, scored search, relative-link resolution) + the `docs-hub` core plugin (tab `docs-hub`, order 35; `docsHub.search/open/reindex` agent-visible; `docsHub.indexed` after every (re)index; the index follows `plugin.*`). Sources: the handbook via `import.meta.glob("/docs/handbook/**/*.md", ?raw)` — the build spike passed, the strings land in `dist/` — plus ACTIVE in-repo plugin docs and enabled installed plugins' docs through an injected reader. Rendering: `marked` LEXES; the token tree becomes React elements (`render.tsx`) — no innerHTML anywhere, raw HTML shows as visible text; external links copy to the clipboard (no opener permission exists and none was widened for a link).
+- P8.4 — `scripts/sync-skills.mjs` mirrors `src/plugins/*/docs/` into `.claude/skills/bcv-plugin-<id>/` (SKILL.md carries the AUTO-SYNCED marker; ONLY marked mirrors are ever overwritten or deleted); the pre-commit hook runs the writer + `git add .claude/skills`, and `npm run check` runs `--check`.
+- Removals: the eleven Phase 7 one-phase shims (`src/terminal/*`, `src/prompts/*`, `src/processes/ProcessesView.tsx`, `src/docs/SettingsView.tsx`) — every importer now uses the plugin paths; the Rust `env_var` command and the `OPENROUTER_API_KEY` fallback (`resolveOpenRouterKey` reads the declared secret only). `TopBar.ICONS` grew (BookMarked, Puzzle, Palette, …) with a Puzzle fallback for unknown names. Handbook: `installing-plugins.md` + `plugin-author-quickstart.md` new; the catalog at 87 core commands + the `docsHub.*` rows. Tests 48 files / 362 → 51 files / 401 (`pluginLoader`, `docsIndex`, `docsHubPlugin` new).
+
+#### Event catalog (Phase 8 additions)
+
+| Event | Source (file) | Delivery | Payload | ctx |
+| --- | --- | --- | --- | --- |
+| `plugin.installed` | `kernel/plugins/installed.ts` (first discovery of a loadable folder; every install/replace) | microtask | pluginId, version, origin: "appData" | pluginId |
+| `plugin.disabled` | `kernel/plugins/host.ts` (`setEnabled(false)`); also emitted on uninstall | microtask | pluginId | pluginId |
+| `docsHub.indexed` | `plugins/docs-hub/index.ts` | microtask | count, groups (ids, titles, page counts — never markdown bodies) | pluginId |
+
 ## Vocabulary (Phase 1)
 
 | Name | File | One line |
@@ -286,10 +303,28 @@ Plan: `docs/superpowers/plans/2026-08-30-phase-7-plugin-host.md` (decisions J1�
 | `hasCommand` | `commands/ui.ts` | feature detection for plugin commands |
 | `loadSettingsAndApply` | `state/settingsWiring.ts` | the first boot step |
 | `FLOW_SETTINGS`, `applyFlowSettings`, `watchFlowSettings`, `SPEND_WORD` | `gen/flow/flowSettings.ts` | the FlowPilot section |
-| `resolveOpenRouterKey` | `docs/openrouterKey.ts` | secret first, env fallback |
+| `resolveOpenRouterKey` | `docs/openrouterKey.ts` | the declared secret ONLY (the env fallback was removed in Phase 8, Q3) |
 | `DEFAULT_TOKENS`, `SLATE_TOKENS`, `registerBuiltInThemes` | `theme/themes.ts` | the token maps |
 | `cssToken`, `useThemeVersion` | `theme/cssToken.ts`, `theme/useThemeVersion.ts` | tokens from JS |
 | `channelOf`, `channelsOf`, `visibleEntries` | `plugins/terminal/store.ts` | the Terminal channels |
+
+## Vocabulary (Phase 8)
+
+| Name | File | One line |
+| --- | --- | --- |
+| `createInstalledPluginsService`, `PluginFs`, `BundleImporter`, `InstalledPlugin` | `kernel/plugins/installed.ts` | the installed-plugins loader over injected adapters |
+| `extractPluginZip`, `INSTALL_CAPS` | `kernel/plugins/installed.ts` | zip-slip guards + size caps |
+| `InstalledRecord`, `createIdbPluginStatePersistence` | `kernel/services/pluginStateIdb.ts` | consent/enabled state (`broll-kernel` v3, `plugins` store) |
+| `setEnabled`, `unregister` | `kernel/plugins/host.ts` | the Phase 8 host additions |
+| `unregisterTheme` | `kernel/registry/themes.ts` | a removed ACTIVE theme restores `default` |
+| `unregisterSettings`, `clearPlugin` | `kernel/services/settings.ts` | specs and values go with their plugin |
+| `installedPlugins`, `discoverInstalledPlugins` | `plugins/installedWiring.ts` | the app singleton + the boot step |
+| `createTauriPluginFs`, `importBundleFromSource` | `plugins/installed/` | the Tauri fs adapter + the blob-URL importer |
+| `installSdkGlobal`, `BCV` | `plugins/sdkGlobal.ts` | the host's React for bundles |
+| `buildIndex`, `searchDocs`, `parseFrontmatter`, `extractHeadings`, `resolveDocLink`, `slugify` | `kernel/docs/docsIndex.ts` | the pure documentation index |
+| `markdownToTree`, `MarkdownView` | `plugins/docs-hub/render.tsx` | marked tokens → React, no innerHTML |
+| `reviewPlugin`, `ConsentOverlay` | `plugins/settings/ConsentOverlay.tsx` | the consent screen (+ re-open for a declined plugin) |
+| `sync-skills.mjs` | `scripts/` | the plugin-docs → `.claude/skills` mirror (AUTO-SYNCED marker) |
 
 ## Decision log
 
@@ -416,3 +451,14 @@ Plan: `docs/superpowers/plans/2026-08-30-phase-7-plugin-host.md` (decisions J1�
 | 2026-08-30 | Phase 7 review round: a `dangerous` setting's dangerous value and `engine.setMode`→flow with test mode off are accepted only from `source: "ui"` (the Settings tab); the confirm word stays in `settings.describe` for the form | For a human the typed word is a slip-guard; for an agent that can read `settings.describe` it is a lookup — the money path needs a human, not a password (C15) | Hiding the word from `describe` (the form needs it); a separate confirm-token flow |
 | 2026-08-30 | Phase 7 review round: `secrets.set` takes `{ secret }` (not `{ value }`) so the action log's `SECRET_KEY_RE` masks it by NAME; the fallback-stored secrets are written back after a factory reset (`withSecretsPreserved`) | A parameter named `value` would land in the action log in clear; the browser build keeps secrets in the database the reset deletes | A per-command redaction list on `CommandSpec` (a protocol change for one command) |
 | 2026-08-30 | Phase 7 review round: the boot never blocks on the settings or the keychain — each step is contained and `settingsService.load()` resolves even when a secret read throws (the secret reads as unset, a warning line says so) | A Credential Manager `Err` or a blocked IndexedDB left the app on "Loading canvas…" with no line and no toast | Failing loud and stopping boot (the app is usable with defaults) |
+| 2026-08-31 | K1: installed bundles import from a BLOB URL (`readTextFile` → `Blob` → `import()`), LAZILY at first activation | Origin-independent (dev, release, tests behave the same), a fresh URL per import is hot reload for free, and top-level module code cannot run before consent | The asset-protocol `import(convertFileSrc(...))` — origin-dependent, never exercised, and its spike is moot once nothing depends on that origin |
+| 2026-08-31 | K3: per-plugin install state is one record in the NEW `broll-kernel` v3 `plugins` store | The settings service has no per-plugin record shape; the kernelDb header reserves Phase 8 a store | A JSON string under the kernel pseudo-plugin |
+| 2026-08-31 | K4: consent is per VERSION — the accepted AND the declined version are both remembered | A new version may request new contributions; a user who said no is not nagged for the same version | Consent once per id forever; re-asking every boot |
+| 2026-08-31 | Q1/K7: `fs:allow-remove` granted SCOPED to `$APPDATA/plugins/*` + `$APPDATA/plugins/**`; uninstall falls back to a tombstone when removal fails, and names the folder to delete by hand | The one ACL widening of the phase, purpose-bound to the app folder (C23); uninstall must never strand half-removed state | An unscoped `**` grant; tombstone-only (the folder would linger for every user) |
+| 2026-08-31 | K8: .zip install uses fflate (already a dependency) with `..`/absolute/drive-letter refusal, 20 MB/file, 50 MB total, 2000 entries; the destination folder is named by the MANIFEST id, never the source | zip-slip is the classic installer hole and the source folder name proves nothing | A new zip library; trusting entry names; unlimited sizes |
+| 2026-08-31 | K9: `globalThis.BCV` (frozen `{ apiVersion, React, h, Fragment }`) is the whole bundle SDK | Hooks only work from the SAME React instance the host mounted, and a bare `import "react"` cannot resolve from a blob URL | An import map (fragile under Vite asset hashing); shipping React inside every bundle (two React copies break hooks) |
+| 2026-08-31 | K11: `marked` LEXES only — the token tree is walked into React elements, raw HTML renders as visible text; the architecture guide (1.6 MB) stays OUT of the app bundle; external links copy to the clipboard | Safe by construction with no sanitizer to trust; the guide would double the bundle for developer-only content; no opener/shell permission exists and none is widened for a hyperlink | `dangerouslySetInnerHTML` + a sanitizer; bundling the guide; adding the opener plugin |
+| 2026-08-31 | K12: sync-skills touches ONLY folders whose SKILL.md carries the AUTO-SYNCED marker; the pre-commit hook writes + stages, `npm run check` verifies with `--check` | Hand-written skills must be untouchable by tooling; a verify-only gate keeps drift out of history while the hook keeps the user from ever thinking about it | Build-time-only mirroring; deleting any `bcv-plugin-*` folder blindly |
+| 2026-08-31 | K17: the `plugins.*` management commands accept `source: "ui"` only; `plugins.list` stays agent-visible | Enabling arbitrary code is a HUMAN decision — for a program a confirm word is a lookup, not a decision (the Phase 7 rule) | Agent-visible enable/disable with confirm words |
+| 2026-08-31 | K18: `TopBar.ICONS` grew a fixed lucide set and unknown icon names fall back to Puzzle | A third-party tab used to render NO icon, silently | An icon-URL manifest field (a remote fetch and a CSP question for one glyph) |
+| 2026-08-31 | Chapter 03 keeps its pre-Phase-8 `env_var` IPC trace, marked as a historical worked example with the current truth stated above it | The removed command is still the guide's clearest end-to-end IPC walkthrough and the mechanics are identical for `secret_*` | Rewriting the trace around `secret_get` (same mechanics, nothing gained); deleting the section |

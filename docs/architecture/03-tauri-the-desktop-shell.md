@@ -33,7 +33,7 @@ B-Roll Canvas is, at heart, a web page: HTML, CSS and JavaScript written with Re
 - **core / host process** — the Rust program (`main.rs`) that creates the window. I will call it "the Rust side" or "the host".
 - **frontend** — the React/TypeScript code in `src/`. It runs in the webview.
 - **IPC (inter-process communication)** — the way the frontend and the Rust side talk: by sending messages, not by calling each other's functions directly.
-- **command (Tauri command)** — a Rust function marked `#[tauri::command]` that the frontend may call by name over IPC. Here there is exactly one: `env_var`.
+- **command (Tauri command)** — a Rust function marked `#[tauri::command]` that the frontend may call by name over IPC. Phase 7 added the four `secret_*` keychain commands; Phase 8 REMOVED `env_var` — today the app commands are exactly `secret_set/get/has/delete`.
 - **`invoke`** — the JavaScript function (from `@tauri-apps/api/core`) that sends "please run command X with these arguments" to the Rust side and returns a Promise with the answer.
 - **plugin (Tauri plugin)** — a ready-made bundle of commands you add to the host with `.plugin(...)`. This app adds two: `dialog` (file pickers) and `fs` (file system).
 - **event (Tauri event)** — a message going the other way: the Rust side tells the frontend "something happened" (for example: "files were dropped at this position"). The frontend `listen`s for events.
@@ -152,7 +152,9 @@ What is async: everything after step 3 (the webview loads the page on its own ti
 
 ### 4.2 Life of "frontend asks Rust for an environment variable"
 
-User action: in the Documents tab, a script was imported but no HOOK/BODY headers were found; the user clicks **Structure with AI (OpenRouter)** ([DocsView.tsx:852](../../src/docs/DocsView.tsx#L852)).
+> **Phase 8 (Q3): this flow is GONE from the code.** `env_var` was removed from `main.rs`; the key is the declared secret `docs.openrouterApiKey`, read by `resolveOpenRouterKey()` (see §5.6) and stored through the Phase 7 `secret_*` keychain commands. The trace below — and the `env_var` mentions left in the §3 diagram — are kept as the guide's worked example of a custom command round-trip over IPC: the MECHANICS are identical for the `secret_*` commands.
+
+User action *(historical)*: in the Documents tab, a script was imported but no HOOK/BODY headers were found; the user clicks **Structure with AI (OpenRouter)** ([DocsView.tsx:852](../../src/docs/DocsView.tsx#L852)).
 
 ```text
  DocsView button ──► useDocs.aiStructure(docId)  (docsStore.ts:299)
@@ -311,7 +313,7 @@ User action: Library tab → **Add directory** → `useLibrary.addDirectory` ([l
 | --- | --- | --- | --- |
 | file comment | [1-3](../../src-tauri/src/main.rs#L1) | States the design rule: "the Rust side is deliberately minimal. Everything (probing, thumbnails, storage) happens in the webview; Rust only provides the window, the asset protocol for local file playback, and the file-open dialog." | you, the reader |
 | `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` | [4](../../src-tauri/src/main.rs#L4) | A crate-level attribute (a `#![...]` note for the compiler that applies to the whole program). In a release build (`debug_assertions` off) it marks the exe as a *windows-subsystem* program, so Windows does not open a black console window next to the app. In debug builds the console stays, which is handy for `println!` output. | the Rust compiler |
-| `fn env_var(name: String) -> Option<String>` with `#[tauri::command]` | [8-11](../../src-tauri/src/main.rs#L8) | The only custom command. `std::env::var(name).ok()` reads the named environment variable; the return type `Option<String>` is Rust's "maybe a value": `Some(value)` if set, `None` if not. `#[tauri::command]` generates the glue that accepts JSON `{ name }`, calls the function, and serialises the `Option<String>` back (`"value"` or `null`). The doc comment (lines 6-7) tells you the caller: the Documents tab, for `OPENROUTER_API_KEY`. | `invoke("env_var", {name})` at [docsStore.ts:306](../../src/docs/docsStore.ts#L306) |
+| *(removed in Phase 8, Q3)* `fn env_var` | — | The original example command read allow-listed environment variables for the Documents key. Phase 8 removed it — the webview never reads the environment; the table today is the four `secret_*` keychain commands (Phase 7). | — |
 | `fn main()` | [13-20](../../src-tauri/src/main.rs#L13) | Builds and runs the app (see below). | the OS, on launch |
 
 **(c) The important internal logic — `main()` line by line.**
@@ -319,7 +321,7 @@ User action: Library tab → **Add directory** → `useLibrary.addDirectory` ([l
 - `tauri::Builder::default()` ([14](../../src-tauri/src/main.rs#L14)) — starts with a default configuration. Everything configured in `tauri.conf.json` (windows, security, bundle) is pulled in later by `generate_context!()`.
 - `.plugin(tauri_plugin_dialog::init())` ([15](../../src-tauri/src/main.rs#L15)) — registers the dialog plugin. After this, the frontend may `invoke("plugin:dialog|open")`, `plugin:dialog|save`, `plugin:dialog|message` etc. — if the capability allows it.
 - `.plugin(tauri_plugin_fs::init())` ([16](../../src-tauri/src/main.rs#L16)) — registers the file-system plugin: `plugin:fs|read_dir`, `stat`, `exists`, `open`, `read`, `seek`, `read_file`, `read_text_file`, `write_file`, `write_text_file`, `copy_file`, `mkdir`, and more.
-- `.invoke_handler(tauri::generate_handler![env_var])` ([17](../../src-tauri/src/main.rs#L17)) — `generate_handler!` is a macro that builds a lookup table "command name → function" from the list you give it. Here the table has one row. To add a second command you would write the function, add `#[tauri::command]`, and list it here: `generate_handler![env_var, my_new_cmd]`.
+- `.invoke_handler(tauri::generate_handler![secret_set, secret_get, secret_has, secret_delete])` — `generate_handler!` is a macro that builds a lookup table "command name → function". Four rows since Phase 8 (Phase 7 added the `secret_*` keychain commands; Phase 8 removed `env_var`). To add a command: write the function, mark it `#[tauri::command]`, list it here.
 - `.run(tauri::generate_context!())` ([18](../../src-tauri/src/main.rs#L18)) — `generate_context!()` is a macro that, at compile time, reads `tauri.conf.json`, the capability files and the icons, and bakes them into the binary. `.run(...)` opens the window and blocks until the app exits.
 - `.expect("error while running B-Roll Canvas")` ([19](../../src-tauri/src/main.rs#L19)) — if `run` fails (it returns an error instead of looping), crash with that message.
 
@@ -448,7 +450,9 @@ Not exported: `baseName(p)` ([27-30](../../src/platform/platform.ts#L27)) — la
 - One file re-implements `isTauri` locally instead of importing it: [galleryStore.ts:39](../../src/gallery/galleryStore.ts#L39). Same expression, same result; just duplication. (`galleryMedia.ts` had a second copy until Phase 0.)
 - `isTauri` is computed at import time. In vitest (Node, no `window`), it is `false`, so any code path under `if (isTauri)` is invisible to tests.
 
-### 5.6 `src/docs/docsStore.ts` — the `invoke("env_var")` call (only the Tauri part)
+### 5.6 `src/docs/docsStore.ts` — *(updated in Phase 8)* the key comes from the settings service
+
+> Phase 8 (Q3): `aiStructure` calls `resolveOpenRouterKey()` (`src/docs/openrouterKey.ts`), which reads ONLY the declared secret `docs.openrouterApiKey` — `invoke("env_var")` is gone. The paragraphs below describe the pre-Phase-8 round-trip and are kept for the IPC mechanics.
 
 **(a) Purpose of the Tauri part.** Fetch `OPENROUTER_API_KEY` from the host's environment so the Documents tab can call OpenRouter. (Everything else in this 740-line file is chapter 12.)
 
@@ -626,14 +630,14 @@ Tauri v2's ACL is an allow-list. The page cannot call `plugin:fs|remove`, `plugi
 1. **The page can read any file the user can** (asset protocol `**` + `fs:allow-read-*` `**`). That is required for "drop clips from anywhere". It means: trust the code you ship in `dist/`; a supply-chain attack on an npm dependency would have disk read access.
 2. **The page can write/copy files anywhere** (`fs:allow-write-file`, `fs:allow-write-text-file`, `fs:allow-copy-file`, all `**`). Needed for exports and manifests; same caveat.
 3. **No CSP** (`csp: null`) means the page may load scripts from anywhere. Today it loads fonts from Google and calls OpenRouter. A stricter CSP would be a cheap hardening step; it would need `http://asset.localhost` in `media-src`/`img-src`, `https://fonts.googleapis.com`/`fonts.gstatic.com` in `style-src`/`font-src`, and `https://openrouter.ai` (plus whatever chapter 09's engines call) in `connect-src`.
-4. **The secret** `OPENROUTER_API_KEY` enters the webview as a string and is sent from the page as a bearer header (`Authorization: Bearer <key>` — the standard way to hand an API key to a server) ([docsStore.ts:320](../../src/docs/docsStore.ts#L320)). Any script in the page could read it. Moving the OpenRouter call into a Rust command would keep the key out of the webview — a possible later improvement.
-5. **Things that cannot happen**: no file deletion, no process spawning, no shell, no extra windows, no reading the WebView2 profile folder (`fs:default`'s `deny-default` — deny beats allow).
-6. **Remote pages**: the ACL only applies custom-command freedom to the *local* page; a remote URL loaded in the webview would not get `env_var` (the Tauri source comment says so). The app never navigates to a remote URL, so this is theoretical.
+4. **The secret** is the declared `docs.openrouterApiKey` (Phases 7-8): it lives in the Windows Credential Manager behind the `secret_*` commands, and the `env_var` reader is GONE (Q3) — the webview never reads the environment, so no plugin can either. When the Documents tab USES the key it still enters the page as a string for the `Authorization: Bearer` header; moving that call into Rust stays a possible later hardening.
+5. **Things that (mostly) cannot happen**: no file deletion EXCEPT the scoped `fs:allow-remove` on `$APPDATA/plugins/**` (Phase 8, Q1 — Uninstall deletes a plugin folder, nothing else), no process spawning, no shell, no extra windows, no reading the WebView2 profile folder (`fs:default`'s `deny-default` — deny beats allow).
+6. **Remote pages**: the ACL only applies custom-command freedom to the *local* page; a remote URL loaded in the webview would not get the app commands (the Tauri source comment says so). The app never navigates to a remote URL, so this is theoretical.
 
 ### 7.5 How to extend
 
 - **Add a Rust command** (e.g. `read_clipboard_text`): write `#[tauri::command] fn read_clipboard_text() -> String {...}` in `main.rs`; add it to `generate_handler![env_var, read_clipboard_text]`; call `invoke("read_clipboard_text")` from TypeScript behind `if (isTauri)` with a browser fallback. No capability change needed for app commands (as long as no app-level permissions are ever defined).
-- **Use a new fs command** (e.g. `remove`): add `{ "identifier": "fs:allow-remove", "allow": [{ "path": "**" }] }` to `capabilities/default.json`; rebuild; import `remove` from `@tauri-apps/plugin-fs`; guard with `isTauri`. Forgetting the capability fails only at runtime.
+- **Use a new fs command** (e.g. `rename`): add `{ "identifier": "fs:allow-rename", "allow": [{ "path": "**" }] }` to `capabilities/default.json`; rebuild; import `rename` from `@tauri-apps/plugin-fs` (`remove` is already granted since Phase 8, scoped to `$APPDATA/plugins/**` for plugin uninstall); guard with `isTauri`. Forgetting the capability fails only at runtime.
 - **Add a plugin** (e.g. clipboard): `cargo add tauri-plugin-clipboard-manager`, `.plugin(tauri_plugin_clipboard_manager::init())` in `main.rs`, `npm i @tauri-apps/plugin-clipboard-manager`, add `clipboard-manager:default` to the capability.
 - **Tighten the asset scope**: change `scope: ["**"]` to a list of folders, or keep `**` but add a CSP. Any path outside the scope then plays as a broken `<video>` (403 from the handler).
 - **Second window**: add an entry to `app.windows` with a `label`, and a capability whose `windows` includes that label.
@@ -671,5 +675,5 @@ Tauri v2's ACL is an allow-list. The page cannot call `plugin:fs|remove`, `plugi
 6. **Q:** Which permission lets `libraryFs.ts` read only the first and last 128 KB of a big file, and why is that better than `readFile`? **A:** `fs:allow-open` + `fs:allow-seek` + `fs:allow-read` (handle-based); it avoids shipping the whole file over IPC just to fingerprint it.
 7. **Q:** What does `csp: null` allow, and name one thing in the app that relies on it today. **A:** It injects no Content Security Policy, so the page may load/fetch from anywhere; Google Fonts in `index.html` and the OpenRouter `fetch` rely on that.
 8. **Q:** In browser mode, what happens when you click the Library's **Add directory**? **A:** It falls back to `showDirectoryPicker()` (the File System Access API) and keeps session-only handles ([libraryFs.ts:93-108](../../src/library/libraryFs.ts#L93)). Compare the retired Gallery's `addRoot`, which simply returned early when `!isTauri` ([galleryStore.ts:103](../../src/gallery/galleryStore.ts#L103)) — and which has had no button since Phase 0.
-9. **Q:** You add `await remove(path)` from `@tauri-apps/plugin-fs` to delete a file. Will TypeScript or vitest warn you that it cannot work? **A:** No. It fails at runtime in the desktop app with "not allowed by ACL" until you add `fs:allow-remove` to the capability and rebuild.
+9. **Q:** You add `await remove(path)` from `@tauri-apps/plugin-fs` to delete a file. Will TypeScript or vitest warn you that it cannot work? **A:** No. Since Phase 8 it works INSIDE `$APPDATA/plugins/**` (the scoped grant behind plugin uninstall) and still fails everywhere else until you widen the capability and rebuild.
 10. **Q:** How many `.tsx`/`.ts` files import `@tauri-apps/*`, and is any of them a React component? **A:** Seven: `platform.ts`, `docsStore.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `promptsStore.ts` — none is a component. (The one component that did, `RightPanel.tsx`, was removed in Phase 0 along with `galleryMedia.ts`.)

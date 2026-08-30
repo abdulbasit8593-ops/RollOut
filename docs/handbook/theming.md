@@ -42,7 +42,8 @@ An SVG stroke prop, a React Flow prop and a canvas-2D `fillStyle` cannot say `va
 
 - `src/kernel/registry/themes.ts` — `registerTheme({ id, name, tokens, fontFaces?, css?, pluginId })`, `applyTheme(id)` (clears the previous theme's keys the new one does not set, so unset tokens fall back to the stylesheet), `listThemes`, `activeTheme`.
 - Built-in: `default` (the `:root` values) and `slate` (cool grey, blue accent — the proof that a recolour is a map, not a source edit).
-- A plugin: `ctx.themes.register({ id: "storm", name: "Storm", tokens: { "--accent": "#123456" } })`.
+- A plugin: `ctx.themes.register({ id: "storm", name: "Storm", tokens: { "--accent": "#123456" } })`. A theme goes away WITH its plugin (Phase 8): deactivating or uninstalling unregisters it, and if it was the active theme the default is re-applied on the spot.
+- A third-party THEME PLUGIN is three installed files and zero source edits — the working example is `examples/plugins/storm-theme/`, the walkthrough is `plugin-author-quickstart.md`.
 - Commands: `theme.list`, `theme.set { id }` (applies, remembers it as the kernel setting `theme`, emits `theme.changed`); the picker is Settings → Theme. The remembered theme is applied at boot right after the settings load, while the boot overlay still covers the shell.
 
 ## Fonts and the CSP note

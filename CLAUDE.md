@@ -15,7 +15,14 @@
   Tauri, the warned fallback elsewhere — never in an event, log or snapshot); a new
   colour is a token in `:root` + `DEFAULT_TOKENS` (the theme gate inside `npm run
   check` refuses a raw literal); a money-path setting is `dangerous` and only the
-  Settings tab may set its dangerous value.
+  Settings tab may set its dangerous value. After Phase 8: installed plugins live
+  under `<appData>/plugins/<id>/` behind a PER-VERSION consent screen — the loader
+  imports bundles lazily, so no plugin code runs before consent; the `plugins.*`
+  management commands are UI-only (`plugins.list` excepted); a plugin's docs are
+  `docs/index.md` in Agent-Skills format and appear in the Docs Hub (rendered from
+  marked tokens — never innerHTML); `scripts/sync-skills.mjs` mirrors plugin docs
+  into `.claude/skills/` (the pre-commit hook runs it — edit the plugin's `docs/`,
+  never the mirror); the webview never reads the environment (secrets only).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.
@@ -28,5 +35,6 @@
   §0.1). Decide everything else yourself and record it in the decision log
   (docs/architecture/17-kernel-and-plugins.md).
 - Keep current, unprompted, every phase: docs/architecture, docs/handbook, the Docs
-  Hub content, .claude/skills (run scripts/sync-skills.mjs once it exists), this file.
+  Hub content, .claude/skills (scripts/sync-skills.mjs runs in the pre-commit hook
+  and `npm run check` fails on drift), this file.
 - Small commits: `phase-N: <what> (<why>)`.

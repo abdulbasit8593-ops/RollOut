@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-plugins
-description: How a B-Roll Canvas plugin is built and hosted (Phase 7) — the folder, the manifest, activate(ctx) member by member, the three citizenship obligations the SDK enforces, contribution points (tabs, overlays, panels, node types, data types, themes, settings, settings sections, commands, docs), disabled and failed states, the core plugins, and what Phase 8 adds; use when writing a plugin, converting a slice, or debugging why a plugin's tab or command is missing.
+description: How a B-Roll Canvas plugin is built and hosted (Phase 7, installed plugins Phase 8) — the folder, the manifest, activate(ctx) member by member, the three citizenship obligations the SDK enforces, contribution points (tabs, overlays, panels, node types, data types, themes, settings, settings sections, commands, docs), disabled and failed states, the core plugins, and installed third-party plugins behind consent; use when writing a plugin, converting a slice, or debugging why a plugin's tab or command is missing.
 ---
 
 # Plugins (Phase 7 — the host is live)
@@ -26,7 +26,7 @@ src/plugins/<id>/
   … its files (views, store, commands.ts)
 ```
 
-Core plugins are listed in `src/plugins/registerCore.ts` (`CORE_PLUGINS`, dogfood order: processes → prompts → settings → terminal) and registered by `registerCorePlugins(host)` before boot. `DISABLED_CORE_PLUGINS` is the code-level switch: a listed plugin registers (Settings shows it as `disabled`) but never activates — its tab, overlay, panel and commands are simply absent. Installed plugins (a folder under app data, a consent screen, enable/disable toggles) are Phase 8.
+Core plugins are listed in `src/plugins/registerCore.ts` (`CORE_PLUGINS`, dogfood order: processes → prompts → settings → terminal → docs-hub) and registered by `registerCorePlugins(host)` before boot. `DISABLED_CORE_PLUGINS` is the code-level switch: a listed plugin registers (Settings shows it as `disabled`) but never activates — its tab, overlay, panel and commands are simply absent. Installed plugins (a folder under app data, discovered by `src/kernel/plugins/installed.ts`, enabled behind a per-version consent screen) landed in Phase 8 — see `installing-plugins.md` for the user's side and `plugin-author-quickstart.md` for the author's.
 
 ## The manifest
 
@@ -46,7 +46,7 @@ Core plugins are listed in `src/plugins/registerCore.ts` (`CORE_PLUGINS`, dogfoo
 ```
 
 - `id` is kebab-case (folders, storage keys `<id>.<key>`, the keychain service `bcv/<id>`); `namespace` is camelCase — every command and event the plugin registers starts with `<namespace>.`.
-- `contributes.*` is what the plugin *declares*. The host does not act on the declaration alone: `activate(ctx)` makes the registrations (so the tab can carry its React component, which JSON cannot). Declaring keeps Settings → Plugins honest ("contributes 1 tab, 1 command") and lets Phase 8's consent screen list what a plugin asks for.
+- `contributes.*` is what the plugin *declares*. The host does not act on the declaration alone: `activate(ctx)` makes the registrations (so the tab can carry its React component, which JSON cannot). Declaring keeps Settings → Plugins honest ("contributes 1 tab, 1 command") and is EXACTLY what the consent screen lists for an installed plugin (Phase 8) — the manifest is the promise, `activate` keeps it.
 - A manifest cannot say it is trusted: the host stamps `trust: "core" | "trusted"` and `origin: "bundled" | "appData"`.
 
 ## `activate(ctx)` — the context, member by member
@@ -91,7 +91,7 @@ Everything registered through `ctx` is remembered; `deactivate` waits for a pend
 
 1. **Terminal.** Lines carry your id; the Terminal's channel dropdown lists every plugin that has written one. A throw in `activate` marks you `failed`: `plugin.failed { pluginId, error }` is emitted, an error line lands under your channel, what you had registered so far is removed, and the NEXT plugin still activates. Settings → Plugins shows the error with its detail and a Copy button.
 2. **Processes.** Every `ctx.runs.start` is a row in the Processes tab with Cancel (which cancels it immediately, whatever your executor does later); a run you never finish shows as stalled after two minutes.
-3. **Docs.** `contributes.docs` names `docs/index.md`; the Docs Hub (Phase 8) reads it, so does `.claude/skills/` at dev time.
+3. **Docs.** `contributes.docs` names `docs/index.md`; the Docs Hub shows it while the plugin is enabled, and `scripts/sync-skills.mjs` mirrors in-repo plugin docs into `.claude/skills/` on every commit (Phase 8).
 
 ## The canonical error
 
@@ -110,8 +110,9 @@ KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be
 | `prompts` | tab, overlay `prompt-picker`, 4 commands | picker state behind `prompts.openPicker`; images under the legacy `promptimg:` prefix; the docs branch dispatches `docs.setMasterPromptText` |
 | `settings` | tab (icon-only), sections FlowPilot / Plugins / Theme / Danger zone, 3 commands | sections from other slices come through the kernel service `registerSettingsSection` |
 | `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
+| `docs-hub` | tab `docs-hub`, 3 commands, event `docsHub.indexed` | one search over the handbook + every enabled plugin's docs (Phase 8) |
 
-Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 8+ backlog).
+Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 9+ backlog).
 
 ## Where things are enforced
 
@@ -119,6 +120,6 @@ Library, Documents and the Canvas are not plugins yet — their coupling invento
 - `tests/kernelImports.test.ts` — `src/kernel/plugins/` imports no React/Tauri/zustand/slice (`plugins` is itself a slice the kernel may not import).
 - `tests/commandGate.test.ts` — a plugin's `.tsx` dispatches commands, never calls a doorway.
 
-## What Phase 8 adds
+## Installed plugins (Phase 8)
 
-Installed plugins from `<appData>/plugins/<id>/` (a single ES-module bundle), the consent screen listing the requested contributions, enable/disable and hot reload in Settings, the Docs Hub, and the removal of the one-phase shims at the old paths (`src/terminal/terminalStore.ts`, `src/prompts/*`, `src/processes/ProcessesView.tsx`, `src/docs/SettingsView.tsx`).
+A third-party plugin is a folder under `<appData>/plugins/<id>/`: `plugin.json` (this same manifest, as JSON — optionally with `author` and `description` for the consent screen), ONE self-contained ES-module `ui/bundle.js`, `docs/`, `assets/`. The loader (`src/kernel/plugins/installed.ts`, adapters injected by `src/plugins/installedWiring.ts`) validates with `parsePluginManifest`, registers with `trust: "trusted"`, `origin: "appData"`, and imports the bundle LAZILY from a blob: URL at first activation — no plugin code runs before the user consents, and a version change re-asks. Components come from `globalThis.BCV` (`{ React, h, Fragment }` — the host's own React). Enable/disable/reload/uninstall are the `plugins.*` commands (UI-only, except `plugins.list`). The old one-phase shims (`src/terminal/terminalStore.ts`, `src/prompts/*`, `src/processes/ProcessesView.tsx`, `src/docs/SettingsView.tsx`) are gone — importers use the plugin paths. The walkthrough: `plugin-author-quickstart.md`; the working example: `examples/plugins/storm-theme/`.

@@ -58,6 +58,11 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Boot order is fixed: commands → core plugins registered → settings loaded + FlowPilot applied → theme → plugins activated → `initApp`. The Terminal SERVICE is module-evaluated and always on; only its panel is a plugin.
 - Themes are token maps; new colours are tokens in `:root` + `DEFAULT_TOKENS` (the gate script fails on a new literal); JS reads `cssToken()`.
 
+## Installed plugins + the docs index (Phase 8)
+- `src/kernel/plugins/installed.ts` discovers `<appData>/plugins/<id>/` over INJECTED adapters (`PluginFs`, a bundle importer, `pluginStateIdb` — `broll-kernel` v3, the `plugins` store); the bundle imports LAZILY at first activation, so NO plugin code runs before consent; consent is per VERSION; every broken folder is contained and narrated (C29). Never import Tauri here — extend the adapters in `src/plugins/installed/` instead.
+- The host has `setEnabled`/`unregister` (Phase 8); themes and settings specs go WITH their plugin — an active theme falls back to `default` on the spot. The `plugins.*` management commands are UI-only (enabling arbitrary code is a human decision); only `plugins.list` is agent-visible.
+- `src/kernel/docs/docsIndex.ts` is pure (frontmatter, headings+slugs, scored search, link resolution) — the docs-hub PLUGIN feeds it sources and renders marked TOKENS as React; there is no innerHTML anywhere, keep it that way.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

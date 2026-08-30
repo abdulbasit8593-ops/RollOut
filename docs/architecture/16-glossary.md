@@ -9,7 +9,7 @@
 - **canvas** — (1) the app's infinite pannable surface drawn by React Flow (chapter 05); (2) the HTML `<canvas>` element, a bitmap you draw on from JavaScript, used for posters, the fake generator and the clip exporter (chapters 08, 09, 11). When a chapter says "a `<canvas>`" with angle brackets, it means (2).
 - **hook** — (1) a React function whose name starts with `use` (`useEffect`, `useApp`); (2) in the Documents tab, a script HOOK is the opening line of a video. Chapter 12 says "React hook" when it means (1).
 - **node** — (1) one box/card on the canvas (React Flow node); (2) **Node.js**, the program that runs JavaScript outside a browser and powers the build tools. The app itself never runs on Node.js.
-- **bundle** — (1) the optimized JS/CSS files Vite produces (`dist/`); (2) Tauri's step that wraps the `.exe` into an installer (`.msi`).
+- **bundle** — (1) the optimized JS/CSS files Vite produces (`dist/`); (2) Tauri's step that wraps the `.exe` into an installer (`.msi`). (3) since Phase 8, a PLUGIN bundle: the ONE self-contained ES module `ui/bundle.js` an installed plugin ships.
 
 ---
 
@@ -70,6 +70,7 @@
 - **context (React context)** — a way to hand a value to every component nested inside a *provider* without passing props by hand; `useContext` reads it (`LodContext`, `LibraryEmbedCtx`). *(05, 11)*
 - **context menu / flyout** — the right-click menu (a data-driven component; any code can open it with a list of items) / a sub-menu that opens beside a parent item. *(06)*
 - **controlled pattern** — React Flow never owns the node/edge arrays; our store does. React Flow sends `NodeChange`/`EdgeChange` messages and we apply them with `applyNodeChanges`. *(05)*
+- **consent screen** — the dialog an INSTALLED plugin must pass once per version before any of its code runs: name, author, the exact declared contributions, and the plain warning that it is arbitrary code with full disk access. Decline keeps it listed but inert. *(17; handbook installing-plugins.md)*
 - **controller** — `src/state/controller.ts`: a module of plain async functions (`enterProject`, `switchToCanvas`, `ingestFiles` …) that coordinate stores and storage. Components call it; they never touch storage. *(04)*
 - **`convertFileSrc`** — the JavaScript helper that turns a disk path into an asset-protocol URL. Wrapped as `toMediaSrc` in `platform.ts`. *(03)*
 - **core / host process** — the Rust program (`main.rs`) that creates the window ("the Rust side"). *(03)*
@@ -99,6 +100,7 @@
 - **djb-style hash** — a tiny fast string hash (multiply by 33, add char code); not cryptographic. *(11)*
 - **`.docx`** — a Word file; really a ZIP archive of XML; the text is in `word/document.xml`. *(12)*
 - **DOM** — the live tree of HTML elements in a page. *(09)*
+- **Docs Hub** — the `docs-hub` core plugin (Phase 8): ONE tab where the kernel handbook and every enabled plugin docs page live, with one search over all of it; markdown renders from marked TOKENS to React — never innerHTML. *(17)*
 - **double-snapshot guard** — a dev-only warning when a command registered `undo: "boundary"` (the bus snapshots for it) also snapshots inside its handler; keyed on the *active command* so background snapshots (settle-time rearrange) never trip it. *(17)*
 - **`DroppedFile`** — `{ path, name, ephemeral }`: the app's object for "a file that just arrived". *(03, 07)*
 - **dynamic `import()`** — load a module later, on demand (returns a Promise). Used to break import cycles and to load rarely used code. *(04, 14)*
@@ -172,6 +174,7 @@
 - **IndexedDB** — the browser's built-in database, inside the webview's profile folder, surviving restarts; stores JavaScript objects and bytes under keys, grouped in *object stores* ("tables"); every call is asynchronous. This app opens six databases: `broll-canvas`, `broll-projects`, `broll-library`, `broll-docs`, `broll-prompts`, `broll-gallery`. *(01, 04, 14)*
 - **ingest queue (`IngestQueue`)** — the bounded (2 at a time) worker pool that runs thumbnail probes. *(08)*
 - **ingredient** — a reference that goes into a generator's single blue input; many allowed; ingredients pile up. *(10)*
+- **installed plugin** — a plugin loaded from a folder under the app data directory (`plugins/<id>/`) instead of being compiled into the app: `plugin.json` + ONE self-contained bundle + docs, enabled only behind the consent screen (Phase 8). *(17)*
 - **interface (TypeScript)** — a description of the *shape* of an object (which properties/methods). Disappears at run time. *(04)*
 - **`invoke`** — the JavaScript function (`@tauri-apps/api/core`) that asks the Rust side to run a command and returns a Promise. *(03)*
 - **IPC (inter-process communication)** — messages between two processes; here between the web page and the Rust shell (`invoke`, events, plugin calls). *(01, 03)*
@@ -333,6 +336,7 @@
 - **throttle** — deliver at most once per time window; the hub's `emitThrottled` keeps the LAST value of a burst (a 3-second drag becomes ~10 `canvas.changed` per second, not 300). *(17)*
 - **timeout** — a deadline after which we give up waiting. *(09)*
 - **toast** — a small message at the bottom that disappears by itself after ~2.6 s (`useApp.getState().toast("…")`). *(03, 06)*
+- **tombstone (plugin)** — the uninstall fallback when folder removal fails: the plugin is remembered as gone and never loads again, but its folder stays on disk until deleted by hand. *(17)*
 - **transpile** — convert source from one syntax to another (TypeScript/JSX → plain JavaScript) without running it. *(02)*
 - **transport** — the object that actually produces pixels: `placeholderTransport` or `flowTransport`, both implementing the `FlowTransport` interface. *(09)*
 - **`TreeWalker`** — a browser helper that visits every text node inside an element in order. *(12)*
@@ -370,6 +374,7 @@
 - **XML run** — in Word XML, `<w:p>` is a paragraph, `<w:r>` a run (one style), `<w:t>` the text, `<w:b/>` bold, `<w:pStyle w:val="Heading1"/>` a heading. *(12)*
 
 ## Z
+- **zip-slip** — a malicious archive whose entry names use `..` or absolute paths to write OUTSIDE the target folder; the plugin installer refuses such zips before writing anything (Phase 8). *(17)*
 
 - **`z-index`** — the CSS number that decides which overlapping element is on top. *(06, 15)*
 - **zustand** — the tiny store library: `create(...)` makes a React hook that is also a store; `createStore(...)` (from `zustand/vanilla`) makes a plain store with no React attached (used for `canvasStore` so tests can create their own). *(01, 04)*
