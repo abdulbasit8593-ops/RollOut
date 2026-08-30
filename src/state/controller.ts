@@ -131,7 +131,7 @@ export async function initApp(): Promise<void> {
   const results = await Promise.allSettled([
     bootStep("library", async () => (await import("../library/libraryStore")).useLibrary.getState().init()),
     bootStep("docs", () => useDocs.getState().init()),
-    bootStep("prompts", async () => (await import("../prompts/promptsStore")).usePrompts.getState().init()),
+    bootStep("prompts", async () => (await import("../plugins/prompts/store")).usePrompts.getState().init()),
   ]);
   for (const r of results) {
     if (r.status !== "rejected") continue;

@@ -13,7 +13,7 @@ import type { Aspect, Batch, FlowEdgeData, GenNodeData, ModelId } from "../../ty
 import { useCanvas } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { ASPECTS, cycleBatch, DEFAULT_ASPECT, DEFAULT_BATCH, modelById } from "../../gen/models";
-import { run } from "../../commands/ui";
+import { hasCommand, run } from "../../commands/ui";
 import { ModelPicker } from "../ModelPicker";
 
 function ImageGenNodeInner({ id, data, selected }: NodeProps) {
@@ -158,14 +158,16 @@ function ImageGenNodeInner({ id, data, selected }: NodeProps) {
           {aspect} <ChevronDown size={12} />
         </button>
         <span className="pill-sep" />
-        <button
-          className="pill-btn icon"
-          title="Insert a prompt from your library"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); useApp.getState().openPromptPicker({ genId: id, kind: "image" }); }}
-        >
-          <BookOpen size={13} />
-        </button>
+        {hasCommand("prompts.openPicker") && ( // the Prompts plugin may be disabled: then there is no button (Phase 7)
+          <button
+            className="pill-btn icon"
+            title="Insert a prompt from your library"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); void run("prompts.openPicker", { genId: id, kind: "image" }); }}
+          >
+            <BookOpen size={13} />
+          </button>
+        )}
         <button className="pill-btn icon" title="Copy prompt" onClick={copyPrompt}>
           <Copy size={13} />
         </button>

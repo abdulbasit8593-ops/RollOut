@@ -42,11 +42,6 @@ export interface AppState {
 
   /** which top-level surface is showing — a tab id from the kernel tab registry (Phase 7: tabs are contributions, so this is a string; `view.set` validates it) */
   view: string;
-  /** the generator asking for a prompt from the library, if any */
-  promptPicker:
-    | { genId: string; kind: "image" | "video" }
-    | { mp: { docId: string; mpId: string }; kind: "image" | "video" }
-    | null;
   hover: HoverTarget | null;
   cheatsheetOpen: boolean;
   /** the Ctrl+K command palette (Phase 2) */
@@ -78,10 +73,6 @@ export interface AppState {
   setInteracting: (v: boolean) => void;
   setHover: (h: HoverTarget | null) => void;
   setView: (view: string) => void;
-  openPromptPicker: (
-    picker: { genId: string; kind: "image" | "video" } | { mp: { docId: string; mpId: string }; kind: "image" | "video" },
-  ) => void;
-  closePromptPicker: () => void;
   toggleCheatsheet: (open?: boolean) => void;
   togglePalette: (open?: boolean) => void;
   setFocusPrompt: (nodeId: string | null) => void;
@@ -110,7 +101,6 @@ export const useApp = create<AppState>((set) => ({
   interacting: false,
 
   view: "canvas",
-  promptPicker: null,
   hover: null,
   cheatsheetOpen: false,
   paletteOpen: false,
@@ -140,8 +130,6 @@ export const useApp = create<AppState>((set) => ({
   setInteracting: (v) => set((s) => ({ interacting: v, hover: v ? null : s.hover })),
   setHover: (h) => set({ hover: h }),
   setView: (view) => set({ view, hover: null }),
-  openPromptPicker: (promptPicker) => set({ promptPicker }),
-  closePromptPicker: () => set({ promptPicker: null }),
   setPendingFocus: (pendingFocus) => set({ pendingFocus }),
   setPromptAppend: (promptAppend) => set({ promptAppend }),
   setFullscreen: (fullscreen) => set({ fullscreen }),

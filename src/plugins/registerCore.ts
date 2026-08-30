@@ -9,6 +9,7 @@ import type { PluginManifest } from "../kernel/protocol/manifests";
 import type { Activate } from "../kernel/plugins/context";
 import type { PluginHost } from "../kernel/plugins/host";
 import * as processes from "./processes";
+import * as prompts from "./prompts";
 
 export interface CorePlugin {
   manifest: PluginManifest;
@@ -16,7 +17,7 @@ export interface CorePlugin {
 }
 
 /** Converted in P7.5 order: processes → prompts → settings → terminal. */
-export const CORE_PLUGINS: CorePlugin[] = [processes];
+export const CORE_PLUGINS: CorePlugin[] = [processes, prompts];
 
 export const DISABLED_CORE_PLUGINS = new Set<string>();
 

@@ -25,7 +25,7 @@ import { ASPECTS, DEFAULT_ASPECT,
   videoModelById,
   videoRefsAllowed,
 } from "../../gen/models";
-import { run } from "../../commands/ui";
+import { hasCommand, run } from "../../commands/ui";
 import { ModelPicker } from "../ModelPicker";
 
 function VideoGenNodeInner({ id, data, selected }: NodeProps) {
@@ -212,14 +212,16 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
           <Layers size={12} /> {mode === "frames" ? "Frames" : "Ingredients"}
         </button>
         <span className="pill-sep" />
-        <button
-          className="pill-btn icon"
-          title="Insert a prompt from your library"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); useApp.getState().openPromptPicker({ genId: id, kind: "video" }); }}
-        >
-          <BookOpen size={13} />
-        </button>
+        {hasCommand("prompts.openPicker") && ( // the Prompts plugin may be disabled: then there is no button (Phase 7)
+          <button
+            className="pill-btn icon"
+            title="Insert a prompt from your library"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); void run("prompts.openPicker", { genId: id, kind: "video" }); }}
+          >
+            <BookOpen size={13} />
+          </button>
+        )}
         <button className="pill-btn icon" title="Copy prompt" onClick={copyPrompt}>
           <Copy size={13} />
         </button>

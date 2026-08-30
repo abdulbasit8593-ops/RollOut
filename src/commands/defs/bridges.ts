@@ -1,9 +1,10 @@
 /**
- * library.* / prompts.* / docs.* — the cross-tab bridges as commands. Every
+ * library.* / docs.* — the cross-tab bridges as commands (prompts.* moved
+ * into the Prompts plugin in Phase 7). Every
  * handler first awaits the lazily-initialised store it reads (the stores only
  * init when their tab mounts; an agent dispatch before that would see empty
  * maps). Bodies live in library/canvasIn.ts, library/canvasBridge.ts,
- * prompts/canvasOut.ts, prompts/applyPrompt.ts, docs/canvasBuilder.ts.
+ * docs/canvasBuilder.ts.
  */
 import { isReadyVideo } from "../../kernel/media/pool";
 import { z } from "zod";
@@ -12,9 +13,6 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { useLibrary } from "../../library/libraryStore";
 import { addItemToCanvas, placeScreenshotNode, specOfItem } from "../../library/canvasIn";
 import { assignFrameFromSpec } from "../../canvas/frameAssign";
-import { usePrompts } from "../../prompts/promptsStore";
-import { sendPromptImageToCanvas } from "../../prompts/canvasOut";
-import { applyPromptToGenerator } from "../../prompts/applyPrompt";
 import { useDocs } from "../../docs/docsStore";
 import { useProjects } from "../../projects/projectsStore";
 import { reg } from "../define";
@@ -122,44 +120,20 @@ export function registerBridgeCommands(bus: CommandBus): void {
   reg(
     bus,
     {
-      name: "prompts.sendImageToCanvas",
-      title: "Copy prompt image to canvas",
-      description: "Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab.",
-      params: z.object({
-        promptId: z.string().describe("prompt id"),
-        imageId: z.string().describe("image id inside one of the prompt versions"),
-        versionId: z.string().optional().describe("narrow the search to one version"),
-      }),
-      undo: "internal",
-      availableWhen: "canvasOpen",
+      name: "docs.setMasterPromptText",
+      title: "Set a master prompt",
+      description: "Replace the text of one master prompt of a document — what the prompt picker does for a document. Not undoable, like typing in the field.",
+      params: z.object({ docId: z.string().describe("document id"), mpId: z.string().describe("master prompt id"), text: z.string().describe("the new prompt text") }),
+      undo: "none",
+      availableWhen: "projectOpen",
       agentVisible: true,
     },
-    async ({ promptId, imageId, versionId }) => {
-      await usePrompts.getState().init();
-      const prompt = usePrompts.getState().prompts[promptId];
-      if (!prompt) throw new KernelError("NOT_FOUND", `No prompt "${promptId}".`, "Open the Prompts tab to see prompt ids.");
-      const versions = versionId ? prompt.versions.filter((v) => v.id === versionId) : prompt.versions;
-      const img = versions.flatMap((v) => v.images).find((i) => i.id === imageId);
-      if (!img) throw new KernelError("NOT_FOUND", `Prompt "${promptId}" has no image "${imageId}".`, "Image ids live under the prompt versions.");
-      sendPromptImageToCanvas(img, prompt.title);
-    },
-  );
-
-  reg(
-    bus,
-    {
-      name: "prompts.pickForGenerator",
-      title: "Apply prompt to generator",
-      description: "Replace a generator's prompt with the given text (one undo step).",
-      params: z.object({ genId: z.string().describe("imageGen or videoGen node id"), text: z.string().describe("prompt text") }),
-      undo: "internal",
-      availableWhen: "canvasOpen",
-      agentVisible: true,
-    },
-    ({ genId, text }) => {
-      const n = requireNode(genId);
-      if (n.type !== "imageGen" && n.type !== "videoGen") throw new KernelError("NOT_A_GENERATOR", `Node "${genId}" is a ${n.type ?? "node"}, not a generator.`, "Pass an imageGen or videoGen id.");
-      applyPromptToGenerator(genId, text);
+    async ({ docId, mpId, text }) => {
+      await useDocs.getState().init();
+      const doc = useDocs.getState().docs[docId];
+      if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Documents tab to see document ids.");
+      if (!doc.masterPrompts.some((m) => m.id === mpId)) throw new KernelError("NOT_FOUND", `Document "${doc.name}" has no master prompt "${mpId}".`, `Its master prompts: ${doc.masterPrompts.map((m) => m.id).join(", ") || "none"}.`);
+      useDocs.getState().patchMasterPrompt(docId, mpId, { text });
     },
   );
 

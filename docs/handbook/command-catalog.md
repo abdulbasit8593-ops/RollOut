@@ -126,13 +126,14 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `prompts.pickForGenerator` | `genId` `text` | internal | canvasOpen | yes | Replace a generator's prompt with the given text (one undo step). |
-| `prompts.sendImageToCanvas` | `promptId` `imageId` `versionId?` | internal | canvasOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
+| `prompts.pickForGenerator` *(plugin: prompts)* | `genId` `text` | internal | canvasOpen | yes | Replace a generator's prompt with the given text (one undo step). |
+| `prompts.sendImageToCanvas` *(plugin: prompts)* | `promptId` `imageId` `versionId?` | internal | canvasOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
 
 ## `docs.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `docs.setMasterPromptText` | `docId` `mpId` `text` | none | projectOpen | yes | Replace the text of one master prompt of a document — what the prompt picker does for a document. Not undoable, like typing in the field. |
 | `docs.buildCanvases` | `docId` | internal | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
 
 ## `graph.*`
@@ -176,4 +177,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_79 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_78 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

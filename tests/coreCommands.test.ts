@@ -32,7 +32,7 @@ const EXPECTED = [
   "view.set", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
   "help.toggleCheatsheet", "help.togglePalette", "terminal.toggle", "terminal.clear",
   "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
-  "prompts.sendImageToCanvas", "prompts.pickForGenerator", "docs.buildCanvases",
+  "docs.setMasterPromptText", "docs.buildCanvases",
   "graph.get", "system.status", "commands.list",
   "run.cancel", "run.cancelAll", "system.snapshot",
   "nodes.describe",
@@ -294,7 +294,7 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
   it("library.addItemToCanvas / prompts.sendImageToCanvas / docs.buildCanvases report NOT_FOUND for unknown ids", async () => {
     for (const [name, params] of [
       ["library.addItemToCanvas", { itemId: "br_nope" }],
-      ["prompts.sendImageToCanvas", { promptId: "p_nope", imageId: "i_nope" }],
+      ["docs.setMasterPromptText", { docId: "d_nope", mpId: "m_nope", text: "x" }],
       ["docs.buildCanvases", { docId: "doc_nope" }],
     ] as const) {
       const r = await open.dispatch(name, params);

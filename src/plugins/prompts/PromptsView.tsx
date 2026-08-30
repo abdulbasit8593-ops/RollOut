@@ -20,11 +20,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { usePosterUrl } from "../media/posterUrls";
-import { useApp } from "../state/appStore";
-import { copyImageToClipboard, usePrompts } from "./promptsStore";
-import { coverImages, searchPrompts } from "./promptsCore";
-import { run } from "../commands/ui";
+import { usePosterUrl } from "../../media/posterUrls";
+import { copyImageToClipboard, notify, usePrompts } from "./store";
+import { coverImages, searchPrompts } from "./core";
+import { run } from "../../commands/ui";
 import type { PromptEntry, PromptImage } from "./types";
 
 const reducedMotion = () =>
@@ -176,7 +175,7 @@ function VersionChip({
 
 function ImageTile({ promptId, versionId, img }: { promptId: string; versionId: string; img: PromptImage; title: string }) {
   const url = usePosterUrl(img.blobKey);
-  const toast = useApp((s) => s.toast);
+  const toast = notify;
   return (
     <div
       className="pr-tile"
@@ -292,7 +291,7 @@ function Gallery({
 function Editor() {
   const prompt = usePrompts((s) => (s.selectedId ? s.prompts[s.selectedId] : undefined));
   const activeMap = usePrompts((s) => s.activeVersion);
-  const toast = useApp((s) => s.toast);
+  const toast = notify;
   const [copied, setCopied] = useState(false);
   const paneRef = useRef<HTMLDivElement>(null);
 

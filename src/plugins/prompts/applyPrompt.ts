@@ -3,7 +3,7 @@
  * so one Ctrl+Z brings the typed prompt back (Phase 2, decision D3; the
  * picker used to patch with updateNodeData, which never snapshots).
  */
-import { canvasStore } from "../state/canvasStore";
+import { canvasStore } from "../../state/canvasStore";
 
 export function applyPromptToGenerator(genId: string, text: string): void {
   canvasStore.getState().commitPrompt(genId, text);

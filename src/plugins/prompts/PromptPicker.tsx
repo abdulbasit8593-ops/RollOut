@@ -7,11 +7,10 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Film, Image as ImageIcon, Search, X } from "lucide-react";
-import { useApp } from "../state/appStore";
-import { run } from "../commands/ui";
-import { usePosterUrl } from "../media/posterUrls";
-import { usePrompts } from "./promptsStore";
-import { coverImages, searchPrompts } from "./promptsCore";
+import { run } from "../../commands/ui";
+import { usePosterUrl } from "../../media/posterUrls";
+import { notify, usePrompts } from "./store";
+import { coverImages, searchPrompts } from "./core";
 import type { PromptEntry, PromptKind } from "./types";
 
 function Cover({ blobKey }: { blobKey: string }) {
@@ -58,7 +57,7 @@ function Row({
 }
 
 export function PromptPicker() {
-  const picker = useApp((s) => s.promptPicker);
+  const picker = usePrompts((s) => s.picker);
   const prompts = usePrompts((s) => s.prompts);
   const init = usePrompts((s) => s.init);
   const [query, setQuery] = useState("");
@@ -78,7 +77,7 @@ export function PromptPicker() {
   }, [picker]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!picker) return null;
-  const close = () => useApp.getState().closePromptPicker();
+  const close = () => usePrompts.getState().closePicker();
   const list = searchPrompts(Object.values(prompts), { query, kind });
   // version-name filters: Human/Objects first, then the custom names in use
   const versionNames = [...new Set(Object.values(prompts).flatMap((p) => p.versions.map((v) => v.name)))]
@@ -90,14 +89,12 @@ export function PromptPicker() {
 
   const pick = (text: string) => {
     if ("mp" in picker) {
-      // route the picked prompt into a document's master prompt
-      import("../docs/docsStore").then(({ useDocs }) =>
-        useDocs.getState().patchMasterPrompt(picker.mp.docId, picker.mp.mpId, { text }),
-      );
+      // route the picked prompt into a document's master prompt — through the Documents command, never its store
+      void run("docs.setMasterPromptText", { docId: picker.mp.docId, mpId: picker.mp.mpId, text });
     } else {
       void run("prompts.pickForGenerator", { genId: picker.genId, text });
     }
-    useApp.getState().toast("Prompt applied");
+    notify("Prompt applied");
     close();
   };
 

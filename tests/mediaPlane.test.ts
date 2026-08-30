@@ -378,7 +378,7 @@ describe("Library ← Canvas passes references; one identity for one clip (P5.4.
 
 describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, traced, with zero media reads", () => {
   it("init() memoizes its in-flight promise (StrictMode, bridges and boot all join the same load)", async () => {
-    const { usePrompts } = await import("../src/prompts/promptsStore");
+    const { usePrompts } = await import("../src/plugins/prompts/store");
     const { useDocs } = await import("../src/docs/docsStore");
     const { useLibrary } = await import("../src/library/libraryStore");
     const p1 = usePrompts.getState().init();
@@ -395,7 +395,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
   it("initApp (a real reload): the three stores load again, each step is traced, a blob-backed library item is loaded, and NO clip is read", async () => {
     const { useLibrary, _resetInitForTests: resetLib } = await import("../src/library/libraryStore");
     const { useDocs, _resetInitForTests: resetDocs } = await import("../src/docs/docsStore");
-    const { usePrompts, _resetInitForTests: resetPrompts } = await import("../src/prompts/promptsStore");
+    const { usePrompts, _resetInitForTests: resetPrompts } = await import("../src/plugins/prompts/store");
     // seed a blob-backed item (the exact shape whose boot warm-up Phase 5 removed)
     await useLibrary.getState().init();
     await getStorage().setPoster("genvid:boot", new Blob(["clip"], { type: "video/webm" }));
@@ -443,7 +443,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     const libInit = SOURCES["/src/library/libraryStore.ts"].split("init: () =>")[1].split("probeMissing:")[0];
     expect(libInit).not.toContain("getPosterUrl");
     expect(libInit).not.toContain("queueProbes()"); // the Library probes when its tab mounts, never at boot
-    expect(SOURCES["/src/prompts/promptsStore.ts"]).not.toContain("getPosterUrl");
+    expect(SOURCES["/src/plugins/prompts/store.ts"]).not.toContain("getPosterUrl");
     expect(SOURCES["/src/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBeGreaterThanOrEqual(3); // hover card, image thumb, editor
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain("probeMissing()");
     expect(SOURCES["/src/docs/DocsView.tsx"]).toContain("useItemSrc(");

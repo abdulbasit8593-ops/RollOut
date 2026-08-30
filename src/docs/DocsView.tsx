@@ -30,11 +30,11 @@ import {
   X,
   BookOpen,
 } from "lucide-react";
-import { PromptPicker } from "../prompts/PromptPicker";
 import { LibraryView } from "../library/LibraryView";
 import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
+import { hasCommand } from "../commands/ui";
 import { usePosterUrl } from "../media/posterUrls";
 import { useVideoSlot } from "../media/useVideoSlot";
 import { useItemSrc } from "../library/useItemSrc";
@@ -750,13 +750,15 @@ function MasterPromptEditor({ doc, mpId }: { doc: DocEntry; mpId: string }) {
             </button>
           ))}
         </div>
-        <button
-          className="panel-btn"
-          title="Pick from the Prompts library"
-          onClick={() => useApp.getState().openPromptPicker({ mp: { docId: doc.id, mpId: mp.id }, kind: "video" })}
-        >
-          <BookOpen size={13} /> Library
-        </button>
+        {hasCommand("prompts.openPicker") && (
+          <button
+            className="panel-btn"
+            title="Pick from the Prompts library"
+            onClick={() => void dispatch("prompts.openPicker", { mp: { docId: doc.id, mpId: mp.id }, kind: "video" })}
+          >
+            <BookOpen size={13} /> Library
+          </button>
+        )}
         <button
           className="panel-btn"
           title="Copy the master prompt"
@@ -895,7 +897,6 @@ export function DocsView() {
   return (
     <div className="library-view docs-view">
       <DocNav doc={doc} />
-      <PromptPicker />
       {doc ? (
         <>
           {docView.kind === "masterPrompt" ? (

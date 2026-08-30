@@ -3,10 +3,10 @@
  * current canvas as a blob-backed image card at the viewport center,
  * selected and ready to wire into a generator.
  */
-import { canvasStore } from "../state/canvasStore";
-import { useApp } from "../state/appStore";
-import { getRf } from "../canvas/rfInstance";
-import { newId } from "../utils/ids";
+import { canvasStore } from "../../state/canvasStore";
+import { getRf } from "../../canvas/rfInstance";
+import { newId } from "../../utils/ids";
+import { dispatchFromPrompts, notify } from "./store";
 import type { PromptImage } from "./types";
 
 export function sendPromptImageToCanvas(img: PromptImage, promptTitle: string): void {
@@ -38,6 +38,6 @@ export function sendPromptImageToCanvas(img: PromptImage, promptTitle: string): 
     ],
     edges: draft.edges,
   }));
-  useApp.getState().setView("canvas");
-  useApp.getState().toast("Copied to canvas");
+  dispatchFromPrompts("view.set", { view: "canvas" }); // through the SDK, not a store call (I12)
+  notify("Copied to canvas");
 }

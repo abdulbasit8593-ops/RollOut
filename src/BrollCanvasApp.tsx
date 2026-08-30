@@ -16,7 +16,6 @@ import { FlowCanvas } from "./canvas/FlowCanvas";
 import { DockBar } from "./canvas/DockBar";
 import { StatusBar } from "./canvas/StatusBar";
 import { CanvasActions } from "./canvas/CanvasActions";
-import { PromptPicker } from "./prompts/PromptPicker";
 import { TerminalPanel } from "./terminal/TerminalPanel";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, pluginHost } from "./plugins/hostWiring";
@@ -93,8 +92,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <ToolsRail host="canvas" />
         </div>
         <PluginTabs /> {/* every non-canvas tab, from the registry (Phase 7) */}
-        <PromptPicker />
-        <PluginOverlays />
+        <PluginOverlays /> {/* the prompt picker and every other overlay, mounted once (Phase 7) */}
         <FullscreenOverlay />
       </div>
       <Cheatsheet />
