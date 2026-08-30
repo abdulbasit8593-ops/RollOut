@@ -45,6 +45,28 @@ export function registerViewCommands(bus: CommandBus): void {
   reg(
     bus,
     {
+      name: "view.revealNode",
+      title: "Reveal a card on the canvas",
+      description: "Switch to the Canvas tab and center + select the node with this id (Studio pool entries, run records and clickable Terminal lines all point at cards this way). NOT_FOUND when the id is not on the open canvas.",
+      params: z.object({ nodeId: z.string().describe("a node id on the OPEN canvas (e.g. a media pool entry's nodeId)") }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId }) => {
+      if (!canvasStore.getState().nodes.some((n) => n.id === nodeId)) {
+        throw new KernelError("NOT_FOUND", `No node "${nodeId}" on the open canvas.`, "pendingFocus works on the OPEN canvas — switch canvases first (workspace.switchCanvas).");
+      }
+      // view FIRST, focus SECOND — the FlowCanvas "id" handler self-clears with a toast when the node
+      // is missing on the CURRENT canvas, so the focus stamp must land after the view is settled (Phase 9, L4)
+      useApp.getState().setView("canvas");
+      useApp.getState().setPendingFocus({ key: "id", value: nodeId });
+    },
+  );
+
+  reg(
+    bus,
+    {
       name: "tool.set",
       title: "Select tool",
       description: "Choose the cursor tool: select (box-select, drag nodes) or hand (pan).",

@@ -29,7 +29,7 @@ const EXPECTED = [
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
   "project.enter", "project.create", "project.delete", "project.leave",
-  "view.set", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
+  "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
   "help.toggleCheatsheet", "help.togglePalette",
   "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",

@@ -42,6 +42,35 @@ describe("the Studio feed (P9.1, L1/L9)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Task 3 — view.revealNode: the one "point at a card" command (P9.1, L4)
+// ---------------------------------------------------------------------------
+
+describe("view.revealNode (L4)", () => {
+  it("switches to the canvas view THEN stamps pendingFocus by id; an unknown node is NOT_FOUND", async () => {
+    const { createCommandBus } = await import("../src/kernel/commands/bus");
+    const { registerCoreCommands } = await import("../src/commands/registerCore");
+    const { canvasStore } = await import("../src/state/canvasStore");
+    const { useApp } = await import("../src/state/appStore");
+    const { SCHEMA_VERSION } = await import("../src/types");
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ projectOpen: true, canvasOpen: true }) });
+    canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c-reveal", name: "r", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+    canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, { id: "rv1", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", blobKey: "genvid:rv1", name: "clip" } }] as typeof d.nodes, edges: d.edges }), { snapshot: false });
+    expect(bus.getSpec("view.revealNode")).toMatchObject({ agentVisible: true, undo: "none", availableWhen: "canvasOpen" });
+    const miss = await bus.dispatch("view.revealNode", { nodeId: "nope" });
+    expect(miss).toMatchObject({ ok: false, error: { code: "NOT_FOUND", message: expect.stringContaining("nope") } });
+    expect(useApp.getState().pendingFocus).toBeNull();
+    const hit = await bus.dispatch("view.revealNode", { nodeId: "rv1" });
+    expect(hit.ok).toBe(true);
+    expect(useApp.getState().view).toBe("canvas");
+    expect(useApp.getState().pendingFocus).toEqual({ key: "id", value: "rv1" });
+    useApp.getState().setPendingFocus(null);
+    canvasStore.getState().reset();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Task 2 — the fullscreen slot extension + the GenVideoNode fix (source-pinned)
 // ---------------------------------------------------------------------------
 

@@ -88,6 +88,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `view.fitAll` | — | none | canvasOpen | yes | Zoom and pan so every node is visible. |
 | `view.set` | `view` | none | projectOpen | yes | Switch the visible tab by id: canvas, docs (Documents), library, prompts, processes (runs, queue, cancel), settings — or a tab a plugin contributed (the registry decides; an unknown id is NOT_FOUND). |
+| `view.revealNode` | `nodeId` | none | canvasOpen | yes | Switch to the Canvas tab and center + select the node with this id (Studio pool entries, run records and clickable Terminal lines all point at cards this way). NOT_FOUND when the id is not on the open canvas. |
 | `view.zoomIn` | — | none | canvasOpen | yes | Zoom the canvas in one step. |
 | `view.zoomOut` | — | none | canvasOpen | yes | Zoom the canvas out one step. |
 | `view.zoomTo` | `zoom?` | none | canvasOpen | yes | Set the zoom factor (1 = 100%). |
@@ -217,4 +218,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_87 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_88 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
