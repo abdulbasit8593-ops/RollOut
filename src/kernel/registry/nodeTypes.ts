@@ -319,6 +319,11 @@ export function describeNodeTypes(query?: string | null): NodeTypesDescription {
   return { query: q || null, nodeTypes, dataTypes, rules: [...CONNECTION_RULES] };
 }
 
+/** Remove a node type (a plugin deactivating). Existing nodes of that type keep rendering as plain boxes. */
+export function unregisterNodeType(id: string): void {
+  manifests.delete(id);
+}
+
 /** Tests only. */
 export function resetNodeTypes(): void {
   manifests.clear();

@@ -1,0 +1,153 @@
+/**
+ * The PluginContext — the ONE object a plugin receives at activation (Phase 7,
+ * P7.1, §3.1 of the spec). Everything a plugin may do goes through it, and the
+ * three citizenship obligations are wired HERE, not by author diligence:
+ *
+ *   Terminal   ctx.log is a channel pre-stamped with pluginId; a throw anywhere
+ *              in the plugin is caught by the host and attributed.
+ *   Processes  ctx.runs.start gives every unit of work a RunRecord whose
+ *              lifecycle the kernel owns (the plugin only enriches it).
+ *   Docs       come from the manifest (contributes.docs), never from runtime.
+ *
+ * Registrations made through the ctx are tracked by the host and bulk-cleaned
+ * on deactivate — an author cannot leak a command, a listener or a tab.
+ *
+ * Kernel folder rule: React components cross this boundary as OPAQUE values
+ * (`unknown`); the host app casts them when it renders. Nothing here imports
+ * React, React Flow, Tauri, zustand or a slice.
+ */
+import type { CommandBus, CommandHandler } from "../commands/bus";
+import type { EventHub, Listener } from "../events/hub";
+import type { KernelApi } from "../kernel";
+import type { MediaService } from "../media/mediaService";
+import type { CommandSpec } from "../protocol/commands";
+import type { CommandResult } from "../protocol/commands";
+import type { EventCtx, EventName, EventPattern } from "../protocol/events";
+import type { DataTypeManifest, NodeTypeManifest, PluginManifest, SettingSpec } from "../protocol/manifests";
+import type { RunRegistry } from "../runs/runRegistry";
+import type { ThemeContribution } from "../registry/themes";
+
+export type ToastLevel = "info" | "warn" | "error";
+
+/** A log channel whose every line carries the plugin's id (tag = the plugin id). */
+export interface TermChannel {
+  debug(text: string, detail?: string): void;
+  info(text: string, detail?: string): void;
+  warn(text: string, detail?: string): void;
+  error(text: string, detail?: string): void;
+}
+
+/** One unit of work, owned by the kernel: the plugin reports, the kernel transitions. */
+export interface RunHandle {
+  runId: string;
+  /** aborted when the user cancels the run (Processes ✕, run.cancel) */
+  signal: AbortSignal;
+  progress(pct?: number, note?: string): void;
+  done(): void;
+  /** finishes the run as failed (or cancelled, when the signal is already aborted) and logs the error under the channel */
+  fail(err: unknown): void;
+  onCancel(cb: () => void): void;
+}
+
+export interface TabContributionInput {
+  id: string;
+  title: string;
+  order?: number;
+  scope?: "global" | "project";
+  /** a lucide icon NAME the host resolves (e.g. "Activity") */
+  icon?: string;
+  /** the React component — opaque to the kernel */
+  component: unknown;
+}
+
+export interface NodeLikeForExecutor {
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+/** Runs a node of a plugin-contributed type inside a kernel run; throw to fail it. */
+export type NodeExecutor = (args: { node: NodeLikeForExecutor; run: RunHandle; ctx: PluginContext }) => Promise<void> | void;
+
+/** Namespaced access to the shared blob store (`<pluginId>:` keys, or a legacy prefix the host allow-lists). */
+export interface BlobAccess {
+  get(key: string): Promise<Blob | null>;
+  set(key: string, blob: Blob): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+/** What the host needs from the settings service (implemented in kernel/services/settings.ts). */
+export interface SettingsAccess {
+  registerSettings(pluginId: string, pluginName: string, specs: SettingSpec[]): void;
+  get<T = unknown>(pluginId: string, key: string): T | undefined;
+  set(pluginId: string, key: string, value: unknown): Promise<void>;
+  require<T = string>(pluginId: string, key: string): T;
+  onChange(cb: (pluginId: string, key: string) => void): () => void;
+}
+
+export interface PluginContext {
+  id: string;
+  namespace: string;
+  manifest: PluginManifest;
+  log: TermChannel;
+  commands: {
+    /** a bare verb is namespaced for you (`openPicker` → `prompts.openPicker`); a foreign namespace is refused */
+    register<P, R>(spec: CommandSpec<P, R>, handler: CommandHandler<P, R>): void;
+    /** dispatches with source "plugin" and your pluginId stamped */
+    dispatch(name: string, params?: unknown): Promise<CommandResult>;
+    has(name: string): boolean;
+  };
+  events: {
+    /** listen to anything (the disposer is also run on deactivate) */
+    on(pattern: EventPattern, cb: Listener): () => void;
+    /** emit only `<namespace>.*`; ctx.pluginId is stamped for you */
+    emit(name: EventName, payload: unknown): void;
+  };
+  runs: {
+    start(kind: string, label: string, opts?: { nodeId?: string; canvasId?: string }): RunHandle;
+  };
+  tabs: { add(t: TabContributionInput): void };
+  ui: {
+    toast(msg: string, level?: ToastLevel): void;
+    /** a component mounted ONCE at the app shell (modals, pickers) */
+    overlay(id: string, component: unknown): void;
+  };
+  panels: { add(p: { id: string; slot: "canvas-right"; component: unknown }): void };
+  nodeTypes: {
+    /** manifest + the components it names (by ui.component) + an optional executor for gen.run */
+    register(manifest: NodeTypeManifest, components: Record<string, unknown>, executor?: NodeExecutor): void;
+  };
+  dataTypes: { register(m: DataTypeManifest): void };
+  themes: { register(t: Omit<ThemeContribution, "pluginId">): void };
+  settings: {
+    get<T = unknown>(key: string): T | undefined;
+    set(key: string, value: unknown): Promise<void>;
+    /** throws CONFIG_MISSING naming the Settings path when unset */
+    require<T = string>(key: string): T;
+    onChange(cb: (key: string) => void): () => void;
+  };
+  settingsSections: { add(s: { id: string; title: string; order?: number; component: unknown }): void };
+  media: MediaService;
+  storageBlobs(prefix: string): BlobAccess;
+  kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
+}
+
+export type Deactivate = () => void | Promise<void>;
+export type Activate = (ctx: PluginContext) => void | Deactivate | Promise<void | Deactivate>;
+
+/** Everything the host needs, injected by app code (src/plugins/hostWiring.ts). */
+export interface HostDeps {
+  bus: CommandBus;
+  hub: EventHub;
+  runs: RunRegistry;
+  media: MediaService;
+  settings: SettingsAccess;
+  kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
+  log(level: "debug" | "info" | "warn" | "error", tag: string, text: string, detail?: string, ctx?: EventCtx): void;
+  toast(msg: string, level?: ToastLevel): void;
+  blobs: BlobAccess;
+  /** prefixes a core plugin may keep for existing user data (prompts → "promptimg:") */
+  legacyBlobPrefixes?: Record<string, string[]>;
+  /** the host-side node component registry (src/canvas/nodeComponents.ts) */
+  nodeComponents: { register(name: string, component: unknown): () => void };
+}

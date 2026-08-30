@@ -13,7 +13,7 @@ const FORBIDDEN_PACKAGES = [/^react(-dom)?(\/|$)/, /^@xyflow\//, /^@tauri-apps\/
 
 /** App folders under src/ that are slices/features — a resolved relative import may not land in them. */
 const SLICES = new Set([
-  "state", "canvas", "gen", "media", "library", "docs", "prompts", "gallery", "terminal", "projects", "platform", "storage", "preview", "panels", "shortcuts", "commands",
+  "state", "canvas", "gen", "media", "library", "docs", "prompts", "gallery", "terminal", "projects", "platform", "storage", "preview", "panels", "shortcuts", "commands", "plugins",
 ]);
 
 /** Runtime import/export-from/dynamic-import specifiers only — `import type` / `export type` are erased by tsc. */
@@ -58,6 +58,8 @@ describe("kernel folder rule (§4)", () => {
     expect(keys).toContain("/src/kernel/protocol/index.ts");
     expect(keys).toContain("/src/kernel/registry/nodeTypes.ts"); // Phase 6: the rule must keep covering the registries
     expect(keys).toContain("/src/kernel/registry/dataTypes.ts");
+    expect(keys).toContain("/src/kernel/plugins/host.ts"); // Phase 7: the host and the UI registries too
+    expect(keys).toContain("/src/kernel/registry/ui.ts");
     expect(keys.filter((k) => k.endsWith(".tsx") || k.endsWith(".jsx"))).toEqual([]);
   });
 

@@ -1,0 +1,355 @@
+/**
+ * Phase 7, P7.1 — the plugin host and the citizenship contract (I13): every
+ * registration is tracked and bulk-cleaned, a failing activate is contained,
+ * ctx.log/commands/events/runs stamp pluginId, executors run inside kernel runs.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { createEventHub, type EventHub } from "../src/kernel/events/hub";
+import { createRunRegistry, type RunRegistry } from "../src/kernel/runs/runRegistry";
+import { createMediaService } from "../src/kernel/media/mediaService";
+import { KernelError } from "../src/kernel/protocol/errors";
+import type { EventCtx, EventEnvelope } from "../src/kernel/protocol/events";
+import type { PluginManifest, SettingSpec } from "../src/kernel/protocol/manifests";
+import { createPluginHost, type PluginHost } from "../src/kernel/plugins/host";
+import type { HostDeps, PluginContext, RunHandle, SettingsAccess } from "../src/kernel/plugins/context";
+import { listOverlays, listPanels, listTabs, resetUi } from "../src/kernel/registry/ui";
+import { listSettingsSections, resetSettingsSections } from "../src/kernel/registry/settingsSections";
+import { executorFor, resetExecutors } from "../src/kernel/registry/executors";
+import { getNodeType } from "../src/kernel/registry/nodeTypes";
+import { listThemes, resetThemes } from "../src/kernel/registry/themes";
+import "../src/canvas/dataTypes";
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+const WEATHER: PluginManifest = {
+  id: "weather-gen",
+  namespace: "weatherGen",
+  name: "Weather",
+  version: "0.1.0",
+  apiVersion: 1,
+  contributes: { settings: [{ key: "apiKey", type: "secret", label: "API key", description: "OpenWeather key", required: true }] },
+};
+const OTHER: PluginManifest = { id: "other", namespace: "other", name: "Other", version: "1.0.0", apiVersion: 1, contributes: {} };
+
+function fakeSettings(): SettingsAccess & { specs: Record<string, SettingSpec[]>; values: Map<string, unknown>; listeners: ((p: string, k: string) => void)[] } {
+  const specs: Record<string, SettingSpec[]> = {};
+  const values = new Map<string, unknown>();
+  const listeners: ((p: string, k: string) => void)[] = [];
+  return {
+    specs,
+    values,
+    listeners,
+    registerSettings: (pid, _name, s) => void (specs[pid] = s),
+    get: (pid, key) => values.get(`${pid}.${key}`) as never,
+    set: async (pid, key, v) => {
+      values.set(`${pid}.${key}`, v);
+      for (const l of listeners) l(pid, key);
+    },
+    require: (pid, key) => {
+      const v = values.get(`${pid}.${key}`);
+      if (v === undefined) throw new KernelError("CONFIG_MISSING", `Weather needs an API key.`, `Set it in Settings → Plugins → Weather → API key. (setting: ${pid}.${key})`);
+      return v as never;
+    },
+    onChange: (cb) => {
+      listeners.push(cb);
+      return () => void listeners.splice(listeners.indexOf(cb), 1);
+    },
+  };
+}
+
+interface Harness {
+  host: PluginHost;
+  hub: EventHub;
+  runs: RunRegistry;
+  bus: ReturnType<typeof createCommandBus>;
+  logs: { level: string; tag: string; text: string; detail?: string; ctx?: EventCtx }[];
+  toasts: string[];
+  events: EventEnvelope[];
+  components: Map<string, unknown>;
+  settings: ReturnType<typeof fakeSettings>;
+  blobs: Map<string, Blob>;
+}
+
+function harness(): Harness {
+  const bus = createCommandBus();
+  const hub = createEventHub({ guardPayloads: true });
+  const runs = createRunRegistry({ hub });
+  const logs: Harness["logs"] = [];
+  const toasts: string[] = [];
+  const events: EventEnvelope[] = [];
+  const components = new Map<string, unknown>();
+  const settings = fakeSettings();
+  const blobs = new Map<string, Blob>();
+  hub.on("*", (e) => events.push(e));
+  bus.setHooks({ emit: (name, payload, ctx) => void hub.emit(name, payload, ctx) }); // what installBusHooks does in the app
+  const deps: HostDeps = {
+    bus,
+    hub,
+    runs,
+    media: createMediaService(),
+    settings,
+    kernel: { getRuns: (o) => runs.getRuns(o), getSnapshot: () => ({}) as never },
+    log: (level, tag, text, detail, ctx) => logs.push({ level, tag, text, detail, ctx }),
+    toast: (msg) => toasts.push(msg),
+    blobs: { get: async (k) => blobs.get(k) ?? null, set: async (k, b) => void blobs.set(k, b), delete: async (k) => void blobs.delete(k) },
+    legacyBlobPrefixes: { prompts: ["promptimg:"] },
+    nodeComponents: {
+      register: (name, comp) => {
+        components.set(name, comp);
+        return () => void components.delete(name);
+      },
+    },
+  };
+  return { host: createPluginHost(deps), hub, runs, bus, logs, toasts, events, components, settings, blobs };
+}
+
+beforeEach(() => {
+  resetUi();
+  resetSettingsSections();
+  resetExecutors();
+  resetThemes();
+});
+
+describe("plugin host — registration, activation, containment", () => {
+  it("activates in order, emits plugin.activated with pluginId, registers the settings specs at registration time", async () => {
+    const h = harness();
+    const order: string[] = [];
+    h.host.register(WEATHER, () => void order.push("weather"));
+    h.host.register(OTHER, () => void order.push("other"));
+    expect(h.settings.specs["weather-gen"]).toHaveLength(1);
+    expect(h.host.list().map((p) => p.status)).toEqual(["registered", "registered"]);
+    await h.host.activateAll();
+    await flush();
+    expect(order).toEqual(["weather", "other"]);
+    expect(h.host.list().map((p) => [p.manifest.id, p.status, p.trust, p.origin])).toEqual([["weather-gen", "active", "core", "bundled"], ["other", "active", "core", "bundled"]]);
+    const activated = h.events.filter((e) => e.name === "plugin.activated");
+    expect(activated.map((e) => e.ctx?.pluginId)).toEqual(["weather-gen", "other"]);
+  });
+
+  it("a throwing activate is contained: status failed with the error, plugin.failed + a terminal error under its channel, its partial registrations cleaned, the NEXT plugin still activates", async () => {
+    const h = harness();
+    h.host.register(WEATHER, (ctx) => {
+      ctx.tabs.add({ id: "weather", title: "Weather", component: {} });
+      throw new KernelError("CONFIG_MISSING", "Weather needs an API key.", "Set it in Settings.");
+    });
+    h.host.register(OTHER, () => {});
+    await h.host.activateAll();
+    await flush();
+    const [w, o] = h.host.list();
+    expect(w.status).toBe("failed");
+    expect(w.error).toEqual({ code: "CONFIG_MISSING", message: "Weather needs an API key.", detail: "Set it in Settings." });
+    expect(o.status).toBe("active");
+    expect(listTabs()).toEqual([]); // the tab it managed to add before throwing is gone
+    expect(h.events.find((e) => e.name === "plugin.failed")).toMatchObject({ ctx: { pluginId: "weather-gen" }, payload: { pluginId: "weather-gen", error: { code: "CONFIG_MISSING" } } });
+    expect(h.logs.find((l) => l.level === "error")).toMatchObject({ tag: "weather-gen", ctx: { pluginId: "weather-gen" } });
+  });
+
+  it("a bad manifest or a duplicate id is refused at registration; a disabled plugin never activates", async () => {
+    const h = harness();
+    expect(() => h.host.register({ ...WEATHER, id: "Bad Id" }, () => {})).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+    h.host.register(WEATHER, () => {});
+    expect(() => h.host.register(WEATHER, () => {})).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+    let ran = false;
+    h.host.register(OTHER, () => void (ran = true), { enabled: false });
+    await h.host.activateAll();
+    expect(ran).toBe(false);
+    expect(h.host.list().find((p) => p.manifest.id === "other")?.status).toBe("disabled");
+    await expect(h.host.activate("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("the PluginContext — citizenship wired by the SDK (I13)", () => {
+  async function active(h: Harness, activate: (ctx: PluginContext) => void | (() => void)): Promise<PluginContext> {
+    h.host.register(WEATHER, activate);
+    await h.host.activateAll();
+    return h.host.contextOf("weather-gen")!;
+  }
+
+  it("ctx.log stamps the plugin id as tag and ctx", async () => {
+    const h = harness();
+    const ctx = await active(h, () => {});
+    ctx.log.info("hello", "more");
+    ctx.log.warn("careful");
+    expect(h.logs.filter((l) => l.tag === "weather-gen")).toEqual([
+      { level: "info", tag: "weather-gen", text: "hello", detail: "more", ctx: { pluginId: "weather-gen" } },
+      { level: "warn", tag: "weather-gen", text: "careful", detail: undefined, ctx: { pluginId: "weather-gen" } },
+    ]);
+  });
+
+  it("commands: a bare verb is namespaced, a foreign namespace is refused, dispatch stamps source plugin + pluginId", async () => {
+    const h = harness();
+    const ctx = await active(h, (c) => {
+      c.commands.register({ name: "ping", title: "Ping", description: "Answers pong for the host test.", params: z.object({}), undo: "none", availableWhen: "always", agentVisible: true }, () => "pong");
+    });
+    expect(h.bus.getSpec("weatherGen.ping")).toBeDefined();
+    expect(ctx.commands.has("weatherGen.ping")).toBe(true);
+    expect(() => ctx.commands.register({ name: "canvas.ping", title: "x", description: "y", params: z.object({}), undo: "none", availableWhen: "always", agentVisible: false }, () => 0)).toThrowError(expect.objectContaining({ code: "BAD_COMMAND_NAME" }));
+    const r = await ctx.commands.dispatch("weatherGen.ping");
+    expect(r.ok).toBe(true);
+    const entry = h.bus.actionLog.entries().at(-1)!;
+    expect(entry).toMatchObject({ name: "weatherGen.ping", source: "plugin", pluginId: "weather-gen" });
+    await flush();
+    expect(h.events.find((e) => e.name === "command.dispatched")?.ctx?.pluginId).toBe("weather-gen");
+  });
+
+  it("events: listen to anything, emit only your own namespace, pluginId stamped", async () => {
+    const h = harness();
+    const seen: string[] = [];
+    const ctx = await active(h, (c) => {
+      c.events.on("canvas.*", (e) => void seen.push(e.name));
+    });
+    ctx.events.emit("weatherGen.fetched", { city: "Lahore" });
+    expect(() => ctx.events.emit("canvas.changed", {})).toThrowError(expect.objectContaining({ code: "BAD_EVENT_NAME" }));
+    expect(() => ctx.events.emit("weatherGen.fetched", { apiKey: "sk-live" })).toThrowError(expect.objectContaining({ code: "BAD_PAYLOAD" })); // C30
+    h.hub.emit("canvas.changed", { canvasId: "c", rev: 1 });
+    await flush();
+    expect(h.events.find((e) => e.name === "weatherGen.fetched")).toMatchObject({ ctx: { pluginId: "weather-gen" }, payload: { city: "Lahore" } });
+    expect(seen).toEqual(["canvas.changed"]);
+  });
+
+  it("runs: start → running under the plugin id; progress enriches; done/fail finish it; fail logs; cancel → cancelled", async () => {
+    const h = harness();
+    const ctx = await active(h, () => {});
+    const r1 = ctx.runs.start("weatherGen.fetch", "Fetch Lahore", { nodeId: "n1" });
+    expect(h.runs.getRun(r1.runId)).toMatchObject({ status: "running", pluginId: "weather-gen", nodeId: "n1", kind: "weatherGen.fetch", cancellable: true });
+    r1.progress(50, "half");
+    expect(h.runs.getRun(r1.runId)?.progress).toEqual({ pct: 50, note: "half" });
+    r1.done();
+    expect(h.runs.getRun(r1.runId)?.status).toBe("done");
+    r1.done(); // a second finish is ignored, never throws
+    const r2 = ctx.runs.start("weatherGen.fetch", "Fetch Paris");
+    r2.fail(new KernelError("NETWORK", "No answer.", "Check the key."));
+    expect(h.runs.getRun(r2.runId)).toMatchObject({ status: "failed", error: { code: "NETWORK", message: "No answer." } });
+    expect(h.logs.at(-1)).toMatchObject({ level: "error", tag: "weather-gen", text: "No answer.", ctx: { pluginId: "weather-gen" } });
+    const r3 = ctx.runs.start("weatherGen.fetch", "Fetch Rome");
+    let cancelled = false;
+    r3.onCancel(() => void (cancelled = true));
+    expect(h.runs.cancelRun(r3.runId)).toBe(true);
+    expect(cancelled).toBe(true);
+    expect(r3.signal.aborted).toBe(true);
+    r3.fail(new Error("aborted")); // after a cancel the outcome is cancelled, not failed
+    expect(h.runs.getRun(r3.runId)?.status).toBe("cancelled");
+  });
+
+  it("tabs / overlays / panels / settings sections / themes register with the plugin id and vanish on deactivate; the Deactivate runs first", async () => {
+    const h = harness();
+    const order: string[] = [];
+    h.host.register(WEATHER, (c) => {
+      c.tabs.add({ id: "weather", title: "Weather", order: 5, scope: "global", icon: "Cloud", component: { tab: true } });
+      c.ui.overlay("weather-modal", { modal: true });
+      c.panels.add({ id: "weather-panel", slot: "canvas-right", component: {} });
+      c.settingsSections.add({ id: "weather", title: "Weather", component: {} });
+      c.themes.register({ id: "storm", name: "Storm", tokens: { "--accent": "#123456" } });
+      c.events.on("canvas.*", () => {});
+      c.commands.register({ name: "ping", title: "p", description: "pings for the deactivate test", params: z.object({}), undo: "none", availableWhen: "always", agentVisible: false }, () => 0);
+      return () => void order.push("author-deactivate");
+    });
+    const before = h.hub.listenerCount("canvas.*");
+    await h.host.activateAll();
+    expect(listTabs()).toMatchObject([{ id: "weather", pluginId: "weather-gen", icon: "Cloud", scope: "global", order: 5 }]);
+    expect(listOverlays()).toMatchObject([{ id: "weather-modal", pluginId: "weather-gen" }]);
+    expect(listPanels("canvas-right")).toHaveLength(1);
+    expect(listSettingsSections()).toMatchObject([{ id: "weather", pluginId: "weather-gen" }]);
+    expect(listThemes().map((t) => t.id)).toEqual(["storm"]);
+    expect(h.hub.listenerCount("canvas.*")).toBe(before + 1);
+    await h.host.deactivate("weather-gen");
+    await flush();
+    expect(order).toEqual(["author-deactivate"]);
+    expect(listTabs()).toEqual([]);
+    expect(listOverlays()).toEqual([]);
+    expect(listPanels()).toEqual([]);
+    expect(listSettingsSections()).toEqual([]);
+    expect(listThemes()).toEqual([]);
+    expect(h.hub.listenerCount("canvas.*")).toBe(before);
+    expect(h.bus.getSpec("weatherGen.ping")).toBeUndefined();
+    expect(h.host.list()[0].status).toBe("registered");
+    expect(h.events.find((e) => e.name === "plugin.deactivated")?.ctx?.pluginId).toBe("weather-gen");
+    expect(() => listTabs()).not.toThrow();
+  });
+
+  it("storageBlobs is namespaced: own prefix ok, a foreign prefix refused, a legacy prefix only for the allow-listed core plugin", async () => {
+    const h = harness();
+    const ctx = await active(h, () => {});
+    const own = ctx.storageBlobs("weather-gen:icons:");
+    await own.set("weather-gen:icons:sun", new Blob(["x"]));
+    expect(await own.get("weather-gen:icons:sun")).not.toBeNull();
+    await expect(own.get("promptimg:1")).rejects.toMatchObject({ code: "REJECTED" });
+    expect(() => ctx.storageBlobs("promptimg:")).toThrowError(expect.objectContaining({ code: "REJECTED" }));
+    h.host.register({ ...OTHER, id: "prompts", namespace: "prompts", name: "Prompts" }, () => {});
+    await h.host.activateAll();
+    expect(() => h.host.contextOf("prompts")!.storageBlobs("promptimg:")).not.toThrow();
+  });
+
+  it("settings: get/set/require/onChange are scoped to the plugin; ui.toast reaches the host", async () => {
+    const h = harness();
+    const changed: string[] = [];
+    const ctx = await active(h, (c) => {
+      c.settings.onChange((k) => void changed.push(k));
+    });
+    expect(() => ctx.settings.require("apiKey")).toThrowError(expect.objectContaining({ code: "CONFIG_MISSING", detail: expect.stringContaining("(setting: weather-gen.apiKey)") }));
+    await ctx.settings.set("apiKey", "k");
+    expect(ctx.settings.get("apiKey")).toBe("k");
+    expect(ctx.settings.require("apiKey")).toBe("k");
+    await h.settings.set("other", "x", 1); // another plugin's change is not ours
+    expect(changed).toEqual(["apiKey"]);
+    ctx.ui.toast("hi");
+    expect(h.toasts).toEqual(["hi"]);
+  });
+});
+
+describe("node types from plugins — executors run inside kernel runs (J13)", () => {
+  const WEATHER_NODE = {
+    id: "weatherGen",
+    name: "Weather card",
+    category: "generators",
+    ports: [
+      { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" },
+      { id: "sky", dataType: "image", direction: "in", capacity: 1, label: "Sky" },
+      { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Card" },
+    ],
+    defaults: { city: "Lahore" },
+    agent: { description: "Draws a weather card for a city." },
+    ui: { component: "WeatherNode", minimapColor: "#123456" },
+  } as const;
+
+  it("register → manifest + components + executor; executeNode → done; a throw → failed with the KernelError; cancel → cancelled; deactivate removes all three", async () => {
+    const h = harness();
+    let handle: RunHandle | undefined;
+    let mode: "ok" | "throw" | "wait" = "ok";
+    h.host.register(WEATHER, (c) => {
+      c.nodeTypes.register(WEATHER_NODE as never, { WeatherNode: { comp: true } }, async ({ run, ctx }) => {
+        handle = run;
+        if (mode === "throw") ctx.settings.require("apiKey");
+        if (mode === "wait") await new Promise<void>((res) => run.onCancel(res));
+        run.progress(100);
+      });
+    });
+    await h.host.activateAll();
+    expect(getNodeType("weatherGen")?.name).toBe("Weather card");
+    expect(h.components.get("WeatherNode")).toEqual({ comp: true });
+    expect(executorFor("weatherGen")?.pluginId).toBe("weather-gen");
+
+    await h.host.executeNode({ id: "w1", type: "weatherGen", data: {} });
+    expect(h.runs.getRun(handle!.runId)).toMatchObject({ status: "done", pluginId: "weather-gen", nodeId: "w1", kind: "weatherGen.execute", progress: { pct: 100 } });
+
+    mode = "throw";
+    await h.host.executeNode({ id: "w2", type: "weatherGen", data: {} });
+    expect(h.runs.getRun(handle!.runId)).toMatchObject({ status: "failed", error: { code: "CONFIG_MISSING" } });
+    expect(h.logs.at(-1)).toMatchObject({ level: "error", tag: "weather-gen", ctx: { pluginId: "weather-gen" } });
+
+    mode = "wait";
+    const p = h.host.executeNode({ id: "w3", type: "weatherGen", data: {} });
+    const activeRun = h.runs.getRuns().active.find((r) => r.nodeId === "w3")!;
+    expect(h.runs.cancelRun(activeRun.runId)).toBe(true);
+    await p;
+    expect(h.runs.getRun(activeRun.runId)?.status).toBe("cancelled");
+
+    await expect(h.host.executeNode({ id: "x", type: "imageGen", data: {} })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await h.host.deactivate("weather-gen");
+    expect(getNodeType("weatherGen")).toBeUndefined();
+    expect(h.components.has("WeatherNode")).toBe(false);
+    expect(executorFor("weatherGen")).toBeUndefined();
+  });
+});

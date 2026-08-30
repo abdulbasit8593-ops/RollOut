@@ -1,0 +1,141 @@
+/**
+ * UI contribution registries (Phase 7, J3): tabs, overlays and panels. The
+ * kernel stores React components as OPAQUE values — it never imports React;
+ * the host app (TopBar, BrollCanvasApp) casts and renders. One version counter
+ * + subscribe function serve `useSyncExternalStore`; `listTabs()` returns a
+ * cached array until something changes, so React sees a stable reference.
+ */
+import { KernelError } from "../protocol/errors";
+
+export interface TabContribution {
+  id: string;
+  title: string;
+  order: number;
+  scope: "global" | "project";
+  icon?: string;
+  component: unknown;
+  pluginId: string;
+}
+export interface OverlayContribution {
+  id: string;
+  component: unknown;
+  pluginId: string;
+}
+export type PanelSlot = "canvas-right";
+export interface PanelContribution {
+  id: string;
+  slot: PanelSlot;
+  component: unknown;
+  pluginId: string;
+}
+
+const KEBAB = /^[a-z][a-z0-9-]*$/;
+const tabs = new Map<string, TabContribution>();
+const overlays = new Map<string, OverlayContribution>();
+const panels = new Map<string, PanelContribution>();
+const listeners = new Set<() => void>();
+let version = 0;
+let tabsCache: TabContribution[] | null = null;
+let overlaysCache: OverlayContribution[] | null = null;
+let panelsCache: PanelContribution[] | null = null;
+
+function bump(): void {
+  version++;
+  tabsCache = overlaysCache = panelsCache = null;
+  for (const l of [...listeners]) {
+    try {
+      l();
+    } catch (e) {
+      console.warn("[ui registry] a subscriber threw", e);
+    }
+  }
+}
+
+function taken(kind: string, id: string, owner: string): KernelError {
+  return new KernelError("BAD_MANIFEST", `A ${kind} with id "${id}" already exists (registered by "${owner}").`, "Pick another id; contribution ids are global.");
+}
+
+export function registerTab(t: { id: string; title: string; order?: number; scope?: "global" | "project"; icon?: string; component: unknown; pluginId: string }): () => void {
+  if (!KEBAB.test(t.id)) throw new KernelError("BAD_MANIFEST", `Tab id "${t.id}" is not kebab-case.`, "Use lowercase letters, digits and dashes, e.g. docs-hub.");
+  const cur = tabs.get(t.id);
+  if (cur) throw taken("tab", t.id, cur.pluginId);
+  const rec: TabContribution = { id: t.id, title: t.title, order: t.order ?? 100, scope: t.scope ?? "global", icon: t.icon, component: t.component, pluginId: t.pluginId };
+  tabs.set(t.id, rec);
+  bump();
+  return () => {
+    if (tabs.get(t.id) === rec) {
+      tabs.delete(t.id);
+      bump();
+    }
+  };
+}
+
+/** Every tab, project-scoped first, then by order, then by title. */
+export function listTabs(): TabContribution[] {
+  if (!tabsCache) {
+    tabsCache = [...tabs.values()].sort((a, b) => (a.scope === b.scope ? a.order - b.order || a.title.localeCompare(b.title) : a.scope === "project" ? -1 : 1));
+  }
+  return tabsCache;
+}
+
+export function getTab(id: string): TabContribution | undefined {
+  return tabs.get(id);
+}
+
+export function registerOverlay(o: { id: string; component: unknown; pluginId: string }): () => void {
+  const cur = overlays.get(o.id);
+  if (cur) throw taken("overlay", o.id, cur.pluginId);
+  const rec: OverlayContribution = { ...o };
+  overlays.set(o.id, rec);
+  bump();
+  return () => {
+    if (overlays.get(o.id) === rec) {
+      overlays.delete(o.id);
+      bump();
+    }
+  };
+}
+
+export function listOverlays(): OverlayContribution[] {
+  if (!overlaysCache) overlaysCache = [...overlays.values()];
+  return overlaysCache;
+}
+
+export function registerPanel(p: { id: string; slot: PanelSlot; component: unknown; pluginId: string }): () => void {
+  const cur = panels.get(p.id);
+  if (cur) throw taken("panel", p.id, cur.pluginId);
+  const rec: PanelContribution = { ...p };
+  panels.set(p.id, rec);
+  bump();
+  return () => {
+    if (panels.get(p.id) === rec) {
+      panels.delete(p.id);
+      bump();
+    }
+  };
+}
+
+export function listPanels(slot?: PanelSlot): PanelContribution[] {
+  if (!panelsCache) panelsCache = [...panels.values()];
+  return slot ? panelsCache.filter((p) => p.slot === slot) : panelsCache;
+}
+
+/** For useSyncExternalStore: fires after any tab/overlay/panel change. */
+export function subscribeUi(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export function uiVersion(): number {
+  return version;
+}
+
+/** Tests only. */
+export function resetUi(): void {
+  tabs.clear();
+  overlays.clear();
+  panels.clear();
+  bump();
+}

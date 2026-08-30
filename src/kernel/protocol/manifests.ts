@@ -142,6 +142,7 @@ export const PluginManifestSchema = z
               title: z.string().describe("tab title"),
               order: z.number().optional().describe("sort order in the top bar"),
               scope: z.enum(["global", "project"]).optional().describe("shown always, or only inside a project"),
+              icon: z.string().optional().describe("a lucide icon name the host resolves, e.g. Activity"),
             }),
           )
           .optional()

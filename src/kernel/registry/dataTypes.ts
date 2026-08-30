@@ -49,6 +49,11 @@ export function isUnion(id: string): boolean {
   return (types.get(id)?.accepts?.length ?? 0) > 0;
 }
 
+/** Remove a data type (a plugin deactivating). */
+export function unregisterDataType(id: string): void {
+  types.delete(id);
+}
+
 /** Tests only. */
 export function resetDataTypes(): void {
   types.clear();

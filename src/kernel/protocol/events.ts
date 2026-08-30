@@ -31,6 +31,9 @@ export const EVENT_NAMES = [
   "plugin.failed",
   "plugin.installed",
   "plugin.disabled",
+  "plugin.deactivated",
+  "settings.changed",
+  "theme.changed",
   "docsHub.indexed",
   "work.pendingChanged",
   "terminal.entry",
@@ -143,8 +146,15 @@ export function assertPayloadSerializable(payload: unknown, path = "payload", se
     return;
   }
   if (!isPlainObject(payload)) throw bad(path, `a ${(payload as object).constructor?.name ?? "class"} instance (send plain data; call toJSON() first)`);
-  for (const [k, v] of Object.entries(payload)) assertPayloadSerializable(v, `${path}.${k}`, seen);
+  for (const [k, v] of Object.entries(payload)) {
+    // C30: a secret never rides on an event — a key that NAMES one with a string value is refused outright
+    if (typeof v === "string" && v.length > 0 && SECRET_KEY_RE.test(k)) throw bad(`${path}.${k}`, "a secret-looking value (keys named secret/apiKey/token/password carry only booleans or nothing)");
+    assertPayloadSerializable(v, `${path}.${k}`, seen);
+  }
 }
+
+/** Payload keys that must never carry a string (Phase 7, C30). */
+export const SECRET_KEY_RE = /^(secret|apiKey|api_key|token|password|passphrase)$/i;
 
 function bad(path: string, what: string): KernelError {
   return new KernelError(
