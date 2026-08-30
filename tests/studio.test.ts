@@ -114,6 +114,130 @@ describe("the Studio plugin", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Task 6 — sequence playback: one run, one <video>, src swapped (P9.2, L10)
+// ---------------------------------------------------------------------------
+
+describe("sequence playback", () => {
+  const PLAY_NODES: PoolNode[] = [
+    ...NODES,
+    { id: "g1", type: "genVideo", data: { status: "ready", name: "gone clip", blobKey: "gone" } }, // bytes deleted — url resolves null
+  ];
+
+  async function playerHarness() {
+    const { createCommandBus } = await import("../src/kernel/commands/bus");
+    const { registerCoreCommands } = await import("../src/commands/registerCore");
+    const { createEventHub } = await import("../src/kernel/events/hub");
+    const { runRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { createPluginHost } = await import("../src/kernel/plugins/host");
+    const { KernelError } = await import("../src/kernel/protocol/errors");
+    const { resetUi } = await import("../src/kernel/registry/ui");
+    const { resetSettingsSections } = await import("../src/kernel/registry/settingsSections");
+    const { registerCorePlugins } = await import("../src/plugins/registerCore");
+    const studio = await import("../src/plugins/studio");
+    const st = await import("../src/plugins/studio/store");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    const { useApp } = await import("../src/state/appStore");
+    resetUi();
+    resetSettingsSections();
+    st.resetStudioForTests();
+    useApp.getState().setFullscreen(null);
+    useProjects.setState({ activeId: "p-play" });
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ projectOpen: true, canvasOpen: true }) });
+    const hub = createEventHub({ guardPayloads: true });
+    // the SINGLETON registry — run.cancel (a core command) consults it, exactly like the app wiring
+    const runs = runRegistry;
+    // a hand-rolled media service: file → the path, blob → mock:<key>, the "gone" key → null (bytes deleted)
+    const media = {
+      url: async (h: { src: string; key?: string; path?: string; url?: string }) => (h.src === "file" ? h.path! : h.src === "ephemeral" ? h.url! : h.key === "gone" ? null : `mock:${h.key}`),
+      posterUrl: async () => null,
+      meta: async () => null,
+      pool: () => readyVideoPool(PLAY_NODES),
+      stats: () => ({}) as never,
+    };
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs,
+      media: media as never,
+      settings: { registerSettings: () => {}, get: () => undefined, set: async () => {}, require: () => { throw new KernelError("CONFIG_MISSING", "x"); }, onChange: () => () => {} },
+      kernel: { getRuns: (o) => runs.getRuns(o), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    registerCorePlugins(host, [studio], new Set());
+    await host.activateAll();
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const cleanup = async () => {
+      await st.deleteSequencesForProject("p-play");
+      useProjects.setState({ activeId: null });
+      useApp.getState().setFullscreen(null);
+      st.resetStudioForTests();
+    };
+    return { bus, runs, st, useApp, flush, cleanup };
+  }
+
+  it("plays clip by clip through ONE fullscreen video (loop off), advances on onEnded, finishes the run, and closes the player", async () => {
+    const h = await playerHarness();
+    const seq = await h.st.createSequence("Cut", ["v1", "a1"]);
+    const r = await h.bus.dispatch("studio.play", { sequenceId: seq.id });
+    expect(r.ok && r.value).toEqual({ runId: expect.any(String), clips: 2, skipped: 0 });
+    const runId = (r as { value: { runId: string } }).value.runId;
+    expect(h.runs.getRun(runId)).toMatchObject({ status: "running", pluginId: "studio", kind: "studio.playSequence" });
+    let fs = h.useApp.getState().fullscreen!;
+    expect(fs).toMatchObject({ kind: "video", src: "mock:genvid:v1", loop: false });
+    expect(fs.name).toContain("1/2");
+    expect(h.st.useStudio.getState().playing).toMatchObject({ runId, index: 0 });
+    fs.onEnded!(); // the <video> finished clip 1
+    fs = h.useApp.getState().fullscreen!;
+    expect(fs.src).toBe("C:/clips/beach.mp4");
+    expect(fs.name).toContain("2/2");
+    expect(h.runs.getRun(runId)?.progress?.pct).toBe(50);
+    fs.onEnded!(); // clip 2 finished — the sequence is done
+    expect(h.runs.getRun(runId)?.status).toBe("done");
+    expect(h.useApp.getState().fullscreen).toBeNull();
+    expect(h.st.useStudio.getState().playing).toBeNull();
+    await h.cleanup();
+  }, 20000);
+
+  it("skips unresolvable clips (narrated), refuses a second play, and a user CLOSE cancels the run through the kernel", async () => {
+    const h = await playerHarness();
+    const seq = await h.st.createSequence("Holey", ["g1", "v1"]);
+    const r = await h.bus.dispatch("studio.play", { sequenceId: seq.id });
+    expect(r.ok && r.value).toMatchObject({ clips: 1, skipped: 1 });
+    expect(h.useApp.getState().fullscreen).toMatchObject({ src: "mock:genvid:v1" });
+    expect(await h.bus.dispatch("studio.play", { sequenceId: seq.id })).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("already playing") } });
+    h.useApp.getState().setFullscreen(null); // Esc / ✕ — the watcher must cancel the run
+    await h.flush();
+    const runId = (r as { value: { runId: string } }).value.runId;
+    expect(h.runs.getRun(runId)?.status).toBe("cancelled");
+    expect(h.st.useStudio.getState().playing).toBeNull();
+    await h.cleanup();
+  }, 20000);
+
+  it("run.cancel (the Processes ✕) closes the player; an all-unresolvable or empty sequence never starts a run", async () => {
+    const h = await playerHarness();
+    const seq = await h.st.createSequence("Cut", ["v1", "a1"]);
+    const r = await h.bus.dispatch("studio.play", { sequenceId: seq.id });
+    const runId = (r as { value: { runId: string } }).value.runId;
+    expect((await h.bus.dispatch("run.cancel", { runId })).ok).toBe(true);
+    expect(h.runs.getRun(runId)?.status).toBe("cancelled");
+    expect(h.useApp.getState().fullscreen).toBeNull();
+    expect(h.st.useStudio.getState().playing).toBeNull();
+    const empty = await h.st.createSequence("Empty", []);
+    expect(await h.bus.dispatch("studio.play", { sequenceId: empty.id })).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("no clips") } });
+    const holey = await h.st.createSequence("AllGone", ["g1"]);
+    const before = h.runs.getRuns().active.length;
+    expect(await h.bus.dispatch("studio.play", { sequenceId: holey.id })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(h.runs.getRuns().active.length).toBe(before); // no zombie run
+    await h.cleanup();
+  }, 20000);
+});
+
+// ---------------------------------------------------------------------------
 // Task 4 — sequences: broll-studio persistence, project scoping, the cascade
 // ---------------------------------------------------------------------------
 
