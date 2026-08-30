@@ -14,7 +14,7 @@ import { acquireVideoSlot, resetVideoSlots, videoSlotStats } from "../src/kernel
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { canonicalPath, contentPosterKey, createProbeCache, hashString, probeCache, probeCacheKey, type ProbeCacheRecord } from "../src/kernel/media/probeCache";
 import { configureProbe, ingestFiles, initApp, probeDeps } from "../src/state/controller";
-import { useTerminal } from "../src/terminal/terminalStore";
+import { useTerminal } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";
 import { completenessIndex, completenessOf, markComplete, parseIndex, serializeIndex } from "../src/docs/completeness";
 import { handleOf, isReadyVideo, poolIds, readyVideoPool } from "../src/kernel/media/pool";

@@ -10,7 +10,7 @@
 import type { ComponentType } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { listNodeTypes } from "../kernel/registry/nodeTypes";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { AssetNode } from "./nodes/AssetNode";
 import { GenImageNode } from "./nodes/GenImageNode";
 import { GenVideoNode } from "./nodes/GenVideoNode";

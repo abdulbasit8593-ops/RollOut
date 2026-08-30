@@ -7,7 +7,7 @@ import { queueStats, submitJob } from "../src/gen/jobQueue";
 import { setFlowConfig } from "../src/gen/flow/flowConfig";
 import { flowTransport } from "../src/gen/flow/flowClient";
 import { isCancellation } from "../src/gen/flow/flowTypes";
-import { useTerminal } from "../src/terminal/terminalStore";
+import { useTerminal } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";
 import { getTab, registerTab } from "../src/kernel/registry/ui";
 import { runRegistry } from "../src/kernel/runs/runRegistry";

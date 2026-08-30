@@ -21,7 +21,7 @@ import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWir
 import { discoverInstalledPlugins } from "./plugins/installedWiring";
 import { registerCorePlugins } from "./plugins/registerCore";
 import { loadSettingsAndApply } from "./state/settingsWiring";
-import { term } from "./terminal/terminalStore";
+import { term } from "./plugins/terminal/store";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";

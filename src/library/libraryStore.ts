@@ -23,7 +23,7 @@ import {
   type ExternalEntry,
 } from "./libraryCore";
 import { newId } from "../utils/ids";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import {
   downloadJson,
   itemSrc,

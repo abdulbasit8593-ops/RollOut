@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { formatEntry, term, useTerminal } from "../src/terminal/terminalStore";
+import { formatEntry, term, useTerminal } from "../src/plugins/terminal/store";
 import { eventHub } from "../src/kernel/events/hub";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { installBusHooks } from "../src/commands/hooks";

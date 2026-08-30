@@ -21,7 +21,7 @@ import { queueStats } from "../../gen/jobQueue";
 import { ingestStats } from "../../state/controller";
 import { useApp } from "../../state/appStore";
 import { canvasStore } from "../../state/canvasStore";
-import { useTerminal } from "../../terminal/terminalStore";
+import { useTerminal } from "../terminal/store";
 import { run } from "../../commands/ui";
 import { EngineChip } from "../../gen/EngineChip";
 import { mediaService } from "../../kernel/media/mediaService";

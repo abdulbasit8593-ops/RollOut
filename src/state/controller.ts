@@ -29,7 +29,7 @@ import { migrateDoc } from "../storage/migrations";
 import { getRf } from "../canvas/rfInstance";
 import { useProjects, oldestProjectId } from "../projects/projectsStore";
 import { useDocs } from "../docs/docsStore";
-import { term } from "../terminal/terminalStore";
+import { term } from "../plugins/terminal/store";
 import { settingsService } from "./settingsWiring";
 
 /* ------------------------------ autosave ------------------------------ */

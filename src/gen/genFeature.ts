@@ -36,7 +36,7 @@ import { refEdge, resultEdge } from "../canvas/edgeRules";
 import { capacityConflicts } from "../kernel/registry/nodeTypes";
 import { generateImage, generateVideo } from "./engine";
 import { errorParts, isCancellation } from "./flow/flowTypes";
-import { term } from "../terminal/terminalStore";
+import { term } from "../plugins/terminal/store";
 import {
   ASPECT_CARD,
   DEFAULT_ASPECT,

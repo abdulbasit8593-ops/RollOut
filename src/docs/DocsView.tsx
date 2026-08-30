@@ -40,7 +40,7 @@ import { useVideoSlot } from "../media/useVideoSlot";
 import { useItemSrc } from "../library/useItemSrc";
 import { downloadJson } from "../library/libraryFs";
 import { useLibrary } from "../library/libraryStore";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { TextEditor } from "./TextEditor";
 import { useDocs } from "./docsStore";

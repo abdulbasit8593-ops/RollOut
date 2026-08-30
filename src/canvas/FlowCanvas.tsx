@@ -21,7 +21,7 @@ import { planDuration, planModel, planQuantity } from "../gen/batchOps";
 import { dispatch } from "../kernel/commands/bus";
 import { run } from "../commands/ui";
 import { ASPECTS, clampDuration } from "../gen/models";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { useViewport } from "@xyflow/react";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { listenForOsFileDrops } from "../platform/platform";

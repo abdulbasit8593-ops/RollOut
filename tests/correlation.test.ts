@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { canvasStore } from "../src/state/canvasStore";
 import { generateImages } from "../src/gen/genFeature";
-import { useTerminal } from "../src/terminal/terminalStore";
+import { useTerminal } from "../src/plugins/terminal/store";
 import { eventHub } from "../src/kernel/events/hub";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";

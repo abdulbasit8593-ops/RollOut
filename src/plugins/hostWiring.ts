@@ -16,7 +16,7 @@ import { configureExecutorRunner } from "../kernel/registry/executors";
 import { activeTheme, applyTheme, configureThemeApplier, getTheme } from "../kernel/registry/themes";
 import { registerBuiltInThemes } from "../theme/themes";
 import { settingsService } from "../state/settingsWiring";
-import { term } from "../terminal/terminalStore";
+import { term } from "./terminal/store";
 import { useApp } from "../state/appStore";
 import { getStorage } from "../storage/storage";
 import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeComponents";

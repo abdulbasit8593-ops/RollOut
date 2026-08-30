@@ -23,7 +23,7 @@ import { placeholderTransport } from "./placeholder";
 import { flowTransport } from "./flow/flowClient";
 import { getFlowConfig } from "./flow/flowConfig";
 import { isCancellation, type FlowTransport, type JobPhase, type JobPriority } from "./flow/flowTypes";
-import { term } from "../terminal/terminalStore";
+import { term } from "../plugins/terminal/store";
 import type { EventCtx } from "../kernel/protocol/events";
 import { attachCancel, createRun, progress as runProgress, safeTransition } from "../kernel/runs/runRegistry";
 import { eventHub } from "../kernel/events/hub";

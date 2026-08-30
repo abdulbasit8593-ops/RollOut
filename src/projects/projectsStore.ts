@@ -7,7 +7,7 @@ import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
 import { getStorage } from "../storage/storage";
 import { newId } from "../utils/ids";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { registerDbCloser } from "../kernel/services/databases";
 import { ENABLED_CATEGORIES, type Project, type ProjectCategory } from "./types";
 

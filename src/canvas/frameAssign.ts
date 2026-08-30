@@ -14,7 +14,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { refEdge } from "./edgeRules";
 import { capacityConflicts } from "../kernel/registry/nodeTypes";
 import { newId } from "../utils/ids";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 
 /** Drop the slot's previous edge — and, when its source was a dock-made duplicate, that clone and every edge touching it. */
 function evictSlot(next: Edge, gen: Node, nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge[] } {

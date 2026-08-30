@@ -20,7 +20,7 @@ import {
   TEST_VIDEO_MODEL,
 } from "../src/gen/flow/flowConfig";
 import { migrateDoc } from "../src/storage/migrations";
-import { formatEntry, log, useTerminal } from "../src/terminal/terminalStore";
+import { formatEntry, log, useTerminal } from "../src/plugins/terminal/store";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData, type GenVideoData } from "../src/types";
 
 function emptyDoc(): CanvasDoc {

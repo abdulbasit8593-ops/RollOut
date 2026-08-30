@@ -10,7 +10,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { canvasStore } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { newId } from "../utils/ids";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { getRf } from "./rfInstance";
 import { dispatch } from "../kernel/commands/bus";
 

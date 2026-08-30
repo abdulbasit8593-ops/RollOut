@@ -9,7 +9,7 @@
 import { useRef } from "react";
 import { LibraryBig, SquareTerminal } from "lucide-react";
 import { useApp } from "../state/appStore";
-import { useTerminal } from "../terminal/terminalStore";
+import { useTerminal } from "../plugins/terminal/store";
 import { LibraryView } from "../library/LibraryView";
 import { hasCommand, run } from "../commands/ui";
 

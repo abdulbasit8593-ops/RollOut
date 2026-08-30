@@ -13,7 +13,7 @@ import { readDir } from "@tauri-apps/plugin-fs";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { Node } from "@xyflow/react";
 import { newId } from "../utils/ids";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 
 export interface GalleryRoot {
   id: string;

@@ -9,7 +9,7 @@ import type { CommandBus } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { canvasStore } from "../state/canvasStore";
 import { useProjects } from "../projects/projectsStore";
-import { term } from "../terminal/terminalStore";
+import { term } from "../plugins/terminal/store";
 
 export function installBusHooks(bus: CommandBus): void {
   bus.setHooks({

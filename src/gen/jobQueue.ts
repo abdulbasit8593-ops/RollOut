@@ -24,7 +24,7 @@
  */
 import { cancelledError, errorParts, isCancellation, type JobPhase, type JobPriority } from "./flow/flowTypes";
 import { getFlowConfig } from "./flow/flowConfig";
-import { term } from "../terminal/terminalStore";
+import { term } from "../plugins/terminal/store";
 import type { EventCtx } from "../kernel/protocol/events";
 
 /** What the producer receives: the owner's signal and a progress reporter. */

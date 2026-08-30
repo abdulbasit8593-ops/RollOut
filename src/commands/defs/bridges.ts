@@ -16,7 +16,7 @@ import { assignFrameFromSpec } from "../../canvas/frameAssign";
 import { useDocs } from "../../docs/docsStore";
 import { useProjects } from "../../projects/projectsStore";
 import { reg } from "../define";
-import { term } from "../../terminal/terminalStore";
+import { term } from "../../plugins/terminal/store";
 import { requireNode, requireSelectedVideoGens } from "./canvas";
 
 const itemId = z.string().describe("library item id (br_…)");

@@ -41,7 +41,7 @@ import {
   type FlowVideoRequest,
   type FlowVideoResult,
 } from "./flowTypes";
-import { term } from "../../terminal/terminalStore";
+import { term } from "../../plugins/terminal/store";
 
 /* ------------------------------ wire shapes ------------------------------ */
 

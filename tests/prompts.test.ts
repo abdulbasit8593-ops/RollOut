@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { coverImages, nextVersionName, searchPrompts } from "../src/prompts/promptsCore";
-import type { PromptEntry } from "../src/prompts/types";
+import { coverImages, nextVersionName, searchPrompts } from "../src/plugins/prompts/core";
+import type { PromptEntry } from "../src/plugins/prompts/types";
 
 const mk = (over: Partial<PromptEntry>): PromptEntry => ({
   id: "p1",

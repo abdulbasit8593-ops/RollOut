@@ -23,7 +23,7 @@ import { refreshTabs, saveNow } from "../state/controller";
 import { useLibrary } from "../library/libraryStore";
 import type { LibraryRoot } from "../library/types";
 import type { LibraryItem } from "../library/types";
-import { log } from "../terminal/terminalStore";
+import { log } from "../plugins/terminal/store";
 import { linePrompt, lineSpokenText } from "./docsCore";
 import { DEFAULT_VIDEO_MODEL } from "../gen/models";
 import type { DocEntry, DocModel } from "./types";

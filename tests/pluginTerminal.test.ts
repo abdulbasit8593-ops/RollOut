@@ -14,7 +14,7 @@ import { listPanels, resetUi } from "../src/kernel/registry/ui";
 import { registerCorePlugins } from "../src/plugins/registerCore";
 import * as terminal from "../src/plugins/terminal";
 import { channelsOf, formatEntry as formatNew, log as logNew, term as termNew, useTerminal as useNew, visibleEntries } from "../src/plugins/terminal/store";
-import { formatEntry, log, term, useTerminal, SOFT_CODES, type TermEntry, type TermFilter } from "../src/terminal/terminalStore";
+import { formatEntry, log, term, useTerminal, SOFT_CODES, type TermEntry, type TermFilter } from "../src/plugins/terminal/store";
 
 function boot() {
   const bus = createCommandBus();
