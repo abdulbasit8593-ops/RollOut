@@ -4,14 +4,18 @@
  * store, no React, no Tauri), and guarantees the citizenship contract (I13):
  *
  *   - every registration made through a ctx is tracked; `deactivate` runs the
- *     author's Deactivate first, then every disposer in reverse, each contained;
+ *     author's Deactivate first, then every disposer in reverse, each contained,
+ *     then cancels the plugin's still-active runs; a ctx used after that is
+ *     refused (NOT_AVAILABLE) — a retained reference cannot leak;
  *   - a throw in `activate` marks the plugin `failed`, emits `plugin.failed`,
  *     logs the error under the plugin's channel, cleans up what it had
  *     registered so far — and boot continues with the next plugin;
+ *   - `activate` is a state (`activating`): a deactivate that arrives while it
+ *     is pending waits for it and then tears down;
  *   - `executeNode` runs a plugin node type's executor inside a kernel run that
  *     the kernel finishes whatever the executor does (done / failed / cancelled).
  */
-import { KernelError, toKernelError, type KernelErrorLike } from "../protocol/errors";
+import { KernelError, toKernelError } from "../protocol/errors";
 import { assertEventName, type EventName } from "../protocol/events";
 import { COMMAND_NAME_RE, type CommandSpec } from "../protocol/commands";
 import { PluginManifestSchema, type PluginManifest, type PluginRecord, type PluginTrust } from "../protocol/manifests";
@@ -32,6 +36,7 @@ export interface PluginHost {
   /** Activate every enabled plugin in registration order; a failure never stops the next one. */
   activateAll(): Promise<void>;
   activate(id: string): Promise<void>;
+  /** Tear a plugin down; waits for a pending activation first. */
   deactivate(id: string): Promise<void>;
   list(): PluginStatus[];
   contextOf(id: string): PluginContext | undefined;
@@ -45,10 +50,13 @@ interface Entry {
   record: PluginRecord;
   activate: Activate;
   status: PluginStatusKind;
-  error?: KernelErrorLike;
+  error?: PluginStatus["error"];
   ctx?: PluginContext;
+  /** flipped to false on deactivate — every ctx member checks it */
+  live: { value: boolean };
   disposers: (() => void)[];
   deactivateFn?: Deactivate;
+  activation?: Promise<void>;
 }
 
 export function createPluginHost(deps: HostDeps): PluginHost {
@@ -71,39 +79,65 @@ export function createPluginHost(deps: HostDeps): PluginHost {
     }
   }
 
+  function cancelRuns(id: string): void {
+    for (const r of deps.runs.getRuns().active) if (r.pluginId === id) deps.runs.cancelRun(r.runId);
+  }
+
   function buildContext(e: Entry): PluginContext {
     const m = e.record.manifest;
     const id = m.id;
     const ns = m.namespace;
     const log = channel(id);
+    const live = e.live;
+    const gone = () => new KernelError("NOT_AVAILABLE", `Plugin "${id}" is not active.`, "This PluginContext belongs to a deactivated plugin — nothing registered through it is kept.");
+    const assertLive = () => {
+      if (!live.value) throw gone();
+    };
     const track = (d: () => void) => {
+      assertLive();
       e.disposers.push(d);
       return d;
     };
+    /** check liveness BEFORE the registration runs (a dead ctx must not even register-then-throw) */
+    const guarded = (make: () => () => void) => {
+      assertLive();
+      return track(make());
+    };
+    const namespaced = (name: string) => (name.includes(".") ? name : `${ns}.${name}`);
 
     const startRun = (kind: string, label: string, opts?: { nodeId?: string; canvasId?: string }): RunHandle => {
+      assertLive();
       const r = deps.runs.createRun({ kind, label, pluginId: id, nodeId: opts?.nodeId, canvasId: opts?.canvasId });
       const ac = new AbortController();
-      deps.runs.attachCancel(r.runId, () => ac.abort());
+      let finished = false;
       const move = (to: "running" | "done" | "failed" | "cancelled", err?: unknown) => {
+        if (finished && to !== "running") return;
+        if (to !== "running") finished = true;
         try {
           deps.runs.transition(r.runId, to, err);
         } catch {
-          /* already finished — the kernel keeps the first terminal state */
+          /* already finished by the kernel — it keeps the first terminal state */
         }
       };
+      // the user cancelled: the run is cancelled NOW, whatever the executor does later
+      deps.runs.attachCancel(r.runId, () => {
+        ac.abort();
+        move("cancelled");
+      });
       move("running");
       return {
         runId: r.runId,
         signal: ac.signal,
-        progress: (pct, note) => deps.runs.progress(r.runId, pct, note),
-        done: () => move(ac.signal.aborted ? "cancelled" : "done"),
+        get finished() {
+          return finished;
+        },
+        progress: (pct, note) => {
+          if (!finished) deps.runs.progress(r.runId, pct, note);
+        },
+        done: () => move("done"),
         fail: (err) => {
+          if (finished) return; // done or cancelled already — a late failure is not an error
           const ke = toKernelError(err);
-          if (ac.signal.aborted) {
-            move("cancelled");
-            return;
-          }
           log.error(ke.message, ke.detail);
           move("failed", ke);
         },
@@ -118,62 +152,74 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       log,
       commands: {
         register(spec, handler) {
-          const name = spec.name.includes(".") ? spec.name : `${ns}.${spec.name}`;
+          const name = namespaced(spec.name);
           if (!name.startsWith(`${ns}.`)) {
             throw new KernelError("BAD_COMMAND_NAME", `Plugin "${id}" may only register commands under "${ns}." — not "${spec.name}".`, `Name it ${ns}.${spec.name.split(".").pop()}.`);
           }
           if (!COMMAND_NAME_RE.test(name)) throw new KernelError("BAD_COMMAND_NAME", `"${name}" is not a valid command name.`, "Use namespace.verbObject, camelCase on both sides.");
-          track(deps.bus.registerCommand({ ...(spec as CommandSpec<unknown, unknown>), name }, handler as CommandHandler<unknown, unknown>));
+          guarded(() => deps.bus.registerCommand({ ...(spec as CommandSpec<unknown, unknown>), name }, handler as CommandHandler<unknown, unknown>));
         },
-        dispatch: (name, params) => deps.bus.dispatch(name, params, { source: "plugin", pluginId: id, ctx: { pluginId: id } }),
+        dispatch: (name, params) => {
+          if (!live.value) return Promise.reject(gone());
+          return deps.bus.dispatch(name, params, { source: "plugin", pluginId: id, ctx: { pluginId: id } });
+        },
         has: (name) => deps.bus.getSpec(name) !== undefined,
       },
       events: {
-        on: (pattern, cb) => track(deps.hub.on(pattern, cb)),
+        on: (pattern, cb) => guarded(() => deps.hub.on(pattern, cb)),
         emit(name, payload) {
-          assertEventName(name);
-          if (!name.startsWith(`${ns}.`)) {
+          assertLive();
+          const full = namespaced(name);
+          if (!full.startsWith(`${ns}.`)) {
             throw new KernelError("BAD_EVENT_NAME", `Plugin "${id}" may only emit "${ns}.*" events — not "${name}".`, `Emit ${ns}.${name.split(".").pop()} instead; core events are the kernel's.`);
           }
-          deps.hub.emit(name as EventName, payload, { pluginId: id });
+          assertEventName(full);
+          deps.hub.emit(full as EventName, payload, { pluginId: id });
         },
       },
       runs: { start: startRun },
-      tabs: { add: (t) => void track(registerTab({ ...t, pluginId: id })) },
+      tabs: { add: (t) => void guarded(() => registerTab({ ...t, pluginId: id })) },
       ui: {
         toast: (msg, level) => deps.toast(msg, level),
-        overlay: (oid, component) => void track(registerOverlay({ id: oid, component, pluginId: id })),
+        overlay: (oid, component) => void guarded(() => registerOverlay({ id: oid, component, pluginId: id })),
       },
-      panels: { add: (p) => void track(registerPanel({ ...p, pluginId: id })) },
+      panels: { add: (p) => void guarded(() => registerPanel({ ...p, pluginId: id })) },
       nodeTypes: {
         register(manifest, components, executor) {
+          assertLive();
           registerNodeType(manifest);
-          track(() => unregisterNodeType(manifest.id));
+          track(() => {
+            unregisterNodeType(manifest.id);
+            deps.nodeComponents.invalidate?.();
+          });
           for (const [name, comp] of Object.entries(components)) track(deps.nodeComponents.register(name, comp));
           if (executor) track(registerExecutor(manifest.id, executor, id));
+          deps.nodeComponents.invalidate?.();
         },
       },
       dataTypes: {
         register(dm) {
+          assertLive();
           registerDataType(dm);
           track(() => unregisterDataType(dm.id));
         },
       },
-      themes: { register: (t) => void track(registerTheme({ ...t, pluginId: id })) },
+      themes: { register: (t) => void guarded(() => registerTheme({ ...t, pluginId: id })) },
       settings: {
         get: (key) => deps.settings.get(id, key),
         set: (key, value, opts) => deps.settings.set(id, key, value, opts),
         require: (key) => deps.settings.require(id, key),
-        onChange: (cb) => track(deps.settings.onChange((pid, key) => pid === id && cb(key))),
+        onChange: (cb) => guarded(() => deps.settings.onChange((pid, key) => pid === id && cb(key))),
       },
-      settingsSections: { add: (s) => void track(registerSettingsSection({ ...s, pluginId: id })) },
-      media: deps.media,
+      settingsSections: { add: (s) => void guarded(() => registerSettingsSection({ ...s, pluginId: id })) },
+      media: { url: (h) => deps.media.url(h), posterUrl: (h) => deps.media.posterUrl(h), meta: (h) => deps.media.meta(h), stats: () => deps.media.stats() },
       storageBlobs(prefix): BlobAccess {
         const legacy = deps.legacyBlobPrefixes?.[id] ?? [];
         if (!prefix.startsWith(`${id}:`) && !legacy.includes(prefix)) {
           throw new KernelError("REJECTED", `Plugin "${id}" may not use blob prefix "${prefix}".`, `Use "${id}:<name>:" — the host allow-lists legacy prefixes for core plugins only.`);
         }
         const check = (key: string) => {
+          assertLive();
           if (!key.startsWith(prefix)) throw new KernelError("REJECTED", `Key "${key}" is outside the prefix "${prefix}".`, "storageBlobs(prefix) is namespaced: every key must start with the prefix.");
         };
         return {
@@ -200,27 +246,37 @@ export function createPluginHost(deps: HostDeps): PluginHost {
   async function activateEntry(e: Entry): Promise<void> {
     const id = e.record.manifest.id;
     if (e.status === "active") return;
+    if (e.status === "activating") return e.activation;
     if (!e.record.enabled) {
       e.status = "disabled";
       return;
     }
+    e.live = { value: true };
     const ctx = buildContext(e);
     e.ctx = ctx;
     e.error = undefined;
-    try {
-      const r = await e.activate(ctx);
-      if (typeof r === "function") e.deactivateFn = r;
-      e.status = "active";
-      deps.hub.emit("plugin.activated", { pluginId: id, version: e.record.manifest.version }, { pluginId: id });
-    } catch (err) {
-      const ke = toKernelError(err);
-      e.status = "failed";
-      e.error = ke.toJSON();
-      e.ctx = undefined;
-      runDisposers(e);
-      deps.log("error", id, `plugin "${e.record.manifest.name}" failed to activate: ${ke.message}`, ke.detail, { pluginId: id });
-      deps.hub.emit("plugin.failed", { pluginId: id, error: ke.toJSON() }, { pluginId: id });
-    }
+    e.status = "activating";
+    e.activation = (async () => {
+      try {
+        const r = await e.activate(ctx);
+        if (typeof r === "function") e.deactivateFn = r;
+        e.status = "active";
+        deps.hub.emit("plugin.activated", { pluginId: id, version: e.record.manifest.version }, { pluginId: id });
+      } catch (err) {
+        const ke = toKernelError(err);
+        e.status = "failed";
+        e.error = ke.toJSON();
+        e.live.value = false;
+        e.ctx = undefined;
+        runDisposers(e);
+        cancelRuns(id);
+        deps.log("error", id, `plugin "${e.record.manifest.name}" failed to activate: ${ke.message}`, ke.detail, { pluginId: id });
+        deps.hub.emit("plugin.failed", { pluginId: id, error: ke.toJSON() }, { pluginId: id });
+      } finally {
+        e.activation = undefined;
+      }
+    })();
+    return e.activation;
   }
 
   const host: PluginHost = {
@@ -235,6 +291,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         record: { manifest: r.data, trust: opts.trust ?? "core", origin: opts.origin ?? "bundled", enabled },
         activate,
         status: enabled ? "registered" : "disabled",
+        live: { value: false },
         disposers: [],
       });
       deps.settings.registerSettings(r.data.id, r.data.name, r.data.contributes.settings ?? []);
@@ -253,6 +310,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
     async deactivate(id) {
       const e = entries.get(id);
       if (!e) throw new KernelError("NOT_FOUND", `No plugin "${id}".`);
+      if (e.activation) await e.activation; // a deactivate during activate waits, then tears down
       if (e.status !== "active") return;
       try {
         await e.deactivateFn?.();
@@ -260,7 +318,9 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         deps.log("warn", id, "deactivate() threw", toKernelError(err).detail, { pluginId: id });
       }
       e.deactivateFn = undefined;
+      e.live.value = false;
       runDisposers(e);
+      cancelRuns(id);
       e.ctx = undefined;
       e.status = "registered";
       deps.hub.emit("plugin.deactivated", { pluginId: id }, { pluginId: id });

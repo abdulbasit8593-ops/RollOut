@@ -26,6 +26,25 @@ export function executorFor(typeId: string | undefined): ExecutorEntry | undefin
   return typeId === undefined ? undefined : executors.get(typeId);
 }
 
+type Runner = (node: { id: string; type: string; data: Record<string, unknown> }) => Promise<void>;
+let runner: Runner | null = null;
+
+/** The host installs how a node with an executor is run (host.executeNode); app code never imports the host for it. */
+export function configureExecutorRunner(fn: Runner | null): void {
+  runner = fn;
+}
+
+/** true when `gen.run` should hand this node to a plugin executor instead of the engine */
+export function hasExecutor(typeId: string | undefined): boolean {
+  return executorFor(typeId) !== undefined;
+}
+
+/** Run a plugin node through its executor inside a kernel run (throws NOT_AVAILABLE when no host runner is installed). */
+export async function runExecutor(node: { id: string; type: string; data: Record<string, unknown> }): Promise<void> {
+  if (!runner) throw new Error("no plugin host is wired (configureExecutorRunner)");
+  await runner(node);
+}
+
 /** Tests only. */
 export function resetExecutors(): void {
   executors.clear();

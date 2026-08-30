@@ -73,7 +73,7 @@ export function setEngineMode(next: EngineMode): void {
 export function engineBanner(): string {
   return mode === "flow"
     ? `engine: FlowPilot @ ${getFlowConfig().baseUrl} — Run clicks submit real Google Flow jobs`
-    : "engine: LOCAL PLACEHOLDER — Run clicks paint fake gradients, no FlowPilot call is made (toggle in the Terminal header)";
+    : "engine: LOCAL PLACEHOLDER — Run clicks paint fake gradients, no FlowPilot call is made (switch it in Settings → FlowPilot)";
 }
 
 function transport(): FlowTransport {

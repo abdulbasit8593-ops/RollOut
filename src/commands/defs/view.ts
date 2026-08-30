@@ -1,5 +1,5 @@
 /**
- * view.* / tool.* / help.* / terminal.* — camera, tool, overlays and the
+ * view.* / tool.* / help.* / (terminal.* moved to the Terminal plugin in Phase 7) — camera, tool, overlays and the
  * Terminal. The camera bodies moved here from keymap.ts (Phase 2, D5) so the
  * keymap dispatches by name and the palette lists them.
  */

@@ -27,9 +27,10 @@ export function registerEngineCommands(bus: CommandBus): void {
       availableWhen: "always",
       agentVisible: false,
     },
-    ({ mode, confirm }) => {
-      if (mode === "flow" && !getFlowConfig().testMode && confirm !== SPEND_WORD) {
-        throw new KernelError("REJECTED", "Switching to FlowPilot with test mode OFF spends real credits.", `Type ${SPEND_WORD} to confirm, or turn test mode back on first (Settings → FlowPilot).`);
+    ({ mode, confirm }, cctx) => {
+      if (mode === "flow" && !getFlowConfig().testMode) {
+        if (cctx.source !== "ui") throw new KernelError("REJECTED", "Switching to FlowPilot with test mode OFF is a human decision.", "Only the Settings tab may do it; agents and plugins cannot.");
+        if (confirm !== SPEND_WORD) throw new KernelError("REJECTED", "Switching to FlowPilot with test mode OFF spends real credits.", `Type ${SPEND_WORD} to confirm, or turn test mode back on first (Settings → FlowPilot).`);
       }
       setEngineMode(mode);
       return { mode: getEngineMode(), banner: engineBanner() };

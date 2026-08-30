@@ -11,7 +11,7 @@ import { LibraryBig, SquareTerminal } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useTerminal } from "../terminal/terminalStore";
 import { LibraryView } from "../library/LibraryView";
-import { run } from "../commands/ui";
+import { hasCommand, run } from "../commands/ui";
 
 /** The slim tools strip — a REAL flex column at its host view's right edge,
  *  part of the layout skeleton (nothing floats, nothing overlaps). */
@@ -28,14 +28,16 @@ export function ToolsRail({ host }: { host: "canvas" | "docs" }) {
       >
         <LibraryBig size={16} />
       </button>
-      <button
-        className={`rail-btn rail-term ${termOpen ? "on" : ""}`}
-        title="Terminal — live narration of every generation, poll and error"
-        onClick={() => void run("terminal.toggle")}
-      >
-        <SquareTerminal size={16} />
-        {!termOpen && unseen > 0 && <span className="rail-badge">{unseen}</span>}
-      </button>
+      {hasCommand("terminal.toggle") && ( // the Terminal panel is a plugin (Phase 7): no plugin, no button
+        <button
+          className={`rail-btn rail-term ${termOpen ? "on" : ""}`}
+          title="Terminal — live narration of every generation, poll and error"
+          onClick={() => void run("terminal.toggle")}
+        >
+          <SquareTerminal size={16} />
+          {!termOpen && unseen > 0 && <span className="rail-badge">{unseen}</span>}
+        </button>
+      )}
     </div>
   );
 }

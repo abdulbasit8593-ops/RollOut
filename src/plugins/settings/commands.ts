@@ -19,7 +19,7 @@ const PluginRow = z.object({
   id: z.string(),
   name: z.string(),
   version: z.string(),
-  status: z.enum(["registered", "active", "failed", "disabled"]),
+  status: z.enum(["registered", "activating", "active", "failed", "disabled"]),
   trust: z.enum(["core", "trusted"]),
   origin: z.enum(["bundled", "appData"]),
   enabled: z.boolean(),
@@ -53,8 +53,9 @@ export function registerSettingsPluginCommands(ctx: PluginContext): void {
       runRegistry.reset();
       await settingsService.clearAll({ secrets: false });
       // the ONE list of databases (kernel/services/databases.ts) — connections are closed first, and
-      // "blocked" is reported instead of being mistaken for done (Phase 5, G5)
-      return deleteAllDatabases();
+      // "blocked" is reported instead of being mistaken for done (Phase 5, G5). In the browser build the
+      // secrets live in the kernel database too, so they are written back after the delete (review round).
+      return settingsService.withSecretsPreserved(() => deleteAllDatabases());
     },
   );
 

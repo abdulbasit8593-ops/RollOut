@@ -12,6 +12,7 @@ import { runRegistry } from "../kernel/runs/runRegistry";
 import { mediaService } from "../kernel/media/mediaService";
 import { createPluginHost, type PluginHost } from "../kernel/plugins/host";
 import { registerTab } from "../kernel/registry/ui";
+import { configureExecutorRunner } from "../kernel/registry/executors";
 import { applyTheme, configureThemeApplier, getTheme } from "../kernel/registry/themes";
 import { registerBuiltInThemes } from "../theme/themes";
 import { settingsService } from "../state/settingsWiring";
@@ -49,8 +50,12 @@ export const pluginHost: PluginHost = createPluginHost({
       invalidateNodeTypesTable();
       return off;
     },
+    invalidate: invalidateNodeTypesTable,
   },
 });
+
+// gen.run hands a plugin node type with an executor to the host (J13) — the registry only knows this function
+configureExecutorRunner((node) => pluginHost.executeNode(node));
 
 // the unconverted core tabs — Documents and Canvas are project-scoped, the Library is global.
 // The canvas has no component here: the shell keeps it always-mounted-hidden (I9).

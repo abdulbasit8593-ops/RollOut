@@ -217,7 +217,7 @@ The overrides are **not** part of the canvas document and are not undoable; they
 
 1. You edit `--accent` at [styles.css:14](../../src/styles.css#L14).
 2. Vite hot-reloads the stylesheet (chapter 02). Every `var(--accent)` use — selection rings ([styles.css:142](../../src/styles.css#L142)), React Flow handles (line 207), active dock button (line 99), the minimap stroke, doc marks (line 1102), facet chips (line 684)… — changes at once. No JS runs.
-3. Places that hard-code a hex instead of the token (e.g. the image-gen module block uses `#ff8a3c` for handles, [styles.css:371](../../src/styles.css#L371); the React Flow dotted background uses `"#26262e"` in JSX, [FlowCanvas.tsx:491](../../src/canvas/FlowCanvas.tsx#L491)) do **not** follow. See §8.
+3. Since Phase 7 the handles use `var(--media)` and the React Flow dotted background reads `cssToken("--grid-dot")` in JSX, so they follow too; only the 114 one-off tints pinned in `scripts/theme-literals.baseline.txt` do **not**. See §8 and `docs/handbook/theming.md`.
 
 ---
 
@@ -402,7 +402,7 @@ All paths are under [tests/](../../tests/). "Mocks" lists anything faked; "none"
 
 This is one 2067-line file (it was 2231 before Phase 0 pruned ~70 orphan rules for the deleted components — `.gdock*`, `.gallery-*`, `.gen-node` family, `.plus-btn*`, `.panel-edge-tab*`, `.fg-*`, `.fd-*`, `.node-editor`, `.rf-right-open`/`.rf-left-open` — so every line number below has shifted), imported once in [main.tsx:9](../../src/main.tsx#L9) right after React Flow's own base sheet ([main.tsx:8](../../src/main.tsx#L8), `@xyflow/react/dist/style.css`) — order matters, because `styles.css` overrides React Flow's defaults and must come later. There are no other `.css` files and no CSS-in-JS; a few components set inline `style={{...}}` for values that are truly dynamic (positions, the LOD rectangle color).
 
-**(a) The token block** ([styles.css:4-26](../../src/styles.css#L4)). Everything the app calls "the theme" is 18 custom properties on `:root`:
+**(a) The token block** ([styles.css:4-26](../../src/styles.css#L4)). Before Phase 7 everything the app called "the theme" was 18 custom properties on `:root` (62 since Phase 7 — see the note below and `docs/handbook/theming.md`):
 
 **Phase 7:** the block is 60 tokens now (surfaces, text, accent tints, identities, states, overlays, the canvas, shape, three fonts incl. `--font-mono`; `--dot` is gone) and `src/theme/themes.ts` `DEFAULT_TOKENS` mirrors it exactly — `scripts/check-theme-tokens.mjs` (inside `npm run check`) fails on drift, on a NEW literal colour below `:root` (124 one-off tints are pinned in `scripts/theme-literals.baseline.txt`) and on a raw mono stack. The JSX sites read `cssToken()`. The handbook page is `docs/handbook/theming.md`; the table below is the pre-Phase-7 block.
 

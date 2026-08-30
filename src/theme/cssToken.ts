@@ -5,7 +5,7 @@
  * DEFAULT map when there is no DOM (tests).
  */
 import { on } from "../kernel/events/hub";
-import { subscribeThemes } from "../kernel/registry/themes";
+import { activeTheme, getTheme, subscribeThemes } from "../kernel/registry/themes";
 import { DEFAULT_TOKENS } from "./themes";
 
 const cache = new Map<string, string>();
@@ -21,7 +21,10 @@ export function cssToken(name: string): string {
       v = "";
     }
   }
-  if (!v) v = DEFAULT_TOKENS[name] ?? "";
+  if (!v) {
+    const active = activeTheme();
+    v = (active ? getTheme(active)?.tokens[name] : undefined) ?? DEFAULT_TOKENS[name] ?? "";
+  }
   cache.set(name, v);
   return v;
 }

@@ -18,7 +18,7 @@ description: Declarative settings and secrets in B-Roll Canvas (Phase 7) — how
 
 1. **Declare** — in the manifest: `{ key: "apiKey", type: "secret", label: "API key", description: "OpenWeather key", required: true }`. The host registers the specs with the settings service the moment the plugin is registered (before activation), so Settings can show them even for a disabled plugin.
 2. **Form** — Settings → Plugins renders it from the spec: text/number inputs, checkboxes, selects; a secret is a masked field with **Set / Replace / Clear** and shows only "set" / "not set". A dangerous value opens a confirm box that demands the word.
-3. **Store** — non-secrets: `broll-kernel` → `settings`, key `<pluginId>.<key>`. Secrets: `SecretStore` (`src/kernel/services/secrets.ts`) — inside Tauri the Rust `secret_*` commands (Windows Credential Manager through the `keyring` crate, service `bcv/<pluginId>`), otherwise `broll-kernel` → `secrets` with a visible "stored unencrypted — dev mode" warning on every secret field and a boot line.
+3. **Store** — non-secrets: `broll-kernel` → `settings`, key `<pluginId>.<key>`. Secrets: `SecretStore` (`src/kernel/services/secrets.ts`) — inside Tauri the Rust `secret_*` commands (Windows Credential Manager through the `keyring` crate, service `bcv/<pluginId>`), otherwise `broll-kernel` → `secrets` with a visible "stored unencrypted — dev mode" warning on every secret field (and a boot line whenever a secret is already stored that way).
 4. **Boot** — `loadSettingsAndApply()` is the FIRST awaited step: values are in memory (and the FlowPilot config applied) before any job can run.
 5. **Read** — `ctx.settings.get(key)` (never a secret), `ctx.settings.require(key)` (secrets included) which throws the canonical error when unset:
 
@@ -39,17 +39,17 @@ A secret value never appears in an event payload (the DEV guard refuses string v
 | --- | --- | --- |
 | `settings.describe { pluginId? }` | agents too | the specs, the non-secret values, and for secrets only set/unset |
 | `settings.get { pluginId, key }` | agents too | a non-secret value; `{ set }` for a secret |
-| `settings.set { pluginId, key, value, confirm? }` | agents too | validated by the spec; a dangerous value needs `confirm`; secrets are refused |
+| `settings.set { pluginId, key, value, confirm? }` | agents too — except a dangerous value, which only the Settings tab (source `ui`) may set | validated by the spec; a dangerous value needs `confirm` AND a human; secrets are refused |
 | `secrets.set { pluginId, key, secret }` | the UI only | stores a secret (masked in the log) |
 | `secrets.clear { pluginId, key }` | the UI only | forgets one secret |
 | `secrets.has { pluginId, key }` | agents too | `{ set, secure }` |
-| `settings.factoryReset { confirm: "RESET" }` | the UI only | wipes everything except secrets (see the Settings plugin docs) |
+| `settings.factoryReset { confirm: "RESET" }` | the UI only | wipes every `bcv:*` preference (`bcv:engine-mode`, `bcv:keys`, panel widths…), the action log, run history, the settings values, every registered database (canvases, projects, documents, library, prompts, the kernel's probe cache) — and keeps the secrets, in both stores |
 | `settings.clearSecrets { confirm: "FORGET" }` | the UI only | forgets every secret |
 | `settings.listPlugins` | agents too | every plugin's status and error |
 
 ## The FlowPilot section (a money path)
 
-`kernel.flowBaseUrl`, `kernel.flowProjectId`, `kernel.flowConcurrency` and `kernel.flowTestMode` are declared settings applied to `flowConfig` at boot and on change. Turning **test mode OFF** is dangerous: the form shows the warning ("every Run spends real Google Flow credits at the price of the model on the card — Omni Flash: 240 credits per video") and demands `SPEND`. The engine switch (`engine.setMode`) needs the same word when switching to FlowPilot while test mode is off; the engine chip in the Terminal and Processes is read-only and opens this section. `WIRE_MODEL` (the wire names) is untouched.
+`kernel.flowBaseUrl`, `kernel.flowProjectId`, `kernel.flowConcurrency` and `kernel.flowTestMode` are declared settings applied to `flowConfig` at boot and on change. Turning **test mode OFF** is dangerous: the form shows the warning ("every Run spends real Google Flow credits at the price of the model on the card — Omni Flash: 240 credits per video") and demands `SPEND` — and only the Settings tab may do it: `settings.set` from an agent or a plugin is refused even with the word, because for a program the word is a lookup, not a decision. The engine switch (`engine.setMode`) needs the same word when switching to FlowPilot while test mode is off; the engine chip in the Terminal and Processes is read-only and opens this section. `WIRE_MODEL` (the wire names) is untouched.
 
 ## The Documents secret
 

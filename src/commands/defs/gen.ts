@@ -26,6 +26,7 @@ import {
 import { spawnFrameGens, spawnIngredientGens } from "../../canvas/spawnGens";
 import { assignFrame, assignFrameFromSpec } from "../../canvas/frameAssign";
 import { reg } from "../define";
+import { hasExecutor, runExecutor } from "../../kernel/registry/executors";
 import { FrameSpecSchema, NodeIdsSchema } from "../schemas";
 import { requireNode, requireNodes, requireSelectedVideoGens } from "./canvas";
 
@@ -47,14 +48,17 @@ export function registerGenCommands(bus: CommandBus): void {
     {
       name: "gen.run",
       title: "Run generator",
-      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress.",
+      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. A plugin node type with an executor runs through the plugin host instead (a run under the plugin's id).",
       params: z.object({ genId }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     async ({ genId }, ctx) => {
-      const n = requireGenerator(genId);
+      const n = requireNode(genId);
+      // Phase 7 (J13): a plugin node type with an executor runs through the host, inside a kernel run under the plugin's id
+      if (hasExecutor(n.type)) return runExecutor({ id: n.id, type: n.type as string, data: n.data as Record<string, unknown> });
+      requireGenerator(genId);
       const runCtx = { ...ctx.ctx, commandId: ctx.commandId, nodeId: genId };
       if (n.type === "imageGen") await generateImages(genId, { ctx: runCtx });
       else await generateVideos(genId, { ctx: runCtx });

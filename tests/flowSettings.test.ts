@@ -34,7 +34,12 @@ describe("FlowPilot settings", () => {
     const bus = createCommandBus();
     registerSettingsCommands(bus);
     expect(await bus.dispatch("settings.set", { pluginId: "kernel", key: "flowTestMode", value: false })).toMatchObject({ ok: false, error: { code: "REJECTED" } });
-    expect((await bus.dispatch("settings.set", { pluginId: "kernel", key: "flowTestMode", value: false, confirm: SPEND_WORD })).ok).toBe(true);
+    // review round: the word is a lookup for an agent — only the Settings tab (source ui) may set the dangerous value
+    expect(await bus.dispatch("settings.set", { pluginId: "kernel", key: "flowTestMode", value: false, confirm: SPEND_WORD }, { source: "agent" })).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("Settings tab") } });
+    expect(await bus.dispatch("settings.set", { pluginId: "kernel", key: "flowTestMode", value: false, confirm: SPEND_WORD }, { source: "plugin", pluginId: "weather-gen" })).toMatchObject({ ok: false, error: { code: "REJECTED" } });
+    expect(settingsService.get("kernel", "flowTestMode")).toBe(true);
+    expect((await bus.dispatch("settings.set", { pluginId: "kernel", key: "flowTestMode", value: false, confirm: SPEND_WORD }, { source: "ui" })).ok).toBe(true);
+    expect((await bus.dispatch("settings.set", { pluginId: "kernel", key: "flowTestMode", value: true }, { source: "agent" })).ok).toBe(true); // the safe direction stays open
     const d = (await bus.dispatch("settings.describe", { pluginId: "kernel" })) as { value: { specs: { key: string; dangerous?: { confirmWord: string } }[] }[] };
     expect(d.value[0].specs.find((s) => s.key === "flowTestMode")?.dangerous?.confirmWord).toBe(SPEND_WORD);
   });
@@ -84,7 +89,8 @@ describe("FlowPilot settings", () => {
     setFlowConfig({ testMode: false });
     expect(await bus.dispatch("engine.setMode", { mode: "flow" })).toMatchObject({ ok: false, error: { code: "REJECTED", detail: expect.stringContaining(SPEND_WORD) } });
     expect(getEngineMode()).toBe("placeholder");
-    expect(await bus.dispatch("engine.setMode", { mode: "flow", confirm: SPEND_WORD })).toMatchObject({ ok: true, value: { mode: "flow" } });
+    expect(await bus.dispatch("engine.setMode", { mode: "flow", confirm: SPEND_WORD }, { source: "plugin", pluginId: "x" })).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("human") } });
+    expect(await bus.dispatch("engine.setMode", { mode: "flow", confirm: SPEND_WORD }, { source: "ui" })).toMatchObject({ ok: true, value: { mode: "flow" } });
     setFlowConfig({ testMode: true });
     setEngineMode("placeholder");
   });

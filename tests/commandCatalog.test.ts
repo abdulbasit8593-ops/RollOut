@@ -21,4 +21,41 @@ describe("handbook command catalog", () => {
     expect(missing).toEqual([]);
     expect(md).toContain(`_${names.length} commands.`);
   });
+
+  it("names every command the core PLUGINS register too (marked *(plugin: id)*; the count line counts core only)", async () => {
+    const md = Object.values(CATALOG)[0];
+    const { createPluginHost } = await import("../src/kernel/plugins/host");
+    const { createEventHub } = await import("../src/kernel/events/hub");
+    const { createRunRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { createMediaService } = await import("../src/kernel/media/mediaService");
+    const { createSettingsService } = await import("../src/kernel/services/settings");
+    const { registerCorePlugins } = await import("../src/plugins/registerCore");
+    const { resetUi } = await import("../src/kernel/registry/ui");
+    const { resetSettingsSections } = await import("../src/kernel/registry/settingsSections");
+    resetUi();
+    resetSettingsSections();
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    const core = new Set(bus.listCommands().map((d) => d.name));
+    const hub = createEventHub();
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs: createRunRegistry({ hub }),
+      media: createMediaService(),
+      settings: createSettingsService(),
+      kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    registerCorePlugins(host, undefined, new Set());
+    await host.activateAll();
+    const pluginNames = bus.listCommands().map((d) => d.name).filter((n) => !core.has(n));
+    expect(pluginNames.length).toBeGreaterThanOrEqual(10);
+    const missing = pluginNames.filter((n) => !md.includes(`\`${n}\``));
+    expect(missing).toEqual([]);
+    for (const n of pluginNames) expect(md, n).toMatch(new RegExp("`" + n.replace(".", "\\.") + "`\\s*\\*\\(plugin: [a-z-]+\\)\\*"));
+  });
 });

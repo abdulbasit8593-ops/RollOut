@@ -23,7 +23,7 @@ export function EngineChip() {
   const flow = mode === "flow";
   return (
     <button className={`term-engine ${flow ? "flow" : "fake"}`} title={`${engineBanner()} — change it in Settings → FlowPilot`} onClick={() => void run("view.set", { view: "settings" })}>
-      {flow ? "FlowPilot" : "Placeholder"}
+      {flow ? "FlowPilot" : "Placeholder"} <span className="term-engine-go" aria-hidden>›</span>
     </button>
   );
 }

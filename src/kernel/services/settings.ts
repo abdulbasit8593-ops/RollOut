@@ -53,6 +53,8 @@ export interface SettingsService extends SettingsAccess {
   clearSecret(pluginId: string, key: string): Promise<void>;
   /** Forget every non-secret value; secrets too when asked (factory reset). */
   clearAll(opts: { secrets: boolean }): Promise<void>;
+  /** Run `fn` (a factory reset that may delete the fallback store) and write the cached secrets back afterwards. */
+  withSecretsPreserved<T>(fn: () => Promise<T>): Promise<T>;
   /** true when the secret store is the OS keychain */
   isSecure(): boolean;
   /** Tests / wiring: swap the adapters (before load). */
@@ -111,10 +113,16 @@ export function createSettingsService(init: Partial<SettingsDeps> = {}): Setting
     if (!entry) return;
     for (const spec of entry.specs) {
       if (spec.type !== "secret") continue;
-      const v = await deps.secrets.get(service(pluginId), spec.key);
       const k = storageKey(pluginId, spec.key);
-      if (v === null) secretCache.delete(k);
-      else secretCache.set(k, v);
+      try {
+        const v = await deps.secrets.get(service(pluginId), spec.key);
+        if (v === null) secretCache.delete(k);
+        else secretCache.set(k, v);
+      } catch (e) {
+        // a keychain hiccup (a Rust Err, a blocked database) must never stop boot: the secret reads as unset
+        secretCache.delete(k);
+        console.warn(`[settings] could not read secret ${k} — treated as unset`, e);
+      }
     }
   }
 
@@ -141,13 +149,17 @@ export function createSettingsService(init: Partial<SettingsDeps> = {}): Setting
   const svc: SettingsService = {
     registerSettings(pluginId, pluginName, list) {
       specs.set(pluginId, { name: pluginName, specs: [...list] });
-      if (loaded) pending.push(hydrateSecrets(pluginId));
+      if (loaded) pending.push(hydrateSecrets(pluginId)); // never rejects (see hydrateSecrets)
     },
 
     async load() {
       if (!loaded) {
-        const stored = await deps.persistence.load();
-        for (const [k, v] of Object.entries(stored)) values.set(k, v);
+        try {
+          const stored = await deps.persistence.load();
+          for (const [k, v] of Object.entries(stored)) values.set(k, v);
+        } catch (e) {
+          console.warn("[settings] could not read the settings store — defaults apply until the next successful load", e);
+        }
         loaded = true;
         for (const pluginId of specs.keys()) pending.push(hydrateSecrets(pluginId));
       }
@@ -239,6 +251,23 @@ export function createSettingsService(init: Partial<SettingsDeps> = {}): Setting
         secretCache.clear();
       }
       for (const [id, entry] of specs) for (const s of entry.specs) if (opts.secrets || s.type !== "secret") notify(id, s.key);
+    },
+
+    async withSecretsPreserved(fn) {
+      const kept = [...secretCache.entries()];
+      const result = await fn();
+      // the keychain is untouched by a database delete; the fallback store lived in the deleted database — write it back
+      for (const [k, v] of kept) {
+        const dot = k.indexOf(".");
+        const pluginId = k.slice(0, dot);
+        const key = k.slice(dot + 1);
+        try {
+          await deps.secrets.set(service(pluginId), key, v);
+        } catch (e) {
+          console.warn(`[settings] could not restore secret ${k} after the reset`, e);
+        }
+      }
+      return result;
     },
 
     isSecure: () => deps.secrets.secure,

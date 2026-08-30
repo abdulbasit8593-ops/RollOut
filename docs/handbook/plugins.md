@@ -69,8 +69,8 @@ export const activate: Activate = (ctx) => {
 | `ctx.commands.dispatch(name, params)` | call any command | `source: "plugin"` + your id on the action log and every event the command emits |
 | `ctx.commands.has(name)` | feature detection | — |
 | `ctx.events.on(pattern, cb)` | listen to anything (`canvas.*`, `run.*`, `*`) | disposed on deactivate |
-| `ctx.events.emit(name, payload)` | announce | only `<namespace>.*`; `pluginId` stamped; a secret-looking value throws `BAD_PAYLOAD` (C30) |
-| `ctx.runs.start(kind, label, opts?)` → `RunHandle` | a unit of work | the kernel creates the `RunRecord` under your id and moves it to `running`; you `progress(pct, note)`, `done()` or `fail(err)`; a `fail` after the user cancelled becomes `cancelled`, a `fail` logs the error under your channel; `signal` aborts when the user hits ✕ |
+| `ctx.events.emit(name, payload)` | announce | a bare noun is namespaced (`fetched` → `weatherGen.fetched`), a foreign namespace throws `BAD_EVENT_NAME`; `pluginId` stamped; in DEV a secret-looking value throws `BAD_PAYLOAD` (C30) |
+| `ctx.runs.start(kind, label, opts?)` → `RunHandle` | a unit of work | the kernel creates the `RunRecord` under your id and moves it to `running`; you `progress(pct, note)`, `done()` or `fail(err)` (`fail` logs the error under your channel); when the user hits ✕ the run is `cancelled` at once and `signal` aborts — a late `done`/`fail` is ignored (`run.finished`); deactivating the plugin cancels its runs |
 | `ctx.tabs.add({ id, title, order?, scope?, icon?, iconOnly?, component })` | a top-bar tab | rendered by the shell while it is the visible view; `view.set` accepts its id |
 | `ctx.ui.overlay(id, component)` | mounted once at the app shell (pickers, modals) | — |
 | `ctx.ui.toast(msg, level?)` | a toast | — |
@@ -80,17 +80,17 @@ export const activate: Activate = (ctx) => {
 | `ctx.themes.register({ id, name, tokens, fontFaces?, css? })` | a theme (see theming.md) | — |
 | `ctx.settings.get/set/require/onChange` | your declared settings | `require` throws `CONFIG_MISSING` naming the Settings path; `set` on a `dangerous` value needs its confirm word |
 | `ctx.settingsSections.add({ id, title, order?, component })` | a card in Settings | — |
-| `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`) — handles only | — |
+| `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`) — handles only, never `configure` | — |
 | `ctx.storageBlobs(prefix)` | the shared blob store under `<id>:…` keys | a foreign prefix is `REJECTED` (core plugins keep legacy prefixes the host allow-lists — `prompts` → `promptimg:`) |
 | `ctx.kernel.getRuns / getSnapshot` | read the kernel | — |
 | `ctx.plugins.list()` | every plugin's status | — |
 
-Everything registered through `ctx` is remembered; `deactivate` runs your returned function first, then every disposer in reverse (each contained), then emits `plugin.deactivated`.
+Everything registered through `ctx` is remembered; `deactivate` waits for a pending `activate`, runs your returned function first, then every disposer in reverse (each contained), cancels your still-active runs, and emits `plugin.deactivated`. A ctx you kept a reference to is refused afterwards (`NOT_AVAILABLE`) — a plugin cannot leak past its own teardown.
 
 ## The three obligations (I13) — and what a throw does
 
 1. **Terminal.** Lines carry your id; the Terminal's channel dropdown lists every plugin that has written one. A throw in `activate` marks you `failed`: `plugin.failed { pluginId, error }` is emitted, an error line lands under your channel, what you had registered so far is removed, and the NEXT plugin still activates. Settings → Plugins shows the error with its detail and a Copy button.
-2. **Processes.** Every `ctx.runs.start` is a row in the Processes tab with Cancel; a run you never finish stays visible as stalled.
+2. **Processes.** Every `ctx.runs.start` is a row in the Processes tab with Cancel (which cancels it immediately, whatever your executor does later); a run you never finish shows as stalled after two minutes.
 3. **Docs.** `contributes.docs` names `docs/index.md`; the Docs Hub (Phase 8) reads it, so does `.claude/skills/` at dev time.
 
 ## The canonical error

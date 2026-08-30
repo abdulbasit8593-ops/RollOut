@@ -65,9 +65,13 @@ export function registerSettingsCommands(bus: CommandBus): void {
       availableWhen: "always",
       agentVisible: true,
     },
-    async ({ pluginId, key, value, confirm }) => {
+    async ({ pluginId, key, value, confirm }, cctx) => {
       const spec = settingsService.specOf(pluginId, key);
       if (spec?.type === "secret") throw new KernelError("REJECTED", `"${spec.label}" is a secret.`, "Secrets are set from the Settings tab (secrets.set), never by an agent.");
+      // a dangerous value (money paths, C15) is a HUMAN decision: only the Settings tab (source ui) may set it — the typed word alone is a lookup for an agent
+      if (spec?.dangerous && value === spec.dangerous.when && cctx.source !== "ui") {
+        throw new KernelError("REJECTED", `"${spec.label}" can only be set to ${JSON.stringify(value)} from the Settings tab.`, `${spec.dangerous.warning} Agents and plugins cannot make this choice.`);
+      }
       await settingsService.set(pluginId, key, value, { confirm });
       return { ok: true as const };
     },

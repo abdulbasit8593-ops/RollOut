@@ -7,10 +7,12 @@
  *              in the plugin is caught by the host and attributed.
  *   Processes  ctx.runs.start gives every unit of work a RunRecord whose
  *              lifecycle the kernel owns (the plugin only enriches it).
- *   Docs       come from the manifest (contributes.docs), never from runtime.
+ *   Docs       come from the manifest (contributes.docs), never from runtime —
+ *              `docs?: never` says so in the type.
  *
  * Registrations made through the ctx are tracked by the host and bulk-cleaned
- * on deactivate — an author cannot leak a command, a listener or a tab.
+ * on deactivate — an author cannot leak a command, a listener or a tab; a ctx
+ * used AFTER its plugin deactivated is refused (NOT_AVAILABLE).
  *
  * Kernel folder rule: React components cross this boundary as OPAQUE values
  * (`unknown`); the host app casts them when it renders. Nothing here imports
@@ -22,7 +24,7 @@ import type { KernelApi } from "../kernel";
 import type { MediaService } from "../media/mediaService";
 import type { CommandSpec } from "../protocol/commands";
 import type { CommandResult } from "../protocol/commands";
-import type { EventCtx, EventName, EventPattern } from "../protocol/events";
+import type { EventCtx, EventPattern } from "../protocol/events";
 import type { DataTypeManifest, NodeTypeManifest, PluginManifest, PluginRecord, SettingSpec } from "../protocol/manifests";
 import type { KernelErrorLike } from "../protocol/errors";
 import type { RunRegistry } from "../runs/runRegistry";
@@ -30,7 +32,7 @@ import type { ThemeContribution } from "../registry/themes";
 
 export type ToastLevel = "info" | "warn" | "error";
 
-export type PluginStatusKind = "registered" | "active" | "failed" | "disabled";
+export type PluginStatusKind = "registered" | "activating" | "active" | "failed" | "disabled";
 
 /** A registered plugin as the host reports it (Settings → Plugins, settings.listPlugins). */
 export interface PluginStatus extends PluginRecord {
@@ -49,13 +51,15 @@ export interface TermChannel {
 /** One unit of work, owned by the kernel: the plugin reports, the kernel transitions. */
 export interface RunHandle {
   runId: string;
-  /** aborted when the user cancels the run (Processes ✕, run.cancel) */
+  /** aborted when the user cancels the run (Processes ✕, run.cancel) — the run is already `cancelled` then */
   signal: AbortSignal;
   progress(pct?: number, note?: string): void;
   done(): void;
-  /** finishes the run as failed (or cancelled, when the signal is already aborted) and logs the error under the channel */
+  /** finishes the run as failed and logs the error under the channel; after a cancel or a done it is ignored */
   fail(err: unknown): void;
   onCancel(cb: () => void): void;
+  /** true once the run reached a terminal state (done, failed, cancelled) */
+  readonly finished: boolean;
 }
 
 export interface TabContributionInput {
@@ -97,6 +101,9 @@ export interface SettingsAccess {
   onChange(cb: (pluginId: string, key: string) => void): () => void;
 }
 
+/** The media plane as a plugin sees it: handles in, URLs/facts out — never `configure`. */
+export type PluginMedia = Pick<MediaService, "url" | "posterUrl" | "meta" | "stats">;
+
 export interface PluginContext {
   id: string;
   namespace: string;
@@ -112,8 +119,8 @@ export interface PluginContext {
   events: {
     /** listen to anything (the disposer is also run on deactivate) */
     on(pattern: EventPattern, cb: Listener): () => void;
-    /** emit only `<namespace>.*`; ctx.pluginId is stamped for you */
-    emit(name: EventName, payload: unknown): void;
+    /** emit only `<namespace>.*` (a bare noun is namespaced for you); ctx.pluginId is stamped */
+    emit(name: string, payload: unknown): void;
   };
   runs: {
     start(kind: string, label: string, opts?: { nodeId?: string; canvasId?: string }): RunHandle;
@@ -139,11 +146,13 @@ export interface PluginContext {
     onChange(cb: (key: string) => void): () => void;
   };
   settingsSections: { add(s: { id: string; title: string; order?: number; component: unknown }): void };
-  media: MediaService;
+  media: PluginMedia;
   storageBlobs(prefix: string): BlobAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
   /** what the host knows about every plugin (read-only) */
   plugins: { list(): PluginStatus[] };
+  /** docs come from the manifest (contributes.docs), never from runtime */
+  docs?: never;
 }
 
 export type Deactivate = () => void | Promise<void>;
@@ -154,7 +163,7 @@ export interface HostDeps {
   bus: CommandBus;
   hub: EventHub;
   runs: RunRegistry;
-  media: MediaService;
+  media: PluginMedia;
   settings: SettingsAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
   log(level: "debug" | "info" | "warn" | "error", tag: string, text: string, detail?: string, ctx?: EventCtx): void;
@@ -162,6 +171,6 @@ export interface HostDeps {
   blobs: BlobAccess;
   /** prefixes a core plugin may keep for existing user data (prompts → "promptimg:") */
   legacyBlobPrefixes?: Record<string, string[]>;
-  /** the host-side node component registry (src/canvas/nodeComponents.ts) */
-  nodeComponents: { register(name: string, component: unknown): () => void };
+  /** the host-side node component registry (src/canvas/nodeComponents.ts); `invalidate` re-derives React Flow's table after a manifest-only change */
+  nodeComponents: { register(name: string, component: unknown): () => void; invalidate?(): void };
 }

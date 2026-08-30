@@ -17,6 +17,7 @@ import { listSettingsSections, registerSettingsSection, resetSettingsSections } 
 import { resetUi } from "../src/kernel/registry/ui";
 import { settingsService } from "../src/kernel/services/settings";
 import { allDatabases, registerAppDatabase, registeredDbClosers } from "../src/kernel/services/databases";
+import { createIdbFallbackSecretStore, createIdbSettingsPersistence } from "../src/kernel/services/settingsIdb";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { registerCorePlugins } from "../src/plugins/registerCore";
 import * as settings from "../src/plugins/settings";
@@ -73,6 +74,8 @@ describe("the Settings plugin", () => {
 
   it("factoryReset needs the word, then clears bcv:* keys, the action log, run history and settings values — never secrets; clearSecrets needs its own word", async () => {
     settingsService.reset();
+    // the unencrypted fallback store lives INSIDE broll-kernel, which the reset deletes — the secret must still survive (review round)
+    settingsService.configure({ persistence: createIdbSettingsPersistence(), secrets: createIdbFallbackSecretStore() });
     settingsService.registerSettings("weather", "Weather", [
       { key: "city", type: "string", label: "City", description: "x" },
       { key: "apiKey", type: "secret", label: "API key", description: "x" },
@@ -106,6 +109,7 @@ describe("the Settings plugin", () => {
     expect(commandBus.actionLog.entries()).toEqual([]);
     expect(settingsService.get("weather", "city")).toBeUndefined();
     expect(settingsService.has("weather", "apiKey")).toBe(true); // secrets survive the reset
+    expect(await createIdbFallbackSecretStore().get("bcv/weather", "apiKey")).toBe("k"); // written back into the recreated store
 
     expect(await bus.dispatch("settings.clearSecrets", { confirm: "nope" })).toMatchObject({ ok: false, error: { code: "BAD_PARAMS" } });
     expect((await bus.dispatch("settings.clearSecrets", { confirm: "FORGET" })).ok).toBe(true);

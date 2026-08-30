@@ -4,6 +4,7 @@
  * and click-to-seek. Pure pointer math — commit happens on release.
  */
 import { cssToken } from "../theme/cssToken";
+import { useThemeVersion } from "../theme/useThemeVersion";
 import { useEffect, useRef } from "react";
 import { getPeaks } from "./waveform";
 
@@ -35,6 +36,7 @@ export function Timeline({
   durationSec = 0,
   sizeBytes = 0,
 }: TimelineProps & { durationSec?: number; sizeBytes?: number }) {
+  useThemeVersion(); // the waveform, handles and playhead read theme tokens — repaint when a theme is applied (Phase 7)
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const peaksRef = useRef<Float32Array | null>(null);
   const dragRef = useRef<null | "in" | "out" | "seek">(null);

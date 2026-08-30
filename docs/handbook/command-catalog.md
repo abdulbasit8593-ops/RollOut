@@ -46,7 +46,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). |
 | `gen.rearrange` | `nodeIds?` | internal | canvasOpen | yes | Auto-arrange generators, references and results: the given nodes, else the selection, else the whole canvas (one undo step). |
 | `gen.recollapseBatch` | `genId` `batchId` | none | canvasOpen | yes | Pile the unpicked results of a batch back up. |
-| `gen.run` | `genId` | internal | canvasOpen | yes | Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. |
+| `gen.run` | `genId` | internal | canvasOpen | yes | Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. A plugin node type with an executor runs through the plugin host instead (a run under the plugin's id). |
 | `gen.setFrameUpload` | `genId` `slot` | internal | canvasOpen | no | Open the native picker and put the chosen image into a video generator's first or last frame slot. |
 | `gen.spawnFrameGenerators` | `imageIds` `slot` | internal | canvasOpen | yes | For each image, add a video generator to its right with that image as the first or last frame. |
 | `gen.spawnIngredientGenerators` | `imageIds` `kind` `mode` | internal | canvasOpen | yes | Add a generator fed by the images as ingredients — one generator for all of them, or one per image. |
@@ -128,6 +128,8 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `prompts.pickForGenerator` *(plugin: prompts)* | `genId` `text` | internal | canvasOpen | yes | Replace a generator's prompt with the given text (one undo step). |
+| `prompts.openPicker` *(plugin: prompts)* | `genId` `kind` \| `mp` `kind` | none | projectOpen | no | Open the prompt picker for a generator ({ genId, kind }) or a document master prompt ({ mp: { docId, mpId }, kind }); the pick is applied through prompts.pickForGenerator or docs.setMasterPromptText. |
+| `prompts.closePicker` *(plugin: prompts)* | — | none | always | no | Dismiss the prompt picker without picking. |
 | `prompts.sendImageToCanvas` *(plugin: prompts)* | `promptId` `imageId` `versionId?` | internal | canvasOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
 
 ## `docs.*`
@@ -156,7 +158,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `settings.describe` | `pluginId?` | none | always | yes | Every declared setting of one plugin (or all): the spec the form is built from, the current non-secret values, and for each secret only whether it is set. |
 | `settings.get` | `pluginId` `key` | none | always | yes | The effective value of one non-secret setting (stored, else its default). For a secret it answers only { set: true\|false } — the value never leaves the store. |
-| `settings.set` | `pluginId` `key` `value` `confirm?` | none | always | yes | Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set. |
+| `settings.set` | `pluginId` `key` `value` `confirm?` | none | always | yes | Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set. A dangerous value (test mode OFF) is REJECTED unless the dispatch comes from the Settings tab (source ui) with the confirm word. |
 | `settings.factoryReset` *(plugin: settings)* | `confirm` | none | always | no | Wipe every project, canvas, document, the library, the prompts, every preference, the action log, run history and the settings store; secrets are NOT touched. The confirm word must be RESET. |
 | `settings.clearSecrets` *(plugin: settings)* | `confirm` | none | always | no | Delete every stored secret of every plugin. Separate from the factory reset on purpose; the confirm word must be FORGET. |
 | `settings.listPlugins` *(plugin: settings)* | — | none | always | yes | Every registered plugin with its status (active, failed with the error, disabled), provenance and what it contributes. |

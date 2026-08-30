@@ -32,7 +32,7 @@ if (JSON.stringify(rk) !== JSON.stringify(dk)) problems.push(`token NAMES differ
 for (const k of rk) if (defaults[k] !== undefined && defaults[k] !== root[k]) problems.push(`token ${k}: :root says ${root[k]}, DEFAULT_TOKENS says ${defaults[k]}`);
 
 const literals = new Set();
-for (const m of below.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)) literals.add(m[0].toLowerCase().replace(/\s+/g, ""));
+for (const m of below.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/gi)) literals.add(m[0].toLowerCase().replace(/\s+/g, ""));
 const current = [...literals].sort();
 if (update || !existsSync(baselineUrl)) {
   writeFileSync(baselineUrl, current.join("\n") + "\n");

@@ -202,6 +202,8 @@ describe("the PluginContext — citizenship wired by the SDK (I13)", () => {
     });
     ctx.events.emit("weatherGen.fetched", { city: "Lahore" });
     expect(() => ctx.events.emit("canvas.changed", {})).toThrowError(expect.objectContaining({ code: "BAD_EVENT_NAME" }));
+    expect(ctx.docs).toBeUndefined(); // docs come from the manifest, never from runtime
+    expect((ctx.media as { configure?: unknown }).configure).toBeUndefined(); // the media plane, read-only
     expect(() => ctx.events.emit("weatherGen.fetched", { apiKey: "sk-live" })).toThrowError(expect.objectContaining({ code: "BAD_PAYLOAD" })); // C30
     h.hub.emit("canvas.changed", { canvasId: "c", rev: 1 });
     await flush();
@@ -229,8 +231,51 @@ describe("the PluginContext — citizenship wired by the SDK (I13)", () => {
     expect(h.runs.cancelRun(r3.runId)).toBe(true);
     expect(cancelled).toBe(true);
     expect(r3.signal.aborted).toBe(true);
-    r3.fail(new Error("aborted")); // after a cancel the outcome is cancelled, not failed
+    expect(h.runs.getRun(r3.runId)?.status).toBe("cancelled"); // cancelled NOW, not when the executor notices
+    expect(r3.finished).toBe(true);
+    const logsBefore = h.logs.length;
+    r3.fail(new Error("aborted")); // after a cancel a late failure is ignored — no error line, still cancelled
+    r1.fail(new Error("late")); // after done: ignored too
     expect(h.runs.getRun(r3.runId)?.status).toBe("cancelled");
+    expect(h.runs.getRun(r1.runId)?.status).toBe("done");
+    expect(h.logs.length).toBe(logsBefore);
+  });
+
+  it("review round: a deactivate during a pending activate waits and tears down; a retained ctx is refused afterwards; the plugin's runs are cancelled", async () => {
+    const h = harness();
+    let release!: () => void;
+    let kept!: PluginContext;
+    h.host.register(WEATHER, async (c) => {
+      kept = c;
+      c.tabs.add({ id: "weather", title: "Weather", component: {} });
+      c.runs.start("weatherGen.fetch", "long");
+      await new Promise<void>((res) => (release = res));
+    });
+    const activation = h.host.activateAll();
+    await flush();
+    expect(h.host.list()[0].status).toBe("activating");
+    const teardown = h.host.deactivate("weather-gen"); // arrives while activate is pending
+    release();
+    await activation;
+    await teardown;
+    expect(h.host.list()[0].status).toBe("registered");
+    expect(listTabs()).toEqual([]);
+    expect(h.runs.getRuns().active).toEqual([]); // the run it started was cancelled on deactivate
+    expect(() => kept.tabs.add({ id: "ghost", title: "x", component: {} })).toThrowError(expect.objectContaining({ code: "NOT_AVAILABLE" }));
+    expect(() => kept.events.on("canvas.*", () => {})).toThrowError(expect.objectContaining({ code: "NOT_AVAILABLE" }));
+    expect(() => kept.events.emit("fetched", {})).toThrowError(expect.objectContaining({ code: "NOT_AVAILABLE" }));
+    expect(() => kept.runs.start("weatherGen.x", "x")).toThrowError(expect.objectContaining({ code: "NOT_AVAILABLE" }));
+    await expect(kept.commands.dispatch("nodes.describe")).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    expect(listTabs()).toEqual([]);
+    expect(h.bus.getSpec("weatherGen.ghost")).toBeUndefined();
+  });
+
+  it("review round: events.emit namespaces a bare noun like commands.register namespaces a bare verb", async () => {
+    const h = harness();
+    const ctx = await active(h, () => {});
+    ctx.events.emit("fetched", { city: "Rome" });
+    await flush();
+    expect(h.events.find((e) => e.name === "weatherGen.fetched")).toMatchObject({ payload: { city: "Rome" }, ctx: { pluginId: "weather-gen" } });
   });
 
   it("tabs / overlays / panels / settings sections / themes register with the plugin id and vanish on deactivate; the Deactivate runs first", async () => {

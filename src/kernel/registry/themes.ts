@@ -79,7 +79,11 @@ export function applyTheme(id: string): ThemeContribution {
   const t = themes.get(id);
   if (!t) throw new KernelError("NOT_FOUND", `No theme "${id}".`, `Registered themes: ${[...themes.keys()].join(", ") || "none"}.`);
   const css = [t.fontFaces ?? "", t.css ?? ""].filter(Boolean).join("\n");
-  applier?.apply(t.tokens, appliedKeys.filter((k) => !(k in t.tokens)), css);
+  try {
+    applier?.apply(t.tokens, appliedKeys.filter((k) => !(k in t.tokens)), css);
+  } catch (e) {
+    console.warn(`[themes] the applier threw while applying "${id}" — the registry still records it as active`, e);
+  }
   appliedKeys = Object.keys(t.tokens);
   activeId = id;
   bump();

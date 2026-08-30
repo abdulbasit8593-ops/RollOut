@@ -109,6 +109,32 @@ describe("settings service (P7.2, J5)", () => {
     expect(svc.require("late", "token")).toBe("t-1");
   });
 
+  it("review round: a secret store that throws never rejects load() (the secret reads as unset) and never leaves an unhandled rejection", async () => {
+    const broken = { ...createMemorySecretStore(), get: async () => { throw new Error("Platform failure: Credential Manager"); } };
+    const svc = createSettingsService({ persistence: createMemorySettingsPersistence(), secrets: broken });
+    svc.registerSettings("weather", "Weather", WEATHER);
+    await expect(svc.load()).resolves.toBeUndefined();
+    expect(svc.has("weather", "apiKey")).toBe(false);
+    svc.registerSettings("late", "Late", [{ key: "token", type: "secret", label: "Token", description: "x" }]); // after load: hydrates in the background
+    await expect(svc.load()).resolves.toBeUndefined();
+    expect(() => svc.require("late", "token")).toThrowError(expect.objectContaining({ code: "CONFIG_MISSING" }));
+  });
+
+  it("review round: withSecretsPreserved writes the cached secrets back after a reset that wiped the fallback store", async () => {
+    const secrets = createMemorySecretStore();
+    const svc = createSettingsService({ persistence: createMemorySettingsPersistence(), secrets });
+    svc.registerSettings("weather", "Weather", WEATHER);
+    await svc.load();
+    await svc.set("weather", "apiKey", "sk-keep");
+    const r = await svc.withSecretsPreserved(async () => {
+      await secrets.delete("bcv/weather", "apiKey"); // what deleting broll-kernel does to the fallback store
+      return "reset-done";
+    });
+    expect(r).toBe("reset-done");
+    expect(await secrets.get("bcv/weather", "apiKey")).toBe("sk-keep");
+    expect(svc.require("weather", "apiKey")).toBe("sk-keep");
+  });
+
   it("the action log masks secret-looking params (C30)", () => {
     expect(summarizeParams({ pluginId: "weather", key: "apiKey", secret: "sk-live", nested: { token: "abc", n: 1 } })).toEqual({ pluginId: "weather", key: "apiKey", secret: "<secret>", nested: { token: "<secret>", n: 1 } });
   });

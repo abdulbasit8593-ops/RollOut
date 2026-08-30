@@ -15,7 +15,7 @@ interface Row {
   id: string;
   name: string;
   version: string;
-  status: "registered" | "active" | "failed" | "disabled";
+  status: "registered" | "activating" | "active" | "failed" | "disabled";
   trust: string;
   origin: string;
   error?: { code: string; message: string; detail?: string };
@@ -24,8 +24,9 @@ interface Row {
 const STATUS_HINT: Record<string, string> = {
   active: "running",
   failed: "activation threw — the app continues without it",
-  disabled: "switched off in code (DISABLED_CORE_PLUGINS) — Phase 8 adds the toggle",
+  disabled: "switched off in this build — Phase 8 adds the on/off toggle",
   registered: "registered, not activated yet",
+  activating: "activating…",
 };
 
 export function PluginsCard() {

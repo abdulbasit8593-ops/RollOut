@@ -40,10 +40,12 @@ let version = 0;
 let tabsCache: TabContribution[] | null = null;
 let overlaysCache: OverlayContribution[] | null = null;
 let panelsCache: PanelContribution[] | null = null;
+const panelsBySlot = new Map<string, PanelContribution[]>();
 
 function bump(): void {
   version++;
   tabsCache = overlaysCache = panelsCache = null;
+  panelsBySlot.clear();
   for (const l of [...listeners]) {
     try {
       l();
@@ -119,7 +121,13 @@ export function registerPanel(p: { id: string; slot: PanelSlot; component: unkno
 
 export function listPanels(slot?: PanelSlot): PanelContribution[] {
   if (!panelsCache) panelsCache = [...panels.values()];
-  return slot ? panelsCache.filter((p) => p.slot === slot) : panelsCache;
+  if (!slot) return panelsCache;
+  let bySlot = panelsBySlot.get(slot);
+  if (!bySlot) {
+    bySlot = panelsCache.filter((p) => p.slot === slot);
+    panelsBySlot.set(slot, bySlot); // a stable reference per slot (useSyncExternalStore-safe)
+  }
+  return bySlot;
 }
 
 /** For useSyncExternalStore: fires after any tab/overlay/panel change. */

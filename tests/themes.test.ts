@@ -55,7 +55,8 @@ describe("the theme registry", () => {
     expect(cssToken("--edge")).toBe("#5b6784");
     expect(cssToken("--nope")).toBe("");
     applyTheme("slate");
-    expect(cssToken("--edge")).toBe("#5b6784"); // no DOM: still the default map — the cache was cleared, not the source
+    expect(cssToken("--accent")).toBe("#6c8cff"); // no DOM: the ACTIVE theme's map, then the default (review round)
+    expect(cssToken("--edge")).toBe("#5b6784"); // Slate does not override it → the default
   });
 
   it("theme.list / theme.set through the bus: NOT_FOUND names the ids; set applies, persists the kernel setting and announces theme.changed", async () => {

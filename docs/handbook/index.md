@@ -18,6 +18,6 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | [plugins.md](plugins.md) | the plugin host: the folder, the manifest, `activate(ctx)` member by member, the citizenship obligations the SDK enforces, contribution points, failed/disabled states, the core plugins | Phase 7: the host is live |
 | [settings.md](settings.md) | declarative settings and secrets: spec → form → storage (keychain or the warned fallback) → `require` → `CONFIG_MISSING`; dangerous settings and the FlowPilot section; the reset | Phase 7 |
 | [theming.md](theming.md) | the 60 tokens, themes as token maps, `cssToken()`, the one-off literals that stay, fonts/CSP, the type-size backlog | Phase 7 |
-| [errors.md](errors.md) | `KernelError` house style, the NOT_CONFIGURED story | Phase 1 |
+| [errors.md](errors.md) | `KernelError` house style, the canonical `CONFIG_MISSING` story, `NOT_CONFIGURED` for transports | Phase 1, Phase 7 |
 
 Source of truth for every shape: `src/kernel/protocol/` (zod schemas with `.describe()` on every field). The folder rule — no React, React Flow, Tauri, zustand or slice imports under `src/kernel/` — is enforced by `tests/kernelImports.test.ts`. The bus lives in `src/kernel/commands/`; the app registers its commands from `src/commands/` (Phase 2).

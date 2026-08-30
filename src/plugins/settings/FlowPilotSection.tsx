@@ -4,7 +4,8 @@
  * asks for the confirm word) and the engine switch, which needs the same word
  * when it would make the next Run spend real credits.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { on } from "../../kernel/events/hub";
 import { useEngineMode } from "../../gen/EngineChip";
 import { engineBanner } from "../../gen/engine";
 import { getFlowConfig } from "../../gen/flow/flowConfig";
@@ -16,7 +17,9 @@ export function FlowPilotSection() {
   const mode = useEngineMode();
   const [word, setWord] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const needsWord = mode !== "flow" && !getFlowConfig().testMode;
+  const [testMode, setTestMode] = useState(() => getFlowConfig().testMode);
+  useEffect(() => on("settings.changed", () => setTestMode(getFlowConfig().testMode)), []); // the word box appears the moment test mode goes off
+  const needsWord = mode !== "flow" && !testMode;
   const setMode = (next: "flow" | "placeholder") => {
     void run("engine.setMode", { mode: next, confirm: word || undefined }).then((r) => {
       setError(r.ok ? null : r.error.message);

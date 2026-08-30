@@ -68,6 +68,8 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--timeline-shade": "rgba(10, 10, 14, 0.55)",
   "--wave": "#8e9bc4",
   "--wave-dim": "#3a3f4e",
+  "--scrollbar": "#3a3f4e",
+  "--badge-bg": "rgba(10, 10, 14, 0.75)",
   // shape
   "--radius-sm": "6px",
   "--radius": "10px",

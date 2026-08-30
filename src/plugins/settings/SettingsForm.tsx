@@ -4,7 +4,7 @@
  * secret shows "set" and a Replace field, never its value — and while the
  * store is the unencrypted fallback every secret field carries the warning.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { on } from "../../kernel/events/hub";
 import { settingsService, type PluginSettingsDescription } from "../../kernel/services/settings";
 import type { SettingSpec } from "../../kernel/protocol/manifests";
@@ -111,14 +111,46 @@ function Field({ pluginId, spec, value }: { pluginId: string; spec: SettingSpec;
       </label>
     );
   }
+  return <DraftField spec={spec} value={value} set={set} label={label} confirmBox={confirmBox} errorLine={errorLine} />;
+}
+
+/** Text / number inputs edit a local draft and commit on blur or Enter — never per keystroke (each commit is a command + a live re-apply). */
+function DraftField({ spec, value, set, label, confirmBox, errorLine }: { spec: SettingSpec; value: unknown; set: (v: unknown) => void; label: ReactNode; confirmBox: ReactNode; errorLine: ReactNode }) {
+  const shown = value === undefined || value === null ? "" : String(value);
+  const [draft, setDraft] = useState(shown);
+  const [editing, setEditing] = useState(false);
+  const commit = () => {
+    setEditing(false);
+    if (draft === shown) return;
+    if (spec.type === "number") {
+      const n = Number(draft);
+      if (draft.trim() === "" || !Number.isFinite(n)) {
+        setDraft(shown); // an empty or bad number is not a value
+        return;
+      }
+      set(n);
+    } else set(draft);
+  };
   return (
     <label className="set-field">
       {label}
       <input
         className="meta-input"
         type={spec.type === "number" ? "number" : "text"}
-        value={value === undefined || value === null ? "" : String(value)}
-        onChange={(e) => set(spec.type === "number" ? Number(e.target.value) : e.target.value)}
+        value={editing ? draft : shown}
+        onFocus={() => {
+          setDraft(shown);
+          setEditing(true);
+        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setDraft(shown);
+            setEditing(false);
+          }
+        }}
       />
       <small className="lib-note">{spec.description}</small>
       {confirmBox}
