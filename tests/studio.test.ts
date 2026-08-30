@@ -114,6 +114,64 @@ describe("the Studio plugin", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Task 8 — THE I11 GATE (rules 1/2/5): open Studio, then loop tabs — flat
+// ---------------------------------------------------------------------------
+
+describe("the I11 gate — generate → Studio → canvas → Library → Studio: nothing grows after the first mint", () => {
+  it("first open mints once per key; five loops add hits only; the probe cache is never consulted; bytes read once, written never", async () => {
+    const { createUrlCache } = await import("../src/kernel/media/urlCache");
+    const { createEventHub } = await import("../src/kernel/events/hub");
+    const N = 12;
+    const nodes: PoolNode[] = Array.from({ length: N }, (_, k) => ({ id: `g${k}`, type: "genVideo", data: { status: "ready", name: `clip ${k}`, blobKey: `genvid:g${k}`, posterKey: `poster:genvid:g${k}`, durationSec: 8 } }));
+    const reads: string[] = [];
+    const cache = createUrlCache(
+      {
+        readBlob: async (key: string) => {
+          reads.push(key);
+          return new Blob([key]);
+        },
+      },
+      { hub: createEventHub() },
+    );
+    const probeStats = { hits: 0, misses: 0 };
+    const svc = createMediaService({
+      urlCache: cache,
+      poolNodes: () => nodes,
+      probe: {
+        meta: async () => {
+          probeStats.misses += 1; // the Studio path must NEVER land here
+          return null;
+        },
+        stats: () => ({ ...probeStats }),
+      },
+    });
+    // "open Studio" = read the pool, resolve every clip URL and poster URL (what the grid does)
+    const openStudio = async (): Promise<number> => {
+      const pool = svc.pool();
+      for (const e of pool) {
+        await svc.url(e.handle);
+        await svc.posterUrl(e.handle);
+      }
+      return pool.length;
+    };
+    expect(await openStudio()).toBe(N); // generate a video → switch to Studio → it is already there
+    const after1 = svc.stats();
+    expect(after1.urls).toBe(2 * N); // one clip URL + one poster URL per card — minted ONCE (rule 2)
+    expect(after1.urlCacheMisses).toBe(2 * N);
+    for (let loop = 0; loop < 5; loop++) expect(await openStudio()).toBe(N); // Studio → canvas → Library → Studio …
+    const after6 = svc.stats();
+    expect(after6.urls).toBe(2 * N); // did not grow after the first mint
+    expect(after6.urlCacheMisses).toBe(2 * N); // tab switches cost zero media work (rule 5)
+    expect(after6.urlCacheHits).toBe(after1.urlCacheHits + 5 * 2 * N);
+    expect(after6.probeCacheMisses).toBe(0); // zero probe misses — no decoder ever touched
+    expect(after6.probeCacheHits).toBe(0);
+    expect(reads.length).toBe(2 * N); // every key's bytes were read exactly once (rule 1: bytes once)
+    expect(new Set(reads).size).toBe(2 * N);
+    // no duplicate bytes written: the Studio path has NO write door — sequences store handles, never blobs (rule 4)
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Task 6 — sequence playback: one run, one <video>, src swapped (P9.2, L10)
 // ---------------------------------------------------------------------------
 
