@@ -16,6 +16,7 @@ import { assignFrameFromSpec } from "../../canvas/frameAssign";
 import { useDocs } from "../../docs/docsStore";
 import { useProjects } from "../../projects/projectsStore";
 import { reg } from "../define";
+import { term } from "../../terminal/terminalStore";
 import { requireNode, requireSelectedVideoGens } from "./canvas";
 
 const itemId = z.string().describe("library item id (br_…)");
@@ -134,6 +135,31 @@ export function registerBridgeCommands(bus: CommandBus): void {
       if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Documents tab to see document ids.");
       if (!doc.masterPrompts.some((m) => m.id === mpId)) throw new KernelError("NOT_FOUND", `Document "${doc.name}" has no master prompt "${mpId}".`, `Its master prompts: ${doc.masterPrompts.map((m) => m.id).join(", ") || "none"}.`);
       useDocs.getState().patchMasterPrompt(docId, mpId, { text });
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "docs.printJson",
+      title: "Print document JSON",
+      description: "Write the selected document (or the one named) as JSON into the Terminal and return it — what the Terminal's Doc JSON button does.",
+      params: z.object({ docId: z.string().optional().describe("a document id; the selected document when omitted") }),
+      result: z.object({ docId: z.string(), name: z.string(), json: z.unknown().describe("the document as documentJson() renders it") }),
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
+    async ({ docId }) => {
+      await useDocs.getState().init();
+      const s = useDocs.getState();
+      const id = docId ?? s.selectedId;
+      const doc = id ? s.docs[id] : undefined;
+      if (!doc) throw new KernelError("NOT_FOUND", docId ? `No document "${docId}".` : "No document is selected.", "Open the Documents tab and select one, or pass docId.");
+      const { documentJson } = await import("../../docs/docsCore");
+      const json = documentJson(doc);
+      term.info("json", `document "${doc.name}" ↓\n${JSON.stringify(json, null, 2)}`);
+      return { docId: doc.id, name: doc.name, json };
     },
   );
 

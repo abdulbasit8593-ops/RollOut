@@ -110,8 +110,9 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `terminal.clear` | — | none | always | yes | Drop every Terminal entry (the kernel action log is kept). |
-| `terminal.toggle` | `open?` | none | always | yes | Open or close the Terminal panel. |
+| `terminal.clear` *(plugin: terminal)* | — | none | always | yes | Drop every Terminal entry (the kernel action log is kept). |
+| `terminal.toggle` *(plugin: terminal)* | `open?` | none | always | yes | Open or close the Terminal panel. |
+| `terminal.setChannel` *(plugin: terminal)* | `channel` | none | always | yes | Show only the lines of one plugin (its id), the kernel and app lines (core), or everything (all). |
 
 ## `library.*`
 
@@ -134,6 +135,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `docs.setMasterPromptText` | `docId` `mpId` `text` | none | projectOpen | yes | Replace the text of one master prompt of a document — what the prompt picker does for a document. Not undoable, like typing in the field. |
+| `docs.printJson` | `docId?` | none | projectOpen | yes | Write the selected document (or the one named) as JSON into the Terminal and return it — what the Terminal's Doc JSON button does. |
 | `docs.buildCanvases` | `docId` | internal | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
 
 ## `graph.*`
@@ -180,4 +182,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_78 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_77 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

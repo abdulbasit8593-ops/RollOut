@@ -8,7 +8,6 @@ import type { CommandBus } from "../../kernel/commands/bus";
 import { useApp } from "../../state/appStore";
 import { canvasStore } from "../../state/canvasStore";
 import { getRf } from "../../canvas/rfInstance";
-import { useTerminal } from "../../terminal/terminalStore";
 import { reg } from "../define";
 import { KernelError } from "../../kernel/protocol/errors";
 import { getTab, listTabs } from "../../kernel/registry/ui";
@@ -101,19 +100,4 @@ export function registerViewCommands(bus: CommandBus): void {
     ({ open }) => useApp.getState().togglePalette(open),
   );
 
-  reg(
-    bus,
-    { name: "terminal.toggle", title: "Toggle Terminal", description: "Open or close the Terminal panel.", params: openFlag, undo: "none", availableWhen: "always", agentVisible: true },
-    ({ open }) => {
-      const t = useTerminal.getState();
-      if (open === undefined) t.toggle();
-      else t.setOpen(open);
-    },
-  );
-
-  reg(
-    bus,
-    { name: "terminal.clear", title: "Clear Terminal", description: "Drop every Terminal entry (the kernel action log is kept).", params: z.object({}), undo: "none", availableWhen: "always", agentVisible: true },
-    () => useTerminal.getState().clear(),
-  );
 }

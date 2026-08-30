@@ -6,8 +6,8 @@
  */
 import { useSyncExternalStore } from "react";
 import { Undo2 } from "lucide-react";
-import { commandBus, dispatch } from "../kernel/commands/bus";
-import { useCanvas } from "../state/canvasStore";
+import { commandBus, dispatch } from "../../kernel/commands/bus";
+import { useCanvas } from "../../state/canvasStore";
 
 function useActionLog() {
   return useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);

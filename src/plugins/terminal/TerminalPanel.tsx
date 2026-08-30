@@ -11,19 +11,20 @@
  *   • entries with a payload (request/response JSON, stacks) get a "detail"
  *     expander, docs.html-dashboard style
  *   • autoscroll only while pinned to the bottom
- * "Doc JSON" (print the selected document) survives from the old drawer.
+ * "Doc JSON" (print the selected document) survives from the old drawer — it
+ * dispatches docs.printJson now (Phase 7: the panel imports no docs store).
+ * Phase 7: the panel is a `canvas-right` PANEL contribution of the Terminal
+ * plugin, with a per-plugin CHANNEL dropdown next to the level chips.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Braces, Check, ChevronDown, ChevronRight, Copy, Crosshair, Sparkles, Trash2 } from "lucide-react";
-import { formatEntry, useTerminal, type TermEntry, type TermFilter } from "./terminalStore";
-import { engineBanner } from "../gen/engine";
-import { EngineChip } from "../gen/EngineChip";
-import { useApp } from "../state/appStore";
-import { useDocs } from "../docs/docsStore";
-import { documentJson } from "../docs/docsCore";
+import { channelsOf, formatEntry, useTerminal, visibleEntries, type TermEntry, type TermFilter } from "./store";
+import { engineBanner } from "../../gen/engine";
+import { EngineChip } from "../../gen/EngineChip";
+import { useApp } from "../../state/appStore";
 import { ActionsPanel } from "./ActionsPanel";
-import { run } from "../commands/ui";
-import { commandBus } from "../kernel/commands/bus";
+import { run } from "../../commands/ui";
+import { commandBus } from "../../kernel/commands/bus";
 
 /** Clipboard with WebView2-safe fallback. */
 async function copyText(text: string): Promise<boolean> {
@@ -137,6 +138,7 @@ export function TerminalPanel() {
   const open = useTerminal((s) => s.open);
   const entries = useTerminal((s) => s.entries);
   const filter = useTerminal((s) => s.filter);
+  const channel = useTerminal((s) => s.channel);
   const [tab, setTab] = useState<"log" | "actions">("log");
   const actionCount = useSyncExternalStore(commandBus.actionLog.subscribe, () => commandBus.actionLog.entries().length, () => 0);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -144,7 +146,8 @@ export function TerminalPanel() {
   const drag = useRef<{ x: number; w: number } | null>(null);
   const manualW = useApp((s) => s.inspectorW["terminal"] ?? null);
 
-  const visible = filter === "all" ? entries : entries.filter((e) => e.level === filter);
+  const visible = visibleEntries({ entries, filter, channel });
+  const channels = channelsOf(entries);
   const errorCount = entries.reduce((n, e) => (e.level === "error" ? n + 1 : n), 0);
 
   // Announce where pixels come from, once per app session, in plain words.
@@ -167,12 +170,7 @@ export function TerminalPanel() {
     pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   };
 
-  const printDocJson = () => {
-    const s = useDocs.getState();
-    const doc = s.selectedId ? s.docs[s.selectedId] : undefined;
-    if (!doc) return useTerminal.getState().push("warn", "json", "no document selected");
-    useTerminal.getState().push("info", "json", `document "${doc.name}" ↓\n${JSON.stringify(documentJson(doc), null, 2)}`);
-  };
+  const printDocJson = () => void run("docs.printJson", {});
 
   return (
     <aside className="term-side" style={{ width: panelW }}>
@@ -224,6 +222,16 @@ export function TerminalPanel() {
             {f.id === "error" && errorCount > 0 && <b>{errorCount}</b>}
           </button>
         ))}
+        {(channels.length > 1 || channel !== "all") && (
+          <select className="term-channel" title="Only the lines of one plugin (the SDK stamps every line)" value={channel} onChange={(e) => void run("terminal.setChannel", { channel: e.target.value })}>
+            <option value="all">all channels</option>
+            {channels.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           className={`term-chip actions-chip ${tab === "actions" ? "on" : ""}`}
           title="The kernel action log: every command, its source, duration and outcome (Phase 2)"

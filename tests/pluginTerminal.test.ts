@@ -1,0 +1,89 @@
+/**
+ * Phase 7, P7.5.4 — the Terminal plugin: the service is always on (the shim
+ * exports the same objects), the plugin contributes the canvas-right panel and
+ * three commands, and the channel filter separates plugins' lines.
+ */
+import { describe, expect, it } from "vitest";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { createEventHub } from "../src/kernel/events/hub";
+import { createRunRegistry } from "../src/kernel/runs/runRegistry";
+import { createMediaService } from "../src/kernel/media/mediaService";
+import { createPluginHost } from "../src/kernel/plugins/host";
+import { createSettingsService } from "../src/kernel/services/settings";
+import { listPanels, resetUi } from "../src/kernel/registry/ui";
+import { registerCorePlugins } from "../src/plugins/registerCore";
+import * as terminal from "../src/plugins/terminal";
+import { channelsOf, formatEntry as formatNew, log as logNew, term as termNew, useTerminal as useNew, visibleEntries } from "../src/plugins/terminal/store";
+import { formatEntry, log, term, useTerminal, SOFT_CODES, type TermEntry, type TermFilter } from "../src/terminal/terminalStore";
+
+function boot() {
+  const bus = createCommandBus();
+  const hub = createEventHub();
+  const host = createPluginHost({
+    bus,
+    hub,
+    runs: createRunRegistry({ hub }),
+    media: createMediaService(),
+    settings: createSettingsService(),
+    kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+    log: (level, tag, text, detail, ctx) => term[level](tag, text, detail, ctx),
+    toast: () => {},
+    blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+    nodeComponents: { register: () => () => {} },
+  });
+  return { bus, host };
+}
+
+describe("the Terminal plugin", () => {
+  it("the one-phase shim re-exports the very same service objects (ToolsRail, hooks, flowEngine.test keep working)", () => {
+    expect(useTerminal).toBe(useNew);
+    expect(log).toBe(logNew);
+    expect(term).toBe(termNew);
+    expect(formatEntry).toBe(formatNew);
+    expect(SOFT_CODES.has("NOT_FOUND")).toBe(true);
+    const f: TermFilter = "all";
+    const e: TermEntry = { id: 1, time: "t", level: "info", tag: "x", text: "y" };
+    expect(formatEntry(e)).toContain("[x] y");
+    expect(f).toBe("all");
+  });
+
+  it("activates: the canvas-right panel and terminal.toggle/clear/setChannel; deactivate removes them; the service keeps narrating", async () => {
+    resetUi();
+    const { bus, host } = boot();
+    registerCorePlugins(host, [terminal], new Set());
+    await host.activateAll();
+    expect(listPanels("canvas-right").map((p) => [p.id, p.pluginId])).toEqual([["terminal", "terminal"]]);
+    for (const n of ["terminal.toggle", "terminal.clear", "terminal.setChannel"]) expect(bus.getSpec(n), n).toBeDefined();
+    useTerminal.getState().clear();
+    await bus.dispatch("terminal.toggle", { open: false });
+    expect(useTerminal.getState().open).toBe(false);
+    await bus.dispatch("terminal.toggle", {});
+    expect(useTerminal.getState().open).toBe(true);
+    await host.deactivate("terminal");
+    expect(listPanels()).toEqual([]);
+    expect(bus.getSpec("terminal.toggle")).toBeUndefined();
+    log("gen", "still narrating");
+    expect(useTerminal.getState().entries.at(-1)?.text).toBe("still narrating");
+  });
+
+  it("channels: entries are attributed by the pluginId the SDK stamps; setChannel narrows the visible lines; the dropdown lists core + plugins in first-seen order", async () => {
+    resetUi();
+    const { bus, host } = boot();
+    registerCorePlugins(host, [terminal], new Set());
+    host.register({ id: "weather-gen", namespace: "weatherGen", name: "Weather", version: "0.1.0", apiVersion: 1, contributes: {} }, (ctx) => void ctx.log.info("fetched Lahore"));
+    host.register({ id: "other", namespace: "other", name: "Other", version: "0.1.0", apiVersion: 1, contributes: {} }, (ctx) => void ctx.log.warn("careful"));
+    useTerminal.getState().clear();
+    useTerminal.getState().setChannel("all");
+    await host.activateAll();
+    term.info("gen", "a core line");
+    const s = useTerminal.getState();
+    expect(channelsOf(s.entries)).toEqual(["core", "terminal", "weather-gen", "other"]);
+    expect(visibleEntries({ entries: s.entries, filter: "all", channel: "weather-gen" }).map((e) => e.text)).toEqual(["fetched Lahore"]);
+    expect(visibleEntries({ entries: s.entries, filter: "warn", channel: "all" }).map((e) => e.text)).toEqual(["careful"]);
+    expect(visibleEntries({ entries: s.entries, filter: "all", channel: "core" }).map((e) => e.text)).toEqual(["a core line"]);
+    expect((await bus.dispatch("terminal.setChannel", { channel: "other" })).ok).toBe(true);
+    expect(useTerminal.getState().channel).toBe("other");
+    expect(visibleEntries(useTerminal.getState()).map((e) => e.text)).toEqual(["careful"]);
+    useTerminal.getState().setChannel("all");
+  });
+});

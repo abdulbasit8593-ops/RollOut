@@ -16,7 +16,6 @@ import { FlowCanvas } from "./canvas/FlowCanvas";
 import { DockBar } from "./canvas/DockBar";
 import { StatusBar } from "./canvas/StatusBar";
 import { CanvasActions } from "./canvas/CanvasActions";
-import { TerminalPanel } from "./terminal/TerminalPanel";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, pluginHost } from "./plugins/hostWiring";
 import { registerCorePlugins } from "./plugins/registerCore";
@@ -87,8 +86,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <StatusBar />
           </div>
           <CanvasLibPanel />
-          <TerminalPanel />
-          <PluginPanels slot="canvas-right" />
+          <PluginPanels slot="canvas-right" /> {/* the Terminal panel is a plugin contribution (Phase 7) */}
           <ToolsRail host="canvas" />
         </div>
         <PluginTabs /> {/* every non-canvas tab, from the registry (Phase 7) */}
