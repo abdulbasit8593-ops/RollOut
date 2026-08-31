@@ -136,25 +136,6 @@ describe("clipboard workflow closure", () => {
   });
 });
 
-describe("gallery canvas images", () => {
-  it("dedupes by identity and counts start-frame uses", async () => {
-    const { canvasImages } = await import("../src/gallery/galleryStore");
-    const nodes = [
-      { id: "a", type: "genImage", data: { name: "hero", blobKey: "b1", status: "ready" } },
-      { id: "a2", type: "asset", data: { kind: "image", name: "hero copy", blobKey: "b1", frameClone: true } },
-      { id: "b", type: "asset", data: { kind: "image", name: "alt", path: "C:/x.png" } },
-      { id: "g1", type: "videoGen", data: {} },
-      { id: "g2", type: "videoGen", data: {} },
-    ] as never;
-    const edges = [
-      { source: "a2", target: "g1", data: { kind: "ref", slot: "first" } },
-      { source: "a", target: "g2", data: { kind: "ref", slot: "first" } },
-      { source: "b", target: "g2", data: { kind: "ref", slot: "last" } },
-    ];
-    const imgs = canvasImages(nodes, edges as never);
-    expect(imgs).toHaveLength(2);
-    const hero = imgs.find((i) => i.identity === "b1")!;
-    expect(hero.startUses).toBe(2);
-    expect(imgs.find((i) => i.identity === "C:/x.png")!.startUses).toBe(0);
-  });
-});
+// The "gallery canvas images" suite left with src/gallery/galleryStore.ts in
+// the post-completion cleanup — the module had been DEPRECATED since Phase 0
+// (no reader UI) and this was its last caller. Git history keeps both.

@@ -661,7 +661,7 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 | `flowClient.ts` → FlowPilot | HTTP `fetch` to `http://127.0.0.1:8001/api/*` | **external program** (not in repo) |
 | `flowClient.ts` → `flowConfig.ts` | `getFlowConfig()`, `effectiveModel()` | this chapter |
 | engine/queue/flowClient/genFeature → `terminalStore.ts` | `term.debug/info/warn/error` | this chapter |
-| 9 other modules → `terminalStore.ts` | legacy `log(tag, text)` | docsStore (13 calls), libraryStore (6), FlowCanvas (7), projectsStore (4), frameAssign (2), galleryStore (2), clipboard (2), canvasBuilder (1), DocsView (1) — chapters 05, 06, 07, 11, 12, 13, 14 (recounted after Phase 0: `LeftPanel` was removed in Phase 0 and its two calls moved to `frameAssign.ts`; FlowCanvas lost one call when the "Make available globally" item was removed) |
+| 9 other modules → `terminalStore.ts` | legacy `log(tag, text)` | docsStore (13 calls), libraryStore (6), FlowCanvas (7), projectsStore (4), frameAssign (2), clipboard (2), canvasBuilder (1), DocsView (1) — galleryStore's two calls left with the file in the post-completion cleanup — chapters 05, 06, 07, 11, 12, 13, 14 (recounted after Phase 0: `LeftPanel` was removed in Phase 0 and its two calls moved to `frameAssign.ts`; FlowCanvas lost one call when the "Make available globally" item was removed) |
 | `ToolsRail.tsx` → `terminalStore.ts` | `useTerminal(s => s.open / s.unseenErrors)`, `toggle()` | chapter 06 |
 | `TerminalPanel.tsx` → `engine.ts` | `getEngineMode`, `setEngineMode`, `engineBanner` | this chapter |
 | `TerminalPanel.tsx` → `appStore` | `toast()`, `inspectorW["terminal"]`, `setInspectorW` | chapter 04 / 06 |

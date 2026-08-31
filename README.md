@@ -1,6 +1,6 @@
 # B-Roll Canvas
 
-An infinite-canvas b-roll **generation + management** app, modeled on ElevenLabs Flows / ComfyUI. It is being converted into a kernel + plugin platform — see `docs/BCV_PLATFORM_PROMPT.md` for the work order and `docs/architecture/00-START-HERE.md` for how the program is built.
+An infinite-canvas b-roll **generation + management** app, modeled on ElevenLabs Flows / ComfyUI — built as a **kernel + plugin platform** (the 13-phase conversion finished 2026-08-31). See `docs/architecture/00-START-HERE.md` for how the program is built, `docs/handbook/` for the platform reference, or open the **Docs** tab inside the app itself.
 
 Drop hundreds (or thousands) of clips onto a dark dotted canvas, see them as poster cards, hover to preview, double-click to play, connect Image-Gen → Video-Gen node shells, and organize everything across as many canvases as you want.
 
@@ -54,6 +54,20 @@ Everything works, with one honest limitation: files dropped in a browser have no
 | Autosave (500 ms debounce) + restore of viewport per canvas | `controller.ts` |
 | Every shortcut in one file, rendered as the `?` cheatsheet | `src/shortcuts/keymap.ts` |
 | Zoomed-out LOD: cards become flat color rects; off-screen nodes unmount (`onlyRenderVisibleElements`) | `LodContext.tsx`, `AssetNode.tsx` |
+
+## The platform (kernel + plugins)
+
+Since the 2026-08 conversion the app is a small **kernel** with everything user-facing living as **plugins**:
+
+- **Command bus** — every user-initiated mutation is a named command with a zod schema (95 core commands; `Ctrl+K` opens the palette; `docs/handbook/command-catalog.md` lists them all, drift-tested).
+- **Event hub** — one typed event bus (`docs/handbook/events.md`); the Terminal drawer narrates everything.
+- **Runs** — every unit of work (generation, ingest, probes, playback, library scans) is a RunRecord with a guaranteed lifecycle, visible and cancellable in the **Processes** tab; finished runs and the action log **persist per project** (last 2000 each), and result cards carry their run's id ("Show run" / "Re-run with same settings" on the card menu).
+- **Media plane** — bytes are written once and move as MediaHandles; one object-URL cache, content-keyed poster cache, a video-slot budget.
+- **Plugin host** — tabs, panels, overlays, themes, settings and node types are plugin contributions. Installed plugins live under `<appData>/plugins/<id>/` behind a **per-version consent screen**; `examples/plugins/storm-theme/` is the demo. Secrets go through the OS keychain.
+- **Docs Hub** — the **Docs** tab renders `docs/handbook/` and every plugin's own docs inside the app.
+- **Studio** — the reference plugin: build clip sequences from the canvas pool and play them fullscreen.
+- **Agent gateway** — an MCP server on `127.0.0.1` (per-launch bearer token, shown only in Settings → Agent) so external AI agents can read state and dispatch commands (⚡-badged); recipes record and replay command sequences.
+- **OS workers** — a Rust-supervised `media-worker` process fingerprints library files off the UI thread (heartbeats, crash restarts, live CPU/RSS in Processes → Workers; byte-identical in-page fallback so the browser build loses nothing).
 
 ## The Library tab
 
@@ -192,16 +206,19 @@ Press `?` in the app for the always-current list. Highlights: `V`/`H` tools · h
 ```bash
 npm run dev      # vite dev server (browser mode)
 npm run build    # typecheck + production bundle (also used by tauri build)
-npm run test     # vitest unit tests
-npm run check    # typecheck + tests — the gate every commit must pass
+npm run test     # vitest unit tests (62 files / 520 tests)
+npm run check    # typecheck + tests + theme-token gate + skills-mirror check — the pre-commit gate
 npm run tauri    # tauri CLI passthrough (dev / build)
+bash scripts/verify.sh        # the full session gate: check + build + worker binary + cargo check/clippy/test
+node scripts/build-worker.mjs # build the media-worker binary once (dev + tauri build both find it)
 ```
 
 ## Docs
 
 - **`docs/architecture/00-START-HERE.md` — the full architecture guide (chapters 00–17, beginner-friendly, every term defined, every claim linked to a source line).** Start there.
-- `docs/BCV_PLATFORM_PROMPT.md` — the platform-conversion work order (phases 0–12); `docs/BCV_PREFLIGHT.md` — its code-level verification.
-- `docs/architecture/17-kernel-and-plugins.md` — migration log + decision log, appended every phase.
+- **`docs/handbook/` — the platform reference** (commands, events, runs, media, plugins, installing, settings, theming, node types, agent gateway, workers) — also rendered inside the app: the **Docs** tab.
+- `docs/architecture/17-kernel-and-plugins.md` — the platform chapter: migration log + decision log of the whole 13-phase conversion, plus `CHANGELOG.md` for the per-phase summaries.
+- The conversion's working documents (the phase plans and the spec) were removed after completion — `git log` has them if you're curious.
 
 ## Troubleshooting
 

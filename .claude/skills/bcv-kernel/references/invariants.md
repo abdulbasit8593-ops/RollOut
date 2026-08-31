@@ -1,4 +1,4 @@
-# Invariants I1–I14 (verbatim from docs/BCV_PLATFORM_PROMPT.md §1, v2.1)
+# Invariants I1–I14 (verbatim from the conversion spec §1, v2.1 — the spec file itself was removed after the conversion completed 2026-08-31; this copy is now the authority, and git history keeps the original)
 
 > How to check each one today: I1 `npm run dev` + Chrome smoke · I2 `npm run tauri dev` smoke · I3 `npx tsc --noEmit` (exit 0) · I4 `npx vitest run` (14 files / 103 tests after Phase 0; never fewer assertions) · I5 `tests/history.test.ts` + command tests from Phase 2 · I6 `grep -n "AUTOSAVE_MS\|s.id" src/state/controller.ts` · I7 `grep -n SCHEMA_VERSION src/types.ts` + migration tests · I8 `tests/flowEngine.test.ts` · I9 `grep -rn "<video" src --include=*.tsx` lists only AssetNode, GenVideoNode, Fullscreen, LibraryView (card + editor), DocsView sites · I10 `tests/projects.test.ts` (deleteProject cascade) · I11 `npx vitest run tests/mediaPlane.test.ts` + the Processes Media card flat across a tab-switch loop · I12/I13/I14 grep audits named in their phases.
 

@@ -1,4 +1,4 @@
-# Corner-case ledger C1–C30 (verbatim from docs/BCV_PLATFORM_PROMPT.md, v2.1)
+# Corner-case ledger C1–C30 (verbatim from the conversion spec, v2.1 — the spec file itself was removed after the conversion completed 2026-08-31; this copy is now the authority, and git history keeps the original)
 
 ## Corner-case ledger (check applicable items every phase)
 

@@ -1,7 +1,12 @@
 # Working agreements for Claude Code in this repo
-- Read docs/architecture/00-START-HERE.md and docs/BCV_PLATFORM_PROMPT.md before
-  structural work. Guide is dated 2026-08-22 (updated per phase); code wins over docs.
-  docs/BCV_PREFLIGHT.md records the code-level verification of the platform prompt.
+- The 13-phase kernel+plugin conversion is COMPLETE (2026-08-31, all phases
+  reviewed + user-smoked). The "After Phase N" rules below are PERMANENT
+  invariants, not history. Read docs/architecture/00-START-HERE.md before
+  structural work; docs/architecture/17-kernel-and-plugins.md holds the
+  migration + decision logs; docs/handbook/ is the platform reference (the
+  invariant ledger I1–I14 and corner cases C1–C30 live verbatim in
+  .claude/skills/bcv-kernel/references/). Code wins over docs. The spec and
+  phase plans were removed post-completion — git history keeps them.
 - Gates: `npm run check` before every commit; `npm run build` before ending a
   session. Vitest is Node — kernel code never touches DOM/Tauri directly.
 - After Phase 2: ALL user-initiated mutations go through dispatch(). New user
@@ -38,8 +43,7 @@
   in `broll-kernel` v4 and `recipes.save` refuses `<secret>`-masked steps; any
   Rust-touching commit runs `cargo check && cargo clippy -- -D warnings &&
   cargo test` by hand (verify.sh runs them; the pre-commit hook stays JS-only).
-  After Phase 12 (Phase 11 deferred — its plan + approved decisions wait in
-  docs/superpowers/plans): finished runs + the action log PERSIST (`broll-kernel`
+  After Phase 12: finished runs + the action log PERSIST (`broll-kernel`
   v5, 2000 each FIFO, per project; the service is enqueue-serialized and
   error-swallowed — dispatch never waits on IDB); RunRecord carries projectId +
   runKey (stamp them at every new createRun site); result cards carry runId
@@ -65,11 +69,11 @@
 - Persistence: saved-shape changes bump SCHEMA_VERSION with migration + test in the
   same commit. Never delete user data.
 - Ask first: WIRE_MODEL / flowConfig.testMode / FlowPilot wire changes; data
-  deletion; security posture (ACL, gateway auth, secrets); new dependencies beyond
-  the prompt's list; changing an invariant; skipping a gate (spec §0 item 5 and
-  §0.1). Decide everything else yourself and record it in the decision log
-  (docs/architecture/17-kernel-and-plugins.md).
-- Keep current, unprompted, every phase: docs/architecture, docs/handbook, the Docs
-  Hub content, .claude/skills (scripts/sync-skills.mjs runs in the pre-commit hook
-  and `npm run check` fails on drift), this file.
-- Small commits: `phase-N: <what> (<why>)`.
+  deletion; security posture (ACL, gateway auth, secrets); new dependencies;
+  changing an invariant; skipping a gate. Decide everything else yourself and
+  record it in the decision log (docs/architecture/17-kernel-and-plugins.md).
+- Keep current, unprompted, with every change: docs/architecture, docs/handbook,
+  the Docs Hub content, .claude/skills (scripts/sync-skills.mjs runs in the
+  pre-commit hook and `npm run check` fails on drift), this file.
+- Small commits: `<area>: <what> (<why>)` — e.g. `library: faster scans (worker
+  pool)`. The `phase-N:` prefix ended with the conversion.

@@ -1,7 +1,7 @@
 # B-Roll Canvas — The Architecture Guide (start here)
 
 > This guide explains **how the whole program is designed and how it works**, from the system-design point of view, in simple words, for a computer-science student who wants to understand every part of it.
-> It was written by reading the actual source code (not the README, which was partly out of date), and every chapter was then independently re-checked against the code, claim by claim and line by line. After Phase 0 of the platform conversion (28 August 2026) the chapters were updated again to match the pruned code; chapter 17 keeps the running log of what each phase changed.
+> It was written by reading the actual source code, and every chapter was then independently re-checked against the code, claim by claim and line by line. The 13-phase **platform conversion is COMPLETE** (31 August 2026): the app is now a small kernel (commands, events, runs, media, registries, plugin host) with everything user-facing as plugins, plus an MCP agent gateway and Rust-supervised OS workers. Chapter 17 is the full migration + decision log of that conversion; `docs/handbook/` (also rendered in the app's **Docs** tab) is the day-to-day platform reference.
 
 ---
 
@@ -22,7 +22,8 @@
 | 2 hours, want the canvas | 01 → 04 → [05](05-the-canvas-react-flow-nodes-and-edges.md) → [07](07-every-way-a-node-gets-onto-the-canvas.md) → [06](06-canvas-chrome-panels-and-previews.md) |
 | "How does it compile and how does Tauri fit?" | [02](02-how-the-program-is-built-and-run.md) → [03](03-tauri-the-desktop-shell.md) |
 | "How does generation really execute?" | [09](09-the-generation-engine-jobs-transports-flowpilot-and-the-terminal.md) → [10](10-generation-features-batches-references-piles-curation-and-rearrange.md) → [08](08-media-pipeline-ingest-probe-posters-and-playback.md) |
-| "What is the platform conversion doing to the code?" | [17](17-kernel-and-plugins.md) (the migration + decision logs) with [../BCV_PLATFORM_PROMPT.md](../BCV_PLATFORM_PROMPT.md) (the work order) open next to it |
+| "What did the platform conversion do to the code?" | [17](17-kernel-and-plugins.md) (the migration + decision logs) — the phase-by-phase summaries are also in the repo's `CHANGELOG.md` |
+| "How do I use the platform (commands, events, runs, plugins, workers)?" | [../handbook/index.md](../handbook/index.md) — or the **Docs** tab inside the app |
 | Everything, in order | 00 → 01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12 → 13 → 14 → 15 → 16 → 17 |
 
 ## The chapters
@@ -42,7 +43,7 @@
 | 10 | [Generation features](10-generation-features-batches-references-piles-curation-and-rearrange.md) | batches, references and frame slots, piles, pick/curate, ♥ like, the + button, Rearrange (GSAP tweens), the layout formulas |
 | 11 | [The Library tab](11-the-library-tab.md) | content-addressed ids; scanning; sidecar manifests; filters and search grammar; the clip editor and waveform; export; the canvas bridge |
 | 12 | [The Documents tab](12-the-documents-tab.md) | script → hooks/paragraphs/lines → b-roll marks → frames; `.docx` parsing; the editor; AI structuring via OpenRouter; building canvases from a document |
-| 13 | [Prompts, Gallery and Settings](13-prompts-gallery-and-settings-tabs.md) | the prompt recipe book and picker; copying outputs to the canvas; what is left of the gallery (`galleryStore.ts`; its `publish` action was deprecated in Phase 0); settings |
+| 13 | [Prompts, Gallery and Settings](13-prompts-gallery-and-settings-tabs.md) | the prompt recipe book and picker; copying outputs to the canvas; the gallery's history (its last file was removed in the post-completion cleanup); settings |
 | 14 | [How the tabs talk to each other](14-how-the-tabs-talk-to-each-other.md) | "tabs" are just `appStore.view`; stores as shared memory (who reads/writes what); the explicit bridges; dependency map; project-scoped vs global data |
 | 15 | [Shortcuts, tests and styling](15-shortcuts-tests-and-styling.md) | the keymap as data; every shortcut; what each test file proves; how `styles.css` is organized; GSAP and icons |
 | 16 | [Glossary](16-glossary.md) | every term used in the guide, defined in one line |
@@ -50,9 +51,9 @@
 
 ## Other documents in `docs/`
 
-- [../BCV_PLATFORM_PROMPT.md](../BCV_PLATFORM_PROMPT.md) — the platform-conversion work order (phases 0–12): what the kernel + plugin platform must become, phase by phase.
-- [../BCV_PREFLIGHT.md](../BCV_PREFLIGHT.md) — its code-level verification: every claim in the work order checked against the code before Phase 0 started.
+- [../handbook/index.md](../handbook/index.md) — **the platform reference** (16 pages): commands + the full catalog, events, errors, runs & Processes, the media plane, node types, plugins + authoring + installing, settings, theming, the agent gateway, OS workers. The app renders these in its **Docs** tab.
+- The conversion's working documents — the work order (`BCV_PLATFORM_PROMPT.md`), its pre-flight verification, and the 13 per-phase implementation plans — were **removed after the conversion completed** (31 August 2026). They are historical, not reference: everything durable from them lives on in chapter 17 (decisions), `CHANGELOG.md` (what shipped per phase), `CLAUDE.md` (the standing invariants), and `.claude/skills/bcv-kernel/references/` (the invariant ledger I1–I14 and corner cases C1–C30, verbatim). `git log` can resurrect any of them.
 
 ## Keeping this guide true
 
-The guide describes the code as of **22 August 2026**, updated for every phase of the platform conversion since — last for **Phase 8 on 31 August 2026** (chapter 17 lists exactly what each phase changed). When you change the code, the chapter to update is the one that owns the folder you touched (see the folder map in chapter 01 §5); every phase of the platform conversion also appends its migration log and decision log to chapter 17. Line links are the most fragile part — if one stops pointing at the right place, fix the number; the text around it usually still holds.
+The guide describes the code as of **22 August 2026**, updated through **every phase of the platform conversion, which completed 31 August 2026** (chapter 17 lists exactly what each phase changed). When you change the code, the chapter to update is the one that owns the folder you touched (see the folder map in chapter 01 §5); significant decisions still get a row in chapter 17's decision log. Line links are the most fragile part — if one stops pointing at the right place, fix the number; the text around it usually still holds.

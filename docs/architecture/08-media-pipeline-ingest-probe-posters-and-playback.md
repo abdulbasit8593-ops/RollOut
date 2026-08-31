@@ -372,7 +372,7 @@ How it works:
 
 ### 5.7 [`src/platform/platform.ts`](../../src/platform/platform.ts) — the OS boundary for media (the four helpers)
 
-**Purpose.** Turn OS/browser file events into `DroppedFile[]`, and paths into loadable URLs. The header's claim "The ONLY file that talks to Tauri" ([`platform.ts:1-2`](../../src/platform/platform.ts#L1)) is **out of date**: 6 other files import `@tauri-apps/*` today (`docsStore.ts`, `galleryStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, `promptsStore.ts`) — 7 files in total counting this one (I grepped `src/` for `@tauri-apps`; `galleryMedia.ts` and `RightPanel.tsx`, which also did, were removed in Phase 0). It is still the *only* one used by the canvas ingestion path.
+**Purpose.** Turn OS/browser file events into `DroppedFile[]`, and paths into loadable URLs. The header's claim "The ONLY file that talks to Tauri" ([`platform.ts:1-2`](../../src/platform/platform.ts#L1)) is **out of date**: 5 other long-standing files import `@tauri-apps/*` (`docsStore.ts`, `canvasBridge.ts`, `exporter.ts`, `libraryFs.ts`, the prompts store) plus the conversion's platform-slice bridges (`galleryMedia.ts` and `RightPanel.tsx` were removed in Phase 0; `galleryStore.ts` in the post-completion cleanup). It is still the *only* one used by the canvas ingestion path.
 
 | Export | What it does | Who calls it |
 | --- | --- | --- |

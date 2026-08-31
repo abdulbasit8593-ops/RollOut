@@ -1,5 +1,12 @@
 # Changelog
 
+## Post-completion cleanup (2026-08-31)
+
+- **The 13-phase platform conversion is COMPLETE and user-confirmed** (every phase reviewed; the final Phase 11 manual smokes — worker kill/restart/unresponsive, worker-hashed cancellable scans, the flag, `BCV_WORKER_DISABLE`, browser mode, and the first-ever `npm run tauri build` — all passed).
+- Removed the conversion's working documents (git history keeps them): the work order `docs/BCV_PLATFORM_PROMPT.md` + its pre-flight `docs/BCV_PREFLIGHT.md` (I1–I14 and C1–C30 live verbatim in `.claude/skills/bcv-kernel/references/`, now the authority), all 13 plans under `docs/superpowers/plans/`, and the one-shot `scripts/tokenize-css.mjs`.
+- Removed the last dead code, found by a full import-graph reachability scan: the six never-adopted kernel barrels (`src/kernel/{commands,events,media,plugins,registry,runs}/index.ts` — zero importers; `protocol/index.ts` stays as the tested public surface) and `src/gallery/galleryStore.ts` + its lone test block (deprecated since Phase 0; only `migrateGalleryData` and the `broll-gallery` legacy-DB name survive of the gallery).
+- Rewrote the pointers: README (platform section + docs map), `CLAUDE.md` (conversion-complete header; commit style is now `<area>: <what> (<why>)`), `docs/architecture/00-START-HERE.md`, `docs/handbook/theming.md`, the bcv-verify and bcv-kernel skills, and a ten-chapter sweep of the architecture guide so nothing describes the removed files as present. Kept deliberately: `examples/plugins/storm-theme/` (loader fixture + install smoke), `scripts/scaffold.mjs`, the user's root `a.json`.
+
 ## Phase 11 — OS workers, supervisor, real processes (executed after Phase 12 — it had been deferred)
 - The protocol (`src/kernel/protocol/worker.ts`, zod is the authority): NDJSON over stdio — hello · heartbeat (500 ms) · task · progress · result · log · shutdown — plus the supervisor-event union the webview receives and the 1 Hz metrics shape.
 - The first worker: `media-worker`, a RUST binary (cargo workspace member; the spec sketched Node, but zero JS-to-binary tooling exists — the protocol is language-agnostic, so a Node/ffmpeg worker plugs in later, Q3). Its `hash_file` reproduces the library fingerprint BYTE FOR BYTE (empty tail at ≤128 KB, the overlap band, big-endian size) — six digests pinned as literals in both languages (five bracketing the 128 KB boundary + a lying-size case). `probeMeta` is the stated stub.

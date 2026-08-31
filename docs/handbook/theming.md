@@ -28,7 +28,7 @@ description: The B-Roll Canvas theme system (Phase 7) — the 60 semantic tokens
 | shape | `--radius-sm` (6) `--radius` (10) `--radius-lg` (14) `--radius-pill` (999) `--shadow` |
 | type | `--font-ui` `--font-head` `--font-mono` |
 
-`scripts/tokenize-css.mjs` did the mechanical replacement once (302 literals → `var(--token)`); `scripts/check-theme-tokens.mjs` runs inside `npm run check` and fails when `:root` and `DEFAULT_TOKENS` drift, when a NEW literal colour appears below `:root`, or when a raw `ui-monospace` stack comes back.
+A one-shot script (`tokenize-css.mjs`, removed after the conversion — git history has it) did the mechanical replacement once (302 literals → `var(--token)`); `scripts/check-theme-tokens.mjs` runs inside `npm run check` and fails when `:root` and `DEFAULT_TOKENS` drift, when a NEW literal colour appears below `:root`, or when a raw `ui-monospace` stack comes back.
 
 ## The one-off literals that stay
 

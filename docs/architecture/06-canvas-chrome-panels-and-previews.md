@@ -466,7 +466,7 @@ Internal: `specOf(item)` → `FrameSpec` (resolves the absolute path from the fi
 
 *Removed in Phase 0 (unmounted leftover). See the Migration log in chapter 17 ([17-kernel-and-plugins.md](17-kernel-and-plugins.md)).*
 
-The live way to put a Library image on the canvas or into a frame slot is the embedded library panel (4.13): double-click a tile, or right-click → "Set as START/END frame" / "Add as ingredient" → `assignFrameFromSpec` (5.19). `galleryStore.canvasImages` ([galleryStore.ts:240](../../src/gallery/galleryStore.ts#L240)) still exists but has no UI reader today.
+The live way to put a Library image on the canvas or into a frame slot is the embedded library panel (4.13): double-click a tile, or right-click → "Set as START/END frame" / "Add as ingredient" → `assignFrameFromSpec` (5.19). (The old gallery's `canvasImages` helper, which had no UI reader, left with `galleryStore.ts` in the post-completion cleanup, 2026-08-31.)
 
 ### 5.16 `src/canvas/LinesNav.tsx` — the Lines & B-Rolls navigator
 

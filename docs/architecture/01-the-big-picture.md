@@ -84,7 +84,7 @@ Read these once; every chapter uses them.
 │  │  │  ┌───────────┴───────────────────────────▼─────────────────┐ │  │  │
 │  │  │  │ zustand STORES (the app's working memory)               │ │  │  │
 │  │  │  │ appStore · canvasStore · projectsStore · libraryStore   │ │  │  │
-│  │  │  │ docsStore · promptsStore · galleryStore · terminalStore │ │  │  │
+│  │  │  │ docsStore · promptsStore · terminalStore                │ │  │  │
 │  │  │  └───────────▲───────────────────────────┬─────────────────┘ │  │  │
 │  │  │  ┌───────────┴───────────────────────────▼─────────────────┐ │  │  │
 │  │  │  │ FEATURE / CONTROLLER code (what the app DOES)           │ │  │  │
@@ -264,7 +264,7 @@ The project is about 16,000 lines of TypeScript/TSX plus 20 lines of Rust (Phase
 | [src/gen/](../../src/gen/) | generation: engine seam, job queue, placeholder painter, FlowPilot client, models catalog, the feature brain | 09, 10 |
 | [src/library/](../../src/library/) | the Library tab (scan, hash, manifests, editor, export, canvas bridge); `useItemSrc.ts` — a library item's playable source as a hook (blob-backed items resolve lazily, Phase 5) | 11 |
 | [src/docs/](../../src/docs/) | the Documents tab (parse scripts, marks, frames, canvas builder, settings); `completeness.ts` — the documents completeness index (pure, Phase 5) | 12 |
-| [src/gallery/](../../src/gallery/) | `galleryStore.ts` — the Gallery store, kept after Phase 0 removed its UI (the Prompts tab, picker and store are the `prompts` plugin under `src/plugins/` since Phase 7; the old `src/prompts/*` shims were removed in Phase 8) | 13 |
+| `src/gallery/` (GONE) | held `galleryStore.ts`, the Gallery store Phase 0 had already orphaned — removed in the post-completion cleanup (2026-08-31); chapter 13 keeps the history (the Prompts tab, picker and store are the `prompts` plugin under `src/plugins/` since Phase 7) | 13 |
 | [src/shortcuts/](../../src/shortcuts/) | keymap (data), the key listener, the `?` cheatsheet | 15 |
 | [src/kernel/](../../src/kernel/) | the kernel: `protocol/` (the shared vocabulary — zod schemas for commands, events, runs, media, manifests), `commands/` (the command bus + action log), `events/` (the event hub + the pending-work stream), `runs/` (the run registry — every slow job's guaranteed lifecycle, Phase 4), `media/` (the media plane, Phase 5: the URL cache, the probe cache, video slots, the Studio pool selector, `MediaService`), `services/` (`kernelDb` — the versioned `broll-kernel` database; the one list of app databases behind Factory reset), `registry/` (Phase 6: the node-type and data-type registries — JSON manifests, `connectionVerdict`, `capacityConflicts`, `describeNodeTypes`; Phase 7: `ui.ts` tabs/overlays/panels, `settingsSections.ts`, `themes.ts`, `executors.ts`), `plugins/` (Phase 7: the plugin host and the `PluginContext`), `services/settings.ts` + `secrets.ts` (Phase 7: declarative settings, the keychain adapter and the warned fallback) and `kernel.ts` (`KernelApi`: dispatch/on/getRuns/cancelRun/getSnapshot, assembled by injection). Imports no React, React Flow, Tauri, zustand or app folder | 17 |
 | [src/plugins/](../../src/plugins/) | **the plugins layer**: the core plugins `processes/`, `prompts/`, `settings/`, `terminal/`, `docs-hub/` (Phase 8), `studio/` (Phase 9 — THE reference plugin) — each `manifest.ts` + `index.ts` (`activate(ctx)`) + `docs/index.md`; `hostWiring.ts` (adapters + the unconverted core tabs), `installedWiring.ts` + `installed/` (Phase 8: the Tauri fs adapter and the blob-URL bundle importer for INSTALLED plugins), `sdkGlobal.ts` (`globalThis.BCV` for bundles), `registerCore.ts` (`CORE_PLUGINS`, `DISABLED_CORE_PLUGINS`) | 17 |
@@ -273,7 +273,7 @@ The project is about 16,000 lines of TypeScript/TSX plus 20 lines of Rust (Phase
 | [src/styles.css](../../src/styles.css) | ALL styling (theme tokens at the top) | 15 |
 | [src/utils/](../../src/utils/) | `newId`, file-name/format helpers | 04 |
 | [tests/](../../tests/) | vitest unit tests (14 files, 103 cases) | 15 |
-| [docs/](../) | this guide; [BCV_PLATFORM_PROMPT.md](../BCV_PLATFORM_PROMPT.md) (the platform-conversion work order) and [BCV_PREFLIGHT.md](../BCV_PREFLIGHT.md) (its code-level verification) | 00, 17 |
+| [docs/](../) | this guide plus [the handbook](../handbook/index.md) — the platform reference the app's Docs tab renders (the conversion's spec + plans were removed after completion; ch17 + CHANGELOG hold the history) | 00, 17 |
 
 ---
 

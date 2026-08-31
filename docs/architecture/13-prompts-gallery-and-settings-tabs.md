@@ -1,6 +1,6 @@
 # Chapter 13 — The Prompts tab (recipe book + picker), the Gallery, and Settings
 
-> **Files covered:** `src/plugins/prompts/` (`types.ts`, `core.ts`, `store.ts`, `canvasOut.ts`, `PromptsView.tsx`, `PromptPicker.tsx` — the Prompts core plugin since Phase 7; the old `src/prompts/*` shims were removed in Phase 8), `src/gallery/galleryStore.ts` (what is left of the Gallery), `src/plugins/settings/SettingsView.tsx`, the 📖 button in `src/canvas/nodes/ImageGenNode.tsx` and `src/canvas/nodes/VideoGenNode.tsx`, `tests/prompts.test.ts`
+> **Files covered:** `src/plugins/prompts/` (`types.ts`, `core.ts`, `store.ts`, `canvasOut.ts`, `PromptsView.tsx`, `PromptPicker.tsx` — the Prompts core plugin since Phase 7; the old `src/prompts/*` shims were removed in Phase 8), the Gallery's history (its last file, `src/gallery/galleryStore.ts`, was removed in the post-completion cleanup, 2026-08-31), `src/plugins/settings/SettingsView.tsx`, the 📖 button in `src/canvas/nodes/ImageGenNode.tsx` and `src/canvas/nodes/VideoGenNode.tsx`, `tests/prompts.test.ts`
 > **Read this after:** chapters 01, 04, 05, 08 (blob store + poster URLs), 11, 12   **Time to read:** ~45 min
 
 ---
@@ -10,7 +10,7 @@
 This chapter covers three small "side rooms" of the app that are not the canvas.
 
 1. **The Prompts tab** is a recipe book for prompts. A prompt is text you give to an AI image/video model. The book stores the text, plus photos of what that text produced, plus named "versions" of the same idea. Later you find a prompt by the *look* of its photos, not by re-reading words. From the canvas, every generator card has a 📖 button that opens the same book as a **picker**; one click copies a version's text into the generator's prompt box.
-2. **The Gallery** was a photo wall for images: folders of pictures from disk, plus images you "published" from a project canvas. Its two screens (`GalleryView`, `GalleryDock`) were never mounted and were **removed in Phase 0**; its data had already been folded into the Library (chapter 11). What remains is one store file, `galleryStore.ts`, with a deprecated `publish` and a pure helper a test still uses. I explain what remains, honestly.
+2. **The Gallery** was a photo wall for images: folders of pictures from disk, plus images you "published" from a project canvas. Its two screens (`GalleryView`, `GalleryDock`) were never mounted and were **removed in Phase 0**; its data had already been folded into the Library (chapter 11). Its last file, `galleryStore.ts`, lingered for the sake of one test until the **post-completion cleanup (2026-08-31) removed it** — nothing of the Gallery remains in the tree now except the one-time `broll-gallery` migration in `libraryStore.ts` and the database name on the factory-reset list. The sections below keep the history.
 3. **Settings** is one page with five boxes (two word-list cards plus three blocks) that hold four kinds of setting: the left/right "extra words" lists used by the Documents tab, a factory-reset button, rebindable keyboard shortcuts, and three Library hygiene buttons.
 
 ---
@@ -47,7 +47,7 @@ This chapter covers three small "side rooms" of the app that are not the canvas.
 - **dynamic import** — `import("../x").then(...)`: load a module only when needed (keeps start-up light and avoids import cycles).
 - **dead code** — code that exists but no running path reaches it. I say this only after grepping for callers.
 - **frame clone / start frame / end frame / ingredient** — video generators take reference images: a **start** ("first") frame, an **end** ("last") frame, or loose **ingredients**. When the app wires an image into a generator it makes a per-generator duplicate node marked `frameClone: true` (chapter 10 and [frameAssign.ts:1-7](../../src/canvas/frameAssign.ts#L1)).
-- **identity (of an image)** — `blobKey ?? posterKey ?? path` — the one string that says "this is the same picture" even if several nodes show it ([galleryStore.ts:234-236](../../src/gallery/galleryStore.ts#L234)).
+- **identity (of an image)** — `blobKey ?? posterKey ?? path` — the one string that says "this is the same picture" even if several nodes show it (the idea lived in the gallery's `imageIdentity` helper, removed with `galleryStore.ts` in the post-completion cleanup).
 - **primitive selector** — a zustand selector that returns a string/number instead of an array/object, so zustand's `Object.is` comparison can tell "nothing changed" and skip a re-render.
 
 ---
@@ -84,11 +84,11 @@ This chapter covers three small "side rooms" of the app that are not the canvas.
 
   Double-click an output image in the Prompts tab → canvasOut.sendPromptImageToCanvas → new "asset" node on the canvas (blobKey-backed)
 
-  ─────────────────────────────── THE GALLERY (what is left after Phase 0) ───────────────────────────────
-  useGallery.publish  (DEPRECATED — its caller, the "Make available globally" menu item, was removed in Phase 0)
-        └──► IndexedDB "broll-gallery" ("items","roots") ◄── libraryStore.migrateGalleryData: ONE-TIME copy into the Library, then deletes "broll-gallery"
-  canvasImages / imageIdentity (pure helpers at the bottom of galleryStore.ts) ◄── tests/batchOps.test.ts
-  GalleryView / GalleryDock — the two screens that used to read the store — removed in Phase 0
+  ─────────────── THE GALLERY (history — its last file was removed in the post-completion cleanup, 2026-08-31) ───────────────
+  GalleryView / GalleryDock — the two screens — removed in Phase 0
+  galleryStore.ts (deprecated publish + the canvasImages/imageIdentity helpers a test used) — removed 2026-08-31
+  What survives: libraryStore.migrateGalleryData (ONE-TIME copy of "broll-gallery" into the Library, then deletes it)
+                 and the "broll-gallery" name on the factory-reset legacy list (kernel/services/databases.ts)
 ```
 
 **Walk-through.** The top bar (chapter 06) flips one field, `useApp.view` ([appStore.ts:43](../../src/state/appStore.ts#L43)). Since Phase 7 the shell renders every non-canvas tab through `PluginTabs` (the kernel tab registry — chapter 06); the canvas alone is always mounted but hidden with `display:none` when another view is on. The Prompts tab owns a zustand store, `usePrompts`, with two homes on disk: the prompt *records* live in their own IndexedDB database `broll-prompts`, and the *image bytes* go into the shared blob store under `promptimg:` keys ([store.ts:1-8](../../src/plugins/prompts/store.ts#L1)). The picker is a separate overlay component that reads `useApp.promptPicker` to know who asked for a prompt (a generator node or a document master prompt) and writes the chosen text back to that asker.
@@ -327,39 +327,11 @@ Internal components, top to bottom:
 
 Note that the new node carries **no `width`/`height` on the node object itself** (only inside `data`), unlike `ToolsRail.addItemToCanvas` (chapter 11), which sets node-level `width`/`height` too. How an asset card sizes itself from `data.width/height` is chapter 05/07's business.
 
-### 5.7 `src/gallery/galleryStore.ts` — the Gallery store
+### 5.7 `src/gallery/galleryStore.ts` — the Gallery store (removed in the post-completion cleanup, 2026-08-31)
 
-**Purpose:** "the image-side sibling of the b-roll Library" ([galleryStore.ts:1-7](../../src/gallery/galleryStore.ts#L1)). Items come from scanned image folders and from images **published** from a project canvas. It has its own IndexedDB **`broll-gallery`** with two object stores, `items` and `roots` ([L42-50](../../src/gallery/galleryStore.ts#L42)).
+*Removed 2026-08-31. See the Post-completion cleanup section in chapter 17.* It had been "the image-side sibling of the b-roll Library": items from scanned image folders plus images **published** from a project canvas, in its own IndexedDB `broll-gallery` (`items`, `roots`). Phase 0 removed its two readers (`GalleryView`, `GalleryDock` — never mounted) and its one writer (the "Make available globally" menu item), leaving `publish` deprecated; the file survived three more phases only because `tests/batchOps.test.ts` imported its pure `canvasImages` helper (dedupe canvas images by identity — `blobKey ?? posterKey ?? path` — and count start-frame uses). The cleanup removed the file and that test block together, closing the "Finish retiring the Gallery" item this chapter used to list under future work. Git history keeps the full store (`init`/`addRoot`/`rescan`/`toggleLike`/`patchItem`/`removeRoot`/`publish` and the helpers).
 
-**Reachability (important).** Since Phase 0 nothing in the UI reads or writes this store. Its two readers, `GalleryView` and `GalleryDock`, were never mounted and were deleted; the one live writer — the canvas selection menu item "Make available globally (N images)" — was removed from `FlowCanvas`, and `publish` is now marked **DEPRECATED** in the source ([galleryStore.ts:184-186](../../src/gallery/galleryStore.ts#L184)). The file stays because [tests/batchOps.test.ts:127](../../tests/batchOps.test.ts#L127) imports the pure helper `canvasImages`. Separately, `libraryStore.migrateGalleryData` ([libraryStore.ts:241-310](../../src/library/libraryStore.ts#L241)) copies gallery roots → library directories and published items → library items **once** (guarded by `localStorage["bcv:galleryMigrated"]`) and then **deletes the `broll-gallery` database** ([libraryStore.ts:305](../../src/library/libraryStore.ts#L305)). Deleting the file for good is a product decision recorded in chapter 17's decision log.
-
-**Types**
-
-| Export | Lines | Fields |
-|---|---|---|
-| `GalleryRoot` | [17-21](../../src/gallery/galleryStore.ts#L17) | `id` (`groot_…`), `path` (absolute folder), `name` (last path segment). |
-| `GalleryItem` | [23-36](../../src/gallery/galleryStore.ts#L23) | `id` (`gimg_…`), `name`, `source` = `{kind:"fs", rootId, absPath}` **or** `{kind:"published", projectId, projectName, blobKey?, posterKey?}`, `liked?`, `tags: string[]`, `category?`, `width?`, `height?`, `addedAt`. |
-| `CanvasImage` | [221-232](../../src/gallery/galleryStore.ts#L221) | a deduped image currently on the canvas: `nodeId` (a representative node), `identity`, `name`, `blobKey?`, `posterKey?`, `path?`, `liked?`, `startUses` ("how many video gens use this image as their START frame"). |
-
-**State + actions** (`GalleryState`, [L64-83](../../src/gallery/galleryStore.ts#L64); store at [L85](../../src/gallery/galleryStore.ts#L85))
-
-| Member | Lines | What it does |
-|---|---|---|
-| `ready`, `items`, `roots` | — | loaded flag; items by id; folder list. |
-| `init()` | [93-100](../../src/gallery/galleryStore.ts#L93) | `getAll("items")`, `getAll("roots")`. Idempotent. |
-| `addRoot()` | [102-110](../../src/gallery/galleryStore.ts#L102) | desktop only: folder dialog (`openDialog({ directory: true })`), save a `GalleryRoot`, then `rescan()`. |
-| `rescan()` | [112-153](../../src/gallery/galleryStore.ts#L112) | desktop only. Walks every root with `walkImages` (recursive `readDir` from plugin-fs, skips dot-files, keeps `IMG_EXT` = png/jpg/jpeg/webp/gif/bmp/avif, [L38](../../src/gallery/galleryStore.ts#L38), [L53-62](../../src/gallery/galleryStore.ts#L53)); adds new files as `fs` items; removes `fs` items whose file vanished or whose root failed to read ([L143-151](../../src/gallery/galleryStore.ts#L143)); logs "scan complete" to the terminal ([L152](../../src/gallery/galleryStore.ts#L152)). Dedup key is the absolute path. |
-| `toggleLike(id)` | [155-161](../../src/gallery/galleryStore.ts#L155) | flip `liked`, persist. |
-| `patchItem(id, patch)` | [163-169](../../src/gallery/galleryStore.ts#L163) | limited to `tags`, `category`, `name`, `width`, `height`; persist. |
-| `removeRoot(rootId)` | [171-182](../../src/gallery/galleryStore.ts#L171) | delete the root and all its `fs` items. |
-| `publish(spec)` — **DEPRECATED** since Phase 0 | [187-215](../../src/gallery/galleryStore.ts#L187) | dedupe rule "one publish per identity (blob) per project" — compares `(blobKey ?? posterKey)` and `projectId` ([L188-195](../../src/gallery/galleryStore.ts#L188)); creates a `published` item with `category: "From: <projectName>"` ([L207](../../src/gallery/galleryStore.ts#L207)); logs. No caller since the menu item was removed. |
-
-**Pure helpers at the bottom** (no store access — testable):
-
-- `imageIdentity(d)` ([L234-236](../../src/gallery/galleryStore.ts#L234)) — `blobKey ?? posterKey ?? path ?? ""`.
-- `canvasImages(nodes, edges)` ([L240-276](../../src/gallery/galleryStore.ts#L240)) — every distinct image on the canvas: image assets (`type==="asset" && data.kind==="image"`) and **ready** generated images (`type==="genImage" && status==="ready"`); folds duplicates (frame clones) by identity, OR-ing `liked`; then counts edges with `data.kind==="ref" && data.slot==="first"` by the **source node's identity** ([L264-274](../../src/gallery/galleryStore.ts#L264)); liked first. Tested in [tests/batchOps.test.ts:125-148](../../tests/batchOps.test.ts#L125) ("dedupes by identity and counts start-frame uses": two nodes sharing `blobKey b1` → one entry with `startUses 2`). This test is the only reason the file is still in the tree.
-
-**What remains of the Gallery, in one line:** `galleryStore.ts` — a deprecated `publish` nobody calls, a `broll-gallery` database that the library migration deletes, and the pure `canvasImages`/`imageIdentity` helpers used by a test.
+**What survives of the Gallery today:** `libraryStore.migrateGalleryData` — the one-time copy of `broll-gallery` published images into the Library (guarded by `localStorage["bcv:galleryMigrated"]`), which then deletes the database — and the `broll-gallery` name on the factory-reset legacy list in `kernel/services/databases.ts`.
 
 ### 5.8 `src/gallery/galleryMedia.ts` — URLs and sizes for gallery images (removed in Phase 0)
 
@@ -455,13 +427,13 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 
 2. **Two-tier persistence: metadata DB + shared blob store.** Prompt records are small JSON in `broll-prompts`; image bytes go through the `StorageAdapter` into the shared `posters` store with a namespaced key prefix `promptimg:` ([promptsStore.ts:237](../../src/prompts/promptsStore.ts#L237)). The header comment gives the reason: "so covers/tiles render through the normal poster URL cache" ([promptsStore.ts:3-5](../../src/prompts/promptsStore.ts#L3)). One cache, one hook (`usePosterUrl`), one adapter — the Prompts tab got image display "for free". Trade-off: two databases must agree; there is no transaction across them (see §8 on factory reset), and deleting a prompt must remember to delete its blobs (it does: [promptsStore.ts:154](../../src/prompts/promptsStore.ts#L154)).
 
-3. **Key-based references (a light form of content addressing).** Nothing copies image bytes around. A prompt image, a canvas asset made from it, and the poster cache all point at the **same** `blobKey`. `canvasOut.ts` sets both `blobKey` and `posterKey` to it ([canvasOut.ts:28-29](../../src/prompts/canvasOut.ts#L28)). `canvasImages` uses the same idea as an *identity* to fold duplicates ([galleryStore.ts:234](../../src/gallery/galleryStore.ts#L234)). Trade-off: if a blob is deleted (e.g. `removeImage`), any canvas card that still points at that key loses its picture — there is no reference counting. I found no code that protects against this.
+3. **Key-based references (a light form of content addressing).** Nothing copies image bytes around. A prompt image, a canvas asset made from it, and the poster cache all point at the **same** `blobKey`. `canvasOut.ts` sets both `blobKey` and `posterKey` to it ([canvasOut.ts:28-29](../../src/prompts/canvasOut.ts#L28)). (The retired gallery's `canvasImages` used the same idea as an *identity* to fold duplicates before it left with `galleryStore.ts`.) Trade-off: if a blob is deleted (e.g. `removeImage`), any canvas card that still points at that key loses its picture — there is no reference counting. I found no code that protects against this.
 
-4. **Pure core + thin shell.** `promptsCore.ts` has the sortable/searchable logic with no I/O and is unit-tested; the store and views wrap it. Same for `canvasImages`/`imageIdentity`. This is why the tests can run in plain Node.
+4. **Pure core + thin shell.** `promptsCore.ts` has the sortable/searchable logic with no I/O and is unit-tested; the store and views wrap it. This is why the tests can run in plain Node.
 
 5. **A request object in `useApp` as the picker's "who asked" channel.** Instead of passing callbacks through React props from a node deep inside React Flow to an overlay at the app root, the asker writes a small description (`{genId,kind}` or `{mp,kind}`) into `useApp.promptPicker`; the overlay reads it and knows how to reply. This is a tiny **command/request pattern** over a store: decoupled, serializable, and the overlay can live anywhere in the tree. Cost: the type is a union that every reader must narrow (`"mp" in picker`, [PromptPicker.tsx:92](../../src/prompts/PromptPicker.tsx#L92)).
 
-6. **Platform branching on `isTauri`.** Both file pickers do `if (isTauri) { native dialog + readFile } else { <input type=file> }` ([promptsStore.ts:208-231](../../src/prompts/promptsStore.ts#L208)). The Gallery's folder scan is desktop-only (`if (!isTauri) return;`, [galleryStore.ts:103](../../src/gallery/galleryStore.ts#L103), [L113](../../src/gallery/galleryStore.ts#L113)) because browsers cannot walk a folder. Note: `platform.ts`'s header still says it is "The ONLY file that talks to Tauri" ([platform.ts:1-3](../../src/platform/platform.ts#L1)) — `promptsStore.ts` and `galleryStore.ts` both import `@tauri-apps/*` directly, so that claim is stale (chapter 03 lists them all).
+6. **Platform branching on `isTauri`.** Both file pickers do `if (isTauri) { native dialog + readFile } else { <input type=file> }` ([promptsStore.ts:208-231](../../src/prompts/promptsStore.ts#L208)). (The retired gallery's folder scan was desktop-only for the same reason — browsers cannot walk a folder.) Note: `platform.ts`'s header still says it is "The ONLY file that talks to Tauri" ([platform.ts:1-3](../../src/platform/platform.ts#L1)) — the prompts store imports `@tauri-apps/*` directly, so that claim is stale (chapter 03 lists them all).
 
 7. **Idempotent lazy `init()`.** Both stores load on first use and guard with `ready`. `PromptsView` and `PromptPicker` each call `init()`; whichever runs first does the work. Trade-off: the first picker open pays the load cost; nothing pre-loads prompts at boot.
 
@@ -478,7 +450,7 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 - **No debounce on text edits** — one IndexedDB write per keystroke in title and textarea. Fine at this scale; would matter with very long prompts or slow disks.
 - **`activeVersion`, `selectedId`, `filters` are not persisted** — the tab forgets where you were after a restart. Simple, but slightly annoying.
 - **Prompts are global, not per project** (README lines 93-95 confirm: "the Prompts library and the b-roll Library stay global"). `PromptEntry` has no `projectId`. Good for reuse; means no per-project scoping.
-- **A deprecated store lingers.** Phase 0 removed the Gallery's screens, its `galleryDockOpen` flag and the `"gallery"` view value; `galleryStore.ts` stays only because a test imports `canvasImages`, and its `publish` is deprecated.
+- **The Gallery is fully gone now.** Phase 0 removed its screens, its `galleryDockOpen` flag and the `"gallery"` view value; the post-completion cleanup (2026-08-31) removed the last file, `galleryStore.ts`, and its lone test block. Only `migrateGalleryData` and the `broll-gallery` legacy-DB name remain.
 
 ### 7.4 How you would extend it
 
@@ -487,7 +459,7 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 - **Let the picker append instead of replace** → in `pick`, read the node's current `data.prompt` from `canvasStore.getState().nodes` and pass `{ prompt: old + "\n" + text }`.
 - **Make "Copy prompt" undoable on the canvas** → switch `updateNodeData` to `mutate` in `pick`.
 - **Persist the active version** → add `activeVersion` to the record (or a second object store) and write it in `setActiveVersion`.
-- **Finish retiring the Gallery** → move `canvasImages`/`imageIdentity` (and their test) somewhere that is not a store, delete `src/gallery/galleryStore.ts`, and drop `"broll-gallery"` from the factory-reset list once `migrateGalleryData` is no longer needed. Bringing it back would mean a new view plus a `"gallery"` member in the `view` union again — everything else was removed in Phase 0.
+- **Finish retiring the Gallery** → **DONE in the post-completion cleanup (2026-08-31)**: `src/gallery/galleryStore.ts` and its test block were deleted (`canvasImages`/`imageIdentity` had no app caller to preserve). Still open, deliberately: `"broll-gallery"` stays on the factory-reset list while `migrateGalleryData` exists — dropping both together is the last step, once no user machine can still hold an unmigrated gallery DB. Bringing the Gallery back would mean a new plugin tab — everything else was removed in Phase 0.
 
 ---
 
@@ -505,7 +477,7 @@ Not tested: the store (needs IndexedDB), the views, the picker, `canvasOut`, the
 10. **Tauri file reads need permissions.** `readFile` works because `default.json` grants `fs:allow-read-file` on `**` ([default.json:86](../../src-tauri/capabilities/default.json#L86)); `readDir` (gallery scan) needs `fs:allow-read-dir` ([default.json:12](../../src-tauri/capabilities/default.json#L12)); `<img src={convertFileSrc(...)}>` needs `assetProtocol.scope` ([tauri.conf.json:23-26](../../src-tauri/tauri.conf.json#L23)). Tighten any of those and these features silently break.
 11. **`SettingsView.tsx` lives in `src/docs/`** and its header comment describes only the extras lists. The file is really app-wide settings.
 12. **`PROMPTS_ICON` is exported but unused**; `TopBar` imports `BookOpen` itself.
-13. **Docs that are out of date:** `platform.ts` header ("The ONLY file that talks to Tauri") — `promptsStore.ts` and `galleryStore.ts` import Tauri plugins directly. README's Prompts section ([README.md:164-177](../../README.md#L164)) is accurate for the Prompts tab.
+13. **Docs that are out of date:** `platform.ts` header ("The ONLY file that talks to Tauri") — the prompts store imports Tauri plugins directly (the gallery's second offender left in the post-completion cleanup). README's Prompts section is accurate for the Prompts tab.
 14. **Prompt images dropped on the canvas have `path: ""`.** Any code that assumes an asset always has a real path (for example "reveal in Explorer") must check `blobKey` first. `AssetNodeData.blobKey` was added for this case ([types.ts:121-122](../../src/types.ts#L121)).
 
 ---
