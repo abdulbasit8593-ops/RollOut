@@ -228,7 +228,7 @@ export function ProcessesView() {
             {[...actions].reverse().slice(0, 12).map((e) => (
               <div key={e.id} className={`actions-row ${e.ok ? "" : "err"}`} title={e.error ? `${e.error.code}: ${e.error.message}` : undefined}>
                 <span className="term-time">{time(e.ts)}</span>
-                <span className={`actions-src src-${e.source}`}>{e.source}</span>
+                <span className={`actions-src src-${e.source}`}>{e.source === "agent" ? "⚡ agent" : e.source}</span>
                 <span className="actions-name">{e.name}</span>
                 <span className="actions-ms">{e.durationMs} ms</span>
                 <span className="actions-ok">{e.ok ? "ok" : e.error?.code ?? "error"}</span>

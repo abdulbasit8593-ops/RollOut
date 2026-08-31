@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentRequest, AgentResponseBody, AgentTool, AgentTransport } from "../src/kernel/agent/bridge";
 import { createAgentBridge } from "../src/kernel/agent/bridge";
+import type { AgentToolDeps } from "../src/agent/tools";
+import { buildAgentTools } from "../src/agent/tools";
 
 function makeFakeTransport() {
   let handler: ((msg: AgentRequest) => void) | null = null;
@@ -193,5 +195,141 @@ describe("agent bridge (kernel router)", () => {
     f.send({ reqId: "l1", method: "fine", params: {} });
     await settle();
     expect(logged).toEqual([{ method: "fine", ok: false, code: "NO_PROJECT" }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The 14 tools (P10.3) over fake deps: the read/write split, the FORBIDDEN
+// gate on dispatch, and the derived views (recentErrors, terminal filters).
+// ---------------------------------------------------------------------------
+
+function makeFakeDeps() {
+  const dispatched: Array<{ name: string; params: unknown; opts: unknown }> = [];
+  const deps: AgentToolDeps = {
+    getSnapshot: () => ({ project: { id: "p1" }, canvas: { canvasId: "c1", nodes: [], edges: [] } }),
+    getRuns: () => ({ active: [{ runId: "r1" }], recent: [] }),
+    dispatch: async (name, params, opts) => {
+      dispatched.push({ name, params, opts });
+      return { id: "cmd1", ok: true, value: { done: true }, durationMs: 1 };
+    },
+    listCommands: () => [
+      { name: "canvas.undo", agentVisible: true },
+      { name: "plugins.install", agentVisible: false },
+    ],
+    actionLog: () => [
+      { name: "a.one", source: "ui", ok: true, ts: 1, durationMs: 1, params: {} },
+      { name: "a.bad1", source: "ui", ok: false, ts: 2, durationMs: 1, params: {}, error: { code: "E1" } },
+      { name: "a.bad2", source: "agent", ok: false, ts: 3, durationMs: 1, params: {}, error: { code: "E2" } },
+      { name: "a.two", source: "ui", ok: true, ts: 4, durationMs: 1, params: {} },
+      { name: "a.bad3", source: "ui", ok: false, ts: 5, durationMs: 1, params: {}, error: { code: "E3" } },
+      { name: "a.bad4", source: "ui", ok: false, ts: 6, durationMs: 1, params: {}, error: { code: "E4" } },
+    ],
+    terminal: () => [
+      { time: "10:00", level: "info", tag: "gen", text: "one" },
+      { time: "10:01", level: "error", tag: "gen", text: "two" },
+      { time: "10:02", level: "error", tag: "studio", text: "three", ts: 3 },
+      { time: "10:03", level: "warn", tag: "gen", text: "four" },
+    ],
+    terminalChannel: (e) => (e.tag === "studio" ? "broll-studio" : "core"),
+    docs: () => ({
+      groups: [{ id: "kernel", title: "Kernel handbook" }],
+      entries: [
+        { id: "d1", title: "Doc One", body: "# secret body one" },
+        { id: "d2", title: "Doc Two", body: "# body two" },
+      ],
+    }),
+    searchDocs: (entries, query, limit) => [{ id: entries[0]?.id, query, limit }],
+    describeNodeTypes: (query) => ({ query: query ?? null, nodeTypes: [] }),
+  };
+  return { deps, dispatched };
+}
+
+const toolByName = (tools: AgentTool[], name: string) => {
+  const t = tools.find((x) => x.name === name);
+  if (!t) throw new Error(`missing tool ${name}`);
+  return t;
+};
+
+describe("the 14 agent tools", () => {
+  it("builds exactly the spec's tool list, with only get_state unguarded", () => {
+    const { deps } = makeFakeDeps();
+    const tools = buildAgentTools(deps);
+    expect(tools.map((t) => t.name).sort()).toEqual(
+      [
+        "get_state", "get_graph", "list_commands", "describe_command", "dispatch", "describe_node_types",
+        "get_runs", "cancel_run", "get_terminal", "get_action_log", "undo", "docs_list", "docs_get", "docs_search",
+      ].sort(),
+    );
+    expect(tools.filter((t) => !t.guarded).map((t) => t.name)).toEqual(["get_state"]);
+    for (const t of tools) expect(t.description.length, t.name).toBeGreaterThan(10);
+  });
+
+  it("dispatch refuses non-agent-visible commands with FORBIDDEN and never reaches the bus", async () => {
+    const { deps, dispatched } = makeFakeDeps();
+    const dispatchTool = toolByName(buildAgentTools(deps), "dispatch");
+    await expect(dispatchTool.run({ name: "plugins.install", params: {} })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(dispatchTool.run({ name: "does.notExist" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(dispatched).toHaveLength(0);
+  });
+
+  it("dispatch, cancel_run and undo all go through the bus with source agent", async () => {
+    const { deps, dispatched } = makeFakeDeps();
+    const tools = buildAgentTools(deps);
+    await toolByName(tools, "dispatch").run({ name: "canvas.undo", params: { a: 1 } });
+    await toolByName(tools, "cancel_run").run({ runId: "r1" });
+    await toolByName(tools, "undo").run({});
+    expect(dispatched.map((d) => d.name)).toEqual(["canvas.undo", "run.cancel", "canvas.undo"]);
+    expect(dispatched.every((d) => (d.opts as { source: string }).source === "agent")).toBe(true);
+    expect(dispatched[0].params).toEqual({ a: 1 });
+    expect(dispatched[1].params).toEqual({ runId: "r1" });
+  });
+
+  it("read tools never touch the bus", async () => {
+    const { deps, dispatched } = makeFakeDeps();
+    const tools = buildAgentTools(deps);
+    for (const name of ["get_state", "get_graph", "list_commands", "describe_node_types", "get_runs", "get_terminal", "get_action_log", "docs_list", "docs_get", "docs_search"]) {
+      const params = name === "docs_get" ? { id: "d1" } : name === "docs_search" ? { query: "x" } : {};
+      await toolByName(tools, name).run(params);
+    }
+    expect(dispatched).toHaveLength(0);
+  });
+
+  it("get_state derives the last 3 failures from the action log", async () => {
+    const { deps } = makeFakeDeps();
+    const out = (await toolByName(buildAgentTools(deps), "get_state").run({})) as {
+      snapshot: unknown;
+      recentErrors: Array<{ name: string }>;
+    };
+    expect(out.recentErrors.map((e) => e.name)).toEqual(["a.bad2", "a.bad3", "a.bad4"]);
+    expect(out.snapshot).toMatchObject({ project: { id: "p1" } });
+  });
+
+  it("get_terminal filters by level and pluginId and applies the limit newest-last", async () => {
+    const { deps } = makeFakeDeps();
+    const t = toolByName(buildAgentTools(deps), "get_terminal");
+    const errors = (await t.run({ level: "error" })) as { lines: Array<{ text: string; pluginId: string }> };
+    expect(errors.lines.map((l) => l.text)).toEqual(["two", "three"]);
+    const studio = (await t.run({ pluginId: "broll-studio" })) as { lines: Array<{ text: string }> };
+    expect(studio.lines.map((l) => l.text)).toEqual(["three"]);
+    const limited = (await t.run({ limit: 2 })) as { lines: Array<{ text: string }> };
+    expect(limited.lines.map((l) => l.text)).toEqual(["three", "four"]);
+  });
+
+  it("docs_list strips bodies, docs_get returns one, unknown ids are NOT_FOUND", async () => {
+    const { deps } = makeFakeDeps();
+    const tools = buildAgentTools(deps);
+    const listed = (await toolByName(tools, "docs_list").run({})) as { docs: Array<Record<string, unknown>> };
+    expect(listed.docs).toHaveLength(2);
+    for (const d of listed.docs) expect(d.body).toBeUndefined();
+    const got = (await toolByName(tools, "docs_get").run({ id: "d1" })) as { body: string };
+    expect(got.body).toContain("secret body one");
+    await expect(async () => toolByName(tools, "docs_get").run({ id: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("describe_command finds a descriptor and rejects unknown names", async () => {
+    const { deps } = makeFakeDeps();
+    const t = toolByName(buildAgentTools(deps), "describe_command");
+    expect(await t.run({ name: "canvas.undo" })).toMatchObject({ name: "canvas.undo" });
+    await expect(async () => t.run({ name: "ghost.cmd" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

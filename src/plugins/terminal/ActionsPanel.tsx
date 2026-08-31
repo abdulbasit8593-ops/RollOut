@@ -42,7 +42,8 @@ export function ActionsPanel() {
           title={e.error ? `${e.error.code}: ${e.error.message}${e.error.detail ? `\n${e.error.detail}` : ""}` : summary(e.params)}
         >
           <span className="term-time">{time(e.ts)}</span>
-          <span className={`actions-src src-${e.source}`}>{e.source}</span>
+          {/* Phase 10 (M10): agent-dispatched actions get the lightning badge. */}
+          <span className={`actions-src src-${e.source}`}>{e.source === "agent" ? "⚡ agent" : e.source}</span>
           <span className="actions-name">{e.name}</span>
           <span className="actions-ms">{e.durationMs} ms</span>
           <span className="actions-ok">{e.ok ? "ok" : e.error?.code ?? "error"}</span>

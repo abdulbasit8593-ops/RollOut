@@ -2138,6 +2138,8 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .actions-row { display: flex; gap: 8px; align-items: center; padding: 2px 0; color: var(--text-dim); white-space: nowrap; }
 .actions-row.err .actions-ok { color: var(--danger, var(--danger-soft)); }
 .actions-src { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); flex: 0 0 52px; }
+/* Phase 10 (M10): an agent-dispatched action stands out from UI/keyboard ones. */
+.actions-src.src-agent { color: var(--accent, var(--ok)); }
 .actions-name { color: var(--accent, var(--ok)); overflow: hidden; text-overflow: ellipsis; }
 .actions-ms { color: var(--text-faint); margin-left: auto; }
 .actions-ok { flex: 0 0 auto; }

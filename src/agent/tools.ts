@@ -1,0 +1,310 @@
+// Phase 10: the 14 agent tools (P10.3). This is the app layer — it may touch
+// kernel singletons and plugin stores — but everything arrives INJECTED via
+// `AgentToolDeps` so the tests can drive the tools with fakes (M8).
+//
+// The read/write split (M8, chapter 17): READ tools call the kernel and stores
+// directly and leave NO action-log entries — an agent polling get_state must
+// not flood the 200-entry ring. MUTATING tools (dispatch, cancel_run, undo) go
+// through the command bus with `source: "agent"`, which is what makes the ⚡
+// badge appear in the Actions panel.
+import type { AgentTool } from "../kernel/agent/bridge";
+
+/** Structural mirrors of the real types so tests can hand in plain objects. */
+export interface AgentCommandDescriptor {
+  name: string;
+  agentVisible: boolean;
+  [k: string]: unknown;
+}
+export interface AgentActionEntry {
+  name: string;
+  source: string;
+  ok: boolean;
+  ts: number;
+  durationMs: number;
+  params: unknown;
+  error?: unknown;
+  pluginId?: string;
+  snapshotted?: boolean;
+}
+export interface AgentTermEntry {
+  time: string;
+  level: string;
+  tag: string;
+  text: string;
+  detail?: string;
+  ts?: number;
+}
+export interface AgentDocEntry {
+  id: string;
+  title: string;
+  body: string;
+  [k: string]: unknown;
+}
+
+export interface AgentToolDeps {
+  getSnapshot(): Record<string, unknown>;
+  getRuns(): { active: unknown[]; recent: unknown[] };
+  /** The ONLY door to mutations — the wiring binds this to kernel.dispatch. */
+  dispatch(name: string, params: unknown, opts: { source: "agent" }): Promise<unknown>;
+  /** Agent-visible command descriptors (bus.listCommands({agentVisible:true})). */
+  listCommands(): AgentCommandDescriptor[];
+  actionLog(): readonly AgentActionEntry[];
+  terminal(): readonly AgentTermEntry[];
+  terminalChannel(e: AgentTermEntry): string;
+  docs(): { groups: unknown[]; entries: AgentDocEntry[] };
+  searchDocs(entries: AgentDocEntry[], query: string, limit?: number): unknown;
+  describeNodeTypes(query?: string): unknown;
+}
+
+/** KernelError-shaped throw — the bridge passes `code` through to the caller. */
+function kerr(code: string, message: string, detail?: string): Error {
+  return Object.assign(new Error(message), { code, ...(detail ? { detail } : {}) });
+}
+
+function asObj(params: unknown): Record<string, unknown> {
+  return params && typeof params === "object" ? (params as Record<string, unknown>) : {};
+}
+
+function needString(params: unknown, key: string): string {
+  const v = asObj(params)[key];
+  if (typeof v !== "string" || v.length === 0) throw kerr("BAD_PARAMS", `"${key}" must be a non-empty string`);
+  return v;
+}
+
+function optNumber(params: unknown, key: string): number | undefined {
+  const v = asObj(params)[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "number" || !Number.isFinite(v)) throw kerr("BAD_PARAMS", `"${key}" must be a number`);
+  return v;
+}
+
+function optString(params: unknown, key: string): string | undefined {
+  const v = asObj(params)[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw kerr("BAD_PARAMS", `"${key}" must be a string`);
+  return v;
+}
+
+const NO_PARAMS = { type: "object", properties: {}, additionalProperties: false } as const;
+
+export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
+  return [
+    {
+      name: "get_state",
+      description:
+        "The status tool (never guarded): the kernel snapshot (project, canvas summary, active runs, queue, media stats) plus the last 3 failed actions. Call this first.",
+      inputSchema: NO_PARAMS,
+      guarded: false,
+      run: () => ({
+        snapshot: deps.getSnapshot(),
+        recentErrors: deps
+          .actionLog()
+          .filter((e) => !e.ok)
+          .slice(-3)
+          .map((e) => ({ name: e.name, source: e.source, ts: e.ts, error: e.error })),
+      }),
+    },
+    {
+      name: "get_graph",
+      description:
+        "The open canvas as a compact graph: nodes with whitelisted data (media as keys, never bytes), edges with ids. null when no canvas is open.",
+      inputSchema: NO_PARAMS,
+      guarded: true,
+      run: () => ({ graph: deps.getSnapshot().canvas ?? null }),
+    },
+    {
+      name: "list_commands",
+      description: "Every agent-visible command with its JSON-Schema params. Dispatch them with the dispatch tool.",
+      inputSchema: NO_PARAMS,
+      guarded: true,
+      run: () => ({ commands: deps.listCommands() }),
+    },
+    {
+      name: "describe_command",
+      description: "One command's full descriptor (title, description, params schema, result schema, availability).",
+      inputSchema: {
+        type: "object",
+        properties: { name: { type: "string", description: "command name, e.g. canvas.addNode" } },
+        required: ["name"],
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: (params) => {
+        const name = needString(params, "name");
+        const d = deps.listCommands().find((c) => c.name === name);
+        if (!d) throw kerr("NOT_FOUND", `no agent-visible command "${name}"`, "list_commands shows what exists");
+        return d;
+      },
+    },
+    {
+      name: "dispatch",
+      description:
+        "Run a command (the same path the UI uses). Only agent-visible commands are allowed; the result carries ok/error and durationMs.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "command name from list_commands" },
+          params: { type: "object", description: "the command's params (see its paramsSchema)" },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: async (params) => {
+        const name = needString(params, "name");
+        const d = deps.listCommands().find((c) => c.name === name);
+        if (!d || !d.agentVisible) {
+          throw kerr("FORBIDDEN", `"${name}" is not agent-dispatchable`, "list_commands shows what is");
+        }
+        return await deps.dispatch(name, asObj(params).params ?? {}, { source: "agent" });
+      },
+    },
+    {
+      name: "describe_node_types",
+      description: "The canvas node-type catalogue: cards, ports, data types and connection rules (optionally filtered).",
+      inputSchema: {
+        type: "object",
+        properties: { query: { type: "string", description: "case-insensitive filter on id/name/category" } },
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: (params) => deps.describeNodeTypes(optString(params, "query")),
+    },
+    {
+      name: "get_runs",
+      description: "Active runs plus the recent ring (finished/cancelled, up to 100).",
+      inputSchema: NO_PARAMS,
+      guarded: true,
+      run: () => deps.getRuns(),
+    },
+    {
+      name: "cancel_run",
+      description: "Cancel one active run by id (dispatches run.cancel).",
+      inputSchema: {
+        type: "object",
+        properties: { runId: { type: "string", description: "run id from get_runs" } },
+        required: ["runId"],
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: async (params) => await deps.dispatch("run.cancel", { runId: needString(params, "runId") }, { source: "agent" }),
+    },
+    {
+      name: "get_terminal",
+      description: "Recent terminal log lines, filterable by level (debug|info|warn|error) and pluginId ('core' = the kernel).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          level: { type: "string", enum: ["debug", "info", "warn", "error"], description: "only this level" },
+          limit: { type: "number", description: "newest N lines (default 100, max 600)" },
+          pluginId: { type: "string", description: "only this plugin's channel ('core' for the kernel)" },
+        },
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: (params) => {
+        const level = optString(params, "level");
+        const pluginId = optString(params, "pluginId");
+        const limit = Math.max(1, Math.min(optNumber(params, "limit") ?? 100, 600));
+        const lines = deps
+          .terminal()
+          .filter((e) => (!level || e.level === level) && (!pluginId || deps.terminalChannel(e) === pluginId))
+          .slice(-limit)
+          .map((e) => ({
+            time: e.time,
+            level: e.level,
+            tag: e.tag,
+            text: e.text,
+            ...(e.detail ? { detail: e.detail } : {}),
+            pluginId: deps.terminalChannel(e),
+          }));
+        return { lines };
+      },
+    },
+    {
+      name: "get_action_log",
+      description: "The action log (every dispatched command, newest last): name, source (⚡ = agent), ok, summarized params.",
+      inputSchema: {
+        type: "object",
+        properties: { limit: { type: "number", description: "newest N entries (default 100, max 200)" } },
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: (params) => {
+        const limit = Math.max(1, Math.min(optNumber(params, "limit") ?? 100, 200));
+        const entries = deps
+          .actionLog()
+          .slice(-limit)
+          .map((e) => ({
+            name: e.name,
+            source: e.source,
+            ok: e.ok,
+            ts: e.ts,
+            durationMs: e.durationMs,
+            params: e.params,
+            ...(e.error ? { error: e.error } : {}),
+            ...(e.pluginId ? { pluginId: e.pluginId } : {}),
+            ...(e.snapshotted ? { snapshotted: true } : {}),
+          }));
+        return { entries };
+      },
+    },
+    {
+      name: "undo",
+      description: "Undo the most recent snapshot on the open canvas (dispatches canvas.undo; needs an open canvas).",
+      inputSchema: NO_PARAMS,
+      guarded: true,
+      run: async () => await deps.dispatch("canvas.undo", {}, { source: "agent" }),
+    },
+    {
+      name: "docs_list",
+      description: "Every indexed document (handbook + enabled plugin docs): groups and entries without bodies. docs_get fetches one.",
+      inputSchema: NO_PARAMS,
+      guarded: true,
+      run: () => {
+        const { groups, entries } = deps.docs();
+        return {
+          groups,
+          docs: entries.map((e) => {
+            const { body: _body, ...rest } = e;
+            return rest;
+          }),
+        };
+      },
+    },
+    {
+      name: "docs_get",
+      description: "One document's full markdown body by id (ids come from docs_list or docs_search).",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "string", description: "doc id from docs_list" } },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: (params) => {
+        const id = needString(params, "id");
+        const entry = deps.docs().entries.find((e) => e.id === id);
+        if (!entry) throw kerr("NOT_FOUND", `no doc "${id}"`, "docs_list shows what exists");
+        return entry;
+      },
+    },
+    {
+      name: "docs_search",
+      description: "Scored search over doc titles, descriptions, headings and bodies.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "search text" },
+          limit: { type: "number", description: "max hits (default 20)" },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: (params) => ({
+        hits: deps.searchDocs(deps.docs().entries, needString(params, "query"), optNumber(params, "limit")),
+      }),
+    },
+  ];
+}
