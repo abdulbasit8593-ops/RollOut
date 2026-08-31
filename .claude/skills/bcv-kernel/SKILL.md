@@ -63,6 +63,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - The host has `setEnabled`/`unregister` (Phase 8); themes and settings specs go WITH their plugin — an active theme falls back to `default` on the spot. The `plugins.*` management commands are UI-only (enabling arbitrary code is a human decision); only `plugins.list` is agent-visible.
 - `src/kernel/docs/docsIndex.ts` is pure (frontmatter, headings+slugs, scored search, link resolution) — the docs-hub PLUGIN feeds it sources and renders marked TOKENS as React; there is no innerHTML anywhere, keep it that way.
 
+## The agent gateway (Phase 10)
+- `src/kernel/agent/bridge.ts` is a PURE router: the Tauri transport is INJECTED (src/kernel may import neither `@tauri-apps` nor `src/platform` — that slice is in the forbidden set); every request gets exactly ONE response; guarded tools answer `NO_PROJECT` (a bridge-only code — the bus says `NOT_AVAILABLE`); a hung tool is cut at 25 s under the Rust 30 s oneshot. The Rust half is `src-tauri/src/gateway.rs` (axum, 127.0.0.1 only, per-launch bearer, `/health` open).
+- Tools (`src/agent/tools.ts`): READS hit kernel/stores directly and never touch the action log; MUTATIONS dispatch with `source:"agent"` (the ⚡ badge) and refuse non-`agentVisible` commands. The bearer token never rides a hub event (`token` is a poisoned key in `assertPayloadSerializable`), a log line, or storage — Settings → Agent is its only surface.
+- Recipes: `broll-kernel` v4 `recipes` store + `src/kernel/services/recipesStore.ts` (templating: exact `{{param}}` keeps the value's type; `{{$N.path}}` reads step N's result); `recipes.save` captures the SUMMARIZED action log and refuses `<secret>`-masked steps.
+- Any Rust change: `cargo check && cargo clippy -- -D warnings && cargo test` before the commit — verify.sh runs them, the pre-commit hook does not.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

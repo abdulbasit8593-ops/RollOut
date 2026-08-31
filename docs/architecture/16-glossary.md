@@ -19,6 +19,7 @@
 - **action (store action)** — a function inside a store that changes the store's data, e.g. `setView("library")`. *(01, 04)*
 - **action log** — the kernel's ring of the last 200 commands (id, name, source, duration, ok/error, params). The Terminal's *Actions* chip renders it; `terminal.clear` never empties it. *(17)*
 - **adapter** — an object that implements an agreed list of functions (an interface) so callers do not care which technology is behind it. `StorageAdapter` is the interface; `IdbStorage` is the IndexedDB adapter. *(04)*
+- **agent gateway** — the tiny HTTP server inside the app's Rust process (Phase 10, `src-tauri/src/gateway.rs`) that lets external agents read state and dispatch commands over localhost. Every route but `/health` needs the per-launch bearer token. *(03, 17; handbook agent-gateway.md)*
 - **`ArrayBuffer` / `Uint8Array`** — raw bytes in JavaScript. `ArrayBuffer` is the block of memory; `Uint8Array` is a view of it as numbers 0–255. Posters are stored as `ArrayBuffer` in IndexedDB. *(03, 04, 08)*
 - **aspect (ratio)** — the width-to-height shape of an image/video: `"16:9" | "4:3" | "1:1" | "3:4" | "9:16"` (type `Aspect` in `types.ts`). *(05, 10)*
 - **asset (asset node)** — a dropped or imported media card; node type `"asset"`, data shape `AssetNodeData`. *(05, 07)*
@@ -31,6 +32,7 @@
 ## B
 
 - **batch** — all the result cards produced by ONE Run click (they share a `batchId`); also the setting "how many per run" (1–4, type `Batch`). *(10)*
+- **bearer token** — a password sent in an HTTP `Authorization: Bearer <value>` header. The agent gateway mints a fresh one (uuid v4) every launch; it lives only in Settings → Agent and never in a log, event or store. *(17; handbook agent-gateway.md)*
 - **bezier path / straight path** — a smooth S-curve / a straight line; React Flow's `getBezierPath` / `getStraightPath` return an SVG path string plus the mid-point. *(05)*
 - **blob** — a chunk of raw bytes in browser memory (an image, a video) with a MIME type but no name or path. Can be saved in IndexedDB and shown through an object URL. *(01, 08)*
 - **blob store / posters store / blob key** — the `posters` object store inside the `broll-canvas` IndexedDB database. Despite its name it holds any bytes (thumbnails, generated images/videos, library media, prompt images); each caller uses a key prefix (`poster:`, `genimg:`, `genvid:`, `libposter:`, `libmedia:`, `promptimg:`). A *blob key* is the string name of one stored blob. Reached through `getStorage().getPoster/setPoster/deletePoster`. *(04, 08, 14)*
@@ -207,6 +209,7 @@
 
 - **macro (Rust)** — code that writes code at compile time; names end in `!` (`generate_handler!`, `generate_context!`). *(02, 03)*
 - **manifest / sidecar** — the `.broll-library.json` file written into each Library root; "sidecar" = metadata riding beside the media. *(11)*
+- **MCP (Model Context Protocol)** — the standard an AI tool (Claude Code, others) uses to discover and call another program's capabilities ("tools"). The app speaks it on `POST /mcp`; Rust owns the envelope, the webview owns the 14 tools. *(17; handbook agent-gateway.md)*
 - **manifest (node type)** — a plain JSON description of one node type (`NodeTypeManifestSchema`): its ports, `defaults`, `agent` text and `ui` (component *name*, minimap colour). Code the manifest needs — a connection predicate, a per-port type resolver — is referenced by id and registered beside it. The six core ones live in `src/canvas/nodeManifests.ts`. *(05, 17)*
 - **matcher** — a tiny function that looks at a key event and answers "is this my key?" *(15)*
 - **measured size** — React Flow measures each node's real pixel size after render (`node.measured.width/height`); helpers `w()`/`h()` prefer it. *(10)*
@@ -289,6 +292,7 @@
 - **reconcile** — compare what exists with what should exist; add the missing, update the changed, remove the gone (`canvasBuilder.ts`). *(12)*
 - **reference (ref)** — an image or video wired *into* a generator as input via a `ref` edge; either an ingredient or a frame slot. *(07, 10)*
 - **regex** — a text-matching pattern like `/^\s*hook\s*(\d+)?/i`. *(12)*
+- **recipe** — a saved sequence of commands (`{name, params}` steps) replayed by `recipes.apply`; `{{param}}` placeholders fill from the caller, `{{$N.field}}` reads step N's result. Stored in `broll-kernel` v4; the built-in `recipe.imageBatch` is code-backed. *(17; handbook agent-gateway.md)*
 - **registry (node types / data types)** — see *node-type registry* and *data type (registry)*: the kernel's tables of manifests, and the functions that answer from them. *(05, 17)*
 - **remount** — React throws an element away and builds it fresh; changing a component's `key` forces it. *(12)*
 - **`requestAnimationFrame` (rAF)** — "call me right before the next screen paint" (~60×/s). *(05, 09, 11)*

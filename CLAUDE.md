@@ -27,7 +27,17 @@
   `ctx.media.pool()` (re-read on `studio.poolChanged`; never emit that event from a
   plugin), sequences live in `broll-studio` and carry MediaHandles never blobs,
   playback is ONE cancellable run through the fullscreen slot (`loop?`/`onEnded?`),
-  and `view.revealNode` is how anything points at a card.
+  and `view.revealNode` is how anything points at a card. After Phase 10: external
+  agents reach the app only through the localhost MCP gateway (per-launch bearer,
+  shown ONLY in Settings → Agent — the token never rides an event, log or store,
+  and `token` is a poisoned hub-event key by design); the kernel agent router
+  (`src/kernel/agent/bridge.ts`) gets its transport INJECTED — src/kernel may
+  import neither @tauri-apps nor src/platform; agent READS bypass dispatch (no
+  action-log spam), agent MUTATIONS dispatch with source:"agent" (the ⚡ badge)
+  and non-agentVisible commands are FORBIDDEN at the tool layer too; recipes live
+  in `broll-kernel` v4 and `recipes.save` refuses `<secret>`-masked steps; any
+  Rust-touching commit runs `cargo check && cargo clippy -- -D warnings &&
+  cargo test` by hand (verify.sh runs them; the pre-commit hook stays JS-only).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.
