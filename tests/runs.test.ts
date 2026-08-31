@@ -93,6 +93,19 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
     expect("runKey" in bare).toBe(false);
   });
 
+  it("Phase 11: setUnresponsive stores the flag on an ACTIVE run only, clears cleanly, and ignores the finished/unknown", () => {
+    const { reg } = makeRegistry();
+    const run = reg.createRun({ kind: "worker.task", label: "hash" });
+    reg.setUnresponsive(run.runId, true);
+    expect(reg.getRun(run.runId)!.unresponsive).toBe(true);
+    reg.setUnresponsive(run.runId, false);
+    expect("unresponsive" in reg.getRun(run.runId)!).toBe(false); // deleted, not false — toEqual-friendly
+    reg.transition(run.runId, "failed", new Error("x"));
+    reg.setUnresponsive(run.runId, true); // finished — the verdict arrived too late
+    expect("unresponsive" in reg.getRun(run.runId)!).toBe(false);
+    reg.setUnresponsive("run_ghost", true); // unknown — ignored, no throw
+  });
+
   it("transition follows the protocol matrix exactly — every illegal pair throws BAD_TRANSITION", () => {
     for (const from of RUN_STATUSES) {
       for (const to of RUN_STATUSES) {

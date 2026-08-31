@@ -2146,6 +2146,15 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .actions-savebar input { background: transparent; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; font-size: 11px; padding: 2px 6px; width: 130px; }
 .actions-savebar input[type="number"] { width: 48px; }
 .actions-save-note { color: var(--text-dim); font-size: 11px; padding: 2px 0 4px; }
+/* Phase 11: the Processes Workers table (its own grid — .proc-row is 8 fixed run columns). */
+.wrk-row { display: grid; grid-template-columns: minmax(140px, 2fr) 64px 110px 56px 72px 64px 70px 84px; gap: 8px; align-items: center; padding: 2px 0; color: var(--text-dim); white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+.wrk-header { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); }
+.wrk-state { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.wrk-state.running { color: var(--ok, var(--accent)); }
+.wrk-state.unresponsive { color: var(--warn); }
+.wrk-state.crashed, .wrk-state.dead { color: var(--danger, var(--danger-soft)); }
+.wrk-state.starting, .wrk-state.unavailable { color: var(--text-faint); }
+
 /* Phase 12: the Processes History section — the reveal highlight and the filter chips. */
 .proc-row.reveal { outline: 1px solid var(--warn); outline-offset: -1px; }
 .chip-btn.on { border-color: var(--accent, var(--ok)); color: var(--accent, var(--ok)); }

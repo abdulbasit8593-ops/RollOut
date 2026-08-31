@@ -35,6 +35,10 @@ export interface RunRecord {
   commandId?: string;
   /** Phase 12: the duplicate-request fingerprint a gen run carries (see genFeature). */
   runKey?: string;
+  /** Phase 11: STORED worker verdict (3 missed heartbeats) — unlike `stalled`,
+   *  which is derived at read time; heartbeats resuming clear it. A flag, never
+   *  a status (the reserved word went live exactly as status.ts promised). */
+  unresponsive?: boolean;
   status: RunStatus;
   error?: KernelErrorLike;
   createdAt: number;
@@ -79,6 +83,9 @@ export interface RunRegistry {
   cancelByNode(nodeId: string): RunView | undefined;
   /** Cancel every active cancellable run; returns how many were asked to stop. */
   cancelAll(): number;
+  /** Phase 11: set/clear the stored unresponsive flag on an ACTIVE run (the
+   *  worker supervisor's verdict). Unknown or finished runs are ignored. */
+  setUnresponsive(runId: string, flag: boolean): void;
   /** Tests only. */
   reset(): void;
 }
@@ -220,6 +227,13 @@ export function createRunRegistry(opts: { hub?: EventHub; now?: () => number } =
         n++;
       }
       return n;
+    },
+
+    setUnresponsive(runId, flag) {
+      const r = active.get(runId);
+      if (!r) return; // finished or unknown — the verdict arrived too late
+      if (flag) r.unresponsive = true;
+      else delete r.unresponsive; // compact stays toEqual-friendly
     },
 
     reset() {

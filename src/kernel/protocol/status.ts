@@ -12,9 +12,11 @@
  *                                          load-time migration marks queued AND
  *                                          generating cards the same way)
  *
- * Reserved for Phase 11 OS workers (not statuses yet): "unresponsive" (missed
- * heartbeats — a flag on a running run) and "crashed" (maps to interrupted
- * with stderr detail).
+ * Phase 11 made the reserved words LIVE without new statuses, exactly as
+ * planned: "unresponsive" is a stored FLAG on a running run
+ * (RunRecord.unresponsive, set by the worker supervisor's missed-heartbeat
+ * verdict) and a worker "crash" maps to `interrupted` with the stderr tail as
+ * the error detail.
  */
 import { z } from "zod";
 import { KernelError } from "./errors";

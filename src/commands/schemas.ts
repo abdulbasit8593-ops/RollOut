@@ -130,6 +130,7 @@ export const RunViewSchema = z
     projectId: z.string().optional().describe("the open project at creation — how run history scopes (Phase 12)"),
     commandId: z.string().optional(),
     runKey: z.string().optional().describe("the duplicate-request fingerprint a gen run carries (Phase 12)"),
+    unresponsive: z.boolean().optional().describe("stored worker verdict: 3 heartbeats missed (Phase 11 — a flag, never a status)"),
     status: RunStatusSchema,
     error: KernelErrorSchema.optional(),
     createdAt: z.number(),

@@ -28,6 +28,7 @@ import { mediaService } from "../../kernel/media/mediaService";
 import "../../media/mediaWiring";
 import { ensureRunVisible, historyTail, historyTailVersion, subscribeHistoryTail } from "./historyTail";
 import type { StoredRun } from "../../kernel/services/history";
+import { subscribeWorkers, workerRows, workersDisabled, workersVersion } from "../../worker/workersStore";
 
 /* ---- the registry as an external store: one cached snapshot, invalidated by events and the tick ---- */
 let version = 0;
@@ -126,6 +127,54 @@ function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: bo
         </button>
       ) : (
         <span />
+      )}
+    </div>
+  );
+}
+
+/* ---- Phase 11: the OS-worker process table (pid, state, CPU, RSS, Kill) ---- */
+
+function WorkersSection() {
+  useSyncExternalStore(subscribeWorkers, workersVersion, workersVersion);
+  const rowsList = workerRows();
+  const disabled = workersDisabled();
+  const mbOf = (b?: number) => (b === undefined ? "—" : `${(b / (1024 * 1024)).toFixed(0)} MB`);
+  return (
+    <div className="proc-section">
+      <div className="proc-head">
+        <span className="proc-title">Workers</span>
+        <em>{rowsList.length}</em>
+      </div>
+      {rowsList.length === 0 ? (
+        <div className="term-empty">
+          {disabled
+            ? "No worker process (disabled, or no binary found) — file hashing runs in the app instead."
+            : "OS worker processes appear here (desktop only)."}
+        </div>
+      ) : (
+        <div className="proc-table">
+          <div className="wrk-row wrk-header">
+            <span>worker</span><span>pid</span><span>state</span><span>cpu</span><span>rss</span><span>restarts</span><span>uptime</span><span />
+          </div>
+          {rowsList.map((w) => (
+            <div key={w.workerId} className="wrk-row" title={w.kinds.length ? `answers: ${w.kinds.join(", ")}` : undefined}>
+              <span className="proc-label ell">{w.workerId}{w.version ? ` v${w.version}` : ""}</span>
+              <span>{w.pid || "—"}</span>
+              <span className={`wrk-state ${w.state}`}>{w.state}</span>
+              <span>{w.cpu === undefined ? "—" : `${w.cpu.toFixed(0)}%`}</span>
+              <span>{mbOf(w.rssBytes)}</span>
+              <span>{w.restarts}</span>
+              <span>{secs(w.uptimeMs)}</span>
+              {w.state === "dead" || w.state === "unavailable" ? (
+                <span />
+              ) : (
+                <button className="chip-btn" title="Kill the process — the supervisor restarts it fresh (this is a restart button, not a funeral)" onClick={() => void run("worker.kill", { workerId: w.workerId })}>
+                  <XCircle size={11} /> Kill
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -290,6 +339,8 @@ export function ProcessesView() {
           </div>
         )}
       </div>
+
+      <WorkersSection />
 
       <HistorySection now={now} />
 

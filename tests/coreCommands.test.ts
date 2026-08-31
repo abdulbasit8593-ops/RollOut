@@ -44,6 +44,7 @@ const EXPECTED = [
   "theme.list", "theme.set", "engine.setMode",
   "plugins.list", "plugins.consent", "plugins.enable", "plugins.disable", "plugins.install", "plugins.uninstall", "plugins.reload",
   "recipes.list", "recipes.apply", "recipes.save", "recipes.delete",
+  "worker.kill",
 ];
 
 describe("core command registry", () => {
@@ -65,6 +66,12 @@ describe("core command registry", () => {
   it("Phase 12: run.show and gen.rerun posture — agent-visible provenance surfaces", () => {
     expect(bus.getSpec("run.show")).toMatchObject({ agentVisible: true, undo: "none", availableWhen: "projectOpen" });
     expect(bus.getSpec("gen.rerun")).toMatchObject({ agentVisible: true, undo: "internal", availableWhen: "canvasOpen" });
+  });
+
+  it("Phase 11: worker.kill posture, and the browser answers NOT_AVAILABLE instead of crashing", async () => {
+    expect(bus.getSpec("worker.kill")).toMatchObject({ agentVisible: true, undo: "none", availableWhen: "always" });
+    const r = await bus.dispatch("worker.kill", { workerId: "media-worker" }); // isTauri is false under vitest
+    expect(!r.ok && r.error.code).toBe("NOT_AVAILABLE");
   });
 
   it("Phase 10: recipes.* posture — agent-visible, undo:none, apply/save need a project; the built-in names real commands", () => {

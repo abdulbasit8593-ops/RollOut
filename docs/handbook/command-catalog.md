@@ -231,6 +231,12 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | `recipes.save` | `name` `count` | none | projectOpen | yes | Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked `<secret>` or were shortened by the log (strings over 200 chars) — replaying either would corrupt data. |
 | `recipes.delete` | `id` | none | always | yes | Delete a saved recipe. Built-ins cannot be deleted. |
 
+## `worker.*`
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `worker.kill` | `workerId` | none | always | yes | Terminate an OS worker process (the Processes Workers section's Kill). The supervisor restarts it fresh — the crash strike counter resets, a kill is a restart button. Desktop only. |
+
 ## `system.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -244,4 +250,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_94 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_95 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
