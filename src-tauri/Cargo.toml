@@ -1,3 +1,8 @@
+# Phase 11: the app is a WORKSPACE root so the media-worker binary shares this
+# lockfile and rides the same cargo check/clippy/test gate (verify.sh).
+[workspace]
+members = ["workers/media-worker"]
+
 [package]
 name = "broll-canvas"
 version = "0.1.0"
