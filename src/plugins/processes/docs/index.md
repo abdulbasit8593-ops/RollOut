@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-processes
-description: Explains the Processes tab of B-Roll Canvas — active and recent runs with Cancel, the queue/ingest/busy counters, the Media card, the engine chip and the action-log tail — and how it is a plain plugin contribution; use when reading run status, cancelling work, or converting another tab to a plugin.
+description: Explains the Processes tab of B-Roll Canvas — active and recent runs with Cancel, the durable per-project History section (Phase 12), the queue/ingest/busy counters, the Media card, the engine chip and the action-log tail — and how it is a plain plugin contribution; use when reading run status, cancelling work, or finding what ran in an earlier session.
 ---
 
 # Processes
@@ -15,6 +15,7 @@ description: Explains the Processes tab of B-Roll Canvas — active and recent r
 - The run registry is read through one cached snapshot (`useSyncExternalStore`) that `run.*` events invalidate — the subscription is made with `ctx.events.on` in `activate`, so deactivating the plugin also unsubscribes.
 - While a run is active a 1 s tick refreshes elapsed times and stall detection; idle, a slow tick keeps the Media card honest.
 - Rows are attributed: a run started by a plugin shows `plugin <id>` on hover.
+- **History (Phase 12):** finished runs persist in `broll-kernel` (the last 2000 per store, oldest dropped first) and the History section shows the OPEN project's tail — loaded on `canvas.opened` (deduped by project), appended live on `run.finished`, filterable by status, 50 rows at a time. `run.show {runId}` (a result card's "Show run" menu item) opens this tab and highlights the run — fetching it from history when it sits beyond the loaded tail.
 
 ## How to extend it
 - A new card: add a `.proc-card` in `ProcessesView.tsx`; read kernel instruments only (`runRegistry`, `mediaService.stats()`, the action log) — never a slice store.

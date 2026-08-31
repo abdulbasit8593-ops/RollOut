@@ -69,6 +69,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Recipes: `broll-kernel` v4 `recipes` store + `src/kernel/services/recipesStore.ts` (templating: exact `{{param}}` keeps the value's type; `{{$N.path}}` reads step N's result); `recipes.save` captures the SUMMARIZED action log and refuses `<secret>`-masked steps.
 - Any Rust change: `cargo check && cargo clippy -- -D warnings && cargo test` before the commit — verify.sh runs them, the pre-commit hook does not.
 
+## History + provenance (Phase 12)
+- Finished runs + the action log persist in `broll-kernel` v5 (`runHistory`/`actionHistory`, 2000 each, FIFO over sortable `${ts16}:${id}` keys; `runKeys` = the `${projectId}:${runKey}` duplicate index). The service (`kernel/services/history.ts`) is enqueue-serialized, error-swallowed, and debounces action-log writes 500 ms — dispatch NEVER waits on IDB; a log clear() discards its buffer (factory reset re-persists no ghosts).
+- `RunRecord.projectId` scopes history — stamp it at every NEW createRun site (the ctx already carries it); the kernel may not read the projects store.
+- Result cards carry `runId` (SCHEMA_VERSION 5, stamp-only): the engine `onRun` callback is the only moment the id can reach the card. Pasted cards KEEP it (historical truth). `gen.rerun` trusts the CARD, not the generator; `run.show` deep-links Processes.
+- The runKey hashes the APP model id + testMode + engineMode + sorted ref identities — never the wire model string (flowClient stays the only file that talks HTTP), and the duplicate toast is a HINT: generation always proceeds.
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

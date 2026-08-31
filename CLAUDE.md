@@ -38,6 +38,15 @@
   in `broll-kernel` v4 and `recipes.save` refuses `<secret>`-masked steps; any
   Rust-touching commit runs `cargo check && cargo clippy -- -D warnings &&
   cargo test` by hand (verify.sh runs them; the pre-commit hook stays JS-only).
+  After Phase 12 (Phase 11 deferred — its plan + approved decisions wait in
+  docs/superpowers/plans): finished runs + the action log PERSIST (`broll-kernel`
+  v5, 2000 each FIFO, per project; the service is enqueue-serialized and
+  error-swallowed — dispatch never waits on IDB); RunRecord carries projectId +
+  runKey (stamp them at every new createRun site); result cards carry runId
+  (SCHEMA_VERSION 5, stamp-only — a migration must never invent fields); the
+  duplicate-request toast hashes the APP model id + testMode + engineMode (NEVER
+  the wire string — flowClient stays the only file that talks HTTP) and
+  generation always proceeds; toasts may carry ONE action button.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

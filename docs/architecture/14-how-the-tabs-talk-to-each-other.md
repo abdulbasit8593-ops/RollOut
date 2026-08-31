@@ -522,7 +522,7 @@ Chapter 12 covers every action. The cross-tab facts:
 | `broll-library` | `items`, `roots` | [libraryStorage.ts:14-18](../../src/library/libraryStorage.ts#L14) | – |
 | `broll-prompts` | `prompts` | [promptsStore.ts:22-26](../../src/prompts/promptsStore.ts#L22) | – |
 | `broll-gallery` | `items`, `roots` | [galleryStore.ts:44-49](../../src/gallery/galleryStore.ts#L44) — written only by the deprecated `useGallery.publish` (no UI caller since Phase 0) | `libraryStore.migrateGalleryData` ([248](../../src/library/libraryStore.ts#L248)), which then deletes it |
-| `broll-kernel` | `probeCache` (v1) | [kernelDb.ts:37](../../src/kernel/services/kernelDb.ts#L37) — VERSIONED (`KERNEL_DB_VERSION`, idempotent upgrade; Phases 7/8/10/12 add stores here) | – |
+| `broll-kernel` | `probeCache` (v1) · `settings`+`secrets` (v2) · `plugins` (v3) · `recipes` (v4) · `runHistory`+`actionHistory`+`runKeys` (v5, Phase 12) | [kernelDb.ts](../../src/kernel/services/kernelDb.ts) — VERSIONED (`KERNEL_DB_VERSION = 5`, idempotent upgrade) | – |
 
 **(c) `localStorage` keys (all `bcv:`).**
 
