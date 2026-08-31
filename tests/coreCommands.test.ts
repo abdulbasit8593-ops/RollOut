@@ -9,6 +9,7 @@ import { registerCoreCommands } from "../src/commands/registerCore";
 import { canvasStore } from "../src/state/canvasStore";
 import { useProjects } from "../src/projects/projectsStore";
 import { COMMAND_NAME_RE, describeCommand } from "../src/kernel/protocol/commands";
+import { expandBuiltIn } from "../src/kernel/services/recipesStore";
 import { assertPayloadSerializable } from "../src/kernel/protocol/events";
 import { SCHEMA_VERSION } from "../src/types";
 import { KEY_ACTIONS } from "../src/shortcuts/keymap";
@@ -56,6 +57,18 @@ describe("core command registry", () => {
     expect(bus.getSpec("canvas.undo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.redo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.addGenerator")!.undo).toBe("internal");
+  });
+
+  it("Phase 10: recipes.* posture — agent-visible, undo:none, apply/save need a project; the built-in names real commands", () => {
+    for (const n of ["recipes.list", "recipes.apply", "recipes.save", "recipes.delete"]) {
+      expect(bus.getSpec(n), n).toMatchObject({ agentVisible: true, undo: "none" });
+    }
+    expect(bus.getSpec("recipes.apply")!.availableWhen).toBe("projectOpen");
+    expect(bus.getSpec("recipes.save")!.availableWhen).toBe("projectOpen");
+    // the shipped recipe must not rot: every expanded step is a registered command
+    for (const s of expandBuiltIn("recipe.imageBatch", { prompt: "x", count: 1 })) {
+      expect(bus.getSpec(s.name), s.name).toBeDefined();
+    }
   });
 
   it("Phase 8: plugins.* management is UI-only (K17) — a non-UI dispatch is REJECTED before anything loads; plugins.list stays agent-visible", async () => {

@@ -18,7 +18,8 @@
 
 use std::collections::HashMap;
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
@@ -35,12 +36,38 @@ const KNOWN_VERSIONS: [&str; 3] = ["2024-11-05", "2025-03-26", "2025-06-18"];
 const FORWARD_TIMEOUT_SECS: u64 = 30;
 /// How many ports to try above the base before giving up (8517, 8518, …).
 const PORT_TRIES: u16 = 10;
+/// Cap on concurrent forwarded calls — an authenticated client cannot fan
+/// unbounded requests into the webview.
+const MAX_PENDING: usize = 256;
 
 pub struct Shared {
     pub token: String,
     pub port: u16,
+    /// Flips false if the server thread dies, so `get_agent_info` never lies.
+    running: AtomicBool,
     /// reqId → the oneshot sender the matching HTTP handler is waiting on.
     pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+}
+
+impl Shared {
+    /// A poisoned mutex (a panic while held) must not kill the gateway for the
+    /// rest of the session — take the data anyway.
+    fn lock_pending(&self) -> MutexGuard<'_, HashMap<String, oneshot::Sender<Value>>> {
+        self.pending.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Removes the pending entry on drop. This is the leak-proofing: if the HTTP
+/// client disconnects, axum DROPS the handler future mid-await and no ordinary
+/// cleanup line runs — only destructors do.
+struct PendingGuard<'a> {
+    shared: &'a Shared,
+    req_id: String,
+}
+impl Drop for PendingGuard<'_> {
+    fn drop(&mut self) {
+        self.shared.lock_pending().remove(&self.req_id);
+    }
 }
 
 /// Managed by Tauri so the `agent_response` / `get_agent_info` commands can see
@@ -66,16 +93,18 @@ pub fn start(app: &mut tauri::App) {
     let shared = Arc::new(Shared {
         token: uuid::Uuid::new_v4().to_string(),
         port,
+        running: AtomicBool::new(true),
         pending: Mutex::new(HashMap::new()),
     });
     app.manage(GatewayHandle(Some(shared.clone())));
     let handle = app.handle().clone();
     std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("agent gateway: tokio runtime");
-        rt.block_on(serve(listener, shared, handle));
+        if let Ok(rt) = tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+            rt.block_on(serve(listener, shared.clone(), handle));
+        }
+        // serve returned (or the runtime failed to build): the gateway is gone
+        // for this session; Settings must say so instead of showing a dead port.
+        shared.running.store(false, Ordering::Relaxed);
     });
 }
 
@@ -98,11 +127,12 @@ struct GwState {
 }
 
 async fn serve(listener: TcpListener, shared: Arc<Shared>, app: AppHandle) {
-    listener
-        .set_nonblocking(true)
-        .expect("agent gateway: nonblocking listener");
-    let listener =
-        tokio::net::TcpListener::from_std(listener).expect("agent gateway: tokio listener");
+    if listener.set_nonblocking(true).is_err() {
+        return; // the caller flips `running` to false
+    }
+    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
+        return;
+    };
     let router = axum::Router::new()
         .route("/health", axum::routing::get(health))
         .route("/mcp", axum::routing::post(mcp))
@@ -132,10 +162,14 @@ fn authorized(shared: &Shared, headers: &HeaderMap) -> bool {
     let Some(v) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) else {
         return false;
     };
-    let Some(given) = v.strip_prefix("Bearer ") else {
+    // RFC 7235: the auth scheme is case-insensitive ("bearer x" must work).
+    let Some((scheme, given)) = v.split_once(' ') else {
         return false;
     };
-    ct_eq(given.as_bytes(), shared.token.as_bytes())
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return false;
+    }
+    ct_eq(given.trim().as_bytes(), shared.token.as_bytes())
 }
 
 /// DNS-rebinding hardening from the MCP streamable-HTTP spec: a browser page on
@@ -144,13 +178,33 @@ fn authorized(shared: &Shared, headers: &HeaderMap) -> bool {
 fn origin_ok(headers: &HeaderMap) -> bool {
     match headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
         None => true,
-        Some(o) => {
-            o.starts_with("http://127.0.0.1")
-                || o.starts_with("http://localhost")
-                || o.starts_with("tauri://")
-                || o.starts_with("https://tauri.")
-        }
+        Some(o) => allowed_origin(o),
     }
+}
+
+/// Exact HOST matching. A prefix check would be the classic origin bug —
+/// "http://localhost.evil.com" starts with "http://localhost" but is an
+/// attacker's page. `tauri.localhost` / `asset.localhost` are the webview's
+/// own origins on Windows (WebView2).
+fn allowed_origin(o: &str) -> bool {
+    if o.starts_with("tauri://") {
+        return true;
+    }
+    let rest = if let Some(r) = o.strip_prefix("http://") {
+        r
+    } else if let Some(r) = o.strip_prefix("https://") {
+        r
+    } else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    // strip a :port — minding the bracketed IPv6 form [::1]:port
+    let host = if let Some(h) = authority.strip_prefix('[') {
+        h.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    matches!(host, "127.0.0.1" | "localhost" | "::1" | "tauri.localhost" | "asset.localhost")
 }
 
 // ---------- forwarding to the webview ----------
@@ -158,6 +212,7 @@ fn origin_ok(headers: &HeaderMap) -> bool {
 enum GwErr {
     Timeout,
     Emit(String),
+    Busy,
 }
 
 impl GwErr {
@@ -165,6 +220,7 @@ impl GwErr {
         match self {
             GwErr::Timeout => "TIMEOUT",
             GwErr::Emit(_) => "EMIT_FAILED",
+            GwErr::Busy => "BUSY",
         }
     }
     fn message(&self) -> String {
@@ -173,19 +229,25 @@ impl GwErr {
                 "the app window did not answer within {FORWARD_TIMEOUT_SECS}s (it may still be starting)"
             ),
             GwErr::Emit(e) => format!("could not reach the app window: {e}"),
+            GwErr::Busy => format!("too many concurrent agent calls (over {MAX_PENDING}) — retry shortly"),
         }
     }
 }
 
 /// Emit `agent://request` and await the webview's `agent_response` for this
-/// reqId. On timeout the pending entry is removed, so a late reply is ignored.
+/// reqId. The PendingGuard removes the map entry on EVERY exit — timeout,
+/// emit failure, success (a no-op then) and, crucially, this future being
+/// dropped because the HTTP client disconnected. Late replies are ignored.
 async fn forward(st: &GwState, method: &str, params: Value) -> Result<Value, GwErr> {
+    if st.shared.lock_pending().len() >= MAX_PENDING {
+        return Err(GwErr::Busy);
+    }
     let req_id = uuid::Uuid::new_v4().to_string();
     let (tx, rx) = oneshot::channel();
-    st.shared.pending.lock().unwrap().insert(req_id.clone(), tx);
+    st.shared.lock_pending().insert(req_id.clone(), tx);
+    let _guard = PendingGuard { shared: &st.shared, req_id: req_id.clone() };
     let payload = json!({ "reqId": req_id, "method": method, "params": params });
     if let Err(e) = st.app.emit("agent://request", payload) {
-        st.shared.pending.lock().unwrap().remove(&req_id);
         return Err(GwErr::Emit(e.to_string()));
     }
     let waited =
@@ -193,10 +255,7 @@ async fn forward(st: &GwState, method: &str, params: Value) -> Result<Value, GwE
     match waited {
         Ok(Ok(v)) => Ok(v),
         // Elapsed, or the sender was dropped without an answer — same outcome.
-        _ => {
-            st.shared.pending.lock().unwrap().remove(&req_id);
-            Err(GwErr::Timeout)
-        }
+        _ => Err(GwErr::Timeout),
     }
 }
 
@@ -204,13 +263,20 @@ async fn forward(st: &GwState, method: &str, params: Value) -> Result<Value, GwE
 
 /// Unauthenticated on purpose (the spec's one open route). Leaks only the app
 /// name, version and where the MCP endpoint lives — never the token or state.
-async fn health() -> axum::Json<Value> {
-    axum::Json(json!({
-        "ok": true,
-        "app": "b-roll-canvas",
-        "version": env!("CARGO_PKG_VERSION"),
-        "mcp": "/mcp",
-    }))
+/// Still origin-checked: a hostile web page should not even fingerprint us.
+async fn health(headers: HeaderMap) -> Response {
+    if !origin_ok(&headers) {
+        return status_json(403, json!({ "error": "forbidden origin" }));
+    }
+    status_json(
+        200,
+        json!({
+            "ok": true,
+            "app": "b-roll-canvas",
+            "version": env!("CARGO_PKG_VERSION"),
+            "mcp": "/mcp",
+        }),
+    )
 }
 
 /// MCP streamable-HTTP endpoint. Rust owns the JSON-RPC/MCP envelope and
@@ -251,8 +317,8 @@ async fn mcp(State(st): State<GwState>, headers: HeaderMap, body: String) -> Res
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            if name.is_empty() {
-                rpc_error(id, -32602, "tools/call needs params.name")
+            if name.is_empty() || name.starts_with("tools/") {
+                rpc_error(id, -32602, "tools/call needs params.name (a tool name, not a protocol method)")
             } else {
                 match forward(&st, name, args).await {
                     Ok(v) => rpc_ok(id, call_result(&v)),
@@ -369,7 +435,7 @@ fn unauthorized() -> Response {
 #[tauri::command]
 pub fn agent_response(state: tauri::State<'_, GatewayHandle>, req_id: String, result: Value) {
     if let Some(shared) = state.0.as_ref() {
-        if let Some(tx) = shared.pending.lock().unwrap().remove(&req_id) {
+        if let Some(tx) = shared.lock_pending().remove(&req_id) {
             let _ = tx.send(result);
         }
     }
@@ -377,12 +443,49 @@ pub fn agent_response(state: tauri::State<'_, GatewayHandle>, req_id: String, re
 
 /// Feeds Settings → Agent. This is the ONLY place the token leaves Rust, and it
 /// is a plain invoke result — never an event, never a log line (M4/M12).
+/// `running` reflects the SERVER THREAD, not just startup — a dead thread must
+/// not leave Settings showing a port that answers nothing.
 #[tauri::command]
 pub fn get_agent_info(state: tauri::State<'_, GatewayHandle>) -> Value {
     match state.0.as_ref() {
-        Some(s) => json!({ "running": true, "port": s.port, "token": s.token }),
-        None => json!({ "running": false }),
+        Some(s) if s.running.load(Ordering::Relaxed) => {
+            json!({ "running": true, "port": s.port, "token": s.token })
+        }
+        _ => json!({ "running": false }),
     }
+}
+
+/// The Settings "Check gateway" button. A webview fetch to 127.0.0.1 is
+/// CROSS-ORIGIN (the page origin is tauri.localhost) and the gateway sends no
+/// CORS headers, so the browser would always report failure — the loopback
+/// probe happens here in Rust instead, where no CORS exists.
+#[tauri::command]
+pub async fn agent_selftest(state: tauri::State<'_, GatewayHandle>) -> Result<Value, String> {
+    let (port, alive) = match state.0.as_ref() {
+        Some(s) => (s.port, s.running.load(Ordering::Relaxed)),
+        None => return Ok(json!({ "ok": false, "detail": "the gateway is not running" })),
+    };
+    if !alive {
+        return Ok(json!({ "ok": false, "detail": "the gateway server thread stopped" }));
+    }
+    let attempt = async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .map_err(|e| e.to_string())?;
+        s.write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut buf = [0u8; 64];
+        let n = s.read(&mut buf).await.map_err(|e| e.to_string())?;
+        Ok::<String, String>(String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string())
+    };
+    Ok(match tokio::time::timeout(std::time::Duration::from_secs(3), attempt).await {
+        Ok(Ok(line)) if line.contains("200") => json!({ "ok": true, "detail": line }),
+        Ok(Ok(line)) => json!({ "ok": false, "detail": line }),
+        Ok(Err(e)) => json!({ "ok": false, "detail": e }),
+        Err(_) => json!({ "ok": false, "detail": "no answer within 3s" }),
+    })
 }
 
 #[cfg(test)]
@@ -396,8 +499,58 @@ mod tests {
         let base = taken.local_addr().unwrap().port();
         let (l, port) = pick_port(base).expect("a nearby port should be free");
         assert_ne!(port, base, "the taken port must be skipped");
-        assert!(port > base && port < base + PORT_TRIES);
+        assert!(port > base && port < base.saturating_add(PORT_TRIES));
         drop(l);
+    }
+
+    #[test]
+    fn allowed_origin_matches_hosts_exactly_never_by_prefix() {
+        for good in [
+            "http://127.0.0.1",
+            "http://127.0.0.1:8517",
+            "http://localhost:5173",
+            "http://[::1]:8517",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+            "http://asset.localhost",
+            "tauri://localhost",
+        ] {
+            assert!(allowed_origin(good), "{good} should be allowed");
+        }
+        for evil in [
+            "http://localhost.evil.com",       // the classic prefix bypass
+            "http://127.0.0.1.evil.com",
+            "https://tauri.evil.com",
+            "http://localhostile.io",
+            "http://evil.com",
+            "file://localhost",
+            "null",
+        ] {
+            assert!(!allowed_origin(evil), "{evil} must be refused");
+        }
+    }
+
+    #[test]
+    fn authorized_requires_a_bearer_token_scheme_case_insensitive() {
+        let shared = Shared {
+            token: "tok-123".into(),
+            port: 1,
+            running: AtomicBool::new(true),
+            pending: Mutex::new(HashMap::new()),
+        };
+        let with = |v: Option<&str>| {
+            let mut h = HeaderMap::new();
+            if let Some(v) = v {
+                h.insert(header::AUTHORIZATION, HeaderValue::from_str(v).unwrap());
+            }
+            authorized(&shared, &h)
+        };
+        assert!(with(Some("Bearer tok-123")));
+        assert!(with(Some("bearer tok-123")), "RFC 7235: scheme is case-insensitive");
+        assert!(!with(Some("Bearer tok-124")));
+        assert!(!with(Some("Basic tok-123")));
+        assert!(!with(Some("tok-123")), "a bare token has no scheme");
+        assert!(!with(None));
     }
 
     #[test]

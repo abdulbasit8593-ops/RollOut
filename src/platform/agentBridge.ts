@@ -48,3 +48,15 @@ export interface AgentInfo {
 export function getAgentInfo(): Promise<AgentInfo> {
   return invoke<AgentInfo>("get_agent_info");
 }
+
+/** The Settings "Check gateway" probe. Runs in RUST (a webview fetch to
+ *  127.0.0.1 is cross-origin and the gateway sends no CORS headers, so the
+ *  browser would always report failure even against a healthy server). */
+export interface AgentSelftest {
+  ok: boolean;
+  detail?: string;
+}
+
+export function agentSelftest(): Promise<AgentSelftest> {
+  return invoke<AgentSelftest>("agent_selftest");
+}

@@ -43,17 +43,26 @@ export function AgentSection() {
   }
 
   const copy = (label: string, text: string) => {
-    void navigator.clipboard?.writeText(text);
-    setCopied(label);
+    // clipboard.writeText rejects when the window is unfocused — only claim
+    // success when it actually resolved, and let the note fade.
+    const p = navigator.clipboard?.writeText(text);
+    if (!p) {
+      setCopied(null);
+      return;
+    }
+    void p
+      .then(() => {
+        setCopied(label);
+        window.setTimeout(() => setCopied(null), 2500);
+      })
+      .catch(() => setCopied(null));
   };
   const checkHealth = async () => {
-    try {
-      const r = await fetch(`http://127.0.0.1:${info.port}/health`);
-      const j = (await r.json()) as { ok?: boolean; version?: string };
-      setHealth(j.ok ? `✓ answering on port ${info.port} (v${j.version ?? "?"})` : "unexpected answer — see the Terminal");
-    } catch {
-      setHealth("✗ not reachable — is another program blocking the port?");
-    }
+    // The probe runs in Rust (agent_selftest): a webview fetch to 127.0.0.1 is
+    // cross-origin with no CORS answer, so it would ALWAYS look failed here.
+    const m = await import("../../platform/agentBridge");
+    const r = await m.agentSelftest().catch((e) => ({ ok: false, detail: String(e) }));
+    setHealth(r.ok ? `✓ the gateway answers on port ${info.port}` : `✗ ${r.detail ?? "no answer"}`);
   };
 
   return (

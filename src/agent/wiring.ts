@@ -28,7 +28,7 @@ export async function startAgentBridge(): Promise<void> {
     getRuns: () => kernel.getRuns(),
     // The only mutation door — source "agent" is what the ⚡ badge keys off.
     dispatch: (name, params, opts) => kernel.dispatch(name, params, opts),
-    listCommands: () => commandBus.listCommands({ agentVisible: true }),
+    listCommands: () => commandBus.listCommands(), // unfiltered: the tools tell "unknown" from "forbidden"
     actionLog: () => commandBus.actionLog.entries(),
     terminal: () =>
       useTerminal.getState().entries.map((e) => ({
@@ -54,8 +54,11 @@ export async function startAgentBridge(): Promise<void> {
     tools: buildAgentTools(deps),
     projectOpen: () => useProjects.getState().activeId !== null,
     // M14: name, outcome and duration only — never params, never the token.
+    // The method string comes from the wire (any /rpc caller): collapse
+    // whitespace and cap it so nobody forges terminal lines or floods the ring.
     log: (e) => {
-      const line = `${e.method} ${e.ok ? "ok" : `failed (${e.code ?? "?"})`} in ${e.durationMs}ms`;
+      const method = e.method.replace(/\s+/g, " ").slice(0, 80);
+      const line = `${method} ${e.ok ? "ok" : `failed (${e.code ?? "?"})`} in ${e.durationMs}ms`;
       if (e.ok) term.info("agent", line);
       else term.warn("agent", line);
     },

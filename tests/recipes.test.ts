@@ -59,8 +59,14 @@ function makeBus(persistence: RecipesPersistence) {
     { name: "t.secretish", title: "secretish", description: "params carry a secret-named key", params: z.object({ token: z.string() }), undo: "none", availableWhen: "always", agentVisible: true },
     () => undefined,
   );
+  const hiddenRan: unknown[] = [];
+  reg(
+    bus,
+    { name: "t.hidden", title: "hidden", description: "a UI-only command", params: z.object({}), undo: "none", availableWhen: "always", agentVisible: false },
+    () => void hiddenRan.push(1),
+  );
   registerRecipesCommands(bus, persistence);
-  return { bus, used };
+  return { bus, used, hiddenRan };
 }
 
 describe("recipes store (broll-kernel v4)", () => {
@@ -202,6 +208,41 @@ describe("recipes.* commands", () => {
     ]);
   });
 
+  it("an agent-applied recipe may only replay agent-visible steps (the escalation guard); a UI apply may replay anything", async () => {
+    const { p, map } = fakePersistence();
+    const { bus, hiddenRan } = makeBus(p);
+    map.set("recipe_mix", {
+      id: "recipe_mix",
+      name: "Mix",
+      params: [],
+      steps: [{ name: "t.make", params: {} }, { name: "t.hidden", params: {} }],
+      createdAt: 1,
+    });
+    const asAgent = await bus.dispatch("recipes.apply", { id: "recipe_mix" }, { source: "agent" });
+    if (!asAgent.ok) throw new Error("the boundary itself should succeed");
+    expect(asAgent.value).toMatchObject({ completed: 1, total: 2, failed: { index: 2, name: "t.hidden", error: { code: "FORBIDDEN" } } });
+    expect(hiddenRan).toHaveLength(0);
+    const asUi = await bus.dispatch("recipes.apply", { id: "recipe_mix" }); // default source "ui"
+    expect(asUi.ok && asUi.value).toEqual({ completed: 2, total: 2 });
+    expect(hiddenRan).toHaveLength(1);
+  });
+
+  it("a missing template param mid-recipe reports the same partial-progress shape a failing step does", async () => {
+    const { p, map } = fakePersistence();
+    const { bus, used } = makeBus(p);
+    map.set("recipe_gap", {
+      id: "recipe_gap",
+      name: "Gap",
+      params: ["x"],
+      steps: [{ name: "t.make", params: {} }, { name: "t.use", params: { p: "{{x}}" } }],
+      createdAt: 1,
+    });
+    const r = await bus.dispatch("recipes.apply", { id: "recipe_gap", params: {} });
+    if (!r.ok) throw new Error("the boundary must not throw — step 1 already ran");
+    expect(r.value).toMatchObject({ completed: 1, total: 2, failed: { index: 2, name: "t.use", error: { code: "MISSING_PARAM" } } });
+    expect(used).toEqual([]);
+  });
+
   it("save captures the last N ok actions (never recipes.*), and refuses masked secrets", async () => {
     const { p, map } = fakePersistence();
     const { bus } = makeBus(p);
@@ -218,6 +259,12 @@ describe("recipes.* commands", () => {
     await bus.dispatch("t.secretish", { token: "hunter2" }); // the log masks token → "<secret>"
     const refused = await bus.dispatch("recipes.save", { name: "Leaky", count: 1 });
     expect(!refused.ok && refused.error.code).toBe("SECRET_IN_PARAMS");
+
+    // A >200-char param is TRUNCATED by the log (with a marker) — replaying it
+    // would write the marker into real data, so save refuses that too.
+    await bus.dispatch("t.use", { p: "y".repeat(250) });
+    const truncated = await bus.dispatch("recipes.save", { name: "Longy", count: 1 });
+    expect(!truncated.ok && truncated.error.code).toBe("SUMMARIZED_PARAMS");
 
     const emptyBus = makeBus(fakePersistence().p).bus;
     const empty = await emptyBus.dispatch("recipes.save", { name: "Nothing", count: 5 });

@@ -32,6 +32,15 @@ const FailedStepSchema = z.object({
   error: z.record(z.string(), z.unknown()),
 });
 
+/** The exact marker shapes summarizeParams (actionLog.ts) writes. */
+const SUMMARY_MARK_RE = /… \(\+\d+ (?:chars|more)\)/;
+function hasSummaryMarks(v: unknown): boolean {
+  if (typeof v === "string") return SUMMARY_MARK_RE.test(v) || v === "{…}" || /^\[\d+ items\]$/.test(v);
+  if (Array.isArray(v)) return v.some(hasSummaryMarks);
+  if (v !== null && typeof v === "object") return Object.values(v as Record<string, unknown>).some(hasSummaryMarks);
+  return false;
+}
+
 export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPersistence = createIdbRecipesPersistence()): void {
   const findStored = async (id: string): Promise<Recipe | undefined> => (await persistence.getAll()).find((r) => r.id === id);
 
@@ -65,7 +74,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
       name: "recipes.apply",
       title: "Apply recipe",
       description:
-        "Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it.",
+        "Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. Steps needing an open canvas fail NOT_AVAILABLE when only a project is open; an agent caller may only replay agent-visible steps.",
       params: z.object({
         id: z.string().describe("recipe id from recipes.list"),
         params: z.record(z.string(), z.unknown()).optional().describe("values for the recipe's placeholders"),
@@ -85,12 +94,32 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
       const steps = builtIn ? expandBuiltIn(id, values) : (await findStored(id))?.steps;
       if (!steps) throw new KernelError("NOT_FOUND", `No recipe "${id}".`, "recipes.list shows what exists.");
       const results: unknown[] = [];
+      const failedAt = (i: number, name: string, error: Record<string, unknown>) => ({
+        completed: i,
+        total: steps.length,
+        failed: { index: i + 1, name, error },
+      });
       for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
-        const resolved = applyTemplate(step.params, values, results);
+        // THE escalation guard (review round): a recipe replayed by an agent may
+        // only contain agent-visible commands — recipes.save captures the USER'S
+        // action log, so without this check an agent could launder any UI-only
+        // command (pickers, engine.setMode…) past the dispatch tool's gate.
+        if (cctx.source === "agent" && bus.getSpec(step.name)?.agentVisible !== true) {
+          return failedAt(i, step.name, { code: "FORBIDDEN", message: `"${step.name}" is not agent-dispatchable` });
+        }
+        // A missing param mid-recipe reports the SAME partial-progress shape a
+        // failing step does — steps 1..i already ran and the caller must know.
+        let resolved: unknown;
+        try {
+          resolved = applyTemplate(step.params, values, results);
+        } catch (e) {
+          const k = e instanceof KernelError ? { code: e.code, message: e.message, ...(e.detail ? { detail: e.detail } : {}) } : { code: "MISSING_PARAM", message: String(e) };
+          return failedAt(i, step.name, k);
+        }
         const r = await cctx.dispatch(step.name, resolved);
         if (!r.ok) {
-          return { completed: i, total: steps.length, failed: { index: i + 1, name: step.name, error: { ...r.error } } };
+          return failedAt(i, step.name, { ...r.error });
         }
         results.push(r.value);
       }
@@ -104,7 +133,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
       name: "recipes.save",
       title: "Save recipe from log",
       description:
-        "Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked <secret>; long params were summarized in the log, so review saved steps.",
+        "Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked <secret> or were shortened by the log (strings over 200 chars) — replaying either would corrupt data.",
       params: z.object({
         name: z.string().min(1).describe("recipe name"),
         count: z.number().int().min(1).max(50).describe("how many recent actions to capture"),
@@ -128,6 +157,16 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
           "SECRET_IN_PARAMS",
           "A captured step carries a masked secret — replaying it would write the mask, not the secret.",
           "Save a shorter range that skips the secret-bearing action.",
+        );
+      }
+      // The action log stores SUMMARIZED params (strings cut at 200 chars,
+      // arrays at 5, depth at 3, each with a marker). Replaying a marker writes
+      // the marker text into real data — refuse, like the secret mask above.
+      if (steps.some((s) => hasSummaryMarks(s.params))) {
+        throw new KernelError(
+          "SUMMARIZED_PARAMS",
+          "A captured step's params were shortened by the log — replaying them would write the shortened text, not the original.",
+          "Save a range that skips the long-param action, or redo it with values under 200 characters.",
         );
       }
       const recipe: Recipe = { id: newId("recipe"), name, params: templateParams(steps), steps, createdAt: Date.now() };

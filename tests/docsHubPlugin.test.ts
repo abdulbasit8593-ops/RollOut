@@ -77,7 +77,7 @@ describe("the Docs Hub plugin", () => {
     const indexed = h.events.filter((e) => e.name === "docsHub.indexed").at(-1)!;
     expect(indexed.ctx?.pluginId).toBe("docs-hub");
     const payload = indexed.payload as { count: number; groups: { id: string; title: string; pages: number }[] };
-    expect(payload.count).toBeGreaterThanOrEqual(14); // 13 handbook pages + the hub's own page
+    expect(payload.count).toBeGreaterThanOrEqual(15); // 14 handbook pages (agent-gateway.md joined in Phase 10) + the hub's own page
     expect(payload.groups.find((g) => g.id === "handbook")).toMatchObject({ title: "Kernel handbook" });
     expect(payload.groups.find((g) => g.id === "docs-hub")).toMatchObject({ title: "Docs Hub", pages: 1 });
     expect(JSON.parse(JSON.stringify(payload))).toEqual(payload); // plain data (the guarded hub already enforced it)

@@ -453,7 +453,14 @@ function showShotProof(blob: Blob, label: string): void {
   const url = URL.createObjectURL(blob);
   const el = document.createElement("div");
   el.className = "shot-proof";
-  el.innerHTML = `<img src="${url}" alt=""/><span>${label}</span>`;
+  // Phase 10 review: label is a user-typed name — build DOM, never innerHTML
+  // (the app's no-innerHTML stance; this was the one remaining sink).
+  const img = document.createElement("img");
+  img.src = url;
+  img.alt = "";
+  const span = document.createElement("span");
+  span.textContent = label;
+  el.append(img, span);
   document.body.appendChild(el);
   setTimeout(() => {
     el.classList.add("out");

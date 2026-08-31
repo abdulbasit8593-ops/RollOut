@@ -50,7 +50,8 @@ export interface AgentToolDeps {
   getRuns(): { active: unknown[]; recent: unknown[] };
   /** The ONLY door to mutations — the wiring binds this to kernel.dispatch. */
   dispatch(name: string, params: unknown, opts: { source: "agent" }): Promise<unknown>;
-  /** Agent-visible command descriptors (bus.listCommands({agentVisible:true})). */
+  /** ALL command descriptors (bus.listCommands() unfiltered) — the tools filter
+   *  by agentVisible themselves, so "unknown" and "forbidden" stay distinct. */
   listCommands(): AgentCommandDescriptor[];
   actionLog(): readonly AgentActionEntry[];
   terminal(): readonly AgentTermEntry[];
@@ -120,7 +121,7 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
       description: "Every agent-visible command with its JSON-Schema params. Dispatch them with the dispatch tool.",
       inputSchema: NO_PARAMS,
       guarded: true,
-      run: () => ({ commands: deps.listCommands() }),
+      run: () => ({ commands: deps.listCommands().filter((c) => c.agentVisible) }),
     },
     {
       name: "describe_command",
@@ -135,7 +136,9 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
       run: (params) => {
         const name = needString(params, "name");
         const d = deps.listCommands().find((c) => c.name === name);
-        if (!d) throw kerr("NOT_FOUND", `no agent-visible command "${name}"`, "list_commands shows what exists");
+        // distinct codes so a small model retries the RIGHT thing (typo vs. off-limits)
+        if (!d) throw kerr("NOT_FOUND", `no command named "${name}"`, "list_commands shows what exists");
+        if (!d.agentVisible) throw kerr("FORBIDDEN", `"${name}" exists but is not agent-visible`);
         return d;
       },
     },
@@ -156,9 +159,8 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
       run: async (params) => {
         const name = needString(params, "name");
         const d = deps.listCommands().find((c) => c.name === name);
-        if (!d || !d.agentVisible) {
-          throw kerr("FORBIDDEN", `"${name}" is not agent-dispatchable`, "list_commands shows what is");
-        }
+        if (!d) throw kerr("UNKNOWN_COMMAND", `no command named "${name}"`, "list_commands shows what exists");
+        if (!d.agentVisible) throw kerr("FORBIDDEN", `"${name}" is not agent-dispatchable`, "list_commands shows what is");
         return await deps.dispatch(name, asObj(params).params ?? {}, { source: "agent" });
       },
     },

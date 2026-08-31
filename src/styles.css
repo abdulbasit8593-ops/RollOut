@@ -2138,8 +2138,9 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .actions-row { display: flex; gap: 8px; align-items: center; padding: 2px 0; color: var(--text-dim); white-space: nowrap; }
 .actions-row.err .actions-ok { color: var(--danger, var(--danger-soft)); }
 .actions-src { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); flex: 0 0 52px; }
-/* Phase 10 (M10): an agent-dispatched action stands out from UI/keyboard ones. */
-.actions-src.src-agent { color: var(--accent, var(--ok)); }
+/* Phase 10 (M10): an agent-dispatched action stands out from UI/keyboard ones
+   — --warn, not --accent, so the badge reads apart from the command name. */
+.actions-src.src-agent { color: var(--warn); }
 /* Phase 10 (M11): the inline save-recipe form at the top of the Actions chip. */
 .actions-savebar { display: flex; gap: 6px; align-items: center; padding: 4px 0 6px; }
 .actions-savebar input { background: transparent; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; font-size: 11px; padding: 2px 6px; width: 130px; }

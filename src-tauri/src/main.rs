@@ -70,7 +70,8 @@ fn main() {
             secret_has,
             secret_delete,
             gateway::agent_response,
-            gateway::get_agent_info
+            gateway::get_agent_info,
+            gateway::agent_selftest
         ])
         .run(tauri::generate_context!())
         .expect("error while running B-Roll Canvas");

@@ -22,7 +22,7 @@ function SaveRecipeBar() {
   const save = async () => {
     const r = await dispatch("recipes.save", { name: name.trim(), count }, { source: "ui" });
     if (r.ok) {
-      setNote(`Saved "${name.trim()}" (${(r.value as { steps: number }).steps} steps) — replay it with recipes.apply`);
+      setNote(`Saved "${name.trim()}" (${(r.value as { steps?: number } | undefined)?.steps ?? 0} steps) — replay it with recipes.apply`);
       setOpen(false);
       setName("");
     } else {

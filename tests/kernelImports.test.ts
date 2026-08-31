@@ -14,6 +14,7 @@ const FORBIDDEN_PACKAGES = [/^react(-dom)?(\/|$)/, /^@xyflow\//, /^@tauri-apps\/
 /** App folders under src/ that are slices/features — a resolved relative import may not land in them. */
 const SLICES = new Set([
   "state", "canvas", "gen", "media", "library", "docs", "prompts", "gallery", "terminal", "projects", "platform", "storage", "preview", "panels", "shortcuts", "commands", "plugins",
+  "agent", // Phase 10 review: the tool layer pulls Tauri + stores — the kernel may not reach it
 ]);
 
 /** Runtime import/export-from/dynamic-import specifiers only — `import type` / `export type` are erased by tsc. */

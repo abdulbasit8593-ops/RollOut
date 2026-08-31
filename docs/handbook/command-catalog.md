@@ -225,8 +225,8 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `recipes.list` | — | none | always | yes | Every recipe — built-ins plus saved ones — with its placeholder params. Apply one with recipes.apply. |
-| `recipes.apply` | `id` `params?` | none | projectOpen | yes | Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. |
-| `recipes.save` | `name` `count` | none | projectOpen | yes | Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked `<secret>`; long params were summarized in the log, so review saved steps. |
+| `recipes.apply` | `id` `params?` | none | projectOpen | yes | Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. Steps needing an open canvas fail NOT_AVAILABLE when only a project is open; an agent caller may only replay agent-visible steps. |
+| `recipes.save` | `name` `count` | none | projectOpen | yes | Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked `<secret>` or were shortened by the log (strings over 200 chars) — replaying either would corrupt data. |
 | `recipes.delete` | `id` | none | always | yes | Delete a saved recipe. Built-ins cannot be deleted. |
 
 ## `system.*`

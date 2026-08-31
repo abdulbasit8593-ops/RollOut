@@ -54,7 +54,7 @@ Reads (`get_*`, `docs_*`, `list_commands`, `describe_*`) touch nothing and leave
 
 A recipe is a saved sequence of commands (see `recipes.*` in the [command catalog](command-catalog.md)). Agents reach them through `dispatch`: `recipes.list`, `recipes.apply {id, params}`, `recipes.save {name, count}`, `recipes.delete {id}`. Placeholders: `"{{prompt}}"` fills from apply's params (a string that is exactly one placeholder keeps the value's type); `"{{$2.nodeId}}"` reads step 2's result — how a later step uses the node an earlier step created. The built-in `recipe.imageBatch {prompt, count}` adds N image generators, sets each prompt, and runs them.
 
-`recipes.save` captures the **action log**, which stores summarized params: long strings are cut at 200 characters and secret-named keys are masked as `<secret>`. The save refuses any step carrying `<secret>` (replaying the mask would corrupt data) — and you should review saved steps for truncation before trusting a recipe.
+`recipes.save` captures the **action log**, which stores summarized params: long strings are cut at 200 characters and secret-named keys are masked as `<secret>`. The save refuses any step carrying `<secret>` **or a truncation marker** — replaying either would write the mask or the cut-off text into real data. And a recipe replayed **by an agent** may only contain agent-visible steps: `recipes.apply` refuses anything else with `FORBIDDEN`, so a saved recipe cannot smuggle UI-only commands past the dispatch tool's gate (a replay you trigger yourself in the app has no such limit).
 
 ## Security
 
@@ -64,7 +64,8 @@ Plain words: **anyone on this computer who has the token can act as you inside t
 - `/mcp` and `/rpc` reject calls without the token (HTTP 401); the token comparison is constant-time.
 - Only `GET /health` is open, and it reveals just the app name, version and the `/mcp` path.
 - The token rotates on every launch, lives only in Settings → Agent, and is never written to logs, events or disk.
-- Requests carrying a browser `Origin` header from a foreign site are refused (DNS-rebinding protection); command-line clients send no Origin and are unaffected.
+- Requests carrying a browser `Origin` header from a foreign site are refused on every route, `/health` included — the host is matched exactly, never by prefix (DNS-rebinding protection); command-line clients send no Origin and are unaffected.
+- A recipe replayed by an agent may only contain agent-visible steps (see Recipes above) — saved recipes are not a side door.
 - `BCV_AGENT_DISABLE=1` (set before launching) turns the whole gateway off.
 
 Treat the token like a password: paste it into agents you trust, nothing else.

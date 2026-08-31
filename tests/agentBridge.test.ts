@@ -9,14 +9,26 @@ import type { AgentRequest, AgentResponseBody, AgentTool, AgentTransport } from 
 import { createAgentBridge } from "../src/kernel/agent/bridge";
 import type { AgentToolDeps } from "../src/agent/tools";
 import { buildAgentTools } from "../src/agent/tools";
+import { createTauriAgentTransport } from "../src/platform/agentBridge";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
+
+// The platform transport is testable because the Tauri modules are mocked —
+// nothing else in this file touches them.
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
 function makeFakeTransport() {
   let handler: ((msg: AgentRequest) => void) | null = null;
+  // kept even after unsubscribe — lets a test call the bridge's handler
+  // directly, proving the BRIDGE (not the fake) drops post-stop requests
+  let captured: ((msg: AgentRequest) => void) | null = null;
   const responses: Array<{ reqId: string; body: AgentResponseBody }> = [];
   let unsubscribed = false;
   const transport: AgentTransport = {
     onRequest(cb) {
       handler = cb;
+      captured = cb;
       return () => {
         unsubscribed = true;
         handler = null;
@@ -29,6 +41,7 @@ function makeFakeTransport() {
   return {
     transport,
     send: (msg: AgentRequest) => handler?.(msg),
+    sendRaw: (msg: AgentRequest) => captured?.(msg),
     responses,
     isUnsubscribed: () => unsubscribed,
   };
@@ -174,12 +187,29 @@ describe("agent bridge (kernel router)", () => {
     expect(f.responses).toHaveLength(1);
   });
 
-  it("stop() unsubscribes from the transport", () => {
+  it("stop() unsubscribes AND the bridge itself drops a request that still reaches it", () => {
     const f = makeFakeTransport();
     const bridge = createAgentBridge({ transport: f.transport, tools: [], projectOpen: () => true });
     bridge.stop();
     expect(f.isUnsubscribed()).toBe(true);
-    f.send({ reqId: "x", method: "tools/list", params: {} });
+    // A late Tauri listener could still hold the handler — call it directly:
+    // the bridge's own stopped flag (not the fake's nulling) must drop it.
+    f.sendRaw({ reqId: "x", method: "tools/list", params: {} });
+    expect(f.responses).toHaveLength(0);
+  });
+
+  it("an in-flight tool finishing after stop() responds nothing, and its timer dies with stop()", async () => {
+    vi.useFakeTimers();
+    const f = makeFakeTransport();
+    let release: (v: unknown) => void = () => {};
+    const pending = new Promise((r) => {
+      release = r;
+    });
+    const bridge = createAgentBridge({ transport: f.transport, tools: [tool("slow", () => pending)], projectOpen: () => true });
+    f.send({ reqId: "s1", method: "slow", params: {} });
+    bridge.stop();
+    release("late");
+    await vi.advanceTimersByTimeAsync(30_000); // past the tool timeout too
     expect(f.responses).toHaveLength(0);
   });
 
@@ -263,12 +293,20 @@ describe("the 14 agent tools", () => {
     for (const t of tools) expect(t.description.length, t.name).toBeGreaterThan(10);
   });
 
-  it("dispatch refuses non-agent-visible commands with FORBIDDEN and never reaches the bus", async () => {
+  it("dispatch tells a hidden command (FORBIDDEN) from a typo (UNKNOWN_COMMAND) and reaches the bus for neither", async () => {
     const { deps, dispatched } = makeFakeDeps();
     const dispatchTool = toolByName(buildAgentTools(deps), "dispatch");
     await expect(dispatchTool.run({ name: "plugins.install", params: {} })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(dispatchTool.run({ name: "does.notExist" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(dispatchTool.run({ name: "does.notExist" })).rejects.toMatchObject({ code: "UNKNOWN_COMMAND" });
     expect(dispatched).toHaveLength(0);
+  });
+
+  it("list_commands hides non-agent-visible commands; describe_command names them FORBIDDEN", async () => {
+    const { deps } = makeFakeDeps();
+    const tools = buildAgentTools(deps);
+    const listed = (await toolByName(tools, "list_commands").run({})) as { commands: Array<{ name: string }> };
+    expect(listed.commands.map((c) => c.name)).toEqual(["canvas.undo"]);
+    await expect(async () => toolByName(tools, "describe_command").run({ name: "plugins.install" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("dispatch, cancel_run and undo all go through the bus with source agent", async () => {
@@ -330,5 +368,48 @@ describe("the 14 agent tools", () => {
     const t = toolByName(buildAgentTools(deps), "describe_command");
     expect(await t.run({ name: "canvas.undo" })).toMatchObject({ name: "canvas.undo" });
     await expect(async () => t.run({ name: "ghost.cmd" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The Tauri transport (src/platform/agentBridge.ts) over mocked Tauri modules:
+// the listen wiring, the respond invoke, and the dispose-before-resolve race.
+// ---------------------------------------------------------------------------
+
+describe("the Tauri agent transport", () => {
+  it("forwards agent://request payloads and unsubscribes through the resolved unlisten", async () => {
+    const un = vi.fn();
+    let eventCb: ((e: { payload: AgentRequest }) => void) | null = null;
+    vi.mocked(listen).mockImplementation(((name: string, cb: (e: { payload: AgentRequest }) => void) => {
+      expect(name).toBe("agent://request");
+      eventCb = cb;
+      return Promise.resolve(un);
+    }) as never);
+    const transport = createTauriAgentTransport();
+    const seen: AgentRequest[] = [];
+    const stop = transport.onRequest((m) => seen.push(m));
+    await Promise.resolve(); // let listen()'s promise hand over the unlisten
+    eventCb!({ payload: { reqId: "r1", method: "get_state", params: {} } });
+    expect(seen).toEqual([{ reqId: "r1", method: "get_state", params: {} }]);
+    stop();
+    expect(un).toHaveBeenCalledTimes(1);
+  });
+
+  it("a stop() landing BEFORE listen resolves still detaches the listener (the disposed race)", async () => {
+    const un = vi.fn();
+    let resolveListen: (u: () => void) => void = () => {};
+    vi.mocked(listen).mockImplementation((() => new Promise((r) => (resolveListen = r))) as never);
+    const transport = createTauriAgentTransport();
+    const stop = transport.onRequest(() => {});
+    stop(); // before the promise resolves
+    resolveListen(un);
+    await Promise.resolve();
+    expect(un).toHaveBeenCalledTimes(1);
+  });
+
+  it("respond rides the agent_response invoke with the reqId and body", async () => {
+    const transport = createTauriAgentTransport();
+    await transport.respond("r9", { ok: true, value: 1 });
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("agent_response", { reqId: "r9", result: { ok: true, value: 1 } });
   });
 });

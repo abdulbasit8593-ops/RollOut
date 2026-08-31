@@ -73,24 +73,33 @@ function toError(e: unknown): { code: string; message: string; detail?: string }
 export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
   const timeoutMs = opts.toolTimeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
   const byName = new Map(opts.tools.map((t) => [t.name, t]));
+  let stopped = false;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
 
   const handle = (msg: AgentRequest): void => {
+    if (stopped) return; // a request slipping in after stop() (late listener) is dropped
     const started = Date.now();
     let responded = false;
     const respond = (body: AgentResponseBody): void => {
-      if (responded) return;
+      if (responded || stopped) return;
       responded = true;
+      // respond may return a PROMISE (the Tauri invoke) — a rejection must not
+      // become an unhandled rejection; the Rust 30s timeout covers the caller.
+      void Promise.resolve()
+        .then(() => opts.transport.respond(msg.reqId, body))
+        .catch(() => {
+          /* the transport is gone (window closing) — nothing left to tell */
+        });
       try {
-        void opts.transport.respond(msg.reqId, body);
+        opts.log?.({
+          method: msg.method,
+          ok: body.ok,
+          durationMs: Date.now() - started,
+          ...(body.ok ? {} : { code: body.error.code }),
+        });
       } catch {
-        // The transport is gone (window closing) — nothing left to tell.
+        /* a throwing log hook must never break the event listener */
       }
-      opts.log?.({
-        method: msg.method,
-        ok: body.ok,
-        durationMs: Date.now() - started,
-        ...(body.ok ? {} : { code: body.error.code }),
-      });
     };
 
     // tools/list is the MCP protocol layer, not a tool — never guarded, so
@@ -122,7 +131,7 @@ export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
         ok: false,
         error: {
           code: "NO_PROJECT",
-          message: "Open a project first.",
+          message: "Open a project in the app first.",
           detail: "Call get_state to see status; dispatch project.enter to open a project.",
         },
       });
@@ -130,6 +139,7 @@ export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
     }
 
     const timer = setTimeout(() => {
+      timers.delete(timer);
       respond({
         ok: false,
         error: {
@@ -138,6 +148,7 @@ export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
         },
       });
     }, timeoutMs);
+    timers.add(timer);
     void (async () => {
       try {
         const value = await tool.run(msg.params);
@@ -146,6 +157,7 @@ export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
         respond({ ok: false, error: toError(e) });
       } finally {
         clearTimeout(timer);
+        timers.delete(timer);
       }
     })();
   };
@@ -153,7 +165,10 @@ export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
   const unsubscribe = opts.transport.onRequest(handle);
   return {
     stop() {
+      stopped = true; // in-flight tools finish silently: respond() short-circuits
       unsubscribe();
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
     },
   };
 }
