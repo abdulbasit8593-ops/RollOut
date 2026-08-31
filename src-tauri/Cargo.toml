@@ -17,3 +17,10 @@ serde_json = "1"
 # Phase 7: plugin secrets in Windows Credential Manager. `windows-native` is REQUIRED —
 # keyring 3 falls back to a mock store that persists nothing without a platform feature.
 keyring = { version = "3", features = ["windows-native"] }
+# Phase 10 (Q1): the MCP agent gateway. axum is the only genuinely new crate —
+# tokio and uuid were already compiled transitively (tauri's own HTTP stack) and
+# are promoted to direct deps with the features the server needs (`sync` = the
+# oneshot channels that pair an HTTP request with the webview's answer).
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+uuid = { version = "1", features = ["v4"] }

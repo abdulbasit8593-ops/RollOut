@@ -1,8 +1,11 @@
 // B-Roll Canvas — the Rust side is deliberately minimal. Everything (probing,
 // thumbnails, storage) happens in the webview; Rust only provides the window,
-// the asset protocol for local file playback, the file-open dialog and —
-// since Phase 7 — the OS keychain for plugin secrets.
+// the asset protocol for local file playback, the file-open dialog, the OS
+// keychain for plugin secrets (Phase 7) and the localhost MCP agent gateway
+// (Phase 10, `gateway.rs`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod gateway;
 
 use keyring::{Entry, Error as KeyringError};
 
@@ -54,7 +57,21 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![secret_set, secret_get, secret_has, secret_delete])
+        // Phase 10: the agent gateway starts here (default ON per Q2; set
+        // BCV_AGENT_DISABLE=1 to keep it off). `start` also manages the state
+        // the two gateway commands read, so it runs even when disabled.
+        .setup(|app| {
+            gateway::start(app);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            secret_set,
+            secret_get,
+            secret_has,
+            secret_delete,
+            gateway::agent_response,
+            gateway::get_agent_info
+        ])
         .run(tauri::generate_context!())
         .expect("error while running B-Roll Canvas");
 }
