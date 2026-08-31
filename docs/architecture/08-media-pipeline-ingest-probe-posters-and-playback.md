@@ -219,7 +219,7 @@ Same as above except step 9 uses `probeImage` ([`probe.ts:102-111`](../../src/me
 
 ### 5.1 [`src/media/probe.ts`](../../src/media/probe.ts) — learn facts about a file and draw its poster, inside the webview
 
-**Purpose.** Given a loadable URL and a kind, return `{ durationSec?, width, height, poster: Blob, avgColor }`. The header comment says why it works this way: "No ffmpeg, no sidecar — WebView2's own decoders do the work" ([`probe.ts:1-6`](../../src/media/probe.ts#L1)).
+**Purpose.** Given a loadable URL and a kind, return `{ durationSec?, width, height, poster: Blob, avgColor }`. The header comment says why it works this way: "No ffmpeg, no sidecar — WebView2's own decoders do the work" ([`probe.ts:1-6`](../../src/media/probe.ts#L1)). *(Phase 11 note: probing still lives here in the webview, and that sentence still holds for THIS module — but the OS-worker protocol now reserves a `probeMeta` task as the slot where ffmpeg-grade probing would plug in later; see `docs/handbook/workers.md`.)*
 
 | Export | What it does | Who calls it |
 | --- | --- | --- |

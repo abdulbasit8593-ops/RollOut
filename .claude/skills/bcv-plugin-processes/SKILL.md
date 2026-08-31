@@ -17,6 +17,7 @@ description: Explains the Processes tab of B-Roll Canvas — active and recent r
 - While a run is active a 1 s tick refreshes elapsed times and stall detection; idle, a slow tick keeps the Media card honest.
 - Rows are attributed: a run started by a plugin shows `plugin <id>` on hover.
 - **History (Phase 12):** finished runs persist in `broll-kernel` (the last 2000 per store, oldest dropped first) and the History section shows the OPEN project's tail — loaded on `canvas.opened` (deduped by project), appended live on `run.finished`, filterable by status, 50 rows at a time. `run.show {runId}` (a result card's "Show run" menu item) opens this tab and highlights the run — fetching it from history when it sits beyond the loaded tail.
+- **Workers (Phase 11):** the OS-worker process table — pid, state (running / unresponsive / crashed / dead), CPU, RSS, restarts, uptime (1 Hz metrics from the supervisor) and a **Kill** button dispatching the core `worker.kill` (the supervisor restarts the worker fresh; the crash strike counter resets). Fed by the `worker://event` / `worker://metrics` Tauri events through `src/worker/workersStore.ts`. Desktop only; the browser build shows the honest empty state.
 
 ## How to extend it
 - A new card: add a `.proc-card` in `ProcessesView.tsx`; read kernel instruments only (`runRegistry`, `mediaService.stats()`, the action log) — never a slice store.

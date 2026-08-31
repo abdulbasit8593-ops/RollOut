@@ -157,6 +157,7 @@
 ## H
 
 - **handle** — the small dot on a node where an edge starts (source) or ends (target). Ids used here: `"out"`, `"in"`, `"ref"`, `"frameFirst"`, `"frameLast"`, `"note"`, `"note-out"`. *(04, 05)*
+- **heartbeat (worker)** — the `{type:"heartbeat"}` line an OS worker prints every 500 ms so the supervisor knows it is alive; 3 missed beats flag the worker (and its runs) `unresponsive`, a flag that clears when beats resume. *(03, 17; handbook workers.md)*
 - **hash / SHA-256 / fingerprint** — a hash turns any bytes into a fixed-length digest; same input ⇒ same digest. The Library hashes the first 128 KB + last 128 KB + size of a file with `crypto.subtle.digest("SHA-256", …)`. *(03, 11)*
 - **headless** — running with no window and no DOM (tests in Node). Detected with `typeof window === "undefined"`. *(09)*
 - **HMR (hot module replacement)** — the dev server pushes only the changed piece into the running page without a full reload; React Fast Refresh keeps component state. *(02)*
@@ -234,6 +235,7 @@
 
 - **narrate** — write a human-readable line into the Terminal (`log(tag, text)` or `term.info(...)`). *(09)*
 - **`NodeChange` / `EdgeChange` / `applyNodeChanges`** — React Flow's small "something changed" messages and the helper that applies them to our arrays. *(05)*
+- **NDJSON** — "newline-delimited JSON": one complete JSON object per line, the worker wire format (each line is a hello/heartbeat/task/result/log message; `src/kernel/protocol/worker.ts` is the authority). *(17; handbook workers.md)*
 - **node-type registry** — the kernel module (`src/kernel/registry/nodeTypes.ts`) that holds the node-type manifests and answers for them: `connectionVerdict`, `capacityConflicts`, `minimapColorFor`, `defaultsFor`, `describeNodeTypes`. DOM-free, store-free; `FlowCanvas` builds React Flow's `nodeTypes` table from it. *(05, 17)*
 - **`nodes.describe` / teaching card** — the agent-visible command that returns the manifests' agent text, port tables (kernel-owned ports omitted), the data types and the connection rules in words; `query` filters by substring. *(17)*
 - **`node_modules/`** — the folder npm fills with packages; never edited, never committed. *(02)*
@@ -329,6 +331,7 @@
 - **StrictMode** — a React development-only wrapper that runs effects twice to catch bugs; the `booted` ref guards `initApp()` against it. *(02, 04)*
 - **`structuredClone`** — a built-in deep copy of plain data (objects, arrays, Blobs, ArrayBuffers); throws on functions. *(04)*
 - **subscribe** — "call me whenever this changes": components via the store hook, plain code via `store.subscribe(...)` (the autosave). *(04)*
+- **supervisor (worker)** — the Rust module (`src-tauri/src/supervisor.rs`, Phase 11) that spawns worker processes, watches their heartbeats, restarts them after crashes (max 3, growing backoff; a manual Kill resets the count), and streams their events/metrics to the webview as `worker://event` / `worker://metrics`. *(03, 17; handbook workers.md)*
 - **supply-chain attack** — when a library you install (npm/crates.io) is malicious or hacked and runs with your app's powers. *(03)*
 
 ## T
@@ -373,6 +376,7 @@
 - **WebM** — an open video format browsers can record and play. *(09)*
 - **webview / WebView2** — a browser engine embedded in a native window with no address bar; on Windows it is WebView2 (Edge/Chromium, already installed), so "what can the app decode" = "what Edge can decode". *(01, 03)*
 - **wire / on the wire** — what is actually sent over HTTP, as opposed to what the UI shows. *(09)*
+- **worker (OS worker)** — a separate helper PROCESS the app runs (Phase 11; the first is `media-worker`, which hashes library files byte-for-byte identically to the in-page fingerprint). Crashes are isolated: the app survives, the supervisor restarts it, in-flight tasks fail `WORKER_GONE` and callers fall back to the webview path. Not to be confused with the library's metadata *sidecar* file. *(03, 11, 17; handbook workers.md)*
 - **`WorkspaceIndex`** — `{ order: string[], activeId }`: the tab order and last active canvas, stored under key `"index"` in the `meta` store. *(04)*
 
 ## X

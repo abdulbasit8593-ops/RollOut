@@ -75,6 +75,12 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - Result cards carry `runId` (SCHEMA_VERSION 5, stamp-only): the engine `onRun` callback is the only moment the id can reach the card. Pasted cards KEEP it (historical truth). `gen.rerun` trusts the CARD, not the generator; `run.show` deep-links Processes.
 - The runKey hashes the APP model id + testMode + engineMode + sorted ref identities — never the wire model string (flowClient stays the only file that talks HTTP), and the duplicate toast is a HINT: generation always proceeds.
 
+## OS workers (Phase 11)
+- Spawn from RUST only (`src-tauri/src/supervisor.rs`, tokio::process, CREATE_NO_WINDOW) — zero capability entries; the webview must never gain process-spawning. The worker wire is NDJSON; `src/kernel/protocol/worker.ts` is the authority and the Rust sides mirror it.
+- `src/kernel/workers/client.ts` gets its transport INJECTED (never Tauri); worker traffic rides `worker://event`/`worker://metrics` Tauri events — the hub sees only `worker.statusChanged`.
+- The media-worker `hash_file` must stay BYTE-IDENTICAL to `libraryFs.fingerprintPath` (empty tail ≤128 KB, the overlap band, big-endian size, caller-trusted size) — the two-language pinned parity fixtures (`tests/workerHash.test.ts` + the crate tests) are the drift gate.
+- `unresponsive` is a stored RunRecord FLAG (`setUnresponsive`), never a status; a worker crash maps to `interrupted` + the stderr tail. Library scans are `library.scan` runs — cancellable, worker-hashed behind `kernel.workerHash`, in-page fallback per file (I1).
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

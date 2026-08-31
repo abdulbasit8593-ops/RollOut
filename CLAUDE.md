@@ -46,7 +46,18 @@
   (SCHEMA_VERSION 5, stamp-only — a migration must never invent fields); the
   duplicate-request toast hashes the APP model id + testMode + engineMode (NEVER
   the wire string — flowClient stays the only file that talks HTTP) and
-  generation always proceeds; toasts may carry ONE action button.
+  generation always proceeds; toasts may carry ONE action button. After Phase 11
+  (executed last): workers are spawned FROM RUST (supervisor.rs, tokio::process
+  — zero capability entries ever; the webview must stay unable to run programs);
+  the NDJSON worker wire's authority is src/kernel/protocol/worker.ts; worker
+  traffic rides worker://event / worker://metrics (Tauri events), never the hub
+  (the one hub summary is worker.statusChanged); the media-worker hash MUST stay
+  byte-identical to libraryFs.fingerprintPath (the pinned two-language parity
+  fixtures are the gate — change one side only and a test goes red); library
+  scans are cancellable `library.scan` runs, worker-hashed behind
+  kernel.workerHash with the in-page fallback (I1); "unresponsive" is a stored
+  RunRecord FLAG, never a status; a new worker = a workspace member under
+  src-tauri/workers/ + bundle.externalBin + scripts/build-worker.mjs.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.
