@@ -24,7 +24,8 @@ import {
 } from "./libraryCore";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
-import { attachCancel, createRun, progress as runProgress, safeTransition } from "../kernel/runs/runRegistry";
+import { attachCancel, createRun, progress as runProgress, safeTransition, setUnresponsive } from "../kernel/runs/runRegistry";
+import { eventHub } from "../kernel/events/hub";
 import { useProjects } from "../projects/projectsStore";
 import { settingsService } from "../state/settingsWiring";
 import { getWorkerClient } from "../worker/wiring";
@@ -201,6 +202,16 @@ export const useLibrary = create<LibraryState>((set, get) => {
     const client = getWorkerClient();
     const useWorker = isTauri && settingsService.get<boolean>("kernel", "workerHash") !== false && client?.available() === true;
     let fallbackWarned = false;
+    // While this run rides the worker, the supervisor's heartbeat verdict is
+    // OUR verdict: `unresponsive` is a stored flag on the run (never a status),
+    // cleared the moment beats resume — or when the worker is replaced/lost
+    // (the per-file fallback takes over then).
+    const offWorkerStatus = useWorker
+      ? eventHub.on("worker.statusChanged", (e) => {
+          const p = e.payload as { state?: string };
+          setUnresponsive(run.runId, p.state === "unresponsive");
+        })
+      : null;
     try {
       const entries = await scanRoot(
         root,
@@ -208,7 +219,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
           set((s) => ({
             scanning: { ...s.scanning, [root.id]: `${p.hashed}/${p.found} fingerprinted` },
           }));
-          runProgress(run.runId, p.found > 0 ? (p.hashed / p.found) * 100 : undefined, `${p.hashed}/${p.found} fingerprinted${useWorker ? " (worker)" : ""}`);
+          runProgress(run.runId, p.found > 0 ? (p.hashed / p.found) * 100 : undefined, `${p.hashed}/${p.found} fingerprinted${useWorker && !fallbackWarned ? " (worker)" : ""}`);
         },
         {
           hashPath: useWorker && client ? (abs, size) => client.hashFile(abs, size) : undefined,
@@ -233,13 +244,15 @@ export const useLibrary = create<LibraryState>((set, get) => {
       queueProbes();
       safeTransition(run.runId, "done");
     } catch (e) {
-      if (cancelled || (e as { code?: string }).code === "SCAN_CANCELLED") {
+      if (cancelled || (e as { code?: string } | null)?.code === "SCAN_CANCELLED") {
         safeTransition(run.runId, "cancelled"); // partial results are DISCARDED — honest
       } else {
+        // the failed run + the Terminal line ARE the report — every caller is
+        // fire-and-forget, so a rethrow would only be an unhandled rejection
         safeTransition(run.runId, "failed", e);
-        throw e;
       }
     } finally {
+      offWorkerStatus?.();
       set((s) => {
         const scanning = { ...s.scanning };
         delete scanning[root.id];

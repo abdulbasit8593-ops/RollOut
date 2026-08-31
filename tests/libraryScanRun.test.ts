@@ -17,6 +17,7 @@ vi.mock("../src/library/libraryFs", async (orig) => ({
   writeRootManifest: vi.fn(async () => {}),
 }));
 
+import { eventHub } from "../src/kernel/events/hub";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
 import { scanRoot } from "../src/library/libraryFs";
 import { useLibrary } from "../src/library/libraryStore";
@@ -74,6 +75,36 @@ describe("library scans are kernel runs (worker-hashed behind the flag)", () => 
     vi.mocked(getWorkerClient).mockReturnValue(null); // no worker at all
     await useLibrary.getState().rescanRoot("r1");
     expect(fakeClient.hashFile).not.toHaveBeenCalled();
+  });
+
+  it("a worker-riding run wears the supervisor's heartbeat verdict as the unresponsive FLAG (review: the reserved word goes live)", async () => {
+    vi.mocked(getWorkerClient).mockReturnValue(fakeClient as never);
+    vi.mocked(scanRoot).mockImplementation(async () => {
+      const active = runRegistry.getRuns().active.find((r) => r.kind === "library.scan")!;
+      // the wiring's hub summary lands mid-scan — delivery is a microtask
+      eventHub.emit("worker.statusChanged", { workerId: "media-worker", state: "unresponsive" });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(runRegistry.getRuns().active.find((r) => r.runId === active.runId)?.unresponsive).toBe(true);
+      eventHub.emit("worker.statusChanged", { workerId: "media-worker", state: "running" });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(runRegistry.getRuns().active.find((r) => r.runId === active.runId)?.unresponsive).toBeUndefined();
+      return [];
+    });
+    await useLibrary.getState().rescanRoot("r1");
+    expect(scanRuns()[0]).toMatchObject({ status: "done" });
+    // after the run ends its listener is gone — a late verdict flips nothing
+    eventHub.emit("worker.statusChanged", { workerId: "media-worker", state: "unresponsive" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(scanRuns()[0].unresponsive).toBeUndefined();
+  });
+
+  it("a failed scan reports through the run, not an unhandled rejection (review: callers are fire-and-forget)", async () => {
+    vi.mocked(scanRoot).mockImplementation(async () => {
+      throw new Error("disk on fire");
+    });
+    await useLibrary.getState().rescanRoot("r1"); // must NOT throw
+    expect(scanRuns()[0]).toMatchObject({ status: "failed" });
+    expect(useLibrary.getState().scanning).toEqual({});
   });
 
   it("cancelling the run stops the scan between files and DISCARDS partial results", async () => {

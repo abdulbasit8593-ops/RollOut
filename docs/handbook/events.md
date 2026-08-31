@@ -65,7 +65,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `plugin.installed` | `kernel/plugins/installed.ts` — an installed plugin was discovered for the first time, installed/replaced via `plugins.install`, or reloaded (Phase 8) | microtask | `{ pluginId, version, origin: "appData" }`; ctx `pluginId` |
 | `plugin.disabled` | `kernel/plugins/host.ts` — `setEnabled(id, false)` marked the plugin `disabled` (reached via the toggle, a consent decline, a changed-code replace, and at the end of every uninstall) (Phase 8) | microtask | `{ pluginId }`; ctx `pluginId` |
 | `docsHub.indexed` | the docs-hub plugin — the documentation index was (re)built: at activation and on every `plugin.*` change (Phase 8) | microtask | `{ count, groups: [{ id, title, pages }] }` — counts and titles only, never markdown bodies; ctx `pluginId: "docs-hub"` |
-| `worker.statusChanged` | the worker wiring — an OS worker's lifecycle moved (spawned/hello → running, unresponsive, responsive, crashed, dead, unavailable) (Phase 11). The raw supervisor traffic rides the TAURI events `worker://event` / `worker://metrics`, never the hub — this is the one hub-visible summary | microtask | `{ workerId, state }` |
+| `worker.statusChanged` | the worker wiring — an OS worker's lifecycle moved; `state` is one of starting (spawned, no hello yet), running (hello / heartbeats resumed), unresponsive, crashed, dead, unavailable (Phase 11). The raw supervisor traffic rides the TAURI events `worker://event` / `worker://metrics`, never the hub — this is the one hub-visible summary, and the scan run wears its unresponsive verdict as the RunRecord flag | microtask | `{ workerId, state }` |
 
 ## The `canvas.changed` warning
 

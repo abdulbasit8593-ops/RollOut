@@ -31,5 +31,6 @@ axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "process"] }
 uuid = { version = "1", features = ["v4"] }
 # Phase 11 (Q2): worker CPU/RSS metrics, 1 Hz. Pre-1.0 — pinned EXACTLY (its
-# API renames across minor versions).
-sysinfo = "=0.39.6"
+# API renames across minor versions), default features OFF as approved: the
+# `system` feature alone carries process CPU/RSS; no disks/network/components.
+sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }

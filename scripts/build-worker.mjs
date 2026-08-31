@@ -13,14 +13,18 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const srcTauri = join(fileURLToPath(new URL("..", import.meta.url)), "src-tauri");
-const TRIPLE = "x86_64-pc-windows-msvc"; // this machine (rustc -vV host)
+// the HOST triple, asked of rustc itself — a hardcoded one silently mis-names
+// the binary on any other machine and fails `tauri build` with a bare ENOENT
+const TRIPLE = /^host: (.+)$/m.exec(execSync("rustc -vV", { encoding: "utf8" }))?.[1];
+if (!TRIPLE) throw new Error("could not read the host triple from `rustc -vV`");
+const EXE = process.platform === "win32" ? ".exe" : "";
 
 console.log("== building media-worker (release)");
 execSync("cargo build --release -p media-worker", { cwd: srcTauri, stdio: "inherit" });
 
 const out = join(srcTauri, "binaries");
 mkdirSync(out, { recursive: true });
-const from = join(srcTauri, "target", "release", "media-worker.exe");
-const to = join(out, `media-worker-${TRIPLE}.exe`);
+const from = join(srcTauri, "target", "release", `media-worker${EXE}`);
+const to = join(out, `media-worker-${TRIPLE}${EXE}`);
 copyFileSync(from, to);
 console.log(`== worker binary ready: ${to}`);

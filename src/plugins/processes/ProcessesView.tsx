@@ -104,7 +104,9 @@ function HeaderRow() {
 function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: boolean }) {
   const waited = r.startedAt !== undefined ? r.startedAt - r.createdAt : now - r.createdAt;
   const elapsed = r.startedAt !== undefined ? (r.endedAt ?? now) - r.startedAt : 0;
-  const statusClass = r.stalled ? "stalled" : r.status;
+  // unresponsive (the worker supervisor's heartbeat verdict, a stored flag)
+  // wears the stalled badge — same meaning, a different witness
+  const statusClass = r.stalled || r.unresponsive ? "stalled" : r.status;
   const progress = r.progress?.pct !== undefined ? `${Math.round(r.progress.pct)}% ${r.progress.note ?? ""}` : (r.progress?.note ?? "");
   return (
     <div className={`proc-row ${statusClass}${highlight ? " reveal" : ""}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
@@ -117,7 +119,7 @@ function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: bo
       ) : (
         <span />
       )}
-      <span className={`proc-status ${statusClass}`}>{r.stalled ? "stalled" : r.status}</span>
+      <span className={`proc-status ${statusClass}`}>{r.unresponsive ? "unresponsive" : r.stalled ? "stalled" : r.status}</span>
       <span className="proc-ms" title="waited for a slot">{secs(waited)}</span>
       <span className="proc-ms" title="running time">{r.startedAt !== undefined ? secs(elapsed) : "—"}</span>
       <span className="proc-note ell">{r.error ? r.error.message : progress}</span>
@@ -148,7 +150,7 @@ function WorkersSection() {
       {rowsList.length === 0 ? (
         <div className="term-empty">
           {disabled
-            ? "No worker process (disabled, or no binary found) — file hashing runs in the app instead."
+            ? "Workers are disabled (BCV_WORKER_DISABLE) — file hashing runs in the app instead."
             : "OS worker processes appear here (desktop only)."}
         </div>
       ) : (
@@ -157,10 +159,14 @@ function WorkersSection() {
             <span>worker</span><span>pid</span><span>state</span><span>cpu</span><span>rss</span><span>restarts</span><span>uptime</span><span />
           </div>
           {rowsList.map((w) => (
-            <div key={w.workerId} className="wrk-row" title={w.kinds.length ? `answers: ${w.kinds.join(", ")}` : undefined}>
-              <span className="proc-label ell">{w.workerId}{w.version ? ` v${w.version}` : ""}</span>
+            <div key={w.workerId} className="wrk-row" title={w.reason || undefined}>
+              <span className="proc-label">
+                <span className="ell">{w.workerId}{w.version ? ` v${w.version}` : ""}</span>
+                {/* the spec's "kind" column: what this worker answers */}
+                <span className="wrk-kinds ell">{w.kinds.length ? w.kinds.join(", ") : "—"}</span>
+              </span>
               <span>{w.pid || "—"}</span>
-              <span className={`wrk-state ${w.state}`}>{w.state}</span>
+              <span className={`wrk-state ${w.state}`} title={w.reason || undefined}>{w.state}</span>
               <span>{w.cpu === undefined ? "—" : `${w.cpu.toFixed(0)}%`}</span>
               <span>{mbOf(w.rssBytes)}</span>
               <span>{w.restarts}</span>

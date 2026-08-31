@@ -17,6 +17,8 @@ export interface WorkerRow {
   uptimeMs: number;
   cpu?: number;
   rssBytes?: number;
+  /** the honest sentence behind an unavailable/dead state */
+  reason?: string;
 }
 
 let rows = new Map<string, WorkerRow>();
@@ -62,11 +64,13 @@ export function seedWorkers(info: WorkerInfo): void {
 export function applyWorkerEvent(evt: SupervisorEvent): void {
   switch (evt.type) {
     case "spawned":
+      // "starting" until the hello lands — kinds/version are still unknown
       patch(evt.workerId, (r) => {
         r.pid = evt.pid;
-        r.state = "running";
+        r.state = "starting";
         r.restarts = evt.restarts;
         r.uptimeMs = 0;
+        r.reason = undefined;
       });
       break;
     case "hello":
@@ -91,16 +95,25 @@ export function applyWorkerEvent(evt: SupervisorEvent): void {
       patch(evt.workerId, (r) => {
         r.state = evt.willRestart ? "crashed" : "dead";
         r.restarts = evt.restarts;
+        // metrics stop with the process — a frozen CPU% would be a lie
+        r.cpu = undefined;
+        r.rssBytes = undefined;
       });
       break;
     case "dead":
       patch(evt.workerId, (r) => {
         r.state = "dead";
+        r.cpu = undefined;
+        r.rssBytes = undefined;
       });
       break;
     case "unavailable":
-      disabled = true;
-      notify();
+      // no worker PROCESS (no binary / spawn failed) — a row with the honest
+      // reason; `disabled` stays what the seed said (BCV_WORKER_DISABLE only)
+      patch("media-worker", (r) => {
+        r.state = "unavailable";
+        r.reason = evt.reason;
+      });
       break;
     default:
       break; // result/progress/log never touch the table

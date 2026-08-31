@@ -12,8 +12,9 @@
 //          dedupe; at or under 128 KB the tail is EMPTY),
 //   size = the CALLER's declared size as 8 bytes BIG-endian (the webview
 //          trusts its stat the same way — parity requires trusting the input).
-// The cross-language fixtures below pin five sizes around the 128 KB boundary;
-// the same hex literals live in tests/workerHash.test.ts.
+// The cross-language fixtures below pin five sizes around the 128 KB boundary
+// plus a lying-size case; the same hex literals live in tests/workerHash.test.ts
+// and tests/libraryFsFallback.test.ts.
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
@@ -72,11 +73,17 @@ fn handle_task(msg: &Value) {
     let payload = msg.get("payload").cloned().unwrap_or(Value::Null);
     let reply = match kind {
         "hashFile" => {
+            // A missing size must NOT default to 0 — hashing head-of-nothing
+            // plus 0u64 yields a perfectly-shaped digest no webview run would
+            // ever produce, silently forking library item identity.
             let path = payload.get("path").and_then(Value::as_str).unwrap_or("");
-            let size = payload.get("size").and_then(Value::as_u64).unwrap_or(0);
-            match hash_file(std::path::Path::new(path), size) {
-                Ok(hash) => json!({ "type": "result", "taskId": task_id, "ok": true, "value": { "hash": hash } }),
-                Err(e) => json!({ "type": "result", "taskId": task_id, "ok": false, "error": { "code": "HASH_FAILED", "message": e.to_string(), "detail": path } }),
+            match payload.get("size").and_then(Value::as_u64) {
+                _ if path.is_empty() => json!({ "type": "result", "taskId": task_id, "ok": false, "error": { "code": "BAD_PAYLOAD", "message": "hashFile needs a non-empty path" } }),
+                None => json!({ "type": "result", "taskId": task_id, "ok": false, "error": { "code": "BAD_PAYLOAD", "message": "hashFile needs a u64 size (the caller's stat)" } }),
+                Some(size) => match hash_file(std::path::Path::new(path), size) {
+                    Ok(hash) => json!({ "type": "result", "taskId": task_id, "ok": true, "value": { "hash": hash } }),
+                    Err(e) => json!({ "type": "result", "taskId": task_id, "ok": false, "error": { "code": "HASH_FAILED", "message": e.to_string(), "detail": path } }),
+                },
             }
         }
         // the protocol slot exists; nothing consumes it yet (the plan's stated stub)
@@ -162,5 +169,18 @@ mod tests {
     #[test]
     fn a_missing_file_is_an_error_not_a_panic() {
         assert!(hash_file(std::path::Path::new("Z:/definitely/not/here.bin"), 10).is_err());
+    }
+
+    /// The stale-stat lane: 100 000 real bytes, a DECLARED size of 300 000.
+    /// Both languages truncate the short reads (never zero-pad) and encode the
+    /// declared size — that agreement is load-bearing and this pins it. The
+    /// same literal lives in tests/workerHash.test.ts.
+    #[test]
+    fn a_lying_size_still_matches_the_webview() {
+        let p = std::env::temp_dir().join("bcv-parity-lying-size.bin");
+        std::fs::write(&p, xorshift_bytes(100_000)).unwrap();
+        let got = hash_file(&p, 300_000).unwrap();
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(got, "4aecca6eb841f8dcc2bcc8c2c02a783b9d3b75ebabc7aa31dfc73d02db426fc9");
     }
 }

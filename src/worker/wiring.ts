@@ -45,13 +45,13 @@ function narrate(evt: SupervisorEvent): void {
       );
       break;
     case "dead":
-      term.error("worker", `${evt.workerId} gave up after 3 crashes — hashing falls back to the app until the next launch`);
+      term.error("worker", `${evt.workerId} gave up after 3 restarts — hashing falls back to the app until the next launch`);
       break;
     case "unavailable":
       term.info("worker", `no worker process: ${evt.reason}`);
       break;
     case "log":
-      term[evt.level]("worker", evt.text);
+      (term[evt.level] ?? term.info)("worker", evt.text);
       break;
     default:
       break; // result/progress: the client correlates; nothing to say
@@ -79,38 +79,57 @@ function teeable(inner: WorkerTransport): { transport: WorkerTransport; inject: 
   };
 }
 
+/** The hub projection of one supervisor event — MUST agree with what
+ *  workersStore records for the same event (the Processes table and any hub
+ *  listener must never tell two different stories). Exported for the tests. */
+export function hubState(evt: SupervisorEvent): string {
+  if (evt.type === "spawned") return "starting"; // kinds/version unknown until hello
+  if (evt.type === "hello" || evt.type === "responsive") return "running";
+  if (evt.type === "crashed") return evt.willRestart ? "crashed" : "dead";
+  return evt.type;
+}
+
 export async function startWorkerBridge(): Promise<void> {
   if (!isTauri || started) return;
   started = true;
-  const platform = await import("../platform/workerBridge");
-  const { transport, inject } = teeable(platform.createTauriWorkerTransport());
-  client = createWorkerClient({ transport });
-  client.onStatus((evt) => {
-    applyWorkerEvent(evt);
-    narrate(evt);
-    if (LIFECYCLE.has(evt.type)) {
-      const workerId = "workerId" in evt ? evt.workerId : "media-worker";
-      eventHub.emit("worker.statusChanged", {
-        workerId,
-        state: evt.type === "hello" || evt.type === "responsive" ? "running" : evt.type === "spawned" ? "running" : evt.type,
-      });
-    }
-  });
-  platform.onWorkerMetrics(applyWorkerMetrics);
-  // the seed: events that fired before this listener existed are re-synthesized
   try {
+    const platform = await import("../platform/workerBridge");
+    const { transport, inject } = teeable(platform.createTauriWorkerTransport());
+    client = createWorkerClient({ transport });
+    client.onStatus((evt) => {
+      applyWorkerEvent(evt);
+      narrate(evt);
+      if (LIFECYCLE.has(evt.type)) {
+        const workerId = "workerId" in evt ? evt.workerId : "media-worker";
+        eventHub.emit("worker.statusChanged", { workerId, state: hubState(evt) });
+      }
+    });
+    platform.onWorkerMetrics(applyWorkerMetrics);
+    // the seed: events that fired before this listener existed are re-synthesized
     const info = await platform.getWorkerInfo();
     seedWorkers(info);
     if (!info.running) {
       inject({ type: "unavailable", reason: "the worker supervisor is disabled (BCV_WORKER_DISABLE)" });
     } else {
-      const live = info.workers.find((w) => w.state === "running" || w.state === "unresponsive");
-      const dead = info.workers.find((w) => w.state === "dead" || w.state === "unavailable");
+      // a hollow row (spawned, no hello yet) must NOT become a synthetic
+      // hello — the client would go available with zero kinds
+      const live = info.workers.find((w) => (w.state === "running" || w.state === "unresponsive") && w.version !== "");
+      const gone = info.workers.find((w) => w.state === "dead" || w.state === "unavailable");
       if (live) inject({ type: "hello", workerId: live.workerId, kinds: live.kinds, pid: live.pid, version: live.version });
-      else if (dead) inject(dead.state === "dead" ? { type: "dead", workerId: dead.workerId } : { type: "unavailable", reason: "no worker binary" });
+      else if (gone)
+        inject(
+          gone.state === "dead"
+            ? { type: "dead", workerId: gone.workerId }
+            : { type: "unavailable", reason: gone.reason || "no worker binary — run scripts/build-worker.mjs" },
+        );
       // otherwise: still starting — the real hello arrives momentarily
     }
   } catch {
-    inject({ type: "unavailable", reason: "could not reach the worker supervisor" });
+    // the import or transport itself failed — record the honest state directly
+    // (there may be no client to inject through)
+    const evt = { type: "unavailable", reason: "could not reach the worker supervisor" } as const;
+    applyWorkerEvent(evt);
+    narrate(evt);
+    eventHub.emit("worker.statusChanged", { workerId: "media-worker", state: "unavailable" });
   }
 }

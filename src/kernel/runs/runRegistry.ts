@@ -267,3 +267,4 @@ export const progress: RunRegistry["progress"] = (id, pct, note) => runRegistry.
 export const getRuns: RunRegistry["getRuns"] = (o) => runRegistry.getRuns(o);
 export const attachCancel: RunRegistry["attachCancel"] = (id, fn) => runRegistry.attachCancel(id, fn);
 export const cancelRun: RunRegistry["cancelRun"] = (id) => runRegistry.cancelRun(id);
+export const setUnresponsive: RunRegistry["setUnresponsive"] = (id, flag) => runRegistry.setUnresponsive(id, flag);

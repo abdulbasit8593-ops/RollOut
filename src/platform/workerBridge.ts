@@ -6,7 +6,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import type { SupervisorEvent, WorkerMetrics } from "../kernel/protocol/worker";
+import type { WorkerMetrics } from "../kernel/protocol/worker";
+import { SupervisorEventSchema, WorkerMetricsSchema } from "../kernel/protocol/worker";
 import type { WorkerTransport } from "../kernel/workers/client";
 
 /** listen() resolves async — the disposed flag covers a stop() landing first. */
@@ -25,13 +26,23 @@ function tauriListen<T>(name: string, cb: (payload: T) => void): () => void {
 
 export function createTauriWorkerTransport(): WorkerTransport {
   return {
-    onEvent: (cb) => tauriListen<SupervisorEvent>("worker://event", cb),
+    // The zod schema is the wire authority — a Rust-side shape drift is
+    // dropped with a console warning here, never handed to the client.
+    onEvent: (cb) =>
+      tauriListen<unknown>("worker://event", (raw) => {
+        const parsed = SupervisorEventSchema.safeParse(raw);
+        if (parsed.success) cb(parsed.data);
+        else console.warn("worker://event dropped an off-protocol payload", raw);
+      }),
     submit: (task) => invoke("worker_task", { taskId: task.taskId, kind: task.kind, payload: task.payload }),
   };
 }
 
 export function onWorkerMetrics(cb: (m: WorkerMetrics) => void): () => void {
-  return tauriListen<WorkerMetrics>("worker://metrics", cb);
+  return tauriListen<unknown>("worker://metrics", (raw) => {
+    const parsed = WorkerMetricsSchema.safeParse(raw);
+    if (parsed.success) cb(parsed.data);
+  });
 }
 
 /** The supervisor's process-table snapshot — the boot seed and the Processes
@@ -44,9 +55,13 @@ export interface WorkerInfoRow {
   kinds: string[];
   version: string;
   uptimeMs: number;
+  /** the honest sentence behind an unavailable/dead state ("" otherwise) */
+  reason: string;
 }
 
 export interface WorkerInfo {
+  /** "the supervisor is ENABLED" — false only under BCV_WORKER_DISABLE.
+   *  A missing binary or a dead worker still serves its row (with reason). */
   running: boolean;
   workers: WorkerInfoRow[];
 }

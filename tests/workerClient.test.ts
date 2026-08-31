@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupervisorEvent, WorkerMetrics } from "../src/kernel/protocol/worker";
 import { createWorkerClient, type WorkerTransport } from "../src/kernel/workers/client";
 import { createTauriWorkerTransport, onWorkerMetrics } from "../src/platform/workerBridge";
-import { applyWorkerEvent, applyWorkerMetrics, resetWorkers, seedWorkers, workerRows, workersDisabled } from "../src/worker/workersStore";
+import { applyWorkerEvent, applyWorkerMetrics, resetWorkers, seedWorkers, subscribeWorkers, workerRows, workersDisabled, workersVersion } from "../src/worker/workersStore";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -167,6 +167,12 @@ describe("the Tauri worker transport", () => {
     await Promise.resolve();
     eventCb!({ payload: hello() });
     expect(seen).toHaveLength(1);
+    // the zod schema is the wire authority — an off-protocol payload is DROPPED
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    eventCb!({ payload: { type: "hello", nonsense: true } as never });
+    expect(seen).toHaveLength(1);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
     stop();
     expect(un).toHaveBeenCalledTimes(1);
     // the race: stop() before listen resolves still detaches
@@ -199,29 +205,45 @@ describe("the workers store", () => {
   afterEach(() => resetWorkers());
 
   it("seeds from get_worker_info and patches rows through the lifecycle + metrics", () => {
-    seedWorkers({ running: true, workers: [{ workerId: "media-worker", pid: 7, state: "running", restarts: 0, kinds: ["hashFile"], version: "0.1.0", uptimeMs: 5 }] });
+    seedWorkers({ running: true, workers: [{ workerId: "media-worker", pid: 7, state: "running", restarts: 0, kinds: ["hashFile"], version: "0.1.0", uptimeMs: 5, reason: "" }] });
     expect(workerRows()).toHaveLength(1);
     expect(workersDisabled()).toBe(false);
     applyWorkerEvent({ type: "unresponsive", workerId: "media-worker", missedMs: 1600 });
     expect(workerRows()[0].state).toBe("unresponsive");
     applyWorkerEvent({ type: "responsive", workerId: "media-worker" });
     expect(workerRows()[0].state).toBe("running");
-    applyWorkerEvent({ type: "crashed", workerId: "media-worker", code: 9, stderrTail: "x", willRestart: true, restarts: 1 });
-    expect(workerRows()[0]).toMatchObject({ state: "crashed", restarts: 1 });
-    applyWorkerEvent({ type: "spawned", workerId: "media-worker", pid: 8, restarts: 1 });
-    expect(workerRows()[0]).toMatchObject({ state: "running", pid: 8 });
-    const m: WorkerMetrics = { workerId: "media-worker", pid: 8, cpu: 1.5, rssBytes: 9000, uptimeMs: 1234 };
+    const m: WorkerMetrics = { workerId: "media-worker", pid: 7, cpu: 1.5, rssBytes: 9000, uptimeMs: 1234 };
     applyWorkerMetrics(m);
     expect(workerRows()[0]).toMatchObject({ cpu: 1.5, rssBytes: 9000, uptimeMs: 1234 });
+    // a crash stops the metrics with the process — a frozen CPU% would lie
+    applyWorkerEvent({ type: "crashed", workerId: "media-worker", code: 9, stderrTail: "x", willRestart: true, restarts: 1 });
+    expect(workerRows()[0]).toMatchObject({ state: "crashed", restarts: 1, cpu: undefined, rssBytes: undefined });
+    // spawned is only "starting" — the hello brings kinds/version and "running"
+    applyWorkerEvent({ type: "spawned", workerId: "media-worker", pid: 8, restarts: 1 });
+    expect(workerRows()[0]).toMatchObject({ state: "starting", pid: 8 });
+    applyWorkerEvent(hello());
+    expect(workerRows()[0].state).toBe("running");
     applyWorkerEvent({ type: "dead", workerId: "media-worker" });
     expect(workerRows()[0].state).toBe("dead");
   });
 
-  it("unavailable marks the whole feature disabled (the fallback story)", () => {
+  it("a final crash (willRestart false) is recorded dead, and subscribers are notified", () => {
+    let notified = 0;
+    const before = workersVersion();
+    const off = subscribeWorkers(() => notified++);
+    applyWorkerEvent({ type: "crashed", workerId: "media-worker", code: 1, stderrTail: "", willRestart: false, restarts: 4 });
+    expect(workerRows()[0].state).toBe("dead");
+    expect(notified).toBeGreaterThan(0);
+    expect(workersVersion()).toBeGreaterThan(before);
+    off();
+  });
+
+  it("disabled means BCV_WORKER_DISABLE; an unavailable event is a ROW with the honest reason", () => {
     seedWorkers({ running: false, workers: [] });
     expect(workersDisabled()).toBe(true);
     resetWorkers();
-    applyWorkerEvent({ type: "unavailable", reason: "no binary" });
-    expect(workersDisabled()).toBe(true);
+    applyWorkerEvent({ type: "unavailable", reason: "no binary — run scripts/build-worker.mjs" });
+    expect(workersDisabled()).toBe(false);
+    expect(workerRows()[0]).toMatchObject({ state: "unavailable", reason: "no binary — run scripts/build-worker.mjs" });
   });
 });

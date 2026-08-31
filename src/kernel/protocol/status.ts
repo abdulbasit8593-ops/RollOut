@@ -12,11 +12,14 @@
  *                                          load-time migration marks queued AND
  *                                          generating cards the same way)
  *
- * Phase 11 made the reserved words LIVE without new statuses, exactly as
- * planned: "unresponsive" is a stored FLAG on a running run
- * (RunRecord.unresponsive, set by the worker supervisor's missed-heartbeat
- * verdict) and a worker "crash" maps to `interrupted` with the stderr tail as
- * the error detail.
+ * Phase 11 made "unresponsive" LIVE without a new status: it is a stored FLAG
+ * on an active run (RunRecord.unresponsive). The run's OWNER sets it — a
+ * worker-riding scan listens to the wiring's `worker.statusChanged` summary
+ * and flips the flag on the supervisor's missed-heartbeat verdict, clearing
+ * it when beats resume. A worker CRASH never maps to `interrupted`: the scan
+ * falls back per file to in-page hashing (byte-identical digests, I1) and the
+ * run still ends `done` — `interrupted` stays what it always was, the
+ * load-time verdict on runs a closed app left behind (ch17 logs the call).
  */
 import { z } from "zod";
 import { KernelError } from "./errors";
