@@ -42,6 +42,7 @@ export const EVENT_NAMES = [
   "engine.modeChanged",
   "studio.poolChanged",
   "media.urlReplaced",
+  "worker.statusChanged",
 ] as const;
 
 /** The kernel's own names (autocomplete). */

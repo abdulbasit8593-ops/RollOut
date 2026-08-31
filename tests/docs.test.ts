@@ -322,7 +322,7 @@ describe("canvas pipeline specs", () => {
     expect(specs[0].videoModel).toBe("omni-flash");
     expect(specs[0].durationSec).toBe(6);
     expect(specs[0].label).toBe("H1-L1");
-  });
+  }, 20000); // canvasBuilder's dynamic import pulls a heavy graph — 5s flakes under full-suite load (the Phase 8 lesson)
 
   it("b-roll specs: assigned clips become clip specs, bare marks become gen specs", async () => {
     const { brollSpecs } = await import("../src/docs/canvasBuilder");

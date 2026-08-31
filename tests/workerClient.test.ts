@@ -6,8 +6,17 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { SupervisorEvent } from "../src/kernel/protocol/worker";
+import type { SupervisorEvent, WorkerMetrics } from "../src/kernel/protocol/worker";
 import { createWorkerClient, type WorkerTransport } from "../src/kernel/workers/client";
+import { createTauriWorkerTransport, onWorkerMetrics } from "../src/platform/workerBridge";
+import { applyWorkerEvent, applyWorkerMetrics, resetWorkers, seedWorkers, workerRows, workersDisabled } from "../src/worker/workersStore";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
+
+// The platform transport is testable because the Tauri modules are mocked —
+// nothing else in this file touches them (the agentBridge.test pattern).
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
 function makeFakeTransport() {
   let handler: ((evt: SupervisorEvent) => void) | null = null;
@@ -136,5 +145,83 @@ describe("the worker client", () => {
     expect(c.available()).toBe(true);
     off();
     c.stop();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The Tauri transport (mocked modules) + the Processes workers store.
+// ---------------------------------------------------------------------------
+
+describe("the Tauri worker transport", () => {
+  it("listens on worker://event, forwards payloads, and survives the dispose-before-resolve race", async () => {
+    const un = vi.fn();
+    let eventCb: ((e: { payload: SupervisorEvent }) => void) | null = null;
+    vi.mocked(listen).mockImplementation(((name: string, cb: (e: { payload: SupervisorEvent }) => void) => {
+      expect(name).toBe("worker://event");
+      eventCb = cb;
+      return Promise.resolve(un);
+    }) as never);
+    const t = createTauriWorkerTransport();
+    const seen: SupervisorEvent[] = [];
+    const stop = t.onEvent((e) => seen.push(e));
+    await Promise.resolve();
+    eventCb!({ payload: hello() });
+    expect(seen).toHaveLength(1);
+    stop();
+    expect(un).toHaveBeenCalledTimes(1);
+    // the race: stop() before listen resolves still detaches
+    const un2 = vi.fn();
+    let resolveListen: (u: () => void) => void = () => {};
+    vi.mocked(listen).mockImplementation((() => new Promise((r) => (resolveListen = r))) as never);
+    const stop2 = createTauriWorkerTransport().onEvent(() => {});
+    stop2();
+    resolveListen(un2);
+    await Promise.resolve();
+    expect(un2).toHaveBeenCalledTimes(1);
+  });
+
+  it("submit rides the worker_task invoke; metrics listen on worker://metrics", async () => {
+    vi.mocked(listen).mockImplementation((() => Promise.resolve(vi.fn())) as never);
+    const t = createTauriWorkerTransport();
+    await t.submit({ taskId: "t1", kind: "hashFile", payload: { path: "p", size: 1 } });
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("worker_task", { taskId: "t1", kind: "hashFile", payload: { path: "p", size: 1 } });
+    const names: string[] = [];
+    vi.mocked(listen).mockImplementation(((name: string) => {
+      names.push(name);
+      return Promise.resolve(vi.fn());
+    }) as never);
+    onWorkerMetrics(() => {});
+    expect(names).toEqual(["worker://metrics"]);
+  });
+});
+
+describe("the workers store", () => {
+  afterEach(() => resetWorkers());
+
+  it("seeds from get_worker_info and patches rows through the lifecycle + metrics", () => {
+    seedWorkers({ running: true, workers: [{ workerId: "media-worker", pid: 7, state: "running", restarts: 0, kinds: ["hashFile"], version: "0.1.0", uptimeMs: 5 }] });
+    expect(workerRows()).toHaveLength(1);
+    expect(workersDisabled()).toBe(false);
+    applyWorkerEvent({ type: "unresponsive", workerId: "media-worker", missedMs: 1600 });
+    expect(workerRows()[0].state).toBe("unresponsive");
+    applyWorkerEvent({ type: "responsive", workerId: "media-worker" });
+    expect(workerRows()[0].state).toBe("running");
+    applyWorkerEvent({ type: "crashed", workerId: "media-worker", code: 9, stderrTail: "x", willRestart: true, restarts: 1 });
+    expect(workerRows()[0]).toMatchObject({ state: "crashed", restarts: 1 });
+    applyWorkerEvent({ type: "spawned", workerId: "media-worker", pid: 8, restarts: 1 });
+    expect(workerRows()[0]).toMatchObject({ state: "running", pid: 8 });
+    const m: WorkerMetrics = { workerId: "media-worker", pid: 8, cpu: 1.5, rssBytes: 9000, uptimeMs: 1234 };
+    applyWorkerMetrics(m);
+    expect(workerRows()[0]).toMatchObject({ cpu: 1.5, rssBytes: 9000, uptimeMs: 1234 });
+    applyWorkerEvent({ type: "dead", workerId: "media-worker" });
+    expect(workerRows()[0].state).toBe("dead");
+  });
+
+  it("unavailable marks the whole feature disabled (the fallback story)", () => {
+    seedWorkers({ running: false, workers: [] });
+    expect(workersDisabled()).toBe(true);
+    resetWorkers();
+    applyWorkerEvent({ type: "unavailable", reason: "no binary" });
+    expect(workersDisabled()).toBe(true);
   });
 });
