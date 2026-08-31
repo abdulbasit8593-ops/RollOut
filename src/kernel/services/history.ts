@@ -9,8 +9,10 @@
  *   `${projectId}:${runKey}` duplicate index (count grows, newest card wins).
  * - the action log → entries buffer and flush ONCE per debounce window
  *   (autosave's 500 ms precedent) so dispatch's hot path never waits on IDB.
- *   A log clear() (factory reset) discards the buffer — ghosts are never
- *   re-persisted.
+ *   A log clear() discards the PENDING buffer; the factory reset additionally
+ *   flushes-then-stops this service before deleting the database (the reset
+ *   command's own success entry lands AFTER its handler's clear — only the
+ *   stop keeps it from re-creating the database as a ghost).
  *
  * Kernel file: everything app-shaped (the projectId, the persistence) arrives
  * injected or on the records themselves — no store imports here.
@@ -102,7 +104,10 @@ export function createHistory(deps: {
   });
 
   // ---- the action log: buffered + debounced ----
-  let seen = deps.actionLog.entries().length;
+  // Tracked by IDENTITY, not length: the in-memory log is a RING (cap 200) —
+  // once full its length never grows, so a length delta would silently stop
+  // persisting after the 200th command of a session (review round M).
+  let lastId: string | null = (deps.actionLog.entries() as readonly ActionEntryLike[]).at(-1)?.id ?? null;
   let buffer: ActionEntryLike[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -120,16 +125,18 @@ export function createHistory(deps: {
   const offLog = deps.actionLog.subscribe(() => {
     if (stopped) return;
     const list = deps.actionLog.entries() as readonly ActionEntryLike[];
-    if (list.length < seen) {
+    if (list.length === 0) {
       // clear() (factory reset): the pending buffer would re-persist ghosts
-      seen = list.length;
+      lastId = null;
       buffer = [];
       if (timer) clearTimeout(timer);
       timer = null;
       return;
     }
-    buffer.push(...list.slice(seen));
-    seen = list.length;
+    // -1 (lastId rotated out of the ring, or a clear+refill) = take the window
+    const at = lastId === null ? -1 : list.findIndex((e) => e.id === lastId);
+    buffer.push(...list.slice(at + 1));
+    lastId = list[list.length - 1].id;
     if (!timer) timer = setTimeout(flushBuffer, debounceMs);
   });
 

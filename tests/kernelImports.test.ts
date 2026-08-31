@@ -110,6 +110,8 @@ describe("the kernel folders the rule must keep covering", () => {
         "/src/kernel/services/pluginStateIdb.ts",
         "/src/kernel/docs/docsIndex.ts",
         "/src/kernel/agent/bridge.ts", // Phase 10: the agent router may never import Tauri or src/platform
+        "/src/kernel/services/historyIdb.ts", // Phase 12: the durable-history adapter stays under the rule
+        "/src/kernel/services/history.ts", // Phase 12: the history service (injected persistence, no stores)
       ]),
     );
   });

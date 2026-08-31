@@ -51,6 +51,19 @@ export function registerSettingsPluginCommands(ctx: PluginContext): void {
       }
       commandBus.actionLog.clear();
       runRegistry.reset();
+      // Phase 12 review: quiesce the history writer BEFORE the delete — its
+      // enqueued writes would re-open the kernel database mid-delete (a
+      // "blocked" report), and this very command's success entry lands AFTER
+      // this handler, which would flush 500 ms later into a freshly recreated
+      // database. stop() is permanent for the session; the Danger Zone reloads
+      // the app right after.
+      try {
+        const { history } = await import("../../state/historyWiring");
+        await history.flush();
+        history.stop();
+      } catch {
+        /* history down must not block a reset */
+      }
       await settingsService.clearAll({ secrets: false });
       // the ONE list of databases (kernel/services/databases.ts) — connections are closed first, and
       // "blocked" is reported instead of being mistaken for done (Phase 5, G5). In the browser build the

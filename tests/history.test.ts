@@ -133,6 +133,42 @@ describe("the IDB adapter", () => {
     const back = (await p2.tail("runHistory", 5)) as Array<{ runId: string; label: string }>;
     expect(back.some((r) => r.runId === "r42" && r.label === "survives")).toBe(true);
   });
+
+  it("trims at the REAL cap: 2010 appends → exactly 10 oldest gone, newest intact", async () => {
+    const p = createIdbHistoryPersistence();
+    for (let i = 1; i <= HISTORY_CAP + 10; i++) await p.append("actionHistory", 100_000 + i, `e${i}`, { id: `e${i}` });
+    expect(await p.trim("actionHistory", HISTORY_CAP)).toBe(10);
+    expect(await p.count("actionHistory")).toBe(HISTORY_CAP);
+    const newest = (await p.tail("actionHistory", 1)) as Array<{ id: string }>;
+    expect(newest[0].id).toBe(`e${HISTORY_CAP + 10}`);
+    const survivors = (await p.tail("actionHistory", HISTORY_CAP)) as Array<{ id: string }>;
+    expect(survivors.at(-1)!.id).toBe("e11"); // e1..e10 were the oldest — gone
+  }, 30000);
+
+  it("INTEGRATION: the service over the REAL adapter — runs + actions round-trip, per project, across a reopen", async () => {
+    const hub = createEventHub({ guardPayloads: true });
+    const log = createActionLog();
+    const runs = new Map<string, ReturnType<typeof finished>>();
+    const svc = createHistory({ hub, getRun: (id) => runs.get(id) as never, actionLog: log, persistence: createIdbHistoryPersistence(), debounceMs: 1 });
+    runs.set("ri1", finished({ runId: "ri1", projectId: "pA", runKey: "kA", nodeId: "nA", endedAt: 501 }));
+    runs.set("ri2", finished({ runId: "ri2", projectId: "pB", endedAt: 502 }));
+    hub.emit("run.finished", { runId: "ri1", kind: "gen.image", status: "done", waitedMs: 0, durationMs: 0 });
+    hub.emit("run.finished", { runId: "ri2", kind: "gen.image", status: "done", waitedMs: 0, durationMs: 0 });
+    // ts must sort NEWEST here: the cap test above already filled actionHistory
+    // in this shared fake-idb, and the service trims the oldest past the cap
+    log.append(entry("ia1", 999_999, "pA"));
+    await settle();
+    await new Promise((r) => setTimeout(r, 10));
+    await svc.flush();
+    svc.stop();
+    await closeKernelDb(); // the restart
+    const svc2 = createHistory({ hub: createEventHub({ guardPayloads: true }), getRun: () => undefined, actionLog: createActionLog(), persistence: createIdbHistoryPersistence(), debounceMs: 1 });
+    expect((await svc2.tailRuns("pA", 10)).map((r) => r.runId)).toEqual(["ri1"]);
+    expect((await svc2.tailActions("pA", 10)).map((e) => (e as { id: string }).id)).toEqual(["ia1"]);
+    expect(await svc2.findRunKey("pA", "kA")).toMatchObject({ nodeId: "nA", count: 1 });
+    expect(await svc2.getRunById("ri2")).toMatchObject({ projectId: "pB" });
+    svc2.stop();
+  }, 20000);
 });
 
 describe("the history service", () => {
@@ -210,6 +246,20 @@ describe("the history service", () => {
     expect((await svc.tailRuns("p1", 10)).map((r) => r.runId)).toEqual(["r1"]);
     expect((await svc.tailRuns(null, 10)).map((r) => r.runId)).toEqual(["r2", "r1"]);
     expect((await svc.tailActions("p2", 10)).map((e) => (e as { id: string }).id)).toEqual(["a2"]);
+    svc.stop();
+  });
+
+  it("keeps persisting past the in-memory ring cap (the log length pins at 200 — identity tracking, not length)", async () => {
+    vi.useFakeTimers();
+    const { log, svc, stores } = makeService();
+    const TOTAL = 205; // ACTION_LOG_LIMIT (200) + 5 — a length delta would stop at 200
+    for (let i = 1; i <= TOTAL; i++) log.append(entry(`a${i}`, i));
+    await vi.advanceTimersByTimeAsync(500);
+    await svc.flush();
+    expect(stores.actionHistory.size).toBe(TOTAL);
+    const ids = [...stores.actionHistory.values()].map((e) => (e as { id: string }).id);
+    expect(ids).toContain("a1");
+    expect(ids).toContain(`a${TOTAL}`);
     svc.stop();
   });
 

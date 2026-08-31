@@ -21,7 +21,14 @@ describe("graph.get compact view", () => {
         id: "r",
         type: "genImage",
         position: { x: 0, y: 0 },
-        data: { status: "ready", genId: "g", batchId: "b", prompt: "p", model: "nano-banana-2", aspect: "9:16", name: "n", picked: true, seq: 3, blobKey: "genimg:r" },
+        data: { status: "ready", genId: "g", batchId: "b", runId: "run_1", prompt: "p", model: "nano-banana-2", aspect: "9:16", name: "n", picked: true, seq: 3, blobKey: "genimg:r" },
+      },
+      {
+        id: "v",
+        type: "genVideo",
+        position: { x: 0, y: 0 },
+        // Phase 12: runId/aspect/mode ride the whitelist; a secret-named stray must not
+        data: { status: "ready", genId: "g", batchId: "b", runId: "run_2", prompt: "p", videoModel: "veo-3-1", durationSec: 8, aspect: "9:16", mode: "frames", name: "v", secret: "never" },
       },
       { id: "t", type: "text", position: { x: 0, y: 0 }, data: { text: "note" } },
     ];
@@ -31,8 +38,9 @@ describe("graph.get compact view", () => {
     expect(CompactGraphSchema.safeParse(g).success).toBe(true);
     expect(g.nodes[0]).toEqual({ id: "a", type: "asset", position: { x: 1, y: 2 }, width: 170, height: 236, selected: true, data: { kind: "image", status: "ready", name: "a.png" } });
     expect(g.nodes[1].data).toEqual({ prompt: "p", model: "nano-banana-2", aspect: "9:16", batch: 2, refsCollapsed: true });
-    expect(g.nodes[2].data).toEqual({ status: "ready", genId: "g", batchId: "b", prompt: "p", model: "nano-banana-2", aspect: "9:16", name: "n", picked: true, seq: 3, blobKey: "genimg:r" });
-    expect(g.nodes[3].data).toEqual({ text: "note" });
+    expect(g.nodes[2].data).toEqual({ status: "ready", genId: "g", batchId: "b", runId: "run_1", prompt: "p", model: "nano-banana-2", aspect: "9:16", name: "n", picked: true, seq: 3, blobKey: "genimg:r" });
+    expect(g.nodes[3].data).toEqual({ status: "ready", genId: "g", batchId: "b", runId: "run_2", prompt: "p", videoModel: "veo-3-1", durationSec: 8, aspect: "9:16", mode: "frames", name: "v" });
+    expect(g.nodes[4].data).toEqual({ text: "note" });
     expect(g.edges).toEqual([{ id: "e", source: "a", target: "g", kind: "ref", slot: "first" }]);
     expect(g).toMatchObject({ canvasId: "c", name: "one", rev: 3, viewport: { x: 0, y: 0, zoom: 1 } });
   });

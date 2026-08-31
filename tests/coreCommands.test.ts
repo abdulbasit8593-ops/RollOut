@@ -3,7 +3,10 @@
  * and the handlers behave over the live canvasStore (Node, fake-indexeddb).
  */
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { runRegistry } from "../src/kernel/runs/runRegistry";
+import { registerTab } from "../src/kernel/registry/ui";
+import { useApp } from "../src/state/appStore";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { canvasStore } from "../src/state/canvasStore";
@@ -332,5 +335,86 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
       expect(r.ok, name).toBe(false);
       if (!r.ok) expect(r.error.code, name).toBe("NOT_FOUND");
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 12 review round: the two provenance commands get BEHAVIOUR tests, not
+// just posture — run.show (live ring, reveal stamp, NOT_FOUND) and gen.rerun
+// (reuse-when-unchanged, seed-from-the-CARD, NOT_A_RESULT, the old-video-card
+// fallback). Probes forced open, the placeholder engine answers instantly.
+// ---------------------------------------------------------------------------
+
+describe("Phase 12: run.show + gen.rerun behave (probes forced open)", () => {
+  const open = createCommandBus();
+  registerCoreCommands(open);
+  open.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+  // view.set validates against the tab registry — give the Node harness the tab
+  const dropTab = registerTab({ id: "processes", title: "Processes", component: null, pluginId: "test" });
+  afterAll(() => dropTab());
+  const jobsSettle = () => new Promise((r) => setTimeout(r, 25));
+
+  it("run.show finds a live run (active, then recent), stamps the reveal, and NOT_FOUNDs a ghost", async () => {
+    runRegistry.reset();
+    useApp.getState().setPendingRunReveal(null);
+    const live = runRegistry.createRun({ kind: "gen.image", label: "live" });
+    const active = await open.dispatch("run.show", { runId: live.runId });
+    expect(active.ok && active.value).toEqual({ where: "active" });
+    expect(useApp.getState().pendingRunReveal).toBe(live.runId);
+    runRegistry.transition(live.runId, "failed", new Error("x"));
+    const recent = await open.dispatch("run.show", { runId: live.runId });
+    expect(recent.ok && recent.value).toEqual({ where: "recent" });
+    const ghost = await open.dispatch("run.show", { runId: "run_ghost" });
+    expect(!ghost.ok && ghost.error.code).toBe("NOT_FOUND");
+    useApp.getState().setPendingRunReveal(null);
+    runRegistry.reset();
+  });
+
+  it("gen.rerun reuses an UNCHANGED generator; a drifted one gets a fresh generator seeded from the CARD (batch 1)", async () => {
+    const g = await open.dispatch("canvas.addGenerator", { kind: "imageGen", pos: { x: 0, y: 0 } });
+    if (!g.ok) throw new Error("addGenerator failed");
+    const genId = (g.value as { nodeId: string }).nodeId;
+    await open.dispatch("canvas.commitPrompt", { nodeId: genId, prompt: "a red fox" });
+    await open.dispatch("gen.run", { genId });
+    await jobsSettle();
+    const card = canvasStore.getState().nodes.find((n) => n.type === "genImage")!;
+    expect(card).toBeTruthy();
+
+    const reuse = await open.dispatch("gen.rerun", { nodeId: card.id });
+    expect(reuse.ok && reuse.value).toMatchObject({ genId, created: false });
+    await jobsSettle();
+
+    await open.dispatch("canvas.commitPrompt", { nodeId: genId, prompt: "an owl instead" }); // drift
+    const seeded = await open.dispatch("gen.rerun", { nodeId: card.id });
+    if (!seeded.ok) throw new Error(`seeded rerun failed: ${seeded.error.message}`);
+    const sv = seeded.value as { genId: string; created: boolean };
+    expect(sv.created).toBe(true);
+    expect(sv.genId).not.toBe(genId);
+    const fresh = canvasStore.getState().nodes.find((n) => n.id === sv.genId)!;
+    expect(fresh.type).toBe("imageGen");
+    expect(fresh.data).toMatchObject({ prompt: "a red fox", batch: 1 }); // the CARD's recording, not the drifted generator
+    await jobsSettle();
+
+    const bad = await open.dispatch("gen.rerun", { nodeId: genId }); // a generator is not a result card
+    expect(!bad.ok && bad.error.code).toBe("NOT_A_RESULT");
+  });
+
+  it("gen.rerun on a pre-Phase-12 video card (no recorded aspect/mode) seeds with the narrated defaults", async () => {
+    canvasStore.getState().mutate((s) => {
+      s.nodes.push({
+        id: "oldvid",
+        type: "genVideo",
+        position: { x: 0, y: 0 },
+        data: { status: "ready", genId: "gone", batchId: "b", prompt: "sunset", videoModel: "veo-3-1", durationSec: 8, name: "v", seq: 1 },
+      });
+    });
+    const r = await open.dispatch("gen.rerun", { nodeId: "oldvid" });
+    if (!r.ok) throw new Error(`old-video rerun failed: ${r.error.message}`);
+    const sv = r.value as { genId: string; created: boolean };
+    expect(sv.created).toBe(true); // the original generator is gone
+    const fresh = canvasStore.getState().nodes.find((n) => n.id === sv.genId)!;
+    expect(fresh.type).toBe("videoGen");
+    expect(fresh.data).toMatchObject({ prompt: "sunset", videoModel: "veo-3-1", durationSec: 8, aspect: "9:16", mode: "frames", batch: 1 });
+    await jobsSettle();
   });
 });

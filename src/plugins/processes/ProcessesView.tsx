@@ -146,12 +146,14 @@ function HistorySection({ now }: { now: number }) {
   const [shown, setShown] = useState(50);
   const reveal = useApp((s) => s.pendingRunReveal);
 
-  // run.show: surface the target even when it sits beyond the loaded tail,
-  // hold the highlight for a beat, then clear the stamp.
+  // run.show: surface the target even when it sits beyond the loaded tail —
+  // but a LIVE run is already visible in Active/Recent (highlighted there), so
+  // never walk the history store for it. Hold the highlight, clear the stamp.
   useEffect(() => {
     if (!reveal) return;
     let alive = true;
-    void ensureRunVisible(reveal).then(() => {
+    const ready = runRegistry.getRun(reveal) ? Promise.resolve(true) : ensureRunVisible(reveal);
+    void ready.then(() => {
       if (!alive) return;
       window.setTimeout(() => {
         if (useApp.getState().pendingRunReveal === reveal) useApp.getState().setPendingRunReveal(null);
@@ -181,7 +183,7 @@ function HistorySection({ now }: { now: number }) {
       ) : !tail.loaded ? (
         <div className="term-empty">Loading this project's history…</div>
       ) : visible.length === 0 ? (
-        <div className="term-empty">Finished runs from earlier sessions appear here (the last 2000 of this project survive restarts).</div>
+        <div className="term-empty">Finished runs from earlier sessions appear here — the newest 200 of this project's saved runs load into this panel (2000 survive restarts).</div>
       ) : (
         <>
           <div className="proc-table">
@@ -207,6 +209,7 @@ export function ProcessesView() {
   const queue = queueStats();
   const ingest = ingestStats();
   const pending = useApp((s) => s.queuePending);
+  const reveal = useApp((s) => s.pendingRunReveal); // run.show highlights live rows too
   const termCount = useTerminal((s) => s.entries.length);
   const actions = useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);
   const media = mediaService.stats(); // re-read on every render (the tick while runs are active, run.* events, store changes)
@@ -267,7 +270,7 @@ export function ProcessesView() {
         ) : (
           <div className="proc-table">
             <HeaderRow />
-            {shownActive.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+            {shownActive.map((r) => <RunRow key={r.runId} r={r} now={now} highlight={reveal === r.runId} />)}
             {active.length > ACTIVE_CAP && <div className="term-empty">+{active.length - ACTIVE_CAP} more</div>}
           </div>
         )}
@@ -283,7 +286,7 @@ export function ProcessesView() {
         ) : (
           <div className="proc-table">
             <HeaderRow />
-            {shownRecent.map((r) => <RunRow key={r.runId} r={r} now={now} />)}
+            {shownRecent.map((r) => <RunRow key={r.runId} r={r} now={now} highlight={reveal === r.runId} />)}
           </div>
         )}
       </div>

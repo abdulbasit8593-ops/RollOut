@@ -341,7 +341,15 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
   const card = ASPECT_CARD[aspect];
   const positions = batchPositions(gen, batch, card);
   const batchId = newId("batch");
-  const runKey = computeRunKey({ kind: "gen.video", model, testMode: getFlowConfig().testMode, engineMode: getEngineMode(), aspect, durationSec, mode: vmode, prompt, refs: refNodesOf(genId).map(refIdentity) });
+  // frame-slot refs are NOT in refNodesOf (it lists ingredients only) — two
+  // frames-mode runs with different first/last images must hash differently,
+  // and slot position is meaningful, so they ride prefixed (review round)
+  const slotRefs = (["first", "last"] as const).flatMap((slot) => {
+    const e = slotEdgeOf(genId, slot);
+    const n = e ? byId(e.source) : undefined;
+    return n ? [`${slot}:${refIdentity(n)}`] : [];
+  });
+  const runKey = computeRunKey({ kind: "gen.video", model, testMode: getFlowConfig().testMode, engineMode: getEngineMode(), aspect, durationSec, mode: vmode, prompt, refs: [...refNodesOf(genId).map(refIdentity), ...slotRefs] });
   void warnIfDuplicate(runKey, opts?.ctx);
   term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${vmode} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {

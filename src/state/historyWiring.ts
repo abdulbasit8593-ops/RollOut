@@ -13,7 +13,7 @@ import { configureGenHistory } from "../gen/runKey";
 
 export const history = createHistory({
   hub: eventHub,
-  getRun: (runId) => runRegistry.getRun(runId) as never,
+  getRun: (runId) => runRegistry.getRun(runId),
   actionLog: commandBus.actionLog,
   persistence: createIdbHistoryPersistence(),
 });
