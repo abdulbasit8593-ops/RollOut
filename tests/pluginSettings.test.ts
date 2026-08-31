@@ -65,6 +65,7 @@ describe("the Settings plugin", () => {
       ["library-hygiene", 40, "core"],
       ["flowpilot", 45, "settings"],
       ["plugins", 50, "settings"],
+      ["agent", 55, "settings"], // Phase 10: the MCP gateway panel
       ["theme", 60, "settings"],
       ["danger-zone", 90, "settings"],
     ]);

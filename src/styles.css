@@ -2145,6 +2145,9 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .actions-savebar input { background: transparent; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; font-size: 11px; padding: 2px 6px; width: 130px; }
 .actions-savebar input[type="number"] { width: 48px; }
 .actions-save-note { color: var(--text-dim); font-size: 11px; padding: 2px 0 4px; }
+/* Phase 10 (M15): Settings → Agent — the copyable token/snippet lines. */
+.agent-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 4px; flex-wrap: wrap; }
+.agent-token { font-family: var(--font-mono); font-size: 11px; color: var(--text); word-break: break-all; user-select: all; border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; margin: 2px 0 6px; }
 .actions-name { color: var(--accent, var(--ok)); overflow: hidden; text-overflow: ellipsis; }
 .actions-ms { color: var(--text-faint); margin-left: auto; }
 .actions-ok { flex: 0 0 auto; }
