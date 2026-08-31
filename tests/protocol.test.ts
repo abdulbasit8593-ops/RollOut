@@ -323,7 +323,7 @@ describe("protocol schemas: every field is described (agents read the strings)",
     walk(z.toJSONSchema(schema as z.ZodType, { unrepresentable: "any" }), path);
     return out;
   }
-  it("PluginManifest, CommandInvocation/Result/Descriptor, EventEnvelope, MediaHandle, MediaMeta, KernelError", () => {
+  it("PluginManifest, CommandInvocation/Result/Descriptor, EventEnvelope, MediaHandle, MediaMeta, KernelError, the worker wire", () => {
     for (const [name, s] of Object.entries({
       PluginManifestSchema,
       CommandInvocationSchema,
@@ -333,6 +333,10 @@ describe("protocol schemas: every field is described (agents read the strings)",
       MediaHandleSchema,
       MediaMetaSchema,
       KernelErrorSchema,
+      // Phase 11: the OS-worker protocol + what the webview receives
+      WorkerMessageSchema: barrel.WorkerMessageSchema,
+      SupervisorEventSchema: barrel.SupervisorEventSchema,
+      WorkerMetricsSchema: barrel.WorkerMetricsSchema,
     })) {
       expect(undescribed(s, name)).toEqual([]);
     }

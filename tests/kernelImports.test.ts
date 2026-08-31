@@ -15,6 +15,7 @@ const FORBIDDEN_PACKAGES = [/^react(-dom)?(\/|$)/, /^@xyflow\//, /^@tauri-apps\/
 const SLICES = new Set([
   "state", "canvas", "gen", "media", "library", "docs", "prompts", "gallery", "terminal", "projects", "platform", "storage", "preview", "panels", "shortcuts", "commands", "plugins",
   "agent", // Phase 10 review: the tool layer pulls Tauri + stores — the kernel may not reach it
+  "worker", // Phase 11: the wiring pulls Tauri + stores — the kernel may not reach it
 ]);
 
 /** Runtime import/export-from/dynamic-import specifiers only — `import type` / `export type` are erased by tsc. */
@@ -112,6 +113,8 @@ describe("the kernel folders the rule must keep covering", () => {
         "/src/kernel/agent/bridge.ts", // Phase 10: the agent router may never import Tauri or src/platform
         "/src/kernel/services/historyIdb.ts", // Phase 12: the durable-history adapter stays under the rule
         "/src/kernel/services/history.ts", // Phase 12: the history service (injected persistence, no stores)
+        "/src/kernel/workers/client.ts", // Phase 11: the worker client — injected transport, never Tauri
+        "/src/kernel/protocol/worker.ts", // Phase 11: the NDJSON worker wire (zod is the authority)
       ]),
     );
   });

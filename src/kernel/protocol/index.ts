@@ -11,3 +11,4 @@ export * from "./events";
 export * from "./media";
 export * from "./commands";
 export * from "./manifests";
+export * from "./worker";

@@ -1,0 +1,140 @@
+/**
+ * Phase 11: the kernel worker client over a fake transport — the availability
+ * state machine (hello / crashed / dead / unavailable), taskId correlation out
+ * of order, WORKER_GONE on crash, the per-task timeout, the in-flight cap, and
+ * the hashFile digest-shape guard.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { SupervisorEvent } from "../src/kernel/protocol/worker";
+import { createWorkerClient, type WorkerTransport } from "../src/kernel/workers/client";
+
+function makeFakeTransport() {
+  let handler: ((evt: SupervisorEvent) => void) | null = null;
+  const submitted: Array<{ taskId: string; kind: string; payload: unknown }> = [];
+  let failSubmit: string | null = null;
+  const transport: WorkerTransport = {
+    onEvent(cb) {
+      handler = cb;
+      return () => {
+        handler = null;
+      };
+    },
+    submit: async (task) => {
+      if (failSubmit) throw new Error(failSubmit);
+      submitted.push(task);
+    },
+  };
+  return {
+    transport,
+    emit: (evt: SupervisorEvent) => handler?.(evt),
+    submitted,
+    setFailSubmit: (msg: string | null) => {
+      failSubmit = msg;
+    },
+  };
+}
+
+const hello = (): SupervisorEvent => ({ type: "hello", workerId: "media-worker", kinds: ["hashFile", "probeMeta"], pid: 4242, version: "0.1.0" });
+const result = (taskId: string, value: unknown): SupervisorEvent => ({ type: "result", taskId, ok: true, value });
+
+describe("the worker client", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("starts unavailable, becomes available on hello, and refuses requests before that", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    expect(c.state()).toBe("starting");
+    expect(c.available()).toBe(false);
+    await expect(c.request("hashFile", {})).rejects.toMatchObject({ code: "WORKER_UNAVAILABLE" });
+    f.emit(hello());
+    expect(c.available()).toBe(true);
+    c.stop();
+  });
+
+  it("correlates out-of-order results by taskId; a worker error carries its own code", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    f.emit(hello());
+    const a = c.request("hashFile", { path: "a" });
+    const b = c.request("hashFile", { path: "b" });
+    expect(f.submitted).toHaveLength(2);
+    const [ta, tb] = f.submitted.map((t) => t.taskId);
+    f.emit(result(tb, { hash: "b".repeat(64) }));
+    await expect(b).resolves.toEqual({ hash: "b".repeat(64) });
+    f.emit({ type: "result", taskId: ta, ok: false, error: { code: "ENOENT", message: "no such file" } });
+    await expect(a).rejects.toMatchObject({ code: "ENOENT" });
+    f.emit(result("ghost", {})); // late/unknown result — benign
+    c.stop();
+  });
+
+  it("a crash rejects EVERY in-flight task WORKER_GONE and the restart's hello restores service", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    f.emit(hello());
+    const p = c.request("hashFile", { path: "x" });
+    f.emit({ type: "crashed", workerId: "media-worker", code: 1, stderrTail: "boom", willRestart: true, restarts: 1 });
+    await expect(p).rejects.toMatchObject({ code: "WORKER_GONE" });
+    expect(c.state()).toBe("starting");
+    f.emit(hello());
+    expect(c.available()).toBe(true);
+    f.emit({ type: "dead", workerId: "media-worker" });
+    expect(c.state()).toBe("dead");
+    await expect(c.request("hashFile", {})).rejects.toMatchObject({ code: "WORKER_UNAVAILABLE" });
+    c.stop();
+  });
+
+  it("times a task out, caps in-flight tasks, and surfaces a submit failure", async () => {
+    vi.useFakeTimers();
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport, taskTimeoutMs: 1000, maxInFlight: 2 });
+    f.emit(hello());
+    const slow = c.request("hashFile", {});
+    const also = c.request("hashFile", {});
+    // attach the rejection handlers BEFORE the clock fires — a bare timeout is an unhandled rejection
+    const slowAssert = expect(slow).rejects.toMatchObject({ code: "TIMEOUT" });
+    const alsoAssert = expect(also).rejects.toMatchObject({ code: "TIMEOUT" });
+    await expect(c.request("hashFile", {})).rejects.toMatchObject({ code: "WORKER_BUSY" });
+    await vi.advanceTimersByTimeAsync(1000);
+    await slowAssert;
+    await alsoAssert;
+    f.setFailSubmit("ipc down");
+    await expect(c.request("hashFile", {})).rejects.toMatchObject({ code: "WORKER_UNAVAILABLE" });
+    c.stop();
+  });
+
+  it("hashFile validates the digest shape and unavailable narrates the fallback", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    f.emit(hello());
+    const good = c.hashFile("C:/a.mp4", 123);
+    f.emit(result(f.submitted[0].taskId, { hash: "a".repeat(64) }));
+    await expect(good).resolves.toBe("a".repeat(64));
+    expect(f.submitted[0]).toMatchObject({ kind: "hashFile", payload: { path: "C:/a.mp4", size: 123 } });
+    const bad = c.hashFile("C:/a.mp4", 123);
+    f.emit(result(f.submitted[1].taskId, { hash: "short" }));
+    await expect(bad).rejects.toMatchObject({ code: "WORKER_ERROR" });
+    f.emit({ type: "unavailable", reason: "no binary" });
+    expect(c.state()).toBe("unavailable");
+    c.stop();
+  });
+
+  it("status subscribers see every event and a throwing one never breaks the client", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    const seen: string[] = [];
+    c.onStatus(() => {
+      throw new Error("bad listener");
+    });
+    const off = c.onStatus((e) => seen.push(e.type));
+    f.emit(hello());
+    f.emit({ type: "unresponsive", workerId: "media-worker", missedMs: 1500 });
+    f.emit({ type: "responsive", workerId: "media-worker" });
+    expect(seen).toEqual(["hello", "unresponsive", "responsive"]);
+    expect(c.available()).toBe(true);
+    off();
+    c.stop();
+  });
+});

@@ -1,6 +1,6 @@
 # Phase 11: OS Workers + Supervisor Implementation Plan
 
-> **STATUS: DEFERRED (2026-08-31).** The user chose to run Phase 12 first (the spec marks Phase 11 deferrable). Q2 (deps: tokio `process` + pinned `sysinfo`; worker crate sha2/serde/serde_json) and Q3 (the first worker is a RUST binary, logged deviation from the spec's Node sketch) were already APPROVED — when this phase runs, only Q1 re-confirmation is needed. The harvest facts below were verified 2026-08-31 at commit 8a97c49; re-verify file:line drift before executing.
+> **STATUS: EXECUTING (2026-08-31, after Phase 12).** The user re-confirmed Q1 ("lets now move on to phase 11 and finish everything up"); Q2/Q3 were approved at deferral. Drift since the 8a97c49 harvest, absorbed: RunRecord now ALSO carries `projectId?`/`runKey?` (Phase 12 — worker runs stamp projectId like everyone); the Processes tab gained a History section, so the Workers section slots between "Recently finished" and "History"; core commands are 94 (worker.kill → 95); the kernelImports SLICES set gained "agent" (this phase adds "worker"); tests baseline 56 files / 486; broll-kernel is v5 (irrelevant here); the Rust crate is untouched since Phase 10 (Cargo/main/gateway rows still exact).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
