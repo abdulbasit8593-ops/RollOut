@@ -152,10 +152,23 @@ async function walkBrowser(
   }
 }
 
+/** Phase 11: the scan became steerable — a worker hasher, a cancel probe. */
+export interface ScanOptions {
+  /** A path-based hasher (the media-worker); a per-file failure falls back to
+   *  the in-page fingerprint — the digests are byte-identical (the parity
+   *  fixtures prove it), so a mid-scan fallback is invisible in the data. */
+  hashPath?: (absPath: string, size: number) => Promise<string>;
+  /** Checked between files; true throws { code: "SCAN_CANCELLED" }. */
+  cancelled?: () => boolean;
+  /** Called ONCE-per-cause when hashPath failed and the fallback took over. */
+  onHashFallback?: (e: unknown) => void;
+}
+
 /** List + fingerprint every video under a root. */
 export async function scanRoot(
   root: LibraryRoot,
   onProgress?: (p: ScanProgress) => void,
+  opts?: ScanOptions,
 ): Promise<ScanEntry[]> {
   const found: { relPath: string; size: number }[] = [];
   if (isTauri) await walkDesktop(root.path, "", found);
@@ -168,9 +181,25 @@ export async function scanRoot(
 
   const entries: ScanEntry[] = [];
   for (const f of found) {
-    const hash = isTauri
-      ? await fingerprintPath(absolutePath(root, f.relPath), f.size)
-      : await fingerprintBlob(browserFiles.get(locKey(root.id, f.relPath))!);
+    if (opts?.cancelled?.()) {
+      throw Object.assign(new Error("the scan was cancelled"), { code: "SCAN_CANCELLED" });
+    }
+    let hash: string;
+    if (isTauri) {
+      const abs = absolutePath(root, f.relPath);
+      if (opts?.hashPath) {
+        try {
+          hash = await opts.hashPath(abs, f.size);
+        } catch (e) {
+          opts.onHashFallback?.(e);
+          hash = await fingerprintPath(abs, f.size); // same digest, slower lane (I1)
+        }
+      } else {
+        hash = await fingerprintPath(abs, f.size);
+      }
+    } else {
+      hash = await fingerprintBlob(browserFiles.get(locKey(root.id, f.relPath))!);
+    }
     entries.push({ relPath: f.relPath, size: f.size, hash });
     onProgress?.({ found: found.length, hashed: entries.length });
   }

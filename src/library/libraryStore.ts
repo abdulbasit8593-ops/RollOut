@@ -24,6 +24,10 @@ import {
 } from "./libraryCore";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
+import { attachCancel, createRun, progress as runProgress, safeTransition } from "../kernel/runs/runRegistry";
+import { useProjects } from "../projects/projectsStore";
+import { settingsService } from "../state/settingsWiring";
+import { getWorkerClient } from "../worker/wiring";
 import {
   downloadJson,
   itemSrc,
@@ -185,11 +189,36 @@ export const useLibrary = create<LibraryState>((set, get) => {
 
   const runScan = async (root: LibraryRoot) => {
     set((s) => ({ scanning: { ...s.scanning, [root.id]: "scanning…" } }));
+    // Phase 11: a scan is a VISIBLE, cancellable kernel run for the first time
+    const run = createRun({ kind: "library.scan", label: `scan ${root.name}`, projectId: useProjects.getState().activeId ?? undefined });
+    let cancelled = false;
+    attachCancel(run.runId, () => {
+      cancelled = true;
+    });
+    safeTransition(run.runId, "running");
+    // worker hashing behind the kernel.workerHash flag; the webview path is the
+    // fallback either way (I1) — the digests are byte-identical (the fixtures)
+    const client = getWorkerClient();
+    const useWorker = isTauri && settingsService.get<boolean>("kernel", "workerHash") !== false && client?.available() === true;
+    let fallbackWarned = false;
     try {
-      const entries = await scanRoot(root, (p) =>
-        set((s) => ({
-          scanning: { ...s.scanning, [root.id]: `${p.hashed}/${p.found} fingerprinted` },
-        })),
+      const entries = await scanRoot(
+        root,
+        (p) => {
+          set((s) => ({
+            scanning: { ...s.scanning, [root.id]: `${p.hashed}/${p.found} fingerprinted` },
+          }));
+          runProgress(run.runId, p.found > 0 ? (p.hashed / p.found) * 100 : undefined, `${p.hashed}/${p.found} fingerprinted${useWorker ? " (worker)" : ""}`);
+        },
+        {
+          hashPath: useWorker && client ? (abs, size) => client.hashFile(abs, size) : undefined,
+          cancelled: () => cancelled,
+          onHashFallback: (e) => {
+            if (fallbackWarned) return;
+            fallbackWarned = true;
+            log("library", `worker hashing dropped out mid-scan — the app hashes the rest itself (${e instanceof Error ? e.message : String(e)})`);
+          },
+        },
       );
       const manifest = await readRootManifest(root);
       const merged = mergeScan(get().items, root.id, entries, manifest, Date.now());
@@ -202,6 +231,14 @@ export const useLibrary = create<LibraryState>((set, get) => {
       void saveRoot(updatedRoot);
       if (isTauri) void writeRootManifest(updatedRoot, toManifest(merged, root.id, Date.now()));
       queueProbes();
+      safeTransition(run.runId, "done");
+    } catch (e) {
+      if (cancelled || (e as { code?: string }).code === "SCAN_CANCELLED") {
+        safeTransition(run.runId, "cancelled"); // partial results are DISCARDED — honest
+      } else {
+        safeTransition(run.runId, "failed", e);
+        throw e;
+      }
     } finally {
       set((s) => {
         const scanning = { ...s.scanning };

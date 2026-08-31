@@ -23,6 +23,14 @@ settingsService.configure({
 // the app's own settings ("kernel" is the pseudo-plugin): the theme now, the FlowPilot section in Task 10
 settingsService.registerSettings("kernel", "B-Roll Canvas", [
   { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default green-black theme.", default: "default" },
+  {
+    key: "workerHash",
+    type: "boolean",
+    label: "Fingerprint files with the worker process",
+    description:
+      "ON: library scans hash files in the separate media-worker process (visible in Processes → Workers; a crash falls back mid-scan). OFF, or no worker available: the app hashes in the page as before. The digests are byte-identical either way (Phase 11).",
+    default: true,
+  },
   ...FLOW_SETTINGS,
 ]);
 
