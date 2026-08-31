@@ -8,8 +8,13 @@
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
+import { isTerminal, type RunStatus } from "../../kernel/protocol/status";
 import { runRegistry } from "../../kernel/runs/runRegistry";
+import { useApp } from "../../state/appStore";
 import { reg } from "../define";
+
+// lazy: the history service opens IndexedDB — never at registration time (the plugins.ts svc() precedent)
+const hist = async () => (await import("../../state/historyWiring")).history;
 
 const CancelResultSchema = z
   .object({
@@ -66,6 +71,38 @@ export function registerRunCommands(bus: CommandBus): void {
       const runIds = runRegistry.getRuns().active.filter((r) => r.cancellable).map((r) => r.runId);
       const cancelled = runRegistry.cancelAll();
       return { cancelled, runIds };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "run.show",
+      title: "Show run",
+      description:
+        "Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId since Phase 12 (the card menu's Show run).",
+      params: z.object({ runId: z.string().describe("run id (a card's data.runId, run.* events, get_runs)") }),
+      result: z.object({ where: z.enum(["active", "recent", "history"]).describe("where the run was found") }),
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
+    async ({ runId }, cctx) => {
+      const live = runRegistry.getRun(runId);
+      let where: "active" | "recent" | "history";
+      if (live) {
+        where = isTerminal(live.status as RunStatus) ? "recent" : "active";
+      } else {
+        const stored = await (await hist()).getRunById(runId);
+        if (!stored) {
+          throw new KernelError("NOT_FOUND", `No run "${runId}" in the registry or the history tail.`, "History keeps the last 2000 finished runs per store; older ones have rotated out.");
+        }
+        where = "history";
+      }
+      const v = await cctx.dispatch("view.set", { view: "processes" });
+      if (!v.ok) throw new KernelError(v.error.code, v.error.message, v.error.detail);
+      useApp.getState().setPendingRunReveal(runId);
+      return { where };
     },
   );
 }

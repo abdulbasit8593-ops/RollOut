@@ -26,7 +26,7 @@ const EXPECTED = [
   "canvas.copySelection", "canvas.pasteGraph", "canvas.setNodeParams", "canvas.commitPrompt", "canvas.renameNode", "canvas.appendPrompts",
   "gen.run", "gen.newGeneratorFrom", "gen.addReferenceUploads", "gen.setFrameUpload", "gen.assignFrame", "gen.assignFrameFromSpec",
   "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.rearrange", "gen.togglePick", "gen.toggleLike", "gen.expandStack",
-  "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs",
+  "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs", "gen.rerun",
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
   "project.enter", "project.create", "project.delete", "project.leave",
@@ -35,7 +35,7 @@ const EXPECTED = [
   "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",
   "graph.get", "system.status", "commands.list",
-  "run.cancel", "run.cancelAll", "system.snapshot",
+  "run.cancel", "run.cancelAll", "run.show", "system.snapshot",
   "nodes.describe",
   "settings.describe", "settings.get", "settings.set", "secrets.set", "secrets.clear", "secrets.has",
   "theme.list", "theme.set", "engine.setMode",
@@ -57,6 +57,11 @@ describe("core command registry", () => {
     expect(bus.getSpec("canvas.undo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.redo")!.undo).toBe("none");
     expect(bus.getSpec("canvas.addGenerator")!.undo).toBe("internal");
+  });
+
+  it("Phase 12: run.show and gen.rerun posture — agent-visible provenance surfaces", () => {
+    expect(bus.getSpec("run.show")).toMatchObject({ agentVisible: true, undo: "none", availableWhen: "projectOpen" });
+    expect(bus.getSpec("gen.rerun")).toMatchObject({ agentVisible: true, undo: "internal", availableWhen: "canvasOpen" });
   });
 
   it("Phase 10: recipes.* posture — agent-visible, undo:none, apply/save need a project; the built-in names real commands", () => {

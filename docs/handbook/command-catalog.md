@@ -42,6 +42,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `gen.deleteUnpicked` | `genId` `batchId` | internal | canvasOpen | yes | Delete every result of a batch that is not picked (one undo step). |
 | `gen.expandBatch` | `genId` `batchId` | none | canvasOpen | yes | Spread a whole result batch into a column. |
 | `gen.expandRefs` | `genId` | none | canvasOpen | yes | Spread a generator's reference pile into a column. |
+| `gen.rerun` | `nodeId` | internal | canvasOpen | yes | Run a result card's RECORDED settings again (Phase 12 provenance — the card, not the generator's possibly-changed data). Reuses the original generator when its settings still match; otherwise seeds a fresh one near the card (batch 1 — a card cannot know its original batch). Old video cards without recorded aspect/mode fall back to defaults, narrated. |
 | `gen.expandStack` | `nodeId` | none | canvasOpen | yes | Spread the pile this card sits in (a reference pile or a result batch). |
 | `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). |
 | `gen.rearrange` | `nodeIds?` | internal | canvasOpen | yes | Auto-arrange generators, references and results: the given nodes, else the selection, else the whole canvas (one undo step). |
@@ -59,6 +60,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `run.cancel` | `runId?`, `nodeId?` (exactly one) | none | projectOpen | yes | Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); FlowPilot may still finish server-side. |
 | `run.cancelAll` | — | none | projectOpen | yes | Stop every queued or running generation at once (ingest probes are not cancellable and are left alone). Returns the run ids asked to stop. |
+| `run.show` | `runId` | none | projectOpen | yes | Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId since Phase 12 (the card menu's Show run). |
 
 ## `workspace.*`
 
@@ -242,4 +244,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_92 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_94 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

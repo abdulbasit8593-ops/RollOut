@@ -1,17 +1,33 @@
 /**
- * Activation of the Processes plugin: one tab, and the run.* subscription that
- * invalidates the view's cached registry snapshot — through ctx.events, so it
- * is disposed when the plugin deactivates (it used to live at module evaluation).
+ * Activation of the Processes plugin: one tab, the run.* subscription that
+ * invalidates the view's cached registry snapshot, and — since Phase 12 — the
+ * durable-history feed: the tail loads on canvas.opened (deduped by projectId
+ * inside loadHistoryTail — canvas switches fire it too, the Studio precedent)
+ * and stays current live via run.finished. All through ctx.events, disposed on
+ * deactivate.
  */
 import type { Activate } from "../../kernel/plugins/context";
+import { runRegistry } from "../../kernel/runs/runRegistry";
+import type { StoredRun } from "../../kernel/services/history";
 import { manifest } from "./manifest";
 import { ProcessesView, invalidateRuns } from "./ProcessesView";
+import { appendFinished, loadHistoryTail } from "./historyTail";
 
 export const activate: Activate = (ctx) => {
   const tab = manifest.contributes.tabs![0];
   ctx.tabs.add({ ...tab, component: ProcessesView });
   ctx.events.on("run.*", invalidateRuns);
-  ctx.log.debug("Processes tab registered");
+  ctx.events.on("canvas.opened", (e) => {
+    void loadHistoryTail((e.ctx as { projectId?: string } | undefined)?.projectId);
+  });
+  ctx.events.on("run.finished", (e) => {
+    const runId = (e.payload as { runId?: string }).runId;
+    const v = runId ? runRegistry.getRun(runId) : undefined;
+    if (!v) return;
+    const { cancellable: _c, stalled: _s, ...rec } = v;
+    appendFinished(rec as StoredRun);
+  });
+  ctx.log.debug("Processes tab registered (history tail follows the project)");
 };
 
 export { manifest };

@@ -24,6 +24,7 @@ import {
   togglePick,
 } from "../../gen/genFeature";
 import { spawnFrameGens, spawnIngredientGens } from "../../canvas/spawnGens";
+import { DEFAULT_ASPECT, DEFAULT_DURATION, DEFAULT_MODEL, DEFAULT_VIDEO_MODE, DEFAULT_VIDEO_MODEL } from "../../gen/models";
 import { assignFrame, assignFrameFromSpec } from "../../canvas/frameAssign";
 import { reg } from "../define";
 import { hasExecutor, runExecutor } from "../../kernel/registry/executors";
@@ -278,6 +279,70 @@ export function registerGenCommands(bus: CommandBus): void {
     ({ genId }) => {
       requireGenerator(genId);
       collapseRefs(genId);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "gen.rerun",
+      title: "Re-run with same settings",
+      description:
+        "Run a result card's RECORDED settings again (Phase 12 provenance — the card, not the generator's possibly-changed data). Reuses the original generator when its settings still match; otherwise seeds a fresh one near the card (batch 1 — a card cannot know its original batch). Old video cards without recorded aspect/mode fall back to defaults, narrated.",
+      params: z.object({ nodeId: nodeId.describe("a genImage or genVideo card id") }),
+      result: z.object({ genId: z.string().describe("the generator that ran"), created: z.boolean().describe("true when a fresh generator was seeded") }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    async ({ nodeId: cardId }, cctx) => {
+      const card = requireNode(cardId);
+      if (card.type !== "genImage" && card.type !== "genVideo") {
+        throw new KernelError("NOT_A_RESULT", `Node "${cardId}" is a ${card.type ?? "node"}, not a result card.`, "Pass a genImage or genVideo id.");
+      }
+      const d = card.data as Record<string, unknown>;
+      const isImage = card.type === "genImage";
+      const recorded = isImage
+        ? { prompt: String(d.prompt ?? ""), model: (d.model as string) ?? DEFAULT_MODEL, aspect: (d.aspect as string) ?? DEFAULT_ASPECT }
+        : {
+            prompt: String(d.prompt ?? ""),
+            videoModel: (d.videoModel as string) ?? DEFAULT_VIDEO_MODEL,
+            durationSec: (d.durationSec as number) ?? DEFAULT_DURATION,
+            aspect: (d.aspect as string) ?? DEFAULT_ASPECT,
+            mode: (d.mode as string) ?? DEFAULT_VIDEO_MODE,
+          };
+      if (!isImage && (d.aspect === undefined || d.mode === undefined)) {
+        // pre-Phase-12 cards never recorded these — say what is being assumed
+        cctx.log("info", `re-run: this older card recorded no aspect/mode — using ${recorded.aspect} / ${(recorded as { mode?: string }).mode}`);
+      }
+      const nodes = canvasStore.getState().nodes;
+      const gen = nodes.find((n) => n.id === (d.genId as string));
+      const gd = (gen?.data ?? {}) as Record<string, unknown>;
+      const sameSettings =
+        gen &&
+        (gen.type === (isImage ? "imageGen" : "videoGen")) &&
+        String(gd.prompt ?? "") === recorded.prompt &&
+        (isImage
+          ? ((gd.model as string) ?? DEFAULT_MODEL) === (recorded as { model: string }).model &&
+            ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect
+          : ((gd.videoModel as string) ?? DEFAULT_VIDEO_MODEL) === (recorded as { videoModel: string }).videoModel &&
+            ((gd.durationSec as number) ?? DEFAULT_DURATION) === (recorded as { durationSec: number }).durationSec &&
+            ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect &&
+            ((gd.mode as string) ?? DEFAULT_VIDEO_MODE) === (recorded as { mode: string }).mode);
+      let targetGenId: string;
+      let created = false;
+      if (sameSettings && gen) {
+        targetGenId = gen.id; // the original generator still says exactly what the card recorded
+      } else {
+        // seed a fresh generator near the card from its RECORDED settings (one undo step: addGenNode snapshots)
+        created = true;
+        const pos = { x: card.position.x, y: card.position.y + (typeof card.height === "number" ? card.height : 200) + 60 };
+        targetGenId = canvasStore.getState().addGenNode(isImage ? "imageGen" : "videoGen", pos);
+        canvasStore.getState().updateNodeData(targetGenId, { ...recorded, batch: 1 });
+      }
+      const r = await cctx.dispatch("gen.run", { genId: targetGenId });
+      if (!r.ok) throw new KernelError(r.error.code, r.error.message, r.error.detail);
+      return { genId: targetGenId, created };
     },
   );
 }

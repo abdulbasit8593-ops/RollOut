@@ -350,6 +350,15 @@ export function FlowCanvas() {
         );
       }
     }
+    // Phase 12 provenance: a result card can point at its run and replay its
+    // RECORDED settings ("Show run" needs a runId — pre-Phase-12 cards have none)
+    if (node.type === "genImage" || node.type === "genVideo") {
+      const prov = node.data as { runId?: string };
+      if (typeof prov.runId === "string" && prov.runId) {
+        items.push({ label: "Show run", run: () => void run("run.show", { runId: prov.runId! }) });
+      }
+      items.push({ label: "Re-run with same settings", run: () => void run("gen.rerun", { nodeId: node.id }) });
+    }
     items.push({
       label: scope.length > 1 ? `Delete ${scope.length} node(s)` : "Delete",
       danger: true,

@@ -26,6 +26,8 @@ import { run } from "../../commands/ui";
 import { EngineChip } from "../../gen/EngineChip";
 import { mediaService } from "../../kernel/media/mediaService";
 import "../../media/mediaWiring";
+import { ensureRunVisible, historyTail, historyTailVersion, subscribeHistoryTail } from "./historyTail";
+import type { StoredRun } from "../../kernel/services/history";
 
 /* ---- the registry as an external store: one cached snapshot, invalidated by events and the tick ---- */
 let version = 0;
@@ -98,13 +100,13 @@ function HeaderRow() {
   );
 }
 
-function RunRow({ r, now }: { r: RunView; now: number }) {
+function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: boolean }) {
   const waited = r.startedAt !== undefined ? r.startedAt - r.createdAt : now - r.createdAt;
   const elapsed = r.startedAt !== undefined ? (r.endedAt ?? now) - r.startedAt : 0;
   const statusClass = r.stalled ? "stalled" : r.status;
   const progress = r.progress?.pct !== undefined ? `${Math.round(r.progress.pct)}% ${r.progress.note ?? ""}` : (r.progress?.note ?? "");
   return (
-    <div className={`proc-row ${statusClass}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
+    <div className={`proc-row ${statusClass}${highlight ? " reveal" : ""}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
       <span className="proc-label ell">{r.label}</span>
       <span className="proc-kind" title={r.pluginId ? `plugin ${r.pluginId}` : "core"}>{r.kind}</span>
       {r.nodeId ? (
@@ -124,6 +126,76 @@ function RunRow({ r, now }: { r: RunView; now: number }) {
         </button>
       ) : (
         <span />
+      )}
+    </div>
+  );
+}
+
+/* ---- Phase 12: the durable history tail of the OPEN project ---- */
+
+const HISTORY_FILTERS = ["all", "done", "failed", "cancelled", "interrupted"] as const;
+
+/** A stored run rendered through the same row as a live one — the derived
+ *  view flags are meaningless at rest, so they render as plain/none. */
+const asView = (r: StoredRun): RunView => ({ ...(r as unknown as RunView), cancellable: false, stalled: false });
+
+function HistorySection({ now }: { now: number }) {
+  useSyncExternalStore(subscribeHistoryTail, historyTailVersion, historyTailVersion);
+  const tail = historyTail();
+  const [filter, setFilter] = useState<(typeof HISTORY_FILTERS)[number]>("all");
+  const [shown, setShown] = useState(50);
+  const reveal = useApp((s) => s.pendingRunReveal);
+
+  // run.show: surface the target even when it sits beyond the loaded tail,
+  // hold the highlight for a beat, then clear the stamp.
+  useEffect(() => {
+    if (!reveal) return;
+    let alive = true;
+    void ensureRunVisible(reveal).then(() => {
+      if (!alive) return;
+      window.setTimeout(() => {
+        if (useApp.getState().pendingRunReveal === reveal) useApp.getState().setPendingRunReveal(null);
+      }, 2500);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [reveal]);
+
+  const rows = tail.rows.filter((r) => filter === "all" || r.status === filter);
+  const visible = rows.slice(0, shown);
+  return (
+    <div className="proc-section">
+      <div className="proc-head">
+        <span className="proc-title">History</span>
+        <em>{rows.length > visible.length ? `${visible.length} of ${rows.length}` : rows.length}</em>
+        <span className="grow" />
+        {HISTORY_FILTERS.map((f) => (
+          <button key={f} className={`chip-btn ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>
+            {f}
+          </button>
+        ))}
+      </div>
+      {!tail.projectId ? (
+        <div className="term-empty">Enter a project to see its run history.</div>
+      ) : !tail.loaded ? (
+        <div className="term-empty">Loading this project's history…</div>
+      ) : visible.length === 0 ? (
+        <div className="term-empty">Finished runs from earlier sessions appear here (the last 2000 of this project survive restarts).</div>
+      ) : (
+        <>
+          <div className="proc-table">
+            <HeaderRow />
+            {visible.map((r) => (
+              <RunRow key={r.runId} r={asView(r)} now={now} highlight={reveal === r.runId} />
+            ))}
+          </div>
+          {rows.length > shown && (
+            <button className="chip-btn" onClick={() => setShown((s) => s + 50)}>
+              Show more ({rows.length - shown} older)
+            </button>
+          )}
+        </>
       )}
     </div>
   );
@@ -207,7 +279,7 @@ export function ProcessesView() {
           <em>{recent.length > RECENT_CAP ? `${RECENT_CAP} of ${recent.length}` : recent.length}</em>
         </div>
         {recent.length === 0 ? (
-          <div className="term-empty">Finished runs (the last 100) will be listed here.</div>
+          <div className="term-empty">Finished runs (the last 100 kept in memory — the History below survives restarts) will be listed here.</div>
         ) : (
           <div className="proc-table">
             <HeaderRow />
@@ -215,6 +287,8 @@ export function ProcessesView() {
           </div>
         )}
       </div>
+
+      <HistorySection now={now} />
 
       <div className="proc-section">
         <div className="proc-head">

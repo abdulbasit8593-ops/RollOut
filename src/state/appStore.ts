@@ -60,6 +60,8 @@ export interface AppState {
   /** after switching canvases, center on the node carrying this stamp */
   /** "id" matches node.id; "lineId"/"markId" match node.data[key] (Phase 3 widened it for clickable terminal entries; P9.1 reuses it) */
   pendingFocus: { key: "id" | "lineId" | "markId"; value: string } | null;
+  /** Phase 12: run.show stamps this; the Processes tab consumes + clears it. */
+  pendingRunReveal: string | null;
   /** batch 'Append to prompts…' modal target */
   promptAppend: { ids: string[] } | null;
   /** inspector width per project (null/absent = auto), persisted */
@@ -86,6 +88,7 @@ export interface AppState {
   setFocusPrompt: (nodeId: string | null) => void;
   openCtxMenu: (menu: CtxMenu) => void;
   setPendingFocus: (f: { key: "id" | "lineId" | "markId"; value: string } | null) => void;
+  setPendingRunReveal: (runId: string | null) => void;
   setPromptAppend: (t: { ids: string[] } | null) => void;
   setInspectorW: (projectId: string, w: number | null) => void;
   setFullscreen: (f: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void; onError?: () => void } | null) => void;
@@ -115,6 +118,7 @@ export const useApp = create<AppState>((set) => ({
   focusPromptId: null,
   ctxMenu: null,
   pendingFocus: null,
+  pendingRunReveal: null,
   promptAppend: null,
   fullscreen: null,
   libOpen: { canvas: false, docs: true },
@@ -139,6 +143,7 @@ export const useApp = create<AppState>((set) => ({
   setHover: (h) => set({ hover: h }),
   setView: (view) => set({ view, hover: null }),
   setPendingFocus: (pendingFocus) => set({ pendingFocus }),
+  setPendingRunReveal: (pendingRunReveal) => set({ pendingRunReveal }),
   setPromptAppend: (promptAppend) => set({ promptAppend }),
   setFullscreen: (fullscreen) => set({ fullscreen }),
   setLibOpen: (view, open) => set((st) => ({ libOpen: { ...st.libOpen, [view]: open } })),

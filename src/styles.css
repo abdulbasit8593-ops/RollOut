@@ -2146,6 +2146,10 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .actions-savebar input { background: transparent; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; font-size: 11px; padding: 2px 6px; width: 130px; }
 .actions-savebar input[type="number"] { width: 48px; }
 .actions-save-note { color: var(--text-dim); font-size: 11px; padding: 2px 0 4px; }
+/* Phase 12: the Processes History section — the reveal highlight and the filter chips. */
+.proc-row.reveal { outline: 1px solid var(--warn); outline-offset: -1px; }
+.chip-btn.on { border-color: var(--accent, var(--ok)); color: var(--accent, var(--ok)); }
+
 /* Phase 12: the one action button a toast may carry ("Show it"). */
 .toast-action { margin-left: 10px; background: transparent; border: 1px solid var(--border); border-radius: 4px; color: var(--accent, var(--ok)); font: inherit; font-size: 12px; padding: 2px 8px; cursor: pointer; }
 .toast-action:hover { border-color: var(--accent, var(--ok)); }
