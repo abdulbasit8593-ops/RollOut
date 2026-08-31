@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": ["msi"],
+    "externalBin": ["binaries/media-worker"],
     "icon": ["icons/icon.ico", "icons/icon.png"]
   }
 }

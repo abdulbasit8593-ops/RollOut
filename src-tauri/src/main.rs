@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod gateway;
+mod supervisor;
 
 use keyring::{Entry, Error as KeyringError};
 
@@ -62,6 +63,9 @@ fn main() {
         // the two gateway commands read, so it runs even when disabled.
         .setup(|app| {
             gateway::start(app);
+            // Phase 11: the OS-worker supervisor (BCV_WORKER_DISABLE=1 skips it;
+            // the webview falls back to its own hashing either way, I1)
+            supervisor::start(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -71,7 +75,10 @@ fn main() {
             secret_delete,
             gateway::agent_response,
             gateway::get_agent_info,
-            gateway::agent_selftest
+            gateway::agent_selftest,
+            supervisor::worker_task,
+            supervisor::worker_kill,
+            supervisor::get_worker_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running B-Roll Canvas");

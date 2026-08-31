@@ -27,5 +27,9 @@ keyring = { version = "3", features = ["windows-native"] }
 # are promoted to direct deps with the features the server needs (`sync` = the
 # oneshot channels that pair an HTTP request with the webview's answer).
 axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
+# Phase 11 (Q2): `process` = tokio::process for the worker supervisor.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "process"] }
 uuid = { version = "1", features = ["v4"] }
+# Phase 11 (Q2): worker CPU/RSS metrics, 1 Hz. Pre-1.0 — pinned EXACTLY (its
+# API renames across minor versions).
+sysinfo = "=0.39.6"
