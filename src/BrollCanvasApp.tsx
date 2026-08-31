@@ -19,6 +19,7 @@ import { CanvasActions } from "./canvas/CanvasActions";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
 import { discoverInstalledPlugins } from "./plugins/installedWiring";
+import { startAgentBridge } from "./agent/wiring";
 import { registerCorePlugins } from "./plugins/registerCore";
 import { loadSettingsAndApply } from "./state/settingsWiring";
 import { term } from "./plugins/terminal/store";
@@ -69,6 +70,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
       await step("installed plugins", discoverInstalledPlugins); // <appData>/plugins discovered + registered behind consent (Phase 8, K15)
       await step("plugins", activatePlugins); // tabs, overlays, panels, commands — each activation contained by the host
       await step("app", initApp);
+      await step("agent bridge", startAgentBridge); // Phase 10: the MCP gateway's webview half — last, so tools see a fully booted app
       useApp.getState().setReady(true); // initApp sets it too; this covers an initApp that threw
     })();
   }, [storage]);

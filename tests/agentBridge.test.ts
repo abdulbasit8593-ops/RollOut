@@ -225,12 +225,11 @@ function makeFakeDeps() {
       { name: "a.bad4", source: "ui", ok: false, ts: 6, durationMs: 1, params: {}, error: { code: "E4" } },
     ],
     terminal: () => [
-      { time: "10:00", level: "info", tag: "gen", text: "one" },
-      { time: "10:01", level: "error", tag: "gen", text: "two" },
-      { time: "10:02", level: "error", tag: "studio", text: "three", ts: 3 },
-      { time: "10:03", level: "warn", tag: "gen", text: "four" },
+      { time: "10:00", level: "info", tag: "gen", text: "one", pluginId: "core" },
+      { time: "10:01", level: "error", tag: "gen", text: "two", pluginId: "core" },
+      { time: "10:02", level: "error", tag: "studio", text: "three", pluginId: "broll-studio" },
+      { time: "10:03", level: "warn", tag: "gen", text: "four", pluginId: "core" },
     ],
-    terminalChannel: (e) => (e.tag === "studio" ? "broll-studio" : "core"),
     docs: () => ({
       groups: [{ id: "kernel", title: "Kernel handbook" }],
       entries: [

@@ -1,0 +1,63 @@
+// Phase 10: boots the agent bridge (M6). The app layer is the meeting point —
+// it hands the Tauri transport (src/platform) and the real kernel/stores into
+// the pure kernel router. In the browser demo this is a no-op: nothing
+// listens, and Settings → Agent says desktop-only.
+import { createAgentBridge } from "../kernel/agent/bridge";
+import { commandBus } from "../kernel/commands/bus";
+import type { DocEntry } from "../kernel/docs/docsIndex";
+import { searchDocs } from "../kernel/docs/docsIndex";
+import { describeNodeTypes } from "../kernel/registry/nodeTypes";
+import { kernel } from "../commands/kernelWiring";
+import { getDocsHub } from "../plugins/docs-hub/store";
+import { channelOf, term, useTerminal } from "../plugins/terminal/store";
+import { useProjects } from "../projects/projectsStore";
+import { isTauri } from "../platform/platform";
+
+import type { AgentToolDeps } from "./tools";
+import { buildAgentTools } from "./tools";
+
+let started = false;
+
+export async function startAgentBridge(): Promise<void> {
+  if (!isTauri || started) return;
+  started = true;
+  const { createTauriAgentTransport } = await import("../platform/agentBridge");
+
+  const deps: AgentToolDeps = {
+    getSnapshot: () => kernel.getSnapshot(),
+    getRuns: () => kernel.getRuns(),
+    // The only mutation door — source "agent" is what the ⚡ badge keys off.
+    dispatch: (name, params, opts) => kernel.dispatch(name, params, opts),
+    listCommands: () => commandBus.listCommands({ agentVisible: true }),
+    actionLog: () => commandBus.actionLog.entries(),
+    terminal: () =>
+      useTerminal.getState().entries.map((e) => ({
+        time: e.time,
+        level: e.level,
+        tag: e.tag,
+        text: e.text,
+        ...(e.detail ? { detail: e.detail } : {}),
+        pluginId: channelOf(e),
+      })),
+    docs: () => {
+      const st = getDocsHub();
+      return { groups: st.groups, entries: st.entries };
+    },
+    // The entries the tool hands back came from getDocsHub() above, so the
+    // narrow AgentDocEntry view widens back to the real DocEntry safely.
+    searchDocs: (entries, query, limit) => searchDocs(entries as DocEntry[], query, limit),
+    describeNodeTypes: (query) => describeNodeTypes(query ?? null),
+  };
+
+  createAgentBridge({
+    transport: createTauriAgentTransport(),
+    tools: buildAgentTools(deps),
+    projectOpen: () => useProjects.getState().activeId !== null,
+    // M14: name, outcome and duration only — never params, never the token.
+    log: (e) => {
+      const line = `${e.method} ${e.ok ? "ok" : `failed (${e.code ?? "?"})`} in ${e.durationMs}ms`;
+      if (e.ok) term.info("agent", line);
+      else term.warn("agent", line);
+    },
+  });
+}

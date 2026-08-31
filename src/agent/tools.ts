@@ -9,11 +9,14 @@
 // badge appear in the Actions panel.
 import type { AgentTool } from "../kernel/agent/bridge";
 
-/** Structural mirrors of the real types so tests can hand in plain objects. */
+/**
+ * Structural mirrors of the real types (subsets, no index signatures) so the
+ * real interfaces assign cleanly AND tests can hand in plain objects. At
+ * runtime the full objects flow through — the types just name what tools read.
+ */
 export interface AgentCommandDescriptor {
   name: string;
   agentVisible: boolean;
-  [k: string]: unknown;
 }
 export interface AgentActionEntry {
   name: string;
@@ -32,17 +35,18 @@ export interface AgentTermEntry {
   tag: string;
   text: string;
   detail?: string;
-  ts?: number;
+  /** Precomputed by the wiring via channelOf ("core" = the kernel). */
+  pluginId: string;
 }
 export interface AgentDocEntry {
   id: string;
   title: string;
   body: string;
-  [k: string]: unknown;
 }
 
 export interface AgentToolDeps {
-  getSnapshot(): Record<string, unknown>;
+  /** The kernel snapshot (KernelSnapshot; typed loosely so fakes stay light). */
+  getSnapshot(): { canvas?: unknown };
   getRuns(): { active: unknown[]; recent: unknown[] };
   /** The ONLY door to mutations — the wiring binds this to kernel.dispatch. */
   dispatch(name: string, params: unknown, opts: { source: "agent" }): Promise<unknown>;
@@ -50,7 +54,6 @@ export interface AgentToolDeps {
   listCommands(): AgentCommandDescriptor[];
   actionLog(): readonly AgentActionEntry[];
   terminal(): readonly AgentTermEntry[];
-  terminalChannel(e: AgentTermEntry): string;
   docs(): { groups: unknown[]; entries: AgentDocEntry[] };
   searchDocs(entries: AgentDocEntry[], query: string, limit?: number): unknown;
   describeNodeTypes(query?: string): unknown;
@@ -208,7 +211,7 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
         const limit = Math.max(1, Math.min(optNumber(params, "limit") ?? 100, 600));
         const lines = deps
           .terminal()
-          .filter((e) => (!level || e.level === level) && (!pluginId || deps.terminalChannel(e) === pluginId))
+          .filter((e) => (!level || e.level === level) && (!pluginId || e.pluginId === pluginId))
           .slice(-limit)
           .map((e) => ({
             time: e.time,
@@ -216,7 +219,7 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
             tag: e.tag,
             text: e.text,
             ...(e.detail ? { detail: e.detail } : {}),
-            pluginId: deps.terminalChannel(e),
+            pluginId: e.pluginId,
           }));
         return { lines };
       },
