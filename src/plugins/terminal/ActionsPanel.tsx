@@ -4,10 +4,69 @@
  * button on the most recent undoable entry of the open canvas. Undo is
  * last-in-first-out — the button says so.
  */
-import { useSyncExternalStore } from "react";
-import { Undo2 } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { BookmarkPlus, Undo2 } from "lucide-react";
 import { commandBus, dispatch } from "../../kernel/commands/bus";
 import { useCanvas } from "../../state/canvasStore";
+
+/**
+ * Phase 10 (M11): "save the last N actions as a recipe" — an inline form (no
+ * window.prompt: unverified in the Tauri webview). recipes.save reads the
+ * action log itself; this only asks for a name and how far back to reach.
+ */
+function SaveRecipeBar() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [count, setCount] = useState(3);
+  const [note, setNote] = useState<string | null>(null);
+  const save = async () => {
+    const r = await dispatch("recipes.save", { name: name.trim(), count }, { source: "ui" });
+    if (r.ok) {
+      setNote(`Saved "${name.trim()}" (${(r.value as { steps: number }).steps} steps) — replay it with recipes.apply`);
+      setOpen(false);
+      setName("");
+    } else {
+      setNote(`${r.error.code}: ${r.error.message}`);
+    }
+  };
+  return (
+    <>
+      <div className="actions-savebar">
+        {!open ? (
+          <button
+            className="chip-btn"
+            title="Save the last N successful actions as a replayable recipe (recipes.apply runs it again)"
+            onClick={() => {
+              setNote(null);
+              setOpen(true);
+            }}
+          >
+            <BookmarkPlus size={11} /> Save recipe…
+          </button>
+        ) : (
+          <>
+            <input value={name} placeholder="recipe name" onChange={(e) => setName(e.target.value)} />
+            <input
+              type="number"
+              min={1}
+              max={50}
+              value={count}
+              title="how many recent actions to capture"
+              onChange={(e) => setCount(Math.max(1, Math.min(Number(e.target.value) || 1, 50)))}
+            />
+            <button className="chip-btn" disabled={!name.trim()} onClick={() => void save()}>
+              Save
+            </button>
+            <button className="chip-btn" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </>
+        )}
+      </div>
+      {note && <div className="actions-save-note">{note}</div>}
+    </>
+  );
+}
 
 function useActionLog() {
   return useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);
@@ -34,6 +93,7 @@ export function ActionsPanel() {
 
   return (
     <div className="actions-body">
+      <SaveRecipeBar />
       {newest.length === 0 && <div className="term-empty">Commands you run will be listed here.</div>}
       {newest.map((e) => (
         <div

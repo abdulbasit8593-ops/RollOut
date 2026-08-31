@@ -39,6 +39,7 @@ const EXPECTED = [
   "settings.describe", "settings.get", "settings.set", "secrets.set", "secrets.clear", "secrets.has",
   "theme.list", "theme.set", "engine.setMode",
   "plugins.list", "plugins.consent", "plugins.enable", "plugins.disable", "plugins.install", "plugins.uninstall", "plugins.reload",
+  "recipes.list", "recipes.apply", "recipes.save", "recipes.delete",
 ];
 
 describe("core command registry", () => {

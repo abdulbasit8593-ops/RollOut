@@ -218,6 +218,17 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `studio.deleteSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Forget a sequence (its clips' bytes are untouched). UI only — deleting user data is a human decision. |
 | `studio.play` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Play the whole sequence through the fullscreen player as ONE cancellable run (the ✕ in Processes, or close the player). UI only. |
 
+## `recipes.*`
+
+Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placeholders fill from `params` at apply time; `{{$N.field}}` reads step N's result (how a later step uses the node id an earlier step created). The built-in `recipe.imageBatch` (params `prompt`, `count`) expands to add/prompt/run triplets. `recipes.save` captures the ACTION LOG, whose params are summarized — it refuses steps carrying a masked `<secret>`, and long strings may have been truncated, so review saved steps.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `recipes.list` | — | none | always | yes | Every recipe — built-ins plus saved ones — with its placeholder params. Apply one with recipes.apply. |
+| `recipes.apply` | `id` `params?` | none | projectOpen | yes | Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. |
+| `recipes.save` | `name` `count` | none | projectOpen | yes | Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked `<secret>`; long params were summarized in the log, so review saved steps. |
+| `recipes.delete` | `id` | none | always | yes | Delete a saved recipe. Built-ins cannot be deleted. |
+
 ## `system.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -231,4 +242,4 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_88 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_92 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
