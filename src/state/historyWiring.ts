@@ -9,6 +9,7 @@ import { eventHub } from "../kernel/events/hub";
 import { runRegistry } from "../kernel/runs/runRegistry";
 import { createHistory } from "../kernel/services/history";
 import { createIdbHistoryPersistence } from "../kernel/services/historyIdb";
+import { configureGenHistory } from "../gen/runKey";
 
 export const history = createHistory({
   hub: eventHub,
@@ -16,3 +17,6 @@ export const history = createHistory({
   actionLog: commandBus.actionLog,
   persistence: createIdbHistoryPersistence(),
 });
+
+// the duplicate-request hint reads the runKeys index through this seam (P7)
+configureGenHistory({ find: (projectId, runKey) => history.findRunKey(projectId, runKey) });

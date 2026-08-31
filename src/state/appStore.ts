@@ -25,9 +25,17 @@ export interface HoverTarget {
   nodeId: string;
 }
 
+/** Phase 12: a toast may carry ONE action button (e.g. the duplicate-request
+ *  hint's "Show it"); actionable toasts live longer so the button is reachable. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface Toast {
   id: number;
   text: string;
+  action?: ToastAction;
 }
 
 export interface AppState {
@@ -85,7 +93,7 @@ export interface AppState {
   setRenamingNode: (id: string | null) => void;
   setLinesOpen: (open: boolean) => void;
   closeCtxMenu: () => void;
-  toast: (text: string) => void;
+  toast: (text: string, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
 }
 
@@ -149,11 +157,12 @@ export const useApp = create<AppState>((set) => ({
   setFocusPrompt: (nodeId) => set({ focusPromptId: nodeId }),
   openCtxMenu: (menu) => set({ ctxMenu: menu }),
   closeCtxMenu: () => set({ ctxMenu: null }),
-  toast: (text) =>
+  toast: (text, action) =>
     set((s) => {
       const id = toastSeq++;
-      setTimeout(() => useApp.getState().dismissToast(id), 2600);
-      return { toasts: [...s.toasts.slice(-3), { id, text }] };
+      // an actionable toast needs time to be clicked (Phase 12)
+      setTimeout(() => useApp.getState().dismissToast(id), action ? 6000 : 2600);
+      return { toasts: [...s.toasts.slice(-3), { id, text, ...(action ? { action } : {}) }] };
     }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));

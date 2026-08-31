@@ -34,7 +34,10 @@ import {
 } from "../canvas/autoLayout";
 import { refEdge, resultEdge } from "../canvas/edgeRules";
 import { capacityConflicts } from "../kernel/registry/nodeTypes";
-import { generateImage, generateVideo } from "./engine";
+import { generateImage, generateVideo, getEngineMode } from "./engine";
+import { getFlowConfig } from "./flow/flowConfig";
+import { computeRunKey, genHistory, refIdentity } from "./runKey";
+import { dispatch } from "../kernel/commands/bus";
 import { errorParts, isCancellation } from "./flow/flowTypes";
 import { term } from "../plugins/terminal/store";
 import {
@@ -199,6 +202,42 @@ function batchPositions(gen: Node, count: number, card: { w: number; h: number }
 
 /* ------------------------------ generation ------------------------------ */
 
+/**
+ * Phase 12 "honest caching": if this EXACT request already finished `done` in
+ * this project, hint the user with a non-blocking toast — and proceed either
+ * way (generation is non-deterministic; skipping would be a lie). Fires once
+ * per Run click. No project in ctx (headless tests) or no wired hooks = no-op.
+ */
+async function warnIfDuplicate(runKey: string, ctx?: EventCtx): Promise<void> {
+  const h = genHistory();
+  const projectId = ctx?.projectId;
+  if (!h || !projectId) return;
+  try {
+    const hit = await h.find(projectId, runKey);
+    if (!hit) return;
+    useApp
+      .getState()
+      .toast(
+        "You generated this exact request before — it's on the canvas.",
+        hit.nodeId ? { label: "Show it", run: () => void showPriorResult({ nodeId: hit.nodeId!, canvasId: hit.canvasId }) } : undefined,
+      );
+  } catch {
+    /* a hint must never break a run */
+  }
+}
+
+/** The Processes showNode dance: switch canvas if needed, then focus the card
+ *  (the FlowCanvas "id" handler self-clears with its own toast on a miss). */
+async function showPriorResult(hit: { nodeId: string; canvasId?: string }): Promise<void> {
+  if (hit.canvasId && hit.canvasId !== canvasStore.getState().id) {
+    const sw = await dispatch("workspace.switchCanvas", { canvasId: hit.canvasId }, { source: "ui" });
+    if (!sw.ok) return;
+  }
+  const v = await dispatch("view.set", { view: "canvas" }, { source: "ui" });
+  if (!v.ok) return;
+  useApp.getState().setPendingFocus({ key: "id", value: hit.nodeId });
+}
+
 export async function generateImages(genId: string, opts?: { instant?: boolean; ctx?: EventCtx }): Promise<void> {
   const gen = byId(genId);
   if (!gen) return;
@@ -211,6 +250,10 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
   const card = ASPECT_CARD[aspect];
   const positions = batchPositions(gen, batch, card);
   const batchId = newId("batch");
+  // Phase 12 "honest caching": ONE fingerprint per Run click; the check is
+  // fire-and-forget (a hint toast) so card insertion stays synchronous.
+  const runKey = computeRunKey({ kind: "gen.image", model, testMode: getFlowConfig().testMode, engineMode: getEngineMode(), aspect, prompt, refs: refNodesOf(genId).map(refIdentity) });
+  void warnIfDuplicate(runKey, opts?.ctx);
   term.info("gen", `run: ${batch}× image — ${model} · ${aspect} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
     const data: GenImageData = {
@@ -239,6 +282,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
         seed: (Date.now() % 100000) + i * 977,
         label: `image "${(n.data as GenImageData).name}" ${i + 1}/${created.length}`,
         ctx: jobCtx,
+        runKey,
         // Phase 12 provenance: the card learns which run made it (a background
         // patch — updateNodeData never snapshots, C5)
         onRun: (runId) => canvasStore.getState().updateNodeData(n.id, { runId }),
@@ -297,6 +341,8 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
   const card = ASPECT_CARD[aspect];
   const positions = batchPositions(gen, batch, card);
   const batchId = newId("batch");
+  const runKey = computeRunKey({ kind: "gen.video", model, testMode: getFlowConfig().testMode, engineMode: getEngineMode(), aspect, durationSec, mode: vmode, prompt, refs: refNodesOf(genId).map(refIdentity) });
+  void warnIfDuplicate(runKey, opts?.ctx);
   term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${vmode} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
     const data: GenVideoData = {
@@ -330,6 +376,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
         seed: (Date.now() % 100000) + i * 977,
         label: `video "${(n.data as GenVideoData).name}" ${i + 1}/${created.length}`,
         ctx: jobCtx,
+        runKey,
         // Phase 12 provenance: the card learns which run made it (background patch, C5)
         onRun: (runId) => canvasStore.getState().updateNodeData(n.id, { runId }),
         onStatus: (phase) => {
