@@ -239,6 +239,9 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
         seed: (Date.now() % 100000) + i * 977,
         label: `image "${(n.data as GenImageData).name}" ${i + 1}/${created.length}`,
         ctx: jobCtx,
+        // Phase 12 provenance: the card learns which run made it (a background
+        // patch — updateNodeData never snapshots, C5)
+        onRun: (runId) => canvasStore.getState().updateNodeData(n.id, { runId }),
         onStatus: (phase) => {
           if (phase === "generating") {
             canvasStore.getState().updateNodeData(n.id, { status: "generating" });
@@ -290,10 +293,11 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
   const prompt = gd.prompt ?? "";
 
   const aspect = ((gen.data as GenNodeData).aspect ?? "9:16") as Aspect;
+  const vmode = gd.mode ?? DEFAULT_VIDEO_MODE;
   const card = ASPECT_CARD[aspect];
   const positions = batchPositions(gen, batch, card);
   const batchId = newId("batch");
-  term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${gd.mode ?? DEFAULT_VIDEO_MODE} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
+  term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${vmode} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
     const data: GenVideoData = {
       status: "queued",
@@ -302,6 +306,9 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
       prompt,
       videoModel: model,
       durationSec,
+      // Phase 12: recorded so "re-run with same settings" needs no guessing
+      aspect,
+      mode: vmode,
       name: resultName(gen, prompt, "video", i),
       picked: false,
     };
@@ -319,10 +326,12 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
         model,
         durationSec,
         aspect,
-        mode: gd.mode ?? DEFAULT_VIDEO_MODE,
+        mode: vmode,
         seed: (Date.now() % 100000) + i * 977,
         label: `video "${(n.data as GenVideoData).name}" ${i + 1}/${created.length}`,
         ctx: jobCtx,
+        // Phase 12 provenance: the card learns which run made it (background patch, C5)
+        onRun: (runId) => canvasStore.getState().updateNodeData(n.id, { runId }),
         onStatus: (phase) => {
           if (phase === "generating") {
             canvasStore.getState().updateNodeData(n.id, { status: "generating" });

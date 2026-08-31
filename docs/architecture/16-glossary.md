@@ -307,7 +307,7 @@
 ## S
 
 - **scan** — walk a root folder recursively, list every media file, fingerprint each one, merge into the items map. *(11)*
-- **schema / `SCHEMA_VERSION`** — the exact shape of saved data and its version number (currently 3 for canvases — bumped from 2 in Phase 1 when `GenStatus` gained `"cancelled"`; `schema: "broll-library"` / `"broll-document"` for exported JSON). *(01, 04)*
+- **schema / `SCHEMA_VERSION`** — the exact shape of saved data and its version number (currently 5 for canvases — 3 after Phase 1's `"cancelled"`, 4 after Phase 2's edge-slot rewrite, 5 after Phase 12 declared the provenance fields `runId`/video `aspect`+`mode`; `schema: "broll-library"` / `"broll-document"` for exported JSON). *(01, 04)*
 - **scope (Tauri)** — an allow-list of paths checked by the asset protocol and the fs plugin. *(03)*
 - **seam** — a deliberately thin place where one implementation can be swapped for another: the storage seam (`StorageAdapter`), the engine seam (`engine.ts`), the platform seam (`platform.ts`). *(03, 04, 09)*
 - **search grammar** — the Library search box's mini-language: plain words = text, `@word` = category, `#word` = tag. *(11)*

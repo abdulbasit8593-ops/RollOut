@@ -320,7 +320,7 @@ Nothing here is undoable. The poster blobs of the deleted canvas's nodes are **n
 
 | Export | Line | What |
 | --- | --- | --- |
-| `SCHEMA_VERSION = 3` (2 before Phase 1) | [L10](../../src/types.ts#L10) | version stamped into every saved `CanvasDoc`; "bumped whenever the saved canvas JSON shape changes" |
+| `SCHEMA_VERSION = 5` (2 before Phase 1; 4 after Phase 2's edge-slot rewrite; 5 after Phase 12 declared the provenance fields) | [L11](../../src/types.ts#L11) | version stamped into every saved `CanvasDoc`; "bumped whenever the saved canvas JSON shape changes" |
 | `Tool` | [L11](../../src/types.ts#L11) | `"select" \| "hand"` — the two cursor tools |
 | `GenKind` | [L14](../../src/types.ts#L14) | `"imageGen" \| "videoGen"` — generator node types |
 | `ModelId` | [L17](../../src/types.ts#L17) | image models `"nano-banana-pro" \| "nano-banana-2"` |

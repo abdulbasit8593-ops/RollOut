@@ -6,8 +6,8 @@ import { INTERRUPTED_ERROR, runStatusFromCard } from "../src/kernel/protocol/sta
 const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
-describe("migrations: schema stamping (v4)", () => {
-  it("SCHEMA_VERSION is 4", () => expect(SCHEMA_VERSION).toBe(4));
+describe("migrations: schema stamping (v5)", () => {
+  it("SCHEMA_VERSION is 5", () => expect(SCHEMA_VERSION).toBe(5)); // Phase 12: provenance fields declared, stamp-only
 
   it("a v2 doc with a cancelled card loads stamped with the current version, cards untouched", () => {
     const out = migrateDoc(
@@ -25,6 +25,15 @@ describe("migrations: schema stamping (v4)", () => {
   it("v1 and v99 docs load without throwing and come out stamped with the current version", () => {
     expect(migrateDoc(base(1)).schemaVersion).toBe(SCHEMA_VERSION);
     expect(migrateDoc(base(99)).schemaVersion).toBe(SCHEMA_VERSION);
+  });
+
+  it("v5 is stamp-only: a v4 card gains NO runId/aspect/mode from the migration", () => {
+    const out = migrateDoc(base(4, [{ id: "a", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 1 } }]));
+    expect(out.schemaVersion).toBe(5);
+    const d = out.nodes[0].data as Record<string, unknown>;
+    expect("runId" in d).toBe(false);
+    expect("aspect" in d).toBe(false);
+    expect("mode" in d).toBe(false);
   });
 
   it("still turns interrupted in-flight cards into failed with the kernel's sentinel, which derives to run status interrupted", () => {
@@ -56,7 +65,7 @@ describe("migrations: v4 edge-slot normalization", () => {
       ],
     } as unknown as CanvasDoc;
     const out = migrateDoc(doc);
-    expect(out.schemaVersion).toBe(4);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION); // stamped current (5) — the v4 REWRITE still runs unconditionally
     const edge = (id: string) => out.edges.find((e) => e.id === id)!;
     const slot = (id: string) => (edge(id).data as { slot?: unknown }).slot;
     expect(slot("e1")).toBe("first");

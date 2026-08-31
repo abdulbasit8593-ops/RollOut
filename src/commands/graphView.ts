@@ -10,8 +10,8 @@ const WHITELIST: Record<string, readonly string[]> = {
   asset: ["kind", "name", "status", "durationSec", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked", "error"],
   imageGen: ["prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
   videoGen: ["prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
-  genImage: ["status", "error", "genId", "batchId", "prompt", "model", "aspect", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
-  genVideo: ["status", "error", "genId", "batchId", "prompt", "videoModel", "durationSec", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
+  genImage: ["status", "error", "genId", "batchId", "runId", "prompt", "model", "aspect", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
+  genVideo: ["status", "error", "genId", "batchId", "runId", "prompt", "videoModel", "durationSec", "aspect", "mode", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
   text: ["text"],
 };
 

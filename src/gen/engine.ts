@@ -86,10 +86,17 @@ function transport(): FlowTransport {
  * `cancel` to the record, moves it running/done/failed/cancelled, and stamps
  * `runId` into the correlation ctx so every queue line reads `run=…`.
  */
-function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined) {
-  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, projectId: ctx?.projectId, commandId: ctx?.commandId, pluginId: ctx?.pluginId });
+function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined, extras?: { runKey?: string; onRun?: (runId: string) => void }) {
+  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, projectId: ctx?.projectId, commandId: ctx?.commandId, pluginId: ctx?.pluginId, runKey: extras?.runKey });
   const ctrl = new AbortController();
   attachCancel(run.runId, () => ctrl.abort());
+  // Phase 12 provenance: the ONLY moment the runId can reach the card — cards
+  // are inserted before any run exists, so the caller stamps it via this hook.
+  try {
+    extras?.onRun?.(run.runId);
+  } catch {
+    /* a stamping failure must never sink the generation */
+  }
   const runCtx: EventCtx = { ...ctx, runId: run.runId };
   // only the "generating" phase moves the run here; the settle transitions (done/failed/cancelled) live in track()
   const onPhase = (onStatus: ((p: JobPhase) => void) | undefined) => (phase: JobPhase) => {
@@ -124,6 +131,10 @@ export interface GenerateRequest {
   onStatus?: (phase: JobPhase) => void;
   /** correlation ids for the queue narration (Phase 3); additive, optional */
   ctx?: EventCtx;
+  /** Phase 12: the duplicate-request fingerprint, stored on the RunRecord */
+  runKey?: string;
+  /** Phase 12: called with the fresh runId so the caller can stamp its card */
+  onRun?: (runId: string) => void;
 }
 
 export interface GenerateResult {
@@ -136,7 +147,7 @@ export interface GenerateResult {
 export async function generateImage(req: GenerateRequest): Promise<GenerateResult> {
   const { w, h } = ASPECT_RENDER[req.aspect];
   const label = req.label ?? `image "${req.prompt.slice(0, 32)}"`;
-  const r = openRun("gen.image", label, req.ctx);
+  const r = openRun("gen.image", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
   term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, r.runCtx);
   return r.track(submitJob<GenerateResult>({
     label,
@@ -168,6 +179,10 @@ export interface GenerateVideoRequest {
   onStatus?: (phase: JobPhase) => void;
   /** correlation ids for the queue narration (Phase 3); additive, optional */
   ctx?: EventCtx;
+  /** Phase 12: the duplicate-request fingerprint, stored on the RunRecord */
+  runKey?: string;
+  /** Phase 12: called with the fresh runId so the caller can stamp its card */
+  onRun?: (runId: string) => void;
 }
 
 export interface GenerateVideoResult {
@@ -183,7 +198,7 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
   const aspect = req.aspect ?? "9:16";
   const { w, h } = ASPECT_RENDER[aspect];
   const label = req.label ?? `video "${req.prompt.slice(0, 32)}"`;
-  const r = openRun("gen.video", label, req.ctx);
+  const r = openRun("gen.video", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
   term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, r.runCtx);
   return r.track(submitJob<GenerateVideoResult>({
     label,

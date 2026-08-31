@@ -7,7 +7,10 @@
  * SCHEMA_VERSION history: 1 = first shape · 2 = interrupted-card rule + seq
  * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite) ·
  * 4 = edge data.slot normalization (Phase 2 — spawnGens used to store the
- * HANDLE id, "frameFirst"/"frameLast"/"ref", where "first"/"last"/absent belongs).
+ * HANDLE id, "frameFirst"/"frameLast"/"ref", where "first"/"last"/absent belongs) ·
+ * 5 = provenance fields DECLARED (Phase 12: result cards may carry runId, video
+ * cards record aspect/mode) — stamp-only like v3; old cards simply lack them
+ * and nothing here invents a value.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";

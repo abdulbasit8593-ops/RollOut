@@ -503,7 +503,7 @@ Header: "read this file first — every other module speaks in these words" ([ty
 
 | Export | Line | Used by |
 | --- | --- | --- |
-| `SCHEMA_VERSION = 2` | [8](../../src/types.ts#L8) | storage/migrations (chapter 04) |
+| `SCHEMA_VERSION = 5` (2 when this chapter was written) | [11](../../src/types.ts#L11) | storage/migrations (chapter 04) |
 | `Tool = "select" \| "hand"` | [11](../../src/types.ts#L11) | `useApp.tool` |
 | `GenKind` | [14](../../src/types.ts#L14) | `addGenNode` |
 | `ModelId`, `VideoModelId`, `VideoMode`, `Aspect`, `Batch` | [17–23](../../src/types.ts#L17) | generator nodes, models.ts |

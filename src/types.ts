@@ -7,8 +7,10 @@ import type { Edge, Node, Viewport } from "@xyflow/react";
 /** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts
  *  History: 1 = first shape · 2 = interrupted-card rule + result seq fill ·
  *  3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no data rewrite) ·
- *  4 = edge data.slot normalized: frameFirst→first, frameLast→last, ref→none (Phase 2). */
-export const SCHEMA_VERSION = 4;
+ *  4 = edge data.slot normalized: frameFirst→first, frameLast→last, ref→none (Phase 2) ·
+ *  5 = provenance: result cards may carry `runId`, video cards record `aspect`/`mode`
+ *      (Phase 12; stamp-only — old cards simply lack the fields). */
+export const SCHEMA_VERSION = 5;
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";
@@ -59,6 +61,8 @@ export interface GenImageData {
   /** id of the imageGen node that produced it + which Run click (batch) */
   genId: string;
   batchId: string;
+  /** the kernel run that produced this card (Phase 12 provenance; older cards lack it) */
+  runId?: string;
   /** blob key in storage (posters store) once ready */
   blobKey?: string;
   prompt: string;
@@ -86,12 +90,17 @@ export interface GenVideoData {
   error?: string;
   genId: string;
   batchId: string;
+  /** the kernel run that produced this card (Phase 12 provenance; older cards lack it) */
+  runId?: string;
   /** webm blob key once ready + a jpeg poster key for the card */
   blobKey?: string;
   posterKey?: string;
   prompt: string;
   videoModel: VideoModelId;
   durationSec: number;
+  /** recorded at creation since Phase 12 so "re-run with same settings" needs no guessing (older cards lack them) */
+  aspect?: Aspect;
+  mode?: VideoMode;
   width?: number;
   height?: number;
   name: string;
