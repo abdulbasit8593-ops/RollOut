@@ -11,9 +11,9 @@ import { openDB, type IDBPDatabase } from "idb";
 import { registerDbCloser } from "./databases";
 
 export const KERNEL_DB_NAME = "broll-kernel";
-export const KERNEL_DB_VERSION = 4;
+export const KERNEL_DB_VERSION = 5;
 
-/** Stores by version: 1 = probeCache (Phase 5); 2 = settings + secrets (Phase 7); 3 = plugins (Phase 8); 4 = recipes (Phase 10). */
+/** Stores by version: 1 = probeCache (Phase 5); 2 = settings + secrets (Phase 7); 3 = plugins (Phase 8); 4 = recipes (Phase 10); 5 = runHistory + actionHistory + runKeys (Phase 12). */
 export const KERNEL_STORES = {
   /** key: probe cache key (path|size|mtime hash) → { meta, posterKey } */
   probeCache: "probeCache",
@@ -25,6 +25,12 @@ export const KERNEL_STORES = {
   plugins: "plugins",
   /** key: recipe id → Recipe { name, params, steps } — saved command sequences (Phase 10) */
   recipes: "recipes",
+  /** key: `${ts16}:${runId}` (sortable) → a finished RunRecord minus `cancel` — the durable tail, FIFO-capped (Phase 12) */
+  runHistory: "runHistory",
+  /** key: `${ts16}:${entryId}` (sortable) → an ActionEntry — the durable action log, FIFO-capped (Phase 12) */
+  actionHistory: "actionHistory",
+  /** key: `${projectId}:${runKey}` → { nodeId?, canvasId?, ts, count } — the O(1) duplicate-request index (Phase 12) */
+  runKeys: "runKeys",
 } as const;
 
 /** The minimal surface `upgradeKernelDb` needs — the real IDBPDatabase, or a fake in tests. */

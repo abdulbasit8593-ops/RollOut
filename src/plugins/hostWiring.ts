@@ -18,6 +18,7 @@ import { registerBuiltInThemes } from "../theme/themes";
 import { settingsService } from "../state/settingsWiring";
 import { term } from "./terminal/store";
 import { useApp } from "../state/appStore";
+import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
 import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeComponents";
 import { kernel } from "../commands/kernelWiring";
@@ -31,7 +32,12 @@ import "../library/settingsSection";
 export const pluginHost: PluginHost = createPluginHost({
   bus: commandBus,
   hub: eventHub,
-  runs: runRegistry,
+  // Phase 12: plugin runs carry the open project so run HISTORY scopes per
+  // project — the kernel host may not read the projects store, so stamp here.
+  runs: {
+    ...runRegistry,
+    createRun: (init) => runRegistry.createRun({ ...init, projectId: useProjects.getState().activeId ?? undefined }),
+  },
   media: mediaService,
   settings: settingsService,
   kernel: { getRuns: (o) => kernel.getRuns(o), getSnapshot: () => kernel.getSnapshot() },

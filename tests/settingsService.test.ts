@@ -166,22 +166,27 @@ describe("the IndexedDB adapters + the kernel database v2", () => {
     await closeKernelDb();
   });
 
-  it("KERNEL_DB_VERSION is 4 with settings + secrets + plugins + recipes stores; the upgrade is idempotent", async () => {
-    expect(KERNEL_DB_VERSION).toBe(4); // Phase 10 added recipes
-    expect(KERNEL_STORES).toMatchObject({ probeCache: "probeCache", settings: "settings", secrets: "secrets", plugins: "plugins", recipes: "recipes" });
+  it("KERNEL_DB_VERSION is 5 with settings + secrets + plugins + recipes + the history stores; the upgrade is idempotent", async () => {
+    expect(KERNEL_DB_VERSION).toBe(5); // Phase 12 added runHistory + actionHistory + runKeys
+    expect(KERNEL_STORES).toMatchObject({
+      probeCache: "probeCache", settings: "settings", secrets: "secrets", plugins: "plugins", recipes: "recipes",
+      runHistory: "runHistory", actionHistory: "actionHistory", runKeys: "runKeys",
+    });
     const made: string[] = [];
     upgradeKernelDb({ objectStoreNames: { contains: (n) => n === "probeCache" }, createObjectStore: (n) => made.push(n as string) }, 1);
-    expect(made).toEqual(["settings", "secrets", "plugins", "recipes"]);
-    // a Phase 8 database (v3: everything but recipes) gains ONLY the recipes store — nothing is dropped
-    const madeFromV3: string[] = [];
-    upgradeKernelDb({ objectStoreNames: { contains: (n) => n !== "recipes" }, createObjectStore: (n) => madeFromV3.push(n as string) }, 3);
-    expect(madeFromV3).toEqual(["recipes"]);
+    expect(made).toEqual(["settings", "secrets", "plugins", "recipes", "runHistory", "actionHistory", "runKeys"]);
+    // a Phase 10 database (v4: everything but the history stores) gains ONLY those three — nothing is dropped
+    const madeFromV4: string[] = [];
+    upgradeKernelDb({ objectStoreNames: { contains: (n) => !["runHistory", "actionHistory", "runKeys"].includes(n as string) }, createObjectStore: (n) => madeFromV4.push(n as string) }, 4);
+    expect(madeFromV4).toEqual(["runHistory", "actionHistory", "runKeys"]);
     const db = await openKernelDb();
-    expect(db.version).toBe(4);
+    expect(db.version).toBe(5);
     expect(db.objectStoreNames.contains("settings")).toBe(true);
     expect(db.objectStoreNames.contains("secrets")).toBe(true);
     expect(db.objectStoreNames.contains("plugins")).toBe(true);
     expect(db.objectStoreNames.contains("recipes")).toBe(true);
+    expect(db.objectStoreNames.contains("runHistory")).toBe(true);
+    expect(db.objectStoreNames.contains("runKeys")).toBe(true);
   });
 
   it("settings persist across service instances; the fallback secret store reports secure=false", async () => {

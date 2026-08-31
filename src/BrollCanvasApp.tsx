@@ -20,6 +20,7 @@ import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurface
 import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
 import { discoverInstalledPlugins } from "./plugins/installedWiring";
 import { startAgentBridge } from "./agent/wiring";
+import "./state/historyWiring"; // Phase 12: finished runs + the action log persist from boot on
 import { registerCorePlugins } from "./plugins/registerCore";
 import { loadSettingsAndApply } from "./state/settingsWiring";
 import { term } from "./plugins/terminal/store";

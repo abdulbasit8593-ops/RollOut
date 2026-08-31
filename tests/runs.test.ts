@@ -77,6 +77,22 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
     expect(reg.getRuns().active.map((r) => r.runId)).toEqual([run.runId]);
   });
 
+  it("Phase 12: a run carries projectId + runKey when given, and the ctx names the project", async () => {
+    const { reg, events } = makeRegistry();
+    const run = reg.createRun({ kind: "gen.image", label: "i", projectId: "p1", runKey: "k1" });
+    expect(run.projectId).toBe("p1");
+    expect(run.runKey).toBe("k1");
+    const view = reg.getRun(run.runId)!;
+    expect(view.projectId).toBe("p1");
+    expect(view.runKey).toBe("k1");
+    await Promise.resolve();
+    expect(events[0].ctx).toMatchObject({ projectId: "p1" });
+    // without them, nothing is invented (compact drops undefined — toEqual-friendly)
+    const bare = reg.createRun({ kind: "t.x", label: "x" });
+    expect("projectId" in bare).toBe(false);
+    expect("runKey" in bare).toBe(false);
+  });
+
   it("transition follows the protocol matrix exactly — every illegal pair throws BAD_TRANSITION", () => {
     for (const from of RUN_STATUSES) {
       for (const to of RUN_STATUSES) {

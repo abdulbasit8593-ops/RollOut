@@ -30,7 +30,11 @@ export interface RunRecord {
   pluginId?: string;
   nodeId?: string;
   canvasId?: string;
+  /** Phase 12: the open project at creation time — how run HISTORY scopes per project. */
+  projectId?: string;
   commandId?: string;
+  /** Phase 12: the duplicate-request fingerprint a gen run carries (see genFeature). */
+  runKey?: string;
   status: RunStatus;
   error?: KernelErrorLike;
   createdAt: number;
@@ -55,7 +59,9 @@ export interface CreateRunInit {
   pluginId?: string;
   nodeId?: string;
   canvasId?: string;
+  projectId?: string;
   commandId?: string;
+  runKey?: string;
 }
 
 export interface RunRegistry {
@@ -81,8 +87,8 @@ export const RECENT_LIMIT = 100;
 export const STALE_AFTER_MS = 120_000;
 
 /** The correlation ctx a run stamps on its events and narration. */
-export function runCtx(r: Pick<RunRecord, "runId" | "nodeId" | "canvasId" | "commandId" | "pluginId">): EventCtx {
-  return compact({ runId: r.runId, nodeId: r.nodeId, canvasId: r.canvasId, commandId: r.commandId, pluginId: r.pluginId });
+export function runCtx(r: Pick<RunRecord, "runId" | "nodeId" | "canvasId" | "projectId" | "commandId" | "pluginId">): EventCtx {
+  return compact({ runId: r.runId, nodeId: r.nodeId, canvasId: r.canvasId, projectId: r.projectId, commandId: r.commandId, pluginId: r.pluginId });
 }
 
 /** Drop undefined members so payloads stay tidy and toEqual-friendly. */
@@ -126,7 +132,9 @@ export function createRunRegistry(opts: { hub?: EventHub; now?: () => number } =
         pluginId: init.pluginId,
         nodeId: init.nodeId,
         canvasId: init.canvasId,
+        projectId: init.projectId,
         commandId: init.commandId,
+        runKey: init.runKey,
         status: "queued" as RunStatus,
         createdAt: now(),
       }) as RunRecord;

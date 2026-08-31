@@ -362,7 +362,13 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
     // Correct the placeholder's kind immediately (grid was built kind-blind).
     canvasStore.getState().hydrateAsset(nodeId, { kind });
     // each probe is a kernel run — visible in Processes, NOT cancellable (no cancel attached; Phase 4)
-    const run = createRun({ kind: "ingest.probe", label: `probe ${file.name}`, nodeId, canvasId: canvasStore.getState().id ?? undefined });
+    const run = createRun({
+      kind: "ingest.probe",
+      label: `probe ${file.name}`,
+      nodeId,
+      canvasId: canvasStore.getState().id ?? undefined,
+      projectId: useProjects.getState().activeId ?? undefined, // Phase 12: history scopes per project
+    });
     queue.enqueue({
       run: async () => {
         const t0 = performance.now();

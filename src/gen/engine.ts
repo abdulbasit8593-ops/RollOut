@@ -87,7 +87,7 @@ function transport(): FlowTransport {
  * `runId` into the correlation ctx so every queue line reads `run=…`.
  */
 function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined) {
-  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, commandId: ctx?.commandId, pluginId: ctx?.pluginId });
+  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, projectId: ctx?.projectId, commandId: ctx?.commandId, pluginId: ctx?.pluginId });
   const ctrl = new AbortController();
   attachCancel(run.runId, () => ctrl.abort());
   const runCtx: EventCtx = { ...ctx, runId: run.runId };
