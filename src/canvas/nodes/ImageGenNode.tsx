@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The Image Generation node. No preview well — this node is the *machine*:
  * a prompt box (with @-references to attached images), the blue reference
  * input on the left, an output on the right, Run, and the floating settings
@@ -12,7 +12,7 @@ import { BookOpen, ChevronDown, Copy, Image as ImageIcon, ImagePlus, Trash2 } fr
 import type { Aspect, Batch, FlowEdgeData, GenNodeData, ModelId } from "../../types";
 import { useCanvas } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
-import { ASPECTS, cycleBatch, DEFAULT_ASPECT, DEFAULT_BATCH, modelById } from "../../gen/models";
+import { ASPECTS, cycleBatch, DEFAULT_ASPECT, DEFAULT_BATCH, modelById } from "../../plugins/gen-kit/catalog";
 import { hasCommand, run } from "../../commands/ui";
 import { ModelPicker } from "../ModelPicker";
 

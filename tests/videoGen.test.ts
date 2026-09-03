@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Video generation graph logic + the video-specific connection rules.
  */
 import "fake-indexeddb/auto";
@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { canvasStore } from "../src/state/canvasStore";
 import { generateVideos, slotEdgeOf } from "../src/plugins/gen-kit/genFeature";
 import { isValidConnection } from "../src/canvas/edgeRules";
-import { clampDuration } from "../src/gen/models";
+import { clampDuration } from "../src/plugins/gen-kit/catalog";
 import type { FlowEdgeData, GenVideoData } from "../src/types";
 
 function emptyDoc() {

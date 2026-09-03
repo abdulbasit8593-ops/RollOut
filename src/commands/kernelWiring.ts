@@ -15,7 +15,7 @@ import { mediaService } from "../kernel/media/mediaService";
 import "../media/mediaWiring"; // the media plane is wired before anyone reads its stats
 import { useProjects } from "../projects/projectsStore";
 import { getEngineMode } from "../plugins/gen-kit/engine";
-import { getFlowConfig } from "../gen/flow/flowConfig";
+import { providerRuntime } from "../plugins/gen-kit/runtime";
 import { queueStats } from "../plugins/gen-kit/jobQueue";
 import { SCHEMA_VERSION } from "../types";
 import { compactGraph } from "./graphView";
@@ -36,7 +36,7 @@ export const kernel: KernelApi = createKernel({
       return compactGraph(s.nodes, s.edges, { canvasId: s.id, name: s.name, rev: s.rev, viewport: s.viewport });
     },
     engineMode: () => getEngineMode(),
-    testMode: () => getFlowConfig().testMode,
+    testMode: () => providerRuntime().testMode(),
     queue: () => queueStats(),
     pending: () => useApp.getState().queuePending,
     ingest: () => ingestStats(),

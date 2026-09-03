@@ -67,7 +67,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           useApp.getState().toast(`Boot: ${name} failed — see the Terminal`);
         }
       };
-      await step("settings", loadSettingsAndApply); // values in memory and FlowPilot config applied before anything can run (J15, P7.2.4)
+      await step("settings", loadSettingsAndApply); // values in memory before anything can run (J15; the provider plugin applies its own config at activation)
       await step("theme", applyStoredTheme); // the remembered token map, before the boot overlay lifts
       await step("installed plugins", discoverInstalledPlugins); // <appData>/plugins discovered + registered behind consent (Phase 8, K15)
       await step("plugins", activatePlugins); // tabs, overlays, panels, commands — each activation contained by the host

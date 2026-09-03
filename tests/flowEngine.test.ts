@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The Flow-era engine: local job queue (priority + concurrency), lifecycle
  * phases on the cards, the flow-mode failure path end to end, the
  * veo-3.1-lite/low test override, the stale-status migration, and the
@@ -18,7 +18,7 @@ import {
   TEST_IMAGE_MODEL,
   TEST_PRIORITY,
   TEST_VIDEO_MODEL,
-} from "../src/gen/flow/flowConfig";
+} from "../src/plugins/google-flow-nodes/config";
 import { migrateDoc } from "../src/storage/migrations";
 import "../src/plugins/google-flow-nodes/client"; // FP1-1: registers the provider + transport (module evaluation) — flow mode resolves from the kit registry now
 import { formatEntry, log, useTerminal } from "../src/plugins/terminal/store";

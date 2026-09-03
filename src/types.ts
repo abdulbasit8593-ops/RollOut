@@ -23,10 +23,12 @@ export type GenKind = "flow.imageGen" | "flow.videoGen";
 /** The pre-v6 ids — accepted at the command layer (old recipes replay), never written to new nodes. */
 export type LegacyGenKind = "imageGen" | "videoGen";
 
-/** Image models available in the picker (only these two for now). */
-export type ModelId = "nano-banana-pro" | "nano-banana-2";
-/** Video models. */
-export type VideoModelId = "veo-3-1" | "omni-flash";
+/** Image model ids — since FP1-1 the ACTIVE provider's models.json is the
+ *  authority (core never spells a model id — I15), so these are open strings;
+ *  the catalog validates at load and unknown ids answer the default entry. */
+export type ModelId = string;
+/** Video model ids — same catalog rule. */
+export type VideoModelId = string;
 /** Video reference mode: first/last frame slots, or a pile of ingredients. */
 export type VideoMode = "frames" | "ingredients";
 export type Aspect = "16:9" | "4:3" | "1:1" | "3:4" | "9:16";

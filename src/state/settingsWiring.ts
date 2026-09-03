@@ -19,7 +19,7 @@ settingsService.configure({
   emit: (name, payload) => void eventHub.emit(name, payload),
 });
 
-// the app's own settings ("kernel" is the pseudo-plugin): the theme now, the FlowPilot section in Task 10
+// the app's own settings ("kernel" is the pseudo-plugin)
 settingsService.registerSettings("kernel", "B-Roll Canvas", [
   { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default green-black theme.", default: "default" },
   {
@@ -30,7 +30,7 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
       "ON: library scans hash files in the separate media-worker process (visible in Processes → Workers; a crash falls back mid-scan). OFF, or no worker available: the app hashes in the page as before. The digests are byte-identical either way (Phase 11).",
     default: true,
   },
-  // FP1-1: the four FlowPilot settings moved to the google-flow-nodes plugin
+  // FP1-1: the four provider settings moved to the google-flow-nodes plugin
   // (its activation carries stored kernel.flow* values over, copy-if-absent)
 ]);
 
@@ -39,7 +39,7 @@ settingsService.registerSettings("docs", "Documents", [
   { key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "Used by the Documents tab's AI structuring (openai/gpt-4o-mini through openrouter.ai). Unset: the button toasts where to set it." },
 ]);
 
-/** Boot: read the store. (The FlowPilot values are applied by the
+/** Boot: read the store. (The provider values are applied by the
  *  google-flow-nodes plugin's activation — before any job can run, since
  *  plugins activate before the app step.) */
 export async function loadSettingsAndApply(): Promise<void> {

@@ -5,7 +5,7 @@
  * "You generated this exact request before — [Show it]".
  *
  * What goes in (and why NOT the wire model string): the wire mapping is
- * private to flowClient (the money-path file), and while testMode is ON every
+ * private to the provider's wire client (the money-path file), and while testMode is ON every
  * model collapses to the free tier — hashing the wire string would make
  * different models collide and flip every key on a testMode toggle. Hashing
  * the APP model id + the testMode flag + the engine mode captures both the
@@ -17,7 +17,7 @@ import { hashString } from "../../kernel/media/probeCache";
 
 export interface RunKeyInputs {
   kind: "gen.image" | "gen.video";
-  /** the APP model id (e.g. "nano-banana-2"), never the wire string */
+  /** the APP model id from the catalog, never the wire string */
   model: string;
   testMode: boolean;
   engineMode: string;

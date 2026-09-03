@@ -1,12 +1,12 @@
-import "fake-indexeddb/auto";
+﻿import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventHub } from "../src/kernel/events/hub";
 import { createRunRegistry, RECENT_LIMIT } from "../src/kernel/runs/runRegistry";
 import { LEGAL_TRANSITIONS, RUN_STATUSES, type RunStatus } from "../src/kernel/protocol/status";
 import { queueStats, submitJob } from "../src/plugins/gen-kit/jobQueue";
-import { setFlowConfig } from "../src/gen/flow/flowConfig";
+import { setFlowConfig } from "../src/plugins/google-flow-nodes/config";
 import { flowTransport } from "../src/plugins/google-flow-nodes/client";
-import { isCancellation } from "../src/gen/flow/flowTypes";
+import { isCancellation } from "../src/plugins/gen-kit/transport";
 import { useTerminal } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";
 import { getTab, registerTab } from "../src/kernel/registry/ui";

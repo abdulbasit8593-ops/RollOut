@@ -1,4 +1,4 @@
-/**
+﻿/**
  * gen.* — generation, references, piles, curation and rearrange as commands.
  * Every body stays in genFeature.ts / spawnGens.ts / frameAssign.ts.
  */
@@ -24,7 +24,7 @@ import {
   togglePick,
 } from "../../plugins/gen-kit/genFeature";
 import { spawnFrameGens, spawnIngredientGens } from "../../canvas/spawnGens";
-import { DEFAULT_ASPECT, DEFAULT_DURATION, DEFAULT_MODEL, DEFAULT_VIDEO_MODE, DEFAULT_VIDEO_MODEL } from "../../gen/models";
+import { DEFAULT_ASPECT, DEFAULT_DURATION, DEFAULT_VIDEO_MODE, defaultImageModelId, defaultVideoModelId } from "../../plugins/gen-kit/catalog";
 import { assignFrame, assignFrameFromSpec } from "../../canvas/frameAssign";
 import { reg } from "../define";
 import { hasExecutor, runExecutor } from "../../kernel/registry/executors";
@@ -310,10 +310,10 @@ export function registerGenCommands(bus: CommandBus): void {
       const d = card.data as Record<string, unknown>;
       const isImage = card.type === "genImage";
       const recorded = isImage
-        ? { prompt: String(d.prompt ?? ""), model: (d.model as string) ?? DEFAULT_MODEL, aspect: (d.aspect as string) ?? DEFAULT_ASPECT }
+        ? { prompt: String(d.prompt ?? ""), model: (d.model as string) ?? defaultImageModelId(), aspect: (d.aspect as string) ?? DEFAULT_ASPECT }
         : {
             prompt: String(d.prompt ?? ""),
-            videoModel: (d.videoModel as string) ?? DEFAULT_VIDEO_MODEL,
+            videoModel: (d.videoModel as string) ?? defaultVideoModelId(),
             durationSec: (d.durationSec as number) ?? DEFAULT_DURATION,
             aspect: (d.aspect as string) ?? DEFAULT_ASPECT,
             mode: (d.mode as string) ?? DEFAULT_VIDEO_MODE,
@@ -330,9 +330,9 @@ export function registerGenCommands(bus: CommandBus): void {
         (gen.type === (isImage ? "flow.imageGen" : "flow.videoGen")) &&
         String(gd.prompt ?? "") === recorded.prompt &&
         (isImage
-          ? ((gd.model as string) ?? DEFAULT_MODEL) === (recorded as { model: string }).model &&
+          ? ((gd.model as string) ?? defaultImageModelId()) === (recorded as { model: string }).model &&
             ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect
-          : ((gd.videoModel as string) ?? DEFAULT_VIDEO_MODEL) === (recorded as { videoModel: string }).videoModel &&
+          : ((gd.videoModel as string) ?? defaultVideoModelId()) === (recorded as { videoModel: string }).videoModel &&
             ((gd.durationSec as number) ?? DEFAULT_DURATION) === (recorded as { durationSec: number }).durationSec &&
             ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect &&
             ((gd.mode as string) ?? DEFAULT_VIDEO_MODE) === (recorded as { mode: string }).mode);

@@ -1,24 +1,25 @@
 /**
  * The model dropdown, styled after the reference: search box, filter chips,
  * rows with an icon tile, name, "New" badge, credit count and description.
- * Renders from gen/models.ts — only Nano Banana Pro / 2 for now.
+ * Renders from the ACTIVE provider's models.json (FP1-1) — a new provider's
+ * catalog appears here with zero picker edits.
  */
 import { useState } from "react";
-import { MODEL_FILTER_CHIPS, MODELS, type ModelInfo, type VideoModelInfo } from "../gen/models";
+import { MODEL_FILTER_CHIPS, imageModelViews, type ModelView } from "../plugins/gen-kit/catalog";
 
 export function ModelPicker({
   current,
   onPick,
-  models = MODELS,
+  models,
 }: {
   current: string;
   onPick: (id: string) => void;
-  models?: (ModelInfo | VideoModelInfo)[];
+  models?: ModelView[];
 }) {
   const [q, setQ] = useState("");
   const [chip, setChip] = useState<string | null>(null);
 
-  const list = models.filter(
+  const list = (models ?? imageModelViews()).filter(
     (m) => m.name.toLowerCase().includes(q.toLowerCase()) && (!chip || m.tags.includes(chip)),
   );
 

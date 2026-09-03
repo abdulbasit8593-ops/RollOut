@@ -44,6 +44,8 @@ import {
 } from "../gen-kit/transport";
 import { parseModelCatalog, runProviderJob, type GenerationProvider, type GenPollStatus, type GenRequest } from "../gen-kit/provider";
 import { registerGenerationProvider } from "../gen-kit/registry";
+import { configureProviderRuntime } from "../gen-kit/runtime";
+import { SPEND_WORD } from "./settings";
 import { term } from "../terminal/store";
 import modelsJson from "./models.json";
 
@@ -441,5 +443,12 @@ export const flowTransport: GenTransport = {
 
 // Register at module evaluation (the nodeManifests pattern — HMR-safe: the
 // same object twice is a no-op). The engine resolves the transport from the
-// kit registry; nothing outside this plugin imports this file.
+// kit registry; nothing outside this plugin imports this file. The runtime
+// seam answers core's test-mode/concurrency/spend-word questions from THIS
+// plugin's live settings (I15: core never reads provider config directly).
 registerGenerationProvider(googleFlowProvider, { transport: flowTransport });
+configureProviderRuntime({
+  testMode: () => getFlowConfig().testMode,
+  concurrency: () => getFlowConfig().concurrency,
+  spendWord: SPEND_WORD,
+});

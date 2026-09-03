@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The canvas itself. This component wires React Flow to our stores:
  *  - nodes/edges + change handlers come from canvasStore
  *  - the active tool decides whether left-drag pans or box-selects
@@ -20,7 +20,7 @@ import { useApp } from "../state/appStore";
 import { planDuration, planModel, planQuantity } from "../plugins/gen-kit/batchOps";
 import { dispatch } from "../kernel/commands/bus";
 import { run } from "../commands/ui";
-import { ASPECTS, clampDuration } from "../gen/models";
+import { ASPECTS, clampDuration, imageModelViews, videoModelViews } from "../plugins/gen-kit/catalog";
 import { log } from "../plugins/terminal/store";
 import { useViewport } from "@xyflow/react";
 import { canvasStore, useCanvas } from "../state/canvasStore";
@@ -80,20 +80,16 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
     });
     items.push({
       label: "Set video model",
-      children: (
-        [
-          ["veo-3-1", "Veo 3.1"],
-          ["omni-flash", "Omni Flash"],
-        ] as const
-      ).map(([vm, label]) => ({
-        label,
+      // FP1-1: the menu renders the ACTIVE provider's catalog — no model id lives here
+      children: videoModelViews().map((m) => ({
+        label: m.name,
         run: () => {
           const vids = planModel(fresh(), "flow.videoGen");
           for (const id of vids) {
             const cur = canvasStore.getState().nodes.find((n) => n.id === id)?.data as { durationSec?: number };
-            void run("canvas.setNodeParams", { nodeIds: [id], patch: { videoModel: vm, durationSec: clampDuration(vm, cur?.durationSec ?? 8) } });
+            void run("canvas.setNodeParams", { nodeIds: [id], patch: { videoModel: m.id, durationSec: clampDuration(m.id, cur?.durationSec ?? 8) } });
           }
-          log("batch", `video model ${label} on ${vids.length} gen(s)`);
+          log("batch", `video model ${m.name} on ${vids.length} gen(s)`);
         },
       })),
     });
@@ -101,17 +97,12 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
   if (selNodes.some((n) => n.type === "flow.imageGen")) {
     items.push({
       label: "Set image model",
-      children: (
-        [
-          ["nano-banana-2", "Nano Banana 2"],
-          ["nano-banana-pro", "Nano Banana Pro"],
-        ] as const
-      ).map(([mid, label]) => ({
-        label,
+      children: imageModelViews().map((m) => ({
+        label: m.name,
         run: () => {
           const imgs = planModel(fresh(), "flow.imageGen");
-          if (imgs.length) void run("canvas.setNodeParams", { nodeIds: imgs, patch: { model: mid } });
-          log("batch", `image model ${label} on ${imgs.length} gen(s)`);
+          if (imgs.length) void run("canvas.setNodeParams", { nodeIds: imgs, patch: { model: m.id } });
+          log("batch", `image model ${m.name} on ${imgs.length} gen(s)`);
         },
       })),
     });

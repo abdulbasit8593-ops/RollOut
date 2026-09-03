@@ -1,14 +1,15 @@
 /**
- * The engine switch as a command (Phase 7, P7.2.4). Switching TO FlowPilot
- * while test mode is OFF means the next Run spends real credits, so it needs
- * the same confirm word as test mode itself. Hidden from agents: a money path.
+ * The engine switch as a command (Phase 7, P7.2.4; provider-agnostic since
+ * FP1-1). Switching TO the provider while its test mode is OFF means the next
+ * Run spends real credits, so it needs the provider's own confirm word (the
+ * kit runtime seam answers it). Hidden from agents: a money path.
  */
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
 import { engineBanner, getEngineMode, setEngineMode } from "../../plugins/gen-kit/engine";
-import { getFlowConfig } from "../../gen/flow/flowConfig";
-import { SPEND_WORD } from "../../gen/flow/flowSettings";
+import { providerRuntime } from "../../plugins/gen-kit/runtime";
+
 import { reg } from "../define";
 
 export function registerEngineCommands(bus: CommandBus): void {
@@ -17,10 +18,10 @@ export function registerEngineCommands(bus: CommandBus): void {
     {
       name: "engine.setMode",
       title: "Engine mode",
-      description: "Choose where pixels come from: flow (FlowPilot — real Google Flow jobs) or placeholder (fake local gradients, free). Switching to flow while test mode is OFF needs the confirm word SPEND.",
+      description: "Choose where pixels come from: flow (the active generation provider — real jobs) or placeholder (fake local gradients, free). Switching to flow while the provider\u2019s test mode is OFF needs its confirm word.",
       params: z.object({
         mode: z.enum(["flow", "placeholder"]).describe("the engine"),
-        confirm: z.string().optional().describe(`"${SPEND_WORD}" — required only when switching to flow with test mode off`),
+        confirm: z.string().optional().describe("the provider's confirm word — required only when switching to flow with test mode off"),
       }),
       result: z.object({ mode: z.enum(["flow", "placeholder"]), banner: z.string() }),
       undo: "none",
@@ -28,9 +29,9 @@ export function registerEngineCommands(bus: CommandBus): void {
       agentVisible: false,
     },
     ({ mode, confirm }, cctx) => {
-      if (mode === "flow" && !getFlowConfig().testMode) {
-        if (cctx.source !== "ui") throw new KernelError("REJECTED", "Switching to FlowPilot with test mode OFF is a human decision.", "Only the Settings tab may do it; agents and plugins cannot.");
-        if (confirm !== SPEND_WORD) throw new KernelError("REJECTED", "Switching to FlowPilot with test mode OFF spends real credits.", `Type ${SPEND_WORD} to confirm, or turn test mode back on first (Settings → FlowPilot).`);
+      if (mode === "flow" && !providerRuntime().testMode()) {
+        if (cctx.source !== "ui") throw new KernelError("REJECTED", "Switching to the provider with test mode OFF is a human decision.", "Only the Settings tab may do it; agents and plugins cannot.");
+        if (confirm !== providerRuntime().spendWord) throw new KernelError("REJECTED", "Switching to the provider with test mode OFF spends real credits.", `Type ${providerRuntime().spendWord} to confirm, or turn test mode back on first (the provider\u2019s Settings section).`);
       }
       setEngineMode(mode);
       return { mode: getEngineMode(), banner: engineBanner() };

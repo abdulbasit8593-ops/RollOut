@@ -1,4 +1,4 @@
-/**
+﻿/**
  * THE ENGINE SEAM — now a real one. `generateImage()` / `generateVideo()`
  * keep their names and results, but every call now runs as a JOB:
  *
@@ -6,18 +6,18 @@
  *                                          │
  *                                          ▼ transport (the mode switch)
  *                          "placeholder" → local painters   (default, free)
- *                          "flow"        → Google Flow API  (flow/flowClient)
+ *                          "flow"        → the registered provider's transport
  *
  * Callers receive real lifecycle phases through `onStatus`
  * (queued → generating → ready/failed/cancelled) and a rejection carries a
  * card-ready message; the queue has already error-logged the full detail.
  * Since Phase 4 every job is also a kernel RunRecord (src/kernel/runs) with a
  * working `cancel` — see openRun() below.
- * While flowConfig.testMode is on, everything sent over the wire is forced
- * to veo-3.1-lite at low priority (see flow/flowConfig.ts).
+ * While the provider's test mode is on, everything sent over the wire is forced
+ * to its cheap tier at low priority (the provider's config decides).
  */
 import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
-import { ASPECT_RENDER } from "../../gen/models";
+import { ASPECT_RENDER } from "../../plugins/gen-kit/catalog";
 import { submitJob } from "./jobQueue";
 import { placeholderTransport } from "./placeholder";
 import { getProviderTransport, listGenerationProviders } from "./registry";
@@ -31,11 +31,11 @@ export type EngineMode = "placeholder" | "flow";
 
 /**
  * Which engine runs by default:
- *   • in the app (a window exists): "flow" — the FlowPilot integration is
+ *   • in the app (a window exists): "flow" — the provider integration is
  *     LIVE out of the box; a stored toggle choice wins if present.
  *   • headless (tests / node): "placeholder" — the zero-credit painters.
  * This is deliberate: the placeholder silently answering real Run clicks is
- * exactly the "why did I get the fake video?" trap. If FlowPilot isn't
+ * exactly the "why did I get the fake video?" trap. If the provider isn't
  * running you now get a loud NETWORK-failed card + terminal checklist, not
  * a convincing fake.
  */
@@ -133,7 +133,7 @@ export interface GenerateRequest {
   model: ModelId;
   aspect: Aspect;
   seed: number;
-  /** local queue lane; the wire priority is decided by flowConfig */
+  /** local queue lane; the wire priority is the provider's business */
   priority?: JobPriority;
   /** short label for terminal lines, e.g. `image "hero shot" 2/3` */
   label?: string;
@@ -158,7 +158,7 @@ export async function generateImage(req: GenerateRequest): Promise<GenerateResul
   const { w, h } = ASPECT_RENDER[req.aspect];
   const label = req.label ?? `image "${req.prompt.slice(0, 32)}"`;
   const r = openRun("gen.image", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
-  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, r.runCtx);
+  term.debug("gen", `${label} → ${mode === "flow" ? "the provider" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
   return r.track(submitJob<GenerateResult>({
     label,
     priority: req.priority,
@@ -209,7 +209,7 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
   const { w, h } = ASPECT_RENDER[aspect];
   const label = req.label ?? `video "${req.prompt.slice(0, 32)}"`;
   const r = openRun("gen.video", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
-  term.debug("gen", `${label} → ${mode === "flow" ? "FlowPilot" : "placeholder painter (no FlowPilot call)"}`, undefined, r.runCtx);
+  term.debug("gen", `${label} → ${mode === "flow" ? "the provider" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
   return r.track(submitJob<GenerateVideoResult>({
     label,
     priority: req.priority,

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The video preview box for GENERATED videos. Same behaviors as the image
  * preview (select / + / dim / pile), with one video-specific rule: HOVERING
  * plays the clip inline, muted, right inside the card — no floating preview.
@@ -13,7 +13,7 @@ import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
 import { useMediaUrl } from "../../media/useMediaUrl";
 import { useVideoSlot } from "../../media/useVideoSlot";
-import { videoModelById } from "../../gen/models";
+import { videoModelById } from "../../plugins/gen-kit/catalog";
 import { run } from "../../commands/ui";
 import { LodContext } from "../LodContext";
 import { useStackInfo } from "../stackInfo";

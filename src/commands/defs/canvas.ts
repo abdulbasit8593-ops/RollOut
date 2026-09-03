@@ -1,4 +1,4 @@
-/**
+﻿/**
  * canvas.* — the store doorways as commands. Bodies live where they always
  * did (canvasStore, controller, clipboard); handlers resolve ids, refuse
  * unknown ones, and call them.
@@ -11,7 +11,7 @@ import { ingestFiles, importViaPicker } from "../../state/controller";
 import { copySelection, hasClipboard, pasteGraph } from "../../canvas/clipboard";
 import { getRf } from "../../canvas/rfInstance";
 import { appendedPrompt } from "../../plugins/gen-kit/batchOps";
-import { clampDuration } from "../../gen/models";
+import { clampDuration } from "../../plugins/gen-kit/catalog";
 import type { VideoModelId } from "../../types";
 import { reg } from "../define";
 import { verdictFor } from "../../canvas/edgeRules";

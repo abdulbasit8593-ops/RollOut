@@ -42,10 +42,10 @@ export const ASPECT_VALUES = ["16:9", "4:3", "1:1", "3:4", "9:16"] as const;
 
 export const GenParamsPatchSchema = z
   .strictObject({
-    model: z.enum(["nano-banana-2", "nano-banana-pro"]).optional().describe("image model"),
+    model: z.string().optional().describe("image model id from the active provider's catalog (nodes.describe lists them; an unknown id runs as the default)"),
     aspect: z.enum(ASPECT_VALUES).optional().describe("aspect ratio"),
     batch: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional().describe("results per run"),
-    videoModel: z.enum(["veo-3-1", "omni-flash"]).optional().describe("video model"),
+    videoModel: z.string().optional().describe("video model id from the active provider's catalog (nodes.describe lists them; an unknown id runs as the default)"),
     mode: z.enum(["frames", "ingredients"]).optional().describe("video reference mode"),
     durationSec: z.number().int().min(1).max(30).optional().describe("clip length in seconds"),
     text: z.string().optional().describe("text note content"),
@@ -108,7 +108,7 @@ export const WorkspaceListSchema = z
 export const SystemStatusSchema = z
   .object({
     engine: z.enum(["placeholder", "flow"]).describe("where pixels come from"),
-    testMode: z.boolean().describe("FlowPilot test mode (Lite models, low priority) — read only"),
+    testMode: z.boolean().describe("the active provider's test mode (cheap tiers forced) — read only"),
     queuePending: z.number().describe("busy counter shown in the status bar"),
     view: z.string().describe("the visible tab"),
     projectOpen: z.boolean().describe("a project is open"),

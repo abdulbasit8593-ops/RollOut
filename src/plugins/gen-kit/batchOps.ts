@@ -1,10 +1,10 @@
-/**
+﻿/**
  * Batch operations for multi-selected generator nodes — the pure planning
  * side (unit-tested). The context menu applies these plans via the store.
  */
 import type { Edge, Node } from "@xyflow/react";
-import type { Batch, GenNodeData, VideoModelId } from "../../types";
-import { clampDuration, DEFAULT_VIDEO_MODEL } from "../../gen/models";
+import type { Batch, GenNodeData } from "../../types";
+import { clampDuration } from "./catalog";
 
 export interface BatchPlan {
   apply: string[];
@@ -22,7 +22,7 @@ export function planDuration(nodes: Node[], sec: number): BatchPlan {
   const apply: string[] = [];
   let skipped = 0;
   for (const n of videos) {
-    const model = ((n.data as GenNodeData).videoModel ?? DEFAULT_VIDEO_MODEL) as VideoModelId;
+    const model = (n.data as GenNodeData).videoModel; // undefined answers the catalog default
     if (clampDuration(model, sec) === sec) apply.push(n.id);
     else skipped++;
   }

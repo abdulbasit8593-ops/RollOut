@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Everything the generation module DOES lives here — for BOTH image and
  * video generators (the components only render and call in):
  *
@@ -35,7 +35,7 @@ import {
 import { refEdge, resultEdge } from "../../canvas/edgeRules";
 import { capacityConflicts } from "../../kernel/registry/nodeTypes";
 import { generateImage, generateVideo, getEngineMode } from "./engine";
-import { getFlowConfig } from "../../gen/flow/flowConfig";
+import { providerRuntime } from "./runtime";
 import { computeRunKey, genHistory, refIdentity } from "./runKey";
 import { dispatch } from "../../kernel/commands/bus";
 import { errorParts, isCancellation } from "./transport";
@@ -45,11 +45,12 @@ import {
   DEFAULT_ASPECT,
   DEFAULT_BATCH,
   DEFAULT_DURATION,
-  DEFAULT_MODEL,
   DEFAULT_VIDEO_MODE,
-  DEFAULT_VIDEO_MODEL,
+  defaultImageModelId,
+  defaultVideoModelId,
+  videoRefCapableModelId,
   videoRefsAllowed,
-} from "../../gen/models";
+} from "../../plugins/gen-kit/catalog";
 import { getStorage } from "../../storage/storage";
 import { primePosterUrl } from "../../media/posterUrls";
 import { enqueueProbe } from "../../state/controller";
@@ -242,7 +243,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
   const gen = byId(genId);
   if (!gen) return;
   const gd = gen.data as GenNodeData;
-  const model: ModelId = gd.model ?? DEFAULT_MODEL;
+  const model: ModelId = gd.model ?? defaultImageModelId();
   const aspect: Aspect = gd.aspect ?? DEFAULT_ASPECT;
   const batch: Batch = gd.batch ?? DEFAULT_BATCH;
   const prompt = gd.prompt ?? "";
@@ -252,7 +253,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
   const batchId = newId("batch");
   // Phase 12 "honest caching": ONE fingerprint per Run click; the check is
   // fire-and-forget (a hint toast) so card insertion stays synchronous.
-  const runKey = computeRunKey({ kind: "gen.image", model, testMode: getFlowConfig().testMode, engineMode: getEngineMode(), aspect, prompt, refs: refNodesOf(genId).map(refIdentity) });
+  const runKey = computeRunKey({ kind: "gen.image", model, testMode: providerRuntime().testMode(), engineMode: getEngineMode(), aspect, prompt, refs: refNodesOf(genId).map(refIdentity) });
   void warnIfDuplicate(runKey, opts?.ctx);
   term.info("gen", `run: ${batch}× image — ${model} · ${aspect} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
@@ -331,7 +332,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
   const gen = byId(genId);
   if (!gen) return;
   const gd = gen.data as GenNodeData;
-  const model: VideoModelId = gd.videoModel ?? DEFAULT_VIDEO_MODEL;
+  const model: VideoModelId = gd.videoModel ?? defaultVideoModelId();
   const durationSec = gd.durationSec ?? DEFAULT_DURATION;
   const batch: Batch = gd.batch ?? DEFAULT_BATCH;
   const prompt = gd.prompt ?? "";
@@ -349,7 +350,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
     const n = e ? byId(e.source) : undefined;
     return n ? [`${slot}:${refIdentity(n)}`] : [];
   });
-  const runKey = computeRunKey({ kind: "gen.video", model, testMode: getFlowConfig().testMode, engineMode: getEngineMode(), aspect, durationSec, mode: vmode, prompt, refs: [...refNodesOf(genId).map(refIdentity), ...slotRefs] });
+  const runKey = computeRunKey({ kind: "gen.video", model, testMode: providerRuntime().testMode(), engineMode: getEngineMode(), aspect, durationSec, mode: vmode, prompt, refs: [...refNodesOf(genId).map(refIdentity), ...slotRefs] });
   void warnIfDuplicate(runKey, opts?.ctx);
   term.info("gen", `run: ${batch}× video — ${model} · ${aspect} · ${durationSec}s ${vmode} — "${prompt.trim().slice(0, 60)}"`, undefined, opts?.ctx);
   const created: Node[] = positions.map((pos, i) => {
@@ -569,7 +570,7 @@ function slotNodesOf(genId: string): Node[] {
 function allowedRefKinds(gen: Node): ("image" | "video")[] {
   if (gen.type === "flow.imageGen") return ["image"];
   const d = gen.data as GenNodeData;
-  return videoRefsAllowed(d.videoModel ?? DEFAULT_VIDEO_MODEL, d.mode ?? DEFAULT_VIDEO_MODE)
+  return videoRefsAllowed(d.videoModel, d.mode ?? DEFAULT_VIDEO_MODE)
     ? ["image", "video"]
     : ["image"];
 }
@@ -880,7 +881,7 @@ export function newVideoFromMedia(mediaNodeId: string): void {
     // generator is born in the one configuration that can accept the clip (the grep gate allow-lists this literal)
     canvasStore
       .getState()
-      .updateNodeData(genId, { videoModel: "omni-flash", mode: "ingredients" as VideoMode });
+      .updateNodeData(genId, { videoModel: videoRefCapableModelId(), mode: "ingredients" as VideoMode });
     canvasStore.getState().mutate(
       (draft) => ({ nodes: draft.nodes, edges: [...draft.edges, refEdge(mediaNodeId, genId)] }),
       { snapshot: false },

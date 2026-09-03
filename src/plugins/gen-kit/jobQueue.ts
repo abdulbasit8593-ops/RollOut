@@ -23,7 +23,7 @@
  * pinned contract, tests/flowEngine.test.ts).
  */
 import { cancelledError, errorParts, isCancellation, type JobPhase, type JobPriority } from "./transport";
-import { getFlowConfig } from "../../gen/flow/flowConfig";
+import { providerRuntime } from "./runtime";
 import { term } from "../terminal/store";
 import type { EventCtx } from "../../kernel/protocol/events";
 
@@ -70,7 +70,7 @@ function depth(): number {
 }
 
 function pump(): void {
-  const max = Math.max(1, getFlowConfig().concurrency);
+  const max = Math.max(1, providerRuntime().concurrency());
   while (running < max) {
     const lane = LANES.find((p) => lanes[p].length > 0);
     if (!lane) return;

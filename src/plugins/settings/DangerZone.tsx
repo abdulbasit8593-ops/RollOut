@@ -14,7 +14,7 @@ export function DangerZone() {
         <button
           className="panel-btn danger"
           onClick={() => {
-            if (!window.confirm("Factory reset: delete ALL projects, canvases, documents, the entire library, the prompts, every preference and setting (theme, FlowPilot), the action log and run history? Secrets are kept.")) return;
+            if (!window.confirm("Factory reset: delete ALL projects, canvases, documents, the entire library, the prompts, every preference and setting (theme, provider settings), the action log and run history? Secrets are kept.")) return;
             if (!window.confirm("Absolutely sure? Everything goes.")) return;
             void run("settings.factoryReset", { confirm: RESET_WORD }).then((r) => {
               if (!r.ok) return; // the toast says why; nothing was deleted, so no reload

@@ -16,7 +16,7 @@ import { AgentSection } from "./AgentSection";
 export const activate: Activate = (ctx) => {
   const tab = manifest.contributes.tabs![0];
   ctx.tabs.add({ ...tab, iconOnly: true, component: SettingsView });
-  // FP1-1: the FlowPilot section moved to the google-flow-nodes plugin — a money path travels with its provider
+  // FP1-1: the engine/provider section moved to the google-flow-nodes plugin — a money path travels with its provider
   ctx.settingsSections.add({ id: "plugins", title: "Plugins", order: 50, component: PluginsCard });
   ctx.settingsSections.add({ id: "agent", title: "Agent", order: 55, component: AgentSection }); // Phase 10: the MCP gateway panel
   ctx.settingsSections.add({ id: "theme", title: "Theme", order: 60, component: ThemePicker });

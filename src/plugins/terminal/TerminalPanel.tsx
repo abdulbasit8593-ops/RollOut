@@ -4,7 +4,7 @@
  * tools rail. Open by default — this is the app's debugging surface:
  *
  *   • the ENGINE chip in the header shows — and toggles — where pixels come
- *     from: FlowPilot (live Google Flow jobs) vs Placeholder (fake local
+ *     from: the active provider (live generation jobs) vs Placeholder (fake local
  *     gradients). No more guessing which one answered a Run click.
  *   • level filter chips (All/Debug/Info/Warn/Error) with an error count
  *   • a COPY button on every entry — errors copy message + full detail

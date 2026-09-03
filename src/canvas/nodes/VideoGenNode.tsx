@@ -21,11 +21,12 @@ import { ASPECTS, DEFAULT_ASPECT,
   DEFAULT_BATCH,
   DEFAULT_DURATION,
   DEFAULT_VIDEO_MODE,
-  VIDEO_MODELS,
   videoModelById,
+  videoModelViews,
   videoRefsAllowed,
-} from "../../gen/models";
+} from "../../plugins/gen-kit/catalog";
 import { hasCommand, run } from "../../commands/ui";
+import { durationsOf } from "../../plugins/gen-kit/catalog";
 import { ModelPicker } from "../ModelPicker";
 
 function VideoGenNodeInner({ id, data, selected }: NodeProps) {
@@ -230,10 +231,10 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
         </button>
       </div>
 
-      {menu === "model" && <ModelPicker current={model.id} models={VIDEO_MODELS} onPick={pickModel} />}
+      {menu === "model" && <ModelPicker current={model.id} models={videoModelViews()} onPick={pickModel} />}
       {menu === "duration" && (
         <div className="mini-menu nodrag nopan" style={{ left: 170 }}>
-          {model.durations.map((sec) => (
+          {durationsOf(model.id).map((sec) => (
             <button
               key={sec}
               className={sec === durationSec ? "on" : ""}

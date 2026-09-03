@@ -17,8 +17,7 @@ export const manifest: PluginManifest = {
     tabs: [{ id: "settings", title: "Settings", order: 40, scope: "global", icon: "Settings" }],
     commands: ["settings.factoryReset", "settings.clearSecrets", "settings.listPlugins"],
     settingsSections: [
-      { id: "flowpilot", title: "FlowPilot", order: 45 },
-      { id: "plugins", title: "Plugins", order: 50 },
+        { id: "plugins", title: "Plugins", order: 50 },
       { id: "theme", title: "Theme", order: 60 },
       { id: "danger-zone", title: "Danger zone", order: 90 },
     ],

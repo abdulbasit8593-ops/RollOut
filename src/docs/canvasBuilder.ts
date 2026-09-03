@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The pipeline: "Build canvases" turns a structured document into two
  * generation canvases inside the same project —
  *
@@ -25,12 +25,12 @@ import type { LibraryRoot } from "../library/types";
 import type { LibraryItem } from "../library/types";
 import { log } from "../plugins/terminal/store";
 import { linePrompt, lineSpokenText } from "./docsCore";
-import { DEFAULT_VIDEO_MODEL } from "../gen/models";
+import { defaultVideoModelId } from "../plugins/gen-kit/catalog";
 import type { DocEntry, DocModel } from "./types";
 
 /** A document that says "omni" wants Omni Flash; anything else is the one default (P6.3b). */
 export function docVideoModel(m: DocModel): VideoModelId {
-  return m === "omni" ? "omni-flash" : DEFAULT_VIDEO_MODEL;
+  return m === "omni" ? "omni-flash" : defaultVideoModelId();
 }
 
 export interface UgcSpec {

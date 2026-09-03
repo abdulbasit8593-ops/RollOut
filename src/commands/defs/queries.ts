@@ -7,7 +7,7 @@ import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useProjects } from "../../projects/projectsStore";
 import { getEngineMode } from "../../plugins/gen-kit/engine";
-import { getFlowConfig } from "../../gen/flow/flowConfig";
+import { providerRuntime } from "../../plugins/gen-kit/runtime";
 import { SCHEMA_VERSION } from "../../types";
 import { reg } from "../define";
 import { compactGraph } from "../graphView";
@@ -49,7 +49,7 @@ export function registerQueryCommands(bus: CommandBus): void {
       const projectOpen = useProjects.getState().activeId !== null;
       return {
         engine: getEngineMode(),
-        testMode: getFlowConfig().testMode,
+        testMode: providerRuntime().testMode(),
         queuePending: useApp.getState().queuePending,
         view: useApp.getState().view,
         projectOpen,

@@ -2,7 +2,7 @@
  * Runs — stop work the kernel is tracking (Phase 4). A cancel is a calm state,
  * not a failure: the queue drops a waiting job or aborts a running one, the
  * card turns "cancelled" with no error text, nothing is snapshotted, and the
- * terminal narrates at info. FlowPilot may still finish a job server-side; we
+ * terminal narrates at info. The provider may still finish a job server-side; we
  * only stop listening (the honesty line in the terminal says so).
  */
 import { z } from "zod";
@@ -30,7 +30,7 @@ export function registerRunCommands(bus: CommandBus): void {
       name: "run.cancel",
       title: "Cancel run",
       description:
-        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); FlowPilot may still finish server-side.",
+        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side.",
       params: z
         .object({
           runId: z.string().optional().describe("run id (from run.* events or the Processes tab)"),

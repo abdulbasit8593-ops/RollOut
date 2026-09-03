@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The image preview box for GENERATED images. States:
  *   generating — shimmer + spinner while the (placeholder) render runs
  *   ready      — the image, a "generated" badge, the Select check (top-right),
@@ -16,7 +16,7 @@ import { NoteAnchor, NoteBadge } from "./noteBits";
 import { Check, Heart, Maximize2, X } from "lucide-react";
 import type { GenImageData } from "../../types";
 import { usePosterUrl } from "../../media/posterUrls";
-import { modelById } from "../../gen/models";
+import { modelById } from "../../plugins/gen-kit/catalog";
 import { run } from "../../commands/ui";
 import { LodContext } from "../LodContext";
 import { useStackInfo } from "../stackInfo";
