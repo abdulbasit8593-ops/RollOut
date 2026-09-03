@@ -12,7 +12,7 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { buildIndex, searchDocs, type DocSource } from "../../kernel/docs/docsIndex";
 import { manifest } from "./manifest";
 import { DocsHubView } from "./DocsHubView";
-import { HANDBOOK, PLUGIN_DOCS, readInstalledDocs } from "./sources";
+import { DESIGN, HANDBOOK, PLUGIN_DOCS, readInstalledDocs } from "./sources";
 import { getDocsHub, resetDocsHub, setDocsHub, type DocsHubGroup } from "./store";
 
 const IN_REPO_ID = /\/src\/plugins\/([^/]+)\//;
@@ -24,6 +24,7 @@ async function reindex(ctx: PluginContext): Promise<void> {
   const gen = ++generation;
   const sources: DocSource[] = [];
   for (const [path, markdown] of Object.entries(HANDBOOK)) sources.push({ id: `handbook:${path}`, group: "handbook", groupTitle: "Kernel handbook", path, markdown });
+  for (const [path, markdown] of Object.entries(DESIGN)) sources.push({ id: `design:${path}`, group: "design", groupTitle: "Design notes", path, markdown });
   const hostPlugins = ctx.plugins.list();
   for (const [path, markdown] of Object.entries(PLUGIN_DOCS)) {
     const id = IN_REPO_ID.exec(path)?.[1];

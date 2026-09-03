@@ -62,6 +62,19 @@
   kernel.workerHash with the in-page fallback (I1); "unresponsive" is a stored
   RunRecord FLAG, never a status; a new worker = a workspace member under
   src-tauri/workers/ + bundle.externalBin + scripts/build-worker.mjs.
+- Feature Pack 1 (docs/FEATURE_PACK_1_PROMPT.md, in progress — commits `fp1-N:`)
+  adds invariants I15–I20: I15 nothing provider-specific outside
+  src/plugins/google-flow-nodes/ (no FlowPilot/flowClient/flowConfig/WIRE_MODEL/
+  Google model ids in core — grep gate, armed when FP1-1 lands); I16 trim/speed/
+  grading are node.data parameters, stored bytes never change, graded thumbnails
+  are in-memory LRU only (never the blob store); I17 one decoder + ONE WebGL
+  renderer app-wide (Inspector/fullscreen/grading share the single video slot);
+  I18 every new control dispatches a schema'd agentVisible command; I19 one drag =
+  one snapshot (onInput = no-snapshot patch, onCommit = the command); I20 unknown
+  node types render data-preserving placeholders, never a crash. Pack principles:
+  schema first (UI/commands/docs/tests derive from the zod schemas), sections not
+  branches, one displayName(node), preview = export by construction (LUT-baked;
+  spatial passes documented "near-identical").
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

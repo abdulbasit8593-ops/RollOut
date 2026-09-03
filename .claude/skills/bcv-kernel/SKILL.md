@@ -81,6 +81,14 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - The media-worker `hash_file` must stay BYTE-IDENTICAL to `libraryFs.fingerprintPath` (empty tail ≤128 KB, the overlap band, big-endian size, caller-trusted size) — the two-language pinned parity fixtures (`tests/workerHash.test.ts` + the crate tests) are the drift gate.
 - `unresponsive` is a stored RunRecord FLAG (`setUnresponsive`), never a status — the run's OWNER sets it from `worker.statusChanged` while riding the worker (the scan run does). A worker crash never maps to `interrupted`: the per-file in-page fallback takes over and the run ends `done` (the crash story lives in the Terminal + the Workers table). Library scans are `library.scan` runs — cancellable, worker-hashed behind `kernel.workerHash`, in-page fallback per file (I1).
 
+## Feature Pack 1 principles (docs/FEATURE_PACK_1_PROMPT.md, in progress; invariants I15–I20 in CLAUDE.md)
+- **Schema first**: every parameter set (AdjustSchema, trim, speed, ModelCatalog, provider extras) is a zod schema with `.describe()` + explicit min/max/default — UI, commands, agent docs and tests all DERIVE from it; a range duplicated in UI code is a bug.
+- **Sections, not branches**: anything varying by node type is an `inspectorSections`/`adjustTabs`/`sidebarPanels` contribution with `appliesTo`, never a `type ===` check (the legacy ~65 checks are backlog; add zero).
+- **Gesture-level undo (I19)**: slider `onInput` → no-snapshot `updateNodeData` patch; `onCommit` (pointer-up/blur/Enter) → the registered command with `undo:"boundary"`. One drag = exactly one `past` entry.
+- **One renderer, one decoder (I17)**: the grade renderer is an app-wide singleton; Inspector preview, fullscreen and grading share the single video slot; graded thumbnails are an in-memory LRU, never the blob store (I16).
+- **Preview = export by construction**: per-pixel effects bake into one 33³ LUT used by both paths; only spatial passes (sharpen/clarity/vignette/grain) may differ and are documented "near-identical".
+- **Nothing provider-specific in core (I15)**: FlowPilot/flowClient/flowConfig/WIRE_MODEL/Google model ids live only in `src/plugins/google-flow-nodes/` once FP1-1 lands (grep gate).
+
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.
 - Corner-case ledger C1–C30 distilled: `references/corner-cases.md`.

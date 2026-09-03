@@ -7,6 +7,10 @@
 // transform.
 export const HANDBOOK = import.meta.glob("/docs/handbook/**/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
+/** Design notes (FP1-0): docs/design/*.md — feature-pack design notes rendered as
+ *  their own Hub group. Top level only; refs/ (screenshots + their README) stay out. */
+export const DESIGN = import.meta.glob("/docs/design/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
 /** In-repo plugin docs (core plugins + this one). Installed plugins' docs are read from disk instead. */
 export const PLUGIN_DOCS = import.meta.glob("/src/plugins/*/docs/**/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 

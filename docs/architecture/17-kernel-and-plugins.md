@@ -239,6 +239,16 @@ A read-only reachability scan (full import graph from `src/main.tsx` + every tes
 
 None of this is lost — `git log --follow -- <path>` or `git show <commit>:<path>` resurrects any of it. NOT removed, deliberately: `examples/plugins/storm-theme/` (+ its `.zip`) — the plugin-loader test fixture and the install smoke artifact; `scripts/scaffold.mjs` — the bcv-plugin-author skill's scaffold; the root `a.json` — the USER'S own data export, not the repo's to clean. README.md, CLAUDE.md, `00-START-HERE.md`, `theming.md`, and the bcv-verify/bcv-kernel skills were rewritten to stop pointing at the removed files; commit convention going forward is `<area>: <what> (<why>)` — the `phase-N:` prefix retired with the conversion.
 
+### Feature Pack 1 — FP1-0 Prepare (2026-09-04)
+
+The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (providers split, Inspector, color pipeline, Navigator, dock contributions, Library plugin; commits `fp1-N:`). FP1-0 delivered:
+
+- `docs/design/feature-pack-1.md` — the pack's design note (frontmattered, restates the approved §3 architecture in the guide's voice) — and `docs/design/refs/README.md` describing the five reference screenshots. THE REFS THEMSELVES ARE NOT SAVED YET (they are CapCut/Figma/app screenshots only the user can capture); the §1 text descriptions are the working authority until they land.
+- The Docs Hub grew a **Design notes** group: `sources.ts` gained a `/docs/design/*.md` glob and `reindex` a one-line group — the work order's "the design note becomes the Docs Hub's design note" is satisfied structurally, not by copying the file into the handbook.
+- Inheritance drift, resolved: the pack inherits "everything from `BCV_PLATFORM_PROMPT.md` §0", which the post-completion cleanup removed — the inherited rules live in `CLAUDE.md` + `.claude/skills/bcv-kernel/references/`, and the design note says so.
+- `CLAUDE.md` gained the I15–I20 block + pack principles; the bcv-kernel skill gained a "Feature Pack 1 principles" section (schema first, sections not branches, gesture undo, one renderer, preview=export, I15).
+- Baseline recorded: **62 files / 519 JS tests + 13 Rust; 95 core commands; `npm run check` and `npm run build` green** (the automated five-tab media-flatness equivalent is `tests/mediaPlane.test.ts`'s I11 gate, green in that count; the manual five-tab media-stats numbers will be read during the first FP1 smoke). I15's grep gate is NOT armed yet — provider references legitimately live in `src/gen/` until FP1-1 splits them.
+
 ## Vocabulary (Phase 11)
 
 | Name | File | One line |
