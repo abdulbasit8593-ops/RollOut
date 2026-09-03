@@ -7,7 +7,22 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 6", () => expect(SCHEMA_VERSION).toBe(6)); // FP1-1: the generator type rename (the first REWRITING migration)
+  it("SCHEMA_VERSION is 7", () => expect(SCHEMA_VERSION).toBe(7)); // FP1-2: the Inspector fields declared (stamp-only); 6 was the FP1-1 rename
+
+  it("v7 is stamp-only: a v6 video card gains NO name override, trim, speed or mediaDurationSec from the migration", () => {
+    const out = migrateDoc(
+      base(6, [
+        { id: "v", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 1, name: "clip", durationSec: 8 } },
+        { id: "g", type: "flow.videoGen", position: { x: 0, y: 0 }, data: { prompt: "p" } },
+      ]),
+    );
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
+    const v = out.nodes[0].data as Record<string, unknown>;
+    for (const k of ["trim", "speed", "mediaDurationSec"]) expect(k in v, k).toBe(false);
+    expect(v.name).toBe("clip"); // the card's own name is untouched
+    expect("name" in (out.nodes[1].data as object)).toBe(false); // a generator gets no invented override
+    expect(out.nodes[1].type).toBe("flow.videoGen"); // and the v6 gate does not re-fire on a v6 doc
+  });
 
   it("a v2 doc with a cancelled card loads stamped with the current version, cards untouched", () => {
     const out = migrateDoc(
@@ -50,7 +65,7 @@ describe("migrations: schema stamping", () => {
       { id: "e3", source: "r1", target: "g2", targetHandle: "ref", type: "flow", data: { kind: "ref", deletable: true, tone: "normal" } },
     ];
     const out = migrateDoc(v5);
-    expect(out.schemaVersion).toBe(6);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const byId = (id: string) => out.nodes.find((n) => n.id === id)!;
     expect(byId("g1").type).toBe("flow.imageGen");
     expect(byId("g2").type).toBe("flow.videoGen");

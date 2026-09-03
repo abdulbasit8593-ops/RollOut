@@ -5,16 +5,18 @@
  */
 import type { Edge, Node, Viewport } from "@xyflow/react";
 import type { CompactGraph } from "./schemas";
+import { displayName } from "../canvas/displayName";
 
+// FP1-2: `name` (the override), `trim`/`speed`/`mediaDurationSec` (video edits) joined the whitelists
 const WHITELIST: Record<string, readonly string[]> = {
-  asset: ["kind", "name", "status", "durationSec", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked", "error"],
+  asset: ["kind", "name", "status", "durationSec", "mediaDurationSec", "trim", "speed", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked", "error"],
   // v6 (FP1-1): the generator types renamed — the whitelist keys are CANONICAL
   // ids (a pre-migration doc is rewritten at load, so old ids never reach here)
-  "flow.imageGen": ["prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
-  "flow.videoGen": ["prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
+  "flow.imageGen": ["name", "prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
+  "flow.videoGen": ["name", "prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
   genImage: ["status", "error", "genId", "batchId", "runId", "prompt", "model", "aspect", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
-  genVideo: ["status", "error", "genId", "batchId", "runId", "prompt", "videoModel", "durationSec", "aspect", "mode", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
-  text: ["text"],
+  genVideo: ["status", "error", "genId", "batchId", "runId", "prompt", "videoModel", "durationSec", "mediaDurationSec", "trim", "speed", "aspect", "mode", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
+  text: ["name", "text"],
 };
 
 export function compactGraph(
@@ -41,6 +43,7 @@ export function compactGraph(
         ...(width !== undefined ? { width } : {}),
         ...(height !== undefined ? { height } : {}),
         ...(n.selected ? { selected: true } : {}),
+        displayName: displayName({ id: n.id, type: n.type, data: src }, (id) => nodes.find((x) => x.id === id)).text,
         data,
       };
     }),

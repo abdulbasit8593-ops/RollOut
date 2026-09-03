@@ -37,8 +37,10 @@ describe("graph.get compact view", () => {
     const g = compactGraph(nodes as never, edges as never, { canvasId: "c", name: "one", rev: 3 });
     expect(() => assertPayloadSerializable(g)).not.toThrow();
     expect(CompactGraphSchema.safeParse(g).success).toBe(true);
-    expect(g.nodes[0]).toEqual({ id: "a", type: "asset", position: { x: 1, y: 2 }, width: 170, height: 236, selected: true, data: { kind: "image", status: "ready", name: "a.png" } });
+    expect(g.nodes[0]).toEqual({ id: "a", type: "asset", position: { x: 1, y: 2 }, width: 170, height: 236, selected: true, displayName: "a.png", data: { kind: "image", status: "ready", name: "a.png" } });
     expect(g.nodes[1].data).toEqual({ prompt: "p", model: "nano-banana-2", aspect: "9:16", batch: 2, refsCollapsed: true });
+    // FP1-2: the ONE derived name rides every compact node (generator ← prompt; card ← its own name; note ← first line)
+    expect(g.nodes.map((x) => x.displayName)).toEqual(["a.png", "p", "n", "v", "note"]);
     expect(g.nodes[2].data).toEqual({ status: "ready", genId: "g", batchId: "b", runId: "run_1", prompt: "p", model: "nano-banana-2", aspect: "9:16", name: "n", picked: true, seq: 3, blobKey: "genimg:r" });
     expect(g.nodes[3].data).toEqual({ status: "ready", genId: "g", batchId: "b", runId: "run_2", prompt: "p", videoModel: "veo-3-1", durationSec: 8, aspect: "9:16", mode: "frames", name: "v" });
     expect(g.nodes[4].data).toEqual({ text: "note" });

@@ -61,6 +61,7 @@ export const CompactNodeSchema = z
     width: z.number().optional().describe("measured or declared width"),
     height: z.number().optional().describe("measured or declared height"),
     selected: z.boolean().optional().describe("true when selected"),
+    displayName: z.string().describe("the ONE derived name (FP1-2 displayName(): data.name if set, else prompt / parent generator · n / filename / first text line) — what the Inspector, fullscreen and Navigator show"),
     data: z.record(z.string().describe("field"), z.unknown().describe("value")).describe("whitelisted data fields for the node type"),
   })
   .describe("one node, compact");

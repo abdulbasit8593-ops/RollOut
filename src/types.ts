@@ -9,8 +9,13 @@ import type { Edge, Node, Viewport } from "@xyflow/react";
  *  3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no data rewrite) ·
  *  4 = edge data.slot normalized: frameFirst→first, frameLast→last, ref→none (Phase 2) ·
  *  5 = provenance: result cards may carry `runId`, video cards record `aspect`/`mode`
- *      (Phase 12; stamp-only — old cards simply lack the fields). */
-export const SCHEMA_VERSION = 6;
+ *      (Phase 12; stamp-only — old cards simply lack the fields) ·
+ *  6 = generator type RENAME imageGen → flow.imageGen / videoGen → flow.videoGen
+ *      (FP1-1; the first rewriting migration) ·
+ *  7 = the Inspector fields DECLARED (FP1-2): every node may carry a `name`
+ *      override, video-bearing nodes `trim` / `speed` / `mediaDurationSec`
+ *      (stamp-only — a migration never invents them; absent = whole clip, 1×). */
+export const SCHEMA_VERSION = 7;
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";
@@ -37,9 +42,19 @@ export type Batch = 1 | 2 | 3 | 4;
 export type AssetKind = "video" | "image";
 export type AssetStatus = "processing" | "ready" | "error";
 
+/** FP1-2: a clip's playable window in seconds of the ORIGINAL media (absent = the
+ *  whole clip). Validated by `TrimSchema` (src/media/editSchema.ts); stored bytes
+ *  never change (I16) — the Inspector, fullscreen and (later) export read it. */
+export interface ClipTrim {
+  inSec: number;
+  outSec: number;
+}
+
 /** Data stored inside a generation node (image or video generator). */
 export interface GenNodeData {
   prompt: string;
+  /** FP1-2: a user-set display name (the Inspector header); absent = derived from the prompt (displayName()) */
+  name?: string;
   batch?: Batch;
   /** image-gen settings */
   model?: ModelId;
@@ -118,6 +133,11 @@ export interface GenVideoData {
   liked?: boolean;
   tags?: string[];
   category?: string;
+  /** FP1-2 (v7): the Inspector's trim window / playback speed (absent = whole clip / 1×) */
+  trim?: ClipTrim;
+  speed?: number;
+  /** FP1-2: the clip's REAL length read from loadedmetadata on first preview — `durationSec` above stays the REQUESTED length (gen.rerun reads it) */
+  mediaDurationSec?: number;
   [key: string]: unknown;
 }
 
@@ -171,6 +191,11 @@ export interface AssetNodeData {
   /** Content hash for dedupe/provenance (Media Plane, Phase 5/12). Unused today. */
   contentHash?: string;
   error?: string;
+  /** FP1-2 (v7): the Inspector's trim window / playback speed for VIDEO assets (absent = whole clip / 1×) */
+  trim?: ClipTrim;
+  speed?: number;
+  /** FP1-2: the real length read from loadedmetadata when the probe left `durationSec` unset */
+  mediaDurationSec?: number;
   [key: string]: unknown;
 }
 
@@ -210,5 +235,7 @@ export interface DroppedFile {
  *  text as information to any node they reach. */
 export interface TextNodeData {
   text: string;
+  /** FP1-2: a user-set display name (absent = the first line of the text, displayName()) */
+  name?: string;
   [key: string]: unknown;
 }
