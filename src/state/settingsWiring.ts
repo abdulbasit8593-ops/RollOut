@@ -11,7 +11,6 @@ import { createIdbFallbackSecretStore, createIdbSettingsPersistence } from "../k
 import { createTauriSecretStore } from "../kernel/services/secrets";
 import { isTauri } from "../platform/platform";
 import { invoke } from "@tauri-apps/api/core";
-import { FLOW_SETTINGS, applyFlowSettings, watchFlowSettings } from "../gen/flow/flowSettings";
 
 settingsService.configure({
   persistence: createIdbSettingsPersistence(),
@@ -31,7 +30,8 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
       "ON: library scans hash files in the separate media-worker process (visible in Processes → Workers; a crash falls back mid-scan). OFF, or no worker available: the app hashes in the page as before. The digests are byte-identical either way (Phase 11).",
     default: true,
   },
-  ...FLOW_SETTINGS,
+  // FP1-1: the four FlowPilot settings moved to the google-flow-nodes plugin
+  // (its activation carries stored kernel.flow* values over, copy-if-absent)
 ]);
 
 // the Documents slice's one secret (P7.2.5, env fallback removed in Phase 8/Q3): the OpenRouter key used by "AI structure"
@@ -39,15 +39,11 @@ settingsService.registerSettings("docs", "Documents", [
   { key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "Used by the Documents tab's AI structuring (openai/gpt-4o-mini through openrouter.ai). Unset: the button toasts where to set it." },
 ]);
 
-let watching = false;
-/** Boot: read the store, push the FlowPilot values into flowConfig BEFORE any job can run, and keep them applied. */
+/** Boot: read the store. (The FlowPilot values are applied by the
+ *  google-flow-nodes plugin's activation — before any job can run, since
+ *  plugins activate before the app step.) */
 export async function loadSettingsAndApply(): Promise<void> {
   await settingsService.load();
-  applyFlowSettings();
-  if (!watching) {
-    watching = true;
-    watchFlowSettings();
-  }
 }
 
 export { settingsService };

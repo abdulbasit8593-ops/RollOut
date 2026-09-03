@@ -5,7 +5,7 @@ import { createRunRegistry, RECENT_LIMIT } from "../src/kernel/runs/runRegistry"
 import { LEGAL_TRANSITIONS, RUN_STATUSES, type RunStatus } from "../src/kernel/protocol/status";
 import { queueStats, submitJob } from "../src/plugins/gen-kit/jobQueue";
 import { setFlowConfig } from "../src/gen/flow/flowConfig";
-import { flowTransport } from "../src/gen/flow/flowClient";
+import { flowTransport } from "../src/plugins/google-flow-nodes/client";
 import { isCancellation } from "../src/gen/flow/flowTypes";
 import { useTerminal } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";

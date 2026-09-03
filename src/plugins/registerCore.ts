@@ -14,14 +14,15 @@ import * as settings from "./settings";
 import * as terminal from "./terminal";
 import * as docsHub from "./docs-hub";
 import * as studio from "./studio";
+import * as googleFlowNodes from "./google-flow-nodes";
 
 export interface CorePlugin {
   manifest: PluginManifest;
   activate: Activate;
 }
 
-/** Converted in P7.5 order: processes → prompts → settings → terminal. */
-export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio];
+/** Converted in P7.5 order: processes → prompts → settings → terminal. FP1-1 adds the provider plugin last. */
+export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, googleFlowNodes];
 
 export const DISABLED_CORE_PLUGINS = new Set<string>();
 

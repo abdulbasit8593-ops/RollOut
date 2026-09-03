@@ -8,15 +8,25 @@
  */
 import { KernelError } from "../../kernel/protocol/errors";
 import type { GenerationProvider } from "./provider";
+import type { GenTransport } from "./transport";
 
 const providers = new Map<string, GenerationProvider>();
+const transports = new Map<string, GenTransport>();
 
-export function registerGenerationProvider(p: GenerationProvider): void {
+/** `transport` is the provider's EXECUTION adapter (built on `runProviderJob`
+ *  plus its own post-processing: pixel inspection, posters). The engine
+ *  resolves it by provider id — its last static provider import died here. */
+export function registerGenerationProvider(p: GenerationProvider, opts: { transport?: GenTransport } = {}): void {
   const existing = providers.get(p.id);
   if (existing && existing !== p) {
     throw new KernelError("BAD_MANIFEST", `A generation provider "${p.id}" is already registered.`, "Two plugins cannot claim the same provider id — uninstall one, or fix the duplicate id.");
   }
   providers.set(p.id, p);
+  if (opts.transport) transports.set(p.id, opts.transport);
+}
+
+export function getProviderTransport(id: string): GenTransport | undefined {
+  return transports.get(id);
 }
 
 export function getGenerationProvider(id: string): GenerationProvider | undefined {
@@ -30,9 +40,11 @@ export function listGenerationProviders(): GenerationProvider[] {
 /** A plugin deactivating takes its provider with it. */
 export function unregisterGenerationProvider(id: string): void {
   providers.delete(id);
+  transports.delete(id);
 }
 
 /** Tests only. */
 export function resetGenerationProviders(): void {
   providers.clear();
+  transports.clear();
 }

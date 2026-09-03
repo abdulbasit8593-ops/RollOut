@@ -1,0 +1,64 @@
+[
+  {
+    "id": "nano-banana-pro",
+    "wireId": "Nano Banana Pro",
+    "kind": "image",
+    "label": "Nano Banana Pro",
+    "tier": "premium",
+    "testModeWireId": "Nano Banana 2",
+    "capabilities": {
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16"],
+      "frames": { "first": false, "last": false },
+      "refs": { "image": true, "video": false, "max": 8 },
+      "maxBatch": 4
+    },
+    "ui": { "iconLetter": "G", "credits": 450, "badge": "New", "tags": ["Realistic"], "description": "Top image quality, complex scenes, sharp detail." }
+  },
+  {
+    "id": "nano-banana-2",
+    "wireId": "Nano Banana 2",
+    "kind": "image",
+    "label": "Nano Banana 2",
+    "tier": "standard",
+    "testModeWireId": "Nano Banana 2",
+    "capabilities": {
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16"],
+      "frames": { "first": false, "last": false },
+      "refs": { "image": true, "video": false, "max": 8 },
+      "maxBatch": 4
+    },
+    "ui": { "iconLetter": "G", "credits": 333, "tags": ["Realistic", "Fast"], "description": "World knowledge, precise text, consistent characters, fast." }
+  },
+  {
+    "id": "veo-3-1",
+    "wireId": "Veo 3.1 - Lite [Lower Priority]",
+    "kind": "video",
+    "label": "Veo 3.1",
+    "tier": "standard",
+    "testModeWireId": "Veo 3.1 - Lite [Lower Priority]",
+    "capabilities": {
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16"],
+      "durations": [4, 6, 8],
+      "frames": { "first": true, "last": true },
+      "refs": { "image": true, "video": false, "max": 8 },
+      "maxBatch": 4
+    },
+    "ui": { "iconLetter": "V", "credits": 620, "badge": "Low priority", "tags": ["Realistic"], "description": "Cinematic motion, strong physics, native audio." }
+  },
+  {
+    "id": "omni-flash",
+    "wireId": "Omni Flash",
+    "kind": "video",
+    "label": "Omni Flash",
+    "tier": "cheap",
+    "testModeWireId": "Veo 3.1 - Lite [Lower Priority]",
+    "capabilities": {
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16"],
+      "durations": [4, 6, 8, 10],
+      "frames": { "first": true, "last": true },
+      "refs": { "image": true, "video": true, "max": 8 },
+      "maxBatch": 4
+    },
+    "ui": { "iconLetter": "O", "credits": 240, "tags": ["Fast", "Low Cost"], "description": "Quick drafts, flexible ingredient mixing, image + video refs." }
+  }
+]

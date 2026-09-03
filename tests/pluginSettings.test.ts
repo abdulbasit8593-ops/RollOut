@@ -63,7 +63,7 @@ describe("the Settings plugin", () => {
       ["docs-extras-right", 20, "core"],
       ["shortcuts", 30, "core"],
       ["library-hygiene", 40, "core"],
-      ["flowpilot", 45, "settings"],
+      // FP1-1: the FlowPilot section (order 45) moved to the google-flow-nodes plugin — not activated in this suite
       ["plugins", 50, "settings"],
       ["agent", 55, "settings"], // Phase 10: the MCP gateway panel
       ["theme", 60, "settings"],

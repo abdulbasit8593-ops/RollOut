@@ -20,7 +20,7 @@ const ALLOWED: Record<string, string> = {
   "/src/gen/models.ts": "the model list + the one DEFAULT_VIDEO_MODEL constant",
   "/src/types.ts": "the VideoModelId union",
   "/src/commands/schemas.ts": "the zod enum agents see",
-  "/src/gen/flow/flowClient.ts": "WIRE_MODEL — the wire names (money path, ask-first)",
+  "/src/plugins/google-flow-nodes/client.ts": "WIRE_MODEL — the wire names (money path, ask-first; moved with the provider in FP1-1)",
   "/src/canvas/FlowCanvas.tsx": "the context-menu picker labels",
   "/src/docs/canvasBuilder.ts": "a document that says omni asks for Omni Flash by name",
   "/src/plugins/gen-kit/genFeature.ts": "newVideoFromMedia: a video ingredient is legal only on Omni Flash (a rule; moved in FP1-1)",

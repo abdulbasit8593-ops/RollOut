@@ -20,6 +20,7 @@ import {
   TEST_VIDEO_MODEL,
 } from "../src/gen/flow/flowConfig";
 import { migrateDoc } from "../src/storage/migrations";
+import "../src/plugins/google-flow-nodes/client"; // FP1-1: registers the provider + transport (module evaluation) — flow mode resolves from the kit registry now
 import { formatEntry, log, useTerminal } from "../src/plugins/terminal/store";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData, type GenVideoData } from "../src/types";
 

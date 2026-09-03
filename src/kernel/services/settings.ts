@@ -47,6 +47,11 @@ export interface SettingsService extends SettingsAccess {
   /** Read the store once (idempotent; later registrations hydrate on their own and are awaited by the next load()). */
   load(): Promise<void>;
   has(pluginId: string, key: string): boolean;
+  /** MIGRATIONS ONLY: the raw persisted value under `<pluginId>.<key>` —
+   *  no spec lookup, no default fill, never secrets; `undefined` = never
+   *  written. Exists for namespace moves (FP1-1: kernel.flow* carry-over),
+   *  where the old namespace has no registered specs any more. */
+  rawStored(pluginId: string, key: string): unknown;
   describe(pluginId?: string): PluginSettingsDescription[];
   specOf(pluginId: string, key: string): SettingSpec | undefined;
   /** Forget one secret; the plugin sees CONFIG_MISSING until it is set again. */
@@ -183,6 +188,11 @@ export function createSettingsService(init: Partial<SettingsDeps> = {}): Setting
       if (s.type === "secret") return secretCache.has(k);
       const v = values.has(k) ? values.get(k) : s.default;
       return v !== undefined && v !== null && v !== "";
+    },
+
+    rawStored(pluginId, key) {
+      const k = storageKey(pluginId, key);
+      return values.has(k) ? values.get(k) : undefined;
     },
 
     async set(pluginId, key, value, opts = {}) {

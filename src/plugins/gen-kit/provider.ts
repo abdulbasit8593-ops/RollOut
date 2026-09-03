@@ -52,6 +52,16 @@ export const ModelEntrySchema = z
     tier: z.enum(["cheap", "standard", "premium"]).describe("picker grouping"),
     testModeWireId: z.string().optional().describe("the cheap wire stand-in used while the provider's test mode is on"),
     capabilities: ModelCapabilitiesSchema,
+    ui: z
+      .strictObject({
+        iconLetter: z.string().optional().describe("big letter on the picker tile"),
+        credits: z.number().optional().describe("credit price shown in the picker"),
+        badge: z.string().optional().describe('picker badge, e.g. "New", "Low priority"'),
+        tags: z.array(z.string()).optional().describe("picker filter chips this model matches"),
+        description: z.string().optional().describe("one picker line"),
+      })
+      .optional()
+      .describe("picker presentation (never wire data)"),
   })
   .describe("one catalog entry");
 export type ModelEntry = z.infer<typeof ModelEntrySchema>;
@@ -117,6 +127,8 @@ export interface GenerationProvider {
   cancel?(jobId: string): Promise<void>;
   /** how often the KIT polls (ms); default 2500 — the loop lives kit-side */
   pollIntervalMs?: number;
+  /** give-up deadline (ms); default 10 min — the kit throws TIMEOUT past it */
+  pollTimeoutMs?: number;
 }
 
 /* ------------------------------ the poll loop ---------------------------- */
@@ -131,6 +143,7 @@ export async function runProviderJob(provider: GenerationProvider, req: GenReque
   const signal = tctx.signal ?? new AbortController().signal;
   throwIfAborted(signal, "submit");
   const { jobId } = await provider.submit(req, signal);
+  const deadline = Date.now() + (provider.pollTimeoutMs ?? 10 * 60_000);
   try {
     for (;;) {
       throwIfAborted(signal, "a poll");
@@ -140,9 +153,13 @@ export async function runProviderJob(provider: GenerationProvider, req: GenReque
       }
       tctx.progress?.(status.pct, status.note);
       if (status.state === "done") break;
+      if (Date.now() > deadline) {
+        throw new GenApiError(`Timed out waiting for job ${jobId}.`, { code: "TIMEOUT", detail: `pollTimeoutMs=${provider.pollTimeoutMs ?? 600000}` });
+      }
       await abortableSleep(provider.pollIntervalMs ?? 2500, signal);
     }
     throwIfAborted(signal, "the download");
+    tctx.progress?.(undefined, "downloading media…"); // a heartbeat, so a long download never looks stalled (the wording is pinned)
     return await provider.download(jobId, signal);
   } catch (e) {
     // the owner aborted mid-flight: tell the provider (fire-and-forget) so the

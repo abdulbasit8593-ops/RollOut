@@ -20,9 +20,8 @@ import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
 import { ASPECT_RENDER } from "../../gen/models";
 import { submitJob } from "./jobQueue";
 import { placeholderTransport } from "./placeholder";
-import { flowTransport } from "../../gen/flow/flowClient";
-import { getFlowConfig } from "../../gen/flow/flowConfig";
-import { isCancellation, type GenTransport as FlowTransport, type JobPhase, type JobPriority } from "./transport";
+import { getProviderTransport, listGenerationProviders } from "./registry";
+import { GenApiError, isCancellation, type GenTransport as FlowTransport, type JobPhase, type JobPriority } from "./transport";
 import { term } from "../terminal/store";
 import type { EventCtx } from "../../kernel/protocol/events";
 import { attachCancel, createRun, progress as runProgress, safeTransition } from "../../kernel/runs/runRegistry";
@@ -71,13 +70,24 @@ export function setEngineMode(next: EngineMode): void {
 
 /** One honest sentence about where pixels come from right now. */
 export function engineBanner(): string {
-  return mode === "flow"
-    ? `engine: FlowPilot @ ${getFlowConfig().baseUrl} — Run clicks submit real Google Flow jobs`
-    : "engine: LOCAL PLACEHOLDER — Run clicks paint fake gradients, no FlowPilot call is made (switch it in Settings → FlowPilot)";
+  if (mode !== "flow") return "engine: LOCAL PLACEHOLDER — Run clicks paint fake gradients, no provider is called (switch it in Settings)";
+  const p = listGenerationProviders()[0];
+  return p ? `engine: ${p.label} — Run clicks submit real generation jobs` : "engine: flow mode with NO provider registered — Run clicks will fail until a provider plugin is enabled";
 }
 
+/** FP1-1: the engine's last static provider import died — mode "flow" resolves
+ *  the (single) registered provider's transport from the kit registry. */
 function transport(): FlowTransport {
-  return mode === "flow" ? flowTransport : placeholderTransport;
+  if (mode !== "flow") return placeholderTransport;
+  const p = listGenerationProviders()[0];
+  const t = p && getProviderTransport(p.id);
+  if (!t) {
+    throw new GenApiError("No generation provider is registered.", {
+      code: "NOT_CONFIGURED",
+      detail: "Flow mode needs a provider plugin (google-flow-nodes) to be enabled — check Settings → Plugins.",
+    });
+  }
+  return t;
 }
 
 /**
