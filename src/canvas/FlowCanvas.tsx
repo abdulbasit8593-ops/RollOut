@@ -17,7 +17,7 @@ import { useStoreApi, SelectionMode, Background,
   type Node,
   type ReactFlowInstance, } from "@xyflow/react";
 import { useApp } from "../state/appStore";
-import { planDuration, planModel, planQuantity } from "../gen/batchOps";
+import { planDuration, planModel, planQuantity } from "../plugins/gen-kit/batchOps";
 import { dispatch } from "../kernel/commands/bus";
 import { run } from "../commands/ui";
 import { ASPECTS, clampDuration } from "../gen/models";

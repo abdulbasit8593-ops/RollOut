@@ -19,8 +19,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Braces, Check, ChevronDown, ChevronRight, Copy, Crosshair, Sparkles, Trash2 } from "lucide-react";
 import { channelsOf, formatEntry, useTerminal, visibleEntries, type TermEntry, type TermFilter } from "./store";
-import { engineBanner } from "../../gen/engine";
-import { EngineChip } from "../../gen/EngineChip";
+import { engineBanner } from "../gen-kit/engine";
+import { EngineChip } from "../gen-kit/EngineChip";
 import { useApp } from "../../state/appStore";
 import { ActionsPanel } from "./ActionsPanel";
 import { run } from "../../commands/ui";

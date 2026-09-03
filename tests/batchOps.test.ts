@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto"; // the 500 ms autosave timer fires mid-suite under load; without this it crashed on indexedDB (pre-existing flake, fixed in the Phase 3 review)
 import { describe, expect, it } from "vitest";
 import type { Edge, Node } from "@xyflow/react";
-import { appendedPrompt, collectNoteTexts, planDuration, planQuantity } from "../src/gen/batchOps";
+import { appendedPrompt, collectNoteTexts, planDuration, planQuantity } from "../src/plugins/gen-kit/batchOps";
 
 const n = (id: string, type: string, data: Record<string, unknown> = {}): Node =>
   ({ id, type, position: { x: 0, y: 0 }, data }) as Node;
@@ -40,7 +40,7 @@ describe("note edges", () => {
 describe("rearrange lays out attached notes", () => {
   it("stacks a text note above its target after rearrange", async () => {
     const { canvasStore } = await import("../src/state/canvasStore");
-    const { rearrange } = await import("../src/gen/genFeature");
+    const { rearrange } = await import("../src/plugins/gen-kit/genFeature");
     canvasStore.getState().loadDoc({
       schemaVersion: 1,
       id: "c1",

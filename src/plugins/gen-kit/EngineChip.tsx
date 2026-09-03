@@ -8,8 +8,8 @@
  */
 import { useSyncExternalStore } from "react";
 import { engineBanner, getEngineMode, type EngineMode } from "./engine";
-import { on } from "../kernel/events/hub";
-import { run } from "../commands/ui";
+import { on } from "../../kernel/events/hub";
+import { run } from "../../commands/ui";
 
 const subscribe = (cb: () => void) => on("engine.modeChanged", cb);
 

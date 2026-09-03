@@ -22,10 +22,10 @@
  * A cancel narrates at INFO — never error (one error line per FAILED job is a
  * pinned contract, tests/flowEngine.test.ts).
  */
-import { cancelledError, errorParts, isCancellation, type JobPhase, type JobPriority } from "./flow/flowTypes";
-import { getFlowConfig } from "./flow/flowConfig";
-import { term } from "../plugins/terminal/store";
-import type { EventCtx } from "../kernel/protocol/events";
+import { cancelledError, errorParts, isCancellation, type JobPhase, type JobPriority } from "../../gen/flow/flowTypes";
+import { getFlowConfig } from "../../gen/flow/flowConfig";
+import { term } from "../terminal/store";
+import type { EventCtx } from "../../kernel/protocol/events";
 
 /** What the producer receives: the owner's signal and a progress reporter. */
 export interface JobRunCtx {

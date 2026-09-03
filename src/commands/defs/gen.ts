@@ -22,7 +22,7 @@ import {
   setFrameUpload,
   toggleLike,
   togglePick,
-} from "../../gen/genFeature";
+} from "../../plugins/gen-kit/genFeature";
 import { spawnFrameGens, spawnIngredientGens } from "../../canvas/spawnGens";
 import { DEFAULT_ASPECT, DEFAULT_DURATION, DEFAULT_MODEL, DEFAULT_VIDEO_MODE, DEFAULT_VIDEO_MODEL } from "../../gen/models";
 import { assignFrame, assignFrameFromSpec } from "../../canvas/frameAssign";

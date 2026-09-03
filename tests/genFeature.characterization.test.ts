@@ -21,7 +21,7 @@ import { useProjects } from "../src/projects/projectsStore";
 import { SCHEMA_VERSION, type FlowEdgeData, type GenImageData, type GenVideoData } from "../src/types";
 
 // ---- the one movable import (see MOVE RULE above) -------------------------
-import { generateImages, generateVideos } from "../src/gen/genFeature";
+import { generateImages, generateVideos } from "../src/plugins/gen-kit/genFeature";
 const seams = { generateImages, generateVideos };
 // ---------------------------------------------------------------------------
 

@@ -10,7 +10,7 @@ import { canvasStore } from "../../state/canvasStore";
 import { ingestFiles, importViaPicker } from "../../state/controller";
 import { copySelection, hasClipboard, pasteGraph } from "../../canvas/clipboard";
 import { getRf } from "../../canvas/rfInstance";
-import { appendedPrompt } from "../../gen/batchOps";
+import { appendedPrompt } from "../../plugins/gen-kit/batchOps";
 import { clampDuration } from "../../gen/models";
 import type { VideoModelId } from "../../types";
 import { reg } from "../define";

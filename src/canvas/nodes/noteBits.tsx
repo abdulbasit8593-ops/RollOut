@@ -6,7 +6,7 @@
 import { Handle, Position } from "@xyflow/react";
 import { StickyNote } from "lucide-react";
 import { useCanvas } from "../../state/canvasStore";
-import { collectNoteTexts } from "../../gen/batchOps";
+import { collectNoteTexts } from "../../plugins/gen-kit/batchOps";
 
 export function NoteAnchor() {
   return <Handle type="target" position={Position.Top} id="note" className="note-anchor" />;

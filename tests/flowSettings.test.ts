@@ -13,7 +13,7 @@ import { registerSettingsCommands } from "../src/commands/defs/settings";
 import { registerEngineCommands } from "../src/commands/defs/engine";
 import { getFlowConfig, setFlowConfig } from "../src/gen/flow/flowConfig";
 import { FLOW_SETTINGS, SPEND_WORD, applyFlowSettings, watchFlowSettings } from "../src/gen/flow/flowSettings";
-import { getEngineMode, setEngineMode } from "../src/gen/engine";
+import { getEngineMode, setEngineMode } from "../src/plugins/gen-kit/engine";
 
 beforeEach(async () => {
   settingsService.reset();

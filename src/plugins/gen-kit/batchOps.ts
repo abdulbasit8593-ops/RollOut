@@ -3,8 +3,8 @@
  * side (unit-tested). The context menu applies these plans via the store.
  */
 import type { Edge, Node } from "@xyflow/react";
-import type { Batch, GenNodeData, VideoModelId } from "../types";
-import { clampDuration, DEFAULT_VIDEO_MODEL } from "./models";
+import type { Batch, GenNodeData, VideoModelId } from "../../types";
+import { clampDuration, DEFAULT_VIDEO_MODEL } from "../../gen/models";
 
 export interface BatchPlan {
   apply: string[];

@@ -14,9 +14,9 @@ import { ingestStats } from "../state/controller";
 import { mediaService } from "../kernel/media/mediaService";
 import "../media/mediaWiring"; // the media plane is wired before anyone reads its stats
 import { useProjects } from "../projects/projectsStore";
-import { getEngineMode } from "../gen/engine";
+import { getEngineMode } from "../plugins/gen-kit/engine";
 import { getFlowConfig } from "../gen/flow/flowConfig";
-import { queueStats } from "../gen/jobQueue";
+import { queueStats } from "../plugins/gen-kit/jobQueue";
 import { SCHEMA_VERSION } from "../types";
 import { compactGraph } from "./graphView";
 

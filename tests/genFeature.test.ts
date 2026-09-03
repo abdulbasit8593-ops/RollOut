@@ -15,7 +15,7 @@ import {
   refNodesOf,
   togglePick,
   newVideoFromMedia,
-} from "../src/gen/genFeature";
+} from "../src/plugins/gen-kit/genFeature";
 import type { FlowEdgeData, GenImageData } from "../src/types";
 
 function emptyDoc() {

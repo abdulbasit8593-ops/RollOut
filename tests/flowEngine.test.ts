@@ -8,9 +8,9 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canvasStore } from "../src/state/canvasStore";
 import { useApp } from "../src/state/appStore";
-import { generateImages, generateVideos } from "../src/gen/genFeature";
-import { generateImage, resolveDefaultMode, setEngineMode } from "../src/gen/engine";
-import { queueStats, submitJob } from "../src/gen/jobQueue";
+import { generateImages, generateVideos } from "../src/plugins/gen-kit/genFeature";
+import { generateImage, resolveDefaultMode, setEngineMode } from "../src/plugins/gen-kit/engine";
+import { queueStats, submitJob } from "../src/plugins/gen-kit/jobQueue";
 import {
   effectiveModel,
   effectivePriority,

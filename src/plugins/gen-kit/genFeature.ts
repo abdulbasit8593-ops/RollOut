@@ -17,12 +17,12 @@
  * position math in canvas/autoLayout.ts. Users never hand-arrange this graph.
  */
 import type { Edge, Node } from "@xyflow/react";
-import { canvasStore, onEdgeCreated } from "../state/canvasStore";
-import { useApp } from "../state/appStore";
-import { workPending } from "../kernel/events/work";
-import { eventHub } from "../kernel/events/hub";
-import type { EventCtx } from "../kernel/protocol/events";
-import { getRf } from "../canvas/rfInstance";
+import { canvasStore, onEdgeCreated } from "../../state/canvasStore";
+import { useApp } from "../../state/appStore";
+import { workPending } from "../../kernel/events/work";
+import { eventHub } from "../../kernel/events/hub";
+import type { EventCtx } from "../../kernel/protocol/events";
+import { getRf } from "../../canvas/rfInstance";
 import gsap from "gsap";
 import {
   batchColumnX,
@@ -31,15 +31,15 @@ import {
   REF_GAP_X,
   stackLayout,
   type Sized,
-} from "../canvas/autoLayout";
-import { refEdge, resultEdge } from "../canvas/edgeRules";
-import { capacityConflicts } from "../kernel/registry/nodeTypes";
+} from "../../canvas/autoLayout";
+import { refEdge, resultEdge } from "../../canvas/edgeRules";
+import { capacityConflicts } from "../../kernel/registry/nodeTypes";
 import { generateImage, generateVideo, getEngineMode } from "./engine";
-import { getFlowConfig } from "./flow/flowConfig";
+import { getFlowConfig } from "../../gen/flow/flowConfig";
 import { computeRunKey, genHistory, refIdentity } from "./runKey";
-import { dispatch } from "../kernel/commands/bus";
-import { errorParts, isCancellation } from "./flow/flowTypes";
-import { term } from "../plugins/terminal/store";
+import { dispatch } from "../../kernel/commands/bus";
+import { errorParts, isCancellation } from "../../gen/flow/flowTypes";
+import { term } from "../terminal/store";
 import {
   ASPECT_CARD,
   DEFAULT_ASPECT,
@@ -49,13 +49,13 @@ import {
   DEFAULT_VIDEO_MODE,
   DEFAULT_VIDEO_MODEL,
   videoRefsAllowed,
-} from "./models";
-import { getStorage } from "../storage/storage";
-import { primePosterUrl } from "../media/posterUrls";
-import { enqueueProbe } from "../state/controller";
-import { pickMediaFiles } from "../platform/platform";
-import { kindFromName } from "../utils/format";
-import { newId } from "../utils/ids";
+} from "../../gen/models";
+import { getStorage } from "../../storage/storage";
+import { primePosterUrl } from "../../media/posterUrls";
+import { enqueueProbe } from "../../state/controller";
+import { pickMediaFiles } from "../../platform/platform";
+import { kindFromName } from "../../utils/format";
+import { newId } from "../../utils/ids";
 import type {
   Aspect,
   AssetNodeData,
@@ -67,7 +67,7 @@ import type {
   ModelId,
   VideoModelId,
   VideoMode,
-} from "../types";
+} from "../../types";
 
 /* ------------------------------ small helpers ------------------------------ */
 

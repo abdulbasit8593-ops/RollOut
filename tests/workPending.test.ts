@@ -35,7 +35,7 @@ describe("work.pendingChanged", () => {
   });
 
   it("a Run counts its batch mid-flight (the clamp at 0 would hide an under-count; this is the real check)", async () => {
-    const { generateImages } = await import("../src/gen/genFeature");
+    const { generateImages } = await import("../src/plugins/gen-kit/genFeature");
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { batch: 4, prompt: "p" });
     const p = generateImages(genId, { instant: true });

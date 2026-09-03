@@ -6,8 +6,8 @@
  */
 import { useEffect, useState } from "react";
 import { on } from "../../kernel/events/hub";
-import { useEngineMode } from "../../gen/EngineChip";
-import { engineBanner } from "../../gen/engine";
+import { useEngineMode } from "../gen-kit/EngineChip";
+import { engineBanner } from "../gen-kit/engine";
 import { getFlowConfig } from "../../gen/flow/flowConfig";
 import { FLOW_KEYS, SPEND_WORD } from "../../gen/flow/flowSettings";
 import { run } from "../../commands/ui";

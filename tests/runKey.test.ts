@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { canvasStore } from "../src/state/canvasStore";
 import { useApp } from "../src/state/appStore";
-import { generateImages } from "../src/gen/genFeature";
-import { computeRunKey, configureGenHistory, refIdentity } from "../src/gen/runKey";
+import { generateImages } from "../src/plugins/gen-kit/genFeature";
+import { computeRunKey, configureGenHistory, refIdentity } from "../src/plugins/gen-kit/runKey";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
 
 const emptyDoc = () => ({ schemaVersion: 1 as const, id: "c-runkey", name: "t", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });

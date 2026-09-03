@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { canvasStore, defaultGenData } from "../src/state/canvasStore";
 import { spawnFrameGens, spawnIngredientGens } from "../src/canvas/spawnGens";
-import { refNodesOf, slotEdgeOf } from "../src/gen/genFeature";
+import { refNodesOf, slotEdgeOf } from "../src/plugins/gen-kit/genFeature";
 import { SCHEMA_VERSION, type FlowEdgeData } from "../src/types";
 
 function imageDoc() {

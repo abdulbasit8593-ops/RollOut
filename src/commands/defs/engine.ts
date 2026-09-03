@@ -6,7 +6,7 @@
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
-import { engineBanner, getEngineMode, setEngineMode } from "../../gen/engine";
+import { engineBanner, getEngineMode, setEngineMode } from "../../plugins/gen-kit/engine";
 import { getFlowConfig } from "../../gen/flow/flowConfig";
 import { SPEND_WORD } from "../../gen/flow/flowSettings";
 import { reg } from "../define";

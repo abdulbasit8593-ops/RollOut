@@ -16,17 +16,17 @@
  * While flowConfig.testMode is on, everything sent over the wire is forced
  * to veo-3.1-lite at low priority (see flow/flowConfig.ts).
  */
-import type { Aspect, ModelId, VideoModelId, VideoMode } from "../types";
-import { ASPECT_RENDER } from "./models";
+import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
+import { ASPECT_RENDER } from "../../gen/models";
 import { submitJob } from "./jobQueue";
 import { placeholderTransport } from "./placeholder";
-import { flowTransport } from "./flow/flowClient";
-import { getFlowConfig } from "./flow/flowConfig";
-import { isCancellation, type FlowTransport, type JobPhase, type JobPriority } from "./flow/flowTypes";
-import { term } from "../plugins/terminal/store";
-import type { EventCtx } from "../kernel/protocol/events";
-import { attachCancel, createRun, progress as runProgress, safeTransition } from "../kernel/runs/runRegistry";
-import { eventHub } from "../kernel/events/hub";
+import { flowTransport } from "../../gen/flow/flowClient";
+import { getFlowConfig } from "../../gen/flow/flowConfig";
+import { isCancellation, type FlowTransport, type JobPhase, type JobPriority } from "../../gen/flow/flowTypes";
+import { term } from "../terminal/store";
+import type { EventCtx } from "../../kernel/protocol/events";
+import { attachCancel, createRun, progress as runProgress, safeTransition } from "../../kernel/runs/runRegistry";
+import { eventHub } from "../../kernel/events/hub";
 
 export type EngineMode = "placeholder" | "flow";
 

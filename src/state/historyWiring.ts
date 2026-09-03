@@ -9,7 +9,7 @@ import { eventHub } from "../kernel/events/hub";
 import { runRegistry } from "../kernel/runs/runRegistry";
 import { createHistory } from "../kernel/services/history";
 import { createIdbHistoryPersistence } from "../kernel/services/historyIdb";
-import { configureGenHistory } from "../gen/runKey";
+import { configureGenHistory } from "../plugins/gen-kit/runKey";
 
 export const history = createHistory({
   hub: eventHub,

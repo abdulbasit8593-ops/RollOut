@@ -6,7 +6,7 @@ import type { CommandBus } from "../../kernel/commands/bus";
 import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useProjects } from "../../projects/projectsStore";
-import { getEngineMode } from "../../gen/engine";
+import { getEngineMode } from "../../plugins/gen-kit/engine";
 import { getFlowConfig } from "../../gen/flow/flowConfig";
 import { SCHEMA_VERSION } from "../../types";
 import { reg } from "../define";

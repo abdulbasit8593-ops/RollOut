@@ -13,7 +13,7 @@
  * best stable identity even though they do not reach the wire yet — the safe
  * direction (the hint under-fires rather than lies).
  */
-import { hashString } from "../kernel/media/probeCache";
+import { hashString } from "../../kernel/media/probeCache";
 
 export interface RunKeyInputs {
   kind: "gen.image" | "gen.video";

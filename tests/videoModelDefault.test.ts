@@ -7,7 +7,7 @@
 import type { Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_VIDEO_MODEL, VIDEO_MODELS, videoModelById } from "../src/gen/models";
-import { planDuration } from "../src/gen/batchOps";
+import { planDuration } from "../src/plugins/gen-kit/batchOps";
 import { defaultGenData } from "../src/state/canvasStore";
 import { defaultsFor } from "../src/kernel/registry/nodeTypes";
 import { docVideoModel } from "../src/docs/canvasBuilder";
@@ -23,7 +23,7 @@ const ALLOWED: Record<string, string> = {
   "/src/gen/flow/flowClient.ts": "WIRE_MODEL — the wire names (money path, ask-first)",
   "/src/canvas/FlowCanvas.tsx": "the context-menu picker labels",
   "/src/docs/canvasBuilder.ts": "a document that says omni asks for Omni Flash by name",
-  "/src/gen/genFeature.ts": "newVideoFromMedia: a video ingredient is legal only on Omni Flash (a rule)",
+  "/src/plugins/gen-kit/genFeature.ts": "newVideoFromMedia: a video ingredient is legal only on Omni Flash (a rule; moved in FP1-1)",
 };
 
 describe("one default video model (P6.3b)", () => {
@@ -50,8 +50,10 @@ describe("one default video model (P6.3b)", () => {
       .map(([file]) => file)
       .filter((file) => !(file in ALLOWED));
     expect(offenders).toEqual([]);
-    expect(SOURCES["/src/canvas/nodeManifests.ts"]).not.toMatch(/"(omni-flash|veo-3-1)"/);
-    expect(SOURCES["/src/gen/batchOps.ts"]).not.toMatch(/"(omni-flash|veo-3-1)"/);
-    expect(SOURCES["/src/state/canvasStore.ts"]).not.toMatch(/"(omni-flash|veo-3-1)"/);
+    // guard the guard: a moved/renamed key would make these silently assert on undefined
+    for (const key of ["/src/canvas/nodeManifests.ts", "/src/plugins/gen-kit/batchOps.ts", "/src/state/canvasStore.ts"]) {
+      expect(SOURCES[key], `${key} must exist (did a file move?)`).toBeDefined();
+      expect(SOURCES[key]).not.toMatch(/"(omni-flash|veo-3-1)"/);
+    }
   });
 });

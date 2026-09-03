@@ -29,7 +29,7 @@
  *     Chrome profile FlowPilot drives.
  */
 import { effectiveModel, getFlowConfig } from "./flowConfig";
-import { abortableSleep, throwIfAborted } from "../abortable";
+import { abortableSleep, throwIfAborted } from "../../plugins/gen-kit/abortable";
 import {
   cancelledError,
   FlowApiError,

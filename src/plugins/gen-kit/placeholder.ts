@@ -11,8 +11,8 @@ import type {
   FlowVideoRequest,
   FlowVideoResult,
   TransportCtx,
-} from "./flow/flowTypes";
-import { cancelledError } from "./flow/flowTypes";
+} from "../../gen/flow/flowTypes";
+import { cancelledError } from "../../gen/flow/flowTypes";
 import { abortableSleep, throwIfAborted } from "./abortable";
 
 /** Small deterministic hash so the same prompt gives the same colors. */
