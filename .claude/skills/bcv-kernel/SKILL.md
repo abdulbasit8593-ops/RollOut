@@ -87,7 +87,7 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 - **Gesture-level undo (I19)**: slider `onInput` → no-snapshot `updateNodeData` patch; `onCommit` (pointer-up/blur/Enter) → the registered command with `undo:"boundary"`. One drag = exactly one `past` entry.
 - **One renderer, one decoder (I17)**: the grade renderer is an app-wide singleton; Inspector preview, fullscreen and grading share the single video slot; graded thumbnails are an in-memory LRU, never the blob store (I16).
 - **Preview = export by construction**: per-pixel effects bake into one 33³ LUT used by both paths; only spatial passes (sharpen/clarity/vignette/grain) may differ and are documented "near-identical".
-- **Nothing provider-specific in core (I15)**: FlowPilot/flowClient/flowConfig/WIRE_MODEL/Google model ids live only in `src/plugins/google-flow-nodes/` once FP1-1 lands (grep gate).
+- **Nothing provider-specific in core (I15, ARMED since FP1-1)**: provider vocabulary lives only in `src/plugins/google-flow-nodes/` — `tests/providerIsolation.test.ts` is the gate; a whitelist row needs a written reason and self-checks for staleness. Every model question is answered by the gen-kit catalog from the ACTIVE provider's models.json (core never spells a model id); money-path questions (testMode/concurrency/spendWord) go through `gen-kit/runtime.ts`. Generator types are `flow.imageGen`/`flow.videoGen` (v6; old ids are one-version aliases — DATA may carry them, new CODE may not).
 
 ## Checklists
 - Invariants I1–I14 with the command that proves each: `references/invariants.md`.

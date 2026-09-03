@@ -11,7 +11,7 @@ KernelError { code: "SCREAMING_CASE", message: "short, card-safe", detail?: "wha
 
 - `code` is machine-readable (`NOT_CONFIGURED`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_RESULT`, `COMMAND_EXISTS`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (list in [commands.md](commands.md)). The Terminal shows caller mistakes as `warn` and real failures as `error`.
 - `message` is what a card or an agent shows — it **never** contains the code.
-- `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the FlowPilot `NETWORK` checklist is the house style). The Terminal shows it under a toggle with a copy button.
+- `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the Google Flow provider's `NETWORK` checklist is the house style). The Terminal shows it under a toggle with a copy button.
 
 `toKernelError(err)` normalizes anything: a `KernelError` passes through; any object with a string `code` and `message` is adopted by duck-typing (so transports keep their own error classes — the kernel never imports `FlowApiError`); a plain `Error` becomes `INTERNAL` with its stack as detail; anything else becomes a string message.
 

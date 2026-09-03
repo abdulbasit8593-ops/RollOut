@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-settings
-description: Declarative settings and secrets in B-Roll Canvas (Phase 7) — how a SettingSpec in a manifest becomes a form, storage in broll-kernel, the OS keychain versus the unencrypted fallback, require() and the CONFIG_MISSING error, dangerous settings with a confirm word (test mode), the FlowPilot section, the reset, and the commands; use when adding a setting or secret to a plugin, reading one at run time, or explaining where a value lives.
+description: Declarative settings and secrets in B-Roll Canvas (Phase 7) — how a SettingSpec in a manifest becomes a form, storage in broll-kernel, the OS keychain versus the unencrypted fallback, require() and the CONFIG_MISSING error, dangerous settings with a confirm word (test mode), the provider section, the reset, and the commands; use when adding a setting or secret to a plugin, reading one at run time, or explaining where a value lives.
 ---
 
 # Settings and secrets (Phase 7)
@@ -12,14 +12,14 @@ description: Declarative settings and secrets in B-Roll Canvas (Phase 7) — how
 - **SettingSpec** — one declared setting: `{ key, type, label, description, required?, default?, options?, dangerous? }`. `type` is `string | number | boolean | enum | secret`.
 - **Secret** — a value that must never be shown or logged (an API key). It never sits in a normal store: the OS keychain inside Tauri, an unencrypted fallback in the browser.
 - **Dangerous** — a setting whose one particular value needs a typed confirm word (`dangerous: { when: false, confirmWord: "SPEND", warning }`). Money paths use it.
-- **The kernel pseudo-plugin** — the app's own settings live under the id `kernel` (the theme, the FlowPilot section); the Documents slice's secret lives under `docs`.
+- **The kernel pseudo-plugin** — the app's own settings live under the id `kernel` (the theme, the worker flag); a provider's money-path settings live under ITS plugin id (FP1-1); the Documents slice's secret lives under `docs`.
 
 ## The life of one setting
 
 1. **Declare** — in the manifest: `{ key: "apiKey", type: "secret", label: "API key", description: "OpenWeather key", required: true }`. The host registers the specs with the settings service the moment the plugin is registered (before activation), so Settings can show them even for a disabled plugin.
 2. **Form** — Settings → Plugins renders it from the spec: text/number inputs, checkboxes, selects; a secret is a masked field with **Set / Replace / Clear** and shows only "set" / "not set". A dangerous value opens a confirm box that demands the word.
 3. **Store** — non-secrets: `broll-kernel` → `settings`, key `<pluginId>.<key>`. Secrets: `SecretStore` (`src/kernel/services/secrets.ts`) — inside Tauri the Rust `secret_*` commands (Windows Credential Manager through the `keyring` crate, service `bcv/<pluginId>`), otherwise `broll-kernel` → `secrets` with a visible "stored unencrypted — dev mode" warning on every secret field (and a boot line whenever a secret is already stored that way).
-4. **Boot** — `loadSettingsAndApply()` is the FIRST awaited step: values are in memory (and the FlowPilot config applied) before any job can run.
+4. **Boot** — `loadSettingsAndApply()` is the FIRST awaited step: values are in memory before any job can run (the provider plugin applies its own config at activation, still before the app step).
 5. **Read** — `ctx.settings.get(key)` (never a secret), `ctx.settings.require(key)` (secrets included) which throws the canonical error when unset:
 
 ```text
@@ -47,9 +47,9 @@ A secret value never appears in an event payload (the DEV guard refuses string v
 | `settings.clearSecrets { confirm: "FORGET" }` | the UI only | forgets every secret |
 | `settings.listPlugins` | agents too | every plugin's status and error |
 
-## The FlowPilot section (a money path)
+## The provider section (a money path — moved to its plugin in FP1-1)
 
-`kernel.flowBaseUrl`, `kernel.flowProjectId`, `kernel.flowConcurrency` and `kernel.flowTestMode` are declared settings applied to `flowConfig` at boot and on change. Turning **test mode OFF** is dangerous: the form shows the warning ("every Run spends real Google Flow credits at the price of the model on the card — Omni Flash: 240 credits per video") and demands `SPEND` — and only the Settings tab may do it: `settings.set` from an agent or a plugin is refused even with the word, because for a program the word is a lookup, not a decision. The engine switch (`engine.setMode`) needs the same word when switching to FlowPilot while test mode is off; the engine chip in the Terminal and Processes is read-only and opens this section. `WIRE_MODEL` (the wire names) is untouched.
+The four values live under the **google-flow-nodes plugin's own namespace** now (`google-flow-nodes.baseUrl` / `.projectId` / `.concurrency` / `.testMode`, declared in its manifest; Settings → Google Flow renders the section). The plugin's activation applies them to its runtime config before any job can run and **carries the legacy `kernel.flow*` values over once** (copy-if-absent, via `settingsService.rawStored` — the raw read, because the old namespace has no registered specs any more). A legacy `testMode: false` is deliberately NOT carried: spending never re-arms silently; `SPEND` is re-typed once. Turning **test mode OFF** stays dangerous exactly as before: the warning names the credits, only the Settings tab may set the dangerous value (for a program the word is a lookup, not a decision), and the engine switch (`engine.setMode`) demands the provider's confirm word — supplied through the gen-kit runtime seam, so core never reads provider config directly (I15). The wire names are untouched.
 
 ## The Documents secret
 

@@ -1,0 +1,114 @@
+---
+name: bcv-handbook-generation-providers
+description: The generation-provider architecture of B-Roll Canvas (FP1-1) — the gen-kit / provider-plugin split, the GenerationProvider contract with the kit-owned poll loop, models.json capabilities driving ports and rules, the node-type factory with v6 aliases, the runtime seam for money-path questions, the I15 isolation wall, and the write-a-provider-in-an-afternoon walkthrough; use when adding a provider, touching generation plumbing, or asking what a model can do.
+---
+
+# Generation providers
+
+Since FP1-1 the app's generation stack is split in two:
+
+- **The gen-kit** (`src/plugins/gen-kit/`) — everything provider-agnostic:
+  batches, result cards, piles, curation, rearrange, the run/queue plumbing,
+  the media-plane writes, the `gen.*` commands, the generator UI shells
+  (ImageGenNode/VideoGenNode + the model picker), and the machinery on this
+  page: the provider contract, the registry, the poll loop, the catalog.
+- **A provider plugin** (`src/plugins/google-flow-nodes/` is the reference) —
+  everything specific to one service: the wire client, the `models.json`
+  catalog, the settings (including the dangerous test-mode switch), the
+  Settings section, docs. Pack invariant **I15** is the wall:
+  `tests/providerIsolation.test.ts` greps every core file for provider
+  vocabulary and fails the gate on a leak.
+
+A "provider" is the thing that turns a prompt into pixels — Google Flow today;
+Higgsfield or HeyGen tomorrow, as plugins with the same shape.
+
+## The contract (`src/plugins/gen-kit/provider.ts`)
+
+```ts
+interface GenerationProvider {
+  id: string;                 // "google-flow"
+  label: string;              // shown on the engine chip and banner
+  models: ModelCatalog;       // the validated models.json
+  capabilities(modelId): ModelCapabilities;
+  submit(req: GenRequest, signal): Promise<{ jobId }>;
+  poll(jobId, signal): Promise<GenPollStatus>;   // queued | running | done | failed
+  download(jobId, signal): Promise<Blob>;
+  cancel?(jobId): Promise<void>;                 // best-effort courtesy
+  pollIntervalMs?; pollTimeoutMs?;
+}
+```
+
+**The kit owns the loop.** `runProviderJob(provider, req, ctx)` drives
+submit → poll → download: cadence, the TIMEOUT deadline, abort handling
+(the courtesy `cancel()` fires exactly once on abort), and progress heartbeats
+(each poll feeds the run, so a long queue never looks stalled). A provider
+never sleeps, loops, or touches the canvas/queue/storage — this is what makes
+cancellation behave identically for every provider *by construction*.
+
+## The catalog (`models.json`)
+
+Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?,
+capabilities, ui? }`. It is zod-validated at plugin load — a bad entry is a
+**terminal error naming the field**, never a crash. Two rules with teeth:
+
+- `id` is the **app model id** and is stable by contract: it enters the
+  Phase-12 duplicate-request fingerprint (runKey), so renaming one silently
+  orphans stored duplicate hints.
+- `capabilities` (aspects, durations, frame slots, reference rules, maxBatch)
+  drive everything: the generator node type's ports (the kit factory), the
+  video-reference legality rule, the duration menus, `nodes.describe`. Core
+  never spells a model id — `src/plugins/gen-kit/catalog.ts` answers every
+  model question from the ACTIVE provider's catalog.
+
+## Node types from the factory
+
+`registerProviderNodeTypes(provider, { namespace, image, video, aliases })`
+builds `<ns>.imageGen` / `<ns>.videoGen` manifests from the catalog and
+registers them (plus the retired-id ALIASES — the v6 one-version bridge that
+keeps old documents, saved recipes and fixtures resolving). The UI shells are
+the shared components; a provider ships zero React to get working generators.
+
+## The runtime seam (`src/plugins/gen-kit/runtime.ts`)
+
+Core's three money-path questions — *is test mode on? how wide is the queue?
+what word arms spending?* — are answered by `providerRuntime()`, which the
+provider plugin configures from its own live settings. With no provider the
+answers are the safe ones (test mode on; nothing can spend).
+
+## Write the Higgsfield plugin in an afternoon
+
+1. **Copy the folder**: `src/plugins/google-flow-nodes` → `src/plugins/higgsfield-nodes`.
+   Manifest: `id: "higgsfield-nodes"`, `namespace: "higgs"`, your settings
+   (keep a `testMode` with a `dangerous` confirm word if requests cost money).
+2. **Transcribe your catalog** into `models.json`: your model ids, wire ids,
+   capabilities. Run the app once — a bad entry fails loudly with the field name.
+3. **Implement the client**: `submit` posts your wire request and returns your
+   job id; `poll` maps your job states onto `queued|running|done|failed`
+   (remember the result URL on `done` so `download` reads no extra wire);
+   `download` fetches the bytes. Throw `GenApiError` with the standard codes
+   (`NOT_CONFIGURED`, `HTTP`, `JOB_FAILED`, `BAD_RESPONSE`, `NETWORK`) — cards
+   and the Terminal render them for free.
+4. **Register at module evaluation** (the last lines of your client):
+   `registerGenerationProvider(provider, { transport })` and
+   `configureProviderRuntime({...})`; in `nodes.ts`,
+   `registerProviderNodeTypes(provider, { namespace: "higgs", ... })` (no
+   aliases — those are only for renames).
+5. **Add to CORE_PLUGINS** (or ship as an installed plugin), write
+   `docs/index.md`, run `npm run check`. The picker, the dock ghosts, the
+   menus, `nodes.describe` and the engine chip all render your catalog with
+   zero further edits.
+
+What you inherit without writing it: the queue and its priorities, runs +
+cancellation + the Processes tab, batches/piles/curation/rearrange, undo,
+the duplicate-request hint, placeholder mode, and the I15 wall that keeps
+your vocabulary inside your folder.
+
+## The honest limits (today)
+
+- ONE active provider drives the engine (`flow` mode = the first registered
+  provider). Multi-provider selection is a later pack.
+- The gen-kit is a library folder, not yet a registered plugin of its own —
+  `gen.*` commands still register with the core bus (names unchanged; the
+  kit's plugin-ification is logged as deferred in chapter 17).
+- References are not sent on the wire for Google Flow (its plugin docs carry
+  the caveat verbatim).

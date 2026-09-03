@@ -9,7 +9,7 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 
 ## Words first
 
-- **Node type** — the string in `CanvasDoc.nodes[].type`: `asset`, `genImage`, `genVideo`, `imageGen`, `videoGen`, `text`. A plugin can add more.
+- **Node type** — the string in `CanvasDoc.nodes[].type`: `asset`, `genImage`, `genVideo`, `flow.imageGen`, `flow.videoGen`, `text`. A plugin can add more; a provider plugin's types carry its namespace (the v6 rename — the old `imageGen`/`videoGen` ids resolve as ALIASES for one schema version, and the v6 migration rewrites saved documents).
 - **Manifest** — a plain JSON object that describes one node type: its ports, its starting data, what an agent should know about it, and how the app draws it. Shape: `NodeTypeManifestSchema` in `src/kernel/protocol/manifests.ts` (strict — a typo is an error, not ignored).
 - **Port** — one handle on a card. It has an `id` (`ref`, `frameFirst`, `out`, `note`, `note-out`), a `direction` (`in` = target, `out` = source), a `dataType`, and a `capacity` (`1` or `"many"`).
 - **Data type** — what flows through a port: `image`, `video`, `media` (= image *or* video), `annotation` (a text note). Also manifests (`DataTypeManifestSchema`). `media` is a **union**: `accepts: ["image", "video"]`.
@@ -28,7 +28,7 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 | --- | --- | --- |
 | the schemas | `src/kernel/protocol/manifests.ts` | every shape is a zod schema with `.describe()` on each field, so agents and the Docs Hub can read them |
 | the registries | `src/kernel/registry/nodeTypes.ts`, `dataTypes.ts` (barrel `index.ts`) | kernel: DOM-free, store-free, testable in Node |
-| the six core manifests | `src/canvas/nodeManifests.ts` | app side: they read `models.ts` defaults; they register when the module is first imported |
+| the four core manifests | `src/canvas/nodeManifests.ts` | app side; the two GENERATOR manifests are BUILT by the gen-kit factory from the provider's models.json and registered by `google-flow-nodes/nodes.ts` (see [generation-providers.md](generation-providers.md)) |
 | the four core data types | `src/canvas/dataTypes.ts` | same |
 | the rulebook | `src/canvas/edgeRules.ts` | the exported functions kept their signatures; inside they call `connectionVerdict` |
 | the teaching card | `nodes.describe` (`src/commands/defs/nodes.ts`) | an agent asks before it wires |
@@ -37,7 +37,7 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 
 ```json
 {
-  "id": "videoGen",
+  "id": "flow.videoGen",
   "name": "Video generator",
   "category": "generators",
   "defaultInPort": "ref",
@@ -48,17 +48,17 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
     { "id": "frameLast",  "dataType": "image",      "direction": "in",  "capacity": 1,      "label": "Last frame",  "slot": "last" },
     { "id": "out",        "dataType": "video",      "direction": "out", "capacity": "many", "label": "Results", "system": true }
   ],
-  "defaults": { "prompt": "", "videoModel": "veo-3-1", "mode": "frames", "durationSec": 8, "batch": 1 },
+  "defaults": { "prompt": "", "videoModel": "<the provider's declared default>", "mode": "frames", "durationSec": 8, "batch": 1 },
   "agent": { "description": "Turns a prompt (plus references) into N video results…", "paramsHint": "data.prompt, data.videoModel …" },
   "ui": { "component": "VideoGenNode", "minimapColor": "#2dd4bf" }
 }
 ```
 
-- `defaultInPort` — where a connection **without** a target handle lands (React Flow can hand us `targetHandle: null`). Only `videoGen` has one (`ref`); the others need a handle.
-- `predicate` — the **id** of a small function registered in code next to the manifest (`registerConnectionPredicate("videoRefsAllowed", fn)`). JSON cannot hold a function, so the manifest names it and the registry calls it. Today there is one: a *video* may enter `videoGen.ref` only when that generator runs **Omni Flash** in **Ingredients** mode.
+- `defaultInPort` — where a connection **without** a target handle lands (React Flow can hand us `targetHandle: null`). Only `flow.videoGen` has one (`ref`); the others need a handle.
+- `predicate` — the **id** of a small function registered in code next to the manifest (`registerConnectionPredicate("videoRefsAllowed", fn)`). JSON cannot hold a function, so the manifest names it and the registry calls it. Today there is one, and since FP1-1 it is CATALOG-driven: a *video* may enter `flow.videoGen.ref` only when the SELECTED model's `models.json` capabilities allow video references AND the node is in **Ingredients** mode (a node without a model/mode is judged by the provider's declared defaults).
 - `resolveType: { fromData: "kind" }` — on the asset's `out` port: the real data type is read from the node's data at connection time (`data.kind` = `image` or `video`). The value counts only when it names one of the union's members: no `kind`, an empty one, `"audio"` or `"annotation"` all leave the port at `media` — and an unresolved union source is **never** accepted (rule 5 below), exactly as the old `isImageSource`/`isVideoSource` refused such assets.
 - `slot: "first"` / `"last"` — on the two frame ports: the `FlowEdgeData.slot` every edge into that port carries. The registry hard-codes no handle names; it reads the slot from the manifest and, the other way round, finds the port from an edge's slot (`targetPortOf`).
-- `system: true` — a **kernel-owned** port. Users and agents cannot connect to it; only the kernel writes edges on it (the *result* edge from a generator's `out` to a result card's `in`, not deletable). Both ends of a result edge are system ports: `imageGen.out`, `videoGen.out`, `genImage.in`, `genVideo.in`. `nodes.describe` leaves them out.
+- `system: true` — a **kernel-owned** port. Users and agents cannot connect to it; only the kernel writes edges on it (the *result* edge from a generator's `out` to a result card's `in`, not deletable). Both ends of a result edge are system ports: `flow.imageGen.out`, `flow.videoGen.out`, `genImage.in`, `genVideo.in`. `nodes.describe` leaves them out.
 - `defaults` — exactly the data a fresh node starts with. `defaultGenData(kind)` in `canvasStore.ts` now returns `defaultsFor(kind)` (a fresh copy every time).
 - `ui.component` — the **name** of the React component. The kernel never sees React; `FlowCanvas.tsx` maps names to components (`NODE_COMPONENTS`) and builds React Flow's `nodeTypes` table from `listNodeTypes()`.
 - `ui.minimapColor` — a CSS colour, or `{ fromData: "avgColor", fallback: "#4a4a55" }`. An unknown type is neutral grey.
@@ -83,16 +83,16 @@ Read top to bottom; the first "no" wins.
 
 | Source (out data type) | Target port | Legal? |
 | --- | --- | --- |
-| image asset / `genImage` (`image`) | `imageGen.ref` | yes |
-| image asset / `genImage` | `videoGen.ref`, `videoGen.frameFirst`, `videoGen.frameLast` | yes |
-| video asset / `genVideo` (`video`) | `videoGen.ref` | only when the target is **Omni Flash + Ingredients** (`videoRefsAllowed`); a generator whose data has no `videoModel`/`mode` is judged by the constants in `models.ts` |
-| video asset / `genVideo` | `imageGen.ref`, any frame slot | no (`image` only) |
+| image asset / `genImage` (`image`) | `flow.imageGen.ref` | yes |
+| image asset / `genImage` | `flow.videoGen.ref`, `flow.videoGen.frameFirst`, `flow.videoGen.frameLast` | yes |
+| video asset / `genVideo` (`video`) | `flow.videoGen.ref` | only when the SELECTED model's catalog allows video refs AND the mode is **Ingredients** (`videoRefsAllowed`, catalog-driven); no `videoModel`/`mode` = the provider's declared defaults |
+| video asset / `genVideo` | `flow.imageGen.ref`, any frame slot | no (`image` only) |
 | `text` (`annotation`) | any node with a `note` port (all five media/generator types) | yes, docks at `note` |
 | `text` | another `text`, itself, a missing node, a node of an unregistered type | no — and no edge is built (before Phase 6 a dangling note edge was built for text → text / self / missing, and a note onto an unregistered type was legal; see H5 and the review-round rows in chapter 17) |
 | an asset with no `kind`, or `kind` = `audio` / `annotation` / `media` | anything | no — the source type never resolves (same answer as before Phase 6) |
 | anything with a `sourceHandle` that is not one of its out ports | anything | no (before Phase 6 the handle was ignored and a phantom-handle edge could be built) |
 | anything | `genImage.in`, `genVideo.in` | no — kernel-owned |
-| `imageGen` / `videoGen` as a **source** | anything | no — their `out` is kernel-owned |
+| `flow.imageGen` / `flow.videoGen` as a **source** | anything | no — their `out` is kernel-owned |
 
 The full grid (every source × target × handle × videoGen model/mode) is pinned line by line in `tests/__snapshots__/edgeRules.characterization.test.ts.snap`.
 

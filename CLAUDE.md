@@ -65,16 +65,29 @@
 - Feature Pack 1 (docs/FEATURE_PACK_1_PROMPT.md, in progress — commits `fp1-N:`)
   adds invariants I15–I20: I15 nothing provider-specific outside
   src/plugins/google-flow-nodes/ (no FlowPilot/flowClient/flowConfig/WIRE_MODEL/
-  Google model ids in core — grep gate, armed when FP1-1 lands); I16 trim/speed/
-  grading are node.data parameters, stored bytes never change, graded thumbnails
-  are in-memory LRU only (never the blob store); I17 one decoder + ONE WebGL
-  renderer app-wide (Inspector/fullscreen/grading share the single video slot);
-  I18 every new control dispatches a schema'd agentVisible command; I19 one drag =
-  one snapshot (onInput = no-snapshot patch, onCommit = the command); I20 unknown
-  node types render data-preserving placeholders, never a crash. Pack principles:
-  schema first (UI/commands/docs/tests derive from the zod schemas), sections not
+  Google model ids in core — ARMED since FP1-1: tests/providerIsolation.test.ts,
+  whitelist rows need a reason); I16 trim/speed/grading are node.data parameters,
+  stored bytes never change, graded thumbnails are in-memory LRU only (never the
+  blob store); I17 one decoder + ONE WebGL renderer app-wide (Inspector/
+  fullscreen/grading share the single video slot); I18 every new control
+  dispatches a schema'd agentVisible command; I19 one drag = one snapshot
+  (onInput = no-snapshot patch, onCommit = the command); I20 unknown node types
+  render data-preserving placeholders, never a crash. Pack principles: schema
+  first (UI/commands/docs/tests derive from the zod schemas), sections not
   branches, one displayName(node), preview = export by construction (LUT-baked;
-  spatial passes documented "near-identical").
+  spatial passes documented "near-identical"). After FP1-1: generation is
+  gen-kit (src/plugins/gen-kit/ — the GenerationProvider contract, the KIT owns
+  the poll loop, the catalog answers every model question from the ACTIVE
+  provider's models.json, the runtime seam answers testMode/concurrency/
+  spendWord) + provider plugins (google-flow-nodes is the reference — its
+  models.json app ids are STABLE, they enter the runKey); generator types are
+  flow.imageGen/flow.videoGen (SCHEMA_VERSION 6 — the first REWRITING
+  migration; the old ids are one-version registry ALIASES and the zod enums
+  accept both, so old recipes replay; new code uses canonical ids only, F1);
+  the node-types table serves `default` → UnknownNode (I20); a provider's
+  settings live under ITS plugin id (legacy kernel.flow* carried over
+  copy-if-absent via settingsService.rawStored — a legacy testMode=false is
+  never carried).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

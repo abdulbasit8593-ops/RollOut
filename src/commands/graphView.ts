@@ -8,8 +8,10 @@ import type { CompactGraph } from "./schemas";
 
 const WHITELIST: Record<string, readonly string[]> = {
   asset: ["kind", "name", "status", "durationSec", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked", "error"],
-  imageGen: ["prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
-  videoGen: ["prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
+  // v6 (FP1-1): the generator types renamed — the whitelist keys are CANONICAL
+  // ids (a pre-migration doc is rewritten at load, so old ids never reach here)
+  "flow.imageGen": ["prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
+  "flow.videoGen": ["prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
   genImage: ["status", "error", "genId", "batchId", "runId", "prompt", "model", "aspect", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
   genVideo: ["status", "error", "genId", "batchId", "runId", "prompt", "videoModel", "durationSec", "aspect", "mode", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
   text: ["text"],

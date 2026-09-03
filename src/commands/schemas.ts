@@ -56,7 +56,7 @@ export const GenParamsPatchSchema = z
 export const CompactNodeSchema = z
   .object({
     id: z.string().describe("node id"),
-    type: z.string().describe("node type: asset, imageGen, videoGen, genImage, genVideo, text"),
+    type: z.string().describe("node type: asset, flow.imageGen, flow.videoGen, genImage, genVideo, text — plus any plugin-contributed type"),
     position: PointSchema,
     width: z.number().optional().describe("measured or declared width"),
     height: z.number().optional().describe("measured or declared height"),

@@ -16,7 +16,8 @@ describe("graph.get compact view", () => {
         selected: true,
         data: { kind: "image", status: "ready", name: "a.png", path: "C:/a.png", posterKey: "poster:a", secret: "no" },
       },
-      { id: "g", type: "imageGen", position: { x: 0, y: 0 }, data: { prompt: "p", model: "nano-banana-2", aspect: "9:16", batch: 2, refsCollapsed: true } },
+      // v6 canonical id — the whitelist keys on flow.* (a pre-v6 doc is rewritten at load, so old ids never reach graph.get)
+      { id: "g", type: "flow.imageGen", position: { x: 0, y: 0 }, data: { prompt: "p", model: "nano-banana-2", aspect: "9:16", batch: 2, refsCollapsed: true } },
       {
         id: "r",
         type: "genImage",

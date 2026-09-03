@@ -108,7 +108,7 @@ KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be
 | --- | --- | --- |
 | `processes` | tab | the first conversion — zero coupling |
 | `prompts` | tab, overlay `prompt-picker`, 4 commands | picker state behind `prompts.openPicker`; images under the legacy `promptimg:` prefix; the docs branch dispatches `docs.setMasterPromptText` |
-| `settings` | tab (icon-only), sections FlowPilot / Plugins / Theme / Danger zone, 3 commands | sections from other slices come through the kernel service `registerSettingsSection` |
+| `settings` | tab (icon-only), sections Plugins / Agent / Theme / Danger zone, 3 commands (the provider section moved to google-flow-nodes in FP1-1) | sections from other slices come through the kernel service `registerSettingsSection` |
 | `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
 | `docs-hub` | tab `docs-hub`, 3 commands, event `docsHub.indexed` | one search over the handbook + every enabled plugin's docs (Phase 8) |
 | `studio` | project tab `studio`, 8 commands, database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): every KERNEL interaction via the public ctx (zero kernel singletons) — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run; its app-layer exceptions are named in its docs |
