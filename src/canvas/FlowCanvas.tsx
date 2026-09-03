@@ -50,7 +50,7 @@ function minimapColor(n: Node): string {
 /** The batch section shared by node right-click and selection-box right-click. */
 function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[] {
   const items: import("../state/appStore").CtxMenuItem[] = [];
-  const genSel = selNodes.filter((n) => n.type === "imageGen" || n.type === "videoGen");
+  const genSel = selNodes.filter((n) => n.type === "flow.imageGen" || n.type === "flow.videoGen");
   if (genSel.length === 0) return items;
   const ids = selNodes.map((n) => n.id);
   const fresh = () => canvasStore.getState().nodes.filter((n) => ids.includes(n.id));
@@ -66,7 +66,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
       },
     })),
   });
-  if (selNodes.some((n) => n.type === "videoGen")) {
+  if (selNodes.some((n) => n.type === "flow.videoGen")) {
     items.push({
       label: "Set duration",
       children: [4, 6, 8, 10].map((sec) => ({
@@ -88,7 +88,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
       ).map(([vm, label]) => ({
         label,
         run: () => {
-          const vids = planModel(fresh(), "videoGen");
+          const vids = planModel(fresh(), "flow.videoGen");
           for (const id of vids) {
             const cur = canvasStore.getState().nodes.find((n) => n.id === id)?.data as { durationSec?: number };
             void run("canvas.setNodeParams", { nodeIds: [id], patch: { videoModel: vm, durationSec: clampDuration(vm, cur?.durationSec ?? 8) } });
@@ -98,7 +98,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
       })),
     });
   }
-  if (selNodes.some((n) => n.type === "imageGen")) {
+  if (selNodes.some((n) => n.type === "flow.imageGen")) {
     items.push({
       label: "Set image model",
       children: (
@@ -109,20 +109,20 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
       ).map(([mid, label]) => ({
         label,
         run: () => {
-          const imgs = planModel(fresh(), "imageGen");
+          const imgs = planModel(fresh(), "flow.imageGen");
           if (imgs.length) void run("canvas.setNodeParams", { nodeIds: imgs, patch: { model: mid } });
           log("batch", `image model ${label} on ${imgs.length} gen(s)`);
         },
       })),
     });
   }
-  if (selNodes.some((n) => n.type === "imageGen")) {
+  if (selNodes.some((n) => n.type === "flow.imageGen")) {
     items.push({
       label: "Set aspect ratio",
       children: ASPECTS.map((a) => ({
         label: a,
         run: () => {
-          const imgs = planModel(fresh(), "imageGen");
+          const imgs = planModel(fresh(), "flow.imageGen");
           if (imgs.length) void run("canvas.setNodeParams", { nodeIds: imgs, patch: { aspect: a } });
           log("batch", `aspect ${a} on ${imgs.length} image gen(s)`);
         },
@@ -133,7 +133,7 @@ function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
     label: "Append to prompts…",
     run: () => useApp.getState().setPromptAppend({ ids: genSel.map((g) => g.id) }),
   });
-  if (selNodes.some((n) => n.type === "videoGen")) {
+  if (selNodes.some((n) => n.type === "flow.videoGen")) {
     const images = canvasStore
       .getState()
       .nodes.filter(
@@ -329,7 +329,7 @@ export function FlowCanvas() {
 
     // ---- batch operations: ≥2 selected nodes incl. the clicked one ----
     const selNodes = canvasStore.getState().nodes.filter((n) => scope.includes(n.id));
-    const genSel = selNodes.filter((n) => n.type === "imageGen" || n.type === "videoGen");
+    const genSel = selNodes.filter((n) => n.type === "flow.imageGen" || n.type === "flow.videoGen");
     if (genSel.length >= 1) items.push(...batchItems(node.selected ? selNodes : [node]));
     {
       const imgs = selNodes.filter((n) => n.type === "asset" && (n.data as { kind?: string }).kind === "image").map((n) => n.id);
@@ -337,16 +337,16 @@ export function FlowCanvas() {
         items.push(
           { label: "→ Video gen · START frame", run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "first" }) },
           { label: "→ Video gen · END frame", run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "last" }) },
-          { label: "→ Video gen · ingredient", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "videoGen", mode: "one" }) },
-          { label: "→ Image gen · ingredient", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "imageGen", mode: "one" }) },
+          { label: "→ Video gen · ingredient", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "flow.videoGen", mode: "one" }) },
+          { label: "→ Image gen · ingredient", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "flow.imageGen", mode: "one" }) },
         );
       } else if (imgs.length > 1) {
         items.push(
           { label: `Each of ${imgs.length} → video gen (START)`, run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "first" }) },
           { label: `Each of ${imgs.length} → video gen (END)`, run: () => void run("gen.spawnFrameGenerators", { imageIds: imgs, slot: "last" }) },
-          { label: "Each → video gen (ingredient)", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "videoGen", mode: "each" }) },
-          { label: `All → ONE video gen (ingredients)`, run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "videoGen", mode: "one" }) },
-          { label: `All → ONE image gen (ingredients)`, run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "imageGen", mode: "one" }) },
+          { label: "Each → video gen (ingredient)", run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "flow.videoGen", mode: "each" }) },
+          { label: `All → ONE video gen (ingredients)`, run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "flow.videoGen", mode: "one" }) },
+          { label: `All → ONE image gen (ingredients)`, run: () => void run("gen.spawnIngredientGenerators", { imageIds: imgs, kind: "flow.imageGen", mode: "one" }) },
         );
       }
     }

@@ -30,15 +30,22 @@ import { reg } from "../define";
 import { hasExecutor, runExecutor } from "../../kernel/registry/executors";
 import { FrameSpecSchema, NodeIdsSchema } from "../schemas";
 import { requireNode, requireNodes, requireSelectedVideoGens } from "./canvas";
+import { resolveNodeTypeId } from "../../kernel/registry/nodeTypes";
+import type { GenKind } from "../../types";
 
-const genId = z.string().describe("generator node id (imageGen or videoGen)");
+const genId = z.string().describe("generator node id (flow.imageGen or flow.videoGen)");
 const nodeId = z.string().describe("node id");
 const batchParams = z.object({ genId, batchId: z.string().describe("batch id (one Run click)") });
 
+/** v6 bridge (FP1-1): the enum accepts the pre-v6 ids too — saved recipes
+ *  replay their frozen params — and handlers normalize via the registry. */
+export const GenKindParamSchema = z.enum(["flow.imageGen", "flow.videoGen", "imageGen", "videoGen"]).describe("generator kind (the pre-v6 ids imageGen/videoGen are accepted and normalize)");
+export const canonicalGenKind = (k: string): GenKind => resolveNodeTypeId(k) as GenKind;
+
 function requireGenerator(id: string) {
   const n = requireNode(id);
-  if (n.type !== "imageGen" && n.type !== "videoGen") {
-    throw new KernelError("NOT_A_GENERATOR", `Node "${id}" is a ${n.type ?? "node"}, not a generator.`, "Pass an imageGen or videoGen id (graph.get shows node types).");
+  if (n.type !== "flow.imageGen" && n.type !== "flow.videoGen") {
+    throw new KernelError("NOT_A_GENERATOR", `Node "${id}" is a ${n.type ?? "node"}, not a generator.`, "Pass a flow.imageGen or flow.videoGen id (graph.get shows node types).");
   }
   return n;
 }
@@ -61,7 +68,7 @@ export function registerGenCommands(bus: CommandBus): void {
       if (hasExecutor(n.type)) return runExecutor({ id: n.id, type: n.type as string, data: n.data as Record<string, unknown> });
       requireGenerator(genId);
       const runCtx = { ...ctx.ctx, commandId: ctx.commandId, nodeId: genId };
-      if (n.type === "imageGen") await generateImages(genId, { ctx: runCtx });
+      if (n.type === "flow.imageGen") await generateImages(genId, { ctx: runCtx });
       else await generateVideos(genId, { ctx: runCtx });
     },
   );
@@ -72,14 +79,14 @@ export function registerGenCommands(bus: CommandBus): void {
       name: "gen.newGeneratorFrom",
       title: "New generator from media",
       description: "Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators).",
-      params: z.object({ sourceId: z.string().describe("image or video node id"), kind: z.enum(["imageGen", "videoGen"]).describe("generator kind to create") }),
+      params: z.object({ sourceId: z.string().describe("image or video node id"), kind: GenKindParamSchema }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ sourceId, kind }) => {
       requireNode(sourceId);
-      if (kind === "imageGen") newGenFromImage(sourceId);
+      if (canonicalGenKind(kind) === "flow.imageGen") newGenFromImage(sourceId);
       else newVideoFromMedia(sourceId);
     },
   );
@@ -178,7 +185,7 @@ export function registerGenCommands(bus: CommandBus): void {
       description: "Add a generator fed by the images as ingredients — one generator for all of them, or one per image.",
       params: z.object({
         imageIds: NodeIdsSchema,
-        kind: z.enum(["videoGen", "imageGen"]).describe("generator kind"),
+        kind: GenKindParamSchema,
         mode: z.enum(["one", "each"]).describe("one generator for all images, or one per image"),
       }),
       undo: "internal",
@@ -187,7 +194,7 @@ export function registerGenCommands(bus: CommandBus): void {
     },
     ({ imageIds, kind, mode }) => {
       requireNodes(imageIds);
-      spawnIngredientGens(imageIds, kind, mode);
+      spawnIngredientGens(imageIds, canonicalGenKind(kind), mode);
     },
   );
 
@@ -320,7 +327,7 @@ export function registerGenCommands(bus: CommandBus): void {
       const gd = (gen?.data ?? {}) as Record<string, unknown>;
       const sameSettings =
         gen &&
-        (gen.type === (isImage ? "imageGen" : "videoGen")) &&
+        (gen.type === (isImage ? "flow.imageGen" : "flow.videoGen")) &&
         String(gd.prompt ?? "") === recorded.prompt &&
         (isImage
           ? ((gd.model as string) ?? DEFAULT_MODEL) === (recorded as { model: string }).model &&
@@ -340,7 +347,7 @@ export function registerGenCommands(bus: CommandBus): void {
         // generator — exactly the manual add-then-run flow (ch17 decision row).
         created = true;
         const pos = { x: card.position.x, y: card.position.y + (typeof card.height === "number" ? card.height : 200) + 60 };
-        targetGenId = canvasStore.getState().addGenNode(isImage ? "imageGen" : "videoGen", pos);
+        targetGenId = canvasStore.getState().addGenNode(isImage ? "flow.imageGen" : "flow.videoGen", pos);
         canvasStore.getState().updateNodeData(targetGenId, { ...recorded, batch: 1 });
       }
       const r = await cctx.dispatch("gen.run", { genId: targetGenId });

@@ -1,4 +1,4 @@
-import "fake-indexeddb/auto";
+﻿import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { canvasStore, defaultGenData } from "../src/state/canvasStore";
 import { spawnFrameGens, spawnIngredientGens } from "../src/canvas/spawnGens";
@@ -24,7 +24,7 @@ beforeEach(() => canvasStore.getState().loadDoc(imageDoc()));
 describe("spawnGens writes the generator data addGenNode writes and real edgeRules edges", () => {
   it("frame spawn: one videoGen per image in frames mode, edge slot 'first' that slotEdgeOf finds", () => {
     spawnFrameGens(["img1", "img2"], "first");
-    const gens = canvasStore.getState().nodes.filter((n) => n.type === "videoGen");
+    const gens = canvasStore.getState().nodes.filter((n) => n.type === "flow.videoGen");
     expect(gens).toHaveLength(2);
     for (const g of gens) {
       expect(g.data).toEqual(defaultGenData("videoGen"));
@@ -38,16 +38,16 @@ describe("spawnGens writes the generator data addGenNode writes and real edgeRul
   });
 
   it("ingredient spawn (one gen for all): videoGen is born in ingredients mode and refNodesOf sees every image", () => {
-    spawnIngredientGens(["img1", "img2"], "videoGen", "one");
-    const [g] = canvasStore.getState().nodes.filter((n) => n.type === "videoGen");
+    spawnIngredientGens(["img1", "img2"], "flow.videoGen", "one");
+    const [g] = canvasStore.getState().nodes.filter((n) => n.type === "flow.videoGen");
     expect(g.data).toEqual({ ...defaultGenData("videoGen"), mode: "ingredients" });
     expect(refNodesOf(g.id).map((n) => n.id).sort()).toEqual(["img1", "img2"]);
     expect((g.data as Record<string, unknown>).ingredients).toBeUndefined();
   });
 
   it("ingredient spawn (each) for image gens writes the image defaults", () => {
-    spawnIngredientGens(["img1", "img2"], "imageGen", "each");
-    const gens = canvasStore.getState().nodes.filter((n) => n.type === "imageGen");
+    spawnIngredientGens(["img1", "img2"], "flow.imageGen", "each");
+    const gens = canvasStore.getState().nodes.filter((n) => n.type === "flow.imageGen");
     expect(gens).toHaveLength(2);
     for (const g of gens) expect(g.data).toEqual(defaultGenData("imageGen"));
   });
@@ -58,3 +58,4 @@ describe("spawnGens writes the generator data addGenNode writes and real edgeRul
     expect(canvasStore.getState().past).toHaveLength(0);
   });
 });
+

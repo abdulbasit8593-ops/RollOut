@@ -40,8 +40,8 @@ describe("data types (P6.2, H2)", () => {
 });
 
 describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
-  it("the six core manifests are registered, valid, and carry the note anchor / system in-port / defaults the code writes today", () => {
-    expect(listNodeTypes().map((m) => m.id).sort()).toEqual(["asset", "genImage", "genVideo", "imageGen", "text", "videoGen"]);
+  it("the six manifests are registered (4 core + the provider's 2 flow.* generators), valid, and carry the note anchor / system in-port / defaults the code writes today", () => {
+    expect(listNodeTypes().map((m) => m.id).sort()).toEqual(["asset", "flow.imageGen", "flow.videoGen", "genImage", "genVideo", "text"]);
     for (const m of CORE_NODE_TYPES) expect(NodeTypeManifestSchema.safeParse(m).success, m.id).toBe(true);
     for (const id of ["asset", "genImage", "genVideo", "imageGen", "videoGen"]) expect(portOf(id, "note", "in")).toMatchObject({ dataType: "annotation", capacity: "many" });
     expect(portOf("text", "note", "in")).toBeUndefined();
@@ -73,7 +73,7 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
   });
 
   it("a manifest must refer to things that exist: unknown data type, a defaultInPort that names no in-port, a port id declared twice (review round)", () => {
-    const base = { ...CORE_NODE_TYPES.find((m) => m.id === "imageGen")!, id: "zzBad" };
+    const base = { ...getNodeType("flow.imageGen")!, id: "zzBad" };
     const err = (m: unknown) => {
       try { registerNodeType(m as never); return null; } catch (e) { return e as { code: string; detail?: string }; }
     };
@@ -246,7 +246,7 @@ describe("capacityConflicts (P6.6, H8)", () => {
 
 describe("namespaced ids + aliases (FP1-1: the one-version rename bridge)", () => {
   // a namespaced clone of the image generator, registered under a retired-id alias
-  const base = CORE_NODE_TYPES.find((m) => m.id === "imageGen")!;
+  const base = getNodeType("flow.imageGen")!;
   const namespaced = { ...base, id: "zztest.imageGen", name: "Namespaced test generator" };
 
   it("a dotted id registers and answers everywhere; an alias resolves to it WITHOUT appearing in listings", () => {

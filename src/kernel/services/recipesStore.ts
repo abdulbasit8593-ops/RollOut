@@ -146,7 +146,7 @@ export function expandBuiltIn(id: string, params: Record<string, unknown>): Reci
   const steps: RecipeStep[] = [];
   for (let i = 0; i < count; i++) {
     const addIndex = i * 3 + 1; // 1-based index of this item's addGenerator step
-    steps.push({ name: "canvas.addGenerator", params: { kind: "imageGen" } });
+    steps.push({ name: "canvas.addGenerator", params: { kind: "flow.imageGen" } });
     steps.push({ name: "canvas.commitPrompt", params: { nodeId: `{{$${addIndex}.nodeId}}`, prompt: "{{prompt}}" } });
     steps.push({ name: "gen.run", params: { genId: `{{$${addIndex}.nodeId}}` } });
   }

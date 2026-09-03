@@ -24,7 +24,7 @@ export interface StampStatus {
 
 export type CompletenessIndex = Map<string, StampStatus>;
 
-const STAMPED_GENERATORS = new Set(["videoGen", "imageGen"]);
+const STAMPED_GENERATORS = new Set(["flow.videoGen", "flow.imageGen"]);
 
 /** stamp (lineId or markId) → { done, liked } from the results of the stamped generators. */
 export function completenessIndex(nodes: readonly NodeLike[]): CompletenessIndex {

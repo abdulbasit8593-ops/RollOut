@@ -10,6 +10,7 @@
 import type { Activate, PluginContext } from "../../kernel/plugins/context";
 import { manifest } from "./manifest";
 import "./client"; // module-evaluation registration of the provider + transport
+import "./nodes"; // …and the flow.imageGen / flow.videoGen node types (+ v6 aliases)
 import { applyFlowSettings, carryOverLegacyFlowSettings, watchFlowSettings } from "./settings";
 import { GoogleFlowSection } from "./GoogleFlowSection";
 

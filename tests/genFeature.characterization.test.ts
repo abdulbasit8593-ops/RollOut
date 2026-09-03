@@ -214,7 +214,7 @@ describe("references live on EDGES (the kit reads the graph, never hidden state)
 
     await ok("gen.newGeneratorFrom", { sourceId: image.id, kind: "videoGen" });
 
-    const vgen = nodes().find((n) => n.type === "videoGen")!;
+    const vgen = nodes().find((n) => n.type === "flow.videoGen")!; // v6 canonical id (the ONE spec-mandated behavior change)
     expect(vgen).toBeTruthy();
     // the wiring is an EDGE into the frame slot (possibly via a frame-clone of the image)
     const intoVgen = edges().filter((e) => e.target === vgen.id);

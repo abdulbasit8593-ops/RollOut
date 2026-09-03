@@ -567,7 +567,7 @@ function slotNodesOf(genId: string): Node[] {
 
 /** What file kinds may this generator take as ingredient references? */
 function allowedRefKinds(gen: Node): ("image" | "video")[] {
-  if (gen.type === "imageGen") return ["image"];
+  if (gen.type === "flow.imageGen") return ["image"];
   const d = gen.data as GenNodeData;
   return videoRefsAllowed(d.videoModel ?? DEFAULT_VIDEO_MODEL, d.mode ?? DEFAULT_VIDEO_MODE)
     ? ["image", "video"]
@@ -839,7 +839,7 @@ export function expandStackFor(nodeId: string): void {
 
 /* ------------------------------- + button -------------------------------- */
 
-function placeGenAfter(mediaNodeId: string, kind: "imageGen" | "videoGen"): string | null {
+function placeGenAfter(mediaNodeId: string, kind: "flow.imageGen" | "flow.videoGen"): string | null {
   const media = byId(mediaNodeId);
   if (!media) return null;
   const mediaW = w(media, 200);
@@ -856,7 +856,7 @@ function placeGenAfter(mediaNodeId: string, kind: "imageGen" | "videoGen"): stri
 
 /** "+ → Generate image": new image generator in front, fed by this image. */
 export function newGenFromImage(imageNodeId: string): void {
-  const genId = placeGenAfter(imageNodeId, "imageGen");
+  const genId = placeGenAfter(imageNodeId, "flow.imageGen");
   if (!genId) return;
   canvasStore.getState().mutate(
     (draft) => ({ nodes: draft.nodes, edges: [...draft.edges, refEdge(imageNodeId, genId)] }),
@@ -873,7 +873,7 @@ export function newVideoFromMedia(mediaNodeId: string): void {
   if (!media) return;
   const isVideo =
     media.type === "genVideo" || (media.type === "asset" && (media.data as AssetNodeData).kind === "video");
-  const genId = placeGenAfter(mediaNodeId, "videoGen");
+  const genId = placeGenAfter(mediaNodeId, "flow.videoGen");
   if (!genId) return;
   if (isVideo) {
     // not a default: a video ingredient is legal ONLY on Omni Flash + Ingredients (videoRefsAllowed), so the
@@ -933,7 +933,7 @@ export function rearrange(ids: string[]): void {
   const genIds = new Set<string>();
   for (const n of nodes()) {
     if (!idSet.has(n.id)) continue;
-    if (n.type === "imageGen" || n.type === "videoGen") genIds.add(n.id);
+    if (n.type === "flow.imageGen" || n.type === "flow.videoGen") genIds.add(n.id);
     else if (RESULT_KINDS.includes(n.type ?? "")) genIds.add((n.data as unknown as ResultData).genId);
   }
   for (const e of edges()) {

@@ -24,6 +24,7 @@ const ALLOWED: Record<string, string> = {
   "/src/canvas/FlowCanvas.tsx": "the context-menu picker labels",
   "/src/docs/canvasBuilder.ts": "a document that says omni asks for Omni Flash by name",
   "/src/plugins/gen-kit/genFeature.ts": "newVideoFromMedia: a video ingredient is legal only on Omni Flash (a rule; moved in FP1-1)",
+  "/src/plugins/google-flow-nodes/nodes.ts": "the provider DECLARES its default model ids to the factory (FP1-1) — a declaration, not a scattered default",
 };
 
 describe("one default video model (P6.3b)", () => {
@@ -37,7 +38,7 @@ describe("one default video model (P6.3b)", () => {
     expect(defaultGenData("videoGen").videoModel).toBe(DEFAULT_VIDEO_MODEL);
     expect(videoModelById(undefined).id).toBe(DEFAULT_VIDEO_MODEL); // by id, not VIDEO_MODELS[1]
     expect(videoModelById("nope" as never).id).toBe(DEFAULT_VIDEO_MODEL);
-    const modelless: Node = { id: "v", type: "videoGen", position: { x: 0, y: 0 }, data: { prompt: "" } };
+    const modelless: Node = { id: "v", type: "flow.videoGen", position: { x: 0, y: 0 }, data: { prompt: "" } };
     expect(planDuration([modelless], 10)).toEqual({ apply: [], skipped: 1 }); // veo-3-1 tops out at 8
     expect(planDuration([modelless], 8)).toEqual({ apply: ["v"], skipped: 0 });
     expect(docVideoModel("veo" as never)).toBe(DEFAULT_VIDEO_MODEL);

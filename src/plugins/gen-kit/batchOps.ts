@@ -13,12 +13,12 @@ export interface BatchPlan {
 
 /** Every selected generator can take a quantity. */
 export function planQuantity(nodes: Node[]): string[] {
-  return nodes.filter((n) => n.type === "imageGen" || n.type === "videoGen").map((n) => n.id);
+  return nodes.filter((n) => n.type === "flow.imageGen" || n.type === "flow.videoGen").map((n) => n.id);
 }
 
 /** Duration applies to video generators whose model legally supports it. */
 export function planDuration(nodes: Node[], sec: number): BatchPlan {
-  const videos = nodes.filter((n) => n.type === "videoGen");
+  const videos = nodes.filter((n) => n.type === "flow.videoGen");
   const apply: string[] = [];
   let skipped = 0;
   for (const n of videos) {
@@ -30,7 +30,7 @@ export function planDuration(nodes: Node[], sec: number): BatchPlan {
 }
 
 /** Model changes apply per kind; video model switches snap the duration. */
-export function planModel(nodes: Node[], kind: "imageGen" | "videoGen"): string[] {
+export function planModel(nodes: Node[], kind: "flow.imageGen" | "flow.videoGen"): string[] {
   return nodes.filter((n) => n.type === kind).map((n) => n.id);
 }
 

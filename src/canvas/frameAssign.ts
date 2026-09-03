@@ -33,7 +33,7 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
   const store = canvasStore.getState();
   const source = store.nodes.find((n) => n.id === sourceId);
   if (!source) return;
-  const gens = store.nodes.filter((n) => n.type === "videoGen" && n.selected);
+  const gens = store.nodes.filter((n) => n.type === "flow.videoGen" && n.selected);
   if (gens.length === 0) {
     useApp.getState().toast("Select one or more video generators first");
     return;
@@ -81,7 +81,7 @@ export interface FrameSpec {
  *  or as a plain ingredient reference. */
 export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "ingredient") {
   const store = canvasStore.getState();
-  const gens = store.nodes.filter((n) => n.type === "videoGen" && n.selected);
+  const gens = store.nodes.filter((n) => n.type === "flow.videoGen" && n.selected);
   if (gens.length === 0) {
     useApp.getState().toast("Select one or more video generators first");
     return;

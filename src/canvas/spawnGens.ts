@@ -28,9 +28,9 @@ export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void
         const genId = newId("videoGen");
         nodes.push({
           id: genId,
-          type: "videoGen",
+          type: "flow.videoGen",
           position: { x: img.position.x + wOf(img) + 70, y: img.position.y },
-          data: defaultGenData("videoGen"),
+          data: defaultGenData("flow.videoGen"),
           width: 380,
         });
         edges.push(refEdge(img.id, genId, slot));
@@ -43,7 +43,7 @@ export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void
   useApp.getState().toast(`${imgs.length} video generator(s) created (${slot} frame)`);
 }
 
-export function spawnIngredientGens(imageIds: string[], kind: "videoGen" | "imageGen", per: "one" | "each"): void {
+export function spawnIngredientGens(imageIds: string[], kind: "flow.videoGen" | "flow.imageGen", per: "one" | "each"): void {
   const store = canvasStore.getState();
   const imgs = store.nodes.filter((n) => imageIds.includes(n.id));
   if (imgs.length === 0) return;
@@ -56,9 +56,9 @@ export function spawnIngredientGens(imageIds: string[], kind: "videoGen" | "imag
       for (const group of groups) {
         const right = Math.max(...group.map((g) => g.position.x + wOf(g)));
         const top = Math.min(...group.map((g) => g.position.y));
-        const genId = newId(kind);
+        const genId = newId(kind.split(".").pop()!);
         // an ingredient spawn is born in ingredients mode (decision D2): its edges target the "ref" handle
-        const data = kind === "videoGen" ? { ...defaultGenData("videoGen"), mode: "ingredients" as const } : defaultGenData("imageGen");
+        const data = kind === "flow.videoGen" ? { ...defaultGenData("flow.videoGen"), mode: "ingredients" as const } : defaultGenData("flow.imageGen");
         nodes.push({ id: genId, type: kind, position: { x: right + 70, y: top }, data, width: 380 });
         for (const g of group) edges.push(refEdge(g.id, genId));
       }

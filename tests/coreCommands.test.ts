@@ -217,7 +217,7 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
       { snapshot: false },
     );
     expect((await open.dispatch("gen.spawnFrameGenerators", { imageIds: ["img"], slot: "last" })).ok).toBe(true);
-    expect(canvasStore.getState().nodes.filter((n) => n.type === "videoGen")).toHaveLength(1);
+    expect(canvasStore.getState().nodes.filter((n) => n.type === "flow.videoGen")).toHaveLength(1);
     expect((await open.dispatch("gen.rearrange")).ok).toBe(true);
   });
 
@@ -398,7 +398,7 @@ describe("Phase 12: run.show + gen.rerun behave (probes forced open)", () => {
     expect(sv.created).toBe(true);
     expect(sv.genId).not.toBe(genId);
     const fresh = canvasStore.getState().nodes.find((n) => n.id === sv.genId)!;
-    expect(fresh.type).toBe("imageGen");
+    expect(fresh.type).toBe("flow.imageGen");
     expect(fresh.data).toMatchObject({ prompt: "a red fox", batch: 1 }); // the CARD's recording, not the drifted generator
     await jobsSettle();
 
@@ -420,7 +420,7 @@ describe("Phase 12: run.show + gen.rerun behave (probes forced open)", () => {
     const sv = r.value as { genId: string; created: boolean };
     expect(sv.created).toBe(true); // the original generator is gone
     const fresh = canvasStore.getState().nodes.find((n) => n.id === sv.genId)!;
-    expect(fresh.type).toBe("videoGen");
+    expect(fresh.type).toBe("flow.videoGen");
     expect(fresh.data).toMatchObject({ prompt: "sunset", videoModel: "veo-3-1", durationSec: 8, aspect: "9:16", mode: "frames", batch: 1 });
     await jobsSettle();
   });

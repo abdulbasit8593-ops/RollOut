@@ -34,7 +34,7 @@ export function requireNodes(ids: string[]): void {
 
 /** The frame/ingredient commands act on the SELECTED video generators — say so instead of silently doing nothing. */
 export function requireSelectedVideoGens(): void {
-  if (!nodes().some((n) => n.type === "videoGen" && n.selected)) {
+  if (!nodes().some((n) => n.type === "flow.videoGen" && n.selected)) {
     throw new KernelError("NO_SELECTION", "No video generator is selected.", "Select one or more video generators first (the frame goes to each of them), then retry.");
   }
 }
@@ -89,7 +89,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       title: "Add generator",
       description: "Add an image or video generator card.",
       params: z.object({
-        kind: z.enum(["imageGen", "videoGen"]).describe("generator kind"),
+        kind: z.enum(["flow.imageGen", "flow.videoGen", "imageGen", "videoGen"]).describe("generator kind (the pre-v6 ids are accepted for old recipes and normalize)"),
         pos: PointSchema.optional().describe("flow position; default: the screen centre"),
       }),
       result: z.object({ nodeId: z.string().describe("the new node id") }),

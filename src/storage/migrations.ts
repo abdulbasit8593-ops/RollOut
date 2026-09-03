@@ -10,20 +10,36 @@
  * HANDLE id, "frameFirst"/"frameLast"/"ref", where "first"/"last"/absent belongs) ·
  * 5 = provenance fields DECLARED (Phase 12: result cards may carry runId, video
  * cards record aspect/mode) — stamp-only like v3; old cards simply lack them
- * and nothing here invents a value.
+ * and nothing here invents a value ·
+ * 6 = generator type RENAME (FP1-1: imageGen → flow.imageGen, videoGen →
+ * flow.videoGen — the provider namespace travels with the types). The FIRST
+ * rewriting migration, gated on the ORIGINAL version being < 6 (the stamp
+ * below runs after and would otherwise hide the gate); result cards
+ * (genImage/genVideo) are NOT renamed. The registry keeps the old ids as
+ * aliases for one version so a half-migrated surface (a saved recipe, a
+ * fixture) cannot crash.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
 
 function widenGens(nodes: { type?: string; width?: number | string }[]): void {
   for (const n of nodes) {
-    if (n.type === "imageGen" && n.width === 320) n.width = 380;
-    if (n.type === "videoGen" && (n.width === 320 || n.width === 380)) n.width = 440;
+    if (n.type === "flow.imageGen" && n.width === 320) n.width = 380;
+    if (n.type === "flow.videoGen" && (n.width === 320 || n.width === 380)) n.width = 440;
   }
 }
 
 export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   let out = doc;
+  // v6 (FP1-1): the generator rename — MUST run before the version stamp
+  // below, gated on the ORIGINAL version (< 6 only; a future doc is never
+  // rewritten). Every other node field is untouched byte for byte.
+  if (typeof out.schemaVersion === "number" && out.schemaVersion < 6) {
+    out = {
+      ...out,
+      nodes: out.nodes.map((n) => (n.type === "imageGen" || n.type === "videoGen" ? { ...n, type: `flow.${n.type}` } : n)),
+    };
+  }
   // if (out.schemaVersion === 1) { out = migrateV1toV2(out); }
   if (out.schemaVersion !== SCHEMA_VERSION) {
     // Unknown future version — load best-effort rather than crashing.

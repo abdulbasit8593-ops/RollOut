@@ -21,7 +21,7 @@ import {
 } from "@xyflow/react";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { useStore as useZustand } from "zustand";
-import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData } from "../types";
+import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData, type LegacyGenKind } from "../types";
 import { noteSnapshot } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { poolIds } from "../kernel/media/pool";
@@ -29,7 +29,7 @@ import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
-import { capacityConflicts, defaultsFor } from "../kernel/registry/nodeTypes";
+import { capacityConflicts, defaultsFor, resolveNodeTypeId } from "../kernel/registry/nodeTypes";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -90,7 +90,7 @@ export interface CanvasState {
 
   // mutations (each takes its own snapshot)
   rename: (name: string) => void;
-  addGenNode: (kind: GenKind, pos: XYPosition) => string;
+  addGenNode: (kind: GenKind | LegacyGenKind, pos: XYPosition) => string;
   addTextNode: (pos: XYPosition) => string;
   addAssetPlaceholders: (
     files: DroppedFile[],
@@ -116,8 +116,8 @@ export interface CanvasState {
 
 /** The settings every generator carries from birth — the ONE definition, read from the node-type
  *  manifest (Phase 6, H7; addGenNode and spawnGens write it; canvasBuilder writes its own stamped variant). */
-export function defaultGenData(kind: GenKind): GenNodeData {
-  return defaultsFor(kind) as GenNodeData;
+export function defaultGenData(kind: GenKind | LegacyGenKind): GenNodeData {
+  return defaultsFor(kind) as GenNodeData; // defaultsFor resolves v6 aliases
 }
 
 /** Structured deep copy — nodes/edges are plain JSON-ish objects. */
@@ -213,12 +213,15 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     addGenNode: (kind, pos) => {
       get().snapshot();
+      // v6 (FP1-1): a legacy id ("imageGen") normalizes to the canonical
+      // registered type; the id PREFIX stays namespace-free ("imageGen_…")
+      const type = resolveNodeTypeId(kind);
       const node: Node = {
-        id: newId(kind),
-        type: kind,
+        id: newId(type.split(".").pop() ?? type),
+        type,
         position: cascadeFrom(pos, get().nodes),
         // both generators carry their settings from birth
-        data: defaultGenData(kind),
+        data: defaultGenData(type as GenKind),
         width: 380,
       };
       set((s) => ({ nodes: [...s.nodes, node], rev: s.rev + 1 }));

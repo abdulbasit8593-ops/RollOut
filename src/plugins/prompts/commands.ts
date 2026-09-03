@@ -56,7 +56,7 @@ export function registerPromptsCommands(ctx: PluginContext): void {
     },
     ({ genId, text }) => {
       const n = requireNode(genId);
-      if (n.type !== "imageGen" && n.type !== "videoGen") throw new KernelError("NOT_A_GENERATOR", `Node "${genId}" is a ${n.type ?? "node"}, not a generator.`, "Pass an imageGen or videoGen id.");
+      if (n.type !== "flow.imageGen" && n.type !== "flow.videoGen") throw new KernelError("NOT_A_GENERATOR", `Node "${genId}" is a ${n.type ?? "node"}, not a generator.`, "Pass a flow.imageGen or flow.videoGen id.");
       applyPromptToGenerator(genId, text);
     },
   );

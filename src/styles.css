@@ -1508,10 +1508,12 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
 
 /* per-type selection colors — image family = violet, video family = teal
    (generators, their results, and uploaded assets of each kind) */
-.react-flow__node-imageGen .rf-selected .gen2-card {
+/* v6 (FP1-1): React Flow writes the raw dotted type into the class, so the
+   generator selectors are dot-escaped (.react-flow__node-flow\.imageGen) */
+.react-flow__node-flow\.imageGen .rf-selected .gen2-card {
   border-color: var(--image) !important; box-shadow: 0 0 0 1.5px var(--image);
 }
-.react-flow__node-videoGen .rf-selected .gen2-card {
+.react-flow__node-flow\.videoGen .rf-selected .gen2-card {
   border-color: var(--video) !important; box-shadow: 0 0 0 1.5px var(--video);
 }
 .react-flow__node-genImage .rf-selected .asset-card { border-color: var(--image); box-shadow: 0 0 0 1.5px var(--image); }
@@ -1803,7 +1805,7 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .append-box .mp-text { min-height: 110px; }
 
 /* video generators run wider so the prompt box spans the full settings row */
-.react-flow__node-videoGen .gen2-card { width: 440px; }
+.react-flow__node-flow\.videoGen .gen2-card { width: 440px; }
 
 /* ===================== gallery + fullscreen + sliders ===================== */
 

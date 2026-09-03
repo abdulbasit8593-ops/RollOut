@@ -35,7 +35,7 @@ export function DockBar() {
       <button
         className="dock-btn"
         title="Add an Image Generation node (click, or drag onto the canvas)"
-        onPointerDown={(e) => startDockDrag("imageGen", e, () => addAtCenter("imageGen"))}
+        onPointerDown={(e) => startDockDrag("flow.imageGen", e, () => addAtCenter("flow.imageGen"))}
       >
         <ImageIcon size={16} />
         <span className="lbl">Image Gen</span>
@@ -43,7 +43,7 @@ export function DockBar() {
       <button
         className="dock-btn"
         title="Add a Video Generation node (click, or drag onto the canvas)"
-        onPointerDown={(e) => startDockDrag("videoGen", e, () => addAtCenter("videoGen"))}
+        onPointerDown={(e) => startDockDrag("flow.videoGen", e, () => addAtCenter("flow.videoGen"))}
       >
         <Clapperboard size={16} />
         <span className="lbl">Video Gen</span>

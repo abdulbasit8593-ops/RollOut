@@ -8,15 +8,15 @@ const n = (id: string, type: string, data: Record<string, unknown> = {}): Node =
 
 describe("batch planning", () => {
   it("quantity targets every generator, nothing else", () => {
-    const ids = planQuantity([n("a", "imageGen"), n("b", "videoGen"), n("c", "asset"), n("t", "text")]);
+    const ids = planQuantity([n("a", "flow.imageGen"), n("b", "flow.videoGen"), n("c", "asset"), n("t", "text")]);
     expect(ids).toEqual(["a", "b"]);
   });
 
   it("duration respects per-model legality (10s is Omni-only)", () => {
     const nodes = [
-      n("veo", "videoGen", { videoModel: "veo-3-1" }),
-      n("omni", "videoGen", { videoModel: "omni-flash" }),
-      n("img", "imageGen", {}),
+      n("veo", "flow.videoGen", { videoModel: "veo-3-1" }),
+      n("omni", "flow.videoGen", { videoModel: "omni-flash" }),
+      n("img", "flow.imageGen", {}),
     ];
     expect(planDuration(nodes, 8)).toEqual({ apply: ["veo", "omni"], skipped: 0 });
     const ten = planDuration(nodes, 10);

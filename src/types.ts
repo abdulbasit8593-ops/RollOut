@@ -10,13 +10,18 @@ import type { Edge, Node, Viewport } from "@xyflow/react";
  *  4 = edge data.slot normalized: frameFirst→first, frameLast→last, ref→none (Phase 2) ·
  *  5 = provenance: result cards may carry `runId`, video cards record `aspect`/`mode`
  *      (Phase 12; stamp-only — old cards simply lack the fields). */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";
 
 /** Generation node flavors. */
-export type GenKind = "imageGen" | "videoGen";
+/** Canonical generator type ids since v6 (FP1-1): the provider plugin's
+ *  namespace travels with them. The registry keeps `imageGen`/`videoGen`
+ *  aliases for ONE version; the zod command enums accept both and normalize. */
+export type GenKind = "flow.imageGen" | "flow.videoGen";
+/** The pre-v6 ids — accepted at the command layer (old recipes replay), never written to new nodes. */
+export type LegacyGenKind = "imageGen" | "videoGen";
 
 /** Image models available in the picker (only these two for now). */
 export type ModelId = "nano-banana-pro" | "nano-banana-2";

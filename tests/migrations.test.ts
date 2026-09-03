@@ -6,8 +6,8 @@ import { INTERRUPTED_ERROR, runStatusFromCard } from "../src/kernel/protocol/sta
 const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
-describe("migrations: schema stamping (v5)", () => {
-  it("SCHEMA_VERSION is 5", () => expect(SCHEMA_VERSION).toBe(5)); // Phase 12: provenance fields declared, stamp-only
+describe("migrations: schema stamping", () => {
+  it("SCHEMA_VERSION is 6", () => expect(SCHEMA_VERSION).toBe(6)); // FP1-1: the generator type rename (the first REWRITING migration)
 
   it("a v2 doc with a cancelled card loads stamped with the current version, cards untouched", () => {
     const out = migrateDoc(
@@ -27,13 +27,39 @@ describe("migrations: schema stamping (v5)", () => {
     expect(migrateDoc(base(99)).schemaVersion).toBe(SCHEMA_VERSION);
   });
 
-  it("v5 is stamp-only: a v4 card gains NO runId/aspect/mode from the migration", () => {
+  it("v5 was stamp-only: a v4 card gains NO runId/aspect/mode from the migration", () => {
     const out = migrateDoc(base(4, [{ id: "a", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 1 } }]));
-    expect(out.schemaVersion).toBe(5);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const d = out.nodes[0].data as Record<string, unknown>;
     expect("runId" in d).toBe(false);
     expect("aspect" in d).toBe(false);
     expect("mode" in d).toBe(false);
+  });
+
+  it("v6 renames GENERATOR types only, gated on the ORIGINAL version — every param survives, result cards untouched, a v6 doc is never rewritten again", () => {
+    const v5 = base(5, [
+      { id: "g1", type: "imageGen", position: { x: 0, y: 0 }, data: { prompt: "keep me", model: "nano-banana-pro", aspect: "1:1", batch: 3 } },
+      { id: "g2", type: "videoGen", position: { x: 0, y: 0 }, data: { prompt: "clip", videoModel: "omni-flash", mode: "ingredients", durationSec: 10, batch: 2 } },
+      { id: "r1", type: "genImage", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g1", batchId: "b", seq: 1 } },
+      { id: "a1", type: "asset", position: { x: 0, y: 0 }, data: { kind: "image", status: "ready" } },
+    ]);
+    (v5 as unknown as { edges: unknown[] }).edges = [
+      { id: "e1", source: "a1", target: "g2", targetHandle: "frameFirst", type: "flow", data: { kind: "ref", slot: "first", deletable: true, tone: "normal" } },
+      { id: "e2", source: "g1", target: "r1", targetHandle: "in", type: "flow", data: { kind: "result", deletable: false } },
+    ];
+    const out = migrateDoc(v5);
+    expect(out.schemaVersion).toBe(6);
+    const byId = (id: string) => out.nodes.find((n) => n.id === id)!;
+    expect(byId("g1").type).toBe("flow.imageGen");
+    expect(byId("g2").type).toBe("flow.videoGen");
+    expect(byId("g1").data).toEqual({ prompt: "keep me", model: "nano-banana-pro", aspect: "1:1", batch: 3 }); // every parameter survives
+    expect(byId("g2").data).toEqual({ prompt: "clip", videoModel: "omni-flash", mode: "ingredients", durationSec: 10, batch: 2 });
+    expect(byId("r1").type).toBe("genImage"); // result cards are NOT renamed
+    expect(byId("a1").type).toBe("asset");
+    expect(out.edges.map((e) => e.id).sort()).toEqual(["e1", "e2"]); // edges survive untouched
+    // a doc ALREADY at v6 with a node someone hand-typed as the old id is left alone (the gate is the version, not the type)
+    const already = migrateDoc(base(6, [{ id: "x", type: "imageGen", position: { x: 0, y: 0 }, data: {} }]));
+    expect(already.nodes[0].type).toBe("imageGen");
   });
 
   it("still turns interrupted in-flight cards into failed with the kernel's sentinel, which derives to run status interrupted", () => {

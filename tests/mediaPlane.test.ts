@@ -452,13 +452,13 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
 });
 
 describe("documents completeness — a pure, rev-keyed index (P5.4.2, G10)", () => {
-  const gen = (id: string, stamp: Record<string, string>, type = "videoGen") => ({ id, type, data: { ...stamp } });
+  const gen = (id: string, stamp: Record<string, string>, type = "flow.videoGen") => ({ id, type, data: { ...stamp } });
   const take = (id: string, genId: string, flags: Record<string, boolean> = {}) => ({ id, type: "genVideo", data: { genId, status: "ready", ...flags } });
 
   it("done = a take of the stamped generator is picked; liked likewise; unstamped generators and their takes are ignored", () => {
     const nodes = [
       gen("g1", { lineId: "L1" }),
-      gen("g2", { markId: "M1" }, "imageGen"),
+      gen("g2", { markId: "M1" }, "flow.imageGen"),
       gen("g3", {}),
       take("t1", "g1"),
       take("t2", "g1", { picked: true }),

@@ -119,19 +119,19 @@ function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; adde
   const byStamp = new Map<string, Node>();
   for (const n of existing) {
     const st = (n.data as { lineId?: string }).lineId;
-    if (n.type === "videoGen" && st) byStamp.set(st, n);
+    if (n.type === "flow.videoGen" && st) byStamp.set(st, n);
   }
   const specIds = new Set(specs.map((sp) => sp.lineId));
   let added = 0;
   let updated = 0;
   const kept = existing.filter((n) => {
     const st = (n.data as { lineId?: string }).lineId;
-    return !(n.type === "videoGen" && st && !specIds.has(st));
+    return !(n.type === "flow.videoGen" && st && !specIds.has(st));
   });
   const removed = existing.length - kept.length;
   const next = kept.map((n) => {
     const st = (n.data as { lineId?: string }).lineId;
-    if (n.type !== "videoGen" || !st) return n;
+    if (n.type !== "flow.videoGen" || !st) return n;
     const sp = specs.find((x) => x.lineId === st)!;
     const d = n.data as { prompt?: string; durationSec?: number; videoModel?: string };
     const changed = d.prompt !== sp.prompt || d.durationSec !== sp.durationSec || d.videoModel !== sp.videoModel;
@@ -144,7 +144,7 @@ function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; adde
     added++;
     next.push({
       id: newId("videoGen"),
-      type: "videoGen",
+      type: "flow.videoGen",
       // one column on the far left; every gen's result tree grows rightward
       position: freeSpot({ x: 90, y: 90 + i * 360 }, next),
       width: 380,
@@ -172,7 +172,7 @@ function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; 
     const st = (n.data as { markId?: string }).markId;
     if (!st) return n;
     const sp = specs.find((x) => x.markId === st)!;
-    if (sp.kind === "gen" && n.type === "imageGen") {
+    if (sp.kind === "gen" && n.type === "flow.imageGen") {
       const d = n.data as { prompt?: string };
       if (d.prompt === sp.prompt) return n;
       updated++;
@@ -197,7 +197,7 @@ function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; 
     if (sp.kind === "gen") {
       flat.push({
         id: newId("imageGen"),
-        type: "imageGen",
+        type: "flow.imageGen",
         position,
         width: 380,
         data: { prompt: sp.prompt, model: "nano-banana-2", aspect: "9:16", batch: 1, markId: sp.markId },

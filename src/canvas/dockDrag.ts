@@ -23,7 +23,7 @@ export function startDockDrag(kind: GenKind, e: React.PointerEvent, onClick: () 
     if (ghost) return ghost;
     ghost = document.createElement("div");
     ghost.className = "dock-ghost";
-    ghost.textContent = kind === "imageGen" ? "+ Image Gen" : "+ Video Gen";
+    ghost.textContent = kind === "flow.imageGen" ? "+ Image Gen" : "+ Video Gen";
     document.body.appendChild(ghost);
     return ghost;
   };
