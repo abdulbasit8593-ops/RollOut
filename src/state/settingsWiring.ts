@@ -32,6 +32,13 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
   },
   // FP1-1: the four provider settings moved to the google-flow-nodes plugin
   // (its activation carries stored kernel.flow* values over, copy-if-absent)
+  {
+    key: "disabledCorePlugins",
+    type: "string",
+    label: "Switched-off core plugins",
+    description: "Comma-separated ids of bundled plugins switched off in Settings → Plugins — they register but never activate (their nodes become placeholders on the canvas). Unset = every core plugin runs.",
+    default: "",
+  },
 ]);
 
 // the Documents slice's one secret (P7.2.5, env fallback removed in Phase 8/Q3): the OpenRouter key used by "AI structure"

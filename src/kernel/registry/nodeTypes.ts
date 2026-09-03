@@ -56,6 +56,25 @@ const manifests = new Map<string, NodeTypeManifest>();
 const predicates = new Map<string, ConnectionPredicate>();
 /** alias id → canonical id (FP1-1: `imageGen` → `flow.imageGen` for ONE version). */
 const aliases = new Map<string, string>();
+const changeListeners = new Set<() => void>();
+
+function notifyChanged(): void {
+  for (const l of [...changeListeners]) l();
+}
+
+/**
+ * Subscribe to registrations and removals (FP1-1 smoke fix): the host's React
+ * Flow table rebuilds from THIS, so every registration path — a plugin's arm
+ * function, `ctx.nodeTypes`, a test — reaches the canvas. Before, only the
+ * ctx path invalidated the table and a provider armed from `activate()`
+ * rendered its generators as placeholders while Settings said "active".
+ */
+export function onNodeTypesChanged(cb: () => void): () => void {
+  changeListeners.add(cb);
+  return () => {
+    changeListeners.delete(cb);
+  };
+}
 
 /**
  * Register a node type. Beyond the shape, the manifest must REFER to things
@@ -107,6 +126,7 @@ export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: b
   }
   manifests.set(r.data.id, r.data);
   for (const a of opts.aliases ?? []) aliases.set(a, r.data.id);
+  notifyChanged();
 }
 
 /** The canonical id behind an alias ("imageGen" → "flow.imageGen"); a non-alias comes back unchanged. */
@@ -360,6 +380,7 @@ export function describeNodeTypes(query?: string | null): NodeTypesDescription {
 export function unregisterNodeType(id: string): void {
   manifests.delete(id);
   for (const [a, target] of aliases) if (target === id) aliases.delete(a);
+  notifyChanged();
 }
 
 /** Tests only. */
@@ -367,4 +388,5 @@ export function resetNodeTypes(): void {
   manifests.clear();
   predicates.clear();
   aliases.clear();
+  notifyChanged();
 }

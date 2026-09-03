@@ -16,6 +16,7 @@ import { settingsService } from "../../kernel/services/settings";
 import { useApp } from "../../state/appStore";
 import { SettingsForm } from "./SettingsForm";
 import { reviewPlugin } from "./ConsentOverlay";
+import { ESSENTIAL_CORE_PLUGINS } from "../corePluginSwitch";
 
 interface Row {
   id: string;
@@ -164,8 +165,9 @@ export function PluginsCard() {
         )}
       </div>
       <div className="lib-note">
-        Core plugins ship with the app. Installed plugins live under the app data folder, run only after you consent on their screen, and can be disabled, reloaded or uninstalled here. A
-        plugin's settings form is generated from its manifest, never hand-written.
+        Core plugins ship with the app and can be switched off here too (Settings itself excepted) — a switched-off plugin's nodes stay on the canvas as placeholders until it is switched back on.
+        Installed plugins live under the app data folder, run only after you consent on their screen, and can be disabled, reloaded or uninstalled here. A plugin's settings form is generated
+        from its manifest, never hand-written.
       </div>
       {plugins.map((p) => {
         const inst = instOf(p.id);
@@ -191,6 +193,18 @@ export function PluginsCard() {
               </span>
             </div>
             {inst && <InstalledActions p={inst} reload={load} />}
+            {!inst && p.origin === "bundled" && !ESSENTIAL_CORE_PLUGINS.has(p.id) && (
+              // FP1-1 smoke fix: core plugins get the same switch (the spec's disable → placeholders → re-enable needs a UI door)
+              <div className="plugin-actions">
+                <button
+                  className="panel-btn"
+                  title={p.enabled ? "Deactivate it now and keep it off across restarts — its nodes become placeholders" : "Activate it now and keep it on"}
+                  onClick={() => void run(p.enabled ? "plugins.disable" : "plugins.enable", { id: p.id })}
+                >
+                  {p.enabled ? "Switch off" : "Switch on"}
+                </button>
+              </div>
+            )}
             {p.error && (
               <div className="fail-reason">
                 <b>{p.error.code}</b> {p.error.message}

@@ -9,7 +9,7 @@
  */
 import type { ComponentType } from "react";
 import type { NodeProps } from "@xyflow/react";
-import { listNodeTypes } from "../kernel/registry/nodeTypes";
+import { listNodeTypes, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
 import { log } from "../plugins/terminal/store";
 import { AssetNode } from "./nodes/AssetNode";
 import { UnknownNode } from "./nodes/UnknownNode";
@@ -78,6 +78,12 @@ export function subscribeNodeComponents(cb: () => void): () => void {
     listeners.delete(cb);
   };
 }
+
+// FP1-1 smoke fix: the table follows the KERNEL registry, not only the host's
+// ctx path — a provider plugin arming its types from activate() (after the
+// canvas already built the table) must reach React Flow, or its generators
+// render as I20 placeholders while Settings says "active".
+onNodeTypesChanged(bump);
 
 // the six core components, under the names the core manifests use
 registerNodeComponent("AssetNode", AssetNode);

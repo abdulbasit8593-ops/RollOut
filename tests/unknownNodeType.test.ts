@@ -60,6 +60,17 @@ describe("I20 — a missing plugin never breaks a canvas", () => {
     expect(s().edges.some((e) => e.id === "e1")).toBe(false);
   });
 
+  it("the table FOLLOWS the kernel registry: a type registered through registerNodeType (the plugin arm path, no ctx, no manual invalidate) reaches React Flow — the first smoke's bug", () => {
+    nodeTypesTable(); // the canvas built its table BEFORE the provider plugin activated
+    registerNodeType({ id: "probe.late", name: "Late", category: "test", ports: [], defaults: {}, agent: { description: "registered after the table was built" }, ui: { component: "TextNode" } });
+    try {
+      expect(nodeTypesTable()["probe.late"]).toBeDefined(); // no invalidateNodeTypesTable() call anywhere
+    } finally {
+      unregisterNodeType("probe.late");
+    }
+    expect(nodeTypesTable()["probe.late"]).toBeUndefined(); // and removal reaches it too
+  });
+
   it("disable → placeholder, re-enable → restored: unregistering flow.videoGen drops its table entry (default takes over) and re-registering brings the real card back", () => {
     const manifest = getNodeType("flow.videoGen")!;
     unregisterNodeType("flow.videoGen");

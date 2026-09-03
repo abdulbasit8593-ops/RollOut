@@ -24,6 +24,13 @@ const hostStatus = async (id: string) => {
   const { pluginHost } = await import("../../plugins/hostWiring");
   return pluginHost.list().find((p) => p.manifest.id === id)?.status ?? "registered";
 };
+/** An INSTALLED plugin persists through the installed service; a bundled CORE one through the kernel switch (FP1-1 smoke fix — the spec's disable→placeholder→re-enable needs a UI door). */
+const setEnabledAnywhere = async (id: string, enabled: boolean): Promise<void> => {
+  const installed = await svc();
+  if (installed.list().some((p) => p.id === id)) return installed.setEnabled(id, enabled);
+  const { corePluginSwitch } = await import("../../plugins/hostWiring");
+  return corePluginSwitch.setEnabled(id, enabled);
+};
 
 const ErrorShape = z.object({ code: z.string(), message: z.string(), detail: z.string().optional() });
 
@@ -128,8 +135,8 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.enable",
-      title: "Enable an installed plugin",
-      description: "Switch a consented installed plugin on (persists; it activates now). UI only. An unconsented version is refused — the consent screen comes first.",
+      title: "Enable a plugin",
+      description: "Switch a consented installed plugin — or a switched-off core plugin — on (persists; it activates now). UI only. An unconsented installed version is refused — the consent screen comes first.",
       params: z.object({ id: z.string().describe("the plugin id") }),
       result: z.object({ status: z.string() }),
       undo: "none",
@@ -138,7 +145,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     },
     async ({ id }, cctx) => {
       uiOnly(cctx.source, "Enabling a plugin");
-      await (await svc()).setEnabled(id, true);
+      await setEnabledAnywhere(id, true);
       return { status: await hostStatus(id) };
     },
   );
@@ -147,8 +154,8 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.disable",
-      title: "Disable an installed plugin",
-      description: "Switch an installed plugin off (persists; its tabs, commands, themes and settings form disappear now). UI only.",
+      title: "Disable a plugin",
+      description: "Switch an installed plugin, or a bundled core plugin (the Settings plugin itself excepted), off (persists; its tabs, commands and themes disappear now and its node types render as placeholders — I20). UI only.",
       params: z.object({ id: z.string().describe("the plugin id") }),
       result: z.object({ status: z.string() }),
       undo: "none",
@@ -157,7 +164,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     },
     async ({ id }, cctx) => {
       uiOnly(cctx.source, "Disabling a plugin");
-      await (await svc()).setEnabled(id, false);
+      await setEnabledAnywhere(id, false);
       return { status: await hostStatus(id) };
     },
   );

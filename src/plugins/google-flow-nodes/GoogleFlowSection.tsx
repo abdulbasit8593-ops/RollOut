@@ -1,18 +1,18 @@
 /**
  * Settings → Google Flow (moved from the settings plugin in FP1-1 — the
- * section travels WITH the provider): the four persisted values (the
- * generated form of this plugin's settings — turning test mode OFF asks for
- * the confirm word) and the engine switch, which needs the same word when it
- * would make the next Run spend real credits.
+ * section travels WITH the provider): the ENGINE switch, which needs the
+ * confirm word when it would make the next Run spend real credits. The four
+ * persisted values (URL, project, concurrency, test mode) are NOT repeated
+ * here — the Plugins card below renders this plugin's manifest-generated
+ * form, and a form drawn twice was the first smoke's confusion.
  */
 import { useEffect, useState } from "react";
 import { on } from "../../kernel/events/hub";
 import { useEngineMode } from "../gen-kit/EngineChip";
 import { engineBanner } from "../gen-kit/engine";
 import { getFlowConfig } from "./config";
-import { GF_KEYS, PLUGIN_ID, SPEND_WORD } from "./settings";
+import { SPEND_WORD } from "./settings";
 import { run } from "../../commands/ui";
-import { SettingsForm } from "../settings/SettingsForm";
 
 export function GoogleFlowSection() {
   const mode = useEngineMode();
@@ -46,7 +46,7 @@ export function GoogleFlowSection() {
         </div>
       )}
       {error && <div className="fail-reason">{error}</div>}
-      <SettingsForm pluginId={PLUGIN_ID} keys={[...GF_KEYS]} />
+      <div className="lib-note">The FlowPilot URL, project id, concurrency and test mode are in Plugins → Google Flow below (the form generated from the plugin's manifest).</div>
     </div>
   );
 }

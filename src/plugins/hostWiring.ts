@@ -22,6 +22,7 @@ import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
 import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeComponents";
 import { kernel } from "../commands/kernelWiring";
+import { createCorePluginSwitch } from "./corePluginSwitch";
 import { DocsView } from "../docs/DocsView";
 import { LibraryView } from "../library/LibraryView";
 // the unconverted slices register their Settings sections through the kernel service (Phase 7)
@@ -63,6 +64,9 @@ export const pluginHost: PluginHost = createPluginHost({
 // gen.run hands a plugin node type with an executor to the host (J13) — the registry only knows this function
 configureExecutorRunner((node) => pluginHost.executeNode(node));
 
+/** Settings → Plugins can switch CORE plugins off too (FP1-1 smoke fix); the choice persists in `kernel.disabledCorePlugins`. */
+export const corePluginSwitch = createCorePluginSwitch({ host: pluginHost, settings: settingsService });
+
 // the unconverted core tabs — Documents and Canvas are project-scoped, the Library is global.
 // The canvas has no component here: the shell keeps it always-mounted-hidden (I9).
 registerTab({ id: "docs", title: "Documents", order: 10, scope: "project", icon: "FileText", component: DocsView, pluginId: "core" });
@@ -72,6 +76,12 @@ registerTab({ id: "library", title: "Library", order: 20, scope: "global", icon:
 /** Activate every registered plugin with a boot trace; never throws (the host contains each failure). */
 export async function activatePlugins(): Promise<void> {
   const t0 = performance.now();
+  // the user's switched-off core plugins flip to disabled BEFORE activation — they never run this session
+  try {
+    await corePluginSwitch.applyStored();
+  } catch (e) {
+    term.warn("boot", "could not apply the switched-off core plugins — every core plugin activates", e instanceof Error ? e.message : String(e));
+  }
   await pluginHost.activateAll();
   const list = pluginHost.list();
   const failed = list.filter((p) => p.status === "failed");
