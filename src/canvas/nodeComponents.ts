@@ -12,6 +12,7 @@ import type { NodeProps } from "@xyflow/react";
 import { listNodeTypes } from "../kernel/registry/nodeTypes";
 import { log } from "../plugins/terminal/store";
 import { AssetNode } from "./nodes/AssetNode";
+import { UnknownNode } from "./nodes/UnknownNode";
 import { GenImageNode } from "./nodes/GenImageNode";
 import { GenVideoNode } from "./nodes/GenVideoNode";
 import { ImageGenNode } from "./nodes/ImageGenNode";
@@ -56,7 +57,10 @@ export function invalidateNodeTypesTable(): void {
 /** type id → component for every registered manifest whose component is known; unknown names are narrated once per table build. */
 export function nodeTypesTable(): Record<string, NodeComponent> {
   if (tableVersion !== version) {
-    const next: Record<string, NodeComponent> = {};
+    // I20 (FP1-1): React Flow uses `default` for any type absent from this
+    // table — a node whose plugin is disabled renders the data-preserving
+    // placeholder instead of crashing or vanishing.
+    const next: Record<string, NodeComponent> = { default: UnknownNode as NodeComponent };
     for (const m of listNodeTypes()) {
       const comp = components.get(m.ui.component);
       if (!comp) log("canvas", `node type "${m.id}" names an unknown component "${m.ui.component}" — it renders as a plain box`);
