@@ -29,6 +29,7 @@ import type { DataTypeManifest, NodeTypeManifest, PluginManifest, PluginRecord, 
 import type { KernelErrorLike } from "../protocol/errors";
 import type { RunRegistry } from "../runs/runRegistry";
 import type { ThemeContribution } from "../registry/themes";
+import type { InspectorSectionInput } from "../registry/inspectorSections";
 
 export type ToastLevel = "info" | "warn" | "error";
 
@@ -148,6 +149,8 @@ export interface PluginContext {
     onChange(cb: (key: string) => void): () => void;
   };
   settingsSections: { add(s: { id: string; title: string; order?: number; component: unknown }): void };
+  /** FP1-2: a section of the canvas Inspector (see inspector.md) — `appliesTo` decides which nodes show it; removed on deactivate */
+  inspectorSections: { add(s: Omit<InspectorSectionInput, "pluginId">): void };
   media: PluginMedia;
   storageBlobs(prefix: string): BlobAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;

@@ -195,6 +195,17 @@ export const PluginManifestSchema = z
           )
           .optional()
           .describe("Settings sections it renders (component resolved by the host)"),
+        inspectorSections: z
+          .array(
+            z.strictObject({
+              id: z.string().regex(KEBAB, "kebab-case section id").describe("section id"),
+              tab: z.enum(["edit", "details"]).describe("which Inspector tab hosts it"),
+              title: z.string().describe("section title"),
+              order: z.number().optional().describe("sort order inside the tab"),
+            }),
+          )
+          .optional()
+          .describe("Inspector sections it renders (FP1-2) — the appliesTo rule and the component are code, given to ctx.inspectorSections.add"),
       })
       .describe("what the plugin adds to the app"),
   })

@@ -25,6 +25,7 @@ import { registerNodeType, unregisterNodeType } from "../registry/nodeTypes";
 import { registerExecutor, executorFor } from "../registry/executors";
 import { registerOverlay, registerPanel, registerTab } from "../registry/ui";
 import { registerSettingsSection } from "../registry/settingsSections";
+import { registerInspectorSection } from "../registry/inspectorSections";
 import { activeTheme, registerTheme } from "../registry/themes";
 import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle } from "./context";
 
@@ -227,6 +228,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         onChange: (cb) => guarded(() => deps.settings.onChange((pid, key) => pid === id && cb(key))),
       },
       settingsSections: { add: (s) => void guarded(() => registerSettingsSection({ ...s, pluginId: id })) },
+      inspectorSections: { add: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
       media: { url: (h) => deps.media.url(h), posterUrl: (h) => deps.media.posterUrl(h), meta: (h) => deps.media.meta(h), pool: () => deps.media.pool(), stats: () => deps.media.stats() },
       storageBlobs(prefix): BlobAccess {
         const legacy = deps.legacyBlobPrefixes?.[id] ?? [];
