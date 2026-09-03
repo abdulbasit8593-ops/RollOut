@@ -54,6 +54,8 @@ export interface Verdict {
 
 const manifests = new Map<string, NodeTypeManifest>();
 const predicates = new Map<string, ConnectionPredicate>();
+/** alias id → canonical id (FP1-1: `imageGen` → `flow.imageGen` for ONE version). */
+const aliases = new Map<string, string>();
 
 /**
  * Register a node type. Beyond the shape, the manifest must REFER to things
@@ -62,8 +64,16 @@ const predicates = new Map<string, ConnectionPredicate>();
  * twice is a no-op (module re-evaluation under HMR); a DIFFERENT manifest for
  * an existing id is refused unless `{ replace: true }` — a plugin cannot
  * silently hijack `asset`.
+ *
+ * `aliases` (FP1-1): OLD ids that resolve to this manifest everywhere the
+ * registry answers (rendering, edge rules, defaults, capacity) — the one-
+ * version bridge for a type rename, so a half-migrated document, an old
+ * saved recipe, or a stale test fixture keeps working. Aliases are invisible
+ * to listings and agents (`listNodeTypes` / `describeNodeTypes` show only
+ * canonical ids); an alias that collides with a registered id or with a
+ * different type's alias is a terminal error, never a silent hijack.
  */
-export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: boolean } = {}): void {
+export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: boolean; aliases?: string[] } = {}): void {
   const r = NodeTypeManifestSchema.safeParse(manifest);
   const id = String((manifest as { id?: unknown }).id);
   if (!r.success) throw new KernelError("BAD_MANIFEST", `Node type "${id}" is invalid.`, r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n"));
@@ -83,7 +93,18 @@ export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: b
   if (existing && !opts.replace && JSON.stringify(existing) !== JSON.stringify(r.data)) {
     throw new KernelError("BAD_MANIFEST", `Node type "${r.data.id}" is already registered with a different manifest.`, "Pick another id, or pass { replace: true } if you really mean to redefine it.");
   }
+  for (const a of opts.aliases ?? []) {
+    if (manifests.has(a)) throw new KernelError("BAD_MANIFEST", `Alias "${a}" for "${r.data.id}" collides with a REGISTERED node type.`, "An alias may only name a retired id — never a live one.");
+    const taken = aliases.get(a);
+    if (taken !== undefined && taken !== r.data.id) throw new KernelError("BAD_MANIFEST", `Alias "${a}" already points at "${taken}".`, `Two node types cannot claim the same old id ("${r.data.id}" tried to).`);
+  }
   manifests.set(r.data.id, r.data);
+  for (const a of opts.aliases ?? []) aliases.set(a, r.data.id);
+}
+
+/** The canonical id behind an alias ("imageGen" → "flow.imageGen"); a non-alias comes back unchanged. */
+export function resolveNodeTypeId(id: string): string {
+  return aliases.get(id) ?? id;
 }
 
 export function registerConnectionPredicate(id: string, fn: ConnectionPredicate): void {
@@ -91,7 +112,8 @@ export function registerConnectionPredicate(id: string, fn: ConnectionPredicate)
 }
 
 export function getNodeType(id: string | undefined): NodeTypeManifest | undefined {
-  return id === undefined ? undefined : manifests.get(id);
+  if (id === undefined) return undefined;
+  return manifests.get(id) ?? manifests.get(aliases.get(id) ?? "");
 }
 
 export function listNodeTypes(): NodeTypeManifest[] {
@@ -319,13 +341,15 @@ export function describeNodeTypes(query?: string | null): NodeTypesDescription {
   return { query: q || null, nodeTypes, dataTypes, rules: [...CONNECTION_RULES] };
 }
 
-/** Remove a node type (a plugin deactivating). Existing nodes of that type keep rendering as plain boxes. */
+/** Remove a node type (a plugin deactivating) and every alias pointing at it. Existing nodes of that type keep rendering as plain boxes. */
 export function unregisterNodeType(id: string): void {
   manifests.delete(id);
+  for (const [a, target] of aliases) if (target === id) aliases.delete(a);
 }
 
 /** Tests only. */
 export function resetNodeTypes(): void {
   manifests.clear();
   predicates.clear();
+  aliases.clear();
 }

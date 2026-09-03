@@ -13,6 +13,10 @@ import { COMMAND_NAME_RE } from "./commands";
 
 const KEBAB = /^[a-z][a-z0-9-]*$/;
 const CAMEL = /^[a-z][a-zA-Z0-9]*$/;
+/** Node type ids: camelCase, optionally under ONE dotted namespace (FP1-1:
+ *  provider plugins own their types — `flow.imageGen`). The namespace segment
+ *  is the plugin's manifest `namespace`; core types stay bare (`asset`). */
+const NODE_TYPE_ID = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)?$/;
 /** Handle ids: camelCase or kebab — the text note's real handle is `note-out` (Phase 6, H3). */
 const PORT_ID = /^[a-z][a-zA-Z0-9-]*$/;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -59,7 +63,7 @@ export type PortSpec = z.infer<typeof PortSpecSchema>;
 
 export const NodeTypeManifestSchema = z
   .strictObject({
-    id: z.string().regex(CAMEL, "camelCase node type id, e.g. imageGen").describe("node type id used in CanvasDoc.nodes[].type"),
+    id: z.string().regex(NODE_TYPE_ID, "camelCase node type id, optionally namespaced, e.g. asset or flow.imageGen").describe("node type id used in CanvasDoc.nodes[].type; a provider plugin's types carry its namespace (flow.imageGen)"),
     name: z.string().describe("human name"),
     category: z.string().describe("palette group, e.g. generators, media, notes"),
     ports: z.array(PortSpecSchema).describe("all handles"),

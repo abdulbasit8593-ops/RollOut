@@ -8,7 +8,7 @@ import "../src/canvas/nodeManifests";
 import { CORE_NODE_TYPES } from "../src/canvas/nodeManifests";
 import { CORE_DATA_TYPES } from "../src/canvas/dataTypes";
 import { compatible, getDataType, listDataTypes, registerDataType } from "../src/kernel/registry/dataTypes";
-import { capacityConflicts, connectionVerdict, defaultsFor, describeNodeTypes, getNodeType, listNodeTypes, minimapColorFor, portOf, registerConnectionPredicate, registerNodeType, resolvePortType, targetPortOf } from "../src/kernel/registry/nodeTypes";
+import { capacityConflicts, connectionVerdict, defaultsFor, describeNodeTypes, getNodeType, listNodeTypes, minimapColorFor, portOf, registerConnectionPredicate, registerNodeType, resolveNodeTypeId, resolvePortType, targetPortOf, unregisterNodeType } from "../src/kernel/registry/nodeTypes";
 import { isValidConnection } from "../src/canvas/edgeRules";
 import { NodeTypeManifestSchema, PortSpecSchema } from "../src/kernel/protocol/manifests";
 import { defaultGenData } from "../src/state/canvasStore";
@@ -241,5 +241,64 @@ describe("capacityConflicts (P6.6, H8)", () => {
     expect(capacityConflicts(E("x", "b", "vg", { kind: "ref" }), edges, "videoGen").duplicate).toBe(true);
     // an unknown target type: nothing to evict, duplicate still computed on raw handle + slot
     expect(capacityConflicts(E("x", "a", "vg", { kind: "ref", slot: "first" }, "frameFirst"), edges, "nope")).toEqual({ duplicate: true, evict: [] });
+  });
+});
+
+describe("namespaced ids + aliases (FP1-1: the one-version rename bridge)", () => {
+  // a namespaced clone of the image generator, registered under a retired-id alias
+  const base = CORE_NODE_TYPES.find((m) => m.id === "imageGen")!;
+  const namespaced = { ...base, id: "zztest.imageGen", name: "Namespaced test generator" };
+
+  it("a dotted id registers and answers everywhere; an alias resolves to it WITHOUT appearing in listings", () => {
+    registerNodeType(namespaced, { aliases: ["zzOldImageGen"] });
+    try {
+      // canonical answers
+      expect(getNodeType("zztest.imageGen")?.name).toBe("Namespaced test generator");
+      expect(defaultsFor("zztest.imageGen")).toEqual(defaultsFor("imageGen"));
+      // the alias answers identically through EVERY registry door
+      expect(getNodeType("zzOldImageGen")?.id).toBe("zztest.imageGen");
+      expect(resolveNodeTypeId("zzOldImageGen")).toBe("zztest.imageGen");
+      expect(resolveNodeTypeId("asset")).toBe("asset"); // non-aliases pass through
+      expect(defaultsFor("zzOldImageGen")).toEqual(defaultsFor("imageGen"));
+      expect(portOf("zzOldImageGen", "ref", "in")?.dataType).toBe(portOf("imageGen", "ref", "in")?.dataType);
+      // connectionVerdict via the alias = via the canonical id (an old doc's edges stay legal)
+      const asset = N("a", "asset", { kind: "image" });
+      const viaAlias = connectionVerdict(asset, N("g", "zzOldImageGen"), "ref");
+      const viaCanonical = connectionVerdict(asset, N("g", "zztest.imageGen"), "ref");
+      expect(viaAlias.valid).toBe(true);
+      expect(viaAlias).toEqual(viaCanonical);
+      // invisible to listings and agents — only canonical ids are ever described
+      expect(listNodeTypes().some((m) => m.id === "zzOldImageGen")).toBe(false);
+      expect(describeNodeTypes().nodeTypes.some((c) => c.id === "zzOldImageGen")).toBe(false);
+      expect(describeNodeTypes().nodeTypes.some((c) => c.id === "zztest.imageGen")).toBe(true);
+    } finally {
+      unregisterNodeType("zztest.imageGen");
+    }
+    // unregistering the type drops its aliases too
+    expect(getNodeType("zzOldImageGen")).toBeUndefined();
+    expect(resolveNodeTypeId("zzOldImageGen")).toBe("zzOldImageGen");
+  });
+
+  it("alias collisions are terminal: a live id can never be an alias, and two types cannot claim the same old id", () => {
+    registerNodeType(namespaced, { aliases: ["zzOldImageGen"] });
+    try {
+      // an alias that names a REGISTERED type is refused
+      expect(() => registerNodeType({ ...base, id: "zztest.other" }, { aliases: ["asset"] })).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+      expect(getNodeType("zztest.other")).toBeUndefined(); // nothing half-registered
+      // a second type claiming the same alias is refused
+      expect(() => registerNodeType({ ...base, id: "zztest.other" }, { aliases: ["zzOldImageGen"] })).toThrowError(expect.objectContaining({ code: "BAD_MANIFEST" }));
+      // re-registering the SAME manifest with the same alias stays a no-op (HMR)
+      expect(() => registerNodeType(namespaced, { aliases: ["zzOldImageGen"] })).not.toThrow();
+    } finally {
+      unregisterNodeType("zztest.other");
+      unregisterNodeType("zztest.imageGen");
+    }
+  });
+
+  it("two dots, a trailing dot, or an uppercase namespace are refused by the protocol", () => {
+    for (const bad of ["flow.image.gen", "flow.", ".imageGen", "Flow.imageGen", "flow.ImageGen"]) {
+      expect(NodeTypeManifestSchema.safeParse({ ...base, id: bad }).success, bad).toBe(false);
+    }
+    expect(NodeTypeManifestSchema.safeParse({ ...base, id: "flow.imageGen" }).success).toBe(true);
   });
 });
