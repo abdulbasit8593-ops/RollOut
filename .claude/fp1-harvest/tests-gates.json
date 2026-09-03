@@ -1,0 +1,274 @@
+﻿{
+    "facts":  [
+                  {
+                      "file":  "src/types.ts",
+                      "lines":  "13,19,22,24",
+                      "fact":  "(a)+(c) ROOT: SCHEMA_VERSION=5 (line 13, bump to 6 here) and GenKind=\"imageGen\"|\"videoGen\" (line 19) â€” the union every literal flows from (canvasStore.addGenNode writes `type: kind` directly). Lines 22/24: ModelId (nano-banana-*) and VideoModelId (veo-3-1|omni-flash) â€” Google model-id unions living in core types = I15 violations.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/canvas/nodeManifests.ts",
+                      "lines":  "73,90,41,57,16,85,106,126-130",
+                      "fact":  "(a) The registration site: manifest ids \"imageGen\" (73) and \"videoGen\" (90) must become flow.* contributed by google-flow-nodes via the kit factory; genImage (41) / genVideo (57) manifests stay in gen-kit unchanged. Line 16 imports DEFAULT_MODEL/videoRefsAllowed from src/gen/models (provider); paramsHints at 85/106 name Google models; the videoRefsAllowed predicate (126-130) becomes models.json capability data.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/kernel/protocol/manifests.ts",
+                      "lines":  "15,62",
+                      "fact":  "RISK: CAMEL = /^[a-z][a-zA-Z0-9]*$/ validates node-type ids (line 62, \u0027camelCase node type id, e.g. imageGen\u0027) â€” it REJECTS the dot in \"flow.imageGen\". FP1-1 cannot register the new ids through a plugin manifest until this pattern is widened; same regex gates data-type ids and namespaces.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/styles.css",
+                      "lines":  "1511,1514,1806,1517-1518",
+                      "fact":  "RISK: React Flow derives node CSS classes from the type string. `.react-flow__node-imageGen` (1511), `-videoGen` (1514, 1806 width 440px) will need `.react-flow__node-flow\\.imageGen` â€” an unescaped dot makes the selector silently match nothing (generator width/selection styling vanishes). genImage/genVideo classes at 1517-1518 are (b), unchanged.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/kernel/services/recipesStore.ts",
+                      "lines":  "149",
+                      "fact":  "RISK: built-in recipe.imageBatch expands to canvas.addGenerator {kind:\"imageGen\"}. User-SAVED recipes persist in IDB (broll-kernel v4) and can carry kind:\"imageGen\"/\"videoGen\" in stored steps â€” the canvas v6 migration does NOT touch them; if the command enum is renamed without accepting old values, replaying an old recipe throws zod validation. Aliases must cover command enums, not just node types.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/storage/migrations.ts",
+                      "lines":  "20-21,43,70-72",
+                      "fact":  "(a-EXEMPT) widenGens keys on OLD literals imageGen/videoGen (20-21) and the interrupted/seq rules on genImage/genVideo (43); these run on pre-v6 docs so the old strings must STAY here â€” the F1 \u0027no literal anywhere\u0027 grep gate needs a migrations.ts whitelist. v6 rewrite slots in at the marked line 27 pattern.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/state/canvasStore.ts",
+                      "lines":  "93,119,214-222",
+                      "fact":  "(a) addGenNode(kind: GenKind) writes `type: kind` and id newId(kind) into the doc; defaultGenData(kind) branches on the literal via defaultsFor(kind) registry lookup. Renaming GenKind renames stored types AND new node-id prefixes (spawnGens.test.ts:31 pins \"videoGen_\" prefix).",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/canvas/spawnGens.ts",
+                      "lines":  "28,31,33,46,61",
+                      "fact":  "(a) spawnFrameGens creates {id:newId(\"videoGen\"), type:\"videoGen\", data:defaultGenData(\"videoGen\")}; spawnIngredientGens takes kind:\"videoGen\"|\"imageGen\" and branches on it for ingredients mode.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/canvas/FlowCanvas.tsx",
+                      "lines":  "53,69,91,101,112,119,125,136,332,340-349",
+                      "fact":  "(a) Context menu: 10 type===\"imageGen\"/\"videoGen\" checks plus gen.spawnIngredientGenerators params with kind literals. Also (c): lines 85-86/106-107 hardcode Google model menus ([\"veo-3-1\",\"Veo 3.1\"], [\"nano-banana-2\",...]) and lines 20/23 import planModel/ASPECTS/clampDuration from src/gen. Lines 141,298,316,355 are (b) genImage/genVideo checks â€” unchanged.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/canvas/frameAssign.ts",
+                      "lines":  "36,49,84",
+                      "fact":  "(a) Two `type===\"videoGen\" \u0026\u0026 selected` filters (36,84) select frame-assign targets; line 49 newId(source.type===\"genImage\"?\"genimg\":\"asset\") is (b).",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/canvas/dockDrag.ts + src/canvas/DockBar.tsx",
+                      "lines":  "dockDrag:26; DockBar:38,46",
+                      "fact":  "(a) Dock ghost label branches on kind===\"imageGen\"; DockBar wires startDockDrag(\"imageGen\"/\"videoGen\") + addAtCenter. FP1-5 replaces these with NodeTypeManifest.ui.dock registry entries, but FP1-1\u0027s rename hits them first.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/gen/genFeature.ts",
+                      "lines":  "570,842,859,876,936,75,269,369,875,38,255,352,883",
+                      "fact":  "(a) generator literals: 570 (gen.type===\"imageGen\"â†’[\"image\"]), 842 placeGenAfter kind param, 859/876 newGenFromImage/newVideoFromMedia, 936 genIds filter. (b) result literals stay: 75 RESULT_KINDS=[\"genImage\",\"genVideo\"], 269/369 card creation type:\"genImage\"/\"genVideo\", 875. (c) provider leaks: 38 getFlowConfig (testMode in runKey at 255/352) and 883 hardcodes videoModel:\"omni-flash\" for video ingredients â€” must become capability-driven in the gen-kit split.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/gen/batchOps.ts",
+                      "lines":  "16,21,33",
+                      "fact":  "(a) planQuantity filters type===\"imageGen\"||\"videoGen\"; planDuration filters videoGen; planModel(nodes, kind:\"imageGen\"|\"videoGen\"). Moves into gen-kit; type checks must become registry-category or provider-kind checks.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/commands/defs/gen.ts",
+                      "lines":  "34,40-41,64,75,181,292-304,323,343",
+                      "fact":  "(a) requireGenerator throws unless type is imageGen/videoGen (40-41); gen.run branches on imageGen (64); z.enum([\"imageGen\",\"videoGen\"]) in gen.newGeneratorFrom (75) and gen.spawnIngredientGenerators (181) â€” agent/recipe-visible wire enums; 323/343 re-run path checks type and calls addGenNode(literal). (b) lines 292-304: gen result-card commands check genImage/genVideo â€” unchanged.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/commands/defs/canvas.ts",
+                      "lines":  "37,92,100,13-14",
+                      "fact":  "(a) requireSelectedVideoGens filter (37); canvas.addGenerator z.enum([\"imageGen\",\"videoGen\"]) (92) feeding addGenNode(kind) (100) â€” this enum value is stored inside saved recipes. (c) lines 13-14 import appendedPrompt (agnosticâ†’gen-kit) and clampDuration from src/gen/models (provider).",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/commands/graphView.ts",
+                      "lines":  "9-16",
+                      "fact":  "(a)+(b) graph.get WHITELIST is keyed by node type string: imageGen (11) and videoGen (12) keys must gain flow.* entries (keep old keys for the one-version alias window or aliased docs return empty data); genImage (13) / genVideo (14) keys unchanged. Unlisted types fall back to [] silently â€” a missed key loses agent-visible fields without an error.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/commands/schemas.ts",
+                      "lines":  "45,48,59,110-111,150",
+                      "fact":  "(c) Core command schemas hardcode provider vocab: model z.enum([\"nano-banana-2\",\"nano-banana-pro\"]) (45), videoModel z.enum([\"veo-3-1\",\"omni-flash\"]) (48), engine z.enum([\"placeholder\",\"flow\"]) + testMode (110-111,150). (a/e) line 59 describe() text lists the node type names.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/docs/canvasBuilder.ts",
+                      "lines":  "28,31-33,122,129,134,146-147,175,199-200,203",
+                      "fact":  "(a) F15: Documents creation sites build literal {id:newId(\"videoGen\"), type:\"videoGen\"} (146-147) and {type:\"imageGen\", data:{model:\"nano-banana-2\"...}} (199-203), plus stamped-videoGen reconciliation at 122/129/134 and imageGen match at 175 â€” must use the kit-factory registered flow.* ids and keep stamping lineId/markId. (c) line 28 imports DEFAULT_VIDEO_MODEL; docVideoModel maps doc \"omni\"â†’\"omni-flash\" (31-33).",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/docs/completeness.ts",
+                      "lines":  "27",
+                      "fact":  "(a) STAMPED_GENERATORS = new Set([\"videoGen\",\"imageGen\"]) â€” Documents completeness scans; breaks silently (reports nothing stamped) after rename.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/docs/types.ts + src/docs/docsStore.ts + src/docs/DocsView.tsx",
+                      "lines":  "types:10-15; docsStore:72,488; DocsView:543",
+                      "fact":  "(c) Documents tab owns its own provider vocabulary: DocModel \"veo-3.1\"|\"omni\", duration tables per model, model toggle veo-3.1â†”omni, UI labels \"Veo 3.1\"/\"Omni\" â€” Google model knowledge outside the plugin; I15 decision needed (doc-side ids map to provider ids in canvasBuilder).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/plugins/prompts/commands.ts",
+                      "lines":  "52,59",
+                      "fact":  "(a) prompts.applyToGenerator validates n.type!==\"imageGen\" \u0026\u0026 !==\"videoGen\" â†’ NOT_A_GENERATOR â€” a plugin hardcoding core generator ids; after the split this must ask the registry (category \"generators\") or the kit, or renamed nodes are refused prompts.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/state/appStore.ts",
+                      "lines":  "57",
+                      "fact":  "(a-comment only) focusPromptId doc comment says \u0027an imageGen node whose prompt box should grab focus\u0027 â€” the field itself is a plain string, no code breakage; update wording.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/gen/flow/flowClient.ts",
+                      "lines":  "192-200,336",
+                      "fact":  "(c) THE provider file: WIRE_MODEL app-idâ†’wire-string map (\"veo-3-1\"â†’\"Veo 3.1 - Lite [Lower Priority]\", \"omni-flash\"â†’\"Omni Flash\", nano-banana entries) and flowTransport â€” moves wholesale to src/plugins/google-flow-nodes/ (ask-first: wire strings). Along with flowConfig.ts (TEST_VIDEO_MODEL), flowTypes.ts (FlowTransport seamâ†’GenerationProvider), flowSettings.ts (FLOW_SETTINGS/SPEND_WORD), models.ts (catalog+videoRefsAllowed), engine.ts (mode \"flow\"), EngineChip.tsx.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/commands/kernelWiring.ts",
+                      "lines":  "17-19,38",
+                      "fact":  "(c) I15 violation: kernel wiring imports getEngineMode, getFlowConfig, queueStats from src/gen â€” engineMode is injected into kernel run records; needs a provider-agnostic seam.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/commands/defs/engine.ts",
+                      "lines":  "9-11,20-36",
+                      "fact":  "(c) engine.set command: imports engine/flowConfig/SPEND_WORD, enum [\"flow\",\"placeholder\"], the SPEND confirm and ui-only guard â€” F14 says the whole test-mode/credit protection moves with the plugin.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/commands/defs/queries.ts",
+                      "lines":  "9-10,51",
+                      "fact":  "(c) I15 violation: app.status query reports getEngineMode()/getFlowConfig().testMode from core.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/canvas/ModelPicker.tsx + src/canvas/nodes/*.tsx",
+                      "lines":  "ModelPicker:7; ImageGenNode:15; VideoGenNode:3-8,27; GenImageNode:19; GenVideoNode:16; noteBits:9",
+                      "fact":  "(c) The generator/result node UI imports MODELS/modelById/videoModelById/cycleBatch from src/gen/models and hardcodes Veo/Omni behavior (duration sets, ref gating). Under FP1-1 the UI shell goes to gen-kit rendering provider.models by capabilities; these imports are the I15 grep hits. noteBits imports collectNoteTexts from batchOps (agnosticâ†’gen-kit).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/plugins/settings/FlowPilotSection.tsx + index.ts + manifest.ts + DangerZone.tsx",
+                      "lines":  "FlowPilotSection:9-12,16-43; index:14,20; manifest:20; DangerZone:17",
+                      "fact":  "(c) The FlowPilot settings section (engine radio, SPEND word, testMode) is registered by the settings plugin â€” spec Â§3.1 moves it into google-flow-nodes\u0027 declared settings. DangerZone factory-reset text mentions FlowPilot (wording only).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/plugins/terminal/TerminalPanel.tsx + src/plugins/processes/ProcessesView.tsx",
+                      "lines":  "Terminal:22-23; Processes:20,26",
+                      "fact":  "(c) Two unrelated plugins import engineBanner/EngineChip/queueStats from src/gen â€” cross-plugin provider imports the I15 gate will flag; need a kernel-surface engine indicator or gen-kit export.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/state/settingsWiring.ts + src/state/historyWiring.ts + src/state/controller.ts + src/BrollCanvasApp.tsx",
+                      "lines":  "settingsWiring:14,43; historyWiring:12; controller:124; BrollCanvasApp:70",
+                      "fact":  "(c) Boot wiring applies FLOW_SETTINGS/applyFlowSettings before first job and configures gen history from src/gen/runKey (whose RunKeyInput carries testMode+engineMode â€” provider-tinged identity hash). Comments in controller/BrollCanvasApp reference FlowPilot ordering (J15) â€” the boot-order guarantee must move with the plugin\u0027s settings.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/gen/jobQueue.ts",
+                      "lines":  "26",
+                      "fact":  "(c) The queue (agnostic, â†’ gen-kit) reads getFlowConfig() for concurrency â€” needs the provider\u0027s declared concurrency setting injected instead.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/kernel/media/pool.ts",
+                      "lines":  "21,48",
+                      "fact":  "(b) VERIFIED F16: Studio pool keys on n.type===\"genVideo\" || asset kind video â€” result-card ids are NOT renamed by FP1-1, so the pool is unaffected; tests/studio.test.ts + mediaPlane.test.ts:494-524 are the safety net and must stay green untouched.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/plugins/studio/store.ts + StudioView.tsx + docs/index.md",
+                      "lines":  "store:55; View:36,37,116; docs:20",
+                      "fact":  "(b) Studio marks requested-vs-measured duration via nodeType===\"genVideo\" (PoolEntry.nodeType) â€” unchanged by the split; verify-only.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/ result-card consumers (unchanged)",
+                      "lines":  "stackInfo:25,29; displayable:13-14; openMediaEditor:54; library/canvasBridge:34; defs/bridges:105,113; LinesNav:79; kernel/protocol/status:56",
+                      "fact":  "(b) All genImage/genVideo checks: pile stacking, displayability, media editor, library bridge, studio bridge command, Lines nav orphan check, status doc comment. genImage/genVideo are DISTINCT ids: separate manifests (nodeManifests 41/57, category \"results\", system `in` ports), created by genFeature 269/369 with newId(\"genimg\"/\"genvid\") â€” the v6 migration must not alias or rewrite them. Total (b): ~37 src hits in 18 files, all verify-only.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/canvas/edgeRules.ts",
+                      "lines":  "13-16,26-27",
+                      "fact":  "(agnostic code, pinned names) The rulebook is registry-driven (connectionVerdict over manifests) â€” imageGen/videoGen appear only in comments; renaming manifests automatically renames the rules. BUT tests/__snapshots__/edgeRules.characterization.test.ts.snap embeds the type names in 1209 lines (857+352 occurrences) â€” full snapshot regeneration + eyeball diff required on rename.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/canvas/nodeComponents.ts",
+                      "lines":  "57-69,78-84",
+                      "fact":  "(seam, survives rename) React Flow\u0027s nodeTypes table is built from listNodeTypes() manifest ids â†’ component NAMES (\"ImageGenNode\" etc.), so renaming the manifest id re-keys the table automatically; core components registered at 78-84. Unknown-component fallback narrates \u0027renders as a plain box\u0027 â€” the I20 placeholder work replaces this.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "tests/registry.test.ts",
+                      "lines":  "15,44-63,76,98-113,122-241",
+                      "fact":  "(d) BREAKS HARDEST on rename: 55 hits pin the exact id list [\"asset\",\"genImage\",\"genVideo\",\"imageGen\",\"text\",\"videoGen\"] (44), every port/system flag/defaultInPort/defaults/minimap color by literal id, and connectionVerdict cells. This is the registry safety net â€” update ids in lockstep, semantics must not change.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "tests/nodesDescribe.test.ts (+snapshot)",
+                      "lines":  "22,33-41,47,61; snap:63,87,116,166",
+                      "fact":  "(d) Pins nodes.describe id list and per-id ports; snapshot embeds all four ids. Breaks on rename; regen + review. Also the FP1-1 gate requires nodes.describe to list models+capabilities â€” this file grows.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "tests/edgeRules.characterization.test.ts (+snapshot)",
+                      "lines":  "15-16,19-20,34-65,85,114-121; snap: 857+352 occurrences",
+                      "fact":  "(d) The 913-cell grid enumerates SOURCES/TARGETS by literal type names and videoGen model/mode variants. On rename every label changes â†’ full snapshot churn; it is simultaneously the strongest semantics net (the FP1-1 gate: \u0027the rewrite changed exactly N cells\u0027 style review).",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "tests/ generator-literal suites (break on rename)",
+                      "lines":  "canvasHistory:19-105(11); batchOps:11-104(10); correlation:18,33; canvasEvents:45-64(4); coreCommands:167-423(10); genFeature:43-264(33); graphView:19; spawnGens:25-52(11, pins id prefix videoGen_); videoGen:24-100(6); videoModelDefault:36-40; runKey:67-114; runs:437-653(15); flowEngine:210-374(16); workPending:39; pluginPrompts:62; pluginHost:452; protocol:223; mediaPlane:455,461",
+                      "fact":  "(d) 18 suites call addGenNode(\"imageGen\"/\"videoGen\") or build fixtures with those types / the canvas.addGenerator kind enum â€” all fail compile-or-assert on rename. Their genImage/genVideo assertions double as the (b) safety net proving result cards did NOT rename.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "tests/videoModelDefault.test.ts",
+                      "lines":  "9-13,23-26,36-40",
+                      "fact":  "(d) The proto-I15 gate: an ALLOWED map whitelists exactly which files may name the default video model â€” including \"/src/gen/flow/flowClient.ts\": \"WIRE_MODEL â€” money path\" and \"/src/docs/canvasBuilder.ts\". When flowClient moves into the plugin these paths change; extend this test into the I15 grep gate rather than deleting it.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "tests/ provider-import suites (break on file MOVE, not rename)",
+                      "lines":  "flowEngine:11-21; flowSettings:14-16; runs:6-16 (flowTransport,setFlowConfig,isCancellation); runKey:11-12; batchOps:4,43; spawnGens:4-5; videoGen:7-9; registry:15; docs:297,313-341; workPending:38",
+                      "fact":  "(d) 10+ suites import from ../src/gen/* â€” every import path breaks when code moves to src/plugins/gen-kit/ and src/plugins/google-flow-nodes/. flowEngine + flowSettings + the transport half of runs.test.ts move WITH the provider plugin; genFeature/batchOps/spawnGens/videoGen/runKey follow gen-kit.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "tests/ safety net (must stay green UNCHANGED)",
+                      "lines":  "studio.test.ts:17-456(8); mediaPlane.test.ts:355,455-524; migrations.test.ts:15-43,56; storage.test.ts:17",
+                      "fact":  "(d) studio + mediaPlane pool tests prove F16 (genVideo pool keying untouched). migrations/storage fixtures are INPUT docs in old shape â€” they must keep old literals as v5/v4 fixtures for the v6 migration test (1.4 requires a v5 fixture with both node kinds, refs, frame edges); do not \u0027fix\u0027 them to new names.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "docs/ (class e)",
+                      "lines":  "176 hits / 18 files",
+                      "fact":  "(e) handbook/node-types.md is the authority page (14 hits: lines 12,40,57-61,86-97,110,114 â€” the type list, the videoGen manifest example, system-port pairs imageGen.out/genImage.in, the sourceÃ—target grid). Architecture: ch05(33), ch10(29), ch07(25), ch17(10), ch04(9), ch06(8), ch08(7), ch12(7), ch15(7), ch09(4 FlowPilot), ch16 glossary(4), ch14(3), ch11(2), ch02(2), ch01(1); design/feature-pack-1.md(2); plus .claude/skills/bcv-kernel/SKILL.md(3) and bcv-plugin-studio/SKILL.md(1). New handbook page generation-providers.md and command-catalog updates are FP1-1 deliverables.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "TOTALS",
+                      "fact":  "(a) node-type literals to rename/registry-route: ~60 line-hits in 21 src files (incl. 2 keep-old in migrations.ts, 3 CSS selectors, 4 zod wire enums, 1 persisted-recipe seed). (b) genImage/genVideo result-card hits: ~37 in 18 src files + 2 studio files â€” verified distinct, zero changes. (c) provider references outside src/gen/flow to move behind the plugin (I15 to-fix): ~24 core files (kernelWiring, engine/queries/canvas defs, schemas.ts enums, FlowCanvas menus, ModelPicker, 4 node components, nodeManifests defaults, canvasBuilder+docs tab, settings/terminal/processes plugins, settingsWiring/historyWiring, jobQueue, types.ts unions). (d) 26 test files touch the vocabulary: ~18 break on rename, ~10 break on import moves, 2 snapshots regenerate (nodesDescribe, edgeRules 1209 lines), 4 suites are the do-not-touch safety net. (e) 176 doc hits in 18 files + 4 skill hits.",
+                      "classification":  "agnostic"
+                  }
+              ],
+    "summary":  "The generation vocabulary has three distinct layers and the split hits each differently. Generator node types imageGen/videoGen (~60 literal hits in 21 src files) radiate from GenKind in src/types.ts:19 through addGenNode/defaultGenData, spawnGens, dockDrag/DockBar, FlowCanvas menus, frameAssign, genFeature, batchOps, four zod wire enums in commands/defs (gen.ts 75/181, canvas.ts 92 â€” values that also live inside persisted recipes), the graph.get WHITELIST keys, Documents\u0027 canvasBuilder literal creation sites, completeness.ts, prompts plugin, and three CSS selectors. Result cards genImage/genVideo are verifiably distinct (separate manifests at nodeManifests.ts:41/57, created via newId(\"genimg\"/\"genvid\")) and appear in ~37 src hits that need zero changes â€” Studio\u0027s pool (kernel/media/pool.ts:48) keys on them, confirming F16. Provider code (flowClient/flowConfig/flowSettings/models/engine/EngineChip) leaks into ~24 core files â€” kernelWiring, engine/queries command defs, schemas.ts model/engine enums, node component UIs, ModelPicker, the Documents tab\u0027s own veo/omni vocabulary, the settings/terminal/processes plugins, and boot wiring â€” these are the concrete I15 grep-gate fixes. Three blocking seams: the CAMEL regex in kernel/protocol/manifests.ts:15 rejects dotted ids like flow.imageGen; React Flow derives CSS classes from the type so styles.css needs dot-escaped selectors; and old-shape migrations plus test fixtures must KEEP the old literals, so the F1 grep gate needs a whitelist. Tests: 26 files touch the vocabulary â€” registry/nodesDescribe/edgeRules (with two snapshots, one 1209 lines) pin exact ids and break loudest; ~10 suites break purely on src/gen import moves; studio/mediaPlane/migrations/storage are the untouchable safety net proving result cards and the pool survived."
+}

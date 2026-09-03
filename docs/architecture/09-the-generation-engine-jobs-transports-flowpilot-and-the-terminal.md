@@ -1,6 +1,9 @@
 # Chapter 09 — The generation engine: jobs, the priority queue, the two transports (placeholder vs FlowPilot/Google Flow), and the Terminal
 
-> **Files covered:** [src/gen/engine.ts](../../src/gen/engine.ts) · [src/gen/jobQueue.ts](../../src/gen/jobQueue.ts) · [src/gen/placeholder.ts](../../src/gen/placeholder.ts) · [src/gen/models.ts](../../src/gen/models.ts) · [src/gen/flow/flowClient.ts](../../src/gen/flow/flowClient.ts) · [src/gen/flow/flowConfig.ts](../../src/gen/flow/flowConfig.ts) · [src/gen/flow/flowTypes.ts](../../src/gen/flow/flowTypes.ts) · [src/plugins/terminal/store.ts](../../src/plugins/terminal/store.ts) + [TerminalPanel.tsx](../../src/plugins/terminal/TerminalPanel.tsx) *(moved in Phase 7; the old `src/terminal/*` shims were removed in Phase 8 — in-chapter line links may still name the old paths, chapter 17 has the map)* · [tests/flowEngine.test.ts](../../tests/flowEngine.test.ts) · the generation types in [src/types.ts](../../src/types.ts) (`ModelId`, `VideoModelId`, `GenStatus`, `Aspect`, `VideoMode`)
+> **FP1-1 note (2026-09-05):** the `src/gen/` slice this chapter describes MOVED — provider-agnostic files now live in `src/plugins/gen-kit/` (`models.ts` became `catalog.ts`, `flowTypes.ts` became `transport.ts`), and everything Google-specific in `src/plugins/google-flow-nodes/` (`flowClient.ts` → `client.ts`, `flowConfig.ts` → `config.ts`, `flowSettings.ts` → `settings.ts`). File paths in this chapter have been remapped; module names in prose and `#L` line anchors are as-built history and may not match the moved files. The living reference is `docs/handbook/generation-providers.md` + chapter 17's FP1-1 entry.
+
+
+> **Files covered:** [src/plugins/gen-kit/engine.ts](../../src/plugins/gen-kit/engine.ts) · [src/plugins/gen-kit/jobQueue.ts](../../src/plugins/gen-kit/jobQueue.ts) · [src/plugins/gen-kit/placeholder.ts](../../src/plugins/gen-kit/placeholder.ts) · [src/plugins/gen-kit/catalog.ts](../../src/plugins/gen-kit/catalog.ts) · [src/plugins/google-flow-nodes/client.ts](../../src/plugins/google-flow-nodes/client.ts) · [src/plugins/google-flow-nodes/config.ts](../../src/plugins/google-flow-nodes/config.ts) · [src/plugins/gen-kit/transport.ts](../../src/plugins/gen-kit/transport.ts) · [src/plugins/terminal/store.ts](../../src/plugins/terminal/store.ts) + [TerminalPanel.tsx](../../src/plugins/terminal/TerminalPanel.tsx) *(moved in Phase 7; the old `src/terminal/*` shims were removed in Phase 8 — in-chapter line links may still name the old paths, chapter 17 has the map)* · [tests/flowEngine.test.ts](../../tests/flowEngine.test.ts) · the generation types in [src/types.ts](../../src/types.ts) (`ModelId`, `VideoModelId`, `GenStatus`, `Aspect`, `VideoMode`)
 > **Read this after:** chapters 01, 04, 05 (chapter 08 helps for "poster" and "blob")   **Time to read:** ~60 min
 
 ---
@@ -154,38 +157,38 @@ The machine has four layers. The **engine** is the front door: two functions, `g
 Assume: batch `1`, prompt `castor oil hero shot`, picker model `nano-banana-pro`, aspect `9:16`, `testMode` left at its default `true`, terminal open.
 
 1. **User clicks Run** on an `ImageGenNode`. The button's `onClick` calls `generateImages(id)` ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127)). (Right-click "Run all" does the same for every selected generator — [FlowCanvas.tsx:151-166](../../src/canvas/FlowCanvas.tsx#L151-L166).)
-2. **`generateImages`** ([genFeature.ts:190](../../src/gen/genFeature.ts#L190)) reads the node's settings, computes positions, and writes its first terminal line ([genFeature.ts:202](../../src/gen/genFeature.ts#L202)):
+2. **`generateImages`** ([genFeature.ts:190](../../src/plugins/gen-kit/genFeature.ts#L190)) reads the node's settings, computes positions, and writes its first terminal line ([genFeature.ts:202](../../src/plugins/gen-kit/genFeature.ts#L202)):
    `[INFO] [gen] run: 1× image — nano-banana-pro · 9:16 — "castor oil hero shot"`
-3. It builds one `genImage` node with `data.status = "queued"` and inserts it with `insertBatch` ([genFeature.ts:166-175](../../src/gen/genFeature.ts#L166-L175)). That is **one undo snapshot** (`canvasStore.mutate` defaults to taking one — chapter 04) and it **bumps the status-bar counter** (`useApp.bumpQueue(+1)`, [appStore.ts:158](../../src/state/appStore.ts#L158)). The user now sees a card with a clock icon and the word **Queued** ([GenImageNode.tsx:44-49](../../src/canvas/nodes/GenImageNode.tsx#L44-L49)).
-4. For that card it calls **`generateImage({...})`** ([genFeature.ts:220-229](../../src/gen/genFeature.ts#L220-L229)) with `label: 'image "castor oil hero shot" 1/1'` and an `onStatus` callback that only reacts to `"generating"` ([genFeature.ts:226-228](../../src/gen/genFeature.ts#L226-L228)).
-5. **`engine.generateImage`** ([engine.ts:97-116](../../src/gen/engine.ts#L97-L116)) looks up `ASPECT_RENDER["9:16"]` = `432×768` ([models.ts:66](../../src/gen/models.ts#L66)), writes
-   `[DEBUG] [gen] image "castor oil hero shot" 1/1 → FlowPilot` ([engine.ts:100](../../src/gen/engine.ts#L100)),
-   and calls `submitJob` with `run: () => transport().generateImage(...)` ([engine.ts:101-115](../../src/gen/engine.ts#L101-L115)). Nothing has run yet — `run` is just a function waiting to be called.
-6. **`submitJob`** ([jobQueue.ts:55-90](../../src/gen/jobQueue.ts#L55-L90)) gives the job `id = 1`, pushes it on the `normal` lane ([jobQueue.ts:85](../../src/gen/jobQueue.ts#L85)), writes
-   `[DEBUG] [queue] #1 queued image "castor oil hero shot" 1/1 [normal] (position 1, running 0)` ([jobQueue.ts:86](../../src/gen/jobQueue.ts#L86)),
-   calls `onPhase("queued")` **synchronously** ([jobQueue.ts:153](../../src/gen/jobQueue.ts#L153)) — genFeature ignores it because the card is already "queued" — and calls `pump()` ([jobQueue.ts:160](../../src/gen/jobQueue.ts#L160)).
-7. **`pump()`** ([jobQueue.ts:43-52](../../src/gen/jobQueue.ts#L43-L52)) sees `running (0) < concurrency (2)`, takes the first job from the first non-empty lane, does `running++`, and calls `job.start()`.
-8. **`start`** ([jobQueue.ts:61-83](../../src/gen/jobQueue.ts#L61-L83)) writes
+3. It builds one `genImage` node with `data.status = "queued"` and inserts it with `insertBatch` ([genFeature.ts:166-175](../../src/plugins/gen-kit/genFeature.ts#L166-L175)). That is **one undo snapshot** (`canvasStore.mutate` defaults to taking one — chapter 04) and it **bumps the status-bar counter** (`useApp.bumpQueue(+1)`, [appStore.ts:158](../../src/state/appStore.ts#L158)). The user now sees a card with a clock icon and the word **Queued** ([GenImageNode.tsx:44-49](../../src/canvas/nodes/GenImageNode.tsx#L44-L49)).
+4. For that card it calls **`generateImage({...})`** ([genFeature.ts:220-229](../../src/plugins/gen-kit/genFeature.ts#L220-L229)) with `label: 'image "castor oil hero shot" 1/1'` and an `onStatus` callback that only reacts to `"generating"` ([genFeature.ts:226-228](../../src/plugins/gen-kit/genFeature.ts#L226-L228)).
+5. **`engine.generateImage`** ([engine.ts:97-116](../../src/plugins/gen-kit/engine.ts#L97-L116)) looks up `ASPECT_RENDER["9:16"]` = `432×768` ([models.ts:66](../../src/plugins/gen-kit/catalog.ts#L66)), writes
+   `[DEBUG] [gen] image "castor oil hero shot" 1/1 → FlowPilot` ([engine.ts:100](../../src/plugins/gen-kit/engine.ts#L100)),
+   and calls `submitJob` with `run: () => transport().generateImage(...)` ([engine.ts:101-115](../../src/plugins/gen-kit/engine.ts#L101-L115)). Nothing has run yet — `run` is just a function waiting to be called.
+6. **`submitJob`** ([jobQueue.ts:55-90](../../src/plugins/gen-kit/jobQueue.ts#L55-L90)) gives the job `id = 1`, pushes it on the `normal` lane ([jobQueue.ts:85](../../src/plugins/gen-kit/jobQueue.ts#L85)), writes
+   `[DEBUG] [queue] #1 queued image "castor oil hero shot" 1/1 [normal] (position 1, running 0)` ([jobQueue.ts:86](../../src/plugins/gen-kit/jobQueue.ts#L86)),
+   calls `onPhase("queued")` **synchronously** ([jobQueue.ts:153](../../src/plugins/gen-kit/jobQueue.ts#L153)) — genFeature ignores it because the card is already "queued" — and calls `pump()` ([jobQueue.ts:160](../../src/plugins/gen-kit/jobQueue.ts#L160)).
+7. **`pump()`** ([jobQueue.ts:43-52](../../src/plugins/gen-kit/jobQueue.ts#L43-L52)) sees `running (0) < concurrency (2)`, takes the first job from the first non-empty lane, does `running++`, and calls `job.start()`.
+8. **`start`** ([jobQueue.ts:61-83](../../src/plugins/gen-kit/jobQueue.ts#L61-L83)) writes
    `[DEBUG] [queue] #1 start image "castor oil hero shot" 1/1 (waited 0ms, running 1, queued 0)`,
    calls `onPhase("generating")` → genFeature patches the card to `status: "generating"` with `updateNodeData` (no undo snapshot — [canvasStore.ts:169-173](../../src/state/canvasStore.ts#L169-L173)) → **the user sees the spinner and "Generating…"** ([GenImageNode.tsx:50-55](../../src/canvas/nodes/GenImageNode.tsx#L50-L55)). Then it calls `opts.run()`.
    > Note the ordering: the card says "Generating…" **before** any HTTP request has been sent. It means "the local queue started this job", not "Google started rendering". See §8.
-9. **`flowTransport.generateImage`** ([flowClient.ts:314-331](../../src/gen/flow/flowClient.ts#L314-L331)): `requireConfig()` returns `baseUrl = "http://127.0.0.1:8001"`; `wireModel("nano-banana-pro", "image")` → `effectiveModel(...)` → because `testMode` is on it becomes **`"Nano Banana 2"`**, not the picker's Nano Banana Pro ([flowConfig.ts:59-62](../../src/gen/flow/flowConfig.ts#L59-L62)). It builds `settings = { mode: "image", modelName: "Nano Banana 2", aspectRatio: "9:16", quantity: "x1" }` (no `seconds`, no `subMode`) and writes
-   `[DEBUG] [flow] image submit → Nano Banana 2 9:16` (detail: `prompt: castor oil hero shot`) ([flowClient.ts:324](../../src/gen/flow/flowClient.ts#L324)).
-10. **`runJob`** step 1 SUBMIT ([flowClient.ts:215-232](../../src/gen/flow/flowClient.ts#L215-L232)): writes
+9. **`flowTransport.generateImage`** ([flowClient.ts:314-331](../../src/plugins/google-flow-nodes/client.ts#L314-L331)): `requireConfig()` returns `baseUrl = "http://127.0.0.1:8001"`; `wireModel("nano-banana-pro", "image")` → `effectiveModel(...)` → because `testMode` is on it becomes **`"Nano Banana 2"`**, not the picker's Nano Banana Pro ([flowConfig.ts:59-62](../../src/plugins/google-flow-nodes/config.ts#L59-L62)). It builds `settings = { mode: "image", modelName: "Nano Banana 2", aspectRatio: "9:16", quantity: "x1" }` (no `seconds`, no `subMode`) and writes
+   `[DEBUG] [flow] image submit → Nano Banana 2 9:16` (detail: `prompt: castor oil hero shot`) ([flowClient.ts:324](../../src/plugins/google-flow-nodes/client.ts#L324)).
+10. **`runJob`** step 1 SUBMIT ([flowClient.ts:215-232](../../src/plugins/google-flow-nodes/client.ts#L215-L232)): writes
     `[DEBUG] [flow] POST /api/generate-and-return (image)` (detail: the full JSON payload), then `fetchJson` POSTs `{ prompt, settings }` (no `projectId` because it is blank). FlowPilot answers `{ success: true, accepted: true, jobId: "J1", status: "queued" }`. It writes
     `[INFO] [flow] image job accepted → J1, waiting for Google Flow` (detail: the response JSON).
-11. **`runJob`** step 2 POLL ([flowClient.ts:234-268](../../src/gen/flow/flowClient.ts#L234-L268)): `pollUntil` calls `GET /api/generation-job?jobId=J1` every `pollIntervalMs` = 2500 ms. Each time the server's `job.status` changes it writes a line such as
+11. **`runJob`** step 2 POLL ([flowClient.ts:234-268](../../src/plugins/google-flow-nodes/client.ts#L234-L268)): `pollUntil` calls `GET /api/generation-job?jobId=J1` every `pollIntervalMs` = 2500 ms. Each time the server's `job.status` changes it writes a line such as
     `[DEBUG] [flow] job J1: queued → generating (3s)` (detail: the job JSON),
     `[DEBUG] [flow] job J1: generating → downloading (41s)`,
     `[DEBUG] [flow] job J1: downloading → complete (44s)`.
-    If nothing changes for 10 polls (25 s) it writes `[DEBUG] [flow] job J1: still generating (28s)` so a long wait looks alive ([flowClient.ts:254-256](../../src/gen/flow/flowClient.ts#L254-L256)). When `status === "complete"` the loop returns the job. Then
-    `[INFO] [flow] image job J1 complete in 44s — downloading media` ([flowClient.ts:269](../../src/gen/flow/flowClient.ts#L269)).
-12. **`runJob`** step 3 picks `clips[0]` ([flowClient.ts:272-280](../../src/gen/flow/flowClient.ts#L272-L280)). Back in `generateImage`, `fetchBytes(baseUrl + clip.clipUrl)` downloads the image bytes as a Blob ([flowClient.ts:327](../../src/gen/flow/flowClient.ts#L327)). `inspectImage` decodes it to get the real width/height and a 1-pixel average colour ([flowClient.ts:287-309](../../src/gen/flow/flowClient.ts#L287-L309)). It writes
-    `[DEBUG] [flow] image done → m-001 768×1365 (312 KB)` ([flowClient.ts:329](../../src/gen/flow/flowClient.ts#L329)) and returns `{ blob, width, height, avgColor }`.
-13. Back in the queue's `then` ([jobQueue.ts:67-73](../../src/gen/jobQueue.ts#L67-L73)): `running--`, writes
+    If nothing changes for 10 polls (25 s) it writes `[DEBUG] [flow] job J1: still generating (28s)` so a long wait looks alive ([flowClient.ts:254-256](../../src/plugins/google-flow-nodes/client.ts#L254-L256)). When `status === "complete"` the loop returns the job. Then
+    `[INFO] [flow] image job J1 complete in 44s — downloading media` ([flowClient.ts:269](../../src/plugins/google-flow-nodes/client.ts#L269)).
+12. **`runJob`** step 3 picks `clips[0]` ([flowClient.ts:272-280](../../src/plugins/google-flow-nodes/client.ts#L272-L280)). Back in `generateImage`, `fetchBytes(baseUrl + clip.clipUrl)` downloads the image bytes as a Blob ([flowClient.ts:327](../../src/plugins/google-flow-nodes/client.ts#L327)). `inspectImage` decodes it to get the real width/height and a 1-pixel average colour ([flowClient.ts:287-309](../../src/plugins/google-flow-nodes/client.ts#L287-L309)). It writes
+    `[DEBUG] [flow] image done → m-001 768×1365 (312 KB)` ([flowClient.ts:329](../../src/plugins/google-flow-nodes/client.ts#L329)) and returns `{ blob, width, height, avgColor }`.
+13. Back in the queue's `then` ([jobQueue.ts:67-73](../../src/plugins/gen-kit/jobQueue.ts#L67-L73)): `running--`, writes
     `[DEBUG] [queue] #1 done image "castor oil hero shot" 1/1 in 45.2s`, calls `onPhase("ready")` (genFeature ignores it), **resolves** the Promise, and calls `pump()` so the next waiting job (if any) starts.
-14. Back in **genFeature** ([genFeature.ts:230-238](../../src/gen/genFeature.ts#L230-L238)): `blobKey = "genimg:<nodeId>"`; `await getStorage().setPoster(blobKey, result.blob)` **writes the bytes into IndexedDB's `posters` store** ([storage.ts:85-88](../../src/storage/storage.ts#L85-L88)); `primePosterUrl(blobKey, blob)` pre-makes the object URL so the card paints instantly (chapter 08, [posterUrls.ts:41](../../src/media/posterUrls.ts#L41)); then `updateNodeData(id, { status: "ready", blobKey, width, height, avgColor })`.
-15. **React re-renders** `GenImageNode`; `usePosterUrl(d.blobKey)` gives the object URL; **the user sees the real picture**. The `finally` does `bumpQueue(-1)` ([genFeature.ts:246](../../src/gen/genFeature.ts#L246)) so the status bar's "processing N…" ([StatusBar.tsx:14](../../src/canvas/StatusBar.tsx#L14)) goes down. When all cards of the batch settle, `rearrange([genId])` tidies the layout ([genFeature.ts:251](../../src/gen/genFeature.ts#L251)).
+14. Back in **genFeature** ([genFeature.ts:230-238](../../src/plugins/gen-kit/genFeature.ts#L230-L238)): `blobKey = "genimg:<nodeId>"`; `await getStorage().setPoster(blobKey, result.blob)` **writes the bytes into IndexedDB's `posters` store** ([storage.ts:85-88](../../src/storage/storage.ts#L85-L88)); `primePosterUrl(blobKey, blob)` pre-makes the object URL so the card paints instantly (chapter 08, [posterUrls.ts:41](../../src/media/posterUrls.ts#L41)); then `updateNodeData(id, { status: "ready", blobKey, width, height, avgColor })`.
+15. **React re-renders** `GenImageNode`; `usePosterUrl(d.blobKey)` gives the object URL; **the user sees the real picture**. The `finally` does `bumpQueue(-1)` ([genFeature.ts:246](../../src/plugins/gen-kit/genFeature.ts#L246)) so the status bar's "processing N…" ([StatusBar.tsx:14](../../src/canvas/StatusBar.tsx#L14)) goes down. When all cards of the batch settle, `rearrange([genId])` tidies the layout ([genFeature.ts:251](../../src/plugins/gen-kit/genFeature.ts#L251)).
 16. **Saved?** Every `updateNodeData` bumps `rev`, and the controller's one subscription schedules an autosave 500 ms later ([controller.ts:30](../../src/state/controller.ts#L30), [controller.ts:66-68](../../src/state/controller.ts#L66-L68)). So the "ready" status, blobKey and sizes reach IndexedDB's canvas document shortly after. **Undoable?** Only the insertion of the cards (step 3) is an undo step. The status patches are not.
 
 The same trace as a sequence diagram, with the terminal column on the right:
@@ -219,38 +222,38 @@ The same trace as a sequence diagram, with the terminal column on the right:
 
 ### 4.2 The same Run when FlowPilot is **not running**
 
-Steps 1–10 are identical up to the `POST`. Then `fetch` throws (connection refused). `fetchJson` catches it and throws a `FlowApiError` with `code: "NETWORK"`, message `"Could not reach FlowPilot."`, and a detail that ends with the **checklist** ([flowClient.ts:110-119](../../src/gen/flow/flowClient.ts#L110-L119)):
+Steps 1–10 are identical up to the `POST`. Then `fetch` throws (connection refused). `fetchJson` catches it and throws a `FlowApiError` with `code: "NETWORK"`, message `"Could not reach FlowPilot."`, and a detail that ends with the **checklist** ([flowClient.ts:110-119](../../src/plugins/google-flow-nodes/client.ts#L110-L119)):
 
 > Checklist: is FlowPilot running (run.py, http://127.0.0.1:8001)? If it is and this is a browser/webview fetch, the service may need CORS headers for this origin (FastAPI CORSMiddleware).
 
-The error travels back into the queue's rejection handler ([jobQueue.ts:74-81](../../src/gen/jobQueue.ts#L74-L81)): `running--`, `errorParts(err)` turns it into `message = "NETWORK: Could not reach FlowPilot."` and `detail = <stack + checklist>`; the queue writes
+The error travels back into the queue's rejection handler ([jobQueue.ts:74-81](../../src/plugins/gen-kit/jobQueue.ts#L74-L81)): `running--`, `errorParts(err)` turns it into `message = "NETWORK: Could not reach FlowPilot."` and `detail = <stack + checklist>`; the queue writes
 `[ERROR] [queue] #1 FAILED image "castor oil hero shot" 1/1 — NETWORK: Could not reach FlowPilot.` (with the detail behind the toggle, and a red copy button),
-calls `onPhase("failed")`, **re-throws** (rejects) the Promise, and `pump()`s the next job. genFeature's `catch` ([genFeature.ts:260](../../src/gen/genFeature.ts#L260) — it first asks `isCancellation`, Phase 4) patches the card to `status: "failed", error: "NETWORK: Could not reach FlowPilot."`. The user sees a red triangle, **Failed**, and that exact text on the card ([GenImageNode.tsx:56-61](../../src/canvas/nodes/GenImageNode.tsx#L56-L61)). If the terminal panel is closed, the tools-rail terminal icon grows a red badge with the unseen-error count ([ToolsRail.tsx:37](../../src/canvas/ToolsRail.tsx#L37)).
+calls `onPhase("failed")`, **re-throws** (rejects) the Promise, and `pump()`s the next job. genFeature's `catch` ([genFeature.ts:260](../../src/plugins/gen-kit/genFeature.ts#L260) — it first asks `isCancellation`, Phase 4) patches the card to `status: "failed", error: "NETWORK: Could not reach FlowPilot."`. The user sees a red triangle, **Failed**, and that exact text on the card ([GenImageNode.tsx:56-61](../../src/canvas/nodes/GenImageNode.tsx#L56-L61)). If the terminal panel is closed, the tools-rail terminal icon grows a red badge with the unseen-error count ([ToolsRail.tsx:37](../../src/canvas/ToolsRail.tsx#L37)).
 
 The test `"service unreachable → NETWORK error…"` ([flowEngine.test.ts:308-329](../../tests/flowEngine.test.ts#L308-L329)) pins exactly this behaviour, including that the detail contains `run.py`.
 
 ### 4.3 The same Run in **placeholder** mode
 
-Steps 1–8 are identical, except the engine's debug line says `→ placeholder painter (no FlowPilot call)` ([engine.ts:100](../../src/gen/engine.ts#L100)). At step 9 `transport()` returns `placeholderTransport` ([engine.ts:73-75](../../src/gen/engine.ts#L73-L75)). `paintImage` ([placeholder.ts:30-69](../../src/gen/placeholder.ts#L30-L69)) makes a 432×768 `<canvas>`, fills it with a two-tone gradient whose hue comes from a hash of `prompt|model|seed`, adds five translucent circles, encodes it to a JPEG Blob (`canvas.toBlob(..., "image/jpeg", 0.85)`), then **deliberately sleeps 900–2300 ms** so you can see the "Generating…" state ([placeholder.ts:67](../../src/gen/placeholder.ts#L67)). No network. No credits. No terminal lines from the transport itself (the placeholder never calls `term.*`). Then steps 13–16 are identical.
+Steps 1–8 are identical, except the engine's debug line says `→ placeholder painter (no FlowPilot call)` ([engine.ts:100](../../src/plugins/gen-kit/engine.ts#L100)). At step 9 `transport()` returns `placeholderTransport` ([engine.ts:73-75](../../src/plugins/gen-kit/engine.ts#L73-L75)). `paintImage` ([placeholder.ts:30-69](../../src/plugins/gen-kit/placeholder.ts#L30-L69)) makes a 432×768 `<canvas>`, fills it with a two-tone gradient whose hue comes from a hash of `prompt|model|seed`, adds five translucent circles, encodes it to a JPEG Blob (`canvas.toBlob(..., "image/jpeg", 0.85)`), then **deliberately sleeps 900–2300 ms** so you can see the "Generating…" state ([placeholder.ts:67](../../src/plugins/gen-kit/placeholder.ts#L67)). No network. No credits. No terminal lines from the transport itself (the placeholder never calls `term.*`). Then steps 13–16 are identical.
 
 ### 4.4 Life of a **video** Run in flow mode (what is different)
 
-- `generateVideos` ([genFeature.ts:256](../../src/gen/genFeature.ts#L256)) writes `[INFO] [gen] run: 1× video — veo-3-1 · 9:16 · 8s frames — "…"` ([genFeature.ts:269](../../src/gen/genFeature.ts#L269)) and calls `generateVideo({ prompt, model, durationSec, aspect, mode, seed, label, onStatus })` ([genFeature.ts:287-298](../../src/gen/genFeature.ts#L287-L298)).
-- `engine.generateVideo` ([engine.ts:142-164](../../src/gen/engine.ts#L142-L164)) defaults `aspect` to `"9:16"` and `subMode` to `"frames"` and submits the job.
-- `flowTransport.generateVideo` ([flowClient.ts:333-368](../../src/gen/flow/flowClient.ts#L333-L368)) builds `settings = { mode: "video", modelName: "Veo 3.1 - Lite [Lower Priority]" (test mode), aspectRatio, quantity: "x1", subMode: "frames", seconds: "8s" }`. **No reference images are sent** — the comment at [flowClient.ts:24-27](../../src/gen/flow/flowClient.ts#L24-L27) says reference upload "is NOT plumbed yet", so — according to that comment — a frames-mode job with no start frame is refused by FlowPilot's validator and the card shows FlowPilot's exact field message. (I could not confirm the validator's behaviour from this repo, because FlowPilot is an external program; the code path that *would* show the message is the `accepted === false` branch at [flowClient.ts:223-229](../../src/gen/flow/flowClient.ts#L223-L229).)
-- After the clip bytes, it fetches the **poster** from `clip.thumbUrl` best-effort ([flowClient.ts:354-364](../../src/gen/flow/flowClient.ts#L354-L364)). A missing or failed thumbnail only produces a `[WARN] [flow] …` line and an empty JPEG Blob — it never fails the job. `avgColor` comes from the poster; `width/height` are the **requested** render size, not probed from the clip ([flowClient.ts:367](../../src/gen/flow/flowClient.ts#L367)).
-- genFeature saves two blobs: `genvid:<id>` (clip) and `poster:genvid:<id>` (poster) ([genFeature.ts:299-304](../../src/gen/genFeature.ts#L299-L304)).
+- `generateVideos` ([genFeature.ts:256](../../src/plugins/gen-kit/genFeature.ts#L256)) writes `[INFO] [gen] run: 1× video — veo-3-1 · 9:16 · 8s frames — "…"` ([genFeature.ts:269](../../src/plugins/gen-kit/genFeature.ts#L269)) and calls `generateVideo({ prompt, model, durationSec, aspect, mode, seed, label, onStatus })` ([genFeature.ts:287-298](../../src/plugins/gen-kit/genFeature.ts#L287-L298)).
+- `engine.generateVideo` ([engine.ts:142-164](../../src/plugins/gen-kit/engine.ts#L142-L164)) defaults `aspect` to `"9:16"` and `subMode` to `"frames"` and submits the job.
+- `flowTransport.generateVideo` ([flowClient.ts:333-368](../../src/plugins/google-flow-nodes/client.ts#L333-L368)) builds `settings = { mode: "video", modelName: "Veo 3.1 - Lite [Lower Priority]" (test mode), aspectRatio, quantity: "x1", subMode: "frames", seconds: "8s" }`. **No reference images are sent** — the comment at [flowClient.ts:24-27](../../src/plugins/google-flow-nodes/client.ts#L24-L27) says reference upload "is NOT plumbed yet", so — according to that comment — a frames-mode job with no start frame is refused by FlowPilot's validator and the card shows FlowPilot's exact field message. (I could not confirm the validator's behaviour from this repo, because FlowPilot is an external program; the code path that *would* show the message is the `accepted === false` branch at [flowClient.ts:223-229](../../src/plugins/google-flow-nodes/client.ts#L223-L229).)
+- After the clip bytes, it fetches the **poster** from `clip.thumbUrl` best-effort ([flowClient.ts:354-364](../../src/plugins/google-flow-nodes/client.ts#L354-L364)). A missing or failed thumbnail only produces a `[WARN] [flow] …` line and an empty JPEG Blob — it never fails the job. `avgColor` comes from the poster; `width/height` are the **requested** render size, not probed from the clip ([flowClient.ts:367](../../src/plugins/google-flow-nodes/client.ts#L367)).
+- genFeature saves two blobs: `genvid:<id>` (clip) and `poster:genvid:<id>` (poster) ([genFeature.ts:299-304](../../src/plugins/gen-kit/genFeature.ts#L299-L304)).
 
 ### 4.5 Toggling the engine
 
 **Phase 7 (P7.2.4, a money path the user approved):** the chip no longer toggles. The switch is Settings → FlowPilot, a radio that dispatches `engine.setMode { mode, confirm? }`; switching TO FlowPilot while test mode is OFF is refused without the word `SPEND`. Test mode itself is the declared setting `kernel.flowTestMode` — turning it OFF opens a confirm box whose warning spells out the credit spend. The chip in the Terminal header and the Processes tab is a read-only badge that opens Settings. The steps below describe the pre-Phase-7 chip.
 
 1. User clicks the **ENGINE chip** in the Terminal header (it reads `FlowPilot` in orange or `Placeholder` in yellow) — `EngineChip` ([TerminalPanel.tsx:95-114](../../src/terminal/TerminalPanel.tsx#L95-L114)).
-2. `setEngineMode(next)` ([engine.ts:55-64](../../src/gen/engine.ts#L55-L64)) changes the module variable `mode`, writes `localStorage["bcv:engine-mode"]`, and writes `term.info("gen", engineBanner())`:
+2. `setEngineMode(next)` ([engine.ts:55-64](../../src/plugins/gen-kit/engine.ts#L55-L64)) changes the module variable `mode`, writes `localStorage["bcv:engine-mode"]`, and writes `term.info("gen", engineBanner())`:
    `[INFO] [gen] engine: LOCAL PLACEHOLDER — Run clicks paint fake gradients, no FlowPilot call is made (toggle in the Terminal header)` or
    `[INFO] [gen] engine: FlowPilot @ http://127.0.0.1:8001 — Run clicks submit real Google Flow jobs`.
 3. The chip also shows a toast ([TerminalPanel.tsx:108](../../src/terminal/TerminalPanel.tsx#L108)). The chip re-renders because the terminal `entries` changed (see §5.9 for the trick). Jobs already running are not affected; the next `Run` reads the new mode.
-4. On next app start, `resolveDefaultMode()` ([engine.ts:38-47](../../src/gen/engine.ts#L38-L47)) reads the stored choice back.
+4. On next app start, `resolveDefaultMode()` ([engine.ts:38-47](../../src/plugins/gen-kit/engine.ts#L38-L47)) reads the stored choice back.
 
 ### 4.6 Reload while a generation is in flight → "Interrupted"
 
@@ -260,52 +263,52 @@ The queue and its jobs live only in memory. If the app closes while a card is `q
 
 ## 5. File by file
 
-### 5.1 [src/gen/engine.ts](../../src/gen/engine.ts) — the seam and the mode switch
+### 5.1 [src/plugins/gen-kit/engine.ts](../../src/plugins/gen-kit/engine.ts) — the seam and the mode switch
 
-**(a) Purpose.** The only two functions that turn a prompt into pixels, plus the placeholder/flow switch. Its header comment draws the whole picture ([engine.ts:1-16](../../src/gen/engine.ts#L1-L16)): *"caller (genFeature) ──▶ engine ──▶ jobQueue (priority + concurrency) ──▶ transport (the mode switch)"*.
+**(a) Purpose.** The only two functions that turn a prompt into pixels, plus the placeholder/flow switch. Its header comment draws the whole picture ([engine.ts:1-16](../../src/plugins/gen-kit/engine.ts#L1-L16)): *"caller (genFeature) ──▶ engine ──▶ jobQueue (priority + concurrency) ──▶ transport (the mode switch)"*.
 
 **(b) Exports.**
 
 | Export | Lines | What it does | Who calls it |
 | --- | --- | --- | --- |
-| `type EngineMode = "placeholder" \| "flow"` | [26](../../src/gen/engine.ts#L26) | the two modes | internal; `TerminalPanel` passes the strings |
-| `resolveDefaultMode()` | [38-47](../../src/gen/engine.ts#L38-L47) | no `window` → `"placeholder"`; else stored `bcv:engine-mode` if valid; else `"flow"` | module init ([49](../../src/gen/engine.ts#L49)); `flowEngine.test.ts:392` |
-| `getEngineMode()` | [51-53](../../src/gen/engine.ts#L51-L53) | read the current mode | `TerminalPanel.EngineChip` |
-| `setEngineMode(next)` | [55-64](../../src/gen/engine.ts#L55-L64) | change mode, persist to localStorage, log banner | `TerminalPanel.EngineChip` ([TerminalPanel.tsx:107](../../src/terminal/TerminalPanel.tsx#L107)); tests |
-| `engineBanner()` | [67-71](../../src/gen/engine.ts#L67-L71) | one honest sentence about where pixels come from | `setEngineMode`, `TerminalPanel` (title + mount banner) |
-| `interface GenerateRequest` | [77-88](../../src/gen/engine.ts#L77-L88) | `prompt, model, aspect, seed, priority?, label?, onStatus?` | `genFeature` builds it inline |
-| `interface GenerateResult` | [90-95](../../src/gen/engine.ts#L90-L95) | `blob, width, height, avgColor` | `genFeature` |
-| `generateImage(req)` | [97-116](../../src/gen/engine.ts#L97-L116) | the image seam | [genFeature.ts:220](../../src/gen/genFeature.ts#L220); tests (the retired `imageGenFeature.ts` also called it — removed in Phase 0, see §8) |
-| `interface GenerateVideoRequest` | [120-131](../../src/gen/engine.ts#L120-L131) | `aspect?, prompt, model, mode?, durationSec, seed, priority?, label?, onStatus?` | `genFeature` |
-| `interface GenerateVideoResult` | [133-140](../../src/gen/engine.ts#L133-L140) | `blob, poster, width, height, avgColor` | `genFeature` |
-| `generateVideo(req)` | [142-164](../../src/gen/engine.ts#L142-L164) | the video seam | [genFeature.ts:287](../../src/gen/genFeature.ts#L287) |
+| `type EngineMode = "placeholder" \| "flow"` | [26](../../src/plugins/gen-kit/engine.ts#L26) | the two modes | internal; `TerminalPanel` passes the strings |
+| `resolveDefaultMode()` | [38-47](../../src/plugins/gen-kit/engine.ts#L38-L47) | no `window` → `"placeholder"`; else stored `bcv:engine-mode` if valid; else `"flow"` | module init ([49](../../src/plugins/gen-kit/engine.ts#L49)); `flowEngine.test.ts:392` |
+| `getEngineMode()` | [51-53](../../src/plugins/gen-kit/engine.ts#L51-L53) | read the current mode | `TerminalPanel.EngineChip` |
+| `setEngineMode(next)` | [55-64](../../src/plugins/gen-kit/engine.ts#L55-L64) | change mode, persist to localStorage, log banner | `TerminalPanel.EngineChip` ([TerminalPanel.tsx:107](../../src/terminal/TerminalPanel.tsx#L107)); tests |
+| `engineBanner()` | [67-71](../../src/plugins/gen-kit/engine.ts#L67-L71) | one honest sentence about where pixels come from | `setEngineMode`, `TerminalPanel` (title + mount banner) |
+| `interface GenerateRequest` | [77-88](../../src/plugins/gen-kit/engine.ts#L77-L88) | `prompt, model, aspect, seed, priority?, label?, onStatus?` | `genFeature` builds it inline |
+| `interface GenerateResult` | [90-95](../../src/plugins/gen-kit/engine.ts#L90-L95) | `blob, width, height, avgColor` | `genFeature` |
+| `generateImage(req)` | [97-116](../../src/plugins/gen-kit/engine.ts#L97-L116) | the image seam | [genFeature.ts:220](../../src/plugins/gen-kit/genFeature.ts#L220); tests (the retired `imageGenFeature.ts` also called it — removed in Phase 0, see §8) |
+| `interface GenerateVideoRequest` | [120-131](../../src/plugins/gen-kit/engine.ts#L120-L131) | `aspect?, prompt, model, mode?, durationSec, seed, priority?, label?, onStatus?` | `genFeature` |
+| `interface GenerateVideoResult` | [133-140](../../src/plugins/gen-kit/engine.ts#L133-L140) | `blob, poster, width, height, avgColor` | `genFeature` |
+| `generateVideo(req)` | [142-164](../../src/plugins/gen-kit/engine.ts#L142-L164) | the video seam | [genFeature.ts:287](../../src/plugins/gen-kit/genFeature.ts#L287) |
 
 **(c) Important logic.**
 
-- **The mode is a plain module variable** — `let mode: EngineMode = resolveDefaultMode();` ([engine.ts:49](../../src/gen/engine.ts#L49)). It is *not* in a zustand store, so React does not automatically re-render when it changes. The Terminal's chip works around that (see §5.9).
-- **Default is `flow` in the app, `placeholder` in tests.** The comment explains why ([engine.ts:28-37](../../src/gen/engine.ts#L28-L37)): *"the placeholder silently answering real Run clicks is exactly the 'why did I get the fake video?' trap. If FlowPilot isn't running you now get a loud NETWORK-failed card + terminal checklist, not a convincing fake."* `typeof window === "undefined"` is the headless test (Vitest runs in `environment: "node"` — [vite.config.ts:23-27](../../vite.config.ts#L23-L27)).
-- **`transport()`** ([engine.ts:73-75](../../src/gen/engine.ts#L73-L75)) is the whole switch: `mode === "flow" ? flowTransport : placeholderTransport`. Both objects satisfy `FlowTransport`, so the rest of the function does not change.
-- **The engine adapts the request shape.** The caller speaks in app words (`GenerateRequest`: `aspect`, `model` as `ModelId`). The transport speaks in wire-ish words (`FlowImageRequest`: plus `width`/`height` from `ASPECT_RENDER`, `priority` defaulted to `"normal"`) ([engine.ts:106-114](../../src/gen/engine.ts#L106-L114)). This is the **adapter** step.
-- **The engine passes `onStatus` to the QUEUE, not to the transport.** `onPhase` goes into `submitJob`; the transport is called as `transport().generateImage(req, { signal, progress })` ([engine.ts:89-113](../../src/gen/engine.ts#L89-L113), `openRun`). Since Phase 4 the second argument is the run context: the abort signal and a `progress` reporter (the transport's old `onPhase?` parameter, which the engine never passed, was replaced by it). Consequence, unchanged: the "generating" flip on the card comes from the local queue starting the job; what FlowPilot reports arrives as **progress notes** on the run ("still queued at Google, 45 s" — the Processes tab shows them). See §8.
-- **Every job is a run (Phase 4).** `openRun` ([engine.ts:89](../../src/gen/engine.ts#L89)) creates a `RunRecord` in the kernel registry, owns one `AbortController`, attaches `cancel`, stamps `runId` into the ctx (every queue line reads `run=…`), moves the run to `running` on the "generating" phase and to `done` / `failed` / `cancelled` when the promise settles (`track`). Chapter 17 and `docs/handbook/runs-and-processes.md` tell the whole story.
-- `label` defaults to `image "<first 32 chars of prompt>"` ([engine.ts:99](../../src/gen/engine.ts#L99)); genFeature always passes a better one (`image "<name>" i/n`).
+- **The mode is a plain module variable** — `let mode: EngineMode = resolveDefaultMode();` ([engine.ts:49](../../src/plugins/gen-kit/engine.ts#L49)). It is *not* in a zustand store, so React does not automatically re-render when it changes. The Terminal's chip works around that (see §5.9).
+- **Default is `flow` in the app, `placeholder` in tests.** The comment explains why ([engine.ts:28-37](../../src/plugins/gen-kit/engine.ts#L28-L37)): *"the placeholder silently answering real Run clicks is exactly the 'why did I get the fake video?' trap. If FlowPilot isn't running you now get a loud NETWORK-failed card + terminal checklist, not a convincing fake."* `typeof window === "undefined"` is the headless test (Vitest runs in `environment: "node"` — [vite.config.ts:23-27](../../vite.config.ts#L23-L27)).
+- **`transport()`** ([engine.ts:73-75](../../src/plugins/gen-kit/engine.ts#L73-L75)) is the whole switch: `mode === "flow" ? flowTransport : placeholderTransport`. Both objects satisfy `FlowTransport`, so the rest of the function does not change.
+- **The engine adapts the request shape.** The caller speaks in app words (`GenerateRequest`: `aspect`, `model` as `ModelId`). The transport speaks in wire-ish words (`FlowImageRequest`: plus `width`/`height` from `ASPECT_RENDER`, `priority` defaulted to `"normal"`) ([engine.ts:106-114](../../src/plugins/gen-kit/engine.ts#L106-L114)). This is the **adapter** step.
+- **The engine passes `onStatus` to the QUEUE, not to the transport.** `onPhase` goes into `submitJob`; the transport is called as `transport().generateImage(req, { signal, progress })` ([engine.ts:89-113](../../src/plugins/gen-kit/engine.ts#L89-L113), `openRun`). Since Phase 4 the second argument is the run context: the abort signal and a `progress` reporter (the transport's old `onPhase?` parameter, which the engine never passed, was replaced by it). Consequence, unchanged: the "generating" flip on the card comes from the local queue starting the job; what FlowPilot reports arrives as **progress notes** on the run ("still queued at Google, 45 s" — the Processes tab shows them). See §8.
+- **Every job is a run (Phase 4).** `openRun` ([engine.ts:89](../../src/plugins/gen-kit/engine.ts#L89)) creates a `RunRecord` in the kernel registry, owns one `AbortController`, attaches `cancel`, stamps `runId` into the ctx (every queue line reads `run=…`), moves the run to `running` on the "generating" phase and to `done` / `failed` / `cancelled` when the promise settles (`track`). Chapter 17 and `docs/handbook/runs-and-processes.md` tell the whole story.
+- `label` defaults to `image "<first 32 chars of prompt>"` ([engine.ts:99](../../src/plugins/gen-kit/engine.ts#L99)); genFeature always passes a better one (`image "<name>" i/n`).
 
-**(d) Gotchas.** The header says test mode forces the cheap model *"at low priority"* ([engine.ts:14-15](../../src/gen/engine.ts#L14-L15)). The model part is true; the priority part is not wired: nothing calls `effectivePriority`, and no caller passes `priority`, so every production job sits in the `normal` lane (grep evidence in §5.6 and §8).
+**(d) Gotchas.** The header says test mode forces the cheap model *"at low priority"* ([engine.ts:14-15](../../src/plugins/gen-kit/engine.ts#L14-L15)). The model part is true; the priority part is not wired: nothing calls `effectivePriority`, and no caller passes `priority`, so every production job sits in the `normal` lane (grep evidence in §5.6 and §8).
 
 ---
 
-### 5.2 [src/gen/jobQueue.ts](../../src/gen/jobQueue.ts) — three lanes, two slots, one narrator (Phase 3: `JobOptions.ctx?` stamps every narration line; Phase 4: `JobOptions.signal?` makes a job cancellable and `onPhase` reports five steps — queued, generating, ready, failed, cancelled)
+### 5.2 [src/plugins/gen-kit/jobQueue.ts](../../src/plugins/gen-kit/jobQueue.ts) — three lanes, two slots, one narrator (Phase 3: `JobOptions.ctx?` stamps every narration line; Phase 4: `JobOptions.signal?` makes a job cancellable and `onPhase` reports five steps — queued, generating, ready, failed, cancelled)
 
-**(a) Purpose.** A small in-memory queue so that (header, [jobQueue.ts:1-12](../../src/gen/jobQueue.ts#L1-L12)) *"at most `concurrency` requests hit the API at once (like ingestQueue), priority lanes are respected (high → normal → low, FIFO within a lane), every lifecycle transition … is reported to the caller AND narrated in the terminal with timings."* It is **transport-agnostic**: `run` is any async function.
+**(a) Purpose.** A small in-memory queue so that (header, [jobQueue.ts:1-12](../../src/plugins/gen-kit/jobQueue.ts#L1-L12)) *"at most `concurrency` requests hit the API at once (like ingestQueue), priority lanes are respected (high → normal → low, FIFO within a lane), every lifecycle transition … is reported to the caller AND narrated in the terminal with timings."* It is **transport-agnostic**: `run` is any async function.
 
 **(b) Exports.**
 
 | Export | Lines | What | Who calls |
 | --- | --- | --- | --- |
-| `interface JobOptions<T>` | [37-52](../../src/gen/jobQueue.ts#L37-L52) | `label`, `priority?`, `run: (ctx: JobRunCtx) => Promise<T>`, `onPhase?`, `onProgress?`, `ctx?`, `signal?` (Phase 4) | `engine.ts` |
-| `interface JobRunCtx` | [31-35](../../src/gen/jobQueue.ts#L31-L35) | what `run` receives: `signal?` + `progress(pct?, note?)` | the transports (through the engine) |
-| `submitJob<T>(opts)` | [82-158](../../src/gen/jobQueue.ts#L82-L158) | enqueue; returns a Promise that resolves/rejects with `run`'s result; an aborted `signal` removes a waiting job from its lane ([92](../../src/gen/jobQueue.ts#L92)) or races a running one ([118](../../src/gen/jobQueue.ts#L118)) | `engine.ts` (`openRun`); tests |
-| `queueStats()` | [161-163](../../src/gen/jobQueue.ts#L161-L163) | `{ running, queued }` | the Processes tab and `system.snapshot` (Phase 4 — it finally has production callers); tests |
+| `interface JobOptions<T>` | [37-52](../../src/plugins/gen-kit/jobQueue.ts#L37-L52) | `label`, `priority?`, `run: (ctx: JobRunCtx) => Promise<T>`, `onPhase?`, `onProgress?`, `ctx?`, `signal?` (Phase 4) | `engine.ts` |
+| `interface JobRunCtx` | [31-35](../../src/plugins/gen-kit/jobQueue.ts#L31-L35) | what `run` receives: `signal?` + `progress(pct?, note?)` | the transports (through the engine) |
+| `submitJob<T>(opts)` | [82-158](../../src/plugins/gen-kit/jobQueue.ts#L82-L158) | enqueue; returns a Promise that resolves/rejects with `run`'s result; an aborted `signal` removes a waiting job from its lane ([92](../../src/plugins/gen-kit/jobQueue.ts#L92)) or races a running one ([118](../../src/plugins/gen-kit/jobQueue.ts#L118)) | `engine.ts` (`openRun`); tests |
+| `queueStats()` | [161-163](../../src/plugins/gen-kit/jobQueue.ts#L161-L163) | `{ running, queued }` | the Processes tab and `system.snapshot` (Phase 4 — it finally has production callers); tests |
 
 **(c) Internal logic — the queue drawn.**
 
@@ -338,55 +341,55 @@ The queue and its jobs live only in memory. If the app closes while a card is `q
 
 Key details:
 
-- **Lanes are fixed arrays in module scope** ([jobQueue.ts:34-37](../../src/gen/jobQueue.ts#L34-L37)); `running` and `nextId` are module counters. There is one queue for the whole app (image and video share it).
-- **`pump()` reads `concurrency` fresh each time** from `getFlowConfig()` ([jobQueue.ts:44](../../src/gen/jobQueue.ts#L44)) and clamps it to at least 1. So `setFlowConfig({ concurrency: 1 })` takes effect for the next start (the test at [flowEngine.test.ts:125-144](../../tests/flowEngine.test.ts#L125-L144) relies on this).
-- **Priority = which array, FIFO = `push` at the back + `shift` from the front.** `LANES.find((p) => lanes[p].length > 0)` ([jobQueue.ts:46](../../src/gen/jobQueue.ts#L46)) means a `high` job always jumps ahead of waiting `normal` jobs, but never interrupts a job that is already running.
-- **`onPhase("queued")` is synchronous** ([jobQueue.ts:153](../../src/gen/jobQueue.ts#L153)) — it fires before `submitJob` returns its Promise. The comment in `JobOptions` says so ([jobQueue.ts:44](../../src/gen/jobQueue.ts#L44)).
-- **Errors are logged, then re-thrown** ([jobQueue.ts:74-81](../../src/gen/jobQueue.ts#L74-L81)). `errorParts(err)` splits any thrown thing into a short card-safe `message` and a long `detail`; `term.error` stores both; then `reject(...)` passes the original error up. The header says why: *"the caller owns marking its card failed."* Non-`Error` throws are wrapped in `new Error(String(err))` ([jobQueue.ts:79](../../src/gen/jobQueue.ts#L79)).
+- **Lanes are fixed arrays in module scope** ([jobQueue.ts:34-37](../../src/plugins/gen-kit/jobQueue.ts#L34-L37)); `running` and `nextId` are module counters. There is one queue for the whole app (image and video share it).
+- **`pump()` reads `concurrency` fresh each time** from `getFlowConfig()` ([jobQueue.ts:44](../../src/plugins/gen-kit/jobQueue.ts#L44)) and clamps it to at least 1. So `setFlowConfig({ concurrency: 1 })` takes effect for the next start (the test at [flowEngine.test.ts:125-144](../../tests/flowEngine.test.ts#L125-L144) relies on this).
+- **Priority = which array, FIFO = `push` at the back + `shift` from the front.** `LANES.find((p) => lanes[p].length > 0)` ([jobQueue.ts:46](../../src/plugins/gen-kit/jobQueue.ts#L46)) means a `high` job always jumps ahead of waiting `normal` jobs, but never interrupts a job that is already running.
+- **`onPhase("queued")` is synchronous** ([jobQueue.ts:153](../../src/plugins/gen-kit/jobQueue.ts#L153)) — it fires before `submitJob` returns its Promise. The comment in `JobOptions` says so ([jobQueue.ts:44](../../src/plugins/gen-kit/jobQueue.ts#L44)).
+- **Errors are logged, then re-thrown** ([jobQueue.ts:74-81](../../src/plugins/gen-kit/jobQueue.ts#L74-L81)). `errorParts(err)` splits any thrown thing into a short card-safe `message` and a long `detail`; `term.error` stores both; then `reject(...)` passes the original error up. The header says why: *"the caller owns marking its card failed."* Non-`Error` throws are wrapped in `new Error(String(err))` ([jobQueue.ts:79](../../src/plugins/gen-kit/jobQueue.ts#L79)).
 - **`running--` happens before `resolve`/`reject`, and `pump()` after.** So by the time the caller's `await` continues, the slot is already free and the next job has been started.
-- **Timings in every line**: `waited Xms` (time in the lane) and `done in N.Ns` (time running) ([jobQueue.ts:62-63](../../src/gen/jobQueue.ts#L62-L63), [jobQueue.ts:69](../../src/gen/jobQueue.ts#L69)).
+- **Timings in every line**: `waited Xms` (time in the lane) and `done in N.Ns` (time running) ([jobQueue.ts:62-63](../../src/plugins/gen-kit/jobQueue.ts#L62-L63), [jobQueue.ts:69](../../src/plugins/gen-kit/jobQueue.ts#L69)).
 
 **(d) Gotchas.** There is no retry and no per-job timeout in the queue itself (the flow client has a poll timeout; the placeholder is short). Cancel exists since Phase 4 but the queue does not own it: it only **observes** `opts.signal` — the engine holds the `AbortController` and attaches `abort` to the RunRecord. A cancelled running job frees its slot immediately; when the transport settles later, that result is dropped by a `settled` guard (no double `running--`, no second phase). A cancel narrates at **info**, never error. The `id` counter is per app session, so "#1" repeats after reload.
 
 ---
 
-### 5.3 [src/gen/placeholder.ts](../../src/gen/placeholder.ts) — the zero-credit painters
+### 5.3 [src/plugins/gen-kit/placeholder.ts](../../src/plugins/gen-kit/placeholder.ts) — the zero-credit painters
 
-**(a) Purpose.** Fake-but-real files made locally so you can test layout, undo, batches and piles without spending credits ([placeholder.ts:1-6](../../src/gen/placeholder.ts#L1-L6)). It *implements* `FlowTransport`, which is the reason the engine can swap it in.
+**(a) Purpose.** Fake-but-real files made locally so you can test layout, undo, batches and piles without spending credits ([placeholder.ts:1-6](../../src/plugins/gen-kit/placeholder.ts#L1-L6)). It *implements* `FlowTransport`, which is the reason the engine can swap it in.
 
 **(b) Exports.**
 
 | Export | Lines | What | Who calls |
 | --- | --- | --- | --- |
-| `placeholderTransport: FlowTransport` | [164-174](../../src/gen/placeholder.ts#L164-L174) | `generateImage(req, ctx?)` → `paintImage`, `generateVideo(req, ctx?)` → `paintVideo`; each first `throwIfAborted(ctx?.signal)` (Phase 4) | `engine.ts` (`transport()`) |
+| `placeholderTransport: FlowTransport` | [164-174](../../src/plugins/gen-kit/placeholder.ts#L164-L174) | `generateImage(req, ctx?)` → `paintImage`, `generateVideo(req, ctx?)` → `paintVideo`; each first `throwIfAborted(ctx?.signal)` (Phase 4) | `engine.ts` (`transport()`) |
 
 Everything else is private: `hash`, `hsl`, `paintImage`, `CAPTURE_MS`, `paintVideo`.
 
 **(c) Internal logic.**
 
-- **`hash(str)`** ([placeholder.ts:17-24](../../src/gen/placeholder.ts#L17-L24)) is a tiny FNV-style hash (FNV = Fowler–Noll–Vo, a well-known simple hash recipe: start from a fixed number, then for each character XOR in its character code and multiply by `16777619`, keeping 32 bits). Same text → same number. The comment: *"so the same prompt gives the same colors."*
-- **`hsl(h, s, l)`** ([placeholder.ts:26-28](../../src/gen/placeholder.ts#L26-L28)) builds a CSS colour string; hue is wrapped with `% 360`.
-- **`paintImage`** ([placeholder.ts:30-69](../../src/gen/placeholder.ts#L30-L69)):
+- **`hash(str)`** ([placeholder.ts:17-24](../../src/plugins/gen-kit/placeholder.ts#L17-L24)) is a tiny FNV-style hash (FNV = Fowler–Noll–Vo, a well-known simple hash recipe: start from a fixed number, then for each character XOR in its character code and multiply by `16777619`, keeping 32 bits). Same text → same number. The comment: *"so the same prompt gives the same colors."*
+- **`hsl(h, s, l)`** ([placeholder.ts:26-28](../../src/plugins/gen-kit/placeholder.ts#L26-L28)) builds a CSS colour string; hue is wrapped with `% 360`.
+- **`paintImage`** ([placeholder.ts:30-69](../../src/plugins/gen-kit/placeholder.ts#L30-L69)):
   1. `seed = hash(prompt|model|seed)`, `hue = seed % 360`, `avgColor = hsl(hue, 42, 34)`.
-  2. **No DOM?** return a tiny stub Blob `"placeholder <seed>"` typed `image/png` ([placeholder.ts:38-40](../../src/gen/placeholder.ts#L38-L40)) — *"the graph logic is what's under test, not the pixels."*
-  3. Make a `<canvas>` of the requested `width×height`, get its 2D context ([placeholder.ts:42-45](../../src/gen/placeholder.ts#L42-L45)).
-  4. Fill a diagonal two-stop gradient from the hue ([placeholder.ts:48-52](../../src/gen/placeholder.ts#L48-L52)); add 5 translucent circles at hash-derived positions for texture ([placeholder.ts:55-61](../../src/gen/placeholder.ts#L55-L61)).
-  5. `canvas.toBlob(cb, "image/jpeg", 0.85)` wrapped in a Promise ([placeholder.ts:63-65](../../src/gen/placeholder.ts#L63-L65)).
-  6. **Fake latency** `900 + (seed % 1400)` ms ([placeholder.ts:67](../../src/gen/placeholder.ts#L67)) so the "Generating…" state is visible and cards finish staggered.
-- **`paintVideo`** ([placeholder.ts:74-148](../../src/gen/placeholder.ts#L74-L148)):
-  1. Seed from `prompt|model|durationSec|seed`; no-DOM stub returns `video/webm` + `image/jpeg` stub Blobs ([placeholder.ts:80-88](../../src/gen/placeholder.ts#L80-L88)).
-  2. `drawFrame(t)` ([placeholder.ts:94-113](../../src/gen/placeholder.ts#L94-L113)) paints a gradient whose hues drift with time `t` and four circles orbiting with cos/sin — an animation.
-  3. **Poster** = frame at `t = 0`, encoded as JPEG ([placeholder.ts:115-118](../../src/gen/placeholder.ts#L115-L118)).
-  4. `stream = canvas.captureStream(30)` — a 30 fps video stream of the canvas ([placeholder.ts:122](../../src/gen/placeholder.ts#L122)). Pick the first supported MIME among `video/webm;codecs=vp9`, `video/webm;codecs=vp8`, `video/webm` ([placeholder.ts:123-125](../../src/gen/placeholder.ts#L123-L125)). Make a `MediaRecorder`, collect `ondataavailable` chunks, `rec.start()` ([placeholder.ts:126-130](../../src/gen/placeholder.ts#L126-L130)).
-  5. A `requestAnimationFrame` loop redraws frames until `CAPTURE_MS = 2400` ms have passed ([placeholder.ts:72](../../src/gen/placeholder.ts#L72), [placeholder.ts:132-141](../../src/gen/placeholder.ts#L132-L141)). The comment: *"How long the placeholder actually records (the badge shows the chosen duration)"* — i.e. the clip is always ~2.4 s even if the card says 8 s.
-  6. `rec.stop()`, stop the tracks, await `onstop`, join chunks into one `Blob` typed with the chosen MIME ([placeholder.ts:143-146](../../src/gen/placeholder.ts#L143-L146)).
+  2. **No DOM?** return a tiny stub Blob `"placeholder <seed>"` typed `image/png` ([placeholder.ts:38-40](../../src/plugins/gen-kit/placeholder.ts#L38-L40)) — *"the graph logic is what's under test, not the pixels."*
+  3. Make a `<canvas>` of the requested `width×height`, get its 2D context ([placeholder.ts:42-45](../../src/plugins/gen-kit/placeholder.ts#L42-L45)).
+  4. Fill a diagonal two-stop gradient from the hue ([placeholder.ts:48-52](../../src/plugins/gen-kit/placeholder.ts#L48-L52)); add 5 translucent circles at hash-derived positions for texture ([placeholder.ts:55-61](../../src/plugins/gen-kit/placeholder.ts#L55-L61)).
+  5. `canvas.toBlob(cb, "image/jpeg", 0.85)` wrapped in a Promise ([placeholder.ts:63-65](../../src/plugins/gen-kit/placeholder.ts#L63-L65)).
+  6. **Fake latency** `900 + (seed % 1400)` ms ([placeholder.ts:67](../../src/plugins/gen-kit/placeholder.ts#L67)) so the "Generating…" state is visible and cards finish staggered.
+- **`paintVideo`** ([placeholder.ts:74-148](../../src/plugins/gen-kit/placeholder.ts#L74-L148)):
+  1. Seed from `prompt|model|durationSec|seed`; no-DOM stub returns `video/webm` + `image/jpeg` stub Blobs ([placeholder.ts:80-88](../../src/plugins/gen-kit/placeholder.ts#L80-L88)).
+  2. `drawFrame(t)` ([placeholder.ts:94-113](../../src/plugins/gen-kit/placeholder.ts#L94-L113)) paints a gradient whose hues drift with time `t` and four circles orbiting with cos/sin — an animation.
+  3. **Poster** = frame at `t = 0`, encoded as JPEG ([placeholder.ts:115-118](../../src/plugins/gen-kit/placeholder.ts#L115-L118)).
+  4. `stream = canvas.captureStream(30)` — a 30 fps video stream of the canvas ([placeholder.ts:122](../../src/plugins/gen-kit/placeholder.ts#L122)). Pick the first supported MIME among `video/webm;codecs=vp9`, `video/webm;codecs=vp8`, `video/webm` ([placeholder.ts:123-125](../../src/plugins/gen-kit/placeholder.ts#L123-L125)). Make a `MediaRecorder`, collect `ondataavailable` chunks, `rec.start()` ([placeholder.ts:126-130](../../src/plugins/gen-kit/placeholder.ts#L126-L130)).
+  5. A `requestAnimationFrame` loop redraws frames until `CAPTURE_MS = 2400` ms have passed ([placeholder.ts:72](../../src/plugins/gen-kit/placeholder.ts#L72), [placeholder.ts:132-141](../../src/plugins/gen-kit/placeholder.ts#L132-L141)). The comment: *"How long the placeholder actually records (the badge shows the chosen duration)"* — i.e. the clip is always ~2.4 s even if the card says 8 s.
+  6. `rec.stop()`, stop the tracks, await `onstop`, join chunks into one `Blob` typed with the chosen MIME ([placeholder.ts:143-146](../../src/plugins/gen-kit/placeholder.ts#L143-L146)).
 - **`avgColor`** is computed from the hue, not measured.
 
-**(d) Gotchas.** The placeholder never writes to the terminal itself; the lines you see in placeholder mode all come from `engine.ts`/`jobQueue.ts`. Since Phase 4 it honours the run context: the image path's fake-latency sleep is an `abortableSleep` and the video path checks `signal.aborted` inside every rAF tick ([placeholder.ts:142](../../src/gen/placeholder.ts#L142)), stopping the recorder and its tracks before throwing `CANCELLED`. In tests (no DOM) both painters return synchronously, so there is no cancel window — the cancel tests use the mocked flow wire instead.
+**(d) Gotchas.** The placeholder never writes to the terminal itself; the lines you see in placeholder mode all come from `engine.ts`/`jobQueue.ts`. Since Phase 4 it honours the run context: the image path's fake-latency sleep is an `abortableSleep` and the video path checks `signal.aborted` inside every rAF tick ([placeholder.ts:142](../../src/plugins/gen-kit/placeholder.ts#L142)), stopping the recorder and its tracks before throwing `CANCELLED`. In tests (no DOM) both painters return synchronously, so there is no cancel window — the cancel tests use the mocked flow wire instead.
 
 ---
 
-### 5.4 [src/gen/models.ts](../../src/gen/models.ts) — the catalogs and size tables
+### 5.4 [src/plugins/gen-kit/catalog.ts](../../src/plugins/gen-kit/catalog.ts) — the catalogs and size tables
 
 **(a) Purpose.** Pure data: which image/video models exist, their credits/tags/descriptions, which aspect ratios exist, how big a card is on the canvas and how big a render is in pixels, and small helpers. The header: *"Adding a model later = adding one entry here; the picker, chips and settings pill all render from this data."*
 
@@ -394,26 +397,26 @@ Everything else is private: `hash`, `hsl`, `paintImage`, `CAPTURE_MS`, `paintVid
 
 | Export | Lines | What | Who uses it (grep) |
 | --- | --- | --- | --- |
-| `interface ModelInfo` | [8-17](../../src/gen/models.ts#L8-L17) | `id, name, iconLetter, credits, badge?, tags, description` | `ModelPicker.tsx` |
-| `MODELS` | [19-37](../../src/gen/models.ts#L19-L37) | `nano-banana-pro` (450 credits, "New", Realistic) and `nano-banana-2` (333, Realistic+Fast) | `ModelPicker.tsx` |
-| `MODEL_FILTER_CHIPS` | [39](../../src/gen/models.ts#L39) | `["Realistic","Upscaling","Editing","Fast","Low Cost"]` | `ModelPicker.tsx` |
-| `DEFAULT_MODEL` | [41](../../src/gen/models.ts#L41) | `"nano-banana-2"` | `genFeature` |
-| `DEFAULT_ASPECT` | [42](../../src/gen/models.ts#L42) | `"9:16"` | `ImageGenNode`, `VideoGenNode`, `genFeature` |
-| `DEFAULT_BATCH` | [43](../../src/gen/models.ts#L43) | `1` | same as above |
-| `modelById(id)` | [45-47](../../src/gen/models.ts#L45-L47) | find or fall back to `MODELS[1]` (= nano-banana-2) | `GenImageNode`, `ImageGenNode` |
-| `ASPECTS` | [49](../../src/gen/models.ts#L49) | `["16:9","4:3","1:1","3:4","9:16"]` | `FlowCanvas`, `ImageGenNode`, `VideoGenNode` |
-| `ASPECT_CARD` | [52-58](../../src/gen/models.ts#L52-L58) | card size on the canvas per aspect (e.g. `9:16` → 176×313) | `genFeature` |
-| `ASPECT_RENDER` | [61-67](../../src/gen/models.ts#L61-L67) | render pixel size per aspect (e.g. `9:16` → 432×768) | `engine.ts` |
-| `cycleBatch(b)` | [69-71](../../src/gen/models.ts#L69-L71) | 1→2→3→4→1 | `ImageGenNode`, `VideoGenNode` |
-| `interface VideoModelInfo` | [75-85](../../src/gen/models.ts#L75-L85) | like `ModelInfo` plus `durations: number[]`, badge may be `"Low priority"` | `ModelPicker.tsx` |
-| `VIDEO_MODELS` | [87-107](../../src/gen/models.ts#L87-L107) | `veo-3-1` (620 credits, durations 4/6/8) and `omni-flash` (240, durations 4/6/8/10) | `VideoGenNode` |
-| `DEFAULT_VIDEO_MODEL` | [109](../../src/gen/models.ts#L109) | `"veo-3-1"` | `edgeRules`, `genFeature` |
-| `DEFAULT_VIDEO_MODE` | [110](../../src/gen/models.ts#L110) | `"frames"` | `edgeRules`, `VideoGenNode`, `genFeature` |
-| `DEFAULT_DURATION` | [111](../../src/gen/models.ts#L111) | `8` | `VideoGenNode`, `genFeature` |
-| `videoModelById(id)` | [113-115](../../src/gen/models.ts#L113-L115) | find or fall back to `VIDEO_MODELS[1]` (= **omni-flash**, not the default veo) | `GenVideoNode`, `VideoGenNode` |
-| `clampDuration(model, sec)` | [118-121](../../src/gen/models.ts#L118-L121) | if the model cannot do `sec`, use its longest | `FlowCanvas`, `VideoGenNode`, `batchOps`, tests |
-| `VIDEO_CARD`, `VIDEO_RENDER` | [124-125](../../src/gen/models.ts#L124-L125) | aliases for the 9:16 sizes | **unused — I found no callers outside this file** |
-| `videoRefsAllowed(model, mode)` | [128-130](../../src/gen/models.ts#L128-L130) | only `omni-flash` + `ingredients` may take VIDEO files as references | `edgeRules`, `VideoGenNode`, `genFeature` |
+| `interface ModelInfo` | [8-17](../../src/plugins/gen-kit/catalog.ts#L8-L17) | `id, name, iconLetter, credits, badge?, tags, description` | `ModelPicker.tsx` |
+| `MODELS` | [19-37](../../src/plugins/gen-kit/catalog.ts#L19-L37) | `nano-banana-pro` (450 credits, "New", Realistic) and `nano-banana-2` (333, Realistic+Fast) | `ModelPicker.tsx` |
+| `MODEL_FILTER_CHIPS` | [39](../../src/plugins/gen-kit/catalog.ts#L39) | `["Realistic","Upscaling","Editing","Fast","Low Cost"]` | `ModelPicker.tsx` |
+| `DEFAULT_MODEL` | [41](../../src/plugins/gen-kit/catalog.ts#L41) | `"nano-banana-2"` | `genFeature` |
+| `DEFAULT_ASPECT` | [42](../../src/plugins/gen-kit/catalog.ts#L42) | `"9:16"` | `ImageGenNode`, `VideoGenNode`, `genFeature` |
+| `DEFAULT_BATCH` | [43](../../src/plugins/gen-kit/catalog.ts#L43) | `1` | same as above |
+| `modelById(id)` | [45-47](../../src/plugins/gen-kit/catalog.ts#L45-L47) | find or fall back to `MODELS[1]` (= nano-banana-2) | `GenImageNode`, `ImageGenNode` |
+| `ASPECTS` | [49](../../src/plugins/gen-kit/catalog.ts#L49) | `["16:9","4:3","1:1","3:4","9:16"]` | `FlowCanvas`, `ImageGenNode`, `VideoGenNode` |
+| `ASPECT_CARD` | [52-58](../../src/plugins/gen-kit/catalog.ts#L52-L58) | card size on the canvas per aspect (e.g. `9:16` → 176×313) | `genFeature` |
+| `ASPECT_RENDER` | [61-67](../../src/plugins/gen-kit/catalog.ts#L61-L67) | render pixel size per aspect (e.g. `9:16` → 432×768) | `engine.ts` |
+| `cycleBatch(b)` | [69-71](../../src/plugins/gen-kit/catalog.ts#L69-L71) | 1→2→3→4→1 | `ImageGenNode`, `VideoGenNode` |
+| `interface VideoModelInfo` | [75-85](../../src/plugins/gen-kit/catalog.ts#L75-L85) | like `ModelInfo` plus `durations: number[]`, badge may be `"Low priority"` | `ModelPicker.tsx` |
+| `VIDEO_MODELS` | [87-107](../../src/plugins/gen-kit/catalog.ts#L87-L107) | `veo-3-1` (620 credits, durations 4/6/8) and `omni-flash` (240, durations 4/6/8/10) | `VideoGenNode` |
+| `DEFAULT_VIDEO_MODEL` | [109](../../src/plugins/gen-kit/catalog.ts#L109) | `"veo-3-1"` | `edgeRules`, `genFeature` |
+| `DEFAULT_VIDEO_MODE` | [110](../../src/plugins/gen-kit/catalog.ts#L110) | `"frames"` | `edgeRules`, `VideoGenNode`, `genFeature` |
+| `DEFAULT_DURATION` | [111](../../src/plugins/gen-kit/catalog.ts#L111) | `8` | `VideoGenNode`, `genFeature` |
+| `videoModelById(id)` | [113-115](../../src/plugins/gen-kit/catalog.ts#L113-L115) | find or fall back to `VIDEO_MODELS[1]` (= **omni-flash**, not the default veo) | `GenVideoNode`, `VideoGenNode` |
+| `clampDuration(model, sec)` | [118-121](../../src/plugins/gen-kit/catalog.ts#L118-L121) | if the model cannot do `sec`, use its longest | `FlowCanvas`, `VideoGenNode`, `batchOps`, tests |
+| `VIDEO_CARD`, `VIDEO_RENDER` | [124-125](../../src/plugins/gen-kit/catalog.ts#L124-L125) | aliases for the 9:16 sizes | **unused — I found no callers outside this file** |
+| `videoRefsAllowed(model, mode)` | [128-130](../../src/plugins/gen-kit/catalog.ts#L128-L130) | only `omni-flash` + `ingredients` may take VIDEO files as references | `edgeRules`, `VideoGenNode`, `genFeature` |
 
 **(c) Duration rules.** `durations` per model is the single source of truth. `clampDuration` makes switching models safe: if you had 10 s on Omni Flash and switch to Veo 3.1, it becomes 8 s (the last entry). Chapter 10 covers where the UI calls it.
 
@@ -421,95 +424,95 @@ Everything else is private: `hash`, `hsl`, `paintImage`, `CAPTURE_MS`, `paintVid
 
 ---
 
-### 5.5 [src/gen/flow/flowTypes.ts](../../src/gen/flow/flowTypes.ts) — the transport contract
+### 5.5 [src/plugins/gen-kit/transport.ts](../../src/plugins/gen-kit/transport.ts) — the transport contract
 
-**(a) Purpose.** The TypeScript shapes that define the seam. The header ([flowTypes.ts:1-7](../../src/gen/flow/flowTypes.ts#L1-L7)): *"the engine … is written against the `FlowTransport` interface below and never sees HTTP. flowClient.ts is the only implementation that talks to the wire."*
+**(a) Purpose.** The TypeScript shapes that define the seam. The header ([flowTypes.ts:1-7](../../src/plugins/gen-kit/transport.ts#L1-L7)): *"the engine … is written against the `FlowTransport` interface below and never sees HTTP. flowClient.ts is the only implementation that talks to the wire."*
 
 **(b) Exports.**
 
 | Export | Lines | What | Who uses |
 | --- | --- | --- | --- |
-| `type JobPriority = "low" \| "normal" \| "high"` | [11](../../src/gen/flow/flowTypes.ts#L11) | lane names | engine, jobQueue, flowConfig |
-| `type JobPhase = "queued" \| "generating" \| "ready" \| "failed"` | [14](../../src/gen/flow/flowTypes.ts#L14) | lifecycle (same words as `GenStatus` in types.ts) | engine, jobQueue, placeholder, flowClient |
-| `interface FlowImageRequest` | [16-25](../../src/gen/flow/flowTypes.ts#L16-L25) | `prompt, model, aspect, width, height, seed, priority` | both transports |
-| `interface FlowImageResult` | [27-32](../../src/gen/flow/flowTypes.ts#L27-L32) | `blob, width, height, avgColor` | both transports |
-| `interface FlowVideoRequest` | [34-45](../../src/gen/flow/flowTypes.ts#L34-L45) | adds `subMode: VideoMode`, `durationSec` | both transports |
-| `interface FlowVideoResult` | [47-53](../../src/gen/flow/flowTypes.ts#L47-L53) | adds `poster: Blob` | both transports |
-| `interface TransportCtx` | [63-66](../../src/gen/flow/flowTypes.ts#L63-L66) | `{ signal?, progress?(pct?, note?) }` — what the owner hands a transport for one job (Phase 4) | engine (builds), placeholder + flowClient (honour) |
-| `interface FlowTransport` | [69-72](../../src/gen/flow/flowTypes.ts#L69-L72) | `generateImage(req, ctx?)`, `generateVideo(req, ctx?)` | engine (type), placeholder + flowClient (implement) |
-| `cancelledError`, `isCancellation` | [115-131](../../src/gen/flow/flowTypes.ts#L115-L131) | the one `CANCELLED` error, and the check every catch runs BEFORE wrapping into NETWORK | jobQueue, flowClient, placeholder, genFeature, engine |
-| `type FlowErrorCode` | [67-74](../../src/gen/flow/flowTypes.ts#L67-L74) | `SPEC_MISSING, NOT_CONFIGURED, HTTP, TIMEOUT, JOB_FAILED, BAD_RESPONSE, NETWORK` | `FlowApiError` |
-| `class FlowApiError extends Error` | [81-93](../../src/gen/flow/flowTypes.ts#L81-L93) | `code`, optional `status`, optional `detail`; `name = "FlowApiError"` | thrown only in flowClient |
-| `errorParts(err)` | [96-103](../../src/gen/flow/flowTypes.ts#L96-L103) | any thrown value → `{ message, detail? }` | jobQueue (terminal line), genFeature (card text) |
+| `type JobPriority = "low" \| "normal" \| "high"` | [11](../../src/plugins/gen-kit/transport.ts#L11) | lane names | engine, jobQueue, flowConfig |
+| `type JobPhase = "queued" \| "generating" \| "ready" \| "failed"` | [14](../../src/plugins/gen-kit/transport.ts#L14) | lifecycle (same words as `GenStatus` in types.ts) | engine, jobQueue, placeholder, flowClient |
+| `interface FlowImageRequest` | [16-25](../../src/plugins/gen-kit/transport.ts#L16-L25) | `prompt, model, aspect, width, height, seed, priority` | both transports |
+| `interface FlowImageResult` | [27-32](../../src/plugins/gen-kit/transport.ts#L27-L32) | `blob, width, height, avgColor` | both transports |
+| `interface FlowVideoRequest` | [34-45](../../src/plugins/gen-kit/transport.ts#L34-L45) | adds `subMode: VideoMode`, `durationSec` | both transports |
+| `interface FlowVideoResult` | [47-53](../../src/plugins/gen-kit/transport.ts#L47-L53) | adds `poster: Blob` | both transports |
+| `interface TransportCtx` | [63-66](../../src/plugins/gen-kit/transport.ts#L63-L66) | `{ signal?, progress?(pct?, note?) }` — what the owner hands a transport for one job (Phase 4) | engine (builds), placeholder + flowClient (honour) |
+| `interface FlowTransport` | [69-72](../../src/plugins/gen-kit/transport.ts#L69-L72) | `generateImage(req, ctx?)`, `generateVideo(req, ctx?)` | engine (type), placeholder + flowClient (implement) |
+| `cancelledError`, `isCancellation` | [115-131](../../src/plugins/gen-kit/transport.ts#L115-L131) | the one `CANCELLED` error, and the check every catch runs BEFORE wrapping into NETWORK | jobQueue, flowClient, placeholder, genFeature, engine |
+| `type FlowErrorCode` | [67-74](../../src/plugins/gen-kit/transport.ts#L67-L74) | `SPEC_MISSING, NOT_CONFIGURED, HTTP, TIMEOUT, JOB_FAILED, BAD_RESPONSE, NETWORK` | `FlowApiError` |
+| `class FlowApiError extends Error` | [81-93](../../src/plugins/gen-kit/transport.ts#L81-L93) | `code`, optional `status`, optional `detail`; `name = "FlowApiError"` | thrown only in flowClient |
+| `errorParts(err)` | [96-103](../../src/plugins/gen-kit/transport.ts#L96-L103) | any thrown value → `{ message, detail? }` | jobQueue (terminal line), genFeature (card text) |
 
-**(c) Important logic.** `errorParts` formats a `FlowApiError` as `"<CODE>: <message>"` or `"<CODE> (HTTP <status>): <message>"` with `detail = err.detail ?? err.stack`; a plain `Error` as `message` + stack; anything else as `String(err)`. Because **both** the queue's terminal line and the card use `errorParts`, *"failures read identically on the canvas and in the terminal"* ([genFeature.ts:240-243](../../src/gen/genFeature.ts#L240-L243)).
+**(c) Important logic.** `errorParts` formats a `FlowApiError` as `"<CODE>: <message>"` or `"<CODE> (HTTP <status>): <message>"` with `detail = err.detail ?? err.stack`; a plain `Error` as `message` + stack; anything else as `String(err)`. Because **both** the queue's terminal line and the card use `errorParts`, *"failures read identically on the canvas and in the terminal"* ([genFeature.ts:240-243](../../src/plugins/gen-kit/genFeature.ts#L240-L243)).
 
 **(d) Gotchas.** `SPEC_MISSING` is defined but never thrown anywhere (grep: only its definition). `CANCELLED` (Phase 4) is the one code that is **not** a failure: cards show the calm gray Cancelled face and the terminal narrates it at info. The old `FlowTransport.onPhase` parameter is gone — server-side phases arrive as `ctx.progress` notes on the run.
 
 ---
 
-### 5.6 [src/gen/flow/flowConfig.ts](../../src/gen/flow/flowConfig.ts) — knobs and the cheap-tier rule
+### 5.6 [src/plugins/google-flow-nodes/config.ts](../../src/plugins/google-flow-nodes/config.ts) — knobs and the cheap-tier rule
 
-**Phase 7:** `flowConfig` is still the in-memory object every request reads, but it is no longer a hard-coded literal: `src/gen/flow/flowSettings.ts` declares `flowBaseUrl`, `flowProjectId`, `flowConcurrency` and `flowTestMode` as settings of the `kernel` pseudo-plugin (persisted in `broll-kernel`), `applyFlowSettings()` pushes them in at boot BEFORE any job can run, and `watchFlowSettings()` re-applies on change. `setFlowConfig` stays exported (the tests drive it directly).
+**Phase 7:** `flowConfig` is still the in-memory object every request reads, but it is no longer a hard-coded literal: `src/plugins/google-flow-nodes/settings.ts` declares `flowBaseUrl`, `flowProjectId`, `flowConcurrency` and `flowTestMode` as settings of the `kernel` pseudo-plugin (persisted in `broll-kernel`), `applyFlowSettings()` pushes them in at boot BEFORE any job can run, and `watchFlowSettings()` re-applies on change. `setFlowConfig` stays exported (the tests drive it directly).
 
-**(a) Purpose.** Runtime settings for the FlowPilot client, and the **HARD RULE** ([flowConfig.ts:7-18](../../src/gen/flow/flowConfig.ts#L7-L18)): *"while `testMode` is on — and it is ON BY DEFAULT — every request that reaches FlowPilot is forced to the cheapest tier for its mode, regardless of what the node's picker says … The card still displays the user's chosen model; only the wire request is overridden."*
+**(a) Purpose.** Runtime settings for the FlowPilot client, and the **HARD RULE** ([flowConfig.ts:7-18](../../src/plugins/google-flow-nodes/config.ts#L7-L18)): *"while `testMode` is on — and it is ON BY DEFAULT — every request that reaches FlowPilot is forced to the cheapest tier for its mode, regardless of what the node's picker says … The card still displays the user's chosen model; only the wire request is overridden."*
 
 **(b) Exports.**
 
 | Export | Lines | Value / what | Who uses |
 | --- | --- | --- | --- |
-| `interface FlowConfig` | [22-35](../../src/gen/flow/flowConfig.ts#L22-L35) | `baseUrl, projectId, testMode, concurrency, pollIntervalMs, pollTimeoutMs` | — |
-| `TEST_VIDEO_MODEL` | [37](../../src/gen/flow/flowConfig.ts#L37) | `"Veo 3.1 - Lite [Lower Priority]"` | `effectiveModel`, tests |
-| `TEST_IMAGE_MODEL` | [38](../../src/gen/flow/flowConfig.ts#L38) | `"Nano Banana 2"` | `effectiveModel`, tests |
-| `TEST_PRIORITY` | [39](../../src/gen/flow/flowConfig.ts#L39) | `"low"` | `effectivePriority`, tests |
-| `getFlowConfig()` | [50-52](../../src/gen/flow/flowConfig.ts#L50-L52) | read-only view of the one config object | engine (banner), jobQueue (concurrency), flowClient |
-| `setFlowConfig(patch)` | [54-56](../../src/gen/flow/flowConfig.ts#L54-L56) | `Object.assign` a partial patch (copies only the fields you pass onto the one config object) | **only tests** (the string at [flowClient.ts:95](../../src/gen/flow/flowClient.ts#L95) merely mentions it) — there is no settings UI for it |
-| `effectiveModel(requested, mode)` | [59-62](../../src/gen/flow/flowConfig.ts#L59-L62) | testMode on → the TEST_ model for that mode; off → as requested | `flowClient.wireModel` |
-| `effectivePriority(requested)` | [65-67](../../src/gen/flow/flowConfig.ts#L65-L67) | testMode on → `"low"`; off → as requested | **only tests — no production caller** |
+| `interface FlowConfig` | [22-35](../../src/plugins/google-flow-nodes/config.ts#L22-L35) | `baseUrl, projectId, testMode, concurrency, pollIntervalMs, pollTimeoutMs` | — |
+| `TEST_VIDEO_MODEL` | [37](../../src/plugins/google-flow-nodes/config.ts#L37) | `"Veo 3.1 - Lite [Lower Priority]"` | `effectiveModel`, tests |
+| `TEST_IMAGE_MODEL` | [38](../../src/plugins/google-flow-nodes/config.ts#L38) | `"Nano Banana 2"` | `effectiveModel`, tests |
+| `TEST_PRIORITY` | [39](../../src/plugins/google-flow-nodes/config.ts#L39) | `"low"` | `effectivePriority`, tests |
+| `getFlowConfig()` | [50-52](../../src/plugins/google-flow-nodes/config.ts#L50-L52) | read-only view of the one config object | engine (banner), jobQueue (concurrency), flowClient |
+| `setFlowConfig(patch)` | [54-56](../../src/plugins/google-flow-nodes/config.ts#L54-L56) | `Object.assign` a partial patch (copies only the fields you pass onto the one config object) | **only tests** (the string at [flowClient.ts:95](../../src/plugins/google-flow-nodes/client.ts#L95) merely mentions it) — there is no settings UI for it |
+| `effectiveModel(requested, mode)` | [59-62](../../src/plugins/google-flow-nodes/config.ts#L59-L62) | testMode on → the TEST_ model for that mode; off → as requested | `flowClient.wireModel` |
+| `effectivePriority(requested)` | [65-67](../../src/plugins/google-flow-nodes/config.ts#L65-L67) | testMode on → `"low"`; off → as requested | **only tests — no production caller** |
 
-Defaults ([flowConfig.ts:41-48](../../src/gen/flow/flowConfig.ts#L41-L48)): `baseUrl "http://127.0.0.1:8001"`, `projectId ""`, `testMode true`, `concurrency 2`, `pollIntervalMs 2500`, `pollTimeoutMs 600000` (10 minutes).
+Defaults ([flowConfig.ts:41-48](../../src/plugins/google-flow-nodes/config.ts#L41-L48)): `baseUrl "http://127.0.0.1:8001"`, `projectId ""`, `testMode true`, `concurrency 2`, `pollIntervalMs 2500`, `pollTimeoutMs 600000` (10 minutes).
 
-**(c) Why per-mode test models.** The comment ([flowConfig.ts:11-14](../../src/gen/flow/flowConfig.ts#L11-L14)) says model strings are *mode-scoped*: the free Veo tier is not a valid `mode:"image"` model, so images get the cheapest listed image model instead.
+**(c) Why per-mode test models.** The comment ([flowConfig.ts:11-14](../../src/plugins/google-flow-nodes/config.ts#L11-L14)) says model strings are *mode-scoped*: the free Veo tier is not a valid `mode:"image"` model, so images get the cheapest listed image model instead.
 
 **(d) Gotchas.** Because `setFlowConfig` has no UI, changing `baseUrl`, turning `testMode` off, or pinning a `projectId` means **editing this file** (or calling it from code). The `concurrency` comment notes FlowPilot itself "allows max 6 generations in flight"; our local 2 is well under that.
 
 ---
 
-### 5.7 [src/gen/flow/flowClient.ts](../../src/gen/flow/flowClient.ts) — the only file that talks HTTP
+### 5.7 [src/plugins/google-flow-nodes/client.ts](../../src/plugins/google-flow-nodes/client.ts) — the only file that talks HTTP
 
-**(a) Purpose.** Implements `FlowTransport` against the FlowPilot service: **submit → poll → download** ([flowClient.ts:1-30](../../src/gen/flow/flowClient.ts#L1-L30)). The header calls it *"THE ONLY FILE THAT TALKS HTTP"* — read that as "the only file in the generation engine that talks HTTP". Elsewhere in the app, `docsStore.ts` calls `fetch` to reach OpenRouter for AI structuring ([docsStore.ts:318](../../src/docs/docsStore.ts#L318), chapter 12), and a few library/panel files call `fetch` on local media URLs to read bytes (chapter 11). The header lists the wire rules it honours: exact mode-scoped model strings; image settings must not carry `seconds`/`subMode`; `quantity` is always `"x1"` (*"each canvas card is its own FlowPilot job, so the existing per-card lifecycle/undo/batch contract stays intact"*); frames mode needs a `role:"start"` reference which is not plumbed; no auth because the Google login lives in FlowPilot's Chrome profile.
+**(a) Purpose.** Implements `FlowTransport` against the FlowPilot service: **submit → poll → download** ([flowClient.ts:1-30](../../src/plugins/google-flow-nodes/client.ts#L1-L30)). The header calls it *"THE ONLY FILE THAT TALKS HTTP"* — read that as "the only file in the generation engine that talks HTTP". Elsewhere in the app, `docsStore.ts` calls `fetch` to reach OpenRouter for AI structuring ([docsStore.ts:318](../../src/docs/docsStore.ts#L318), chapter 12), and a few library/panel files call `fetch` on local media URLs to read bytes (chapter 11). The header lists the wire rules it honours: exact mode-scoped model strings; image settings must not carry `seconds`/`subMode`; `quantity` is always `"x1"` (*"each canvas card is its own FlowPilot job, so the existing per-card lifecycle/undo/batch contract stays intact"*); frames mode needs a `role:"start"` reference which is not plumbed; no auth because the Google login lives in FlowPilot's Chrome profile.
 
 **(b) Exports.**
 
 | Export | Lines | What | Who uses |
 | --- | --- | --- | --- |
-| `flowTransport: FlowTransport` | [313-369](../../src/gen/flow/flowClient.ts#L313-L369) | `generateImage`, `generateVideo` | [engine.ts:74](../../src/gen/engine.ts#L74) |
+| `flowTransport: FlowTransport` | [313-369](../../src/plugins/google-flow-nodes/client.ts#L313-L369) | `generateImage`, `generateVideo` | [engine.ts:74](../../src/plugins/gen-kit/engine.ts#L74) |
 
 Private pieces, in order of appearance:
 
-- **Wire shapes** ([flowClient.ts:45-85](../../src/gen/flow/flowClient.ts#L45-L85)): `SubmitResponse { success, accepted?, valid?, errors?, jobId?, status?, error? }`, `JobClip { mediaName?, tileId?, isVideo?, localFile?, clipUrl?, thumbUrl? }`, `JobResult { expectedCount?, completedCount?, failedCount?, missingCount?, errors?, clips? }`, `GenerationJob { jobId, status, phase?, error?, result? }`, `JobResponse { success, job?, error? }`. These are what FlowPilot sends back; only some fields are used (`accepted`, `jobId`, `errors`, `status`, `error`, `result.clips[0].clipUrl/thumbUrl/mediaName`, `result.errors[].message`).
-- **`requireConfig()`** ([flowClient.ts:89-100](../../src/gen/flow/flowClient.ts#L89-L100)): blank `baseUrl` → throw `NOT_CONFIGURED` **before any network**; strips a trailing slash. Test: [flowEngine.test.ts:331-345](../../tests/flowEngine.test.ts#L331-L345).
-- **`fetchJson(url, init)`** ([flowClient.ts:107-137](../../src/gen/flow/flowClient.ts#L107-L137)) — the error mapper:
+- **Wire shapes** ([flowClient.ts:45-85](../../src/plugins/google-flow-nodes/client.ts#L45-L85)): `SubmitResponse { success, accepted?, valid?, errors?, jobId?, status?, error? }`, `JobClip { mediaName?, tileId?, isVideo?, localFile?, clipUrl?, thumbUrl? }`, `JobResult { expectedCount?, completedCount?, failedCount?, missingCount?, errors?, clips? }`, `GenerationJob { jobId, status, phase?, error?, result? }`, `JobResponse { success, job?, error? }`. These are what FlowPilot sends back; only some fields are used (`accepted`, `jobId`, `errors`, `status`, `error`, `result.clips[0].clipUrl/thumbUrl/mediaName`, `result.errors[].message`).
+- **`requireConfig()`** ([flowClient.ts:89-100](../../src/plugins/google-flow-nodes/client.ts#L89-L100)): blank `baseUrl` → throw `NOT_CONFIGURED` **before any network**; strips a trailing slash. Test: [flowEngine.test.ts:331-345](../../tests/flowEngine.test.ts#L331-L345).
+- **`fetchJson(url, init)`** ([flowClient.ts:107-137](../../src/plugins/google-flow-nodes/client.ts#L107-L137)) — the error mapper:
   - `fetch` throws → `FlowApiError("Could not reach FlowPilot.", { code: "NETWORK", detail: <message+stack+CHECKLIST> })`.
   - non-2xx → read the body; if it parses as `{ error }` use that text, else `"FlowPilot responded <status>."`; code `HTTP`, `status`, `detail = body.slice(0, 4000)`.
   - 2xx but not JSON → `BAD_RESPONSE` with the body as detail.
   - otherwise return the parsed object.
-- **`fetchBytes(url)`** ([flowClient.ts:140-162](../../src/gen/flow/flowClient.ts#L140-L162)): same idea for binary; on success `res.blob()`. On error the endpoint *"emits the envelope"*, so the body is parsed for `error`.
-- **`pollUntil(check, label)`** ([flowClient.ts:165-179](../../src/gen/flow/flowClient.ts#L165-L179)): loop forever: `hit = await check()`; return if defined; if `Date.now() - t0 > pollTimeoutMs` throw `TIMEOUT` (*"Timed out waiting for job J1."*, detail shows seconds waited); else sleep `pollIntervalMs`.
-- **`WIRE_MODEL`** ([flowClient.ts:185-190](../../src/gen/flow/flowClient.ts#L185-L190)) maps app ids to FlowPilot strings: `nano-banana-pro → "Nano Banana Pro"`, `nano-banana-2 → "Nano Banana 2"`, `veo-3-1 → "Veo 3.1 - Lite [Lower Priority]"`, `omni-flash → "Omni Flash"`. The comment: *"keep every production default on the free video tier so nothing ever silently burns credits — upgrade the map deliberately when a paid tier is intended."* So even with `testMode` off, `veo-3-1` maps to the **Lite** tier.
-- **`wireModel(appId, mode)`** ([flowClient.ts:192-194](../../src/gen/flow/flowClient.ts#L192-L194)) = `effectiveModel(WIRE_MODEL[appId] ?? appId, mode)` — map, then apply the test override.
-- **`FlowPilotSettings`** ([flowClient.ts:198-205](../../src/gen/flow/flowClient.ts#L198-L205)): `mode, modelName, aspectRatio, quantity, subMode?, seconds?`.
-- **`runJob(baseUrl, projectId, prompt, settings, ctx, logTag)`** ([flowClient.ts:214](../../src/gen/flow/flowClient.ts#L214)) — the shared submit/poll/pick; `ctx.signal` rides on every fetch and `ctx.progress` is called on every poll (Phase 4):
-  1. payload `{ prompt, settings, ...(projectId ? { projectId } : {}) }` ([216](../../src/gen/flow/flowClient.ts#L216)); debug line with the JSON as detail; `POST {baseUrl}/api/generate-and-return` with `Content-Type: application/json` ([218-222](../../src/gen/flow/flowClient.ts#L218-L222)).
-  2. `accepted === false` or no `jobId` → `JOB_FAILED` *"FlowPilot refused the request (settings validation)."* with the `errors` map flattened to `field: message` lines as detail ([223-229](../../src/gen/flow/flowClient.ts#L223-L229)). Test: [flowEngine.test.ts:269-285](../../tests/flowEngine.test.ts#L269-L285).
-  3. info line *"job accepted → J1, waiting for Google Flow"*; progress note "job accepted — waiting for Google Flow" ([240](../../src/gen/flow/flowClient.ts#L240)).
-  4. poll loop ([241-268](../../src/gen/flow/flowClient.ts#L241-L268)): `GET {baseUrl}/api/generation-job?jobId=<encoded>`; no `job` in the response → `BAD_RESPONSE`; status change → debug line `job J1: a → b (Ns)` with the job JSON; every 10 unchanged polls → `still <status>`; **every** poll → `ctx.progress("still <status> at Google, Ns")` ([267](../../src/gen/flow/flowClient.ts#L267)) — the run's heartbeat, so a long Google queue never looks stalled; the sleep between polls is `abortableSleep` and an abort throws `CANCELLED` plus the honesty line *"cancelled — FlowPilot may still finish it server-side; we stopped listening"* ([278](../../src/gen/flow/flowClient.ts#L278)); `"failed"` → `JOB_FAILED` with **Google's own `job.error` text** as the message (test: [flowEngine.test.ts:287-306](../../tests/flowEngine.test.ts#L287-L306)); `"complete"` → return the job.
-  5. info line *"job J1 complete in Ns — downloading media"*; `clips[0]` must have a `clipUrl`, else `JOB_FAILED` with the first `result.errors[].message` or *"Job completed but delivered no media."* ([272-279](../../src/gen/flow/flowClient.ts#L272-L279)).
-- **`inspectImage(blob, fallback)`** ([flowClient.ts:287-309](../../src/gen/flow/flowClient.ts#L287-L309)): no `createImageBitmap`/`document` (tests) → fallback size + grey `#3a3a44`; else decode with `createImageBitmap` (a browser function that turns image bytes into a drawable picture), draw it onto a **1×1 canvas** (the browser averages all pixels into that one), read the pixel → `#rrggbb`, real `bmp.width/height`; any error → fallback.
-- **`flowTransport.generateImage`** ([flowClient.ts:314-331](../../src/gen/flow/flowClient.ts#L314-L331)): settings as in §4.1 step 9; `runJob`; `fetchBytes(baseUrl + clip.clipUrl)` (clipUrl is **relative**, so it is prefixed — pinned by the test at [flowEngine.test.ts:230-232](../../tests/flowEngine.test.ts#L230-L232)); `inspectImage`; debug `image done → <mediaName> w×h (KB)`.
-- **`flowTransport.generateVideo`** ([flowClient.ts:333-368](../../src/gen/flow/flowClient.ts#L333-L368)): settings add `subMode` and `seconds: "<n>s"`; `runJob`; clip bytes; poster best-effort (warn lines at [359](../../src/gen/flow/flowClient.ts#L359) and [361](../../src/gen/flow/flowClient.ts#L361)); `avgColor` from the poster; width/height = requested.
+- **`fetchBytes(url)`** ([flowClient.ts:140-162](../../src/plugins/google-flow-nodes/client.ts#L140-L162)): same idea for binary; on success `res.blob()`. On error the endpoint *"emits the envelope"*, so the body is parsed for `error`.
+- **`pollUntil(check, label)`** ([flowClient.ts:165-179](../../src/plugins/google-flow-nodes/client.ts#L165-L179)): loop forever: `hit = await check()`; return if defined; if `Date.now() - t0 > pollTimeoutMs` throw `TIMEOUT` (*"Timed out waiting for job J1."*, detail shows seconds waited); else sleep `pollIntervalMs`.
+- **`WIRE_MODEL`** ([flowClient.ts:185-190](../../src/plugins/google-flow-nodes/client.ts#L185-L190)) maps app ids to FlowPilot strings: `nano-banana-pro → "Nano Banana Pro"`, `nano-banana-2 → "Nano Banana 2"`, `veo-3-1 → "Veo 3.1 - Lite [Lower Priority]"`, `omni-flash → "Omni Flash"`. The comment: *"keep every production default on the free video tier so nothing ever silently burns credits — upgrade the map deliberately when a paid tier is intended."* So even with `testMode` off, `veo-3-1` maps to the **Lite** tier.
+- **`wireModel(appId, mode)`** ([flowClient.ts:192-194](../../src/plugins/google-flow-nodes/client.ts#L192-L194)) = `effectiveModel(WIRE_MODEL[appId] ?? appId, mode)` — map, then apply the test override.
+- **`FlowPilotSettings`** ([flowClient.ts:198-205](../../src/plugins/google-flow-nodes/client.ts#L198-L205)): `mode, modelName, aspectRatio, quantity, subMode?, seconds?`.
+- **`runJob(baseUrl, projectId, prompt, settings, ctx, logTag)`** ([flowClient.ts:214](../../src/plugins/google-flow-nodes/client.ts#L214)) — the shared submit/poll/pick; `ctx.signal` rides on every fetch and `ctx.progress` is called on every poll (Phase 4):
+  1. payload `{ prompt, settings, ...(projectId ? { projectId } : {}) }` ([216](../../src/plugins/google-flow-nodes/client.ts#L216)); debug line with the JSON as detail; `POST {baseUrl}/api/generate-and-return` with `Content-Type: application/json` ([218-222](../../src/plugins/google-flow-nodes/client.ts#L218-L222)).
+  2. `accepted === false` or no `jobId` → `JOB_FAILED` *"FlowPilot refused the request (settings validation)."* with the `errors` map flattened to `field: message` lines as detail ([223-229](../../src/plugins/google-flow-nodes/client.ts#L223-L229)). Test: [flowEngine.test.ts:269-285](../../tests/flowEngine.test.ts#L269-L285).
+  3. info line *"job accepted → J1, waiting for Google Flow"*; progress note "job accepted — waiting for Google Flow" ([240](../../src/plugins/google-flow-nodes/client.ts#L240)).
+  4. poll loop ([241-268](../../src/plugins/google-flow-nodes/client.ts#L241-L268)): `GET {baseUrl}/api/generation-job?jobId=<encoded>`; no `job` in the response → `BAD_RESPONSE`; status change → debug line `job J1: a → b (Ns)` with the job JSON; every 10 unchanged polls → `still <status>`; **every** poll → `ctx.progress("still <status> at Google, Ns")` ([267](../../src/plugins/google-flow-nodes/client.ts#L267)) — the run's heartbeat, so a long Google queue never looks stalled; the sleep between polls is `abortableSleep` and an abort throws `CANCELLED` plus the honesty line *"cancelled — FlowPilot may still finish it server-side; we stopped listening"* ([278](../../src/plugins/google-flow-nodes/client.ts#L278)); `"failed"` → `JOB_FAILED` with **Google's own `job.error` text** as the message (test: [flowEngine.test.ts:287-306](../../tests/flowEngine.test.ts#L287-L306)); `"complete"` → return the job.
+  5. info line *"job J1 complete in Ns — downloading media"*; `clips[0]` must have a `clipUrl`, else `JOB_FAILED` with the first `result.errors[].message` or *"Job completed but delivered no media."* ([272-279](../../src/plugins/google-flow-nodes/client.ts#L272-L279)).
+- **`inspectImage(blob, fallback)`** ([flowClient.ts:287-309](../../src/plugins/google-flow-nodes/client.ts#L287-L309)): no `createImageBitmap`/`document` (tests) → fallback size + grey `#3a3a44`; else decode with `createImageBitmap` (a browser function that turns image bytes into a drawable picture), draw it onto a **1×1 canvas** (the browser averages all pixels into that one), read the pixel → `#rrggbb`, real `bmp.width/height`; any error → fallback.
+- **`flowTransport.generateImage`** ([flowClient.ts:314-331](../../src/plugins/google-flow-nodes/client.ts#L314-L331)): settings as in §4.1 step 9; `runJob`; `fetchBytes(baseUrl + clip.clipUrl)` (clipUrl is **relative**, so it is prefixed — pinned by the test at [flowEngine.test.ts:230-232](../../tests/flowEngine.test.ts#L230-L232)); `inspectImage`; debug `image done → <mediaName> w×h (KB)`.
+- **`flowTransport.generateVideo`** ([flowClient.ts:333-368](../../src/plugins/google-flow-nodes/client.ts#L333-L368)): settings add `subMode` and `seconds: "<n>s"`; `runJob`; clip bytes; poster best-effort (warn lines at [359](../../src/plugins/google-flow-nodes/client.ts#L359) and [361](../../src/plugins/google-flow-nodes/client.ts#L361)); `avgColor` from the poster; width/height = requested.
 
-**(c) The NETWORK failure checklist**, verbatim from [flowClient.ts:116-118](../../src/gen/flow/flowClient.ts#L116-L118):
+**(c) The NETWORK failure checklist**, verbatim from [flowClient.ts:116-118](../../src/plugins/google-flow-nodes/client.ts#L116-L118):
 
 > Checklist: is FlowPilot running (run.py, http://127.0.0.1:8001)? If it is and this is a browser/webview fetch, the service may need CORS headers for this origin (FastAPI CORSMiddleware).
 
@@ -682,15 +685,15 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 
 ### 7.1 Patterns, with evidence
 
-- **Seam / Strategy (pluggable transport).** (Strategy = the design-pattern name for "several interchangeable ways to do one job, picked at runtime".) Two implementations of one interface, chosen at runtime by a one-line switch ([engine.ts:73-75](../../src/gen/engine.ts#L73-L75)). The comment in `placeholder.ts` says it directly: *"They implement FlowTransport so the engine can swap between 'placeholder' and 'flow' without caring which is behind the seam."* What it buys: every higher layer (cards, batches, piles, undo, tests) is written once and works with both.
-- **Dependency inversion.** (= the high-level code depends on an interface, and the low-level details are written to fit that interface — not the other way round.) The engine depends on the *abstract* `FlowTransport` ([flowTypes.ts:61-64](../../src/gen/flow/flowTypes.ts#L61-L64)), not on HTTP. `flowTypes.ts` header: *"every endpoint path, auth header, and poll shape goes there [flowClient] and ONLY there."* The concrete HTTP details are pushed to the edge.
-- **Bounded worker pool with priority lanes.** (Worker pool = a fixed number of "slots" that take work from a waiting line; "bounded" = never more than that many at once.) `jobQueue` is a fixed-size pool (`concurrency`) fed by three FIFO arrays ([jobQueue.ts:34-52](../../src/gen/jobQueue.ts#L34-L52)). The header ties it to the media `IngestQueue` ("like ingestQueue") — same idea (and the same default of 2, [ingestQueue.ts:17](../../src/media/ingestQueue.ts#L17), chapter 08), plus lanes and narration.
-- **Adapter.** The engine translates `GenerateRequest` (app words) into `FlowImageRequest` (transport words), adding `width/height` from `ASPECT_RENDER` ([engine.ts:106-114](../../src/gen/engine.ts#L106-L114)).
-- **Observer / callbacks for lifecycle.** (Observer = "tell me when something happens" — the interested party hands over a function and gets called back.) `onPhase` lets the queue tell the card about transitions without the queue knowing what a card is ([jobQueue.ts:153](../../src/gen/jobQueue.ts#L153) queued, [107](../../src/gen/jobQueue.ts#L107) generating, [131](../../src/gen/jobQueue.ts#L131) ready, [145](../../src/gen/jobQueue.ts#L145) failed, [99](../../src/gen/jobQueue.ts#L99) cancelled).
-- **Errors as data with two audiences.** `FlowApiError { code, status, detail }` + `errorParts` produce a short string for the card and a long one for the terminal copy button ([flowTypes.ts:76-103](../../src/gen/flow/flowTypes.ts#L76-L103)). The queue logs and re-throws so that *"the caller owns marking its card failed"*.
+- **Seam / Strategy (pluggable transport).** (Strategy = the design-pattern name for "several interchangeable ways to do one job, picked at runtime".) Two implementations of one interface, chosen at runtime by a one-line switch ([engine.ts:73-75](../../src/plugins/gen-kit/engine.ts#L73-L75)). The comment in `placeholder.ts` says it directly: *"They implement FlowTransport so the engine can swap between 'placeholder' and 'flow' without caring which is behind the seam."* What it buys: every higher layer (cards, batches, piles, undo, tests) is written once and works with both.
+- **Dependency inversion.** (= the high-level code depends on an interface, and the low-level details are written to fit that interface — not the other way round.) The engine depends on the *abstract* `FlowTransport` ([flowTypes.ts:61-64](../../src/plugins/gen-kit/transport.ts#L61-L64)), not on HTTP. `flowTypes.ts` header: *"every endpoint path, auth header, and poll shape goes there [flowClient] and ONLY there."* The concrete HTTP details are pushed to the edge.
+- **Bounded worker pool with priority lanes.** (Worker pool = a fixed number of "slots" that take work from a waiting line; "bounded" = never more than that many at once.) `jobQueue` is a fixed-size pool (`concurrency`) fed by three FIFO arrays ([jobQueue.ts:34-52](../../src/plugins/gen-kit/jobQueue.ts#L34-L52)). The header ties it to the media `IngestQueue` ("like ingestQueue") — same idea (and the same default of 2, [ingestQueue.ts:17](../../src/media/ingestQueue.ts#L17), chapter 08), plus lanes and narration.
+- **Adapter.** The engine translates `GenerateRequest` (app words) into `FlowImageRequest` (transport words), adding `width/height` from `ASPECT_RENDER` ([engine.ts:106-114](../../src/plugins/gen-kit/engine.ts#L106-L114)).
+- **Observer / callbacks for lifecycle.** (Observer = "tell me when something happens" — the interested party hands over a function and gets called back.) `onPhase` lets the queue tell the card about transitions without the queue knowing what a card is ([jobQueue.ts:153](../../src/plugins/gen-kit/jobQueue.ts#L153) queued, [107](../../src/plugins/gen-kit/jobQueue.ts#L107) generating, [131](../../src/plugins/gen-kit/jobQueue.ts#L131) ready, [145](../../src/plugins/gen-kit/jobQueue.ts#L145) failed, [99](../../src/plugins/gen-kit/jobQueue.ts#L99) cancelled).
+- **Errors as data with two audiences.** `FlowApiError { code, status, detail }` + `errorParts` produce a short string for the card and a long one for the terminal copy button ([flowTypes.ts:76-103](../../src/plugins/gen-kit/transport.ts#L76-L103)). The queue logs and re-throws so that *"the caller owns marking its card failed"*.
 - **Centralised narration (pub/sub through a store).** (pub/sub = publish/subscribe: writers "publish" lines without knowing who reads them; readers "subscribe" and get told when something new arrives.) Everyone writes to one zustand store; the panel subscribes. This is what makes the terminal the "debugging surface" the comments talk about ([terminalStore.ts:48](../../src/terminal/terminalStore.ts#L48)).
-- **Safe-by-default configuration.** `testMode: true` + `WIRE_MODEL` on the Lite tier means the app cannot accidentally spend on a paid video tier; the comments say so in three places ([flowConfig.ts:7-18](../../src/gen/flow/flowConfig.ts#L7-L18), [flowClient.ts:181-184](../../src/gen/flow/flowClient.ts#L181-L184), [engine.ts:14-15](../../src/gen/engine.ts#L14-L15)).
-- **Loud failure over silent fake.** The default mode in the app is `flow`, so a missing FlowPilot produces a red card and a checklist instead of a believable fake ([engine.ts:28-37](../../src/gen/engine.ts#L28-L37)).
+- **Safe-by-default configuration.** `testMode: true` + `WIRE_MODEL` on the Lite tier means the app cannot accidentally spend on a paid video tier; the comments say so in three places ([flowConfig.ts:7-18](../../src/plugins/google-flow-nodes/config.ts#L7-L18), [flowClient.ts:181-184](../../src/plugins/google-flow-nodes/client.ts#L181-L184), [engine.ts:14-15](../../src/plugins/gen-kit/engine.ts#L14-L15)).
+- **Loud failure over silent fake.** The default mode in the app is `flow`, so a missing FlowPilot produces a red card and a checklist instead of a believable fake ([engine.ts:28-37](../../src/plugins/gen-kit/engine.ts#L28-L37)).
 
 ### 7.2 Trade-offs
 
@@ -711,10 +714,10 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 
 ### 7.4 How you would extend it
 
-- **Add a third transport (say, a direct API):** implement `FlowTransport` in a new file; add a mode string to `EngineMode` ([engine.ts:26](../../src/gen/engine.ts#L26)); extend `transport()` ([engine.ts:73-75](../../src/gen/engine.ts#L73-L75)), `engineBanner()` and the chip's toggle logic ([TerminalPanel.tsx:106](../../src/terminal/TerminalPanel.tsx#L106)). Nothing in genFeature changes.
-- **Add a model:** one entry in `MODELS`/`VIDEO_MODELS` ([models.ts:19](../../src/gen/models.ts#L19), [87](../../src/gen/models.ts#L87)), the id in `ModelId`/`VideoModelId` ([types.ts:17-19](../../src/types.ts#L17-L19)), and its FlowPilot string in `WIRE_MODEL` ([flowClient.ts:185-190](../../src/gen/flow/flowClient.ts#L185-L190)).
+- **Add a third transport (say, a direct API):** implement `FlowTransport` in a new file; add a mode string to `EngineMode` ([engine.ts:26](../../src/plugins/gen-kit/engine.ts#L26)); extend `transport()` ([engine.ts:73-75](../../src/plugins/gen-kit/engine.ts#L73-L75)), `engineBanner()` and the chip's toggle logic ([TerminalPanel.tsx:106](../../src/terminal/TerminalPanel.tsx#L106)). Nothing in genFeature changes.
+- **Add a model:** one entry in `MODELS`/`VIDEO_MODELS` ([models.ts:19](../../src/plugins/gen-kit/catalog.ts#L19), [87](../../src/plugins/gen-kit/catalog.ts#L87)), the id in `ModelId`/`VideoModelId` ([types.ts:17-19](../../src/types.ts#L17-L19)), and its FlowPilot string in `WIRE_MODEL` ([flowClient.ts:185-190](../../src/plugins/google-flow-nodes/client.ts#L185-L190)).
 - **Really use priority:** pass `priority` from the caller (nothing does today), and/or call `effectivePriority` in the engine; add a wire field in `FlowPilotSettings` if FlowPilot supports one.
-- **Send references:** extend `FlowVideoRequest`/`FlowImageRequest` with reference data, have genFeature collect the ref nodes' blobs, and add the upload step in `flowClient` — the comment at [flowClient.ts:24-27](../../src/gen/flow/flowClient.ts#L24-L27) marks this as the known gap.
+- **Send references:** extend `FlowVideoRequest`/`FlowImageRequest` with reference data, have genFeature collect the ref nodes' blobs, and add the upload step in `flowClient` — the comment at [flowClient.ts:24-27](../../src/plugins/google-flow-nodes/client.ts#L24-L27) marks this as the known gap.
 - **Turn off test mode / change the URL:** today, edit `flowConfig.ts` or call `setFlowConfig` from code; a Settings UI would call `setFlowConfig` (chapter 13 is where settings live).
 - **A new terminal tag:** just call `term.info("mytag", …)` — no registration needed.
 
@@ -723,10 +726,10 @@ Runs under Vitest in Node (no window, no DOM; `fake-indexeddb/auto` at [line 7](
 ## 8. Things that trip people up
 
 1. **"Generating…" does not mean Google started.** In flow mode the card flips to `generating` when the *local queue* starts the job — before the POST. What FlowPilot reports arrives as **progress notes** on the run ("still queued at Google, 45 s", every poll) — see them in the Processes tab or on `run.progress`; the terminal's `[flow] job J1: queued → generating` line marks the real server-side moment.
-2. **Priority is a no-op today.** No production caller passes `priority`; `effectivePriority` is called only by the test; the wire carries no priority. All jobs are `normal`. The engine header's "at low priority" ([engine.ts:15](../../src/gen/engine.ts#L15)) is aspirational.
-3. **The picker lies on purpose in test mode.** The card says Nano Banana Pro / Veo 3.1; the wire says Nano Banana 2 / Veo 3.1 Lite. That is the documented test discipline, not a bug ([flowConfig.ts:16-17](../../src/gen/flow/flowConfig.ts#L16-L17)). Note too that even with `testMode` off, `veo-3-1` maps to the **Lite** tier via `WIRE_MODEL`.
+2. **Priority is a no-op today.** No production caller passes `priority`; `effectivePriority` is called only by the test; the wire carries no priority. All jobs are `normal`. The engine header's "at low priority" ([engine.ts:15](../../src/plugins/gen-kit/engine.ts#L15)) is aspirational.
+3. **The picker lies on purpose in test mode.** The card says Nano Banana Pro / Veo 3.1; the wire says Nano Banana 2 / Veo 3.1 Lite. That is the documented test discipline, not a bug ([flowConfig.ts:16-17](../../src/plugins/google-flow-nodes/config.ts#L16-L17)). Note too that even with `testMode` off, `veo-3-1` maps to the **Lite** tier via `WIRE_MODEL`.
 4. **Your references are not sent to FlowPilot.** The canvas shows first/last frames and ingredient piles, but `generateVideo` sends only prompt + settings. Frames mode therefore fails at FlowPilot's validator until upload is plumbed.
-5. **FlowPilot and `docs.html` are not in this repo.** Grep finds `docs.html` and `run.py` only inside code comments (`flowClient.ts`, `flowConfig.ts`, `flowTypes.ts`, one line of `TerminalPanel.tsx`), two error-message strings in `flowClient.ts` (the `NOT_CONFIGURED` detail at [flowClient.ts:95-96](../../src/gen/flow/flowClient.ts#L95-L96) and the NETWORK checklist at [flowClient.ts:116](../../src/gen/flow/flowClient.ts#L116)), and the tests — never as a real file. You need the separate FlowPilot program running at `127.0.0.1:8001` (and it may need CORS for the webview origin).
+5. **FlowPilot and `docs.html` are not in this repo.** Grep finds `docs.html` and `run.py` only inside code comments (`flowClient.ts`, `flowConfig.ts`, `flowTypes.ts`, one line of `TerminalPanel.tsx`), two error-message strings in `flowClient.ts` (the `NOT_CONFIGURED` detail at [flowClient.ts:95-96](../../src/plugins/google-flow-nodes/client.ts#L95-L96) and the NETWORK checklist at [flowClient.ts:116](../../src/plugins/google-flow-nodes/client.ts#L116)), and the tests — never as a real file. You need the separate FlowPilot program running at `127.0.0.1:8001` (and it may need CORS for the webview origin).
 6. **Default engine differs by environment.** App window → `flow` (unless you toggled); tests → `placeholder`. The stored toggle is in `localStorage["bcv:engine-mode"]`.
 7. **`setFlowConfig` has no UI.** `baseUrl`, `projectId`, `testMode`, `concurrency`, poll settings are code-only.
 8. **Stale tooltips:** the Run buttons still say "Generate (placeholder renders for now)" ([ImageGenNode.tsx:127](../../src/canvas/nodes/ImageGenNode.tsx#L127), [VideoGenNode.tsx:167](../../src/canvas/nodes/VideoGenNode.tsx#L167)) although the app defaults to FlowPilot.

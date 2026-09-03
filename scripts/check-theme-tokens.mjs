@@ -46,6 +46,17 @@ if (update || !existsSync(baselineUrl)) {
 }
 if (/font-family:\s*ui-monospace/.test(below)) problems.push("a raw ui-monospace stack remains below :root — use var(--font-mono)");
 
+// 4. every FALLBACK-LESS var(--x) used below :root must resolve to a :root
+//    token — an unresolvable var() silently voids the whole declaration
+//    (FP1-1 review: .unknown-card lost its entire border to a misspelled
+//    token and nothing went red). A var() WITH a fallback (var(--x, 120px))
+//    is exempt: the fallback makes it valid by construction.
+const defined = new Set(rk);
+const used = new Set();
+for (const m of below.matchAll(/var\(\s*(--[a-z0-9-]+)\s*\)/gi)) used.add(m[1]);
+const unresolved = [...used].filter((t) => !defined.has(t)).sort();
+if (unresolved.length) problems.push(`var() of UNDEFINED tokens below :root (a typo silently voids the declaration — define the token or give the var() a fallback): ${unresolved.join(", ")}`);
+
 if (problems.length) {
   console.error("theme-token gate FAILED:\n  " + problems.join("\n  "));
   process.exit(1);

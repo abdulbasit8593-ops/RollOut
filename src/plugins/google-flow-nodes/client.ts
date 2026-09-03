@@ -43,7 +43,7 @@ import {
   type TransportCtx,
 } from "../gen-kit/transport";
 import { parseModelCatalog, runProviderJob, type GenerationProvider, type GenPollStatus, type GenRequest } from "../gen-kit/provider";
-import { registerGenerationProvider } from "../gen-kit/registry";
+import { registerGenerationProvider, unregisterGenerationProvider } from "../gen-kit/registry";
 import { configureProviderRuntime } from "../gen-kit/runtime";
 import { SPEND_WORD } from "./settings";
 import { term } from "../terminal/store";
@@ -177,20 +177,15 @@ async function fetchBytes(url: string, signal?: AbortSignal): Promise<Blob> {
   return res.blob();
 }
 
-/** App model ids → FlowPilot's exact model strings (docs.html list; also in
- *  models.json as wireId — tests pin the two sources against each other).
- *  Only used when testMode is off; keep every production default on the free
- *  video tier so nothing ever silently burns credits — upgrade the map
- *  deliberately when a paid tier is intended. Unknown ids pass through. */
-const WIRE_MODEL: Record<string, string> = {
-  "nano-banana-pro": "Nano Banana Pro",
-  "nano-banana-2": "Nano Banana 2",
-  "veo-3-1": "Veo 3.1 - Lite [Lower Priority]",
-  "omni-flash": "Omni Flash",
-};
-
+/** App model id → FlowPilot's exact wire string, FROM THE CATALOG (review S4:
+ *  models.json's wireId used to be dead data beside a hardcoded map — one
+ *  authority now; the wire strings are byte-identical, flowEngine's request
+ *  pins prove it, and veo-3-1's wireId deliberately stays the free Lite tier).
+ *  Test mode still forces the cheapest tier per mode via effectiveModel
+ *  (config.ts); an id the catalog doesn't know passes through unchanged. */
 function wireModel(appId: string, mode: "image" | "video"): string {
-  return effectiveModel(WIRE_MODEL[appId] ?? appId, mode);
+  const entry = MODELS.find((m) => m.id === appId);
+  return effectiveModel(entry?.wireId ?? appId, mode);
 }
 
 /* --------------------------- the provider proper -------------------------- */
@@ -237,8 +232,10 @@ export const googleFlowProvider: GenerationProvider = {
   label: "Google Flow (FlowPilot)",
   models: MODELS,
   capabilities(modelId) {
-    const m = this.models.find((x) => x.id === modelId) ?? this.models[0];
-    if (!m) throw new GenApiError(`No model "${modelId}" in the Google Flow catalog.`, { code: "BAD_RESPONSE" });
+    // no cross-kind fallback (review N6): answering an unknown VIDEO id with an
+    // image model's capabilities would be a silent lie — unknown ids throw
+    const m = this.models.find((x) => x.id === modelId);
+    if (!m) throw new GenApiError(`No model "${modelId}" in the Google Flow catalog.`, { code: "BAD_RESPONSE", detail: `known: ${this.models.map((x) => x.id).join(", ")}` });
     return m.capabilities;
   },
 
@@ -366,15 +363,22 @@ async function runFlowJob(req: GenRequest, ctx: TransportCtx | undefined): Promi
     const blob = await runProviderJob(tracked, req, ctx);
     return { blob, jobId };
   } catch (e) {
-    if (isCancellation(e) && jobId) {
-      const t = jobs.get(jobId);
+    if (isCancellation(e)) {
+      const t = jobId ? jobs.get(jobId) : undefined;
       if (t?.complete) {
         term.withCtx(ctx?.ctx).info("flow", `media download cancelled — job ${jobId} finished server-side; the media exists and credits were spent`);
       } else if (t) {
         // the honest line: we can stop listening, we cannot recall a job Google already has
         term.withCtx(ctx?.ctx).info("flow", `${t.logTag} job ${jobId} cancelled after ${elapsed(t)} — FlowPilot may still finish it server-side; we stopped listening`);
+      } else {
+        // cancelled DURING submit: the POST may have been accepted before the
+        // abort landed — an orphaned job is possible and the user must know (review S5)
+        term.withCtx(ctx?.ctx).info("flow", "cancelled during submit — FlowPilot may have accepted a job we never learned the id of; check its queue if credits matter");
       }
     }
+    // a job we gave up on keeps no bookkeeping (review S12) — EXCEPT a completed
+    // one, whose clip the video path still needs for the poster (cleaned there)
+    if (jobId && !jobs.get(jobId)?.complete) jobs.delete(jobId);
     throw e;
   }
 }
@@ -416,7 +420,8 @@ export const flowTransport: GenTransport = {
   async generateImage(req: GenImageRequest, ctx?: TransportCtx): Promise<GenImageResult> {
     term.debug("flow", `image submit → ${wireModel(String(req.model), "image")} ${req.aspect}`, `prompt: ${req.prompt}`);
     const genReq: GenRequest = { kind: "image", modelId: String(req.model), prompt: req.prompt, aspect: req.aspect, refs: [], extras: {} };
-    const { blob } = await runFlowJob(genReq, ctx);
+    const { blob, jobId } = await runFlowJob(genReq, ctx);
+    jobs.delete(jobId); // the job is fully consumed — no per-job state outlives it (review S12)
     const { width, height, avgColor } = await inspectImage(blob, { w: req.width, h: req.height });
     term.debug("flow", `image done → ${width}×${height} (${Math.round(blob.size / 1024)} KB)`);
     return { blob, width, height, avgColor };
@@ -434,21 +439,34 @@ export const flowTransport: GenTransport = {
       extras: { subMode: req.subMode },
     };
     const { blob, jobId } = await runFlowJob(genReq, ctx);
-    const poster = await downloadPoster(jobId, ctx);
-    const { avgColor } = await inspectImage(poster, { w: req.width, h: req.height });
-    term.debug("flow", `video done → ${Math.round(blob.size / 1024)} KB`);
-    return { blob, poster, width: req.width, height: req.height, avgColor };
+    try {
+      const poster = await downloadPoster(jobId, ctx);
+      const { avgColor } = await inspectImage(poster, { w: req.width, h: req.height });
+      term.debug("flow", `video done → ${Math.round(blob.size / 1024)} KB`);
+      return { blob, poster, width: req.width, height: req.height, avgColor };
+    } finally {
+      jobs.delete(jobId); // the poster was the last reader — no per-job state outlives the job (review S12)
+    }
   },
 };
 
-// Register at module evaluation (the nodeManifests pattern — HMR-safe: the
-// same object twice is a no-op). The engine resolves the transport from the
-// kit registry; nothing outside this plugin imports this file. The runtime
-// seam answers core's test-mode/concurrency/spend-word questions from THIS
-// plugin's live settings (I15: core never reads provider config directly).
-registerGenerationProvider(googleFlowProvider, { transport: flowTransport });
-configureProviderRuntime({
-  testMode: () => getFlowConfig().testMode,
-  concurrency: () => getFlowConfig().concurrency,
-  spendWord: SPEND_WORD,
-});
+/**
+ * Arm the provider: registry + transport + the runtime seam (which answers
+ * core's test-mode/concurrency/spend-word questions from THIS plugin's live
+ * settings — I15). Called from activate() so DISABLING the plugin really
+ * disables it (review M2: module-evaluation registration made "disabled"
+ * a lie — the Settings section vanished while Run still hit the wire).
+ * Returns the disposer deactivate() runs. Idempotent (same objects, no-op).
+ */
+export function armGoogleFlowProvider(): () => void {
+  registerGenerationProvider(googleFlowProvider, { transport: flowTransport });
+  configureProviderRuntime({
+    testMode: () => getFlowConfig().testMode,
+    concurrency: () => getFlowConfig().concurrency,
+    spendWord: SPEND_WORD,
+  });
+  return () => {
+    unregisterGenerationProvider(googleFlowProvider.id);
+    configureProviderRuntime(null); // back to the SAFE answers: test mode on, nothing can spend
+  };
+}

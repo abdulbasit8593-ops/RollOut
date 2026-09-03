@@ -1,4 +1,4 @@
-﻿/**
+/**
  * canvas.* — the store doorways as commands. Bodies live where they always
  * did (canvasStore, controller, clipboard); handlers resolve ids, refuse
  * unknown ones, and call them.

@@ -70,6 +70,17 @@ export const NodeTypeManifestSchema = z
     defaultInPort: z.string().optional().describe("the input port a handle-less connection lands on (the video generator's ref); absent = a handle is required"),
     defaults: z.record(z.string(), z.unknown()).describe("initial node data — plain JSON only; never status or ids"),
     dataSchema: z.record(z.string(), z.unknown()).optional().describe("JSON Schema of node data (Phase 6/10)"),
+    models: z
+      .array(
+        z.strictObject({
+          id: z.string().describe("model id — the value data.model / data.videoModel takes"),
+          label: z.string().describe("human label"),
+          tier: z.string().describe("price grouping, e.g. cheap|standard|premium"),
+          capabilities: z.record(z.string(), z.unknown()).describe("what the model can do (aspects, durations, frames, refs, maxBatch) — ports and controls derive from this"),
+        }),
+      )
+      .optional()
+      .describe("a GENERATOR type's selectable models, from its provider's catalog (FP1-1: nodes.describe teaches agents what data.model/videoModel may legally be — app ids only, never wire ids)"),
     agent: z
       .strictObject({
         description: z.string().describe("what this node does, for agents"),

@@ -9,8 +9,14 @@ import { describe, expect, it } from "vitest";
 
 const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-/** Provider vocabulary that must not leak (word-ish boundaries where needed). */
-const TOKENS = /FlowPilot|WIRE_MODEL|flowClient|flowConfig|nano-banana|veo-3|omni-flash|Google Flow/;
+/**
+ * Provider vocabulary that must not leak. CASE-INSENSITIVE (review: "FlowPilot"
+ * in a comment leaked as "flowpilot" would pass a sensitive grep), and the
+ * `[- ]` alternations catch both the MODEL IDS (veo-3, omni-flash) and the
+ * marketing LABELS (Veo 3.1, Omni Flash, Nano Banana) that reviews found in
+ * core comments and agent-visible descriptions.
+ */
+const TOKENS = /FlowPilot|WIRE_MODEL|flowClient|flowConfig|nano[- ]banana|veo[- ]3|omni[- ]flash|Google Flow/i;
 
 /** Files ALLOWED to carry provider vocabulary, each for a named reason. */
 const ALLOWED: Record<string, string> = {
@@ -49,5 +55,44 @@ describe("I15 — provider isolation (the FP1-1 grep gate)", () => {
   it("the old compat shims are DEAD: src/gen/flow/ no longer exists in the source tree", () => {
     const ghosts = Object.keys(SOURCES).filter((f) => f.startsWith("/src/gen/flow/") || f === "/src/gen/models.ts");
     expect(ghosts).toEqual([]);
+  });
+});
+
+/**
+ * F1 (the pack's corner-case ledger) — after the v6 rename, a bare
+ * "imageGen"/"videoGen" string literal in code is a bug: type checks and
+ * creation sites go through `generatorTypeId()` / the registry, never a spelled
+ * id. The whitelist is every file that LEGITIMATELY still says the old word —
+ * the alias/migration machinery itself — each with its reason.
+ */
+const LEGACY_LITERAL = /["'`](imageGen|videoGen)["'`]/;
+
+const F1_ALLOWED: Record<string, string> = {
+  "/src/types.ts": "LegacyGenKind — THE bridge type the old ids live in",
+  "/src/storage/migrations.ts": "the v6 migration reads the OLD ids to rewrite them",
+  "/src/plugins/google-flow-nodes/nodes.ts": "declares the one-version aliases to the factory",
+  "/src/commands/defs/canvas.ts": "zod enum accepts the pre-v6 ids so old recipes replay (handlers normalize)",
+  "/src/commands/defs/gen.ts": "zod enum accepts the pre-v6 ids so old recipes replay (handlers normalize)",
+  "/src/state/canvasStore.ts": "comment documenting addGenNode's legacy-id normalization",
+  "/src/docs/canvasBuilder.ts": "newId('imageGen'/'videoGen') node-ID prefixes — cosmetic id strings, never a type",
+  "/src/canvas/spawnGens.ts": "newId('videoGen') node-ID prefix — cosmetic id string, never a type",
+  "/src/plugins/gen-kit/nodeTypes.ts": "the factory's doc comment names the aliases it registers",
+  "/src/kernel/registry/nodeTypes.ts": "the alias machinery's own doc comments",
+};
+
+describe("F1 — no bare generator type literals after the v6 rename", () => {
+  it("zero \"imageGen\"/\"videoGen\" literals outside the alias/migration machinery", () => {
+    const offenders = Object.entries(SOURCES)
+      .filter(([, src]) => LEGACY_LITERAL.test(src))
+      .map(([file]) => file)
+      .filter((file) => !(file in F1_ALLOWED));
+    expect(offenders).toEqual([]);
+  });
+
+  it("every F1 whitelist entry still exists and still needs its exception", () => {
+    for (const [file, reason] of Object.entries(F1_ALLOWED)) {
+      expect(SOURCES[file], `${file} vanished — drop its F1 row (${reason})`).toBeDefined();
+      expect(LEGACY_LITERAL.test(SOURCES[file]), `${file} is clean now — drop its F1 row (${reason})`).toBe(true);
+    }
   });
 });

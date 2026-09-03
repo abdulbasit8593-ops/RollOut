@@ -143,31 +143,44 @@ export async function runProviderJob(provider: GenerationProvider, req: GenReque
   const signal = tctx.signal ?? new AbortController().signal;
   throwIfAborted(signal, "submit");
   const { jobId } = await provider.submit(req, signal);
-  const deadline = Date.now() + (provider.pollTimeoutMs ?? 10 * 60_000);
+  const timeoutMs = provider.pollTimeoutMs ?? 10 * 60_000;
+  const deadline = Date.now() + timeoutMs;
+  const timedOut = () => new GenApiError(`Timed out waiting for job ${jobId}.`, { code: "TIMEOUT", detail: `pollTimeoutMs=${timeoutMs}` });
+  let done = false; // once true, the job is complete server-side — a cancel would hit a finished, billed job (review S7)
   try {
     for (;;) {
       throwIfAborted(signal, "a poll");
-      const status = await provider.poll(jobId, signal);
+      if (Date.now() > deadline) throw timedOut();
+      // race the poll itself against the remaining deadline: a provider whose
+      // wire ACCEPTS the connection and never answers must still TIMEOUT
+      // instead of parking the run "generating" forever (review S6)
+      const status = await Promise.race([
+        provider.poll(jobId, signal),
+        abortableSleep(Math.max(1, deadline - Date.now()), signal).then(() => {
+          throw timedOut();
+        }),
+      ]);
       if (status.state === "failed") {
         throw new GenApiError(status.error ?? "The provider reported the job failed.", { code: "JOB_FAILED" });
       }
-      tctx.progress?.(status.pct, status.note);
-      if (status.state === "done") break;
-      if (Date.now() > deadline) {
-        throw new GenApiError(`Timed out waiting for job ${jobId}.`, { code: "TIMEOUT", detail: `pollTimeoutMs=${provider.pollTimeoutMs ?? 600000}` });
+      if (status.state === "done") {
+        done = true;
+        break;
       }
+      tctx.progress?.(status.pct, status.note); // queued/running heartbeats only — done goes straight to the download note
       await abortableSleep(provider.pollIntervalMs ?? 2500, signal);
     }
     throwIfAborted(signal, "the download");
     tctx.progress?.(undefined, "downloading media…"); // a heartbeat, so a long download never looks stalled (the wording is pinned)
     return await provider.download(jobId, signal);
   } catch (e) {
-    // the owner aborted mid-flight: tell the provider (fire-and-forget) so the
-    // remote job stops burning, then surface the calm CANCELLED
-    if (signal.aborted) {
-      void provider.cancel?.(jobId).catch(() => {});
-      throw cancelledError(`job ${jobId} aborted`);
-    }
+    // giving up on a submitted, possibly credit-spending remote job — abort OR
+    // timeout — fires the courtesy cancel so it stops burning (review M3)…
+    // unless the job already COMPLETED server-side: cancelling a finished,
+    // billed job could make a provider delete the asset (review S7).
+    const gaveUp = signal.aborted || (e instanceof GenApiError && e.code === "TIMEOUT");
+    if (gaveUp && !done) void provider.cancel?.(jobId).catch(() => {});
+    if (signal.aborted) throw cancelledError(`job ${jobId} aborted`);
     throw e;
   }
 }

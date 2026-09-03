@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The video preview box for GENERATED videos. Same behaviors as the image
  * preview (select / + / dim / pile), with one video-specific rule: HOVERING
  * plays the clip inline, muted, right inside the card — no floating preview.

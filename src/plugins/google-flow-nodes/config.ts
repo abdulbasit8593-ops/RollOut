@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Runtime configuration for the FlowPilot client (docs.html: a FastAPI +
  * Playwright service on localhost that drives Google Flow through a real
  * logged-in Chrome — REST on http://127.0.0.1:8001, no auth, {success,error}

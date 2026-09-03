@@ -124,7 +124,10 @@ export function submitJob<T>(opts: JobOptions<T>): Promise<T> {
           reject(cancelledError("cancelled while running"));
         });
       signal?.addEventListener("abort", onAbortWhileRunning, { once: true });
-      opts.run(jctx).then(
+      // a SYNCHRONOUS throw from the producer must settle like any rejection —
+      // an unguarded call would unwind past finish() and leak the slot forever
+      // (review round: transport() can throw NOT_CONFIGURED with no provider)
+      Promise.resolve().then(() => opts.run(jctx)).then(
         (result) =>
           finish(() => {
             t.debug("queue", `#${id} done ${opts.label} in ${elapsed()}s`);

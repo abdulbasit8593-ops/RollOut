@@ -48,7 +48,7 @@ getRuns({ staleAfterMs? }) // → { active: RunView[], recent: RunView[] } — p
 ## How a generation becomes a run
 
 ```text
-gen.run ──▶ genFeature ──▶ engine.generateImage/Video          (src/gen/engine.ts openRun)
+gen.run ──▶ genFeature ──▶ engine.generateImage/Video          (src/plugins/gen-kit/engine.ts openRun)
                               │  createRun(kind, label, ctx ids)
                               │  ctrl = new AbortController(); attachCancel(runId, () => ctrl.abort())
                               │  ctx = { ...ctx, runId }        → every queue line reads run=…
@@ -66,7 +66,7 @@ The card words map onto run statuses (`GEN_STATUS_TO_RUN_STATUS`): `queued → q
 The owner of the work owns the `AbortController`; everything below only **observes** the signal:
 
 1. **Ask.** `run.cancel { nodeId }` (the ✕ on a queued/generating card — the registry finds the newest active run on that node; since Phase 12 result cards ALSO carry `data.runId`, stamped the moment their run opens) or `run.cancel { runId }` (the Processes tab) or `run.cancelAll {}`. All three are commands: logged, undo `none`, agent-visible.
-2. **The queue** (`src/gen/jobQueue.ts`): aborted while **waiting** → the job leaves its lane, `run()` is never called, phase `"cancelled"`, the promise rejects `CANCELLED`. Aborted while **running** → the job is raced against the abort: the concurrency slot is freed and the promise rejects **now**; when the transport settles later, that result is dropped (a settled guard — no double decrement, no second phase). Either way the narration is an **info** line — never an error (one error entry per *failed* job is a pinned contract).
+2. **The queue** (`src/plugins/gen-kit/jobQueue.ts`): aborted while **waiting** → the job leaves its lane, `run()` is never called, phase `"cancelled"`, the promise rejects `CANCELLED`. Aborted while **running** → the job is raced against the abort: the concurrency slot is freed and the promise rejects **now**; when the transport settles later, that result is dropped (a settled guard — no double decrement, no second phase). Either way the narration is an **info** line — never an error (one error entry per *failed* job is a pinned contract).
 3. **The provider** (since FP1-1: the kit's `runProviderJob` loop drives `submit → poll → download`; the provider's client passes the signal to every `fetch`): an abort mid-poll fires the courtesy `cancel()` once and checks `isCancellation(e)` **before** wrapping a throw into `NETWORK`; the honesty line survives verbatim: *"job J1 cancelled — FlowPilot may still finish it server-side; we stopped listening"* (there is no recall endpoint). The placeholder aborts its fake-latency sleep and its `MediaRecorder` capture loop.
 4. **The card.** `genFeature`'s catch branches on `isCancellation(err)` → `updateNodeData({ status: "cancelled" })`: a calm gray state, no error text, **no undo snapshot** (a cancel is not a user edit of the graph; the batch insert stays the one undo step). It piles like a failed card.
 5. **The run.** The engine sees the rejection, `transition(runId, "cancelled")` → `run.finished { status: "cancelled" }`.
@@ -75,7 +75,7 @@ What cancel does **not** do: recall a job Google already has (credits may still 
 
 ## The Processes tab
 
-`view: "processes"` (the `processes` core plugin, `src/plugins/processes/`, TopBar → **Processes**): active runs (label · kind · card link · status, stalled in yellow · waited · elapsed · progress note · Cancel), the recently finished ring, queue slots (`queueStats()` finally has a production caller), ingest depth (`ingestStats()`), the busy counter, the terminal line count, the last actions, and the ONE shared engine chip (`src/gen/EngineChip.tsx`, re-rendered by `engine.modeChanged`). It reads the registry on every `run.*` event and on a 1-second tick; every button dispatches a command. It renders fine with zero runs. Since Phase 7 it is a tab contribution of the `processes` plugin (the first conversion), and the engine chip is read-only — the switch lives in Settings → FlowPilot.
+`view: "processes"` (the `processes` core plugin, `src/plugins/processes/`, TopBar → **Processes**): active runs (label · kind · card link · status, stalled in yellow · waited · elapsed · progress note · Cancel), the recently finished ring, queue slots (`queueStats()` finally has a production caller), ingest depth (`ingestStats()`), the busy counter, the terminal line count, the last actions, and the ONE shared engine chip (`src/plugins/gen-kit/EngineChip.tsx`, re-rendered by `engine.modeChanged`). It reads the registry on every `run.*` event and on a 1-second tick; every button dispatches a command. It renders fine with zero runs. Since Phase 7 it is a tab contribution of the `processes` plugin (the first conversion), and the engine chip is read-only — the switch lives in Settings → FlowPilot.
 
 ## `KernelApi` and `system.snapshot`
 

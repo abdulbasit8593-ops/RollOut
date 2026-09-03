@@ -5,9 +5,9 @@
  * and never sees HTTP; a provider plugin implements `GenerationProvider`
  * (provider.ts) and the kit adapts it into this transport shape.
  *
- * The old `Flow*` names stay importable as ALIASES (flowTypes.ts re-exports
- * from here) until task 4 moves the Google client into its plugin — same
- * classes, so `instanceof` keeps working across the rename.
+ * (The task-3 `flowTypes.ts` compat shim that re-exported the old `Flow*`
+ * names is GONE — the task-7 I15 sweep deleted src/gen/ entirely; the
+ * providerIsolation gate proves it stays dead.)
  */
 import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
 import type { EventCtx } from "../../kernel/protocol/events";

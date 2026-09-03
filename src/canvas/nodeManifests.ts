@@ -57,7 +57,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     ],
     defaults: {},
     agent: {
-      description: "One result of a video generator's Run. Its `in` port is kernel-owned (the result edge); its clip can feed an Omni Flash generator as an ingredient.",
+      description: "One result of a video generator's Run. Its `in` port is kernel-owned (the result edge); its clip can feed a video generator as an ingredient when that generator's model accepts video references.",
       paramsHint: "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
     },
     ui: { component: "GenVideoNode", minimapColor: AVG },

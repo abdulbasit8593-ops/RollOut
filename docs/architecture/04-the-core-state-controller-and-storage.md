@@ -722,7 +722,7 @@ Vitest runs with `environment: "node"` ([vite.config.ts:23-27](../../vite.config
 | IndexedDB `broll-prompts` | `prompts` (keyPath `id`) | prompt entries (global) | [promptsStore.ts:22-26](../../src/prompts/promptsStore.ts#L22) |
 | `localStorage` | `bcv:inspectorW` | resizable panel widths by key (`canvaslib`, `terminal`, `lib-editor`) as JSON | [appStore.ts:122](../../src/state/appStore.ts#L122), [L151](../../src/state/appStore.ts#L151) |
 | `localStorage` | `bcv:keys` | shortcut overrides (JSON) | [keymap.ts:252](../../src/shortcuts/keymap.ts#L252), [L288](../../src/shortcuts/keymap.ts#L288) |
-| `localStorage` | `bcv:engine-mode` | `"flow"` or `"placeholder"` | [engine.ts:41](../../src/gen/engine.ts#L41), [L59](../../src/gen/engine.ts#L59) |
+| `localStorage` | `bcv:engine-mode` | `"flow"` or `"placeholder"` | [engine.ts:41](../../src/plugins/gen-kit/engine.ts#L41), [L59](../../src/plugins/gen-kit/engine.ts#L59) |
 | `localStorage` | `bcv:terminal-open` | `"1"`/`"0"` | [terminalStore.ts:52](../../src/terminal/terminalStore.ts#L52), [L61](../../src/terminal/terminalStore.ts#L61) |
 | `localStorage` | `bcv:galleryMigrated` | `"1"` once the gallery→library migration ran | [libraryStore.ts:242-243](../../src/library/libraryStore.ts#L242) |
 | `localStorage` | `bcv:linesnav:<projectId>` (one key per project) | Lines navigator width | [LinesNav.tsx:57](../../src/canvas/LinesNav.tsx#L57) |

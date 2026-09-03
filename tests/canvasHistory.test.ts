@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Undo/redo over a fresh store instance (the factory keeps tests isolated
  * from the app singleton).
  */

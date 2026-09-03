@@ -1,11 +1,11 @@
 /**
  * The Video Generation node. Same shape as the image generator, plus:
- *   - model picker with Veo 3.1 / Omni Flash
- *   - duration button (4/6/8s on Veo, 4/6/8/10s on Omni — clamped on switch)
+ *   - model picker fed by the provider's catalog (gen-kit/catalog.ts)
+ *   - duration button (the model's catalog durations — clamped on switch)
  *   - a Frames ⇄ Ingredients mode toggle
  *   - frames mode: TWO blue slots bottom-left (first frame / last frame,
  *     one image each); ingredients mode: ONE blue input taking many refs
- *     (images always; videos too when the model is Omni Flash)
+ *     (images always; videos too when the model's capabilities allow them)
  */
 import { memo, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";

@@ -43,7 +43,7 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
   "defaultInPort": "ref",
   "ports": [
     { "id": "note",       "dataType": "annotation", "direction": "in",  "capacity": "many", "label": "Note" },
-    { "id": "ref",        "dataType": "media",      "direction": "in",  "capacity": "many", "label": "Ingredients", "predicate": "videoRefsAllowed" },
+    { "id": "ref",        "dataType": "media",      "direction": "in",  "capacity": "many", "label": "Ingredients", "predicate": "flow.videoRefsAllowed" },
     { "id": "frameFirst", "dataType": "image",      "direction": "in",  "capacity": 1,      "label": "First frame", "slot": "first" },
     { "id": "frameLast",  "dataType": "image",      "direction": "in",  "capacity": 1,      "label": "Last frame",  "slot": "last" },
     { "id": "out",        "dataType": "video",      "direction": "out", "capacity": "many", "label": "Results", "system": true }
@@ -55,13 +55,17 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 ```
 
 - `defaultInPort` — where a connection **without** a target handle lands (React Flow can hand us `targetHandle: null`). Only `flow.videoGen` has one (`ref`); the others need a handle.
-- `predicate` — the **id** of a small function registered in code next to the manifest (`registerConnectionPredicate("videoRefsAllowed", fn)`). JSON cannot hold a function, so the manifest names it and the registry calls it. Today there is one, and since FP1-1 it is CATALOG-driven: a *video* may enter `flow.videoGen.ref` only when the SELECTED model's `models.json` capabilities allow video references AND the node is in **Ingredients** mode (a node without a model/mode is judged by the provider's declared defaults).
+- `predicate` — the **id** of a small function registered in code next to the manifest (`registerConnectionPredicate("flow.videoRefsAllowed", fn)`; `unregisterConnectionPredicate` when its plugin deactivates). JSON cannot hold a function, so the manifest names it and the registry calls it. Since the FP1-1 review round the id is **namespaced per provider** — two providers never clobber each other's rule. Today there is one, and it is CATALOG-driven: a *video* may enter `flow.videoGen.ref` only when the SELECTED model's `models.json` capabilities allow video references AND the node is in **Ingredients** mode (a node without a model/mode is judged by the provider's declared defaults).
 - `resolveType: { fromData: "kind" }` — on the asset's `out` port: the real data type is read from the node's data at connection time (`data.kind` = `image` or `video`). The value counts only when it names one of the union's members: no `kind`, an empty one, `"audio"` or `"annotation"` all leave the port at `media` — and an unresolved union source is **never** accepted (rule 5 below), exactly as the old `isImageSource`/`isVideoSource` refused such assets.
 - `slot: "first"` / `"last"` — on the two frame ports: the `FlowEdgeData.slot` every edge into that port carries. The registry hard-codes no handle names; it reads the slot from the manifest and, the other way round, finds the port from an edge's slot (`targetPortOf`).
 - `system: true` — a **kernel-owned** port. Users and agents cannot connect to it; only the kernel writes edges on it (the *result* edge from a generator's `out` to a result card's `in`, not deletable). Both ends of a result edge are system ports: `flow.imageGen.out`, `flow.videoGen.out`, `genImage.in`, `genVideo.in`. `nodes.describe` leaves them out.
 - `defaults` — exactly the data a fresh node starts with. `defaultGenData(kind)` in `canvasStore.ts` now returns `defaultsFor(kind)` (a fresh copy every time).
 - `ui.component` — the **name** of the React component. The kernel never sees React; `FlowCanvas.tsx` maps names to components (`NODE_COMPONENTS`) and builds React Flow's `nodeTypes` table from `listNodeTypes()`.
 - `ui.minimapColor` — a CSS colour, or `{ fromData: "avgColor", fallback: "#4a4a55" }`. An unknown type is neutral grey.
+
+## When a type has NO manifest: the I20 placeholder
+
+A node whose `type` is not registered (its plugin is disabled or uninstalled) renders `UnknownNode` (`src/canvas/nodes/UnknownNode.tsx`) — React Flow's unknown-type lane, served as the node-type table's permanent `default`. The card shows the type id, says the data and connections are preserved, and offers an **Open Settings → Plugins** button (a `view.set` command, per I18). The node's data, position, size and edges are kept byte for byte; it stays selectable, movable and deletable; hidden generic handles keep its stored edges *drawing*; and re-enabling the plugin restores the real card. A canvas never crashes or loses work because a plugin is missing (I20; `tests/unknownNodeType.test.ts`).
 
 ## The one rule: `connectionVerdict(source, target, targetHandle, sourceHandle?)`
 
@@ -85,7 +89,7 @@ Read top to bottom; the first "no" wins.
 | --- | --- | --- |
 | image asset / `genImage` (`image`) | `flow.imageGen.ref` | yes |
 | image asset / `genImage` | `flow.videoGen.ref`, `flow.videoGen.frameFirst`, `flow.videoGen.frameLast` | yes |
-| video asset / `genVideo` (`video`) | `flow.videoGen.ref` | only when the SELECTED model's catalog allows video refs AND the mode is **Ingredients** (`videoRefsAllowed`, catalog-driven); no `videoModel`/`mode` = the provider's declared defaults |
+| video asset / `genVideo` (`video`) | `flow.videoGen.ref` | only when the SELECTED model's catalog allows video refs AND the mode is **Ingredients** (`flow.videoRefsAllowed`, catalog-driven); no `videoModel`/`mode` = the provider's declared defaults |
 | video asset / `genVideo` | `flow.imageGen.ref`, any frame slot | no (`image` only) |
 | `text` (`annotation`) | any node with a `note` port (all five media/generator types) | yes, docks at `note` |
 | `text` | another `text`, itself, a missing node, a node of an unregistered type | no — and no edge is built (before Phase 6 a dangling note edge was built for text → text / self / missing, and a note onto an unregistered type was legal; see H5 and the review-round rows in chapter 17) |
@@ -107,7 +111,7 @@ The full grid (every source × target × handle × videoGen model/mode) is pinne
 
 ## `nodes.describe { query? }` — the teaching card
 
-Agent-visible, available always, never snapshots. Returns `{ query, nodeTypes, dataTypes, rules }`: for each node type its purpose (`agent.description`), how to fill its data (`paramsHint`), `defaultInPort`, `defaults`, and its ports **without** the kernel-owned ones (each with `dataType`, `capacity`, `predicate`, `resolveType`, `slot` — the manifest's own names); the data types those ports use; and the connection rules in plain words (`CONNECTION_RULES`). `query` is a case-insensitive substring on id / name / category / description — `video` returns `asset`, `genVideo`, `videoGen` (the asset's description says "image or video"). Snapshot: `tests/__snapshots__/nodesDescribe.test.ts.snap`.
+Agent-visible, available always, never snapshots. Returns `{ query, nodeTypes, dataTypes, rules }`: for each node type its purpose (`agent.description`), how to fill its data (`paramsHint`), `defaultInPort`, `defaults`, its ports **without** the kernel-owned ones (each with `dataType`, `capacity`, `predicate`, `resolveType`, `slot` — the manifest's own names), and — for a GENERATOR — its `models` block (FP1-1: id, label, tier and capabilities per selectable model, straight from the provider's catalog; app ids only, never wire ids); the data types those ports use; and the connection rules in plain words (`CONNECTION_RULES`). `query` is a case-insensitive substring on id / name / category / description — `video` returns `asset`, `genVideo`, `videoGen` (the asset's description says "image or video"). Snapshot: `tests/__snapshots__/nodesDescribe.test.ts.snap`.
 
 ## Honesty note: what the registry does **not** cover yet
 
@@ -118,5 +122,5 @@ About 65 `type === "…"` / `!==` checks across 17 files stay hard-coded — cou
 1. Write the manifest (JSON) — ports with data types and capacities; `system: true` on kernel-only ports; `agent.description` in one honest sentence.
 2. If a port needs a rule that depends on node data, register a predicate by id beside the manifest; if a port's type depends on node data, use `resolveType`.
 3. Write the React component. A plugin hands it to the host in `activate(ctx)`: `ctx.nodeTypes.register(manifest, { MyNode }, executor?)` — the components register under the names the manifest uses (`ui.component`), React Flow's table updates live (`src/canvas/nodeComponents.ts`), and everything is removed when the plugin deactivates. The optional **executor** is how the node RUNS: `gen.run` on a node of that type hands it to the plugin host, which runs the executor inside a kernel run under the plugin's id (`{ node, run, ctx }` — `run.progress/done/fail`, `run.signal` for cancel; a throw fails the run and is narrated). Core node types register their components at module evaluation instead.
-4. Core code only: `registerNodeType(manifest)` — throws `BAD_MANIFEST` naming the field when the shape is wrong, when a port names an unregistered data type, when `defaultInPort` names no in-port, or when a port id is declared twice; registering the same manifest again is a no-op (HMR), a *different* manifest for a taken id is refused unless `{ replace: true }` (a plugin cannot silently hijack `asset`). Declare the `note` port if and only if your component renders `NoteAnchor`.
+4. Core code only: `registerNodeType(manifest)` — throws `BAD_MANIFEST` naming the field when the shape is wrong, when a port names an unregistered data type, when `defaultInPort` names no in-port, or when a port id is declared twice; registering the same manifest again is a no-op (HMR), a *different* manifest for a taken id is refused unless `{ replace: true }` (a plugin cannot silently hijack `asset`) — and an id that is currently some type's ALIAS is refused outright (registering over `imageGen` would silently steal the v6 legacy resolutions; FP1-1 review round). Declare the `note` port if and only if your component renders `NoteAnchor`.
 5. Test: `connectionVerdict` cells for your ports, `capacityConflicts` for any capacity-1 port, and a `nodes.describe("yourType")` snapshot.

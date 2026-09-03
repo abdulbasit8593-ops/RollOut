@@ -18,7 +18,7 @@ export function registerNodeCommands(bus: CommandBus): void {
       name: "nodes.describe",
       title: "Describe node types",
       description:
-        "Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect.",
+        "Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, a generator's selectable models with their capabilities, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect.",
       params: z.object({
         query: z.string().optional().describe("substring filter on id / name / category / description; omit for every node type"),
       }),

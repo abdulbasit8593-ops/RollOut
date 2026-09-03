@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The Flow-era engine: local job queue (priority + concurrency), lifecycle
  * phases on the cards, the flow-mode failure path end to end, the
  * veo-3.1-lite/low test override, the stale-status migration, and the

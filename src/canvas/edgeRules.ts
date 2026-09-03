@@ -12,8 +12,9 @@
  * Legal connections (as the manifests say):
  *   image sources → imageGen "ref"                      reference image
  *   image sources → videoGen "ref" / "frameFirst" / "frameLast"
- *   VIDEO sources → videoGen "ref"  ONLY when the target runs
- *                   Omni Flash in Ingredients mode (the `videoRefsAllowed` predicate)
+ *   VIDEO sources → videoGen "ref"  ONLY when the target's model + mode accept
+ *                   video ingredients (the provider's namespaced
+ *                   `<ns>.videoRefsAllowed` predicate reads its catalog)
  *   a text note   → any node with a note anchor (never another note, itself, or nothing)
  * (image sources = uploaded image assets, generated images;
  *  video sources = uploaded video assets, generated videos)

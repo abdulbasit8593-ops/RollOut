@@ -1,5 +1,8 @@
 # Chapter 01 — The big picture: what this program is, and how it is put together
 
+> **FP1-1 note (2026-09-05):** the `src/gen/` slice this chapter describes MOVED — provider-agnostic files now live in `src/plugins/gen-kit/` (`models.ts` became `catalog.ts`, `flowTypes.ts` became `transport.ts`), and everything Google-specific in `src/plugins/google-flow-nodes/` (`flowClient.ts` → `client.ts`, `flowConfig.ts` → `config.ts`, `flowSettings.ts` → `settings.ts`). File paths in this chapter have been remapped; module names in prose and `#L` line anchors are as-built history and may not match the moved files. The living reference is `docs/handbook/generation-providers.md` + chapter 17's FP1-1 entry.
+
+
 > **Files covered:** the whole project at a bird's-eye level — [package.json](../../package.json), [index.html](../../index.html), [src/main.tsx](../../src/main.tsx), [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx), [src/state/](../../src/state/), [src/storage/](../../src/storage/), [src-tauri/](../../src-tauri/)
 > **Read this after:** chapter 00   **Time to read:** ~35 min
 
@@ -236,7 +239,7 @@ Code: [platform.ts:77-102](../../src/platform/platform.ts#L77-L102) → [FlowCan
    │ rev++ → autosave;   card flips from spinner to the image
 ```
 
-Code: [genFeature.ts](../../src/gen/genFeature.ts) → [engine.ts:97-116](../../src/gen/engine.ts#L97-L116) → [jobQueue.ts:55-90](../../src/gen/jobQueue.ts#L55-L90). Chapters 09 and 10.
+Code: [genFeature.ts](../../src/plugins/gen-kit/genFeature.ts) → [engine.ts:97-116](../../src/plugins/gen-kit/engine.ts#L97-L116) → [jobQueue.ts:55-90](../../src/plugins/gen-kit/jobQueue.ts#L55-L90). Chapters 09 and 10.
 
 ### 4.4 …you click "Library" in the top bar
 
@@ -319,8 +322,8 @@ Chapter 14 has the full dependency map and the table of who writes which store.
 | **Adapter** | `StorageAdapter` in [storage.ts:15-26](../../src/storage/storage.ts#L15-L26) | an alternate backend (files on disk, a server, a future host shell) swaps IndexedDB out by passing one object ([storage.ts:1-6](../../src/storage/storage.ts#L1-L6)) |
 | **Controlled component** | React Flow in [FlowCanvas.tsx:420-426](../../src/canvas/FlowCanvas.tsx#L420-L426) | our store owns the node/edge arrays; React Flow only *asks* to change them (`onNodesChange`), so undo/autosave see every change |
 | **Snapshot undo** | [canvasStore.ts:164-192](../../src/state/canvasStore.ts#L164-L192) | before each user action a deep copy of `{nodes, edges}` is pushed; background updates (thumbnails arriving) deliberately do **not** snapshot so Undo never undoes "data arriving" |
-| **Bounded worker pool** | [ingestQueue.ts](../../src/media/ingestQueue.ts), [jobQueue.ts](../../src/gen/jobQueue.ts) | dropping 500 files or running 4 generators must not start 500 decoders / 4 HTTP jobs at once; "2 at a time" protects the machine and the external API |
-| **Strategy / pluggable transport** | [engine.ts:73-75](../../src/gen/engine.ts#L73-L75) | the same `generateImage()` call can paint a fake or call Google Flow; callers do not care |
+| **Bounded worker pool** | [ingestQueue.ts](../../src/media/ingestQueue.ts), [jobQueue.ts](../../src/plugins/gen-kit/jobQueue.ts) | dropping 500 files or running 4 generators must not start 500 decoders / 4 HTTP jobs at once; "2 at a time" protects the machine and the external API |
+| **Strategy / pluggable transport** | [engine.ts:73-75](../../src/plugins/gen-kit/engine.ts#L73-L75) | the same `generateImage()` call can paint a fake or call Google Flow; callers do not care |
 | **Publish/subscribe** | `onEdgeCreated` in [canvasStore.ts:30-50](../../src/state/canvasStore.ts#L30-L50); `canvasStore.subscribe` for autosave | lets the generation feature react to "a connection was drawn" without the store importing the feature (which would be a circular import) |
 | **Dynamic `import()`** | e.g. [controller.ts:130](../../src/state/controller.ts#L130), [FlowCanvas.tsx:307](../../src/canvas/FlowCanvas.tsx#L307) | same reason — break import cycles; also loads code only when needed |
 | **Content-addressed identity** | Library ids `br_…` = hash of file bytes | identical files anywhere collapse into one entry; renames/moves do not break identity (chapter 11) |
@@ -360,7 +363,7 @@ Plus two correctness rules: every persisted change goes through `canvasStore` (s
 - **The release build was broken until Phase 0 fixed it (28 Aug 2026); the dev build never was.** `npm run build` runs `tsc --noEmit` first (a type check). As of 22 Aug 2026 that failed with 7 errors in three files that nothing imported any more — `NodeEditor.tsx`, `SourceEditor.tsx`, `PlayerModal.tsx` — because they referenced store fields (`nodeEditor`, `sourceEditorOpen`, `playerNodeId`) that had been removed. `npm run tauri dev` kept working because Vite's dev server does not type-check and never loaded those files. Phase 0 deleted the three files (and ten more unmounted leftovers); `npm run check` (`tsc --noEmit && vitest run`) is now green and a pre-commit hook runs it before every commit. Chapters 02 and 17 say more.
 - **"Where is the backend?"** There is no server of our own. The "backend-like" work is in the page; the only network calls go to FlowPilot (a separate local program) and, optionally, OpenRouter.
 - **Browser mode vs desktop mode.** `npm run dev` in Chrome runs the same code; `isTauri` is false, so dropped files become temporary `blob:` URLs marked `ephemeral` (they vanish on reload) and native dialogs become `<input type=file>`. Many features degrade gracefully; some (writing manifests, exporting) are desktop-only.
-- **Generation is real by default in the app.** `engine.ts` resolves to `"flow"` mode whenever a window exists ([engine.ts:38-47](../../src/gen/engine.ts#L38-L47)); only tests default to the placeholder. But `flowConfig.testMode` is `true`, which forces the cheapest models on the wire ([flowConfig.ts:41-48](../../src/gen/flow/flowConfig.ts#L41-L48)). If FlowPilot is not running you get a loud failure card, by design.
+- **Generation is real by default in the app.** `engine.ts` resolves to `"flow"` mode whenever a window exists ([engine.ts:38-47](../../src/plugins/gen-kit/engine.ts#L38-L47)); only tests default to the placeholder. But `flowConfig.testMode` is `true`, which forces the cheapest models on the wire ([flowConfig.ts:41-48](../../src/plugins/google-flow-nodes/config.ts#L41-L48)). If FlowPilot is not running you get a loud failure card, by design.
 - **Two queues, same idea.** `IngestQueue` (thumbnails) and `jobQueue` (generation) are both "N at a time" pools; the second adds priority lanes and terminal narration.
 - **The canvas never unmounts while you visit other tabs**, but the Library/Prompts/Docs/Settings views do (their stores keep the data; their local UI state resets).
 - **Undo is per canvas and in memory only.** Switching canvases calls `loadDoc`, which resets `past`/`future` ([canvasStore.ts:353-364](../../src/state/canvasStore.ts#L353-L364)).

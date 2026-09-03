@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Everything the generation module DOES lives here — for BOTH image and
  * video generators (the components only render and call in):
  *
@@ -867,7 +867,8 @@ export function newGenFromImage(imageNodeId: string): void {
 
 /**
  * "+ → Generate video": new video generator in front. An image lands in the
- * FIRST FRAME slot (frames mode); a video becomes an Omni Flash ingredient.
+ * FIRST FRAME slot (frames mode); a video becomes an ingredient on a
+ * video-ref-capable model.
  */
 export function newVideoFromMedia(mediaNodeId: string): void {
   const media = byId(mediaNodeId);
@@ -877,8 +878,8 @@ export function newVideoFromMedia(mediaNodeId: string): void {
   const genId = placeGenAfter(mediaNodeId, "flow.videoGen");
   if (!genId) return;
   if (isVideo) {
-    // not a default: a video ingredient is legal ONLY on Omni Flash + Ingredients (videoRefsAllowed), so the
-    // generator is born in the one configuration that can accept the clip (the grep gate allow-lists this literal)
+    // not a default: a video ingredient is legal only on a model+mode the catalog allows (videoRefsAllowed),
+    // so the generator is born in a configuration that can accept the clip (videoRefCapableModelId asks the catalog)
     canvasStore
       .getState()
       .updateNodeData(genId, { videoModel: videoRefCapableModelId(), mode: "ingredients" as VideoMode });

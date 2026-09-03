@@ -1509,10 +1509,12 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
 /* per-type selection colors — image family = violet, video family = teal
    (generators, their results, and uploaded assets of each kind) */
 /* I20 (FP1-1): the missing-plugin placeholder — data preserved, honestly plain */
-.unknown-card { min-width: 180px; max-width: 320px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text-dim); }
+.unknown-card { min-width: 180px; max-width: 320px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 8px; background: var(--panel); color: var(--text-dim); }
 .unknown-card.rf-selected { border-color: var(--accent); }
 .unknown-type { font-family: var(--font-mono); font-size: 12px; color: var(--text); margin-bottom: 6px; }
 .unknown-hint { font-size: 11px; color: var(--text-faint); line-height: 1.4; }
+.unknown-open { display: inline; padding: 0; border: none; background: none; color: var(--accent); font-size: 11px; cursor: pointer; text-decoration: underline; }
+.unknown-card .unknown-handle { opacity: 0; pointer-events: none; } /* edges keep drawing; the ports are not offered */
 
 /* v6 (FP1-1): React Flow writes the raw dotted type into the class, so the
    generator selectors are dot-escaped (.react-flow__node-flow\.imageGen) */

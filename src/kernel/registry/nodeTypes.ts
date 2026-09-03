@@ -93,6 +93,13 @@ export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: b
   if (existing && !opts.replace && JSON.stringify(existing) !== JSON.stringify(r.data)) {
     throw new KernelError("BAD_MANIFEST", `Node type "${r.data.id}" is already registered with a different manifest.`, "Pick another id, or pass { replace: true } if you really mean to redefine it.");
   }
+  // the REVERSE hijack (review N4): a new manifest may not claim an id that is
+  // currently someone's ALIAS — getNodeType prefers manifests, so this would
+  // silently steal every legacy-id resolution from the aliased type
+  const aliasTarget = aliases.get(r.data.id);
+  if (aliasTarget !== undefined && aliasTarget !== r.data.id) {
+    throw new KernelError("BAD_MANIFEST", `Node type id "${r.data.id}" is a retired id aliased to "${aliasTarget}".`, "Pick another id — registering over an alias would silently steal its legacy resolutions.");
+  }
   for (const a of opts.aliases ?? []) {
     if (manifests.has(a)) throw new KernelError("BAD_MANIFEST", `Alias "${a}" for "${r.data.id}" collides with a REGISTERED node type.`, "An alias may only name a retired id — never a live one.");
     const taken = aliases.get(a);
@@ -109,6 +116,11 @@ export function resolveNodeTypeId(id: string): string {
 
 export function registerConnectionPredicate(id: string, fn: ConnectionPredicate): void {
   predicates.set(id, fn);
+}
+
+/** A plugin deactivating takes its predicates with it (review round, FP1-1). */
+export function unregisterConnectionPredicate(id: string): void {
+  predicates.delete(id);
 }
 
 export function getNodeType(id: string | undefined): NodeTypeManifest | undefined {
@@ -255,7 +267,7 @@ export interface PortCard {
   dataType: string;
   capacity: 1 | "many";
   label: string;
-  /** the id of a code predicate that must also say yes (e.g. videoRefsAllowed: video ingredients only on Omni Flash + Ingredients) */
+  /** the id of a code predicate that must also say yes (e.g. a provider's `<ns>.videoRefsAllowed`: video ingredients only on a model+mode its catalog allows) */
   predicate?: string;
   /** the node-data field the concrete data type is read from (an asset out port is image OR video by data.kind) */
   resolveType?: { fromData: string };
@@ -273,6 +285,8 @@ export interface NodeTypeCard {
   defaultInPort?: string;
   defaults: Record<string, unknown>;
   ports: PortCard[];
+  /** a GENERATOR's selectable models with capabilities (FP1-1 — from its provider's catalog; app ids only) */
+  models?: { id: string; label: string; tier: string; capabilities: Record<string, unknown> }[];
 }
 
 export interface NodeTypesDescription {
@@ -313,6 +327,7 @@ export function describeNodeTypes(query?: string | null): NodeTypesDescription {
       ...(m.agent.paramsHint ? { paramsHint: m.agent.paramsHint } : {}),
       ...(m.defaultInPort ? { defaultInPort: m.defaultInPort } : {}),
       defaults: structuredClone(m.defaults),
+      ...(m.models ? { models: structuredClone(m.models) } : {}),
       ports: m.ports
         .filter((p) => !p.system)
         .map((p) => ({

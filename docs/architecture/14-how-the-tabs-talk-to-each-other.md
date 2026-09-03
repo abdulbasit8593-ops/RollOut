@@ -412,10 +412,10 @@ Chapter 04 explains the store. The cross-module piece:
 
 | Export | Lines | What | Who uses it |
 |---|---|---|---|
-| `onEdgeCreated(fn)` | [35-37](../../src/state/canvasStore.ts#L36) | add a listener to a module-level array | [genFeature.ts:789](../../src/gen/genFeature.ts#L789) — the only listener since `imageGenFeature.ts` was removed in Phase 0 |
+| `onEdgeCreated(fn)` | [35-37](../../src/state/canvasStore.ts#L36) | add a listener to a module-level array | [genFeature.ts:789](../../src/plugins/gen-kit/genFeature.ts#L789) — the only listener since `imageGenFeature.ts` was removed in Phase 0 |
 | (internal) `notifyEdgeCreated` | [38-40](../../src/state/canvasStore.ts#L39) | `queueMicrotask` → call every listener | `onConnect` ([159](../../src/state/canvasStore.ts#L159)) |
 
-The comment at [lines 29-32](../../src/state/canvasStore.ts#L30) gives the reason: *"Feature modules can subscribe to 'a user just drew a connection' without the store importing them (avoids an import cycle)."* `genFeature.ts` imports `canvasStore` ([genFeature.ts:20](../../src/gen/genFeature.ts#L20)); if `canvasStore` imported `genFeature` back, that would be a cycle. So the store exposes a hook and stays ignorant of who listens. This is the **only** publish/subscribe list in `src/` — every other communication is a direct store read/write. There is also no `dispatchEvent`/`CustomEvent` anywhere (grepped).
+The comment at [lines 29-32](../../src/state/canvasStore.ts#L30) gives the reason: *"Feature modules can subscribe to 'a user just drew a connection' without the store importing them (avoids an import cycle)."* `genFeature.ts` imports `canvasStore` ([genFeature.ts:20](../../src/plugins/gen-kit/genFeature.ts#L20)); if `canvasStore` imported `genFeature` back, that would be a cycle. So the store exposes a hook and stays ignorant of who listens. This is the **only** publish/subscribe list in `src/` — every other communication is a direct store read/write. There is also no `dispatchEvent`/`CustomEvent` anywhere (grepped).
 
 Also relevant: `mutate` ([152-157](../../src/state/canvasStore.ts#L163)) vs `updateNodeData` ([158-162](../../src/state/canvasStore.ts#L169)) — the bridges pick one or the other, which decides whether a cross-tab action is undoable (table in §6).
 
@@ -506,8 +506,8 @@ Chapter 12 covers every action. The cross-tab facts:
 |---|---|---|---|
 | `poster:h:<hash>` | [controller.ts:389](../../src/state/controller.ts#L389) via [probeCache.ts:55](../../src/kernel/media/probeCache.ts#L55) | the thumbnail of a dropped file, **content-keyed and shared** by every node of that file (Phase 5; hash of `path|size|mtime`) | `AssetNode`, `canvasBridge`, `openMediaEditor`, the probe cache |
 | `poster:<nodeId>` | [controller.ts:389](../../src/state/controller.ts#L389) (browser-session files only since Phase 5) | thumbnail of a session-only upload | `AssetNode`, `displayable`, `canvasBridge`, `openMediaEditor` |
-| `genimg:<nodeId>` | [genFeature.ts:230](../../src/gen/genFeature.ts#L230) | a generated image (the full bytes, also used as its poster) | `GenImageNode`, `PromptPicker`/prompts (if copied), `openMediaEditor` |
-| `genvid:<nodeId>` + `poster:genvid:<nodeId>` | [genFeature.ts:299-302](../../src/gen/genFeature.ts#L299) | a generated video and its poster | `GenVideoNode`, `canvasBridge`, `openMediaEditor` |
+| `genimg:<nodeId>` | [genFeature.ts:230](../../src/plugins/gen-kit/genFeature.ts#L230) | a generated image (the full bytes, also used as its poster) | `GenImageNode`, `PromptPicker`/prompts (if copied), `openMediaEditor` |
+| `genvid:<nodeId>` + `poster:genvid:<nodeId>` | [genFeature.ts:299-302](../../src/plugins/gen-kit/genFeature.ts#L299) | a generated video and its poster | `GenVideoNode`, `canvasBridge`, `openMediaEditor` |
 | `libposter:<itemId>` | [libraryStore.ts:155](../../src/library/libraryStore.ts#L155), [496](../../src/library/libraryStore.ts#L496) (session-only sends; canvas-born items point at the canvas keys since Phase 5) | a library clip's poster | `LibraryView`, `DocsView` clip cards, `canvasBuilder` |
 | `libmedia:<itemId>` | [libraryStore.ts:488](../../src/library/libraryStore.ts#L488) (session-only sends; canvas-born items reference `genvid:` since Phase 5) | a library item's own bytes (sent-from-canvas clips, screenshots) | `LibraryView` editor, `exporter`, `ToolsRail.addItemToCanvas` |
 | `promptimg:<imgId>` | [promptsStore.ts:237](../../src/prompts/promptsStore.ts#L237) | a prompt's example image | `PromptsView`, `PromptPicker`, `canvasOut` (by reference) |
@@ -530,7 +530,7 @@ Chapter 12 covers every action. The cross-tab facts:
 |---|---|---|
 | `bcv:inspectorW` | [appStore.ts:122, 151](../../src/state/appStore.ts#L122) | JSON map of panel widths: `"canvaslib"`, `"terminal"`, `"lib-editor"` (plus any `<projectId>` keys left behind by the inspector removed in Phase 0) |
 | `bcv:linesnav:<projectId>` | [LinesNav.tsx:57](../../src/canvas/LinesNav.tsx#L57) | navigator width per project |
-| `bcv:engine-mode` | [engine.ts:41, 59](../../src/gen/engine.ts#L41) | `"flow"` or `"placeholder"` |
+| `bcv:engine-mode` | [engine.ts:41, 59](../../src/plugins/gen-kit/engine.ts#L41) | `"flow"` or `"placeholder"` |
 | `bcv:terminal-open` | [terminalStore.ts:52, 61](../../src/terminal/terminalStore.ts#L52) | `"1"`/`"0"` |
 | `bcv:galleryMigrated` | [libraryStore.ts:242-243](../../src/library/libraryStore.ts#L242) | one-time migration flag |
 | `bcv:tiles:<surface>` | [SizeCtl.tsx:6](../../src/media/SizeCtl.tsx#L6) | tile size per grid |

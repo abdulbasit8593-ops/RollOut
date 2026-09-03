@@ -1,0 +1,311 @@
+﻿{
+    "facts":  [
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "241-328, 330-429",
+                      "fact":  "(1) generateImages()/generateVideos() are MIXED: orchestration (card insertion, layout, status events, storage writes) is agnostic, but line 255 and line 352 read getFlowConfig().testMode + getEngineMode() to build the runKey, and lines 37-38/41 import from ./engine, ./flow/flowConfig, ./flow/flowTypes â€” those four lines (38, 41, 255, 352) are the only provider touches in the whole 1144-line file",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "122, 125, 445, 485, 578, 640, 690, 784, 791, 799, 802, 807, 823, 858, 871, 931",
+                      "fact":  "(1) All other genFeature exports are pure-agnostic canvas orchestration: slotEdgeOf(122), refNodesOf(125), expandRefs(445), collapseRefs(485), addRefUploads(578), setFrameUpload(640), curateBatch(690), toggleLike(784), togglePick(791), expandBatch(799), recollapseBatch(802), deleteUnpicked(807), expandStackFor(823), newGenFromImage(858), newVideoFromMedia(871), rearrange(931)",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "898-920",
+                      "fact":  "genFeature.ts has a MODULE-LEVEL SIDE EFFECT: onEdgeCreated(...) registers a canvas-store listener at import time (frame-slot capacity eviction + auto re-layout). Moving this file moves the registration â€” anything that imports genFeature arms it",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "31, 43-54, 79-81",
+                      "fact":  "(1)(2) engine.ts is MIXED. Provider lines: 23 (import flowTransport from ./flow/flowClient), 24 (getFlowConfig), 31 (EngineMode literal \"flow\"), 43-52 (resolveDefaultMode: localStorage key \"bcv:engine-mode\", window present â†’ default \"flow\", headless â†’ \"placeholder\"), 73-77 (engineBanner hard-codes \u0027FlowPilot @ baseUrl\u0027 text), 79-81 (transport(): mode===\"flow\" ? flowTransport : placeholderTransport â€” the ONLY mode switch), 151/202 (terminal lines naming FlowPilot). Everything else â€” openRun, request/result interfaces, run tracking â€” is agnostic",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "79-81",
+                      "fact":  "(2) INJECTION SHAPE TODAY: there is NO injection. engine.ts statically imports BOTH transports (flowClient line 23, placeholder line 22) and switches per-call via module-level `mode` in transport(). setEngineMode (60-70) mutates the module variable, persists to localStorage, and emits eventHub \"engine.modeChanged\". The FP1-1 GenerationProvider must replace this static dual-import with a registration/injection point",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowTypes.ts",
+                      "lines":  "72-75",
+                      "fact":  "(2) The existing seam interface is FlowTransport { generateImage(req: FlowImageRequest, ctx?: TransportCtx): Promise\u003cFlowImageResult\u003e; generateVideo(req: FlowVideoRequest, ctx?: TransportCtx): Promise\u003cFlowVideoResult\u003e } â€” ONE promise per job that internally covers submit+poll+download. This does NOT match the target GenerationProvider {submit, poll, download, cancel?}: adopting it requires decomposing flowClient\u0027s runJob (flowClient.ts:214-293) into separate calls and deciding where the poll loop lives (gen-kit, most likely)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowTypes.ts",
+                      "lines":  "64-69",
+                      "fact":  "(2)(3) TransportCtx { signal?: AbortSignal; progress?: (pct?, note?) =\u003e void; ctx?: EventCtx } is what the owner hands a transport per job. progress calls are treated as kernel run heartbeats (engine.ts:118 forwards to runProgress). Implementers: placeholderTransport (placeholder.ts:164-174) and flowTransport (flowClient.ts:336-393)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowTypes.ts",
+                      "lines":  "12-15, 93-134",
+                      "fact":  "(1) flowTypes.ts is MIXED by naming, agnostic by mechanism: JobPriority(12), JobPhase(15), TransportCtx(64), FlowApiError(93), errorParts(108), cancelledError(118), isCancellation(127) are provider-neutral and are imported by the agnostic files (genFeature:41, jobQueue:25, abortable:6, placeholder:7-15, engine:25). Only the request/result shapes\u0027 names and FlowErrorCode\u0027s SPEC_MISSING comment are Google-flavored. These helpers must move to gen-kit (renamed) or every agnostic file keeps a google-flow import",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowTypes.ts",
+                      "lines":  "78-87",
+                      "fact":  "(3) Error codes: SPEC_MISSING (declared, never thrown anywhere â€” ch09 confirms), NOT_CONFIGURED (flowClient:95), HTTP (flowClient:135,165), TIMEOUT (flowClient:179), JOB_FAILED (flowClient:233,269,287), BAD_RESPONSE (flowClient:140,255), NETWORK (flowClient:117,151), CANCELLED (cancelledError everywhere; NEVER an error on cards/terminal). errorParts() formats \"CODE (HTTP status): message\" onto cards (genFeature:316,417)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/jobQueue.ts",
+                      "lines":  "84-162",
+                      "fact":  "(1) submitJob() is AGNOSTIC except one line: pump() reads getFlowConfig().concurrency live on every pump (line 73, import line 26). Also imports JobPhase/JobPriority/cancelledError/errorParts/isCancellation from ./flow/flowTypes (line 25) â€” mechanism-agnostic but provider-named. queueStats() (165-167) is agnostic and consumed by ProcessesView.tsx:20 and kernelWiring.ts:19",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/jobQueue.ts",
+                      "lines":  "63-81, 93-161",
+                      "fact":  "(3) Queue semantics: 3 priority lanes high/normal/low FIFO (63-64); abort-while-queued removes from lane, phase \"cancelled\", rejects CANCELLED without ever calling run (94-101); abort-while-running frees the slot immediately via a `settled` exactly-once guard and the late transport settle is dropped (109-126); phase \"queued\" fires SYNCHRONOUSLY before submitJob\u0027s promise-executor returns (153); line 136-141 folds any rejection under an aborted signal into ONE cancellation predicate for everyone downstream",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/jobQueue.ts",
+                      "lines":  "22-23, 143-145",
+                      "fact":  "PINNED CONTRACT: exactly one term.error line per FAILED job (header 22-23, enforced by tests/flowEngine.test.ts); cancels narrate at INFO. Any gen-kit move must keep the terminal narration call sites or re-pin the test",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/placeholder.ts",
+                      "lines":  "164-174",
+                      "fact":  "(1) placeholder.ts is fully AGNOSTIC (zero-credit local painters, deterministic prompt-hash gradients, real webm via MediaRecorder) but is TYPED against FlowTransport/FlowImageRequest/etc from ./flow/flowTypes (lines 7-15) â€” it belongs in gen-kit as the fallback provider once the seam types move. Its only other import is ./abortable (line 16); it imports NOTHING from src/ outside src/gen",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/runKey.ts",
+                      "lines":  "1-77",
+                      "fact":  "(1) runKey.ts is 100% AGNOSTIC: computeRunKey(32-46), refIdentity(50-59), configureGenHistory/genHistory(70-76). testMode and engineMode arrive as plain inputs; its ONLY src import outside gen is hashString from ../kernel/media/probeCache (line 16, defined at probeCache.ts:37). Moves to gen-kit cleanly as-is",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/runKey.ts",
+                      "lines":  "32-46",
+                      "fact":  "(4) runKey inputs (canonical JSON, v:1 versioned): kind (\"gen.image\"|\"gen.video\"), APP model id (NEVER the wire string â€” documented rationale lines 6-15), testMode, engineMode, aspect, durationSec??null, mode??null, prompt, refs sorted (order-insensitive). Hashed by kernel hashString. Video runs additionally prefix frame-slot refs \"first:\"/\"last:\" (genFeature.ts:347-352) because slot position is meaningful",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/runKey.ts",
+                      "lines":  "50-59",
+                      "fact":  "(4) refIdentity precedence: contentHash \u003e blobKey \u003e posterKey \u003e path \u003e node.id (contentHash declared but unwritten today â€” the hint deliberately under-fires). Refs never reach the wire yet (header lines 12-14)",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/state/historyWiring.ts",
+                      "lines":  "22",
+                      "fact":  "(4) configureGenHistory seam wiring: historyWiring.ts (imported by the boot shell ONLY) calls configureGenHistory({ find: (projectId, runKey) =\u003e history.findRunKey(projectId, runKey) }) at module evaluation. Tests run with the default null hooks â†’ warnIfDuplicate is a no-op. genFeature stays IDB-free through this seam (P7)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "211-239",
+                      "fact":  "(4) warnIfDuplicate: fire-and-forget (void-called at 256/353 so card insertion stays synchronous), requires ctx.projectId, error-swallowed; on hit â†’ useApp toast with optional \"Show it\" action â†’ showPriorResult (231-239) dispatches workspace.switchCanvas + view.set then setPendingFocus({key:\"id\"}) â€” one runKey computed per Run click, not per card",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "89-119",
+                      "fact":  "(5) openRun(): createRun({kind,label,nodeId,canvasId,projectId,commandId,pluginId,runKey}) stores the runKey ON the RunRecord (line 90); engine owns the AbortController and attachCancel(runId, () =\u003e ctrl.abort()) (91-92); extras.onRun?.(run.runId) is invoked SYNCHRONOUSLY right there, try/catch-guarded so a stamping failure never sinks the generation (95-99); runId is folded into runCtx for every downstream terminal line (100); onPhase maps only \"generating\" â†’ safeTransition(running) (102-105); track() owns the settle transitions done/cancelled/failed (106-117); onProgress forwards to kernel runProgress (118)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "288, 389",
+                      "fact":  "(5) runId reaches cards via onRun: (runId) =\u003e canvasStore.getState().updateNodeData(n.id, { runId }) â€” a background patch that never snapshots (C5). Cards are inserted BEFORE any run exists (insertBatch at 271/371), so this hook is the only moment runId can be stamped; Phase 12 rule: SCHEMA_VERSION 5 cards carry runId, migrations must never invent it",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "214-293",
+                      "fact":  "(3) The submitâ†’pollâ†’download loop lives ENTIRELY inside flowClient\u0027s runJob(): 1Â·SUBMIT POST {baseUrl}/api/generate-and-return {prompt, settings, projectId?} â†’ {success, accepted, jobId}; accepted:false or missing jobId â†’ JOB_FAILED with per-field validator errors (231-237). 2Â·POLL GET /api/generation-job?jobId=â€¦ via pollUntil; status queuedâ†’preparingâ†’generatingâ†’downloadingâ†’complete|failed; failed â†’ JOB_FAILED carrying Google\u0027s own error text (268-273); no job in envelope â†’ BAD_RESPONSE (254-259). 3Â·Pick clips[0] (quantity is always \"x1\", one FlowPilot job per canvas card); no clipUrl â†’ JOB_FAILED (284-291)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "171-186",
+                      "fact":  "(3) pollUntil: throwIfAborted at every iteration top (175), reads pollIntervalMs/pollTimeoutMs LIVE from getFlowConfig() each call (172), deadline â†’ TIMEOUT FlowApiError, sleep is abortableSleep raced against the signal (184). Defaults: pollIntervalMs 2500, pollTimeoutMs 600000 (flowConfig.ts:46-47)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "240, 267, 297",
+                      "fact":  "(3) Progress notes (run heartbeats): \"job accepted â€” waiting for Google Flow\" (240), \"still {status} at Google, {N}s\" on every poll while not complete/failed (267 â€” deliberately never \u0027still complete\u0027), \"downloading mediaâ€¦\"/\"downloading thumbnailâ€¦\" (297). Unchanged-status polls also tick a terminal debug line every 10th poll (264-266)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "110-142, 145-168",
+                      "fact":  "(3) AbortSignal threading in the provider: fetchJson and fetchBytes both take the signal and check isCancellation(e)||signal.aborted BEFORE wrapping into NETWORK (116, 150 â€” Phase 4 F3). Cancel-honesty narration: poll-window cancel says \"FlowPilot may still finish it server-side; we stopped listening\" (278); download-window cancel says \"job finished server-side; the media exists and credits were spent\" (301). There is NO server-side cancel/recall call â€” the target interface\u0027s cancel? would be new wire behavior",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "192-201",
+                      "fact":  "(7) THE LITE PIN: WIRE_MODEL maps app id \"veo-3-1\" â†’ \"Veo 3.1 - Lite [Lower Priority]\" EVEN IN PRODUCTION (comment 189-191: \u0027keep every production default on the free video tier â€” upgrade the map deliberately\u0027). Unknown ids pass through. wireModel() then applies effectiveModel() for the testMode override. CLAUDE.md: WIRE_MODEL changes are ask-first money-path",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "336-393",
+                      "fact":  "(3)(6) flowTransport.generateImage: settings {mode:\"image\", modelName, aspectRatio, quantity:\"x1\"} â€” seconds/subMode MUST be absent (validator refuses); download = fetchBytes(`${baseUrl}${clip.clipUrl}`) (350). generateVideo adds subMode + seconds:`${durationSec}s` (359-366); poster is best-effort thumbUrl download â€” failure warns and substitutes an empty Blob, but a cancellation re-throws (376-388); video result width/height are the REQUESTED render size, not inspected (391)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "310-332",
+                      "fact":  "(1) inspectImage() (decode real dimensions + 1px average color, DOM-less fallback to render size + #3a3a44) is an AGNOSTIC helper trapped inside the provider file â€” any provider producing image bytes wants it; candidate for gen-kit",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "26-29",
+                      "fact":  "Reference upload is NOT plumbed to the wire at all: frames-mode video with no start ref fails loudly with FlowPilot\u0027s field message on the card (documented as the honest state). The refs the user wires on canvas influence only the runKey, never the request â€” FP1-1 must not accidentally promise otherwise",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowConfig.ts",
+                      "lines":  "41-48",
+                      "fact":  "(7) flowConfig defaults: baseUrl http://127.0.0.1:8001, projectId \"\", testMode TRUE, concurrency 2, pollIntervalMs 2500, pollTimeoutMs 600000. The config object is a module-level mutable singleton (getFlowConfig/setFlowConfig 50-56). NOTE for the split: baseUrl/projectId/testMode/wire-models are provider; concurrency + poll timings are agnostic queue/poll knobs â€” this one file must be divided",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowConfig.ts",
+                      "lines":  "37-39, 59-67",
+                      "fact":  "(7) testMode override: effectiveModel() â†’ TEST_VIDEO_MODEL \"Veo 3.1 - Lite [Lower Priority]\" / TEST_IMAGE_MODEL \"Nano Banana 2\" (mode-scoped because Flow model strings are mode-scoped). effectivePriority() (65-67) has NO production caller â€” grep confirms only tests/flowEngine.test.ts:16,354,362 use it; priority is a documented no-op (ch09 Â§gotchas): no caller passes priority, so every job rides the \"normal\" lane",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowSettings.ts",
+                      "lines":  "16-34, 37-53",
+                      "fact":  "(7) testMode/config persistence: FLOW_SETTINGS declares flowBaseUrl/flowProjectId/flowConcurrency/flowTestMode as `kernel` pseudo-plugin settings; flowTestMode is `dangerous` when false with confirmWord SPEND (SPEND_WORD line 14). applyFlowSettings() pushes stored values into flowConfig (clamping concurrency 1..6); watchFlowSettings() re-applies on change. Wired at boot by src/state/settingsWiring.ts:46,49",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/commands/defs/engine.ts",
+                      "lines":  "30-37",
+                      "fact":  "(7) engine.setMode command: switching to \"flow\" while testMode is OFF requires source \"ui\" AND confirm===SPEND â€” agents/plugins are rejected outright; agentVisible:false. It is the ONLY production caller of setEngineMode. EngineChip (EngineChip.tsx:25) is read-only and just opens Settings",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "296-306, 397-410",
+                      "fact":  "(6) Media-plane writes after download: transports return raw Blobs in-memory (GenerateResult.blob / GenerateVideoResult.blob+poster â€” the gen lane is the one place bytes ride a return value, NOT MediaHandles). genFeature writes once: image â†’ getStorage().setPoster(`genimg:${n.id}`, blob) + primePosterUrl (296-298); video â†’ setPoster(`genvid:${n.id}`, blob) AND setPoster(`poster:genvid:${n.id}`, poster) + both primePosterUrl (397-402); then updateNodeData({status:\"ready\", blobKey, posterKey?, width, height, avgColor}) and announceStatus \"ready\". setPoster is storage.ts:25/102; primePosterUrl is media/posterUrls.ts:23",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "307-321, 412-422",
+                      "fact":  "(3)(5) Card settle: isCancellation(err) â†’ status \"cancelled\" (calm state, no error text, no snapshot); else status \"failed\" with errorParts(err).message (code-prefixed, matching the terminal\u0027s error line). finally: workPending(-1,\"gen\",{nodeId}) balances the +N from insertBatch (181). announceStatus emits hub \"node.statusChanged\" with the canvasId CAPTURED at run start (187-190 â€” generations outlive tab switches, review S5)",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "147-165, 197-216",
+                      "fact":  "(3) Full loop wiring today: generateImage/generateVideo â†’ openRun (RunRecord + AbortController) â†’ submitJob({label, priority(never set by callers), onPhase, onProgress, ctx: runCtx, signal: r.signal, run: (jctx) =\u003e transport().generateX(req, {signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx})}). The queue OBSERVES the engine-owned signal (F1); ASPECT_RENDER supplies width/height (149, 199); subMode defaults to \"frames\" on the wire (212)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/abortable.ts",
+                      "lines":  "9-27",
+                      "fact":  "(1) abortable.ts (throwIfAborted, abortableSleep) is fully agnostic; imports only cancelledError from ./flow/flowTypes. Used by placeholder.ts:16 and flowClient.ts:32 â€” goes to gen-kit",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/models.ts",
+                      "lines":  "19-37, 87-132",
+                      "fact":  "(1) models.ts is the CATALOG â€” provider-specific CONTENT in agnostic shape: MODELS lists nano-banana-pro/2, VIDEO_MODELS lists veo-3-1/omni-flash with credits and durations; videoRefsAllowed hard-codes omni-flash+ingredients (130-132); DEFAULT_VIDEO_MODEL \"veo-3-1\" (110). For FP1-1 the catalog entries are google-flow-nodes data; the ModelInfo/VideoModelInfo shapes, ASPECT_CARD/ASPECT_RENDER tables (52-67) and clampDuration are gen-kit. 8 canvas/docs/commands files import it (nodeManifests.ts:16, ModelPicker.tsx:7, GenImage/GenVideo/ImageGen/VideoGen nodes, canvasBuilder.ts:28, FlowCanvas.tsx:23, commands/defs/canvas.ts:14, commands/defs/gen.ts:27)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "19-70",
+                      "fact":  "(8) Imports INTO genFeature.ts from src/ outside src/gen: state/canvasStore (canvasStore, onEdgeCreated :20), state/appStore (useApp :21), kernel/events/work (workPending :22), kernel/events/hub (eventHub :23), kernel/protocol/events (EventCtx type :24), canvas/rfInstance (getRf :25), canvas/autoLayout (batchColumnX, columnLayout, keepPileColumn, REF_GAP_X, stackLayout, Sized :27-34), canvas/edgeRules (refEdge, resultEdge :35), kernel/registry/nodeTypes (capacityConflicts :36), kernel/commands/bus (dispatch :40), plugins/terminal/store (term :42), storage/storage (getStorage :53), media/posterUrls (primePosterUrl :54), state/controller (enqueueProbe :55), platform/platform (pickMediaFiles :56), utils/format (kindFromName :57), utils/ids (newId :58), ../types (11 type names :59-70); externals @xyflow/react + gsap",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "19-29",
+                      "fact":  "(8) Imports INTO engine.ts from outside src/gen: ../types (:19), plugins/terminal/store (term :26), kernel/protocol/events (EventCtx :27), kernel/runs/runRegistry (attachCancel, createRun, progress, safeTransition :28), kernel/events/hub (eventHub :29). Within gen: models (:20), jobQueue (:21), placeholder (:22), flow/flowClient (:23), flow/flowConfig (:24), flow/flowTypes (:25)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/jobQueue.ts",
+                      "lines":  "25-28",
+                      "fact":  "(8) Imports INTO jobQueue.ts: flow/flowTypes (:25) and flow/flowConfig (:26) within gen; from outside gen only plugins/terminal/store (term :27) and kernel/protocol/events (EventCtx :28). runKey.ts imports ONLY kernel/media/probeCache (hashString :16). placeholder.ts imports nothing outside src/gen. flowClient.ts imports only plugins/terminal/store (:44) from outside gen; flowTypes imports ../../types + kernel/protocol/events (:8-9); flowSettings imports kernel/protocol/manifests + kernel/services/settings (:10-11)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/commands/defs/gen.ts",
+                      "lines":  "9-25, 58-66",
+                      "fact":  "CONSUMERS of genFeature: commands/defs/gen.ts imports all 16 action exports; gen.run\u0027s executor builds runCtx {...ctx.ctx, commandId, nodeId} and awaits generateImages/generateVideos (63-65) â€” the EventCtx (projectId/canvasId for runKey history + status events) flows in from the command bus here. gen.rerun (298-349) re-dispatches gen.run from a card\u0027s RECORDED settings. Plugin node types with executors bypass genFeature entirely (61)",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/commands/kernelWiring.ts",
+                      "lines":  "17-19, 39",
+                      "fact":  "CONSUMERS of engine/queue/config outside the gen module: kernelWiring.ts (getEngineMode, getFlowConfig, queueStats; platform port exposes testMode() at :39 â€” kernel.ts:23/39/67 carries it), commands/defs/queries.ts:9-10 + :52 (system status reports testMode), plugins/processes/ProcessesView.tsx:20,26 (queueStats + EngineChip), plugins/terminal/TerminalPanel.tsx:22-23 (engineBanner + EngineChip), plugins/settings/FlowPilotSection.tsx:9-12 (useEngineMode, engineBanner, getFlowConfig, FLOW_KEYS, SPEND_WORD), state/settingsWiring.ts:14, state/historyWiring.ts:12",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/EngineChip.tsx",
+                      "lines":  "14-29",
+                      "fact":  "(1) EngineChip.tsx: agnostic mechanism (useSyncExternalStore over engine.modeChanged) with provider-branded copy (\"FlowPilot\"/\"Placeholder\" labels :26). useEngineMode hook is separately consumed by FlowPilotSection. batchOps.ts (planQuantity/planDuration/planModel/collectNoteTexts/appendedPrompt) is fully agnostic pure planning â€” consumed by FlowCanvas.tsx:20, noteBits.tsx:9, commands/defs/canvas.ts:13",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "43-52, 60-70",
+                      "fact":  "Engine-mode persistence is localStorage key \"bcv:engine-mode\" â€” OUTSIDE settingsService, unlike every flowConfig knob. Default is \"flow\" when a window exists (deliberate: no silent fake pixels), \"placeholder\" headless. A gen-kit move must decide whether this stays a raw localStorage read or becomes a declared setting",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/tests/flowEngine.test.ts",
+                      "lines":  "16, 348-364",
+                      "fact":  "tests/flowEngine.test.ts pins: effectiveModel/effectivePriority testMode behavior, and the one-error-line-per-failed-job queue contract. genFeature\u0027s pinned generation tests rely on the configureGenHistory default no-op (runKey.ts:61-63 comment). Chapter 09 (docs/architecture/09-the-generation-engine...md) is the written map of this exact module and will need updating with the move",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "48-88",
+                      "fact":  "(2)(3) Wire shapes a new GenerationProvider must reproduce or wrap: SubmitResponse {success, accepted?, valid?, errors?, jobId?, status?, error?}; GenerationJob {jobId, status: queued|preparing|generating|downloading|complete|failed|string, phase?, error?, result?: {expectedCount?, completedCount?, failedCount?, missingCount?, errors?[], clips?: [{mediaName?, tileId?, isVideo?, localFile?, clipUrl?, thumbUrl?}]}}; clipUrl/thumbUrl are RELATIVE paths joined onto baseUrl; binary endpoints return the JSON envelope only on error",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/jobQueue.ts",
+                      "lines":  "72-81",
+                      "fact":  "RISK for the split: pump() reads concurrency from getFlowConfig() at every pump â€” the queue is provider-config-coupled at runtime, not just at import. If gen-kit owns the queue, concurrency must become a gen-kit setting or an injected getter, and pollIntervalMs/pollTimeoutMs likewise for whichever side owns the poll loop (flowClient.ts:172 reads them live too)",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/engine.ts",
+                      "lines":  "89-119",
+                      "fact":  "RISK: the RunRecord lifecycle (createRun/attachCancel/safeTransition/progress) wraps the WHOLE submit+poll+download as one run with one AbortController. In the target {submit, poll, download} decomposition, gen-kit must keep owning the controller and the single RunRecord across all three calls, and the cancel-honesty narration currently INSIDE flowClient (278, 301 â€” \u0027may still finish server-side\u0027 / \u0027credits were spent\u0027) needs a home: it is provider knowledge expressed at cancel time",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "225, 239, 261",
+                      "fact":  "flowClient narrates on the \"flow\" terminal channel including FULL request payloads (prompt + settings JSON at :225) and full job JSON in detail fields â€” pluginId-stamped channel naming will change if this becomes the google-flow-nodes plugin; term is imported from plugins/terminal/store by all four narration sites (genFeature \"gen\", jobQueue \"queue\", engine \"gen\", flowClient \"flow\")",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/genFeature.ts",
+                      "lines":  "173-182",
+                      "fact":  "insertBatch is the ONE undo snapshot per Run click (canvasStore.mutate default snapshots; every later status/runId write is updateNodeData or mutate({snapshot:false})) and increments workPending(+N,\"gen\"). Undo invariant: one user action = one snapshot â€” the FP1-1 split must not add snapshots on the status path",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowConfig.ts",
+                      "lines":  "44",
+                      "fact":  "MONEY-PATH GUARDRAILS (ask-first per CLAUDE.md): testMode default true; the three SPEND gates (flowSettings dangerous spec, engine.setMode command, FlowPilotSection UI word box); WIRE_MODEL production Lite pin. FP1-1 must move these VERBATIM â€” any behavioral change to wire model mapping, testMode default, or the confirm flow requires explicit user approval",
+                      "classification":  "risk"
+                  }
+              ],
+    "summary":  "The gen module is already split-shaped: runKey.ts, jobQueue.ts, abortable.ts, placeholder.ts, batchOps.ts and all of genFeature.ts except four lines are provider-agnostic, while every HTTP byte lives in flow/flowClient.ts and every wire/money knob in flow/flowConfig.ts + flow/flowSettings.ts. The seam today is FlowTransport (flowTypes.ts:72-75) â€” ONE promise per job that internally does submitâ†’pollâ†’download inside flowClient\u0027s runJob (214-293) â€” and it is not injected: engine.ts statically imports both transports and switches on a module-level mode variable (79-81), so adopting GenerationProvider {submit, poll, download, cancel?} means decomposing runJob, moving the pollUntil loop plus RunRecord/AbortController ownership into gen-kit, and finding a home for the provider-specific cancel-honesty narration currently inside the provider (flowClient 278, 301). The three biggest coupling traps are: the mechanism-agnostic error machinery (FlowApiError, isCancellation, errorParts, cancelledError, JobPhase/JobPriority) lives in flow/flowTypes and is imported by every agnostic file; the queue and poll loop read concurrency/pollIntervalMs live from the provider\u0027s mutable flowConfig singleton; and genFeature registers an onEdgeCreated listener at import time. Money-path items that must move verbatim (ask-first per CLAUDE.md): WIRE_MODEL\u0027s production veo-3-1â†’Lite pin, testMode default-true with its three SPEND gates, and the fact that effectivePriority plus reference upload are documented no-ops. runId reaches cards solely through engine.openRun\u0027s synchronous onRun hook â†’ updateNodeData background patch, and media writes are the one raw-Blob lane (setPoster + primePosterUrl in genFeature 296-298/397-402), both of which the split must preserve exactly."
+}

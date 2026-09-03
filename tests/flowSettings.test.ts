@@ -83,16 +83,17 @@ describe("Google Flow settings (the plugin's own namespace)", () => {
   });
 
   it("FP1-1 carry-over: legacy kernel.flow* values copy ONCE if the new key was never written — and a legacy testMode=false is NEVER carried", async () => {
-    // legacy values as Phase 7 left them (the kernel pseudo-plugin namespace)
-    settingsService.registerSettings("kernel", "B-Roll Canvas", [
-      { key: "flowBaseUrl", type: "string", label: "x", description: "x" },
-      { key: "flowProjectId", type: "string", label: "x", description: "x" },
-      { key: "flowConcurrency", type: "number", label: "x", description: "x" },
-      { key: "flowTestMode", type: "boolean", label: "x", description: "x" },
-    ]);
-    await settingsService.set("kernel", "flowBaseUrl", "http://10.1.1.1:8001");
-    await settingsService.set("kernel", "flowConcurrency", 4);
-    await settingsService.set("kernel", "flowTestMode", false); // legacy spend-armed
+    // HONEST fixture (review round): at carry-over time the kernel namespace
+    // has NO registered specs — the legacy values sit raw in persistence from a
+    // previous version. Seed the store directly, never through set().
+    const persistence = createMemorySettingsPersistence();
+    await persistence.put("kernel.flowBaseUrl", "http://10.1.1.1:8001");
+    await persistence.put("kernel.flowConcurrency", 4);
+    await persistence.put("kernel.flowTestMode", false); // legacy spend-armed
+    settingsService.reset();
+    settingsService.configure({ persistence });
+    settingsService.registerSettings(PLUGIN_ID, "Google Flow", GF_SETTINGS); // ONLY the new namespace has specs
+    await settingsService.load();
     await carryOverLegacyFlowSettings();
     expect(settingsService.get(PLUGIN_ID, "baseUrl")).toBe("http://10.1.1.1:8001");
     expect(settingsService.get(PLUGIN_ID, "concurrency")).toBe(4);
@@ -104,6 +105,20 @@ describe("Google Flow settings (the plugin's own namespace)", () => {
     await settingsService.set(PLUGIN_ID, "baseUrl", "http://user-chose:9");
     await carryOverLegacyFlowSettings();
     expect(settingsService.get(PLUGIN_ID, "baseUrl")).toBe("http://user-chose:9");
+  });
+
+  it("FP1-1 carry-over: a WRONG-TYPED legacy value is skipped (spec check throws, caught) — the default applies, activation survives", async () => {
+    const persistence = createMemorySettingsPersistence();
+    await persistence.put("kernel.flowConcurrency", "four"); // corrupted/legacy-typed store
+    await persistence.put("kernel.flowBaseUrl", "http://10.2.2.2:8001"); // a good neighbor still carries
+    settingsService.reset();
+    settingsService.configure({ persistence });
+    settingsService.registerSettings(PLUGIN_ID, "Google Flow", GF_SETTINGS);
+    await settingsService.load();
+    await expect(carryOverLegacyFlowSettings()).resolves.toBeUndefined(); // never throws
+    expect(settingsService.rawStored(PLUGIN_ID, "concurrency")).toBeUndefined(); // the bad value was not copied
+    expect(settingsService.get(PLUGIN_ID, "concurrency")).toBe(2); // spec default
+    expect(settingsService.get(PLUGIN_ID, "baseUrl")).toBe("http://10.2.2.2:8001");
   });
 
   it("engine.setMode: placeholder always; flow needs SPEND while test mode is off; hidden from agents", async () => {

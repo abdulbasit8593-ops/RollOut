@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Batch operations for multi-selected generator nodes — the pure planning
  * side (unit-tested). The context menu applies these plans via the store.
  */

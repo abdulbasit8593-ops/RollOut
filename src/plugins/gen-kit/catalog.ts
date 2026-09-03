@@ -6,9 +6,10 @@
  * models.json — core never spells a model id again.
  */
 import type { Aspect, Batch, VideoMode } from "../../types";
-import { defaultsFor } from "../../kernel/registry/nodeTypes";
+import { getNodeType } from "../../kernel/registry/nodeTypes";
 import type { ModelEntry } from "./provider";
 import { listGenerationProviders } from "./registry";
+import { generatorTypeId } from "./nodeTypes";
 
 /* ------------------------- agnostic layout tables ------------------------- */
 
@@ -57,19 +58,29 @@ export function modelsOf(kind: "image" | "video"): ModelEntry[] {
 export const MODEL_FILTER_CHIPS = ["Realistic", "Upscaling", "Editing", "Fast", "Low Cost"];
 
 /** The generator manifests' defaults ARE the default-model authority (the
- *  provider declared them to the factory). */
+ *  provider declared them to the factory — validated there, terminally).
+ *  Kit-neutral: the type ids come from the factory's registration, never a
+ *  hardcoded provider namespace; "" when no provider is armed (never a throw
+ *  — this renders in chips and menus, review S11). */
 export function defaultImageModelId(): string {
-  return String(defaultsFor("flow.imageGen").model ?? "");
+  const t = generatorTypeId("image");
+  return t ? String(getNodeType(t)?.defaults.model ?? "") : "";
 }
 export function defaultVideoModelId(): string {
-  return String(defaultsFor("flow.videoGen").videoModel ?? "");
+  const t = generatorTypeId("video");
+  return t ? String(getNodeType(t)?.defaults.videoModel ?? "") : "";
 }
 
+const TIER_RANK = { cheap: 0, standard: 1, premium: 2 } as const;
+
 /** The catalog entry for a model id; an unknown/missing id answers the KIND'S
- *  default entry (the P6.3b rule, now catalog-driven). */
+ *  default entry (the P6.3b rule, now catalog-driven), and the last resort is
+ *  the CHEAPEST tier — never whatever happens to sit first in models.json
+ *  (a silent premium default is a money bug, review S10). */
 export function modelEntry(kind: "image" | "video", id: string | undefined): ModelEntry | undefined {
   const list = modelsOf(kind);
-  return list.find((m) => m.id === id) ?? list.find((m) => m.id === (kind === "image" ? defaultImageModelId() : defaultVideoModelId())) ?? list[0];
+  const cheapest = [...list].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier])[0];
+  return list.find((m) => m.id === id) ?? list.find((m) => m.id === (kind === "image" ? defaultImageModelId() : defaultVideoModelId())) ?? cheapest;
 }
 
 /** The legal clip lengths for a video model (a model without durations gets the default). */

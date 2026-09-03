@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Phase 6 — the node-type & data-type registries (P6.2/P6.3): manifests are
  * plain JSON, predicates/resolvers are code by id, and `connectionVerdict`
  * reproduces the rulebook's cells (the characterization is the full proof).
@@ -53,7 +53,7 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     expect(portOf("videoGen", "out", "out")?.system).toBe(true);
     expect(portOf("asset", "out", "out")?.system).toBeUndefined();
     expect(portOf("videoGen", "frameFirst", "in")).toMatchObject({ dataType: "image", capacity: 1 });
-    expect(portOf("videoGen", "ref", "in")).toMatchObject({ dataType: "media", predicate: "videoRefsAllowed" });
+    expect(portOf("videoGen", "ref", "in")).toMatchObject({ dataType: "media", predicate: "flow.videoRefsAllowed" }); // namespaced by the factory (review N7)
     expect(getNodeType("videoGen")?.defaultInPort).toBe("ref");
     expect(getNodeType("imageGen")?.defaultInPort).toBeUndefined();
     // defaults = exactly what defaultGenData wrote before Phase 6 (values unchanged until P6.3b)

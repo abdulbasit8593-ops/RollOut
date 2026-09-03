@@ -9,9 +9,11 @@ Since FP1-1 the app's generation stack is split in two:
 
 - **The gen-kit** (`src/plugins/gen-kit/`) — everything provider-agnostic:
   batches, result cards, piles, curation, rearrange, the run/queue plumbing,
-  the media-plane writes, the `gen.*` commands, the generator UI shells
-  (ImageGenNode/VideoGenNode + the model picker), and the machinery on this
+  the media-plane writes, the `gen.*` commands, and the machinery on this
   page: the provider contract, the registry, the poll loop, the catalog.
+  (The generator UI shells — ImageGenNode/VideoGenNode and the model picker —
+  live in `src/canvas/`, named by the manifests and resolved by the host;
+  they read the catalog through the kit and are shared by every provider.)
 - **A provider plugin** (`src/plugins/google-flow-nodes/` is the reference) —
   everything specific to one service: the wire client, the `models.json`
   catalog, the settings (including the dangerous test-mode switch), the
@@ -39,11 +41,13 @@ interface GenerationProvider {
 ```
 
 **The kit owns the loop.** `runProviderJob(provider, req, ctx)` drives
-submit → poll → download: cadence, the TIMEOUT deadline, abort handling
-(the courtesy `cancel()` fires exactly once on abort), and progress heartbeats
-(each poll feeds the run, so a long queue never looks stalled). A provider
-never sleeps, loops, or touches the canvas/queue/storage — this is what makes
-cancellation behave identically for every provider *by construction*.
+submit → poll → download: cadence, the TIMEOUT deadline (a hanging poll is
+raced against it, so a dead service cannot stall a job forever), abort
+handling (the courtesy `cancel()` fires once on abort or timeout — never
+after the job already completed), and progress heartbeats (each poll feeds
+the run, so a long queue never looks stalled). A provider never sleeps,
+loops, or touches the canvas/queue/storage — this is what makes cancellation
+behave identically for every provider *by construction*.
 
 ## The catalog (`models.json`)
 
@@ -56,9 +60,12 @@ capabilities, ui? }`. It is zod-validated at plugin load — a bad entry is a
   orphans stored duplicate hints.
 - `capabilities` (aspects, durations, frame slots, reference rules, maxBatch)
   drive everything: the generator node type's ports (the kit factory), the
-  video-reference legality rule, the duration menus, `nodes.describe`. Core
-  never spells a model id — `src/plugins/gen-kit/catalog.ts` answers every
-  model question from the ACTIVE provider's catalog.
+  video-reference legality rule, the duration menus, and `nodes.describe` —
+  the factory stamps a `models` block (app id, label, tier, capabilities;
+  never wire ids) onto each generator manifest, so agents learn what
+  `data.model`/`data.videoModel` may legally be. Core never spells a model
+  id — `src/plugins/gen-kit/catalog.ts` answers every model question from
+  the ACTIVE provider's catalog.
 
 ## Node types from the factory
 
@@ -88,15 +95,21 @@ answers are the safe ones (test mode on; nothing can spend).
    `download` fetches the bytes. Throw `GenApiError` with the standard codes
    (`NOT_CONFIGURED`, `HTTP`, `JOB_FAILED`, `BAD_RESPONSE`, `NETWORK`) — cards
    and the Terminal render them for free.
-4. **Register at module evaluation** (the last lines of your client):
-   `registerGenerationProvider(provider, { transport })` and
-   `configureProviderRuntime({...})`; in `nodes.ts`,
-   `registerProviderNodeTypes(provider, { namespace: "higgs", ... })` (no
-   aliases — those are only for renames).
+4. **Register from `activate()`** (never at module evaluation — a disabled
+   plugin must actually be disabled): export arm functions that register and
+   return disposers, call them in `activate()`, and return the combined
+   disposer as your Deactivate. The reference plugin's shape:
+   `armHiggsfieldProvider()` (registers provider + transport +
+   `configureProviderRuntime`) and `armHiggsfieldNodeTypes()`
+   (`registerProviderNodeTypes(provider, { namespace: "higgs", ... })` —
+   no aliases; those are only for renames).
 5. **Add to CORE_PLUGINS** (or ship as an installed plugin), write
-   `docs/index.md`, run `npm run check`. The picker, the dock ghosts, the
-   menus, `nodes.describe` and the engine chip all render your catalog with
-   zero further edits.
+   `docs/index.md`, run `npm run check`. The picker, `nodes.describe`
+   (including your models block) and the engine chip render your catalog
+   with zero further edits. Two places still spell the `flow.` type ids
+   today — the dock's ghost buttons and the canvas context menus — so a
+   second provider's generators appear there only after the FP1-5 dock
+   work generalizes them (logged in chapter 17).
 
 What you inherit without writing it: the queue and its priorities, runs +
 cancellation + the Processes tab, batches/piles/curation/rearrange, undo,

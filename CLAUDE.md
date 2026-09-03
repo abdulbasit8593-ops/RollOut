@@ -66,7 +66,8 @@
   adds invariants I15–I20: I15 nothing provider-specific outside
   src/plugins/google-flow-nodes/ (no FlowPilot/flowClient/flowConfig/WIRE_MODEL/
   Google model ids in core — ARMED since FP1-1: tests/providerIsolation.test.ts,
-  whitelist rows need a reason); I16 trim/speed/grading are node.data parameters,
+  case-insensitive incl. marketing labels, whitelist rows need a reason; its F1
+  twin refuses bare "imageGen"/"videoGen" literals); I16 trim/speed/grading are node.data parameters,
   stored bytes never change, graded thumbnails are in-memory LRU only (never the
   blob store); I17 one decoder + ONE WebGL renderer app-wide (Inspector/
   fullscreen/grading share the single video slot); I18 every new control
@@ -87,7 +88,10 @@
   the node-types table serves `default` → UnknownNode (I20); a provider's
   settings live under ITS plugin id (legacy kernel.flow* carried over
   copy-if-absent via settingsService.rawStored — a legacy testMode=false is
-  never carried).
+  never carried); plugin registrations live in activate() via arm functions
+  returning disposers, NEVER at module evaluation (disabling must disable;
+  tests arm via tests/setup.ts); type ids and default models come from
+  generatorTypeId()/the catalog, never spelled.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

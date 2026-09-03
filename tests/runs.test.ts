@@ -1,4 +1,4 @@
-﻿import "fake-indexeddb/auto";
+import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventHub } from "../src/kernel/events/hub";
 import { createRunRegistry, RECENT_LIMIT } from "../src/kernel/runs/runRegistry";

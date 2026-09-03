@@ -1,0 +1,173 @@
+﻿{
+    "facts":  [
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodeManifests.ts",
+                      "lines":  "72-88",
+                      "fact":  "imageGen manifest: id imageGen, name \u0027Image generator\u0027, category generators; ports = NOTE_IN (id note, dataType annotation, in, capacity many), {id ref, dataType image, in, capacity many, label References}, {id out, dataType image, out, capacity many, label Results, system:true (kernel-owned, only resultEdge writes)}; defaults = { prompt:\u0027\u0027, model:DEFAULT_MODEL, aspect:DEFAULT_ASPECT, batch:DEFAULT_BATCH } = { prompt:\u0027\u0027, model:\u0027nano-banana-2\u0027, aspect:\u00279:16\u0027, batch:1 }; ui.component \u0027ImageGenNode\u0027, minimapColor \u0027#a78bfa\u0027; agent.paramsHint enumerates model nano-banana-pro|nano-banana-2, aspect 16:9|4:3|1:1|3:4|9:16, batch 1-4.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodeManifests.ts",
+                      "lines":  "89-109",
+                      "fact":  "videoGen manifest: id videoGen, category generators, defaultInPort \u0027ref\u0027 (handle-less connections land there); ports = note (annotation, in, many), {id ref, dataType media, in, capacity many, label Ingredients, predicate:\u0027videoRefsAllowed\u0027}, {id frameFirst, dataType image, in, capacity 1, slot:\u0027first\u0027}, {id frameLast, dataType image, in, capacity 1, slot:\u0027last\u0027}, {id out, dataType video, out, many, system:true}; defaults = { prompt:\u0027\u0027, videoModel:\u0027veo-3-1\u0027 (DEFAULT_VIDEO_MODEL), mode:\u0027frames\u0027 (DEFAULT_VIDEO_MODE), durationSec:8 (DEFAULT_DURATION), batch:1 }; ui.component \u0027VideoGenNode\u0027, minimapColor \u0027#2dd4bf\u0027.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodeManifests.ts",
+                      "lines":  "126-132",
+                      "fact":  "Registration happens at module evaluation: registerConnectionPredicate(\u0027videoRefsAllowed\u0027, ({target, sourceType}) =\u003e sourceType !== \u0027video\u0027 ? true : videoRefsAllowed(d.videoModel ?? DEFAULT_VIDEO_MODEL, d.mode ?? DEFAULT_VIDEO_MODE)) at line 126, then `for (const m of CORE_NODE_TYPES) registerNodeType(m)` at line 132. The predicate is the ONE piece of code a manifest cannot hold; it is referenced by id from the ref port.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodeManifests.ts",
+                      "lines":  "23-71, 110-122",
+                      "fact":  "The other four core manifests: asset (out port dataType media with resolveType:{fromData:\u0027kind\u0027} â€” image OR video per node data; defaults {}), genImage (in: image capacity 1 system:true, out: image many; defaults {}), genVideo (in: video capacity 1 system:true, out: video many; defaults {}), text (single out port \u0027note-out\u0027, dataType annotation, many; defaults { text:\u0027\u0027 }). All non-text types carry NOTE_IN; asset/genImage/genVideo minimapColor is {fromData:\u0027avgColor\u0027, fallback:\u0027#4a4a55\u0027}.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/models.ts",
+                      "lines":  "130-132",
+                      "fact":  "videoRefsAllowed(model, mode) exact rule: `return model === \u0027omni-flash\u0027 \u0026\u0026 mode === \u0027ingredients\u0027;` â€” video files as references are legal ONLY on Omni Flash in Ingredients mode; images always. The registry-side wrapper (nodeManifests.ts:126-130) only invokes it when sourceType === \u0027video\u0027 and falls back to DEFAULT_VIDEO_MODEL/\u0027frames\u0027 when node data lacks videoModel/mode.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/models.ts",
+                      "lines":  "19-47",
+                      "fact":  "Image catalog MODELS (ModelInfo: id, name, iconLetter, credits, badge?, tags[], description): nano-banana-pro {name \u0027Nano Banana Pro\u0027, iconLetter \u0027G\u0027, credits 450, badge \u0027New\u0027, tags [\u0027Realistic\u0027], description \u0027Top image quality, complex scenes, sharp detail.\u0027}; nano-banana-2 {name \u0027Nano Banana 2\u0027, iconLetter \u0027G\u0027, credits 333, tags [\u0027Realistic\u0027,\u0027Fast\u0027], description \u0027World knowledge, precise text, consistent characters, fast.\u0027}. MODEL_FILTER_CHIPS = [\u0027Realistic\u0027,\u0027Upscaling\u0027,\u0027Editing\u0027,\u0027Fast\u0027,\u0027Low Cost\u0027] (line 39). DEFAULT_MODEL=\u0027nano-banana-2\u0027, DEFAULT_ASPECT=\u00279:16\u0027, DEFAULT_BATCH=1 (41-43). modelById falls back to MODELS[1] (nano-banana-2) by LIST POSITION (45-47).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/models.ts",
+                      "lines":  "87-123",
+                      "fact":  "Video catalog VIDEO_MODELS (VideoModelInfo adds durations:number[]): veo-3-1 {name \u0027Veo 3.1\u0027, iconLetter \u0027V\u0027, credits 620, badge \u0027Low priority\u0027, tags [\u0027Realistic\u0027], description \u0027Cinematic motion, strong physics, native audio.\u0027, durations [4,6,8]}; omni-flash {name \u0027Omni Flash\u0027, iconLetter \u0027O\u0027, credits 240, tags [\u0027Fast\u0027,\u0027Low Cost\u0027], description \u0027Quick drafts, flexible ingredient mixing, image + video refs.\u0027, durations [4,6,8,10]}. DEFAULT_VIDEO_MODEL=\u0027veo-3-1\u0027 (the ONE default, P6.3b user decision 2026-08-30), DEFAULT_VIDEO_MODE=\u0027frames\u0027, DEFAULT_DURATION=8 (110-112). videoModelById falls back BY ID to DEFAULT_VIDEO_MODEL, never list position (115-117). clampDuration snaps to the model\u0027s LAST (longest) duration when unsupported (120-123).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/models.ts",
+                      "lines":  "49-71, 126-127",
+                      "fact":  "ASPECTS = [\u002716:9\u0027,\u00274:3\u0027,\u00271:1\u0027,\u00273:4\u0027,\u00279:16\u0027]; ASPECT_CARD gives per-aspect canvas card px (16:9=276x155, 4:3=248x186, 1:1=220x220, 3:4=186x248, 9:16=176x313); ASPECT_RENDER gives placeholder render px (16:9=768x432 ... 9:16=432x768); cycleBatch cycles 1â†’2â†’3â†’4â†’1 (max batch 4, Batch type is 1|2|3|4 in src/types.ts:28); VIDEO_CARD/VIDEO_RENDER pin video previews to the 9:16 entries.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "192-201",
+                      "fact":  "WIRE_MODEL map (app id â†’ FlowPilot exact wire string, used only when testMode is off; unknown ids pass through): \u0027nano-banana-pro\u0027â†’\u0027Nano Banana Pro\u0027, \u0027nano-banana-2\u0027â†’\u0027Nano Banana 2\u0027, \u0027veo-3-1\u0027â†’\u0027Veo 3.1 - Lite [Lower Priority]\u0027 (deliberately the FREE tier even in production so nothing silently burns credits), \u0027omni-flash\u0027â†’\u0027Omni Flash\u0027. wireModel() = effectiveModel(WIRE_MODEL[appId] ?? appId, mode).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowConfig.ts",
+                      "lines":  "37-67",
+                      "fact":  "testMode equivalents: TEST_VIDEO_MODEL=\u0027Veo 3.1 - Lite [Lower Priority]\u0027, TEST_IMAGE_MODEL=\u0027Nano Banana 2\u0027, TEST_PRIORITY=\u0027low\u0027. testMode is ON BY DEFAULT (config at 41-48: baseUrl http://127.0.0.1:8001, projectId \u0027\u0027, testMode true, concurrency 2, pollIntervalMs 2500, pollTimeoutMs 600000). effectiveModel(requested, mode) returns requested when testMode off, else the mode\u0027s TEST_ constant; model strings are MODE-SCOPED (free Veo tier invalid for mode \u0027image\u0027). CLAUDE.md: WIRE_MODEL/testMode changes are ask-first.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/flow/flowClient.ts",
+                      "lines":  "336-366",
+                      "fact":  "Wire request shapes: image â†’ {mode:\u0027image\u0027, modelName, aspectRatio:req.aspect, quantity:\u0027x1\u0027} (seconds/subMode must be ABSENT â€” validator refuses); video â†’ {mode:\u0027video\u0027, modelName, aspectRatio:req.aspect, quantity:\u0027x1\u0027, subMode:req.subMode, seconds:`${req.durationSec}s`}. Batch N is N separate x1 jobs. flowClient is the only file that talks HTTP (CLAUDE.md).",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/types.ts",
+                      "lines":  "22-48",
+                      "fact":  "The compile-time model unions are hardcoded: ModelId = \u0027nano-banana-pro\u0027|\u0027nano-banana-2\u0027; VideoModelId = \u0027veo-3-1\u0027|\u0027omni-flash\u0027; VideoMode = \u0027frames\u0027|\u0027ingredients\u0027; Aspect = 5 literals; Batch = 1|2|3|4. GenNodeData = { prompt:string; batch?; model?; aspect?; videoModel?; mode?; durationSec?; refsCollapsed?; [key:string]:unknown } â€” a models.json move must loosen or generate these unions.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodes/ImageGenNode.tsx",
+                      "lines":  "19-91",
+                      "fact":  "ImageGenNode reads from node.data (as GenNodeData): d.model (via modelById), d.aspect (?? DEFAULT_ASPECT), d.batch (?? DEFAULT_BATCH), d.prompt (mirrored into local state, re-synced on undo/redo), d.refsCollapsed. It never writes data directly â€” every write is a command: canvas.setNodeParams {nodeIds:[id], patch} for batch (cycleBatch)/model/aspect (line 68, 150-199), canvas.commitPrompt {nodeId, prompt} on blur or @-mention insert (69-71, 82), gen.expandRefs/gen.collapseRefs {genId} (118), gen.run {genId} (125), gen.addReferenceUploads {genId} on ref-handle click (214), canvas.deleteNodes (86), prompts.openPicker {genId, kind:\u0027image\u0027} gated on hasCommand (161-166). refNames derives from canvasStore edges where kind===\u0027ref\u0027 targeting this node (44-53).",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodes/VideoGenNode.tsx",
+                      "lines":  "31-126, 190-319",
+                      "fact":  "VideoGenNode reads d.videoModel (via videoModelById), d.mode (?? \u0027frames\u0027), d.durationSec (?? 8), d.aspect (?? DEFAULT_ASPECT â€” video gens DO carry aspect), d.batch, d.prompt, d.refsCollapsed; derives ingredientCount (ref edges w/o slot), firstFilled/lastFilled (edges with slot \u0027first\u0027/\u0027last\u0027). Writes via commands only: patch {videoModel, durationSec: clampDuration(vm, durationSec)} on model pick (113-117), patch {durationSec} from model.durations menu (241), patch {aspect} (256), patch {mode: toggled} + setLibOpen (210), patch {batch: cycleBatch} (194), canvas.commitPrompt, gen.run, gen.addReferenceUploads (282), gen.setFrameUpload {genId, slot:\u0027first\u0027|\u0027last\u0027} (298, 314), gen.expand/collapseRefs, canvas.deleteNodes, prompts.openPicker {kind:\u0027video\u0027}. All three target handles (ref/frameFirst/frameLast) stay MOUNTED in both modes as ghost handles with isConnectable gated by mode (267-318); mode-gating is UI-only â€” connectionVerdict is deliberately mode-agnostic (nodeTypes.ts:123-127). refsHint text uses videoRefsAllowed(model.id, mode) at line 126.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/ModelPicker.tsx",
+                      "lines":  "9-63",
+                      "fact":  "ModelPicker({current, onPick, models = MODELS}): defaults to the IMAGE list; VideoGenNode passes models={VIDEO_MODELS} (VideoGenNode.tsx:233). Filter = case-insensitive name substring AND (no chip OR m.tags.includes(chip)) at 21-23; chips always render MODEL_FILTER_CHIPS (the full 5, even for video models) at 35-39; each row shows iconLetter tile, name, optional badge, credits as \u0027â—Ž {m.credits}\u0027, description; empty state \u0027No models match\u0027. It is a dumb component â€” swapping the catalog source touches only gen/models.ts imports here.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/gen/EngineChip.tsx",
+                      "lines":  "14-29",
+                      "fact":  "EngineChip is READ-ONLY since P7.2.4: useEngineMode() = useSyncExternalStore over the \u0027engine.modeChanged\u0027 hub event + getEngineMode(); renders \u0027FlowPilot\u0027 (mode===\u0027flow\u0027) or \u0027Placeholder\u0027, and clicking dispatches view.set {view:\u0027settings\u0027} â€” the actual switch lives in Settings â†’ FlowPilot behind engine.setMode\u0027s credit-spend confirm.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/DockBar.tsx",
+                      "lines":  "22-62",
+                      "fact":  "DockBar hardcodes exactly 6 buttons: select tool (tool.set), text note (canvas.addTextNote), hand tool, Image Gen, Video Gen, Import (canvas.importViaPicker). The two gen buttons are HARDCODED to GenKind \u0027imageGen\u0027/\u0027videoGen\u0027 (lines 35-51) â€” there is no registry-driven palette; a plugin node type gets no dock entry today. Click path: addAtCenter â†’ run(\u0027canvas.addGenerator\u0027, {kind}) with no pos (handler uses screen centre, line 14-16).",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/dockDrag.ts",
+                      "lines":  "15-59",
+                      "fact":  "Drag-to-add: startDockDrag(kind, e, onClick) uses raw pointer events + a ghost div (HTML5 DnD is unusable because Tauri\u0027s dragDropEnabled OS file-drop swallows it in WebView2). Movement \u003c 5px on pointerup = click (onClick â†’ add at centre); otherwise if elementFromPoint is inside \u0027.react-flow\u0027, it dispatches canvas.addGenerator {kind, pos: rf.screenToFlowPosition(clientX/Y)} (line 53). The signature is GenKind-typed â€” another hardcode against imageGen|videoGen.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/state/canvasStore.ts",
+                      "lines":  "119-121",
+                      "fact":  "defaultGenData(kind) = defaultsFor(kind) â€” new generators are born from the MANIFEST\u0027s defaults via the kernel registry (structuredClone, nodeTypes.ts:180-184), so moving defaults into models.json means regenerating/feeding the manifests, not the store. spawnGens.ts:61 shows one override site: recipes spawn videoGen with {...defaultGenData(\u0027videoGen\u0027), mode:\u0027ingredients\u0027}.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/kernel/registry/nodeTypes.ts",
+                      "lines":  "66-87",
+                      "fact":  "registerNodeType(manifest, opts): (1) zod-parses against NodeTypeManifestSchema â€” BAD_MANIFEST on shape errors; (2) referential checks: every port.dataType must be a registered data type, port ids unique per direction, defaultInPort must name an in-port; (3) replace semantics: same-JSON re-registration is a NO-OP (HMR-safe), a DIFFERENT manifest for an existing id throws BAD_MANIFEST unless {replace:true} â€” \u0027a plugin cannot silently hijack asset\u0027. unregisterNodeType(id) just deletes (line 323-325; existing nodes of that type render as plain boxes). registerConnectionPredicate(id, fn) is a plain Map set (89-91).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/kernel/registry/nodeTypes.ts",
+                      "lines":  "128-167",
+                      "fact":  "connectionVerdict is the one legality rule edgeRules consults: resolves source out port (named handle or first non-system out), rejects system ports both ends, resolves the source type via resolvePortType (data-driven, e.g. asset kind), forces annotation sources to the target\u0027s annotation-in port (kind \u0027note\u0027), otherwise resolves targetHandle ?? defaultInPort, checks compatible(port.dataType, sourceType) then the port\u0027s registered predicate â€” \u0027refuses {sourceType} for this node\u0027s settings\u0027 when videoRefsAllowed says no. Capacity is separate: capacityConflicts (219-227) computes duplicate + capacity-1 evictions.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/kernel/protocol/manifests.ts",
+                      "lines":  "60-97",
+                      "fact":  "NodeTypeManifestSchema (zod strictObject â€” typo\u0027d keys error): id (camelCase), name, category, ports[PortSpecSchema], defaultInPort?, defaults (record, \u0027plain JSON only; never status or ids\u0027), dataSchema? (JSON Schema), agent {description, paramsHint?}, ui {component: string name resolved by the HOST not the kernel; minimapColor?: string | {fromData:\u0027avgColor\u0027 (literal), fallback}}. PortSpec (31-58): id (camelCase or kebab â€” note-out), dataType, direction in|out, capacity 1|\u0027many\u0027, label, system?, predicate? (id of code registered beside the manifest), resolveType?{fromData}, slot?. PluginManifestSchema.contributes.nodeTypes is an array of NodeTypeManifestSchema (line 160) â€” DECLARED in plugin.json, registered in code.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/nodeComponents.ts",
+                      "lines":  "35-85",
+                      "fact":  "Host-side nameâ†’component table: registerNodeComponent(name, comp) returns a disposer that only deletes if the SAME component is still registered; nodeTypesTable() rebuilds lazily on version bump, joins listNodeTypes() manifests to components by m.ui.component, and narrates unknown names to the terminal (\u0027renders as a plain box\u0027); subscribeNodeComponents + useSyncExternalStore keeps React Flow\u0027s nodeTypes prop stable. The six core components register at module evaluation (79-84) under the exact names the core manifests use. invalidateNodeTypesTable() exists for a manifest change without a component change (52-54).",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/kernel/plugins/host.ts",
+                      "lines":  "191-203",
+                      "fact":  "YES â€” plugins can already contribute node types: ctx.nodeTypes.register(manifest, components, executor?) calls registerNodeType(manifest) (no replace flag â†’ cannot hijack core ids), tracks unregisterNodeType + nodeComponents.invalidate for deactivation, registers every entry of `components` via deps.nodeComponents.register(name, comp), and optionally registerExecutor(manifest.id, executor, pluginId). ctx.dataTypes.register exists right below (204-210). The context type is src/kernel/plugins/context.ts:137-140; NodeExecutor = ({node, run, ctx}) =\u003e Promise\u003cvoid\u003e|void (context.ts:85), run inside a kernel run by host.executeNode.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/tests/pluginHost.test.ts",
+                      "lines":  "405-457",
+                      "fact":  "No SHIPPED plugin registers a node type today â€” the only working example is the test\u0027s WEATHER_NODE (id weatherGen, ports note/sky/out, defaults {city:\u0027Lahore\u0027}, ui.component \u0027WeatherNode\u0027) registered via c.nodeTypes.register(WEATHER_NODE, {WeatherNode}, executor). The test proves: executor runs as a kernel run kind \u0027weatherGen.execute\u0027 with pluginId+nodeId, a throw â†’ failed with the KernelError, run.onCancel â†’ cancelled, and deactivate removes manifest + component + executor. host.executeNode on a type WITHOUT an executor (imageGen) rejects NOT_FOUND (line 452). Per docs/architecture/17-kernel-and-plugins.md:571 gen.run\u0027s plugin-executor branch was deferred â€” \u0027one line when the first plugin ships\u0027.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/kernel/registry/executors.ts",
+                      "lines":  "17-46",
+                      "fact":  "Executor registry: registerExecutor(typeId, fn, pluginId) â†’ disposer; executorFor/hasExecutor lookups; configureExecutorRunner installs the host\u0027s runner so app code never imports the host; runExecutor throws when no host is wired. Core generators keep their engine path â€” no core node registers an executor.",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/canvas/FlowCanvas.tsx",
+                      "lines":  "61-129",
+                      "fact":  "Additional hardcoded model/param knowledge OUTSIDE models.ts that a models.json must also feed: the selection context menu hardcodes quantity [1,2,3,4], durations [4,6,8,10] (clamped per node via planDuration/clampDuration), video model pairs [[\u0027veo-3-1\u0027,\u0027Veo 3.1\u0027],[\u0027omni-flash\u0027,\u0027Omni Flash\u0027]], image model pairs [[\u0027nano-banana-2\u0027,\u0027Nano Banana 2\u0027],[\u0027nano-banana-pro\u0027,\u0027Nano Banana Pro\u0027]], and ASPECTS for image gens only. src/docs/DocsView.tsx:543 also switches on \u0027veo-3.1\u0027 (dotted variant) for display.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "C:/Users/Nimra/Desktop/B Roll Software/New folder/src/types.ts",
+                      "lines":  "56-115",
+                      "fact":  "Result-card data the generators produce (context for capabilities): GenImageData carries status/genId/batchId/runId?/blobKey?/prompt/model/aspect/width/height/name/avgColor/picked/dimmed/stacked/liked/tags/category; GenVideoData adds posterKey/videoModel/durationSec and since Phase 12 records aspect?/mode? at creation \u0027so re-run with same settings needs no guessing\u0027. SCHEMA_VERSION = 5.",
+                      "classification":  "agnostic"
+                  }
+              ],
+    "summary":  "The model catalog is one file (src/gen/models.ts: two image models nano-banana-pro/nano-banana-2 and two video models veo-3-1/omni-flash with credits, tags, badges, descriptions, per-video durations, plus ASPECTS/card/render tables and the three-line videoRefsAllowed rule), but its knowledge leaks into four other hardcode sites a models.json must absorb: the ModelId/VideoModelId string-literal unions in src/types.ts, the WIRE_MODEL map + testMode overrides in src/gen/flow/flowClient.ts+flowConfig.ts (veo-3-1 deliberately wires to the free Lite tier; testMode forces \u0027Veo 3.1 - Lite [Lower Priority]\u0027/\u0027Nano Banana 2\u0027 â€” ask-first territory), the FlowCanvas.tsx context-menu model/duration lists, and the GenKind-typed DockBar/dockDrag pair. Node types are already fully data-driven: core manifests (nodeManifests.ts) register at module evaluation through the same kernel registry (registerNodeType â€” zod-validated, referential checks, no-op on identical re-register, refuses different manifests without {replace:true}) that ctx.nodeTypes.register(manifest, components, executor?) exposes to plugins, with the videoRefsAllowed predicate registered by id as the one code escape hatch. Generator components never write node.data directly â€” everything goes through canvas.setNodeParams/commitPrompt and gen.* commands, and new nodes are born from manifest defaults via defaultsFor(). The biggest planning consequence: the plugin node-type surface is proven only by tests/pluginHost.test.ts (no shipped plugin uses it, gen.run\u0027s executor branch was left as a deferred one-liner), and the dock has no registry-driven palette, so a plugin-contributed generator today gets rendering + execution but no dock button and no ModelPicker entry."
+}

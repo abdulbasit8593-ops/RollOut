@@ -1,4 +1,4 @@
-﻿/**
+/**
  * gen.* — generation, references, piles, curation and rearrange as commands.
  * Every body stays in genFeature.ts / spawnGens.ts / frameAssign.ts.
  */

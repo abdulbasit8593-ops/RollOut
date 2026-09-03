@@ -1,0 +1,62 @@
+﻿{
+    "facts":  [
+                  {
+                      "file":  "src-tauri/src/gateway.rs",
+                      "fact":  "CLEAN (blind spot 1): the whole of src-tauri (gateway.rs, supervisor, workers) has zero hits for imageGen/videoGen/genImage/genVideo/nano-banana/veo-3/omni-flash/WIRE_MODEL/flowConfig â€” the Rust gateway is a generic command passthrough and the agent tool layer (src/agent/tools.ts, src/agent/wiring.ts, src/kernel/agent/bridge.ts) carries no gen vocabulary either; the rename touches nothing native or tool-side.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/kernel/services/recipesStore.ts",
+                      "lines":  "149-151",
+                      "fact":  "BLOCKER (blind spot 2): the built-in recipe.imageBatch expands to literal steps { name: \"canvas.addGenerator\", params: { kind: \"imageGen\" } } plus gen.run â€” code-backed so it can be edited in the same commit, but it proves the replay path dispatches raw step params through the zod enums; USER-SAVED recipes in the broll-kernel `recipes` store carry the same frozen literals (kind: \"imageGen\"/\"videoGen\", gen.* names, model ids) and NO migration ever rewrites them (migrateDoc only touches canvas docs, kernelDb v4â†’v5 never rewrote recipe steps). If the v6 rename tightens the canvas.addGenerator/gen.* enums to flow.* only, every old saved recipe throws INVALID_PARAMS at replay. The plan must pick: schemas accept both ids (alias/normalize at the zod layer), or a one-time recipes-store rewrite.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/gen/runKey.ts",
+                      "lines":  "19-46",
+                      "fact":  "NOTE (blind spot 3): the duplicate-request fingerprint canon is versioned v:1 and hashes kind (\"gen.image\"/\"gen.video\"), the APP model id (e.g. \"nano-banana-2\"), testMode, engineMode, aspect, duration, mode, prompt, sorted refs. The stored duplicate index is keyed `${projectId}:${runKey}` (historyIdb.ts:20). Node-type renames (imageGenâ†’flow.imageGen) never enter the hash, so it survives FP1-1 IF models.json keeps the four app model ids and gen-kit keeps the \"gen.image\"/\"gen.video\" kind strings verbatim; renaming either silently orphans every stored hint (under-fires by design, no corruption) â€” otherwise bump v to 2 deliberately. StoredRun history records (history.ts:25-41) only carry kind/label/runKey strings and render old labels harmlessly.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/kernel/runs/runRegistry.ts",
+                      "lines":  "24",
+                      "fact":  "NOTE (blind spot 3, supporting): RunKind is typed \"gen.image\" | \"gen.video\" | \"ingest.probe\" | (string \u0026 {}) â€” open string union, so gen-kit can keep the exact kind literals with no kernel edit; the only other creators of these kinds are engine.ts:89/150/201 and genFeature.ts:255/352.",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/services/settings.ts",
+                      "lines":  "81-82",
+                      "fact":  "BLOCKER (blind spot 4, mechanics confirming platform-surfaces): storage key = `${pluginId}.${key}` and secret service = `bcv/${pluginId}`, persisted as a flat unversioned k/v in the broll-kernel `settings` store (settingsIdb.ts:11-25 â€” no migration hook exists). Today\u0027s four flow settings register under pluginId \"kernel\" with keys flowBaseUrl, flowProjectId, flowConcurrency, flowTestMode (flowSettings.ts:19-23), so they rest as kernel.flowBaseUrl etc.; re-registering them under google-flow-nodes reads fresh defaults and the user\u0027s baseUrl/projectId/concurrency/testMode values are LOST (testMode reverts to default true â€” the safe spend direction, but still silent). The carry-over must be an idempotent copy-if-new-key-absent (the flat store has no version to gate on), and flowSettings.ts:58 hardcodes pluginId === \"kernel\" in its settings.changed listener â€” a second literal the move must change.",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "package.json",
+                      "lines":  "15-40",
+                      "fact":  "CLEAN + prior art (blind spot 5): react-window is NOT a dependency and no virtualizer is vendored; the only virtualization in the repo is the in-house windowed masonry in src/library/LibraryView.tsx (~705-751: pure layout math, renders only on-screen tiles, React.memo cards) â€” usable as the \"small in-house windower\" the FP1 spec pre-approves as the alternative (docs/FEATURE_PACK_1_PROMPT.md:42 and 506-507 pre-approve react-window explicitly, satisfying the CLAUDE.md ask-first rule for new dependencies).",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/shortcuts/keymap.ts",
+                      "fact":  "CLEAN (blind spot 6): no gen.*, imageGen/videoGen, addGenerator, or flow references anywhere in src/shortcuts/ (keymap.ts, useShortcuts.ts, Cheatsheet.tsx) or tests/keymap.test.ts â€” keyboard shortcuts are untouched by the split and rename.",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/plugins/docs-hub/index.ts",
+                      "lines":  "32-33, 55",
+                      "fact":  "CLEAN-with-gate (blind spot 7): the Docs Hub index is fully dynamic â€” it walks every ACTIVE plugin with contributes.docs plus docsEligible installed plugins (installedWiring.ts:41-46); docsHub.indexed emits computed counts and no test pins a total (docsHubPlugin.test.ts builds its own fake registry; pluginHost.test.ts:466 compares against CORE_PLUGINS itself, self-referentially). Two new core plugins with docs/index.md appear automatically. The one hard gate: scripts/sync-skills.mjs --check inside `npm run check` fails until .claude/skills/bcv-plugin-gen-kit and bcv-plugin-google-flow-nodes mirrors are generated and committed (the pre-commit hook writes them) â€” so the new plugins\u0027 docs/index.md must exist in valid Agent-Skills format in the same commit that adds them to CORE_PLUGINS.",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "src/styles.css",
+                      "lines":  "1511, 1514, 1517-1518, 1806",
+                      "fact":  "CONFIRMED with exact lines (blind spot 8): exactly three selectors carry the old generator type ids â€” .react-flow__node-imageGen (1511), .react-flow__node-videoGen (1514, and 1806 which sets the 440px video card width) â€” matching the consumers reader\u0027s count; after the rename React Flow writes the raw dotted type into the class attribute, so these must become dot-escaped selectors (.react-flow__node-flow\\.imageGen). Lines 1517-1518 (.react-flow__node-genImage/.react-flow__node-genVideo result-card selection rings) keep the unrenamed result-card ids and need zero changes.",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "docs/handbook/node-types.md",
+                      "fact":  "NOTE (adjacent, found while verifying 7): the only handbook file carrying the old generator/model vocabulary is node-types.md â€” the handbook is bundled into the Docs Hub at build time, and CLAUDE.md\u0027s keep-docs-current rule means it updates in the rename commit; no test pins its content (the docsHubPlugin test\u0027s pinned id is handbook:/docs/handbook/settings.md, unaffected).",
+                      "classification":  "consumer"
+                  }
+              ],
+    "summary":  "The five readers\u0027 map holds: src-tauri, the MCP agent tool layer, and the keymap are verifiably clean of gen vocabulary, the Docs Hub scales to new core plugins with no pinned counts, and no virtualizer is vendored (react-window absent; the Library\u0027s in-house windower at LibraryView.tsx:705 is prior art the spec pre-approves reusing). Two genuine blind spots are BLOCKER-grade for the plan: user-saved recipes in the broll-kernel recipes store replay frozen \"imageGen\"/gen.* literals through the tightened zod enums with no migration path (recipesStore.ts:149 proves the dispatch shape), so the plan needs an explicit alias-or-rewrite decision beyond the schema-enum fix the consumers reader listed; and the flow settings move loses user values mechanically because storage keys are `${pluginId}.${key}` in a flat unversioned k/v store (settings.ts:82) â€” the carry-over must be an idempotent copy-if-absent, and flowSettings.ts:58 hides a second hardcoded \"kernel\" literal. One quieter trap: the runKey canon hashes app model ids and the \"gen.image\"/\"gen.video\" kind strings, so models.json and gen-kit must keep both verbatim or deliberately bump the canon\u0027s v, else the Phase-12 duplicate index goes silently stale. The styles.css finding is confirmed at exactly three selectors (1511/1514/1806) needing dot-escaped rewrites, with the two genImage/genVideo selectors untouched."
+}

@@ -161,7 +161,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `nodes.describe` | `query?` | none | always | yes | Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect. |
+| `nodes.describe` | `query?` | none | always | yes | Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, a generator's selectable models with their capabilities, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect. |
 
 ## `settings.*`
 

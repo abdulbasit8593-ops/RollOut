@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The image preview box for GENERATED images. States:
  *   generating — shimmer + spinner while the (placeholder) render runs
  *   ready      — the image, a "generated" badge, the Select check (top-right),

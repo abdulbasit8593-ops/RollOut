@@ -206,6 +206,17 @@ export const NodeTypeCardSchema = z
     defaultInPort: z.string().optional().describe("where a handle-less connection lands; absent = give a targetHandle"),
     defaults: z.record(z.string(), z.unknown()).describe("the node data a fresh node of this type starts with"),
     ports: z.array(PortCardSchema),
+    models: z
+      .array(
+        z.object({
+          id: z.string().describe("what data.model / data.videoModel takes (canvas.setNodeParams)"),
+          label: z.string(),
+          tier: z.string().describe("price grouping: cheap|standard|premium"),
+          capabilities: z.record(z.string(), z.unknown()).describe("aspects, durations, frames, refs, maxBatch — what this model accepts"),
+        }),
+      )
+      .optional()
+      .describe("a generator's selectable models, from its provider's catalog (FP1-1)"),
   })
   .describe("one node type as an agent should understand it");
 

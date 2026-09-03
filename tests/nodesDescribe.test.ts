@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Phase 6, P6.5 (H9) — `nodes.describe`: the teaching card an agent reads
  * before canvas.connect. The full unfiltered answer is snapshotted (the
  * manifests ARE the docs, so a manifest change shows up here on purpose).
@@ -36,9 +36,27 @@ describe("nodes.describe — the teaching card", () => {
     expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "media", resolveType: { fromData: "kind" } });
     expect(by("flow.videoGen").ports.find((p) => p.id === "frameFirst")).toMatchObject({ capacity: 1, slot: "first" });
     expect(by("flow.imageGen").ports.find((p) => p.id === "ref")).not.toHaveProperty("predicate");
-    expect(by("flow.videoGen").ports.find((p) => p.id === "ref")).toMatchObject({ predicate: "videoRefsAllowed", capacity: "many" });
+    expect(by("flow.videoGen").ports.find((p) => p.id === "ref")).toMatchObject({ predicate: "flow.videoRefsAllowed", capacity: "many" }); // NAMESPACED (review N7: two providers must not clobber each other's predicate)
     expect(by("flow.videoGen").defaultInPort).toBe("ref");
     expect(by("flow.imageGen").defaultInPort).toBeUndefined();
+  });
+
+  it("generators expose their MODELS with capabilities (FP1-1 — app ids only, never wire ids); non-generators expose none", () => {
+    const d = describeNodeTypes();
+    const by = (id: string) => d.nodeTypes.find((n) => n.id === id)!;
+    const images = by("flow.imageGen").models!;
+    const videos = by("flow.videoGen").models!;
+    expect(images.length).toBeGreaterThan(0);
+    expect(videos.length).toBeGreaterThan(0);
+    for (const m of [...images, ...videos]) {
+      expect(m).toMatchObject({ id: expect.any(String), label: expect.any(String), tier: expect.any(String) });
+      expect(m.capabilities).toMatchObject({ refs: expect.any(Object), frames: expect.any(Object) });
+      expect(JSON.stringify(m)).not.toMatch(/wireId|testModeWireId/); // wire vocabulary never reaches an agent
+    }
+    // the default model the manifest declares is one of the described models
+    expect(images.map((m) => m.id)).toContain(by("flow.imageGen").defaults.model);
+    expect(videos.map((m) => m.id)).toContain(by("flow.videoGen").defaults.videoModel);
+    for (const plain of ["asset", "genImage", "genVideo", "text"]) expect(by(plain).models).toBeUndefined();
   });
 
   it("query filters on id / name / category / description (case-insensitive) and narrows the data types to the ones in use", () => {

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Video generation graph logic + the video-specific connection rules.
  */
 import "fake-indexeddb/auto";

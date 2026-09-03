@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The canvas itself. This component wires React Flow to our stores:
  *  - nodes/edges + change handlers come from canvasStore
  *  - the active tool decides whether left-drag pans or box-selects

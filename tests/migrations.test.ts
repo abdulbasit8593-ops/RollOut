@@ -46,6 +46,8 @@ describe("migrations: schema stamping", () => {
     (v5 as unknown as { edges: unknown[] }).edges = [
       { id: "e1", source: "a1", target: "g2", targetHandle: "frameFirst", type: "flow", data: { kind: "ref", slot: "first", deletable: true, tone: "normal" } },
       { id: "e2", source: "g1", target: "r1", targetHandle: "in", type: "flow", data: { kind: "result", deletable: false } },
+      // a PLAIN reference edge too — the spec's fixture asks for refs AND frames
+      { id: "e3", source: "r1", target: "g2", targetHandle: "ref", type: "flow", data: { kind: "ref", deletable: true, tone: "normal" } },
     ];
     const out = migrateDoc(v5);
     expect(out.schemaVersion).toBe(6);
@@ -56,10 +58,19 @@ describe("migrations: schema stamping", () => {
     expect(byId("g2").data).toEqual({ prompt: "clip", videoModel: "omni-flash", mode: "ingredients", durationSec: 10, batch: 2 });
     expect(byId("r1").type).toBe("genImage"); // result cards are NOT renamed
     expect(byId("a1").type).toBe("asset");
-    expect(out.edges.map((e) => e.id).sort()).toEqual(["e1", "e2"]); // edges survive untouched
+    expect(out.edges.map((e) => e.id).sort()).toEqual(["e1", "e2", "e3"]); // edges survive untouched
     // a doc ALREADY at v6 with a node someone hand-typed as the old id is left alone (the gate is the version, not the type)
     const already = migrateDoc(base(6, [{ id: "x", type: "imageGen", position: { x: 0, y: 0 }, data: {} }]));
     expect(already.nodes[0].type).toBe("imageGen");
+    // review S1: a doc that does NOT positively declare v6+ gets the rewrite —
+    // a missing or non-numeric schemaVersion must not fall through the gate and
+    // then be stamped 6 (that would freeze the old ids in permanently)
+    for (const weird of [undefined, "5", null]) {
+      const doc = base(weird as never, [{ id: "g", type: "imageGen", position: { x: 0, y: 0 }, data: { prompt: "keep" } }]);
+      const fixed = migrateDoc(doc);
+      expect(fixed.nodes[0].type, `schemaVersion=${String(weird)}`).toBe("flow.imageGen");
+      expect(fixed.schemaVersion).toBe(SCHEMA_VERSION);
+    }
   });
 
   it("still turns interrupted in-flight cards into failed with the kernel's sentinel, which derives to run status interrupted", () => {
@@ -91,7 +102,7 @@ describe("migrations: v4 edge-slot normalization", () => {
       ],
     } as unknown as CanvasDoc;
     const out = migrateDoc(doc);
-    expect(out.schemaVersion).toBe(SCHEMA_VERSION); // stamped current (5) — the v4 REWRITE still runs unconditionally
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION); // stamped current — the v4 REWRITE still runs unconditionally
     const edge = (id: string) => out.edges.find((e) => e.id === id)!;
     const slot = (id: string) => (edge(id).data as { slot?: unknown }).slot;
     expect(slot("e1")).toBe("first");

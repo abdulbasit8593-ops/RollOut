@@ -50,5 +50,8 @@ invariant I15).
 
 Copy this folder, then: replace `client.ts` with your wire (implement
 `submit`/`poll`/`download`, optionally `cancel`), transcribe your catalog into
-`models.json`, rename the settings, and register in `client.ts`'s last line.
+`models.json`, rename the settings, and register from `activate()` — export
+arm functions that register and return disposers (this plugin's
+`armGoogleFlowProvider` / `armGoogleFlowNodeTypes`), call them in `activate`,
+and return the combined disposer, so disabling your plugin really disables it.
 The handbook's `generation-providers.md` walks through it end to end.

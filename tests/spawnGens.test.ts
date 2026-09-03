@@ -1,4 +1,4 @@
-﻿import "fake-indexeddb/auto";
+import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { canvasStore, defaultGenData } from "../src/state/canvasStore";
 import { spawnFrameGens, spawnIngredientGens } from "../src/canvas/spawnGens";

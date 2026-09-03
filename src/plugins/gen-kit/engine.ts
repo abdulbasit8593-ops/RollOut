@@ -1,4 +1,4 @@
-﻿/**
+/**
  * THE ENGINE SEAM — now a real one. `generateImage()` / `generateVideo()`
  * keep their names and results, but every call now runs as a JOB:
  *
@@ -84,7 +84,7 @@ function transport(): FlowTransport {
   if (!t) {
     throw new GenApiError("No generation provider is registered.", {
       code: "NOT_CONFIGURED",
-      detail: "Flow mode needs a provider plugin (google-flow-nodes) to be enabled — check Settings → Plugins.",
+      detail: "Flow mode needs a generation-provider plugin to be enabled — check Settings → Plugins.",
     });
   }
   return t;

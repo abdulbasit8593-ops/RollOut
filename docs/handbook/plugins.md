@@ -87,6 +87,8 @@ export const activate: Activate = (ctx) => {
 
 Everything registered through `ctx` is remembered; `deactivate` waits for a pending `activate`, runs your returned function first, then every disposer in reverse (each contained), cancels your still-active runs, and emits `plugin.deactivated`. A ctx you kept a reference to is refused afterwards (`NOT_AVAILABLE`) — a plugin cannot leak past its own teardown.
 
+**Register in `activate`, never at module evaluation.** The FP1-1 review round made this a rule with a story: the provider plugin used to register its node types and wire client when its module loaded, so DISABLING it removed the Settings section while Run still hit the wire. The pattern now (see `google-flow-nodes/index.ts`): export *arm* functions that register and return disposers, call them inside `activate`, return the combined disposer as your Deactivate. When a plugin with node types deactivates, its nodes on open canvases render the **I20 placeholder** (`UnknownNode` — data, position and edges preserved byte for byte, an Open Settings button); re-enabling restores the real cards. See [node-types.md](node-types.md).
+
 ## The three obligations (I13) — and what a throw does
 
 1. **Terminal.** Lines carry your id; the Terminal's channel dropdown lists every plugin that has written one. A throw in `activate` marks you `failed`: `plugin.failed { pluginId, error }` is emitted, an error line lands under your channel, what you had registered so far is removed, and the NEXT plugin still activates. Settings → Plugins shows the error with its detail and a Copy button.

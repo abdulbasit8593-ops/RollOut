@@ -1,4 +1,4 @@
-﻿/**
+/**
  * FP1-1 safety net (spec Phase FP1-1, item 1.1): TODAY'S observable generation
  * behavior in placeholder mode, characterized BEFORE the gen-kit /
  * google-flow-nodes split. Every mutation that has a command is driven through

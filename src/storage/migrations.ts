@@ -32,9 +32,12 @@ function widenGens(nodes: { type?: string; width?: number | string }[]): void {
 export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   let out = doc;
   // v6 (FP1-1): the generator rename — MUST run before the version stamp
-  // below, gated on the ORIGINAL version (< 6 only; a future doc is never
-  // rewritten). Every other node field is untouched byte for byte.
-  if (typeof out.schemaVersion === "number" && out.schemaVersion < 6) {
+  // below, gated on the ORIGINAL version. The gate is INVERTED on purpose
+  // (review S1): a doc that does not POSITIVELY declare v6+ gets the rewrite —
+  // a missing/absent/string schemaVersion would otherwise skip the rename and
+  // then be stamped 6, freezing the old ids in permanently (a one-way
+  // trapdoor). Every other node field is untouched byte for byte.
+  if (!(typeof out.schemaVersion === "number" && out.schemaVersion >= 6)) {
     out = {
       ...out,
       nodes: out.nodes.map((n) => (n.type === "imageGen" || n.type === "videoGen" ? { ...n, type: `flow.${n.type}` } : n)),

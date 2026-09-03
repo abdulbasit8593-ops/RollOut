@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The Image Generation node. No preview well — this node is the *machine*:
  * a prompt box (with @-references to attached images), the blue reference
  * input on the left, an output on the right, Run, and the floating settings

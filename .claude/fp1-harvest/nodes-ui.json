@@ -1,0 +1,233 @@
+﻿{
+    "facts":  [
+                  {
+                      "file":  "src/kernel/plugins/context.ts",
+                      "lines":  "109-158",
+                      "fact":  "FULL PluginContext surface: id, namespace, manifest, log (TermChannel debug/info/warn/error pre-stamped with pluginId), commands.{register,dispatch,has}, events.{on,emit}, runs.start(kind,label,{nodeId?,canvasId?})-\u003eRunHandle, tabs.add, ui.{toast,overlay}, panels.add({id,slot:\u0027canvas-right\u0027,component}), nodeTypes.register(manifest,components,executor?), dataTypes.register, themes.register, settings.{get,set,require,onChange} (scoped to own pluginId), settingsSections.add, media (Pick\u003cMediaService,\u0027url\u0027|\u0027posterUrl\u0027|\u0027meta\u0027|\u0027stats\u0027|\u0027pool\u0027\u003e), storageBlobs(prefix), kernel.{getRuns,getSnapshot}, plugins.list(), and docs?:never (docs come only from manifest.contributes.docs)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/context.ts",
+                      "lines":  "52-63",
+                      "fact":  "RunHandle = {runId, signal (AbortSignal aborted on user cancel), progress(pct?,note?), done(), fail(err) (ignored after terminal), onCancel(cb), finished (readonly)} â€” the kernel owns lifecycle; host.ts:112-150 implements it over runRegistry with first-terminal-state-wins",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "157-171",
+                      "fact":  "ctx.commands.register namespaces a bare verb (\u0027openPicker\u0027 -\u003e \u0027\u003cns\u003e.openPicker\u0027) and THROWS BAD_COMMAND_NAME for any foreign namespace â€” a gen-kit plugin can only own \u0027gen.*\u0027 commands if its manifest namespace is literally \u0027gen\u0027; ctx.commands.dispatch stamps source:\u0027plugin\u0027 + pluginId",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "172-183",
+                      "fact":  "ctx.events.on listens to ANY pattern; ctx.events.emit is restricted to \u0027\u003cnamespace\u003e.*\u0027 (BAD_EVENT_NAME otherwise) and event names must pass assertEventName â€” core events are the kernel\u0027s",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "96-109, 327-344",
+                      "fact":  "Cleanup semantics: every ctx registration is tracked in e.disposers; deactivate() awaits pending activation, runs the author\u0027s Deactivate, then all disposers in REVERSE order (each contained), then cancels the plugin\u0027s still-active runs; e.live.value=false makes every ctx member throw NOT_AVAILABLE afterward",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "191-203",
+                      "fact":  "ctx.nodeTypes.register(manifest, components, executor?) calls registerNodeType(manifest) WITHOUT the replace option, registers each React component by name in deps.nodeComponents, optionally registers the executor, and invalidates the React Flow node-types table; disposal unregisters the type (existing nodes render as plain boxes per nodeTypes.ts:322-325)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "297-315",
+                      "fact":  "host.register validates via parsePluginManifest (which also enforces every contributes.commands entry starts with the namespace), refuses duplicate plugin ids, and registers contributes.settings with the settings service IMMEDIATELY (even for disabled plugins, so Settings shows the form); trust defaults \u0027core\u0027, origin \u0027bundled\u0027, enabled true",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "373-386",
+                      "fact":  "host.executeNode(node): looks up executorFor(node.type), requires the owning plugin active, starts a run \u0027\u003cns\u003e.execute\u0027 labelled \u0027\u003cPluginName\u003e: \u003cnodeId\u003e\u0027 with nodeId attached, awaits the executor, then run.done()/run.fail() â€” this is how plugin node types run under gen.run today",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/plugins/hostWiring.ts",
+                      "lines":  "32-61",
+                      "fact":  "HostDeps wiring: commandBus, eventHub, runRegistry wrapped so createRun stamps projectId from useProjects (Phase 12), mediaService, settingsService, kernel getRuns/getSnapshot picks, term as log sink, useApp.toast, poster-store-backed blobs, legacyBlobPrefixes {prompts:[\u0027promptimg:\u0027]}, and the nodeComponents register/invalidate pair from src/canvas/nodeComponents.ts",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/plugins/hostWiring.ts",
+                      "lines":  "63-70",
+                      "fact":  "configureExecutorRunner((node) =\u003e pluginHost.executeNode(node)) wires gen.run\u0027s executor path; the three unconverted core tabs (docs order 10, canvas order 20 with component:null always-mounted-hidden, library order 20 global) are registered directly with pluginId \u0027core\u0027",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/plugins/registerCore.ts",
+                      "lines":  "23-30",
+                      "fact":  "CORE_PLUGINS = [processes, prompts, settings, terminal, docsHub, studio] â€” registered and later activated strictly in this array order (host.activateAll awaits each in insertion order, host.ts:317-319); registerCorePlugins passes trust:\u0027core\u0027, origin:\u0027bundled\u0027, enabled:!DISABLED_CORE_PLUGINS.has(id). gen-kit and google-flow-nodes slot in by appending to this array, gen-kit BEFORE google-flow-nodes since activation is sequential and the provider plugin needs the kit\u0027s registry to exist; DISABLED_CORE_PLUGINS (line 26, currently empty Set) is the code-level disable switch FP1-1\u0027s \u0027disable google-flow-nodes\u0027 test will use",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/kernel/protocol/manifests.ts",
+                      "lines":  "136-187",
+                      "fact":  "PluginManifest shape (strictObject, typo\u0027d key = error): id (kebab-case), namespace (camelCase), name, author?, description?, version (semver), apiVersion (literal 1), contributes: {commands? (each must match COMMAND_NAME_RE and start with \u0027\u003cnamespace\u003e.\u0027), tabs? ({id,title,order?,scope?,icon?} â€” no component; components attach at activate), nodeTypes? (NodeTypeManifestSchema[]), dataTypes?, themes? ({id,name} â€” token maps live in the bundle), settings? (SettingSpec[]), docs? ({entry:\u0027docs/index.md\u0027 literal, title}), settingsSections? ({id,title,order?})}",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/protocol/manifests.ts",
+                      "lines":  "189-196",
+                      "fact":  "Trust is NOT a manifest field â€” PluginRecord {manifest, trust:\u0027core\u0027|\u0027trusted\u0027, origin:\u0027bundled\u0027|\u0027appData\u0027, enabled} is decided by the host at register time; core plugins get trust:\u0027core\u0027 from registerCorePlugins",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/kernel/protocol/manifests.ts",
+                      "lines":  "99-126",
+                      "fact":  "SettingSpec: {key (camelCase, stored as \u003cpluginId\u003e.\u003ckey\u003e), type string|number|boolean|enum|secret, label, description, required?, default? (never for secrets), options? (enum), dangerous?: {when (the value needing confirm), confirmWord (min 1 char), warning}} â€” declaring a dangerous setting is pure manifest data; the host auto-renders the form (SettingsForm.tsx:69-70 renders the typed-word input + disabled-until-match button generically)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/gen/flow/flowSettings.ts",
+                      "lines":  "14-34",
+                      "fact":  "SPEND_WORD=\u0027SPEND\u0027 lives HERE (exported const); FLOW_SETTINGS = 4 SettingSpecs [flowBaseUrl (default http://127.0.0.1:8001), flowProjectId, flowConcurrency (default 2), flowTestMode (boolean default true, dangerous:{when:false, confirmWord:SPEND_WORD, warning names Omni Flash 240 credits})]; FLOW_KEYS lists the four keys; applyFlowSettings (37-53) pushes stored values into flowConfig, watchFlowSettings (56-60) re-applies on change â€” ALL of this is the provider half FP1-1 moves into google-flow-nodes\u0027 manifest contributes.settings",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/state/settingsWiring.ts",
+                      "lines":  "24-35",
+                      "fact":  "Today FLOW_SETTINGS are registered under the \u0027kernel\u0027 PSEUDO-PLUGIN (settingsService.registerSettings(\u0027kernel\u0027,\u0027B-Roll Canvas\u0027,[theme, workerHash, ...FLOW_SETTINGS])) â€” NOT via any plugin manifest; moving them to google-flow-nodes changes the storage key from \u0027kernel.flow*\u0027 to \u0027google-flow-nodes.flow*\u0027 (manifests.ts:101 says values store as \u003cpluginId\u003e.\u003ckey\u003e), so persisted user values (base URL, concurrency, testMode) need a one-time value migration or they silently reset to defaults (testMode resets to true = safe direction, but a user\u0027s OFF choice is lost)",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/state/settingsWiring.ts",
+                      "lines":  "44-51",
+                      "fact":  "Boot order: loadSettingsAndApply() awaits settingsService.load() then applyFlowSettings() BEFORE any job can run and installs watchFlowSettings once â€” a google-flow-nodes plugin must reproduce this apply-at-activate + watch pattern via ctx.settings.get/onChange (ctx.settings is already scoped to the plugin\u0027s own id, host.ts:223-228)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/kernel/services/settings.ts",
+                      "lines":  "188-196",
+                      "fact":  "Enforcement layer 1 of dangerous settings (service): set() throws REJECTED when value === dangerous.when and opts.confirm !== confirmWord â€” works identically whatever pluginId the spec is registered under, so the SPEND gate survives the move to google-flow-nodes unchanged",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/commands/defs/settings.ts",
+                      "lines":  "68-77",
+                      "fact":  "Enforcement layer 2 (command): settings.set refuses secrets entirely and refuses a dangerous value unless cctx.source === \u0027ui\u0027 â€” only the Settings tab may flip testMode OFF; agents/plugins are rejected even WITH the word. This gate keys on spec.dangerous generically, not on the \u0027kernel\u0027 pluginId",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/plugins/settings/FlowPilotSection.tsx",
+                      "lines":  "12, 43-44",
+                      "fact":  "FlowPilotSection imports FLOW_KEYS + SPEND_WORD from src/gen/flow/flowSettings and renders the engine-switch SPEND input; src/commands/defs/engine.ts:23,33 also imports SPEND_WORD (engine.setMode to \u0027flow\u0027 with testMode off demands it) â€” both are provider references that FP1-1 moves/re-points (FlowPilotSection moves into google-flow-nodes per docs/FEATURE_PACK_1_PROMPT.md:116-121; engine.ts is a consumer to re-seam)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/commands/defs/gen.ts",
+                      "lines":  "46-351",
+                      "fact":  "18 gen.* commands registered by registerGenCommands(bus) as plain core bus commands (NOT through any plugin ctx): gen.run, gen.newGeneratorFrom, gen.addReferenceUploads, gen.setFrameUpload, gen.assignFrame, gen.assignFrameFromSpec, gen.spawnFrameGenerators, gen.spawnIngredientGenerators, gen.rearrange, gen.togglePick, gen.toggleLike, gen.expandStack, gen.expandBatch, gen.recollapseBatch, gen.deleteUnpicked, gen.expandRefs, gen.collapseRefs, gen.rerun; bodies live in src/gen/genFeature.ts, src/canvas/spawnGens.ts, src/canvas/frameAssign.ts",
+                      "classification":  "agnostic"
+                  },
+                  {
+                      "file":  "src/commands/registerCore.ts",
+                      "lines":  "27-46",
+                      "fact":  "registerGenCommands is called from registerCoreCommands (line 32) alongside 14 other defs files, idempotent per bus via WeakSet â€” converting gen.* to a gen-kit plugin means removing this call and registering through ctx.commands.register instead (which requires manifest namespace \u0027gen\u0027, a camelCase-valid namespace per manifests.ts:139)",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/commands/defs/gen.ts",
+                      "lines":  "58-66",
+                      "fact":  "gen.run\u0027s dispatch seam already exists: if hasExecutor(n.type) the node runs through runExecutor -\u003e pluginHost.executeNode (plugin run under the plugin\u0027s id); otherwise requireGenerator (lines 38-44, hard-codes \u0027imageGen\u0027/\u0027videoGen\u0027) and generateImages/generateVideos â€” this executor registry (src/kernel/registry/executors.ts:17-46) is the existing provider-dispatch mechanism gen-kit\u0027s generationProviders registry would generalize",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/commands/defs/gen.ts",
+                      "lines":  "298-349",
+                      "fact":  "gen.rerun hard-codes provider knowledge: recorded settings shapes {model,aspect} / {videoModel,durationSec,aspect,mode}, DEFAULT_MODEL/DEFAULT_VIDEO_MODEL/DEFAULT_DURATION/DEFAULT_VIDEO_MODE from src/gen/models, and card types genImage/genVideo â€” the deepest provider-coupled command body",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/canvas/nodeManifests.ts",
+                      "lines":  "23-132",
+                      "fact":  "The six core node types (asset, genImage, genVideo, imageGen, videoGen, text) are registered at MODULE EVALUATION (line 132: for(const m of CORE_NODE_TYPES) registerNodeType(m)) with the videoRefsAllowed predicate (126-130, reads videoModel/mode against src/gen/models constants); imageGen/videoGen defaults embed DEFAULT_MODEL/DEFAULT_VIDEO_MODEL/aspect/batch and paramsHints name Google model ids â€” FP1-1 moves imageGen/videoGen (as flow.imageGen/flow.videoGen) to google-flow-nodes while asset/genImage/genVideo/text stay (or go to gen-kit)",
+                      "classification":  "provider"
+                  },
+                  {
+                      "file":  "src/types.ts",
+                      "lines":  "7-13",
+                      "fact":  "SCHEMA_VERSION = 5 with the history comment (1 first shape, 2 interrupted+seq, 3 \u0027cancelled\u0027 stamp-only, 4 edge data.slot rewrite, 5 provenance fields declared stamp-only); GenKind at line 19 is \u0027imageGen\u0027|\u0027videoGen\u0027; ModelId/VideoModelId (22-24) hard-code the four Google model ids in the shared-types file",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/storage/migrations.ts",
+                      "lines":  "25-78",
+                      "fact":  "migrateDoc mechanics: version-gated steps slot at line 27 (only a commented example exists â€” NO gated step has ever shipped); any doc whose schemaVersion !== SCHEMA_VERSION is stamped to current (28-31, INCLUDING future versions â€” v99 stamps DOWN to 5 best-effort); then UNCONDITIONAL normalizations always run: widenGens (18-23, matches type===\u0027imageGen\u0027/\u0027videoGen\u0027 literally), zIndex strip, interrupted queued/generating -\u003e failed+INTERRUPTED_ERROR, seq fill, edge type/data defaults + the v4 slot rewrite (61-75)",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/storage/migrations.ts",
+                      "lines":  "8-13",
+                      "fact":  "The v4-\u003ev5 stamp-only precedent: v5 DECLARED fields (runId, aspect/mode on cards) with zero rewrite â€” \u0027old cards simply lack them and nothing here invents a value\u0027; CLAUDE.md\u0027s rule \u0027a migration must never invent fields\u0027 comes from this. A v5-\u003ev6 TYPE-RENAME is the opposite kind: the first data-REWRITING version-gated step (rename node.type imageGen-\u003eflow.imageGen, videoGen-\u003eflow.videoGen for docs with schemaVersion \u003c= 5), and it must be gated on version (\u003c 6), not run unconditionally, because a v6 doc could legitimately contain a third-party type",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src/storage/migrations.ts",
+                      "lines":  "18-23",
+                      "fact":  "A v6 rename must also update the file\u0027s OWN literals: widenGens matches \u0027imageGen\u0027/\u0027videoGen\u0027 widths â€” after the rename it must match the new ids (or run before the stamp against old ids); migrateDoc\u0027s two call sites are src/state/controller.ts:189 (canvas load) and src/docs/canvasBuilder.ts:254",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "tests/migrations.test.ts",
+                      "lines":  "9-79",
+                      "fact":  "Migration pins: line 10 asserts SCHEMA_VERSION toBe(5) (must change to 6); 12-23 v2 doc stamps current with cards untouched; 25-28 v1 and v99 load without throwing; 30-37 pins v5 stamp-only (v4 card gains NO runId/aspect/mode); 39-52 interrupted-\u003efailed sentinel; 55-79 v4 edge-slot rewrite (asserts out.schemaVersion === SCHEMA_VERSION so it survives a bump). FP1-1 needs a new v5 fixture test with both generator kinds, references and frame edges per docs/FEATURE_PACK_1_PROMPT.md:299-301",
+                      "classification":  "test"
+                  },
+                  {
+                      "file":  "src/kernel/registry/nodeTypes.ts",
+                      "lines":  "66-95",
+                      "fact":  "NO ALIAS MECHANISM EXISTS today â€” honestly none: getNodeType(id) is a direct Map.get (93-95), listNodeTypes/portOf/targetPortOf/connectionVerdict/defaultsFor all resolve through it, and there is no alias table anywhere in the registry. The only related affordance is registerNodeType\u0027s { replace?: boolean } opt (66, 82-85): same-manifest re-registration is a no-op (HMR), a DIFFERENT manifest for an existing id throws BAD_MANIFEST unless replace:true â€” and the PluginContext never passes replace (host.ts:194), so a plugin cannot even replace, let alone alias. FP1-1\u0027s one-version aliases (imageGen-\u003eflow.imageGen) must be BUILT, e.g. an alias map consulted in getNodeType or resolution at doc load",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/kernel/protocol/manifests.ts",
+                      "lines":  "14, 62",
+                      "fact":  "RISK for FP1-1\u0027s dotted ids: NodeTypeManifestSchema.id uses the CAMEL regex /^[a-z][a-zA-Z0-9]*$/ which REJECTS \u0027flow.imageGen\u0027 (no dot allowed) â€” registerNodeType safeParses this schema unconditionally (nodeTypes.ts:67-69), so the rename cannot even register until this regex is widened (and CanvasDoc.nodes[].type, minimapColorFor, recipes etc. then carry dotted strings)",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/kernel/registry/nodeTypes.ts",
+                      "lines":  "82-86",
+                      "fact":  "registerNodeType\u0027s duplicate check is JSON.stringify equality of the whole manifest â€” any alias entry pointing two ids at one manifest, or a re-register with a changed description, hits the BAD_MANIFEST throw without replace:true; the studio-style HMR no-op only holds for byte-identical manifests",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "src/plugins/studio/index.ts",
+                      "lines":  "14-28",
+                      "fact":  "Reference-plugin activate pattern: configureStudio(ctx) injects the ctx into the store, tab component attached by spreading manifest.contributes.tabs![0] + component, registerStudioCommands(ctx), pool refresh wired to ctx.events.on(\u0027studio.poolChanged\u0027) and (\u0027canvas.opened\u0027), async init with ctx.log.warn on failure, returns a Deactivate (() =\u003e configureStudio(null)) â€” gen-kit/google-flow-nodes should copy this shape",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/plugins/studio/manifest.ts",
+                      "lines":  "12-23",
+                      "fact":  "Reference manifest: id \u0027studio\u0027, namespace \u0027studio\u0027, version \u00271.0.0\u0027, apiVersion 1, contributes {tabs:[{id,title,order:15,scope:\u0027project\u0027,icon:\u0027Clapperboard\u0027}], commands:[8 studio.* names], docs:{entry:\u0027docs/index.md\u0027,title:\u0027Studio\u0027}} â€” note it declares NO nodeTypes/settings; google-flow-nodes would be the first core plugin to carry contributes.nodeTypes + contributes.settings + settingsSections in one manifest",
+                      "classification":  "consumer"
+                  },
+                  {
+                      "file":  "src/kernel/plugins/host.ts",
+                      "lines":  "261-295",
+                      "fact":  "Activation failure containment: a throw in activate() marks the plugin \u0027failed\u0027, flips live false, runs partial disposers, cancels its runs, emits plugin.failed, and BOOT CONTINUES with the next plugin â€” so a broken google-flow-nodes leaves gen-kit (and the canvas) alive, which is exactly FP1-1\u0027s \u0027disable google-flow-nodes -\u003e canvas still loads\u0027 test premise",
+                      "classification":  "seam"
+                  },
+                  {
+                      "file":  "src",
+                      "lines":  "(57 occurrences, 16 files)",
+                      "fact":  "The literal strings \u0027imageGen\u0027/\u0027videoGen\u0027 appear 57 times across 16 src files (FlowCanvas.tsx 14, canvasBuilder.ts 8, defs/gen.ts 7, genFeature.ts 5, spawnGens.ts 5, batchOps.ts 3, defs/canvas.ts 2, DockBar.tsx 2, frameAssign.ts 2, nodeManifests.ts 2, migrations.ts 2, plus types.ts, completeness.ts, dockDrag.ts, recipesStore.ts, prompts/commands.ts 1 each) â€” the rename\u0027s blast radius; recipesStore.ts matters because SAVED recipes (broll-kernel v4) can embed old type names and are not touched by canvas-doc migration",
+                      "classification":  "risk"
+                  },
+                  {
+                      "file":  "docs/FEATURE_PACK_1_PROMPT.md",
+                      "lines":  "112-121, 153-155, 299-301",
+                      "fact":  "FP1-1\u0027s own words: gen-kit = provider-agnostic core plugin (batches, cards, piles, curation, rearrange, run/queue, frame slots, references, generationProviders registry); google-flow-nodes = GenerationProvider impl + models.json + node types flow.imageGen/flow.videoGen via the kit\u0027s factory + the four flow settings + FlowPilot section + Inspector section + docs; migration v6 rewrites node types to flow.* with registry aliases imageGen-\u003eflow.imageGen, videoGen-\u003eflow.videoGen \u0027for one version\u0027 and a v5 fixture test",
+                      "classification":  "consumer"
+                  }
+              ],
+    "summary":  "The plugin platform is mature and well-seamed: PluginContext (context.ts:109-158) exposes commands/events/runs/tabs/ui/panels/nodeTypes/dataTypes/themes/settings/settingsSections/media/storageBlobs/kernel/plugins.list with host-tracked disposers and reverse-order cleanup, and the studio plugin is a faithful template for gen-kit/google-flow-nodes, which slot at the end of the CORE_PLUGINS array (gen-kit first, activation is sequential). The provider split is clean on the settings side â€” the SPEND/dangerous machinery (SettingSpec.dangerous, service confirm-word check, ui-source-only command gate, generic SettingsForm) is entirely provider-agnostic, but the four FLOW_SETTINGS are registered today under the \u0027kernel\u0027 pseudo-plugin so moving them to google-flow-nodes changes stored keys and needs a value carry-over. gen.* is 18 plain bus commands registered outside any plugin (registerCoreCommands), with gen.run already dispatching plugin node types through the executor registry â€” the seam to generalize. The biggest planning consequences are in FP1-1\u0027s rename: NO alias mechanism exists anywhere (getNodeType is a bare Map.get; registerNodeType only has an internal replace flag the ctx never passes), the NodeTypeManifestSchema id regex rejects dotted ids like \u0027flow.imageGen\u0027 outright, migrateDoc has never shipped a version-gated rewriting step (v3 and v5 were stamp-only, and it stamps future versions DOWN, so the v6 step must gate on schemaVersion \u003c 6), tests pin SCHEMA_VERSION===5, and the literals \u0027imageGen\u0027/\u0027videoGen\u0027 appear 57 times across 16 files including saved recipes that the canvas migration never touches."
+}

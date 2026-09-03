@@ -271,6 +271,55 @@ describe("recipes.* commands", () => {
     expect(!empty.ok && empty.error.code).toBe("NOTHING_TO_SAVE");
   });
 
+  it("FP1-1 review round: the built-in recipe against the REAL core registry (no stand-in schemas) — and a LEGACY saved recipe still replays", async () => {
+    const { registerCoreCommands } = await import("../src/commands/registerCore");
+    const { canvasStore } = await import("../src/state/canvasStore");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    const { runRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { SCHEMA_VERSION } = await import("../src/types");
+    const real = createCommandBus();
+    registerCoreCommands(real);
+    real.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    runRegistry.reset();
+    useProjects.setState({ activeId: "p-recipes" });
+    canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c-recipes", name: "r", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
+
+    // the stand-in test above proves the ENGINE; this proves the SCHEMAS — the
+    // expanded v6 step params must parse against the real zod enums
+    const r = await real.dispatch("recipes.apply", { id: "recipe.imageBatch", params: { prompt: "a real fox", count: 2 } });
+    if (!r.ok) throw new Error(`real-bus imageBatch failed: ${r.error.code} ${r.error.message}`);
+    expect(r.value).toEqual({ completed: 6, total: 6 });
+    const gens = () => canvasStore.getState().nodes.filter((n) => n.type === "flow.imageGen");
+    expect(gens()).toHaveLength(2);
+    for (const g of gens()) expect((g.data as { prompt?: string }).prompt).toBe("a real fox");
+
+    // a recipe saved BEFORE v6 carries kind "imageGen" — the enum accepts it and
+    // the handler normalizes, so the created node is canonical flow.imageGen
+    await createIdbRecipesPersistence().put({
+      id: "recipe_legacy",
+      name: "Legacy",
+      params: [],
+      steps: [{ name: "canvas.addGenerator", params: { kind: "imageGen", pos: { x: 900, y: 0 } } }],
+      createdAt: 1,
+    });
+    const legacy = await real.dispatch("recipes.apply", { id: "recipe_legacy" });
+    if (!legacy.ok) throw new Error(`legacy replay failed: ${legacy.error.code} ${legacy.error.message}`);
+    expect(legacy.value).toEqual({ completed: 1, total: 1 });
+    expect(gens()).toHaveLength(3); // normalized — no bare "imageGen" node exists
+    expect(canvasStore.getState().nodes.some((n) => n.type === "imageGen")).toBe(false);
+
+    // let the placeholder jobs the real gen.run started (2 generators × batch 1)
+    // reach a terminal state before the file ends (no leaked timers/handles)
+    const deadline = Date.now() + 15000;
+    for (;;) {
+      const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
+      const settled = cards.length >= 2 && cards.every((c) => ["ready", "failed", "cancelled"].includes((c.data as { status: string }).status));
+      if (settled) break;
+      if (Date.now() > deadline) throw new Error("placeholder jobs never settled");
+      await new Promise((res) => setTimeout(res, 50));
+    }
+  }, 20000);
+
   it("delete removes a saved recipe, reports a missing one, and refuses built-ins", async () => {
     const { p, map } = fakePersistence();
     const { bus } = makeBus(p);

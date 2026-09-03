@@ -1,26 +1,32 @@
 /**
  * google-flow-nodes — the reference generation-provider plugin (FP1-1).
- * activate(): the provider + transport are registered by client.ts at module
- * evaluation (importing it here is what arms them); activation applies the
- * stored settings into the runtime config BEFORE any job can run, carries
- * over the legacy kernel.flow* values once (copy-if-absent; a legacy
- * testMode=false is deliberately NOT carried — SPEND is re-typed once), and
- * contributes the Settings section.
+ * activate(): arms the provider + transport + runtime seam and the two
+ * flow.* node types (review M2: everything registers here and is DISPOSED on
+ * deactivate — a disabled provider must not provide; its generators become
+ * I20 placeholders), applies the stored settings into the runtime config
+ * BEFORE any job can run, carries the legacy kernel.flow* values over once
+ * (copy-if-absent; a legacy testMode=false is deliberately NOT carried —
+ * SPEND is re-typed once), and contributes the Settings section.
  */
-import type { Activate, PluginContext } from "../../kernel/plugins/context";
+import type { Activate, Deactivate, PluginContext } from "../../kernel/plugins/context";
 import { manifest } from "./manifest";
-import "./client"; // module-evaluation registration of the provider + transport
-import "./nodes"; // …and the flow.imageGen / flow.videoGen node types (+ v6 aliases)
+import { armGoogleFlowProvider } from "./client";
+import { armGoogleFlowNodeTypes } from "./nodes";
 import { applyFlowSettings, carryOverLegacyFlowSettings, watchFlowSettings } from "./settings";
 import { GoogleFlowSection } from "./GoogleFlowSection";
 
 export { manifest };
 
-let watching: (() => void) | null = null;
-
-export const activate: Activate = async (ctx: PluginContext) => {
+export const activate: Activate = async (ctx: PluginContext): Promise<Deactivate> => {
+  const disposeProvider = armGoogleFlowProvider();
+  const disposeNodeTypes = armGoogleFlowNodeTypes();
   await carryOverLegacyFlowSettings();
   applyFlowSettings();
-  if (!watching) watching = watchFlowSettings();
+  const unwatch = watchFlowSettings();
   ctx.settingsSections.add({ id: "google-flow", title: "Google Flow", order: 45, component: GoogleFlowSection });
+  return () => {
+    unwatch();
+    disposeNodeTypes();
+    disposeProvider();
+  };
 };
