@@ -5,14 +5,14 @@
  * transport: graph/layout/lifecycle work never burns credits.
  */
 import type {
-  FlowImageRequest,
-  FlowImageResult,
-  FlowTransport,
-  FlowVideoRequest,
-  FlowVideoResult,
+  GenImageRequest as FlowImageRequest,
+  GenImageResult as FlowImageResult,
+  GenTransport as FlowTransport,
+  GenVideoRequest as FlowVideoRequest,
+  GenVideoResult as FlowVideoResult,
   TransportCtx,
-} from "../../gen/flow/flowTypes";
-import { cancelledError } from "../../gen/flow/flowTypes";
+} from "./transport";
+import { cancelledError } from "./transport";
 import { abortableSleep, throwIfAborted } from "./abortable";
 
 /** Small deterministic hash so the same prompt gives the same colors. */

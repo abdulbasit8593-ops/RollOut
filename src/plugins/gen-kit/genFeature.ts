@@ -38,7 +38,7 @@ import { generateImage, generateVideo, getEngineMode } from "./engine";
 import { getFlowConfig } from "../../gen/flow/flowConfig";
 import { computeRunKey, genHistory, refIdentity } from "./runKey";
 import { dispatch } from "../../kernel/commands/bus";
-import { errorParts, isCancellation } from "../../gen/flow/flowTypes";
+import { errorParts, isCancellation } from "./transport";
 import { term } from "../terminal/store";
 import {
   ASPECT_CARD,

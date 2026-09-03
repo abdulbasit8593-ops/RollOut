@@ -22,7 +22,7 @@ import { submitJob } from "./jobQueue";
 import { placeholderTransport } from "./placeholder";
 import { flowTransport } from "../../gen/flow/flowClient";
 import { getFlowConfig } from "../../gen/flow/flowConfig";
-import { isCancellation, type FlowTransport, type JobPhase, type JobPriority } from "../../gen/flow/flowTypes";
+import { isCancellation, type GenTransport as FlowTransport, type JobPhase, type JobPriority } from "./transport";
 import { term } from "../terminal/store";
 import type { EventCtx } from "../../kernel/protocol/events";
 import { attachCancel, createRun, progress as runProgress, safeTransition } from "../../kernel/runs/runRegistry";

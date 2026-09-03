@@ -3,7 +3,7 @@
  * by the owner's AbortSignal (Phase 4). A bare `setTimeout` promise cannot be
  * cancelled — the poll loop and the placeholder painters use these instead.
  */
-import { cancelledError } from "../../gen/flow/flowTypes";
+import { cancelledError } from "./transport";
 
 /** Throw CANCELLED right away when the signal is already aborted. */
 export function throwIfAborted(signal: AbortSignal | undefined, where?: string): void {
