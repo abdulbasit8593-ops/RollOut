@@ -25,13 +25,15 @@ export const SpeedSchema = z
 /** two handles may never sit closer than this (seconds) */
 export const MIN_TRIM_SPAN = 0.05;
 
-export const TrimSchema = z
-  .object({
-    inSec: z.number().min(0).describe("where playback starts — seconds into the ORIGINAL clip"),
-    outSec: z.number().min(0).describe("where playback stops and loops back — seconds into the ORIGINAL clip; must be later than inSec"),
-  })
-  .refine((t) => t.outSec - t.inSec >= MIN_TRIM_SPAN, { message: `outSec must be at least ${MIN_TRIM_SPAN}s after inSec`, path: ["outSec"] })
-  .describe("the playable window of a clip; a node without one plays the whole clip");
+/** the two fields alone (a command's params extend this); TrimSchema adds the span rule */
+export const TrimFieldsSchema = z.object({
+  inSec: z.number().min(0).describe("where playback starts — seconds into the ORIGINAL clip"),
+  outSec: z.number().min(0).describe("where playback stops and loops back — seconds into the ORIGINAL clip; must be later than inSec"),
+});
+
+export const TrimSchema = TrimFieldsSchema.refine((t) => t.outSec - t.inSec >= MIN_TRIM_SPAN, { message: `outSec must be at least ${MIN_TRIM_SPAN}s after inSec`, path: ["outSec"] }).describe(
+  "the playable window of a clip; a node without one plays the whole clip",
+);
 export type Trim = z.infer<typeof TrimSchema>;
 
 /** What a video-bearing node's data can say about its length and edits. */

@@ -26,7 +26,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.ingestFiles` | `files` `origin?` | internal | canvasOpen | yes | Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import. |
 | `canvas.pasteGraph` | `which?` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
 | `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
-| `canvas.renameNode` | `nodeId` `name` | none | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. |
+| `canvas.renameNode` | `nodeId` `name` | internal | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. Since FP1-2 the same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override. |
 | `canvas.selectAll` | — | none | canvasOpen | yes | Select every node and edge. |
 | `canvas.setNodeParams` | `nodeIds` `patch` | none | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. Not undoable — matches the settings pills. |
 | `canvas.undo` | — | none | canvasOpen | yes | Undo the most recent snapshot on this canvas (last-in-first-out). |
@@ -163,6 +163,38 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `nodes.describe` | `query?` | none | always | yes | Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, a generator's selectable models with their capabilities, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect. |
 
+## `node.*` (FP1-2)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `node.rename` | `nodeId` `name` | internal | canvasOpen | yes | Set a node's display name (the Inspector header; also its Library twin when it has one). One undo step when it actually changed. An empty name clears the override on generators and notes (their name derives from the prompt / first line again); media and result cards keep needing a name. |
+
+## `trim.*` (FP1-2)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `trim.set` | `nodeId` `inSec` `outSec` | internal | canvasOpen | yes | Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards and video assets only. |
+
+## `speed.*` (FP1-2)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `speed.set` | `nodeId` `speed` | internal | canvasOpen | yes | Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards and video assets only. |
+
+## `inspector.*` (FP1-2)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `inspector.setTab` | `tab` | none | always | yes | Show the Inspector's Edit tab (trim, speed, adjust) or its Details tab (name, provenance, library metadata). |
+| `inspector.setAdjustTab` | `tab` | none | always | yes | Pick which grading tab the Inspector's Adjust section shows (a registered adjust tab: basic, hsl, … — NOT_FOUND otherwise). |
+
+## `media.*` (FP1-2)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `media.fullscreen` | `nodeId` | none | canvasOpen | yes | Open a ready media node (an image or video asset, a result card) in the fullscreen viewer — trim and speed apply; Left/Right step through the batch's siblings; Esc, a double-click, the backdrop or the toggle key close it. |
+| `media.exitFullscreen` | — | none | always | yes | Close the fullscreen viewer if it is open. |
+
 ## `settings.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -250,4 +282,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_95 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_102 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

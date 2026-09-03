@@ -16,6 +16,7 @@ import type { VideoModelId } from "../../types";
 import { reg } from "../define";
 import { verdictFor } from "../../canvas/edgeRules";
 import { capacityConflicts } from "../../kernel/registry/nodeTypes";
+import { mirrorNameToLibrary, renameNode } from "../../inspector/nodeEdits";
 import { ClientPointSchema, DroppedFileSchema, GenParamsPatchSchema, NodeIdsSchema, PointSchema } from "../schemas";
 
 const nodes = () => canvasStore.getState().nodes;
@@ -357,20 +358,15 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.renameNode",
       title: "Rename card",
-      description: "Rename a card; its Library twin (libraryItemId) is renamed too.",
+      description: "Rename a card; its Library twin (libraryItemId) is renamed too. Since FP1-2 the same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override.",
       params: z.object({ nodeId: z.string().describe("node id"), name: z.string().min(1).describe("new name") }),
-      undo: "none",
+      undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     async ({ nodeId, name }) => {
-      const node = requireNode(nodeId);
-      canvasStore.getState().updateNodeData(nodeId, { name });
-      const libId = (node.data as { libraryItemId?: string }).libraryItemId;
-      if (libId) {
-        const { useLibrary } = await import("../../library/libraryStore");
-        useLibrary.getState().updateItem(libId, { name });
-      }
+      const r = renameNode(nodeId, name);
+      if (r.changed && r.name) await mirrorNameToLibrary(nodeId, r.name);
     },
   );
 

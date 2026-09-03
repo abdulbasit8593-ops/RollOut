@@ -1,0 +1,153 @@
+/**
+ * FP1-2 — the Inspector's commands (spec 2.3): rename, trim, speed, the
+ * panel's tab state and fullscreen. Every one is agentVisible (I18). The
+ * three that change node data are `undo: "internal"`: their bodies
+ * (src/inspector/nodeEdits.ts) snapshot ONCE and only when the value really
+ * changes. Live slider values never pass through here — the Inspector keeps
+ * them in `useLiveEdit` and dispatches on commit (I19).
+ */
+import { z } from "zod";
+import type { CommandBus } from "../../kernel/commands/bus";
+import { KernelError } from "../../kernel/protocol/errors";
+import { listAdjustTabs } from "../../kernel/registry/inspectorSections";
+import { canvasStore } from "../../state/canvasStore";
+import { useApp } from "../../state/appStore";
+import { useLiveEdit } from "../../inspector/liveEdit";
+import { mirrorNameToLibrary, renameNode, setSpeed, setTrim } from "../../inspector/nodeEdits";
+import { isDisplayable } from "../../preview/displayable";
+import { SpeedSchema, TrimFieldsSchema } from "../../media/editSchema";
+import { reg } from "../define";
+
+const nodeId = z.string().describe("node id (graph.get lists them)");
+const TrimOut = z.object({ inSec: z.number(), outSec: z.number() }).nullable().describe("the stored window, or null = the whole clip");
+
+export function registerInspectorCommands(bus: CommandBus): void {
+  reg(
+    bus,
+    {
+      name: "node.rename",
+      title: "Rename node",
+      description: "Set a node's display name (the Inspector header; also its Library twin when it has one). One undo step when it actually changed. An empty name clears the override on generators and notes (their name derives from the prompt / first line again); media and result cards keep needing a name.",
+      params: z.object({ nodeId, name: z.string().describe("the new name; empty = clear the override (generators and notes only)") }),
+      result: z.object({ name: z.string().nullable().describe("the stored override, null = derived"), changed: z.boolean() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    async ({ nodeId: id, name }) => {
+      const r = renameNode(id, name);
+      if (r.changed && r.name) await mirrorNameToLibrary(id, r.name);
+      return r;
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "trim.set",
+      title: "Set trim",
+      description: "Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards and video assets only.",
+      params: TrimFieldsSchema.extend({ nodeId }),
+      result: z.object({ trim: TrimOut }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id, inSec, outSec }) => {
+      const r = setTrim(id, { inSec, outSec });
+      useLiveEdit.getState().clearLive(id); // the gesture is over — the store carries the value now
+      return { trim: r.trim };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "speed.set",
+      title: "Set playback speed",
+      description: "Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards and video assets only.",
+      params: z.object({ nodeId, speed: SpeedSchema }),
+      result: z.object({ speed: z.number() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id, speed }) => {
+      const r = setSpeed(id, speed);
+      useLiveEdit.getState().clearLive(id);
+      return { speed: r.speed };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "inspector.setTab",
+      title: "Inspector tab",
+      description: "Show the Inspector's Edit tab (trim, speed, adjust) or its Details tab (name, provenance, library metadata).",
+      params: z.object({ tab: z.enum(["edit", "details"]).describe("edit | details") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ tab }) => useApp.getState().setInspectorTab(tab),
+  );
+
+  reg(
+    bus,
+    {
+      name: "inspector.setAdjustTab",
+      title: "Inspector adjust tab",
+      description: "Pick which grading tab the Inspector's Adjust section shows (a registered adjust tab: basic, hsl, … — NOT_FOUND otherwise).",
+      params: z.object({ tab: z.string().describe("an adjust tab id from the registry") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ tab }) => {
+      const tabs = listAdjustTabs();
+      if (!tabs.some((t) => t.id === tab)) throw new KernelError("NOT_FOUND", `No adjust tab "${tab}".`, `Registered: ${tabs.map((t) => t.id).join(", ") || "none"}.`);
+      useApp.getState().setAdjustTab(tab);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "media.fullscreen",
+      title: "Fullscreen",
+      description: "Open a ready media node (an image or video asset, a result card) in the fullscreen viewer — trim and speed apply; Left/Right step through the batch's siblings; Esc, a double-click, the backdrop or the toggle key close it.",
+      params: z.object({ nodeId }),
+      result: z.object({ nodeId: z.string() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id }) => {
+      const n = canvasStore.getState().nodes.find((x) => x.id === id);
+      if (!n) throw new KernelError("NOT_FOUND", `No node "${id}" on the open canvas.`, "graph.get lists the node ids.");
+      if (!isDisplayable(n)) throw new KernelError("UNSUPPORTED_NODE", `"${id}" cannot be shown fullscreen.`, "Only READY media shows: an image or video asset, or a finished result card — generators and notes have no media.");
+      useApp.getState().setFullscreen({ nodeId: id });
+      return { nodeId: id };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "media.exitFullscreen",
+      title: "Exit fullscreen",
+      description: "Close the fullscreen viewer if it is open.",
+      params: z.object({}),
+      result: z.object({ closed: z.boolean().describe("false when nothing was open") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    () => {
+      const was = useApp.getState().fullscreen !== null;
+      if (was) useApp.getState().setFullscreen(null);
+      return { closed: was };
+    },
+  );
+}

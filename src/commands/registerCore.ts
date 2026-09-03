@@ -20,6 +20,7 @@ import { registerEngineCommands } from "./defs/engine";
 import { registerPluginsCommands } from "./defs/plugins";
 import { registerRecipesCommands } from "./defs/recipes";
 import { registerWorkerCommands } from "./defs/worker";
+import { registerInspectorCommands } from "./defs/inspector";
 
 const done = new WeakSet<CommandBus>();
 
@@ -43,4 +44,5 @@ export function registerCoreCommands(bus: CommandBus = commandBus): void {
   registerPluginsCommands(bus);
   registerRecipesCommands(bus);
   registerWorkerCommands(bus);
+  registerInspectorCommands(bus); // FP1-2
 }

@@ -298,7 +298,7 @@ describe("sequence playback", () => {
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.find((r) => !r.ok)).toMatchObject({ ok: false, error: { code: "REJECTED", message: expect.stringContaining("already playing") } });
     expect(h.runs.getRuns().active).toHaveLength(1);
-    h.useApp.getState().fullscreen!.onEnded!(); // finish it
+    (h.useApp.getState().fullscreen as { onEnded?: () => void }).onEnded!(); // finish it (the src form of the FP1-2 FullscreenTarget union)
     expect(h.runs.getRuns().active).toHaveLength(0);
   }, 20000);
 
@@ -307,14 +307,14 @@ describe("sequence playback", () => {
     const seq = await h.st.createSequence("Trio", ["v1", "a1", "v1"]);
     const r = await h.bus.dispatch("studio.play", { sequenceId: seq.id });
     expect(r.ok).toBe(true);
-    const end1 = h.useApp.getState().fullscreen!.onEnded!;
+    const end1 = (h.useApp.getState().fullscreen as { name?: string; onEnded?: () => void; onError?: () => void }).onEnded!;
     end1();
     end1(); // a stale duplicate "ended" from the pre-swap element — must NOT double-advance
-    expect(h.useApp.getState().fullscreen!.name).toContain("2/3");
+    expect((h.useApp.getState().fullscreen as { name?: string; onEnded?: () => void; onError?: () => void }).name).toContain("2/3");
     expect(h.st.useStudio.getState().playing?.index).toBe(1);
-    h.useApp.getState().fullscreen!.onError!(); // clip 2 minted but will not decode — skipped with a warning
-    expect(h.useApp.getState().fullscreen!.name).toContain("3/3");
-    h.useApp.getState().fullscreen!.onEnded!();
+    (h.useApp.getState().fullscreen as { name?: string; onEnded?: () => void; onError?: () => void }).onError!(); // clip 2 minted but will not decode — skipped with a warning
+    expect((h.useApp.getState().fullscreen as { name?: string; onEnded?: () => void; onError?: () => void }).name).toContain("3/3");
+    (h.useApp.getState().fullscreen as { name?: string; onEnded?: () => void; onError?: () => void }).onEnded!();
     const runId = (r as { value: { runId: string } }).value.runId;
     expect(h.runs.getRun(runId)?.status).toBe("done");
     expect(h.useApp.getState().fullscreen).toBeNull();
@@ -327,12 +327,12 @@ describe("sequence playback", () => {
     expect(r.ok && r.value).toEqual({ runId: expect.any(String), clips: 2, skipped: 0 });
     const runId = (r as { value: { runId: string } }).value.runId;
     expect(h.runs.getRun(runId)).toMatchObject({ status: "running", pluginId: "studio", kind: "studio.playSequence" });
-    let fs = h.useApp.getState().fullscreen!;
+    let fs = h.useApp.getState().fullscreen as { kind?: string; src?: string; name?: string; loop?: boolean; onEnded?: () => void };
     expect(fs).toMatchObject({ kind: "video", src: "mock:genvid:v1", loop: false });
     expect(fs.name).toContain("1/2");
     expect(h.st.useStudio.getState().playing).toMatchObject({ runId, index: 0 });
     fs.onEnded!(); // the <video> finished clip 1
-    fs = h.useApp.getState().fullscreen!;
+    fs = h.useApp.getState().fullscreen as { kind?: string; src?: string; name?: string; loop?: boolean; onEnded?: () => void };
     expect(fs.src).toBe("C:/clips/beach.mp4");
     expect(fs.name).toContain("2/2");
     expect(h.runs.getRun(runId)?.progress?.pct).toBe(50);
@@ -478,7 +478,7 @@ describe("the fullscreen slot (P9.2, L6/L7)", () => {
     const { useApp } = await import("../src/state/appStore");
     let ended = 0;
     useApp.getState().setFullscreen({ kind: "video", src: "blob:x", name: "clip", loop: false, onEnded: () => void (ended += 1) });
-    const fs = useApp.getState().fullscreen!;
+    const fs = useApp.getState().fullscreen as { loop?: boolean; onEnded?: () => void };
     expect(fs.loop).toBe(false);
     fs.onEnded?.();
     expect(ended).toBe(1);

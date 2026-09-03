@@ -25,6 +25,19 @@ export interface HoverTarget {
   nodeId: string;
 }
 
+/** FP1-2: the Inspector's two tabs */
+export type InspectorTab = "edit" | "details";
+
+/**
+ * What the fullscreen overlay shows. The NODE form (FP1-2) renders MediaView
+ * for a canvas node — trim, speed and (FP1-3) grading included, siblings
+ * reachable with the arrow keys. The legacy src form stays for the Library
+ * editor and Studio's sequence player (their `loop`/`onEnded` contract).
+ */
+export type FullscreenTarget =
+  | { nodeId: string }
+  | { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void; onError?: () => void };
+
 /** Phase 12: a toast may carry ONE action button (e.g. the duplicate-request
  *  hint's "Show it"); actionable toasts live longer so the button is reachable. */
 export interface ToastAction {
@@ -66,7 +79,11 @@ export interface AppState {
   promptAppend: { ids: string[] } | null;
   /** inspector width per project (null/absent = auto), persisted */
   inspectorW: Record<string, number>;
-  fullscreen: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void; onError?: () => void } | null;
+  /** FP1-2: the canvas Inspector panel — open (persisted), which tab, which grading tab */
+  inspectorOpen: boolean;
+  inspectorTab: InspectorTab;
+  adjustTab: string | null;
+  fullscreen: FullscreenTarget | null;
   /** library tool panel, per hosting view */
   libOpen: { canvas: boolean; docs: boolean };
   /** F2 inline rename: the node being renamed */
@@ -91,7 +108,10 @@ export interface AppState {
   setPendingRunReveal: (runId: string | null) => void;
   setPromptAppend: (t: { ids: string[] } | null) => void;
   setInspectorW: (projectId: string, w: number | null) => void;
-  setFullscreen: (f: { kind: "image" | "video"; src: string; name?: string; libraryItemId?: string; loop?: boolean; onEnded?: () => void; onError?: () => void } | null) => void;
+  setInspectorOpen: (open: boolean) => void;
+  setInspectorTab: (tab: InspectorTab) => void;
+  setAdjustTab: (tab: string | null) => void;
+  setFullscreen: (f: FullscreenTarget | null) => void;
   setLibOpen: (view: "canvas" | "docs", open: boolean) => void;
   setRenamingNode: (id: string | null) => void;
   setLinesOpen: (open: boolean) => void;
@@ -124,6 +144,15 @@ export const useApp = create<AppState>((set) => ({
   libOpen: { canvas: false, docs: true },
   renamingNode: null,
   linesOpen: false,
+  inspectorOpen: (() => {
+    try {
+      return localStorage.getItem("bcv:inspectorOpen") !== "0";
+    } catch {
+      return true;
+    }
+  })(),
+  inspectorTab: "edit",
+  adjustTab: null,
   inspectorW: (() => {
     try {
       return JSON.parse(localStorage.getItem("bcv:inspectorW") ?? "{}") as Record<string, number>;
@@ -146,6 +175,16 @@ export const useApp = create<AppState>((set) => ({
   setPendingRunReveal: (pendingRunReveal) => set({ pendingRunReveal }),
   setPromptAppend: (promptAppend) => set({ promptAppend }),
   setFullscreen: (fullscreen) => set({ fullscreen }),
+  setInspectorOpen: (inspectorOpen) => {
+    try {
+      localStorage.setItem("bcv:inspectorOpen", inspectorOpen ? "1" : "0");
+    } catch {
+      /* private mode etc. — the choice just does not persist */
+    }
+    set({ inspectorOpen });
+  },
+  setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+  setAdjustTab: (adjustTab) => set({ adjustTab }),
   setLibOpen: (view, open) => set((st) => ({ libOpen: { ...st.libOpen, [view]: open } })),
   setRenamingNode: (renamingNode) => set({ renamingNode }),
   setLinesOpen: (linesOpen) => set({ linesOpen }),

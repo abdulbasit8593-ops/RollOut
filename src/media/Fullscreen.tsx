@@ -10,7 +10,9 @@ import { matchesKey } from "../shortcuts/keymap";
 import { useVideoSlot } from "./useVideoSlot";
 
 export function FullscreenOverlay() {
-  const fs = useApp((s) => s.fullscreen);
+  const target = useApp((s) => s.fullscreen);
+  // FP1-2: the NODE form (media.fullscreen) is rendered through MediaView in Task 4; the src form is the Library/Studio contract
+  const fs = target && "src" in target ? target : null;
   useVideoSlot("canvas.fullscreen", fs?.kind === "video"); // rule 6: the one fullscreen <video>
   const vidRef = useRef<HTMLVideoElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -20,16 +22,16 @@ export function FullscreenOverlay() {
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-    if (!fs) return;
+    if (!target) return;
     const onKey = (e: KeyboardEvent) => {
       const v = vidRef.current;
-      if (e.key === "Escape" || (e.key === " " && fs.kind === "image" && !e.ctrlKey && !e.metaKey)) {
+      if (e.key === "Escape" || (e.key === " " && fs?.kind === "image" && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         useApp.getState().setFullscreen(null);
         return;
       }
-      if (fs.kind !== "video" || !v) return;
+      if (fs?.kind !== "video" || !v) return;
       // the full video transport works here too
       if (matchesKey(e, "editor.restart")) {
         e.preventDefault();
@@ -43,7 +45,7 @@ export function FullscreenOverlay() {
       } else if (matchesKey(e, "editor.screenshot")) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        const libId = (fs as { libraryItemId?: string }).libraryItemId;
+        const libId = fs.libraryItemId;
         if (libId)
           void Promise.all([import("../library/LibraryView"), import("../library/libraryStore")]).then(
             ([{ takeScreenshot }, { useLibrary }]) => takeScreenshot(useLibrary.getState().items[libId] ?? null, v),
@@ -61,10 +63,22 @@ export function FullscreenOverlay() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [fs]);
+  }, [target, fs]);
 
-  if (!fs) return null;
+  if (!target) return null;
   const close = () => useApp.getState().setFullscreen(null);
+  if (!fs) {
+    // the node form — MediaView arrives with Task 4; until then the overlay just names the node and closes
+    const node = "nodeId" in target ? target.nodeId : "";
+    return (
+      <div className="fs-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+        <button className="fs-close" title="Close (Esc)" onClick={close}>
+          <X size={16} />
+        </button>
+        <div className="fs-name ell">{node}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="fs-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>

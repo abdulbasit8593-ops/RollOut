@@ -45,6 +45,7 @@ const EXPECTED = [
   "plugins.list", "plugins.consent", "plugins.enable", "plugins.disable", "plugins.install", "plugins.uninstall", "plugins.reload",
   "recipes.list", "recipes.apply", "recipes.save", "recipes.delete",
   "worker.kill",
+  "node.rename", "trim.set", "speed.set", "inspector.setTab", "inspector.setAdjustTab", "media.fullscreen", "media.exitFullscreen", // FP1-2
 ];
 
 describe("core command registry", () => {
