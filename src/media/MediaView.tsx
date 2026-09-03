@@ -1,0 +1,143 @@
+/**
+ * MediaView (FP1-2, spec 2.1) — the ONE preview surface. The canvas
+ * Inspector, the fullscreen overlay and (FP1-6) the Library all show media
+ * through it: a fixed-aspect box on a neutral ground, the media
+ * `object-fit: contain`, NO border radius, NO bezel (ref-01). A video is the
+ * media plane's URL mounted through the single video slot (rule 6), looping
+ * inside the trim window at `playbackRate = speed`; while a slider is being
+ * dragged the live override (useLiveEdit) wins over node data, so the
+ * preview follows the thumb without a store write (I19). When another
+ * surface needs the decoder (a hover preview, the fullscreen overlay above
+ * the Inspector) the owner passes `yieldSlot` and the box shows the poster —
+ * `activeVideoSlots` stays ≤ 1 while previewing (I17). Unprobed clips report
+ * their real length on loadedmetadata; with `stampDuration` it lands on the
+ * node as `mediaDurationSec` through the no-snapshot patch path. Grading
+ * (FP1-3) will paint an overlay canvas here; until then there is none.
+ */
+import { useCallback, useEffect, useRef, type CSSProperties, type MutableRefObject, type RefObject } from "react";
+import type { Node } from "@xyflow/react";
+import { useMediaUrl } from "./useMediaUrl";
+import { usePosterUrl } from "./posterUrls";
+import { useVideoSlot } from "./useVideoSlot";
+import { handleOf } from "../kernel/media/pool";
+import { mediaTypeOf } from "../kernel/registry/inspectorSections";
+import { useLiveEdit } from "../inspector/liveEdit";
+import { effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
+import { canvasStore } from "../state/canvasStore";
+
+export interface MediaViewProps {
+  node: Pick<Node, "id" | "type" | "data">;
+  /** the video-slot surface this box reports as, e.g. "canvas.inspector" */
+  surface: string;
+  /** true = another surface holds the decoder — show the poster only */
+  yieldSlot?: boolean;
+  autoPlay?: boolean;
+  controls?: boolean;
+  muted?: boolean;
+  /** loop inside the trim window (default) or pause at its end */
+  loop?: boolean;
+  /** write the clip's real length to node.data.mediaDurationSec when it differs (no undo entry) */
+  stampDuration?: boolean;
+  /** the owner's handle on the <video> (transport keys) */
+  videoRef?: RefObject<HTMLVideoElement | null>;
+  onDoubleClick?: () => void;
+  /** the playhead, every animation frame while a video is mounted */
+  onTime?: (sec: number) => void;
+  className?: string;
+}
+
+const EPS = 0.02;
+
+type MediaData = ClipEditData & { posterKey?: string; width?: number; height?: number; blobKey?: string; path?: string; ephemeral?: boolean };
+
+export function MediaView(p: MediaViewProps) {
+  const d = p.node.data as Record<string, unknown> & MediaData;
+  const kind = mediaTypeOf({ id: p.node.id, type: p.node.type, data: d });
+  const url = useMediaUrl(kind ? handleOf(d) : null);
+  const posterUrl = usePosterUrl(d.posterKey);
+  const live = useLiveEdit((s) => (s.live && s.live.nodeId === p.node.id ? s.live : null));
+  const edit: ClipEditData = { ...d, ...(live?.trim ? { trim: live.trim } : {}), ...(live?.speed !== undefined ? { speed: live.speed } : {}) };
+  const trim = effectiveTrim(edit);
+  const speed = effectiveSpeed(edit);
+  const showVideo = kind === "video" && !!url && !p.yieldSlot;
+  useVideoSlot(p.surface, showVideo); // rule 6
+  const innerRef = useRef<HTMLVideoElement | null>(null);
+  const setRef = useCallback(
+    (el: HTMLVideoElement | null) => {
+      innerRef.current = el;
+      if (p.videoRef) (p.videoRef as MutableRefObject<HTMLVideoElement | null>).current = el;
+    },
+    [p.videoRef],
+  );
+
+  // the playhead loop: wrap (or stop) at the trim's Out point, report the time
+  const loop = p.loop ?? true;
+  const onTime = p.onTime;
+  useEffect(() => {
+    if (!showVideo) return;
+    let raf = 0;
+    const tick = () => {
+      const v = innerRef.current;
+      if (v) {
+        if (!v.paused && Number.isFinite(trim.outSec) && v.currentTime >= trim.outSec - EPS) {
+          if (loop) v.currentTime = trim.inSec;
+          else v.pause();
+        }
+        onTime?.(v.currentTime);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [showVideo, trim.inSec, trim.outSec, loop, onTime]);
+
+  // speed and the window apply at once (a drag moves the thumb, the preview follows)
+  useEffect(() => {
+    const v = innerRef.current;
+    if (!v) return;
+    v.playbackRate = speed;
+    if (v.currentTime < trim.inSec - EPS || (Number.isFinite(trim.outSec) && v.currentTime > trim.outSec + EPS)) v.currentTime = trim.inSec;
+  }, [speed, trim.inSec, trim.outSec, url]);
+
+  const onLoadedMetadata = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    const v = e.currentTarget;
+    v.playbackRate = speed;
+    v.currentTime = trim.inSec;
+    if (p.stampDuration && Number.isFinite(v.duration) && v.duration > 0) {
+      const real = Math.round(v.duration * 1000) / 1000;
+      if (d.mediaDurationSec === undefined || Math.abs(d.mediaDurationSec - real) > 0.01) {
+        canvasStore.getState().updateNodeData(p.node.id, { mediaDurationSec: real }); // a background patch — never a snapshot
+      }
+    }
+  };
+
+  const ar = d.width && d.height ? d.width / d.height : kind === "video" ? 9 / 16 : 3 / 4;
+  const style = { aspectRatio: `${ar}`, "--ar": ar } as CSSProperties;
+  const cls = `media-view${p.className ? ` ${p.className}` : ""}`;
+
+  if (!kind) return <div className={`${cls} empty`}>No media to show</div>;
+  return (
+    <div className={cls} style={style} onDoubleClick={p.onDoubleClick}>
+      {showVideo ? (
+        <video
+          key={url}
+          ref={setRef}
+          src={url}
+          poster={posterUrl ?? undefined}
+          muted={p.muted ?? true}
+          playsInline
+          autoPlay={p.autoPlay ?? true}
+          controls={p.controls ?? false}
+          onLoadedMetadata={onLoadedMetadata}
+          onClick={p.controls ? undefined : (e) => void (e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause())}
+        />
+      ) : kind === "video" ? (
+        posterUrl ? <img src={posterUrl} alt="" draggable={false} /> : <div className="media-view-blank" />
+      ) : url ? (
+        <img src={url} alt="" draggable={false} />
+      ) : (
+        <div className="media-view-blank" />
+      )}
+    </div>
+  );
+}

@@ -1,11 +1,15 @@
 /**
- * ONE editor everywhere. Double-clicking any ready media on the canvas —
- * generated takes, uploads, library drops — opens THE library video/image
- * editor. Nodes that aren't library items yet get librarified on the spot
- * via the canvas ingest pipeline (bytes + poster stored, deduped by
- * identity), stamped with their new libraryItemId, and remembered — the
- * second double-click is instant. Generation provenance (the prompt, the
- * project) rides along as `origin`.
+ * Librarify a canvas node (FP1-2: this used to be the double-click editor
+ * door — "ONE editor everywhere"; the Inspector replaced that panel and the
+ * double-click goes fullscreen, so what is left is the body worth keeping:
+ * the way a ready media node becomes a Library item). Nodes that aren't
+ * library items yet get librarified via the canvas ingest pipeline (bytes +
+ * poster stored, deduped by identity), stamped with their new libraryItemId,
+ * and remembered — the second call is instant. Generation provenance (the
+ * prompt, the project) rides along as `origin`. The Inspector's Details tab
+ * ("Send to Library") calls it for IMAGES; videos keep going through the
+ * `library.sendNodeToLibrary` bridge — both doors compute the SAME identity
+ * (Phase 5, G8; the mediaPlane test pins it).
  */
 import type { Node } from "@xyflow/react";
 import { canvasStore } from "../state/canvasStore";
@@ -28,7 +32,8 @@ function hashIdentity(str: string): string {
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
-export async function openMediaEditor(node: Node): Promise<void> {
+/** Make (or find) the node's Library twin; answers its item id, or null when the bytes are gone. */
+export async function librarifyNode(node: Node): Promise<string | null> {
   const d = node.data as {
     libraryItemId?: string;
     blobKey?: string;
@@ -45,11 +50,8 @@ export async function openMediaEditor(node: Node): Promise<void> {
   };
   const lib = useLibrary.getState();
 
-  // already librarified (or dropped from the library) → straight in
-  if (d.libraryItemId && lib.items[d.libraryItemId]) {
-    lib.openEditor(d.libraryItemId);
-    return;
-  }
+  // already librarified (or dropped from the library) → that item
+  if (d.libraryItemId && lib.items[d.libraryItemId]) return d.libraryItemId;
 
   const isImage = node.type === "genImage" || (node.type === "asset" && d.kind === "image");
   const identity = d.blobKey ?? (d.path ? d.path.replaceAll("\\", "/") : undefined) ?? node.id; // the same relKey spelling as sendToLibrary
@@ -61,11 +63,11 @@ export async function openMediaEditor(node: Node): Promise<void> {
   let size = 0;
   if (d.blobKey) {
     // takes already store their bytes under blobKey/posterKey — the library item points at those SAME keys
-    // (no duplication); the one record read doubles as the URL warm-up so the editor resolves immediately
+    // (no duplication); the one record read doubles as the URL warm-up so the preview resolves immediately
     const media = await getStorage().getPoster(d.blobKey);
     if (!media) {
-      useApp.getState().toast("This clip's bytes are missing — it cannot be opened");
-      return; // never mint a library item that points at nothing (review)
+      useApp.getState().toast("This clip's bytes are missing — it cannot be sent to the Library");
+      return null; // never mint a library item that points at nothing (review)
     }
     primePosterUrl(d.blobKey, media);
     hash = await fingerprintBlob(media);
@@ -122,5 +124,5 @@ export async function openMediaEditor(node: Node): Promise<void> {
 
   // the node remembers its library twin
   cs.updateNodeData(node.id, { libraryItemId: id });
-  lib.openEditor(id);
+  return id;
 }

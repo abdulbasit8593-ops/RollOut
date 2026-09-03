@@ -99,8 +99,7 @@ function GenImageNodeInner({ id, data, selected }: NodeProps) {
             title="Fullscreen"
             onClick={(e) => {
               e.stopPropagation();
-              const media = url;
-              if (media) useApp.getState().setFullscreen({ kind: "image", src: media, name: d.name });
+              void run("media.fullscreen", { nodeId: id }); // FP1-2: the node form — MediaView, siblings on the arrow keys
             }}
           >
             <Maximize2 size={10} />

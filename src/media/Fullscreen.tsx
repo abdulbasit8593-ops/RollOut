@@ -1,19 +1,90 @@
 /**
- * Fullscreen viewer for images and videos. Images: wheel zooms (toward the
- * cursor, 1–6×), drag pans while zoomed, double-click resets. Exit with
- * Esc, Space, or a click anywhere off the media.
+ * Fullscreen viewer. Two forms share the overlay:
+ *   • the NODE form (FP1-2, `media.fullscreen {nodeId}`): MediaView for a
+ *     canvas node — trim, speed and (FP1-3) grading apply; Left/Right step
+ *     through the batch's siblings (else every displayable node); Esc, a
+ *     double-click on the media, a click on the backdrop and the rebindable
+ *     toggle key (Shift+F) close it;
+ *   • the legacy SRC form: what the Library editor and Studio's sequence
+ *     player hand over (`loop` / `onEnded` — their contract). Images: wheel
+ *     zooms (toward the cursor, 1–6×), drag pans while zoomed, double-click
+ *     resets. Exit with Esc, Space, or a click anywhere off the media.
  */
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useApp } from "../state/appStore";
+import { canvasStore, useCanvas } from "../state/canvasStore";
 import { matchesKey } from "../shortcuts/keymap";
+import { displayName } from "../canvas/displayName";
 import { useVideoSlot } from "./useVideoSlot";
+import { MediaView } from "./MediaView";
+import { stepFullscreen } from "./fullscreenNav";
+
+/** The node form: one canvas node through MediaView, siblings on the arrow keys. */
+function NodeFullscreen({ nodeId }: { nodeId: string }) {
+  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const close = () => useApp.getState().setFullscreen(null);
+
+  useEffect(() => {
+    if (!node) close(); // deleted (or the canvas switched) while open
+  }, [node]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || matchesKey(e, "media.fullscreen")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close();
+        return;
+      }
+      // Left/Right walk the siblings (the frame-step editor.* defaults on the same keys yield here — decision 4)
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const next = stepFullscreen(canvasStore.getState().nodes, nodeId, e.key === "ArrowRight" ? 1 : -1);
+        if (next) useApp.getState().setFullscreen({ nodeId: next });
+        return;
+      }
+      const v = videoRef.current;
+      if (!v) return;
+      if (matchesKey(e, "editor.playPause")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        void (v.paused ? v.play() : v.pause());
+      } else if (matchesKey(e, "editor.restart")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        v.currentTime = 0; // MediaView pulls it back to the trim's In point
+        void v.play();
+      } else if (matchesKey(e, "editor.seekBack5s") || matchesKey(e, "editor.seekFwd5s")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + (matchesKey(e, "editor.seekFwd5s") ? 5 : -5)));
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [nodeId]);
+
+  if (!node) return null;
+  const name = displayName({ id: node.id, type: node.type, data: node.data as Record<string, unknown> }, (id) => canvasStore.getState().nodes.find((n) => n.id === id)).text;
+  return (
+    <div className="fs-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <button className="fs-close" title="Close (Esc)" onClick={close}>
+        <X size={16} />
+      </button>
+      <div className="fs-name ell">{name}</div>
+      <MediaView node={node} surface="canvas.fullscreen" autoPlay controls muted={false} stampDuration videoRef={videoRef} onDoubleClick={close} className="fs-node" />
+      <div className="fs-hint">Esc / double-click / click outside to close · ← → siblings</div>
+    </div>
+  );
+}
 
 export function FullscreenOverlay() {
   const target = useApp((s) => s.fullscreen);
-  // FP1-2: the NODE form (media.fullscreen) is rendered through MediaView in Task 4; the src form is the Library/Studio contract
   const fs = target && "src" in target ? target : null;
-  useVideoSlot("canvas.fullscreen", fs?.kind === "video"); // rule 6: the one fullscreen <video>
+  useVideoSlot("canvas.fullscreen", fs?.kind === "video"); // rule 6: the one fullscreen <video> (the node form's MediaView reports the same surface)
   const vidRef = useRef<HTMLVideoElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -22,16 +93,16 @@ export function FullscreenOverlay() {
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-    if (!target) return;
+    if (!fs) return;
     const onKey = (e: KeyboardEvent) => {
       const v = vidRef.current;
-      if (e.key === "Escape" || (e.key === " " && fs?.kind === "image" && !e.ctrlKey && !e.metaKey)) {
+      if (e.key === "Escape" || (e.key === " " && fs.kind === "image" && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         useApp.getState().setFullscreen(null);
         return;
       }
-      if (fs?.kind !== "video" || !v) return;
+      if (fs.kind !== "video" || !v) return;
       // the full video transport works here too
       if (matchesKey(e, "editor.restart")) {
         e.preventDefault();
@@ -63,22 +134,11 @@ export function FullscreenOverlay() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [target, fs]);
+  }, [fs]);
 
   if (!target) return null;
+  if (!fs) return <NodeFullscreen nodeId={(target as { nodeId: string }).nodeId} />;
   const close = () => useApp.getState().setFullscreen(null);
-  if (!fs) {
-    // the node form — MediaView arrives with Task 4; until then the overlay just names the node and closes
-    const node = "nodeId" in target ? target.nodeId : "";
-    return (
-      <div className="fs-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-        <button className="fs-close" title="Close (Esc)" onClick={close}>
-          <X size={16} />
-        </button>
-        <div className="fs-name ell">{node}</div>
-      </div>
-    );
-  }
 
   return (
     <div className="fs-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>

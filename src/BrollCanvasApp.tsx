@@ -33,7 +33,6 @@ import { ProjectGate } from "./projects/ProjectGate";
 import { LinesNav } from "./canvas/LinesNav";
 import { CanvasLibPanel, ToolsRail } from "./canvas/ToolsRail";
 import { LeftRail } from "./canvas/LeftRail";
-import { LibraryEditor } from "./library/LibraryView";
 import { RenameBar } from "./canvas/RenameBar";
 import { FullscreenOverlay } from "./media/Fullscreen";
 import { useProjects } from "./projects/projectsStore";
@@ -99,7 +98,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <div className="canvas-stage">
           <FlowCanvas />
           <CanvasActions />
-          {view === "canvas" && <LibraryEditor />} {/* the Library tab and the Documents embed mount their own Editor — one clip, one <video> (Phase 5, G7) */}
+          {/* FP1-2: the Library editor no longer mounts on the canvas — the Inspector panel (canvas-right) shows the selection; the Library tab and the Documents embed still mount their own Editor */}
           <RenameBar />
           <DockBar />
           <StatusBar />

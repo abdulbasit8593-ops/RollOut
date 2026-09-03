@@ -245,6 +245,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "editor.seekFwdFrames", label: "Video · forward 3 frames", def: "ArrowRight" },
   { id: "editor.seekBack5s", label: "Video · back 5 seconds", def: "Ctrl+ArrowLeft" },
   { id: "editor.seekFwd5s", label: "Video · forward 5 seconds", def: "Ctrl+ArrowRight" },
+  // FP1-2: the fullscreen toggle — plain F was taken twice (fit everything; the editor's screenshot), so Shift+F by default
+  { id: "media.fullscreen", label: "Media · fullscreen (toggle)", def: "Shift+F" },
 ];
 
 /** Pre-Phase-2 ids → command names, so saved rebinds survive the rename. */

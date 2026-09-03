@@ -171,12 +171,13 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
   });
 
   it("rule 6 in the source: the six live <video> sites and the offscreen creators report a slot; the canvas-wrap editor mounts only on the canvas tab", () => {
-    const files = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // six sites in five files
+    const files = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // seven sites in six files (FP1-2 added MediaView)
     for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
     expect(SOURCES["/src/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(2); // hover card + editor
     for (const f of ["/src/media/probe.ts", "/src/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
-    expect(Object.values(SOURCES).join("\n").match(/<LibraryEditor\b/g)?.length).toBe(1); // mounted in exactly one place
-    expect(SOURCES["/src/BrollCanvasApp.tsx"]).toMatch(/view === "canvas".{0,40}<LibraryEditor/s);
+    // FP1-2: the canvas mounts NO Library editor any more (the Inspector's MediaView shows the selection); the Library tab and the Documents embed mount their own <Editor />
+    expect(Object.values(SOURCES).join("\n").match(/<LibraryEditor\b/g)).toBeNull();
+    expect(SOURCES["/src/media/MediaView.tsx"]).toContain("yieldSlot"); // the one-decoder courtesy: the Inspector's box yields to a hover preview / the overlay
     // the scratch caches are counted, and the screenshot cache is bounded
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('registerForeign("library.editor"');
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');
@@ -349,7 +350,7 @@ describe("Library ← Canvas passes references; one identity for one clip (P5.4.
     const { useLibrary } = await import("../src/library/libraryStore");
     await useLibrary.getState().init();
     const { sendToLibrary } = await import("../src/library/canvasBridge");
-    const { openMediaEditor } = await import("../src/canvas/openMediaEditor");
+    const { librarifyNode } = await import("../src/canvas/openMediaEditor"); // FP1-2: the double-click no longer opens an editor — the librarify body stays as the Inspector's Send-to-Library door for images
     const take = (id: string) => ({
       id,
       type: "genVideo",
@@ -360,7 +361,7 @@ describe("Library ← Canvas passes references; one identity for one clip (P5.4.
     const b = take("gv_b"); // a duplicate card of the same bytes
     canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, a, b] as typeof d.nodes, edges: d.edges }), { snapshot: false });
     const node = (id: string) => canvasStore.getState().nodes.find((n) => n.id === id)!;
-    await openMediaEditor(node("gv_a")); // door 1: double-click
+    await librarifyNode(node("gv_a")); // door 1: the Inspector's Send to Library (was: the double-click editor)
     await sendToLibrary("gv_b"); // door 2: Send to Library
     const items = Object.values(useLibrary.getState().items).filter((i) => i.mediaBlobKey === "genvid:v1");
     expect(items).toHaveLength(1);

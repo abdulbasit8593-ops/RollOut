@@ -273,7 +273,7 @@ export function FlowCanvas() {
   useThemeVersion(); // the dots and the minimap mask read theme tokens (Phase 7)
   const edgeTypes = useMemo(() => ({ flow: FlowEdge }), []);
 
-  // One click = metadata panel; double click = preview panel; piles expand;
+  // One click = select (the Inspector shows it); double click = fullscreen; piles expand;
   // greyed (dimmed) cards re-pile. Handled here so every card type agrees.
   const onNodeClick = (_e: React.MouseEvent, node: Node) => {
     if (_e.shiftKey) {
@@ -289,11 +289,12 @@ export function FlowCanvas() {
     if (d.dimmed && (node.type === "genImage" || node.type === "genVideo")) {
       return void run("gen.recollapseBatch", { genId: d.genId!, batchId: d.batchId! });
     }
-    // single click selects only — the inspector opens on double-click
+    // single click selects only — the Inspector panel follows the selection (FP1-2)
   };
   const onNodeDoubleClick = (_e: React.MouseEvent, node: Node) => {
+    // FP1-2: ready media goes fullscreen (was: the Library editor, which librarified the node on the way — Send to Library lives in the Inspector now)
     if (!isDisplayable(node)) return;
-    void import("./openMediaEditor").then(({ openMediaEditor }) => openMediaEditor(node));
+    void run("media.fullscreen", { nodeId: node.id });
   };
 
   // Right-click menu: pile actions when relevant, Rearrange always. With a

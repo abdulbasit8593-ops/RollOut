@@ -1,8 +1,8 @@
 /**
  * "Can this node be shown as media?" — used by the canvas double-click path
- * (openMediaEditor) and context menus. The panel-facing hook that used to
- * live here (useDisplayable / spatialOrder) went with the retired right
- * panel and player modal in Phase 0.
+ * (`media.fullscreen` since FP1-2), the fullscreen sibling ring and context
+ * menus. The panel-facing hook that used to live here (useDisplayable /
+ * spatialOrder) went with the retired right panel and player modal in Phase 0.
  */
 import type { Node } from "@xyflow/react";
 import type { AssetNodeData, GenImageData, GenVideoData } from "../types";

@@ -847,9 +847,7 @@ function ChipEditor({
 
 const NUDGE = 0.05;
 
-export function LibraryEditor() {
-  return <Editor />;
-}
+// (FP1-2: the canvas no longer mounts this editor — the Inspector replaced it; the Library tab and the Documents embed mount <Editor /> themselves)
 
 function Editor() {
   const editingId = useLibrary((s) => s.editingId);

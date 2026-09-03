@@ -1846,6 +1846,17 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 }
 .fs-close:hover { color: var(--text); border-color: var(--accent); }
 .fs-name { position: absolute; top: 20px; left: 20px; max-width: 40vw; font-size: 12px; color: var(--text-dim); }
+/* FP1-2: the node form of the overlay — MediaView sized by the media's aspect (--ar is set inline), a hint line below */
+.fs-overlay .media-view.fs-node { width: min(94vw, calc(88vh * var(--ar, 0.5625))); max-height: 88vh; }
+.fs-hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--text-faint); pointer-events: none; }
+
+/* FP1-2: MediaView — the ONE preview box: fixed aspect, neutral ground, contain, NO radius, NO bezel (ref-01) */
+.media-view { position: relative; width: 100%; background: var(--bg-deep); display: grid; place-items: center; overflow: hidden; border: 0; border-radius: 0; }
+.media-view > video, .media-view > img { width: 100%; height: 100%; object-fit: contain; display: block; border: 0; border-radius: 0; outline: 0; background: transparent; }
+.media-view > video { cursor: pointer; }
+.media-view-blank { width: 100%; height: 100%; background: var(--bg-well); }
+.media-view.empty { aspect-ratio: auto; padding: 18px; font-size: 12px; color: var(--text-faint); }
+
 .fs-btn {
   position: absolute; right: 6px; bottom: 26px; width: 20px; height: 20px; border-radius: var(--radius-sm);
   display: inline-flex; align-items: center; justify-content: center;

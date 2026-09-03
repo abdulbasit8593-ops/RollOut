@@ -92,6 +92,16 @@ export function useShortcuts(): void {
         }
       }
 
+      // FP1-2: the fullscreen toggle (Shift+F by default, rebindable) — open on the one selected media node; the overlay itself handles the close
+      if (matchesKey(e, "media.fullscreen")) {
+        const sel = canvasStore.getState().nodes.filter((n) => n.selected);
+        if (sel.length === 1) {
+          asKeyboard("media.fullscreen", { nodeId: sel[0].id });
+          e.preventDefault();
+          return;
+        }
+      }
+
       // "d" deletes like Delete
       if (matchesKey(e, "canvas.deleteSelection")) {
         asKeyboard("canvas.deleteSelection");
