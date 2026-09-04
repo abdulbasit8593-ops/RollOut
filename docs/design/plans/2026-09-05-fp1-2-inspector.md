@@ -3,10 +3,13 @@
 > Working plan (session continuity). Spec: `docs/FEATURE_PACK_1_PROMPT.md` §3.2 + Phase
 > FP1-2 + §4 conventions. Ground truth for every claim below: a three-reader harvest
 > (panels/fullscreen · library/media · commands/tests) of the code on 2026-09-05.
-> **Status: IMPLEMENTED (2026-09-05) — tasks 1–5 committed (a5943eb foundations · 640fcc2
-> registries · ae8e372 commands · 7e79bef MediaView + fullscreen · d126b21 the panel), task 6
-> docs written; the three-lens review's fixes land in the final `fp1-2:` commit. ch17's FP1-2
-> section is the as-built record; the decisions below all held.**
+> **Status: COMPLETE (2026-09-05) — tasks 1–5 committed (a5943eb foundations · 640fcc2
+> registries · ae8e372 commands · 7e79bef MediaView + fullscreen · d126b21 the panel), the docs
+> round (21785bd) and the three-lens review's fixes (the final `fp1-2:` commit); gate green
+> 73 files / 599 tests, verify.sh + build green. ch17's FP1-2 section is the as-built record
+> (review paragraph + fourteen decision rows); the decisions below all held. One as-built delta
+> beyond them: `isDisplayable` became manifest-driven in the review round (media by
+> `mediaTypeOf` + a ready status), so a plugin's media node gets fullscreen too.**
 
 ## Harvest facts that shape the plan (the spec did not know these)
 

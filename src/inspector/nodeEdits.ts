@@ -51,8 +51,10 @@ export function renameNode(nodeId: string, name: string, store: CanvasStoreLike 
   const cat = getNodeType(n.type)?.category;
   const derivable = cat === "generators" || cat === "notes";
   if (!clean && !derivable) throw new KernelError("BAD_PARAMS", "A card needs a name.", "Media and result cards always show one; only generators and notes may clear their override (an empty name shows the derived one again).");
-  const current = typeof (n.data as { name?: unknown }).name === "string" ? ((n.data as { name: string }).name ?? "").trim() : "";
-  if (current === clean) return { name: clean || null, changed: false };
+  const raw = (n.data as { name?: unknown }).name;
+  const current = typeof raw === "string" ? raw.trim() : "";
+  const junk = raw !== undefined && typeof raw !== "string"; // a non-string name is never "the same" — clearing must really remove it (review N12)
+  if (current === clean && !junk) return { name: clean || null, changed: false };
   write(store, nodeId, (data) => (clean ? { ...data, name: clean } : without(data, "name")));
   return { name: clean || null, changed: true };
 }
@@ -74,11 +76,14 @@ export function setTrim(nodeId: string, trim: Trim, store: CanvasStoreLike = can
   const n = requireVideo(store, nodeId);
   const parsed = TrimSchema.safeParse(trim);
   if (!parsed.success) throw new KernelError("BAD_PARAMS", "That trim window is not valid.", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  // a clip whose length is still unknown stores the window verbatim — so it must be a real number (review: Infinity would persist)
+  if (!Number.isFinite(parsed.data.inSec) || !Number.isFinite(parsed.data.outSec)) throw new KernelError("BAD_PARAMS", "That trim window is not valid.", "inSec and outSec must be finite seconds.");
   const data = n.data as Record<string, unknown>;
   const duration = clipDuration(data as { durationSec?: number; mediaDurationSec?: number });
   let next: Trim = { inSec: parsed.data.inSec, outSec: parsed.data.outSec };
   if (duration) {
-    if (next.inSec > duration - MIN_TRIM_SPAN) throw new KernelError("BAD_PARAMS", `inSec ${next.inSec}s is at or past the clip's end (${duration}s).`, "The In point must leave room before the end of the clip.");
+    // In may not sit at the end — unless it is 0 on a clip shorter than the minimum span (that one can still be "whole", review S9)
+    if (next.inSec > 0 && next.inSec > duration - MIN_TRIM_SPAN) throw new KernelError("BAD_PARAMS", `inSec ${next.inSec}s is at or past the clip's end (${duration}s).`, "The In point must leave room before the end of the clip.");
     next = { inSec: next.inSec, outSec: Math.min(next.outSec, duration) };
   }
   const whole = duration !== null && isWholeClip(next, duration);

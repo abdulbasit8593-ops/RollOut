@@ -28,5 +28,9 @@ export default defineConfig({
     globals: true,
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup.ts"], // FP1-1: arms the provider plugin's node types (the app's registerCore chain does this in production)
+    // per-file isolation is LOAD-BEARING: module-level registries (node types, inspector sections, the
+    // canvas/app stores) are shared singletons that files register into at import time (e.g.
+    // src/inspector/register.ts) — never run this suite with --no-isolate
+    isolate: true,
   },
 });

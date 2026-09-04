@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
 import { fullscreenRing, stepFullscreen } from "../src/media/fullscreenNav";
 import { KEY_ACTIONS, keyOf, matchesKey } from "../src/shortcuts/keymap";
+import "../src/canvas/nodeManifests"; // isDisplayable is manifest-driven since the review round — the ring needs the core manifests, as the app always has them
 
 const at = { x: 0, y: 0 };
 const card = (id: string, batchId: string, seq: number, status = "ready"): Node => ({ id, type: "genImage", position: at, data: { status, genId: "g", batchId, seq, name: id } });
@@ -22,9 +23,10 @@ describe("fullscreenRing / stepFullscreen", () => {
     expect(stepFullscreen(nodes, "c1", -1)).toBe("c3");
   });
 
-  it("a lone card, an asset or a batch of one walks every displayable node in canvas order; nothing to step to answers null", () => {
+  it("a lone card, an asset, a batch of one or a batch whose siblings are all still generating walks every displayable node in canvas order; nothing to step to answers null", () => {
     const nodes = [gen, asset("a"), card("solo", "b9", 1), asset("b", "processing"), asset("c")];
     expect(fullscreenRing(nodes, "solo")).toEqual(["a", "solo", "c"]); // the processing asset is not displayable
+    expect(fullscreenRing([card("c1", "b1", 1), card("c2", "b1", 2, "queued"), asset("z")], "c1")).toEqual(["c1", "z"]); // the batch collapsed to one displayable card → the global ring
     expect(stepFullscreen(nodes, "a", -1)).toBe("c");
     expect(stepFullscreen([gen, asset("only")], "only", 1)).toBeNull();
     expect(stepFullscreen(nodes, "ghost", 1)).toBeNull();

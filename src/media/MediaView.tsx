@@ -72,32 +72,47 @@ export function MediaView(p: MediaViewProps) {
     [p.videoRef],
   );
 
-  // the playhead loop: wrap (or stop) at the trim's Out point, report the time
+  // the playhead loop: wrap (or stop) at the trim's Out point, report the time. The loop stays mounted
+  // across a drag — trim and the reporter are read through refs, so sixty window changes a second do not
+  // tear it down and rebuild it (review N10)
   const loop = p.loop ?? true;
-  const onTime = p.onTime;
+  const trimRef = useRef(trim);
+  trimRef.current = trim;
+  const onTimeRef = useRef(p.onTime);
+  onTimeRef.current = p.onTime;
   useEffect(() => {
     if (!showVideo) return;
     let raf = 0;
     const tick = () => {
       const v = innerRef.current;
       if (v) {
-        if (!v.paused && Number.isFinite(trim.outSec) && v.currentTime >= trim.outSec - EPS) {
-          if (loop) v.currentTime = trim.inSec;
+        const t = trimRef.current;
+        if (!v.paused && Number.isFinite(t.outSec) && v.currentTime >= t.outSec - EPS) {
+          if (loop) v.currentTime = t.inSec;
           else v.pause();
         }
-        onTime?.(v.currentTime);
+        onTimeRef.current?.(v.currentTime);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [showVideo, trim.inSec, trim.outSec, loop, onTime]);
+  }, [showVideo, loop]);
 
-  // a seek asked for by the trim range (click on the track)
+  // a seek asked for by the trim range (click on the track). The request is global, so a clip that mounts
+  // later must not replay the previous clip's seek: the mount forgets whatever was pending, and only
+  // requests made AFTER the mount are honoured (review S5)
   const seek = usePlayhead((s) => (p.followSeek ? s.seek : null));
+  const seenSeek = useRef<number | null>(null);
+  useEffect(() => {
+    if (!p.followSeek) return;
+    usePlayhead.getState().reset();
+    seenSeek.current = null;
+  }, [p.node.id, p.followSeek]);
   useEffect(() => {
     const v = innerRef.current;
-    if (!seek || !v) return;
+    if (!seek || !v || seek.seq === seenSeek.current) return;
+    seenSeek.current = seek.seq;
     v.currentTime = Math.min(Math.max(seek.t, trim.inSec), Number.isFinite(trim.outSec) ? trim.outSec : seek.t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seek?.seq]);

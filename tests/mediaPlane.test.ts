@@ -170,14 +170,17 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     expect(fileUrl).toHaveBeenCalledWith("C:/x.mp4");
   });
 
-  it("rule 6 in the source: the six live <video> sites and the offscreen creators report a slot; the canvas-wrap editor mounts only on the canvas tab", () => {
+  it("rule 6 in the source: the seven live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead)", () => {
     const files = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // seven sites in six files (FP1-2 added MediaView)
     for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
     expect(SOURCES["/src/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(2); // hover card + editor
     for (const f of ["/src/media/probe.ts", "/src/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
-    // FP1-2: the canvas mounts NO Library editor any more (the Inspector's MediaView shows the selection); the Library tab and the Documents embed mount their own <Editor />
-    expect(Object.values(SOURCES).join("\n").match(/<LibraryEditor\b/g)).toBeNull();
-    expect(SOURCES["/src/media/MediaView.tsx"]).toContain("yieldSlot"); // the one-decoder courtesy: the Inspector's box yields to a hover preview / the overlay
+    // FP1-2: the canvas shell mounts NO Library editor any more (the Inspector's MediaView shows the selection); the Library tab and the Documents embed mount their own <Editor />
+    expect(SOURCES["/src/BrollCanvasApp.tsx"]).not.toContain("<LibraryEditor");
+    // the one-decoder courtesy: the Inspector's box holds its slot only while it really shows a <video>, and drops it when told to yield
+    expect(SOURCES["/src/media/MediaView.tsx"]).toMatch(/useVideoSlot\(p\.surface,\s*showVideo\)/);
+    expect(SOURCES["/src/media/MediaView.tsx"]).toMatch(/!p\.yieldSlot/);
+    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toMatch(/yieldSlot=\{hovering \|\| fullscreen \|\| libBusy\}/);
     // the scratch caches are counted, and the screenshot cache is bounded
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('registerForeign("library.editor"');
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');

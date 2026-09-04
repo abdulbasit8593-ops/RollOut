@@ -4,7 +4,7 @@
  * values go to useLiveEdit (the preview follows, no store write); the commit
  * dispatches `trim.set` / `speed.set` (one undo step each — I19).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { run } from "../../commands/ui";
 import { useCanvas } from "../../state/canvasStore";
@@ -12,14 +12,9 @@ import { useLiveEdit, usePlayhead } from "../liveEdit";
 import { MIN_TRIM_SPAN, SPEED_MAX, SPEED_MIN, SPEED_PRESETS, clipDuration, type ClipEditData } from "../../media/editSchema";
 import { RangeDual } from "../RangeDual";
 import { SliderRow } from "../SliderRow";
+import { fmtTime } from "../format";
 
 const round = (v: number, places = 3) => Number(v.toFixed(places));
-
-export function fmtTime(t: number): string {
-  const m = Math.floor(t / 60);
-  const s = (t - m * 60).toFixed(2).padStart(5, "0");
-  return `${m}:${s}`;
-}
 
 /** a seconds box that commits on Enter / blur */
 function TimeField({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
@@ -58,6 +53,9 @@ export function TrimSpeedSection({ nodeId }: { nodeId: string }) {
   const data = useCanvas((s) => s.nodes.find((n) => n.id === nodeId)?.data as (ClipEditData & Record<string, unknown>) | undefined);
   const live = useLiveEdit((s) => (s.live?.nodeId === nodeId ? s.live : null));
   const playhead = usePlayhead((s) => s.t);
+  // a gesture abandoned mid-way (focus lost while a key is held, the node deselected or deleted) must not
+  // outlive this section: the override dies with it (review M1)
+  useEffect(() => () => useLiveEdit.getState().clearLive(nodeId), [nodeId]);
   if (!data) return null;
   const duration = clipDuration(data);
   if (!duration) return <div className="lib-note">Reading the clip's length from the preview…</div>;

@@ -29,7 +29,7 @@ function firstWords(s: string, n: number): string {
 }
 
 /** `lookup` resolves a result card's parent generator (graph.get and the Inspector pass the canvas's nodes). */
-export function displayName(node: NodeLike, lookup?: (id: string) => NodeLike | undefined): DisplayName {
+export function displayName(node: NodeLike, lookup?: (id: string) => NodeLike | undefined, depth = 0): DisplayName {
   const d = node.data ?? {};
   const own = typeof d.name === "string" ? d.name.trim() : "";
   if (own) return { text: own, derived: false };
@@ -42,8 +42,9 @@ export function displayName(node: NodeLike, lookup?: (id: string) => NodeLike | 
       return { text: `Untitled ${out?.dataType === "video" ? "video" : "image"} generator`, derived: true };
     }
     case "results": {
-      const parent = typeof d.genId === "string" && lookup ? lookup(d.genId) : undefined;
-      const base = parent ? displayName(parent, lookup).text : "Result";
+      // one hop up, never further: a corrupt genId chain (a card naming a card) must not recurse
+      const parent = typeof d.genId === "string" && lookup && depth === 0 && d.genId !== node.id ? lookup(d.genId) : undefined;
+      const base = parent ? displayName(parent, lookup, depth + 1).text : "Result";
       return { text: typeof d.seq === "number" ? `${base} · ${d.seq}` : base, derived: true };
     }
     case "notes": {

@@ -13,19 +13,7 @@ import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { displayName } from "../../canvas/displayName";
 import { clipDuration } from "../../media/editSchema";
 import { formatDuration } from "../../utils/format";
-import { fmtTime } from "./trimSpeed";
-
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let v = n / 1024;
-  let u = 0;
-  while (v >= 1024 && u < units.length - 1) {
-    v /= 1024;
-    u++;
-  }
-  return `${v.toFixed(v >= 10 ? 0 : 1)} ${units[u]}`;
-}
+import { fmtTime, formatBytes } from "../format";
 
 export function NameInfoSection({ nodeId }: { nodeId: string }) {
   const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));

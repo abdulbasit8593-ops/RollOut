@@ -497,10 +497,9 @@ describe("the fullscreen slot (P9.2, L6/L7)", () => {
     // FP1-2: the card dispatches the node form; MediaView owns the L7 guarantee — the <video> plays the media-plane URL, the poster is only its poster
     expect(node).toContain('run("media.fullscreen", { nodeId: id })');
     const view = RAW["/src/media/MediaView.tsx"];
-    const tag = view.slice(view.indexOf("<video"), view.indexOf("/>", view.indexOf("<video"))); // the <video> element's own attributes
-    expect(tag).toContain("src={url}"); // it plays the media-plane URL…
-    expect(tag).toContain("poster={posterUrl ?? undefined}"); // …and the poster JPEG is only its poster (the yield-to-poster <img> is a separate element)
-    expect(tag).not.toContain("src={posterUrl}");
+    expect(view).toMatch(/<video\b[^>]*src=\{url\}/s); // the <video> plays the media-plane URL…
+    expect(view).toMatch(/<video\b[^>]*poster=\{posterUrl \?\? undefined\}/s); // …and the poster JPEG is only its poster
+    expect(view).not.toMatch(/<video\b[^>]*src=\{posterUrl\}/s); // (the yield-to-poster <img> is a separate element)
   });
 
   it("useMediaUrl exists, rides the one URL cache and re-resolves on media.urlReplaced (L3)", () => {

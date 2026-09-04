@@ -48,11 +48,14 @@ interface PlayheadState {
   seek: { t: number; seq: number } | null;
   setT: (t: number) => void;
   requestSeek: (t: number) => void;
+  /** a new clip mounted: forget the old clip's time and any pending seek (review S5) */
+  reset: () => void;
 }
 
 export const usePlayhead = create<PlayheadState>((set) => ({
   t: 0,
   seek: null,
-  setT: (t) => set((s) => (Math.abs(s.t - t) < 0.005 ? {} : { t })),
+  setT: (t) => set((s) => (Math.abs(s.t - t) < 0.005 ? s : { t })), // returning the SAME state skips the update entirely (zustand: Object.is)
   requestSeek: (t) => set((s) => ({ seek: { t, seq: (s.seek?.seq ?? 0) + 1 } })),
+  reset: () => set({ t: 0, seek: null }),
 }));

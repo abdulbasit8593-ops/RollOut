@@ -24,6 +24,18 @@ describe("migrations: schema stamping", () => {
     expect(out.nodes[1].type).toBe("flow.videoGen"); // and the v6 gate does not re-fire on a v6 doc
   });
 
+  it("v7 PRESERVES the Inspector fields a doc carries (trim / speed / mediaDurationSec / a generator's name override) byte for byte", () => {
+    const card = { status: "ready", genId: "g", batchId: "b", seq: 1, name: "clip", durationSec: 8, mediaDurationSec: 8.04, trim: { inSec: 1, outSec: 4 }, speed: 2 };
+    const out = migrateDoc(
+      base(7, [
+        { id: "v", type: "genVideo", position: { x: 0, y: 0 }, data: card },
+        { id: "g", type: "flow.videoGen", position: { x: 0, y: 0 }, data: { prompt: "p", name: "Sea" } },
+      ]),
+    );
+    expect(out.nodes[0].data).toEqual(card);
+    expect(out.nodes[1].data).toEqual({ prompt: "p", name: "Sea" });
+  });
+
   it("a v2 doc with a cancelled card loads stamped with the current version, cards untouched", () => {
     const out = migrateDoc(
       base(2, [

@@ -54,9 +54,11 @@ export function registerInspectorCommands(bus: CommandBus): void {
       agentVisible: true,
     },
     ({ nodeId: id, inSec, outSec }) => {
-      const r = setTrim(id, { inSec, outSec });
-      useLiveEdit.getState().clearLive(id); // the gesture is over — the store carries the value now
-      return { trim: r.trim };
+      try {
+        return { trim: setTrim(id, { inSec, outSec }).trim };
+      } finally {
+        useLiveEdit.getState().clearLive(id); // the gesture is over either way — a REFUSED commit must not leave the preview on a value the store never got (review M1)
+      }
     },
   );
 
@@ -73,9 +75,11 @@ export function registerInspectorCommands(bus: CommandBus): void {
       agentVisible: true,
     },
     ({ nodeId: id, speed }) => {
-      const r = setSpeed(id, speed);
-      useLiveEdit.getState().clearLive(id);
-      return { speed: r.speed };
+      try {
+        return { speed: setSpeed(id, speed).speed };
+      } finally {
+        useLiveEdit.getState().clearLive(id);
+      }
     },
   );
 

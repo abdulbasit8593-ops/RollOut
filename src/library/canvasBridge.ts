@@ -19,6 +19,7 @@ import { getStorage } from "../storage/storage";
 import { fingerprintBlob, fingerprintPath } from "./libraryFs";
 import { isTauri, statFile, toMediaSrc } from "../platform/platform";
 import type { AssetNodeData, GenVideoData } from "../types";
+import { clipDuration } from "../media/editSchema";
 
 type Entry = Parameters<ReturnType<typeof useLibrary.getState>["ingestExternal"]>[0];
 
@@ -42,7 +43,7 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
         size: blob.size,
         name: d.name || "generated video",
         relKey: d.blobKey, // the blob key IS the locator of a canvas-born clip (same as openMediaEditor)
-        durationSec: d.durationSec,
+        durationSec: clipDuration(d) ?? d.durationSec, // the REAL length when the preview learned it (FP1-2 mediaDurationSec), else the requested/probed one
         width: d.width,
         height: d.height,
         mediaBlobKey: d.blobKey,
@@ -61,7 +62,7 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
           name: d.name.replace(/\.[^.]+$/, ""),
           relKey: d.path.replaceAll("\\", "/"),
           absPath: d.path,
-          durationSec: d.durationSec,
+          durationSec: clipDuration(d) ?? d.durationSec, // the REAL length when the preview learned it (FP1-2 mediaDurationSec), else the requested/probed one
           width: d.width,
           height: d.height,
           posterKey: d.posterKey,
@@ -75,7 +76,7 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
           size: blob.size,
           name: d.name.replace(/\.[^.]+$/, ""),
           relKey: `sent/${hash.slice(0, 16)}`,
-          durationSec: d.durationSec,
+          durationSec: clipDuration(d) ?? d.durationSec, // the REAL length when the preview learned it (FP1-2 mediaDurationSec), else the requested/probed one
           width: d.width,
           height: d.height,
           mediaBlob: blob,

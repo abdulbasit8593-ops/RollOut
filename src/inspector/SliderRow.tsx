@@ -89,7 +89,7 @@ export function SliderRow(p: SliderRowProps) {
         onKeyUp={(e) => {
           if (ARROWS[e.key]) {
             e.stopPropagation();
-            p.onCommit(clamp(p.value));
+            p.onCommit(clamp(Number(e.currentTarget.value))); // the DOM's value, not last render's prop — key auto-repeat may outrun a render (review N11)
           }
         }}
         aria-label={p.label}

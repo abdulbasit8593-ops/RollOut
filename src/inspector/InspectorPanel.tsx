@@ -18,6 +18,7 @@ import { X } from "lucide-react";
 import { run } from "../commands/ui";
 import { useApp } from "../state/appStore";
 import { canvasStore, useCanvas } from "../state/canvasStore";
+import { useLibrary } from "../library/libraryStore";
 import { displayName } from "../canvas/displayName";
 import { MediaView } from "../media/MediaView";
 import { listInspectorSections, mediaTypeOf, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
@@ -37,7 +38,8 @@ function InlineName({ nodeId, text, derived }: { nodeId: string; text: string; d
   }, [nodeId, text]);
   const commit = () => {
     setEditing(false);
-    if (draft.trim() && draft.trim() !== text) void run("node.rename", { nodeId, name: draft });
+    // an EMPTY draft is a real request (clear the override on a generator/note — the command decides and toasts for a card)
+    if (draft.trim() !== text) void run("node.rename", { nodeId, name: draft }).then((r) => !r.ok && setDraft(text));
     else setDraft(text);
   };
   return (
@@ -66,6 +68,8 @@ export function InspectorPanel() {
   const tab = useApp((s) => s.inspectorTab);
   const hovering = useApp((s) => s.hover !== null);
   const fullscreen = useApp((s) => s.fullscreen !== null);
+  // the canvas-hosted Library panel has its own hover card and editor <video>s — yield to those too (review S6)
+  const libBusy = useApp((s) => s.libOpen.canvas) && useLibrary((s) => s.hoveredId !== null || s.editingId !== null);
   const manualW = useApp((s) => s.inspectorW[WIDTH_KEY] ?? null);
   const selCount = useCanvas((s) => s.nodes.reduce((n, x) => n + (x.selected ? 1 : 0), 0));
   const node = useCanvas((s) => (selCount === 1 ? s.nodes.find((x) => x.selected) : undefined));
@@ -87,7 +91,7 @@ export function InspectorPanel() {
           <MediaView
             node={node}
             surface="canvas.inspector"
-            yieldSlot={hovering || fullscreen}
+            yieldSlot={hovering || fullscreen || libBusy}
             stampDuration
             followSeek
             onTime={usePlayhead.getState().setT}

@@ -21,7 +21,7 @@ import { absolutePath } from "../../library/libraryCore";
 import { isTauri } from "../../platform/platform";
 import { formatDuration } from "../../utils/format";
 import { isDisplayable } from "../../preview/displayable";
-import { formatBytes } from "./nameInfo";
+import { formatBytes } from "../format";
 
 function Form({ item }: { item: LibraryItem }) {
   const roots = useLibrary((s) => s.roots);

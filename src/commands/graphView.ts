@@ -19,6 +19,17 @@ const WHITELIST: Record<string, readonly string[]> = {
   text: ["name", "text"],
 };
 
+// one id → node map per call (a result card's display name looks up its parent; 500 cards must not mean 500 scans)
+const indexCache = new WeakMap<Node[], Map<string, Node>>();
+function nodeIndex(nodes: Node[]): Map<string, Node> {
+  let m = indexCache.get(nodes);
+  if (!m) {
+    m = new Map(nodes.map((n) => [n.id, n]));
+    indexCache.set(nodes, m);
+  }
+  return m;
+}
+
 export function compactGraph(
   nodes: Node[],
   edges: Edge[],
@@ -30,6 +41,7 @@ export function compactGraph(
     rev: meta.rev,
     viewport: meta.viewport ? { x: meta.viewport.x, y: meta.viewport.y, zoom: meta.viewport.zoom } : { x: 0, y: 0, zoom: 1 },
     nodes: nodes.map((n) => {
+      const byId = nodeIndex(nodes);
       const keep = WHITELIST[n.type ?? ""] ?? [];
       const src = n.data as Record<string, unknown>;
       const data: Record<string, unknown> = {};
@@ -43,7 +55,7 @@ export function compactGraph(
         ...(width !== undefined ? { width } : {}),
         ...(height !== undefined ? { height } : {}),
         ...(n.selected ? { selected: true } : {}),
-        displayName: displayName({ id: n.id, type: n.type, data: src }, (id) => nodes.find((x) => x.id === id)).text,
+        displayName: displayName({ id: n.id, type: n.type, data: src }, (id) => byId.get(id)).text,
         data,
       };
     }),

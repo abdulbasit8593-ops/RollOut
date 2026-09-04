@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { canvasStore, useCanvas } from "../state/canvasStore";
-import { matchesKey } from "../shortcuts/keymap";
+import { isEditableTarget, matchesKey } from "../shortcuts/keymap";
 import { displayName } from "../canvas/displayName";
 import { useVideoSlot } from "./useVideoSlot";
 import { MediaView } from "./MediaView";
@@ -38,8 +38,10 @@ function NodeFullscreen({ nodeId }: { nodeId: string }) {
         close();
         return;
       }
-      // Left/Right walk the siblings (the frame-step editor.* defaults on the same keys yield here — decision 4)
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (isEditableTarget(e)) return; // the Inspector's inputs stay mounted behind the overlay — their caret keeps the arrows (review M2)
+      // PLAIN Left/Right walk the siblings (the frame-step editor.* defaults on the same keys yield here — decision 4);
+      // a modified arrow (Ctrl+← = seek 5 s) falls through to the transport below
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         e.stopImmediatePropagation();
         const next = stepFullscreen(canvasStore.getState().nodes, nodeId, e.key === "ArrowRight" ? 1 : -1);

@@ -16,6 +16,7 @@ import { assignFrameFromSpec } from "../../canvas/frameAssign";
 import { useDocs } from "../../docs/docsStore";
 import { useProjects } from "../../projects/projectsStore";
 import { reg } from "../define";
+import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { term } from "../../plugins/terminal/store";
 import { requireNode, requireSelectedVideoGens } from "./canvas";
 
@@ -110,10 +111,10 @@ export function registerBridgeCommands(bus: CommandBus): void {
     async ({ nodeId }) => {
       const n = requireNode(nodeId);
       const d = n.data as { status?: string; kind?: string; blobKey?: string; path?: string };
-      const isVideo = n.type === "genVideo" || (n.type === "asset" && d.kind === "video");
-      const isImage = n.type === "genImage" || (n.type === "asset" && d.kind === "image");
-      if (!isVideo && !isImage) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a media card.`, "Only ready media cards (video or image) can be sent to the Library.");
-      if (isImage) {
+      // the media kind comes from the MANIFEST (a non-system out port), never a type literal (pack §4)
+      const kind = mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
+      if (kind === null) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a media card.`, "Only ready media cards (video or image) can be sent to the Library.");
+      if (kind === "image") {
         // FP1-2: images take the librarify body the old double-click editor used (the same G8 identity rule)
         if (d.status !== "ready") throw new KernelError("NOT_READY", `Image "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
         const { librarifyNode } = await import("../../canvas/openMediaEditor");

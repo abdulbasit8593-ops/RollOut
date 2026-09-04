@@ -20,6 +20,7 @@ import { getStorage } from "../storage/storage";
 import { primePosterUrl } from "../media/posterUrls";
 import { fingerprintBlob, fingerprintPath } from "../library/libraryFs";
 import { isTauri, statFile, toMediaSrc } from "../platform/platform";
+import { clipDuration } from "../media/editSchema";
 
 function hashIdentity(str: string): string {
   let a = 5381;
@@ -43,6 +44,7 @@ export async function librarifyNode(node: Node): Promise<string | null> {
     width?: number;
     height?: number;
     durationSec?: number;
+    mediaDurationSec?: number;
     kind?: string;
     genId?: string;
     prompt?: string;
@@ -98,7 +100,7 @@ export async function librarifyNode(node: Node): Promise<string | null> {
     name,
     relKey: identity,
     absPath: !d.blobKey && d.path ? d.path : undefined,
-    durationSec: d.durationSec,
+    durationSec: clipDuration(d) ?? undefined, // the REAL length when the preview learned it, else the requested one (review S8)
     width: d.width,
     height: d.height,
     ...(d.blobKey ? { mediaBlobKey: d.blobKey } : {}),
