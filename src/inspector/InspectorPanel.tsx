@@ -66,10 +66,14 @@ function InlineName({ nodeId, text, derived }: { nodeId: string; text: string; d
 export function InspectorPanel() {
   const open = useApp((s) => s.inspectorOpen);
   const tab = useApp((s) => s.inspectorTab);
-  const hovering = useApp((s) => s.hover !== null);
   const fullscreen = useApp((s) => s.fullscreen !== null);
-  // the canvas-hosted Library panel has its own hover card and editor <video>s — yield to those too (review S6)
-  const libBusy = useApp((s) => s.libOpen.canvas) && useLibrary((s) => s.hoveredId !== null || s.editingId !== null);
+  // YIELD POLICY (user smoke, 2026-09-05): the preview keeps playing under a card's hover preview — unmounting it
+  // restarted the clip every time the mouse crossed a card. It yields only to surfaces that REPLACE it: the fullscreen
+  // viewer, and the Library editor open inside the canvas-hosted Library panel. Both hooks run unconditionally —
+  // a hook behind a short-circuit changed the hook count when the panel opened and blanked the whole UI.
+  const libOpen = useApp((s) => s.libOpen.canvas);
+  const libEditing = useLibrary((s) => s.editingId !== null);
+  const libEditor = libOpen && libEditing;
   const manualW = useApp((s) => s.inspectorW[WIDTH_KEY] ?? null);
   const selCount = useCanvas((s) => s.nodes.reduce((n, x) => n + (x.selected ? 1 : 0), 0));
   const node = useCanvas((s) => (selCount === 1 ? s.nodes.find((x) => x.selected) : undefined));
@@ -91,7 +95,7 @@ export function InspectorPanel() {
           <MediaView
             node={node}
             surface="canvas.inspector"
-            yieldSlot={hovering || fullscreen || libBusy}
+            yieldSlot={fullscreen || libEditor}
             stampDuration
             followSeek
             onTime={usePlayhead.getState().setT}

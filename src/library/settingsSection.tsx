@@ -4,7 +4,6 @@ import { registerSettingsSection } from "../kernel/registry/settingsSections";
 function LibraryHygiene() {
   return (
     <div className="set-block">
-      <div className="set-title">Library hygiene</div>
       <div className="set-row">
         <button className="panel-btn" onClick={() => void import("./libraryStore").then(({ useLibrary }) => useLibrary.getState().purgeOffline())}>
           Remove offline items

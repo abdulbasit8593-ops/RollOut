@@ -1,14 +1,20 @@
 /**
- * The ONE slider row (pack §4): label, a track (a per-parameter gradient
- * when the schema gives one), the thumb, a numeric box, double-click on the
- * label resets, arrow keys step, Shift+arrows step big. The I19 contract:
- * `onInput` fires while the value moves (the owner shows it live, no
- * snapshot), `onCommit` fires once when the gesture ends — pointer up, a key
- * released, the numeric box blurred or entered, a preset clicked — and the
- * owner dispatches the command. Speed uses it now; FP1-3's adjust
- * parameters reuse it with their gradients and bipolar ranges.
+ * The ONE slider row (pack §4): a label, a track (a per-parameter gradient
+ * when the schema gives one, tick marks at the snap points), the thumb, and
+ * an EDITABLE readout — click the value to type an exact one. Nothing else:
+ * no separate number box, no preset buttons (the smoke found the extra
+ * inputs stole the keyboard; the snaps do the presets' job). The thumb is
+ * magnetic near the snap points; the readout takes any value in range.
+ * Double-click the label resets, arrow keys step, Shift+arrows step big.
+ *
+ * The I19 contract: `onInput` while the value moves (the owner shows it
+ * live, no snapshot), `onCommit` once when the gesture ends — pointer up,
+ * a key released, the readout entered/blurred — and the owner dispatches the
+ * command. After a pointer commit the slider BLURS so Ctrl+Z goes back to
+ * the canvas (a focused range input used to swallow it).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { TRACK_MAX, decimalsOf, fromTrack, roundTo, snapTrack, toTrack, type SliderScale } from "./sliderMath";
 
 export interface SliderRowProps {
   label: string;
@@ -19,90 +25,116 @@ export interface SliderRowProps {
   /** the Shift+arrow step (default 10 × step) */
   bigStep?: number;
   defaultValue: number;
-  /** how the value reads next to the label and on presets */
+  /** "log" spaces a ratio range evenly (speed: 0.5 / 1 / 2 / 4 sit at even distances) */
+  scale?: SliderScale;
+  /** magnetic points (the old presets); ticks are drawn under the track */
+  snapPoints?: readonly number[];
+  /** how close (in track units, 0…1000) the thumb must come to snap; default 12 */
+  snapWithin?: number;
+  /** how the value reads in the readout */
   format?: (v: number) => string;
+  /** how typed text becomes a number (default: strip everything but digits, sign and dot) */
+  parse?: (text: string) => number;
   /** a CSS gradient for the track, from the schema's ui.gradient */
   gradient?: string;
-  presets?: readonly number[];
   onInput: (v: number) => void;
   onCommit: (v: number) => void;
 }
 
 const ARROWS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+const defaultParse = (text: string) => Number(text.replace(/[^0-9.+-]/g, ""));
 
 export function SliderRow(p: SliderRowProps) {
   const step = p.step ?? 1;
   const big = p.bigStep ?? step * 10;
-  const decimals = Math.max(0, -Math.floor(Math.log10(step)));
-  const clamp = (v: number) => Number(Math.min(p.max, Math.max(p.min, v)).toFixed(decimals));
+  const range = { min: p.min, max: p.max, scale: p.scale ?? "linear" };
+  const clamp = (v: number) => Number(Math.min(p.max, Math.max(p.min, v)).toFixed(decimalsOf(step)));
   const fmt = p.format ?? ((v: number) => String(clamp(v)));
+  const parse = p.parse ?? defaultParse;
+  const snaps = (p.snapPoints ?? []).map((s) => toTrack(s, range));
+  const within = p.snapWithin ?? 12;
+  const valueFromTrack = (track: number) => clamp(roundTo(fromTrack(snapTrack(track, snaps, within), range), step));
+
   const [draft, setDraft] = useState<string | null>(null);
+  const editRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (draft !== null) editRef.current?.select();
+  }, [draft !== null]); // eslint-disable-line react-hooks/exhaustive-deps
   const commitDraft = () => {
     if (draft === null) return;
-    const n = Number(draft);
+    const n = parse(draft);
     setDraft(null);
     if (Number.isFinite(n)) p.onCommit(clamp(n));
   };
+
   return (
     <div className="slider-row">
       <div className="slider-head">
         <span className="slider-label" title="Double-click to reset" onDoubleClick={() => p.onCommit(p.defaultValue)}>
           {p.label}
         </span>
-        <span className="slider-value">{fmt(p.value)}</span>
-        <input
-          className="slider-num meta-input"
-          type="number"
-          min={p.min}
-          max={p.max}
-          step={step}
-          value={draft ?? String(clamp(p.value))}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitDraft}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") {
-              commitDraft();
-              e.currentTarget.blur();
-            } else if (e.key === "Escape") setDraft(null);
-          }}
-          aria-label={`${p.label} value`}
-        />
+        {draft === null ? (
+          <button className="slider-value" title="Click to type an exact value" onClick={() => setDraft(fmt(p.value))}>
+            {fmt(p.value)}
+          </button>
+        ) : (
+          <input
+            ref={editRef}
+            className="slider-value-edit"
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitDraft}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") commitDraft();
+              else if (e.key === "Escape") setDraft(null);
+            }}
+            aria-label={`${p.label} value`}
+          />
+        )}
       </div>
-      <input
-        className="slider-track"
-        type="range"
-        min={p.min}
-        max={p.max}
-        step={step}
-        value={p.value}
-        style={p.gradient ? { background: p.gradient } : undefined}
-        onChange={(e) => p.onInput(clamp(Number(e.target.value)))}
-        onPointerUp={(e) => p.onCommit(clamp(Number(e.currentTarget.value)))}
-        onKeyDown={(e) => {
-          const dir = ARROWS[e.key];
-          if (!dir) return;
-          e.preventDefault();
-          e.stopPropagation();
-          p.onInput(clamp(p.value + dir * (e.shiftKey ? big : step)));
-        }}
-        onKeyUp={(e) => {
-          if (ARROWS[e.key]) {
+      <div className="slider-track-wrap">
+        <input
+          className="slider-track"
+          type="range"
+          min={0}
+          max={TRACK_MAX}
+          step={1}
+          value={toTrack(p.value, range)}
+          style={p.gradient ? { background: p.gradient } : undefined}
+          onChange={(e) => p.onInput(valueFromTrack(Number(e.target.value)))}
+          onPointerUp={(e) => {
+            p.onCommit(valueFromTrack(Number(e.currentTarget.value)));
+            e.currentTarget.blur(); // the keyboard goes back to the canvas — Ctrl+Z must work right after a drag
+          }}
+          onKeyDown={(e) => {
+            const dir = ARROWS[e.key];
+            if (!dir) return;
+            e.preventDefault();
             e.stopPropagation();
-            p.onCommit(clamp(Number(e.currentTarget.value))); // the DOM's value, not last render's prop — key auto-repeat may outrun a render (review N11)
-          }
-        }}
-        aria-label={p.label}
-      />
-      {p.presets && (
-        <div className="slider-presets">
-          {p.presets.map((v) => (
-            <button key={v} className={`panel-btn mini${Math.abs(v - p.value) < 1e-9 ? " on" : ""}`} onClick={() => p.onCommit(v)}>
-              {fmt(v)}
-            </button>
-          ))}
-        </div>
-      )}
+            p.onInput(clamp(roundTo(p.value + dir * (e.shiftKey ? big : step), step)));
+          }}
+          onKeyUp={(e) => {
+            if (ARROWS[e.key]) {
+              e.stopPropagation();
+              p.onCommit(valueFromTrack(Number(e.currentTarget.value)));
+            }
+          }}
+          aria-label={p.label}
+          aria-valuemin={p.min}
+          aria-valuemax={p.max}
+          aria-valuenow={p.value}
+          aria-valuetext={fmt(p.value)}
+        />
+        {snaps.length > 0 && (
+          <div className="slider-ticks" aria-hidden>
+            {snaps.map((t, i) => (
+              <i key={i} style={{ left: `calc(7px + (100% - 14px) * ${t / TRACK_MAX})` }} title={fmt(p.snapPoints![i])} />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -79,7 +79,7 @@ export const activate: Activate = (ctx) => {
 | `ctx.dataTypes.register(m)` | a data type | — |
 | `ctx.themes.register({ id, name, tokens, fontFaces?, css? })` | a theme (see theming.md) | — |
 | `ctx.settings.get/set/require/onChange` | your declared settings | `require` throws `CONFIG_MISSING` naming the Settings path; `set` on a `dangerous` value needs its confirm word |
-| `ctx.settingsSections.add({ id, title, order?, component })` | a card in Settings | — |
+| `ctx.settingsSections.add({ id, title, order?, component })` | a card in Settings | the tab draws the card and its `title` (and lists it in the sticky section nav) — your component renders only the body |
 | `ctx.inspectorSections.add({ id, tab, order?, appliesTo, title, component })` | a section of the canvas Inspector (FP1-2; see inspector.md) | shown only for nodes `appliesTo` matches (nodeTypes / dataTypes decided from the manifest / predicate); removed on deactivate; declare it in `contributes.inspectorSections` too |
 | `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`, `pool` — Phase 9: the ready-video pool of the open canvas) — handles only, never `configure` | — |
 | `ctx.storageBlobs(prefix)` | the shared blob store under `<id>:…` keys | a foreign prefix is `REJECTED` (core plugins keep legacy prefixes the host allow-lists — `prompts` → `promptimg:`) |

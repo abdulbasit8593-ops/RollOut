@@ -21,7 +21,7 @@ description: Explains the Settings tab of B-Roll Canvas as a plugin — settings
 | Library hygiene | `src/library/settingsSection.tsx` | 40 |
 | Theme | the settings plugin (Phase 7, Task 8) | 60 |
 
-Any slice or plugin calls `registerSettingsSection({ id, title, order, component })` (a plugin: `ctx.settingsSections.add`); the tab renders them in order.
+Any slice or plugin calls `registerSettingsSection({ id, title, order, component })` (a plugin: `ctx.settingsSections.add`); the tab renders them in order, each in its own card under the registered `title` — a section component draws **no title of its own** — with a sticky list of sections on the left that scrolls to and tracks them, and forms bounded to a readable width (FP1-2 follow-up: the first smoke called the old full-width stack "trash", fairly).
 
 ## The Plugins card
 For every registered plugin: name, version, trust (`core` / `trusted`), origin, status (`active`, `failed` with the error code, message, detail and a Copy button, `disabled`, `registered`), and the **generated form** for its `contributes.settings`: text/number inputs, checkboxes, selects — and for a `secret`, a masked field with Set / Replace / Clear that never shows the value. While the build has no OS keychain every secret field shows "stored unencrypted — dev mode".

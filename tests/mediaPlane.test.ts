@@ -180,7 +180,7 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     // the one-decoder courtesy: the Inspector's box holds its slot only while it really shows a <video>, and drops it when told to yield
     expect(SOURCES["/src/media/MediaView.tsx"]).toMatch(/useVideoSlot\(p\.surface,\s*showVideo\)/);
     expect(SOURCES["/src/media/MediaView.tsx"]).toMatch(/!p\.yieldSlot/);
-    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toMatch(/yieldSlot=\{hovering \|\| fullscreen \|\| libBusy\}/);
+    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toMatch(/yieldSlot=\{fullscreen \|\| libEditor\}/); // NOT to a hover preview — that restarted the clip on every card the mouse crossed
     // the scratch caches are counted, and the screenshot cache is bounded
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('registerForeign("library.editor"');
     expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');

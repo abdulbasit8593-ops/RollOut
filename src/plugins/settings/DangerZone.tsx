@@ -8,7 +8,6 @@ import { FORGET_WORD, RESET_WORD } from "./commands";
 export function DangerZone() {
   return (
     <div className="set-block">
-      <div className="set-title">Danger zone</div>
       <div className="lib-note">Wipes EVERY project, canvas, document, the whole B-Roll library, the prompts and every preference. Cannot be undone. Secrets are kept unless you forget them below.</div>
       <div className="set-row">
         <button

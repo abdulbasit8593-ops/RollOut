@@ -96,7 +96,9 @@
   inspectorSections registry with appliesTo (dataTypes decided from the
   MANIFEST via mediaTypeOf; never a type check in the panel); MediaView
   (src/media/MediaView.tsx) is the ONE preview box and yields its <video>
-  while a hover preview or the fullscreen viewer holds a slot; trim/speed
+  only to the fullscreen viewer and the canvas Library panel's editor (never
+  to a hover preview — that restarted the clip); a focused slider/checkbox
+  is not "typing" (isEditableTarget) so Ctrl+Z works after a drag; trim/speed
   ranges come from src/media/editSchema.ts (schema first); a slider's LIVE
   value lives in useLiveEdit, never the store — the commit command snapshots
   once (one drag = one undo step, I19; undo restores the pre-gesture value);

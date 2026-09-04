@@ -21,8 +21,7 @@ function WordList({ side, title, hint }: { side: "left" | "right"; title: string
     setDraft("");
   };
   return (
-    <div className="set-card">
-      <div className="panel-title">{title}</div>
+    <div className="set-block" aria-label={title}>
       <div className="lib-note">{hint}</div>
       <div className="tag-row">
         <input className="meta-input grow" placeholder="Add words, press Enter" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />

@@ -23,7 +23,7 @@ export const activate: Activate = async (ctx: PluginContext): Promise<Deactivate
   await carryOverLegacyFlowSettings();
   applyFlowSettings();
   const unwatch = watchFlowSettings();
-  ctx.settingsSections.add({ id: "google-flow", title: "Google Flow", order: 45, component: GoogleFlowSection });
+  ctx.settingsSections.add({ id: "google-flow", title: "Generation engine", order: 45, component: GoogleFlowSection });
   return () => {
     unwatch();
     disposeNodeTypes();

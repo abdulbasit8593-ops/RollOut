@@ -29,7 +29,6 @@ export function GoogleFlowSection() {
   };
   return (
     <div className="set-block">
-      <div className="set-title">Google Flow (the generation engine)</div>
       <div className="lib-note">{engineBanner()}</div>
       <div className="set-row">
         <label className="key-label">

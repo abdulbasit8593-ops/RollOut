@@ -22,7 +22,7 @@ description: The canvas Inspector of B-Roll Canvas (FP1-2) — the one right-han
 
 - **Header:** the display name (click to rename — Enter commits through `node.rename`, Esc cancels; a derived name is italic/muted), the **Edit | Details** control (`inspector.setTab`), the hide button.
 - **Body:** MediaView for media nodes, then the tab's sections in order. Nothing selected: "Select a node"; several: "N nodes selected — pick one".
-- **Edit tab:** *Trim & speed* (video only): the two-handle range with the playhead (click the track to seek), In/Out boxes, the speed slider with 0.5 / 1 / 2 / 4 presets. *Adjust* (any media): the tab strip.
+- **Edit tab:** *Trim & speed* (video only): the two-handle range with the playhead (click the track to seek) — **zoom** it with Ctrl+wheel or the +/− buttons and **scroll** it with the wheel for frame-precise cuts, and press **Waveform** to draw the audio (it reads the whole clip once, so it is never automatic); In/Out boxes; the **speed slider** (0.1×–8×, spaced so 0.5 / 1 / 2 / 4 sit evenly and the thumb snaps to them — click the readout to type an exact speed). *Adjust* (any media): the tab strip.
 - **Details tab:** *Name & info* (every node): the name override, type, dimensions, real vs requested length, size. *Provenance* (result cards): prompt, model, aspect, batch position, **Show run**, **Re-run with same settings**. *Library* (media): the metadata form for library-backed nodes — description, categories, tags, stars, colour, facts — or **Send to Library**.
 
 ## The scroll rule (write it into every scrollable panel)
@@ -47,7 +47,7 @@ Declare it in the manifest too (`contributes.inspectorSections: [{ id, tab, titl
 
 ## The undo contract for sliders (I19)
 
-`SliderRow` (`src/inspector/SliderRow.tsx`) is the one slider row: label, gradient track, thumb, numeric box, double-click on the label resets, arrow keys step, Shift+arrows step big. Its two callbacks are the contract:
+`SliderRow` (`src/inspector/SliderRow.tsx`) is the one slider row: a label, the track (a per-parameter gradient when the schema gives one; tick marks at the snap points), the thumb, and an **editable readout** — click the value to type an exact one. Nothing else: no separate number box and no preset buttons (the first smoke found the extra inputs stole the keyboard; the magnetic snap points do the presets' job). Double-click on the label resets, arrow keys step, Shift+arrows step big, and after a pointer drag the slider gives the keyboard back to the canvas so Ctrl+Z works at once (a focused slider no longer counts as "typing" — `isEditableTarget` ignores range/checkbox/button inputs). A `scale: "log"` spaces ratio ranges evenly (speed). Its two callbacks are the contract:
 
 1. `onInput(value)` fires while the value moves — write it to `useLiveEdit.setLive(nodeId, { … })`. MediaView reads that override on top of node data, so the preview follows the thumb. **No store write, no snapshot.**
 2. `onCommit(value)` fires once when the gesture ends (pointer up, key released, box entered/blurred, preset clicked) — dispatch the command (`trim.set`, `speed.set`). Its body snapshots ONCE and only when the value really changed, writes the store, and the override clears.
@@ -74,7 +74,7 @@ Double-click a media node (or its card's ⛶ button, or the Inspector's preview)
 
 ## One decoder (I17)
 
-MediaView holds the single video slot for its surface (`canvas.inspector`, `canvas.fullscreen`). While a card's hover preview plays or the fullscreen viewer is open, the Inspector's MediaView **yields** — it shows the poster instead of a `<video>` — so `activeVideoSlots` stays ≤ 1 while previewing. Generated clips are unprobed; MediaView reads the real length on `loadedmetadata` and stamps it as `data.mediaDurationSec` through the no-snapshot patch path (`durationSec` keeps meaning "requested").
+MediaView holds the single video slot for its surface (`canvas.inspector`, `canvas.fullscreen`). While the fullscreen viewer is open, or the Library editor is open inside the canvas-hosted Library panel, the Inspector's MediaView **yields** — it shows the poster instead of a `<video>` — because those surfaces replace it. It does NOT yield to a card's hover preview: the first smoke showed that unmounting the preview restarted the clip every time the mouse crossed a card, so a hover preview may briefly be a second decoder (`activeVideoSlots` ≤ 2 while hovering, ≤ 1 otherwise — the same allowance rule 6 of the media plane always made for hover cards). Generated clips are unprobed; MediaView reads the real length on `loadedmetadata` and stamps it as `data.mediaDurationSec` through the no-snapshot patch path (`durationSec` keeps meaning "requested").
 
 ## Honest limits (today)
 

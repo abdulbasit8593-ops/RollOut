@@ -149,7 +149,6 @@ export function PluginsCard() {
   const broken = installed.filter((i) => i.problem);
   return (
     <div className="set-block">
-      <div className="set-title">Plugins</div>
       <div className="set-row">
         {canInstall ? (
           <>

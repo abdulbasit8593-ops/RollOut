@@ -8,7 +8,6 @@ export function ThemePicker() {
   const active = useSyncExternalStore(subscribeThemes, activeTheme, activeTheme);
   return (
     <div className="set-block">
-      <div className="set-title">Theme</div>
       <div className="lib-note">A theme is a token map: colours, radii, shadows and fonts. Plugins can contribute one; type sizes never change.</div>
       <div className="set-row">
         <select className="meta-input" value={active ?? "default"} onChange={(e) => void run("theme.set", { id: e.target.value })}>

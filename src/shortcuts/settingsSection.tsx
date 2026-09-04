@@ -28,7 +28,6 @@ function KeyRow({ id, label, def }: { id: string; label: string; def: string }) 
 function ShortcutsSection() {
   return (
     <div className="set-block">
-      <div className="set-title">Shortcuts</div>
       <div className="lib-note">Click a field, press the new combo. Backspace resets to default.</div>
       <div className="keys-grid">
         {KEY_ACTIONS.map((a) => (

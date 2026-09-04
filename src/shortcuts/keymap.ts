@@ -193,12 +193,16 @@ export const SHORTCUTS: ShortcutEntry[] = [
   },
 ];
 
-/** true when the event target is a place people type. (Duck-typed so it's testable outside a browser.) */
+/** input types that take no typing — a slider, a checkbox, a button keep the keyboard shortcuts (Ctrl+Z after a drag, FP1-2 fix) */
+const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"]);
+
+/** true when the event target is a place people TYPE. (Duck-typed so it's testable outside a browser.) */
 export function isEditableTarget(e: Event): boolean {
-  const t = e.target as { tagName?: unknown; isContentEditable?: unknown } | null;
+  const t = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
   if (!t || typeof t.tagName !== "string") return false;
   const tag = t.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable === true;
+  if (tag === "INPUT") return !(typeof t.type === "string" && NON_TEXT_INPUTS.has(t.type.toLowerCase()));
+  return tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable === true;
 }
 
 /**

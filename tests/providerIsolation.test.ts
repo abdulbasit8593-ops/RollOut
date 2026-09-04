@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string> = {
   "/src/plugins/google-flow-nodes/config.ts": "the provider",
   "/src/plugins/google-flow-nodes/settings.ts": "the provider",
   "/src/plugins/google-flow-nodes/manifest.ts": "the provider",
-  "/src/plugins/google-flow-nodes/index.ts": "the provider",
+  // (index.ts dropped 2026-09-05: its Settings section title became "Generation engine" and nothing provider-named is left in it)
   "/src/plugins/google-flow-nodes/nodes.ts": "the provider (declares its default model ids to the factory)",
   "/src/plugins/google-flow-nodes/GoogleFlowSection.tsx": "the provider's Settings section",
   // ---- documented exceptions outside the plugin ----
