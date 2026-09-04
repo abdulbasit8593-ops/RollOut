@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { fingerprintBlob } from "../src/library/libraryFs";
+import { fingerprintBlob } from "../src/plugins/library/libraryFs";
 
 function xorshiftBytes(size: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(size);

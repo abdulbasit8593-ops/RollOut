@@ -8,7 +8,6 @@
 import { useEffect, useState } from "react";
 import { run } from "../../commands/ui";
 import { canvasStore, useCanvas } from "../../state/canvasStore";
-import { useLibrary } from "../../library/libraryStore";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { displayName } from "../../canvas/displayName";
 import { clipDuration } from "../../media/editSchema";
@@ -18,7 +17,7 @@ import { fmtTime, formatBytes } from "../format";
 export function NameInfoSection({ nodeId }: { nodeId: string }) {
   const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
   const d = (node?.data ?? {}) as Record<string, unknown> & { name?: string; width?: number; height?: number; createdAt?: number; libraryItemId?: string; durationSec?: number; mediaDurationSec?: number };
-  const libSize = useLibrary((s) => (d.libraryItemId ? s.items[d.libraryItemId]?.size : undefined));
+  const libSize = undefined as number | undefined; // FP1-6: the size fact lives in the Library plugin's own section; core reads no Library store
   const [draft, setDraft] = useState(d.name ?? "");
   useEffect(() => setDraft(d.name ?? ""), [nodeId, d.name]);
   if (!node) return null;

@@ -20,19 +20,18 @@ describe("the Inspector's registrations", () => {
     expect(listPanels("canvas-right")).toMatchObject([{ id: "inspector", pluginId: "core" }]);
   });
 
-  it("five core sections, all core, in the spec's tabs and orders", () => {
+  it("four core sections, all core, in the spec's tabs and orders (the fifth, Details / Library, is the Library PLUGIN's since FP1-6 — tests/library.plugin.test.ts)", () => {
     // the registry lists by tab (alphabetical: details before edit), then order
     expect(listInspectorSections().map((s) => [s.id, s.tab, s.order])).toEqual([
       ["name-info", "details", 0],
       ["provenance", "details", 10],
-      ["library-meta", "details", 20],
       ["trim-speed", "edit", 0],
       ["adjust", "edit", 10],
     ]);
     expect(listInspectorSections().every((s) => s.pluginId === "core")).toBe(true);
   });
 
-  it("Edit: trim-speed is video only, adjust is any media; Details: name-info is everything, provenance is result cards, library-meta is media", () => {
+  it("Edit: trim-speed is video only, adjust is any media; Details: name-info is everything, provenance is result cards (library-meta joins from the plugin)", () => {
     const videoCard = n("v", "genVideo", { status: "ready", genId: "g", batchId: "b", seq: 1 });
     const imageCard = n("i", "genImage", { status: "ready", genId: "g", batchId: "b", seq: 1 });
     const videoAsset = n("a", "asset", { kind: "video", status: "ready" });
@@ -46,9 +45,9 @@ describe("the Inspector's registrations", () => {
     expect(ids(imageAsset, "edit")).toEqual(["adjust"]);
     expect(ids(gen, "edit")).toEqual([]);
     expect(ids(note, "edit")).toEqual([]);
-    expect(ids(videoCard, "details")).toEqual(["name-info", "provenance", "library-meta"]);
-    expect(ids(imageCard, "details")).toEqual(["name-info", "provenance", "library-meta"]);
-    expect(ids(videoAsset, "details")).toEqual(["name-info", "library-meta"]);
+    expect(ids(videoCard, "details")).toEqual(["name-info", "provenance"]);
+    expect(ids(imageCard, "details")).toEqual(["name-info", "provenance"]);
+    expect(ids(videoAsset, "details")).toEqual(["name-info"]);
     expect(ids(gen, "details")).toEqual(["name-info"]);
     expect(ids(note, "details")).toEqual(["name-info"]);
     expect(ids(foreign, "details")).toEqual(["name-info"]); // a plugin's type still gets the universal section

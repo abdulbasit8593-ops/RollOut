@@ -35,7 +35,6 @@ const EXPECTED = [
   "project.enter", "project.create", "project.delete", "project.leave",
   "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
   "help.toggleCheatsheet", "help.togglePalette",
-  "library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",
   "graph.get", "system.status", "commands.list",
   "run.cancel", "run.cancelAll", "run.show", "system.snapshot",
@@ -335,9 +334,8 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
     expect(s.value.commands).toBeGreaterThan(40);
   });
 
-  it("library.addItemToCanvas / prompts.sendImageToCanvas / docs.buildCanvases report NOT_FOUND for unknown ids", async () => {
+  it("docs.setMasterPromptText / docs.buildCanvases report NOT_FOUND for unknown ids (library.* are the Library plugin's since FP1-6 — tests/library.plugin.test.ts)", async () => {
     for (const [name, params] of [
-      ["library.addItemToCanvas", { itemId: "br_nope" }],
       ["docs.setMasterPromptText", { docId: "d_nope", mpId: "m_nope", text: "x" }],
       ["docs.buildCanvases", { docId: "doc_nope" }],
     ] as const) {

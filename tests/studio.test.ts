@@ -267,6 +267,7 @@ describe("sequence playback", () => {
       meta: async () => null,
       pool: () => readyVideoPool(PLAY_NODES),
       stats: () => ({ urls: 0, blobBytesEstimate: 0, foreignUrls: 0, probeCacheHits: 0, probeCacheMisses: 0, urlCacheHits: 0, urlCacheMisses: 0, activeVideoSlots: 0, peakVideoSlots: 0, gradeBakeMs: 0, gradeFrameMs: 0, gradedPosters: 0, gradeContexts: 0 }),
+      useUrl: () => null, // FP1-6: the SDK's media URL hook (a test host answers null)
     };
     const host = createPluginHost({
       bus,

@@ -30,16 +30,14 @@ import {
   X,
   BookOpen,
 } from "lucide-react";
-import { LibraryView } from "../library/LibraryView";
+import { useLibraryAccess } from "../state/libraryAccess"; // FP1-6: the Library is a plugin — Documents reaches it through the seam
 import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
 import { hasCommand } from "../commands/ui";
 import { usePosterUrl } from "../media/posterUrls";
 import { useVideoSlot } from "../media/useVideoSlot";
-import { useItemSrc } from "../library/useItemSrc";
-import { downloadJson } from "../library/libraryFs";
-import { useLibrary } from "../library/libraryStore";
+import { downloadJson } from "../utils/download";
 import { log } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { TextEditor } from "./TextEditor";
@@ -572,13 +570,14 @@ function LineBlock({
 }
 
 function ClipCard({ mark, lineId }: { mark: BrollMark; lineId: string }) {
-  const items = useLibrary((s) => s.items);
-  const roots = useLibrary((s) => s.roots);
+  const lib = useLibraryAccess();
+  const items = lib.store((s) => s.items);
+  const roots = lib.store((s) => s.roots);
   const posterFromKey = usePosterUrl(mark.clip?.posterKey);
   const [hover, setHover] = useState(false);
   const item = mark.clip ? items[mark.clip.itemId] : undefined;
   // images (and poster-less clips) fall back to the file itself
-  const liveSrc = useItemSrc(hover || !posterFromKey ? item : undefined, roots); // lazily, and only when hovered or poster-less (G9 / rule 5)
+  const liveSrc = lib.useItemSrc(hover || !posterFromKey ? item : undefined, roots); // lazily, and only when hovered or poster-less (G9 / rule 5)
   const poster = posterFromKey ?? liveSrc;
   const src = hover && item && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
   useVideoSlot("docs.card", !!src); // rule 6
@@ -883,6 +882,7 @@ export function DocsView() {
   const docsMap = useDocs((s) => s.docs);
   const selectedId = useDocs((s) => s.selectedId);
   const docsLibOpen = useApp((st) => st.libOpen.docs);
+  const LibraryEmbed = useLibraryAccess().EmbedView; // null while the Library plugin is off
   useEffect(() => {
     const projectDoc = Object.values(docsMap).find((d) => d.projectId === projectId);
     if ((projectDoc?.id ?? null) !== selectedId) useDocs.getState().select(projectDoc?.id ?? null);
@@ -906,17 +906,21 @@ export function DocsView() {
           )}
           {docsLibOpen && (
           <aside className="doc-lib doc-lib-full">
-            <LibraryView
-              embed={{
-                mode: "docs",
-                onPick: (item) => {
-                  const active = useDocs.getState().activeBroll;
-                  if (!active) return;
-                  useDocs.getState().assignClip(active, { itemId: item.id, name: item.name, posterKey: item.posterKey });
-                  useApp.getState().toast(`Assigned "${item.name}"`);
-                },
-              }}
-            />
+            {LibraryEmbed ? (
+              <LibraryEmbed
+                embed={{
+                  mode: "docs",
+                  onPick: (item) => {
+                    const active = useDocs.getState().activeBroll;
+                    if (!active) return;
+                    useDocs.getState().assignClip(active, { itemId: item.id, name: item.name, posterKey: item.posterKey });
+                    useApp.getState().toast(`Assigned "${item.name}"`);
+                  },
+                }}
+              />
+            ) : (
+              <div className="lib-note">The Library plugin is switched off (Settings → Plugins).</div>
+            )}
           </aside>
           )}
           <ToolsRail host="docs" />

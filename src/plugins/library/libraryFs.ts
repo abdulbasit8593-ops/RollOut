@@ -11,13 +11,13 @@
  */
 import { open, readDir, readTextFile, stat, writeTextFile, exists, SeekMode } from "@tauri-apps/plugin-fs";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { isTauri, toMediaSrc } from "../platform/platform";
-import { peekPosterUrl } from "../media/posterUrls";
-import { urlCache } from "../kernel/media/urlCache";
+import { isTauri, toMediaSrc } from "../../platform/platform";
+import { peekPosterUrl } from "../../media/posterUrls";
+import { urlCache } from "../../kernel/media/urlCache";
 import { absolutePath, isMediaFile, manifestPathFor, parseManifest, type ScanEntry } from "./libraryCore";
 import type { LibraryItem, LibraryManifest, LibraryRoot } from "./types";
 import { MANIFEST_NAME } from "./types";
-import { newId } from "../utils/ids";
+import { newId } from "../../utils/ids";
 
 const CHUNK = 128 * 1024;
 
@@ -238,15 +238,7 @@ export async function writeRootManifest(root: LibraryRoot, manifest: LibraryMani
 }
 
 /** Browser fallback for exporting: download a JSON file. */
-export function downloadJson(filename: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
+export { downloadJson } from "../../utils/download"; // FP1-6: a core utility now (Documents uses it too, and core may not import this plugin)
 
 /* -------------------------------- playback -------------------------------- */
 

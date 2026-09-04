@@ -159,3 +159,11 @@ export const EMPTY_FILTERS: LibraryFilters = {
   colors: [],
   sort: "added",
 };
+
+/** How a host embeds the Library screen (FP1-6: the seam's contract — the Documents picker, the canvas dock panel). */
+export interface LibraryEmbed {
+  mode: "docs" | "canvas";
+  onPick?: (item: LibraryItem) => void;
+  onDouble?: (item: LibraryItem) => void;
+  menuExtras?: (item: LibraryItem) => { label: string; run: () => void }[];
+}

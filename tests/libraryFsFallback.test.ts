@@ -43,8 +43,8 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   }),
 }));
 
-import { scanRoot } from "../src/library/libraryFs";
-import type { LibraryRoot } from "../src/library/types";
+import { scanRoot } from "../src/plugins/library/libraryFs";
+import type { LibraryRoot } from "../src/plugins/library/types";
 
 /** The SAME generator as the Rust worker's fixtures (xorshift32, seed = n). */
 function xorshiftBytes(n: number, seed = n): Uint8Array<ArrayBuffer> {

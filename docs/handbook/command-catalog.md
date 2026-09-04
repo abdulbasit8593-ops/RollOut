@@ -121,10 +121,11 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `library.addItemToCanvas` | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
-| `library.assignItemFrame` | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
-| `library.screenshotToCanvas` | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
-| `library.sendNodeToLibrary` | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). Since FP1-2 the Inspector's Details tab offers it for anything not in the Library yet. |
+| `library.addItemToCanvas` *(plugin: library)* | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
+| `library.assignItemFrame` *(plugin: library)* | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
+| `library.screenshotToCanvas` *(plugin: library)* | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
+| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet. |
+| `library.setItemEdit` *(plugin: library)* | `itemId` `inSec` `outSec` `speed?` | none | always | yes | FP1-6: Set the playable window (In/Out, seconds of the original clip) and the speed of ONE Library video — non-destructive metadata the preview and Export B-Rolls honour. The whole clip at 1× clears the edit. Not undoable — the Library keeps no history. |
 
 ## `prompts.*`
 
@@ -307,4 +308,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_112 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_108 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

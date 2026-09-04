@@ -10,6 +10,7 @@ import { commandBus } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { runRegistry } from "../kernel/runs/runRegistry";
 import { mediaService } from "../kernel/media/mediaService";
+import { useMediaUrl } from "../media/useMediaUrl";
 import { createPluginHost, type PluginHost } from "../kernel/plugins/host";
 import { registerTab } from "../kernel/registry/ui";
 import { configureExecutorRunner } from "../kernel/registry/executors";
@@ -24,7 +25,6 @@ import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeC
 import { kernel } from "../commands/kernelWiring";
 import { createCorePluginSwitch } from "./corePluginSwitch";
 import { DocsView } from "../docs/DocsView";
-import { LibraryView } from "../library/LibraryView";
 // the unconverted slices register their Settings sections through the kernel service (Phase 7)
 import "../docs/settingsSections";
 import "../shortcuts/settingsSection";
@@ -43,7 +43,9 @@ export const pluginHost: PluginHost = createPluginHost({
     ...runRegistry,
     createRun: (init) => runRegistry.createRun({ ...init, projectId: useProjects.getState().activeId ?? undefined }),
   },
-  media: mediaService,
+  // FP1-6: the media plane plus the app's URL HOOK for plugin React code (ctx.media.useUrl), and the open project
+  media: { url: (h) => mediaService.url(h), posterUrl: (h) => mediaService.posterUrl(h), meta: (h) => mediaService.meta(h), pool: () => mediaService.pool(), stats: () => mediaService.stats(), useUrl: useMediaUrl },
+  project: { current: () => useProjects.getState().activeId, subscribe: (cb) => useProjects.subscribe(cb) },
   settings: settingsService,
   kernel: { getRuns: (o) => kernel.getRuns(o), getSnapshot: () => kernel.getSnapshot() },
   log: (level, tag, text, detail, ctx) => term[level](tag, text, detail, ctx),
@@ -75,7 +77,7 @@ export const corePluginSwitch = createCorePluginSwitch({ host: pluginHost, setti
 // The canvas has no component here: the shell keeps it always-mounted-hidden (I9).
 registerTab({ id: "docs", title: "Documents", order: 10, scope: "project", icon: "FileText", component: DocsView, pluginId: "core" });
 registerTab({ id: "canvas", title: "Canvas", order: 20, scope: "project", icon: "Workflow", component: null, pluginId: "core" });
-registerTab({ id: "library", title: "Library", order: 20, scope: "global", icon: "LibraryBig", component: LibraryView, pluginId: "core" });
+// FP1-6: the Library tab is the Library PLUGIN's contribution now (src/plugins/library — order 20 in its manifest)
 
 /** Activate every registered plugin with a boot trace; never throws (the host contains each failure). */
 export async function activatePlugins(): Promise<void> {

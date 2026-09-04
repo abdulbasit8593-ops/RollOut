@@ -165,9 +165,12 @@ describe("node.rename", () => {
   it("a rename follows to the Library twin (made through librarifyNode — the Inspector's Send-to-Library body); a no-op rename never overwrites the twin", async () => {
     const { getStorage } = await import("../src/storage/storage");
     await getStorage().setPoster("genvid:v", new Blob(["clip bytes v"], { type: "video/webm" }));
-    const { useLibrary } = await import("../src/library/libraryStore");
+    const { useLibrary } = await import("../src/plugins/library/libraryStore");
     await useLibrary.getState().init();
-    const { librarifyNode } = await import("../src/canvas/openMediaEditor");
+    // FP1-6: the Library is a plugin — core mirrors renames through the seam its activation fills; fill it as activate() would
+    const { setLibraryAccess } = await import("../src/state/libraryAccess");
+    setLibraryAccess({ store: useLibrary, useItemSrc: () => null, EmbedView: null, takeScreenshot: async () => {} });
+    const { librarifyNode } = await import("../src/plugins/library/librarify");
     const libId = await librarifyNode(canvasStore.getState().nodes.find((n) => n.id === "v")!);
     expect(libId).toMatch(/^br_/);
     expect(data("v").libraryItemId).toBe(libId); // the node remembers its twin

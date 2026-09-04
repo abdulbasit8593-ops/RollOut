@@ -30,6 +30,8 @@ import type { KernelErrorLike } from "../protocol/errors";
 import type { RunRegistry } from "../runs/runRegistry";
 import type { ThemeContribution } from "../registry/themes";
 import type { InspectorSectionInput } from "../registry/inspectorSections";
+import type { MediaHandle } from "../protocol/media";
+import type { PluginDatabase, PluginDbSchema } from "../services/pluginDb";
 
 export type ToastLevel = "info" | "warn" | "error";
 
@@ -104,8 +106,11 @@ export interface SettingsAccess {
   onChange(cb: (pluginId: string, key: string) => void): () => void;
 }
 
-/** The media plane as a plugin sees it: handles in, URLs/facts out, the ready-video pool of the open canvas (Phase 9) — never `configure`. */
-export type PluginMedia = Pick<MediaService, "url" | "posterUrl" | "meta" | "stats" | "pool">;
+/** The media plane as a plugin sees it: handles in, URLs/facts out, the ready-video pool of the open canvas (Phase 9) — never `configure`. FP1-6: plus the media URL HOOK for plugin React code. */
+export type PluginMedia = Pick<MediaService, "url" | "posterUrl" | "meta" | "stats" | "pool"> & {
+  /** React: a handle's displayable URL, re-resolving when the cache replaces it — the app's own `useMediaUrl` */
+  useUrl(handle: MediaHandle | null): string | null;
+};
 
 export interface PluginContext {
   id: string;
@@ -153,6 +158,13 @@ export interface PluginContext {
   inspectorSections: { add(s: Omit<InspectorSectionInput, "pluginId">): void };
   /** FP1-4: a panel of the left dock (see sidebar-and-dock.md) — one open at a time; removed on deactivate */
   sidebarPanels: { add(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };
+  /** FP1-6 sugar over the two contribution points above */
+  inspector: { registerSection(s: Omit<InspectorSectionInput, "pluginId">): void };
+  sidebar: { registerPanel(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };
+  /** FP1-6: the open project's id and its changes (the host injects the projects store; the kernel never reads it) */
+  project: { current(): string | null; onChange(cb: (projectId: string | null) => void): () => void };
+  /** FP1-6: a plugin-owned IndexedDB database — the name must start with `broll-<pluginId>`; it joins the factory reset; closed on deactivate */
+  databases: { open(name: string, schema: PluginDbSchema): Promise<PluginDatabase> };
   media: PluginMedia;
   storageBlobs(prefix: string): BlobAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
@@ -170,7 +182,10 @@ export interface HostDeps {
   bus: CommandBus;
   hub: EventHub;
   runs: RunRegistry;
-  media: PluginMedia;
+  /** `useUrl` is optional for small test hosts — a host without it answers null */
+  media: Omit<PluginMedia, "useUrl"> & { useUrl?: PluginMedia["useUrl"] };
+  /** FP1-6: the open project (the app injects the projects store); absent = no project ever */
+  project?: { current(): string | null; subscribe(cb: () => void): () => void };
   settings: SettingsAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
   log(level: "debug" | "info" | "warn" | "error", tag: string, text: string, detail?: string, ctx?: EventCtx): void;

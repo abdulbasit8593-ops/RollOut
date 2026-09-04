@@ -1,37 +1,44 @@
 /**
- * Details / Library (media nodes, order 20 — TEMPORARY): the ref-02 form
- * moved here as-is for library-backed nodes — description, categories, tags,
- * stars, colour label, and the facts (id, size, locations). A media node that
- * is not in the Library yet gets one button: Send to Library (the
- * `library.sendNodeToLibrary` bridge; images go through the same identity
- * rule as videos). FP1-6 replaces this section with the Library plugin's own.
- * Metadata writes go straight to the library store, as the old editor's did —
- * the Library keeps no undo history (documented in inspector.md).
+ * The ref-02 metadata form of ONE library item (FP1-6): description,
+ * categories, tags, stars, colour label, then the facts (id, size, media,
+ * locations). Shared by the Library tab's preview pane and the Inspector's
+ * Details / Library section. Writes go straight to the library store, as the
+ * old editor's did — the Library keeps no undo history; the description is
+ * typed locally and written on commit, never per keystroke.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Copy } from "lucide-react";
-import { run } from "../../commands/ui";
-import { useCanvas } from "../../state/canvasStore";
-import { useFacets, useLibrary } from "../../library/libraryStore";
-import { ChipEditor } from "../../library/LibraryView";
-import { StarRow } from "../../library/StarRow";
-import { AutoInput } from "../../library/AutoInput";
-import { LIBRARY_COLORS, type LibraryItem } from "../../library/types";
-import { absolutePath } from "../../library/libraryCore";
+import { useFacets, useLibrary } from "./libraryStore";
+import { ChipEditor } from "./LibraryView";
+import { StarRow } from "./StarRow";
+import { AutoInput } from "./AutoInput";
+import { LIBRARY_COLORS, type LibraryItem } from "./types";
+import { absolutePath } from "./libraryCore";
 import { isTauri } from "../../platform/platform";
 import { formatDuration } from "../../utils/format";
-import { isDisplayable } from "../../preview/displayable";
-import { formatBytes } from "../format";
+import { formatBytes } from "../../inspector/format";
 
-function Form({ item }: { item: LibraryItem }) {
+export function ItemMetaForm({ item, withName = false }: { item: LibraryItem; withName?: boolean }) {
   const roots = useLibrary((s) => s.roots);
+  const allItems = useLibrary((s) => s.items);
   const { tags, categories } = useFacets();
   const update = (patch: Partial<LibraryItem>) => useLibrary.getState().updateItem(item.id, patch);
-  // the description is typed locally and written on commit (blur / Enter), as the old editor did — never a store write per keystroke
+  const pools = useMemo(() => {
+    const list = Object.values(allItems);
+    return { names: [...new Set(list.map((i) => i.name))].sort(), descs: [...new Set(list.map((i) => i.description).filter(Boolean))].sort() };
+  }, [allItems]);
+  const [name, setName] = useState(item.name);
   const [description, setDescription] = useState(item.description);
+  useEffect(() => setName(item.name), [item.id, item.name]);
   useEffect(() => setDescription(item.description), [item.id, item.description]);
   return (
     <div className="library-meta">
+      {withName && (
+        <>
+          <label className="meta-label">Name</label>
+          <AutoInput className="edit-name" value={name} onChange={setName} onCommit={() => name.trim() && name !== item.name && update({ name: name.trim() })} suggestions={pools.names} placeholder="Clip name" />
+        </>
+      )}
       <label className="meta-label">Description</label>
       <AutoInput
         multiline
@@ -39,7 +46,7 @@ function Form({ item }: { item: LibraryItem }) {
         value={description}
         onChange={setDescription}
         onCommit={() => description !== item.description && update({ description })}
-        suggestions={[]}
+        suggestions={pools.descs}
         placeholder="What's in this clip, how it's shot, where it works…"
       />
       <ChipEditor label="Categories" placeholder="e.g. product, lifestyle…" values={item.categories} pool={categories} onChange={(next) => update({ categories: next })} />
@@ -52,6 +59,34 @@ function Form({ item }: { item: LibraryItem }) {
           <button key={c} className={`color-dot ${c} ${item.color === c ? "on" : ""}`} title={c} onClick={() => update({ color: item.color === c ? null : c })} />
         ))}
       </div>
+      {item.origin && (item.origin.prompt || item.origin.projectName || item.origin.model) && (
+        <div className="meta-facts">
+          {item.origin.prompt && (
+            <div className="fact-prompt">
+              <em>Prompt</em>
+              <span>{item.origin.prompt}</span>
+            </div>
+          )}
+          {item.origin.projectName && (
+            <div>
+              <em>Project</em>
+              {item.origin.projectName}
+            </div>
+          )}
+          {item.origin.model && (
+            <div>
+              <em>Model</em>
+              {item.origin.model}
+            </div>
+          )}
+          {item.origin.createdAt && (
+            <div>
+              <em>Created</em>
+              {new Date(item.origin.createdAt).toLocaleString()}
+            </div>
+          )}
+        </div>
+      )}
       <div className="meta-facts">
         <div>
           <em>ID</em>
@@ -93,25 +128,6 @@ function Form({ item }: { item: LibraryItem }) {
             })}
           </span>
         </details>
-      </div>
-    </div>
-  );
-}
-
-export function LibraryMetaSection({ nodeId }: { nodeId: string }) {
-  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
-  const libId = (node?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
-  const item = useLibrary((s) => (libId ? s.items[libId] : undefined));
-  if (!node) return null;
-  if (item) return <Form item={item} />;
-  if (!isDisplayable(node)) return <div className="lib-note">The Library takes finished media — this one is not ready yet.</div>;
-  return (
-    <div className="library-meta">
-      <div className="lib-note">Not in the Library yet.</div>
-      <div className="meta-actions">
-        <button className="panel-btn" title="File it under Canvas · <this canvas> in the Library (same bytes, one identity)" onClick={() => void run("library.sendNodeToLibrary", { nodeId })}>
-          Send to Library
-        </button>
       </div>
     </div>
   );

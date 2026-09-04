@@ -170,22 +170,23 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     expect(fileUrl).toHaveBeenCalledWith("C:/x.mp4");
   });
 
-  it("rule 6 in the source: the seven live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead)", () => {
-    const files = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // seven sites in six files (FP1-2 added MediaView)
+  it("rule 6 in the source: the six live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead; FP1-6: the editor is gone)", () => {
+    const files = ["/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/plugins/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // six sites in six files (FP1-2 added MediaView; FP1-6 deleted the Library editor — its preview pane IS MediaView)
     for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
-    expect(SOURCES["/src/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(2); // hover card + editor
-    for (const f of ["/src/media/probe.ts", "/src/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
+    expect(SOURCES["/src/plugins/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(1); // the hover card only
+    expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain("<MediaView"); // the pane shows media through the one preview box, never its own <video>
+    for (const f of ["/src/media/probe.ts", "/src/plugins/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
     // FP1-2: the canvas shell mounts NO Library editor any more (the Inspector's MediaView shows the selection); the Library tab and the Documents embed mount their own <Editor />
     expect(SOURCES["/src/BrollCanvasApp.tsx"]).not.toContain("<LibraryEditor");
     // the one-decoder courtesy: the Inspector's box holds its slot only while it really shows a <video>, and drops it when told to yield
     expect(SOURCES["/src/media/MediaView.tsx"]).toMatch(/useVideoSlot\(p\.surface,\s*showVideo\)/);
     expect(SOURCES["/src/media/MediaView.tsx"]).toMatch(/!p\.yieldSlot/);
-    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toMatch(/yieldSlot=\{fullscreen \|\| libEditor\}/); // NOT to a hover preview — that restarted the clip on every card the mouse crossed
-    // the scratch caches are counted, and the screenshot cache is bounded
-    expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('registerForeign("library.editor"');
-    expect(SOURCES["/src/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');
+    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toMatch(/yieldSlot=\{fullscreen\}/); // NOT to a hover preview — that restarted the clip on every card the mouse crossed; FP1-6 dropped the Library-editor clause (no editor)
+    // the scratch caches are counted, and the screenshot cache is bounded (FP1-6: the editor's same-origin scrubbing copy is gone with the editor)
+    expect(SOURCES["/src/plugins/library/LibraryView.tsx"]).not.toContain('registerForeign("library.editor"');
+    expect(SOURCES["/src/plugins/library/LibraryView.tsx"]).toContain('releaseForeign("library.screenshot"');
     expect(SOURCES["/src/platform/platform.ts"]).toContain('registerForeign("platform.drop"');
-    expect(SOURCES["/src/library/libraryFs.ts"]).toContain('registerForeign("library.browserFile"');
+    expect(SOURCES["/src/plugins/library/libraryFs.ts"]).toContain('registerForeign("library.browserFile"');
   });
 });
 
@@ -350,10 +351,10 @@ describe("Library ← Canvas passes references; one identity for one clip (P5.4.
     canvasStore.getState().loadDoc(doc);
     await getStorage().setPoster("genvid:v1", new Blob(["clip bytes v1 — the same bytes twice"], { type: "video/webm" }));
     await getStorage().setPoster("poster:genvid:v1", new Blob(["poster"], { type: "image/jpeg" }));
-    const { useLibrary } = await import("../src/library/libraryStore");
+    const { useLibrary } = await import("../src/plugins/library/libraryStore");
     await useLibrary.getState().init();
-    const { sendToLibrary } = await import("../src/library/canvasBridge");
-    const { librarifyNode } = await import("../src/canvas/openMediaEditor"); // FP1-2: the double-click no longer opens an editor — the librarify body stays as the Inspector's Send-to-Library door for images
+    const { sendToLibrary } = await import("../src/plugins/library/canvasBridge");
+    const { librarifyNode } = await import("../src/plugins/library/librarify"); // FP1-2: the double-click no longer opens an editor — the librarify body stays as the Inspector's Send-to-Library door for images
     const take = (id: string) => ({
       id,
       type: "genVideo",
@@ -384,7 +385,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
   it("init() memoizes its in-flight promise (StrictMode, bridges and boot all join the same load)", async () => {
     const { usePrompts } = await import("../src/plugins/prompts/store");
     const { useDocs } = await import("../src/docs/docsStore");
-    const { useLibrary } = await import("../src/library/libraryStore");
+    const { useLibrary } = await import("../src/plugins/library/libraryStore");
     const p1 = usePrompts.getState().init();
     const p2 = usePrompts.getState().init();
     expect(p1).toBe(p2);
@@ -397,7 +398,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
   });
 
   it("initApp (a real reload): the three stores load again, each step is traced, a blob-backed library item is loaded, and NO clip is read", async () => {
-    const { useLibrary, _resetInitForTests: resetLib } = await import("../src/library/libraryStore");
+    const { useLibrary, _resetInitForTests: resetLib } = await import("../src/plugins/library/libraryStore");
     const { useDocs, _resetInitForTests: resetDocs } = await import("../src/docs/docsStore");
     const { usePrompts, _resetInitForTests: resetPrompts } = await import("../src/plugins/prompts/store");
     // seed a blob-backed item (the exact shape whose boot warm-up Phase 5 removed)
@@ -416,6 +417,9 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     usePrompts.setState({ ready: false });
     useTerminal.getState().clear();
     const reads = vi.spyOn(getStorage(), "getPoster");
+    // FP1-6: the Library is a plugin, activated BEFORE initApp in the app's boot; its activation fills the seam the boot step reads
+    const { setLibraryAccess } = await import("../src/state/libraryAccess");
+    setLibraryAccess({ store: useLibrary, useItemSrc: () => null, EmbedView: null, takeScreenshot: async () => {} });
     await initApp();
     expect(useApp.getState().ready).toBe(true);
     expect(useLibrary.getState().items[id]?.mediaBlobKey).toBe("genvid:boot"); // it really loaded
@@ -444,14 +448,15 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
   });
 
   it("the eager warm-ups are gone from the init bodies; nothing probes at boot; blob-backed items resolve through useItemSrc", () => {
-    const libInit = SOURCES["/src/library/libraryStore.ts"].split("init: () =>")[1].split("probeMissing:")[0];
+    const libInit = SOURCES["/src/plugins/library/libraryStore.ts"].split("init: () =>")[1].split("probeMissing:")[0];
     expect(libInit).not.toContain("getPosterUrl");
     expect(libInit).not.toContain("queueProbes()"); // the Library probes when its tab mounts, never at boot
     expect(SOURCES["/src/plugins/prompts/store.ts"]).not.toContain("getPosterUrl");
-    expect(SOURCES["/src/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBeGreaterThanOrEqual(3); // hover card, image thumb, editor
-    expect(SOURCES["/src/library/LibraryView.tsx"]).toContain("probeMissing()");
+    expect(SOURCES["/src/plugins/library/LibraryView.tsx"].match(/useItemSrc\(/g)?.length).toBeGreaterThanOrEqual(2); // hover card, image thumb (FP1-6: the editor's use moved to the preview pane)
+    expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain("useItemSrc(");
+    expect(SOURCES["/src/plugins/library/LibraryView.tsx"]).toContain("probeMissing()");
     expect(SOURCES["/src/docs/DocsView.tsx"]).toContain("useItemSrc(");
-    expect(SOURCES["/src/state/controller.ts"]).toContain("await useLibrary.getState().init();");
+    expect(SOURCES["/src/state/controller.ts"]).toContain('bootStep("library", () => libraryAccess().store.getState().init())'); // FP1-6: through the seam
   });
 });
 

@@ -8,11 +8,12 @@
  *   metadata) → persist → write the manifest back → queue poster probes.
  */
 import { create } from "zustand";
-import { IngestQueue } from "../media/ingestQueue";
-import { probeAndPoster } from "../media/probe";
-import { getStorage } from "../storage/storage";
-import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
-import { isTauri } from "../platform/platform";
+import type { PluginContext } from "../../kernel/plugins/context";
+import { IngestQueue } from "../../media/ingestQueue";
+import { probeAndPoster } from "../../media/probe";
+import { getStorage } from "../../storage/storage";
+import { getPosterUrl, primePosterUrl } from "../../media/posterUrls";
+import { isTauri } from "../../platform/platform";
 import {
   applyFilters,
   collectFacets,
@@ -22,13 +23,13 @@ import {
   upsertExternalItem,
   type ExternalEntry,
 } from "./libraryCore";
-import { newId } from "../utils/ids";
-import { log } from "../plugins/terminal/store";
-import { attachCancel, createRun, progress as runProgress, safeTransition, setUnresponsive } from "../kernel/runs/runRegistry";
-import { eventHub } from "../kernel/events/hub";
-import { useProjects } from "../projects/projectsStore";
-import { settingsService } from "../state/settingsWiring";
-import { getWorkerClient } from "../worker/wiring";
+import { newId } from "../../utils/ids";
+import { log } from "../terminal/store";
+import { attachCancel, createRun, progress as runProgress, safeTransition, setUnresponsive } from "../../kernel/runs/runRegistry";
+import { eventHub } from "../../kernel/events/hub";
+import { useProjects } from "../../projects/projectsStore";
+import { settingsService } from "../../state/settingsWiring";
+import { getWorkerClient } from "../../worker/wiring";
 import {
   downloadJson,
   itemSrc,
@@ -106,6 +107,15 @@ let initOnce: Promise<void> | null = null;
 export function _resetInitForTests(): void {
   initOnce = null;
 } // one in-flight init, whoever asks first (StrictMode, bridges, boot) — Phase 5, G9
+/** FP1-6: the plugin's context, handed over by activate() (null while the plugin is off) — the SDK's media hook, its log */
+let libraryCtx: PluginContext | null = null;
+export function configureLibrary(ctx: PluginContext | null): void {
+  libraryCtx = ctx;
+}
+export function getLibraryCtx(): PluginContext | null {
+  return libraryCtx;
+}
+
 export const useLibrary = create<LibraryState>((set, get) => {
   /* ------------------------------ internals ------------------------------ */
 
@@ -539,7 +549,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
           path,
           name: `Canvas · ${ctx.canvasName}`,
           addedAt: Date.now(),
-          projectId: (await import("../projects/projectsStore")).useProjects.getState().activeId ?? undefined,
+          projectId: (await import("../../projects/projectsStore")).useProjects.getState().activeId ?? undefined,
         };
         set((s) => ({ roots: [...s.roots, root!] }));
         void saveRoot(root);

@@ -8,8 +8,8 @@
  * Inspector's yield rule and the Library shortcuts see no change. FP1-6
  * turns this into the Library plugin's contribution.
  */
-import { LibraryView } from "../library/LibraryView";
-import { run } from "../commands/ui";
+import { LibraryView } from "./LibraryView";
+import { run } from "../../commands/ui";
 
 export function LibraryPanel() {
   return (

@@ -15,7 +15,6 @@ import { BasicTab } from "./grade/BasicTab";
 import { HslTab } from "./grade/HslTab";
 import { NameInfoSection } from "./sections/nameInfo";
 import { ProvenanceSection } from "./sections/provenance";
-import { LibraryMetaSection } from "./sections/libraryMeta";
 
 if (!listPanels("canvas-right").some((p) => p.id === "inspector")) {
   registerPanel({ id: "inspector", slot: "canvas-right", component: InspectorPanel, pluginId: "core" });
@@ -31,7 +30,7 @@ section({ id: "adjust", tab: "edit", order: 10, appliesTo: { dataTypes: ["media"
 section({ id: "name-info", tab: "details", order: 0, appliesTo: { predicate: () => true }, title: "Name & info", component: NameInfoSection });
 // result cards, decided from the manifest category — no type literal
 section({ id: "provenance", tab: "details", order: 10, appliesTo: { predicate: (n) => getNodeType(n.type)?.category === "results" }, title: "Provenance", component: ProvenanceSection });
-section({ id: "library-meta", tab: "details", order: 20, appliesTo: { dataTypes: ["media"] }, title: "Library", component: LibraryMetaSection });
+// FP1-6: the Details / Library section is the Library PLUGIN's contribution now (ctx.inspector.registerSection)
 
 const tabs = new Set(listAdjustTabs().map((t) => t.id));
 // FP1-3: the two core adjust tabs (Curves / Color wheel / Mask stay contributions for later)

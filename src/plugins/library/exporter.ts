@@ -10,13 +10,13 @@
  * falls back to triggering downloads.
  */
 import { copyFile, writeFile } from "@tauri-apps/plugin-fs";
-import { acquireVideoSlot } from "../kernel/media/videoSlots";
-import { getPosterUrl } from "../media/posterUrls";
+import { acquireVideoSlot } from "../../kernel/media/videoSlots";
+import { getPosterUrl } from "../../media/posterUrls";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { isTauri } from "../platform/platform";
+import { isTauri } from "../../platform/platform";
 import { absolutePath, sanitizeFilename } from "./libraryCore";
 import { itemSrc } from "./libraryFs";
-import { getStorage } from "../storage/storage";
+import { getStorage } from "../../storage/storage";
 import type { LibraryItem, LibraryRoot } from "./types";
 
 export interface ExportProgress {

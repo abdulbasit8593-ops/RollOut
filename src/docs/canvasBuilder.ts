@@ -20,9 +20,8 @@ import { SCHEMA_VERSION, type CanvasDoc, type VideoModelId } from "../types";
 import { newId } from "../utils/ids";
 import { canvasStore } from "../state/canvasStore";
 import { refreshTabs, saveNow } from "../state/controller";
-import { useLibrary } from "../library/libraryStore";
-import type { LibraryRoot } from "../library/types";
-import type { LibraryItem } from "../library/types";
+import { libraryAccess } from "../state/libraryAccess"; // FP1-6: the Library is a plugin — Documents reads it through the seam
+import type { LibraryItem, LibraryRoot } from "../kernel/protocol/libraryTypes";
 import { log } from "../plugins/terminal/store";
 import { linePrompt, lineSpokenText } from "./docsCore";
 import { defaultImageModelId, defaultVideoModelId } from "../plugins/gen-kit/catalog";
@@ -295,9 +294,11 @@ export interface BuildReport {
 
 /** Build/refresh the UGC and B-Rolls canvases and say which canvases were touched (Phase 2: per-canvas events). */
 export async function buildDocCanvasesReport(doc: DocEntry): Promise<BuildReport> {
-  const items = useLibrary.getState().items;
+  const lib = libraryAccess().store.getState();
+  await lib.init(); // the plugin's store is lazy — an agent may build canvases before the Library tab ever mounted
+  const items = libraryAccess().store.getState().items;
   const ugc = await upsertCanvas(doc, "UGC", (ex) => reconcileUgc(ex, ugcSpecs(doc)));
-  const roots = useLibrary.getState().roots;
+  const roots = libraryAccess().store.getState().roots;
   const broll = await upsertCanvas(doc, "B-Rolls", (ex) => reconcileBroll(ex, brollSpecs(doc, items, roots)));
   await refreshTabs(); // without this the new canvases exist but stay invisible
   const summary =

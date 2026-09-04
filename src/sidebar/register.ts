@@ -9,7 +9,6 @@
  */
 import { listSidebarPanels, registerSidebarPanel } from "../kernel/registry/ui";
 import { LinesPanel } from "./LinesPanel";
-import { LibraryPanel } from "./LibraryPanel";
 import { NavigatorPanel } from "../navigator/NavigatorPanel";
 
 const have = new Set(listSidebarPanels().map((p) => p.id));
@@ -18,4 +17,4 @@ const panel = (p: Parameters<typeof registerSidebarPanel>[0]) => {
 };
 panel({ id: "navigator", title: "Navigator", icon: "Layers", order: 0, component: NavigatorPanel, pluginId: "core" });
 panel({ id: "lines", title: "Lines & B-Rolls", icon: "ListOrdered", order: 10, component: LinesPanel, pluginId: "core" });
-panel({ id: "library", title: "Library", icon: "LibraryBig", order: 20, component: LibraryPanel, pluginId: "core" });
+// FP1-6: the Library panel (order 20) is the Library PLUGIN's contribution now (ctx.sidebar.registerPanel)

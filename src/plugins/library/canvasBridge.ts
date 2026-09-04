@@ -12,14 +12,14 @@
  * (this one and `openMediaEditor`) identify a clip by the fingerprint of its
  * stored bytes, so one clip is one `br_…` item whichever door opened it.
  */
-import { canvasStore } from "../state/canvasStore";
-import { useApp } from "../state/appStore";
+import { canvasStore } from "../../state/canvasStore";
+import { useApp } from "../../state/appStore";
 import { useLibrary } from "./libraryStore";
-import { getStorage } from "../storage/storage";
+import { getStorage } from "../../storage/storage";
 import { fingerprintBlob, fingerprintPath } from "./libraryFs";
-import { isTauri, statFile, toMediaSrc } from "../platform/platform";
-import type { AssetNodeData, GenVideoData } from "../types";
-import { clipDuration } from "../media/editSchema";
+import { isTauri, statFile, toMediaSrc } from "../../platform/platform";
+import type { AssetNodeData, GenVideoData } from "../../types";
+import { clipDuration } from "../../media/editSchema";
 
 type Entry = Parameters<ReturnType<typeof useLibrary.getState>["ingestExternal"]>[0];
 

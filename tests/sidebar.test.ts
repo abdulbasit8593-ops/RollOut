@@ -14,7 +14,9 @@ import { getSidebarPanel, listSidebarPanels, registerSidebarPanel, subscribeUi }
 import { SIDEBAR_MIN_W, clampSidebarW, parseSidebarChoice, useApp } from "../src/state/appStore";
 import { KEY_ACTIONS } from "../src/shortcuts/keymap";
 import { KNOWN_ICONS, resolveIcon } from "../src/sidebar/icons";
-import "../src/sidebar/register"; // the three core panels, as hostWiring does
+import "../src/sidebar/register"; // the two core panels (Navigator, Lines), as hostWiring does
+// FP1-6: the Library panel is the Library PLUGIN's contribution — stand in for its activation here (tests/library.plugin.test.ts drives the real one)
+registerSidebarPanel({ id: "library", title: "Library", icon: "LibraryBig", order: 20, component: null, pluginId: "library" });
 
 const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -33,7 +35,7 @@ beforeEach(() => useApp.getState().setSidebarPanel("navigator"));
 describe("the sidebarPanels registry", () => {
   it("the core panels register at import in strip order; a plugin's panel sorts by order then title; bad and duplicate ids are refused; the disposer removes only its own entry", () => {
     expect(listSidebarPanels().map((p) => p.id)).toEqual(["navigator", "lines", "library"]);
-    expect(listSidebarPanels().map((p) => p.pluginId)).toEqual(["core", "core", "core"]);
+    expect(listSidebarPanels().map((p) => p.pluginId)).toEqual(["core", "core", "library"]);
     let fires = 0;
     const off = subscribeUi(() => fires++);
     const offB = registerSidebarPanel({ id: "weather-b", title: "Beta", order: 15, component: null, pluginId: "weather" });
@@ -177,6 +179,6 @@ describe("the shell in the source", () => {
     expect(SOURCES["/src/plugins/hostWiring.ts"]).toContain('import "../sidebar/register"');
     expect(SOURCES["/src/sidebar/LeftDock.tsx"]).toContain('run("sidebar.toggle"'); // every click a command (I18)
     expect(SOURCES["/src/sidebar/LeftDock.tsx"]).toContain("listSidebarPanels"); // never a literal panel list
-    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toContain("s.libOpen.canvas"); // the yield rule reads the derived flag
+    expect(SOURCES["/src/shortcuts/useShortcuts.ts"]).toContain("app.libOpen.canvas"); // the Escape shortcut reads the derived flag (FP1-6 dropped the Inspector's editor clause)
   });
 });

@@ -5,13 +5,13 @@
  * from ToolsRail.tsx / LibraryView.tsx (:655-696) in Phase 2 so commands can
  * call them by id.
  */
-import { canvasStore, cascadeFrom } from "../state/canvasStore";
+import { canvasStore, cascadeFrom } from "../../state/canvasStore";
 import { useLibrary } from "./libraryStore";
 import { absolutePath } from "./libraryCore";
 import type { LibraryItem } from "./types";
-import type { FrameSpec } from "../canvas/frameAssign";
-import { newId } from "../utils/ids";
-import { getRf } from "../canvas/rfInstance";
+import type { FrameSpec } from "../../canvas/frameAssign";
+import { newId } from "../../utils/ids";
+import { getRf } from "../../canvas/rfInstance";
 
 /** A Library item as a FrameSpec: the absolute path is found by walking its locations against the roots. */
 export function specOfItem(item: LibraryItem): FrameSpec {

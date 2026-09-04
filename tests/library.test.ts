@@ -15,8 +15,8 @@ import {
   sanitizeFilename,
   toManifest,
   upsertExternalItem,
-} from "../src/library/libraryCore";
-import { EMPTY_FILTERS, type LibraryItem } from "../src/library/types";
+} from "../src/plugins/library/libraryCore";
+import { EMPTY_FILTERS, type LibraryItem } from "../src/plugins/library/types";
 
 const HASH_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const HASH_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

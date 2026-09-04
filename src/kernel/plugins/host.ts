@@ -26,6 +26,7 @@ import { registerExecutor, executorFor } from "../registry/executors";
 import { registerOverlay, registerPanel, registerSidebarPanel, registerTab } from "../registry/ui";
 import { registerSettingsSection } from "../registry/settingsSections";
 import { registerInspectorSection } from "../registry/inspectorSections";
+import { openPluginDatabase } from "../services/pluginDb";
 import { activeTheme, registerTheme } from "../registry/themes";
 import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle } from "./context";
 
@@ -230,7 +231,34 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       settingsSections: { add: (s) => void guarded(() => registerSettingsSection({ ...s, pluginId: id })) },
       inspectorSections: { add: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
       sidebarPanels: { add: (s) => void guarded(() => registerSidebarPanel({ ...s, pluginId: id })) },
-      media: { url: (h) => deps.media.url(h), posterUrl: (h) => deps.media.posterUrl(h), meta: (h) => deps.media.meta(h), pool: () => deps.media.pool(), stats: () => deps.media.stats() },
+      // FP1-6: the sugar names of spec 6.1 over the same two registries
+      inspector: { registerSection: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
+      sidebar: { registerPanel: (s) => void guarded(() => registerSidebarPanel({ ...s, pluginId: id })) },
+      project: {
+        current: () => deps.project?.current() ?? null,
+        onChange: (cb) => guarded(() => (deps.project ? deps.project.subscribe(() => cb(deps.project!.current())) : () => {})),
+      },
+      databases: {
+        open(name, schema) {
+          assertLive();
+          if (!name.startsWith(`broll-${id}`)) {
+            return Promise.reject(new KernelError("REJECTED", `Plugin "${id}" may not open the database "${name}".`, `Name it broll-${id} or broll-${id}-<something>: one plugin never opens another's data.`));
+          }
+          return openPluginDatabase(name, schema).then((db) => {
+            track(() => void db.close()); // deactivate closes it (the reset list keeps the name)
+            return db;
+          });
+        },
+      },
+      media: {
+        url: (h) => deps.media.url(h),
+        posterUrl: (h) => deps.media.posterUrl(h),
+        meta: (h) => deps.media.meta(h),
+        pool: () => deps.media.pool(),
+        stats: () => deps.media.stats(),
+        // the app's own hook (hostWiring injects useMediaUrl) — a bare test host answers null
+        useUrl: deps.media.useUrl ?? (() => null),
+      },
       storageBlobs(prefix): BlobAccess {
         const legacy = deps.legacyBlobPrefixes?.[id] ?? [];
         if (!prefix.startsWith(`${id}:`) && !legacy.includes(prefix)) {

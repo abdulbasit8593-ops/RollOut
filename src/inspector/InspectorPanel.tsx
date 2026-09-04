@@ -18,7 +18,6 @@ import { X } from "lucide-react";
 import { run } from "../commands/ui";
 import { useApp } from "../state/appStore";
 import { canvasStore, useCanvas } from "../state/canvasStore";
-import { useLibrary } from "../library/libraryStore";
 import { displayName } from "../canvas/displayName";
 import { MediaView } from "../media/MediaView";
 import { listInspectorSections, mediaTypeOf, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
@@ -68,12 +67,9 @@ export function InspectorPanel() {
   const tab = useApp((s) => s.inspectorTab);
   const fullscreen = useApp((s) => s.fullscreen !== null);
   // YIELD POLICY (user smoke, 2026-09-05): the preview keeps playing under a card's hover preview — unmounting it
-  // restarted the clip every time the mouse crossed a card. It yields only to surfaces that REPLACE it: the fullscreen
-  // viewer, and the Library editor open inside the canvas-hosted Library panel. Both hooks run unconditionally —
-  // a hook behind a short-circuit changed the hook count when the panel opened and blanked the whole UI.
-  const libOpen = useApp((s) => s.libOpen.canvas);
-  const libEditing = useLibrary((s) => s.editingId !== null);
-  const libEditor = libOpen && libEditing;
+  // restarted the clip every time the mouse crossed a card. It yields only to a surface that REPLACES it: the
+  // fullscreen viewer. (FP1-6 deleted the Library's clip editor — the left-dock Library panel never mounts a preview
+  // pane — so the second clause is gone.)
   const manualW = useApp((s) => s.inspectorW[WIDTH_KEY] ?? null);
   const selCount = useCanvas((s) => s.nodes.reduce((n, x) => n + (x.selected ? 1 : 0), 0));
   const node = useCanvas((s) => (selCount === 1 ? s.nodes.find((x) => x.selected) : undefined));
@@ -95,7 +91,7 @@ export function InspectorPanel() {
           <MediaView
             node={node}
             surface="canvas.inspector"
-            yieldSlot={fullscreen || libEditor}
+            yieldSlot={fullscreen}
             stampDuration
             followSeek
             onTime={usePlayhead.getState().setT}

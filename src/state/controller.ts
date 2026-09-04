@@ -10,6 +10,7 @@
  *   -> canvasStore.hydrateAsset flips the card to "ready"
  */
 import type { XYPosition } from "@xyflow/react";
+import { libraryAccess } from "./libraryAccess";
 import { useApp } from "./appStore";
 import { eventHub } from "../kernel/events/hub";
 import { workPending } from "../kernel/events/work";
@@ -129,7 +130,8 @@ export async function initApp(): Promise<void> {
   await bootStep("projects", () => useProjects.getState().init());
   // a slice that fails to load must not brick the app: it is logged, the rest boots, and its init is retryable (review M3)
   const results = await Promise.allSettled([
-    bootStep("library", async () => (await import("../library/libraryStore")).useLibrary.getState().init()),
+    // FP1-6: the Library is a plugin (activated before initApp); its store is reached through the seam — an empty no-op store while the plugin is off
+    bootStep("library", () => libraryAccess().store.getState().init()),
     bootStep("docs", () => useDocs.getState().init()),
     bootStep("prompts", async () => (await import("../plugins/prompts/store")).usePrompts.getState().init()),
   ]);
@@ -165,7 +167,7 @@ export async function enterProject(projectId: string): Promise<void> {
   useApp.getState().setView("canvas");
   await openCanvas(target);
   // the Library's virtual canvas roots follow the project — awaited, on an initialised store (Phase 5, G9)
-  const { useLibrary } = await import("../library/libraryStore");
+  const useLibrary = libraryAccess().store; // FP1-6: the Library plugin, through the seam (an empty store while it is off)
   await useLibrary.getState().init();
   useLibrary.getState().pruneCanvasRoots((await getStorage().getIndex()).order, projectId);
 }
@@ -252,7 +254,7 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   const ordered = [...index0.order.filter((x) => mine.has(x)), ...app.canvases.map((c) => c.id).filter((x) => !index0.order.includes(x))];
   const pos = ordered.indexOf(id);
   const siblings = ordered.filter((x) => x !== id);
-  const { useLibrary } = await import("../library/libraryStore");
+  const useLibrary = libraryAccess().store; // FP1-6: the Library plugin, through the seam (an empty store while it is off)
   if (mode === "safe" && siblings.length > 0) {
     // move every node/edge onto the surviving canvas, offset clear of it
     const targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0];

@@ -1,33 +1,17 @@
 /**
- * library.* / docs.* — the cross-tab bridges as commands (prompts.* moved
- * into the Prompts plugin in Phase 7). Every
- * handler first awaits the lazily-initialised store it reads (the stores only
- * init when their tab mounts; an agent dispatch before that would see empty
- * maps). Bodies live in library/canvasIn.ts, library/canvasBridge.ts,
- * docs/canvasBuilder.ts.
+ * docs.* — the Documents bridges as commands (prompts.* moved into the
+ * Prompts plugin in Phase 7; library.* moved into the Library plugin in
+ * FP1-6 — src/plugins/library/commands.ts). Every handler first awaits the
+ * lazily-initialised store it reads. Bodies live in docs/canvasBuilder.ts.
  */
-import { isReadyVideo } from "../../kernel/media/pool";
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
-import { useLibrary } from "../../library/libraryStore";
-import { addItemToCanvas, placeScreenshotNode, specOfItem } from "../../library/canvasIn";
-import { assignFrameFromSpec } from "../../canvas/frameAssign";
 import { useDocs } from "../../docs/docsStore";
 import { useProjects } from "../../projects/projectsStore";
 import { reg } from "../define";
-import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { term } from "../../plugins/terminal/store";
-import { requireNode, requireSelectedVideoGens } from "./canvas";
-
-const itemId = z.string().describe("library item id (br_…)");
-
-async function requireItem(id: string) {
-  await useLibrary.getState().init();
-  const item = useLibrary.getState().items[id];
-  if (!item) throw new KernelError("NOT_FOUND", `No library item "${id}".`, "Library item ids start with br_; open the Library tab to see them.");
-  return item;
-}
+import { libraryAccess } from "../../state/libraryAccess";
 
 const BuiltCanvasSchema = z.object({
   id: z.string().describe("canvas id"),
@@ -39,94 +23,6 @@ const BuiltCanvasSchema = z.object({
 });
 
 export function registerBridgeCommands(bus: CommandBus): void {
-  reg(
-    bus,
-    {
-      name: "library.addItemToCanvas",
-      title: "Add Library item to canvas",
-      description: "Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin.",
-      params: z.object({ itemId }),
-      result: z.object({ nodeId: z.string().describe("the new node id") }),
-      undo: "internal",
-      availableWhen: "canvasOpen",
-      agentVisible: true,
-    },
-    async ({ itemId }) => ({ nodeId: addItemToCanvas(await requireItem(itemId)) }),
-  );
-
-  reg(
-    bus,
-    {
-      name: "library.assignItemFrame",
-      title: "Use Library image as frame / ingredient",
-      description: "Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first.",
-      params: z.object({ itemId, slot: z.enum(["first", "last", "ingredient"]).describe("frame slot, or ingredient") }),
-      undo: "internal",
-      availableWhen: "canvasOpen",
-      agentVisible: true,
-    },
-    async ({ itemId, slot }) => {
-      const item = await requireItem(itemId);
-      if ((item.mediaKind ?? "video") !== "image") throw new KernelError("UNSUPPORTED_ITEM", `Library item "${itemId}" is a video; frames and ingredients must be images.`, "Pick an image item.");
-      requireSelectedVideoGens();
-      assignFrameFromSpec(specOfItem(item), slot);
-    },
-  );
-
-  reg(
-    bus,
-    {
-      name: "library.screenshotToCanvas",
-      title: "Place screenshot beside its video",
-      description: "After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas.",
-      params: z.object({
-        itemId: z.string().describe("library id of the ingested screenshot"),
-        sourceItemId: z.string().describe("library id of the clip it was taken from"),
-        name: z.string().describe("card name"),
-        width: z.number().positive().describe("screenshot pixel width"),
-        height: z.number().positive().describe("screenshot pixel height"),
-      }),
-      result: z.object({ nodeId: z.string().nullable().describe("the new node id, or null when the source clip is not on the open canvas") }),
-      undo: "internal",
-      availableWhen: "canvasOpen",
-      agentVisible: false,
-    },
-    async (p) => {
-      await requireItem(p.itemId);
-      return { nodeId: placeScreenshotNode(p) };
-    },
-  );
-
-  reg(
-    bus,
-    {
-      name: "library.sendNodeToLibrary",
-      title: "Send to Library",
-      description: "File a ready media card — a generated clip or image, an uploaded video or image — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). Since FP1-2 the Inspector's Details tab offers it for anything not in the Library yet.",
-      params: z.object({ nodeId: z.string().describe("a ready genVideo / genImage card or a ready asset node id") }),
-      undo: "none",
-      availableWhen: "canvasOpen",
-      agentVisible: true,
-    },
-    async ({ nodeId }) => {
-      const n = requireNode(nodeId);
-      const d = n.data as { status?: string; kind?: string; blobKey?: string; path?: string };
-      // the media kind comes from the MANIFEST (a non-system out port), never a type literal (pack §4)
-      const kind = mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
-      if (kind === null) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a media card.`, "Only ready media cards (video or image) can be sent to the Library.");
-      if (kind === "image") {
-        // FP1-2: images take the librarify body the old double-click editor used (the same G8 identity rule)
-        if (d.status !== "ready") throw new KernelError("NOT_READY", `Image "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
-        const { librarifyNode } = await import("../../canvas/openMediaEditor");
-        if (!(await librarifyNode(n))) throw new KernelError("NOT_READY", `Image "${nodeId}" has no bytes to file.`, "Its stored bytes are missing — regenerate or re-import it.");
-        return;
-      }
-      if (!isReadyVideo(n) || !(d.blobKey || d.path)) throw new KernelError("NOT_READY", `Video "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
-      const { sendToLibrary } = await import("../../library/canvasBridge");
-      await sendToLibrary(nodeId);
-    },
-  );
-
   reg(
     bus,
     {
@@ -186,7 +82,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
     },
     async ({ docId }, ctx) => {
       await useDocs.getState().init();
-      await useLibrary.getState().init();
+      await libraryAccess().store.getState().init(); // FP1-6: the Library plugin's store, through the seam (a no-op while the plugin is off)
       const doc = useDocs.getState().docs[docId];
       if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Documents tab to see document ids.");
       if (doc.groups.length === 0) throw new KernelError("EMPTY_DOC", `Document "${doc.name}" has no lines yet.`, "Write the script first.");

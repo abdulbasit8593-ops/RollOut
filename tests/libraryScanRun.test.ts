@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/platform/platform", async (orig) => ({ ...(await orig<object>()), isTauri: true }));
 vi.mock("../src/worker/wiring", () => ({ getWorkerClient: vi.fn(() => null), startWorkerBridge: vi.fn() }));
-vi.mock("../src/library/libraryFs", async (orig) => ({
+vi.mock("../src/plugins/library/libraryFs", async (orig) => ({
   ...(await orig<object>()),
   scanRoot: vi.fn(async () => []),
   readRootManifest: vi.fn(async () => null),
@@ -19,8 +19,8 @@ vi.mock("../src/library/libraryFs", async (orig) => ({
 
 import { eventHub } from "../src/kernel/events/hub";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
-import { scanRoot } from "../src/library/libraryFs";
-import { useLibrary } from "../src/library/libraryStore";
+import { scanRoot } from "../src/plugins/library/libraryFs";
+import { useLibrary } from "../src/plugins/library/libraryStore";
 import { settingsService } from "../src/state/settingsWiring";
 import { getWorkerClient } from "../src/worker/wiring";
 

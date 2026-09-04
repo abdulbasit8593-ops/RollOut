@@ -19,6 +19,7 @@ import { displayName } from "../canvas/displayName";
 import { useVideoSlot } from "./useVideoSlot";
 import { MediaView } from "./MediaView";
 import { stepFullscreen } from "./fullscreenNav";
+import { libraryAccess } from "../state/libraryAccess";
 
 /** The node form: one canvas node through MediaView, siblings on the arrow keys. */
 function NodeFullscreen({ nodeId }: { nodeId: string }) {
@@ -119,10 +120,10 @@ export function FullscreenOverlay() {
         e.preventDefault();
         e.stopImmediatePropagation();
         const libId = fs.libraryItemId;
-        if (libId)
-          void Promise.all([import("../library/LibraryView"), import("../library/libraryStore")]).then(
-            ([{ takeScreenshot }, { useLibrary }]) => takeScreenshot(useLibrary.getState().items[libId] ?? null, v),
-          );
+        if (libId) {
+          const lib = libraryAccess(); // FP1-6: the Library is a plugin — core reaches it through the seam
+          void lib.takeScreenshot(lib.store.getState().items[libId] ?? null, v);
+        }
       } else if (matchesKey(e, "editor.seekBack5s") || matchesKey(e, "editor.seekFwd5s")) {
         e.preventDefault();
         e.stopImmediatePropagation();

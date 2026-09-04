@@ -10,6 +10,7 @@ import { KernelError } from "../kernel/protocol/errors";
 import { getNodeType } from "../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { canvasStore, createCanvasStore } from "../state/canvasStore";
+import { libraryAccess } from "../state/libraryAccess";
 import { MIN_TRIM_SPAN, SpeedSchema, TrimSchema, clipDuration, isDefaultSpeed, isWholeClip, type Trim } from "../media/editSchema";
 import { AdjustPatchSchema, AdjustSchema, RANGE_NAMES, adjustKey, adjustOf, defaultAdjust, isDefaultAdjust, mergeAdjust, type AdjustParams, type AdjustPatch } from "../media/grade/schema";
 
@@ -65,8 +66,7 @@ export async function mirrorNameToLibrary(nodeId: string, name: string, store: C
   const n = store.getState().nodes.find((x) => x.id === nodeId);
   const libId = (n?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
   if (!libId || !name) return;
-  const { useLibrary } = await import("../library/libraryStore");
-  useLibrary.getState().updateItem(libId, { name });
+  libraryAccess().store.getState().updateItem(libId, { name }); // FP1-6: through the seam — a no-op while the plugin is off
 }
 
 /**

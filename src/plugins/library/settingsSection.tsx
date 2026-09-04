@@ -1,7 +1,5 @@
-/** Library hygiene as a settings section (Phase 7) — registered through the kernel service by the library slice; the store loads lazily. */
-import { registerSettingsSection } from "../kernel/registry/settingsSections";
-
-function LibraryHygiene() {
+/** Library hygiene — the Settings card (a plugin contribution since FP1-6: `activate` registers it through ctx.settingsSections; the store loads lazily). */
+export function LibraryHygiene() {
   return (
     <div className="set-block">
       <div className="set-row">
@@ -24,5 +22,3 @@ function LibraryHygiene() {
     </div>
   );
 }
-
-registerSettingsSection({ id: "library-hygiene", title: "Library hygiene", order: 40, component: LibraryHygiene });

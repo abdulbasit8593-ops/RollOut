@@ -15,7 +15,7 @@ import { useLiveEdit, usePlayhead } from "../liveEdit";
 import { MIN_TRIM_SPAN, SPEED_MAX, SPEED_MIN, SPEED_PRESETS, clipDuration, type ClipEditData } from "../../media/editSchema";
 import { useMediaUrl } from "../../media/useMediaUrl";
 import { handleOf } from "../../kernel/media/pool";
-import { getPeaks } from "../../library/waveform";
+import { getPeaks } from "../../media/waveform";
 import { MAX_ZOOM, MIN_ZOOM, RangeDual, ZOOM_STEP } from "../RangeDual";
 import { SliderRow } from "../SliderRow";
 import { fmtTime } from "../format";

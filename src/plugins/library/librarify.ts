@@ -12,15 +12,15 @@
  * (Phase 5, G8; the mediaPlane test pins it).
  */
 import type { Node } from "@xyflow/react";
-import { canvasStore } from "../state/canvasStore";
-import { useApp } from "../state/appStore";
-import { useLibrary } from "../library/libraryStore";
-import { useProjects } from "../projects/projectsStore";
-import { getStorage } from "../storage/storage";
-import { primePosterUrl } from "../media/posterUrls";
-import { fingerprintBlob, fingerprintPath } from "../library/libraryFs";
-import { isTauri, statFile, toMediaSrc } from "../platform/platform";
-import { clipDuration } from "../media/editSchema";
+import { canvasStore } from "../../state/canvasStore";
+import { useApp } from "../../state/appStore";
+import { useLibrary } from "./libraryStore";
+import { useProjects } from "../../projects/projectsStore";
+import { getStorage } from "../../storage/storage";
+import { primePosterUrl } from "../../media/posterUrls";
+import { fingerprintBlob, fingerprintPath } from "./libraryFs";
+import { isTauri, statFile, toMediaSrc } from "../../platform/platform";
+import { clipDuration } from "../../media/editSchema";
 
 function hashIdentity(str: string): string {
   let a = 5381;

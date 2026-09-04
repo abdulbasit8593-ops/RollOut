@@ -13,7 +13,6 @@
 import { useEffect } from "react";
 import { useApp } from "../state/appStore";
 import { pasteAt } from "../canvas/clipboard";
-import { useLibrary } from "../library/libraryStore";
 import { useProjects } from "../projects/projectsStore";
 import { canvasStore } from "../state/canvasStore";
 import { lastMouse } from "../canvas/mouseTracker";
@@ -48,12 +47,7 @@ export function useShortcuts(): void {
           e.preventDefault();
           return;
         }
-        const lib = useLibrary.getState();
-        if (lib.editingId) {
-          lib.openEditor(null);
-          e.preventDefault();
-          return;
-        }
+        // (FP1-6: the Library's preview pane handles its own Esc — the plugin owns that keyboard)
         if (app.view === "canvas" && app.libOpen.canvas) {
           app.setLibOpen("canvas", false);
           e.preventDefault();
