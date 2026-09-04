@@ -63,6 +63,10 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 - `ui.component` — the **name** of the React component. The kernel never sees React; `FlowCanvas.tsx` maps names to components (`NODE_COMPONENTS`) and builds React Flow's `nodeTypes` table from `listNodeTypes()`.
 - `ui.minimapColor` — a CSS colour, or `{ fromData: "avgColor", fallback: "#4a4a55" }`. An unknown type is neutral grey.
 
+## The Inspector reads manifests too (FP1-2)
+
+The canvas Inspector shows a node's **sections** by `appliesTo` rules, and the `dataTypes` rule is answered from the manifest: `mediaTypeOf(node)` resolves the node's first non-system out port through `resolvePortType` (an asset by `data.kind`; a generator's out port is kernel-owned, so a generator is not media). Add a port to a manifest and the Inspector follows — see [inspector.md](inspector.md).
+
 ## When a type has NO manifest: the I20 placeholder
 
 A node whose `type` is not registered (its plugin is disabled or uninstalled) renders `UnknownNode` (`src/canvas/nodes/UnknownNode.tsx`) — React Flow's unknown-type lane, served as the node-type table's permanent `default`. The card shows the type id, says the data and connections are preserved, and offers an **Open Settings → Plugins** button (a `view.set` command, per I18). The node's data, position, size and edges are kept byte for byte; it stays selectable, movable and deletable; hidden generic handles keep its stored edges *drawing*; and re-enabling the plugin restores the real card. A canvas never crashes or loses work because a plugin is missing (I20; `tests/unknownNodeType.test.ts`).

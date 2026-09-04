@@ -3,7 +3,10 @@
 > Working plan (session continuity). Spec: `docs/FEATURE_PACK_1_PROMPT.md` §3.2 + Phase
 > FP1-2 + §4 conventions. Ground truth for every claim below: a three-reader harvest
 > (panels/fullscreen · library/media · commands/tests) of the code on 2026-09-05.
-> **Status: IN PROGRESS — the user gave the go ("finish the next FP1-2 as well").**
+> **Status: IMPLEMENTED (2026-09-05) — tasks 1–5 committed (a5943eb foundations · 640fcc2
+> registries · ae8e372 commands · 7e79bef MediaView + fullscreen · d126b21 the panel), task 6
+> docs written; the three-lens review's fixes land in the final `fp1-2:` commit. ch17's FP1-2
+> section is the as-built record; the decisions below all held.**
 
 ## Harvest facts that shape the plan (the spec did not know these)
 

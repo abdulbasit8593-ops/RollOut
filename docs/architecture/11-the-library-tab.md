@@ -1,5 +1,8 @@
 # Chapter 11 — The Library tab: content-addressed catalog, scanning, sidecar manifests, filters, the clip editor, export, and the canvas bridge
 
+> **FP1-2 note (2026-09-05):** the canvas no longer mounts the Library clip editor and node double-click no longer opens it — the **Inspector** panel (`src/inspector/`, `docs/handbook/inspector.md`) follows the selection with `MediaView` as the one preview box, and double-click goes fullscreen (`media.fullscreen`). The editor described here still exists for the Library tab and the Documents embed until FP1-6 replaces it. Paths and line anchors below are as-built history.
+
+
 > **Files covered:** [src/library/types.ts](../../src/library/types.ts) · [src/library/libraryCore.ts](../../src/library/libraryCore.ts) · [src/library/libraryFs.ts](../../src/library/libraryFs.ts) · [src/library/libraryStorage.ts](../../src/library/libraryStorage.ts) · [src/library/libraryStore.ts](../../src/library/libraryStore.ts) · [src/library/LibraryView.tsx](../../src/library/LibraryView.tsx) · [src/library/Timeline.tsx](../../src/library/Timeline.tsx) · [src/library/waveform.ts](../../src/library/waveform.ts) · [src/library/AutoInput.tsx](../../src/library/AutoInput.tsx) · [src/library/StarRow.tsx](../../src/library/StarRow.tsx) · [src/library/exporter.ts](../../src/library/exporter.ts) · [src/library/canvasBridge.ts](../../src/library/canvasBridge.ts) · [src/canvas/ToolsRail.tsx](../../src/canvas/ToolsRail.tsx) (the `CanvasLibPanel` embed) · [src/canvas/frameAssign.ts](../../src/canvas/frameAssign.ts) (`assignFrameFromSpec`, used by the embed's right-click items) · [tests/library.test.ts](../../tests/library.test.ts)
 > **Read this after:** chapters 01, 03, 04, 08   **Time to read:** ~70 min
 

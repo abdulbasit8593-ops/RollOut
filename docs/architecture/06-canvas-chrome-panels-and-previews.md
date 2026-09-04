@@ -1,5 +1,8 @@
 # Chapter 06 — Around the canvas: dock, tabs strip, rails, context menu, clipboard, previews and fullscreen
 
+> **FP1-2 note (2026-09-05):** the canvas no longer mounts the Library clip editor and node double-click no longer opens it — the **Inspector** panel (`src/inspector/`, `docs/handbook/inspector.md`) follows the selection with `MediaView` as the one preview box, and double-click goes fullscreen (`media.fullscreen`). The editor described here still exists for the Library tab and the Documents embed until FP1-6 replaces it. Paths and line anchors below are as-built history.
+
+
 > **Files covered:** `src/BrollCanvasApp.tsx` (the layout), `src/canvas/DockBar.tsx`, `src/canvas/dockDrag.ts`, `src/canvas/TopBar.tsx`, `src/canvas/TabsBar.tsx`, `src/canvas/StatusBar.tsx`, `src/canvas/Toasts.tsx`, `src/canvas/ContextMenu.tsx`, `src/canvas/CanvasActions.tsx`, `src/canvas/ModelPicker.tsx`, `src/canvas/RenameBar.tsx`, `src/canvas/LeftRail.tsx`, `src/canvas/ToolsRail.tsx`, `src/canvas/LinesNav.tsx`, `src/canvas/clipboard.ts`, `src/canvas/openMediaEditor.ts`, `src/canvas/frameAssign.ts`, `src/preview/displayable.ts`, `src/media/Fullscreen.tsx`, `src/media/SizeCtl.tsx` (the retired `NodeEditor`, `GalleryDock`, `LeftPanel`, `RightPanel`, `HoverPreview` and `PlayerModal` files were removed in Phase 0 — see chapter 17)
 > **Read this after:** chapters 04 and 05   **Time to read:** ~75 min
 

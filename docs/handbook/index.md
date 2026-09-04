@@ -10,7 +10,7 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | Page | What it covers | Status |
 | --- | --- | --- |
 | [commands.md](commands.md) | `CommandSpec`, invocation/result envelopes, naming, the bus pipeline, registering, the I12 scope | Phase 2: the bus is live |
-| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 92 core commands after Phase 10 (+ the plugin commands, marked) |
+| [command-catalog.md](command-catalog.md) | every core command with params, undo mode, availability, agent visibility | Phase 2 (drift-tested); 102 core commands after FP1-2 (+ the plugin commands, marked) |
 | [events.md](events.md) | the hub (subscribe/emit/throttle), the live catalog with payloads and delivery modes, the `canvas.changed` warning | Phase 3: the hub is live; Phase 4 added `run.*` + `engine.modeChanged` |
 | [runs-and-processes.md](runs-and-processes.md) | the run registry (guarantee/enrich split), the state machine, cancellation end to end, the Processes tab, `KernelApi`/`system.snapshot`, the `NOT_CONFIGURED` story | Phase 4: runs are live |
 | [media-plane.md](media-plane.md) | handles, the kernel URL cache, the probe cache, video slots, the seven golden rules with instruments, the life of one video, the named exceptions | Phase 5: the media plane is live |
@@ -24,5 +24,6 @@ The kernel is small on purpose. Everything a plugin or an agent can do goes thro
 | [agent-gateway.md](agent-gateway.md) | the localhost MCP server: connecting Claude Code or curl, the per-launch bearer token, the 14 tools, NO_PROJECT, recipes, the ⚡ badge, the security model | Phase 10: the gateway is live |
 | [workers.md](workers.md) | OS workers: the media-worker binary, the supervisor (heartbeats, crash restarts, metrics), NDJSON, byte-for-byte hash parity, the kernel.workerHash flag + fallback, worker.kill | Phase 11: workers are live |
 | [generation-providers.md](generation-providers.md) | the gen-kit / provider split: the GenerationProvider contract, the kit-owned poll loop, models.json + capabilities, the node-type factory + v6 aliases, the runtime seam, the I15 wall, and "write the Higgsfield plugin in an afternoon" | FP1-1: providers are live |
+| [inspector.md](inspector.md) | the canvas Inspector: MediaView (the one preview box), Edit / Details, trim + speed, contributing a section (`appliesTo`, the scroll rule), the slider undo contract (I19), fullscreen exits and keys, displayName | FP1-2: the Inspector is live |
 
 Source of truth for every shape: `src/kernel/protocol/` (zod schemas with `.describe()` on every field). The folder rule — no React, React Flow, Tauri, zustand or slice imports under `src/kernel/` — is enforced by `tests/kernelImports.test.ts`. The bus lives in `src/kernel/commands/`; the app registers its commands from `src/commands/` (Phase 2).

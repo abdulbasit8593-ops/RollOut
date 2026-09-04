@@ -41,7 +41,7 @@ Probing is deterministic, so its result — `{ meta, posterKey }` — is cached 
 
 ### Video slots (`videoSlots.ts`)
 
-Decoders are the scarce resource. Every mounted `<video>` reports a slot: the six live sites (`AssetNode` hover, `GenVideoNode` hover, `Fullscreen`, the Library hover card, the Library editor, the Documents clip card — through `useVideoSlot(surface, active)`) and the offscreen creators (`probe.ts`, `exporter.ts`, the screenshot scratch element). `stats().activeVideoSlots` is trustworthy since the editor double mount is gone (the canvas-wrap editor mounts only on the canvas tab; the Library tab and the Documents embed mount their own).
+Decoders are the scarce resource. Every mounted `<video>` reports a slot: the seven live sites (`AssetNode` hover, `GenVideoNode` hover, the legacy `Fullscreen` src form, **`MediaView`** — the Inspector preview and the node fullscreen, FP1-2 — the Library hover card, the Library editor, the Documents clip card — through `useVideoSlot(surface, active)`) and the offscreen creators (`probe.ts`, `exporter.ts`, the screenshot scratch element). `stats().activeVideoSlots` is trustworthy: the canvas no longer mounts the Library editor at all (FP1-2 — the Inspector's MediaView shows the selection, and it YIELDS to a hover preview or the fullscreen viewer, so previewing holds ≤ 1 slot); the Library tab and the Documents embed mount their own editor.
 
 ## The seven golden rules — and their instruments
 

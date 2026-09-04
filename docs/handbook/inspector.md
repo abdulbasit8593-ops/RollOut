@@ -1,0 +1,85 @@
+---
+name: bcv-handbook-inspector
+description: The canvas Inspector of B-Roll Canvas (FP1-2) — the one right-hand panel that follows the selection, MediaView (the one preview box), trim + speed, the Edit | Details tabs, how a plugin contributes an Inspector section (appliesTo, order, the scroll rule), the gesture-level undo contract, fullscreen with its exits and keys, displayName; use when adding an Inspector section, editing media parameters, or wiring a preview.
+---
+
+# The Inspector (FP1-2)
+
+**In one sentence:** the Inspector is the panel on the right of the canvas that shows *the one node you selected* — its preview, its editable settings (Edit) and what is known about it (Details) — and everything inside it is a **section** some code contributed for a kind of node, never a branch inside the panel.
+
+## Words first
+
+- **Inspector** — the core `canvas-right` panel (`src/inspector/InspectorPanel.tsx`). It replaced the old "double-click opens the Library editor on the canvas" flow. The rail button on the far right hides/shows it; its width is remembered.
+- **MediaView** — the ONE preview box (`src/media/MediaView.tsx`): a fixed-aspect area on a neutral background, the media fitted inside (`object-fit: contain`), **no rounded corners, no bezel** (reference screenshot ref-01). The Inspector, the fullscreen viewer and (in FP1-6) the Library all show media through it.
+- **Section** — one block of the Inspector body: a title and a React component that receives `{ nodeId }`. Sections live in a kernel registry (`src/kernel/registry/inspectorSections.ts`); each declares which tab it belongs to, its order, and **which nodes it applies to**.
+- **`appliesTo`** — the section's rule: `nodeTypes` (type ids; the old `imageGen`/`videoGen` aliases resolve), `dataTypes` (`image`, `video`, or `media` = either — decided from the node's **manifest**: the resolved type of a non-system out port, so an asset answers by `data.kind`, a result card by its port, and a generator — whose out port is kernel-owned — is not media), or a code `predicate(node)`. The three are an OR; `predicate: () => true` means every node.
+- **Adjust tabs** — the Edit tab's grading strip (`adjustTabs` registry). Basic and HSL are placeholders until FP1-3; Curves / Color wheel / Mask will be contributions later. Only registered tabs render.
+- **Trim** — the playable window of a clip, `data.trim = { inSec, outSec }` in seconds of the ORIGINAL clip; absent = the whole clip. **Speed** — `data.speed`, 0.1× … 8×; absent = 1×. Both are *how the clip is played*, never a change to the stored bytes (I16).
+- **Live edit** — while you drag a slider the value lives in `useLiveEdit`, not in the canvas store; the preview follows it; the commit dispatches a command. That is how one drag becomes exactly one undo step (I19).
+- **Display name** — `displayName(node)` (`src/canvas/displayName.ts`): `data.name` if set; else a generator shows the first 8 words of its prompt, a result card its parent generator's name + ` · n`, an asset its file name, a note its first line; an empty generator reads "Untitled image/video generator" in muted text. One function, used by the Inspector header, fullscreen and `graph.get`.
+
+## What you see
+
+- **Header:** the display name (click to rename — Enter commits through `node.rename`, Esc cancels; a derived name is italic/muted), the **Edit | Details** control (`inspector.setTab`), the hide button.
+- **Body:** MediaView for media nodes, then the tab's sections in order. Nothing selected: "Select a node"; several: "N nodes selected — pick one".
+- **Edit tab:** *Trim & speed* (video only): the two-handle range with the playhead (click the track to seek), In/Out boxes, the speed slider with 0.5 / 1 / 2 / 4 presets. *Adjust* (any media): the tab strip.
+- **Details tab:** *Name & info* (every node): the name override, type, dimensions, real vs requested length, size. *Provenance* (result cards): prompt, model, aspect, batch position, **Show run**, **Re-run with same settings**. *Library* (media): the metadata form for library-backed nodes — description, categories, tags, stars, colour, facts — or **Send to Library**.
+
+## The scroll rule (write it into every scrollable panel)
+
+The panel is a flex column; every link of the chain carries `min-height: 0`; the body is `flex: 1 1 auto; min-height: 0; overflow-y: auto`. Without `min-height: 0` a flex child refuses to shrink below its content and the panel grows off screen instead of scrolling. (`.inspector` / `.insp-body` in `src/styles.css`.)
+
+## Contributing a section (plugin recipe)
+
+```ts
+// in activate(ctx):
+ctx.inspectorSections.add({
+  id: "forecast",                 // kebab-case, unique
+  tab: "details",                 // "edit" | "details"
+  order: 30,                      // lower = higher up
+  appliesTo: { nodeTypes: ["weather.forecast"] },   // or dataTypes: ["video"], or predicate: (n) => …
+  title: "Forecast",
+  component: ForecastSection,     // React component receiving { nodeId }
+});
+```
+
+Declare it in the manifest too (`contributes.inspectorSections: [{ id, tab, title, order? }]`) so Settings → Plugins and the consent screen can list it. The section vanishes when the plugin deactivates. Inside the component read node data through the canvas store's hook (`useCanvas`) and change it ONLY by dispatching commands — for a slider follow the contract below. Core code calls `registerInspectorSection(...)` directly (`src/inspector/register.ts` is the example).
+
+## The undo contract for sliders (I19)
+
+`SliderRow` (`src/inspector/SliderRow.tsx`) is the one slider row: label, gradient track, thumb, numeric box, double-click on the label resets, arrow keys step, Shift+arrows step big. Its two callbacks are the contract:
+
+1. `onInput(value)` fires while the value moves — write it to `useLiveEdit.setLive(nodeId, { … })`. MediaView reads that override on top of node data, so the preview follows the thumb. **No store write, no snapshot.**
+2. `onCommit(value)` fires once when the gesture ends (pointer up, key released, box entered/blurred, preset clicked) — dispatch the command (`trim.set`, `speed.set`). Its body snapshots ONCE and only when the value really changed, writes the store, and the override clears.
+
+Undo therefore restores the value from *before* the gesture. (A live store patch plus a snapshot at commit would capture the post-drag state and undo would be a no-op — that is why the live value lives outside the store.) `tests/inspector.commands.test.ts` proves it on a `createCanvasStore()` of its own: fifty steps, zero undo entries; one commit, one entry.
+
+## Commands (all agent-visible, in `docs/handbook/command-catalog.md`)
+
+| Command | What |
+| --- | --- |
+| `node.rename {nodeId, name}` | the display-name override; empty clears it on generators/notes; one undo step; the Library twin follows |
+| `trim.set {nodeId, inSec, outSec}` | the playable window; Out clamps to the clip; the whole clip clears it; video only; one undo step |
+| `speed.set {nodeId, speed}` | 0.1–8; 1 clears it; video only; one undo step |
+| `inspector.setTab {tab}` | edit / details |
+| `inspector.setAdjustTab {tab}` | a registered adjust tab, else NOT_FOUND |
+| `media.fullscreen {nodeId}` | ready media only (UNSUPPORTED_NODE otherwise) |
+| `media.exitFullscreen {}` | closes it, says whether anything was open |
+
+The ranges come from `src/media/editSchema.ts` (`TrimSchema`, `SpeedSchema`) — the UI, the commands, the agent descriptions and the tests all derive from those schemas; a range typed into UI code is a bug.
+
+## Fullscreen
+
+Double-click a media node (or its card's ⛶ button, or the Inspector's preview) → `media.fullscreen`. The viewer is MediaView again — trim, speed (and FP1-3 grading) apply. **Exits:** Esc, a double-click on the media, a click on the backdrop, or the toggle key. **The toggle key is Shift+F** (rebindable in Settings → Shortcuts as "Media · fullscreen") — plain F was already "fit everything in view" and the editor's screenshot key, so it stayed theirs. **Left/Right** step through the sibling result cards of the same batch (by seq), else through every displayable node in canvas order, wrapping; the 3-frame seek keys (also Left/Right by default) yield inside the node viewer — rebind them if you want both. The Library editor and Studio's sequence player still open the viewer with a plain `src` (their `loop`/`onEnded` contract is unchanged).
+
+## One decoder (I17)
+
+MediaView holds the single video slot for its surface (`canvas.inspector`, `canvas.fullscreen`). While a card's hover preview plays or the fullscreen viewer is open, the Inspector's MediaView **yields** — it shows the poster instead of a `<video>` — so `activeVideoSlots` stays ≤ 1 while previewing. Generated clips are unprobed; MediaView reads the real length on `loadedmetadata` and stamps it as `data.mediaDurationSec` through the no-snapshot patch path (`durationSec` keeps meaning "requested").
+
+## Honest limits (today)
+
+- The Library tab still shows its OLD clip editor (with its own waveform timeline); only the canvas mount moved to MediaView. FP1-6 replaces that editor with the Inspector; the trim range here has no waveform yet.
+- The Library metadata form writes straight to the library store, as the old editor did — the Library keeps no undo history.
+- "Created" in Name & info reads "—": no node records a creation time yet.
+- `enableToggle` (the CapCut-style bypass checkbox) is accepted in a section spec but rendered by FP1-3's adjust sections, which own the `adjust.setEnabled` command.
+- `ctx.adjustTabs` is not an SDK member yet — FP1-3's tabs are core; a plugin tab is a later pack.

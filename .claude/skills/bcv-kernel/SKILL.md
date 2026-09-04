@@ -5,7 +5,7 @@ description: Guards the B-Roll Canvas kernel rules — invariants I1–I14, "com
 
 # bcv-kernel
 
-Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen/engine.ts`, `src/gen/jobQueue.ts`.
+Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/plugins/gen-kit/engine.ts`, `src/plugins/gen-kit/jobQueue.ts`, `src/inspector/**`.
 
 ## The five rules
 1. Components read stores and call actions/commands; they never touch storage or Tauri directly.
@@ -15,7 +15,7 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 5. Kernel code (`src/kernel/`) imports no React, no `@xyflow/react`, no `@tauri-apps/*`, no slice stores — inject probes/adapters from app code instead.
 
 ## Money paths (ask first)
-`src/gen/flow/flowConfig.ts` (`testMode: true` HARD RULE) and `src/gen/flow/flowClient.ts` (`WIRE_MODEL`). Anything that changes what is sent to FlowPilot, including which default video model a node runs, is ask-first.
+`src/plugins/google-flow-nodes/config.ts` (`testMode: true` HARD RULE), `src/plugins/google-flow-nodes/client.ts` (the wire) and its `models.json` (wire ids). Anything that changes what is sent to FlowPilot, including which default video model a node runs, is ask-first.
 
 ## The protocol package (Phase 1)
 `src/kernel/protocol/` is the vocabulary: `KernelError` (`{code, message, detail?}`, message never carries the code), `RunStatus` + `assertTransition`, `EVENT_NAMES` + `assertPayloadSerializable` (no bytes in events), `MediaHandle` + `handleId`, `CommandSpec`/invocation/result envelopes, the manifest zod schemas (`parsePluginManifest` names field + fix). Add new shapes there, `.describe()` every zod field, and keep `tests/kernelImports.test.ts` green (it greps `src/kernel/**` for forbidden runtime imports). Handbook pages: `docs/handbook/`.
@@ -83,9 +83,9 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/gen
 
 ## Feature Pack 1 principles (docs/FEATURE_PACK_1_PROMPT.md, in progress; invariants I15–I20 in CLAUDE.md)
 - **Schema first**: every parameter set (AdjustSchema, trim, speed, ModelCatalog, provider extras) is a zod schema with `.describe()` + explicit min/max/default — UI, commands, agent docs and tests all DERIVE from it; a range duplicated in UI code is a bug.
-- **Sections, not branches**: anything varying by node type is an `inspectorSections`/`adjustTabs`/`sidebarPanels` contribution with `appliesTo`, never a `type ===` check (the legacy ~65 checks are backlog; add zero).
-- **Gesture-level undo (I19)**: slider `onInput` → no-snapshot `updateNodeData` patch; `onCommit` (pointer-up/blur/Enter) → the registered command with `undo:"boundary"`. One drag = exactly one `past` entry.
-- **One renderer, one decoder (I17)**: the grade renderer is an app-wide singleton; Inspector preview, fullscreen and grading share the single video slot; graded thumbnails are an in-memory LRU, never the blob store (I16).
+- **Sections, not branches** (LIVE since FP1-2): anything varying by node type is an `inspectorSections`/`adjustTabs`/`sidebarPanels` contribution with `appliesTo` (`src/kernel/registry/inspectorSections.ts`; `dataTypes` is decided from the manifest by `mediaTypeOf`), never a `type ===` check (the legacy ~65 checks are backlog; add zero).
+- **Gesture-level undo (I19, as built in FP1-2)**: slider `onInput` → the transient `useLiveEdit` override (the preview reads it; the STORE is untouched); `onCommit` (pointer-up/key-up/blur/Enter) → the registered command, `undo:"internal"`, whose body snapshots ONCE and only on a real change (the roster test forbids `"boundary"`). One drag = exactly one `past` entry, and undo restores the PRE-gesture value — a live store patch + a commit snapshot would capture the post-drag state (`tests/inspector.commands.test.ts` proves it on a private `createCanvasStore()`).
+- **One renderer, one decoder (I17)**: the grade renderer is an app-wide singleton; `MediaView` (the one preview box) holds the single video slot per surface and YIELDS to a hover preview / the fullscreen viewer; graded thumbnails are an in-memory LRU, never the blob store (I16).
 - **Preview = export by construction**: per-pixel effects bake into one 33³ LUT used by both paths; only spatial passes (sharpen/clarity/vignette/grain) may differ and are documented "near-identical".
 - **Nothing provider-specific in core (I15, ARMED since FP1-1)**: provider vocabulary lives only in `src/plugins/google-flow-nodes/` — `tests/providerIsolation.test.ts` is the gate; a whitelist row needs a written reason and self-checks for staleness. Every model question is answered by the gen-kit catalog from the ACTIVE provider's models.json (core never spells a model id); money-path questions (testMode/concurrency/spendWord) go through `gen-kit/runtime.ts`. Generator types are `flow.imageGen`/`flow.videoGen` (v6; old ids are one-version aliases — DATA may carry them, new CODE may not).
 

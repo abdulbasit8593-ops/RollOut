@@ -91,7 +91,19 @@
   never carried); plugin registrations live in activate() via arm functions
   returning disposers, NEVER at module evaluation (disabling must disable;
   tests arm via tests/setup.ts); type ids and default models come from
-  generatorTypeId()/the catalog, never spelled.
+  generatorTypeId()/the catalog, never spelled. After FP1-2: the Inspector
+  (src/inspector/) is the canvas's right panel — sections come from the
+  inspectorSections registry with appliesTo (dataTypes decided from the
+  MANIFEST via mediaTypeOf; never a type check in the panel); MediaView
+  (src/media/MediaView.tsx) is the ONE preview box and yields its <video>
+  while a hover preview or the fullscreen viewer holds a slot; trim/speed
+  ranges come from src/media/editSchema.ts (schema first); a slider's LIVE
+  value lives in useLiveEdit, never the store — the commit command snapshots
+  once (one drag = one undo step, I19; undo restores the pre-gesture value);
+  the data-changing commands are undo:"internal" (the roster forbids
+  "boundary"); node double-click = media.fullscreen (Shift+F toggles);
+  displayName(node) is the one derived name; SCHEMA_VERSION 7 is stamp-only
+  and the v6 aliases stay until the next release.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

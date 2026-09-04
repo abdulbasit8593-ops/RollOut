@@ -124,7 +124,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `library.addItemToCanvas` | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
 | `library.assignItemFrame` | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
 | `library.screenshotToCanvas` | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
-| `library.sendNodeToLibrary` | `nodeId` | none | canvasOpen | yes | File a ready video card (a generated clip or an uploaded video) into the Library under a Canvas · <name> root. |
+| `library.sendNodeToLibrary` | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). Since FP1-2 the Inspector's Details tab offers it for anything not in the Library yet. |
 
 ## `prompts.*`
 
