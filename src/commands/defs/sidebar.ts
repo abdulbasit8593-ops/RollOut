@@ -55,11 +55,13 @@ export function registerSidebarCommands(bus: CommandBus): void {
     },
     ({ id }) => {
       const app = useApp.getState();
+      // a remembered panel that is no longer registered (a plugin's, after disable) shows nothing — it counts as collapsed
+      const open = app.sidebarPanel && getSidebarPanel(app.sidebarPanel) ? app.sidebarPanel : null;
       let next: string | null;
       if (id !== undefined) {
         requirePanel(id);
-        next = app.sidebarPanel === id ? null : id;
-      } else if (app.sidebarPanel) next = null;
+        next = open === id ? null : id;
+      } else if (open) next = null;
       else {
         const first = listSidebarPanels()[0]?.id ?? null;
         next = getSidebarPanel(app.sidebarLast) ? app.sidebarLast : first;

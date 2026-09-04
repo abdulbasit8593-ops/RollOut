@@ -128,14 +128,18 @@ let toastSeq = 1;
 
 // FP1-4: the left dock's persisted choices (a private window simply forgets them)
 const SIDEBAR_DEFAULT = "navigator";
+/** the persisted choice: absent = the default (Navigator), "" = collapsed, else the panel id */
+export const parseSidebarChoice = (raw: string | null): string | null => (raw === null ? SIDEBAR_DEFAULT : raw === "" ? null : raw);
 const readSidebar = (): string | null => {
   try {
-    const v = localStorage.getItem("bcv:sidebarPanel");
-    return v === null ? SIDEBAR_DEFAULT : v === "" ? null : v;
+    return parseSidebarChoice(localStorage.getItem("bcv:sidebarPanel"));
   } catch {
     return SIDEBAR_DEFAULT;
   }
 };
+export const SIDEBAR_MIN_W = 220;
+/** the dock may take up to 60 % of the window (no window = tests: no upper clamp) */
+export const clampSidebarW = (w: number): number => Math.round(Math.min(typeof window === "undefined" ? Infinity : Math.round(window.innerWidth * 0.6), Math.max(SIDEBAR_MIN_W, w)));
 const persistSidebar = (id: string | null) => {
   try {
     localStorage.setItem("bcv:sidebarPanel", id ?? "");
@@ -231,7 +235,7 @@ export const useApp = create<AppState>((set) => ({
       return { sidebarPanel: id, sidebarLast: id ?? st.sidebarLast, libOpen: { ...st.libOpen, canvas: id === "library" } };
     }),
   setSidebarW: (w) => {
-    const clamped = Math.round(Math.min(Math.round(window.innerWidth * 0.6), Math.max(220, w)));
+    const clamped = clampSidebarW(w);
     try {
       localStorage.setItem("bcv:sidebarW", String(clamped));
     } catch {

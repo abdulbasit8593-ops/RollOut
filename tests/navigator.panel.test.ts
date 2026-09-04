@@ -21,6 +21,10 @@ describe("the panel in the source (I18, F10, F12, decision 6)", () => {
     expect(src).toContain("searchNavigator(");
     expect(src).toContain("const SEARCH_DEBOUNCE_MS = 60");
     expect(src).toContain("isEditableTarget(e)");
+    expect(src).toContain('matchesKey(e, "nav.focusSearch")'); // F12: the search key is rebindable, never a hard-coded "/"
+    expect(src).toContain('matchesKey(e, "canvas.deleteSelection")'); // and so is delete
+    expect(src).toContain("selectionSyncPlan("); // the sync runs on selection changes only (review S1)
+    expect(src).toMatch(/\}, \[selectedJoined\]\);/);
     expect(src).toContain("list.length > WINDOW_THRESHOLD");
     expect(src).not.toMatch(/canvasStore\.getState\(\)|\.mutate\(|updateNodeData|\.snapshot\(/); // the panel READS through useCanvas and never writes the store
     expect(src).not.toMatch(/type === "/); // no type literals — icons and colours come from the manifests

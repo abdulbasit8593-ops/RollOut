@@ -6,7 +6,7 @@
  * on array identity, and the §4 budget (≤ 2 ms at 500 nodes — logged).
  */
 import { describe, expect, it } from "vitest";
-import { buildNavigator, searchNavigator, tokenize, visibleRows, type NavEdge, type NavNode } from "../src/navigator/selector";
+import { buildNavigator, searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavEdge, type NavNode } from "../src/navigator/selector";
 import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
 import "../src/canvas/nodeManifests";
 
@@ -56,11 +56,20 @@ describe("buildNavigator", () => {
     expect(buildNavigator(NODES, [...EDGES])).not.toBe(a);
   });
 
-  it("a result whose generator is gone stays top level; a generator listed after its cards still precedes them", () => {
+  it("a result whose generator is gone stays top level; a generator listed after its cards still precedes them; only GENERATORS parent (review R4)", () => {
     const m = buildNavigator([C1, G1], EDGES);
     expect(m.rows.map((r) => r.id)).toEqual(["g1", "c1"]);
     const orphan = buildNavigator([C1], []);
     expect(orphan.rows[0]).toMatchObject({ id: "c1", depth: 0, parentId: null });
+    // a card whose genId points at another CARD (a corrupt or foreign document) must not vanish under a parent that is never emitted
+    const odd = node("odd", "genImage", { status: "ready", genId: "c1", batchId: "b", seq: 3, prompt: "p", model: "m", aspect: "1:1", name: "odd" });
+    const m2 = buildNavigator([G1, C1, odd], [...EDGES, result("c1", "odd")]);
+    expect(m2.rows.map((r) => r.id)).toEqual(["g1", "c1", "odd"]);
+    expect(m2.byId.get("odd")).toMatchObject({ depth: 0, parentId: null });
+    // two cards pointing at each other both stay visible
+    const x = node("x", "genImage", { status: "ready", genId: "y", batchId: "b", seq: 1, prompt: "p", model: "m", aspect: "1:1", name: "x" });
+    const y = node("y", "genImage", { status: "ready", genId: "x", batchId: "b", seq: 2, prompt: "p", model: "m", aspect: "1:1", name: "y" });
+    expect(buildNavigator([x, y], []).rows.map((r) => r.id)).toEqual(["x", "y"]);
   });
 });
 
@@ -87,8 +96,20 @@ describe("searchNavigator / visibleRows", () => {
   });
 });
 
+describe("selectionSyncPlan (review S1)", () => {
+  it("names the first selected row in tree order and the collapsed parent to expand first; nothing when nothing is selected", () => {
+    const m = buildNavigator(NODES, EDGES);
+    expect(selectionSyncPlan(m, new Set(), new Set())).toEqual({ rowId: null, expandParent: null });
+    expect(selectionSyncPlan(m, new Set(["a"]), new Set())).toEqual({ rowId: "a", expandParent: null });
+    expect(selectionSyncPlan(m, new Set(["c2"]), new Set())).toEqual({ rowId: "c2", expandParent: null }); // the parent is open
+    expect(selectionSyncPlan(m, new Set(["c2"]), new Set(["g1"]))).toEqual({ rowId: "c2", expandParent: "g1" }); // folded → expand g1 first
+    expect(selectionSyncPlan(m, new Set(["t", "c1"]), new Set(["g1"]))).toEqual({ rowId: "c1", expandParent: "g1" }); // tree order, not selection order
+    expect(selectionSyncPlan(m, new Set(["ghost"]), new Set())).toEqual({ rowId: null, expandParent: null });
+  });
+});
+
 describe("the §4 budget", () => {
-  it("builds 500 nodes (100 generators × 4 cards + 100 assets, 400 result edges) and logs the cost against the 2 ms budget", () => {
+  it("builds 600 nodes (100 generators × 4 cards + 100 assets, 400 result edges — past the spec's 500) and logs the cost against the 2 ms budget", () => {
     const nodes: NavNode[] = [];
     const edges: NavEdge[] = [];
     for (let i = 0; i < 100; i++) {

@@ -2,7 +2,7 @@
 
 > Working plan (session continuity). Spec: `docs/FEATURE_PACK_1_PROMPT.md` §3.4, §4 conventions,
 > Phase FP1-4, ledger F10 / F11 / F12, Appendix A; ref-05 (Figma's left sidebar) as described in
-> §1. **Status: IN PROGRESS — the user's go: "ok lets move on to FP1-4".**
+> §1. **Status: BUILT 2026-09-05** (the user's go: "ok lets move on to FP1-4") — tasks 1+2 in 3472d98 (the dock, the registry, the selector, copy scopes, the commands), task 3 in 504cd44 (the Navigator panel), task 4 (docs + the three-lens review + gates) in the last commit; the as-built record is ch17's FP1-4 section.
 
 ## What the harvest found (re-verified by grep)
 
@@ -58,7 +58,7 @@
    window + overscan under a spacer) — `react-window` is pre-approved but a dependency for one
    list is not worth its weight; logged.
 7. **Copy scopes** (`src/canvas/copyScopes.ts`, pure): `upstream` = seeds ∪ ancestors by
-   reverse BFS over `ref` + `link` edges (frame slots ARE `ref` edges); `upstream+results` adds
+   reverse BFS over `ref` + `link` edges (frame slots ARE `ref` edges) AND `result` edges walked backwards (a card's producer is its ancestor — as built, logged in ch17); `upstream+results` adds
    result cards reachable from the set via `result` edges; `note` edges are never followed (F11).
    "Copy with workflow" in the UI = `upstream` (Appendix A). Paste is unchanged (ids regenerated,
    handles shared — bytes never copied).

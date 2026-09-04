@@ -117,7 +117,20 @@
   I16); every grade VALUE control dispatches adjust.* (I18; the HSL tab's
   chosen range and armed eyedropper are view state) with the live value in
   useLiveEdit.adjust (I19; bakes coalesce to one per frame during a drag);
-  SCHEMA_VERSION 8 is stamp-only.
+  SCHEMA_VERSION 8 is stamp-only. After FP1-4: the left dock (src/sidebar/)
+  renders ONLY the sidebarPanels registry (registerSidebarPanel /
+  ctx.sidebarPanels.add / contributes.sidebarPanels — Navigator 0, Lines 10,
+  Library 20 are core; never a literal panel in BrollCanvasApp); the open
+  panel + width live in appStore (sidebarPanel/sidebarW, persisted) and
+  libOpen.canvas is DERIVED from it (the Library panel lives in the dock now —
+  the right rail keeps Inspector + Terminal; LeftRail.tsx is gone); the
+  Navigator (src/navigator/) is a DERIVED view — the pure memoized selector
+  builds rows + haystacks, the panel never writes the store: every gesture is
+  nav.focusNode / nav.select / node.rename / canvas.* (I18), selection never
+  snapshots; the tree windows in-house past 200 rows (no react-window); copy
+  scopes (src/canvas/copyScopes.ts) walk ref/link/result edges backwards and
+  never note edges (F11); Ctrl+B = sidebar.toggle; `/` focuses the Navigator
+  search only outside editables (F12).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

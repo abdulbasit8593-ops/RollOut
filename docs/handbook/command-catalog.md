@@ -216,9 +216,9 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `nav.search` | `query` | none | canvasOpen | yes | Find nodes on the open canvas the way the Navigator's search box does: every word must appear (any order, case-insensitive) in the node's display name, prompt, type, file name or note text. Returns the matching node ids in canvas order; an empty query matches nothing. |
-| `nav.select` | `nodeIds` `mode?` | none | canvasOpen | yes | Change the canvas selection: replace it with these nodes, add them, or toggle each one (a Navigator click, Ctrl-click, Shift-range). Not undoable — selection never is. NOT_FOUND when an id is not on the open canvas. |
-| `nav.focusNode` | `nodeId` | none | canvasOpen | yes | Select this one node and glide the canvas to it (a Navigator double-click / Enter). NOT_FOUND when the id is not on the open canvas. |
+| `nav.search` | `query` | none | canvasOpen | yes | Find nodes on the open canvas the way the Navigator's search box does: every word must appear (any order, case-insensitive) in the node's display name, prompt, type, file name or note text. Returns the matching node ids in the Navigator's tree order (a generator, then its cards); an empty query matches nothing. |
+| `nav.select` | `nodeIds` `mode?` | none | canvasOpen | yes | Change the canvas selection: replace it with these nodes (the Navigator's arrow keys), add them (a Shift-click range), or toggle each one (a Ctrl-click). Not undoable — selection never is. NOT_FOUND when an id is not on the open canvas. |
+| `nav.focusNode` | `nodeId` | none | canvasOpen | yes | Select this one node and glide the canvas to it (a Navigator click, or Enter on the focused row). NOT_FOUND when the id is not on the open canvas. |
 
 ## `settings.*`
 

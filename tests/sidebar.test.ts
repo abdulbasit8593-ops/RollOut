@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { getSidebarPanel, listSidebarPanels, registerSidebarPanel, subscribeUi } from "../src/kernel/registry/ui";
-import { useApp } from "../src/state/appStore";
+import { SIDEBAR_MIN_W, clampSidebarW, parseSidebarChoice, useApp } from "../src/state/appStore";
 import { KEY_ACTIONS } from "../src/shortcuts/keymap";
 import { KNOWN_ICONS, resolveIcon } from "../src/sidebar/icons";
 import "../src/sidebar/register"; // the three core panels, as hostWiring does
@@ -96,9 +96,72 @@ describe("sidebar.setPanel / sidebar.toggle", () => {
     expect(useApp.getState().sidebarPanel).toBe("navigator");
   });
 
-  it("Ctrl+B is the rebindable sidebar.toggle key and the shortcuts hook dispatches it on the canvas", () => {
+  it("Ctrl+B is the rebindable sidebar.toggle key and the shortcuts hook dispatches it on the canvas; `/` is the rebindable Navigator search key (F12)", () => {
     expect(KEY_ACTIONS.find((a) => a.id === "sidebar.toggle")?.def).toBe("Ctrl+B");
+    expect(KEY_ACTIONS.find((a) => a.id === "nav.focusSearch")?.def).toBe("/");
     expect(SOURCES["/src/shortcuts/useShortcuts.ts"]).toContain('matchesKey(e, "sidebar.toggle")');
+  });
+
+  it("a remembered panel that is no longer registered counts as collapsed: toggle opens the FIRST registered panel at once (review R5)", async () => {
+    useApp.getState().setSidebarPanel("weather-gone"); // remembered, never registered — the dock shows nothing
+    expect(await bus.dispatch("sidebar.toggle", {})).toMatchObject({ ok: true, value: { panel: "navigator" } }); // not "collapse an invisible panel"
+    expect(await bus.dispatch("sidebar.toggle", {})).toMatchObject({ ok: true, value: { panel: null } });
+    expect(await bus.dispatch("sidebar.toggle", {})).toMatchObject({ ok: true, value: { panel: "navigator" } });
+    useApp.getState().setSidebarPanel("weather-gone");
+    expect(await bus.dispatch("sidebar.toggle", { id: "lines" })).toMatchObject({ ok: true, value: { panel: "lines" } });
+  });
+
+  it("a plugin's panel arrives through ctx.sidebarPanels.add, is declared in contributes.sidebarPanels, and leaves with the plugin", async () => {
+    const { createPluginHost } = await import("../src/kernel/plugins/host");
+    const { createEventHub } = await import("../src/kernel/events/hub");
+    const { createRunRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { createMediaService } = await import("../src/kernel/media/mediaService");
+    const { createSettingsService } = await import("../src/kernel/services/settings");
+    const { PluginManifestSchema } = await import("../src/kernel/protocol/manifests");
+    const manifest = {
+      id: "weather",
+      namespace: "weather",
+      name: "Weather",
+      version: "1.0.0",
+      apiVersion: 1,
+      contributes: { sidebarPanels: [{ id: "weather", title: "Weather", icon: "Layers", order: 30 }] },
+    };
+    expect(PluginManifestSchema.safeParse(manifest).success).toBe(true);
+    expect(PluginManifestSchema.safeParse({ ...manifest, contributes: { sidebarPanels: [{ id: "Bad Id", title: "x" }] } }).success).toBe(false);
+    const hub = createEventHub();
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs: createRunRegistry({ hub }),
+      media: createMediaService(),
+      settings: createSettingsService(),
+      kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    host.register(PluginManifestSchema.parse(manifest), (ctx) => {
+      ctx.sidebarPanels.add({ id: "weather", title: "Weather", icon: "Layers", order: 30, component: () => null });
+    });
+    await host.activateAll();
+    expect(listSidebarPanels().map((p) => p.id)).toEqual(["navigator", "lines", "library", "weather"]);
+    expect(getSidebarPanel("weather")?.pluginId).toBe("weather");
+    expect(await bus.dispatch("sidebar.setPanel", { id: "weather" })).toMatchObject({ ok: true, value: { panel: "weather" } });
+    await host.setEnabled("weather", false);
+    expect(listSidebarPanels().map((p) => p.id)).toEqual(["navigator", "lines", "library"]); // gone with the plugin
+    expect(await bus.dispatch("sidebar.toggle", {})).toMatchObject({ ok: true, value: { panel: "navigator" } }); // the open one vanished → toggle opens the first
+  });
+
+  it("the width clamps to the minimum (and to 60 % of the window when there is one); the persisted choice parses absent = default, empty = collapsed", () => {
+    useApp.getState().setSidebarW(10);
+    expect(useApp.getState().sidebarW).toBe(SIDEBAR_MIN_W);
+    useApp.getState().setSidebarW(333.4);
+    expect(useApp.getState().sidebarW).toBe(333);
+    expect(clampSidebarW(100)).toBe(SIDEBAR_MIN_W);
+    expect(parseSidebarChoice(null)).toBe("navigator");
+    expect(parseSidebarChoice("")).toBeNull();
+    expect(parseSidebarChoice("library")).toBe("library");
   });
 });
 

@@ -1,5 +1,7 @@
 # Chapter 07 — Every way a node gets onto the canvas (and what happens after)
 
+> **FP1-4 note (2026-09-05):** the clipboard gained **copy scopes** — `canvas.copySelection {scope}` with `nodes` (the selection, today's Ctrl+C), `upstream` (plus its ancestors: a reverse walk over `ref` / `link` / `result` edges, never `note` — "copy with workflow") and `upstream+results` (plus the cards the set made), computed by the pure `src/canvas/copyScopes.ts`; `copySelection()` in `clipboard.ts` takes the scope and returns the counts. Paste is unchanged (fresh ids, shared media keys). The Navigator's context menu is the second door to the clipboard (`docs/handbook/navigator.md`).
+
 > **FP1-2 note (2026-09-05):** the canvas no longer mounts the Library clip editor and node double-click no longer opens it — the **Inspector** panel (`src/inspector/`, `docs/handbook/inspector.md`) follows the selection with `MediaView` as the one preview box, and double-click goes fullscreen (`media.fullscreen`). The editor described here still exists for the Library tab and the Documents embed until FP1-6 replaces it. Paths and line anchors below are as-built history.
 
 

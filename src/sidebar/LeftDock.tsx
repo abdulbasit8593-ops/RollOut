@@ -8,19 +8,16 @@
 import { useRef, useSyncExternalStore, type ComponentType } from "react";
 import { PanelLeftClose } from "lucide-react";
 import { listSidebarPanels, subscribeUi } from "../kernel/registry/ui";
-import { useApp } from "../state/appStore";
+import { clampSidebarW, useApp } from "../state/appStore";
 import { run } from "../commands/ui";
 import { resolveIcon } from "./icons";
 
 const asComponent = (c: unknown): ComponentType | null => (typeof c === "function" ? (c as ComponentType) : null);
 
-export const SIDEBAR_MIN_W = 220;
-export const SIDEBAR_DEFAULT_W = 280;
-
 export function LeftDock() {
   const panels = useSyncExternalStore(subscribeUi, listSidebarPanels, listSidebarPanels);
   const active = useApp((s) => s.sidebarPanel);
-  const width = useApp((s) => s.sidebarW);
+  const width = clampSidebarW(useApp((s) => s.sidebarW)); // a width stored on a larger window is clamped at render, like the Inspector's
   const drag = useRef<{ x: number; w: number } | null>(null);
   const panel = active ? (panels.find((p) => p.id === active) ?? null) : null;
   const Comp = panel ? asComponent(panel.component) : null;

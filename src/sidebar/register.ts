@@ -1,8 +1,8 @@
 /**
  * The left dock's core panels (FP1-4), registered at module evaluation
  * (imported by hostWiring BEFORE the plugins activate, like the Inspector):
- * Navigator (order 0 — the placeholder here is replaced by the real panel in
- * src/navigator/), Lines (order 10 — the Lines & B-Rolls navigator that WAS
+ * Navigator (order 0 — src/navigator/NavigatorPanel.tsx), Lines (order 10 —
+ * the Lines & B-Rolls navigator that WAS
  * the whole left rail, so nothing is lost), Library (order 20 — the canvas
  * Library embed, moved from the right rail). Every guard makes a second
  * evaluation (HMR) a no-op instead of a duplicate-id error.

@@ -76,19 +76,24 @@ function build(nodes: readonly NavNode[], edges: readonly NavEdge[]): NavModel {
   const byId = new Map<string, NavRow>();
   const lookup = new Map(nodes.map((n) => [n.id, n]));
   const find = (id: string) => lookup.get(id);
-  // parent = the generator behind a `result` edge, else data.genId when that node exists
+  // parent = the GENERATOR behind a `result` edge, else data.genId when that node exists and IS a generator — only
+  // generators parent (one level deep by design); a genId pointing at a card or a note leaves the row top level
+  // instead of vanishing under a parent that is never emitted (review R4)
+  const kinds = new Map<string, NavKind>();
+  for (const n of nodes) kinds.set(n.id, kindOf(n.type ?? "node", n.data));
+  const isGen = (id: string) => kinds.get(id) === "generator";
   const parentOf = new Map<string, string>();
-  for (const e of edges) if ((e.data as { kind?: string } | undefined)?.kind === "result" && lookup.has(e.source) && lookup.has(e.target)) parentOf.set(e.target, e.source);
+  for (const e of edges) if ((e.data as { kind?: string } | undefined)?.kind === "result" && isGen(e.source) && lookup.has(e.target) && !isGen(e.target)) parentOf.set(e.target, e.source);
   for (const n of nodes) {
     const genId = n.data.genId;
-    if (!parentOf.has(n.id) && typeof genId === "string" && genId !== n.id && lookup.has(genId)) parentOf.set(n.id, genId);
+    if (!parentOf.has(n.id) && typeof genId === "string" && genId !== n.id && isGen(genId) && !isGen(n.id)) parentOf.set(n.id, genId);
   }
   const rows: NavRow[] = [];
   for (const n of nodes) {
     const type = n.type ?? "node";
     const d = n.data;
     const dn = displayName({ id: n.id, type, data: d }, find);
-    const kind = kindOf(type, d);
+    const kind = kinds.get(n.id) ?? kindOf(type, d);
     const parentId = parentOf.get(n.id) ?? null;
     const prompt = typeof d.prompt === "string" ? d.prompt : "";
     const file = baseName(d.path) || (typeof d.name === "string" ? d.name : "");
@@ -109,8 +114,8 @@ function build(nodes: readonly NavNode[], edges: readonly NavEdge[]): NavModel {
     byId.set(n.id, row);
     rows.push(row);
   }
-  // a parent that is itself nested cannot happen (only generators parent), but a parent listed AFTER its child can:
-  // children always follow their parent in the output, whatever the array order
+  // only generators parent and a generator is never nested, so the tree is one level deep; a parent listed AFTER
+  // its child can happen — children always follow their parent in the output, whatever the array order
   for (const r of rows) if (r.parentId) byId.get(r.parentId)?.children.push(r.id);
   const ordered: NavRow[] = [];
   for (const r of rows) {
@@ -155,6 +160,21 @@ export function searchNavigator(model: NavModel, query: string): NavSearch {
     }
   }
   return { matches, expand };
+}
+
+/**
+ * What the tree does when the selection changed ELSEWHERE (the canvas, an
+ * agent): the first selected row in tree order is the one to show; when its
+ * parent is collapsed the parent must expand first (the row is not in the
+ * visible list yet), else the row can be scrolled to at once. Pure — the
+ * panel runs it only when the selection changes, never on list changes (a
+ * collapse the user just made must stick, review S1).
+ */
+export function selectionSyncPlan(model: NavModel, selected: ReadonlySet<string>, collapsed: ReadonlySet<string>): { rowId: string | null; expandParent: string | null } {
+  if (selected.size === 0) return { rowId: null, expandParent: null };
+  const row = model.rows.find((r) => selected.has(r.id));
+  if (!row) return { rowId: null, expandParent: null };
+  return { rowId: row.id, expandParent: row.parentId && collapsed.has(row.parentId) ? row.parentId : null };
 }
 
 /**

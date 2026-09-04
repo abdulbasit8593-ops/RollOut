@@ -22,7 +22,7 @@ export function registerNavCommands(bus: CommandBus): void {
     {
       name: "nav.search",
       title: "Find nodes",
-      description: "Find nodes on the open canvas the way the Navigator's search box does: every word must appear (any order, case-insensitive) in the node's display name, prompt, type, file name or note text. Returns the matching node ids in canvas order; an empty query matches nothing.",
+      description: "Find nodes on the open canvas the way the Navigator's search box does: every word must appear (any order, case-insensitive) in the node's display name, prompt, type, file name or note text. Returns the matching node ids in the Navigator's tree order (a generator, then its cards); an empty query matches nothing.",
       params: z.object({ query: z.string().describe("one or more words, e.g. 'sunset drone'") }),
       result: z.object({ nodeIds: z.array(z.string()) }),
       undo: "none",
@@ -42,8 +42,8 @@ export function registerNavCommands(bus: CommandBus): void {
     {
       name: "nav.select",
       title: "Select nodes",
-      description: "Change the canvas selection: replace it with these nodes, add them, or toggle each one (a Navigator click, Ctrl-click, Shift-range). Not undoable — selection never is. NOT_FOUND when an id is not on the open canvas.",
-      params: z.object({ nodeIds: NodeIdsSchema, mode: z.enum(["replace", "add", "toggle"]).default("replace").describe("replace (click) · add (Shift) · toggle (Ctrl)") }),
+      description: "Change the canvas selection: replace it with these nodes (the Navigator's arrow keys), add them (a Shift-click range), or toggle each one (a Ctrl-click). Not undoable — selection never is. NOT_FOUND when an id is not on the open canvas.",
+      params: z.object({ nodeIds: NodeIdsSchema, mode: z.enum(["replace", "add", "toggle"]).default("replace").describe("replace (arrow keys) · add (Shift-click range) · toggle (Ctrl-click)") }),
       result: z.object({ selected: z.array(z.string()).describe("the selection after the change, canvas order") }),
       undo: "none",
       availableWhen: "canvasOpen",
@@ -74,7 +74,7 @@ export function registerNavCommands(bus: CommandBus): void {
     {
       name: "nav.focusNode",
       title: "Focus a node",
-      description: "Select this one node and glide the canvas to it (a Navigator double-click / Enter). NOT_FOUND when the id is not on the open canvas.",
+      description: "Select this one node and glide the canvas to it (a Navigator click, or Enter on the focused row). NOT_FOUND when the id is not on the open canvas.",
       params: z.object({ nodeId: z.string().describe("a node id on the open canvas") }),
       undo: "none",
       availableWhen: "canvasOpen",
