@@ -11,8 +11,13 @@
  * the Inspector) the owner passes `yieldSlot` and the box shows the poster —
  * `activeVideoSlots` stays ≤ 1 while previewing (I17). Unprobed clips report
  * their real length on loadedmetadata; with `stampDuration` it lands on the
- * node as `mediaDurationSec` through the no-snapshot patch path. Grading
- * (FP1-3) will paint an overlay canvas here; until then there is none.
+ * node as `mediaDurationSec` through the no-snapshot patch path.
+ *
+ * FP1-3: when the effective grade (the live override over `data.adjust`)
+ * changes pixels, the ONE grade renderer's canvas is parked in the overlay
+ * slot and painted per frame through `useGradeOverlay` — the media element
+ * underneath keeps decoding, no second decoder, no second GL context. Without
+ * WebGL2 the box says so and shows the ungraded media.
  */
 import { useCallback, useEffect, useRef, type CSSProperties, type MutableRefObject, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
@@ -23,6 +28,8 @@ import { handleOf } from "../kernel/media/pool";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
 import { effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
+import { DEFAULT_ADJUST, isEffective, type AdjustParams } from "./grade/schema";
+import { useGradeOverlay } from "./grade/useGradeOverlay";
 import { canvasStore } from "../state/canvasStore";
 
 export interface MediaViewProps {
@@ -50,7 +57,7 @@ export interface MediaViewProps {
 
 const EPS = 0.02;
 
-type MediaData = ClipEditData & { posterKey?: string; width?: number; height?: number; blobKey?: string; path?: string; ephemeral?: boolean };
+type MediaData = ClipEditData & { posterKey?: string; width?: number; height?: number; blobKey?: string; path?: string; ephemeral?: boolean; adjust?: AdjustParams };
 
 export function MediaView(p: MediaViewProps) {
   const d = p.node.data as Record<string, unknown> & MediaData;
@@ -61,9 +68,14 @@ export function MediaView(p: MediaViewProps) {
   const edit: ClipEditData = { ...d, ...(live?.trim ? { trim: live.trim } : {}), ...(live?.speed !== undefined ? { speed: live.speed } : {}) };
   const trim = effectiveTrim(edit);
   const speed = effectiveSpeed(edit);
+  const grade: AdjustParams = live?.adjust ?? d.adjust ?? DEFAULT_ADJUST;
+  const graded = isEffective(grade);
   const showVideo = kind === "video" && !!url && !p.yieldSlot;
+  const showImage = kind === "image" && !!url;
   useVideoSlot(p.surface, showVideo); // rule 6
   const innerRef = useRef<HTMLVideoElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const slotRef = useRef<HTMLDivElement | null>(null);
   const setRef = useCallback(
     (el: HTMLVideoElement | null) => {
       innerRef.current = el;
@@ -71,6 +83,9 @@ export function MediaView(p: MediaViewProps) {
     },
     [p.videoRef],
   );
+
+  // FP1-3: the grade overlay leases the one renderer while the grade changes pixels
+  const overlay = useGradeOverlay({ slot: slotRef, source: showVideo ? innerRef : imgRef, grade, active: graded && (showVideo || showImage), sourceKey: showVideo || showImage ? url : null });
 
   // the playhead loop: wrap (or stop) at the trim's Out point, report the time. The loop stays mounted
   // across a drag — trim and the reporter are read through refs, so sixty window changes a second do not
@@ -160,10 +175,12 @@ export function MediaView(p: MediaViewProps) {
       ) : kind === "video" ? (
         posterUrl ? <img src={posterUrl} alt="" draggable={false} /> : <div className="media-view-blank" />
       ) : url ? (
-        <img src={url} alt="" draggable={false} />
+        <img key={url} ref={imgRef} src={url} alt="" draggable={false} />
       ) : (
         <div className="media-view-blank" />
       )}
+      <div className="grade-slot" ref={slotRef} />
+      {graded && overlay === "unavailable" && <div className="media-view-notice">Colour preview needs WebGL2 — the grade is kept, the media shows ungraded</div>}
     </div>
   );
 }

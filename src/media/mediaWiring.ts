@@ -10,11 +10,13 @@ import { probeCache } from "../kernel/media/probeCache";
 import { getStorage } from "../storage/storage";
 import { toMediaSrc } from "../platform/platform";
 import { canvasStore } from "../state/canvasStore";
+import { gradeStats } from "./grade/gradeStats";
 
 configureUrlCache({ readBlob: (key) => getStorage().getPoster(key) });
 
 /** Disk path → something a <video>/<img> can load (asset protocol on Tauri, passthrough in the browser). */
 export const fileUrl = (path: string): string => toMediaSrc(path, false);
 
-// poolNodes: the Studio feed reads the OPEN canvas (Phase 9, L1) — ctx.media.pool() for plugins
-configureMediaService({ fileUrl, probe: probeCache, poolNodes: () => canvasStore.getState().nodes });
+// poolNodes: the Studio feed reads the OPEN canvas (Phase 9, L1) — ctx.media.pool() for plugins;
+// gradeStats: the FP1-3 colour pipeline's budgets (bake / frame / graded thumbs / GL contexts) for the Processes card
+configureMediaService({ fileUrl, probe: probeCache, poolNodes: () => canvasStore.getState().nodes, gradeStats });

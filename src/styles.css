@@ -1953,6 +1953,10 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .media-view > video { cursor: pointer; }
 .media-view-blank { width: 100%; height: 100%; background: var(--bg-well); }
 .media-view.empty { aspect-ratio: auto; padding: 18px; font-size: 12px; color: var(--text-faint); }
+/* FP1-3: the grade overlay — the ONE renderer's canvas is parked in the slot and letterboxes exactly like the media under it */
+.media-view > .grade-slot { position: absolute; inset: 0; pointer-events: none; }
+.media-view > .grade-slot > canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.media-view-notice { position: absolute; left: 8px; bottom: 8px; padding: 3px 7px; font-size: 11px; color: var(--text-faint); background: var(--bg-well); border-radius: var(--radius-sm); pointer-events: none; }
 
 .fs-btn {
   position: absolute; right: 6px; bottom: 26px; width: 20px; height: 20px; border-radius: var(--radius-sm);

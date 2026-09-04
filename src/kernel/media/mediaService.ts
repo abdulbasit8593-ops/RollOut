@@ -28,6 +28,22 @@ export interface MediaStats {
   /** mounted <video> elements right now (on screen + offscreen) */
   activeVideoSlots: number;
   peakVideoSlots: number;
+  /** FP1-3: the last LUT bake (ms; the budget is one frame) */
+  gradeBakeMs: number;
+  /** FP1-3: a moving average of one graded frame's draw cost (ms) */
+  gradeFrameMs: number;
+  /** FP1-3: graded thumbnails held in the in-memory LRU (never the blob store — I16) */
+  gradedPosters: number;
+  /** FP1-3: WebGL contexts the grade pipeline created — I17 says this reads ≤ 1 */
+  gradeContexts: number;
+}
+
+/** What the grade pipeline (src/media/grade/gradeStats.ts) plugs in — the kernel never imports it. */
+export interface GradeStatsView {
+  bakeMs: number;
+  frameMs: number;
+  posters: number;
+  contexts: number;
 }
 
 /** What the probe cache (Task 4) plugs in. */
@@ -43,6 +59,8 @@ export interface MediaServiceDeps {
   probe: MediaProbeSource | null;
   /** the live canvas nodes for pool() (Phase 9, L1) — the app injects `() => canvasStore.getState().nodes` */
   poolNodes: (() => readonly PoolNode[]) | null;
+  /** FP1-3: the grade pipeline's counters (zeros when unwired) */
+  gradeStats: (() => GradeStatsView) | null;
 }
 
 export interface MediaService {
@@ -64,6 +82,7 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
     fileUrl: deps.fileUrl ?? ((p) => p),
     probe: deps.probe ?? null,
     poolNodes: deps.poolNodes ?? null,
+    gradeStats: deps.gradeStats ?? null,
   };
   const svc: MediaService = {
     configure(patch) {
@@ -95,6 +114,7 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
       const u = d.urlCache.stats();
       const p = d.probe?.stats() ?? { hits: 0, misses: 0 };
       const v = videoSlotStats();
+      const g = d.gradeStats?.() ?? { bakeMs: 0, frameMs: 0, posters: 0, contexts: 0 };
       return {
         urls: u.urls,
         blobBytesEstimate: u.blobBytesEstimate,
@@ -105,6 +125,10 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
         urlCacheMisses: u.misses,
         activeVideoSlots: v.active,
         peakVideoSlots: v.peak,
+        gradeBakeMs: g.bakeMs,
+        gradeFrameMs: g.frameMs,
+        gradedPosters: g.posters,
+        gradeContexts: g.contexts,
       };
     },
   };

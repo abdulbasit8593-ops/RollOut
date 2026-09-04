@@ -164,8 +164,12 @@ export const KernelSnapshotSchema = z
         urlCacheMisses: z.number().describe("URL cache store reads"),
         activeVideoSlots: z.number().describe("mounted <video> elements right now"),
         peakVideoSlots: z.number(),
+        gradeBakeMs: z.number().describe("FP1-3: the last colour-grade LUT bake (ms)"),
+        gradeFrameMs: z.number().describe("FP1-3: a moving average of one graded frame's draw (ms)"),
+        gradedPosters: z.number().describe("FP1-3: graded thumbnails in the in-memory LRU"),
+        gradeContexts: z.number().describe("FP1-3: WebGL contexts the grade pipeline created (≤ 1 by I17)"),
       })
-      .describe("the media plane instruments (Phase 5)"),
+      .describe("the media plane instruments (Phase 5 + the FP1-3 grade budgets)"),
     schemaVersion: z.number(),
     when: z.number().describe("epoch ms"),
   })

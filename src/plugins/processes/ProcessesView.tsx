@@ -300,6 +300,7 @@ export function ProcessesView() {
           <div className="proc-card-title">Media</div>
           <div className="proc-big">{media.urls}<small> URLs · {mb} MB</small></div>
           <div className="proc-sub">{media.activeVideoSlots} video slot{media.activeVideoSlots === 1 ? "" : "s"} (peak {media.peakVideoSlots}) · probe cache {media.probeCacheHits} hit / {media.probeCacheMisses} miss · URL cache {media.urlCacheHits} hit / {media.urlCacheMisses} read · {media.foreignUrls} foreign</div>
+          <div className="proc-sub" title="The colour pipeline (FP1-3): one WebGL context app-wide; the LUT bake budget is one frame (16 ms)">grade: {media.gradeContexts} GL context{media.gradeContexts === 1 ? "" : "s"} · bake {media.gradeBakeMs.toFixed(1)} ms · frame {media.gradeFrameMs.toFixed(1)} ms · {media.gradedPosters} graded thumb{media.gradedPosters === 1 ? "" : "s"}</div>
         </div>
         <div className="proc-card">
           <div className="proc-card-title">Terminal</div>

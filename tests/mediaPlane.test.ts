@@ -559,7 +559,8 @@ describe("instruments (P5.5 gate): system.snapshot.media and the Processes Media
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const media = (r.value as { media: Record<string, number> }).media;
-    expect(Object.keys(media).sort()).toEqual(["activeVideoSlots", "blobBytesEstimate", "foreignUrls", "peakVideoSlots", "probeCacheHits", "probeCacheMisses", "urlCacheHits", "urlCacheMisses", "urls"]);
+    // FP1-3 added the four grade budgets (bake / contexts / frame / graded posters)
+    expect(Object.keys(media).sort()).toEqual(["activeVideoSlots", "blobBytesEstimate", "foreignUrls", "gradeBakeMs", "gradeContexts", "gradeFrameMs", "gradedPosters", "peakVideoSlots", "probeCacheHits", "probeCacheMisses", "urlCacheHits", "urlCacheMisses", "urls"]);
     for (const v of Object.values(media)) expect(typeof v).toBe("number");
     expect(SOURCES["/src/plugins/processes/ProcessesView.tsx"]).toContain("mediaService.stats()");
     // the snapshot is the live singleton, not a fresh cache: activity moves it
