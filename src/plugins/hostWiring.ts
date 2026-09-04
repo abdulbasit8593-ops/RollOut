@@ -29,6 +29,8 @@ import { LibraryView } from "../library/LibraryView";
 import "../docs/settingsSections";
 import "../shortcuts/settingsSection";
 import "../library/settingsSection";
+// FP1-2: the Inspector — the core canvas-right panel + its sections (before the plugins, so it sits left of the Terminal)
+import "../inspector/register";
 
 export const pluginHost: PluginHost = createPluginHost({
   bus: commandBus,

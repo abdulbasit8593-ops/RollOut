@@ -782,7 +782,7 @@ function Grid({ items }: { items: LibraryItem[] }) {
 
 /* ------------------------------ chips (editor) ------------------------------ */
 
-function ChipEditor({
+export function ChipEditor({
   label,
   values,
   pool,

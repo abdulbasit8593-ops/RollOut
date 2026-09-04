@@ -37,3 +37,22 @@ export function liveEditOf(nodeId: string): LiveEdit | null {
   const l = useLiveEdit.getState().live;
   return l && l.nodeId === nodeId ? l : null;
 }
+
+/**
+ * The Inspector's playhead: MediaView reports the current time every frame
+ * (`setT`), the trim range draws it and asks to seek (`requestSeek` — a
+ * sequence number so the same second can be requested twice).
+ */
+interface PlayheadState {
+  t: number;
+  seek: { t: number; seq: number } | null;
+  setT: (t: number) => void;
+  requestSeek: (t: number) => void;
+}
+
+export const usePlayhead = create<PlayheadState>((set) => ({
+  t: 0,
+  seek: null,
+  setT: (t) => set((s) => (Math.abs(s.t - t) < 0.005 ? {} : { t })),
+  requestSeek: (t) => set((s) => ({ seek: { t, seq: (s.seek?.seq ?? 0) + 1 } })),
+}));

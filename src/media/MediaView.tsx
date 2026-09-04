@@ -21,7 +21,7 @@ import { usePosterUrl } from "./posterUrls";
 import { useVideoSlot } from "./useVideoSlot";
 import { handleOf } from "../kernel/media/pool";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
-import { useLiveEdit } from "../inspector/liveEdit";
+import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
 import { effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { canvasStore } from "../state/canvasStore";
 
@@ -43,6 +43,8 @@ export interface MediaViewProps {
   onDoubleClick?: () => void;
   /** the playhead, every animation frame while a video is mounted */
   onTime?: (sec: number) => void;
+  /** honour usePlayhead.requestSeek (the Inspector's trim range clicks) */
+  followSeek?: boolean;
   className?: string;
 }
 
@@ -90,6 +92,15 @@ export function MediaView(p: MediaViewProps) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [showVideo, trim.inSec, trim.outSec, loop, onTime]);
+
+  // a seek asked for by the trim range (click on the track)
+  const seek = usePlayhead((s) => (p.followSeek ? s.seek : null));
+  useEffect(() => {
+    const v = innerRef.current;
+    if (!seek || !v) return;
+    v.currentTime = Math.min(Math.max(seek.t, trim.inSec), Number.isFinite(trim.outSec) ? trim.outSec : seek.t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seek?.seq]);
 
   // speed and the window apply at once (a drag moves the thumb, the preview follows)
   useEffect(() => {

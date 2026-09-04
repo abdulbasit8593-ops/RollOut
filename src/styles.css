@@ -1850,6 +1850,58 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .fs-overlay .media-view.fs-node { width: min(94vw, calc(88vh * var(--ar, 0.5625))); max-height: 88vh; }
 .fs-hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--text-faint); pointer-events: none; }
 
+/* FP1-2: the Inspector panel (canvas-right, left of the Terminal). THE SCROLL RULE: a flex column with
+   min-height: 0 on every link and a body that is flex: 1 1 auto; min-height: 0; overflow-y: auto. */
+.inspector {
+  position: relative; flex: 0 0 auto; align-self: stretch; min-height: 0;
+  display: flex; flex-direction: column; min-width: 300px;
+  background: var(--panel); border-left: 1px solid var(--border-strong);
+}
+.insp-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+.insp-name {
+  flex: 1; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 8px;
+  color: var(--text); font: inherit; font-size: 13px; font-weight: 600; padding: 4px 6px; outline: 0;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.insp-name:hover { border-color: var(--border); }
+.insp-name:focus { border-color: var(--accent); background: var(--panel-2); }
+.insp-name.derived { color: var(--text-dim); font-weight: 500; font-style: italic; }
+.insp-tabs { display: inline-flex; gap: 2px; background: var(--bg-well); border-radius: 9px; padding: 2px; flex: 0 0 auto; }
+.insp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 0 0 14px; }
+.insp-media { flex: 0 0 auto; }
+.insp-empty { padding: 26px 18px; color: var(--text-faint); font-size: 12px; line-height: 1.55; text-align: center; }
+.insp-section { padding: 10px 12px 4px; border-bottom: 1px solid var(--border); }
+.insp-section:last-child { border-bottom: 0; }
+.insp-section-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); margin-bottom: 8px; }
+.insp-prompt { font-size: 12.5px; line-height: 1.5; color: var(--text); white-space: pre-wrap; word-break: break-word; background: var(--panel-2); border-radius: 8px; padding: 8px 10px; max-height: 160px; overflow-y: auto; }
+.inspector .meta-facts { margin-top: 10px; }
+.inspector .meta-facts .mono { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); margin-left: 6px; }
+
+/* the shared slider row (pack §4) */
+.slider-row { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; }
+.slider-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); }
+.slider-label { cursor: default; user-select: none; }
+.slider-value { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text); }
+.slider-num { width: 68px; padding: 3px 6px; font-size: 12px; text-align: right; }
+.slider-track { width: 100%; accent-color: var(--accent); height: 4px; border-radius: 2px; background: var(--bg-well); cursor: pointer; }
+.slider-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.panel-btn.mini.on { color: var(--accent); border-color: var(--accent); }
+
+/* the dual-handle trim range */
+.range-dual { position: relative; height: 34px; margin: 4px 0 6px; background: var(--bg-well); border-radius: 6px; overflow: visible; cursor: pointer; user-select: none; touch-action: none; }
+.rd-shade { position: absolute; top: 0; bottom: 0; background: var(--timeline-shade); pointer-events: none; }
+.rd-fill { position: absolute; top: 0; bottom: 0; background: var(--accent-12); border-top: 1px solid var(--accent-55); border-bottom: 1px solid var(--accent-55); pointer-events: none; }
+.rd-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.rd-thumb { position: absolute; top: -3px; bottom: -3px; width: 10px; margin-left: -5px; border-radius: 3px; background: var(--handle); border: 1px solid var(--border-strong); cursor: ew-resize; padding: 0; }
+.rd-thumb:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.trim-fields { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-dim); flex-wrap: wrap; }
+.trim-fields .grow { flex: 1; }
+.time-field { display: inline-flex; align-items: center; gap: 5px; }
+.time-field .meta-input { width: 64px; padding: 3px 6px; font-size: 12px; }
+.time-field em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-faint); font-size: 11px; }
+.trim-len { font-variant-numeric: tabular-nums; }
+.adjust-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+
 /* FP1-2: MediaView — the ONE preview box: fixed aspect, neutral ground, contain, NO radius, NO bezel (ref-01) */
 .media-view { position: relative; width: 100%; background: var(--bg-deep); display: grid; place-items: center; overflow: hidden; border: 0; border-radius: 0; }
 .media-view > video, .media-view > img { width: 100%; height: 100%; object-fit: contain; display: block; border: 0; border-radius: 0; outline: 0; background: transparent; }

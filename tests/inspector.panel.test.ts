@@ -1,0 +1,60 @@
+/**
+ * FP1-2 — the Inspector's registrations: the core panel sits in canvas-right,
+ * the five core sections match the nodes the spec names (by appliesTo, never
+ * by a type check in the panel), and the adjust strip holds the two
+ * placeholder tabs until FP1-3.
+ */
+import "fake-indexeddb/auto";
+import { describe, expect, it } from "vitest";
+import "../src/inspector/register";
+import "../src/canvas/nodeManifests";
+import { listPanels } from "../src/kernel/registry/ui";
+import { listAdjustTabs, listInspectorSections, sectionsFor } from "../src/kernel/registry/inspectorSections";
+import type { NodeLike } from "../src/kernel/registry/nodeTypes";
+
+const n = (id: string, type: string, data: Record<string, unknown> = {}): NodeLike => ({ id, type, data });
+const ids = (node: NodeLike, tab: "edit" | "details") => sectionsFor(node, tab).map((s) => s.id);
+
+describe("the Inspector's registrations", () => {
+  it("the core panel is in canvas-right under pluginId core", () => {
+    expect(listPanels("canvas-right")).toMatchObject([{ id: "inspector", pluginId: "core" }]);
+  });
+
+  it("five core sections, all core, in the spec's tabs and orders", () => {
+    // the registry lists by tab (alphabetical: details before edit), then order
+    expect(listInspectorSections().map((s) => [s.id, s.tab, s.order])).toEqual([
+      ["name-info", "details", 0],
+      ["provenance", "details", 10],
+      ["library-meta", "details", 20],
+      ["trim-speed", "edit", 0],
+      ["adjust", "edit", 10],
+    ]);
+    expect(listInspectorSections().every((s) => s.pluginId === "core")).toBe(true);
+  });
+
+  it("Edit: trim-speed is video only, adjust is any media; Details: name-info is everything, provenance is result cards, library-meta is media", () => {
+    const videoCard = n("v", "genVideo", { status: "ready", genId: "g", batchId: "b", seq: 1 });
+    const imageCard = n("i", "genImage", { status: "ready", genId: "g", batchId: "b", seq: 1 });
+    const videoAsset = n("a", "asset", { kind: "video", status: "ready" });
+    const imageAsset = n("p", "asset", { kind: "image", status: "ready" });
+    const gen = n("g", "flow.videoGen", { prompt: "p" });
+    const note = n("t", "text", { text: "hi" });
+    const foreign = n("w", "weather.forecast", {});
+    expect(ids(videoCard, "edit")).toEqual(["trim-speed", "adjust"]);
+    expect(ids(videoAsset, "edit")).toEqual(["trim-speed", "adjust"]);
+    expect(ids(imageCard, "edit")).toEqual(["adjust"]);
+    expect(ids(imageAsset, "edit")).toEqual(["adjust"]);
+    expect(ids(gen, "edit")).toEqual([]);
+    expect(ids(note, "edit")).toEqual([]);
+    expect(ids(videoCard, "details")).toEqual(["name-info", "provenance", "library-meta"]);
+    expect(ids(imageCard, "details")).toEqual(["name-info", "provenance", "library-meta"]);
+    expect(ids(videoAsset, "details")).toEqual(["name-info", "library-meta"]);
+    expect(ids(gen, "details")).toEqual(["name-info"]);
+    expect(ids(note, "details")).toEqual(["name-info"]);
+    expect(ids(foreign, "details")).toEqual(["name-info"]); // a plugin's type still gets the universal section
+  });
+
+  it("the adjust strip holds Basic and HSL placeholders in order — only registered tabs render", () => {
+    expect(listAdjustTabs().map((t) => t.id)).toEqual(["basic", "hsl"]);
+  });
+});

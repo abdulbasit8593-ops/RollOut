@@ -7,7 +7,7 @@
  * frame/ingredient assignments for the selected video generators.
  */
 import { useRef } from "react";
-import { LibraryBig, SquareTerminal } from "lucide-react";
+import { LibraryBig, PanelRight, SquareTerminal } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useTerminal } from "../plugins/terminal/store";
 import { LibraryView } from "../library/LibraryView";
@@ -17,10 +17,16 @@ import { hasCommand, run } from "../commands/ui";
  *  part of the layout skeleton (nothing floats, nothing overlaps). */
 export function ToolsRail({ host }: { host: "canvas" | "docs" }) {
   const open = useApp((s) => s.libOpen[host]);
+  const inspectorOpen = useApp((s) => s.inspectorOpen);
   const termOpen = useTerminal((s) => s.open);
   const unseen = useTerminal((s) => s.unseenErrors);
   return (
     <div className="tools-rail">
+      {host === "canvas" && (
+        <button className={`rail-btn ${inspectorOpen ? "on" : ""}`} title="Inspector — the selected node's preview, trim & speed, details" onClick={() => useApp.getState().setInspectorOpen(!inspectorOpen)}>
+          <PanelRight size={16} />
+        </button>
+      )}
       <button
         className={`rail-btn ${open ? "on" : ""}`}
         title={host === "canvas" ? "Library — double-click adds to canvas, right-click assigns frames" : "Library — click a clip to assign it to the armed b-roll"}
