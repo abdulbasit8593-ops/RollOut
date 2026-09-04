@@ -35,6 +35,22 @@ export function fitSize(w: number, h: number, maxEdge = MAX_EDGE): [number, numb
   return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
 }
 
+/**
+ * The `crossOrigin` a media element needs so WebGL may READ it: nothing for
+ * same-origin / blob: / data: URLs, "anonymous" for a foreign origin (the
+ * Tauri asset protocol answers with Access-Control-Allow-Origin for the
+ * window origin, so disk files load untainted; a foreign URL without CORS
+ * simply fails to load instead of loading tainted).
+ */
+export function crossOriginFor(url: string | null | undefined): "anonymous" | undefined {
+  if (!url || url.startsWith("blob:") || url.startsWith("data:") || typeof location === "undefined") return undefined;
+  try {
+    return new URL(url, location.href).origin === location.origin ? undefined : "anonymous";
+  } catch {
+    return undefined;
+  }
+}
+
 /** the source's intrinsic size (0 × 0 until a video has metadata / an image has loaded) */
 export function sourceSize(src: GradeSource): [number, number] {
   if (typeof HTMLVideoElement !== "undefined" && src instanceof HTMLVideoElement) return [src.videoWidth, src.videoHeight];
@@ -225,9 +241,10 @@ export class GradeRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   }
 
-  /** the two passes into `target` (null = the canvas) */
+  /** the two passes into `target` (null = the canvas) — the LUT texture follows `a` (a no-op when its hash is already up) */
   private run(a: AdjustParams, w: number, h: number, target: WebGLFramebuffer | null): void {
     const gl = this.gl!;
+    this.uploadLut(a);
     const spatial = hasSpatial(a);
     if (spatial) this.mid = this.target(gl, this.mid, w, h);
     // LUT pass: source (unit 0) × lut (unit 1)
@@ -269,19 +286,31 @@ export class GradeRenderer {
       this.canvas.height = h;
     }
     this.frame += 1;
-    this.upload(src);
+    try {
+      this.upload(src);
+    } catch {
+      return false; // SecurityError: a cross-origin element without CORS cannot be read by WebGL
+    }
     this.run(this.grade, w, h, null);
     noteFrame(performance.now() - t0);
     return true;
   }
 
-  /** the graded frame as pixels, rendered OFFSCREEN (the visible canvas is untouched) — the thumbnail path */
+  /**
+   * The graded frame as pixels, rendered OFFSCREEN (the visible canvas is
+   * untouched, and the lease-holder's grade stays current — the next draw
+   * re-uploads its LUT from the LRU) — the thumbnail path. Null when the
+   * source is cross-origin tainted (a foreign scheme without CORS).
+   */
   renderToImageData(src: GradeSource, a: AdjustParams, w: number, h: number): ImageData | null {
     if (!this.available || w <= 0 || h <= 0) return null;
     const gl = this.gl!;
-    this.setGrade(a);
     this.readback = this.target(gl, this.readback, w, h);
-    this.upload(src);
+    try {
+      this.upload(src);
+    } catch {
+      return null; // SecurityError: a tainted source
+    }
     this.run(a, w, h, this.readback.fbo);
     const px = new Uint8ClampedArray(w * h * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.readback.fbo);

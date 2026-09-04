@@ -12,6 +12,7 @@ import type { GenVideoData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
 import { useMediaUrl } from "../../media/useMediaUrl";
+import { useGradedPoster } from "../../media/grade/useGradedPoster";
 import { useVideoSlot } from "../../media/useVideoSlot";
 import { videoModelById } from "../../plugins/gen-kit/catalog";
 import { run } from "../../commands/ui";
@@ -25,6 +26,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const lowDetail = useContext(LodContext);
   const posterUrl = usePosterUrl(d.status === "ready" ? d.posterKey : undefined);
   const clipUrl = useMediaUrl(d.status === "ready" && d.blobKey ? { src: "blob", key: d.blobKey } : null); // the handle idiom (Phase 9, L3)
+  const graded = useGradedPoster(posterUrl, d.adjust); // FP1-3: the poster through the node's grade; the hover <video> stays the raw clip
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
   const p = genStatusPresentation(d.status);
@@ -87,7 +89,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
           {hovered && clipUrl ? (
             <video className="poster" src={clipUrl} muted autoPlay loop playsInline />
           ) : posterUrl ? (
-            <img className="poster" src={posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
+            <img className="poster" src={graded ?? posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : (
             <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />
           )}

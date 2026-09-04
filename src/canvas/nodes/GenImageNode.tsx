@@ -16,6 +16,7 @@ import { NoteAnchor, NoteBadge } from "./noteBits";
 import { Check, Heart, Maximize2, X } from "lucide-react";
 import type { GenImageData } from "../../types";
 import { usePosterUrl } from "../../media/posterUrls";
+import { useGradedPoster } from "../../media/grade/useGradedPoster";
 import { modelById } from "../../plugins/gen-kit/catalog";
 import { run } from "../../commands/ui";
 import { LodContext } from "../LodContext";
@@ -27,6 +28,7 @@ function GenImageNodeInner({ id, data, selected }: NodeProps) {
   const d = data as GenImageData;
   const lowDetail = useContext(LodContext);
   const url = usePosterUrl(d.status === "ready" ? d.blobKey : undefined);
+  const graded = useGradedPoster(url, d.adjust); // FP1-3: the poster through the node's grade (an in-memory LRU, I16)
   const stack = useStackInfo(id);
   const p = genStatusPresentation(d.status);
 
@@ -74,7 +76,7 @@ function GenImageNodeInner({ id, data, selected }: NodeProps) {
       ) : (
         <div className="asset-card genimg" title={d.prompt || d.name}>
           {url ? (
-            <img className="poster" src={url} alt="" draggable={false} loading="lazy" decoding="async" />
+            <img className="poster" src={graded ?? url} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : (
             <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />
           )}

@@ -30,6 +30,7 @@ import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
 import { effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { DEFAULT_ADJUST, isEffective, type AdjustParams } from "./grade/schema";
 import { useGradeOverlay } from "./grade/useGradeOverlay";
+import { crossOriginFor } from "./grade/renderer";
 import { canvasStore } from "../state/canvasStore";
 
 export interface MediaViewProps {
@@ -163,6 +164,7 @@ export function MediaView(p: MediaViewProps) {
         <video
           key={url}
           ref={setRef}
+          crossOrigin={crossOriginFor(url)} // FP1-3: WebGL may only read a foreign-origin frame through CORS
           src={url}
           poster={posterUrl ?? undefined}
           muted={p.muted ?? true}
@@ -175,7 +177,7 @@ export function MediaView(p: MediaViewProps) {
       ) : kind === "video" ? (
         posterUrl ? <img src={posterUrl} alt="" draggable={false} /> : <div className="media-view-blank" />
       ) : url ? (
-        <img key={url} ref={imgRef} src={url} alt="" draggable={false} />
+        <img key={url} ref={imgRef} crossOrigin={crossOriginFor(url)} src={url} alt="" draggable={false} />
       ) : (
         <div className="media-view-blank" />
       )}

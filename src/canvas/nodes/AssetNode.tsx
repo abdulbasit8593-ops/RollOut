@@ -18,6 +18,7 @@ import { AlertTriangle, Heart, Loader2 } from "lucide-react";
 import type { AssetNodeData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
+import { useGradedPoster } from "../../media/grade/useGradedPoster";
 import { useVideoSlot } from "../../media/useVideoSlot";
 import { toMediaSrc } from "../../platform/platform";
 import { formatDuration } from "../../utils/format";
@@ -29,6 +30,8 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
   const d = data as AssetNodeData;
   const lowDetail = useContext(LodContext);
   const posterUrl = usePosterUrl(d.status === "ready" ? (d.posterKey ?? (d as { blobKey?: string }).blobKey) : undefined);
+  // FP1-3: the poster (or a disk image itself) through the node's grade — an in-memory LRU, never the store (I16)
+  const graded = useGradedPoster(posterUrl ?? (d.kind === "image" && d.path ? toMediaSrc(d.path, d.ephemeral) : null), d.adjust);
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
   useVideoSlot("canvas.hover", hovered && d.kind === "video" && d.status === "ready" && !lowDetail); // rule 6: the hovered card's <video>
@@ -91,9 +94,9 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
           {hovered && d.kind === "video" ? (
             <video className="poster" src={toMediaSrc(d.path, d.ephemeral)} muted autoPlay loop playsInline />
           ) : posterUrl ? (
-            <img className="poster" src={posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
+            <img className="poster" src={graded ?? posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : d.kind === "image" && d.path ? (
-            <img className="poster" src={toMediaSrc(d.path, d.ephemeral)} alt="" draggable={false} loading="lazy" decoding="async" />
+            <img className="poster" src={graded ?? toMediaSrc(d.path, d.ephemeral)} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : (
             <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />
           )}

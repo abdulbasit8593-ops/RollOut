@@ -1,0 +1,137 @@
+/**
+ * Graded thumbnails (FP1-3, I16): a card whose node carries an effective
+ * grade shows its poster THROUGH the grade — rendered once by the one
+ * renderer, offscreen, from the poster image at ≤ 512 px, kept as an object
+ * URL in an in-memory LRU of 200 keyed `hash(adjust) + poster URL`. Nothing
+ * here touches the blob store: the stored bytes never change, the URLs are
+ * registered as foreign so the media stats count them, eviction revokes.
+ * A card falls back to its plain poster while the render is in flight, when
+ * WebGL2 is missing, or when the poster is a foreign origin without CORS.
+ *
+ * `createThumbCache` is the pure LRU (unit-tested); the module singleton
+ * below binds it to the renderer and the URL cache.
+ */
+import { urlCache } from "../../kernel/media/urlCache";
+import { crossOriginFor, fitSize, getGradeRenderer } from "./renderer";
+import { adjustHash, type AdjustParams } from "./schema";
+import { setGradedPosters } from "./gradeStats";
+
+export const THUMB_MAX = 200;
+/** the longest edge of a graded thumbnail — cards are far smaller than this */
+export const THUMB_EDGE = 512;
+const SCOPE = "grade-thumb";
+
+export interface ThumbCache {
+  peek(key: string): string | null;
+  put(key: string, url: string, bytes: number): void;
+  has(key: string): boolean;
+  size(): number;
+  subscribe(cb: () => void): () => void;
+  clear(): void;
+}
+
+/** an LRU of object URLs: `release` runs for every URL that leaves (eviction or clear) */
+export function createThumbCache(max: number, release: (url: string) => void): ThumbCache {
+  const map = new Map<string, string>();
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const cb of [...listeners]) cb();
+  };
+  return {
+    peek(key) {
+      const hit = map.get(key);
+      if (hit === undefined) return null;
+      map.delete(key);
+      map.set(key, hit); // most recent at the end
+      return hit;
+    },
+    put(key, url) {
+      const old = map.get(key);
+      if (old !== undefined && old !== url) release(old);
+      map.delete(key);
+      map.set(key, url);
+      while (map.size > max) {
+        const oldest = map.keys().next().value as string;
+        release(map.get(oldest)!);
+        map.delete(oldest);
+      }
+      notify();
+    },
+    has: (key) => map.has(key),
+    size: () => map.size,
+    subscribe(cb) {
+      listeners.add(cb);
+      return () => void listeners.delete(cb);
+    },
+    clear() {
+      for (const url of map.values()) release(url);
+      map.clear();
+      notify();
+    },
+  };
+}
+
+const thumbs = createThumbCache(THUMB_MAX, (url) => urlCache.releaseForeign(SCOPE, url));
+const inflight = new Map<string, Promise<string | null>>();
+
+export const thumbKey = (posterUrl: string, a: AdjustParams): string => `${adjustHash(a)} ${posterUrl}`;
+
+/** the graded thumbnail's URL if it is already rendered (touches recency) */
+export function peekGradedPoster(key: string): string | null {
+  return thumbs.peek(key);
+}
+
+export const subscribeGradedPosters = (cb: () => void): (() => void) => thumbs.subscribe(cb);
+export const gradedPosterCount = (): number => thumbs.size();
+
+/** an <img> the renderer can read: same-origin as is, a foreign origin through CORS (null when it will not load) */
+function loadImage(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const cors = crossOriginFor(url);
+    if (cors) img.crossOrigin = cors;
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+/** render (or fetch from the LRU) the poster through the grade; null = show the plain poster */
+export function renderGradedPoster(posterUrl: string, a: AdjustParams): Promise<string | null> {
+  const key = thumbKey(posterUrl, a);
+  const hit = thumbs.peek(key);
+  if (hit) return Promise.resolve(hit);
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const job = (async (): Promise<string | null> => {
+    const r = getGradeRenderer();
+    if (!r || typeof document === "undefined") return null;
+    const img = await loadImage(posterUrl);
+    if (!img || !img.naturalWidth) return null;
+    const [w, h] = fitSize(img.naturalWidth, img.naturalHeight, THUMB_EDGE);
+    const pixels = r.renderToImageData(img, a, w, h);
+    if (!pixels) return null;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (!ctx) return null;
+    ctx.putImageData(pixels, 0, 0);
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/jpeg", 0.86));
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    urlCache.registerForeign(SCOPE, url, blob.size);
+    thumbs.put(key, url, blob.size);
+    setGradedPosters(thumbs.size());
+    return url;
+  })().finally(() => inflight.delete(key));
+  inflight.set(key, job);
+  return job;
+}
+
+/** tests only */
+export function clearGradedPosters(): void {
+  thumbs.clear();
+  setGradedPosters(0);
+}
