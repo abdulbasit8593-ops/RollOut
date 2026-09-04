@@ -54,6 +54,11 @@ Declare it in the manifest too (`contributes.sidebarPanels: [{ id, title, icon?,
 
 The dock panel is a flex column: `.dock-panel` → `.dock-panel-body` (`flex: 1 1 auto; min-height: 0`) → your component. Every link carries `min-height: 0`, so a long list scrolls inside the panel instead of growing the page (see `inspector.md` for why).
 
-## What FP1-5 adds
+## The bottom dock: dock items (FP1-5)
 
-*Dock items* (`NodeTypeManifest.ui.dock`) are the BOTTOM dock's buttons — the node-type palette — and are a separate contribution from these side panels. FP1-4 built the side; FP1-5 makes the bottom come from the registry too.
+The bar at the bottom of the canvas is the **node-type palette**. Since FP1-5 it renders ONLY what node-type manifests declare in `ui.dock` (`node-types.md` has the field): the provider plugin's generators ("Image Gen", "Video Gen" — draggable onto the canvas), the kit's "Note" and "Import". The two cursor tools (Select, Hand) are the dock's own — they are not node types. Buttons sit in **groups** (`tools` · `generate` · `import`) between dividers, in declared `order`.
+
+- A click dispatches the item's `command` with its `params`; a drag drops where you release and adds `pos` to the same command (`src/canvas/dockDrag.ts` — pointer events, not HTML5 drag, because Tauri's file-drop handler swallows those).
+- **Settings → Dock items** lists every declared button with a Show checkbox and up/down arrows. The layout is one setting, `kernel.dockItems` (JSON `{ hidden: [...], order: [...] }` of node type ids), written through `settings.set` — an agent can lay the dock out the same way. "Reset to the declared layout" clears it. A hand-edited setting that is not JSON is ignored, never a broken dock.
+- Switching a plugin off takes its buttons away at once and switching it on brings them back — the dock subscribes to the node-type registry (`onNodeTypesChanged`) and to `settings.changed`.
+- `tests/dock.characterization.test.ts` pins that the registry yields exactly the dock the app had before (Note | Image Gen · Video Gen | Import, same commands) and greps that `DockBar.tsx` / `dockDrag.ts` hold no node entry or type literal.

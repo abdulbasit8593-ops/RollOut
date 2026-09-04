@@ -47,6 +47,10 @@ A secret value never appears in an event payload (the DEV guard refuses string v
 | `settings.clearSecrets { confirm: "FORGET" }` | the UI only | forgets every secret |
 | `settings.listPlugins` | agents too | every plugin's status and error |
 
+## Dock items (FP1-5)
+
+The **Dock items** card lists every node-type button the bottom dock can show (the manifests declare them — `node-types.md`, `ui.dock`): a Show checkbox and up / down arrows per button, and "Reset to the declared layout". It edits ONE setting, `kernel.dockItems` (JSON `{ hidden, order }` of node type ids), through `settings.set` — the same door an agent uses. The Select and Hand tools are not listed; they always stay.
+
 ## The provider section (a money path — moved to its plugin in FP1-1)
 
 The four values live under the **google-flow-nodes plugin's own namespace** now (`google-flow-nodes.baseUrl` / `.projectId` / `.concurrency` / `.testMode`, declared in its manifest; the Plugins card renders the plugin's generated form, and the separate Settings → Google Flow section holds only the ENGINE switch — the form is drawn once, never twice). The plugin's activation applies them to its runtime config before any job can run and **carries the legacy `kernel.flow*` values over once** (copy-if-absent, via `settingsService.rawStored` — the raw read, because the old namespace has no registered specs any more). A legacy `testMode: false` is deliberately NOT carried: spending never re-arms silently; `SPEND` is re-typed once. Turning **test mode OFF** stays dangerous exactly as before: the warning names the credits, only the Settings tab may set the dangerous value (for a program the word is a lookup, not a decision), and the engine switch (`engine.setMode`) demands the provider's confirm word — supplied through the gen-kit runtime seam, so core never reads provider config directly (I15). The wire names are untouched.

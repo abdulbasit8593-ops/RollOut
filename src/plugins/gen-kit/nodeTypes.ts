@@ -51,8 +51,9 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
   const anyFrames = kindModels.some((m) => m.capabilities.frames.first || m.capabilities.frames.last);
   const anyRefs = kindModels.some((m) => m.capabilities.refs.image || m.capabilities.refs.video);
   if (kind === "image") {
+    const id = `${opts.namespace}.imageGen`;
     return {
-      id: `${opts.namespace}.imageGen`,
+      id,
       name: "Image generator",
       category: "generators",
       ports: [
@@ -67,14 +68,16 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
         description: "Turns a prompt (plus image references) into N image results. Connect images to `ref`; run it with gen.run.",
         paramsHint: `data.prompt (string), data.model (${ids(provider, "image").join("|")}), data.aspect (16:9|4:3|1:1|3:4|9:16), data.batch (1-4) — set with canvas.setNodeParams.`,
       },
-      ui: { component: "ImageGenNode", minimapColor: "#a78bfa" },
+      // FP1-5: the provider's dock button — click adds at the centre, a drag drops where released (canvas.addGenerator takes pos)
+      ui: { component: "ImageGenNode", minimapColor: "#a78bfa", dock: { icon: "Image", label: "Image Gen", group: "generate", order: 10, command: "canvas.addGenerator", params: { kind: id }, draggable: true } },
     };
   }
+  const videoId = `${opts.namespace}.videoGen`;
   const videoRefPorts: PortSpec[] = anyRefs
     ? [{ id: "ref", dataType: "media", direction: "in", capacity: "many", label: "Ingredients", predicate: `${opts.namespace}.videoRefsAllowed` }]
     : [];
   return {
-    id: `${opts.namespace}.videoGen`,
+    id: videoId,
     name: "Video generator",
     category: "generators",
     // a handle-less connection lands on `ref` (the rulebook's videoGen default) — when the provider has one
@@ -96,7 +99,7 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
       description: "Turns a prompt (plus references) into N video results. Frames mode: one first-frame and one last-frame image. Ingredients mode: many image references, and video references too on models whose catalog allows them. Run it with gen.run.",
       paramsHint: `data.prompt, data.videoModel (${ids(provider, "video").join("|")}), data.mode (frames|ingredients), data.durationSec (model-dependent), data.batch (1-4) — set with canvas.setNodeParams.`,
     },
-    ui: { component: "VideoGenNode", minimapColor: "#2dd4bf" },
+    ui: { component: "VideoGenNode", minimapColor: "#2dd4bf", dock: { icon: "Clapperboard", label: "Video Gen", group: "generate", order: 20, command: "canvas.addGenerator", params: { kind: videoId }, draggable: true } },
   };
 }
 

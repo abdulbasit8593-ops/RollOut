@@ -1,5 +1,10 @@
 # Changelog
 
+## FP1-5 — Dock items (2026-09-05, Feature Pack 1)
+
+- **The bottom dock renders from the registry.** `NodeTypeManifest.ui.dock { icon, label, group, order?, command, params?, draggable? }` (validated: a namespaced command, a kebab group). The gen-kit factory declares "Image Gen" / "Video Gen" (draggable — a drop adds `pos` to `canvas.addGenerator`), the kit's core manifests declare "Note" and "Import"; `DockBar.tsx` keeps only the Select / Hand tools and holds no node entry (`tests/dock.characterization.test.ts` pins that the registry yields exactly the old dock — Note | Image Gen · Video Gen | Import, same commands — and greps the dock and the drag for literals). Buttons sit in groups between dividers; switching a plugin off removes its buttons live (`onNodeTypesChanged`).
+- **Settings → Dock items**: Show checkboxes and up / down arrows per declared button, "Reset to the declared layout"; one setting `kernel.dockItems` (JSON `{ hidden, order }`) written through `settings.set` (an agent can lay the dock out too). Garbage in the setting is ignored. Handbook: node-types (ui.dock), sidebar-and-dock (the bottom dock), settings; the plugin-author recipe; the provider's docs.
+
 ## FP1-4 — Left dock + Navigator (2026-09-05, Feature Pack 1)
 
 - **The left dock** (`src/sidebar/`): a Figma-style icon strip + ONE open panel, both from the new `sidebarPanels` contribution (`registerSidebarPanel` in the UI registry, `ctx.sidebarPanels.add`, `contributes.sidebarPanels`) — never a literal panel in the shell. Width and the open panel persist per user; **Ctrl+B** collapses / expands (`sidebar.toggle`, rebindable); `sidebar.setPanel {id}`. Three core panels: **Navigator** (0), **Lines & B-Rolls** (10 — the old left rail's only tool, moved in whole; `LeftRail.tsx` deleted, `linesOpen` retired), **Library** (20 — the canvas's embedded Library moved from the RIGHT tools rail per Appendix A; `libOpen.canvas` is now derived from the dock so the Inspector's yield rule and the Library shortcuts are unchanged). The right rail keeps Inspector + Terminal; the Documents tab keeps its own Library.

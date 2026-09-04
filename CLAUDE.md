@@ -130,7 +130,12 @@
   snapshots; the tree windows in-house past 200 rows (no react-window); copy
   scopes (src/canvas/copyScopes.ts) walk ref/link/result edges backwards and
   never note edges (F11); Ctrl+B = sidebar.toggle; `/` focuses the Navigator
-  search only outside editables (F12).
+  search only outside editables (F12). After FP1-5: the bottom dock renders
+  ONLY node-type manifests' ui.dock declarations (src/canvas/dockItems.ts +
+  DockBar.tsx keeps just the Select/Hand tools — never add a node entry there;
+  the characterization test greps it); a provider's generators get their
+  buttons from the gen-kit factory; the user layout is kernel.dockItems
+  (Settings → Dock items, written via settings.set).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

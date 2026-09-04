@@ -5,9 +5,9 @@
  * whole lucide namespace would drag every icon into the bundle for a lookup.
  * An unknown name draws a box, never crashes (I20's spirit for icons).
  */
-import { Box, FileText, Image, Layers, LibraryBig, ListOrdered, Sparkles, StickyNote, Video, Wand2, type LucideIcon } from "lucide-react";
+import { Box, Clapperboard, FileText, Hand, Image, Layers, LibraryBig, ListOrdered, MousePointer2, Sparkles, StickyNote, Upload, Video, Wand2, type LucideIcon } from "lucide-react";
 
-const ICONS: Record<string, LucideIcon> = { Box, FileText, Image, Layers, LibraryBig, ListOrdered, Sparkles, StickyNote, Video, Wand2 };
+const ICONS: Record<string, LucideIcon> = { Box, Clapperboard, FileText, Hand, Image, Layers, LibraryBig, ListOrdered, MousePointer2, Sparkles, StickyNote, Upload, Video, Wand2 };
 
 /** the lucide component for a manifest icon name (a box when unknown or absent) */
 export function resolveIcon(name: string | undefined): LucideIcon {

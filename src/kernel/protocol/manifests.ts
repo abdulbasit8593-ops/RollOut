@@ -105,6 +105,18 @@ export const NodeTypeManifestSchema = z
           )
           .optional()
           .describe("static CSS color, or read node data.avgColor with a fallback"),
+        dock: z
+          .strictObject({
+            icon: z.string().describe("a lucide icon name the host resolves, e.g. Image"),
+            label: z.string().describe("the button's label, e.g. Image Gen"),
+            group: z.string().regex(KEBAB, "kebab-case group id").describe("buttons of one group sit together between dividers, e.g. tools / generate / import"),
+            order: z.number().optional().describe("sort order inside the dock (default 100)"),
+            command: z.string().regex(COMMAND_NAME_RE, "namespace.verbObject").describe("the command a click dispatches, e.g. canvas.addGenerator"),
+            params: z.record(z.string(), z.unknown()).optional().describe("the command's params (a drag adds `pos`)"),
+            draggable: z.boolean().optional().describe("true = the button can be dragged onto the canvas; the command must accept `pos`"),
+          })
+          .optional()
+          .describe("FP1-5: a button in the bottom dock — the dock renders ONLY these declarations (users hide / reorder them in Settings → Dock items)"),
       })
       .describe("how the host renders it"),
   })

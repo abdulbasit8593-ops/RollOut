@@ -1,64 +1,54 @@
 /**
  * The bottom-center dock (styled after the ElevenLabs Flows toolbar).
- * Gen buttons work two ways: click = add at the middle of the screen,
- * drag = drop the new node exactly where you release (pointer ghost).
- * Every button dispatches a command (Phase 2); the drag path dispatches
- * canvas.addGenerator with the release point.
+ * FP1-5: the two cursor TOOLS (select, hand) are the dock's own; every other
+ * button is a node-type manifest's `ui.dock` declaration, rendered from the
+ * registry in groups (tools · generate · import…) and reshaped by the user's
+ * layout in Settings → Dock items — the dock holds no node entry of its own
+ * (the characterization test greps for one). A click dispatches the item's
+ * command; a draggable item drops where released (the ghost), dispatching the
+ * same command with `pos`. Every button dispatches a command (Phase 2, I18).
  */
-import { Clapperboard, Hand, Image as ImageIcon, MousePointer2, StickyNote, Upload } from "lucide-react";
+import { Hand, MousePointer2 } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { run } from "../commands/ui";
-import type { GenKind } from "../types";
+import { resolveIcon } from "../sidebar/icons";
 import { startDockDrag } from "./dockDrag";
-
-function addAtCenter(kind: GenKind) {
-  void run("canvas.addGenerator", { kind }); // no pos → the handler uses the screen centre
-}
+import { useDockGroups } from "./dockItems";
 
 export function DockBar() {
   const tool = useApp((s) => s.tool);
+  const groups = useDockGroups();
 
   return (
     <div className="dock">
       <button className={`dock-btn ${tool === "select" ? "active" : ""}`} title="Select (V)" onClick={() => void run("tool.set", { tool: "select" })}>
         <MousePointer2 size={16} />
       </button>
-      <button className="dock-btn" title="Text note — attaches information to any node" onClick={() => void run("canvas.addTextNote")}>
-        <StickyNote size={16} />
-      </button>
       <button className={`dock-btn ${tool === "hand" ? "active" : ""}`} title="Hand — pan the canvas (H, or hold Space)" onClick={() => void run("tool.set", { tool: "hand" })}>
         <Hand size={16} />
       </button>
-
-      <div className="divider" />
-
-      <button
-        className="dock-btn"
-        title="Add an Image Generation node (click, or drag onto the canvas)"
-        onPointerDown={(e) => startDockDrag("flow.imageGen", e, () => addAtCenter("flow.imageGen"))}
-      >
-        <ImageIcon size={16} />
-        <span className="lbl">Image Gen</span>
-      </button>
-      <button
-        className="dock-btn"
-        title="Add a Video Generation node (click, or drag onto the canvas)"
-        onPointerDown={(e) => startDockDrag("flow.videoGen", e, () => addAtCenter("flow.videoGen"))}
-      >
-        <Clapperboard size={16} />
-        <span className="lbl">Video Gen</span>
-      </button>
-
-      <div className="divider" />
-
-      <button
-        className="dock-btn"
-        title="Import videos or images (you can also just drag files onto the canvas)"
-        onClick={() => void run("canvas.importViaPicker")}
-      >
-        <Upload size={16} />
-        <span className="lbl">Import</span>
-      </button>
+      {groups.map((group) => (
+        <div className="dock-group" key={group[0].group}>
+          <div className="divider" />
+          {group.map((item) => {
+            const Icon = resolveIcon(item.icon);
+            const click = () => void run(item.command, item.params);
+            return (
+              <button
+                key={item.typeId}
+                className="dock-btn"
+                data-dock-item={item.typeId}
+                title={item.draggable ? `Add ${item.label} (click, or drag onto the canvas)` : item.label}
+                onPointerDown={item.draggable ? (e) => startDockDrag(item, e, click) : undefined}
+                onClick={item.draggable ? undefined : click}
+              >
+                <Icon size={16} />
+                {item.group !== "tools" && <span className="lbl">{item.label}</span>}
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

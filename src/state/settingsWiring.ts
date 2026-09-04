@@ -32,6 +32,14 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
   },
   // FP1-1: the four provider settings moved to the google-flow-nodes plugin
   // (its activation carries stored kernel.flow* values over, copy-if-absent)
+  // FP1-5: the bottom dock's user layout — JSON { hidden: [typeIds], order: [typeIds] } (Settings → Dock items)
+  {
+    key: "dockItems",
+    type: "string",
+    label: "Dock items",
+    description: "Which node-type buttons the bottom dock shows and in what order, as JSON { hidden: [...], order: [...] } of node type ids. Unset = every declared item in its declared order. Edit it in Settings → Dock items.",
+    default: "",
+  },
   {
     key: "disabledCorePlugins",
     type: "string",

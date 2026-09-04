@@ -13,6 +13,8 @@ invariant I15).
 
 ## What it contributes
 
+- **Two dock buttons** (FP1-5): the gen-kit factory declares `ui.dock` on both generator types ("Image Gen", "Video Gen" — click adds at the centre, drag drops where released), so the bottom dock keeps working with the provider split and empties when this plugin is switched off. Users hide / reorder them in Settings → Dock items.
+
 - **The provider** (`client.ts`): implements the gen-kit's `GenerationProvider`
   contract — `submit` (POST `/api/generate-and-return`), `poll`
   (GET `/api/generation-job`), `download` (the clip URL remembered from the

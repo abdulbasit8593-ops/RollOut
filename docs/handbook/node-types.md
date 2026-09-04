@@ -62,6 +62,7 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 - `defaults` — exactly the data a fresh node starts with. `defaultGenData(kind)` in `canvasStore.ts` now returns `defaultsFor(kind)` (a fresh copy every time).
 - `ui.component` — the **name** of the React component. The kernel never sees React; `FlowCanvas.tsx` maps names to components (`NODE_COMPONENTS`) and builds React Flow's `nodeTypes` table from `listNodeTypes()`.
 - `ui.minimapColor` — a CSS colour, or `{ fromData: "avgColor", fallback: "#4a4a55" }`. An unknown type is neutral grey.
+- `ui.dock` (FP1-5, optional) — a button in the **bottom dock**: `{ icon, label, group, order?, command, params?, draggable? }`. `icon` is a lucide name the host resolves (`src/sidebar/icons.ts`); `group` is a kebab id — buttons of one group sit together between dividers (`tools` · `generate` · `import` today); `command` is what a click dispatches with `params` (a namespaced command name, validated); `draggable: true` lets the user drag the button onto the canvas — the command then receives `pos` too, so it must accept one (`canvas.addGenerator` does). The dock holds NO entry of its own beyond the Select and Hand tools: the provider's generators declare theirs through the gen-kit factory, the kit's Note and Import in `src/canvas/nodeManifests.ts`. Users hide / reorder buttons in Settings → Dock items (`kernel.dockItems`).
 
 ## The Inspector reads manifests too (FP1-2)
 

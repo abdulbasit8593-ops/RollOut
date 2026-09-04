@@ -28,7 +28,8 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       description: "A dropped or imported media file (image or video) — the raw material. Feeds generators as a reference or a frame; assets are created by canvas.ingestFiles, never by hand.",
       paramsHint: "data.kind is image|video, data.status processing|ready|error; data.path (disk) or data.blobKey (stored bytes).",
     },
-    ui: { component: "AssetNode", minimapColor: AVG },
+    // FP1-5: the Import button of the dock (files also drop straight onto the canvas)
+    ui: { component: "AssetNode", minimapColor: AVG, dock: { icon: "Upload", label: "Import", group: "import", order: 90, command: "canvas.importViaPicker" } },
   },
   {
     id: "genImage",
@@ -72,7 +73,8 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       description: "A sticky note. Drag from its edge onto any other node to attach it; it never changes what that node does.",
       paramsHint: "data.text (string); created by canvas.addTextNote.",
     },
-    ui: { component: "TextNode", minimapColor: "#2dd4bf" },
+    // FP1-5: the Note button of the dock
+    ui: { component: "TextNode", minimapColor: "#2dd4bf", dock: { icon: "StickyNote", label: "Note", group: "tools", order: 0, command: "canvas.addTextNote" } },
   },
 ];
 

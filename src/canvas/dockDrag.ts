@@ -5,14 +5,23 @@
  * (dragDropEnabled) swallows HTML5 drag events inside WebView2 on Windows —
  * and we need that handler to receive real file paths. So dock dragging is
  * done with plain pointer events + a ghost element instead.
+ *
+ * FP1-5: generic over the dock item — the ghost shows its label and the drop
+ * dispatches its command with `pos` added to its params (never a type
+ * literal here; the manifest declared the button).
  */
-import type { GenKind } from "../types";
 import { dispatch } from "../kernel/commands/bus";
 import { getRf } from "./rfInstance";
 
 const CLICK_DISTANCE = 5; // px of movement below which a "drag" is a click
 
-export function startDockDrag(kind: GenKind, e: React.PointerEvent, onClick: () => void): void {
+export interface DockDragItem {
+  label: string;
+  command: string;
+  params: Record<string, unknown>;
+}
+
+export function startDockDrag(item: DockDragItem, e: React.PointerEvent, onClick: () => void): void {
   const target = e.currentTarget as HTMLElement;
   target.setPointerCapture(e.pointerId);
   const startX = e.clientX;
@@ -23,7 +32,7 @@ export function startDockDrag(kind: GenKind, e: React.PointerEvent, onClick: () 
     if (ghost) return ghost;
     ghost = document.createElement("div");
     ghost.className = "dock-ghost";
-    ghost.textContent = kind === "flow.imageGen" ? "+ Image Gen" : "+ Video Gen";
+    ghost.textContent = `+ ${item.label}`;
     document.body.appendChild(ghost);
     return ghost;
   };
@@ -50,7 +59,7 @@ export function startDockDrag(kind: GenKind, e: React.PointerEvent, onClick: () 
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
     const rf = getRf();
     if (el?.closest(".react-flow") && rf) {
-      void dispatch("canvas.addGenerator", { kind, pos: rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }) });
+      void dispatch(item.command, { ...item.params, pos: rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }) });
     }
   };
 
