@@ -1,0 +1,115 @@
+/**
+ * FP1-4 — the Navigator's derived view: names from displayName, result
+ * cards nested under their generator (edge or genId), canvas order kept,
+ * empty generators flagged, the status dot, tokenized all-terms search over
+ * precomputed haystacks with ancestor expansion, visible rows, memoization
+ * on array identity, and the §4 budget (≤ 2 ms at 500 nodes — logged).
+ */
+import { describe, expect, it } from "vitest";
+import { buildNavigator, searchNavigator, tokenize, visibleRows, type NavEdge, type NavNode } from "../src/navigator/selector";
+import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
+import "../src/canvas/nodeManifests";
+
+const IMG = generatorTypeId("image")!; // armed by tests/setup.ts
+const node = (id: string, type: string, data: Record<string, unknown>): NavNode => ({ id, type, data });
+const result = (source: string, target: string): NavEdge => ({ source, target, data: { kind: "result" } });
+
+const G1 = node("g1", IMG, { prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", batch: 2 });
+const A = node("a", "asset", { kind: "image", status: "ready", name: "Beach Day.png", path: "C:/clips/Beach Day.png" });
+const C1 = node("c1", "genImage", { status: "ready", genId: "g1", batchId: "b", seq: 1, prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", name: "" });
+const T = node("t", "text", { text: "remember the drone shot" });
+const C2 = node("c2", "genImage", { status: "queued", genId: "g1", batchId: "b", seq: 2, prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", name: "" });
+const G2 = node("g2", IMG, { prompt: "", model: "m", aspect: "1:1", batch: 1 });
+const NODES = [G1, A, C1, T, C2, G2];
+const EDGES = [result("g1", "c1")]; // c2 nests through data.genId only
+
+describe("buildNavigator", () => {
+  it("names, nesting (edge OR genId), canvas order with children after their parent, the empty flag, the status dot, the haystack", () => {
+    const m = buildNavigator(NODES, EDGES);
+    expect(m.rows.map((r) => r.id)).toEqual(["g1", "c1", "c2", "a", "t", "g2"]);
+    const g1 = m.byId.get("g1")!;
+    expect(g1.name).toBe("sunset over the drone harbour at dusk");
+    expect(g1.derived).toBe(true);
+    expect(g1.empty).toBe(false);
+    expect(g1.kind).toBe("generator");
+    expect(g1.children).toEqual(["c1", "c2"]);
+    const c1 = m.byId.get("c1")!;
+    expect(c1.parentId).toBe("g1");
+    expect(c1.depth).toBe(1);
+    expect(c1.kind).toBe("result");
+    expect(c1.name.startsWith(g1.name)).toBe(true); // parent · n
+    expect(c1.status).toBe("ready");
+    expect(m.byId.get("c2")!.status).toBe("queued");
+    expect(m.byId.get("g2")).toMatchObject({ empty: true, derived: true, name: "Untitled image generator", depth: 0 });
+    expect(m.byId.get("a")).toMatchObject({ kind: "media", name: "Beach Day.png", depth: 0 });
+    expect(m.byId.get("t")).toMatchObject({ kind: "note", name: "remember the drone shot" });
+    expect(m.byId.get("a")!.haystack).toContain("beach day.png");
+    expect(m.byId.get("a")!.haystack).toContain("asset");
+    expect(m.byId.get("g1")!.haystack).toContain(IMG.toLowerCase());
+    expect(m.nodeCount).toBe(6);
+  });
+
+  it("is memoized on the arrays' identity — the same model object back until nodes or edges change", () => {
+    const a = buildNavigator(NODES, EDGES);
+    expect(buildNavigator(NODES, EDGES)).toBe(a);
+    expect(buildNavigator([...NODES], EDGES)).not.toBe(a);
+    expect(buildNavigator(NODES, [...EDGES])).not.toBe(a);
+  });
+
+  it("a result whose generator is gone stays top level; a generator listed after its cards still precedes them", () => {
+    const m = buildNavigator([C1, G1], EDGES);
+    expect(m.rows.map((r) => r.id)).toEqual(["g1", "c1"]);
+    const orphan = buildNavigator([C1], []);
+    expect(orphan.rows[0]).toMatchObject({ id: "c1", depth: 0, parentId: null });
+  });
+});
+
+describe("searchNavigator / visibleRows", () => {
+  it("tokenizes, needs every term, ignores case, finds a mid-prompt word, expands the parents of matches", () => {
+    const m = buildNavigator(NODES, EDGES);
+    expect(tokenize("  Drone   HARBOUR ")).toEqual(["drone", "harbour"]);
+    const drone = searchNavigator(m, "drone");
+    expect([...drone.matches].sort()).toEqual(["c1", "c2", "g1", "t"]); // the prompt, the cards' derived names, the note
+    expect([...drone.expand]).toEqual(["g1"]);
+    expect([...searchNavigator(m, "DAY.png").matches]).toEqual(["a"]);
+    expect(searchNavigator(m, "drone beach").matches.size).toBe(0); // no single row has both
+    expect(searchNavigator(m, "").matches.size).toBe(0);
+    expect(searchNavigator(m, "   ").matches.size).toBe(0);
+    expect([...searchNavigator(m, "harbour dusk").matches].sort()).toEqual(["c1", "c2", "g1"]); // any order, all terms
+  });
+
+  it("visible rows: the top level plus expanded children without a search; matches plus their holding parents with one", () => {
+    const m = buildNavigator(NODES, EDGES);
+    expect(visibleRows(m, null, new Set()).map((r) => r.id)).toEqual(["g1", "a", "t", "g2"]);
+    expect(visibleRows(m, null, new Set(["g1"])).map((r) => r.id)).toEqual(["g1", "c1", "c2", "a", "t", "g2"]);
+    expect(visibleRows(m, searchNavigator(m, "drone"), new Set()).map((r) => r.id)).toEqual(["g1", "c1", "c2", "t"]);
+    expect(visibleRows(m, searchNavigator(m, "queued"), new Set()).map((r) => r.id)).toEqual([]); // status is not searched
+  });
+});
+
+describe("the §4 budget", () => {
+  it("builds 500 nodes (100 generators × 4 cards + 100 assets, 400 result edges) and logs the cost against the 2 ms budget", () => {
+    const nodes: NavNode[] = [];
+    const edges: NavEdge[] = [];
+    for (let i = 0; i < 100; i++) {
+      nodes.push(node(`g${i}`, IMG, { prompt: `prompt number ${i} with a few words about a drone over water`, model: "m", aspect: "1:1", batch: 4 }));
+      for (let k = 1; k <= 4; k++) {
+        nodes.push(node(`g${i}c${k}`, "genImage", { status: k % 2 ? "ready" : "queued", genId: `g${i}`, batchId: "b", seq: k, prompt: "p", model: "m", aspect: "1:1", name: "" }));
+        edges.push(result(`g${i}`, `g${i}c${k}`));
+      }
+      nodes.push(node(`a${i}`, "asset", { kind: "video", status: "ready", name: `clip ${i}.mp4`, path: `C:/clips/clip ${i}.mp4` }));
+    }
+    expect(nodes.length).toBe(600);
+    buildNavigator(nodes, edges); // warm
+    const t0 = performance.now();
+    const m = buildNavigator([...nodes], edges);
+    const ms = performance.now() - t0;
+    console.log(`navigator selector: ${nodes.length} nodes in ${ms.toFixed(2)} ms (model.ms ${m.ms.toFixed(2)}; budget 2 ms at 500 — logged, never failed)`);
+    expect(m.rows.length).toBe(600);
+    expect(ms).toBeLessThan(200); // a smoke ceiling for CI, not the budget
+    const t1 = performance.now();
+    const s = searchNavigator(m, "drone water 42");
+    expect(performance.now() - t1).toBeLessThan(50);
+    expect([...s.matches]).toEqual(["g42"]);
+  });
+});

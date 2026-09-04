@@ -281,13 +281,14 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.copySelection",
       title: "Copy",
-      description: "Copy the selection (and its whole workflow) to the in-app clipboard.",
-      params: z.object({}),
+      description: "Copy the selection to the in-app clipboard. scope: nodes = exactly the selected nodes (default); upstream = plus every input they depend on (references, frames, the generator behind a result card — 'copy with workflow'); upstream+results = plus the result cards those nodes made. The whole connected workflow is captured alongside for the paste menu. Bytes are never copied — pasted cards share their media.",
+      params: z.object({ scope: z.enum(["nodes", "upstream", "upstream+results"]).default("nodes").describe("what travels with the selection") }),
+      result: z.object({ copied: z.number().describe("nodes in the scoped reading"), workflow: z.number().describe("nodes in the whole-workflow reading") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    () => copySelection(),
+    ({ scope }) => copySelection(scope),
   );
 
   reg(

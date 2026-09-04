@@ -1,12 +1,13 @@
 /**
- * The canvas navigator: a right-docked, drag-resizable rail listing every
- * line (grouped under its hook/paragraph), every b-roll, and — under
- * "Other" — media on this canvas that belongs to no line at all. Clicking
- * navigates: same canvas → glide to the node; other canvas → switch, then
- * glide. Green dot = a take was picked (done); heart = a take is liked.
- * The width you drag it to is remembered per project.
+ * The Lines & B-Rolls navigator: lists every line (grouped under its
+ * hook/paragraph), every b-roll, and — under "Other" — media on this canvas
+ * that belongs to no line at all. Clicking navigates: same canvas → glide
+ * to the node; other canvas → switch, then glide. Green dot = a take was
+ * picked (done); heart = a take is liked. Since FP1-4 it is a panel of the
+ * LEFT DOCK (`src/sidebar/LinesPanel.tsx`): the dock owns its width and
+ * whether it is open.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Heart } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { useCanvas, canvasStore } from "../state/canvasStore";
@@ -54,14 +55,6 @@ export function LinesNav() {
   });
   const [tab, setTab] = useState<"lines" | "brolls" | "other">("lines");
 
-  // remembered width, per project
-  const storageKey = `bcv:linesnav:${projectId ?? "none"}`;
-  const [width, setWidth] = useState(() => Number(localStorage.getItem(storageKey)) || 264);
-  useEffect(() => {
-    setWidth(Number(localStorage.getItem(storageKey)) || 264);
-  }, [storageKey]);
-  const drag = useRef<{ x: number; w: number } | null>(null);
-
   // done/liked per stamp, from the LIVE canvas — the completeness index, folded once per nodes array (Phase 5, G10)
   const statusJoined = useCanvas((s) => completenessOf(s.nodes));
   const status = useMemo(() => parseIndex(statusJoined), [statusJoined]);
@@ -106,26 +99,7 @@ export function LinesNav() {
   }, [doc]);
 
   return (
-    <aside className="lines-nav" style={{ width }}>
-      <div
-        className="panel-resize"
-        title="Drag to resize"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          drag.current = { x: e.clientX, w: width };
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (!drag.current) return;
-          const w = Math.min(520, Math.max(200, drag.current.w + (e.clientX - drag.current.x)));
-          setWidth(w);
-          localStorage.setItem(storageKey, String(w));
-        }}
-        onPointerUp={(e) => {
-          drag.current = null;
-          (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-        }}
-      />
+    <div className="lines-nav">
       <div className="nav-tabs">
         <button className={tab === "lines" ? "on" : ""} onClick={() => setTab("lines")}>Lines</button>
         <button className={tab === "brolls" ? "on" : ""} onClick={() => setTab("brolls")}>B-Rolls</button>
@@ -173,6 +147,6 @@ export function LinesNav() {
             <div className="nav-note">Everything on this canvas belongs to a line or b-roll.</div>
           ))}
       </div>
-    </aside>
+    </div>
   );
 }

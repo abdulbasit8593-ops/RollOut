@@ -206,6 +206,17 @@ export const PluginManifestSchema = z
           )
           .optional()
           .describe("Inspector sections it renders (FP1-2) — the appliesTo rule and the component are code, given to ctx.inspectorSections.add"),
+        sidebarPanels: z
+          .array(
+            z.strictObject({
+              id: z.string().regex(KEBAB, "kebab-case panel id").describe("panel id"),
+              title: z.string().describe("panel title (the strip button's tooltip)"),
+              icon: z.string().optional().describe("a lucide icon name the host resolves, e.g. Layers"),
+              order: z.number().optional().describe("sort order in the strip (Navigator 0, Lines 10, Library 20)"),
+            }),
+          )
+          .optional()
+          .describe("left-dock panels it renders (FP1-4) — the component is code, given to ctx.sidebarPanels.add"),
       })
       .describe("what the plugin adds to the app"),
   })

@@ -1795,6 +1795,21 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .lines-nav .panel-resize { left: auto; right: -3px; }
 .lines-nav .nav-tabs { padding: 0 2px 4px; }
 .lines-nav-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+
+/* FP1-4: the left dock — an icon strip + ONE panel from the sidebarPanels registry (ref-05) */
+.left-dock { display: flex; flex: 0 0 auto; align-self: stretch; min-height: 0; }
+.dock-strip { flex: 0 0 36px; width: 36px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 8px; background: var(--panel); border-right: 1px solid var(--border); }
+.dock-strip .rail-btn { width: 30px; height: 30px; }
+.dock-panel { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-right: 1px solid var(--border); }
+.dock-panel .panel-resize { left: auto; right: -3px; }
+.dock-panel-head { display: flex; align-items: center; gap: 6px; padding: 8px 6px 4px 10px; flex: 0 0 auto; }
+.dock-panel-head .grow { flex: 1; }
+.dock-panel-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.dock-panel-body { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.dock-panel-body > * { flex: 1 1 auto; min-height: 0; min-width: 0; }
+.dock-library { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.dock-library .library-view { flex: 1; min-width: 0; }
+.dock-panel .lines-nav { border-right: 0; }
 .nav-liked { color: var(--pink); flex: 0 0 auto; }
 .nav-clipdot.done { background: #34d399; box-shadow: 0 0 6px rgba(52, 211, 153, 0.55); }
 
@@ -2045,13 +2060,6 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 }
 .rail-btn:hover { color: var(--text); background: var(--panel-2); }
 .rail-btn.on { color: var(--accent); background: var(--accent-12); }
-
-.canvas-lib {
-  position: relative; flex: 0 0 auto; align-self: stretch;
-  background: var(--panel); border-left: 1px solid var(--border);
-  display: flex; overflow: hidden; min-height: 0;
-}
-.canvas-lib .library-view { flex: 1; min-width: 0; }
 
 /* embedded library trims: slimmer sidebar, no export chrome */
 .library-view.embed .lib-sidebar { width: 168px; min-width: 168px; padding: 10px 8px; }

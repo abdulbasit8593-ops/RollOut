@@ -47,6 +47,7 @@ const EXPECTED = [
   "worker.kill",
   "node.rename", "trim.set", "speed.set", "inspector.setTab", "inspector.setAdjustTab", "media.fullscreen", "media.exitFullscreen", // FP1-2
   "adjust.set", "adjust.reset", "adjust.setEnabled", "adjust.copy", "adjust.paste", // FP1-3
+  "sidebar.setPanel", "sidebar.toggle", "nav.search", "nav.select", "nav.focusNode", // FP1-4
 ];
 
 describe("core command registry", () => {

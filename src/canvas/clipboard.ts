@@ -13,6 +13,7 @@ import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
 import { getRf } from "./rfInstance";
 import { dispatch } from "../kernel/commands/bus";
+import { scopeIds, type CopyScope } from "./copyScopes";
 
 interface Clip {
   selection: { nodes: Node[]; edges: Edge[] };
@@ -48,16 +49,24 @@ function subgraph(nodes: Node[], edges: Edge[], ids: Set<string>): { nodes: Node
   };
 }
 
-export function copySelection(): void {
+/**
+ * Copy: the "selection" reading is the chosen SCOPE (FP1-4: `nodes` = the
+ * selection itself, `upstream` = plus its ancestors, `upstream+results` =
+ * plus the result cards it made); the "workflow" reading stays the whole
+ * connected component, so the paste menu can still offer it.
+ */
+export function copySelection(scope: CopyScope = "nodes"): { copied: number; workflow: number } {
   const { nodes, edges } = canvasStore.getState();
   const selIds = nodes.filter((n) => n.selected).map((n) => n.id);
-  if (selIds.length === 0) return;
+  if (selIds.length === 0) return { copied: 0, workflow: 0 };
+  const scoped = scopeIds(edges, selIds, scope);
   const closure = workflowClosure(nodes, edges, selIds);
   clip = {
-    selection: subgraph(nodes, edges, new Set(selIds)),
+    selection: subgraph(nodes, edges, scoped),
     workflow: subgraph(nodes, edges, closure),
   };
-  log("clipboard", `copied ${selIds.length} node(s) · workflow of ${closure.size}`);
+  log("clipboard", `copied ${scoped.size} node(s) (${scope}) · workflow of ${closure.size}`);
+  return { copied: scoped.size, workflow: closure.size };
 }
 
 /** Paste one of the captured readings with fresh ids at the given point. */

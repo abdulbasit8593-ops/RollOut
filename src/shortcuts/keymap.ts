@@ -251,6 +251,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "editor.seekFwd5s", label: "Video · forward 5 seconds", def: "Ctrl+ArrowRight" },
   // FP1-2: the fullscreen toggle — plain F was taken twice (fit everything; the editor's screenshot), so Shift+F by default
   { id: "media.fullscreen", label: "Media · fullscreen (toggle)", def: "Shift+F" },
+  // FP1-4: the left dock — Ctrl+B was free in the fixed table (A/D/Z/Y/T, Tab, ±, 0 are taken)
+  { id: "sidebar.toggle", label: "Sidebar · collapse / expand the left dock", def: "Ctrl+B" },
 ];
 
 /** Pre-Phase-2 ids → command names, so saved rebinds survive the rename. */

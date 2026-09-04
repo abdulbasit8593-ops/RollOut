@@ -31,6 +31,7 @@ import "../shortcuts/settingsSection";
 import "../library/settingsSection";
 // FP1-2: the Inspector — the core canvas-right panel + its sections (before the plugins, so it sits left of the Terminal)
 import "../inspector/register";
+import "../sidebar/register"; // FP1-4: the left dock's core panels (Navigator, Lines, Library) — before the plugins, like the Inspector
 
 export const pluginHost: PluginHost = createPluginHost({
   bus: commandBus,

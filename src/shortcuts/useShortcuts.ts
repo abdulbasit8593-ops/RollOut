@@ -72,6 +72,11 @@ export function useShortcuts(): void {
       // (tools, delete, duplicate…) must not fire underneath it.
       if (app.view !== "canvas") return;
 
+      if (matchesKey(e, "sidebar.toggle")) {
+        asKeyboard("sidebar.toggle", {}); // FP1-4: the left dock
+        e.preventDefault();
+        return;
+      }
       if (matchesKey(e, "canvas.copySelection")) {
         asKeyboard("canvas.copySelection");
         e.preventDefault();

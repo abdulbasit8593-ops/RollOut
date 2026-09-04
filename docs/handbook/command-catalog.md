@@ -17,7 +17,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.clearSelection` | — | none | canvasOpen | yes | Deselect every node and edge. |
 | `canvas.commitPrompt` | `nodeId` `prompt` | internal | canvasOpen | yes | Replace a generator's prompt (one undo step when it actually changed). |
 | `canvas.connect` | `source` `target` `sourceHandle?` `targetHandle?` | internal | canvasOpen | yes | Draw an edge between two handles. The registry's wiring rules decide (nodes.describe lists every port and rule); an illegal pair or a duplicate is REJECTED with the reason. |
-| `canvas.copySelection` | — | none | canvasOpen | yes | Copy the selection (and its whole workflow) to the in-app clipboard. |
+| `canvas.copySelection` | `scope?` | none | canvasOpen | yes | Copy the selection to the in-app clipboard. scope: nodes = exactly the selected nodes (default); upstream = plus every input they depend on (references, frames, the generator behind a result card — 'copy with workflow'); upstream+results = plus the result cards those nodes made. The whole connected workflow is captured alongside for the paste menu. Bytes are never copied — pasted cards share their media. |
 | `canvas.deleteEdge` | `edgeId` | internal | canvasOpen | yes | Remove one edge by id. |
 | `canvas.deleteNodes` | `nodeIds` | internal | canvasOpen | yes | Delete the given nodes and every edge touching them. |
 | `canvas.deleteSelection` | — | internal | canvasOpen | no | Delete the selected nodes and edges. |
@@ -205,6 +205,21 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `adjust.copy` | `nodeId` | none | canvasOpen | yes | Remember a media node's grade (identity counts) so adjust.paste can apply it to other nodes. Session-only; nothing changes. |
 | `adjust.paste` | `nodeIds` | internal | canvasOpen | yes | Apply the copied grade to these media nodes (EMPTY_CLIPBOARD when nothing was copied). ONE undo step for the whole paste; nodes already carrying that grade are skipped. |
 
+## `sidebar.*` (FP1-4)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `sidebar.setPanel` | `id` | none | canvasOpen | yes | Open this panel in the left dock (navigator, lines, library, or a plugin's). NOT_FOUND names the registered ids. |
+| `sidebar.toggle` | `id?` | none | canvasOpen | yes | Without an id: collapse the left dock, or expand it to the panel that was open last. With an id: open that panel, or collapse the dock when it is already the open one (the strip button's behaviour). |
+
+## `nav.*` (FP1-4)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `nav.search` | `query` | none | canvasOpen | yes | Find nodes on the open canvas the way the Navigator's search box does: every word must appear (any order, case-insensitive) in the node's display name, prompt, type, file name or note text. Returns the matching node ids in canvas order; an empty query matches nothing. |
+| `nav.select` | `nodeIds` `mode?` | none | canvasOpen | yes | Change the canvas selection: replace it with these nodes, add them, or toggle each one (a Navigator click, Ctrl-click, Shift-range). Not undoable — selection never is. NOT_FOUND when an id is not on the open canvas. |
+| `nav.focusNode` | `nodeId` | none | canvasOpen | yes | Select this one node and glide the canvas to it (a Navigator double-click / Enter). NOT_FOUND when the id is not on the open canvas. |
+
 ## `settings.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -292,4 +307,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_107 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_112 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

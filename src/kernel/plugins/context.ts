@@ -151,6 +151,8 @@ export interface PluginContext {
   settingsSections: { add(s: { id: string; title: string; order?: number; component: unknown }): void };
   /** FP1-2: a section of the canvas Inspector (see inspector.md) — `appliesTo` decides which nodes show it; removed on deactivate */
   inspectorSections: { add(s: Omit<InspectorSectionInput, "pluginId">): void };
+  /** FP1-4: a panel of the left dock (see sidebar-and-dock.md) — one open at a time; removed on deactivate */
+  sidebarPanels: { add(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };
   media: PluginMedia;
   storageBlobs(prefix: string): BlobAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;

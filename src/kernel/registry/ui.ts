@@ -30,21 +30,33 @@ export interface PanelContribution {
   component: unknown;
   pluginId: string;
 }
+/** FP1-4: a panel of the LEFT dock — an icon in the strip, one open at a time (Navigator, Lines, Library; plugins add theirs) */
+export interface SidebarPanelContribution {
+  id: string;
+  title: string;
+  /** a lucide icon name the host resolves (src/sidebar/icons.ts); unknown names draw a box */
+  icon?: string;
+  order: number;
+  component: unknown;
+  pluginId: string;
+}
 
 const KEBAB = /^[a-z][a-z0-9-]*$/;
 const tabs = new Map<string, TabContribution>();
 const overlays = new Map<string, OverlayContribution>();
 const panels = new Map<string, PanelContribution>();
+const sidebarPanels = new Map<string, SidebarPanelContribution>();
 const listeners = new Set<() => void>();
 let version = 0;
 let tabsCache: TabContribution[] | null = null;
 let overlaysCache: OverlayContribution[] | null = null;
 let panelsCache: PanelContribution[] | null = null;
+let sidebarCache: SidebarPanelContribution[] | null = null;
 const panelsBySlot = new Map<string, PanelContribution[]>();
 
 function bump(): void {
   version++;
-  tabsCache = overlaysCache = panelsCache = null;
+  tabsCache = overlaysCache = panelsCache = sidebarCache = null;
   panelsBySlot.clear();
   for (const l of [...listeners]) {
     try {
@@ -130,6 +142,32 @@ export function listPanels(slot?: PanelSlot): PanelContribution[] {
   return bySlot;
 }
 
+/** FP1-4: a left-dock panel; kebab-case id, global; the disposer removes only its own entry. */
+export function registerSidebarPanel(p: { id: string; title: string; icon?: string; order?: number; component: unknown; pluginId: string }): () => void {
+  if (!KEBAB.test(p.id)) throw new KernelError("BAD_MANIFEST", `Sidebar panel id "${p.id}" is not kebab-case.`, "Use lowercase letters, digits and dashes, e.g. navigator.");
+  const cur = sidebarPanels.get(p.id);
+  if (cur) throw taken("sidebar panel", p.id, cur.pluginId);
+  const rec: SidebarPanelContribution = { id: p.id, title: p.title, icon: p.icon, order: p.order ?? 100, component: p.component, pluginId: p.pluginId };
+  sidebarPanels.set(p.id, rec);
+  bump();
+  return () => {
+    if (sidebarPanels.get(p.id) === rec) {
+      sidebarPanels.delete(p.id);
+      bump();
+    }
+  };
+}
+
+/** Every left-dock panel by order, then title — a stable array until something changes. */
+export function listSidebarPanels(): SidebarPanelContribution[] {
+  if (!sidebarCache) sidebarCache = [...sidebarPanels.values()].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  return sidebarCache;
+}
+
+export function getSidebarPanel(id: string): SidebarPanelContribution | undefined {
+  return sidebarPanels.get(id);
+}
+
 /** For useSyncExternalStore: fires after any tab/overlay/panel change. */
 export function subscribeUi(cb: () => void): () => void {
   listeners.add(cb);
@@ -147,5 +185,6 @@ export function resetUi(): void {
   tabs.clear();
   overlays.clear();
   panels.clear();
+  sidebarPanels.clear();
   bump();
 }

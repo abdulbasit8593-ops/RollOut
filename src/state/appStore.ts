@@ -84,15 +84,20 @@ export interface AppState {
   inspectorTab: InspectorTab;
   adjustTab: string | null;
   fullscreen: FullscreenTarget | null;
-  /** library tool panel, per hosting view */
+  /** library tool panel, per hosting view — `canvas` is DERIVED from the left dock since FP1-4 (open ⇔ sidebarPanel === "library") */
   libOpen: { canvas: boolean; docs: boolean };
+  /** FP1-4: the left dock — the open panel id (null = collapsed), the one to restore on expand, the panel width; persisted */
+  sidebarPanel: string | null;
+  sidebarLast: string;
+  sidebarW: number;
   /** F2 inline rename: the node being renamed */
   renamingNode: string | null;
-  linesOpen: boolean;
 
   queuePending: number;
   toasts: Toast[];
 
+  setSidebarPanel: (id: string | null) => void;
+  setSidebarW: (w: number) => void;
   setReady: (v: boolean) => void;
   setCanvases: (list: CanvasMeta[], activeId: string | null) => void;
   setTool: (t: Tool) => void;
@@ -114,13 +119,38 @@ export interface AppState {
   setFullscreen: (f: FullscreenTarget | null) => void;
   setLibOpen: (view: "canvas" | "docs", open: boolean) => void;
   setRenamingNode: (id: string | null) => void;
-  setLinesOpen: (open: boolean) => void;
   closeCtxMenu: () => void;
   toast: (text: string, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
 }
 
 let toastSeq = 1;
+
+// FP1-4: the left dock's persisted choices (a private window simply forgets them)
+const SIDEBAR_DEFAULT = "navigator";
+const readSidebar = (): string | null => {
+  try {
+    const v = localStorage.getItem("bcv:sidebarPanel");
+    return v === null ? SIDEBAR_DEFAULT : v === "" ? null : v;
+  } catch {
+    return SIDEBAR_DEFAULT;
+  }
+};
+const persistSidebar = (id: string | null) => {
+  try {
+    localStorage.setItem("bcv:sidebarPanel", id ?? "");
+  } catch {
+    /* not persisted */
+  }
+};
+const readSidebarW = (): number => {
+  try {
+    return Number(localStorage.getItem("bcv:sidebarW")) || 280;
+  } catch {
+    return 280;
+  }
+};
+const initialSidebar = readSidebar();
 
 export const useApp = create<AppState>((set) => ({
   ready: false,
@@ -141,9 +171,11 @@ export const useApp = create<AppState>((set) => ({
   pendingRunReveal: null,
   promptAppend: null,
   fullscreen: null,
-  libOpen: { canvas: false, docs: true },
+  libOpen: { canvas: initialSidebar === "library", docs: true },
+  sidebarPanel: initialSidebar,
+  sidebarLast: initialSidebar ?? SIDEBAR_DEFAULT,
+  sidebarW: readSidebarW(),
   renamingNode: null,
-  linesOpen: false,
   inspectorOpen: (() => {
     try {
       return localStorage.getItem("bcv:inspectorOpen") !== "0";
@@ -185,9 +217,29 @@ export const useApp = create<AppState>((set) => ({
   },
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
   setAdjustTab: (adjustTab) => set({ adjustTab }),
-  setLibOpen: (view, open) => set((st) => ({ libOpen: { ...st.libOpen, [view]: open } })),
+  setLibOpen: (view, open) =>
+    set((st) => {
+      if (view !== "canvas") return { libOpen: { ...st.libOpen, [view]: open } };
+      // the canvas Library IS the dock's library panel (FP1-4): opening it opens the panel, closing it collapses the dock only when it was showing the Library
+      const id = open ? "library" : st.sidebarPanel === "library" ? null : st.sidebarPanel;
+      persistSidebar(id);
+      return { sidebarPanel: id, sidebarLast: id ?? st.sidebarLast, libOpen: { ...st.libOpen, canvas: id === "library" } };
+    }),
+  setSidebarPanel: (id) =>
+    set((st) => {
+      persistSidebar(id);
+      return { sidebarPanel: id, sidebarLast: id ?? st.sidebarLast, libOpen: { ...st.libOpen, canvas: id === "library" } };
+    }),
+  setSidebarW: (w) => {
+    const clamped = Math.round(Math.min(Math.round(window.innerWidth * 0.6), Math.max(220, w)));
+    try {
+      localStorage.setItem("bcv:sidebarW", String(clamped));
+    } catch {
+      /* not persisted */
+    }
+    set({ sidebarW: clamped });
+  },
   setRenamingNode: (renamingNode) => set({ renamingNode }),
-  setLinesOpen: (linesOpen) => set({ linesOpen }),
   setInspectorW: (projectId, w) =>
     set((st) => {
       const inspectorW = { ...st.inspectorW };

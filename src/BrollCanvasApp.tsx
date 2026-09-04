@@ -30,9 +30,8 @@ import { ContextMenu } from "./canvas/ContextMenu";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
 import { CommandPalette } from "./commands/CommandPalette";
 import { ProjectGate } from "./projects/ProjectGate";
-import { LinesNav } from "./canvas/LinesNav";
-import { CanvasLibPanel, ToolsRail } from "./canvas/ToolsRail";
-import { LeftRail } from "./canvas/LeftRail";
+import { ToolsRail } from "./canvas/ToolsRail";
+import { LeftDock } from "./sidebar/LeftDock";
 import { RenameBar } from "./canvas/RenameBar";
 import { FullscreenOverlay } from "./media/Fullscreen";
 import { useProjects } from "./projects/projectsStore";
@@ -43,7 +42,6 @@ export interface BrollCanvasAppProps {
 }
 
 export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
-  const linesOpen = useApp((s) => s.linesOpen);
   const ready = useApp((s) => s.ready);
   const view = useApp((s) => s.view);
   const projectOpen = useProjects((s) => s.activeId !== null);
@@ -93,8 +91,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
         <TopBar />
         {view === "canvas" && <TabsBar />}
         <div className="canvas-wrap" style={view === "canvas" ? undefined : { display: "none" }} onContextMenu={(e) => e.preventDefault()}>
-          <LeftRail />
-          {linesOpen && <LinesNav />}
+          <LeftDock /> {/* FP1-4: the icon strip + one panel from the sidebarPanels registry (Navigator, Lines, Library, plugins') */}
           <div className="canvas-stage">
           <FlowCanvas />
           <CanvasActions />
@@ -103,7 +100,6 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <DockBar />
           <StatusBar />
           </div>
-          <CanvasLibPanel />
           <PluginPanels slot="canvas-right" /> {/* the Terminal panel is a plugin contribution (Phase 7) */}
           <ToolsRail host="canvas" />
         </div>

@@ -23,7 +23,7 @@ import type { CommandHandler } from "../commands/bus";
 import { registerDataType, unregisterDataType } from "../registry/dataTypes";
 import { registerNodeType, unregisterNodeType } from "../registry/nodeTypes";
 import { registerExecutor, executorFor } from "../registry/executors";
-import { registerOverlay, registerPanel, registerTab } from "../registry/ui";
+import { registerOverlay, registerPanel, registerSidebarPanel, registerTab } from "../registry/ui";
 import { registerSettingsSection } from "../registry/settingsSections";
 import { registerInspectorSection } from "../registry/inspectorSections";
 import { activeTheme, registerTheme } from "../registry/themes";
@@ -229,6 +229,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       },
       settingsSections: { add: (s) => void guarded(() => registerSettingsSection({ ...s, pluginId: id })) },
       inspectorSections: { add: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
+      sidebarPanels: { add: (s) => void guarded(() => registerSidebarPanel({ ...s, pluginId: id })) },
       media: { url: (h) => deps.media.url(h), posterUrl: (h) => deps.media.posterUrl(h), meta: (h) => deps.media.meta(h), pool: () => deps.media.pool(), stats: () => deps.media.stats() },
       storageBlobs(prefix): BlobAccess {
         const legacy = deps.legacyBlobPrefixes?.[id] ?? [];
