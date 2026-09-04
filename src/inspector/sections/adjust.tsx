@@ -1,42 +1,57 @@
 /**
- * Edit / Adjust (all media, order 10): the tab strip over the `adjustTabs`
- * registry — Basic and HSL arrive with FP1-3 (the placeholders below say so);
- * Curves / Color wheel / Mask will be contributions later. Only registered
- * tabs render; the strip never hard-codes a tab.
+ * Edit / Adjust (all media, order 10): the section's header row — its bypass
+ * checkbox (`adjust.setEnabled adjust`, the CapCut-style "keep the values,
+ * apply nothing"), the tab strip over the `adjustTabs` registry, copy /
+ * paste (`adjust.copy` / `adjust.paste`) and reset-all (`adjust.reset`) —
+ * then the chosen tab. Basic and HSL are core tabs (FP1-3); Curves / Color
+ * wheel / Mask will be contributions later. Only registered tabs render;
+ * the strip never hard-codes a tab. Every control dispatches (I18).
  */
-import { useSyncExternalStore, type ComponentType } from "react";
+import { useReducer, useSyncExternalStore, type ComponentType } from "react";
+import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
 import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
 import { listAdjustTabs, subscribeInspectorSections } from "../../kernel/registry/inspectorSections";
+import { isIdentity } from "../../media/grade/schema";
+import { hasAdjustClipboard } from "../nodeEdits";
+import { useGrade } from "../grade/useGrade";
 
 const asComponent = (c: unknown): ComponentType<{ nodeId: string }> | null => (typeof c === "function" ? (c as ComponentType<{ nodeId: string }>) : null);
 
 export function AdjustSection({ nodeId }: { nodeId: string }) {
   const tabs = useSyncExternalStore(subscribeInspectorSections, listAdjustTabs, listAdjustTabs);
   const chosen = useApp((s) => s.adjustTab);
+  const grade = useGrade(nodeId);
+  const [, bump] = useReducer((x: number) => x + 1, 0); // the clipboard is module state — re-read after a copy
   const active = tabs.find((t) => t.id === chosen) ?? tabs[0];
   if (tabs.length === 0) return <div className="lib-note">No adjustment tabs are registered.</div>;
   const Comp = asComponent(active.component);
+  const pristine = isIdentity(grade) && grade.enabled && !grade.hsl.enabled;
   return (
     <div className="adjust-host">
-      <div className="adjust-tabs" role="tablist">
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={t.id === active.id} className={`panel-tab-btn${t.id === active.id ? " on" : ""}`} onClick={() => void run("inspector.setAdjustTab", { tab: t.id })}>
-            {t.title}
-          </button>
-        ))}
+      <div className="adjust-head">
+        <label className="adjust-enable" title="Off keeps every value and applies none of them">
+          <input type="checkbox" checked={grade.enabled} onChange={(e) => void run("adjust.setEnabled", { nodeId, section: "adjust", enabled: e.target.checked })} /> On
+        </label>
+        <div className="adjust-tabs" role="tablist">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" aria-selected={t.id === active.id} className={`panel-tab-btn${t.id === active.id ? " on" : ""}`} onClick={() => void run("inspector.setAdjustTab", { tab: t.id })}>
+              {t.title}
+            </button>
+          ))}
+        </div>
+        <span className="grow" />
+        <button className="icon-btn" title="Copy this grade" onClick={() => void run("adjust.copy", { nodeId }).then(() => bump())}>
+          <Copy size={12} />
+        </button>
+        <button className="icon-btn" title="Paste the copied grade onto this node" disabled={!hasAdjustClipboard()} onClick={() => void run("adjust.paste", { nodeIds: [nodeId] })}>
+          <ClipboardPaste size={12} />
+        </button>
+        <button className="icon-btn" title="Reset everything" disabled={pristine} onClick={() => void run("adjust.reset", { nodeId })}>
+          <RotateCcw size={12} />
+        </button>
       </div>
       {Comp ? <Comp nodeId={nodeId} /> : null}
     </div>
   );
-}
-
-/** FP1-3 ships the real Basic tab (temperature, tint, saturation, exposure, contrast, highlights, shadows…). */
-export function BasicPlaceholder() {
-  return <div className="lib-note">Color, lightness and effects sliders are coming in the next phase (FP1-3).</div>;
-}
-
-/** FP1-3 ships the real HSL tab (eight hue ranges, an eyedropper). */
-export function HslPlaceholder() {
-  return <div className="lib-note">Per-range hue, saturation and brightness are coming in the next phase (FP1-3).</div>;
 }

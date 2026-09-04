@@ -10,7 +10,9 @@ import { listAdjustTabs, listInspectorSections, registerAdjustTab, registerInspe
 import { getNodeType } from "../kernel/registry/nodeTypes";
 import { InspectorPanel } from "./InspectorPanel";
 import { TrimSpeedSection } from "./sections/trimSpeed";
-import { AdjustSection, BasicPlaceholder, HslPlaceholder } from "./sections/adjust";
+import { AdjustSection } from "./sections/adjust";
+import { BasicTab } from "./grade/BasicTab";
+import { HslTab } from "./grade/HslTab";
 import { NameInfoSection } from "./sections/nameInfo";
 import { ProvenanceSection } from "./sections/provenance";
 import { LibraryMetaSection } from "./sections/libraryMeta";
@@ -24,12 +26,14 @@ const section = (s: Parameters<typeof registerInspectorSection>[0]) => {
   if (!have.has(s.id)) registerInspectorSection(s);
 };
 section({ id: "trim-speed", tab: "edit", order: 0, appliesTo: { dataTypes: ["video"] }, title: "Trim & speed", component: TrimSpeedSection });
-section({ id: "adjust", tab: "edit", order: 10, appliesTo: { dataTypes: ["media"] }, title: "Adjust", component: AdjustSection });
+// FP1-3: enableToggle documents the bypass checkbox the section renders in its own header row (adjust.setEnabled)
+section({ id: "adjust", tab: "edit", order: 10, appliesTo: { dataTypes: ["media"] }, title: "Adjust", enableToggle: true, component: AdjustSection });
 section({ id: "name-info", tab: "details", order: 0, appliesTo: { predicate: () => true }, title: "Name & info", component: NameInfoSection });
 // result cards, decided from the manifest category — no type literal
 section({ id: "provenance", tab: "details", order: 10, appliesTo: { predicate: (n) => getNodeType(n.type)?.category === "results" }, title: "Provenance", component: ProvenanceSection });
 section({ id: "library-meta", tab: "details", order: 20, appliesTo: { dataTypes: ["media"] }, title: "Library", component: LibraryMetaSection });
 
 const tabs = new Set(listAdjustTabs().map((t) => t.id));
-if (!tabs.has("basic")) registerAdjustTab({ id: "basic", title: "Basic", order: 0, component: BasicPlaceholder });
-if (!tabs.has("hsl")) registerAdjustTab({ id: "hsl", title: "HSL", order: 10, component: HslPlaceholder });
+// FP1-3: the two core adjust tabs (Curves / Color wheel / Mask stay contributions for later)
+if (!tabs.has("basic")) registerAdjustTab({ id: "basic", title: "Basic", order: 0, component: BasicTab });
+if (!tabs.has("hsl")) registerAdjustTab({ id: "hsl", title: "HSL", order: 10, component: HslTab });

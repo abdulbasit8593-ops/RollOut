@@ -92,19 +92,26 @@ export const EffectsSchema = z
   })
   .describe("finishing effects; the unipolar ones start at the left");
 
+// the HSL sliders' range — declared once, the schema and the tab metadata read the same numbers
+const HSL_MIN = -100;
+const HSL_MAX = 100;
+
 export const HslRangeSchema = z
   .object({
-    hue: z.number().min(-100).max(100).describe("Hue: rotates this colour range's hue (±100 = ±30°)"),
-    saturation: z.number().min(-100).max(100).describe("Saturation of this colour range: -100 = gray, +100 = twice"),
-    brightness: z.number().min(-100).max(100).describe("Brightness of this colour range"),
+    hue: z.number().min(HSL_MIN).max(HSL_MAX).describe("Hue: rotates this colour range's hue (±100 = ±30°)"),
+    saturation: z.number().min(HSL_MIN).max(HSL_MAX).describe("Saturation of this colour range: -100 = gray, +100 = twice"),
+    brightness: z.number().min(HSL_MIN).max(HSL_MAX).describe("Brightness of this colour range"),
   })
   .describe("one of the eight hue ranges");
 
-export const HSL_PARAMS = [
-  { key: "hue", label: "Hue", gradient: GRADIENTS.hue },
-  { key: "saturation", label: "Saturation", gradient: GRADIENTS.hslSaturation },
-  { key: "brightness", label: "Brightness", gradient: GRADIENTS.brightness },
-] as const;
+export type HslKey = "hue" | "saturation" | "brightness";
+
+/** the HSL tab's three rows, in ref-04's order — the tab iterates this, never a hand list */
+export const HSL_PARAMS: readonly { key: HslKey; label: string; min: number; max: number; def: number; gradient: string }[] = [
+  { key: "hue", label: "Hue", min: HSL_MIN, max: HSL_MAX, def: 0, gradient: GRADIENTS.hue },
+  { key: "saturation", label: "Saturation", min: HSL_MIN, max: HSL_MAX, def: 0, gradient: GRADIENTS.hslSaturation },
+  { key: "brightness", label: "Brightness", min: HSL_MIN, max: HSL_MAX, def: 0, gradient: GRADIENTS.brightness },
+];
 
 export const HslSchema = z
   .object({
