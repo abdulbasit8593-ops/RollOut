@@ -11,7 +11,7 @@ import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { canvasStore, createCanvasStore } from "../src/state/canvasStore";
 import { useLiveEdit } from "../src/inspector/liveEdit";
-import { setAdjust } from "../src/inspector/nodeEdits";
+import { clearAdjustClipboard, setAdjust } from "../src/inspector/nodeEdits";
 import { DEFAULT_ADJUST, defaultAdjust, mergeAdjust, type AdjustParams } from "../src/media/grade/schema";
 import { SCHEMA_VERSION } from "../src/types";
 import "../src/canvas/nodeManifests";
@@ -39,6 +39,7 @@ const fail = async (name: string, params: unknown) => {
 beforeEach(() => {
   canvasStore.getState().loadDoc(doc([VIDEO, IMAGE, ASSET, GEN, NOTE]) as never);
   useLiveEdit.getState().clearLive();
+  clearAdjustClipboard();
 });
 
 describe("the roster", () => {
@@ -81,6 +82,31 @@ describe("adjust.set", () => {
     expect((await fail("adjust.set", { nodeId: "ghost", patch: { color: { temp: 1 } } })).code).toBe("NOT_FOUND");
     expect((await bus.dispatch("adjust.set", { nodeId: "a", patch: { lightness: { exposure: 10 } } })).ok).toBe(true); // an image ASSET is media too
     expect((await bus.dispatch("adjust.set", { nodeId: "i", patch: { lightness: { exposure: 10 } } })).ok).toBe(true);
+    // review N1: a NESTED typo is BAD_PARAMS at the bus, never a silent no-op
+    expect((await fail("adjust.set", { nodeId: "v", patch: { lightness: { exposur: 3 } } })).code).toBe("BAD_PARAMS");
+    expect((await fail("adjust.set", { nodeId: "v", patch: { hsl: { ranges: { blu: { hue: 5 } } } } })).code).toBe("BAD_PARAMS");
+    expect((await fail("adjust.set", { nodeId: "v", patch: { lut: { intensity: 50 } } })).code).toBe("BAD_PARAMS"); // reserved
+  });
+
+  it("the successful commit clears the live override; a stored grade in another KEY ORDER equals the same values (no spurious undo step); a malformed stored grade reads as identity and every command still works", async () => {
+    useLiveEdit.getState().setLive("v", { adjust: mergeAdjust(defaultAdjust(), { color: { temp: 5 } }) });
+    expect((await bus.dispatch("adjust.set", { nodeId: "v", patch: { color: { temp: 5 } } })).ok).toBe(true);
+    expect(useLiveEdit.getState().live).toBeNull();
+    // review N2: an older / hand-written document stores the same values with the keys in another order
+    const reordered = { ...mergeAdjust(defaultAdjust(), { color: { saturation: 5 } }), color: { saturation: 5, tint: 0, temp: 0 } };
+    canvasStore.getState().loadDoc(doc([{ ...VIDEO, data: { ...VIDEO.data, adjust: reordered } }]) as never);
+    const p0 = past();
+    expect(await bus.dispatch("adjust.set", { nodeId: "v", patch: { color: { saturation: 5 } } })).toMatchObject({ ok: true });
+    expect(past()).toBe(p0); // the same grade — no write, no snapshot
+    // review N3: half a shape on disk (a hand edit) reads as identity; reset clears it, set builds on identity
+    canvasStore.getState().loadDoc(doc([{ ...VIDEO, data: { ...VIDEO.data, adjust: { enabled: true, hsl: { ranges: {} } } } }]) as never);
+    expect(await bus.dispatch("adjust.reset", { nodeId: "v" })).toMatchObject({ ok: true, value: { adjust: null } });
+    expect("adjust" in data("v")).toBe(false); // the malformed bytes are gone once the user writes the default
+    canvasStore.getState().loadDoc(doc([{ ...VIDEO, data: { ...VIDEO.data, adjust: { enabled: true, hsl: { ranges: {} } } } }]) as never);
+    const r = await bus.dispatch("adjust.set", { nodeId: "v", patch: { color: { temp: 7 } } });
+    expect(r.ok).toBe(true);
+    expect(data("v").adjust?.color).toEqual({ temp: 7, tint: 0, saturation: 0 });
+    expect(data("v").adjust?.hsl.ranges.red).toEqual({ hue: 0, saturation: 0, brightness: 0 }); // a full grade again
   });
 });
 
@@ -100,6 +126,16 @@ describe("adjust.reset / adjust.setEnabled", () => {
     expect(data("v").adjust?.lightness.contrast).toBe(30); // values survive the bypass
     await bus.dispatch("adjust.setEnabled", { nodeId: "v", section: "adjust", enabled: false }); // no-op
     expect(past()).toBe(p0 + 3);
+    await bus.dispatch("adjust.setEnabled", { nodeId: "v", section: "hsl", enabled: false }); // the HSL bypass
+    expect(data("v").adjust?.hsl.enabled).toBe(false);
+    expect(data("v").adjust?.enabled).toBe(false); // the other flag untouched
+    expect(past()).toBe(p0 + 4);
+    await bus.dispatch("adjust.setEnabled", { nodeId: "v", section: "adjust", enabled: true });
+    await bus.dispatch("adjust.reset", { nodeId: "v", group: "lightness" }); // the last non-zero value goes…
+    expect("adjust" in data("v")).toBe(false); // …and every value is 0 with the default flags again → nothing stored
+    expect(past()).toBe(p0 + 6);
+    await bus.dispatch("adjust.reset", { nodeId: "v", group: "effects" }); // a no-op on nothing
+    expect(past()).toBe(p0 + 6);
     expect(await bus.dispatch("adjust.reset", { nodeId: "v" })).toMatchObject({ ok: true, value: { adjust: null } });
     expect("adjust" in data("v")).toBe(false);
     expect((await fail("adjust.reset", { nodeId: "g" })).code).toBe("UNSUPPORTED_NODE");
@@ -108,6 +144,7 @@ describe("adjust.reset / adjust.setEnabled", () => {
 
 describe("adjust.copy / adjust.paste", () => {
   it("paste applies the copied grade to every media node named with ONE snapshot, skips nodes that already carry it, and refuses an empty clipboard", async () => {
+    expect((await fail("adjust.paste", { nodeIds: ["i"] })).code).toBe("EMPTY_CLIPBOARD"); // nothing copied yet
     await bus.dispatch("adjust.set", { nodeId: "v", patch: { color: { saturation: 40 } } });
     expect(await bus.dispatch("adjust.copy", { nodeId: "v" })).toMatchObject({ ok: true, value: { adjust: { color: { saturation: 40 } } } });
     const p0 = past();
@@ -115,6 +152,8 @@ describe("adjust.copy / adjust.paste", () => {
     expect(data("i").adjust?.color.saturation).toBe(40);
     expect(data("a").adjust?.color.saturation).toBe(40);
     expect(past()).toBe(p0 + 1); // one action, one snapshot, two nodes
+    expect(await bus.dispatch("adjust.paste", { nodeIds: ["i", "a"] })).toMatchObject({ ok: true, value: { applied: 0 } }); // every target already carries it
+    expect(past()).toBe(p0 + 1); // …so no snapshot either
     expect((await bus.dispatch("canvas.undo")).ok).toBe(true);
     expect("adjust" in data("i")).toBe(false);
     expect("adjust" in data("a")).toBe(false);

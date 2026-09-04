@@ -25,7 +25,7 @@ export function registerAdjustCommands(bus: CommandBus): void {
     {
       name: "adjust.set",
       title: "Set colour grade",
-      description: "Change a media node's colour grade with a deep-partial patch: color (temp, tint, saturation), lightness (exposure, contrast, highlight, shadow, whites, blacks, brilliance), effects (sharpen, clarity, particles, fade, vignette), hsl.ranges.<red…magenta>.{hue,saturation,brightness}, the enabled flags. Every value is -100…100 (unipolar effects 0…100); 0 = as shot. One undo step per real change; the preview and (later) export apply the same baked LUT.",
+      description: "Change a media node's colour grade with a deep-partial patch: color (temp, tint, saturation), lightness (exposure, contrast, highlight, shadow, whites, blacks, brilliance), effects (sharpen, clarity, particles, fade, vignette), hsl.ranges.{red|orange|yellow|green|teal|blue|purple|magenta}.{hue,saturation,brightness}, the enabled flags. Every value is -100…100 (unipolar effects 0…100); 0 = as shot. One undo step per real change; a grade equal to the default (all zeros, enabled, HSL off) is stored as nothing; the preview and (later) export apply the same baked LUT.",
       params: z.object({ nodeId, patch: AdjustPatchSchema }),
       result: z.object({ adjust: AdjustOut }),
       undo: "internal",
@@ -74,7 +74,13 @@ export function registerAdjustCommands(bus: CommandBus): void {
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    ({ nodeId: id, section, enabled }) => ({ adjust: setAdjustEnabled(id, section, enabled).adjust }),
+    ({ nodeId: id, section, enabled }) => {
+      try {
+        return { adjust: setAdjustEnabled(id, section, enabled).adjust };
+      } finally {
+        useLiveEdit.getState().clearLive(id); // an orphaned override (pointer cancelled mid-drag) must not outlive the next commit
+      }
+    },
   );
 
   reg(
@@ -104,7 +110,13 @@ export function registerAdjustCommands(bus: CommandBus): void {
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    ({ nodeIds }) => pasteAdjust(nodeIds),
+    ({ nodeIds }) => {
+      try {
+        return pasteAdjust(nodeIds);
+      } finally {
+        for (const id of nodeIds) useLiveEdit.getState().clearLive(id);
+      }
+    },
   );
 
   void hasAdjustClipboard; // exported for the Inspector's Paste button state

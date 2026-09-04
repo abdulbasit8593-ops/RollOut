@@ -105,7 +105,19 @@
   the data-changing commands are undo:"internal" (the roster forbids
   "boundary"); node double-click = media.fullscreen (Shift+F toggles);
   displayName(node) is the one derived name; SCHEMA_VERSION 7 is stamp-only
-  and the v6 aliases stay until the next release.
+  and the v6 aliases stay until the next release. After FP1-3: the colour
+  grade is node.data.adjust shaped by src/media/grade/schema.ts (AdjustSchema
+  — the ONLY place a range lives; sliders iterate PARAMS/HSL_PARAMS); the
+  maths is src/media/grade/bake.ts baked into the 33^3 LUT the renderer AND
+  the export share (preview = export by construction; changing the maths is
+  ask-first now that tests/grade.bake.test.ts exists); ONE WebGL2 renderer
+  app-wide (getGradeRenderer(), leased via claim/release — never a second
+  canvas/context; stats().gradeContexts must read 1); graded thumbnails are
+  the in-memory LRU in src/media/grade/thumbs.ts (never the blob store,
+  I16); every grade VALUE control dispatches adjust.* (I18; the HSL tab's
+  chosen range and armed eyedropper are view state) with the live value in
+  useLiveEdit.adjust (I19; bakes coalesce to one per frame during a drag);
+  SCHEMA_VERSION 8 is stamp-only.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

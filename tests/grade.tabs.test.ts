@@ -11,8 +11,25 @@ import { describe, expect, it } from "vitest";
 import { AdjustPatchSchema, HSL_PARAMS, PARAMS, defaultAdjust } from "../src/media/grade/schema";
 import { groupTouched, hslPatch, patchAt, rangeTouched, withPatch } from "../src/inspector/grade/gradeEdit";
 import { containRect, hueOf, nearestRange, sourcePoint } from "../src/inspector/grade/eyedropper";
+import { fromTrack, roundTo, snapTrack, toTrack } from "../src/inspector/sliderMath";
 
-const SOURCES = import.meta.glob("/src/inspector/{grade/BasicTab.tsx,grade/HslTab.tsx,sections/adjust.tsx,register.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/inspector/{grade/BasicTab.tsx,grade/HslTab.tsx,sections/adjust.tsx,register.ts,SliderRow.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+describe("SliderRow's keyboard step (review N4 / N8)", () => {
+  it("a key step to ±1 or ±2 on a bipolar row must NOT be pulled back to the snap point — the key-up commit skips the snap; an emptied readout is a cancel", () => {
+    const range = { min: -100, max: 100, scale: "linear" as const };
+    const zero = toTrack(0, range);
+    for (const v of [1, 2, -2]) {
+      expect(snapTrack(toTrack(v, range), [zero], 12)).toBe(zero); // the magnet WOULD swallow it (2.4 value units)…
+      expect(roundTo(fromTrack(toTrack(v, range), range), 1)).toBe(v); // …so the key-up path reads the DOM track without it
+    }
+    const row = SOURCES["/src/inspector/SliderRow.tsx"];
+    const keyUp = row.slice(row.indexOf("onKeyUp="), row.indexOf("aria-label={p.label}"));
+    expect(keyUp).toContain("fromTrack(");
+    expect(keyUp).not.toContain("valueFromTrack(");
+    expect(row).toContain('if (draft.trim() === "") return;');
+  });
+});
 
 describe("gradeEdit", () => {
   it("patchAt / hslPatch build patches AdjustPatchSchema accepts for EVERY schema path, withPatch previews them, the touched flags light the resets", () => {
@@ -76,8 +93,12 @@ describe("the tabs in the source (schema first, I18, I19)", () => {
     expect(hsl).toContain('section: "hsl"');
     expect(hsl).toContain('group: "hsl"');
     expect(hsl).toContain("samplePixel(");
+    expect(hsl).toContain("data-eyedropper"); // the button's own click disarms (review N7)
+    expect(hsl).toContain('closest?.("[data-eyedropper]")');
     expect(hsl).not.toContain("canvasStore");
     const adjust = SOURCES["/src/inspector/sections/adjust.tsx"];
+    expect(adjust).toContain("clearLive(nodeId), [nodeId])"); // an abandoned gesture never outlives the section (spec review)
+    expect(adjust).toContain("isDefaultAdjust(grade)"); // reset-all lights exactly when something is stored
     expect(adjust).toContain('section: "adjust"');
     expect(adjust).toContain('run("adjust.copy"');
     expect(adjust).toContain('run("adjust.paste"');

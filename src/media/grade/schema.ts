@@ -155,26 +155,37 @@ export function defaultAdjust(): AdjustParams {
 }
 export const DEFAULT_ADJUST: Readonly<AdjustParams> = Object.freeze(defaultAdjust());
 
-/** a deep-partial of the grade — what `adjust.set` takes (unknown keys are refused) */
+/**
+ * A deep-partial of the grade — what `adjust.set` takes. Unknown keys are
+ * refused at EVERY level (`.strict()` on each nested object — an agent's
+ * `{ color: { temperature: 5 } }` must be BAD_PARAMS, not a silent no-op;
+ * review N1). The reserved `lut` slot is NOT patchable until a LUT catalog
+ * exists (nothing would apply it, and a stored id would confuse "pristine").
+ */
+const rangePatch = HslRangeSchema.partial().strict();
 export const AdjustPatchSchema = z
   .object({
     enabled: z.boolean().optional(),
-    color: ColorSchema.partial().optional(),
-    lightness: LightnessSchema.partial().optional(),
-    effects: EffectsSchema.partial().optional(),
+    color: ColorSchema.partial().strict().optional(),
+    lightness: LightnessSchema.partial().strict().optional(),
+    effects: EffectsSchema.partial().strict().optional(),
     hsl: z
       .object({
         enabled: z.boolean().optional(),
-        ranges: z.object(Object.fromEntries(RANGE_NAMES.map((n) => [n, HslRangeSchema.partial().optional()])) as Record<RangeName, z.ZodOptional<ReturnType<typeof HslRangeSchema.partial>>>).partial().optional(),
+        ranges: z
+          .object(Object.fromEntries(RANGE_NAMES.map((n) => [n, rangePatch.optional()])) as Record<RangeName, z.ZodOptional<typeof rangePatch>>)
+          .partial()
+          .strict()
+          .optional(),
       })
+      .strict()
       .optional(),
-    lut: LutSchema.partial().optional(),
   })
   .strict()
-  .describe("a deep-partial grade: only the fields given change");
+  .describe("a deep-partial grade: only the fields given change; unknown keys are refused at every level");
 export type AdjustPatch = z.infer<typeof AdjustPatchSchema>;
 
-/** base ⊕ patch, deep, never mutating either */
+/** base ⊕ patch, deep, never mutating either (the reserved `lut` slot rides through untouched) */
 export function mergeAdjust(base: AdjustParams, patch: AdjustPatch): AdjustParams {
   const ranges = { ...base.hsl.ranges } as Record<RangeName, HslRange>;
   for (const n of RANGE_NAMES) if (patch.hsl?.ranges?.[n]) ranges[n] = { ...base.hsl.ranges[n], ...patch.hsl.ranges[n] };
@@ -184,7 +195,7 @@ export function mergeAdjust(base: AdjustParams, patch: AdjustPatch): AdjustParam
     lightness: { ...base.lightness, ...patch.lightness },
     effects: { ...base.effects, ...patch.effects },
     hsl: { enabled: patch.hsl?.enabled ?? base.hsl.enabled, ranges },
-    lut: { ...base.lut, ...patch.lut },
+    lut: { ...base.lut },
   };
 }
 
@@ -207,17 +218,58 @@ export function hasSpatial(a: AdjustParams): boolean {
   return a.enabled && (a.effects.sharpen !== 0 || a.effects.clarity !== 0 || a.effects.particles !== 0 || a.effects.vignette !== 0);
 }
 
-/** a stable fingerprint of the values (the graded-thumbnail cache key) */
+/**
+ * The grade's CANONICAL string: every value in SCHEMA order (PARAMS, then the
+ * ranges × HSL_PARAMS, the flags, the lut slot) — independent of the key
+ * order an object happens to carry, so a grade read from an older or
+ * hand-written document compares equal to the same grade rebuilt by zod
+ * (review N2: hash-by-Object.values made `adjust.set` with the SAME value
+ * take an undo step once per node). Equality decisions use this string; the
+ * 32-bit hash below is only a cache key.
+ */
+export function adjustKey(a: AdjustParams): string {
+  const parts: (number | string)[] = [a.enabled ? 1 : 0];
+  for (const p of PARAMS) parts.push((a[p.group] as Record<string, number>)[p.key]);
+  parts.push(a.hsl.enabled ? 1 : 0);
+  for (const n of RANGE_NAMES) for (const p of HSL_PARAMS) parts.push(a.hsl.ranges[n][p.key]);
+  parts.push(a.lut.id ?? "", a.lut.intensity);
+  return parts.join(",");
+}
+
+/** a stable fingerprint of the values (the graded-thumbnail and LUT cache key) — FNV-1a over adjustKey */
 export function adjustHash(a: AdjustParams): string {
-  const nums: number[] = [a.enabled ? 1 : 0, ...Object.values(a.color), ...Object.values(a.lightness), ...Object.values(a.effects), a.hsl.enabled ? 1 : 0];
-  for (const n of RANGE_NAMES) nums.push(a.hsl.ranges[n].hue, a.hsl.ranges[n].saturation, a.hsl.ranges[n].brightness);
+  const s = adjustKey(a);
   let h = 2166136261;
-  const s = nums.join(",") + `|${a.lut.id ?? ""}|${a.lut.intensity}`;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(16);
+}
+
+const DEFAULT_KEY = adjustKey(DEFAULT_ADJUST);
+
+/** equal to the default grade — every value 0 AND the default flags (On, HSL off): what is stored as NOTHING */
+export function isDefaultAdjust(a: AdjustParams): boolean {
+  return adjustKey(a) === DEFAULT_KEY;
+}
+
+const validated = new WeakMap<object, AdjustParams | null>();
+
+/**
+ * What a node's stored `adjust` MEANS: the grade when it validates, identity
+ * when it is absent or malformed (a hand-edited or older document — the
+ * stored bytes stay as they are until the next write, in I20's spirit; the
+ * tabs and the renderer never see a half-shaped object, review N3). Memoized
+ * per object so React selectors keep a stable reference.
+ */
+export function adjustOf(raw: unknown): AdjustParams {
+  if (raw === null || typeof raw !== "object") return DEFAULT_ADJUST;
+  const hit = validated.get(raw);
+  if (hit !== undefined) return hit ?? DEFAULT_ADJUST;
+  const p = AdjustSchema.safeParse(raw);
+  validated.set(raw, p.success ? p.data : null);
+  return p.success ? p.data : DEFAULT_ADJUST;
 }
 
 /** the parameters of one group (the Basic tab's three blocks) */

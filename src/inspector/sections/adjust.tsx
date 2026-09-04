@@ -7,13 +7,14 @@
  * wheel / Mask will be contributions later. Only registered tabs render;
  * the strip never hard-codes a tab. Every control dispatches (I18).
  */
-import { useReducer, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useReducer, useSyncExternalStore, type ComponentType } from "react";
 import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
 import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
 import { listAdjustTabs, subscribeInspectorSections } from "../../kernel/registry/inspectorSections";
-import { isIdentity } from "../../media/grade/schema";
+import { isDefaultAdjust } from "../../media/grade/schema";
 import { hasAdjustClipboard } from "../nodeEdits";
+import { useLiveEdit } from "../liveEdit";
 import { useGrade } from "../grade/useGrade";
 
 const asComponent = (c: unknown): ComponentType<{ nodeId: string }> | null => (typeof c === "function" ? (c as ComponentType<{ nodeId: string }>) : null);
@@ -23,10 +24,13 @@ export function AdjustSection({ nodeId }: { nodeId: string }) {
   const chosen = useApp((s) => s.adjustTab);
   const grade = useGrade(nodeId);
   const [, bump] = useReducer((x: number) => x + 1, 0); // the clipboard is module state — re-read after a copy
+  // a gesture abandoned mid-drag (the node deselected, the tab switched) must not leave the preview
+  // on a grade the store never got — the same rule the Trim & speed section follows (review N2)
+  useEffect(() => () => useLiveEdit.getState().clearLive(nodeId), [nodeId]);
   const active = tabs.find((t) => t.id === chosen) ?? tabs[0];
   if (tabs.length === 0) return <div className="lib-note">No adjustment tabs are registered.</div>;
   const Comp = asComponent(active.component);
-  const pristine = isIdentity(grade) && grade.enabled && !grade.hsl.enabled;
+  const pristine = isDefaultAdjust(grade); // exactly "nothing stored" — every value 0 with the default flags
   return (
     <div className="adjust-host">
       <div className="adjust-head">

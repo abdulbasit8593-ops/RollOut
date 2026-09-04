@@ -81,6 +81,18 @@ describe("the shader contract", () => {
   });
 });
 
+const HOOK_SRC = import.meta.glob("/src/media/grade/useGradeOverlay.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+describe("the overlay hook in the source", () => {
+  it("keeps the parked canvas invisible until the first draw of THIS source (review R1), coalesces bakes per frame, and reports a lost context as lost, not missing", () => {
+    const src = HOOK_SRC["/src/media/grade/useGradeOverlay.ts"];
+    expect(src).toContain('r.canvas.style.visibility = "hidden"');
+    expect(src).toContain('if (r.draw(el, w, h)) r.canvas.style.visibility = "visible"');
+    expect(src).toContain("requestAnimationFrame(() => {"); // one bake + paint per frame during a drag
+    expect(src).toContain('setState(r.available ? "on" : "lost")');
+  });
+});
+
 describe("headless", () => {
   it("getGradeRenderer() is null in Node (no document) and never throws — the preview shows the notice instead", () => {
     if (hasWebGL2) return;

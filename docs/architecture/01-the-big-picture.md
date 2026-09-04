@@ -1,6 +1,8 @@
 # Chapter 01 — The big picture: what this program is, and how it is put together
 
 > **FP1-2 note (2026-09-05):** node double-click no longer opens the Library editor — it goes fullscreen (`media.fullscreen`), and the **Inspector** panel (`src/inspector/`, a new folder this chapter predates; `docs/handbook/inspector.md`) follows the selection with `MediaView` as the one preview box. `src/canvas/openMediaEditor.ts` now exports only `librarifyNode()` (the Send-to-Library body for images); `src/preview/displayable.ts` gates `media.fullscreen`. F2 / `canvas.renameNode` IS undoable since FP1-2 (it delegates to `node.rename`). Paths and line anchors below are as-built history.
+>
+> **FP1-3 note (2026-09-05):** the app has a colour pipeline now — `src/media/grade/` (a zod `AdjustSchema`, the per-pixel maths baked into one 33³ LUT, ONE WebGL2 renderer, graded thumbnails in memory) and `src/inspector/grade/` (the Basic + HSL tabs), driven by the five `adjust.*` commands (107 core commands). `docs/handbook/color-pipeline.md` is the reference.
 
 
 > **FP1-1 note (2026-09-05):** the `src/gen/` slice this chapter describes MOVED — provider-agnostic files now live in `src/plugins/gen-kit/` (`models.ts` became `catalog.ts`, `flowTypes.ts` became `transport.ts`), and everything Google-specific in `src/plugins/google-flow-nodes/` (`flowClient.ts` → `client.ts`, `flowConfig.ts` → `config.ts`, `flowSettings.ts` → `settings.ts`). File paths in this chapter have been remapped; module names in prose and `#L` line anchors are as-built history and may not match the moved files. The living reference is `docs/handbook/generation-providers.md` + chapter 17's FP1-1 entry.

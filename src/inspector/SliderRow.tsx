@@ -62,8 +62,9 @@ export function SliderRow(p: SliderRowProps) {
   }, [draft !== null]); // eslint-disable-line react-hooks/exhaustive-deps
   const commitDraft = () => {
     if (draft === null) return;
-    const n = parse(draft);
     setDraft(null);
+    if (draft.trim() === "") return; // an emptied box is a cancel, not "0" (Number("") is 0 — review N8)
+    const n = parse(draft);
     if (Number.isFinite(n)) p.onCommit(clamp(n));
   };
 
@@ -118,7 +119,9 @@ export function SliderRow(p: SliderRowProps) {
           onKeyUp={(e) => {
             if (ARROWS[e.key]) {
               e.stopPropagation();
-              p.onCommit(valueFromTrack(Number(e.currentTarget.value)));
+              // the DOM value, stepped and clamped — WITHOUT the magnetic snap: a keyboard step to ±1 or ±2 must
+              // settle there, not be pulled back to the snap point 12 track units away (review N4)
+              p.onCommit(clamp(roundTo(fromTrack(Number(e.currentTarget.value), range), step)));
             }
           }}
           aria-label={p.label}

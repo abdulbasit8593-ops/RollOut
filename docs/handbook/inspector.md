@@ -13,7 +13,7 @@ description: The canvas Inspector of B-Roll Canvas (FP1-2) — the one right-han
 - **MediaView** — the ONE preview box (`src/media/MediaView.tsx`): a fixed-aspect area on a neutral background, the media fitted inside (`object-fit: contain`), **no rounded corners, no bezel** (reference screenshot ref-01). The Inspector, the fullscreen viewer and (in FP1-6) the Library all show media through it.
 - **Section** — one block of the Inspector body: a title and a React component that receives `{ nodeId }`. Sections live in a kernel registry (`src/kernel/registry/inspectorSections.ts`); each declares which tab it belongs to, its order, and **which nodes it applies to**.
 - **`appliesTo`** — the section's rule: `nodeTypes` (type ids; the old `imageGen`/`videoGen` aliases resolve), `dataTypes` (`image`, `video`, or `media` = either — decided from the node's **manifest**: the resolved type of a non-system out port, so an asset answers by `data.kind`, a result card by its port, and a generator — whose out port is kernel-owned — is not media), or a code `predicate(node)`. The three are an OR; `predicate: () => true` means every node.
-- **Adjust tabs** — the Edit tab's grading strip (`adjustTabs` registry). Basic and HSL are placeholders until FP1-3; Curves / Color wheel / Mask will be contributions later. Only registered tabs render.
+- **Adjust tabs** — the Edit tab's grading strip (`adjustTabs` registry). **Basic** and **HSL** are the two core tabs (FP1-3 — see `color-pipeline.md`); Curves / Color wheel / Mask will be contributions later. Only registered tabs render.
 - **Trim** — the playable window of a clip, `data.trim = { inSec, outSec }` in seconds of the ORIGINAL clip; absent = the whole clip. **Speed** — `data.speed`, 0.1× … 8×; absent = 1×. Both are *how the clip is played*, never a change to the stored bytes (I16).
 - **Live edit** — while you drag a slider the value lives in `useLiveEdit`, not in the canvas store; the preview follows it; the commit dispatches a command. That is how one drag becomes exactly one undo step (I19).
 - **Display name** — `displayName(node)` (`src/canvas/displayName.ts`): `data.name` if set; else a generator shows the first 8 words of its prompt, a result card its parent generator's name + ` · n`, an asset its file name, a note its first line; an empty generator reads "Untitled image/video generator" in muted text. One function, used by the Inspector header, fullscreen and `graph.get`.
@@ -22,7 +22,7 @@ description: The canvas Inspector of B-Roll Canvas (FP1-2) — the one right-han
 
 - **Header:** the display name (click to rename — Enter commits through `node.rename`, Esc cancels; a derived name is italic/muted), the **Edit | Details** control (`inspector.setTab`), the hide button.
 - **Body:** MediaView for media nodes, then the tab's sections in order. Nothing selected: "Select a node"; several: "N nodes selected — pick one".
-- **Edit tab:** *Trim & speed* (video only): the two-handle range with the playhead (click the track to seek) — **zoom** it with Ctrl+wheel or the +/− buttons and **scroll** it with the wheel for frame-precise cuts, and press **Waveform** to draw the audio (it reads the whole clip once, so it is never automatic); In/Out boxes; the **speed slider** (0.1×–8×, spaced so 0.5 / 1 / 2 / 4 sit evenly and the thumb snaps to them — click the readout to type an exact speed). *Adjust* (any media): the tab strip.
+- **Edit tab:** *Trim & speed* (video only): the two-handle range with the playhead (click the track to seek) — **zoom** it with Ctrl+wheel or the +/− buttons and **scroll** it with the wheel for frame-precise cuts, and press **Waveform** to draw the audio (it reads the whole clip once, so it is never automatic); In/Out boxes; the **speed slider** (0.1×–8×, spaced so 0.5 / 1 / 2 / 4 sit evenly and the thumb snaps to them — click the readout to type an exact speed). *Adjust* (any media): the header row — the **On** checkbox (the bypass: values kept, nothing applied), the tab strip, copy / paste / reset-all — then **Basic** (Color · Lightness · Effects, each group with its own reset) or **HSL** (its own checkbox, the eyedropper, eight range circles, hue / saturation / brightness of the chosen range). The preview and the card thumbnail show the grade; the stored pixels never change.
 - **Details tab:** *Name & info* (every node): the name override, type, dimensions, real vs requested length, size. *Provenance* (result cards): prompt, model, aspect, batch position, **Show run**, **Re-run with same settings**. *Library* (media): the metadata form for library-backed nodes — description, categories, tags, stars, colour, facts — or **Send to Library**.
 
 ## The scroll rule (write it into every scrollable panel)
@@ -65,8 +65,12 @@ Undo therefore restores the value from *before* the gesture. (A live store patch
 | `inspector.setAdjustTab {tab}` | a registered adjust tab, else NOT_FOUND |
 | `media.fullscreen {nodeId}` | ready media only (UNSUPPORTED_NODE otherwise) |
 | `media.exitFullscreen {}` | closes it, says whether anything was open |
+| `adjust.set {nodeId, patch}` | FP1-3: a deep-partial of the grade; validated whole; one undo step per real change; a grade equal to the default (all zeros with the default flags: On, HSL off) is stored as nothing |
+| `adjust.reset {nodeId, group?}` | one group (color / lightness / effects / hsl) or everything |
+| `adjust.setEnabled {nodeId, section, enabled}` | the Adjust or HSL bypass |
+| `adjust.copy {nodeId}` / `adjust.paste {nodeIds}` | move a grade between nodes; one undo step per paste |
 
-The ranges come from `src/media/editSchema.ts` (`TrimSchema`, `SpeedSchema`) — the UI, the commands, the agent descriptions and the tests all derive from those schemas; a range typed into UI code is a bug.
+The ranges come from `src/media/editSchema.ts` (`TrimSchema`, `SpeedSchema`) and `src/media/grade/schema.ts` (`AdjustSchema`) — the UI, the commands, the agent descriptions and the tests all derive from those schemas; a range typed into UI code is a bug.
 
 ## Fullscreen
 
@@ -78,8 +82,9 @@ MediaView holds the single video slot for its surface (`canvas.inspector`, `canv
 
 ## Honest limits (today)
 
-- The Library tab still shows its OLD clip editor (with its own waveform timeline); only the canvas mount moved to MediaView. FP1-6 replaces that editor with the Inspector; the trim range here has no waveform yet.
+- The Library tab still shows its OLD clip editor (with its own always-on waveform timeline); only the canvas mount moved to MediaView. FP1-6 replaces that editor with the Inspector (whose trim range draws its waveform on demand — the Waveform button).
 - The Library metadata form writes straight to the library store, as the old editor did — the Library keeps no undo history.
 - "Created" in Name & info reads "—": no node records a creation time yet.
-- `enableToggle` (the CapCut-style bypass checkbox) is accepted in a section spec but rendered by FP1-3's adjust sections, which own the `adjust.setEnabled` command.
+- `enableToggle` in a section spec is documentation: the Adjust section renders its own bypass checkbox (through `adjust.setEnabled`) in its header row rather than the panel drawing one generically — the panel has no way to know which command a plugin's toggle should dispatch (FP1-3).
 - `ctx.adjustTabs` is not an SDK member yet — FP1-3's tabs are core; a plugin tab is a later pack.
+- Grading needs WebGL2; without it the preview shows the media ungraded with a notice and the grade values are kept. While a grade paints, the browser's native video control bar is off (it cannot draw above the graded canvas) — click the picture to play / pause and use the viewer's keys; a custom scrubber is backlog.

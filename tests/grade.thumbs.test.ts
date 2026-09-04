@@ -40,6 +40,35 @@ describe("the LRU", () => {
     expect(THUMB_MAX).toBe(200);
   });
 
+  it("a PINNED key (a mounted card) is never evicted or revoked; eviction takes the oldest unpinned; the cache may exceed max while everything is pinned (review R2)", () => {
+    const released: string[] = [];
+    const c = createThumbCache(2, (u) => released.push(u));
+    c.put("a", "url-a", 1);
+    c.pin("a");
+    c.pin("a"); // two cards show it
+    c.put("b", "url-b", 1);
+    c.put("c", "url-c", 1); // over max: a is pinned → b goes
+    expect(released).toEqual(["url-b"]);
+    expect(c.peek("a")).toBe("url-a");
+    c.pin("c");
+    c.pin("d"); // a card pins BEFORE it renders (the hook's order), so the fresh entry is protected too
+    c.put("d", "url-d", 1); // a, c, d all pinned → nothing evictable: the cache grows past max
+    expect(c.size()).toBe(3);
+    expect(released).toEqual(["url-b"]);
+    c.put("x", "url-x", 1); // an UNPINNED fresh entry (its card unmounted mid-render) is evictable at once
+    expect(released).toEqual(["url-b", "url-x"]);
+    expect(c.size()).toBe(3);
+    c.unpin("a");
+    expect(c.pinned("a")).toBe(true); // one card still shows it
+    c.unpin("a");
+    expect(c.pinned("a")).toBe(false);
+    c.pin("e");
+    c.put("e", "url-e", 1); // now a is the oldest unpinned → out
+    expect(released).toEqual(["url-b", "url-x", "url-a"]);
+    expect(c.has("c")).toBe(true);
+    expect(c.size()).toBe(3);
+  });
+
   it("the key carries the grade hash, so a different grade on the same poster is a different thumbnail", () => {
     const a = mergeAdjust(defaultAdjust(), { color: { temp: 10 } });
     const b = mergeAdjust(defaultAdjust(), { color: { temp: 20 } });
@@ -87,5 +116,10 @@ describe("the cards and the module in the source", () => {
     expect(thumbs).toContain("releaseForeign(");
     const hook = SOURCES["/src/media/grade/useGradedPoster.ts"];
     expect(hook).not.toMatch(/import[^\n]*liveEdit/); // cards re-render on a COMMIT, never per slider input — the hook never reads the live override
+    expect(hook).toContain("pinGradedPoster(key)"); // a mounted card pins its key (review R2)
+    expect(hook).toContain("return unpin;");
+    const view = SOURCES["/src/media/MediaView.tsx"];
+    expect(view).toContain("(showImage && !p.yieldSlot)"); // a yielding box gives up the lease too (review R4)
+    expect(view).toContain('controls={nativeControls}'); // the native bar cannot draw above the graded canvas (review R3)
   });
 });

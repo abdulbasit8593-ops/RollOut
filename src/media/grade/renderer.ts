@@ -208,6 +208,7 @@ export class GradeRenderer {
       gl.deleteFramebuffer(cur.fbo);
       gl.deleteTexture(cur.tex);
     }
+    gl.activeTexture(gl.TEXTURE0); // never create the render target's texture on the LUT's unit (review R5)
     const tex = this.texture2d(gl);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     const fbo = gl.createFramebuffer()!;

@@ -9,7 +9,7 @@ import type { GradeStatsView } from "../../kernel/media/mediaService";
 
 const s = { bakeMs: 0, frameMs: 0, posters: 0, contexts: 0, contextLosses: 0 };
 
-/** the last LUT bake, in ms (the budget is 16 ms — one frame) */
+/** the last LUT bake, in ms (the spec's budget is 5 ms; ≈4 ms plain, ≈10 ms with an HSL range active, measured warm) */
 export function noteBake(ms: number): void {
   s.bakeMs = Math.round(ms * 100) / 100;
 }

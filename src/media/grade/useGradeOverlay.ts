@@ -14,7 +14,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { adjustHash, type AdjustParams } from "./schema";
 import { fitSize, getGradeRenderer, sourceSize } from "./renderer";
 
-export type OverlayState = "off" | "on" | "unavailable";
+/** "lost" = the GL context is gone for the moment (the browser restores it; the notice says "paused", not "needs WebGL2") */
+export type OverlayState = "off" | "on" | "unavailable" | "lost";
 
 type VideoWithFrames = HTMLVideoElement & {
   requestVideoFrameCallback?: (cb: () => void) => number;
@@ -41,6 +42,7 @@ export function useGradeOverlay(opts: {
   const gradeRef = useRef(opts.grade);
   gradeRef.current = opts.grade;
   const drawRef = useRef<() => void>(() => {});
+  const pendingBake = useRef(0);
   const hash = adjustHash(opts.grade);
 
   // the lease + the frame loop (re-attaches when the element re-mounts)
@@ -63,9 +65,12 @@ export function useGradeOverlay(opts: {
     let stopped = false;
     const attach = () => {
       r.claim(token);
+      // the canvas still shows the PREVIOUS owner's frame (the front buffer survives re-parenting) — keep it
+      // invisible until the first successful draw of THIS source (review R1)
+      r.canvas.style.visibility = "hidden";
       if (r.canvas.parentElement !== slot) slot.appendChild(r.canvas);
       r.setGrade(gradeRef.current);
-      setState(r.available ? "on" : "unavailable");
+      setState(r.available ? "on" : "lost");
     };
     const draw = () => {
       if (stopped || r.owner !== token) return;
@@ -73,7 +78,7 @@ export function useGradeOverlay(opts: {
       const [sw, sh] = sourceSize(el);
       if (!sw || !sh) return;
       const [w, h] = fitSize(sw, sh);
-      r.draw(el, w, h);
+      if (r.draw(el, w, h)) r.canvas.style.visibility = "visible";
     };
     drawRef.current = draw;
     attach();
@@ -114,11 +119,11 @@ export function useGradeOverlay(opts: {
       if (stopped) return;
       if (r.owner === token) {
         // a context loss / restore on our lease
-        setState(r.available ? "on" : "unavailable");
+        setState(r.available ? "on" : "lost");
         if (r.available) {
           r.setGrade(gradeRef.current);
           draw();
-        }
+        } else r.canvas.style.visibility = "hidden"; // a lost context paints nothing sensible
       } else if (r.owner === null) {
         attach(); // the other surface let go — take the canvas back
         draw();
@@ -131,18 +136,31 @@ export function useGradeOverlay(opts: {
       for (const c of cleanups) c();
       unsub();
       drawRef.current = () => {};
+      if (pendingBake.current) {
+        cancelAnimationFrame(pendingBake.current);
+        pendingBake.current = 0;
+      }
+      r.canvas.style.visibility = "hidden"; // the next owner reveals it after its own first draw
       r.release(token);
       if (r.canvas.parentElement === slot) slot.removeChild(r.canvas);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opts.active, opts.sourceKey, token]);
 
-  // the grade moved: re-bake (or take the LUT from the LRU) and repaint — no re-attach
+  // the grade moved: re-bake (or take the LUT from the LRU) and repaint — no re-attach. Bakes are
+  // COALESCED to one per animation frame (the spec's 16 ms debounce during drags): a slider fires
+  // onInput faster than a 33³ bake (≈4 ms plain, ≈10 ms with an HSL range active), so only the
+  // newest grade of each frame is baked and painted
   useEffect(() => {
     const r = getGradeRenderer();
     if (!r || r.owner !== token) return;
-    r.setGrade(gradeRef.current);
-    drawRef.current();
+    if (pendingBake.current) cancelAnimationFrame(pendingBake.current);
+    pendingBake.current = requestAnimationFrame(() => {
+      pendingBake.current = 0;
+      if (r.owner !== token) return;
+      r.setGrade(gradeRef.current);
+      drawRef.current();
+    });
   }, [hash, token]);
 
   return state;

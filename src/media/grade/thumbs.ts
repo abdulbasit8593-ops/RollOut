@@ -26,13 +26,25 @@ export interface ThumbCache {
   put(key: string, url: string, bytes: number): void;
   has(key: string): boolean;
   size(): number;
+  /** a mounted card holds its key: a pinned entry is never evicted (nor its URL revoked under a live <img>) */
+  pin(key: string): void;
+  unpin(key: string): void;
+  pinned(key: string): boolean;
   subscribe(cb: () => void): () => void;
   clear(): void;
 }
 
-/** an LRU of object URLs: `release` runs for every URL that leaves (eviction or clear) */
+/**
+ * An LRU of object URLs: `release` runs for every URL that leaves (eviction
+ * or clear). Eviction skips PINNED keys (the cards showing them) — without
+ * pins the two-hundred-and-first commit of a session evicted a key some
+ * mounted card still displayed, the card fell back to its plain poster and
+ * nothing ever re-rendered it (review R2). More than `max` pinned entries
+ * simply let the cache grow until they unpin.
+ */
 export function createThumbCache(max: number, release: (url: string) => void): ThumbCache {
   const map = new Map<string, string>();
+  const pins = new Map<string, number>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const cb of [...listeners]) cb();
@@ -50,15 +62,27 @@ export function createThumbCache(max: number, release: (url: string) => void): T
       if (old !== undefined && old !== url) release(old);
       map.delete(key);
       map.set(key, url);
-      while (map.size > max) {
-        const oldest = map.keys().next().value as string;
-        release(map.get(oldest)!);
-        map.delete(oldest);
+      if (map.size > max) {
+        for (const k of [...map.keys()]) {
+          if (map.size <= max) break;
+          if (pins.has(k)) continue;
+          release(map.get(k)!);
+          map.delete(k);
+        }
       }
       notify();
     },
     has: (key) => map.has(key),
     size: () => map.size,
+    pin(key) {
+      pins.set(key, (pins.get(key) ?? 0) + 1);
+    },
+    unpin(key) {
+      const n = (pins.get(key) ?? 0) - 1;
+      if (n <= 0) pins.delete(key);
+      else pins.set(key, n);
+    },
+    pinned: (key) => pins.has(key),
     subscribe(cb) {
       listeners.add(cb);
       return () => void listeners.delete(cb);
@@ -66,6 +90,7 @@ export function createThumbCache(max: number, release: (url: string) => void): T
     clear() {
       for (const url of map.values()) release(url);
       map.clear();
+      pins.clear();
       notify();
     },
   };
@@ -83,6 +108,11 @@ export function peekGradedPoster(key: string): string | null {
 
 export const subscribeGradedPosters = (cb: () => void): (() => void) => thumbs.subscribe(cb);
 export const gradedPosterCount = (): number => thumbs.size();
+/** a mounted card holds its thumbnail key for as long as it shows it; returns the unpin */
+export function pinGradedPoster(key: string): () => void {
+  thumbs.pin(key);
+  return () => thumbs.unpin(key);
+}
 
 /** an <img> the renderer can read: same-origin as is, a foreign origin through CORS (null when it will not load) */
 function loadImage(url: string): Promise<HTMLImageElement | null> {

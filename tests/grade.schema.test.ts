@@ -13,12 +13,16 @@ import {
   RANGE_HUES,
   RANGE_NAMES,
   adjustHash,
+  adjustKey,
+  adjustOf,
   defaultAdjust,
   hasSpatial,
+  isDefaultAdjust,
   isEffective,
   isIdentity,
   mergeAdjust,
   paramsOf,
+  type AdjustParams,
 } from "../src/media/grade/schema";
 
 describe("AdjustSchema", () => {
@@ -51,7 +55,7 @@ describe("AdjustSchema", () => {
     expect(ok({ effects: { vignette: -100 } })).toBe(true); // vignette is bipolar
     expect(ok({ hsl: { ranges: { red: { hue: 100 } } } })).toBe(true);
     expect(ok({ hsl: { ranges: { red: { hue: 150 } } } })).toBe(false);
-    expect(ok({ lut: { intensity: 101 } })).toBe(false);
+    expect(AdjustSchema.safeParse({ ...defaultAdjust(), lut: { id: null, intensity: 101 } }).success).toBe(false); // the stored shape still bounds the reserved slot
     expect(DEFAULT_ADJUST.lut).toEqual({ id: null, intensity: 100 });
   });
 
@@ -87,11 +91,20 @@ describe("AdjustSchema", () => {
     expect(RANGE_HUES.magenta).toBe(300);
   });
 
-  it("AdjustPatchSchema is a deep partial that refuses unknown keys; mergeAdjust is deep and never mutates", () => {
+  it("AdjustPatchSchema is a deep partial that refuses unknown keys AT EVERY LEVEL and the reserved lut slot; mergeAdjust is deep and never mutates", () => {
     expect(AdjustPatchSchema.safeParse({ color: { temp: 10 } }).success).toBe(true);
     expect(AdjustPatchSchema.safeParse({ hsl: { ranges: { blue: { saturation: -20 } } } }).success).toBe(true);
+    expect(AdjustPatchSchema.safeParse({ hsl: { enabled: true } }).success).toBe(true); // a flag alone is fine
     expect(AdjustPatchSchema.safeParse({ colour: { temp: 10 } }).success).toBe(false);
     expect(AdjustPatchSchema.safeParse({ color: { temp: 500 } }).success).toBe(false);
+    // review N1: an agent's typo must be refused, never stripped into a silent no-op
+    expect(AdjustPatchSchema.safeParse({ color: { temperature: 5 } }).success).toBe(false);
+    expect(AdjustPatchSchema.safeParse({ lightness: { exposur: 3 } }).success).toBe(false);
+    expect(AdjustPatchSchema.safeParse({ hsl: { foo: 1 } }).success).toBe(false);
+    expect(AdjustPatchSchema.safeParse({ hsl: { ranges: { blu: { hue: 5 } } } }).success).toBe(false);
+    expect(AdjustPatchSchema.safeParse({ hsl: { ranges: { blue: { hu: 5 } } } }).success).toBe(false);
+    expect(AdjustPatchSchema.safeParse({ lut: { intensity: 50 } }).success).toBe(false); // reserved — not patchable yet
+    expect(mergeAdjust(defaultAdjust(), { color: { temp: 1 } }).lut).toEqual(DEFAULT_ADJUST.lut); // and it rides through untouched
     const base = defaultAdjust();
     const next = mergeAdjust(base, { color: { temp: 10 }, hsl: { enabled: true, ranges: { blue: { saturation: -20 } } } });
     expect(next.color).toEqual({ temp: 10, tint: 0, saturation: 0 });
@@ -114,5 +127,28 @@ describe("AdjustSchema", () => {
     expect(adjustHash(a)).not.toBe(adjustHash(b));
     expect(adjustHash(b)).not.toBe(adjustHash(mergeAdjust(a, { hsl: { ranges: { teal: { brightness: 1 } } } })));
     expect(adjustHash(a)).toMatch(/^[0-9a-f]{1,8}$/);
+  });
+
+  it("adjustKey is the canonical value string — key ORDER does not matter (review N2); isDefaultAdjust honours the flags", () => {
+    const shaped = mergeAdjust(defaultAdjust(), { color: { saturation: 5 } });
+    const reordered = { ...shaped, color: { saturation: 5, tint: 0, temp: 0 } } as AdjustParams; // an older / hand-written document
+    expect(adjustKey(reordered)).toBe(adjustKey(shaped));
+    expect(adjustHash(reordered)).toBe(adjustHash(shaped));
+    expect(adjustKey(shaped)).not.toBe(adjustKey(defaultAdjust()));
+    expect(isDefaultAdjust(defaultAdjust())).toBe(true);
+    expect(isDefaultAdjust({ ...defaultAdjust(), enabled: false })).toBe(false); // bypassed but all zeros: still STORED
+    expect(isIdentity({ ...defaultAdjust(), enabled: false })).toBe(true); // …while isIdentity asks only about the values
+    expect(isDefaultAdjust(shaped)).toBe(false);
+  });
+
+  it("adjustOf: a valid stored grade comes back validated (memoized per object), a malformed or absent one reads as identity (review N3)", () => {
+    const good = mergeAdjust(defaultAdjust(), { color: { temp: 10 } });
+    expect(adjustOf(good)).toEqual(good);
+    expect(adjustOf(good)).toBe(adjustOf(good)); // the same object → the same answer (React selectors stay stable)
+    expect(adjustOf(undefined)).toBe(DEFAULT_ADJUST);
+    expect(adjustOf(null)).toBe(DEFAULT_ADJUST);
+    expect(adjustOf("nope")).toBe(DEFAULT_ADJUST);
+    expect(adjustOf({ ...good, hsl: { enabled: false, ranges: {} } })).toBe(DEFAULT_ADJUST); // half a shape
+    expect(adjustOf({ ...good, color: { temp: 500, tint: 0, saturation: 0 } })).toBe(DEFAULT_ADJUST); // out of range
   });
 });

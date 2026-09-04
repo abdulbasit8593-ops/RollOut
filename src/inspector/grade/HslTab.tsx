@@ -31,6 +31,7 @@ export function HslTab({ nodeId }: { nodeId: string }) {
     if (!picking) return;
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
+      if (target?.closest?.("[data-eyedropper]")) return; // the button's own click toggles it off (review N7)
       const box = target?.closest?.(".inspector .media-view") as HTMLElement | null;
       const el = box?.querySelector("video, img") as HTMLVideoElement | HTMLImageElement | null;
       setPicking(false);
@@ -75,7 +76,7 @@ export function HslTab({ nodeId }: { nodeId: string }) {
           <input type="checkbox" checked={grade.hsl.enabled} onChange={(e) => void run("adjust.setEnabled", { nodeId, section: "hsl", enabled: e.target.checked })} /> HSL
         </label>
         <span className="grow" />
-        <button className={`icon-btn${picking ? " on" : ""}`} title="Eyedropper — click a colour in the preview to pick its range (Esc cancels)" aria-pressed={picking} onClick={() => setPicking((p) => !p)}>
+        <button data-eyedropper className={`icon-btn${picking ? " on" : ""}`} title="Eyedropper — click a colour in the preview to pick its range (Esc cancels)" aria-pressed={picking} onClick={() => setPicking((p) => !p)}>
           <Pipette size={12} />
         </button>
         <button className="icon-btn" title="Reset every range" disabled={!anyTouched} onClick={() => void run("adjust.reset", { nodeId, group: "hsl" })}>

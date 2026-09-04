@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { migrateDoc } from "../src/storage/migrations";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData } from "../src/types";
 import { INTERRUPTED_ERROR, runStatusFromCard } from "../src/kernel/protocol/status";
+import { AdjustSchema, defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 
 const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
@@ -10,7 +11,8 @@ describe("migrations: schema stamping", () => {
   it("SCHEMA_VERSION is 8", () => expect(SCHEMA_VERSION).toBe(8)); // FP1-3: the colour grade declared (stamp-only); 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
-    const grade = { enabled: true, color: { temp: 10, tint: 0, saturation: 0 }, lightness: { exposure: 0, contrast: 5, highlight: 0, shadow: 0, whites: 0, blacks: 0, brilliance: 0 }, effects: { sharpen: 0, clarity: 0, particles: 0, fade: 0, vignette: 0 }, hsl: { enabled: false, ranges: {} }, lut: { id: null, intensity: 100 } };
+    const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
+    expect(AdjustSchema.safeParse(grade).success).toBe(true); // the fixture is a REAL grade (review N3: the old fixture was half a shape)
     const out = migrateDoc(
       base(7, [
         { id: "v", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 1, name: "clip", durationSec: 8 } },

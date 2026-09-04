@@ -11,7 +11,7 @@ import { getNodeType } from "../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { canvasStore, createCanvasStore } from "../state/canvasStore";
 import { MIN_TRIM_SPAN, SpeedSchema, TrimSchema, clipDuration, isDefaultSpeed, isWholeClip, type Trim } from "../media/editSchema";
-import { AdjustPatchSchema, AdjustSchema, DEFAULT_ADJUST, RANGE_NAMES, adjustHash, defaultAdjust, mergeAdjust, type AdjustParams, type AdjustPatch } from "../media/grade/schema";
+import { AdjustPatchSchema, AdjustSchema, RANGE_NAMES, adjustKey, adjustOf, defaultAdjust, isDefaultAdjust, mergeAdjust, type AdjustParams, type AdjustPatch } from "../media/grade/schema";
 
 export type CanvasStoreLike = ReturnType<typeof createCanvasStore>;
 
@@ -105,20 +105,17 @@ function requireMedia(store: CanvasStoreLike, nodeId: string) {
   return n;
 }
 
-/** the node's grade, identity when it has none */
-export function adjustOf(data: { adjust?: AdjustParams } | undefined): AdjustParams {
-  return data?.adjust ?? DEFAULT_ADJUST;
-}
-
-const sameGrade = (a: AdjustParams, b: AdjustParams) => adjustHash(a) === adjustHash(b);
-const DEFAULT_HASH = adjustHash(DEFAULT_ADJUST);
+/** value equality in schema order (never the 32-bit hash — a cache key must not decide a write) */
+const sameGrade = (a: AdjustParams, b: AdjustParams) => adjustKey(a) === adjustKey(b);
 
 /** store the grade, or clear the key when it equals the default (absent = identity) */
 function writeGrade(store: CanvasStoreLike, nodeId: string, next: AdjustParams): { adjust: AdjustParams | null; changed: boolean } {
   const n = findNode(store, nodeId);
-  const cur = adjustOf(n.data as { adjust?: AdjustParams });
-  if (sameGrade(cur, next)) return { adjust: adjustHash(next) === DEFAULT_HASH ? null : next, changed: false };
-  const isDefault = adjustHash(next) === DEFAULT_HASH;
+  const cur = adjustOf((n.data as { adjust?: unknown }).adjust);
+  const isDefault = isDefaultAdjust(next);
+  // a malformed stored grade reads as identity but is NOT identity bytes — writing the default over it must still clear the key
+  const storedIsDefault = (n.data as { adjust?: unknown }).adjust === undefined;
+  if (sameGrade(cur, next) && (!isDefault || storedIsDefault)) return { adjust: isDefault ? null : next, changed: false };
   write(store, nodeId, (d) => (isDefault ? without(d, "adjust") : { ...d, adjust: next }));
   return { adjust: isDefault ? null : next, changed: true };
 }
@@ -128,7 +125,7 @@ export function setAdjust(nodeId: string, patch: AdjustPatch, store: CanvasStore
   const n = requireMedia(store, nodeId);
   const p = AdjustPatchSchema.safeParse(patch);
   if (!p.success) throw new KernelError("BAD_PARAMS", "That grade patch is not valid.", p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-  const merged = AdjustSchema.safeParse(mergeAdjust(adjustOf(n.data as { adjust?: AdjustParams }), p.data));
+  const merged = AdjustSchema.safeParse(mergeAdjust(adjustOf((n.data as { adjust?: unknown }).adjust), p.data));
   if (!merged.success) throw new KernelError("BAD_PARAMS", "That grade is out of range.", merged.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
   return writeGrade(store, nodeId, merged.data);
 }
@@ -138,7 +135,7 @@ export type AdjustGroup = "color" | "lightness" | "effects" | "hsl" | "all";
 /** `adjust.reset`: a group's values back to identity (its enable flag kept), or everything */
 export function resetAdjust(nodeId: string, group: AdjustGroup = "all", store: CanvasStoreLike = canvasStore): { adjust: AdjustParams | null; changed: boolean } {
   const n = requireMedia(store, nodeId);
-  const cur = adjustOf(n.data as { adjust?: AdjustParams });
+  const cur = adjustOf((n.data as { adjust?: unknown }).adjust);
   const fresh = defaultAdjust();
   let next: AdjustParams;
   if (group === "all") next = fresh;
@@ -150,7 +147,7 @@ export function resetAdjust(nodeId: string, group: AdjustGroup = "all", store: C
 /** `adjust.setEnabled`: the Adjust or HSL bypass */
 export function setAdjustEnabled(nodeId: string, section: "adjust" | "hsl", enabled: boolean, store: CanvasStoreLike = canvasStore): { adjust: AdjustParams | null; changed: boolean } {
   const n = requireMedia(store, nodeId);
-  const cur = adjustOf(n.data as { adjust?: AdjustParams });
+  const cur = adjustOf((n.data as { adjust?: unknown }).adjust);
   const next: AdjustParams = section === "adjust" ? { ...cur, enabled } : { ...cur, hsl: { ...cur.hsl, enabled } };
   return writeGrade(store, nodeId, next);
 }
@@ -160,7 +157,7 @@ let clipboard: AdjustParams | null = null;
 
 export function copyAdjust(nodeId: string, store: CanvasStoreLike = canvasStore): AdjustParams {
   const n = requireMedia(store, nodeId);
-  clipboard = structuredClone(adjustOf(n.data as { adjust?: AdjustParams }));
+  clipboard = structuredClone(adjustOf((n.data as { adjust?: unknown }).adjust));
   return clipboard;
 }
 
@@ -168,12 +165,17 @@ export function hasAdjustClipboard(): boolean {
   return clipboard !== null;
 }
 
+/** tests only — the clipboard is module state */
+export function clearAdjustClipboard(): void {
+  clipboard = null;
+}
+
 /** paste onto every media node named — ONE snapshot for the whole paste (one user action) */
 export function pasteAdjust(nodeIds: string[], store: CanvasStoreLike = canvasStore): { applied: number; adjust: AdjustParams | null } {
   if (!clipboard) throw new KernelError("EMPTY_CLIPBOARD", "No grade has been copied yet.", "Run adjust.copy on a graded node first.");
   const grade = structuredClone(clipboard);
-  const isDefault = adjustHash(grade) === DEFAULT_HASH;
-  const targets = nodeIds.map((id) => requireMedia(store, id)).filter((n) => !sameGrade(adjustOf(n.data as { adjust?: AdjustParams }), grade));
+  const isDefault = isDefaultAdjust(grade);
+  const targets = nodeIds.map((id) => requireMedia(store, id)).filter((n) => !sameGrade(adjustOf((n.data as { adjust?: unknown }).adjust), grade));
   if (targets.length === 0) return { applied: 0, adjust: isDefault ? null : grade };
   const ids = new Set(targets.map((n) => n.id));
   store.getState().snapshot();

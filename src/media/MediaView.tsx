@@ -28,7 +28,7 @@ import { handleOf } from "../kernel/media/pool";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
 import { effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
-import { DEFAULT_ADJUST, isEffective, type AdjustParams } from "./grade/schema";
+import { adjustOf, isEffective, type AdjustParams } from "./grade/schema";
 import { useGradeOverlay } from "./grade/useGradeOverlay";
 import { crossOriginFor } from "./grade/renderer";
 import { canvasStore } from "../state/canvasStore";
@@ -69,7 +69,7 @@ export function MediaView(p: MediaViewProps) {
   const edit: ClipEditData = { ...d, ...(live?.trim ? { trim: live.trim } : {}), ...(live?.speed !== undefined ? { speed: live.speed } : {}) };
   const trim = effectiveTrim(edit);
   const speed = effectiveSpeed(edit);
-  const grade: AdjustParams = live?.adjust ?? d.adjust ?? DEFAULT_ADJUST;
+  const grade: AdjustParams = live?.adjust ?? adjustOf(d.adjust); // a malformed stored grade reads as identity
   const graded = isEffective(grade);
   const showVideo = kind === "video" && !!url && !p.yieldSlot;
   const showImage = kind === "image" && !!url;
@@ -85,8 +85,11 @@ export function MediaView(p: MediaViewProps) {
     [p.videoRef],
   );
 
-  // FP1-3: the grade overlay leases the one renderer while the grade changes pixels
-  const overlay = useGradeOverlay({ slot: slotRef, source: showVideo ? innerRef : imgRef, grade, active: graded && (showVideo || showImage), sourceKey: showVideo || showImage ? url : null });
+  // FP1-3: the grade overlay leases the one renderer while the grade changes pixels. A yielding box (the
+  // fullscreen viewer above it) keeps its <img> but gives up the LEASE too — otherwise a re-run of the
+  // Inspector's lease effect would steal the canvas from the visible viewer (review R4)
+  const overlayOn = graded && (showVideo || (showImage && !p.yieldSlot));
+  const overlay = useGradeOverlay({ slot: slotRef, source: showVideo ? innerRef : imgRef, grade, active: overlayOn, sourceKey: overlayOn ? url : null });
 
   // the playhead loop: wrap (or stop) at the trim's Out point, report the time. The loop stays mounted
   // across a drag — trim and the reporter are read through refs, so sixty window changes a second do not
@@ -156,10 +159,14 @@ export function MediaView(p: MediaViewProps) {
   const ar = d.width && d.height ? d.width / d.height : kind === "video" ? 9 / 16 : 3 / 4;
   const style = { aspectRatio: `${ar}`, "--ar": ar } as CSSProperties;
   const cls = `media-view${p.className ? ` ${p.className}` : ""}`;
+  // the browser's own control bar is painted INSIDE the <video>, under the opaque graded canvas — invisible but
+  // clickable there (review R3). While the overlay paints, the box falls back to click-to-toggle + the owner's
+  // transport keys; the bar returns the moment the grade is off (or WebGL is missing)
+  const nativeControls = (p.controls ?? false) && overlay !== "on";
 
   if (!kind) return <div className={`${cls} empty`}>No media to show</div>;
   return (
-    <div className={cls} style={style} onDoubleClick={p.onDoubleClick}>
+    <div className={`${cls}${overlay === "on" ? " graded" : ""}`} style={style} onDoubleClick={p.onDoubleClick}>
       {showVideo ? (
         <video
           key={url}
@@ -170,9 +177,9 @@ export function MediaView(p: MediaViewProps) {
           muted={p.muted ?? true}
           playsInline
           autoPlay={p.autoPlay ?? true}
-          controls={p.controls ?? false}
+          controls={nativeControls}
           onLoadedMetadata={onLoadedMetadata}
-          onClick={p.controls ? undefined : (e) => void (e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause())}
+          onClick={nativeControls ? undefined : (e) => void (e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause())}
         />
       ) : kind === "video" ? (
         posterUrl ? <img src={posterUrl} alt="" draggable={false} /> : <div className="media-view-blank" />
@@ -183,6 +190,7 @@ export function MediaView(p: MediaViewProps) {
       )}
       <div className="grade-slot" ref={slotRef} />
       {graded && overlay === "unavailable" && <div className="media-view-notice">Colour preview needs WebGL2 — the grade is kept, the media shows ungraded</div>}
+      {graded && overlay === "lost" && <div className="media-view-notice">Colour preview paused — the graphics context was lost; it resumes when the browser restores it</div>}
     </div>
   );
 }

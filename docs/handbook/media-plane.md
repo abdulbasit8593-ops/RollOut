@@ -43,6 +43,10 @@ Probing is deterministic, so its result — `{ meta, posterKey }` — is cached 
 
 Decoders are the scarce resource. Every mounted `<video>` reports a slot: the seven live sites (`AssetNode` hover, `GenVideoNode` hover, the legacy `Fullscreen` src form, **`MediaView`** — the Inspector preview and the node fullscreen, FP1-2 — the Library hover card, the Library editor, the Documents clip card — through `useVideoSlot(surface, active)`) and the offscreen creators (`probe.ts`, `exporter.ts`, the screenshot scratch element). `stats().activeVideoSlots` is trustworthy: the canvas no longer mounts the Library editor at all (FP1-2 — the Inspector's MediaView shows the selection, and it YIELDS to the fullscreen viewer and to the Library editor inside the canvas Library panel; a card's hover preview may briefly add a second decoder, exactly as hover cards always could — the preview is not interrupted for it); the Library tab and the Documents embed mount their own editor.
 
+### The grade renderer (FP1-3, `src/media/grade/renderer.ts`)
+
+Colour grading adds **no decoder and no second GL context**: the ONE WebGL2 canvas app-wide is leased by whichever MediaView shows an effective grade and parked over the media element (the `<video>` underneath keeps decoding; the canvas paints each presented frame through the grade's LUT). `stats().gradeContexts` is the instrument — it must read 1. Graded card thumbnails are rendered by the same renderer, offscreen, into an in-memory LRU of 200 object URLs registered as *foreign* (they show in `foreignUrls` and `gradedPosters`); eviction revokes; the blob store is never written (I16). Details in `color-pipeline.md`.
+
 ## The seven golden rules — and their instruments
 
 1. **Bytes are written once** (blob store or disk); everything else passes keys/handles. No blob copies between slices. *Instrument:* `blobBytesEstimate`; Send-to-Library passes `mediaBlobKey`/`posterKey` references.
