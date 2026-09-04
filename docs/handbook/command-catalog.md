@@ -195,6 +195,16 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `media.fullscreen` | `nodeId` | none | canvasOpen | yes | Open a ready media node (an image or video asset, a result card) in the fullscreen viewer — trim and speed apply; Left/Right step through the batch's siblings; Esc, a double-click, the backdrop or the toggle key close it. |
 | `media.exitFullscreen` | — | none | always | yes | Close the fullscreen viewer if it is open. |
 
+## `adjust.*` (FP1-3)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `adjust.set` | `nodeId` `patch` | internal | canvasOpen | yes | Change a media node's colour grade with a deep-partial patch: color (temp, tint, saturation), lightness (exposure, contrast, highlight, shadow, whites, blacks, brilliance), effects (sharpen, clarity, particles, fade, vignette), hsl.ranges.<red…magenta>.{hue,saturation,brightness}, the enabled flags. Every value is -100…100 (unipolar effects 0…100); 0 = as shot. One undo step per real change; the preview and (later) export apply the same baked LUT. |
+| `adjust.reset` | `nodeId` `group?` | internal | canvasOpen | yes | Reset a media node's grade: one group (color, lightness, effects, hsl — its enable flag is kept) or everything (all, the default). One undo step. |
+| `adjust.setEnabled` | `nodeId` `section` `enabled` | internal | canvasOpen | yes | Turn the Adjust section or the HSL section on or off without losing its values (the CapCut-style checkbox). One undo step. |
+| `adjust.copy` | `nodeId` | none | canvasOpen | yes | Remember a media node's grade (identity counts) so adjust.paste can apply it to other nodes. Session-only; nothing changes. |
+| `adjust.paste` | `nodeIds` | internal | canvasOpen | yes | Apply the copied grade to these media nodes (EMPTY_CLIPBOARD when nothing was copied). ONE undo step for the whole paste; nodes already carrying that grade are skipped. |
+
 ## `settings.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -282,4 +292,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_102 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_107 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

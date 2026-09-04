@@ -7,7 +7,20 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 7", () => expect(SCHEMA_VERSION).toBe(7)); // FP1-2: the Inspector fields declared (stamp-only); 6 was the FP1-1 rename
+  it("SCHEMA_VERSION is 8", () => expect(SCHEMA_VERSION).toBe(8)); // FP1-3: the colour grade declared (stamp-only); 7 the Inspector fields; 6 the FP1-1 rename
+
+  it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
+    const grade = { enabled: true, color: { temp: 10, tint: 0, saturation: 0 }, lightness: { exposure: 0, contrast: 5, highlight: 0, shadow: 0, whites: 0, blacks: 0, brilliance: 0 }, effects: { sharpen: 0, clarity: 0, particles: 0, fade: 0, vignette: 0 }, hsl: { enabled: false, ranges: {} }, lut: { id: null, intensity: 100 } };
+    const out = migrateDoc(
+      base(7, [
+        { id: "v", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 1, name: "clip", durationSec: 8 } },
+        { id: "a", type: "asset", position: { x: 0, y: 0 }, data: { kind: "image", status: "ready", name: "a.png", adjust: grade } },
+      ]),
+    );
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
+    expect("adjust" in (out.nodes[0].data as object)).toBe(false);
+    expect((out.nodes[1].data as { adjust: unknown }).adjust).toEqual(grade);
+  });
 
   it("v7 is stamp-only: a v6 video card gains NO name override, trim, speed or mediaDurationSec from the migration", () => {
     const out = migrateDoc(

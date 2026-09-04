@@ -3,6 +3,7 @@
  * file first — every other module speaks in these words.
  */
 import type { Edge, Node, Viewport } from "@xyflow/react";
+import type { AdjustParams } from "./media/grade/schema";
 
 /** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts
  *  History: 1 = first shape · 2 = interrupted-card rule + result seq fill ·
@@ -14,8 +15,10 @@ import type { Edge, Node, Viewport } from "@xyflow/react";
  *      (FP1-1; the first rewriting migration) ·
  *  7 = the Inspector fields DECLARED (FP1-2): every node may carry a `name`
  *      override, video-bearing nodes `trim` / `speed` / `mediaDurationSec`
- *      (stamp-only — a migration never invents them; absent = whole clip, 1×). */
-export const SCHEMA_VERSION = 7;
+ *      (stamp-only — a migration never invents them; absent = whole clip, 1×) ·
+ *  8 = the colour grade DECLARED (FP1-3): media nodes may carry `adjust`
+ *      (AdjustSchema; stamp-only; absent = identity). */
+export const SCHEMA_VERSION = 8;
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";
@@ -102,6 +105,8 @@ export interface GenImageData {
   /** management (metadata panel) */
   tags?: string[];
   category?: string;
+  /** FP1-3 (v8): the colour grade (absent = identity; the stored bytes never change — I16) */
+  adjust?: AdjustParams;
   [key: string]: unknown;
 }
 
@@ -138,6 +143,8 @@ export interface GenVideoData {
   speed?: number;
   /** FP1-2: the clip's REAL length read from loadedmetadata on first preview — `durationSec` above stays the REQUESTED length (gen.rerun reads it) */
   mediaDurationSec?: number;
+  /** FP1-3 (v8): the colour grade (absent = identity) */
+  adjust?: AdjustParams;
   [key: string]: unknown;
 }
 
@@ -196,6 +203,8 @@ export interface AssetNodeData {
   speed?: number;
   /** FP1-2: the real length read from loadedmetadata when the probe left `durationSec` unset */
   mediaDurationSec?: number;
+  /** FP1-3 (v8): the colour grade (absent = identity) */
+  adjust?: AdjustParams;
   [key: string]: unknown;
 }
 

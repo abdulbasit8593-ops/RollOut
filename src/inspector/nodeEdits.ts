@@ -11,6 +11,7 @@ import { getNodeType } from "../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { canvasStore, createCanvasStore } from "../state/canvasStore";
 import { MIN_TRIM_SPAN, SpeedSchema, TrimSchema, clipDuration, isDefaultSpeed, isWholeClip, type Trim } from "../media/editSchema";
+import { AdjustPatchSchema, AdjustSchema, DEFAULT_ADJUST, RANGE_NAMES, adjustHash, defaultAdjust, mergeAdjust, type AdjustParams, type AdjustPatch } from "../media/grade/schema";
 
 export type CanvasStoreLike = ReturnType<typeof createCanvasStore>;
 
@@ -93,6 +94,101 @@ export function setTrim(nodeId: string, trim: Trim, store: CanvasStoreLike = can
   write(store, nodeId, (d) => (whole ? without(d, "trim") : { ...d, trim: next }));
   return { trim: whole ? null : next, changed: true };
 }
+
+/* ------------------------------ the colour grade (FP1-3) ------------------------------ */
+
+function requireMedia(store: CanvasStoreLike, nodeId: string) {
+  const n = findNode(store, nodeId);
+  if (mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> }) === null) {
+    throw new KernelError("UNSUPPORTED_NODE", `"${nodeId}" carries no media.`, "Only image and video cards and assets take a colour grade — graph.get shows each node's type and kind.");
+  }
+  return n;
+}
+
+/** the node's grade, identity when it has none */
+export function adjustOf(data: { adjust?: AdjustParams } | undefined): AdjustParams {
+  return data?.adjust ?? DEFAULT_ADJUST;
+}
+
+const sameGrade = (a: AdjustParams, b: AdjustParams) => adjustHash(a) === adjustHash(b);
+const DEFAULT_HASH = adjustHash(DEFAULT_ADJUST);
+
+/** store the grade, or clear the key when it equals the default (absent = identity) */
+function writeGrade(store: CanvasStoreLike, nodeId: string, next: AdjustParams): { adjust: AdjustParams | null; changed: boolean } {
+  const n = findNode(store, nodeId);
+  const cur = adjustOf(n.data as { adjust?: AdjustParams });
+  if (sameGrade(cur, next)) return { adjust: adjustHash(next) === DEFAULT_HASH ? null : next, changed: false };
+  const isDefault = adjustHash(next) === DEFAULT_HASH;
+  write(store, nodeId, (d) => (isDefault ? without(d, "adjust") : { ...d, adjust: next }));
+  return { adjust: isDefault ? null : next, changed: true };
+}
+
+/** `adjust.set`: a deep-partial patch over the stored grade, validated whole; one snapshot on a real change */
+export function setAdjust(nodeId: string, patch: AdjustPatch, store: CanvasStoreLike = canvasStore): { adjust: AdjustParams | null; changed: boolean } {
+  const n = requireMedia(store, nodeId);
+  const p = AdjustPatchSchema.safeParse(patch);
+  if (!p.success) throw new KernelError("BAD_PARAMS", "That grade patch is not valid.", p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  const merged = AdjustSchema.safeParse(mergeAdjust(adjustOf(n.data as { adjust?: AdjustParams }), p.data));
+  if (!merged.success) throw new KernelError("BAD_PARAMS", "That grade is out of range.", merged.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  return writeGrade(store, nodeId, merged.data);
+}
+
+export type AdjustGroup = "color" | "lightness" | "effects" | "hsl" | "all";
+
+/** `adjust.reset`: a group's values back to identity (its enable flag kept), or everything */
+export function resetAdjust(nodeId: string, group: AdjustGroup = "all", store: CanvasStoreLike = canvasStore): { adjust: AdjustParams | null; changed: boolean } {
+  const n = requireMedia(store, nodeId);
+  const cur = adjustOf(n.data as { adjust?: AdjustParams });
+  const fresh = defaultAdjust();
+  let next: AdjustParams;
+  if (group === "all") next = fresh;
+  else if (group === "hsl") next = { ...cur, hsl: { enabled: cur.hsl.enabled, ranges: fresh.hsl.ranges } };
+  else next = { ...cur, [group]: fresh[group] };
+  return writeGrade(store, nodeId, next);
+}
+
+/** `adjust.setEnabled`: the Adjust or HSL bypass */
+export function setAdjustEnabled(nodeId: string, section: "adjust" | "hsl", enabled: boolean, store: CanvasStoreLike = canvasStore): { adjust: AdjustParams | null; changed: boolean } {
+  const n = requireMedia(store, nodeId);
+  const cur = adjustOf(n.data as { adjust?: AdjustParams });
+  const next: AdjustParams = section === "adjust" ? { ...cur, enabled } : { ...cur, hsl: { ...cur.hsl, enabled } };
+  return writeGrade(store, nodeId, next);
+}
+
+/** the grade clipboard (module state, session only) — `adjust.copy` / `adjust.paste` */
+let clipboard: AdjustParams | null = null;
+
+export function copyAdjust(nodeId: string, store: CanvasStoreLike = canvasStore): AdjustParams {
+  const n = requireMedia(store, nodeId);
+  clipboard = structuredClone(adjustOf(n.data as { adjust?: AdjustParams }));
+  return clipboard;
+}
+
+export function hasAdjustClipboard(): boolean {
+  return clipboard !== null;
+}
+
+/** paste onto every media node named — ONE snapshot for the whole paste (one user action) */
+export function pasteAdjust(nodeIds: string[], store: CanvasStoreLike = canvasStore): { applied: number; adjust: AdjustParams | null } {
+  if (!clipboard) throw new KernelError("EMPTY_CLIPBOARD", "No grade has been copied yet.", "Run adjust.copy on a graded node first.");
+  const grade = structuredClone(clipboard);
+  const isDefault = adjustHash(grade) === DEFAULT_HASH;
+  const targets = nodeIds.map((id) => requireMedia(store, id)).filter((n) => !sameGrade(adjustOf(n.data as { adjust?: AdjustParams }), grade));
+  if (targets.length === 0) return { applied: 0, adjust: isDefault ? null : grade };
+  const ids = new Set(targets.map((n) => n.id));
+  store.getState().snapshot();
+  store.getState().mutate(
+    (d) => ({
+      nodes: d.nodes.map((n) => (ids.has(n.id) ? { ...n, data: isDefault ? without(n.data as Record<string, unknown>, "adjust") : { ...(n.data as Record<string, unknown>), adjust: structuredClone(grade) } } : n)),
+      edges: d.edges,
+    }),
+    { snapshot: false },
+  );
+  return { applied: targets.length, adjust: isDefault ? null : grade };
+}
+
+/** the HSL range names, for the commands' enum */
+export const HSL_RANGE_NAMES = RANGE_NAMES;
 
 /** Speed: validated by SpeedSchema; 1× is stored as NO speed. */
 export function setSpeed(nodeId: string, speed: number, store: CanvasStoreLike = canvasStore): { speed: number; changed: boolean } {

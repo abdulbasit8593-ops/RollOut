@@ -46,6 +46,7 @@ const EXPECTED = [
   "recipes.list", "recipes.apply", "recipes.save", "recipes.delete",
   "worker.kill",
   "node.rename", "trim.set", "speed.set", "inspector.setTab", "inspector.setAdjustTab", "media.fullscreen", "media.exitFullscreen", // FP1-2
+  "adjust.set", "adjust.reset", "adjust.setEnabled", "adjust.copy", "adjust.paste", // FP1-3
 ];
 
 describe("core command registry", () => {

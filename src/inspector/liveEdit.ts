@@ -11,11 +11,14 @@
  */
 import { create } from "zustand";
 import type { Trim } from "../media/editSchema";
+import type { AdjustParams } from "../media/grade/schema";
 
 export interface LiveEdit {
   nodeId: string;
   trim?: Trim;
   speed?: number;
+  /** FP1-3: the WHOLE grade while a slider moves (the renderer re-bakes from it) */
+  adjust?: AdjustParams;
 }
 
 interface LiveEditState {

@@ -20,7 +20,9 @@
  * fixture) cannot crash ·
  * 7 = the Inspector fields DECLARED (FP1-2: `name` on any node, `trim` /
  * `speed` / `mediaDurationSec` on video-bearing nodes) — stamp-only like v3
- * and v5; nothing here invents a value (absent = whole clip, 1×, derived name).
+ * and v5; nothing here invents a value (absent = whole clip, 1×, derived name) ·
+ * 8 = the colour grade DECLARED (FP1-3: `adjust` on media nodes) — stamp-only;
+ * absent = identity, and a grade is never written by a migration.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
