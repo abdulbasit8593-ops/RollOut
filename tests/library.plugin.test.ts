@@ -1,14 +1,14 @@
 /**
  * FP1-6 — the Library as a plugin: activation through the REAL host
  * registers the tab, the left-dock panel, the Inspector section, the
- * settings card and the five commands, and fills the seam core reads
+ * settings card and the six commands, and fills the seam core reads
  * through; disabling takes every one away and empties the seam without an
  * error; the seam's empty default is safe to call. The grep gate: nothing
  * under src/ outside the plugin folder imports it (only the plugin registry
  * names it) — core reaches the Library through src/state/libraryAccess.ts.
  */
 import "fake-indexeddb/auto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { createPluginHost } from "../src/kernel/plugins/host";
@@ -22,6 +22,8 @@ import { listSettingsSections } from "../src/kernel/registry/settingsSections";
 import { libraryAccess } from "../src/state/libraryAccess";
 import { CORE_PLUGINS } from "../src/plugins/registerCore";
 import * as library from "../src/plugins/library";
+import { useLibrary } from "../src/plugins/library/libraryStore";
+import { LIBRARY_COLORS, type LibraryItem } from "../src/kernel/protocol/libraryTypes";
 import "../src/canvas/nodeManifests";
 
 const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -47,7 +49,7 @@ function makeHost() {
 }
 
 describe("the Library plugin through the host", () => {
-  it("is a core plugin (registered before the provider), and its activation contributes the tab, the dock panel, the Inspector section, the settings card, five commands and the seam; disable removes them all", async () => {
+  it("is a core plugin (registered before the provider), and its activation contributes the tab, the dock panel, the Inspector section, the settings card, six commands and the seam; disable removes them all", async () => {
     expect(CORE_PLUGINS.map((p) => p.manifest.id)).toContain("library");
     expect(CORE_PLUGINS.map((p) => p.manifest.id).indexOf("library")).toBeLessThan(CORE_PLUGINS.map((p) => p.manifest.id).indexOf("google-flow-nodes"));
     const { bus, host } = makeHost();
@@ -63,6 +65,7 @@ describe("the Library plugin through the host", () => {
     expect(libraryAccess().present).toBe(true);
     expect(libraryAccess().EmbedView).not.toBeNull();
     await host.setEnabled("library", false);
+    expect(host.list().find((p) => p.manifest.id === "library")?.status).toBe("disabled"); // disabled cleanly — not failed
     expect(listTabs().some((t) => t.id === "library")).toBe(false);
     expect(listSidebarPanels().some((p) => p.id === "library")).toBe(false);
     expect(listInspectorSections().some((s) => s.id === "library-meta")).toBe(false);
@@ -80,14 +83,57 @@ describe("the Library plugin through the host", () => {
     await host.setEnabled("library", true);
     expect(listTabs().some((t) => t.id === "library")).toBe(true);
     expect(libraryAccess().present).toBe(true);
+    await host.setEnabled("library", false); // the registries are global: leave nothing for the next host in this file
   });
 
   it("the manifest declares what activate registers, in the plugin's namespace", () => {
     const m = library.manifest;
     expect(m.id).toBe("library");
     expect(m.namespace).toBe("library");
-    expect(m.contributes.commands).toEqual(["library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary", "library.setItemEdit"]);
+    expect(m.contributes.commands).toEqual(["library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta"]);
     expect(m.contributes.docs).toEqual({ entry: "docs/index.md", title: "Library" });
+  });
+});
+
+const seed = (id: string, extra: Partial<LibraryItem>): LibraryItem => ({ id, hash: id, size: 10, locations: [], name: id, description: "", categories: [], tags: [], stars: 0, color: null, addedAt: 0, updatedAt: 0, ...extra });
+
+describe("library.setItemEdit / library.setItemMeta on a seeded store (review round)", () => {
+  it("an image refuses, Out ≤ In refuses, an unknown id is NOT_FOUND, Out clamps to the clip's length, the whole clip at 1× clears the edit; the metadata patch is strict, trims and dedupes", async () => {
+    const { bus, host } = makeHost();
+    host.register(library.manifest, library.activate, { trust: "core", origin: "bundled" });
+    await host.activateAll();
+    await vi.waitFor(() => expect(useLibrary.getState().ready).toBe(true)); // activate kicked off the store's init — let it land before seeding, or its empty read wins
+    useLibrary.setState({ ready: true, items: { br_v: seed("br_v", { mediaKind: "video", durationSec: 10 }), br_i: seed("br_i", { mediaKind: "image" }) } } as never);
+    const fail = async (name: string, params: unknown) => {
+      const r = await bus.dispatch(name, params);
+      if (r.ok) throw new Error(`${name} unexpectedly succeeded`);
+      return r.error;
+    };
+    expect((await fail("library.setItemEdit", { itemId: "br_i", inSec: 0, outSec: 1 })).code).toBe("UNSUPPORTED_ITEM");
+    expect((await fail("library.setItemEdit", { itemId: "br_v", inSec: 5, outSec: 5 })).code).toBe("BAD_PARAMS");
+    expect((await fail("library.setItemEdit", { itemId: "br_v", inSec: 0, outSec: 1, speed: 0 })).code).toBe("BAD_PARAMS"); // the schema's range
+    expect((await fail("library.setItemEdit", { itemId: "br_nope", inSec: 0, outSec: 1 })).code).toBe("NOT_FOUND");
+    const clamped = await bus.dispatch("library.setItemEdit", { itemId: "br_v", inSec: 2, outSec: 99, speed: 2 });
+    expect(clamped.ok && clamped.value).toEqual({ edit: { inSec: 2, outSec: 10, speed: 2 } });
+    expect(useLibrary.getState().items.br_v.edit).toEqual({ inSec: 2, outSec: 10, speed: 2 });
+    const whole = await bus.dispatch("library.setItemEdit", { itemId: "br_v", inSec: 0, outSec: 10 }); // speed defaults to 1
+    expect(whole.ok && whole.value).toEqual({ edit: null });
+    expect(useLibrary.getState().items.br_v.edit).toBeUndefined();
+    expect("edit" in useLibrary.getState().items.br_v).toBe(true); // stored as undefined — the sidecar writer drops it
+
+    const meta = await bus.dispatch("library.setItemMeta", { itemId: "br_v", patch: { name: "  Beach  ", tags: [" sun", "sun", "sea "], categories: ["b-roll"], stars: 5, color: LIBRARY_COLORS[0] } });
+    expect(meta.ok).toBe(true);
+    expect(useLibrary.getState().items.br_v).toMatchObject({ name: "Beach", tags: ["sun", "sea"], categories: ["b-roll"], stars: 5, color: LIBRARY_COLORS[0] });
+    expect((await fail("library.setItemMeta", { itemId: "br_v", patch: { edit: { inSec: 0 } } })).code).toBe("BAD_PARAMS"); // strict: only the six metadata fields
+    expect((await fail("library.setItemMeta", { itemId: "br_v", patch: { stars: 7 } })).code).toBe("BAD_PARAMS");
+    expect((await fail("library.setItemMeta", { itemId: "br_v", patch: { color: "mauve" } })).code).toBe("BAD_PARAMS");
+    expect((await fail("library.setItemMeta", { itemId: "br_v", patch: { name: "   " } })).code).toBe("BAD_PARAMS");
+    const before = useLibrary.getState().items.br_v;
+    expect((await bus.dispatch("library.setItemMeta", { itemId: "br_v", patch: {} })).ok).toBe(true);
+    expect(useLibrary.getState().items.br_v).toBe(before); // an empty patch writes nothing
+    await bus.dispatch("library.setItemMeta", { itemId: "br_v", patch: { color: null, description: "waves" } });
+    expect(useLibrary.getState().items.br_v).toMatchObject({ color: null, description: "waves", name: "Beach", stars: 5 });
+    await host.setEnabled("library", false);
   });
 });
 

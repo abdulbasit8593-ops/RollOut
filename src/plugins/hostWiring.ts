@@ -2,8 +2,8 @@
  * App-side wiring of the plugin host (Phase 7, J15): the kernel host gets its
  * adapters here — the bus, the hub, the run registry, the media service, the
  * settings service, the Terminal as the log sink, `useApp.toast`, the blob
- * store, the node component registry and the KernelApi picks. The three
- * unconverted core tabs (Documents, Canvas, Library) are registered here as
+ * store, the node component registry and the KernelApi picks. The two
+ * unconverted core tabs (Documents, Canvas) are registered here as
  * `core` contributions so the TopBar renders every tab from one list.
  */
 import { commandBus } from "../kernel/commands/bus";
@@ -28,7 +28,6 @@ import { DocsView } from "../docs/DocsView";
 // the unconverted slices register their Settings sections through the kernel service (Phase 7)
 import "../docs/settingsSections";
 import "../shortcuts/settingsSection";
-import "../library/settingsSection";
 // FP1-2: the Inspector — the core canvas-right panel + its sections (before the plugins, so it sits left of the Terminal)
 import "../inspector/register";
 import "../sidebar/register"; // FP1-4: the left dock's core panels (Navigator, Lines, Library) — before the plugins, like the Inspector
@@ -73,7 +72,7 @@ configureExecutorRunner((node) => pluginHost.executeNode(node));
 /** Settings → Plugins can switch CORE plugins off too (FP1-1 smoke fix); the choice persists in `kernel.disabledCorePlugins`. */
 export const corePluginSwitch = createCorePluginSwitch({ host: pluginHost, settings: settingsService });
 
-// the unconverted core tabs — Documents and Canvas are project-scoped, the Library is global.
+// the unconverted core tabs — Documents and Canvas, both project-scoped (the Library became a plugin in FP1-6).
 // The canvas has no component here: the shell keeps it always-mounted-hidden (I9).
 registerTab({ id: "docs", title: "Documents", order: 10, scope: "project", icon: "FileText", component: DocsView, pluginId: "core" });
 registerTab({ id: "canvas", title: "Canvas", order: 20, scope: "project", icon: "Workflow", component: null, pluginId: "core" });

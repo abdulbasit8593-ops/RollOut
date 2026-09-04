@@ -30,7 +30,7 @@ import {
   X,
   BookOpen,
 } from "lucide-react";
-import { useLibraryAccess } from "../state/libraryAccess"; // FP1-6: the Library is a plugin — Documents reaches it through the seam
+import { useLibraryAccess, type LibraryAccess } from "../state/libraryAccess"; // FP1-6: the Library is a plugin — Documents reaches it through the seam
 import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
@@ -569,8 +569,13 @@ function LineBlock({
   );
 }
 
-function ClipCard({ mark, lineId }: { mark: BrollMark; lineId: string }) {
+/** the card remounts when the Library plugin comes or goes: the seam's empty `useItemSrc` calls no hooks while the plugin's does, and React forbids a hook count that changes between renders (review round) */
+function ClipCard(props: { mark: BrollMark; lineId: string }) {
   const lib = useLibraryAccess();
+  return <ClipCardBody key={lib.present ? "plugin" : "empty"} lib={lib} {...props} />;
+}
+
+function ClipCardBody({ lib, mark, lineId }: { lib: LibraryAccess; mark: BrollMark; lineId: string }) {
   const items = lib.store((s) => s.items);
   const roots = lib.store((s) => s.roots);
   const posterFromKey = usePosterUrl(mark.clip?.posterKey);

@@ -135,7 +135,26 @@
   DockBar.tsx keeps just the Select/Hand tools — never add a node entry there;
   the characterization test greps it); a provider's generators get their
   buttons from the gen-kit factory; the user layout is kernel.dockItems
-  (Settings → Dock items, written via settings.set).
+  (Settings → Dock items, written via settings.set). After FP1-6: the Library
+  is a CORE PLUGIN (src/plugins/library/, id + namespace `library`; its data
+  model is protocol in src/kernel/protocol/libraryTypes.ts) — nothing in src/
+  outside that folder may import it (tests/library.plugin.test.ts greps; the
+  plugin registry is the one exception); core reaches it through the seam
+  src/state/libraryAccess.ts (empty default, filled by activate, cleared by
+  deactivate) — Documents, the rename mirror, the legacy fullscreen viewer,
+  the controller; the clip editor is DELETED (never resurrect it — the
+  preview pane is MediaView + the Inspector's trim/speed rows committing via
+  library.setItemEdit, the metadata form via library.setItemMeta — I18); the
+  Inspector's MediaView yields to the fullscreen viewer AND to a hidden canvas
+  tab (`yieldSlot={fullscreen || !onCanvas}` — the hidden panel must not keep
+  decoding + driving the shared playhead); a core component that calls a
+  seam-provided hook remounts on `present` (hook counts may not change
+  between renders); the SDK now has ctx.project, ctx.databases.open
+  (names must start with broll-<pluginId>; joins the factory reset),
+  ctx.media.useUrl (+ BCV.useMediaUrl), ctx.inspector.registerSection and
+  ctx.sidebar.registerPanel; library.* are plugin commands (108 core + 5).
+  ALL SEVEN PHASES OF FEATURE PACK 1 ARE BUILT (2026-09-05); the user's smoke
+  rounds are pending.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

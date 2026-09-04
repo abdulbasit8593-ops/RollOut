@@ -11,7 +11,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { NodeTypeManifestSchema, type NodeTypeManifest } from "../src/kernel/protocol/manifests";
 import { listNodeTypes, onNodeTypesChanged, registerNodeType, unregisterNodeType } from "../src/kernel/registry/nodeTypes";
-import { allDockItems, dockItemsFrom, parseDockConfig } from "../src/canvas/dockItems";
+import { DOCK_ITEMS_KEY, allDockItems, dockItemsFrom, isDockLayoutEvent, parseDockConfig } from "../src/canvas/dockItems";
+import { createMemorySettingsPersistence, createSettingsService } from "../src/kernel/services/settings";
+import { createMemorySecretStore } from "../src/kernel/services/secrets";
+import { createCommandBus } from "../src/kernel/commands/bus";
+import { createPluginHost } from "../src/kernel/plugins/host";
+import { createEventHub } from "../src/kernel/events/hub";
+import { createRunRegistry } from "../src/kernel/runs/runRegistry";
+import { createMediaService } from "../src/kernel/media/mediaService";
+import type { PluginManifest } from "../src/kernel/protocol/manifests";
 import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
 import "../src/canvas/nodeManifests";
 
@@ -81,6 +89,60 @@ describe("the contribution", () => {
     expect(flat(dockItemsFrom(listNodeTypes(), NONE))).not.toContain("generate:Weather:weather.addCard");
     expect(fires.length).toBeGreaterThanOrEqual(2);
     off();
+  });
+
+  it("through the REAL host: a plugin's node type adds its dock button on activate, setEnabled(false) removes it, re-enable restores it (the disposer chain host → ctx → registry → onNodeTypesChanged)", async () => {
+    const bus = createCommandBus();
+    const hub = createEventHub();
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs: createRunRegistry({ hub }),
+      media: createMediaService(),
+      settings: createSettingsService(),
+      kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    const manifest: PluginManifest = { id: "weather", namespace: "weather", name: "Weather", version: "1.0.0", apiVersion: 1, contributes: {} };
+    const card: NodeTypeManifest = {
+      id: "weather.card",
+      name: "Weather card",
+      category: "generators",
+      ports: [{ id: "out", dataType: "image", direction: "out", capacity: "many", label: "Card" }],
+      defaults: {},
+      agent: { description: "a test" },
+      ui: { component: "WeatherNode", dock: { icon: "Sparkles", label: "Weather", group: "generate", order: 30, command: "weather.addCard" } },
+    };
+    const fires: number[] = [];
+    const off = onNodeTypesChanged(() => fires.push(1));
+    host.register(manifest, (ctx) => void ctx.nodeTypes.register(card, { WeatherNode: () => null }), { trust: "core", origin: "bundled" });
+    await host.activateAll();
+    expect(flat(dockItemsFrom(listNodeTypes(), NONE))).toContain("generate:Weather:weather.addCard");
+    await host.setEnabled("weather", false);
+    expect(flat(dockItemsFrom(listNodeTypes(), NONE))).not.toContain("generate:Weather:weather.addCard");
+    expect(flat(dockItemsFrom(listNodeTypes(), NONE))).toHaveLength(4); // the core dock is untouched
+    await host.setEnabled("weather", true);
+    expect(flat(dockItemsFrom(listNodeTypes(), NONE))).toContain("generate:Weather:weather.addCard");
+    expect(fires.length).toBeGreaterThanOrEqual(3);
+    off();
+    await host.setEnabled("weather", false);
+  });
+
+  it("the dock's settings.changed predicate matches the payload the REAL settings service emits for kernel.dockItems, and nothing else", async () => {
+    const events: unknown[] = [];
+    const svc = createSettingsService({ persistence: createMemorySettingsPersistence(), secrets: createMemorySecretStore(), emit: (_n, p) => void events.push(p) });
+    svc.registerSettings("kernel", "Kernel", [{ key: DOCK_ITEMS_KEY, type: "string", label: "Dock items", description: "the layout", default: "" }]);
+    await svc.load();
+    await svc.set("kernel", DOCK_ITEMS_KEY, JSON.stringify({ hidden: ["text"], order: [] }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toHaveLength(1);
+    expect(isDockLayoutEvent(events[0])).toBe(true);
+    expect(isDockLayoutEvent({ pluginId: "kernel", key: "other" })).toBe(false);
+    expect(isDockLayoutEvent({ pluginId: "weather", key: DOCK_ITEMS_KEY })).toBe(false);
+    expect(isDockLayoutEvent(undefined)).toBe(false);
   });
 
   it("grep gate: the dock and the drag hold no node entry or type literal; every button is a command; Settings writes through settings.set", () => {

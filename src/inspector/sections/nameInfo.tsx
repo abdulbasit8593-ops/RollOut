@@ -12,12 +12,11 @@ import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { displayName } from "../../canvas/displayName";
 import { clipDuration } from "../../media/editSchema";
 import { formatDuration } from "../../utils/format";
-import { fmtTime, formatBytes } from "../format";
+import { fmtTime } from "../format";
 
 export function NameInfoSection({ nodeId }: { nodeId: string }) {
   const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
   const d = (node?.data ?? {}) as Record<string, unknown> & { name?: string; width?: number; height?: number; createdAt?: number; libraryItemId?: string; durationSec?: number; mediaDurationSec?: number };
-  const libSize = undefined as number | undefined; // FP1-6: the size fact lives in the Library plugin's own section; core reads no Library store
   const [draft, setDraft] = useState(d.name ?? "");
   useEffect(() => setDraft(d.name ?? ""), [nodeId, d.name]);
   if (!node) return null;
@@ -59,7 +58,6 @@ export function NameInfoSection({ nodeId }: { nodeId: string }) {
           <em>Size</em>
           {d.width && d.height ? `${d.width}×${d.height}` : "—"}
           {duration ? ` · ${fmtTime(duration)}${d.mediaDurationSec === undefined && d.durationSec ? " (requested)" : ""}` : ""}
-          {typeof libSize === "number" ? ` · ${formatBytes(libSize)}` : ""}
         </div>
         {duration && d.durationSec && d.mediaDurationSec !== undefined && Math.abs(d.mediaDurationSec - d.durationSec) > 0.05 ? (
           <div>

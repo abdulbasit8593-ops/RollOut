@@ -1,5 +1,7 @@
 # Chapter 11 — The Library tab: content-addressed catalog, scanning, sidecar manifests, filters, the clip editor, export, and the canvas bridge
 
+> **FP1-6 note (2026-09-05):** the Library is a PLUGIN now — every file this chapter names under `src/library/` lives in `src/plugins/library/` (moved as-is; its data model is protocol: `src/kernel/protocol/libraryTypes.ts`). Its tab, left-dock panel, Inspector section, settings card and five commands are registered from `activate(ctx)`; core reaches it only through the seam `src/state/libraryAccess.ts` (Documents, the rename mirror, the legacy fullscreen viewer, the controller). The **clip editor** (§4.4, §4.5, §5.6 Editor, §5.7 Timeline) is deleted: the preview pane is `ItemPreview.tsx` — MediaView + the Inspector's trim range and speed slider, committing through `library.setItemEdit`. The plugin's own docs (`src/plugins/library/docs/index.md`, in the Docs Hub) are the current reference; the walkthroughs below are as-built history.
+
 > **FP1-2 note (2026-09-05):** the canvas no longer mounts the Library clip editor and node double-click no longer opens it — the **Inspector** panel (`src/inspector/`, `docs/handbook/inspector.md`) follows the selection with `MediaView` as the one preview box, and double-click goes fullscreen (`media.fullscreen`). The editor described here still exists for the Library tab and the Documents embed until FP1-6 replaces it. Paths and line anchors below are as-built history.
 
 

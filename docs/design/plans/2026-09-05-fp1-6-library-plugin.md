@@ -2,8 +2,8 @@
 
 > Working plan (session continuity). Spec: `docs/FEATURE_PACK_1_PROMPT.md` §3.6 + Phase FP1-6
 > (6.1 SDK gaps, 6.2 the move, 6.3 keep every behaviour), ledger F16 / F18, ch11, the ch17
-> backlog row of 2026-08-30. **Status: IN PROGRESS — the user's go: "Complete the entire feature
-> pack we will test everything later".**
+> backlog row of 2026-08-30. **Status: BUILT 2026-09-05** (the user's go: "Complete the entire feature
+> pack we will test everything later") — built in b966854; the docs + three-lens review in the last commit; the as-built record is ch17's FP1-6 section.
 
 ## What the harvest found
 

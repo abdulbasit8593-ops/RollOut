@@ -46,6 +46,8 @@ export interface MediaViewProps {
   loop?: boolean;
   /** write the clip's real length to node.data.mediaDurationSec when it differs (no undo entry) */
   stampDuration?: boolean;
+  /** the clip's real length once known (loadedmetadata) — for owners whose "node" is not in the canvas store (the Library pane) */
+  onDuration?: (sec: number) => void;
   /** the owner's handle on the <video> (transport keys) */
   videoRef?: RefObject<HTMLVideoElement | null>;
   onDoubleClick?: () => void;
@@ -148,12 +150,12 @@ export function MediaView(p: MediaViewProps) {
     const v = e.currentTarget;
     v.playbackRate = speed;
     v.currentTime = trim.inSec;
-    if (p.stampDuration && Number.isFinite(v.duration) && v.duration > 0) {
-      const real = Math.round(v.duration * 1000) / 1000;
-      if (d.mediaDurationSec === undefined || Math.abs(d.mediaDurationSec - real) > 0.01) {
-        canvasStore.getState().updateNodeData(p.node.id, { mediaDurationSec: real }); // a background patch — never a snapshot
-      }
+    if (!Number.isFinite(v.duration) || v.duration <= 0) return;
+    const real = Math.round(v.duration * 1000) / 1000;
+    if (p.stampDuration && (d.mediaDurationSec === undefined || Math.abs(d.mediaDurationSec - real) > 0.01)) {
+      canvasStore.getState().updateNodeData(p.node.id, { mediaDurationSec: real }); // a background patch — never a snapshot
     }
+    p.onDuration?.(real);
   };
 
   const ar = d.width && d.height ? d.width / d.height : kind === "video" ? 9 / 16 : 3 / 4;

@@ -101,9 +101,14 @@ function wire(): void {
   };
   onNodeTypesChanged(bump);
   on("settings.changed", (e) => {
-    const p = e.payload as { pluginId?: string; key?: string } | undefined;
-    if (p?.pluginId === "kernel" && p.key === DOCK_ITEMS_KEY) bump();
+    if (isDockLayoutEvent(e.payload)) bump();
   });
+}
+
+/** true for the `settings.changed` payload the settings service emits when the dock layout setting changes (pinned by a test against the real service) */
+export function isDockLayoutEvent(payload: unknown): boolean {
+  const p = payload as { pluginId?: string; key?: string } | undefined;
+  return p?.pluginId === "kernel" && p.key === DOCK_ITEMS_KEY;
 }
 function subscribe(cb: () => void): () => void {
   wire();

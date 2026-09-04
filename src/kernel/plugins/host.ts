@@ -241,10 +241,15 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       databases: {
         open(name, schema) {
           assertLive();
-          if (!name.startsWith(`broll-${id}`)) {
+          if (name !== `broll-${id}` && !name.startsWith(`broll-${id}-`)) {
             return Promise.reject(new KernelError("REJECTED", `Plugin "${id}" may not open the database "${name}".`, `Name it broll-${id} or broll-${id}-<something>: one plugin never opens another's data.`));
           }
           return openPluginDatabase(name, schema).then((db) => {
+            if (!live.value) {
+              // the plugin deactivated while the open was pending: close what nobody will own (review round)
+              db.close();
+              throw gone();
+            }
             track(() => void db.close()); // deactivate closes it (the reset list keeps the name)
             return db;
           });

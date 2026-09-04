@@ -13,7 +13,7 @@
  * (+Shift) nudge In/Out.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AudioLines, Camera, Copy, Maximize, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { AudioLines, Camera, Copy, Maximize, Maximize2, RotateCcw, X, ZoomIn, ZoomOut, Volume2, VolumeX } from "lucide-react";
 import { useLibrary } from "./libraryStore";
 import { useItemSrc } from "./useItemSrc";
 import { copyItemImage, takeScreenshot } from "./LibraryView";
@@ -64,6 +64,9 @@ export function ItemPreview() {
   const [zoom, setZoom] = useState(1);
   const [wantWave, setWantWave] = useState(false);
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
+  const [muted, setMuted] = useState(true); // the editor's mute toggle, kept (review round)
+  const fsOpen = useApp((s) => s.fullscreen !== null); // the pane yields its decoder to the fullscreen viewer (I17)
+  const nudgeTimer = useRef<number | null>(null);
   const manualW = useApp((s) => s.inspectorW["lib-editor"] ?? null);
   const drag = useRef<{ x: number; w: number } | null>(null);
 
@@ -79,8 +82,16 @@ export function ItemPreview() {
     setWantWave(false);
     setPeaks(null);
     return () => {
+      if (nudgeTimer.current) {
+        // a pending nudge commit flushes rather than dying with the pane
+        window.clearTimeout(nudgeTimer.current);
+        nudgeTimer.current = null;
+        const live = useLiveEdit.getState().live;
+        if (editingId && live?.nodeId === editingId && live.trim) void run("library.setItemEdit", { itemId: editingId, inSec: live.trim.inSec, outSec: live.trim.outSec, speed: live.speed ?? editRef.current.speed });
+      }
       if (editingId) useLiveEdit.getState().clearLive(editingId); // an abandoned gesture never outlives the pane
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 
   useEffect(() => {
@@ -97,13 +108,20 @@ export function ItemPreview() {
     void run("library.setItemEdit", { itemId: item.id, inSec: next.inSec, outSec: next.outSec, speed: next.speed }).finally(() => useLiveEdit.getState().clearLive(item.id));
   };
   const liveTrim = (inSec: number, outSec: number) => item && useLiveEdit.getState().setLive(item.id, { trim: { inSec, outSec } });
+  // a held Ctrl+A/D repeats many times a second: each press moves the LIVE value (the preview follows) and one commit
+  // lands 350 ms after the last press — as the old editor's debounce did — instead of a store write + action-log row per repeat
   const nudge = (which: "in" | "out", dir: -1 | 1) => {
     const e = editRef.current;
     const next =
       which === "in"
         ? { ...e, inSec: Math.max(0, Math.min(e.outSec - MIN_TRIM_SPAN, e.inSec + dir * NUDGE)) }
         : { ...e, outSec: Math.min(duration || Infinity, Math.max(e.inSec + MIN_TRIM_SPAN, e.outSec + dir * NUDGE)) };
-    commit(next);
+    liveTrim(next.inSec, next.outSec);
+    if (nudgeTimer.current) window.clearTimeout(nudgeTimer.current);
+    nudgeTimer.current = window.setTimeout(() => {
+      nudgeTimer.current = null;
+      commit({ ...editRef.current });
+    }, 350);
   };
 
   // the pane's keyboard (window capture, as the editor's was): Esc, Ctrl+C, the editor.* transport, Ctrl+A/D nudges
@@ -206,7 +224,21 @@ export function ItemPreview() {
       </div>
       <div className="meta-tab">
         {src ? (
-          <MediaView node={nodeLike} surface="library.preview" videoRef={videoRef} followSeek onTime={usePlayhead.getState().setT} onDoubleClick={fullscreen} className="lib-preview" />
+          <MediaView
+            node={nodeLike}
+            surface="library.preview"
+            yieldSlot={fsOpen}
+            muted={muted}
+            videoRef={videoRef}
+            followSeek
+            onTime={usePlayhead.getState().setT}
+            onDuration={(sec) => {
+              // an item whose probe never ran (or failed) learns its length from the decoder — a background patch, as the probe's is
+              if (item.durationSec === undefined || Math.abs(item.durationSec - sec) > 0.05) useLibrary.getState().updateItem(item.id, { durationSec: sec });
+            }}
+            onDoubleClick={fullscreen}
+            className="lib-preview"
+          />
         ) : (
           <div className="lib-note">{item.missing ? "This file is offline — its metadata is kept." : "Resolving the media…"}</div>
         )}
@@ -220,6 +252,9 @@ export function ItemPreview() {
               <span className="edit-io">Out {fmtTime(edit.outSec)}</span>
               <span className="edit-speed">{edit.speed.toFixed(2)}×</span>
               <span className="grow" />
+              <button className={`icon-btn${muted ? "" : " on"}`} title={muted ? "Unmute" : "Mute"} onClick={() => setMuted((m) => !m)}>
+                {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+              </button>
               <button className={`icon-btn${wantWave ? " on" : ""}`} title={wantWave ? "Hide the waveform" : "Show the waveform (reads the whole clip once)"} onClick={() => setWantWave((w) => !w)}>
                 <AudioLines size={13} />
               </button>

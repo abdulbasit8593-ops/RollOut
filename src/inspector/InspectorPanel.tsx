@@ -66,6 +66,7 @@ export function InspectorPanel() {
   const open = useApp((s) => s.inspectorOpen);
   const tab = useApp((s) => s.inspectorTab);
   const fullscreen = useApp((s) => s.fullscreen !== null);
+  const onCanvas = useApp((s) => s.view === "canvas"); // the canvas stays mounted-hidden under every tab (I9): its Inspector must not keep decoding + driving the playhead behind the Library pane (review round)
   // YIELD POLICY (user smoke, 2026-09-05): the preview keeps playing under a card's hover preview — unmounting it
   // restarted the clip every time the mouse crossed a card. It yields only to a surface that REPLACES it: the
   // fullscreen viewer. (FP1-6 deleted the Library's clip editor — the left-dock Library panel never mounts a preview
@@ -91,7 +92,7 @@ export function InspectorPanel() {
           <MediaView
             node={node}
             surface="canvas.inspector"
-            yieldSlot={fullscreen}
+            yieldSlot={fullscreen || !onCanvas}
             stampDuration
             followSeek
             onTime={usePlayhead.getState().setT}

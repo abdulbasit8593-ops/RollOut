@@ -20,9 +20,9 @@ description: The left dock of B-Roll Canvas (FP1-4) — the Figma-style icon str
 | --- | --- | --- |
 | 0 | `navigator` | canvases + the node tree (`navigator.md`) |
 | 10 | `lines` | the Lines & B-Rolls navigator (`src/canvas/LinesNav.tsx`) — this WAS the whole left rail before FP1-4; it lost nothing but its own width handle (the dock owns the width now) |
-| 20 | `library` | the canvas's embedded Library (`LibraryView` in canvas mode: double-click adds to the canvas, right-click assigns frames / ingredients). It used to hang off the RIGHT tools rail; Appendix A of the pack says the library quick-access lives in the left dock, and FP1-6's Library plugin contributes this very panel |
+| 20 | `library` | the canvas's embedded Library (`LibraryView` in canvas mode: double-click adds to the canvas, right-click assigns frames / ingredients). It used to hang off the RIGHT tools rail; Appendix A of the pack says the library quick-access lives in the left dock. Since FP1-6 it is the **Library plugin's** contribution (`ctx.sidebar.registerPanel` in `src/plugins/library/index.ts`) — switch the plugin off and the icon leaves the strip |
 
-The right tools rail keeps the Inspector and the Terminal on the canvas; the Documents tab keeps its own Library button and panel, untouched.
+The right tools rail keeps the Inspector and the Terminal on the canvas; the Documents tab keeps its own Library button and panel (the plugin's screen in "docs" embed mode, reached through the seam — `src/state/libraryAccess.ts`). Core registers only Navigator and Lines in `src/sidebar/register.ts`.
 
 **`libOpen.canvas` is derived.** Older code (the Inspector's yield rule — it shows the poster while the Library's editor is open; the Escape shortcut that closes the Library) reads `useApp.libOpen.canvas`. Since FP1-4 that flag *means* "the dock is showing the Library panel": `setSidebarPanel("library")` sets it, `setLibOpen("canvas", true)` opens the panel, `setLibOpen("canvas", false)` collapses the dock only when the Library was the open panel. One state, two names.
 

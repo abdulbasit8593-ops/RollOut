@@ -2,13 +2,15 @@
  * The Library plugin's commands (FP1-6) — the four bridges that lived in
  * core's `defs/bridges.ts` (same names: the plugin's namespace IS `library`)
  * plus `library.setItemEdit`, the trim + speed of one item (what the deleted
- * clip editor wrote on a debounce). Every handler first awaits the lazily-
+ * clip editor wrote on a debounce) and `library.setItemMeta` (the metadata
+ * form's writes, I18). Every handler first awaits the lazily-
  * initialised store. Registered through ctx.commands (source "plugin" when
  * the plugin dispatches them itself).
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
+import { LIBRARY_COLORS, type LibraryColor, type LibraryItem, type Stars } from "../../kernel/protocol/libraryTypes";
 import { isReadyVideo } from "../../kernel/media/pool";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { requireNode, requireSelectedVideoGens } from "../../commands/defs/canvas";
@@ -136,6 +138,43 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       const edit = whole ? undefined : { inSec, outSec: out, speed };
       useLibrary.getState().updateItem(item.id, { edit });
       return { edit: edit ?? null };
+    },
+  );
+
+  // I18 (review round): the metadata form's writes are a command too, so an agent can name, tag and rate items
+  ctx.commands.register(
+    {
+      name: "setItemMeta",
+      title: "Set a Library item's metadata",
+      description: "Change the name, description, categories, tags, stars or colour label of ONE Library item — only the fields given change. Not undoable — the Library keeps no history.",
+      params: z.object({
+        itemId,
+        patch: z
+          .object({
+            name: z.string().trim().min(1).describe("display name"),
+            description: z.string().describe("free text: what is in it, how it is shot"),
+            categories: z.array(z.string().trim().min(1)).describe("@category facets"),
+            tags: z.array(z.string().trim().min(1)).describe("#tag facets"),
+            stars: z.number().int().min(0).max(5).describe("0–5"),
+            color: z.enum(LIBRARY_COLORS as [LibraryColor, ...LibraryColor[]]).nullable().describe("colour label, or null = none"),
+          })
+          .partial()
+          .strict()
+          .describe("the fields to change"),
+      }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ itemId, patch }) => {
+      const item = await requireItem(itemId);
+      if (Object.keys(patch).length === 0) return;
+      const dedupe = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
+      const clean: Partial<LibraryItem> = { ...patch, stars: patch.stars as Stars | undefined };
+      if (patch.categories) clean.categories = dedupe(patch.categories);
+      if (patch.tags) clean.tags = dedupe(patch.tags);
+      if (patch.stars === undefined) delete clean.stars;
+      useLibrary.getState().updateItem(item.id, clean);
     },
   );
 }

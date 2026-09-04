@@ -3,7 +3,7 @@
  * categories, tags, stars, colour label, then the facts (id, size, media,
  * locations). Shared by the Library tab's preview pane and the Inspector's
  * Details / Library section. Writes go straight to the library store, as the
- * old editor's did — the Library keeps no undo history; the description is
+ * old editor's did — through `library.setItemMeta` (I18); the Library keeps no undo history; the description is
  * typed locally and written on commit, never per keystroke.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -12,7 +12,9 @@ import { useFacets, useLibrary } from "./libraryStore";
 import { ChipEditor } from "./LibraryView";
 import { StarRow } from "./StarRow";
 import { AutoInput } from "./AutoInput";
-import { LIBRARY_COLORS, type LibraryItem } from "./types";
+import type { LibraryItem } from "./types";
+import { LIBRARY_COLORS } from "./types";
+import { run } from "../../commands/ui";
 import { absolutePath } from "./libraryCore";
 import { isTauri } from "../../platform/platform";
 import { formatDuration } from "../../utils/format";
@@ -22,7 +24,8 @@ export function ItemMetaForm({ item, withName = false }: { item: LibraryItem; wi
   const roots = useLibrary((s) => s.roots);
   const allItems = useLibrary((s) => s.items);
   const { tags, categories } = useFacets();
-  const update = (patch: Partial<LibraryItem>) => useLibrary.getState().updateItem(item.id, patch);
+  // every write is a command (I18): the Library keeps no history, so the command is undo:"none"
+  const update = (patch: Partial<Pick<LibraryItem, "name" | "description" | "categories" | "tags" | "stars" | "color">>) => void run("library.setItemMeta", { itemId: item.id, patch });
   const pools = useMemo(() => {
     const list = Object.values(allItems);
     return { names: [...new Set(list.map((i) => i.name))].sort(), descs: [...new Set(list.map((i) => i.description).filter(Boolean))].sort() };

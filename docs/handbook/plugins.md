@@ -82,6 +82,10 @@ export const activate: Activate = (ctx) => {
 | `ctx.settingsSections.add({ id, title, order?, component })` | a card in Settings | the tab draws the card and its `title` (and lists it in the sticky section nav) — your component renders only the body |
 | `ctx.inspectorSections.add({ id, tab, order?, appliesTo, title, component })` | a section of the canvas Inspector (FP1-2; see inspector.md) | shown only for nodes `appliesTo` matches (nodeTypes / dataTypes decided from the manifest / predicate); removed on deactivate; declare it in `contributes.inspectorSections` too |
 | `ctx.sidebarPanels.add({ id, title, icon?, order?, component })` | a panel of the LEFT dock (FP1-4; see sidebar-and-dock.md) | one panel open at a time, an icon in the strip (`icon` = a lucide name the host resolves); removed on deactivate; declare it in `contributes.sidebarPanels` too |
+| `ctx.inspector.registerSection(spec)` / `ctx.sidebar.registerPanel(spec)` | FP1-6 sugar — the same two registrations under the spec's names | identical to `inspectorSections.add` / `sidebarPanels.add` |
+| `ctx.project.current()` / `ctx.project.onChange(cb)` | the open project's id, and a listener for changes (FP1-6) | the host injects the projects store — the kernel never reads it; the listener dies with the plugin |
+| `ctx.databases.open(name, { version, stores })` | a plugin-owned IndexedDB database (FP1-6) | a thin `idb` wrapper (`get / getAll / put / delete / clear / count / close`); `name` must start with `broll-<pluginId>` (REJECTED otherwise); it joins the factory-reset list at once and is closed when the plugin deactivates |
+| `ctx.media.useUrl(handle)` | the media URL HOOK for plugin React code (FP1-6) | the app's own `useMediaUrl` — a handle's displayable URL, re-resolving when the cache replaces it; installed bundles get it as `BCV.useMediaUrl` |
 | `ctx.media` | the media plane (`url`, `posterUrl`, `meta`, `stats`, `pool` — Phase 9: the ready-video pool of the open canvas) — handles only, never `configure` | — |
 | `ctx.storageBlobs(prefix)` | the shared blob store under `<id>:…` keys | a foreign prefix is `REJECTED` (core plugins keep legacy prefixes the host allow-lists — `prompts` → `promptimg:`) |
 | `ctx.kernel.getRuns / getSnapshot` | read the kernel | — |
@@ -115,9 +119,10 @@ KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be
 | `settings` | tab (icon-only), sections Plugins / Agent / Theme / Danger zone, 3 commands (the provider section moved to google-flow-nodes in FP1-1) | sections from other slices come through the kernel service `registerSettingsSection` |
 | `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
 | `docs-hub` | tab `docs-hub`, 3 commands, event `docsHub.indexed` | one search over the handbook + every enabled plugin's docs (Phase 8) |
+| `library` | global tab `library`, left-dock panel `library`, Inspector section `library-meta`, settings card `library-hygiene`, 5 commands, database `broll-library` | FP1-6: a converted SLICE — core reaches it only through the seam `src/state/libraryAccess.ts` (Documents, the rename mirror, the fullscreen viewer, the controller); its data model is protocol; the clip editor went, the preview pane is MediaView; its docs are the plugin's `docs/index.md` |
 | `studio` | project tab `studio`, 8 commands, database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): every KERNEL interaction via the public ctx (zero kernel singletons) — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run; its app-layer exceptions are named in its docs |
 
-Library, Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 10+ backlog).
+Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 10+ backlog; the Library's entry closed in FP1-6).
 
 ## Where things are enforced
 
