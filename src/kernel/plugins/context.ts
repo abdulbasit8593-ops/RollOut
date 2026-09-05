@@ -158,6 +158,8 @@ export interface PluginContext {
   inspectorSections: { add(s: Omit<InspectorSectionInput, "pluginId">): void };
   /** FP1-4: a panel of the left dock (see sidebar-and-dock.md) — one open at a time; removed on deactivate */
   sidebarPanels: { add(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };
+  /** FP2-4: rebindable key actions (Settings → Shortcuts lists them; `matchesKey(e, id)` resolves them); ids must be `<namespace>.*`; removed on deactivate */
+  keys: { register(actions: { id: string; label: string; def: string }[]): void };
   /** FP1-6 sugar over the two contribution points above */
   inspector: { registerSection(s: Omit<InspectorSectionInput, "pluginId">): void };
   sidebar: { registerPanel(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };

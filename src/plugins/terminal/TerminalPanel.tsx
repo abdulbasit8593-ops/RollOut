@@ -17,7 +17,15 @@
  * plugin, with a per-plugin CHANNEL dropdown next to the level chips.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { Braces, Check, ChevronDown, ChevronRight, Copy, Crosshair, Sparkles, Trash2 } from "lucide-react";
+import { BracketsCurlyIcon } from "@phosphor-icons/react/dist/csr/BracketsCurly";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { CopySimpleIcon } from "@phosphor-icons/react/dist/csr/CopySimple";
+import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
+import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { channelsOf, formatEntry, useTerminal, visibleEntries, type TermEntry, type TermFilter } from "./store";
 import { engineBanner } from "../gen-kit/engine";
 import { EngineChip } from "../gen-kit/EngineChip";
@@ -102,21 +110,21 @@ function TermLine({ e }: { e: TermEntry }) {
         <span className="term-tag">[{e.tag}]</span>
         <span className="grow" />
         {showNode && (
-          <button className="term-copy always" title="Show this card on the canvas" onClick={showNode}>
-            <Crosshair size={11} />
+          <button className="term-copy always ico-btn" title="Show this card on the canvas" onClick={showNode}>
+            <CrosshairIcon size={11} />
           </button>
         )}
         {(e.level === "error" || e.level === "warn") && (
-          <button className="term-copy ai" title="Copy for AI — entry + last 5 actions + engine + version as JSON" onClick={onCopyForAI}>
-            <Sparkles size={11} />
+          <button className="term-copy ai ico-btn" title="Copy for AI — entry + last 5 actions + engine + version as JSON" onClick={onCopyForAI}>
+            <SparkleIcon size={11} weight="fill" />
           </button>
         )}
         <button
-          className={`term-copy ${e.level === "error" ? "always" : ""}`}
+          className={`term-copy ico-btn ${e.level === "error" ? "always" : ""}`}
           title="Copy this entry (message + detail)"
           onClick={onCopy}
         >
-          {copied ? <Check size={11} /> : <Copy size={11} />}
+          {copied ? <CheckIcon size={11} weight="bold" /> : <CopySimpleIcon size={11} />}
         </button>
       </div>
       <div className="term-msg">
@@ -125,7 +133,7 @@ function TermLine({ e }: { e: TermEntry }) {
         </pre>
         {e.detail && (
           <button className="term-detail-toggle" onClick={() => setExpanded((x) => !x)}>
-            {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />} detail
+            {expanded ? <CaretDownIcon size={10} weight="bold" /> : <CaretRightIcon size={10} weight="bold" />} detail
           </button>
         )}
         {e.detail && expanded && <pre className="term-detail">{e.detail}</pre>}
@@ -192,23 +200,25 @@ export function TerminalPanel() {
         }}
       />
       <div className="term-head">
-        <span className="term-title">Terminal</span>
+        <span className="term-title with-glyph">
+          <TerminalWindowIcon size={13} /> Terminal
+        </span>
         <em>{entries.length}</em>
         <EngineChip />
         <span className="grow" />
         <button
-          className="chip-btn"
+          className="chip-btn ico-btn"
           title="Print the selected document's JSON"
           onClick={printDocJson}
         >
-          <Braces size={11} /> Doc JSON
+          <BracketsCurlyIcon size={11} /> Doc JSON
         </button>
         <button
-          className="icon-btn"
+          className="icon-btn ico-btn"
           title="Clear"
           onClick={() => useTerminal.getState().clear()}
         >
-          <Trash2 size={12} />
+          <TrashSimpleIcon size={12} />
         </button>
       </div>
       <div className="term-filters">

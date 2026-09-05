@@ -175,7 +175,7 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
     expect(SOURCES["/src/plugins/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(1); // the hover card only
     expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain("<MediaView"); // the pane shows media through the one preview box, never its own <video>
-    for (const f of ["/src/media/probe.ts", "/src/plugins/library/exporter.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot(");
+    for (const f of ["/src/media/probe.ts", "/src/plugins/library/exporter.ts", "/src/plugins/studio/timeline/Preview.tsx", "/src/plugins/studio/timeline/capture.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot("); // FP2-4: the timeline preview (up to two decoders during a transition — the I17 amendment) and the freeze-frame capture
     // FP1-2: the canvas shell mounts NO Library editor any more (the Inspector's MediaView shows the selection); the Library tab and the Documents embed mount their own <Editor />
     expect(SOURCES["/src/BrollCanvasApp.tsx"]).not.toContain("<LibraryEditor");
     // the one-decoder courtesy: the Inspector's box holds its slot only while it really shows a <video>, and drops it when told to yield

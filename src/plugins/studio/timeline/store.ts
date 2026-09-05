@@ -1,0 +1,295 @@
+/**
+ * The timeline STORE (FP2-4): the open project's timeline documents, the
+ * active one, the selection, the clipboard, the transport (playhead, playing,
+ * rate) and the view (zoom, scroll) — plus a per-document undo history the
+ * global Ctrl+Z reaches through the undo-provider registry ("studio" owns the
+ * Studio tab). Every edit goes through `applyEdit(docId, op)`: the op is one
+ * of the pure functions in ops.ts, the previous document is pushed on the
+ * past stack (ONE step per command — a drag's live values never come here),
+ * the new one is persisted to `broll-studio`. Documents are immutable
+ * objects, so history keeps references, never clones.
+ */
+import { create } from "zustand";
+import { KernelError } from "../../../kernel/protocol/errors";
+import { registerHistoryProvider } from "../../../kernel/registry/history";
+import { useProjects } from "../../../projects/projectsStore";
+import { getStudioDb } from "../db";
+import { TIMELINE_SCHEMA_VERSION, clipDuration, docDuration, findClip, round, type TimelineDoc } from "./model";
+import { TimelineOpError, migrateV1, type ClipboardClip } from "./ops";
+
+export const HISTORY_LIMIT = 50;
+export const DEFAULT_PX_PER_SEC = 60;
+export const MIN_PX_PER_SEC = 4;
+export const MAX_PX_PER_SEC = 800;
+
+export interface Transport {
+  playing: boolean;
+  /** shuttle rate: 1 forward, −1 backwards, 2 / 4 fast; 0 = stopped (K) */
+  rate: number;
+  playheadSec: number;
+  /** the preview-axis time (hovering the timeline) — shown instead of the playhead when set */
+  hoverSec: number | null;
+  loop: boolean;
+}
+
+export interface TimelineViewState {
+  pxPerSec: number;
+  /** the timeline second at the left edge */
+  scrollSec: number;
+  /** the timeline area's width in px — zoomFit needs it (the view reports it) */
+  viewportPx: number;
+  /** the tool: select (A) or split (B — a click splits) */
+  tool: "select" | "split";
+}
+
+interface TimelineState {
+  docs: TimelineDoc[];
+  activeId: string | null;
+  selection: string[];
+  clipboard: ClipboardClip[];
+  transport: Transport;
+  view: TimelineViewState;
+  /** the id of the last-committed history step, for UI badges */
+  rev: number;
+  setActive: (id: string | null) => void;
+  setSelection: (ids: string[]) => void;
+  setTransport: (patch: Partial<Transport>) => void;
+  setView: (patch: Partial<TimelineViewState>) => void;
+  setClipboard: (c: ClipboardClip[]) => void;
+}
+
+export const useTimeline = create<TimelineState>((set) => ({
+  docs: [],
+  activeId: null,
+  selection: [],
+  clipboard: [],
+  transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false },
+  view: { pxPerSec: DEFAULT_PX_PER_SEC, scrollSec: 0, viewportPx: 0, tool: "select" },
+  rev: 0,
+  setActive: (activeId) => set({ activeId, selection: [], transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false } }),
+  setSelection: (selection) => set({ selection }),
+  setTransport: (patch) => set((s) => ({ transport: { ...s.transport, ...patch } })),
+  setView: (patch) => set((s) => ({ view: { ...s.view, ...patch } })),
+  setClipboard: (clipboard) => set({ clipboard }),
+}));
+
+/* ------------------------------------------------------------------ history */
+
+const histories = new Map<string, { past: TimelineDoc[]; future: TimelineDoc[] }>();
+function historyOf(id: string) {
+  let h = histories.get(id);
+  if (!h) {
+    h = { past: [], future: [] };
+    histories.set(id, h);
+  }
+  return h;
+}
+
+export function historyDepth(id: string): { past: number; future: number } {
+  const h = histories.get(id);
+  return { past: h?.past.length ?? 0, future: h?.future.length ?? 0 };
+}
+
+/* ------------------------------------------------------------------ documents */
+
+export function docOf(id: string): TimelineDoc {
+  const d = useTimeline.getState().docs.find((x) => x.id === id);
+  if (!d) throw new KernelError("NOT_FOUND", `No sequence "${id}".`, `This project's sequences: ${useTimeline.getState().docs.map((x) => x.id).join(", ") || "none"}. (studio.listSequences)`);
+  return d;
+}
+
+/** the active document, or the named one */
+export function resolveDoc(id?: string): TimelineDoc {
+  const key = id ?? useTimeline.getState().activeId;
+  if (!key) throw new KernelError("NOT_FOUND", "No sequence is open in the Studio.", "Pass sequenceId, or open one in the Studio tab (studio.listSequences).");
+  return docOf(key);
+}
+
+function replaceDoc(next: TimelineDoc): void {
+  useTimeline.setState((s) => ({ docs: s.docs.map((d) => (d.id === next.id ? next : d)), rev: s.rev + 1 }));
+}
+
+async function persist(doc: TimelineDoc): Promise<void> {
+  await (await getStudioDb()).put("sequences", doc);
+}
+
+/** map a pure op's failure to a kernel error (the codes line up) */
+export function opError(e: unknown): never {
+  if (e instanceof TimelineOpError) throw new KernelError(e.code === "OVERLAP" ? "REJECTED" : e.code === "LOCKED" ? "REJECTED" : e.code, e.message, e.detail ?? (e.code === "OVERLAP" ? "Clips on a track never overlap — move it to a free stretch, or another track." : e.code === "LOCKED" ? "The track is locked (the padlock in its header)." : ""));
+  throw e;
+}
+
+/**
+ * Apply ONE edit as ONE undo step: the previous document goes on the past
+ * stack, the future is cleared, the result is stamped, stored and persisted.
+ * Returns the new document (the same object when the op changed nothing).
+ */
+export function applyEdit(docId: string, op: (doc: TimelineDoc) => TimelineDoc, opts: { snapshot?: boolean } = {}): TimelineDoc {
+  const before = docOf(docId);
+  let after: TimelineDoc;
+  try {
+    after = op(before);
+  } catch (e) {
+    return opError(e);
+  }
+  if (after === before) return before;
+  const stamped: TimelineDoc = { ...after, updatedAt: Date.now() };
+  if (opts.snapshot !== false) {
+    const h = historyOf(docId);
+    h.past.push(before);
+    if (h.past.length > HISTORY_LIMIT) h.past.shift();
+    h.future = [];
+  }
+  replaceDoc(stamped);
+  void persist(stamped).catch(() => {});
+  // a selection that names clips that left the document is pruned
+  const s = useTimeline.getState();
+  if (s.selection.length && s.selection.some((id) => !findClip(stamped, id))) s.setSelection(s.selection.filter((id) => !!findClip(stamped, id)));
+  return stamped;
+}
+
+export function undoTimeline(docId: string): boolean {
+  const h = histories.get(docId);
+  const cur = useTimeline.getState().docs.find((d) => d.id === docId);
+  if (!h || h.past.length === 0 || !cur) return false;
+  const prev = h.past.pop()!;
+  h.future.push(cur);
+  replaceDoc(prev);
+  void persist(prev).catch(() => {});
+  return true;
+}
+
+export function redoTimeline(docId: string): boolean {
+  const h = histories.get(docId);
+  const cur = useTimeline.getState().docs.find((d) => d.id === docId);
+  if (!h || h.future.length === 0 || !cur) return false;
+  const next = h.future.pop()!;
+  h.past.push(cur);
+  replaceDoc(next);
+  void persist(next).catch(() => {});
+  return true;
+}
+
+/** the undo provider the Studio tab registers at activation ("studio" owns the "studio" view) */
+export function armTimelineHistory(): () => void {
+  const active = () => useTimeline.getState().activeId;
+  return registerHistoryProvider({
+    id: "studio",
+    views: ["studio"],
+    canUndo: () => (active() ? historyDepth(active()!).past > 0 : false),
+    canRedo: () => (active() ? historyDepth(active()!).future > 0 : false),
+    undo: () => (active() ? undoTimeline(active()!) : false),
+    redo: () => (active() ? redoTimeline(active()!) : false),
+  });
+}
+
+/* ------------------------------------------------------------------ loading */
+
+function isV2(r: unknown): r is TimelineDoc {
+  return !!r && typeof r === "object" && (r as { schemaVersion?: number }).schemaVersion === TIMELINE_SCHEMA_VERSION;
+}
+
+/** the active project's timelines, oldest first; v1 sequences are migrated and written back once */
+export async function loadTimelines(): Promise<void> {
+  const pid = useProjects.getState().activeId;
+  const d = await getStudioDb();
+  const raw = (await d.getAll("sequences")) as unknown[];
+  const docs: TimelineDoc[] = [];
+  for (const r of raw) {
+    if (isV2(r)) docs.push(r);
+    else {
+      const migrated = migrateV1(r as Parameters<typeof migrateV1>[0]);
+      await d.put("sequences", migrated);
+      docs.push(migrated);
+    }
+  }
+  const mine = pid ? docs.filter((x) => x.projectId === pid) : [];
+  mine.sort((a, b) => a.createdAt - b.createdAt);
+  useTimeline.setState((s) => ({ docs: mine, activeId: s.activeId && mine.some((x) => x.id === s.activeId) ? s.activeId : null }));
+}
+
+let inited: Promise<void> | null = null;
+export function initTimelines(): Promise<void> {
+  inited ??= loadTimelines().catch((e) => {
+    inited = null;
+    throw e;
+  });
+  return inited;
+}
+
+export async function insertDoc(doc: TimelineDoc): Promise<void> {
+  await persist(doc);
+  useTimeline.setState((s) => ({ docs: [...s.docs, doc], activeId: doc.id, selection: [] }));
+}
+
+export async function deleteDoc(id: string): Promise<void> {
+  docOf(id);
+  await (await getStudioDb()).delete("sequences", id);
+  histories.delete(id);
+  useTimeline.setState((s) => ({ docs: s.docs.filter((d) => d.id !== id), activeId: s.activeId === id ? null : s.activeId }));
+}
+
+/** the project.delete cascade (L5): remove that project's timelines; answers how many went */
+export async function deleteTimelinesForProject(projectId: string): Promise<number> {
+  const d = await getStudioDb();
+  const doomed = ((await d.getAll("sequences")) as { id: string; projectId: string }[]).filter((s) => s.projectId === projectId);
+  for (const s of doomed) {
+    await d.delete("sequences", s.id);
+    histories.delete(s.id);
+  }
+  useTimeline.setState((s) => ({ docs: s.docs.filter((x) => x.projectId !== projectId) }));
+  return doomed.length;
+}
+
+/* ------------------------------------------------------------------ transport helpers (pure over the store) */
+
+export function seekTo(sec: number): void {
+  const doc = useTimeline.getState().activeId ? useTimeline.getState().docs.find((d) => d.id === useTimeline.getState().activeId) : undefined;
+  const max = doc ? docDuration(doc) : 0;
+  useTimeline.getState().setTransport({ playheadSec: round(Math.max(0, Math.min(max, sec))) });
+}
+
+/** advance the playhead by wall-clock seconds at the current rate; stops at the ends (or loops) */
+export function tickTransport(dtSec: number): void {
+  const s = useTimeline.getState();
+  if (!s.transport.playing) return;
+  const doc = s.activeId ? s.docs.find((d) => d.id === s.activeId) : undefined;
+  const end = doc ? docDuration(doc) : 0;
+  const lo = doc?.inSec ?? 0;
+  const hi = doc?.outSec ?? end;
+  let t = s.transport.playheadSec + dtSec * s.transport.rate;
+  if (s.transport.rate > 0 && t >= hi) {
+    if (s.transport.loop) t = lo;
+    else {
+      s.setTransport({ playheadSec: round(hi), playing: false, rate: 0 });
+      return;
+    }
+  }
+  if (s.transport.rate < 0 && t <= lo) {
+    s.setTransport({ playheadSec: round(lo), playing: false, rate: 0 });
+    return;
+  }
+  s.setTransport({ playheadSec: round(t) });
+}
+
+/** the clip under the playhead on the main track, else the first clip under it on any track */
+export function clipUnderPlayhead(doc: TimelineDoc, sec: number): string | null {
+  const main = doc.tracks.find((t) => t.main);
+  const hit = (track: typeof doc.tracks[number]) => track.clips.find((c) => sec >= c.startSec && sec < c.startSec + clipDuration(c));
+  if (main) {
+    const c = hit(main);
+    if (c) return c.id;
+  }
+  for (const t of doc.tracks) {
+    const c = hit(t);
+    if (c) return c.id;
+  }
+  return null;
+}
+
+/** Tests only. */
+export function resetTimelineForTests(): void {
+  histories.clear();
+  inited = null;
+  useTimeline.setState({ docs: [], activeId: null, selection: [], clipboard: [], transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false }, view: { pxPerSec: DEFAULT_PX_PER_SEC, scrollSec: 0, viewportPx: 0, tool: "select" }, rev: 0 });
+}

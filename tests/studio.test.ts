@@ -7,6 +7,7 @@
  * plugin + commands (Task 5), the player (Task 6), the I11 proof (Task 8).
  */
 import "fake-indexeddb/auto";
+import { useTimeline } from "../src/plugins/studio/timeline/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { readyVideoPool, type PoolNode } from "../src/kernel/media/pool";
@@ -121,11 +122,11 @@ describe("the Studio plugin", () => {
     useProjects.setState({ activeId: "p9-other" });
     hub.emit("canvas.opened", { canvasId: "c2" }, { canvasId: "c2" });
     await new Promise((r2) => setTimeout(r2, 0));
-    expect(st.useStudio.getState().sequences).toEqual([]);
+    expect(useTimeline.getState().docs).toEqual([]);
     useProjects.setState({ activeId: "p9" });
     hub.emit("canvas.opened", { canvasId: "c3" }, { canvasId: "c3" });
     await new Promise((r2) => setTimeout(r2, 0));
-    expect(st.useStudio.getState().sequences.map((x) => x.name)).toEqual(["Bus cut"]);
+    expect(useTimeline.getState().docs.map((x) => x.name)).toEqual(["Bus cut"]);
     await host.deactivate("studio");
     expect(listTabs()).toEqual([]);
     expect(bus.getSpec("studio.play")).toBeUndefined();
@@ -388,9 +389,10 @@ describe("sequences (P9.2, L5/L9)", () => {
     s.useStudio.setState({ pool: readyVideoPool(NODES) });
     const seq = await s.createSequence("Cut A", ["a1", "v1"]); // click order, not pool order
     expect(seq.projectId).toBe("p1");
-    expect(seq.clips).toEqual([
-      { handle: { src: "file", path: "C:/clips/beach.mp4" }, nodeId: "a1", name: "beach.mp4", requested: false, durationSec: 12.4 },
-      { handle: { src: "blob", key: "genvid:v1" }, nodeId: "v1", name: "Sunset take 3", requested: true, posterKey: "poster:genvid:v1", durationSec: 8 },
+    // FP2-4: a sequence IS a timeline — the clips sit on its main track, contiguous, the source range = the whole file
+    expect(s.mainClips(seq).map(({ handle, nodeId, name, requested, posterKey, sourceDurationSec, startSec, inSec, outSec, speed }) => ({ handle, nodeId, name, requested: !!requested, posterKey, sourceDurationSec, startSec, inSec, outSec, speed }))).toEqual([
+      { handle: { src: "file", path: "C:/clips/beach.mp4" }, nodeId: "a1", name: "beach.mp4", requested: false, posterKey: undefined, sourceDurationSec: 12.4, startSec: 0, inSec: 0, outSec: 12.4, speed: 1 },
+      { handle: { src: "blob", key: "genvid:v1" }, nodeId: "v1", name: "Sunset take 3", requested: true, posterKey: "poster:genvid:v1", sourceDurationSec: 8, startSec: 12.4, inSec: 0, outSec: 8, speed: 1 },
     ]);
     expect(s.sequenceDuration(seq)).toBeCloseTo(20.4);
     await expect(s.createSequence("X", ["nope"])).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining("nope") });
@@ -398,13 +400,13 @@ describe("sequences (P9.2, L5/L9)", () => {
 
   it("rename / addTo / moveClip / removeClip round-trip with 0-based bounds; delete forgets", async () => {
     const s = await import("../src/plugins/studio/store");
-    const seq0 = s.useStudio.getState().sequences[0];
+    const seq0 = useTimeline.getState().docs[0];
     await s.renameSequence(seq0.id, "Cut A2");
     await s.addToSequence(seq0.id, ["v1"]);
     let seq = await s.moveClip(seq0.id, 2, 0); // a sequence may repeat a clip
-    expect(seq.clips.map((c) => c.nodeId)).toEqual(["v1", "a1", "v1"]);
+    expect(s.mainClips(seq).map((c) => c.nodeId)).toEqual(["v1", "a1", "v1"]);
     seq = await s.removeClip(seq0.id, 1);
-    expect(seq.clips.map((c) => c.nodeId)).toEqual(["v1", "v1"]);
+    expect(s.mainClips(seq).map((c) => c.nodeId)).toEqual(["v1", "v1"]);
     expect(seq.name).toBe("Cut A2");
     await expect(s.moveClip(seq0.id, 0, 5)).rejects.toMatchObject({ code: "REJECTED" });
     await expect(s.removeClip(seq0.id, -1)).rejects.toMatchObject({ code: "REJECTED" });
@@ -422,20 +424,20 @@ describe("sequences (P9.2, L5/L9)", () => {
     s.resetStudioForTests();
     useProjects.setState({ activeId: "p1" });
     await s.initStudio();
-    expect(s.useStudio.getState().sequences.map((x) => x.name)).toEqual(["Cut A2"]);
+    expect(useTimeline.getState().docs.map((x) => x.name)).toEqual(["Cut A2"]);
     s.resetStudioForTests();
     useProjects.setState({ activeId: "p2" });
     await s.loadSequences();
-    expect(s.useStudio.getState().sequences.map((x) => x.name)).toEqual(["P2 cut"]);
+    expect(useTimeline.getState().docs.map((x) => x.name)).toEqual(["P2 cut"]);
     expect(await s.deleteSequencesForProject("p1")).toBe(1);
     await s.loadSequences();
-    expect(s.useStudio.getState().sequences.map((x) => x.name)).toEqual(["P2 cut"]);
-    await s.deleteSequence(s.useStudio.getState().sequences[0].id);
-    expect(s.useStudio.getState().sequences).toEqual([]);
+    expect(useTimeline.getState().docs.map((x) => x.name)).toEqual(["P2 cut"]);
+    await s.deleteSequence(useTimeline.getState().docs[0].id);
+    expect(useTimeline.getState().docs).toEqual([]);
     useProjects.setState({ activeId: null });
     await expect(s.createSequence("x", [])).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
     await s.loadSequences();
-    expect(s.useStudio.getState().sequences).toEqual([]);
+    expect(useTimeline.getState().docs).toEqual([]);
   });
 });
 

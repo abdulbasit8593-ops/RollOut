@@ -5,6 +5,8 @@
  * that need parameters are listed (grayed badge) but not runnable here.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { commandBus } from "../kernel/commands/bus";
 import { run } from "./ui";
 import { useApp } from "../state/appStore";
@@ -62,30 +64,33 @@ export function CommandPalette() {
   return (
     <div className="modal-backdrop" onClick={close}>
       <div className="palette" onClick={(e) => e.stopPropagation()}>
-        <input
-          ref={inputRef}
-          placeholder="Type a command… (Enter runs it, Esc closes)"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setCursor(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
-              e.preventDefault();
-              close();
-            } else if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setCursor((c) => Math.min(c + 1, list.length - 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setCursor((c) => Math.max(c - 1, 0));
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              if (list[at]) runRow(list[at]);
-            }
-          }}
-        />
+        <div className="palette-search">
+          <MagnifyingGlassIcon size={15} />
+          <input
+            ref={inputRef}
+            placeholder="Type a command… (Enter runs it, Esc closes)"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCursor(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
+                e.preventDefault();
+                close();
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setCursor((c) => Math.min(c + 1, list.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setCursor((c) => Math.max(c - 1, 0));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                if (list[at]) runRow(list[at]);
+              }
+            }}
+          />
+        </div>
         <div className="palette-list">
           {list.map((r, i) => (
             <div
@@ -95,6 +100,7 @@ export function CommandPalette() {
               onMouseEnter={() => setCursor(i)}
               onClick={() => runRow(r)}
             >
+              <span className="palette-glyph">{r.runnable && r.available ? <LightningIcon size={12} weight="fill" /> : <LightningIcon size={12} />}</span>
               <span className="title">{r.title}</span>
               <span className="name">{r.name}</span>
               <span className="grow" />

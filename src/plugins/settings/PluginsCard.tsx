@@ -10,6 +10,15 @@
  * the card owns no logic.
  */
 import { useCallback, useEffect, useState } from "react";
+import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { FolderSimplePlusIcon } from "@phosphor-icons/react/dist/csr/FolderSimplePlus";
+import { HourglassIcon } from "@phosphor-icons/react/dist/csr/Hourglass";
+import { PackageIcon } from "@phosphor-icons/react/dist/csr/Package";
+import { PowerIcon } from "@phosphor-icons/react/dist/csr/Power";
+import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
+import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { on } from "../../kernel/events/hub";
 import { run } from "../../commands/ui";
 import { settingsService } from "../../kernel/services/settings";
@@ -128,6 +137,20 @@ function InstalledActions({ p, reload }: { p: InstRow; reload: () => void }) {
   );
 }
 
+/** the glyph a plugin's status pill wears (FP2-1b) */
+const STATUS_GLYPH: Record<string, Icon> = {
+  active: CheckCircleIcon,
+  failed: WarningCircleIcon,
+  disabled: PowerIcon,
+  registered: HourglassIcon,
+  activating: HourglassIcon,
+};
+
+function StatusGlyph({ status }: { status: string }) {
+  const Glyph = STATUS_GLYPH[status];
+  return Glyph ? <Glyph size={11} weight={status === "active" || status === "failed" ? "fill" : "regular"} /> : null;
+}
+
 export function PluginsCard() {
   const [plugins, setPlugins] = useState<Row[]>([]);
   const [installed, setInstalled] = useState<InstRow[]>([]);
@@ -152,11 +175,11 @@ export function PluginsCard() {
       <div className="set-row">
         {canInstall ? (
           <>
-            <button className="panel-btn" onClick={() => void pickAndInstall(false)}>
-              Install plugin…
+            <button className="panel-btn ico-btn" onClick={() => void pickAndInstall(false)}>
+              <FolderSimplePlusIcon size={13} /> Install plugin…
             </button>
-            <button className="panel-btn" onClick={() => void pickAndInstall(true)}>
-              Install .zip…
+            <button className="panel-btn ico-btn" onClick={() => void pickAndInstall(true)}>
+              <PackageIcon size={13} /> Install .zip…
             </button>
           </>
         ) : (
@@ -179,16 +202,16 @@ export function PluginsCard() {
               </small>
               {inst?.needsConsent && (
                 <span className="plugin-status needs-consent" title="This version was not consented yet — Review &amp; enable">
-                  needs consent
+                  <ShieldWarningIcon size={11} weight="fill" /> needs consent
                 </span>
               )}
               {inst?.declined && (
                 <span className="plugin-status" title="You declined this version — it stays inert">
-                  declined
+                  <ProhibitIcon size={11} /> declined
                 </span>
               )}
               <span className={`plugin-status ${p.status}`} title={inst?.needsConsent ? "waiting for your consent — Review & enable" : STATUS_HINT[p.status]}>
-                {p.status}
+                <StatusGlyph status={p.status} /> {p.status}
               </span>
             </div>
             {inst && <InstalledActions p={inst} reload={load} />}
@@ -225,7 +248,7 @@ export function PluginsCard() {
               {i.version ? `v${i.version} · ` : ""}installed · did not load
             </small>
             <span className="plugin-status failed" title={STATUS_HINT.broken}>
-              broken
+              <WarningCircleIcon size={11} weight="fill" /> broken
             </span>
           </div>
           {i.problem && (

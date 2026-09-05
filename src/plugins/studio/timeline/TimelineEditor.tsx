@@ -1,0 +1,554 @@
+/**
+ * The timeline editor (FP2-4): the toolbar, the ruler, the track headers and
+ * lanes, the clips, the playhead — CapCut's bottom half. Every gesture ends
+ * in ONE command: a clip drag or a trim keeps its live offset in local state
+ * (I19) and dispatches studio.moveClipTo / studio.trimClip on release; clicks
+ * select through studio.select; the split tool dispatches studio.splitClips;
+ * the keyboard walks TIMELINE_KEYS with `matchesKey` (rebindable). Snapping
+ * pulls a dragged edge to the other clips' edges, the markers and the
+ * playhead (studio.setSettings toggles it). The ruler's wheel zooms with Ctrl
+ * and scrolls without.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
+import { ArrowUUpRight } from "@phosphor-icons/react/dist/csr/ArrowUUpRight";
+import { ArrowsOutLineHorizontal } from "@phosphor-icons/react/dist/csr/ArrowsOutLineHorizontal";
+import { BookmarkSimple } from "@phosphor-icons/react/dist/csr/BookmarkSimple";
+import { Cursor } from "@phosphor-icons/react/dist/csr/Cursor";
+import { Eye } from "@phosphor-icons/react/dist/csr/Eye";
+import { EyeSlash } from "@phosphor-icons/react/dist/csr/EyeSlash";
+import { FlipHorizontal } from "@phosphor-icons/react/dist/csr/FlipHorizontal";
+import { LinkSimple } from "@phosphor-icons/react/dist/csr/LinkSimple";
+import { Lock } from "@phosphor-icons/react/dist/csr/Lock";
+import { LockOpen } from "@phosphor-icons/react/dist/csr/LockOpen";
+import { Magnet } from "@phosphor-icons/react/dist/csr/Magnet";
+import { MagnifyingGlassMinus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
+import { MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
+import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
+import { Play } from "@phosphor-icons/react/dist/csr/Play";
+import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { Scissors } from "@phosphor-icons/react/dist/csr/Scissors";
+import { SkipBack } from "@phosphor-icons/react/dist/csr/SkipBack";
+import { SkipForward } from "@phosphor-icons/react/dist/csr/SkipForward";
+import { Snowflake } from "@phosphor-icons/react/dist/csr/Snowflake";
+import { SpeakerSimpleHigh } from "@phosphor-icons/react/dist/csr/SpeakerSimpleHigh";
+import { SpeakerSimpleSlash } from "@phosphor-icons/react/dist/csr/SpeakerSimpleSlash";
+import { TextT } from "@phosphor-icons/react/dist/csr/TextT";
+import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
+import { run } from "../../../commands/ui";
+import { usePosterUrl } from "../../../media/posterUrls";
+import { useApp, type CtxMenuItem } from "../../../state/appStore";
+import { fmtTime } from "../../../inspector/format";
+import { isEditableTarget, matchesKey } from "../../../shortcuts/keymap";
+import { TIMELINE_KEYS } from "./keys";
+import { manifest } from "../manifest";
+import { clipDuration, clipEnd, cutPoints, docDuration, snapTo, type Clip, type TimelineDoc, type Track } from "./model";
+import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, seekTo, useTimeline } from "./store";
+
+const HEADER_W = 148;
+/** the tab this editor lives in — from the manifest, never a literal (C20) */
+const TAB_ID = manifest.contributes.tabs![0].id;
+const LANE_H: Record<Track["kind"], number> = { video: 56, text: 34, audio: 40 };
+const SNAP_PX = 8;
+
+/** the ruler's tick step for a zoom, in seconds (1 frame … 1 minute) */
+export function tickStep(pxPerSec: number, fps: number): { major: number; minor: number } {
+  const candidates = [1 / fps, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
+  for (const c of candidates) if (c * pxPerSec >= 70) return { major: c, minor: c / (c >= 1 ? 5 : 2) };
+  return { major: 300, minor: 60 };
+}
+
+type Drag =
+  | { kind: "move"; clipId: string; startX: number; originStart: number; originTrack: string; dx: number; trackId: string; snapped: number | null }
+  | { kind: "trim"; clipId: string; edge: "in" | "out"; startX: number; origin: Clip; dSec: number; snapped: number | null }
+  | { kind: "scrub"; startX: number };
+
+export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
+  const view = useTimeline((s) => s.view);
+  const selection = useTimeline((s) => s.selection);
+  const transport = useTimeline((s) => s.transport);
+  const lanesRef = useRef<HTMLDivElement | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  dragRef.current = drag;
+  const pxPerSec = view.pxPerSec;
+  const total = Math.max(docDuration(doc), 1);
+  const contentW = Math.max((total + 5) * pxPerSec, 600);
+  const secAt = (clientX: number): number => {
+    const box = lanesRef.current?.getBoundingClientRect();
+    if (!box) return 0;
+    return Math.max(0, (clientX - box.left + (lanesRef.current?.scrollLeft ?? 0)) / pxPerSec);
+  };
+
+  // the viewport width for zoom-fit
+  useLayoutEffect(() => {
+    const el = lanesRef.current;
+    if (!el) return;
+    const report = () => useTimeline.getState().setView({ viewportPx: el.clientWidth });
+    report();
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // keep the playhead in view while playing
+  useEffect(() => {
+    const el = lanesRef.current;
+    if (!el || !transport.playing) return;
+    const x = transport.playheadSec * pxPerSec;
+    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = Math.max(0, x - 60);
+  }, [transport.playheadSec, transport.playing, pxPerSec]);
+
+  // the keyboard: every CapCut key, rebindable, one capture listener while the Studio tab shows
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (useApp.getState().view !== TAB_ID) return;
+      if (isEditableTarget(e)) return;
+      if (useApp.getState().paletteOpen || useApp.getState().fullscreen) return;
+      if (e.key === "Escape") {
+        void run("studio.deselect");
+        return;
+      }
+      if (e.key === "Backspace" && !(e.ctrlKey || e.metaKey)) {
+        if (useTimeline.getState().selection.length) void run("studio.removeClips");
+        e.preventDefault();
+        return;
+      }
+      const s = useTimeline.getState();
+      const d = s.activeId ? s.docs.find((x) => x.id === s.activeId) : undefined;
+      if (!d) return;
+      const sel = s.selection;
+      const enabled = sel.length ? sel.every((id) => d.tracks.some((t) => t.clips.some((c) => c.id === id && c.enabled))) : null;
+      for (const k of TIMELINE_KEYS) {
+        if (!matchesKey(e, k.id)) continue;
+        const cmd = k.run({ selection: sel, magnet: d.settings.magnet, snapping: d.settings.snapping, linkage: d.settings.linkage, previewAxis: d.settings.previewAxis, enabledOfSelection: enabled });
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (cmd) void run(cmd.name, cmd.params);
+        return;
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  /* ------------------------------------------------------------ pointer gestures */
+
+  const beginMove = (e: ReactPointerEvent, clip: Clip, track: Track) => {
+    if (e.button !== 0 || track.locked) return;
+    e.stopPropagation();
+    const s = useTimeline.getState();
+    if (s.view.tool === "split") {
+      void run("studio.splitClips", { atSec: secAt(e.clientX), clipIds: [clip.id] });
+      return;
+    }
+    const additive = e.ctrlKey || e.metaKey;
+    const already = s.selection.includes(clip.id);
+    if (e.shiftKey) void run("studio.select", { clipIds: [clip.id], mode: "add" });
+    else if (additive) void run("studio.select", { clipIds: [clip.id], mode: "toggle" });
+    else if (!already) void run("studio.select", { clipIds: [clip.id], mode: "set" });
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDrag({ kind: "move", clipId: clip.id, startX: e.clientX, originStart: clip.startSec, originTrack: track.id, dx: 0, trackId: track.id, snapped: null });
+  };
+
+  const beginTrim = (e: ReactPointerEvent, clip: Clip, track: Track, edge: "in" | "out") => {
+    if (e.button !== 0 || track.locked) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDrag({ kind: "trim", clipId: clip.id, edge, startX: e.clientX, origin: clip, dSec: 0, snapped: null });
+  };
+
+  const onLaneMove = (e: ReactPointerEvent) => {
+    const d = dragRef.current;
+    if (!d) {
+      if (doc.settings.previewAxis) useTimeline.getState().setTransport({ hoverSec: secAt(e.clientX) });
+      return;
+    }
+    if (d.kind === "scrub") {
+      seekTo(secAt(e.clientX));
+      return;
+    }
+    const dSec = (e.clientX - d.startX) / pxPerSec;
+    if (d.kind === "move") {
+      const hit = doc.tracks.find((t) => t.clips.some((c) => c.id === d.clipId))!;
+      const clip = hit.clips.find((c) => c.id === d.clipId)!;
+      let start = Math.max(0, d.originStart + dSec);
+      let snapped: number | null = null;
+      if (doc.settings.snapping && !e.altKey) {
+        const pts = cutPoints(doc, { excludeClipIds: [d.clipId] }).concat(transport.playheadSec);
+        const s1 = snapTo(start, pts, SNAP_PX / pxPerSec);
+        const s2 = snapTo(start + clipDuration(clip), pts, SNAP_PX / pxPerSec);
+        if (s1.snapped !== null) {
+          start = s1.sec;
+          snapped = s1.sec;
+        } else if (s2.snapped !== null) {
+          start = s2.sec - clipDuration(clip);
+          snapped = s2.sec;
+        }
+      }
+      // which lane is under the pointer
+      const lanes = lanesRef.current?.querySelectorAll<HTMLElement>("[data-track]");
+      let trackId = d.trackId;
+      lanes?.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (e.clientY >= r.top && e.clientY <= r.bottom) {
+          const t = doc.tracks.find((x) => x.id === el.dataset.track);
+          if (t && !t.locked && ((clip.kind === "audio") === (t.kind === "audio")) && ((clip.kind === "text") === (t.kind === "text"))) trackId = t.id;
+        }
+      });
+      setDrag({ ...d, dx: start - d.originStart, trackId, snapped });
+    } else {
+      const c = d.origin;
+      let sec = d.edge === "in" ? c.startSec + dSec : clipEnd(c) + dSec;
+      let snapped: number | null = null;
+      if (doc.settings.snapping && !e.altKey) {
+        const s1 = snapTo(sec, cutPoints(doc, { excludeClipIds: [c.id] }).concat(transport.playheadSec), SNAP_PX / pxPerSec);
+        if (s1.snapped !== null) {
+          sec = s1.sec;
+          snapped = s1.sec;
+        }
+      }
+      setDrag({ ...d, dSec: sec - (d.edge === "in" ? c.startSec : clipEnd(c)), snapped });
+    }
+  };
+
+  const onLaneUp = () => {
+    const d = dragRef.current;
+    setDrag(null);
+    if (!d || d.kind === "scrub") return;
+    if (d.kind === "move") {
+      const start = Math.max(0, d.originStart + d.dx);
+      if (Math.abs(d.dx) < 0.001 && d.trackId === d.originTrack) return;
+      void run("studio.moveClipTo", { clipId: d.clipId, startSec: Number(start.toFixed(3)), ...(d.trackId !== d.originTrack ? { trackId: d.trackId } : {}) });
+    } else {
+      if (Math.abs(d.dSec) < 0.001) return;
+      const c = d.origin;
+      if (d.edge === "in") void run("studio.trimClip", { clipId: c.id, inSec: Number(Math.max(0, c.inSec + d.dSec * c.speed).toFixed(3)) });
+      else void run("studio.trimClip", { clipId: c.id, outSec: Number(Math.max(c.inSec + 0.05, c.outSec + d.dSec * c.speed).toFixed(3)) });
+    }
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    const el = lanesRef.current;
+    if (!el) return;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const at = secAt(e.clientX);
+      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      const next = Math.max(MIN_PX_PER_SEC, Math.min(MAX_PX_PER_SEC, pxPerSec * factor));
+      useTimeline.getState().setView({ pxPerSec: next });
+      // keep the second under the cursor under the cursor
+      requestAnimationFrame(() => {
+        el.scrollLeft = Math.max(0, at * next - (e.clientX - el.getBoundingClientRect().left));
+      });
+      return;
+    }
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // vertical scroll of the lanes / a trackpad's own horizontal scroll
+    el.scrollLeft += e.deltaY;
+    e.preventDefault();
+  };
+
+  /* ------------------------------------------------------------ context menu */
+
+  const clipMenu = (e: React.MouseEvent, clip: Clip, track: Track) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!useTimeline.getState().selection.includes(clip.id)) void run("studio.select", { clipIds: [clip.id], mode: "set" });
+    const at = secAt(e.clientX);
+    const items: CtxMenuItem[] = [
+      { label: "Split here (Ctrl+B)", run: () => void run("studio.splitClips", { atSec: at, clipIds: [clip.id] }) },
+      { label: "Delete left of here (Q)", run: () => void run("studio.deleteLeft", { atSec: at, clipIds: [clip.id] }) },
+      { label: "Delete right of here (W)", run: () => void run("studio.deleteRight", { atSec: at, clipIds: [clip.id] }) },
+      { label: "Duplicate (Ctrl+D)", run: () => void run("studio.duplicateClips") },
+      { label: "Copy (Ctrl+C)", run: () => void run("studio.copyClips") },
+      { label: "Cut (Ctrl+X)", run: () => void run("studio.cutClips") },
+      ...(clip.kind === "video" ? [{ label: "Freeze frame here", run: () => void run("studio.freezeFrame", { clipId: clip.id, atSec: at }) }, { label: "Detach audio (Ctrl+Shift+S)", run: () => void run("studio.detachAudio", { clipId: clip.id }) }] : []),
+      { label: clip.muted ? "Unmute (Ctrl+M)" : "Mute (Ctrl+M)", run: () => void run("studio.toggleMute", { clipIds: [clip.id] }) },
+      { label: clip.enabled ? "Deactivate (V)" : "Activate (V)", run: () => void run("studio.setClipsEnabled", { clipIds: [clip.id], enabled: !clip.enabled }) },
+      { label: "Rotate 90° (R)", run: () => void run("studio.rotateClips", { clipIds: [clip.id], degrees: 90 }) },
+      { label: "Flip horizontally", run: () => void run("studio.flipClips", { clipIds: [clip.id], axis: "h" }) },
+      { label: "Add a keyframe here (Alt+K)", run: () => void run("studio.keyframeHere", { clipId: clip.id }) },
+      ...(useTimeline.getState().selection.length > 1 ? [{ label: "Group (Ctrl+G)", run: () => void run("studio.groupClips") }, { label: "Link (Ctrl+L)", run: () => void run("studio.linkClips") }] : []),
+      ...(clip.groupId ? [{ label: "Ungroup", run: () => void run("studio.ungroupClips", { clipIds: [clip.id] }) }] : []),
+      { label: "Delete (Del)", danger: true, run: () => void run("studio.removeClips", { clipIds: [clip.id] }) },
+      { label: "Delete and close the gap", danger: true, run: () => void run("studio.removeClips", { clipIds: [clip.id], ripple: true }) },
+    ];
+    if (track.locked) return;
+    useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items });
+  };
+
+  /* ------------------------------------------------------------ render */
+
+  const ticks = tickStep(pxPerSec, doc.fps);
+  const tickEls: { x: number; label: string | null }[] = [];
+  for (let t = 0; t <= (total + 5); t += ticks.minor) {
+    const major = Math.abs(t / ticks.major - Math.round(t / ticks.major)) < 1e-6;
+    tickEls.push({ x: t * pxPerSec, label: major ? fmtTime(t) : null });
+  }
+  const undoDepth = useTimeline((s) => s.rev); // re-render on every committed step
+
+  return (
+    <div className="tl-editor">
+      <div className="tl-toolbar">
+        <ToolButton title="Undo (Ctrl+Z)" onClick={() => void run("history.undo")} key={`u${undoDepth}`}>
+          <ArrowUUpLeft size={15} />
+        </ToolButton>
+        <ToolButton title="Redo (Ctrl+Shift+Z)" onClick={() => void run("history.redo")}>
+          <ArrowUUpRight size={15} />
+        </ToolButton>
+        <span className="tl-sep" />
+        <ToolButton title="Select tool (A)" on={view.tool === "select"} onClick={() => void run("studio.setTool", { tool: "select" })}>
+          <Cursor size={15} weight={view.tool === "select" ? "fill" : "regular"} />
+        </ToolButton>
+        <ToolButton title="Split tool (B) — click a clip to cut it" on={view.tool === "split"} onClick={() => void run("studio.setTool", { tool: "split" })}>
+          <Scissors size={15} weight={view.tool === "split" ? "fill" : "regular"} />
+        </ToolButton>
+        <span className="tl-sep" />
+        <ToolButton title="Split at the playhead (Ctrl+B)" onClick={() => void run("studio.splitClips")}>
+          <Scissors size={15} />
+        </ToolButton>
+        <ToolButton title="Delete the selection (Del)" disabled={selection.length === 0} onClick={() => void run("studio.removeClips")}>
+          <Trash size={15} />
+        </ToolButton>
+        <ToolButton title="Delete left of the playhead (Q)" onClick={() => void run("studio.deleteLeft")}>
+          <span className="tl-glyph">⇤</span>
+        </ToolButton>
+        <ToolButton title="Delete right of the playhead (W)" onClick={() => void run("studio.deleteRight")}>
+          <span className="tl-glyph">⇥</span>
+        </ToolButton>
+        <ToolButton title="Freeze frame (Alt+F)" onClick={() => void run("studio.freezeFrame")}>
+          <Snowflake size={15} />
+        </ToolButton>
+        <ToolButton title="Flip the selection horizontally (Ctrl+Shift+F)" disabled={selection.length === 0} onClick={() => void run("studio.flipClips", { axis: "h" })}>
+          <FlipHorizontal size={15} />
+        </ToolButton>
+        <ToolButton title="Rotate the selection 90° (R)" disabled={selection.length === 0} onClick={() => void run("studio.rotateClips", { degrees: 90 })}>
+          <ArrowsClockwise size={15} />
+        </ToolButton>
+        <ToolButton title="Add a marker (M)" onClick={() => void run("studio.addMarker")}>
+          <BookmarkSimple size={15} />
+        </ToolButton>
+        <ToolButton title="Add a text clip at the playhead (Ctrl+T)" onClick={() => void run("studio.addTextClip")}>
+          <TextT size={15} />
+        </ToolButton>
+        <span className="tl-sep" />
+        <ToolButton title="Main track magnet (P) — the main track closes its gaps" on={doc.settings.magnet} onClick={() => void run("studio.setSettings", { patch: { magnet: !doc.settings.magnet } })}>
+          <Magnet size={15} weight={doc.settings.magnet ? "fill" : "regular"} />
+        </ToolButton>
+        <ToolButton title="Auto snapping (N)" on={doc.settings.snapping} onClick={() => void run("studio.setSettings", { patch: { snapping: !doc.settings.snapping } })}>
+          <ArrowsOutLineHorizontal size={15} weight={doc.settings.snapping ? "fill" : "regular"} />
+        </ToolButton>
+        <ToolButton title="Linkage (~) — a video and its detached audio move together" on={doc.settings.linkage} onClick={() => void run("studio.setSettings", { patch: { linkage: !doc.settings.linkage } })}>
+          <LinkSimple size={15} weight={doc.settings.linkage ? "fill" : "regular"} />
+        </ToolButton>
+        <ToolButton title="Preview axis (S) — hovering the timeline previews that frame" on={doc.settings.previewAxis} onClick={() => void run("studio.setSettings", { patch: { previewAxis: !doc.settings.previewAxis } })}>
+          <Eye size={15} weight={doc.settings.previewAxis ? "fill" : "regular"} />
+        </ToolButton>
+        <span className="grow" />
+        <ToolButton title="To the start (Home)" onClick={() => void run("studio.seek", { to: "start" })}>
+          <SkipBack size={15} />
+        </ToolButton>
+        <ToolButton title={transport.playing ? "Pause (Space)" : "Play (Space)"} onClick={() => void run("studio.togglePlay")}>
+          {transport.playing ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />}
+        </ToolButton>
+        <ToolButton title="To the end (End)" onClick={() => void run("studio.seek", { to: "end" })}>
+          <SkipForward size={15} />
+        </ToolButton>
+        <span className="tl-time mono" title="playhead · length">
+          {fmtTime(transport.playheadSec)} <em>/ {fmtTime(docDuration(doc))}</em>
+        </span>
+        <span className="tl-sep" />
+        <ToolButton title="Zoom out (Ctrl+−)" onClick={() => void run("studio.zoom", { factor: 1 / 1.5 })}>
+          <MagnifyingGlassMinus size={15} />
+        </ToolButton>
+        <input type="range" className="tl-zoom" min={Math.log(MIN_PX_PER_SEC)} max={Math.log(MAX_PX_PER_SEC)} step={0.01} value={Math.log(pxPerSec)} onChange={(e) => useTimeline.getState().setView({ pxPerSec: Math.exp(Number(e.target.value)) })} title="Zoom" />
+        <ToolButton title="Zoom in (Ctrl+=)" onClick={() => void run("studio.zoom", { factor: 1.5 })}>
+          <MagnifyingGlassPlus size={15} />
+        </ToolButton>
+        <ToolButton title="Fit the whole timeline (Shift+Z)" onClick={() => void run("studio.zoomFit")}>
+          <span className="tl-glyph">⤢</span>
+        </ToolButton>
+      </div>
+
+      <div className="tl-body">
+        <div className="tl-headers" style={{ width: HEADER_W }}>
+          <div className="tl-ruler-corner">
+            <button className="chip-btn" title="Add a track" onClick={() => useApp.getState().openCtxMenu({ x: 160, y: 200, items: [{ label: "Video / image track (above)", run: () => void run("studio.addTrack", { kind: "video" }) }, { label: "Text track (above)", run: () => void run("studio.addTrack", { kind: "text" }) }, { label: "Audio track (below)", run: () => void run("studio.addTrack", { kind: "audio" }) }] })}>
+              <Plus size={11} /> Track
+            </button>
+          </div>
+          {doc.tracks.map((t) => (
+            <TrackHeader key={t.id} track={t} height={LANE_H[t.kind]} />
+          ))}
+        </div>
+        <div className="tl-lanes" ref={lanesRef} onWheel={onWheel} onPointerMove={onLaneMove} onPointerUp={onLaneUp} onPointerCancel={onLaneUp} onPointerLeave={() => useTimeline.getState().setTransport({ hoverSec: null })}>
+          <div className="tl-content" style={{ width: contentW }}>
+            <div
+              className="tl-ruler"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                seekTo(secAt(e.clientX));
+                setDrag({ kind: "scrub", startX: e.clientX });
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                const at = secAt(e.clientX);
+                useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items: [{ label: "Add a marker here", run: () => void run("studio.addMarker", { sec: at }) }, { label: "In point here (I)", run: () => void run("studio.setInOut", { inSec: at }) }, { label: "Out point here (O)", run: () => void run("studio.setInOut", { outSec: at }) }, { label: "Clear In / Out", run: () => void run("studio.setInOut", { inSec: null, outSec: null }) }] });
+              }}
+            >
+              {doc.inSec !== undefined && doc.outSec !== undefined && <div className="tl-inout" style={{ left: doc.inSec * pxPerSec, width: (doc.outSec - doc.inSec) * pxPerSec }} />}
+              {tickEls.map((t, i) => (
+                <div key={i} className={`tl-tick ${t.label ? "major" : ""}`} style={{ left: t.x }}>
+                  {t.label && <span>{t.label}</span>}
+                </div>
+              ))}
+              {doc.markers.map((m) => (
+                <div
+                  key={m.id}
+                  className="tl-marker"
+                  style={{ left: m.sec * pxPerSec, background: m.color }}
+                  title={m.label ?? fmtTime(m.sec)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    seekTo(m.sec);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    useApp.getState().openCtxMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      items: [
+                        { label: "Rename…", run: () => { const label = window.prompt("Marker label", m.label ?? ""); if (label !== null) void run("studio.setMarker", { markerId: m.id, patch: { label } }); } },
+                        { label: "Remove marker", danger: true, run: () => void run("studio.removeMarker", { markerId: m.id }) },
+                      ],
+                    });
+                  }}
+                />
+              ))}
+            </div>
+            {doc.tracks.map((t) => (
+              <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: LANE_H[t.kind] }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
+                {t.clips.map((c) => {
+                  const d = drag;
+                  let start = c.startSec;
+                  let dur = clipDuration(c);
+                  let ghostTrack: string | null = null;
+                  if (d?.kind === "move" && (d.clipId === c.id || (c.groupId && c.groupId === t.clips.find((x) => x.id === d.clipId)?.groupId))) {
+                    start = Math.max(0, c.startSec + d.dx);
+                    ghostTrack = d.trackId !== t.id ? d.trackId : null;
+                  }
+                  if (d?.kind === "trim" && d.clipId === c.id) {
+                    if (d.edge === "in") {
+                      start = c.startSec + d.dSec;
+                      dur = Math.max(0.05, dur - d.dSec);
+                    } else dur = Math.max(0.05, dur + d.dSec);
+                  }
+                  return (
+                    <ClipBox
+                      key={c.id}
+                      clip={c}
+                      track={t}
+                      left={start * pxPerSec}
+                      width={Math.max(6, dur * pxPerSec)}
+                      selected={selection.includes(c.id)}
+                      dragging={d?.kind === "move" && d.clipId === c.id}
+                      ghostTrack={ghostTrack}
+                      onPointerDown={(e) => beginMove(e, c, t)}
+                      onTrim={(e, edge) => beginTrim(e, c, t, edge)}
+                      onContextMenu={(e) => clipMenu(e, c, t)}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+            {drag && drag.kind !== "scrub" && drag.snapped !== null && <div className="tl-snapline" style={{ left: drag.snapped * pxPerSec }} />}
+            <div className="tl-playhead" style={{ left: transport.playheadSec * pxPerSec }} />
+            {doc.settings.previewAxis && transport.hoverSec !== null && <div className="tl-hoverline" style={{ left: transport.hoverSec * pxPerSec }} />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ToolButton({ title, on, disabled, onClick, children }: { title: string; on?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button className={`icon-btn ico-btn tl-tool ${on ? "on" : ""}`} title={title} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+function TrackHeader({ track, height }: { track: Track; height: number }) {
+  const patch = (p: { muted?: boolean; hidden?: boolean; locked?: boolean }) => void run("studio.setTrack", { trackId: track.id, patch: p });
+  return (
+    <div
+      className={`tl-track-head ${track.kind} ${track.main ? "main" : ""}`}
+      style={{ height }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        useApp.getState().openCtxMenu({
+          x: e.clientX,
+          y: e.clientY,
+          items: [
+            { label: "Rename…", run: () => { const name = window.prompt("Track name", track.name); if (name) void run("studio.setTrack", { trackId: track.id, patch: { name } }); } },
+            { label: "Move up", run: () => { const s = useTimeline.getState(); const d = s.docs.find((x) => x.id === s.activeId); const i = d?.tracks.findIndex((t) => t.id === track.id) ?? 0; if (i > 0) void run("studio.moveTrack", { trackId: track.id, toIndex: i - 1 }); } },
+            { label: "Move down", run: () => { const s = useTimeline.getState(); const d = s.docs.find((x) => x.id === s.activeId); const i = d?.tracks.findIndex((t) => t.id === track.id) ?? 0; void run("studio.moveTrack", { trackId: track.id, toIndex: i + 1 }); } },
+            ...(track.main ? [] : [{ label: "Remove track", danger: true, run: () => void run("studio.removeTrack", { trackId: track.id }) }]),
+          ],
+        });
+      }}
+    >
+      <span className="tl-track-name ell" title={track.name}>
+        {track.name}
+        {track.main && <em> · main</em>}
+      </span>
+      <span className="tl-track-btns">
+        {track.kind !== "audio" && (
+          <button className="icon-btn" title={track.hidden ? "Show track" : "Hide track"} onClick={() => patch({ hidden: !track.hidden })}>
+            {track.hidden ? <EyeSlash size={12} /> : <Eye size={12} />}
+          </button>
+        )}
+        {track.kind !== "text" && (
+          <button className="icon-btn" title={track.muted ? "Unmute track" : "Mute track"} onClick={() => patch({ muted: !track.muted })}>
+            {track.muted ? <SpeakerSimpleSlash size={12} /> : <SpeakerSimpleHigh size={12} />}
+          </button>
+        )}
+        <button className="icon-btn" title={track.locked ? "Unlock track" : "Lock track"} onClick={() => patch({ locked: !track.locked })}>
+          {track.locked ? <Lock size={12} weight="fill" /> : <LockOpen size={12} />}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void }) {
+  const poster = usePosterUrl(clip.kind === "video" || clip.kind === "image" ? clip.posterKey : undefined);
+  const dur = clipDuration(clip);
+  return (
+    <div
+      className={`tl-clip ${clip.kind} ${selected ? "on" : ""} ${dragging ? "dragging" : ""} ${clip.enabled ? "" : "off"} ${ghostTrack ? "ghost" : ""} ${track.locked ? "locked" : ""}`}
+      style={{ left, width, backgroundImage: poster ? `url("${poster}")` : undefined }}
+      onPointerDown={onPointerDown}
+      onContextMenu={onContextMenu}
+      title={`${clip.name} · ${fmtTime(clip.startSec)} → ${fmtTime(clipEnd(clip))} (${dur.toFixed(2)} s${clip.speed !== 1 ? `, ${clip.speed}×` : ""})`}
+    >
+      <span className="tl-clip-handle in" onPointerDown={(e) => onTrim(e, "in")} />
+      <span className="tl-clip-label ell">
+        {clip.kind === "text" ? clip.text?.content ?? "Text" : clip.name}
+        {clip.speed !== 1 && <em> {clip.speed}×</em>}
+        {clip.muted && clip.kind !== "text" && <em> 🔇</em>}
+        {clip.linkId && <em> ⛓</em>}
+        {clip.groupId && <em> ▣</em>}
+      </span>
+      {clip.keyframes.map((k) => (
+        <span key={k.id} className="tl-key" style={{ left: `${(k.atSec / Math.max(dur, 0.001)) * 100}%` }} title={`keyframe at ${fmtTime(k.atSec)}`} />
+      ))}
+      <span className="tl-clip-handle out" onPointerDown={(e) => onTrim(e, "out")} />
+    </div>
+  );
+}

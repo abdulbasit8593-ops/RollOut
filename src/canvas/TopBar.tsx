@@ -2,33 +2,35 @@
  * Top bar: the project chip and the tab strip. Since Phase 7 the tabs come
  * from the kernel's tab registry (core tabs + plugin contributions): the
  * project-scoped group first, the global group after the spacer, each sorted
- * by `order`. Icons are lucide NAMES the manifest gives; this map resolves them.
+ * by `order`. Icons are NAMES the manifest gives; the host's one resolver
+ * (src/sidebar/icons.ts) turns them into Phosphor glyphs — regular at rest,
+ * filled on the active tab (FP2-1b).
  */
-import { useSyncExternalStore, type ComponentType } from "react";
-import { Activity, BookMarked, BookOpen, Box, Clapperboard, Cloud, FileText, FolderOpen, Layers, LibraryBig, Palette, Puzzle, Settings, Sparkles, SquareTerminal, Wand2, Workflow } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { useApp } from "../state/appStore";
 import { useProjects } from "../projects/projectsStore";
 import { run } from "../commands/ui";
 import { listTabs, subscribeUi, type TabContribution } from "../kernel/registry/ui";
+import { resolveIcon } from "../sidebar/icons";
 
-const ICONS: Record<string, ComponentType<{ size?: number }>> = { Activity, BookMarked, BookOpen, Box, Clapperboard, Cloud, FileText, FolderOpen, Layers, LibraryBig, Palette, Puzzle, Settings, Sparkles, SquareTerminal, Wand2, Workflow };
+const FolderOpen = resolveIcon("FolderOpen");
 
 function ProjectChip() {
   const project = useProjects((s) => (s.activeId ? s.projects[s.activeId] : undefined));
   if (!project) return null;
   return (
-    <button className="project-chip" title="Back to projects (autosaves)" onClick={() => void run("project.leave")}>
-      <FolderOpen size={12} />
+    <button className="project-chip ico-btn" title="Back to projects (autosaves)" onClick={() => void run("project.leave")}>
+      <FolderOpen size={13} weight="fill" />
       <span className="ell">{project.name}</span>
     </button>
   );
 }
 
 function TabButton({ tab, active }: { tab: TabContribution; active: boolean }) {
-  const Icon = tab.icon ? (ICONS[tab.icon] ?? Puzzle) : undefined; // an unknown lucide name gets the puzzle piece (Phase 8: third-party tabs)
+  const Icon = tab.icon ? resolveIcon(tab.icon) : undefined; // an unknown name gets the cube (Phase 8: third-party tabs), never a crash
   return (
-    <button className={active ? "on" : ""} title={tab.iconOnly ? tab.title : undefined} onClick={() => void run("view.set", { view: tab.id })}>
-      {Icon && <Icon size={tab.iconOnly ? 13 : 12} />}
+    <button className={`ico-btn${active ? " on" : ""}`} title={tab.iconOnly ? tab.title : undefined} onClick={() => void run("view.set", { view: tab.id })}>
+      {Icon && <Icon size={tab.iconOnly ? 14 : 13} weight={active ? "fill" : "regular"} />}
       {!tab.iconOnly && <> {tab.title}</>}
     </button>
   );

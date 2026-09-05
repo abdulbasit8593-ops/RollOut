@@ -9,6 +9,8 @@
  * come from this plugin.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
+import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { listSettingsSections, subscribeSettingsSections } from "../../kernel/registry/settingsSections";
 
 const DANGER_ID = "danger-zone";
@@ -56,9 +58,12 @@ export function SettingsView() {
   return (
     <div className="settings-page">
       <nav className="settings-nav" aria-label="Settings sections">
-        <div className="settings-nav-title">Settings</div>
+        <div className="settings-nav-title with-glyph">
+          <GearSixIcon size={18} weight="fill" /> Settings
+        </div>
         {sections.map((s) => (
-          <button key={s.id} className={`settings-nav-item${active === s.id ? " on" : ""}${s.id === DANGER_ID ? " danger" : ""}`} onClick={() => jump(s.id)}>
+          <button key={s.id} className={`settings-nav-item ico-btn${active === s.id ? " on" : ""}${s.id === DANGER_ID ? " danger" : ""}`} onClick={() => jump(s.id)}>
+            {s.id === DANGER_ID && <WarningIcon size={12} weight={active === s.id ? "fill" : "regular"} />}
             {s.title}
           </button>
         ))}

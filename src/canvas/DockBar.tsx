@@ -7,13 +7,16 @@
  * (the characterization test greps for one). A click dispatches the item's
  * command; a draggable item drops where released (the ghost), dispatching the
  * same command with `pos`. Every button dispatches a command (Phase 2, I18).
+ * Icons come from the host's one resolver (FP2-1b): filled when the tool is on.
  */
-import { Hand, MousePointer2 } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { run } from "../commands/ui";
 import { resolveIcon } from "../sidebar/icons";
 import { startDockDrag } from "./dockDrag";
 import { useDockGroups } from "./dockItems";
+
+const SelectIcon = resolveIcon("MousePointer2");
+const HandIcon = resolveIcon("Hand");
 
 export function DockBar() {
   const tool = useApp((s) => s.tool);
@@ -21,11 +24,11 @@ export function DockBar() {
 
   return (
     <div className="dock">
-      <button className={`dock-btn ${tool === "select" ? "active" : ""}`} title="Select (V)" onClick={() => void run("tool.set", { tool: "select" })}>
-        <MousePointer2 size={16} />
+      <button className={`dock-btn ico-btn ${tool === "select" ? "active" : ""}`} title="Select (V)" onClick={() => void run("tool.set", { tool: "select" })}>
+        <SelectIcon size={16} weight={tool === "select" ? "fill" : "regular"} />
       </button>
-      <button className={`dock-btn ${tool === "hand" ? "active" : ""}`} title="Hand — pan the canvas (H, or hold Space)" onClick={() => void run("tool.set", { tool: "hand" })}>
-        <Hand size={16} />
+      <button className={`dock-btn ico-btn ${tool === "hand" ? "active" : ""}`} title="Hand — pan the canvas (H, or hold Space)" onClick={() => void run("tool.set", { tool: "hand" })}>
+        <HandIcon size={16} weight={tool === "hand" ? "fill" : "regular"} />
       </button>
       {groups.map((group) => (
         <div className="dock-group" key={group[0].group}>
@@ -36,7 +39,7 @@ export function DockBar() {
             return (
               <button
                 key={item.typeId}
-                className="dock-btn"
+                className="dock-btn ico-btn"
                 data-dock-item={item.typeId}
                 title={item.draggable ? `Add ${item.label} (click, or drag onto the canvas)` : item.label}
                 onPointerDown={item.draggable ? (e) => startDockDrag(item, e, click) : undefined}

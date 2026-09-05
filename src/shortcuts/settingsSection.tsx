@@ -1,6 +1,8 @@
-/** The shortcut editor as a settings section (Phase 7) — registered through the kernel service by the shortcuts slice. */
+/** The shortcut editor as a settings section (Phase 7) — registered through the kernel service by the shortcuts slice. FP2-4: lists the plugins' key actions too (ctx.keys.register). */
+import { useEffect, useState } from "react";
 import { registerSettingsSection } from "../kernel/registry/settingsSections";
-import { KEY_ACTIONS, comboFromEvent, useKeymap } from "./keymap";
+import { onKeyActionsChanged } from "../kernel/registry/keyActions";
+import { comboFromEvent, listKeyActions, useKeymap } from "./keymap";
 
 function KeyRow({ id, label, def }: { id: string; label: string; def: string }) {
   const combo = useKeymap((s) => s.overrides[id] ?? def);
@@ -26,11 +28,13 @@ function KeyRow({ id, label, def }: { id: string; label: string; def: string }) 
 }
 
 function ShortcutsSection() {
+  const [, bump] = useState(0);
+  useEffect(() => onKeyActionsChanged(() => bump((n) => n + 1)), []);
   return (
     <div className="set-block">
       <div className="lib-note">Click a field, press the new combo. Backspace resets to default.</div>
       <div className="keys-grid">
-        {KEY_ACTIONS.map((a) => (
+        {listKeyActions().map((a) => (
           <KeyRow key={a.id} id={a.id} label={a.label} def={a.def} />
         ))}
       </div>

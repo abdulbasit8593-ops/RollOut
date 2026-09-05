@@ -315,7 +315,7 @@ describe("the 14 agent tools", () => {
     await toolByName(tools, "dispatch").run({ name: "canvas.undo", params: { a: 1 } });
     await toolByName(tools, "cancel_run").run({ runId: "r1" });
     await toolByName(tools, "undo").run({});
-    expect(dispatched.map((d) => d.name)).toEqual(["canvas.undo", "run.cancel", "canvas.undo"]);
+    expect(dispatched.map((d) => d.name)).toEqual(["canvas.undo", "run.cancel", "history.undo"]); // FP2-4: the undo tool asks the focused surface
     expect(dispatched.every((d) => (d.opts as { source: string }).source === "agent")).toBe(true);
     expect(dispatched[0].params).toEqual({ a: 1 });
     expect(dispatched[1].params).toEqual({ runId: "r1" });

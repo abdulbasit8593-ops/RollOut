@@ -1,23 +1,20 @@
 /**
- * The Studio plugin (Phase 9, P9.1-P9.3) — the future editing surface, v0:
- * the ready-video pool of the open canvas, named reorderable sequences, and
- * sequence playback through the one fullscreen player. The reference plugin
- * (P9.3): every KERNEL interaction goes through the public PluginContext —
- * zero kernel singletons imported; the named app-layer exceptions (run(),
- * the media hooks, the project id, the fullscreen slot, the db closer) are
- * documented in docs/index.md and logged as SDK gaps in chapter 17.
+ * The Studio plugin's manifest (Phase 9 → FP2-4): the project-scoped tab,
+ * the Phase 9 sequence commands (kept), the timeline's commands, and its
+ * docs. Everything declared here is REGISTERED from activate(ctx).
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";
+import { TIMELINE_COMMAND_NAMES } from "./timeline/commandNames";
 
 export const manifest: PluginManifest = {
   id: "studio",
   namespace: "studio",
   name: "Studio",
-  version: "1.0.0",
+  version: "2.0.0",
   apiVersion: 1,
   contributes: {
     tabs: [{ id: "studio", title: "Studio", order: 15, scope: "project", icon: "Clapperboard" }],
-    commands: ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.play"],
+    commands: ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.play", ...TIMELINE_COMMAND_NAMES],
     docs: { entry: "docs/index.md", title: "Studio" },
   },
 };

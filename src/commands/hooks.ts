@@ -8,10 +8,30 @@
 import type { CommandBus } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { canvasStore } from "../state/canvasStore";
+import { useApp } from "../state/appStore";
+import { configureHistoryFocus, registerHistoryProvider } from "../kernel/registry/history";
 import { useProjects } from "../projects/projectsStore";
 import { term } from "../plugins/terminal/store";
 
 export function installBusHooks(bus: CommandBus): void {
+  // FP2-4: the canvas is one undo provider among others; history.undo asks the provider of the focused view
+  configureHistoryFocus(() => useApp.getState().view);
+  registerHistoryProvider({
+    id: "canvas",
+    views: ["canvas"],
+    canUndo: () => canvasStore.getState().past.length > 0,
+    canRedo: () => canvasStore.getState().future.length > 0,
+    undo: () => {
+      const before = canvasStore.getState().past.length;
+      canvasStore.getState().undo();
+      return before > 0;
+    },
+    redo: () => {
+      const before = canvasStore.getState().future.length;
+      canvasStore.getState().redo();
+      return before > 0;
+    },
+  });
   bus.setHooks({
     availability: () => {
       const projectOpen = useProjects.getState().activeId !== null;

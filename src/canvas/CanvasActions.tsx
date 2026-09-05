@@ -4,7 +4,7 @@
  * or for the whole canvas when nothing is selected (gen.rearrange applies
  * that rule; the toast only needs to know which case it was).
  */
-import { LayoutGrid } from "lucide-react";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import { run } from "../commands/ui";
@@ -22,11 +22,11 @@ export function CanvasActions() {
   return (
     <div className="canvas-actions">
       <button
-        className="panel-btn"
+        className="panel-btn ico-btn"
         title="Auto-arrange generators, references and results (selection first, otherwise everything)"
         onClick={onRearrange}
       >
-        <LayoutGrid size={13} /> Rearrange
+        <SquaresFourIcon size={13} /> Rearrange
       </button>
     </div>
   );

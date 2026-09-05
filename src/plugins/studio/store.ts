@@ -1,87 +1,45 @@
 /**
- * The Studio store (Phase 9, P9.1/P9.2): the pool mirror (from
- * `ctx.media.pool()` — the Media Plane feed, wired by activate), the grid
- * selection, and SEQUENCES — named ordered clip lists persisted in
- * `broll-studio` (ONE object store; records carry `projectId` and are
- * filtered at read time — the canvases pattern). A clip SNAPSHOTS what
- * playback needs (the durable MediaHandle, name, poster key, duration), so a
- * sequence outlives its canvas cards: the bytes stay in the blob store and
- * the handle still resolves. `requested: true` marks a generated clip whose
- * duration is the REQUESTED seconds, not a probed fact (L9).
+ * The Studio's state (Phase 9 → FP2-4): the ready-video POOL of the open
+ * canvas (fed by `ctx.media.pool()`, re-read on `studio.poolChanged`), the
+ * grid selection, and the fullscreen "play the main track" run. The documents
+ * themselves — timelines since FP2-4 — live in timeline/store.ts; the
+ * functions below are the Phase 9 command vocabulary (create / add / move /
+ * remove / rename / delete a "sequence") expressed over the timeline's main
+ * track, so saved recipes and agents keep working.
  *
- * Every user mutation arrives through the `studio.*` commands (commands.ts);
- * this module holds the bodies. Nothing here snapshots the canvas store —
- * sequences are their own data, like prompts and library items.
+ * Nothing here snapshots the canvas store — sequences are their own data
+ * (the timeline keeps its own history, reached by Ctrl+Z on the Studio tab).
  */
 import { create } from "zustand";
-import { openDB, type IDBPDatabase } from "idb";
-import { registerDbCloser } from "../../kernel/services/databases";
-import { KernelError } from "../../kernel/protocol/errors";
-import type { MediaHandle } from "../../kernel/protocol/media";
-import type { PoolEntry } from "../../kernel/media/pool";
 import type { PluginContext } from "../../kernel/plugins/context";
-import { newId } from "../../utils/ids";
-import { useProjects } from "../../projects/projectsStore";
+import { KernelError } from "../../kernel/protocol/errors";
+import type { PoolEntry } from "../../kernel/media/pool";
 import { useApp } from "../../state/appStore";
+import { useProjects } from "../../projects/projectsStore";
+import { newId } from "../../utils/ids";
+import { clipDuration, mainTrack, sortClips, type Clip, type TimelineDoc } from "./timeline/model";
+import { addClip, createDoc, layoutMain, removeClips, setDocProps, type ClipInput } from "./timeline/ops";
+import { applyEdit, deleteDoc, deleteTimelinesForProject, docOf, initTimelines, insertDoc, loadTimelines, resetTimelineForTests, useTimeline } from "./timeline/store";
 
-// ---------------------------------------------------------------------- data
+export type { TimelineDoc as Sequence };
 
-export interface SequenceClip {
-  /** where the bytes live — durable across sessions (rule 4: handles, never blobs) */
-  handle: MediaHandle;
-  /** the source card, for "Reveal on canvas" (the card may be gone — the clip still plays) */
-  nodeId?: string;
-  name: string;
-  posterKey?: string;
-  durationSec?: number;
-  /** true = a generated clip: durationSec is the REQUESTED length, not probed (L9) */
-  requested: boolean;
-  /** declared for the future timeline; UNUSED in v0 (no trimming — a stated non-goal) */
-  in?: number;
-  out?: number;
-}
-
-export interface Sequence {
-  id: string;
-  projectId: string;
-  name: string;
-  clips: SequenceClip[];
-  createdAt: number;
-  updatedAt: number;
-}
-
-/** Snapshot a pool entry into a clip (no undefined-valued keys — IDB records stay clean). */
-export function clipOf(e: PoolEntry): SequenceClip {
-  const c: SequenceClip = { handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" };
+/** a pool entry as a clip input: the handle travels, never bytes (rule 4) */
+export function clipInputOf(e: PoolEntry): ClipInput {
+  const c: ClipInput = { kind: "video", handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" };
   if (e.meta.posterKey) c.posterKey = e.meta.posterKey;
-  if (e.meta.durationSec !== undefined) c.durationSec = e.meta.durationSec;
+  if (e.meta.durationSec !== undefined) c.sourceDurationSec = e.meta.durationSec;
   return c;
 }
 
-export function sequenceDuration(s: Sequence): number {
-  return s.clips.reduce((sum, c) => sum + (c.durationSec ?? 0), 0);
+/** the main track's clips in order — the Phase 9 "sequence" view of a timeline */
+export function mainClips(doc: TimelineDoc): Clip[] {
+  const t = mainTrack(doc);
+  return t ? sortClips(t.clips) : [];
 }
 
-// ------------------------------------------------------------------ database
-
-let db: Promise<IDBPDatabase> | null = null;
-function getDb(): Promise<IDBPDatabase> {
-  if (!db) {
-    // the STRING LITERAL matters: the mediaPlane drift guards pin every "broll-…" literal
-    // to APP_DATABASES and count const-opened databases — broll-studio is in the const list
-    db = openDB("broll-studio", 1, {
-      upgrade(d) {
-        d.createObjectStore("sequences", { keyPath: "id" });
-      },
-    });
-  }
-  return db;
+export function sequenceDuration(doc: TimelineDoc): number {
+  return mainClips(doc).reduce((sum, c) => sum + clipDuration(c), 0);
 }
-registerDbCloser("broll-studio", async () => {
-  const p = db;
-  db = null;
-  if (p) (await p).close();
-});
 
 // --------------------------------------------------------------------- store
 
@@ -90,15 +48,11 @@ interface StudioState {
   pool: PoolEntry[];
   /** grid selection: pool nodeIds, in click order */
   selected: string[];
-  /** the ACTIVE project's sequences */
-  sequences: Sequence[];
-  activeSequenceId: string | null;
   /** a sequence is playing through the fullscreen slot (Task 6) */
   playing: { runId: string; sequenceId: string; index: number } | null;
   refreshPool(): void;
   select(id: string, mode?: "one" | "toggle" | "range"): void;
   clearSelection(): void;
-  setActiveSequence(id: string | null): void;
 }
 
 let ctx: PluginContext | null = null;
@@ -109,11 +63,13 @@ export function configureStudio(c: PluginContext | null): void {
   if (!c) useStudio.setState({ pool: [], selected: [] });
 }
 
+export function getStudioCtx(): PluginContext | null {
+  return ctx;
+}
+
 export const useStudio = create<StudioState>((set) => ({
   pool: [],
   selected: [],
-  sequences: [],
-  activeSequenceId: null,
   playing: null,
   refreshPool: () =>
     set((st) => {
@@ -138,8 +94,12 @@ export const useStudio = create<StudioState>((set) => ({
       return { selected: [id] };
     }),
   clearSelection: () => set({ selected: [] }),
-  setActiveSequence: (activeSequenceId) => set({ activeSequenceId }),
 }));
+
+/** the active sequence, kept on the timeline store since FP2-4 */
+export function setActiveSequence(id: string | null): void {
+  useTimeline.getState().setActive(id);
+}
 
 // ------------------------------------------------------- sequence operations
 
@@ -149,109 +109,103 @@ const projectIdNow = (): string => {
   return id;
 };
 
-function seqOf(id: string): Sequence {
-  const s = useStudio.getState().sequences.find((x) => x.id === id);
-  if (!s) throw new KernelError("NOT_FOUND", `No sequence "${id}".`, `This project's sequences: ${useStudio.getState().sequences.map((x) => x.id).join(", ") || "none"}. (studio.listSequences)`);
-  return s;
-}
-
-async function putSequence(seq: Sequence): Promise<Sequence> {
-  const next = { ...seq, updatedAt: Date.now() };
-  await (await getDb()).put("sequences", next);
-  useStudio.setState((st) => ({ sequences: st.sequences.map((x) => (x.id === next.id ? next : x)) }));
-  return next;
-}
-
-function clipsFromPool(nodeIds: string[]): SequenceClip[] {
+export function clipsFromPool(nodeIds: string[]): ClipInput[] {
   const pool = useStudio.getState().pool;
   const missing = nodeIds.filter((id) => !pool.some((e) => e.nodeId === id));
   if (missing.length > 0) {
     throw new KernelError("NOT_FOUND", `Not in the pool: ${missing.join(", ")}.`, "Only READY videos of the OPEN canvas can join a sequence (the pool is the Studio grid).");
   }
-  return nodeIds.map((id) => clipOf(pool.find((e) => e.nodeId === id)!));
+  return nodeIds.map((id) => clipInputOf(pool.find((e) => e.nodeId === id)!));
 }
 
 /** Load the ACTIVE project's sequences (oldest first). Safe with no project (empty). */
 export async function loadSequences(): Promise<void> {
-  const pid = useProjects.getState().activeId;
-  const all = pid ? ((await (await getDb()).getAll("sequences")) as Sequence[]).filter((s) => s.projectId === pid) : [];
-  all.sort((a, b) => a.createdAt - b.createdAt);
-  useStudio.setState({ sequences: all });
+  await loadTimelines();
 }
 
-let inited: Promise<void> | null = null;
 /** Memoized first load (activate calls it; a failure retries on the next call). */
 export function initStudio(): Promise<void> {
-  inited ??= loadSequences().catch((e) => {
-    inited = null;
-    throw e;
-  });
-  return inited;
+  return initTimelines();
 }
 
-export async function createSequence(name: string, nodeIds: string[]): Promise<Sequence> {
+export function listSequences(): TimelineDoc[] {
+  return useTimeline.getState().docs;
+}
+
+export async function createSequence(name: string, nodeIds: string[]): Promise<TimelineDoc> {
   const now = Date.now();
-  const seq: Sequence = { id: newId("seq"), projectId: projectIdNow(), name, clips: clipsFromPool(nodeIds), createdAt: now, updatedAt: now };
-  await (await getDb()).put("sequences", seq);
-  useStudio.setState((st) => ({ sequences: [...st.sequences, seq], activeSequenceId: seq.id }));
-  return seq;
+  let doc = createDoc({ id: newId("seq"), projectId: projectIdNow(), name, now });
+  const inputs = clipsFromPool(nodeIds);
+  const main = mainTrack(doc)!;
+  for (const input of inputs) doc = addClip(doc, main.id, input).doc;
+  await insertDoc(doc);
+  return doc;
 }
 
-export async function addToSequence(id: string, nodeIds: string[]): Promise<Sequence> {
-  const s = seqOf(id);
-  return putSequence({ ...s, clips: [...s.clips, ...clipsFromPool(nodeIds)] });
+export async function addToSequence(id: string, nodeIds: string[]): Promise<TimelineDoc> {
+  const inputs = clipsFromPool(nodeIds);
+  return applyEdit(id, (doc) => {
+    const main = mainTrack(doc)!;
+    let next = doc;
+    for (const input of inputs) next = addClip(next, main.id, input).doc;
+    return next;
+  });
 }
 
-export async function moveClip(id: string, from: number, to: number): Promise<Sequence> {
-  const s = seqOf(id);
-  const n = s.clips.length;
+/** the Phase 9 index-based reorder of the main track */
+export async function moveClip(id: string, from: number, to: number): Promise<TimelineDoc> {
+  const doc = docOf(id);
+  const clips = mainClips(doc);
+  const n = clips.length;
   if (from < 0 || from >= n || to < 0 || to >= n) throw new KernelError("REJECTED", `Cannot move clip ${from} to ${to}.`, `The sequence has ${n} clip(s); indexes are 0-based.`);
-  const clips = [...s.clips];
-  const [c] = clips.splice(from, 1);
-  clips.splice(to, 0, c);
-  return putSequence({ ...s, clips });
+  return applyEdit(id, (d) => {
+    const main = mainTrack(d)!;
+    const order = mainClips(d);
+    const [c] = order.splice(from, 1);
+    order.splice(to, 0, c);
+    // re-seat by order, then let the magnet lay them out
+    const reseated = order.map((clip, i) => ({ ...clip, startSec: i }));
+    return layoutMain({ ...d, tracks: d.tracks.map((t) => (t.id === main.id ? { ...t, clips: reseated } : t)) });
+  });
 }
 
-export async function removeClip(id: string, index: number): Promise<Sequence> {
-  const s = seqOf(id);
-  if (index < 0 || index >= s.clips.length) throw new KernelError("REJECTED", `No clip ${index}.`, `The sequence has ${s.clips.length} clip(s); indexes are 0-based.`);
-  return putSequence({ ...s, clips: s.clips.filter((_, i) => i !== index) });
+export async function removeClip(id: string, index: number): Promise<TimelineDoc> {
+  const doc = docOf(id);
+  const clips = mainClips(doc);
+  if (index < 0 || index >= clips.length) throw new KernelError("REJECTED", `No clip ${index}.`, `The sequence has ${clips.length} clip(s); indexes are 0-based.`);
+  return applyEdit(id, (d) => removeClips(d, [clips[index].id]));
 }
 
-export async function renameSequence(id: string, name: string): Promise<Sequence> {
-  return putSequence({ ...seqOf(id), name });
+export async function renameSequence(id: string, name: string): Promise<TimelineDoc> {
+  return applyEdit(id, (d) => setDocProps(d, { name }));
 }
 
 export async function deleteSequence(id: string): Promise<void> {
-  seqOf(id);
-  await (await getDb()).delete("sequences", id);
-  useStudio.setState((st) => ({ sequences: st.sequences.filter((x) => x.id !== id), activeSequenceId: st.activeSequenceId === id ? null : st.activeSequenceId }));
+  await deleteDoc(id);
 }
 
 /** The project.delete cascade (L5): remove that project's sequences; answers how many went. */
 export async function deleteSequencesForProject(projectId: string): Promise<number> {
-  const d = await getDb();
-  const doomed = ((await d.getAll("sequences")) as Sequence[]).filter((s) => s.projectId === projectId);
-  for (const s of doomed) await d.delete("sequences", s.id);
-  useStudio.setState((st) => ({ sequences: st.sequences.filter((s) => s.projectId !== projectId) }));
-  return doomed.length;
+  return deleteTimelinesForProject(projectId);
 }
 
 // ------------------------------------------------------------------ playback
 
 /**
- * Play a sequence through the fullscreen slot (P9.2, L10): ONE <video>, the
- * src swapped clip by clip (rule 6), as ONE cancellable kernel run — the
+ * Play the main track through the fullscreen slot (P9.2, L10): ONE <video>,
+ * the src swapped clip by clip (rule 6), as ONE cancellable kernel run — the
  * Processes ✕ works, and closing the player (Esc/✕/backdrop) cancels the run
  * too. Unresolvable clips (bytes gone) are skipped with a warning; a fully
- * unresolvable sequence fails before any UI flashes.
+ * unresolvable sequence fails before any UI flashes. The timeline's own
+ * preview (the compositor) is the editing view; this is "watch it big".
  */
 export async function playSequence(id: string): Promise<{ runId: string; clips: number; skipped: number }> {
   const c = ctx;
   if (!c) throw new KernelError("NOT_AVAILABLE", "Studio is not active.", "Enable the Studio plugin in Settings → Plugins.");
-  const seq = seqOf(id);
+  const seq = docOf(id);
+  const clips = mainClips(seq).filter((x) => x.enabled && x.kind === "video" && x.handle);
   if (useStudio.getState().playing) throw new KernelError("REJECTED", "A sequence is already playing.", "Stop it first — the ✕ in Processes, or close the player.");
-  if (seq.clips.length === 0) throw new KernelError("REJECTED", `"${seq.name}" has no clips.`, "Add clips from the pool first.");
+  if (clips.length === 0) throw new KernelError("REJECTED", `"${seq.name}" has no clips to play on its main track.`, "Add clips from the pool first.");
   // reserve SYNCHRONOUSLY, before the first await — a double-click on Play must not start two runs (review round, B2)
   useStudio.setState({ playing: { runId: "pending", sequenceId: seq.id, index: -1 } });
 
@@ -259,9 +213,9 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   let skipped: number;
   const srcs: (string | null)[] = [];
   try {
-    for (const clip of seq.clips) srcs.push(await c.media.url(clip.handle));
+    for (const clip of clips) srcs.push(await c.media.url(clip.handle!));
     playable = srcs.map((src, i) => ({ src, i })).filter((x): x is { src: string; i: number } => x.src !== null);
-    skipped = seq.clips.length - playable.length;
+    skipped = clips.length - playable.length;
     if (playable.length === 0) {
       throw new KernelError("NOT_FOUND", `No clip of "${seq.name}" can be resolved.`, "The bytes are gone (a factory reset, or deleted disk files). Rebuild the sequence from the pool.");
     }
@@ -271,8 +225,8 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   }
 
   const run = c.runs.start("studio.playSequence", `Play "${seq.name}" (${playable.length} clip${playable.length === 1 ? "" : "s"})`);
-  for (let i = 0; i < seq.clips.length; i += 1) {
-    if (srcs[i] === null) c.log.warn(`clip ${i + 1} "${seq.clips[i].name}" skipped — its bytes are gone`);
+  for (let i = 0; i < clips.length; i += 1) {
+    if (srcs[i] === null) c.log.warn(`clip ${i + 1} "${clips[i].name}" skipped — its bytes are gone`);
   }
 
   let pos = 0;
@@ -297,7 +251,7 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   };
   const showCurrent = (): void => {
     const { src, i } = playable[pos];
-    const clip = seq.clips[i];
+    const clip = clips[i];
     const myPos = pos; // a stale onEnded/onError (double "ended", a re-end during the src swap) must advance ONCE (review round, B4)
     useStudio.setState({ playing: { runId: run.runId, sequenceId: seq.id, index: i } });
     run.progress(Math.round((pos / playable.length) * 100), clip.name);
@@ -335,6 +289,6 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
 
 /** Tests only. */
 export function resetStudioForTests(): void {
-  useStudio.setState({ pool: [], selected: [], sequences: [], activeSequenceId: null, playing: null });
-  inited = null;
+  useStudio.setState({ pool: [], selected: [], playing: null });
+  resetTimelineForTests();
 }

@@ -9,17 +9,15 @@
  */
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import {
-  BookOpen,
-  Check,
-  Clipboard,
-  Copy,
-  Film,
-  Image as ImageIcon,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { ClipboardTextIcon } from "@phosphor-icons/react/dist/csr/ClipboardText";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
+import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { usePosterUrl } from "../../media/posterUrls";
 import { copyImageToClipboard, notify, usePrompts } from "./store";
 import { coverImages, searchPrompts } from "./core";
@@ -50,7 +48,7 @@ function SideCard({ prompt }: { prompt: PromptEntry }) {
         onClick={() => usePrompts.getState().select(prompt.id)}
         title={prompt.title}
       >
-        {prompt.kind === "video" ? <Film size={12} /> : <ImageIcon size={12} />}
+        {prompt.kind === "video" ? <FilmStripIcon size={12} /> : <ImageIcon size={12} />}
         <span className="ell">{prompt.title}</span>
         <em>no images</em>
       </button>
@@ -73,7 +71,7 @@ function SideCard({ prompt }: { prompt: PromptEntry }) {
         {extra > 0 && <span className="pr-more">+{extra}</span>}
       </span>
       <span className="pr-side-meta">
-        {prompt.kind === "video" ? <Film size={11} /> : <ImageIcon size={11} />}
+        {prompt.kind === "video" ? <FilmStripIcon size={11} /> : <ImageIcon size={11} />}
         <span className="ell">{prompt.title}</span>
       </span>
     </button>
@@ -86,8 +84,8 @@ function Sidebar() {
   const list = searchPrompts(Object.values(prompts), filters);
   return (
     <aside className="lib-sidebar pr-sidebar">
-      <button className="lib-add" onClick={() => usePrompts.getState().createPrompt()}>
-        <Plus size={14} /> New prompt
+      <button className="lib-add ico-btn" onClick={() => usePrompts.getState().createPrompt()}>
+        <PlusIcon size={14} weight="bold" /> New prompt
       </button>
       <input
         className="meta-input"
@@ -162,11 +160,11 @@ function VersionChip({
       </button>
       {deletable && (
         <button
-          className="pr-ver-x"
+          className="pr-ver-x ico-btn"
           title="Delete this version"
           onClick={() => usePrompts.getState().deleteVersion(promptId, versionId)}
         >
-          <X size={10} />
+          <XIcon size={10} weight="bold" />
         </button>
       )}
     </span>
@@ -185,24 +183,24 @@ function ImageTile({ promptId, versionId, img }: { promptId: string; versionId: 
       {url ? <img src={url} alt="" loading="lazy" decoding="async" /> : <span className="pr-thumb-empty" />}
       <span className="pr-tile-actions">
         <button
-          className="icon-btn"
+          className="icon-btn ico-btn"
           title="Copy image to clipboard (PNG)"
           onClick={(e) => {
             e.stopPropagation();
             void copyImageToClipboard(img.blobKey).then((ok) => toast(ok ? "Image copied" : "Couldn't copy image"));
           }}
         >
-          <Clipboard size={12} />
+          <ClipboardTextIcon size={12} />
         </button>
         <button
-          className="icon-btn"
+          className="icon-btn ico-btn"
           title="Remove image"
           onClick={(e) => {
             e.stopPropagation();
             usePrompts.getState().removeImage(promptId, versionId, img.id);
           }}
         >
-          <Trash2 size={12} />
+          <TrashSimpleIcon size={12} />
         </button>
       </span>
     </div>
@@ -248,7 +246,7 @@ function Gallery({
       </div>
       <div className="pr-strip">
         <button
-          className="pr-add-tile"
+          className="pr-add-tile ico-btn"
           title="Add example images"
           onClick={() =>
             void usePrompts
@@ -257,7 +255,7 @@ function Gallery({
               .then(() => setExpanded(true))
           }
         >
-          <Plus size={22} />
+          <PlusIcon size={22} weight="light" />
         </button>
         {images.length > 0 && (
           <button
@@ -332,21 +330,21 @@ function Editor() {
           placeholder="Prompt name"
         />
         <span className="view-switch">
-          <button className={prompt.kind === "image" ? "on" : ""} onClick={() => s().updatePrompt(prompt.id, { kind: "image" })}>
-            <ImageIcon size={12} /> Image
+          <button className={`ico-btn${prompt.kind === "image" ? " on" : ""}`} onClick={() => s().updatePrompt(prompt.id, { kind: "image" })}>
+            <ImageIcon size={12} weight={prompt.kind === "image" ? "fill" : "regular"} /> Image
           </button>
-          <button className={prompt.kind === "video" ? "on" : ""} onClick={() => s().updatePrompt(prompt.id, { kind: "video" })}>
-            <Film size={12} /> Video
+          <button className={`ico-btn${prompt.kind === "video" ? " on" : ""}`} onClick={() => s().updatePrompt(prompt.id, { kind: "video" })}>
+            <FilmStripIcon size={12} weight={prompt.kind === "video" ? "fill" : "regular"} /> Video
           </button>
         </span>
         <button
-          className="icon-btn"
+          className="icon-btn ico-btn"
           title="Delete this prompt"
           onClick={() => {
             if (confirm(`Delete "${prompt.title}" and its images?`)) s().deletePrompt(prompt.id);
           }}
         >
-          <Trash2 size={14} />
+          <TrashSimpleIcon size={14} />
         </button>
       </div>
 
@@ -361,8 +359,8 @@ function Editor() {
             deletable={prompt.versions.length > 1}
           />
         ))}
-        <button className="facet-chip" title="Add a version" onClick={() => s().addVersion(prompt.id)}>
-          <Plus size={11} /> version
+        <button className="facet-chip ico-btn" title="Add a version" onClick={() => s().addVersion(prompt.id)}>
+          <PlusIcon size={11} weight="bold" /> version
         </button>
       </div>
 
@@ -374,8 +372,8 @@ function Editor() {
           value={version.text}
           onChange={(e) => s().setVersionText(prompt.id, version.id, e.target.value)}
         />
-        <button className="panel-btn accent pr-copy" title="Copy the prompt text" onClick={copyText}>
-          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy prompt"}
+        <button className="panel-btn accent pr-copy ico-btn" title="Copy the prompt text" onClick={copyText}>
+          {copied ? <CheckIcon size={13} weight="bold" /> : <CopyIcon size={13} />} {copied ? "Copied" : "Copy prompt"}
         </button>
       </div>
 
@@ -397,4 +395,4 @@ export function PromptsView() {
   );
 }
 
-export const PROMPTS_ICON = BookOpen;
+export const PROMPTS_ICON = BookOpenIcon;

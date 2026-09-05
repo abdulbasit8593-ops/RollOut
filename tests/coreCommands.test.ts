@@ -41,6 +41,7 @@ const EXPECTED = [
   "docs.addLine", "docs.deleteLine", "docs.setLineText", "docs.splitLine", "docs.mergeLine", "docs.markBroll", "docs.unmarkBroll", "docs.assignClip",
   "docs.setActiveBroll", "docs.setLineDuration", "docs.setLineModel", "docs.addExtra", "docs.removeExtra", "docs.addMasterPrompt", "docs.setMasterPrompt",
   "docs.deleteMasterPrompt", "docs.focusGroup", "docs.delete", "docs.aiStructure", "docs.exportJson",
+  "history.undo", "history.redo", // FP2-4: the focused surface's undo
   "graph.get", "system.status", "commands.list",
   "run.cancel", "run.cancelAll", "run.show", "system.snapshot",
   "nodes.describe",

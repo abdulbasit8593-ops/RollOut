@@ -4,9 +4,10 @@
  * the shell. Which panel is open (or none = collapsed) and the panel's width
  * live in appStore and persist per user. Every click is a command
  * (`sidebar.toggle` / `sidebar.setPanel`, I18); Ctrl+B collapses / expands.
+ * Strip glyphs come from the host's one resolver (FP2-1b): filled when open.
  */
 import { useRef, useSyncExternalStore, type ComponentType } from "react";
-import { PanelLeftClose } from "lucide-react";
+import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { listSidebarPanels, subscribeUi } from "../kernel/registry/ui";
 import { clampSidebarW, useApp } from "../state/appStore";
 import { run } from "../commands/ui";
@@ -28,8 +29,8 @@ export function LeftDock() {
           const Icon = resolveIcon(p.icon);
           const on = p.id === active;
           return (
-            <button key={p.id} role="tab" aria-selected={on} className={`rail-btn${on ? " on" : ""}`} title={`${p.title}${on ? " — click to collapse (Ctrl+B)" : ""}`} onClick={() => void run("sidebar.toggle", { id: p.id })}>
-              <Icon size={16} />
+            <button key={p.id} role="tab" aria-selected={on} className={`rail-btn ico-btn${on ? " on" : ""}`} title={`${p.title}${on ? " — click to collapse (Ctrl+B)" : ""}`} onClick={() => void run("sidebar.toggle", { id: p.id })}>
+              <Icon size={16} weight={on ? "fill" : "regular"} />
             </button>
           );
         })}
@@ -39,8 +40,8 @@ export function LeftDock() {
           <div className="dock-panel-head">
             <span className="dock-panel-title">{panel.title}</span>
             <span className="grow" />
-            <button className="icon-btn" title="Collapse the sidebar (Ctrl+B)" onClick={() => void run("sidebar.toggle", {})}>
-              <PanelLeftClose size={13} />
+            <button className="icon-btn ico-btn" title="Collapse the sidebar (Ctrl+B)" onClick={() => void run("sidebar.toggle", {})}>
+              <SidebarSimpleIcon size={14} />
             </button>
           </div>
           <div className="dock-panel-body">

@@ -124,14 +124,14 @@ export const SHORTCUTS: ShortcutEntry[] = [
     label: "Undo",
     group: "Edit",
     match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z",
-    action: key("canvas.undo"),
+    action: key("history.undo"), // FP2-4: the focused surface's history (the canvas here; the timeline on the Studio tab)
   },
   {
     keys: "Ctrl + Shift + Z",
     label: "Redo",
     group: "Edit",
     match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y"),
-    action: key("canvas.redo"),
+    action: key("history.redo"),
   },
   {
     keys: "Esc",
@@ -231,6 +231,7 @@ export function dispatchShortcut(e: KeyboardEvent): boolean {
  * they trigger (Phase 2, D4); the editor.* ids are local video-transport
  * keys handled inside the Library editor and the fullscreen overlay. */
 import { create } from "zustand";
+import { getRegisteredKeyAction, listRegisteredKeyActions } from "../kernel/registry/keyActions";
 
 export interface KeyAction {
   id: string;
@@ -300,10 +301,15 @@ export const useKeymap = create<KeymapState>((set) => ({
     }),
 }));
 
+/** every rebindable action: the core list + what plugins registered through ctx.keys (FP2-4) */
+export function listKeyActions(): KeyAction[] {
+  return [...KEY_ACTIONS, ...listRegisteredKeyActions().map((a) => ({ id: a.id, label: a.label, def: a.def }))];
+}
+
 export function keyOf(actionId: string): string {
   const o = useKeymap.getState().overrides[actionId];
   if (o) return o;
-  return KEY_ACTIONS.find((a) => a.id === actionId)?.def ?? "";
+  return KEY_ACTIONS.find((a) => a.id === actionId)?.def ?? getRegisteredKeyAction(actionId)?.def ?? "";
 }
 
 function normalizeKeyName(k: string): string {

@@ -1,38 +1,49 @@
 ---
 name: bcv-plugin-studio
-description: Explains the Studio tab of B-Roll Canvas — the ready-video pool of the open canvas fed by ctx.media.pool() with zero re-reads, named reorderable sequences persisted in broll-studio and played through the fullscreen slot as one cancellable run, the studio.* commands, and the explicit v0 non-goals; use when working on Studio, consuming the media pool from a plugin, or as the reference plugin whose every KERNEL interaction goes through the public PluginContext.
+description: Explains the Studio tab of B-Roll Canvas — since FP2-4 a CapCut-style TIMELINE editor with a preview window: the ready-video pool of the open canvas (ctx.media.pool()), timelines with tracks / clips / trim / speed / volume / transform / keyframes / markers persisted in broll-studio (v2), every operation a studio.* command an agent can dispatch, CapCut's keyboard rebindable through ctx.keys, its own undo history behind Ctrl+Z, and the honest boundary of the reference plugin; use when working on the Studio, cutting a video with an agent, consuming the media pool from a plugin, or copying the plugin-owned-document pattern.
 ---
 
 # Studio
 
-**In one sentence:** every READY video of the open canvas as poster cards, sequences you name and reorder, and a Play that runs the whole cut through the one fullscreen player — the Phase 9 reference plugin.
+**In one sentence:** every READY video of the open canvas as poster cards (the *pool*), a **timeline** across the bottom where you place, cut, trim, move, speed up, mute, keyframe and mark clips on tracks, a **preview window** top right that composites the tracks at the playhead — and every one of those actions is a `studio.*` command, so an agent can cut a video the way a person does.
 
-**The honest boundary of "the reference plugin":** every KERNEL interaction goes through the public `PluginContext` — the pool via `ctx.media.pool()`, commands, events, runs and logging via ctx, ZERO kernel singletons imported (no other core plugin can say that). Three named app-layer exceptions, which in-repo plugins share and an installed third-party bundle cannot reach yet: the view dispatches with the app's `run()` and media hooks (`usePosterUrl` / `useMediaUrl` / `useVideoSlot` — the kernel has no React); the active project id and the fullscreen player come from the app stores (`useProjects` / `useApp` — `setFullscreen` is an I12-exempt surface; a `ctx.project` and a player surface are open SDK gaps, chapter 17); and `broll-studio` registers its closer directly with the kernel databases service (`ctx.databases` does not exist yet).
+## Words first
+
+- **Timeline** — a strip of time. Its **tracks** are rows: overlay video / image tracks and text tracks on top, the ONE **main track** (video) in the middle, audio tracks below. A **clip** is one piece of media placed on a track at `startSec`, playing its source from `inSec` to `outSec` at `speed`; its length on the timeline is `(outSec − inSec) / speed`.
+- **Playhead** — the moment the preview shows. **Preview axis** (S) shows the frame under the mouse instead while you hover the timeline.
+- **Magnet** (P) — the main track closes its gaps by itself: delete a clip and the rest slide left. **Snapping** (N) — a dragged edge pulls to other edges, markers and the playhead. **Linkage** (~) — a video clip and the audio detached from it move together.
+- **Split** (Ctrl+B) cuts at the playhead; **Q / W** delete what is left / right of the playhead; **ripple** delete closes the gap on any track.
+- **Keyframe** — a stored value of opacity, position, scale, rotation or volume at one moment inside a clip; the preview interpolates between keyframes (Alt+K stores the current values at the playhead).
+- **Marker** (M) — a coloured flag on the ruler; **In / Out** (I / O) — a playback range on the ruler.
+- **A sequence IS a timeline**: the Phase 9 words (`studio.createSequence`, `addToSequence`, `moveClip`, `removeClip`) still work — they act on the main track — so saved recipes replay.
 
 ## What it contributes
 
-- One project-scoped tab `studio` (order 15).
-- Commands `studio.listSequences / createSequence / addToSequence / moveClip / removeClip / renameSequence` (agents too) and `studio.deleteSequence / studio.play` (UI only — deleting user data and taking over the screen stay human).
-- Its own database `broll-studio` (one `sequences` store, project-scoped by field; in the factory-reset list; `project.delete` cascades it).
+- The project tab `studio` (order 15) — pool top left, preview + the selected clip's properties top right, the timeline below.
+- 61 `studio.*` commands: the eight Phase 9 ones plus the timeline's (`docs/handbook/command-catalog.md` lists every one with its keys). Editing commands are ONE undo step each; `studio.deleteSequence` and `studio.play` (the fullscreen run) stay UI-only.
+- 53 rebindable keys (CapCut's defaults — Settings → Shortcuts lists them under "Timeline ·"), registered through `ctx.keys.register`.
+- The `studio` **undo provider**: Ctrl+Z / Ctrl+Shift+Z on the Studio tab (and the agent's `undo` tool, and `history.undo`) reach the timeline's own past / future, never the canvas's.
+- Its database `broll-studio` (v2 — a v1 sequence becomes a timeline with one main track on first load).
 
-## The feed contract (P9.3 — read this before consuming the pool)
+## How to cut a video with an agent
 
-- `ctx.media.pool()` → `{ nodeId, nodeType, name, handle, meta }[]`: every READY `genVideo` and `asset` video of the **OPEN canvas**. Piled cards are included (a pile is a layout fact); a ready card that names no source is excluded.
-- **Reactivity:** subscribe to `studio.poolChanged` (the kernel's event — ids only, throttled 100 ms, flushed on canvas switch) and re-read the pool. A plugin must **never emit `studio.poolChanged` itself** — the namespace overlap is deliberate, the event belongs to the kernel.
-- **Zero re-reads:** playback URLs come from the one kernel URL cache (`useMediaUrl(handle)` / `ctx.media.url`), posters by `meta.posterKey` (`usePosterUrl`). Opening Studio after a generation mints each URL once; every later visit is a cache hit — the gate test proves `urls`, `urlCacheMisses` and `probeCacheMisses` stay flat across tab-switch loops (rules 2 and 5).
-- **Durations:** for a generated clip `meta.durationSec` is the REQUESTED length (`requested: true` on its sequence clip), not a probed fact; asset durations are probed.
+1. `studio.listSequences` → pick or `studio.createSequence { name, nodeIds }` (pool ids come from `studio.getTimeline`'s absence… no: from the canvas — `graph.get` or the Studio grid).
+2. `studio.openSequence { sequenceId }` so the rest may omit `sequenceId`.
+3. `studio.getTimeline` → every clip id with its start / end / source range.
+4. Cut: `studio.seek { sec }` then `studio.splitClips`; trim: `studio.trimClip { clipId, inSec, outSec }`; drop a part: `studio.deleteLeft` / `deleteRight` / `removeClips`; move: `studio.moveClipTo { clipId, startSec, trackId? }`; speed / volume / opacity / transform: `studio.setClip { clipId, patch }`; a title: `studio.addTextClip`; a still: `studio.freezeFrame`; sound apart: `studio.detachAudio`; animation: `studio.addKeyframe`.
+5. `studio.getTransport` tells where the playhead is and what is selected; `history.undo` takes the last step back.
 
-## Sequences
+## The preview
 
-A `Sequence` is a named ordered list of clips in `broll-studio`. A clip SNAPSHOTS the durable `MediaHandle` plus name/poster/duration — so a sequence still plays after its canvas card is deleted (the bytes live in the blob store). `in`/`out` fields exist in the type for the future timeline and are unused in v0.
+One `<canvas>` the size of the timeline's frame (1080×1920 by default — `studio.setTimelineProps`). Per visible track, bottom to top, the active clip's media element is drawn with its transform, opacity, crop and incoming transition (crossfade / fade from black); text clips are drawn as text. A `requestAnimationFrame` loop advances the transport and keeps each `<video>` in step with its source time (seek on drift; `playbackRate` = clip speed × rate; backwards shuttling seeks frame by frame). The elements' own audio is the mix (volume keyframed; muted while scrubbing). Every element reports a decoder slot — the timeline may hold **two decoders during a transition** (the FP2-4 amendment to I17, logged in chapter 17).
 
-## Playback
+## The honest boundary of "the reference plugin"
 
-`studio.play` starts ONE kernel run (`studio.playSequence`, cancellable in Processes) and plays through the fullscreen slot: a single `<video>`, `src` swapped clip by clip (`loop: false`, `onEnded` advances — rule 6: decoders are scarce). Closing the player (Esc/✕) cancels the run; unresolvable clips are skipped with a Terminal warning.
+Every KERNEL interaction goes through the public `PluginContext` — the pool via `ctx.media.pool()`, URLs via `ctx.media.url`, commands / events / runs / logging / keys via ctx, blobs (freeze frames) via `ctx.storageBlobs("studio:")`. Two app stores are read directly and documented as such: `useProjects` (the active project id — `ctx.project` exists since FP1-6 and is the next cleanup) and `useApp` (the fullscreen slot for `studio.play`, the view for the keyboard listener). The database is opened with `idb` directly (`ctx.databases.open` is the door for the next plugin).
 
-## v0 NON-goals (the roadmap, not oversights)
+## Honest limits
 
-- No timeline scrubbing engine, no transitions, no export, no in/out trimming — those are future studio items and will slot into runs/workers when they come.
-- No clip SKIPPING during playback (close the player and press Play again) — the transport gains it with the future timeline. A clip that fails to load is skipped automatically, with a Terminal warning.
-- The pool is the OPEN canvas (the kernel feed's scope), not the whole project.
-- Generated clip durations are not probed.
+- No export yet (the compositor is the preview; an ffmpeg export is the next pack's item), no curve speed, no compound clips, no effect / filter / sticker catalogues, no audio waveforms on clips.
+- Playback accuracy follows the browser's decoders: drift is corrected within 0.12 s; very high rates (8×) skip frames.
+- `studio.freezeFrame` captures from the decoder, so it needs the app UI (headless callers get NOT_AVAILABLE).
+- The pool is the OPEN canvas (the kernel feed's scope), not the whole project; generated clip lengths are the REQUESTED ones until probed.

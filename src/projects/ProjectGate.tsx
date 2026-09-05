@@ -4,7 +4,10 @@
  * selectable today; the other eight lanes are visible but locked.
  */
 import { useState } from "react";
-import { FolderOpen, Plus, Trash2 } from "lucide-react";
+import { FilmSlateIcon } from "@phosphor-icons/react/dist/csr/FilmSlate";
+import { FolderOpenIcon } from "@phosphor-icons/react/dist/csr/FolderOpen";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { useProjects } from "./projectsStore";
 import { ENABLED_CATEGORIES, PROJECT_CATEGORIES, type ProjectCategory } from "./types";
 import { run } from "../commands/ui";
@@ -36,7 +39,9 @@ export function ProjectGate() {
   return (
     <div className="gate">
       <div className="gate-box">
-        <div className="gate-brand">B-Roll Canvas</div>
+        <div className="gate-brand with-glyph">
+          <FilmSlateIcon size={22} weight="fill" /> B-Roll Canvas
+        </div>
         <div className="gate-sub">Everything you make lives inside a project.</div>
         <div className="gate-cols">
           <div className="gate-col">
@@ -44,7 +49,7 @@ export function ProjectGate() {
             <div className="gate-list">
               {list.map((p) => (
                 <div key={p.id} className="gate-row" onClick={() => open(p.id)}>
-                  <FolderOpen size={15} />
+                  <FolderOpenIcon size={16} />
                   <span className="gate-row-main">
                     <span className="ell">{p.name}</span>
                     <em>
@@ -52,7 +57,7 @@ export function ProjectGate() {
                     </em>
                   </span>
                   <button
-                    className={`gate-del ${armed === p.id ? "armed" : ""}`}
+                    className={`gate-del ico-btn ${armed === p.id ? "armed" : ""}`}
                     title={armed === p.id ? "Click again to delete the project AND its canvases/documents/sequences" : "Delete project"}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -65,7 +70,7 @@ export function ProjectGate() {
                       }
                     }}
                   >
-                    {armed === p.id ? "Sure?" : <Trash2 size={13} />}
+                    {armed === p.id ? "Sure?" : <TrashSimpleIcon size={13} />}
                   </button>
                 </div>
               ))}
@@ -98,8 +103,8 @@ export function ProjectGate() {
                 );
               })}
             </div>
-            <button className="panel-btn accent gate-create" onClick={() => void create()}>
-              <Plus size={14} /> Create project
+            <button className="panel-btn accent gate-create ico-btn" onClick={() => void create()}>
+              <PlusIcon size={14} weight="bold" /> Create project
             </button>
           </div>
         </div>

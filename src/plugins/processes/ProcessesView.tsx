@@ -14,7 +14,16 @@
  * deactivate) — the proof that contributions work.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Ban, Crosshair, XCircle } from "lucide-react";
+import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
+import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
+import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { PlugsIcon } from "@phosphor-icons/react/dist/csr/Plugs";
+import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
+import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import { runRegistry, type RunView } from "../../kernel/runs/runRegistry";
 import { commandBus } from "../../kernel/commands/bus";
 import { queueStats } from "../gen-kit/jobQueue";
@@ -101,6 +110,23 @@ function HeaderRow() {
   );
 }
 
+/** the glyph a status pill wears (FP2-1b): the running ring spins, the terminal states are filled */
+const STATUS_GLYPH: Record<string, Icon> = {
+  queued: ClockIcon,
+  running: CircleNotchIcon,
+  done: CheckCircleIcon,
+  failed: WarningCircleIcon,
+  cancelled: ProhibitIcon,
+  interrupted: PlugsIcon,
+  stalled: WarningIcon,
+};
+
+function StatusGlyph({ status }: { status: string }) {
+  const Glyph = STATUS_GLYPH[status];
+  if (!Glyph) return null;
+  return <Glyph size={11} weight={status === "done" || status === "failed" || status === "stalled" ? "fill" : "regular"} className={status === "running" ? "ico-spin" : undefined} />;
+}
+
 function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: boolean }) {
   const waited = r.startedAt !== undefined ? r.startedAt - r.createdAt : now - r.createdAt;
   const elapsed = r.startedAt !== undefined ? (r.endedAt ?? now) - r.startedAt : 0;
@@ -113,19 +139,22 @@ function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: bo
       <span className="proc-label ell">{r.label}</span>
       <span className="proc-kind" title={r.pluginId ? `plugin ${r.pluginId}` : "core"}>{r.kind}</span>
       {r.nodeId ? (
-        <button className="chip-btn" title="Show this card on the canvas" onClick={() => void showNode(r)}>
-          <Crosshair size={11} /> card
+        <button className="chip-btn ico-btn" title="Show this card on the canvas" onClick={() => void showNode(r)}>
+          <CrosshairIcon size={11} /> card
         </button>
       ) : (
         <span />
       )}
-      <span className={`proc-status ${statusClass}`}>{r.unresponsive ? "unresponsive" : r.stalled ? "stalled" : r.status}</span>
+      <span className={`proc-status ${statusClass}`}>
+        <StatusGlyph status={statusClass} />
+        {r.unresponsive ? "unresponsive" : r.stalled ? "stalled" : r.status}
+      </span>
       <span className="proc-ms" title="waited for a slot">{secs(waited)}</span>
       <span className="proc-ms" title="running time">{r.startedAt !== undefined ? secs(elapsed) : "—"}</span>
       <span className="proc-note ell">{r.error ? r.error.message : progress}</span>
       {r.cancellable ? (
-        <button className="chip-btn" title="Cancel this run" onClick={() => void cancelRun(r.runId)}>
-          <XCircle size={11} /> Cancel
+        <button className="chip-btn ico-btn" title="Cancel this run" onClick={() => void cancelRun(r.runId)}>
+          <XCircleIcon size={11} /> Cancel
         </button>
       ) : (
         <span />
@@ -174,8 +203,8 @@ function WorkersSection() {
               {w.state === "dead" || w.state === "unavailable" ? (
                 <span />
               ) : (
-                <button className="chip-btn" title="Kill the process — the supervisor restarts it fresh (this is a restart button, not a funeral)" onClick={() => void run("worker.kill", { workerId: w.workerId })}>
-                  <XCircle size={11} /> Kill
+                <button className="chip-btn ico-btn" title="Kill the process — the supervisor restarts it fresh (this is a restart button, not a funeral)" onClick={() => void run("worker.kill", { workerId: w.workerId })}>
+                  <XCircleIcon size={11} /> Kill
                 </button>
               )}
             </div>
@@ -313,11 +342,16 @@ export function ProcessesView() {
         <div className="proc-head">
           <span className="proc-title">Active runs</span>
           <em>{active.length > ACTIVE_CAP ? `${ACTIVE_CAP} of ${active.length}` : active.length}</em>
-          {stalled > 0 && <span className="proc-status stalled">{stalled} stalled — no signal for 2 min</span>}
+          {stalled > 0 && (
+            <span className="proc-status stalled">
+              <WarningIcon size={11} weight="fill" />
+              {stalled} stalled — no signal for 2 min
+            </span>
+          )}
           <span className="grow" />
           {cancellable > 0 && (
-            <button className="chip-btn" title="Cancel every queued or running generation" onClick={() => void run("run.cancelAll", {})}>
-              <Ban size={11} /> Cancel all ({cancellable})
+            <button className="chip-btn ico-btn" title="Cancel every queued or running generation" onClick={() => void run("run.cancelAll", {})}>
+              <ProhibitIcon size={11} /> Cancel all ({cancellable})
             </button>
           )}
         </div>

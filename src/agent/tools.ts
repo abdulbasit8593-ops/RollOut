@@ -256,10 +256,10 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     },
     {
       name: "undo",
-      description: "Undo the most recent snapshot on the open canvas (dispatches canvas.undo; needs an open canvas).",
+      description: "Undo the last step of the focused surface — the canvas on the canvas tab, the Studio timeline on the Studio tab (dispatches history.undo).",
       inputSchema: NO_PARAMS,
       guarded: true,
-      run: async () => await deps.dispatch("canvas.undo", {}, { source: "agent" }),
+      run: async () => await deps.dispatch("history.undo", {}, { source: "agent" }),
     },
     {
       name: "docs_list",

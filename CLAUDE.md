@@ -174,7 +174,24 @@
   After FP2-3: the canvas reads kernel.canvasInput (auto / mouse / trackpad,
   src/canvas/canvasInput.ts — a pure wheel classifier + detector); in
   trackpad mode panOnScroll is on and zoomOnScroll off; Ctrl+wheel zooms in
-  both; zoomOnDoubleClick is off.
+  both; zoomOnDoubleClick is off. After FP2-4: the Studio tab is a TIMELINE
+  editor (src/plugins/studio/timeline/ — model.ts is the schema + pure
+  resolver, ops.ts the pure editing operations, store.ts the documents +
+  the "studio" undo history, commands.ts the 53 studio.* commands, Preview.tsx
+  the canvas compositor, TimelineEditor.tsx the ruler / lanes / drags,
+  keys.ts CapCut's keymap); a sequence IS a timeline (broll-studio v2, v1
+  records migrate on load; the Phase 9 studio.* commands act on the main
+  track); every gesture ends in ONE command (a drag keeps its live offset
+  locally — I19); Ctrl+Z goes through history.undo / history.redo and the
+  undo-provider registry (src/kernel/registry/history.ts — a surface that
+  keeps its own past/future registers with the views it owns; never wire a
+  key straight to canvas.undo again); plugins register rebindable keys with
+  ctx.keys.register (src/kernel/registry/keyActions.ts; ids must be
+  namespaced); the preview may hold TWO decoders during a transition (the
+  I17 amendment; tests/mediaPlane.test.ts rule-6 list names Preview.tsx and
+  capture.ts); Phosphor icons are imported PER ICON PATH
+  (@phosphor-icons/react/dist/csr/<Name>) — never the barrel; a tab id is
+  read from the manifest, never compared as a literal (C20).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

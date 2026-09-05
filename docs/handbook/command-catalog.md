@@ -137,6 +137,15 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `prompts.closePicker` *(plugin: prompts)* | — | none | always | no | Dismiss the prompt picker without picking. |
 | `prompts.sendImageToCanvas` *(plugin: prompts)* | `promptId` `imageId` `versionId?` | internal | canvasOpen | yes | Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab. |
 
+## `history.*`
+
+FP2-4 — undo for the FOCUSED surface: the canvas on the canvas tab, the Studio timeline on the Studio tab (the undo-provider registry, `src/kernel/registry/history.ts`). Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y and the agent's `undo` tool route here; `canvas.undo` / `canvas.redo` stay as the canvas's own doors.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `history.undo` | — | none | projectOpen | yes | Undo the last step of the focused surface; the result names the provider that answered (canvas, studio …) or null when the focused view keeps no history. |
+| `history.redo` | — | none | projectOpen | yes | Redo the last undone step of the focused surface. |
+
 ## `docs.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -310,7 +319,65 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | `studio.removeClip` *(plugin: studio)* | `sequenceId` `index` | none | projectOpen | yes | Remove the clip at a 0-based position (the clip's bytes are untouched — only the list entry goes). |
 | `studio.renameSequence` *(plugin: studio)* | `sequenceId` `name` | none | projectOpen | yes | Give a sequence a new name. |
 | `studio.deleteSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Forget a sequence (its clips' bytes are untouched). UI only — deleting user data is a human decision. |
-| `studio.play` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Play the whole sequence through the fullscreen player as ONE cancellable run (the ✕ in Processes, or close the player). UI only. |
+| `studio.play` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Play the main track through the fullscreen player as ONE cancellable run (the ✕ in Processes, or close the player). UI only. |
+
+FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with trim / speed / volume / transform / keyframes, markers, In / Out). Editing commands are one undo step each (`internal` — the timeline's own history, Ctrl+Z on the Studio tab); transport, selection and view commands are `none`. `sequenceId` defaults to the timeline open in the Studio tab; `clipIds` defaults to the selection.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `studio.getTimeline` *(plugin: studio)* | `sequenceId?` | none | projectOpen | yes | The whole timeline: tracks (top to bottom), every clip with its id, start / end, source range, speed, volume, transform, keyframes; markers; settings; In / Out. No file paths. |
+| `studio.getTransport` *(plugin: studio)* | — | none | projectOpen | yes | The playhead, playing / rate, the selection, the clips under the playhead, the tool and the zoom. |
+| `studio.openSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | yes | Make a timeline the one the Studio tab shows and the other studio.* commands act on by default. |
+| `studio.addClips` *(plugin: studio)* | `sequenceId?` `nodeIds` `trackId?` `atSec?` | internal | projectOpen | yes | Place READY pool videos on a track (the main track by default) at a time (the track's end by default). |
+| `studio.addTextClip` *(plugin: studio)* | `sequenceId?` `text?` `trackId?` `atSec?` `durationSec?` | internal | projectOpen | yes | Put a title on a text track (made above the video when none exists) at a time (the playhead by default). |
+| `studio.splitClips` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` `all?` | internal | projectOpen | yes | Cut clips in two at a time: the named clips, else the selection, else every clip under that time (Ctrl+B / Ctrl+Shift+B). |
+| `studio.deleteLeft` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip before a time (Q). |
+| `studio.deleteRight` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip after a time (W). |
+| `studio.removeClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `ripple?` | internal | projectOpen | yes | Delete clips; the magnet closes the gap on the main track, ripple closes it elsewhere (Delete / Ctrl+Shift+D). |
+| `studio.cutClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Copy the clips to the Studio clipboard and remove them (Ctrl+X). |
+| `studio.moveClipTo` *(plugin: studio)* | `sequenceId?` `clipId` `startSec` `trackId?` | internal | projectOpen | yes | Put a clip at a time, optionally on another track; groups and linked audio follow; the magnet reorders the main track; an overlap elsewhere is refused. |
+| `studio.trimClip` *(plugin: studio)* | `sequenceId?` `clipId` `inSec?` `outSec?` | internal | projectOpen | yes | Change a clip's source In / Out; trimming In keeps the clip's end, trimming Out keeps its start. |
+| `studio.duplicateClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Copy clips right after themselves (Ctrl+D). |
+| `studio.copyClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | none | projectOpen | yes | Copy clips to the Studio clipboard (Ctrl+C). |
+| `studio.pasteClips` *(plugin: studio)* | `sequenceId?` `atSec?` `trackId?` | internal | projectOpen | yes | Place the copied clips at a time (the playhead by default) on their original tracks when they exist (Ctrl+V). |
+| `studio.setClip` *(plugin: studio)* | `sequenceId?` `clipId` `patch` | internal | projectOpen | yes | Change one clip: name, speed, volume, muted, opacity, enabled, transform, crop, text, transitionIn — only the fields given. |
+| `studio.setClipsEnabled` *(plugin: studio)* | `sequenceId?` `clipIds?` `enabled` | internal | projectOpen | yes | Activate / deactivate clips (a deactivated clip stays but neither plays nor exports — V). |
+| `studio.toggleMute` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Flip the sound of the clips (Ctrl+M). |
+| `studio.rotateClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `degrees` | internal | projectOpen | yes | Add degrees to the clips' rotation (R = 90°). |
+| `studio.flipClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `axis` | internal | projectOpen | yes | Mirror the clips horizontally or vertically. |
+| `studio.addTrack` *(plugin: studio)* | `sequenceId?` `kind` `name?` | internal | projectOpen | yes | Add a video / text track above the main track, or an audio track below. |
+| `studio.removeTrack` *(plugin: studio)* | `sequenceId?` `trackId` | internal | projectOpen | yes | Remove a track and its clips (never the main track). |
+| `studio.setTrack` *(plugin: studio)* | `sequenceId?` `trackId` `patch` | internal | projectOpen | yes | Rename, mute, hide or lock a track. |
+| `studio.moveTrack` *(plugin: studio)* | `sequenceId?` `trackId` `toIndex` | internal | projectOpen | yes | Reorder tracks (video / text above the main track, audio below). |
+| `studio.addMarker` *(plugin: studio)* | `sequenceId?` `sec?` `color?` `label?` `nextColor?` | internal | projectOpen | yes | Put a marker on the ruler (M; Alt+M cycles the colour). |
+| `studio.setMarker` *(plugin: studio)* | `sequenceId?` `markerId` `patch` | internal | projectOpen | yes | Move, recolour or label a marker. |
+| `studio.removeMarker` *(plugin: studio)* | `sequenceId?` `markerId` | internal | projectOpen | yes | Take a marker off the ruler. |
+| `studio.groupClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Make clips move together (Ctrl+G). |
+| `studio.ungroupClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Let grouped clips move on their own (Ctrl+Shift+G). |
+| `studio.linkClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Link a video and an audio clip so the linkage toggle moves them together (Ctrl+L). |
+| `studio.unlinkClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Break the link between clips. |
+| `studio.detachAudio` *(plugin: studio)* | `sequenceId?` `clipId?` | internal | projectOpen | yes | Split a video clip's sound onto an audio track as its own clip, linked to the video (Ctrl+Shift+S). |
+| `studio.addKeyframe` *(plugin: studio)* | `sequenceId?` `clipId` `atSec?` `props` | internal | projectOpen | yes | Store property values (opacity, x, y, scale, rotation, volume) at a moment inside a clip; values between keyframes are interpolated. |
+| `studio.keyframeHere` *(plugin: studio)* | `sequenceId?` `clipId?` | internal | projectOpen | yes | Store the clip's current values as a keyframe at the playhead (Alt+K). |
+| `studio.setKeyframe` *(plugin: studio)* | `sequenceId?` `clipId` `keyframeId` `patch` | internal | projectOpen | yes | Move a keyframe or change its values. |
+| `studio.removeKeyframe` *(plugin: studio)* | `sequenceId?` `clipId` `keyframeId` | internal | projectOpen | yes | Delete a keyframe. |
+| `studio.freezeFrame` *(plugin: studio)* | `sequenceId?` `clipId?` `atSec?` `durationSec?` | internal | projectOpen | yes | Split a video clip at a time and insert a still of that frame between the halves (captured from the clip's decoder; UI-side). |
+| `studio.setSettings` *(plugin: studio)* | `sequenceId?` `patch` | internal | projectOpen | yes | The toggles: magnet (P), snapping (N), linkage (~), previewAxis (S). |
+| `studio.setInOut` *(plugin: studio)* | `sequenceId?` `inSec?` `outSec?` | internal | projectOpen | yes | The playback range on the ruler; null clears. |
+| `studio.setInOutAtPlayhead` *(plugin: studio)* | `sequenceId?` `which` | internal | projectOpen | yes | Set the In (I) or Out (O) point where the playhead is. |
+| `studio.setTimelineProps` *(plugin: studio)* | `sequenceId?` `patch` | internal | projectOpen | yes | Rename the timeline or change its frame rate / frame size. |
+| `studio.seek` *(plugin: studio)* | `sec?` `deltaFrames?` `to?` | none | projectOpen | yes | Move the playhead: to a time, by frames, or to start / end / prevCut / nextCut / prevMarker / nextMarker / in / out. |
+| `studio.playPreview` *(plugin: studio)* | `rate?` `fromIn?` `loop?` | none | projectOpen | yes | Start the preview from the playhead (or the In point) at a rate. |
+| `studio.pausePreview` *(plugin: studio)* | — | none | projectOpen | yes | Stop the preview where it is (K). |
+| `studio.togglePlay` *(plugin: studio)* | — | none | projectOpen | yes | Space: pause when playing, play otherwise. |
+| `studio.shuttle` *(plugin: studio)* | `dir` | none | projectOpen | yes | J / K / L: each press doubles the rate in that direction; stop pauses. |
+| `studio.select` *(plugin: studio)* | `sequenceId?` `clipIds` `mode?` | none | projectOpen | yes | Set, add to or toggle the clip selection. |
+| `studio.selectAll` *(plugin: studio)* | `sequenceId?` | none | projectOpen | yes | Select every clip (Ctrl+A). |
+| `studio.selectSide` *(plugin: studio)* | `sequenceId?` `side` `atSec?` | none | projectOpen | yes | [ / ]: select everything left / right of the playhead. |
+| `studio.deselect` *(plugin: studio)* | — | none | projectOpen | yes | Clear the selection (Alt+X / Esc). |
+| `studio.setTool` *(plugin: studio)* | `tool` | none | projectOpen | yes | select (A) or split (B — a click cuts). |
+| `studio.zoom` *(plugin: studio)* | `pxPerSec?` `factor?` `fit?` | none | projectOpen | yes | Zoom the timeline: an absolute scale, a factor (Ctrl+= / Ctrl+−), or fit into a width. |
+| `studio.zoomFit` *(plugin: studio)* | — | none | projectOpen | yes | Fit the whole timeline in the Studio tab (Shift+Z). |
 
 ## `recipes.*`
 
@@ -342,4 +409,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_136 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_138 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

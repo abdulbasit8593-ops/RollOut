@@ -4,7 +4,9 @@
  * (Ctrl+T, Ctrl+Tab and Ctrl+1..9 do the keyboard versions.)
  */
 import { useState } from "react";
-import { CopyPlus, Plus, Trash2 } from "lucide-react";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { useApp } from "../state/appStore";
 import { run } from "../commands/ui";
 
@@ -51,17 +53,17 @@ export function TabsBar() {
             )}
           </div>
         ))}
-        <button className="icon-btn tab-new" title="New canvas (Ctrl+T)" onClick={() => void run("workspace.createCanvas")}>
-          <Plus size={15} />
+        <button className="icon-btn ico-btn tab-new" title="New canvas (Ctrl+T)" onClick={() => void run("workspace.createCanvas")}>
+          <PlusIcon size={15} />
         </button>
       </div>
       <div className="tab-actions">
-        <button className="icon-btn" title="Duplicate this canvas" onClick={() => void run("workspace.duplicateCanvas")}>
-          <CopyPlus size={15} />
+        <button className="icon-btn ico-btn" title="Duplicate this canvas" onClick={() => void run("workspace.duplicateCanvas")}>
+          <CopyIcon size={15} />
         </button>
         <span className="del-wrap">
-        <button className="icon-btn danger" title="Delete this canvas" onClick={() => setDelMenu((v) => !v)}>
-          <Trash2 size={15} />
+        <button className="icon-btn ico-btn danger" title="Delete this canvas" onClick={() => setDelMenu((v) => !v)}>
+          <TrashSimpleIcon size={15} />
         </button>
         {delMenu && (
           <div className="del-menu" onMouseLeave={() => setDelMenu(false)}>

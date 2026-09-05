@@ -64,7 +64,14 @@ export function useShortcuts(): void {
       if (useProjects.getState().activeId === null) return;
       // The Library has its own simple interactions — canvas shortcuts
       // (tools, delete, duplicate…) must not fire underneath it.
-      if (app.view !== "canvas") return;
+      if (app.view !== "canvas") {
+        // FP2-4: undo / redo reach the focused surface on every tab (the timeline on Studio); the rest of the table is the canvas's
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === "z" || (!e.shiftKey && e.key.toLowerCase() === "y"))) {
+          asKeyboard(e.shiftKey || e.key.toLowerCase() === "y" ? "history.redo" : "history.undo");
+          e.preventDefault();
+        }
+        return;
+      }
 
       if (matchesKey(e, "sidebar.toggle")) {
         asKeyboard("sidebar.toggle", {}); // FP1-4: the left dock

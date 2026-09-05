@@ -3,6 +3,7 @@
  * keymap.ts, so it can never drift out of date (every row dispatches a command
  * since Phase 2; Ctrl+K lists ALL commands, on every tab).
  */
+import { KeyboardIcon } from "@phosphor-icons/react/dist/csr/Keyboard";
 import { useApp } from "../state/appStore";
 import { SHORTCUTS } from "./keymap";
 
@@ -16,7 +17,9 @@ export function Cheatsheet() {
   return (
     <div className="modal-backdrop" onClick={() => toggle(false)}>
       <div className="cheatsheet" onClick={(e) => e.stopPropagation()}>
-        <h2>Keyboard shortcuts</h2>
+        <h2 className="with-glyph">
+          <KeyboardIcon size={17} /> Keyboard shortcuts
+        </h2>
         <div className="hint">
           Wheel zooms · middle/right drag pans · Shift-click multi-selects. Ctrl+W is deliberately unbound —
           delete canvases from the tab strip. Ctrl+K opens the command palette on every tab.

@@ -6,6 +6,9 @@
  * clipboard (the shell has no browser-opener permission — by design).
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PuzzlePieceIcon } from "@phosphor-icons/react/dist/csr/PuzzlePiece";
 import { resolveDocLink, searchDocs } from "../../kernel/docs/docsIndex";
 import { useApp } from "../../state/appStore";
 import { MarkdownView } from "./render";
@@ -60,7 +63,10 @@ export function DocsHubView() {
         />
         {s.query.trim() !== "" ? (
           <>
-            <div className="dh-group">{s.hits.length} result{s.hits.length === 1 ? "" : "s"}</div>
+            <div className="dh-group">
+              <MagnifyingGlassIcon size={12} />
+              {s.hits.length} result{s.hits.length === 1 ? "" : "s"}
+            </div>
             {s.hits.map((h) => (
               <button key={h.id + (h.slug ?? "")} className={`dh-row${h.id === s.selectedId ? " on" : ""}`} onClick={() => select(h.id, h.slug)}>
                 {h.title} <span className="dh-hit-snippet">{h.groupTitle}{h.snippet ? ` — ${h.snippet}` : ""}</span>
@@ -71,6 +77,7 @@ export function DocsHubView() {
           s.groups.map((g) => (
             <div key={g.id}>
               <div className="dh-group">
+                {g.version ? <PuzzlePieceIcon size={12} /> : <BookOpenIcon size={12} />}
                 {g.title}
                 {g.version && <span className="dh-badge">v{g.version}</span>}
               </div>

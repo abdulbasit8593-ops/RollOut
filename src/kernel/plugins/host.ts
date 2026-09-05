@@ -24,6 +24,7 @@ import { registerDataType, unregisterDataType } from "../registry/dataTypes";
 import { registerNodeType, unregisterNodeType } from "../registry/nodeTypes";
 import { registerExecutor, executorFor } from "../registry/executors";
 import { registerOverlay, registerPanel, registerSidebarPanel, registerTab } from "../registry/ui";
+import { registerKeyActions } from "../registry/keyActions";
 import { registerSettingsSection } from "../registry/settingsSections";
 import { registerInspectorSection } from "../registry/inspectorSections";
 import { openPluginDatabase } from "../services/pluginDb";
@@ -234,6 +235,15 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       // FP1-6: the sugar names of spec 6.1 over the same two registries
       inspector: { registerSection: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
       sidebar: { registerPanel: (s) => void guarded(() => registerSidebarPanel({ ...s, pluginId: id })) },
+      // FP2-4: rebindable key actions, namespaced like commands; they leave with the plugin
+      keys: {
+        register: (actions) => {
+          for (const a of actions) {
+            if (!a.id.startsWith(`${ns}.`)) throw new KernelError("BAD_MANIFEST", `Key action "${a.id}" must start with "${ns}.".`, `Plugin "${id}" owns the ${ns}.* namespace.`);
+          }
+          void guarded(() => registerKeyActions(actions.map((a) => ({ ...a, pluginId: id }))));
+        },
+      },
       project: {
         current: () => deps.project?.current() ?? null,
         onChange: (cb) => guarded(() => (deps.project ? deps.project.subscribe(() => cb(deps.project!.current())) : () => {})),

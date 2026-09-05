@@ -1,13 +1,18 @@
 /**
- * Activation of the Studio plugin (Phase 9): the project-scoped tab, eight
- * commands, and the pool feed — refreshed from `ctx.media.pool()` whenever
- * the kernel announces `studio.poolChanged` (generate a video on the canvas,
- * switch to Studio: it is already there) or a canvas opens. Studio itself
- * NEVER emits `studio.poolChanged` — that event is the kernel's.
+ * Activation of the Studio plugin (Phase 9 → FP2-4): the project-scoped tab
+ * (the timeline editor with its preview), the Phase 9 sequence commands, the
+ * timeline's commands, the CapCut keymap (rebindable through ctx.keys), the
+ * "studio" undo provider (Ctrl+Z on the Studio tab), and the pool feed —
+ * refreshed from `ctx.media.pool()` whenever the kernel announces
+ * `studio.poolChanged` or a canvas opens. Studio itself NEVER emits
+ * `studio.poolChanged` — that event is the kernel's.
  */
 import type { Activate } from "../../kernel/plugins/context";
 import { manifest } from "./manifest";
 import { registerStudioCommands } from "./commands";
+import { registerTimelineCommands } from "./timeline/commands";
+import { TIMELINE_KEYS } from "./timeline/keys";
+import { armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
 import { configureStudio, initStudio, loadSequences, useStudio } from "./store";
 
@@ -16,6 +21,9 @@ export const activate: Activate = (ctx) => {
   const tab = manifest.contributes.tabs![0];
   ctx.tabs.add({ ...tab, component: StudioView });
   registerStudioCommands(ctx);
+  registerTimelineCommands(ctx);
+  ctx.keys.register(TIMELINE_KEYS.map(({ id, label, def }) => ({ id, label, def })));
+  const disarmHistory = armTimelineHistory();
   useStudio.getState().refreshPool();
   ctx.events.on("studio.poolChanged", () => useStudio.getState().refreshPool());
   ctx.events.on("canvas.opened", () => {
@@ -23,8 +31,12 @@ export const activate: Activate = (ctx) => {
     void loadSequences(); // a project switch lands here too (openCanvas) — the sequence list follows the project
   });
   void initStudio().catch((e) => ctx.log.warn("could not read broll-studio — sequences will load on the next open", e instanceof Error ? e.message : String(e)));
-  ctx.log.debug("Studio tab, 8 commands, pool feed subscribed");
-  return () => configureStudio(null);
+  ctx.log.debug(`Studio tab, ${manifest.contributes.commands!.length} commands, ${TIMELINE_KEYS.length} keys, pool feed subscribed`);
+  return () => {
+    disarmHistory();
+    useTimeline.getState().setTransport({ playing: false, rate: 0 });
+    configureStudio(null);
+  };
 };
 
 export { manifest };
