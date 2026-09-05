@@ -454,6 +454,35 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-05 | (review round) `nameInfo` drops its dead `libSize` branch: the size fact is the Library section's alone | a `undefined as number` placeholder rendering nothing was noise | re-adding a seam read for one number |
 | 2026-09-05 | **Remaining unconverted slices** (re-listed per the gate): Documents (DocsView ~1,000 lines; `docsStore` reached by canvasBuilder, the Terminal's Doc JSON, the prompt picker; it now reads the Library through the seam) and Canvas (kernel-adjacent) | each is a phase of its own | — |
 
+### Feature Pack 2 — FP2-0 … FP2-3: bugs, Graphite, Documents as commands, trackpad (2026-09-05)
+
+- The working plan: `docs/design/plans/2026-09-05-fp2-plan.md` (the user's second list, in their order). Four investigations ran first (the poster pipeline, the theme tokens, the Documents actions + boot chain + canvas input, the Studio plugin) and the CapCut research went to `docs/design/timeline-research.md` for FP2-4.
+- **FP2-0, the Library spinner**: three regressions of the FP1-6 move — `useMediaUrl` (which replaced `usePosterUrl` in the grid card) had no `.catch`, no key-scoped state and no wiring import, so a failed poster read was an unhandled rejection and `null` for ever; a failed probe was a `console.warn` that left `probeQueued` set; and the card's spinner was literally `posterUrl == null`, with no third state. Also found: the canvas Library panel wrote `mediaKind: "image"` into the GLOBAL filters, so the Library tab showed "Nothing matches" over a directory of videos; the gallery migration's `localStorage` calls sat outside their try.
+- **FP2-0, thumbnail quality**: one function makes every poster (`src/media/probe.ts`) — it was 340 px, JPEG 0.72, one `drawImage` pass; the Library card at the slider maximum on a 150 % display asked for 480 device px from a 191 px source. Now 1280 px, 0.9, stepped downscale, a black lead-in retried, `crossOriginFor` instead of an unconditional `crossOrigin` (a tainted 1×1 readback threw and lost the poster). Graded thumbnails follow. A disk image on the canvas shows itself. The hygiene card regenerates old libraries.
+- **FP2-0, startup**: the window painted WebView2's white until `styles.css` loaded (the body background lived in a JS-imported stylesheet; the Google Fonts link was render-blocking; `tauri.conf.json` set no `backgroundColor`). `index.html` carries the splash with inline CSS; `BootSplash.tsx` reuses its classes and names each step of the boot chain (`appStore.bootStage`); the window opens maximized.
+- **FP2-1, Graphite**: the "blue" the user saw was the Slate theme (blue accent) — the default was green-black with an orange accent. Graphite is the default (66 tokens: + `--scrollbar-hover`, `--info`, `--slot`, `--text-on-accent`), Forest keeps the old palette, Slate is gone, the literal baseline shrank 114 → 92, the TS minimap fallbacks went neutral. Phosphor icons enter for the chrome; **per-icon import paths only** — the barrel re-exports every icon and cost vitest 5 s of transform per file that touched it (the catalog test timed out).
+- **FP2-2, Documents as commands**: of ~40 actions, three went through the bus. `src/commands/defs/docs.ts` adds 28 (`docs.*`); the tab dispatches them; `useDraft` commits text after a pause / on blur; the word slider commits once per drag; `docs.markBroll` takes the words (`text`, `occurrence`) as well as offsets. The store gained `importText` / `importParas` (the upload path minus the picker). Roster 108 → 136.
+- **FP2-3, trackpad**: `panOnScroll` was off and `zoomOnScroll` on, so every two-finger swipe zoomed. `src/canvas/canvasInput.ts` classifies wheel events (pure, tested), `kernel.canvasInput` chooses auto / mouse / trackpad, Settings → Canvas navigation shows what was detected.
+- Tests 89 files / 690 → 92 files / 705 (+ `fp2.posters`, `canvasInput`, `docs.commands`).
+
+**FP2-0 … FP2-3 decision log additions:**
+
+| Date | Decision | Why | Rejected |
+| --- | --- | --- | --- |
+| 2026-09-05 | "Start in full screen" = `maximized: true` (decorations kept) | the OS title bar and the window buttons stay usable; kiosk fullscreen hides them | `fullscreen: true` |
+| 2026-09-05 | The splash is static HTML + inline CSS in `index.html`, handed over to `BootSplash.tsx` with the same class names | it must paint before the bundle exists; one look for both halves | a JS-only overlay (paints after the 1.5 MB bundle) |
+| 2026-09-05 | Posters are 1280 px / 0.9 for every producer; old libraries regenerate on demand | one constant fixes the grid, the cards and the panes; posters are content-keyed and never GC'd, so a migration would re-read every clip at boot | a per-surface size; automatic regeneration |
+| 2026-09-05 | A Library card has three states: poster / spinner (a key or a probe in flight) / a RETRY button | an endless spinner was the defect; a failure now says so and offers the next step | a toast per failed probe |
+| 2026-09-05 | The Library tab resets filters an embed left behind (`embedOwnsFilters`) | the canvas panel's "images only" silently emptied the tab | per-embed filter state (a larger refactor of `useFilteredItems`) |
+| 2026-09-05 | Graphite is the default; Forest keeps the old palette; Slate is removed; the accent is white with `--text-on-accent` for filled controls | the user's ask: shades of black and white, no blue; a white accent needs dark ink on filled buttons | keeping Slate as an option |
+| 2026-09-05 | `@phosphor-icons/react` is the one new dependency, imported per icon | the user asked for icons from other libraries; heroicons-animated needs `motion` plus copied components; the barrel import is a vitest-time hazard | react-icons (no duotone); heroicons-animated |
+| 2026-09-05 | Documents commands are `undo: "none"`; `docs.delete` / `aiStructure` / `exportJson` are UI-only | the docs store keeps no history (recorded limit); deleting a document and spending the OpenRouter key are the user's decisions | canvas-style snapshots for documents |
+| 2026-09-05 | `docs.markBroll` accepts the words (`text`, `occurrence`) — case-sensitive first, then case-insensitive — as well as offsets | an agent should never compute character offsets | offsets only |
+| 2026-09-05 | Text fields commit through `useDraft` (400 ms pause or blur); the word slider once per drag | one action-log row per edit, not per keystroke | a command per keystroke |
+| 2026-09-05 | `kernel.canvasInput` defaults to auto with a majority-of-four wheel classifier; Ctrl+wheel zooms in both modes; double-click zoom is off | a laptop must work without a setting; a mouse user keeps "wheel = zoom" | trackpad mode by default (mouse users would lose wheel zoom) |
+
+**Vocabulary (FP2):** `bootStage` / `BootSplash` / `BOOT_STEPS` · `POSTER_MAX` / `POSTER_QUALITY` / `posterSize` · `reprobe` / `posterMissing` / `regenerateThumbnails` / `embedOwnsFilters` · `FOREST_TOKENS` / `--text-on-accent` / `--info` / `--slot` / `--scrollbar-hover` · `docs.*` (28) / `useDraft` / `importText` / `importParas` / `rangeFor` · `classifyWheel` / `createInputDetector` / `useCanvasInput` / `kernel.canvasInput`.
+
 **Vocabulary (FP1-6):** `libraryAccess` / `setLibraryAccess` / `useLibraryAccess` / `LibraryStoreView` (`state/libraryAccess.ts`) · `LibraryItem` / `LibraryRoot` / `LibraryEmbed` (`kernel/protocol/libraryTypes.ts`) · `openPluginDatabase` / `PluginDatabase` (`kernel/services/pluginDb.ts`) · `ctx.project` / `ctx.databases` / `ctx.media.useUrl` / `ctx.inspector` / `ctx.sidebar` · `BCV.useMediaUrl` · `ItemPreview` / `ItemMetaForm` / `LibraryMetaSection` / `configureLibrary` / `useLibraryPoster` / `registerLibraryCommands` (`src/plugins/library/`) · `library.setItemEdit`.
 
 **Vocabulary (FP1-5):** `ui.dock` · `dockItemsFrom` / `allDockItems` / `parseDockConfig` / `useDockGroups` / `useAllDockItems` (`canvas/dockItems.ts`) · `DockItemsSection` (`canvas/dockSettings.tsx`) · `startDockDrag(item, …)` · the `kernel.dockItems` setting.
@@ -629,7 +658,7 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | `loadSettingsAndApply` | `state/settingsWiring.ts` | the first boot step |
 | `FLOW_SETTINGS`, `applyFlowSettings`, `watchFlowSettings`, `SPEND_WORD` | `gen/flow/flowSettings.ts` | the FlowPilot section |
 | `resolveOpenRouterKey` | `docs/openrouterKey.ts` | the declared secret ONLY (the env fallback was removed in Phase 8, Q3) |
-| `DEFAULT_TOKENS`, `SLATE_TOKENS`, `registerBuiltInThemes` | `theme/themes.ts` | the token maps |
+| `DEFAULT_TOKENS` (Graphite), `FOREST_TOKENS`, `registerBuiltInThemes` | `theme/themes.ts` | the token maps (FP2-1: Slate removed) |
 | `cssToken`, `useThemeVersion` | `theme/cssToken.ts`, `theme/useThemeVersion.ts` | tokens from JS |
 | `channelOf`, `channelsOf`, `visibleEntries` | `plugins/terminal/store.ts` | the Terminal channels |
 

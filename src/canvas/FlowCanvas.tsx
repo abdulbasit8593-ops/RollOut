@@ -17,6 +17,7 @@ import { useStoreApi, SelectionMode, Background,
   type Node,
   type ReactFlowInstance, } from "@xyflow/react";
 import { useApp } from "../state/appStore";
+import { useCanvasInput } from "./canvasInput";
 import { planDuration, planModel, planQuantity } from "../plugins/gen-kit/batchOps";
 import { dispatch } from "../kernel/commands/bus";
 import { run } from "../commands/ui";
@@ -217,6 +218,7 @@ export function FlowCanvas() {
   const spaceHeld = useApp((s) => s.spaceHeld);
   const setInteracting = useApp((s) => s.setInteracting);
   const handActive = tool === "hand" || spaceHeld;
+  const trackpad = useCanvasInput().mode === "trackpad"; // FP2-3: swipe pans + pinch zooms on a trackpad; the wheel zooms on a mouse
   const connectFrom = useRef<string | null>(null);
   const rfStore = useStoreApi();
   const selIdsJoined = useCanvas((s) => s.nodes.filter((n) => n.selected).map((n) => n.id).join(","));
@@ -461,6 +463,13 @@ export function FlowCanvas() {
         panOnDrag={handActive ? true : [1, 2]}
         selectionOnDrag={!handActive}
         nodesDraggable={!handActive}
+        // FP2-3: a trackpad's two-finger swipe pans (both axes, at full speed) and its pinch — Ctrl+wheel to the browser — zooms;
+        // a mouse keeps "wheel = zoom". Double-click zoom is off in both: node double-click opens the fullscreen viewer.
+        panOnScroll={trackpad}
+        panOnScrollSpeed={1}
+        zoomOnScroll={!trackpad}
+        zoomOnPinch
+        zoomOnDoubleClick={false}
         deleteKeyCode={null} // Delete goes through our keymap (clean undo history)
         multiSelectionKeyCode="Shift"
         minZoom={0.05}

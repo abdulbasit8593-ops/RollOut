@@ -155,6 +155,26 @@
   ctx.sidebar.registerPanel; library.* are plugin commands (108 core + 5).
   ALL SEVEN PHASES OF FEATURE PACK 1 ARE BUILT (2026-09-05); the user's smoke
   rounds are pending.
+- Feature Pack 2 (docs/design/plans/2026-09-05-fp2-plan.md, commits `fp2-N:`).
+  After FP2-0: posters are 1280 px / quality 0.9 (src/media/probe.ts —
+  POSTER_MAX; graded thumbs follow) and a probe asks for CORS only off-origin
+  (crossOriginFor); a Library card with no poster and no probe running shows
+  a RETRY, never an endless spinner (reprobe / posterMissing /
+  regenerateThumbnails in libraryStore); useMediaUrl catches + scopes like
+  usePosterUrl; index.html carries the static splash (same classes as
+  BootSplash.tsx — keep them in step) and the window opens maximized with a
+  dark backgroundColor. After FP2-1: the default theme is GRAPHITE (neutral
+  grays, a white accent, --text-on-accent for accent-filled controls; 66
+  tokens); the old palette is the Forest theme; NO blue anywhere by design;
+  @phosphor-icons/react is the second icon library (the chrome), lucide the
+  long tail. After FP2-2: every Documents-tab action is a docs.* command
+  (src/commands/defs/docs.ts; the store keeps no history → undo:"none");
+  DocsView dispatches them — text fields commit via useDraft (pause / blur),
+  never per keystroke; docs.delete / aiStructure / exportJson are UI-only.
+  After FP2-3: the canvas reads kernel.canvasInput (auto / mouse / trackpad,
+  src/canvas/canvasInput.ts — a pure wheel classifier + detector); in
+  trackpad mode panOnScroll is on and zoomOnScroll off; Ctrl+wheel zooms in
+  both; zoomOnDoubleClick is off.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

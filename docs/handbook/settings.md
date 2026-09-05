@@ -47,6 +47,18 @@ A secret value never appears in an event payload (the DEV guard refuses string v
 | `settings.clearSecrets { confirm: "FORGET" }` | the UI only | forgets every secret |
 | `settings.listPlugins` | agents too | every plugin's status and error |
 
+## Canvas navigation (FP2-3)
+
+The **Canvas navigation** card chooses how the canvas reads your scrolling — one setting, `kernel.canvasInput`:
+
+| Value | What the canvas does |
+| --- | --- |
+| `auto` (default) | watches the wheel events: whole notches of ±100 / ±120 on one axis mean a **mouse**; small, fractional or two-axis deltas mean a **trackpad**. The mode flips live; the card shows which was detected. |
+| `mouse` | the wheel zooms; drag with the middle or right button, or hold Space, to pan |
+| `trackpad` | a two-finger swipe pans (both axes), a pinch zooms |
+
+Ctrl + wheel zooms in every mode; double-click on the empty canvas never zooms (node double-click opens the fullscreen viewer). The rule lives in `src/canvas/canvasInput.ts` (`classifyWheel`, pure and tested) and the card writes through `settings.set`, so an agent can switch it too.
+
 ## Dock items (FP1-5)
 
 The **Dock items** card lists every node-type button the bottom dock can show (the manifests declare them — `node-types.md`, `ui.dock`): a Show checkbox and up / down arrows per button, and "Reset to the declared layout". It edits ONE setting, `kernel.dockItems` (JSON `{ hidden, order }` of node type ids), through `settings.set` — the same door an agent uses. The Select and Hand tools are not listed; they always stay.

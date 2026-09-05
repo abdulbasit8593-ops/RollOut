@@ -21,7 +21,7 @@ settingsService.configure({
 
 // the app's own settings ("kernel" is the pseudo-plugin)
 settingsService.registerSettings("kernel", "B-Roll Canvas", [
-  { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default green-black theme.", default: "default" },
+  { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default Graphite theme.", default: "default" },
   {
     key: "workerHash",
     type: "boolean",
@@ -39,6 +39,15 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     label: "Dock items",
     description: "Which node-type buttons the bottom dock shows and in what order, as JSON { hidden: [...], order: [...] } of node type ids. Unset = every declared item in its declared order. Edit it in Settings → Dock items.",
     default: "",
+  },
+  // FP2-3: how the canvas reads scrolling (Settings → Canvas navigation)
+  {
+    key: "canvasInput",
+    type: "enum",
+    label: "Canvas input device",
+    description: "auto = watch the wheel events and decide (default); mouse = the wheel zooms; trackpad = a two-finger swipe pans and a pinch zooms. Ctrl + wheel zooms in every mode.",
+    options: ["auto", "mouse", "trackpad"],
+    default: "auto",
   },
   {
     key: "disabledCorePlugins",
