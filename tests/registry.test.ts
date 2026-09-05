@@ -108,11 +108,11 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     expect(resolvePortType(out, { kind: "annotation" })).toBe("media"); // only the union's own members count
     expect(resolvePortType(out, { kind: "audio" })).toBe("media");
     expect(minimapColorFor("asset", { avgColor: "#123456" })).toBe("#123456");
-    expect(minimapColorFor("genVideo", {})).toBe("#4a4a55");
+    expect(minimapColorFor("genVideo", {})).toBe("#4a4a4a");
     expect(minimapColorFor("imageGen", {})).toBe("#a78bfa");
     expect(minimapColorFor("videoGen", {})).toBe("#2dd4bf");
     expect(minimapColorFor("text", {})).toBe("#2dd4bf");
-    expect(minimapColorFor("weatherGen", { avgColor: "#fff" })).toBe("#4a4a55");
+    expect(minimapColorFor("weatherGen", { avgColor: "#fff" })).toBe("#4a4a4a");
   });
 });
 

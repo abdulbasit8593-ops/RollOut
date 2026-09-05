@@ -53,7 +53,7 @@ describe("I20 — a missing plugin never breaks a canvas", () => {
     const s = () => canvasStore.getState();
     expect(s().nodes.find((n) => n.id === "n1")!.data).toEqual(FOREIGN.data);
     expect(s().edges.find((e) => e.id === "e1")).toBeTruthy(); // the edge to the placeholder is KEPT
-    expect(minimapColorFor("weather.stormGen", {})).toBe("#4a4a55"); // neutral grey, never a throw
+    expect(minimapColorFor("weather.stormGen", {})).toBe("#4a4a4a"); // neutral grey, never a throw
     // deleting the placeholder is a normal delete (its edge goes with it)
     canvasStore.getState().mutate((d) => ({ nodes: d.nodes.filter((n) => n.id !== "n1"), edges: d.edges.filter((e) => e.target !== "n1") }));
     expect(s().nodes.some((n) => n.id === "n1")).toBe(false);

@@ -37,7 +37,7 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
   useVideoSlot("canvas.hover", hovered && d.kind === "video" && d.status === "ready" && !lowDetail); // rule 6: the hovered card's <video>
 
   if (lowDetail) {
-    return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;
+    return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />;
   }
 
   // Only VIDEOS report hover (they play inline); images do nothing on hover.
@@ -93,12 +93,15 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
           </div>
           {hovered && d.kind === "video" ? (
             <video className="poster" src={toMediaSrc(d.path, d.ephemeral)} muted autoPlay loop playsInline />
+          ) : graded ? (
+            <img className="poster" src={graded ?? posterUrl ?? undefined} alt="" draggable={false} loading="lazy" decoding="async" />
+          ) : d.kind === "image" && d.path && !d.blobKey ? (
+            // FP2-0: a disk image shows ITSELF, never its thumbnail — the poster is only the placeholder while the file decodes
+            <img className="poster" src={toMediaSrc(d.path, d.ephemeral)} alt="" draggable={false} loading="lazy" decoding="async" style={posterUrl ? { backgroundImage: `url("${posterUrl}")`, backgroundSize: "cover" } : undefined} />
           ) : posterUrl ? (
-            <img className="poster" src={graded ?? posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
-          ) : d.kind === "image" && d.path ? (
-            <img className="poster" src={graded ?? toMediaSrc(d.path, d.ephemeral)} alt="" draggable={false} loading="lazy" decoding="async" />
+            <img className="poster" src={posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : (
-            <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />
+            <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />
           )}
           {d.origin === "uploaded" && <span className="flag">uploaded</span>}
           {d.ephemeral && <span className="flag session">session</span>}

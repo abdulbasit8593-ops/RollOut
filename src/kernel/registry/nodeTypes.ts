@@ -224,7 +224,7 @@ export function connectionVerdict(
 export function minimapColorFor(type: string | undefined, data: Record<string, unknown>): string {
   const m = getNodeType(type);
   const c = m?.ui.minimapColor;
-  if (!c) return "#4a4a55";
+  if (!c) return "#4a4a4a";
   if (typeof c === "string") return c;
   const v = data[c.fromData];
   return typeof v === "string" && v.length > 0 ? v : c.fallback;

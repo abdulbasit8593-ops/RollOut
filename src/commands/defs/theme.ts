@@ -31,7 +31,7 @@ export function registerThemeCommands(bus: CommandBus): void {
       name: "theme.set",
       title: "Apply a theme",
       description: "Apply a registered theme to the whole app (its token map goes onto :root — edges, minimap and timeline repaint too) and remember it across restarts.",
-      params: z.object({ id: z.string().describe("theme id, e.g. default or slate (theme.list)") }),
+      params: z.object({ id: z.string().describe("theme id, e.g. default or forest (theme.list)") }),
       result: z.object({ id: z.string(), name: z.string() }),
       undo: "none",
       availableWhen: "always",

@@ -18,7 +18,7 @@ import { setGradedPosters } from "./gradeStats";
 
 export const THUMB_MAX = 200;
 /** the longest edge of a graded thumbnail — cards are far smaller than this */
-export const THUMB_EDGE = 512;
+export const THUMB_EDGE = 1280; // FP2-0: posters are 1280 px now — the graded copy must not be the smaller of the two
 const SCOPE = "grade-thumb";
 
 export interface ThumbCache {
@@ -148,7 +148,7 @@ export function renderGradedPoster(posterUrl: string, a: AdjustParams): Promise<
     const ctx = c.getContext("2d");
     if (!ctx) return null;
     ctx.putImageData(pixels, 0, 0);
-    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/jpeg", 0.86));
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/jpeg", 0.9));
     if (!blob) return null;
     const url = URL.createObjectURL(blob);
     urlCache.registerForeign(SCOPE, url, blob.size);

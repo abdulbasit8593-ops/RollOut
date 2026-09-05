@@ -10,7 +10,7 @@
 import { create } from "zustand";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { IngestQueue } from "../../media/ingestQueue";
-import { probeAndPoster } from "../../media/probe";
+import { POSTER_MAX, probeAndPoster } from "../../media/probe";
 import { getStorage } from "../../storage/storage";
 import { getPosterUrl, primePosterUrl } from "../../media/posterUrls";
 import { isTauri } from "../../platform/platform";
@@ -68,6 +68,14 @@ interface LibraryState {
   init: () => Promise<void>;
   /** probe items that lack a poster/size — called when the Library tab mounts (never at boot) */
   probeMissing: () => void;
+  /** FP2-0: forget an item's poster and probe it again (a stuck card's retry) */
+  reprobe: (id: string) => void;
+  /** FP2-0: the poster key resolves to nothing — the blob is gone; make it again */
+  posterMissing: (id: string) => void;
+  /** FP2-0: forget every video poster and probe them all again (Settings → Library hygiene); returns the count */
+  regenerateThumbnails: () => number;
+  /** FP2-0: an embed (the canvas panel, the Documents picker) set the filters last — the tab resets them on mount */
+  embedOwnsFilters: boolean;
   addDirectory: () => Promise<void>;
   rescanRoot: (rootId: string) => Promise<void>;
   removeRoot: (rootId: string) => Promise<void>;
@@ -189,7 +197,9 @@ export const useLibrary = create<LibraryState>((set, get) => {
               height: result.height,
             });
           } catch (err) {
-            console.warn("library.probe", { id: item.id, err: String(err) });
+            // FP2-0: a failed probe used to vanish into the console and pin the card on a spinner for the session
+            log("library", `no preview for "${item.name}": ${err instanceof Error ? err.message : String(err)}`);
+            set((s) => (s.items[item.id] ? { items: { ...s.items, [item.id]: { ...s.items[item.id], probeQueued: false } } } : {})); // the card offers a retry
           } finally {
             set((s) => ({ probing: Math.max(0, s.probing - 1) }));
           }
@@ -286,6 +296,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     probing: 0,
     scanProgress: {},
     bucketIds: [],
+    embedOwnsFilters: false,
 
     init: () =>
       initOnce ??
@@ -312,11 +323,36 @@ export const useLibrary = create<LibraryState>((set, get) => {
 
     probeMissing: () => queueProbes(),
 
+    // FP2-0: the three doors out of a stuck card — a retry, a poster whose blob is gone, and the hygiene card's "make every thumbnail again"
+    reprobe: (id) => {
+      if (!get().items[id]) return;
+      set((s) => ({ items: { ...s.items, [id]: { ...s.items[id], posterKey: undefined, probeQueued: false } } }));
+      queueProbes();
+    },
+    posterMissing: (id) => {
+      const it = get().items[id];
+      if (!it?.posterKey) return;
+      log("library", `the poster of "${it.name}" is gone from the blob store — making it again`);
+      get().reprobe(id);
+    },
+    regenerateThumbnails: () => {
+      const ids = new Set(
+        Object.values(get().items)
+          .filter((i) => !i.missing && (i.mediaKind ?? "video") === "video")
+          .map((i) => i.id),
+      );
+      set((s) => ({ items: Object.fromEntries(Object.entries(s.items).map(([k, it]) => [k, ids.has(k) ? { ...it, posterKey: undefined, probeQueued: false } : it])) }));
+      queueProbes();
+      log("library", `making ${ids.size} thumbnail(s) again at ${POSTER_MAX} px`);
+      return ids.size;
+    },
+
     migrateGalleryData: async () => {
       if (typeof localStorage === "undefined") return; // Node (tests, commands dispatched headless): nothing to migrate
-      if (localStorage.getItem("bcv:galleryMigrated")) return;
-      localStorage.setItem("bcv:galleryMigrated", "1");
       try {
+        // FP2-0: a blocked localStorage used to throw here, OUTSIDE the try — after the items were on screen and before any poster was probed
+        if (localStorage.getItem("bcv:galleryMigrated")) return;
+        localStorage.setItem("bcv:galleryMigrated", "1");
         const dbs = (await indexedDB.databases?.()) ?? [];
         if (!dbs.some((d) => d.name === "broll-gallery")) return;
         const { openDB } = await import("idb");

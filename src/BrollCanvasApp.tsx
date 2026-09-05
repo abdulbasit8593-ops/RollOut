@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { useApp } from "./state/appStore";
+import { BOOT_STEPS, BootSplash, bootLabel } from "./BootSplash";
 import { initApp } from "./state/controller";
 import { registerCoreCommands } from "./commands/registerCore";
 import { setStorage, type StorageAdapter } from "./storage/storage";
@@ -54,9 +55,12 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
     if (storage) setStorage(storage);
     registerCoreCommands(); // the bus is the only door in (Phase 2)
     registerCorePlugins(pluginHost); // the core plugins declare themselves (Phase 7)
+    document.getElementById("splash")?.remove(); // FP2-0: the static splash of index.html hands over to <BootSplash /> (same look) the moment React mounts
     void (async () => {
-      // each step is contained (Phase 7 review): a blocked settings store or a failing plugin must never leave the app on "Loading canvas…"
+      // each step is contained (Phase 7 review): a blocked settings store or a failing plugin must never leave the app on the splash
+      let stepIndex = 0;
       const step = async (name: string, fn: () => Promise<void> | void) => {
+        useApp.getState().setBootStage({ label: bootLabel(name), index: stepIndex++, total: BOOT_STEPS.length });
         try {
           await fn();
         } catch (e) {
@@ -71,6 +75,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
       await step("app", initApp);
       await step("agent bridge", startAgentBridge); // Phase 10: the MCP gateway's webview half — last, so tools see a fully booted app
       await step("worker bridge", startWorkerBridge); // Phase 11: the OS-worker client (browser: no-op, the webview hashes itself)
+      useApp.getState().setBootStage({ label: "Ready", index: BOOT_STEPS.length, total: BOOT_STEPS.length });
       useApp.getState().setReady(true); // initApp sets it too; this covers an initApp that threw
     })();
   }, [storage]);
@@ -111,7 +116,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
       <CommandPalette />
       <Toasts />
       <ContextMenu />
-      {!ready && <div className="boot">Loading canvas…</div>}
+      {!ready && <BootSplash />}
     </ReactFlowProvider>
   );
 }

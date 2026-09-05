@@ -33,7 +33,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   useVideoSlot("canvas.hover", hovered && !!clipUrl && p.kind === "ready" && !lowDetail); // rule 6
 
   if (lowDetail) {
-    return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;
+    return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />;
   }
 
   const onEnter = () => {
@@ -91,7 +91,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
           ) : posterUrl ? (
             <img className="poster" src={graded ?? posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : (
-            <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />
+            <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />
           )}
           <span className="flag">generated</span>
           <span className="dur">{d.durationSec}s</span>

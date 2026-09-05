@@ -17,9 +17,10 @@ description: The Library plugin of B-Roll Canvas (FP1-6) — the media library t
 
 ## What it contributes
 - The global tab `library` (order 20, icon `LibraryBig`).
-- The left-dock panel `library` (order 20): the same screen in canvas-embed mode — double-click adds an item to the canvas, right-click assigns an image as a frame / ingredient of the selected generators.
+- The left-dock panel `library` (order 20): the same screen in canvas-embed mode — double-click adds an item to the canvas, right-click assigns an image as a frame / ingredient of the selected generators. The All / Videos / Images filter is three icons (FP2-0); an embed's filters never leak into the tab.
+- **Thumbnails (FP2-0)**: a card shows its poster (1280 px since FP2-0; hover plays the clip). A card with no poster and no probe running shows a **retry** button — a failed probe is logged in the Terminal ("no preview for …"); a poster whose bytes are gone is made again on sight.
 - The Inspector section `library-meta` (Details tab, order 20, media nodes): the ref-02 form for library-backed nodes, or **Send to Library** for finished media not filed yet.
-- The Settings card **Library hygiene** (remove offline items, reset, seed test items).
+- The Settings card **Library hygiene** (remove offline items, **Regenerate thumbnails** — every video poster made again at 1280 px, for libraries scanned before FP2-0 — reset, seed test items).
 - Commands: `library.addItemToCanvas`, `library.assignItemFrame`, `library.screenshotToCanvas`, `library.sendNodeToLibrary`, `library.setItemEdit` (the trim + speed of one item) and `library.setItemMeta` (name / description / categories / tags / stars / colour — the metadata form dispatches it, so an agent can tag and rate items too). Neither is undoable — the Library keeps no history.
 - Its database `broll-library` (on the factory-reset list).
 

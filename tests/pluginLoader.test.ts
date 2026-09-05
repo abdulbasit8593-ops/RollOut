@@ -611,7 +611,7 @@ describe("the storm-theme example installs end-to-end (P8.2 gate)", () => {
     const h = loaderHarness(files, { withRemove: true, importReal: true });
     await h.svc.discover();
     expect(h.svc.list()).toMatchObject([{ id: "storm-theme", needsConsent: true, manifest: { author: "B-Roll Canvas examples", contributes: { themes: [{ id: "storm" }] } } }]);
-    expect(listThemes().map((t) => t.id)).toEqual(["default", "slate"]); // nothing ran yet
+    expect(listThemes().map((t) => t.id)).toEqual(["default", "forest"]); // nothing ran yet
 
     await h.svc.consent("storm-theme", true);
     expect(h.host.list()).toMatchObject([{ status: "active", trust: "trusted", origin: "appData" }]);

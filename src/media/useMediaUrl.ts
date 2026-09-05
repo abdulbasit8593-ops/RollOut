@@ -5,8 +5,15 @@
  * handles go through the ONE URL cache (rule 2); file/ephemeral handles
  * resolve through the media service's fileUrl. Mirrors `usePosterUrl`, but
  * takes a HANDLE — exactly what `ctx.media.pool()` hands a plugin.
+ *
+ * FP2-0 (the Library spinner): the state is scoped to the handle's id so a
+ * previous handle's URL never shows for the next one, a failed read resolves
+ * to null instead of an unhandled rejection, and the wiring import makes the
+ * hook safe to call before anything else wired the cache — the three things
+ * `usePosterUrl` already did and the FP1-6 move silently dropped.
  */
 import { useEffect, useState } from "react";
+import "./mediaWiring";
 import { on } from "../kernel/events/hub";
 import { mediaService } from "../kernel/media/mediaService";
 import { urlCache } from "../kernel/media/urlCache";
@@ -14,14 +21,12 @@ import { handleId, type MediaHandle } from "../kernel/protocol/media";
 
 export function useMediaUrl(handle: MediaHandle | null): string | null {
   const id = handle ? handleId(handle) : null;
-  const [url, setUrl] = useState<string | null>(() => (handle?.src === "blob" ? urlCache.peek(handle.key) : null));
+  const [state, setState] = useState<{ id: string | null; url: string | null }>(() => ({ id, url: handle?.src === "blob" ? urlCache.peek(handle.key) : null }));
   useEffect(() => {
-    if (!handle) {
-      setUrl(null);
-      return;
-    }
+    if (!handle || !id) return;
     let alive = true;
-    const resolve = () => void mediaService.url(handle).then((u) => alive && setUrl(u));
+    // an unwired cache or a failed read shows nothing, never an unhandled rejection
+    const resolve = () => void mediaService.url(handle).then((u) => alive && setState({ id, url: u })).catch(() => alive && setState({ id, url: null }));
     resolve();
     if (handle.src !== "blob") {
       return () => {
@@ -37,5 +42,5 @@ export function useMediaUrl(handle: MediaHandle | null): string | null {
     };
     // the handle's IDENTITY is its handleId — a new object with the same id must not re-run the effect
   }, [id]); // eslint-not-used: intentional
-  return url;
+  return state.id === id ? state.url : null;
 }

@@ -63,7 +63,7 @@ async function paintImage(req: FlowImageRequest, signal?: AbortSignal): Promise<
   }
 
   const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/jpeg", 0.85),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/jpeg", 0.9),
   );
   // Fake latency so the "Generating…" state is visible and staggered (abortable — Phase 4).
   await abortableSleep(900 + (seed % 1400), signal);
@@ -116,7 +116,7 @@ async function paintVideo(req: FlowVideoRequest, signal?: AbortSignal): Promise<
 
   drawFrame(0);
   const poster = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("poster encode failed"))), "image/jpeg", 0.85),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("poster encode failed"))), "image/jpeg", 0.9),
   );
 
   // Record a short animated loop from the canvas — a real playable webm,

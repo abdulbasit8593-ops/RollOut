@@ -392,7 +392,7 @@ async function inspectImage(
   fallback: { w: number; h: number },
 ): Promise<{ width: number; height: number; avgColor: string }> {
   if (typeof createImageBitmap === "undefined" || typeof document === "undefined") {
-    return { width: fallback.w, height: fallback.h, avgColor: "#3a3a44" };
+    return { width: fallback.w, height: fallback.h, avgColor: "#3a3a3a" };
   }
   try {
     const bmp = await createImageBitmap(blob);
@@ -407,7 +407,7 @@ async function inspectImage(
     bmp.close();
     return out;
   } catch {
-    return { width: fallback.w, height: fallback.h, avgColor: "#3a3a44" };
+    return { width: fallback.w, height: fallback.h, avgColor: "#3a3a3a" };
   }
 }
 

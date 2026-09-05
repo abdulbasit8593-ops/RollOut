@@ -33,7 +33,7 @@ function GenImageNodeInner({ id, data, selected }: NodeProps) {
   const p = genStatusPresentation(d.status);
 
   if (lowDetail) {
-    return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />;
+    return <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />;
   }
 
   // No hover preview for images (spec) — and clicks are handled centrally in
@@ -78,7 +78,7 @@ function GenImageNodeInner({ id, data, selected }: NodeProps) {
           {url ? (
             <img className="poster" src={graded ?? url} alt="" draggable={false} loading="lazy" decoding="async" />
           ) : (
-            <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a44" }} />
+            <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />
           )}
           <span className="flag">generated</span>
           <div className="name">{d.name}</div>

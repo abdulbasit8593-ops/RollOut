@@ -7,6 +7,13 @@ export function LibraryHygiene() {
           Remove offline items
         </button>
         <button
+          className="panel-btn"
+          title="Thumbnails made before FP2-0 are 340 px — make them all again at 1280 px (reads every clip once; the Processes tab shows progress)"
+          onClick={() => void import("./libraryStore").then(({ useLibrary }) => useLibrary.getState().regenerateThumbnails())}
+        >
+          Regenerate thumbnails
+        </button>
+        <button
           className="panel-btn danger"
           onClick={() => {
             if (confirm("Reset the entire library? Items and directories are removed (files on disk are untouched).")) void import("./libraryStore").then(({ useLibrary }) => useLibrary.getState().resetLibrary());

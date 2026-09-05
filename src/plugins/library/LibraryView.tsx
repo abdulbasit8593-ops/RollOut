@@ -28,6 +28,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+// FP2-0: the filter icons + the card retry — per-icon paths, never the barrel: the barrel re-exports every icon and costs vitest seconds of transform per file
+import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { FilmStrip } from "@phosphor-icons/react/dist/csr/FilmStrip";
+import { ImageSquare } from "@phosphor-icons/react/dist/csr/ImageSquare";
+import { SquaresFour } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { useFacets, useFilteredItems, useLibrary } from "./libraryStore";
 import { dispatch } from "../../kernel/commands/bus";
 import { itemSrc } from "./libraryFs";
@@ -77,9 +82,10 @@ function Sidebar() {
   return (
     <aside className="lib-sidebar">
       <div className="view-switch lib-kind">
+        {/* FP2-0: icons, not words — the same three filters */}
         {(["all", "video", "image"] as const).map((k) => (
-          <button key={k} className={filters.mediaKind === k ? "on" : ""} onClick={() => s().setFilters({ mediaKind: k })}>
-            {k === "all" ? "All" : k === "video" ? "Videos" : "Images"}
+          <button key={k} className={`lib-kind-btn ${filters.mediaKind === k ? "on" : ""}`} title={k === "all" ? "Everything" : k === "video" ? "Videos only" : "Images only"} aria-label={k === "all" ? "All" : k === "video" ? "Videos" : "Images"} onClick={() => s().setFilters({ mediaKind: k })}>
+            {k === "all" ? <SquaresFour size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : k === "video" ? <FilmStrip size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : <ImageSquare size={15} weight={filters.mediaKind === k ? "fill" : "regular"} />}
           </button>
         ))}
       </div>
@@ -293,6 +299,19 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
   useEffect(() => {
     if (!hovered) setVideoOn(false);
   }, [hovered]);
+  // FP2-0: a poster key whose blob is gone used to spin for ever — the cache answers null once, and the card asks for a new poster
+  useEffect(() => {
+    if (!item.posterKey || posterUrl) return;
+    let alive = true;
+    getPosterUrl(item.posterKey)
+      .then((u) => {
+        if (alive && u === null) useLibrary.getState().posterMissing(item.id);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [item.id, item.posterKey, posterUrl]);
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -336,10 +355,24 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
           <ImageThumb item={item} />
         ) : posterUrl ? (
           <img src={posterUrl} alt="" loading="lazy" decoding="async" />
-        ) : (
+        ) : item.missing ? (
+          <div className="lib-thumb-empty">missing</div>
+        ) : item.posterKey || item.probeQueued ? (
           <div className="lib-thumb-empty">
-            {item.missing ? "missing" : <Loader2 size={15} className="spin" />}
+            <Loader2 size={15} className="spin" />
           </div>
+        ) : (
+          // FP2-0: a card with no poster and no probe running is not "loading" — it offers to make one
+          <button
+            className="lib-thumb-empty lib-thumb-retry"
+            title="No preview yet — make one"
+            onClick={(e) => {
+              e.stopPropagation();
+              useLibrary.getState().reprobe(item.id);
+            }}
+          >
+            <ArrowsClockwise size={15} />
+          </button>
         )}
         {src && (
           <video
@@ -768,19 +801,29 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
   // embed) left behind must not silently empty this view
   const [sideOpen, setSideOpen] = useState(!embed);
   useEffect(() => {
-    if (embed)
+    if (embed) {
       useLibrary.getState().setFilters({
         mediaKind: embed.mode === "docs" ? "video" : "image",
         query: "",
         rootId: null,
         showOffline: false,
       });
+      useLibrary.setState({ embedOwnsFilters: true });
+    } else if (useLibrary.getState().embedOwnsFilters) {
+      // FP2-0: the canvas panel had left "images only" behind — the tab then showed "Nothing matches" over a directory of videos
+      useLibrary.getState().setFilters({ mediaKind: "all", query: "", showOffline: false });
+      useLibrary.setState({ embedOwnsFilters: false });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const editingId = useLibrary((s) => s.editingId);
   const items = useFilteredItems();
   useEffect(() => {
-    void init().then(() => useLibrary.getState().probeMissing()); // posters are probed when the tab mounts, never at boot (Phase 5, G9)
+    // posters are probed when the tab mounts, never at boot (Phase 5, G9); FP2-0: an init another caller already saw fail is retried here, so the mount can still reach probeMissing
+    const go = () => useLibrary.getState().probeMissing();
+    void init()
+      .then(go)
+      .catch(() => useLibrary.getState().init().then(go).catch(() => {}));
   }, [init]);
 
   // Type anywhere in the grid → it lands in the search box.

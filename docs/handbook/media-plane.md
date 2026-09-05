@@ -89,3 +89,7 @@ Switching tabs anywhere along that path performs zero reads, zero probes, zero m
 ## Reading the instruments
 
 `system.snapshot.media` and the Processes **Media** card show the same numbers. Sanity checks: switch tabs five times → `urls` unchanged; re-drop a folder → `probeCacheHits` climbs, no `<video>` created; hover a card → `activeVideoSlots` reads 1, back to 0 on leave; a cancelled probe never leaks a slot (`probe.ts` releases in `finally`).
+
+## Posters (FP2-0)
+
+A **poster** is the still image a card, a pane or the fullscreen viewer shows before (or instead of) decoding the video. One function makes every poster in the app, `probeAndPoster` in `src/media/probe.ts`: an offscreen `<video>` (or `Image`) seeks to 1 s (10 % of a very short clip; a near-black frame is retried at a quarter of the clip), the frame is downscaled **step by step** with high-quality smoothing to a longest edge of **1280 px** (`POSTER_MAX` — never upscaled) and encoded as JPEG at **quality 0.9**. Until FP2-0 the cap was 340 px at 0.72, which is why thumbnails looked soft next to the hover video. A foreign-origin source asks for CORS only when `crossOriginFor` says so, and the 1×1 average-colour readback is guarded — a tainted canvas must never cost the poster. Graded thumbnails (`src/media/grade/thumbs.ts`) render at the same cap. Posters are content-keyed and never regenerated on their own: **Settings → Library hygiene → Regenerate thumbnails** re-probes every video item of an older library.

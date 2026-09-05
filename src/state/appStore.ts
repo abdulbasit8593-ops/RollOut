@@ -53,6 +53,8 @@ interface Toast {
 
 export interface AppState {
   ready: boolean;
+  /** FP2-0: which boot step is running, for the splash (null before the chain starts) */
+  bootStage: { label: string; index: number; total: number } | null;
   canvases: CanvasMeta[];
   activeId: string | null;
 
@@ -99,6 +101,7 @@ export interface AppState {
   setSidebarPanel: (id: string | null) => void;
   setSidebarW: (w: number) => void;
   setReady: (v: boolean) => void;
+  setBootStage: (s: AppState["bootStage"]) => void;
   setCanvases: (list: CanvasMeta[], activeId: string | null) => void;
   setTool: (t: Tool) => void;
   setSpaceHeld: (v: boolean) => void;
@@ -158,6 +161,7 @@ const initialSidebar = readSidebar();
 
 export const useApp = create<AppState>((set) => ({
   ready: false,
+  bootStage: null,
   canvases: [],
   activeId: null,
 
@@ -201,6 +205,7 @@ export const useApp = create<AppState>((set) => ({
   toasts: [],
 
   setReady: (v) => set({ ready: v }),
+  setBootStage: (bootStage) => set({ bootStage }),
   setCanvases: (list, activeId) => set({ canvases: list, activeId }),
   setTool: (t) => set({ tool: t }),
   setSpaceHeld: (v) => set({ spaceHeld: v }),
