@@ -113,6 +113,9 @@ interface DocsState {
 
   init: () => Promise<void>;
   uploadDocument: () => Promise<void>;
+  /** FP2-2: import plain text (one paragraph per line; HOOK / BODY headers structure it) — replaces the project's document content like an upload */
+  importText: (name: string, text: string) => void;
+  importParas: (name: string, paras: DocxPara[]) => void;
   createBlankDocument: () => void;
   deleteDocument: (id: string) => void;
   select: (id: string | null) => void;
@@ -268,6 +271,13 @@ export const useDocs = create<DocsState>((set, get) => {
         useApp.getState().toast("Couldn't read that file");
         return;
       }
+      get().importParas(file.name.replace(/\.(docx|txt)$/i, ""), paras);
+    },
+
+    // FP2-2: the text door an agent uses (`docs.importText`) — the same pipeline as a file upload minus the picker
+    importText: (name, text) => get().importParas(name, textToLines(text).map((t) => ({ text: t, strong: false }))),
+
+    importParas: (name, paras) => {
       // Recognize HOOK/BODY headers and build the blocks automatically.
       const auto = autoStructure(paras);
       const groups: DocGroup[] = auto.groups.map((g) => ({
@@ -282,7 +292,7 @@ export const useDocs = create<DocsState>((set, get) => {
       const existing = Object.values(get().docs).find((d) => d.projectId === projectId);
       const doc: DocEntry = {
         id: existing?.id ?? id,
-        name: file.name.replace(/\.(docx|txt)$/i, ""),
+        name,
         projectId,
         masterPrompts: existing?.masterPrompts ?? [],
         source: paras.map((p) => p.text),

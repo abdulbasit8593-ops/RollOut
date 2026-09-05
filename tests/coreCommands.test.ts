@@ -36,6 +36,11 @@ const EXPECTED = [
   "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
   "help.toggleCheatsheet", "help.togglePalette",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",
+  // FP2-2: the Documents tab as commands
+  "docs.list", "docs.get", "docs.create", "docs.importText", "docs.rename", "docs.setWordRange", "docs.addGroup", "docs.deleteGroup",
+  "docs.addLine", "docs.deleteLine", "docs.setLineText", "docs.splitLine", "docs.mergeLine", "docs.markBroll", "docs.unmarkBroll", "docs.assignClip",
+  "docs.setActiveBroll", "docs.setLineDuration", "docs.setLineModel", "docs.addExtra", "docs.removeExtra", "docs.addMasterPrompt", "docs.setMasterPrompt",
+  "docs.deleteMasterPrompt", "docs.focusGroup", "docs.delete", "docs.aiStructure", "docs.exportJson",
   "graph.get", "system.status", "commands.list",
   "run.cancel", "run.cancelAll", "run.show", "system.snapshot",
   "nodes.describe",

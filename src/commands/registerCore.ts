@@ -24,6 +24,7 @@ import { registerInspectorCommands } from "./defs/inspector";
 import { registerAdjustCommands } from "./defs/adjust";
 import { registerSidebarCommands } from "./defs/sidebar";
 import { registerNavCommands } from "./defs/nav";
+import { registerDocsCommands } from "./defs/docs";
 
 const done = new WeakSet<CommandBus>();
 
@@ -51,4 +52,5 @@ export function registerCoreCommands(bus: CommandBus = commandBus): void {
   registerAdjustCommands(bus); // FP1-3
   registerSidebarCommands(bus); // FP1-4
   registerNavCommands(bus); // FP1-4
+  registerDocsCommands(bus); // FP2-2
 }

@@ -34,10 +34,9 @@ import { useLibraryAccess, type LibraryAccess } from "../state/libraryAccess"; /
 import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
-import { hasCommand } from "../commands/ui";
+import { hasCommand, run } from "../commands/ui"; // FP2-2: every Documents action is a docs.* command (I18)
 import { usePosterUrl } from "../media/posterUrls";
 import { useVideoSlot } from "../media/useVideoSlot";
-import { downloadJson } from "../utils/download";
 import { log } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { TextEditor } from "./TextEditor";
@@ -45,14 +44,13 @@ import { useDocs } from "./docsStore";
 import {
   buildIndexes,
   copyString,
-  documentJson,
   lineJson,
   lineSegments,
   lineWordCount,
   wordLevel,
   linePrompt,
 } from "./docsCore";
-import type { BrollMark, DocEntry, DocGroup, DocLine } from "./types";
+import { MODEL_DURATIONS, type BrollMark, type DocEntry, type DocGroup, type DocLine } from "./types";
 
 /* ------------------------------ caret helpers ------------------------------ */
 
@@ -87,6 +85,33 @@ function setCaretAt(el: HTMLElement, offset: number): void {
     at += len;
   }
   el.focus();
+}
+
+/**
+ * A text field that commits through a COMMAND (FP2-2): the draft is local
+ * while typing, the command fires after a pause or on blur — never per
+ * keystroke (one action-log row per edit, not per letter).
+ */
+function useDraft(value: string, commit: (v: string) => void, delay = 400) {
+  const [draft, setDraft] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => setDraft(value), [value]);
+  const onChange = (v: string) => {
+    setDraft(v);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      if (v !== value) commit(v);
+    }, delay);
+  };
+  const flush = () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (draft !== value) commit(draft);
+  };
+  return { draft, onChange, flush };
 }
 
 /** Single-click vs double-click without firing both (230ms window). */
@@ -185,22 +210,22 @@ function StructurePanel({
         <div className="nav-body">
           <div className="nav-sub">Hooks <em>{hookGroups.length}</em></div>
           {hookGroups.map((g) => (
-            <div key={g.id} className={`nav-row deep ${focused === g.id ? "on" : ""}`} onClick={() => useDocs.getState().focusGroup(g.id)}>
+            <div key={g.id} className={`nav-row deep ${focused === g.id ? "on" : ""}`} onClick={() => void run("docs.focusGroup", { groupId: g.id })}>
               <span className="doc-idx">{labels.get(g.id)}</span>
               <span className="ell nav-preview">{g.lines[0]?.text ?? "(empty)"}</span>
             </div>
           ))}
-          <button className="nav-add" onClick={() => useDocs.getState().addGroup(doc.id, "hook")}>
+          <button className="nav-add" onClick={() => void run("docs.addGroup", { docId: doc.id, kind: "hook" })}>
             <Plus size={11} /> Hook
           </button>
           <div className="nav-sub">Paragraphs <em>{paraGroups.length}</em></div>
           {paraGroups.map((g) => (
-            <div key={g.id} className={`nav-row deep ${focused === g.id ? "on" : ""}`} onClick={() => useDocs.getState().focusGroup(g.id)}>
+            <div key={g.id} className={`nav-row deep ${focused === g.id ? "on" : ""}`} onClick={() => void run("docs.focusGroup", { groupId: g.id })}>
               <span className="doc-idx">{labels.get(g.id)}</span>
               <span className="ell nav-preview">{g.lines[0]?.text ?? "(empty)"}</span>
             </div>
           ))}
-          <button className="nav-add" onClick={() => useDocs.getState().addGroup(doc.id, "paragraph")}>
+          <button className="nav-add" onClick={() => void run("docs.addGroup", { docId: doc.id, kind: "paragraph" })}>
             <Plus size={11} /> Paragraph
           </button>
         </div>
@@ -211,7 +236,7 @@ function StructurePanel({
               key={b.markId}
               className={`nav-row deep ${activeB?.markId === b.markId ? "on" : ""}`}
               title="Jump to this b-roll and make it the Library target"
-              onClick={() => useDocs.getState().navToBroll(b.lineId, b.markId)}
+              onClick={() => void run("docs.setActiveBroll", { lineId: b.lineId, markId: b.markId })}
             >
               <span className="doc-broll-order">{i + 1}</span>
               <span className="ell nav-preview">{b.text}</span>
@@ -250,7 +275,7 @@ function DocNav({ doc }: { doc: DocEntry | undefined }) {
               title="Add a master prompt"
               onClick={(e) => {
                 e.stopPropagation();
-                useDocs.getState().addMasterPrompt(doc.id);
+                void run("docs.addMasterPrompt", { docId: doc.id });
               }}
             >
               <Plus size={12} />
@@ -269,7 +294,7 @@ function DocNav({ doc }: { doc: DocEntry | undefined }) {
                 title="Delete"
                 onClick={(e) => {
                   e.stopPropagation();
-                  useDocs.getState().deleteMasterPrompt(doc.id, mp.id);
+                  void run("docs.deleteMasterPrompt", { docId: doc.id, mpId: mp.id });
                 }}
               >
                 <Trash2 size={11} />
@@ -319,7 +344,7 @@ function ExtraMenu({ docId, lineId, side }: { docId: string; lineId: string; sid
             <button
               key={w}
               onClick={() => {
-                useDocs.getState().addExtra(docId, lineId, side, w);
+                void run("docs.addExtra", { docId, lineId, side, word: w });
                 setOpen(false);
               }}
             >
@@ -387,7 +412,7 @@ function LineBlock({
     const el = textRef.current;
     if (!el) return;
     const t = (el.textContent ?? "").replace(/\u00a0/g, " ");
-    if (t !== line.text) useDocs.getState().updateLineText(doc.id, line.id, t);
+    if (t !== line.text) void run("docs.setLineText", { docId: doc.id, lineId: line.id, text: t });
   };
   const commitSoon = () => {
     if (commitTimer.current) clearTimeout(commitTimer.current);
@@ -404,21 +429,21 @@ function LineBlock({
       e.preventDefault();
       commitNow();
       const at = caretOffsetIn(el);
-      if (at != null) useDocs.getState().splitLine(doc.id, group.id, line.id, at);
+      if (at != null) void run("docs.splitLine", { docId: doc.id, lineId: line.id, offset: at });
       setNonce((n) => n + 1);
       return;
     }
     if (e.key === "Backspace" && caretOffsetIn(el) === 0) {
       e.preventDefault();
       commitNow();
-      useDocs.getState().mergeLineUp(doc.id, group.id, line.id);
+      if (group.lines[0]?.id !== line.id) void run("docs.mergeLine", { docId: doc.id, lineId: line.id, direction: "up" });
       setNonce((n) => n + 1);
       return;
     }
     if (e.key === "Delete" && caretOffsetIn(el) === (el.textContent?.length ?? 0)) {
       e.preventDefault();
       commitNow();
-      useDocs.getState().mergeLineDown(doc.id, group.id, line.id);
+      if (group.lines[group.lines.length - 1]?.id !== line.id) void run("docs.mergeLine", { docId: doc.id, lineId: line.id, direction: "down" });
       setNonce((n) => n + 1);
       return;
     }
@@ -459,7 +484,7 @@ function LineBlock({
         </span>
         <div className="doc-text">
           {line.leftExtras.map((w, i) => (
-            <span key={`l${i}`} className="doc-extra" title="Left extra — click to remove" onClick={() => useDocs.getState().removeExtra(doc.id, line.id, "left", i)}>
+            <span key={`l${i}`} className="doc-extra" title="Left extra — click to remove" onClick={() => void run("docs.removeExtra", { docId: doc.id, lineId: line.id, side: "left", at: i })}>
               {w}
             </span>
           ))}
@@ -489,7 +514,7 @@ function LineBlock({
                   onClick={(e) => {
                     if (document.activeElement === textRef.current) return; // caret placement wins while editing
                     e.stopPropagation();
-                    useDocs.getState().unmarkBroll(doc.id, line.id, seg.mark!.id);
+                    void run("docs.unmarkBroll", { docId: doc.id, lineId: line.id, markId: seg.mark!.id });
                   }}
                 >
                   {seg.text}
@@ -501,7 +526,7 @@ function LineBlock({
           </div>
           <ExtraMenu docId={doc.id} lineId={line.id} side="right" />
           {line.rightExtras.map((w, i) => (
-            <span key={`r${i}`} className="doc-extra" title="Right extra — click to remove" onClick={() => useDocs.getState().removeExtra(doc.id, line.id, "right", i)}>
+            <span key={`r${i}`} className="doc-extra" title="Right extra — click to remove" onClick={() => void run("docs.removeExtra", { docId: doc.id, lineId: line.id, side: "right", at: i })}>
               {w}
             </span>
           ))}
@@ -527,17 +552,17 @@ function LineBlock({
         >
           <Braces size={12} />
         </button>
-        <button className="icon-btn" title="Delete line" onClick={() => useDocs.getState().deleteLine(doc.id, group.id, line.id)}>
+        <button className="icon-btn" title="Delete line" onClick={() => void run("docs.deleteLine", { docId: doc.id, lineId: line.id })}>
           <Trash2 size={12} />
         </button>
       </div>
 
       <div className="doc-line-meta">
         <span className="grow" />
-        <button className="chip-btn" title="Cycle duration" onClick={() => useDocs.getState().cycleDuration(doc.id, line.id)}>
+        <button className="chip-btn" title="Cycle duration" onClick={() => { const o = MODEL_DURATIONS[line.model]; void run("docs.setLineDuration", { docId: doc.id, lineId: line.id, durationSec: o[(o.indexOf(line.durationSec) + 1) % o.length] ?? o[0] }); }}>
           {line.durationSec}s
         </button>
-        <button className="chip-btn" title="Toggle model" onClick={() => useDocs.getState().toggleModel(doc.id, line.id)}>
+        <button className="chip-btn" title="Toggle model" onClick={() => void run("docs.setLineModel", { docId: doc.id, lineId: line.id, model: line.model === "veo-3.1" ? "omni" : "veo-3.1" })}>
           {line.model === "veo-3.1" ? "Veo 3.1" : "Omni"}
         </button>
       </div>
@@ -556,7 +581,7 @@ function LineBlock({
           style={{ left: markAsk.x, top: markAsk.y - 34 }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            useDocs.getState().markBroll(doc.id, line.id, markAsk.start, markAsk.end);
+            void run("docs.markBroll", { docId: doc.id, lineId: line.id, start: markAsk.start, end: markAsk.end });
             setMarkAsk(null);
             setNonce((n) => n + 1);
             window.getSelection()?.removeAllRanges();
@@ -589,7 +614,7 @@ function ClipCardBody({ lib, mark, lineId }: { lib: LibraryAccess; mark: BrollMa
   const handlers = useClickDouble(
     () => {
       const active = useDocs.getState().activeBroll;
-      useDocs.getState().setActiveBroll(active?.markId === mark.id ? null : { lineId, markId: mark.id });
+      void run("docs.setActiveBroll", active?.markId === mark.id ? { lineId: null } : { lineId, markId: mark.id });
     },
     () => {
       if (mark.clip) useDocs.getState().openLibPlayer(mark.clip.itemId);
@@ -615,7 +640,7 @@ function ClipCardBody({ lib, mark, lineId }: { lib: LibraryAccess; mark: BrollMa
         title="Clear clip"
         onClick={(e) => {
           e.stopPropagation();
-          useDocs.getState().assignClip({ lineId, markId: mark.id }, null);
+          void run("docs.assignClip", { lineId, markId: mark.id, itemId: null });
         }}
       >
         <X size={10} />
@@ -633,7 +658,7 @@ function BrollRow({ doc, line, mark, order }: { doc: DocEntry; line: DocLine; ma
       title="Click to make this the target for the Library panel"
       onClick={(e) => {
         e.stopPropagation();
-        useDocs.getState().setActiveBroll(isActive ? null : { lineId: line.id, markId: mark.id });
+        void run("docs.setActiveBroll", isActive ? { lineId: null } : { lineId: line.id, markId: mark.id });
       }}
     >
       <span className="doc-broll-order">{order}</span>
@@ -650,7 +675,7 @@ function BrollRow({ doc, line, mark, order }: { doc: DocEntry; line: DocLine; ma
         title="Remove b-roll"
         onClick={(e) => {
           e.stopPropagation();
-          useDocs.getState().unmarkBroll(doc.id, line.id, mark.id);
+          void run("docs.unmarkBroll", { docId: doc.id, lineId: line.id, markId: mark.id });
         }}
       >
         <X size={11} />
@@ -679,7 +704,7 @@ function GroupCard({ doc, group, label }: { doc: DocEntry; group: DocGroup; labe
           {group.lines.length} line{group.lines.length === 1 ? "" : "s"}
         </em>
         <span className="grow" />
-        <button className="icon-btn" title="Delete block" onClick={() => useDocs.getState().deleteGroup(doc.id, group.id)}>
+        <button className="icon-btn" title="Delete block" onClick={() => void run("docs.deleteGroup", { docId: doc.id, groupId: group.id })}>
           <Trash2 size={12} />
         </button>
       </div>
@@ -693,7 +718,7 @@ function GroupCard({ doc, group, label }: { doc: DocEntry; group: DocGroup; labe
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            useDocs.getState().addManualLine(doc.id, group.id, draft);
+            if (draft.trim()) void run("docs.addLine", { docId: doc.id, groupId: group.id, text: draft });
             setDraft("");
           }
         }}
@@ -706,16 +731,30 @@ function GroupCard({ doc, group, label }: { doc: DocEntry; group: DocGroup; labe
 
 function WordSlider({ doc }: { doc: DocEntry }) {
   const MAX = 40;
-  const set = (patch: Partial<DocEntry>) => useDocs.getState().updateDoc(doc.id, patch);
+  // FP2-2: the live values are local while the thumb moves; ONE docs.setWordRange lands when it stops (I19's shape — no store write per pixel)
+  const [live, setLive] = useState<{ wordMin: number; wordMax: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wordMin = live?.wordMin ?? doc.wordMin;
+  const wordMax = live?.wordMax ?? doc.wordMax;
+  const set = (patch: Partial<{ wordMin: number; wordMax: number }>) => {
+    const next = { wordMin, wordMax, ...patch };
+    setLive(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setLive(null);
+      if (next.wordMin !== doc.wordMin || next.wordMax !== doc.wordMax) void run("docs.setWordRange", { docId: doc.id, ...next });
+    }, 250);
+  };
   return (
     <div className="doc-slider" title="Word ranges — green inside, yellow below, red above">
       <span className="doc-slider-label">
-        Words <em className="ylw">{doc.wordMin}</em>–<em className="red">{doc.wordMax}</em>
+        Words <em className="ylw">{wordMin}</em>–<em className="red">{wordMax}</em>
       </span>
       <div className="dual-range">
-        <div className="dual-fill" style={{ left: `${(doc.wordMin / MAX) * 100}%`, right: `${100 - (doc.wordMax / MAX) * 100}%` }} />
-        <input type="range" min={1} max={MAX} value={doc.wordMin} onChange={(e) => set({ wordMin: Math.min(Number(e.target.value), doc.wordMax - 1) })} />
-        <input type="range" min={1} max={MAX} value={doc.wordMax} onChange={(e) => set({ wordMax: Math.max(Number(e.target.value), doc.wordMin + 1) })} />
+        <div className="dual-fill" style={{ left: `${(wordMin / MAX) * 100}%`, right: `${100 - (wordMax / MAX) * 100}%` }} />
+        <input type="range" min={1} max={MAX} value={wordMin} onChange={(e) => set({ wordMin: Math.min(Number(e.target.value), wordMax - 1) })} />
+        <input type="range" min={1} max={MAX} value={wordMax} onChange={(e) => set({ wordMax: Math.max(Number(e.target.value), wordMin + 1) })} />
       </div>
     </div>
   );
@@ -734,21 +773,19 @@ function WordSlider({ doc }: { doc: DocEntry }) {
 function MasterPromptEditor({ doc, mpId }: { doc: DocEntry; mpId: string }) {
   const mp = doc.masterPrompts.find((m) => m.id === mpId);
   const toast = useApp((s) => s.toast);
+  const nameDraft = useDraft(mp?.name ?? "", (name) => name.trim() && void run("docs.setMasterPrompt", { docId: doc.id, mpId, patch: { name: name.trim() } }));
+  const textDraft = useDraft(mp?.text ?? "", (text) => void run("docs.setMasterPrompt", { docId: doc.id, mpId, patch: { text } }));
   if (!mp) return <div className="lib-empty">That master prompt is gone.</div>;
   return (
     <div className="doc-main mp-edit">
       <div className="doc-head">
-        <input
-          className="meta-input edit-name pr-title"
-          value={mp.name}
-          onChange={(e) => useDocs.getState().patchMasterPrompt(doc.id, mp.id, { name: e.target.value })}
-        />
+        <input className="meta-input edit-name pr-title" value={nameDraft.draft} onChange={(e) => nameDraft.onChange(e.target.value)} onBlur={nameDraft.flush} />
         <div className="mp-voice" title='Prepended to every line prompt as "He says:" / "She says:"'>
           {(["she", "he"] as const).map((v) => (
             <button
               key={v}
               className={`facet-chip ${mp.voice === v ? "on" : ""}`}
-              onClick={() => useDocs.getState().patchMasterPrompt(doc.id, mp.id, { voice: v })}
+              onClick={() => void run("docs.setMasterPrompt", { docId: doc.id, mpId: mp.id, patch: { voice: v } })}
             >
               {v === "she" ? "She says" : "He says"}
             </button>
@@ -773,15 +810,16 @@ function MasterPromptEditor({ doc, mpId }: { doc: DocEntry; mpId: string }) {
         >
           <Copy size={13} /> Copy
         </button>
-        <button className="icon-btn" title="Delete this master prompt" onClick={() => useDocs.getState().deleteMasterPrompt(doc.id, mp.id)}>
+        <button className="icon-btn" title="Delete this master prompt" onClick={() => void run("docs.deleteMasterPrompt", { docId: doc.id, mpId: mp.id })}>
           <Trash2 size={14} />
         </button>
       </div>
       <textarea
         className="meta-input mp-text"
         placeholder="The master prompt for this project — character, style, camera, everything the generations share…"
-        value={mp.text}
-        onChange={(e) => useDocs.getState().patchMasterPrompt(doc.id, mp.id, { text: e.target.value })}
+        value={textDraft.draft}
+        onChange={(e) => textDraft.onChange(e.target.value)}
+        onBlur={textDraft.flush}
       />
       <div className="mp-preview">
         <em>Every line becomes:</em> {linePrompt(mp, "…the line itself…")}
@@ -793,6 +831,7 @@ function MasterPromptEditor({ doc, mpId }: { doc: DocEntry; mpId: string }) {
 function Editor({ doc }: { doc: DocEntry }) {
   const toast = useApp((s) => s.toast);
   const navTarget = useDocs((s) => s.navTarget);
+  const docName = useDraft(doc.name, (name) => name.trim() && void run("docs.rename", { docId: doc.id, name: name.trim() }));
   const focusedGroupId = useDocs((s) => s.focusedGroupId);
   const midTab = useDocs((s) => s.midTab);
   const focusedGroup = doc.groups.find((g) => g.id === focusedGroupId) ?? doc.groups[0];
@@ -821,7 +860,7 @@ function Editor({ doc }: { doc: DocEntry }) {
   return (
     <div className="doc-main">
       <div className="doc-head">
-        <input className="meta-input edit-name pr-title" value={doc.name} onChange={(e) => useDocs.getState().updateDoc(doc.id, { name: e.target.value })} />
+        <input className="meta-input edit-name pr-title" value={docName.draft} onChange={(e) => docName.onChange(e.target.value)} onBlur={docName.flush} />
         <WordSlider doc={doc} />
         <button
           className="panel-btn accent"
@@ -839,7 +878,7 @@ function Editor({ doc }: { doc: DocEntry }) {
           className="panel-btn"
           title="Download the whole document as JSON"
           onClick={() => {
-            downloadJson(`${doc.name || "document"}.json`, documentJson(doc));
+            void run("docs.exportJson", { docId: doc.id });
             log("json", `exported "${doc.name}" as JSON`);
             toast("Document JSON downloaded");
           }}
@@ -859,14 +898,14 @@ function Editor({ doc }: { doc: DocEntry }) {
         <div className="lib-empty">
           <div className="big">Divide the script</div>
           <div>No HOOK/BODY headers were recognized. Add blocks below, fix the source (bottom-left icon) — or let a model try:</div>
-          <button className="panel-btn accent" style={{ margin: "14px auto 0" }} onClick={() => void useDocs.getState().aiStructure(doc.id)}>
+          <button className="panel-btn accent" style={{ margin: "14px auto 0" }} onClick={() => void run("docs.aiStructure", { docId: doc.id })}>
             <Sparkles size={13} /> Structure with AI (OpenRouter)
           </button>
           <div className="doc-group-add" style={{ justifyContent: "center", marginTop: 12 }}>
-            <button className="chip-btn" onClick={() => useDocs.getState().addGroup(doc.id, "hook")}>
+            <button className="chip-btn" onClick={() => void run("docs.addGroup", { docId: doc.id, kind: "hook" })}>
               <Plus size={11} /> Hook
             </button>
-            <button className="chip-btn" onClick={() => useDocs.getState().addGroup(doc.id, "paragraph")}>
+            <button className="chip-btn" onClick={() => void run("docs.addGroup", { docId: doc.id, kind: "paragraph" })}>
               <Plus size={11} /> Paragraph
             </button>
           </div>
@@ -918,7 +957,7 @@ export function DocsView() {
                   onPick: (item) => {
                     const active = useDocs.getState().activeBroll;
                     if (!active) return;
-                    useDocs.getState().assignClip(active, { itemId: item.id, name: item.name, posterKey: item.posterKey });
+                    void run("docs.assignClip", { lineId: active.lineId, markId: active.markId, itemId: item.id });
                     useApp.getState().toast(`Assigned "${item.name}"`);
                   },
                 }}
@@ -938,7 +977,7 @@ export function DocsView() {
             <button className="panel-btn accent" onClick={() => void useDocs.getState().uploadDocument()}>
               <Upload size={14} /> Upload document
             </button>
-            <button className="panel-btn" onClick={() => useDocs.getState().createBlankDocument()}>
+            <button className="panel-btn" onClick={() => void run("docs.create", {})}>
               <Plus size={14} /> Start writing
             </button>
           </div>

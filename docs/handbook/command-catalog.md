@@ -145,6 +145,39 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `docs.printJson` | `docId?` | none | projectOpen | yes | Write the selected document (or the one named) as JSON into the Terminal and return it — what the Terminal's Doc JSON button does. |
 | `docs.buildCanvases` | `docId` | internal | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
 
+FP2-2 — the Documents tab as commands (every one `undo: none` — the docs store keeps no history; `docId` defaults to the selected document):
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `docs.list` | — | none | projectOpen | yes | The documents of the open project: id, name and counts. A project has one script document. |
+| `docs.get` | `docId?` | none | projectOpen | yes | The whole script with every id an agent needs: groups (hooks / paragraphs), lines with their H1-L2 index, text, duration, model, extra words, and each B-roll mark with its character range and assigned clip. |
+| `docs.create` | `name?` | none | projectOpen | yes | Start the project's script document (empty; add groups and lines next). Refuses when the project already has one. |
+| `docs.importText` | `name` `text` | none | projectOpen | yes | Replace the project document's content with this text — one paragraph per line; HOOK / BODY headers become the structure, as a .txt upload does. |
+| `docs.rename` | `docId?` `name` | none | projectOpen | yes | Set the document's name. |
+| `docs.setWordRange` | `docId?` `wordMin` `wordMax` | none | projectOpen | yes | The two-way word slider: lines over wordMin turn orange, over wordMax red. |
+| `docs.addGroup` | `docId?` `kind` | none | projectOpen | yes | Append an empty group (a hook or a paragraph block) to the document and focus it. |
+| `docs.deleteGroup` | `docId?` `groupId` | none | projectOpen | yes | Remove a group with every line in it. |
+| `docs.addLine` | `docId?` `groupId` `text` | none | projectOpen | yes | Append one line of script to a group. |
+| `docs.deleteLine` | `docId?` `lineId` | none | projectOpen | yes | Remove one line (and its B-roll marks). |
+| `docs.setLineText` | `docId?` `lineId` `text` | none | projectOpen | yes | Replace the text of a line; its B-roll marks are re-found by their words. |
+| `docs.splitLine` | `docId?` `lineId` `offset` | none | projectOpen | yes | Cut a line in two at a character offset (Enter in the editor). |
+| `docs.mergeLine` | `docId?` `lineId` `direction` | none | projectOpen | yes | Join a line with the previous (up) or the next (down) one. |
+| `docs.markBroll` | `docId?` `lineId` `text?` `occurrence?` `start?` `end?` | none | projectOpen | yes | Highlight a stretch of a line as a B-roll — name the TEXT or give offsets; refuses an overlap. |
+| `docs.unmarkBroll` | `docId?` `lineId` `markId` | none | projectOpen | yes | Un-highlight a B-roll mark (its assigned clip goes with it). |
+| `docs.assignClip` | `docId?` `lineId` `markId` `itemId` | none | projectOpen | yes | Attach a Library item (by id) to a B-roll mark; null clears it. |
+| `docs.setActiveBroll` | `lineId` `markId?` | none | projectOpen | yes | Make one B-roll mark the Library panel's target and reveal its line; a null lineId clears it. |
+| `docs.setLineDuration` | `docId?` `lineId` `durationSec` | none | projectOpen | yes | The seconds this line's clip should run — one of its model's options. |
+| `docs.setLineModel` | `docId?` `lineId` `model` | none | projectOpen | yes | Which video model the line is meant for (veo-3.1 or omni). |
+| `docs.addExtra` | `docId?` `lineId` `side` `word` | none | projectOpen | yes | Attach an extra word before (left) or after (right) a line. |
+| `docs.removeExtra` | `docId?` `lineId` `side` `word?` `at?` | none | projectOpen | yes | Drop one extra word from a line, by word or position. |
+| `docs.addMasterPrompt` | `docId?` `name?` `text?` `voice?` | none | projectOpen | yes | Add a master prompt to the document and open it. |
+| `docs.setMasterPrompt` | `docId?` `mpId` `patch` | none | projectOpen | yes | Change a master prompt's name, text or voice — only the fields given change. |
+| `docs.deleteMasterPrompt` | `docId?` `mpId` | none | projectOpen | yes | Remove a master prompt from the document. |
+| `docs.focusGroup` | `groupId` | none | projectOpen | yes | Scroll the Documents tab to a hook or paragraph and highlight it. |
+| `docs.delete` | `docId` | none | projectOpen | no | Delete the document — a user's decision: UI only. |
+| `docs.aiStructure` | `docId?` | none | projectOpen | no | Ask the OpenRouter model to split the script into hooks and paragraphs (spends the key: UI only). |
+| `docs.exportJson` | `docId?` | none | projectOpen | no | Download the document as a JSON file; agents read docs.get instead. |
+
 ## `docsHub.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -309,4 +342,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_108 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_136 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
