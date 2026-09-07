@@ -8,7 +8,7 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 8", () => expect(SCHEMA_VERSION).toBe(8)); // FP1-3: the colour grade declared (stamp-only); 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 9", () => expect(SCHEMA_VERSION).toBe(9)); // 9: the provider media ref declared (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });

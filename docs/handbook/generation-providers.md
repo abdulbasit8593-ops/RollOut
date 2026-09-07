@@ -32,9 +32,10 @@ interface GenerationProvider {
   label: string;              // shown on the engine chip and banner
   models: ModelCatalog;       // the validated models.json
   capabilities(modelId): ModelCapabilities;
-  submit(req: GenRequest, signal): Promise<{ jobId }>;
+  submit(req: GenRequest, signal): Promise<{ jobId }>;   // req.count = the quantity, req.refs / req.frames = references
   poll(jobId, signal): Promise<GenPollStatus>;   // queued | running | done | failed
-  download(jobId, signal): Promise<Blob>;
+  download(jobId, signal): Promise<Blob>;        // the first item
+  downloadAll?(jobId, signal): Promise<ProviderBatch>;  // the whole row: { expected, items[{ blob, poster?, provider? }], errors[], refs? }
   cancel?(jobId): Promise<void>;                 // best-effort courtesy
   pollIntervalMs?; pollTimeoutMs?;
 }
@@ -48,6 +49,32 @@ after the job already completed), and progress heartbeats (each poll feeds
 the run, so a long queue never looks stalled). A provider never sleeps,
 loops, or touches the canvas/queue/storage — this is what makes cancellation
 behave identically for every provider *by construction*.
+
+## Batches and references (2026-09-08)
+
+**One Run click = ONE job.** `GenRequest.count` is the quantity the user
+chose (1–4). The kit's `runProviderBatch` drives one submit → poll →
+`downloadAll` and hands back a `ProviderBatch`: the delivered items in order,
+one error string per refused or missing slot, and `refs` (which reference,
+by wire index, got which provider media id). The engine's
+`generateImageBatch` / `generateVideoBatch` open ONE run and ONE queue slot
+per batch; `genFeature.runBatchIntoCards` fills the N cards from the N slots
+(a missing slot fails its card with the reason). A transport without
+`generateBatch` (the placeholder painter) is called N times — the kit hides
+that difference from the cards.
+
+**References** ride the request as `GenRef { handle, providerMediaId?, nodeId }`:
+ingredients in `refs`, a frames-mode video's start / end in `frames`. The
+provider decides how they travel (bytes, or the id it already holds). When
+the job reports the ids it assigned, the kit stamps `provider` on the
+reference cards so the next run sends ids only.
+
+**The provider ref** (`ProviderMediaRef { id, mediaId, projectId?, tileId? }`,
+`src/types.ts`, schema v9 stamp-only) is provider-neutral by name: core
+stores it and shows the provider's own commands (by their titles) on cards
+that carry it — `commandTitle()` / `hasCommand()` in `src/commands/ui.ts`
+keep provider words out of core (I15). `src/canvas/placeBeside.ts` places a
+provider's re-download right of its source card.
 
 ## The catalog (`models.json`)
 
@@ -92,7 +119,9 @@ answers are the safe ones (test mode on; nothing can spend).
 3. **Implement the client**: `submit` posts your wire request and returns your
    job id; `poll` maps your job states onto `queued|running|done|failed`
    (remember the result URL on `done` so `download` reads no extra wire);
-   `download` fetches the bytes. Throw `GenApiError` with the standard codes
+   `download` fetches the bytes — and `downloadAll` the whole row when your
+   service answers a quantity with one job (send `req.count`; map your
+   per-item failures into `errors`). Throw `GenApiError` with the standard codes
    (`NOT_CONFIGURED`, `HTTP`, `JOB_FAILED`, `BAD_RESPONSE`, `NETWORK`) — cards
    and the Terminal render them for free.
 4. **Register from `activate()`** (never at module evaluation — a disabled

@@ -15,8 +15,8 @@
  */
 import { z } from "zod";
 import { KernelError } from "../../kernel/protocol/errors";
-import type { MediaHandle } from "../../kernel/protocol/media";
-import { GenApiError, cancelledError, type TransportCtx } from "./transport";
+import type { ProviderMediaRef } from "../../types";
+import { GenApiError, cancelledError, type GenRef, type TransportCtx } from "./transport";
 import { abortableSleep, throwIfAborted } from "./abortable";
 
 /* ------------------------------ the catalog ------------------------------ */
@@ -100,10 +100,31 @@ export interface GenRequest {
   prompt: string;
   aspect: string;
   durationSec?: number;
-  refs: MediaHandle[];
-  frames?: { first?: MediaHandle; last?: MediaHandle };
+  /** ingredient references: the bytes' handle, plus the provider's own id when it already holds the media */
+  refs: GenRef[];
+  frames?: { first?: GenRef; last?: GenRef };
   seed?: number;
+  /** how many results this ONE request asks for (a batch — never N requests); default 1 */
+  count?: number;
+  /** a stable key for the Run click — idempotent submits reuse it */
+  requestKey?: string;
   extras: Record<string, unknown>;
+}
+
+/** what one delivered item of a batch carries back */
+export interface ProviderBatchItem {
+  blob: Blob;
+  poster?: Blob;
+  provider?: ProviderMediaRef;
+}
+
+/** a completed batch: `items` in delivery order, `errors` for the slots the provider refused or never delivered */
+export interface ProviderBatch {
+  expected: number;
+  items: ProviderBatchItem[];
+  errors: string[];
+  /** the provider's ids of the references it uploaded on the way, by request index */
+  refs?: { index: number; provider: ProviderMediaRef }[];
 }
 
 /** What poll() reports; `pct`/`note` feed the run's progress heartbeat. */
@@ -124,6 +145,8 @@ export interface GenerationProvider {
   submit(req: GenRequest, signal: AbortSignal): Promise<{ jobId: string }>;
   poll(jobId: string, signal: AbortSignal): Promise<GenPollStatus>;
   download(jobId: string, signal: AbortSignal): Promise<Blob>;
+  /** every item of a completed batch (a provider without it delivers one item through `download`) */
+  downloadAll?(jobId: string, signal: AbortSignal): Promise<ProviderBatch>;
   cancel?(jobId: string): Promise<void>;
   /** how often the KIT polls (ms); default 2500 — the loop lives kit-side */
   pollIntervalMs?: number;
@@ -140,6 +163,23 @@ export interface GenerationProvider {
  * what makes every provider's cancellation behavior identical by construction.
  */
 export async function runProviderJob(provider: GenerationProvider, req: GenRequest, tctx: TransportCtx = {}): Promise<Blob> {
+  return runProviderRequest(provider, req, tctx, (jobId, signal) => provider.download(jobId, signal));
+}
+
+/**
+ * The batch twin of runProviderJob: ONE submit, the same poll loop, then
+ * `downloadAll` (or, for a provider without it, the single download as a
+ * one-item batch). Never N submits — a ×4 is one request.
+ */
+export async function runProviderBatch(provider: GenerationProvider, req: GenRequest, tctx: TransportCtx = {}): Promise<ProviderBatch> {
+  return runProviderRequest(provider, req, tctx, async (jobId, signal) => {
+    if (provider.downloadAll) return provider.downloadAll(jobId, signal);
+    const blob = await provider.download(jobId, signal);
+    return { expected: 1, items: [{ blob }], errors: [] };
+  });
+}
+
+async function runProviderRequest<T>(provider: GenerationProvider, req: GenRequest, tctx: TransportCtx, deliver: (jobId: string, signal: AbortSignal) => Promise<T>): Promise<T> {
   const signal = tctx.signal ?? new AbortController().signal;
   throwIfAborted(signal, "submit");
   const { jobId } = await provider.submit(req, signal);
@@ -172,7 +212,7 @@ export async function runProviderJob(provider: GenerationProvider, req: GenReque
     }
     throwIfAborted(signal, "the download");
     tctx.progress?.(undefined, "downloading media…"); // a heartbeat, so a long download never looks stalled (the wording is pinned)
-    return await provider.download(jobId, signal);
+    return await deliver(jobId, signal);
   } catch (e) {
     // giving up on a submitted, possibly credit-spending remote job — abort OR
     // timeout — fires the courtesy cancel so it stops burning (review M3)…

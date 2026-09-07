@@ -1,57 +1,76 @@
 /**
- * The Google Flow provider. THE ONLY FILE THAT TALKS HTTP.
+ * The Google Flow provider. THE ONLY FILE THAT TALKS HTTP (with media.ts,
+ * which reuses its fetch helpers for uploads and quality downloads).
  *
  * FP1-1 decomposed the old one-promise-per-job `runJob` into the spec's
  * GenerationProvider shape — submit → poll → download — with the poll LOOP
- * living kit-side (`runProviderJob`): the provider only answers one poll at a
- * time, and cancellation behaves identically for every provider by
- * construction. THE WIRE IS UNCHANGED byte for byte (tests/flowEngine.test.ts
- * pins the request bodies — the money path, ask-first):
+ * living kit-side (`runProviderJob` / `runProviderBatch`): the provider only
+ * answers one poll at a time, and cancellation behaves identically for every
+ * provider by construction. The wire (docs/INTEGRATION_GUIDE.md of FlowPilot,
+ * verified 2026-09-07; tests/flowEngine.test.ts pins the request bodies —
+ * the money path):
  *
- *   1. SUBMIT   POST /api/generate-and-return { prompt, settings, projectId? }
+ *   1. SUBMIT   POST /api/generate-and-return
+ *               { prompt, settings, references?, projectId?, clientRequestId, waitForSlot:true }
  *               → { success, accepted, jobId }  (HTTP 200 + accepted:false
  *                 means the validator refused it — nothing ran)
  *   2. POLL     GET /api/generation-job?jobId=…
  *               → job.status: queued → preparing → generating → downloading
- *                 → complete | failed  (job.error carries Google's own text)
- *   3. DOWNLOAD GET {baseUrl}{clips[0].clipUrl} → raw bytes (the clip URL is
- *               remembered from the COMPLETE poll — no extra wire read)
+ *                 → complete | failed  (job.error carries Google's own text;
+ *                 job.result.clips[] is the WHOLE row, job.result.errors[] the
+ *                 refused tiles, missingCount the ones Flow never delivered;
+ *                 job.references[] the media ids of what we uploaded)
+ *   3. DOWNLOAD GET {baseUrl}{clip.clipUrl} per clip (+ thumbUrl for videos)
  *
- * Wire rules honoured here (all from docs.html):
+ * The batch rule (the user's correction of 2026-09-08): a Run click of ×4 is
+ * ONE generation on Google Flow — `quantity: "x4"` in ONE request, one row of
+ * four back — never four requests. `count` on the GenRequest becomes the
+ * quantity; `downloadAll` hands every clip of the row back in order.
+ *
+ * Wire rules honoured here (all from the guide):
  *   • model strings are exact and MODE-SCOPED; the testMode override in
  *     config.ts picks per mode. veo-3-1 deliberately wires to the free Lite
  *     tier — upgrade WIRE_MODEL deliberately when a paid tier is intended.
  *   • image settings must NOT carry `seconds`/`subMode` (validation error).
- *   • quantity is "x1" per job — each canvas card is its own FlowPilot job.
- *   • video frames mode requires a role:"start" reference. Reference upload
- *     is NOT plumbed yet, so a frames-mode video with no refs fails loudly
- *     with FlowPilot's exact field message on the card — the honest state
- *     until the refs pipeline lands.
+ *   • references: `{ mediaName, role }` when the card already carries the
+ *     provider's id (no re-upload), else `{ filename, fileData, role }` with
+ *     the bytes as a data URL; frames mode uses roles start / end, ingredients
+ *     and image mode use add. FlowPilot dedupes uploads by content hash and
+ *     clears the prompt box's references before attaching ours.
+ *   • clientRequestId = the Run click's batch id: a retry returns the same job.
  *   • no auth: the service is localhost; the Google login lives in the
  *     Chrome profile FlowPilot drives.
  */
 import { effectiveModel, getFlowConfig } from "./config";
+import { mediaService } from "../../kernel/media/mediaService";
+import { getStorage } from "../../storage/storage";
+import type { ProviderMediaRef } from "../../types";
 import {
   cancelledError,
   GenApiError,
   isCancellation,
+  type GenBatchOutcome,
+  type GenBatchRequest,
   type GenImageRequest,
   type GenImageResult,
+  type GenRef,
   type GenTransport,
   type GenVideoRequest,
   type GenVideoResult,
   type TransportCtx,
 } from "../gen-kit/transport";
-import { parseModelCatalog, runProviderJob, type GenerationProvider, type GenPollStatus, type GenRequest } from "../gen-kit/provider";
+import { parseModelCatalog, runProviderBatch, type GenerationProvider, type GenPollStatus, type GenRequest, type ProviderBatch } from "../gen-kit/provider";
 import { registerGenerationProvider, unregisterGenerationProvider } from "../gen-kit/registry";
 import { configureProviderRuntime } from "../gen-kit/runtime";
 import { SPEND_WORD } from "./settings";
 import { term } from "../terminal/store";
 import modelsJson from "./models.json";
 
+export const PROVIDER_ID = "google-flow";
+
 /** The declarative catalog — validated HERE, at module evaluation, so a bad
  *  entry is a terminal error naming the field before anything can run. */
-const MODELS = parseModelCatalog("google-flow", modelsJson);
+const MODELS = parseModelCatalog(PROVIDER_ID, modelsJson);
 
 /* ------------------------------ wire shapes ------------------------------ */
 
@@ -65,7 +84,7 @@ interface SubmitResponse {
   error?: string;
 }
 
-interface JobClip {
+export interface JobClip {
   mediaName?: string;
   tileId?: string;
   isVideo?: boolean;
@@ -83,12 +102,21 @@ interface JobResult {
   clips?: JobClip[];
 }
 
+interface JobReference {
+  mediaName?: string;
+  deduped?: boolean;
+  uploaded?: boolean;
+  filename?: string;
+}
+
 interface GenerationJob {
   jobId: string;
   status: "queued" | "preparing" | "generating" | "downloading" | "complete" | "failed" | string;
   phase?: string;
+  projectId?: string;
   error?: string;
   result?: JobResult;
+  references?: JobReference[];
 }
 
 interface JobResponse {
@@ -97,9 +125,12 @@ interface JobResponse {
   error?: string;
 }
 
+/** one reference as the wire takes it */
+type WireReference = { mediaName: string; role: string } | { filename: string; fileData: string; role: string };
+
 /* ------------------------------- plumbing -------------------------------- */
 
-function requireConfig(): { baseUrl: string; projectId: string } {
+export function requireConfig(): { baseUrl: string; projectId: string } {
   const { baseUrl, projectId } = getFlowConfig();
   if (!baseUrl) {
     throw new GenApiError("FlowPilot base URL is not configured.", {
@@ -117,7 +148,7 @@ function requireConfig(): { baseUrl: string; projectId: string } {
  * { success:true, … }; failures come as non-2xx with { success:false, error }.
  * The response body always lands in `detail` for the terminal's copy button.
  */
-async function fetchJson<T extends { success: boolean; error?: string }>(url: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
+export async function fetchJson<T extends { success: boolean; error?: string }>(url: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, signal ? { ...init, signal } : init);
@@ -152,7 +183,7 @@ async function fetchJson<T extends { success: boolean; error?: string }>(url: st
 }
 
 /** Binary fetch (clip/thumbnail). On error the endpoint emits the envelope. */
-async function fetchBytes(url: string, signal?: AbortSignal): Promise<Blob> {
+export async function fetchBytes(url: string, signal?: AbortSignal): Promise<Blob> {
   let res: Response;
   try {
     res = await fetch(url, signal ? { signal } : undefined);
@@ -177,6 +208,35 @@ async function fetchBytes(url: string, signal?: AbortSignal): Promise<Blob> {
   return res.blob();
 }
 
+/** the bytes behind a media handle, for an UPLOAD (the one place whole
+ *  media may be read: the bytes must travel to the provider). A blob handle
+ *  reads the store directly (no object URL — Node-safe); a file or ephemeral
+ *  handle goes through the media service's URL. */
+export async function readHandleBytes(handle: GenRef["handle"], signal?: AbortSignal): Promise<Blob> {
+  if (handle.src === "blob") {
+    const blob = await getStorage().getPoster(handle.key);
+    if (!blob) throw new GenApiError("A reference card has no bytes any more.", { code: "BAD_RESPONSE", detail: handle.key });
+    return blob;
+  }
+  const url = await mediaService.url(handle);
+  if (!url) throw new GenApiError("A reference card has no bytes any more.", { code: "BAD_RESPONSE", detail: JSON.stringify(handle) });
+  return fetchBytes(url, signal);
+}
+
+/** a Blob as the data URL FlowPilot's upload endpoints take (chunked base64 — no FileReader, so it runs headless too) */
+export async function blobToDataUrl(blob: Blob, fallbackType = "application/octet-stream"): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  return `data:${blob.type || fallbackType};base64,${btoa(bin)}`;
+}
+
+const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "video/mp4": "mp4", "video/webm": "webm" };
+export function filenameFor(blob: Blob, stem: string, kind: "image" | "video"): string {
+  return `${stem}.${EXT[blob.type] ?? (kind === "video" ? "mp4" : "png")}`;
+}
+
 /** App model id → FlowPilot's exact wire string, FROM THE CATALOG (review S4:
  *  models.json's wireId used to be dead data beside a hardcoded map — one
  *  authority now; the wire strings are byte-identical, flowEngine's request
@@ -199,10 +259,15 @@ interface FlowPilotSettings {
   seconds?: string;
 }
 
-/** Per-job bookkeeping between poll and download: the clip named by the
- *  COMPLETE poll (so download never re-reads the wire), narration state. */
+/** Per-job bookkeeping between poll and download: the whole result row named
+ *  by the COMPLETE poll (so download never re-reads the wire), the references
+ *  we sent (in wire order, with their cards), narration state. */
 interface JobTrack {
-  clip?: JobClip;
+  result?: JobResult;
+  projectId?: string;
+  references?: JobReference[];
+  sentRefs: GenRef[];
+  count: number;
   lastStatus: string;
   unchangedPolls: number;
   t0: number;
@@ -212,23 +277,51 @@ interface JobTrack {
 const jobs = new Map<string, JobTrack>();
 const elapsed = (t: JobTrack) => `${Math.round((Date.now() - t.t0) / 1000)}s`;
 
+const quantityOf = (count: number | undefined) => `x${Math.max(1, Math.min(4, Math.round(count ?? 1)))}`;
+
 function settingsFor(req: GenRequest): FlowPilotSettings {
   if (req.kind === "image") {
     // image mode: seconds/subMode must be ABSENT (validator refuses them)
-    return { mode: "image", modelName: wireModel(req.modelId, "image"), aspectRatio: req.aspect, quantity: "x1" };
+    return { mode: "image", modelName: wireModel(req.modelId, "image"), aspectRatio: req.aspect, quantity: quantityOf(req.count) };
   }
   return {
     mode: "video",
     modelName: wireModel(req.modelId, "video"),
     aspectRatio: req.aspect,
-    quantity: "x1",
+    quantity: quantityOf(req.count),
     subMode: String(req.extras.subMode ?? "frames"),
     seconds: `${req.durationSec ?? 8}s`,
   };
 }
 
+/** the references in wire order (frames first: start, end; then the ingredients) with the cards they came from */
+function orderedRefs(req: GenRequest): { ref: GenRef; role: string }[] {
+  const out: { ref: GenRef; role: string }[] = [];
+  const frames = req.kind === "video" && String(req.extras.subMode ?? "frames") === "frames";
+  if (frames) {
+    if (req.frames?.first) out.push({ ref: req.frames.first, role: "start" });
+    if (req.frames?.last) out.push({ ref: req.frames.last, role: "end" });
+  }
+  for (const ref of req.refs) out.push({ ref, role: "add" });
+  return out;
+}
+
+async function wireReferences(refs: { ref: GenRef; role: string }[], signal: AbortSignal): Promise<WireReference[]> {
+  const out: WireReference[] = [];
+  for (const [i, { ref, role }] of refs.entries()) {
+    if (ref.providerMediaId) {
+      out.push({ mediaName: ref.providerMediaId, role }); // the provider already holds it — no bytes travel
+      continue;
+    }
+    const blob = await readHandleBytes(ref.handle, signal);
+    const kind = blob.type.startsWith("video/") ? "video" : "image";
+    out.push({ filename: filenameFor(blob, `ref-${i + 1}`, kind), fileData: await blobToDataUrl(blob, kind === "video" ? "video/mp4" : "image/png"), role });
+  }
+  return out;
+}
+
 export const googleFlowProvider: GenerationProvider = {
-  id: "google-flow",
+  id: PROVIDER_ID,
   label: "Google Flow (FlowPilot)",
   models: MODELS,
   capabilities(modelId) {
@@ -250,8 +343,19 @@ export const googleFlowProvider: GenerationProvider = {
     const { baseUrl, projectId } = requireConfig();
     const settings = settingsFor(req);
     const logTag = req.kind;
-    const payload = { prompt: req.prompt, settings, ...(projectId ? { projectId } : {}) };
-    term.debug("flow", `POST /api/generate-and-return (${logTag})`, JSON.stringify(payload, null, 2));
+    const refs = orderedRefs(req);
+    const references = refs.length ? await wireReferences(refs, signal) : undefined;
+    const payload = {
+      prompt: req.prompt,
+      settings,
+      ...(projectId ? { projectId } : {}),
+      ...(references ? { references } : {}),
+      ...(req.requestKey ? { clientRequestId: req.requestKey } : {}),
+      waitForSlot: true,
+    };
+    // the narration never carries the bytes of a reference
+    const shown = { ...payload, references: references?.map((r) => ("mediaName" in r ? r : { filename: r.filename, role: r.role, bytes: r.fileData.length })) };
+    term.debug("flow", `POST /api/generate-and-return (${logTag} ${settings.quantity}${refs.length ? `, ${refs.length} reference(s)` : ""})`, JSON.stringify(shown, null, 2));
     const submit = await fetchJson<SubmitResponse>(
       `${baseUrl}/api/generate-and-return`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
@@ -264,14 +368,14 @@ export const googleFlowProvider: GenerationProvider = {
         detail: fields || JSON.stringify(submit, null, 2),
       });
     }
-    term.info("flow", `${logTag} job accepted → ${submit.jobId}, waiting for Google Flow`, JSON.stringify(submit, null, 2));
-    jobs.set(submit.jobId, { lastStatus: "queued", unchangedPolls: 0, t0: Date.now(), logTag, complete: false });
+    term.info("flow", `${logTag} ${settings.quantity} job accepted → ${submit.jobId}, waiting for Google Flow`, JSON.stringify(submit, null, 2));
+    jobs.set(submit.jobId, { sentRefs: refs.map((r) => r.ref), count: req.count ?? 1, lastStatus: "queued", unchangedPolls: 0, t0: Date.now(), logTag, complete: false });
     return { jobId: submit.jobId };
   },
 
   async poll(jobId, signal): Promise<GenPollStatus> {
     const { baseUrl } = requireConfig();
-    const t = jobs.get(jobId) ?? { lastStatus: "queued", unchangedPolls: 0, t0: Date.now(), logTag: "job", complete: false };
+    const t = jobs.get(jobId) ?? { sentRefs: [], count: 1, lastStatus: "queued", unchangedPolls: 0, t0: Date.now(), logTag: "job", complete: false };
     jobs.set(jobId, t);
     const res = await fetchJson<JobResponse>(`${baseUrl}/api/generation-job?jobId=${encodeURIComponent(jobId)}`, undefined, signal);
     const j = res.job;
@@ -280,7 +384,7 @@ export const googleFlowProvider: GenerationProvider = {
     }
     // narrate every status change; tick while nothing changes so a long wait is visibly alive
     if (j.status !== t.lastStatus) {
-      term.debug("flow", `job ${jobId}: ${t.lastStatus} → ${j.status} (${elapsed(t)})`, JSON.stringify(j, null, 2));
+      term.debug("flow", `job ${jobId}: ${t.lastStatus} → ${j.status}${j.phase ? ` (${j.phase})` : ""} (${elapsed(t)})`, JSON.stringify(j, null, 2));
       t.lastStatus = j.status;
       t.unchangedPolls = 0;
     } else if (++t.unchangedPolls % 10 === 0) {
@@ -296,55 +400,64 @@ export const googleFlowProvider: GenerationProvider = {
         const flowMsg = j.result?.errors?.find((e) => e.message)?.message;
         throw new GenApiError(flowMsg || "Job completed but delivered no media.", { code: "JOB_FAILED", detail: JSON.stringify(j, null, 2) });
       }
-      t.clip = clips[0];
+      t.result = j.result;
+      t.projectId = j.projectId;
+      t.references = j.references;
       t.complete = true;
-      term.info("flow", `${t.logTag} job ${jobId} complete in ${elapsed(t)} — downloading media`);
+      const failed = j.result?.failedCount ?? 0;
+      const missing = j.result?.missingCount ?? 0;
+      term.info("flow", `${t.logTag} job ${jobId} complete in ${elapsed(t)} — ${clips.length} clip(s)${failed ? `, ${failed} refused by Google` : ""}${missing ? `, ${missing} never delivered` : ""} — downloading media`);
       return { state: "done" };
     }
     // every poll is a progress heartbeat (a long Google queue never looks stalled — P4.5)
-    return { state: j.status === "queued" ? "queued" : "running", note: `still ${j.status} at Google, ${elapsed(t)}` };
+    return { state: j.status === "queued" ? "queued" : "running", note: `${j.phase ? `${j.phase} — ` : ""}still ${j.status} at Google, ${elapsed(t)}` };
   },
 
   async download(jobId, signal) {
     const { baseUrl } = requireConfig();
-    const clip = jobs.get(jobId)?.clip;
+    const clip = jobs.get(jobId)?.result?.clips?.[0];
     if (!clip?.clipUrl) throw new GenApiError("Download asked for a job with no recorded clip.", { code: "BAD_RESPONSE", detail: jobId });
     return fetchBytes(`${baseUrl}${clip.clipUrl}`, signal);
   },
+
+  /** the whole row: every delivered clip in order (+ its thumbnail for a video), Google's reason for every refused or missing slot */
+  async downloadAll(jobId, signal): Promise<ProviderBatch> {
+    const { baseUrl } = requireConfig();
+    const t = jobs.get(jobId);
+    if (!t?.result) throw new GenApiError("Download asked for a job with no recorded result.", { code: "BAD_RESPONSE", detail: jobId });
+    const r = t.result;
+    const clips = r.clips ?? [];
+    const items: ProviderBatch["items"] = [];
+    for (const clip of clips) {
+      if (!clip.clipUrl) continue;
+      const blob = await fetchBytes(`${baseUrl}${clip.clipUrl}`, signal);
+      let poster: Blob | undefined;
+      if (clip.isVideo && clip.thumbUrl) {
+        try {
+          poster = await fetchBytes(`${baseUrl}${clip.thumbUrl}`, signal);
+        } catch (e) {
+          if (isCancellation(e)) throw e; // a cancel is not a missing thumbnail
+          term.warn("flow", `thumbnail fetch failed for ${clip.mediaName ?? "?"} — card shows a flat poster`, e instanceof Error ? e.message : String(e));
+        }
+      }
+      const provider: ProviderMediaRef | undefined = clip.mediaName ? { id: PROVIDER_ID, mediaId: clip.mediaName, ...(t.projectId ? { projectId: t.projectId } : {}), ...(clip.tileId ? { tileId: clip.tileId } : {}) } : undefined;
+      items.push({ blob, ...(poster ? { poster } : {}), ...(provider ? { provider } : {}) });
+    }
+    const errors = (r.errors ?? []).map((e) => e.message || "Google Flow refused this item.");
+    const expected = r.expectedCount ?? t.count;
+    const missing = Math.max(0, expected - items.length - errors.length);
+    for (let i = 0; i < missing; i++) errors.push("Google Flow delivered fewer items than requested.");
+    // the references FlowPilot uploaded for us, in the order we sent them
+    const refs: ProviderBatch["refs"] = [];
+    (t.references ?? []).forEach((ref, index) => {
+      if (ref.mediaName && t.sentRefs[index]) refs.push({ index, provider: { id: PROVIDER_ID, mediaId: ref.mediaName, ...(t.projectId ? { projectId: t.projectId } : {}) } });
+    });
+    return { expected, items, errors, refs };
+  },
 };
 
-/** The poster (video thumbnail) for a completed job — plugin-side extra, best-effort. */
-async function downloadPoster(jobId: string, ctx: TransportCtx | undefined): Promise<Blob> {
-  const { baseUrl } = requireConfig();
-  const t = jobs.get(jobId);
-  const clip = t?.clip;
-  try {
-    if (clip?.thumbUrl) {
-      ctx?.progress?.(undefined, "downloading thumbnail…");
-      return await downloadGuarded(`${baseUrl}${clip.thumbUrl}`, ctx, jobId, "thumbnail");
-    }
-    term.warn("flow", `video ${clip?.mediaName ?? "?"} came without a thumbUrl`);
-    return new Blob([], { type: "image/jpeg" });
-  } catch (e) {
-    if (isCancellation(e)) throw e; // a cancel is not a missing thumbnail
-    term.warn("flow", `thumbnail fetch failed for ${clip?.mediaName ?? "?"} — card shows a flat poster`, e instanceof Error ? e.message : String(e));
-    return new Blob([], { type: "image/jpeg" });
-  }
-}
-
-/** The download window: the job is COMPLETE server-side, so a cancel here means credits were spent — say so (review S7). */
-async function downloadGuarded(url: string, ctx: TransportCtx | undefined, jobId: string, what: string): Promise<Blob> {
-  ctx?.progress?.(undefined, `downloading ${what}…`); // a heartbeat, so a long download never looks stalled
-  try {
-    return await fetchBytes(url, ctx?.signal);
-  } catch (e) {
-    if (isCancellation(e)) term.withCtx(ctx?.ctx).info("flow", `${what} download cancelled — job ${jobId} finished server-side; the media exists and credits were spent`);
-    throw e;
-  }
-}
-
-/** Run one job through the KIT's loop, with the honest cancel narration either side of completion. */
-async function runFlowJob(req: GenRequest, ctx: TransportCtx | undefined): Promise<{ blob: Blob; jobId: string }> {
+/** Run one batch through the KIT's loop, with the honest cancel narration either side of completion. */
+async function runFlowBatch(req: GenRequest, ctx: TransportCtx | undefined): Promise<{ batch: ProviderBatch; jobId: string }> {
   requireConfig(); // NOT_CONFIGURED before any network
   let jobId = "";
   // prototype wrapper: the live getters (poll cadence from config) stay live,
@@ -360,8 +473,8 @@ async function runFlowJob(req: GenRequest, ctx: TransportCtx | undefined): Promi
     },
   });
   try {
-    const blob = await runProviderJob(tracked, req, ctx);
-    return { blob, jobId };
+    const batch = await runProviderBatch(tracked, req, ctx);
+    return { batch, jobId };
   } catch (e) {
     if (isCancellation(e)) {
       const t = jobId ? jobs.get(jobId) : undefined;
@@ -376,10 +489,9 @@ async function runFlowJob(req: GenRequest, ctx: TransportCtx | undefined): Promi
         term.withCtx(ctx?.ctx).info("flow", "cancelled during submit — FlowPilot may have accepted a job we never learned the id of; check its queue if credits matter");
       }
     }
-    // a job we gave up on keeps no bookkeeping (review S12) — EXCEPT a completed
-    // one, whose clip the video path still needs for the poster (cleaned there)
-    if (jobId && !jobs.get(jobId)?.complete) jobs.delete(jobId);
     throw e;
+  } finally {
+    if (jobId) jobs.delete(jobId); // a job is fully consumed at settle — no per-job state outlives it (review S12)
   }
 }
 
@@ -413,40 +525,56 @@ async function inspectImage(
 
 /* ------------------------------ the transport ---------------------------- */
 
+function imageRequest(req: GenImageRequest, count: number): GenRequest {
+  return { kind: "image", modelId: String(req.model), prompt: req.prompt, aspect: req.aspect, refs: req.refs ?? [], count, requestKey: req.requestKey, extras: {} };
+}
+function videoRequest(req: GenVideoRequest, count: number): GenRequest {
+  return { kind: "video", modelId: String(req.model), prompt: req.prompt, aspect: req.aspect, durationSec: req.durationSec, refs: req.refs ?? [], frames: req.frames, count, requestKey: req.requestKey, extras: { subMode: req.subMode } };
+}
+
 /** The provider's execution adapter — what the engine resolves for mode
- *  "flow". Built ON `runProviderJob` (the kit's loop) plus the plugin's own
- *  post-processing: pixel inspection and the best-effort poster. */
+ *  "flow". Built ON `runProviderBatch` (the kit's loop) plus the plugin's own
+ *  post-processing: pixel inspection and the poster. A single generateImage /
+ *  generateVideo is a batch of one. */
 export const flowTransport: GenTransport = {
   async generateImage(req: GenImageRequest, ctx?: TransportCtx): Promise<GenImageResult> {
-    term.debug("flow", `image submit → ${wireModel(String(req.model), "image")} ${req.aspect}`, `prompt: ${req.prompt}`);
-    const genReq: GenRequest = { kind: "image", modelId: String(req.model), prompt: req.prompt, aspect: req.aspect, refs: [], extras: {} };
-    const { blob, jobId } = await runFlowJob(genReq, ctx);
-    jobs.delete(jobId); // the job is fully consumed — no per-job state outlives it (review S12)
-    const { width, height, avgColor } = await inspectImage(blob, { w: req.width, h: req.height });
-    term.debug("flow", `image done → ${width}×${height} (${Math.round(blob.size / 1024)} KB)`);
-    return { blob, width, height, avgColor };
+    const out = await this.generateBatch!({ kind: "image", req, count: 1 }, ctx);
+    const item = out.items[0];
+    if (!item?.ok) throw new GenApiError(item?.error ?? "No image was delivered.", { code: "JOB_FAILED" });
+    return item.result as GenImageResult;
   },
 
   async generateVideo(req: GenVideoRequest, ctx?: TransportCtx): Promise<GenVideoResult> {
-    term.debug("flow", `video submit → ${wireModel(String(req.model), "video")} ${req.aspect} ${req.durationSec}s ${req.subMode}`, `prompt: ${req.prompt}`);
-    const genReq: GenRequest = {
-      kind: "video",
-      modelId: String(req.model),
-      prompt: req.prompt,
-      aspect: req.aspect,
-      durationSec: req.durationSec,
-      refs: [],
-      extras: { subMode: req.subMode },
-    };
-    const { blob, jobId } = await runFlowJob(genReq, ctx);
-    try {
-      const poster = await downloadPoster(jobId, ctx);
-      const { avgColor } = await inspectImage(poster, { w: req.width, h: req.height });
-      term.debug("flow", `video done → ${Math.round(blob.size / 1024)} KB`);
-      return { blob, poster, width: req.width, height: req.height, avgColor };
-    } finally {
-      jobs.delete(jobId); // the poster was the last reader — no per-job state outlives the job (review S12)
+    const out = await this.generateBatch!({ kind: "video", req, count: 1 }, ctx);
+    const item = out.items[0];
+    if (!item?.ok) throw new GenApiError(item?.error ?? "No video was delivered.", { code: "JOB_FAILED" });
+    return item.result as GenVideoResult;
+  },
+
+  async generateBatch(breq: GenBatchRequest, ctx?: TransportCtx): Promise<GenBatchOutcome> {
+    const { req, count } = breq;
+    const kind = breq.kind;
+    term.debug("flow", `${kind} submit ×${count} → ${wireModel(String(req.model), kind)} ${req.aspect}${kind === "video" ? ` ${(req as GenVideoRequest).durationSec}s ${(req as GenVideoRequest).subMode}` : ""}`, `prompt: ${req.prompt}`);
+    const genReq = kind === "image" ? imageRequest(req as GenImageRequest, count) : videoRequest(req as GenVideoRequest, count);
+    const { batch } = await runFlowBatch(genReq, ctx);
+    const items: GenBatchOutcome["items"] = [];
+    for (const it of batch.items) {
+      if (kind === "image") {
+        const { width, height, avgColor } = await inspectImage(it.blob, { w: req.width, h: req.height });
+        items.push({ ok: true, result: { blob: it.blob, width, height, avgColor, ...(it.provider ? { provider: it.provider } : {}) } as GenImageResult });
+      } else {
+        const poster = it.poster ?? new Blob([], { type: "image/jpeg" });
+        const { avgColor } = await inspectImage(poster, { w: req.width, h: req.height });
+        items.push({ ok: true, result: { blob: it.blob, poster, width: req.width, height: req.height, avgColor, ...(it.provider ? { provider: it.provider } : {}) } as GenVideoResult });
+      }
     }
+    for (const error of batch.errors) items.push({ ok: false, error: `JOB_FAILED: ${error}` });
+    while (items.length < count) items.push({ ok: false, error: "JOB_FAILED: Google Flow delivered fewer items than requested." });
+    term.debug("flow", `${kind} batch done → ${batch.items.length}/${count} delivered (${Math.round(batch.items.reduce((n, i) => n + i.blob.size, 0) / 1024)} KB)`);
+    // which cards the uploaded references belong to, in wire order
+    const ordered = orderedRefs(genReq);
+    const refs = (batch.refs ?? []).flatMap((r) => (ordered[r.index]?.ref.nodeId ? [{ nodeId: ordered[r.index].ref.nodeId, provider: r.provider }] : []));
+    return { items: items.slice(0, count), ...(refs.length ? { refs } : {}) };
   },
 };
 

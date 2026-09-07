@@ -6,7 +6,9 @@
  * I20 placeholders), applies the stored settings into the runtime config
  * BEFORE any job can run, carries the legacy kernel.flow* values over once
  * (copy-if-absent; a legacy testMode=false is deliberately NOT carried —
- * SPEND is re-typed once), and contributes the Settings section.
+ * SPEND is re-typed once), registers the four flow.* media commands (upload
+ * to Flow, download options / download at a quality / the quality menu —
+ * 2026-09-08), and contributes the Settings section.
  */
 import type { Activate, Deactivate, PluginContext } from "../../kernel/plugins/context";
 import { manifest } from "./manifest";
@@ -14,6 +16,7 @@ import { armGoogleFlowProvider } from "./client";
 import { armGoogleFlowNodeTypes } from "./nodes";
 import { applyFlowSettings, carryOverLegacyFlowSettings, watchFlowSettings } from "./settings";
 import { GoogleFlowSection } from "./GoogleFlowSection";
+import { registerFlowMediaCommands } from "./media";
 
 export { manifest };
 
@@ -23,6 +26,7 @@ export const activate: Activate = async (ctx: PluginContext): Promise<Deactivate
   await carryOverLegacyFlowSettings();
   applyFlowSettings();
   const unwatch = watchFlowSettings();
+  registerFlowMediaCommands(ctx); // upload-to-Flow + quality downloads (the host unregisters a plugin's commands on deactivate)
   ctx.settingsSections.add({ id: "google-flow", title: "Generation engine", order: 45, component: GoogleFlowSection });
   return () => {
     unwatch();

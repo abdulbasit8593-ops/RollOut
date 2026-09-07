@@ -128,6 +128,15 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `library.setItemEdit` *(plugin: library)* | `itemId` `inSec` `outSec` `speed?` | none | always | yes | Set the playable window (In/Out, seconds of the original clip) and the speed of ONE Library video — non-destructive metadata the preview and Export B-Rolls honour. The whole clip at 1× clears the edit. Not undoable — the Library keeps no history. |
 | `library.setItemMeta` *(plugin: library)* | `itemId` `patch` | none | always | yes | Change the name, description, categories, tags, stars or colour label of ONE Library item — only the fields given change. Not undoable — the Library keeps no history. |
 
+## `flow.*` (the Google Flow provider plugin, 2026-09-08)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `flow.uploadMedia` *(plugin: google-flow-nodes)* | `nodeId` | none | canvasOpen | yes | Upload an image card into the open Google Flow project (FlowPilot's upload-media) and remember its Flow media id on the card, so later generations attach it by id instead of uploading again. |
+| `flow.downloadOptions` *(plugin: google-flow-nodes)* | `nodeId` | none | canvasOpen | yes | What Google Flow's Download menu offers for a card that came from Flow: the qualities (1K / 2K / 4K for images, 720p / 1080p / 4K for videos) and which cost credits. |
+| `flow.downloadMedia` *(plugin: google-flow-nodes)* | `nodeId` `quality` `allowPaid?` | internal | canvasOpen | yes | Download a Flow-made card at a quality (original, 2k, 4k for images; original = 720p, 1080p, 4k for videos) and place the file as a NEW card right of the source. A priced quality (video 4K, 50 credits) needs allowPaid and test mode OFF. |
+| `flow.pickDownload` *(plugin: google-flow-nodes)* | `nodeId` `x` `y` | none | canvasOpen | no | Open the quality menu for a card that came from Google Flow (UI only — asks flow.downloadOptions, then flow.downloadMedia). |
+
 ## `prompts.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

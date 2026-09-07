@@ -21,7 +21,7 @@ import { ASPECT_RENDER } from "../../plugins/gen-kit/catalog";
 import { submitJob } from "./jobQueue";
 import { placeholderTransport } from "./placeholder";
 import { getProviderTransport, listGenerationProviders } from "./registry";
-import { GenApiError, isCancellation, type GenTransport as FlowTransport, type JobPhase, type JobPriority } from "./transport";
+import { GenApiError, cancelledError, errorParts, isCancellation, type GenBatchOutcome, type GenBatchRequest, type GenRef, type GenTransport as FlowTransport, type JobPhase, type JobPriority, type TransportCtx } from "./transport";
 import { term } from "../terminal/store";
 import type { EventCtx } from "../../kernel/protocol/events";
 import { attachCancel, createRun, progress as runProgress, safeTransition } from "../../kernel/runs/runRegistry";
@@ -223,4 +223,89 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
         { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
       ),
   }));
+}
+
+/* ------------------------------- the batch seam ---------------------------- */
+
+/**
+ * ONE Run click = ONE job = ONE provider request, whatever the quantity. A
+ * "×4" asks the provider for four results in a single request (the reference provider's
+ * batch row) and the outcome has four slots; the cards are filled from those
+ * slots. A transport without `generateBatch` (the placeholder painter) gets
+ * its N single calls INSIDE the one job, so the queue, the run and the cancel
+ * behave the same either way.
+ */
+export interface GenerateBatchRequest extends GenerateRequest {
+  count: number;
+  refs?: GenRef[];
+  /** the Run click's id — the provider's idempotency key */
+  batchId?: string;
+}
+
+export interface GenerateVideoBatchRequest extends GenerateVideoRequest {
+  count: number;
+  refs?: GenRef[];
+  frames?: { first?: GenRef; last?: GenRef };
+  batchId?: string;
+}
+
+async function batchVia(t: FlowTransport, breq: GenBatchRequest, tctx: TransportCtx): Promise<GenBatchOutcome> {
+  if (t.generateBatch) return t.generateBatch(breq, tctx);
+  const calls = Array.from({ length: breq.count }, (_, i) =>
+    breq.kind === "image" ? t.generateImage({ ...breq.req, seed: breq.req.seed + i * 977 }, tctx) : t.generateVideo({ ...breq.req, seed: breq.req.seed + i * 977 }, tctx),
+  );
+  const settled = await Promise.allSettled(calls);
+  if (tctx.signal?.aborted || (settled.length > 0 && settled.every((s) => s.status === "rejected" && isCancellation(s.reason)))) throw cancelledError("the batch was cancelled");
+  return { items: settled.map((s) => (s.status === "fulfilled" ? { ok: true as const, result: s.value } : { ok: false as const, error: errorParts(s.reason).message })) };
+}
+
+export async function generateImageBatch(req: GenerateBatchRequest): Promise<GenBatchOutcome> {
+  const { w, h } = ASPECT_RENDER[req.aspect];
+  const label = req.label ?? `image ×${req.count} "${req.prompt.slice(0, 32)}"`;
+  const r = openRun("gen.image", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
+  term.debug("gen", `${label} → ${mode === "flow" ? "the provider (one request)" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
+  return r.track(
+    submitJob<GenBatchOutcome>({
+      label,
+      priority: req.priority,
+      onPhase: r.onPhase(req.onStatus),
+      onProgress: r.onProgress,
+      ctx: r.runCtx,
+      signal: r.signal,
+      run: (jctx) =>
+        batchVia(
+          transport(),
+          { kind: "image", count: req.count, req: { prompt: req.prompt, model: req.model, aspect: req.aspect, width: w, height: h, seed: req.seed, priority: req.priority ?? "normal", refs: req.refs ?? [], requestKey: req.batchId } },
+          { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
+        ),
+    }),
+  );
+}
+
+export async function generateVideoBatch(req: GenerateVideoBatchRequest): Promise<GenBatchOutcome> {
+  const aspect = req.aspect ?? "9:16";
+  const { w, h } = ASPECT_RENDER[aspect];
+  const label = req.label ?? `video ×${req.count} "${req.prompt.slice(0, 32)}"`;
+  const r = openRun("gen.video", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
+  term.debug("gen", `${label} → ${mode === "flow" ? "the provider (one request)" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
+  return r.track(
+    submitJob<GenBatchOutcome>({
+      label,
+      priority: req.priority,
+      onPhase: r.onPhase(req.onStatus),
+      onProgress: r.onProgress,
+      ctx: r.runCtx,
+      signal: r.signal,
+      run: (jctx) =>
+        batchVia(
+          transport(),
+          {
+            kind: "video",
+            count: req.count,
+            req: { prompt: req.prompt, model: req.model, aspect, subMode: req.mode ?? "frames", width: w, height: h, durationSec: req.durationSec, seed: req.seed, priority: req.priority ?? "normal", refs: req.refs ?? [], frames: req.frames, requestKey: req.batchId },
+          },
+          { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
+        ),
+    }),
+  );
 }

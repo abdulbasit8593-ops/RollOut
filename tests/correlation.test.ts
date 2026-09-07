@@ -19,7 +19,7 @@ describe("correlation ids travel from the command to the queue narration", () =>
     canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
     await generateImages(genId, { instant: true, ctx: { commandId: "cmd_test" } });
     const lines = useTerminal.getState().entries.filter((e) => e.tag === "queue");
-    expect(lines.length).toBeGreaterThanOrEqual(4); // queued + start (+ done) per job
+    expect(lines.length).toBeGreaterThanOrEqual(3); // queued + start + done for the ONE job a Run click is (2026-09-08: a x2 is one job)
     for (const l of lines) {
       expect(l.ctx?.commandId).toBe("cmd_test");
       expect(l.ctx?.nodeId).toMatch(/^genimg_/);

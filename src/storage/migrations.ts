@@ -22,7 +22,10 @@
  * `speed` / `mediaDurationSec` on video-bearing nodes) — stamp-only like v3
  * and v5; nothing here invents a value (absent = whole clip, 1×, derived name) ·
  * 8 = the colour grade DECLARED (FP1-3: `adjust` on media nodes) — stamp-only;
- * absent = identity, and a grade is never written by a migration.
+ * absent = identity, and a grade is never written by a migration ·
+ * 9 = the provider media ref DECLARED (batch generation + quality downloads:
+ * `provider { id, mediaId, projectId?, tileId? }` on result and asset cards) —
+ * stamp-only; absent = the provider does not know this media.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";

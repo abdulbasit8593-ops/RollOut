@@ -25,7 +25,7 @@ export const GF_KEYS = ["baseUrl", "projectId", "concurrency", "testMode"] as co
 export const GF_SETTINGS: SettingSpec[] = [
   { key: "baseUrl", type: "string", label: "FlowPilot URL", description: "Where the FlowPilot service listens (REST + WebSocket on one port). Unset = http://127.0.0.1:8001.", default: "http://127.0.0.1:8001" },
   { key: "projectId", type: "string", label: "Flow project id", description: "Pin every generation to one Google Flow project. Blank = the project FlowPilot has open.", default: "" },
-  { key: "concurrency", type: "number", label: "Concurrent jobs", description: "How many generations run at the same time locally (FlowPilot allows at most 6 in flight). Unset = 2.", default: 2 },
+  { key: "concurrency", type: "number", label: "Concurrent jobs", description: "How many Run clicks are in flight at once. One Run click is ONE job whatever its quantity: a x4 batch is one request that returns four results (FlowPilot allows at most 6 in flight). Unset = 2.", default: 2 },
   {
     key: "testMode",
     type: "boolean",

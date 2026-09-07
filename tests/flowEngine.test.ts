@@ -324,7 +324,7 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
       expect(d.error).toContain("NETWORK");
       expect(d.error).toContain("Could not reach FlowPilot");
     }
-    expect(errorEntries().length).toBeGreaterThanOrEqual(2);
+    expect(errorEntries().length).toBeGreaterThanOrEqual(1); // ONE job per Run click since 2026-09-08 — one failure line, not one per card
     expect(errorEntries().at(-1)!.detail).toContain("run.py");
     expect(useApp.getState().queuePending).toBe(0);
   });

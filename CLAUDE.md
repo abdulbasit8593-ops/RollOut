@@ -191,7 +191,22 @@
   I17 amendment; tests/mediaPlane.test.ts rule-6 list names Preview.tsx and
   capture.ts); Phosphor icons are imported PER ICON PATH
   (@phosphor-icons/react/dist/csr/<Name>) — never the barrel; a tab id is
-  read from the manifest, never compared as a literal (C20).
+  read from the manifest, never compared as a literal (C20). After the Flow
+  integration (2026-09-08): ONE Run click = ONE provider job whatever the
+  quantity (`GenRequest.count` → `quantity: "x<N>"`; the kit's
+  `runProviderBatch` + `downloadAll` → `ProviderBatch`; the engine's
+  `generateImageBatch` / `generateVideoBatch`; `genFeature.runBatchIntoCards`
+  fills N cards from N slots) — never N requests for a ×N; references ride
+  the request as `GenRef`s (`refs` / `frames`) and the provider decides
+  bytes-vs-id; result and asset cards carry the provider-neutral
+  `provider { id, mediaId, projectId?, tileId? }` (SCHEMA_VERSION 9,
+  stamp-only) that the provider's own commands act on (`flow.uploadMedia`,
+  `flow.downloadOptions`, `flow.downloadMedia`, `flow.pickDownload` in
+  `src/plugins/google-flow-nodes/media.ts`); core offers them by
+  `commandTitle()` / `hasCommand()` only (I15); `src/canvas/placeBeside.ts`
+  puts a re-download right of its source. FlowPilot's contract lives in
+  `C:\Users\Nimra\Desktop\Api\docs\INTEGRATION_GUIDE.md` (never `git init`
+  there, never `--reload`, never delete its `user_data/`).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

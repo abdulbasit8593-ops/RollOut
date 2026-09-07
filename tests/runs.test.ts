@@ -475,9 +475,13 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     runRegistry.reset();
     setFlowConfig({ concurrency: 1 });
     const release = hog();
-    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
-    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
-    await generateImages(genId, { ctx: { canvasId: "c-runs" } });
+    // two Run clicks = two jobs (2026-09-08: a x2 on ONE generator is ONE job — cancelling it cancels both cards)
+    const genA = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genA, { prompt: "p", batch: 1 });
+    await generateImages(genA, { ctx: { canvasId: "c-runs" } });
+    const genB = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 400 });
+    canvasStore.getState().updateNodeData(genB, { prompt: "q", batch: 1 });
+    await generateImages(genB, { ctx: { canvasId: "c-runs" } });
     const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
     expect(cards).toHaveLength(2);
     expect(runRegistry.getRuns().active.filter((r) => r.kind === "gen.image").map((r) => r.status)).toEqual(["queued", "queued"]);
@@ -593,6 +597,24 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     expect(errorEntries()).toEqual([]);
   });
 
+  it("run.cancel { nodeId } on the SECOND card of a x2 batch cancels the ONE job the batch is (both cards go cancelled)", async () => {
+    canvasStore.getState().loadDoc(emptyDoc());
+    runRegistry.reset();
+    setFlowConfig({ concurrency: 1 });
+    const release = hog();
+    const bus = testBus();
+    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
+    canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
+    await generateImages(genId, { ctx: { canvasId: "c-runs" } });
+    const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
+    expect(cards).toHaveLength(2);
+    expect(runRegistry.getRuns().active.filter((r) => r.kind === "gen.image")).toHaveLength(1);
+    const r = await bus.dispatch("run.cancel", { nodeId: cards[1].id });
+    expect(r.ok && (r.value as { cancelled: number }).cancelled).toBe(1);
+    await vi.waitFor(() => expect(cards.map((c) => cardStatus(c.id)?.status)).toEqual(["cancelled", "cancelled"]));
+    release();
+  });
+
   it("run.cancelAll stops every cancellable run and lists their ids", async () => {
     canvasStore.getState().loadDoc(emptyDoc());
     runRegistry.reset();
@@ -606,8 +628,8 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     const r = await bus.dispatch("run.cancelAll", {});
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect((r.value as { cancelled: number; runIds: string[] }).cancelled).toBe(3);
-      expect((r.value as { runIds: string[] }).runIds).toHaveLength(3);
+      expect((r.value as { cancelled: number; runIds: string[] }).cancelled).toBe(1); // a x3 is ONE job (2026-09-08)
+      expect((r.value as { runIds: string[] }).runIds).toHaveLength(1);
     }
     const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
     await vi.waitFor(() => expect(cards.map((c) => cardStatus(c.id)?.status)).toEqual(["cancelled", "cancelled", "cancelled"]));

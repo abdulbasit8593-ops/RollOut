@@ -5,6 +5,7 @@
  * terminal narrates at info. The provider may still finish a job server-side; we
  * only stop listening (the honesty line in the terminal says so).
  */
+import { canvasStore } from "../../state/canvasStore";
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
@@ -51,7 +52,11 @@ export function registerRunCommands(bus: CommandBus): void {
       }
       // a card whose run just finished is a harmless race (the ✕ was clicked as the job settled) — not an error
       const hit = runRegistry.cancelByNode(nodeId!);
-      return hit ? { cancelled: 1, runIds: [hit.runId] } : { cancelled: 0, runIds: [] };
+      if (hit) return { cancelled: 1, runIds: [hit.runId] };
+      // a card of a xN batch shares ONE run with its siblings (2026-09-08): the run's nodeId is the
+      // first card — the others reach the job through the runId stamped on them
+      const stamped = (canvasStore.getState().nodes.find((n) => n.id === nodeId)?.data as { runId?: string } | undefined)?.runId;
+      return stamped && runRegistry.cancelRun(stamped) ? { cancelled: 1, runIds: [stamped] } : { cancelled: 0, runIds: [] };
     },
   );
 

@@ -9,8 +9,22 @@
  * names is GONE — the task-7 I15 sweep deleted src/gen/ entirely; the
  * providerIsolation gate proves it stays dead.)
  */
-import type { Aspect, ModelId, VideoModelId, VideoMode } from "../../types";
+import type { Aspect, ModelId, ProviderMediaRef, VideoModelId, VideoMode } from "../../types";
 import type { EventCtx } from "../../kernel/protocol/events";
+import type { MediaHandle } from "../../kernel/protocol/media";
+
+/**
+ * One reference the generator feeds the provider (a canvas card): where the
+ * bytes live, and — when the provider already holds this media — its id there,
+ * so the provider can attach by id instead of uploading the bytes again.
+ */
+export interface GenRef {
+  handle: MediaHandle;
+  /** the provider's own id of this media, when known (`node.data.provider`) */
+  providerMediaId?: string;
+  /** the canvas card, so a fresh upload can be stamped back onto it */
+  nodeId?: string;
+}
 
 /** Priority lane a job is submitted on (provider-side and local-queue-side). */
 export type JobPriority = "low" | "normal" | "high";
@@ -27,6 +41,10 @@ export interface GenImageRequest {
   height: number;
   seed: number;
   priority: JobPriority;
+  /** the generator's ingredient references (images; videos where the model allows) */
+  refs?: GenRef[];
+  /** a stable key for the whole Run click — a provider that supports idempotent submits reuses it */
+  requestKey?: string;
 }
 
 export interface GenImageResult {
@@ -34,6 +52,8 @@ export interface GenImageResult {
   width: number;
   height: number;
   avgColor: string;
+  /** the provider's identity of the media, when it has one (quality downloads, reference reuse) */
+  provider?: ProviderMediaRef;
 }
 
 export interface GenVideoRequest {
@@ -47,6 +67,11 @@ export interface GenVideoRequest {
   durationSec: number;
   seed: number;
   priority: JobPriority;
+  /** ingredients (ingredients mode) */
+  refs?: GenRef[];
+  /** the first / last frame images (frames mode) */
+  frames?: { first?: GenRef; last?: GenRef };
+  requestKey?: string;
 }
 
 export interface GenVideoResult {
@@ -55,6 +80,26 @@ export interface GenVideoResult {
   width: number;
   height: number;
   avgColor: string;
+  provider?: ProviderMediaRef;
+}
+
+/**
+ * A BATCH: one Run click asking for N results is ONE request to the provider
+ * (the reference provider's "×4" is a single generation that comes back as one row of
+ * four), never N requests. The outcome has exactly `count` slots, in order;
+ * a slot the provider could not deliver carries its own reason (Google's
+ * text for a refused tile, "delivered fewer items than requested" for a
+ * missing one). `refs` reports the provider's ids of the references it
+ * uploaded on the way, so the cards can remember them.
+ */
+export type GenBatchRequest = { kind: "image"; req: GenImageRequest; count: number } | { kind: "video"; req: GenVideoRequest; count: number };
+
+export type GenBatchItem = { ok: true; result: GenImageResult | GenVideoResult } | { ok: false; error: string };
+
+export interface GenBatchOutcome {
+  items: GenBatchItem[];
+  /** references the provider now holds: which card, under which id */
+  refs?: { nodeId?: string; provider: ProviderMediaRef }[];
 }
 
 /**
@@ -75,6 +120,8 @@ export interface TransportCtx {
 export interface GenTransport {
   generateImage(req: GenImageRequest, ctx?: TransportCtx): Promise<GenImageResult>;
   generateVideo(req: GenVideoRequest, ctx?: TransportCtx): Promise<GenVideoResult>;
+  /** N results from ONE provider request; a transport without it gets N single calls inside one job (the engine adapts) */
+  generateBatch?(req: GenBatchRequest, ctx?: TransportCtx): Promise<GenBatchOutcome>;
 }
 
 /** Machine-readable error codes surfaced on cards and in the terminal. */

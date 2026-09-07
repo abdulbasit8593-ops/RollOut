@@ -16,6 +16,7 @@ export const manifest: PluginManifest = {
   version: "1.0.0",
   apiVersion: 1,
   contributes: {
+    commands: ["flow.uploadMedia", "flow.downloadOptions", "flow.downloadMedia", "flow.pickDownload"],
     settings: GF_SETTINGS,
     settingsSections: [{ id: "google-flow", title: "Google Flow", order: 45 }],
     docs: { entry: "docs/index.md", title: "Google Flow" },

@@ -34,11 +34,12 @@ import {
 } from "../../canvas/autoLayout";
 import { refEdge, resultEdge } from "../../canvas/edgeRules";
 import { capacityConflicts } from "../../kernel/registry/nodeTypes";
-import { generateImage, generateVideo, getEngineMode } from "./engine";
+import { generateImageBatch, generateVideoBatch, getEngineMode } from "./engine";
+import { handleOf } from "../../kernel/media/pool";
 import { providerRuntime } from "./runtime";
 import { computeRunKey, genHistory, refIdentity } from "./runKey";
 import { dispatch } from "../../kernel/commands/bus";
-import { errorParts, isCancellation } from "./transport";
+import { errorParts, isCancellation, type GenBatchOutcome, type GenImageResult, type GenRef, type GenVideoResult, type JobPhase } from "./transport";
 import { term } from "../terminal/store";
 import {
   ASPECT_CARD,
@@ -273,59 +274,130 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
   const runCanvasId = opts?.ctx?.canvasId ?? canvasStore.getState().id;
   for (const n of created) announceStatus(runCanvasId, n.id, "queued", genId, batchId);
 
-  const jobs = created.map(async (n, i) => {
-    const jobCtx: EventCtx = { ...opts?.ctx, nodeId: n.id };
-    try {
-      const result = await generateImage({
+  // ONE job for the whole batch (a ×4 is ONE provider request that comes back as four)
+  const settle = runBatchIntoCards({
+    genId,
+    batchId,
+    runCanvasId,
+    created,
+    ctx: opts?.ctx,
+    run: (hooks) =>
+      generateImageBatch({
         prompt,
         model,
         aspect,
-        seed: (Date.now() % 100000) + i * 977,
-        label: `image "${(n.data as GenImageData).name}" ${i + 1}/${created.length}`,
-        ctx: jobCtx,
+        seed: Date.now() % 100000,
+        count: created.length,
+        refs: refInputsOf(genId),
+        label: `image ×${created.length} "${prompt.trim().slice(0, 32)}"`,
         runKey,
-        // Phase 12 provenance: the card learns which run made it (a background
-        // patch — updateNodeData never snapshots, C5)
-        onRun: (runId) => canvasStore.getState().updateNodeData(n.id, { runId }),
+        batchId,
+        ...hooks,
+      }),
+    store: async (n, result) => {
+      const blobKey = `genimg:${n.id}`;
+      await getStorage().setPoster(blobKey, result.blob);
+      primePosterUrl(blobKey, result.blob);
+      return { blobKey, width: result.width, height: result.height, avgColor: result.avgColor };
+    },
+  });
+  if (opts?.instant) await settle;
+}
+
+/** a generator's ingredient references as the transport wants them: the bytes' handle + the provider's id when a card already carries one */
+function refInputsOf(genId: string): GenRef[] {
+  const out: GenRef[] = [];
+  for (const n of refNodesOf(genId)) {
+    const d = n.data as { blobKey?: string; path?: string; ephemeral?: boolean; provider?: { mediaId?: string } };
+    const handle = handleOf(d);
+    if (!handle) continue;
+    out.push({ handle, nodeId: n.id, ...(d.provider?.mediaId ? { providerMediaId: d.provider.mediaId } : {}) });
+  }
+  return out;
+}
+
+function slotInputOf(genId: string, slot: "first" | "last"): GenRef | undefined {
+  const e = slotEdgeOf(genId, slot);
+  const n = e ? byId(e.source) : undefined;
+  if (!n) return undefined;
+  const d = n.data as { blobKey?: string; path?: string; ephemeral?: boolean; provider?: { mediaId?: string } };
+  const handle = handleOf(d);
+  return handle ? { handle, nodeId: n.id, ...(d.provider?.mediaId ? { providerMediaId: d.provider.mediaId } : {}) } : undefined;
+}
+
+type CardPatch = { blobKey: string; posterKey?: string; width: number; height: number; avgColor: string };
+
+/**
+ * The fan-in shared by images and videos: one batch job, every card moves to
+ * "generating" together, and at settle each card takes its slot of the
+ * outcome — ready with its bytes and the provider's identity, or failed with
+ * the provider's own reason for that slot; a cancel calms every card. The
+ * references the provider uploaded on the way are remembered on their cards
+ * (a later run attaches them by id instead of re-uploading).
+ */
+function runBatchIntoCards(p: {
+  genId: string;
+  batchId: string;
+  runCanvasId: string | null;
+  created: Node[];
+  ctx?: EventCtx;
+  run: (hooks: { ctx: EventCtx; onRun: (runId: string) => void; onStatus: (phase: JobPhase) => void }) => Promise<GenBatchOutcome>;
+  store: (n: Node, result: GenImageResult | GenVideoResult) => Promise<CardPatch>;
+}): Promise<void> {
+  const { genId, batchId, runCanvasId, created } = p;
+  const cs = () => canvasStore.getState();
+  return (async () => {
+    try {
+      const outcome = await p.run({
+        ctx: { ...p.ctx, nodeId: created[0]?.id },
+        onRun: (runId) => created.forEach((n) => cs().updateNodeData(n.id, { runId })), // Phase 12 provenance — a background patch, never a snapshot (C5)
         onStatus: (phase) => {
-          if (phase === "generating") {
-            canvasStore.getState().updateNodeData(n.id, { status: "generating" });
+          if (phase !== "generating") return;
+          for (const n of created) {
+            cs().updateNodeData(n.id, { status: "generating" });
             announceStatus(runCanvasId, n.id, "generating", genId, batchId);
           }
         },
       });
-      const blobKey = `genimg:${n.id}`;
-      await getStorage().setPoster(blobKey, result.blob);
-      primePosterUrl(blobKey, result.blob);
-      canvasStore.getState().updateNodeData(n.id, {
-        status: "ready",
-        blobKey,
-        width: result.width,
-        height: result.height,
-        avgColor: result.avgColor,
-      });
-      announceStatus(runCanvasId, n.id, "ready", genId, batchId);
+      for (const [i, n] of created.entries()) {
+        const item = outcome.items[i];
+        if (item?.ok) {
+          try {
+            const patch = await p.store(n, item.result);
+            cs().updateNodeData(n.id, { status: "ready", ...patch, ...(item.result.provider ? { provider: item.result.provider } : {}) });
+            announceStatus(runCanvasId, n.id, "ready", genId, batchId);
+          } catch (err) {
+            cs().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
+            announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+          }
+        } else {
+          // the provider's own reason for THIS slot (a refused tile, a missing item) — never a blanket message
+          cs().updateNodeData(n.id, { status: "failed", error: item?.error ?? "The provider delivered fewer items than requested." });
+          announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+        }
+      }
+      for (const r of outcome.refs ?? []) if (r.nodeId && byId(r.nodeId)) cs().updateNodeData(r.nodeId, { provider: r.provider });
     } catch (err) {
-      if (isCancellation(err)) {
-        // the user stopped it — a calm state, not a failure: no error text, no snapshot (Phase 4)
-        canvasStore.getState().updateNodeData(n.id, { status: "cancelled" });
-        announceStatus(runCanvasId, n.id, "cancelled", genId, batchId);
-      } else {
-        // The queue already error-logged the full detail; the card carries the
-        // same code-prefixed short reason so failures read identically on the
-        // canvas and in the terminal.
-        canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
-        announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+      const cancelled = isCancellation(err);
+      for (const n of created) {
+        if (cancelled) {
+          // the user stopped it — a calm state, not a failure: no error text, no snapshot (Phase 4)
+          cs().updateNodeData(n.id, { status: "cancelled" });
+          announceStatus(runCanvasId, n.id, "cancelled", genId, batchId);
+        } else {
+          // The queue already error-logged the full detail; the card carries the
+          // same code-prefixed short reason so failures read identically on the
+          // canvas and in the terminal.
+          cs().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
+          announceStatus(runCanvasId, n.id, "failed", genId, batchId);
+        }
       }
     } finally {
-      workPending(-1, "gen", { nodeId: n.id });
+      for (const n of created) workPending(-1, "gen", { nodeId: n.id });
+      // generations tidy themselves: the result tree lays out to the right
+      rearrange([genId]);
     }
-  });
-  const settle = Promise.all(jobs).then(() => {
-    // generations tidy themselves: the result tree lays out to the right
-    rearrange([genId]);
-  });
-  if (opts?.instant) await settle;
+  })();
 }
 
 export async function generateVideos(genId: string, opts?: { instant?: boolean; ctx?: EventCtx }): Promise<void> {
@@ -373,58 +445,39 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
   const runCanvasId = opts?.ctx?.canvasId ?? canvasStore.getState().id;
   for (const n of created) announceStatus(runCanvasId, n.id, "queued", genId, batchId);
 
-  const jobs = created.map(async (n, i) => {
-    const jobCtx: EventCtx = { ...opts?.ctx, nodeId: n.id };
-    try {
-      const result = await generateVideo({
+  // ONE job for the whole batch; frames mode sends the first / last images, ingredients mode the pile
+  const settle = runBatchIntoCards({
+    genId,
+    batchId,
+    runCanvasId,
+    created,
+    ctx: opts?.ctx,
+    run: (hooks) =>
+      generateVideoBatch({
         prompt,
         model,
         durationSec,
         aspect,
         mode: vmode,
-        seed: (Date.now() % 100000) + i * 977,
-        label: `video "${(n.data as GenVideoData).name}" ${i + 1}/${created.length}`,
-        ctx: jobCtx,
+        seed: Date.now() % 100000,
+        count: created.length,
+        refs: vmode === "ingredients" ? refInputsOf(genId) : [],
+        frames: vmode === "frames" ? { first: slotInputOf(genId, "first"), last: slotInputOf(genId, "last") } : undefined,
+        label: `video ×${created.length} "${prompt.trim().slice(0, 32)}"`,
         runKey,
-        // Phase 12 provenance: the card learns which run made it (background patch, C5)
-        onRun: (runId) => canvasStore.getState().updateNodeData(n.id, { runId }),
-        onStatus: (phase) => {
-          if (phase === "generating") {
-            canvasStore.getState().updateNodeData(n.id, { status: "generating" });
-            announceStatus(runCanvasId, n.id, "generating", genId, batchId);
-          }
-        },
-      });
+        batchId,
+        ...hooks,
+      }),
+    store: async (n, result) => {
       const blobKey = `genvid:${n.id}`;
       const posterKey = `poster:${blobKey}`;
+      const poster = "poster" in result ? result.poster : new Blob([], { type: "image/jpeg" });
       await getStorage().setPoster(blobKey, result.blob);
-      await getStorage().setPoster(posterKey, result.poster);
+      await getStorage().setPoster(posterKey, poster);
       primePosterUrl(blobKey, result.blob);
-      primePosterUrl(posterKey, result.poster);
-      canvasStore.getState().updateNodeData(n.id, {
-        status: "ready",
-        blobKey,
-        posterKey,
-        width: result.width,
-        height: result.height,
-        avgColor: result.avgColor,
-      });
-      announceStatus(runCanvasId, n.id, "ready", genId, batchId);
-    } catch (err) {
-      if (isCancellation(err)) {
-        canvasStore.getState().updateNodeData(n.id, { status: "cancelled" });
-        announceStatus(runCanvasId, n.id, "cancelled", genId, batchId);
-      } else {
-        canvasStore.getState().updateNodeData(n.id, { status: "failed", error: errorParts(err).message });
-        announceStatus(runCanvasId, n.id, "failed", genId, batchId);
-      }
-    } finally {
-      workPending(-1, "gen", { nodeId: n.id });
-    }
-  });
-  const settle = Promise.all(jobs).then(() => {
-    // generations tidy themselves: the result tree lays out to the right
-    rearrange([genId]);
+      primePosterUrl(posterKey, poster);
+      return { blobKey, posterKey, width: result.width, height: result.height, avgColor: result.avgColor };
+    },
   });
   if (opts?.instant) await settle;
 }

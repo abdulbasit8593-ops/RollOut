@@ -20,7 +20,7 @@ import { useApp } from "../state/appStore";
 import { useCanvasInput } from "./canvasInput";
 import { planDuration, planModel, planQuantity } from "../plugins/gen-kit/batchOps";
 import { dispatch } from "../kernel/commands/bus";
-import { run } from "../commands/ui";
+import { commandTitle, hasCommand, run } from "../commands/ui";
 import { ASPECTS, clampDuration, imageModelViews, videoModelViews } from "../plugins/gen-kit/catalog";
 import { log } from "../plugins/terminal/store";
 import { useViewport } from "@xyflow/react";
@@ -314,6 +314,20 @@ export function FlowCanvas() {
     }
     if (isReadyVideo(node)) { // the kernel pool predicate (Phase 5, G11) — the same one Studio and the bridge use
       items.push({ label: "Send to Library", run: () => void run("library.sendNodeToLibrary", { nodeId: node.id }) });
+    }
+    // the active provider's media doors (2026-09-08): a ready image can be
+    // uploaded to it; a card it made can be re-downloaded at another quality.
+    // The labels are the commands' titles — core never spells a provider name.
+    {
+      const md = node.data as { kind?: string; status?: string; provider?: { id?: string; mediaId?: string } };
+      const readyImage = md.status === "ready" && ((node.type === "asset" && md.kind === "image") || node.type === "genImage");
+      if (readyImage && !md.provider?.mediaId && hasCommand("flow.uploadMedia")) {
+        items.push({ label: commandTitle("flow.uploadMedia"), run: () => void run("flow.uploadMedia", { nodeId: node.id }) });
+      }
+      if (md.provider?.mediaId && hasCommand("flow.pickDownload")) {
+        const at = { x: e.clientX, y: e.clientY };
+        items.push({ label: commandTitle("flow.pickDownload"), run: () => void run("flow.pickDownload", { nodeId: node.id, ...at }) });
+      }
     }
     const selIds = canvasStore
       .getState()

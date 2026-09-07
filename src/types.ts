@@ -18,7 +18,7 @@ import type { AdjustParams } from "./media/grade/schema";
  *      (stamp-only — a migration never invents them; absent = whole clip, 1×) ·
  *  8 = the colour grade DECLARED (FP1-3): media nodes may carry `adjust`
  *      (AdjustSchema; stamp-only; absent = identity). */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9; // 9 (flow batch / quality downloads): the optional `provider` ref on result + asset cards — stamp-only
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand";
@@ -79,6 +79,24 @@ import type { GenStatus } from "./kernel/protocol/status";
 export type { GenStatus };
 
 /** Data of an image produced by a generation node (the "image preview box"). */
+/**
+ * The provider's own identity of a card's media (SCHEMA_VERSION 9, stamp-only):
+ * which generation provider knows this media and under what id — what its
+ * "download at another quality" and "use as a reference without re-uploading"
+ * doors need. Provider-neutral by design (I15): the provider id names the
+ * plugin; the ids are opaque strings the plugin understands.
+ */
+export interface ProviderMediaRef {
+  /** the provider plugin's provider id, e.g. the id its GenerationProvider declares */
+  id: string;
+  /** the provider's media identity */
+  mediaId: string;
+  /** the provider's project / workspace the media lives in, when it has one */
+  projectId?: string;
+  /** the provider's per-item identity inside a batch, when it has one */
+  tileId?: string;
+}
+
 export interface GenImageData {
   status: GenStatus;
   /** human-readable failure reason when status === "failed" */
@@ -86,6 +104,8 @@ export interface GenImageData {
   /** id of the imageGen node that produced it + which Run click (batch) */
   genId: string;
   batchId: string;
+  /** the provider's identity of this media (quality downloads, reference reuse) — absent on older cards */
+  provider?: ProviderMediaRef;
   /** the kernel run that produced this card (Phase 12 provenance; older cards lack it) */
   runId?: string;
   /** blob key in storage (posters store) once ready */
@@ -117,6 +137,8 @@ export interface GenVideoData {
   error?: string;
   genId: string;
   batchId: string;
+  /** the provider's identity of this media (quality downloads, reference reuse) — absent on older cards */
+  provider?: ProviderMediaRef;
   /** the kernel run that produced this card (Phase 12 provenance; older cards lack it) */
   runId?: string;
   /** webm blob key once ready + a jpeg poster key for the card */
@@ -181,6 +203,8 @@ export interface AssetNodeData {
   dup?: boolean;
   /** shown as a badge on cards ("uploaded" vs generated) */
   origin?: "uploaded";
+  /** the provider's identity of this media once it was uploaded there or downloaded from there (SCHEMA_VERSION 9) */
+  provider?: ProviderMediaRef;
   /** stacked = collapsed into a reference pile next to a generator */
   stacked?: boolean;
   /** ♥ — liked cards are never collapsed into piles by Rearrange */
