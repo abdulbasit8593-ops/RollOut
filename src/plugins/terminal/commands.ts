@@ -1,7 +1,7 @@
-/** The Terminal plugin's commands (toggle/clear moved here from view.ts; setChannel is new). */
+/** The Terminal plugin's commands: toggle / clear / the four filters (setLevel, setTopic, setChannel, setQuery) / resetFilters / read (FP3-2: the filters and the read are what an agent uses to debug). */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
-import { useTerminal } from "./store";
+import { TOPICS, useTerminal, visibleEntries } from "./store";
 
 export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
@@ -45,5 +45,86 @@ export function registerTerminalCommands(ctx: PluginContext): void {
       agentVisible: true,
     },
     ({ channel }) => useTerminal.getState().setChannel(channel),
+  );
+
+  ctx.commands.register(
+    {
+      name: "setLevel",
+      title: "Terminal level",
+      description: "Show only the lines of one level (debug | info | warn | error), or all.",
+      params: z.object({ level: z.enum(["all", "debug", "info", "warn", "error"]).describe("all | debug | info | warn | error") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ level }) => useTerminal.getState().setFilter(level),
+  );
+
+  ctx.commands.register(
+    {
+      name: "setTopic",
+      title: "Terminal topic",
+      description: "Show only the lines about one part of the app (api = the provider service and the agent gateway; generation; commands; runs; canvas; library; documents; studio; media; storage; plugins; workers; settings; app), or all. API problems = topic api + level warn.",
+      params: z.object({ topic: z.enum(["all", ...TOPICS]).describe("all or a topic") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ topic }) => useTerminal.getState().setTopic(topic),
+  );
+
+  ctx.commands.register(
+    {
+      name: "setQuery",
+      title: "Terminal search",
+      description: "Show only the lines whose text, tag, topic or correlation ids (run / node / command / canvas) contain this text; empty = no search.",
+      params: z.object({ query: z.string().max(200).describe("a substring, case-insensitive; empty clears") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ query }) => useTerminal.getState().setQuery(query),
+  );
+
+  ctx.commands.register(
+    {
+      name: "resetFilters",
+      title: "Terminal — show everything",
+      description: "Clear the level, topic, channel and search filters.",
+      params: z.object({}),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    () => {
+      const t = useTerminal.getState();
+      t.setFilter("all");
+      t.setTopic("all");
+      t.setChannel("all");
+      t.setQuery("");
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "read",
+      title: "Read the Terminal",
+      description: "The last N lines that match the current filters (or the ones given) — what a person sees in the drawer, for an agent. Never includes secrets (the log never carries them).",
+      params: z.object({
+        limit: z.number().int().min(1).max(500).default(100).describe("how many of the newest matching lines"),
+        level: z.enum(["all", "debug", "info", "warn", "error"]).optional().describe("override the drawer's level filter"),
+        topic: z.enum(["all", ...TOPICS]).optional().describe("override the drawer's topic filter"),
+        query: z.string().max(200).optional().describe("override the drawer's search"),
+      }),
+      result: z.object({ total: z.number(), lines: z.array(z.object({ id: z.number(), time: z.string(), level: z.string(), tag: z.string(), topic: z.string(), text: z.string(), detail: z.string().optional(), ctx: z.record(z.string(), z.string()).optional() })) }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ limit, level, topic, query }) => {
+      const s = useTerminal.getState();
+      const all = visibleEntries({ entries: s.entries, filter: level ?? s.filter, channel: s.channel, topic: topic ?? s.topic, query: query ?? s.query });
+      return { total: all.length, lines: all.slice(-limit).map((e) => ({ id: e.id, time: e.time, level: e.level, tag: e.tag, topic: e.topic, text: e.text, ...(e.detail ? { detail: e.detail } : {}), ...(e.ctx ? { ctx: Object.fromEntries(Object.entries(e.ctx).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}) })) };
+    },
   );
 }

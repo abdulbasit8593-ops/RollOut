@@ -18,6 +18,7 @@
  * (`unknown`); the host app casts them when it renders. Nothing here imports
  * React, React Flow, Tauri, zustand or a slice.
  */
+import type { PanelSlot } from "../registry/ui";
 import type { CommandBus, CommandHandler } from "../commands/bus";
 import type { EventHub, Listener } from "../events/hub";
 import type { KernelApi } from "../kernel";
@@ -139,7 +140,8 @@ export interface PluginContext {
     /** a component mounted ONCE at the app shell (modals, pickers) */
     overlay(id: string, component: unknown): void;
   };
-  panels: { add(p: { id: string; slot: "canvas-right"; component: unknown }): void };
+  /** canvas-right (a flex sibling of the canvas) or shell-bottom (a drawer above the shell bar, every tab — FP3-2) */
+  panels: { add(p: { id: string; slot: PanelSlot; component: unknown }): void };
   nodeTypes: {
     /** manifest + the components it names (by ui.component) + an optional executor for gen.run */
     register(manifest: NodeTypeManifest, components: Record<string, unknown>, executor?: NodeExecutor): void;

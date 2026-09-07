@@ -42,18 +42,26 @@ describe("the Terminal plugin", () => {
     expect(formatEntry).toBe(formatNew);
     expect(SOFT_CODES.has("NOT_FOUND")).toBe(true);
     const f: TermFilter = "all";
-    const e: TermEntry = { id: 1, time: "t", level: "info", tag: "x", text: "y" };
+    const e: TermEntry = { id: 1, time: "t", level: "info", tag: "x", topic: "app", text: "y" };
     expect(formatEntry(e)).toContain("[x] y");
     expect(f).toBe("all");
   });
 
-  it("activates: the canvas-right panel and terminal.toggle/clear/setChannel; deactivate removes them; the service keeps narrating", async () => {
+  it("activates: the shell-bottom drawer and the eight terminal.* commands; deactivate removes them; the service keeps narrating", async () => {
     resetUi();
     const { bus, host } = boot();
     registerCorePlugins(host, [terminal], new Set());
     await host.activateAll();
-    expect(listPanels("canvas-right").map((p) => [p.id, p.pluginId])).toEqual([["terminal", "terminal"]]);
-    for (const n of ["terminal.toggle", "terminal.clear", "terminal.setChannel"]) expect(bus.getSpec(n), n).toBeDefined();
+    expect(listPanels("shell-bottom").map((p) => [p.id, p.pluginId])).toEqual([["terminal", "terminal"]]); // FP3-2: a bottom drawer on every tab
+    for (const n of ["terminal.toggle", "terminal.clear", "terminal.setChannel", "terminal.setLevel", "terminal.setTopic", "terminal.setQuery", "terminal.resetFilters", "terminal.read"]) expect(bus.getSpec(n), n).toBeDefined();
+    expect((await bus.dispatch("terminal.setTopic", { topic: "api" })).ok).toBe(true);
+    expect(useTerminal.getState().topic).toBe("api");
+    expect((await bus.dispatch("terminal.setQuery", { query: "job" })).ok).toBe(true);
+    expect((await bus.dispatch("terminal.resetFilters", {})).ok).toBe(true);
+    expect(useTerminal.getState()).toMatchObject({ topic: "all", query: "", filter: "all", channel: "all" });
+    term.warn("flow", "FlowPilot responded 500");
+    const read = await bus.dispatch("terminal.read", { limit: 5, topic: "api", level: "warn" });
+    expect(read.ok && (read.value as { lines: { text: string; topic: string }[] }).lines.map((l) => [l.topic, l.text])).toEqual([["api", "FlowPilot responded 500"]]);
     useTerminal.getState().clear();
     await bus.dispatch("terminal.toggle", { open: false });
     expect(useTerminal.getState().open).toBe(false);

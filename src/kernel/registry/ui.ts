@@ -23,7 +23,8 @@ export interface OverlayContribution {
   component: unknown;
   pluginId: string;
 }
-export type PanelSlot = "canvas-right";
+/** canvas-right = a flex sibling right of the canvas (the Inspector); shell-bottom = a drawer above the shell bar, on every tab (the Terminal, FP3-2) */
+export type PanelSlot = "canvas-right" | "shell-bottom";
 export interface PanelContribution {
   id: string;
   slot: PanelSlot;

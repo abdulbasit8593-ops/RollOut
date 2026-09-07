@@ -1,5 +1,11 @@
 # Changelog
 
+## FP3-2 — the shell bar, the Terminal drawer, "everything shows in the Terminal" (2026-09-08, Feature Pack 3)
+
+- **A bottom bar on every tab** (`src/shell/ShellBar.tsx`, also on the project gate): the Terminal toggle with the unseen-error badge, live error / warning counts (click = open on that level), the last line, pending work, the engine chip, the version. The Terminal is a **bottom drawer** now (`PanelSlot "shell-bottom"`, resizable), not a canvas-only side panel; the right rail lost its Terminal button.
+- **The log bridge** (`src/state/logBridge.ts`): every successful command (source, plugin, duration, snapshot, the bounded params), every hub event except the chatter (runs, canvas, ingest, media, plugins, settings — key only — theme, engine, a plugin's own events), window errors and unhandled rejections, and a React error boundary around the canvas and the tabs. The Terminal ring grows to 2500 lines and evicts the oldest NON-error first, so the chatter can never push a real error out.
+- **Filters as commands**: every line carries a **topic** derived from its tag (api / generation / commands / runs / canvas / library / documents / studio / media / storage / plugins / workers / settings / app); `terminal.setLevel`, `terminal.setTopic`, `terminal.setChannel`, `terminal.setQuery` (a search over text / tag / ids), `terminal.resetFilters`, and **`terminal.read`** for agents; "Copy visible" copies the filtered lines. API problems = topic api + level warn.
+
 ## FP3-1 — the Inspector rework (2026-09-08, Feature Pack 3)
 
 - **Three asides in a row**: the colour **Adjust panel** on the LEFT (opened by the toolbar's Adjust button — `inspector.toggleAdjust`), the **preview** in the middle (the asset at its real bytes, 560 px wide by default, name + toolbar), the **Edit | Details subpanel** on the RIGHT (`inspector.setTab` opens it on a tab, `inspector.toggleSub` closes it). The grade section registers on the new `adjust` tab of the section registry, so plugins can add adjust-panel sections too. The waveform starts pressed.

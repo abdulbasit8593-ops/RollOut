@@ -702,6 +702,24 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-08 | The width key becomes `inspector-v2` (default 560) | Every existing user had a stored 380 under the old key; the wider default must actually show | Migrating the stored value |
 | 2026-09-08 | "Highest quality" is already the case for the preview (MediaView plays the real clip and shows the full image); the poster only stands in while yielding — documented, and the box may grow to 78vh | Nothing to downscale in the Inspector; cards keep their 1280 px posters by design | Removing the poster cap |
 
+### Feature Pack 3 — FP3-2: the shell bar and the Terminal that shows everything (2026-09-08)
+
+- **What was asked**: a bottom bar on every tab that opens the Terminal; the Terminal must show EVERYTHING the app does, with filters (API problems, a particular tab, …) so debugging is easier. The investigation found the Terminal saw only command failures and 47 hand-written lines: no successful commands, no events, no run transitions, no settings, no plugin activation, no window errors — and its panel was canvas-only (the Documents rail's button toggled a panel that was not mounted).
+- **As built**: `ShellBar` + the `shell-bottom` slot + the drawer; the log bridge over the action log, the hub `*` and the window; topics; the error-preserving ring; the filter commands and `terminal.read`; the error boundary.
+
+**FP3-2 decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-08 | The Terminal is a `shell-bottom` PANEL contribution rendered above a core shell bar, on every tab and the gate | The user asked for a bar on all tabs; the plugin keeps owning the drawer (disable = no drawer, the bar says so) while the bar is core chrome | A core Terminal; a tab; keeping the canvas-right panel and mirroring it |
+| 2026-09-08 | ONE bridge module subscribes to `*` and the action log on the app's behalf; the Terminal SERVICE still subscribes to `command.failed` only | "Log everything" must not depend on 60 call sites remembering to log; the service's rule (never `*`) protected a 600-line ring — the ring now evicts non-errors first, which is what C17 wanted | Sprinkling `term.*` everywhere; a second ring |
+| 2026-09-08 | The ring is 2500 and evicts the oldest NON-ERROR first | Chatter (debug commands and events) can never push a real error out; 2500 lines is a session, not a memory problem | A separate errors list; per-level caps |
+| 2026-09-08 | A line's TOPIC is derived from its tag at push (`topicOf`), never chosen by the writer | Every existing writer gets a topic for free; a wrong topic is one table row, not a call-site hunt | A `topic` argument on `term.*` |
+| 2026-09-08 | Successful commands are narrated from the ACTION LOG (not `command.completed`); failures stay with the service | The action log already holds the bounded, secret-scrubbed params and the snapshot flag; narrating both events would double every failure | Subscribing to `command.completed` |
+| 2026-09-08 | `settings.changed` narrates the key only; payloads are bounded to 2 KB | C30: a value may be a secret; a 4 MB payload in a log line is unreadable | Logging values for non-secret keys |
+| 2026-09-08 | The filters are commands and `terminal.read` exists | I18, and an agent debugging the app needs the same view a person has | UI-only filters |
+| 2026-09-08 | An `ErrorBoundary` around the canvas and the tabs writes render crashes to the Terminal and offers "Reload this surface" | A render error used to blank the window with nothing in the log | A single boundary around the whole shell (the bar and the Terminal would die with it) |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

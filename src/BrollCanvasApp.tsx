@@ -23,6 +23,9 @@ import { discoverInstalledPlugins } from "./plugins/installedWiring";
 import { startAgentBridge } from "./agent/wiring";
 import { startWorkerBridge } from "./worker/wiring";
 import "./state/historyWiring"; // Phase 12: finished runs + the action log persist from boot on
+import { installLogBridge } from "./state/logBridge";
+import { ShellBar } from "./shell/ShellBar";
+import { ErrorBoundary } from "./shell/ErrorBoundary";
 import { registerCorePlugins } from "./plugins/registerCore";
 import { loadSettingsAndApply } from "./state/settingsWiring";
 import { term } from "./plugins/terminal/store";
@@ -41,6 +44,9 @@ export interface BrollCanvasAppProps {
   /** Optional storage override — test injection / future alternate backends. */
   storage?: StorageAdapter;
 }
+
+// FP3-2: everything that happens lands in the Terminal — commands, events, runs, plugins, settings, window errors
+installLogBridge();
 
 export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
   const ready = useApp((s) => s.ready);
@@ -82,11 +88,15 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
 
   if (ready && !projectOpen) {
     return (
-      <>
-        <ProjectGate />
+      <div className="app-shell">
+        <div className="shell-main gate-host">
+          <ProjectGate />
+        </div>
+        <PluginPanels slot="shell-bottom" /> {/* FP3-2: the Terminal drawer is there on the gate too */}
+        <ShellBar />
         <CommandPalette />
         <Toasts />
-      </>
+      </div>
     );
   }
 
@@ -96,6 +106,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
         <TopBar />
         {view === "canvas" && <TabsBar />}
         <div className="canvas-wrap" style={view === "canvas" ? undefined : { display: "none" }} onContextMenu={(e) => e.preventDefault()}>
+          <ErrorBoundary name="canvas">
           <LeftDock /> {/* FP1-4: the icon strip + one panel from the sidebarPanels registry (Navigator, Lines, Library, plugins') */}
           <div className="canvas-stage">
           <FlowCanvas />
@@ -105,12 +116,17 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <DockBar />
           <StatusBar />
           </div>
-          <PluginPanels slot="canvas-right" /> {/* the Terminal panel is a plugin contribution (Phase 7) */}
+          <PluginPanels slot="canvas-right" /> {/* the Inspector (core) and any plugin's canvas-right panel (Phase 7) */}
           <ToolsRail host="canvas" />
+          </ErrorBoundary>
         </div>
-        <PluginTabs /> {/* every non-canvas tab, from the registry (Phase 7) */}
+        <ErrorBoundary name="tab">
+          <PluginTabs /> {/* every non-canvas tab, from the registry (Phase 7) */}
+        </ErrorBoundary>
         <PluginOverlays /> {/* the prompt picker and every other overlay, mounted once (Phase 7) */}
         <FullscreenOverlay />
+        <PluginPanels slot="shell-bottom" /> {/* FP3-2: the Terminal drawer — on every tab, above the shell bar */}
+        <ShellBar />
       </div>
       <Cheatsheet />
       <CommandPalette />

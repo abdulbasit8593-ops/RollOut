@@ -1,20 +1,22 @@
 /**
- * The terminal, relocated: a right-docked panel (a real flex sibling of the
- * canvas, like the embedded library) toggled by the Terminal icon in the
- * tools rail. Open by default — this is the app's debugging surface:
+ * The Terminal drawer (FP3-2): the app's debugging surface, a bottom drawer
+ * on EVERY tab (the Terminal plugin's `shell-bottom` panel, mounted above the
+ * shell bar that toggles it). Since the log bridge (`src/state/logBridge.ts`)
+ * every command, event, run, plugin, setting and window error lands here, so
+ * the FILTERS are the feature:
  *
- *   • the ENGINE chip in the header shows — and toggles — where pixels come
- *     from: the active provider (live generation jobs) vs Placeholder (fake local
- *     gradients). No more guessing which one answered a Run click.
- *   • level filter chips (All/Debug/Info/Warn/Error) with an error count
- *   • a COPY button on every entry — errors copy message + full detail
- *   • entries with a payload (request/response JSON, stacks) get a "detail"
- *     expander, docs.html-dashboard style
- *   • autoscroll only while pinned to the bottom
- * "Doc JSON" (print the selected document) survives from the old drawer — it
- * dispatches docs.printJson now (Phase 7: the panel imports no docs store).
- * Phase 7: the panel is a `canvas-right` PANEL contribution of the Terminal
- * plugin, with a per-plugin CHANNEL dropdown next to the level chips.
+ *   • LEVEL chips (All / Debug / Info / Warn / Error, with the error count)
+ *   • TOPIC — what part of the app wrote it (api, generation, commands, runs,
+ *     canvas, library, documents, studio, media, storage, plugins, workers,
+ *     settings, app), derived from the tag; "API problems" = topic api + level warn
+ *   • CHANNEL — the plugin that wrote it (the SDK stamps pluginId)
+ *   • SEARCH — a substring over the text, the tag and the correlation ids
+ *   every one a command (terminal.setLevel / setTopic / setChannel / setQuery)
+ *
+ * Per line: the copy button, "Copy for AI" on warnings and errors (entry +
+ * last 5 actions + engine + version), the crosshair that shows the card on
+ * the canvas, and the detail expander (stacks, payloads). "Copy visible"
+ * copies the filtered lines. Autoscroll only while pinned to the bottom.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { BracketsCurlyIcon } from "@phosphor-icons/react/dist/csr/BracketsCurly";
@@ -26,16 +28,17 @@ import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
 import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
-import { channelsOf, formatEntry, useTerminal, visibleEntries, type TermEntry, type TermFilter } from "./store";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { ClipboardTextIcon } from "@phosphor-icons/react/dist/csr/ClipboardText";
+import { channelsOf, formatEntry, TOPICS, useTerminal, visibleEntries, type TermEntry, type TermFilter } from "./store";
 import { engineBanner } from "../gen-kit/engine";
-import { EngineChip } from "../gen-kit/EngineChip";
 import { useApp } from "../../state/appStore";
 import { ActionsPanel } from "./ActionsPanel";
 import { run } from "../../commands/ui";
 import { commandBus } from "../../kernel/commands/bus";
 
 /** Clipboard with WebView2-safe fallback. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -107,7 +110,8 @@ function TermLine({ e }: { e: TermEntry }) {
       <div className="term-line-head">
         <span className="term-time">{e.time}</span>
         <span className="term-level">{e.level.toUpperCase()}</span>
-        <span className="term-tag">[{e.tag}]</span>
+        <span className="term-tag" title={`topic: ${e.topic}`}>[{e.tag}]</span>
+        {e.ctx?.pluginId && <span className="term-plugin">{e.ctx.pluginId}</span>}
         <span className="grow" />
         {showNode && (
           <button className="term-copy always ico-btn" title="Show this card on the canvas" onClick={showNode}>
@@ -119,11 +123,7 @@ function TermLine({ e }: { e: TermEntry }) {
             <SparkleIcon size={11} weight="fill" />
           </button>
         )}
-        <button
-          className={`term-copy ico-btn ${e.level === "error" ? "always" : ""}`}
-          title="Copy this entry (message + detail)"
-          onClick={onCopy}
-        >
+        <button className={`term-copy ico-btn ${e.level === "error" ? "always" : ""}`} title="Copy this entry (message + detail)" onClick={onCopy}>
           {copied ? <CheckIcon size={11} weight="bold" /> : <CopySimpleIcon size={11} />}
         </button>
       </div>
@@ -142,19 +142,27 @@ function TermLine({ e }: { e: TermEntry }) {
   );
 }
 
+const HEIGHT_KEY = "terminal-h";
+const DEFAULT_H = 260;
+const MIN_H = 140;
+
 export function TerminalPanel() {
   const open = useTerminal((s) => s.open);
   const entries = useTerminal((s) => s.entries);
   const filter = useTerminal((s) => s.filter);
   const channel = useTerminal((s) => s.channel);
+  const topic = useTerminal((s) => s.topic);
+  const query = useTerminal((s) => s.query);
   const [tab, setTab] = useState<"log" | "actions">("log");
+  const [draft, setDraft] = useState(query);
+  const [copiedAll, setCopiedAll] = useState(false);
   const actionCount = useSyncExternalStore(commandBus.actionLog.subscribe, () => commandBus.actionLog.entries().length, () => 0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
-  const drag = useRef<{ x: number; w: number } | null>(null);
-  const manualW = useApp((s) => s.inspectorW["terminal"] ?? null);
+  const drag = useRef<{ y: number; h: number } | null>(null);
+  const manualH = useApp((s) => s.inspectorW[HEIGHT_KEY] ?? null);
 
-  const visible = visibleEntries({ entries, filter, channel });
+  const visible = visibleEntries({ entries, filter, channel, topic, query });
   const channels = channelsOf(entries);
   const errorCount = entries.reduce((n, e) => (e.level === "error" ? n + 1 : n), 0);
 
@@ -163,6 +171,14 @@ export function TerminalPanel() {
     useTerminal.getState().push("info", "gen", engineBanner());
   }, []);
 
+  // the search box commits after a pause — a filter per keystroke over 2500 lines is wasted work
+  useEffect(() => {
+    if (draft === query) return;
+    const t = setTimeout(() => void run("terminal.setQuery", { query: draft }), 220);
+    return () => clearTimeout(t);
+  }, [draft, query]);
+  useEffect(() => setDraft(query), [query]);
+
   // Autoscroll only while the user is pinned to the bottom.
   useEffect(() => {
     const el = bodyRef.current;
@@ -170,7 +186,8 @@ export function TerminalPanel() {
   }, [visible.length, open]);
 
   if (!open) return null;
-  const panelW = manualW != null ? Math.min(Math.round(window.innerWidth * 0.6), Math.max(280, manualW)) : 360;
+  const maxH = typeof window !== "undefined" ? Math.round(window.innerHeight * 0.7) : 600;
+  const panelH = manualH != null ? Math.min(maxH, Math.max(MIN_H, manualH)) : DEFAULT_H;
 
   const onScroll = () => {
     const el = bodyRef.current;
@@ -178,21 +195,27 @@ export function TerminalPanel() {
     pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   };
 
-  const printDocJson = () => void run("docs.printJson", {});
+  const copyVisible = async () => {
+    if (await copyText(visible.map(formatEntry).join("\n"))) {
+      setCopiedAll(true);
+      setTimeout(() => setCopiedAll(false), 1200);
+    }
+  };
+  const narrowed = filter !== "all" || topic !== "all" || channel !== "all" || query !== "";
 
   return (
-    <aside className="term-side" style={{ width: panelW }}>
+    <section className="term-drawer" style={{ height: panelH }} aria-label="Terminal">
       <div
-        className="panel-resize"
+        className="drawer-resize"
         title="Drag to resize"
         onPointerDown={(e) => {
           e.preventDefault();
-          drag.current = { x: e.clientX, w: panelW };
+          drag.current = { y: e.clientY, h: panelH };
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           const d = drag.current;
-          if (d) useApp.getState().setInspectorW("terminal", d.w + (d.x - e.clientX));
+          if (d) useApp.getState().setInspectorW(HEIGHT_KEY, d.h + (d.y - e.clientY));
         }}
         onPointerUp={(e) => {
           drag.current = null;
@@ -203,37 +226,40 @@ export function TerminalPanel() {
         <span className="term-title with-glyph">
           <TerminalWindowIcon size={13} /> Terminal
         </span>
-        <em>{entries.length}</em>
-        <EngineChip />
+        <em>
+          {narrowed ? `${visible.length} of ${entries.length}` : entries.length}
+        </em>
         <span className="grow" />
-        <button
-          className="chip-btn ico-btn"
-          title="Print the selected document's JSON"
-          onClick={printDocJson}
-        >
+        <button className="chip-btn ico-btn" title="Copy every visible line (message + detail)" onClick={() => void copyVisible()}>
+          {copiedAll ? <CheckIcon size={11} weight="bold" /> : <ClipboardTextIcon size={11} />} Copy visible
+        </button>
+        <button className="chip-btn ico-btn" title="Print the selected document's JSON" onClick={() => void run("docs.printJson", {})}>
           <BracketsCurlyIcon size={11} /> Doc JSON
         </button>
-        <button
-          className="icon-btn ico-btn"
-          title="Clear"
-          onClick={() => useTerminal.getState().clear()}
-        >
+        <button className="icon-btn ico-btn" title="Clear" onClick={() => void run("terminal.clear", {})}>
           <TrashSimpleIcon size={12} />
+        </button>
+        <button className="icon-btn ico-btn" title="Close the Terminal (the bottom bar brings it back)" onClick={() => void run("terminal.toggle", { open: false })}>
+          <XIcon size={12} />
         </button>
       </div>
       <div className="term-filters">
         {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            className={`term-chip ${filter === f.id ? "on" : ""} ${f.id === "error" && errorCount ? "has-err" : ""}`}
-            onClick={() => useTerminal.getState().setFilter(f.id)}
-          >
+          <button key={f.id} className={`term-chip ${filter === f.id ? "on" : ""} ${f.id === "error" && errorCount ? "has-err" : ""}`} onClick={() => void run("terminal.setLevel", { level: f.id })}>
             {f.label}
             {f.id === "error" && errorCount > 0 && <b>{errorCount}</b>}
           </button>
         ))}
+        <select className="term-select term-topic" title="Only one part of the app (the topic is derived from each line's tag)" value={topic} onChange={(e) => void run("terminal.setTopic", { topic: e.target.value })}>
+          <option value="all">all topics</option>
+          {TOPICS.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
         {(channels.length > 1 || channel !== "all") && (
-          <select className="term-channel" title="Only the lines of one plugin (the SDK stamps every line)" value={channel} onChange={(e) => void run("terminal.setChannel", { channel: e.target.value })}>
+          <select className="term-select term-channel" title="Only the lines of one plugin (the SDK stamps every line)" value={channel} onChange={(e) => void run("terminal.setChannel", { channel: e.target.value })}>
             <option value="all">all channels</option>
             {channels.map((c) => (
               <option key={c} value={c}>
@@ -242,11 +268,14 @@ export function TerminalPanel() {
             ))}
           </select>
         )}
-        <button
-          className={`term-chip actions-chip ${tab === "actions" ? "on" : ""}`}
-          title="The kernel action log: every command, its source, duration and outcome (Phase 2)"
-          onClick={() => setTab(tab === "actions" ? "log" : "actions")}
-        >
+        <input className="term-search" type="search" placeholder="search text · tag · run / node id" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setDraft("")} />
+        {narrowed && (
+          <button className="term-chip" title="Show everything again" onClick={() => void run("terminal.resetFilters", {})}>
+            Reset
+          </button>
+        )}
+        <span className="grow" />
+        <button className={`term-chip actions-chip ${tab === "actions" ? "on" : ""}`} title="The kernel action log: every command, its source, duration and outcome (Phase 2)" onClick={() => setTab(tab === "actions" ? "log" : "actions")}>
           Actions
           {actionCount > 0 && <b>{actionCount}</b>}
         </button>
@@ -258,13 +287,9 @@ export function TerminalPanel() {
           {visible.map((e) => (
             <TermLine key={e.id} e={e} />
           ))}
-          {visible.length === 0 && (
-            <div className="term-empty">
-              {entries.length === 0 ? "The app will narrate its work here." : "No entries at this level."}
-            </div>
-          )}
+          {visible.length === 0 && <div className="term-empty">{entries.length === 0 ? "The app narrates its work here." : "No lines match these filters."}</div>}
         </div>
       )}
-    </aside>
+    </section>
   );
 }

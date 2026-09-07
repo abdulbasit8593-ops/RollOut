@@ -229,7 +229,19 @@
   the frame of the MOUNTED preview (MediaView registers its `<video>` in
   `src/media/previewVideos.ts`; newest surface wins) and places it beside the
   clip through `placeAssetBeside` — never guesses a time (NOT_READY without a
-  preview); the waveform starts on.
+  preview); the waveform starts on. After FP3-2: the shell bar
+  (`src/shell/ShellBar.tsx`) is the bottom of `.app-shell` on every tab and
+  the gate; the Terminal is the plugin's `shell-bottom` drawer (`PanelSlot`
+  now `"canvas-right" | "shell-bottom"`); the log bridge
+  (`src/state/logBridge.ts`, installed once by the app shell) narrates the
+  action log + every hub event (except `SKIPPED_EVENTS`) + window errors at
+  debug level — never add ad-hoc logging for what the bridge already covers,
+  never put a value in `settings.changed`; the Terminal ring is 2500 and
+  evicts the oldest NON-error first (C17 kept); every line has a `topic`
+  from `topicOf(tag)` — a new tag gets a row in `TOPIC_OF_TAG`; the filters
+  are commands (`terminal.setLevel/setTopic/setChannel/setQuery/resetFilters`)
+  and `terminal.read` is how an agent reads the log; a render crash lands in
+  the Terminal through `ErrorBoundary` (canvas, tabs).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

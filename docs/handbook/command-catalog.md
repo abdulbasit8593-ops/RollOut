@@ -117,6 +117,11 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `terminal.clear` *(plugin: terminal)* | — | none | always | yes | Drop every Terminal entry (the kernel action log is kept). |
 | `terminal.toggle` *(plugin: terminal)* | `open?` | none | always | yes | Open or close the Terminal panel. |
 | `terminal.setChannel` *(plugin: terminal)* | `channel` | none | always | yes | Show only the lines of one plugin (its id), the kernel and app lines (core), or everything (all). |
+| `terminal.setLevel` *(plugin: terminal)* | `level` | none | always | yes | Show only the lines of one level (debug \| info \| warn \| error), or all. |
+| `terminal.setTopic` *(plugin: terminal)* | `topic` | none | always | yes | Show only the lines about one part of the app (api = the provider service and the agent gateway; generation; commands; runs; canvas; library; documents; studio; media; storage; plugins; workers; settings; app), or all. API problems = topic api + level warn. |
+| `terminal.setQuery` *(plugin: terminal)* | `query` | none | always | yes | Show only the lines whose text, tag, topic or correlation ids (run / node / command / canvas) contain this text; empty = no search. |
+| `terminal.resetFilters` *(plugin: terminal)* | — | none | always | yes | Clear the level, topic, channel and search filters. |
+| `terminal.read` *(plugin: terminal)* | `limit` `level?` `topic?` `query?` | none | always | yes | The last N lines that match the current filters (or the ones given) — what a person sees in the drawer, for an agent. Never includes secrets (the log never carries them). |
 
 ## `library.*`
 

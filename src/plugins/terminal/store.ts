@@ -21,11 +21,35 @@ import { eventHub } from "../../kernel/events/hub";
 
 export type TermLevel = "debug" | "info" | "warn" | "error";
 
+/** FP3-2: which part of the app a line is about — derived from its TAG, so every writer gets one for free */
+export type TermTopic = "api" | "generation" | "commands" | "runs" | "canvas" | "library" | "documents" | "studio" | "media" | "storage" | "plugins" | "workers" | "settings" | "app";
+export const TOPICS: readonly TermTopic[] = ["api", "generation", "commands", "runs", "canvas", "library", "documents", "studio", "media", "storage", "plugins", "workers", "settings", "app"];
+const TOPIC_OF_TAG: Record<string, TermTopic> = {
+  flow: "api", "google-flow-nodes": "api", agent: "api", network: "api", http: "api", upload: "api", download: "api", mcp: "api",
+  gen: "generation", queue: "generation", engine: "generation", provider: "generation", "gen-kit": "generation",
+  cmd: "commands", action: "commands", recipes: "commands",
+  run: "runs", processes: "runs",
+  canvas: "canvas", node: "canvas", edge: "canvas", view: "canvas", project: "canvas", workspace: "canvas", clipboard: "canvas", frames: "canvas",
+  library: "library", ingest: "library", scan: "library", lib: "library",
+  docs: "documents", doc: "documents", "docs-hub": "documents", script: "documents",
+  studio: "studio", timeline: "studio",
+  media: "media", poster: "media", probe: "media", url: "media", shot: "media", grade: "media",
+  storage: "storage", idb: "storage", autosave: "storage", db: "storage",
+  plugin: "plugins", plugins: "plugins", boot: "plugins", prompts: "plugins", terminal: "plugins",
+  worker: "workers", workers: "workers",
+  settings: "settings", theme: "settings", secrets: "settings",
+};
+export function topicOf(tag: string): TermTopic {
+  return TOPIC_OF_TAG[tag.toLowerCase()] ?? "app";
+}
+
 export interface TermEntry {
   id: number;
   time: string;
   level: TermLevel;
   tag: string;
+  /** FP3-2: derived from the tag at push (topicOf) */
+  topic: TermTopic;
   text: string;
   /** long-form payload (stack, response body) — collapsed behind a toggle */
   detail?: string;
@@ -42,9 +66,18 @@ export function channelOf(e: TermEntry): string {
   return e.ctx?.pluginId ?? "core";
 }
 
-/** The entries the panel shows: level filter AND channel filter (a pure function of the state). */
-export function visibleEntries(s: Pick<TerminalState, "entries" | "filter" | "channel">): TermEntry[] {
-  return s.entries.filter((e) => (s.filter === "all" || e.level === s.filter) && (s.channel === "all" || channelOf(e) === s.channel));
+/** does a line match a search? the text, the tag, the topic and the correlation ids — never the detail (too slow, and it is behind an expander) */
+export function entryMatches(e: TermEntry, q: string): boolean {
+  if (!q) return true;
+  const hay = `${e.text}\n${e.tag}\n${e.topic}\n${e.ctx ? Object.values(e.ctx).filter(Boolean).join(" ") : ""}`.toLowerCase();
+  return hay.includes(q.toLowerCase());
+}
+
+/** The entries the panel shows: level AND channel AND topic AND search (a pure function of the state). */
+export function visibleEntries(s: Pick<TerminalState, "entries" | "filter" | "channel"> & Partial<Pick<TerminalState, "topic" | "query">>): TermEntry[] {
+  const topic = s.topic ?? "all";
+  const q = (s.query ?? "").trim();
+  return s.entries.filter((e) => (s.filter === "all" || e.level === s.filter) && (s.channel === "all" || channelOf(e) === s.channel) && (topic === "all" || e.topic === topic) && entryMatches(e, q));
 }
 
 /** Every channel that has written a line: "core" first, then the plugin ids in first-seen order. */
@@ -60,6 +93,10 @@ export interface TerminalState {
   filter: TermFilter;
   /** "all", "core", or a plugin id (Phase 7) */
   channel: string;
+  /** FP3-2: one part of the app, or all */
+  topic: TermTopic | "all";
+  /** FP3-2: a substring search (see entryMatches) */
+  query: string;
   /** errors logged while the drawer was closed — the red badge count */
   unseenErrors: number;
   toggle: () => void;
@@ -67,11 +104,21 @@ export interface TerminalState {
   clear: () => void;
   setFilter: (f: TermFilter) => void;
   setChannel: (channel: string) => void;
+  setTopic: (topic: TermTopic | "all") => void;
+  setQuery: (query: string) => void;
   push: (level: TermLevel, tag: string, text: string, detail?: string, ctx?: EventCtx) => void;
 }
 
-const MAX = 600;
+/** FP3-2: the ring holds 2500 lines; when full the OLDEST NON-ERROR line goes first, so the bridge's chatter can never evict a real error (C17) */
+export const MAX = 2500;
 let nextId = 1;
+
+/** room for one more line: below the cap nothing goes; at the cap the oldest non-error goes, else the oldest */
+export function evictOne(entries: TermEntry[]): TermEntry[] {
+  if (entries.length < MAX) return entries;
+  const i = entries.findIndex((e) => e.level !== "error");
+  return i >= 0 ? [...entries.slice(0, i), ...entries.slice(i + 1)] : entries.slice(1);
+}
 
 function stamp(): string {
   return new Date().toLocaleTimeString([], { hour12: false });
@@ -101,6 +148,8 @@ export const useTerminal = create<TerminalState>((set) => ({
   entries: [],
   filter: "all",
   channel: "all",
+  topic: "all",
+  query: "",
   unseenErrors: 0,
   toggle: () =>
     set((s) => {
@@ -119,10 +168,12 @@ export const useTerminal = create<TerminalState>((set) => ({
   clear: () => set({ entries: [], unseenErrors: 0 }),
   setFilter: (f) => set({ filter: f }),
   setChannel: (channel) => set({ channel }),
+  setTopic: (topic) => set({ topic }),
+  setQuery: (query) => set({ query }),
   push: (level, tag, text, detail, ctx) => {
     const id = nextId++;
     set((s) => ({
-      entries: [...s.entries.slice(-MAX + 1), { id, time: stamp(), ts: Date.now(), level, tag, text, detail, ...(ctx ? { ctx } : {}) }],
+      entries: [...evictOne(s.entries), { id, time: stamp(), ts: Date.now(), level, tag, topic: topicOf(tag), text, detail, ...(ctx ? { ctx } : {}) }],
       unseenErrors: level === "error" && !s.open ? s.unseenErrors + 1 : s.unseenErrors,
     }));
     // ids only — never the text (a wildcard listener must not become a second log)
@@ -183,9 +234,10 @@ export const SOFT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 // Phase 3: the Terminal is a CONSUMER of the bus, not its private printer.
-// It subscribes to command.failed only — never to "*" (a wildcard would evict
-// real errors from the 600-entry ring, C17) and not to command.completed
-// (the Actions chip is the per-command audit view, E1).
+// The SERVICE subscribes to command.failed only. FP3-2: the app-side log
+// bridge (src/state/logBridge.ts) subscribes to "*" and the action log ON THE
+// APP'S BEHALF, at debug level — safe now that the ring evicts non-errors
+// first (C17: chatter never pushes a real error out).
 eventHub.on("command.failed", (e) => {
   const p = e.payload as { name: string; error: KernelErrorLike };
   const level = SOFT_CODES.has(p.error.code) ? "warn" : "error";

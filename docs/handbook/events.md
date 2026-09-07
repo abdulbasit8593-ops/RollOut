@@ -67,6 +67,10 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `docsHub.indexed` | the docs-hub plugin — the documentation index was (re)built: at activation and on every `plugin.*` change (Phase 8) | microtask | `{ count, groups: [{ id, title, pages }] }` — counts and titles only, never markdown bodies; ctx `pluginId: "docs-hub"` |
 | `worker.statusChanged` | the worker wiring — an OS worker's lifecycle moved; `state` is one of starting (spawned, no hello yet), running (hello / heartbeats resumed), unresponsive, crashed, dead, unavailable (Phase 11). The raw supervisor traffic rides the TAURI events `worker://event` / `worker://metrics`, never the hub — this is the one hub-visible summary, and the scan run wears its unresponsive verdict as the RunRecord flag | microtask | `{ workerId, state }` |
 
+## The log bridge (FP3-2)
+
+`src/state/logBridge.ts` subscribes ONCE to `*` and to the kernel action log on the app's behalf and writes every event and every successful command into the Terminal at debug level (see the Terminal plugin's docs for the full list and the skipped chatter). Two consequences for event authors: a plugin's own event shows up in the Terminal with its payload (bounded to 2 KB) — keep secrets out of payloads, as C30 already demands — and a high-frequency event should be throttled or listed in `SKIPPED_EVENTS`, or it floods the log.
+
 ## The `canvas.changed` warning
 
 `canvas.changed` means "**rev moved**", not "content changed": selection clicks, rename, viewport pans, the `refreshEdges` rAF and hydration all bump `rev` (and `selectAll`/`clearSelection` do NOT — C6 asymmetry). Phase 5 consumers must not treat it as a content signal. It is gated on a stable id, so the `createCanvasStore()` test factory and `loadDoc`'s rev reset never emit; a pending throttled change is flushed the moment the canvas switches, so it always arrives before the next canvas's `canvas.opened`. Still: always key on `payload.canvasId`, never on "the current canvas".
