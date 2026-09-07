@@ -115,6 +115,13 @@ export function useShortcuts(): void {
         return;
       }
 
+      // FP3-0: Ctrl+Space = focus the workflow — checked BEFORE the hold-to-pan space branch, which swallows every Space
+      if (matchesKey(e, "view.focusWorkflow")) {
+        asKeyboard("view.focusWorkflow");
+        e.preventDefault();
+        return;
+      }
+
       if (e.key === " ") {
         if (!e.repeat) {
           app.setSpaceHeld(true);

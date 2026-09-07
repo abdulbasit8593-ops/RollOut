@@ -36,6 +36,8 @@ import { refEdge, resultEdge } from "../../canvas/edgeRules";
 import { capacityConflicts } from "../../kernel/registry/nodeTypes";
 import { generateImageBatch, generateVideoBatch, getEngineMode } from "./engine";
 import { handleOf } from "../../kernel/media/pool";
+import { mediaService } from "../../kernel/media/mediaService";
+import { proveVideoPoster } from "../../media/ensurePoster";
 import { providerRuntime } from "./runtime";
 import { computeRunKey, genHistory, refIdentity } from "./runKey";
 import { dispatch } from "../../kernel/commands/bus";
@@ -471,12 +473,15 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
     store: async (n, result) => {
       const blobKey = `genvid:${n.id}`;
       const posterKey = `poster:${blobKey}`;
-      const poster = "poster" in result ? result.poster : new Blob([], { type: "image/jpeg" });
       await getStorage().setPoster(blobKey, result.blob);
-      await getStorage().setPoster(posterKey, poster);
       primePosterUrl(blobKey, result.blob);
-      primePosterUrl(posterKey, poster);
-      return { blobKey, posterKey, width: result.width, height: result.height, avgColor: result.avgColor };
+      // FP3-0: the provider's thumbnail is proven (decoded) — otherwise the clip's first frame is decoded
+      // locally, so a generated video never shows the broken-image glyph until hovered
+      const proven = await proveVideoPoster("poster" in result ? result.poster : null, await mediaService.url({ src: "blob", key: blobKey }));
+      if (proven.source === "decoded") term.debug("media", `poster for ${n.id}: the provider sent none — decoded the first frame locally`);
+      await getStorage().setPoster(posterKey, proven.poster);
+      primePosterUrl(posterKey, proven.poster);
+      return { blobKey, posterKey, width: proven.width ?? result.width, height: proven.height ?? result.height, avgColor: proven.avgColor ?? result.avgColor };
     },
   });
   if (opts?.instant) await settle;

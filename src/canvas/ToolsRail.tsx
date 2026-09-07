@@ -25,7 +25,7 @@ export function ToolsRail({ host }: { host: "canvas" | "docs" }) {
   return (
     <div className="tools-rail">
       {host === "canvas" && (
-        <button className={`rail-btn ico-btn ${inspectorOpen ? "on" : ""}`} title="Inspector — the selected node's preview, trim & speed, details" onClick={() => useApp.getState().setInspectorOpen(!inspectorOpen)}>
+        <button className={`rail-btn ico-btn ${inspectorOpen ? "on" : ""}`} title="Inspector — the selected node's preview, trim & speed, details" onClick={() => void run("inspector.toggle")}>
           <SidebarSimpleIcon size={16} mirrored weight={inspectorOpen ? "fill" : "regular"} />
         </button>
       )}

@@ -69,6 +69,7 @@
   --badge-bg: rgba(12, 12, 12, 0.75);
   /* shape */
   --radius-sm: 6px;
+  --radius-card: 4px;
   --radius: 10px;
   --radius-lg: 14px;
   --radius-pill: 999px;
@@ -150,7 +151,6 @@ kbd {
 .tab input {
   background: transparent; border: none; outline: none; width: 110px; font: inherit; color: var(--text);
 }
-.tabsbar .tab-actions { margin-left: auto; display: flex; gap: 2px; }
 .icon-btn {
   display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--text-dim);
 }
@@ -229,7 +229,7 @@ kbd {
 /* ------------------------------------------------------------------ */
 .asset-card {
   width: 100%; height: 100%; background: var(--panel); border: 1px solid var(--border-strong);
-  border-radius: var(--radius); overflow: hidden; position: relative;
+  border-radius: var(--radius-card); overflow: hidden; position: relative; /* FP3-0: cards are squarer than the chrome */
 }
 .asset-card .poster { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* hover-preview videos MUST size like the poster — a bare <video> renders at
@@ -257,7 +257,7 @@ kbd {
 }
 .asset-card.broken { color: var(--danger); border-color: rgba(229, 99, 110, 0.6); }
 .asset-card .small-name { font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
-.asset-lod { width: 100%; height: 100%; border-radius: var(--radius); }
+.asset-lod { width: 100%; height: 100%; border-radius: var(--radius-card); }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -286,7 +286,7 @@ kbd {
 .react-flow { background: var(--bg); }
 .react-flow.tool-hand .react-flow__pane { cursor: grab; }
 .react-flow.tool-hand .react-flow__pane:active { cursor: grabbing; }
-.react-flow__node { border-radius: var(--radius); }
+.react-flow__node { border-radius: var(--radius-card); }
 .react-flow__handle {
   width: 9px; height: 9px; background: var(--accent);
   border: 2px solid var(--bg);
@@ -2219,11 +2219,6 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .shot-proof span { font-size: 10.5px; color: var(--text-dim); }
 .shot-proof.out { opacity: 0; transform: translateY(6px); }
 
-.del-wrap { position: relative; display: inline-flex; }
-.del-menu { position: absolute; top: 30px; right: 0; z-index: 80; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 280px; }
-.del-menu button { text-align: left; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; }
-.del-menu button:hover { background: var(--panel-2); }
-.del-menu button.danger { color: #ff7a7a; }
 .rename-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 70; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 7px 10px; display: flex; gap: 8px; align-items: center; }
 .rename-bar span { font-size: 11px; color: var(--text-dim); }
 .rename-bar input { background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px; width: 300px; color: var(--text); }

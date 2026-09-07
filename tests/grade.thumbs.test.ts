@@ -106,7 +106,7 @@ describe("the cards and the module in the source", () => {
   it("the three cards show graded ?? poster through useGradedPoster; MediaView asks CORS for foreign media; thumbs.ts never imports storage (I16)", () => {
     for (const f of ["/src/canvas/nodes/GenImageNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/canvas/nodes/AssetNode.tsx"]) {
       expect(SOURCES[f], f).toContain("useGradedPoster(");
-      expect(SOURCES[f], f).toMatch(/src=\{graded \?\? /);
+      expect(SOURCES[f], f).toMatch(/src=\{graded( \?\? |\})/); // FP3-0: through PosterImg (onError → the average colour)
     }
     expect(SOURCES["/src/canvas/nodes/GenVideoNode.tsx"]).toMatch(/<video className="poster" src=\{clipUrl\}/); // the hover preview stays the raw clip
     expect(SOURCES["/src/media/MediaView.tsx"]).toContain("crossOrigin={crossOriginFor(url)}");

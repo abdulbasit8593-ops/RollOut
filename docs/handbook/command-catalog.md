@@ -89,6 +89,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `view.fitAll` | — | none | canvasOpen | yes | Zoom and pan so every node is visible. |
+| `view.focusWorkflow` | — | none | canvasOpen | yes | Close every panel (the left dock, the Inspector and its side panels, the Terminal, the fullscreen viewer, the palette and the cheat sheet) and zoom out so the whole workflow is visible. Ctrl+Space. |
 | `view.set` | `view` | none | projectOpen | yes | Switch the visible tab by id: canvas, docs (Documents), library, prompts, processes (runs, queue, cancel), settings — or a tab a plugin contributed (the registry decides; an unknown id is NOT_FOUND). |
 | `view.revealNode` | `nodeId` | none | canvasOpen | yes | Switch to the Canvas tab and center + select the node with this id (Studio pool entries, run records and clickable Terminal lines all point at cards this way). NOT_FOUND when the id is not on the open canvas. |
 | `view.zoomIn` | — | none | canvasOpen | yes | Zoom the canvas in one step. |
@@ -238,6 +239,7 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `inspector.toggle` | `open?` | none | always | yes | Open or close the Inspector panel (the selected node's preview at full quality, with its Details / Edit subpanel and the Adjust panel). |
 | `inspector.setTab` | `tab` | none | always | yes | Show the Inspector's Edit tab (trim, speed, adjust) or its Details tab (name, provenance, library metadata). |
 | `inspector.setAdjustTab` | `tab` | none | always | yes | Pick which grading tab the Inspector's Adjust section shows (a registered adjust tab: basic, hsl, … — NOT_FOUND otherwise). |
 
@@ -418,4 +420,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_138 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_140 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

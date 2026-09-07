@@ -1,5 +1,12 @@
 # Changelog
 
+## FP3-0 — quick wins (2026-09-08, Feature Pack 3)
+
+- **Generated videos always have a picture.** The provider's thumbnail is proven (decoded) before it is stored; when it is empty or undecodable the clip's first frame is decoded locally (`src/media/ensurePoster.ts`, the same probe a dropped file uses) and replaces it. Every card picture renders through `PosterImg`, whose `onError` falls back to the card's average colour — the browser's broken-image glyph is gone.
+- **Ctrl+Space = `view.focusWorkflow`**: closes the left dock, the Inspector, the Terminal, the fullscreen viewer, the palette and the cheat sheet, then fits the whole workflow. Rebindable (Settings → Shortcuts). `inspector.toggle {open?}` is a command now (the rail button wrote the store directly).
+- **Canvas tabs**: the delete and duplicate icons left the strip; right-click a tab for Rename / Duplicate / Delete… (safe or purge) — on another tab the menu switches to it first (the commands act on the open canvas by contract).
+- **Cards are squarer**: one token `--radius-card` (4px) on the node wrapper, the card and the LOD rectangle.
+
 ## Google Flow: one job per Run click, references, upload + quality downloads (2026-09-08)
 
 - **A ×4 is ONE generation.** A generator set to ×N sends ONE `generate-and-return` with `quantity: "x<N>"` and fills its N cards from the one row Flow returns — the old code queued N separate jobs. The Run click's batch id travels as `clientRequestId` (a retry returns the same job), `waitForSlot: true` queues behind Flow's six-in-flight limit. A slot Google refused fails its card with Google's own message; a slot never delivered says "fewer items than requested". The kit contract grew `count`, `refs` / `frames`, `downloadAll` → `ProviderBatch`, `GenTransport.generateBatch`; the engine `generateImageBatch` / `generateVideoBatch` open one run + one queue slot per batch; `runBatchIntoCards` is the one fan-in.

@@ -86,6 +86,23 @@ export function registerInspectorCommands(bus: CommandBus): void {
   reg(
     bus,
     {
+      name: "inspector.toggle",
+      title: "Toggle Inspector",
+      description: "Open or close the Inspector panel (the selected node's preview at full quality, with its Details / Edit subpanel and the Adjust panel).",
+      params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ open }) => {
+      const app = useApp.getState();
+      app.setInspectorOpen(open ?? !app.inspectorOpen);
+    },
+  );
+
+  reg(
+    bus,
+    {
       name: "inspector.setTab",
       title: "Inspector tab",
       description: "Show the Inspector's Edit tab (trim, speed, adjust) or its Details tab (name, provenance, library metadata).",

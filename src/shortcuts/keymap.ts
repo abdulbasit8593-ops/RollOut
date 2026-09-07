@@ -256,6 +256,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "sidebar.toggle", label: "Sidebar · collapse / expand the left dock", def: "Ctrl+B" },
   // FP1-4 / F12: the Navigator's search focus is rebindable and cheat-sheet visible; it only fires outside editables
   { id: "nav.focusSearch", label: "Navigator · focus the node search", def: "/" },
+  // FP3-0: close every panel and see the whole workflow (Ctrl+Space; inside the fullscreen viewer and the Library preview the same chord is play / pause — their capture-phase listeners win while mounted)
+  { id: "view.focusWorkflow", label: "View · focus the workflow (close panels, fit everything)", def: "Ctrl+Space" },
 ];
 
 /** Pre-Phase-2 ids → command names, so saved rebinds survive the rename. */

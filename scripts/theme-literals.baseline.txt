@@ -30,7 +30,6 @@
 #f2e4c0
 #f5e9c8
 #fca5a5
-#ff7a7a
 #ff9c95
 #ffb45e
 #ffd76e

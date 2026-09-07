@@ -668,6 +668,22 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-08 | `flow.uploadMedia` takes IMAGE cards only | Flow's own upload door is for images; only Omni 1.1 Flash takes video references and that path is not plumbed | Uploading videos "just in case" |
 | 2026-09-08 | Reference bytes never reach the Terminal: the submit narration shows `{ filename, role, bytes }` per reference | A data URL of a 4 MB image in a log line is unreadable and the Terminal persists | Logging the full payload |
 
+### Feature Pack 3 — FP3-0: quick wins (2026-09-08)
+
+- **What was asked** (the user's third list, `docs/design/plans/2026-09-08-fp3-plan.md`): generated videos show a missing-image icon until hovered; Ctrl+Space closes every panel and zooms out to the whole workflow; the canvas bar's delete / duplicate icons move into a right-click menu with Rename; a smaller border radius on image / video nodes. (The Inspector rework, the shell bar + Terminal, and the Library dock panel are FP3-1..3.)
+- **Root cause of the missing icon**: `generateVideos` stored and primed whatever poster the provider handed back — an EMPTY blob when the thumbnail fetch failed — and the card tested the URL string, not decodability, so the browser painted its broken-image glyph; on hover the real clip played. Dropped files never had the problem because their poster is always a local decode.
+
+**FP3-0 decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-08 | A generated video's poster is proven (decoded) before it is stored; a failed proof decodes the clip's first frame locally (`proveVideoPoster`) and the card shows that | The provider's thumbnail is best-effort; the local decode is the same probe every dropped file gets, so the two paths now give the same guarantee | Trusting the provider; a retry button on the card |
+| 2026-09-08 | Every card picture renders through `PosterImg` (onError → the average colour) | The broken-image glyph must never show, whatever the bytes | Per-card ad-hoc handlers |
+| 2026-09-08 | `view.focusWorkflow` is a command bound to Ctrl+Space as a rebindable KEY_ACTION, handled BEFORE the hold-to-pan Space branch; inside the fullscreen viewer and the Library preview Ctrl+Space stays play / pause | The Space branch swallowed every Space regardless of modifiers; the viewer's capture-phase listeners already win while mounted — two meanings, no conflict in practice | Changing the play / pause default; a fixed-table entry (unreachable behind the Space branch) |
+| 2026-09-08 | `inspector.toggle` exists; the rail and the panel's close button dispatch it | I18: the rail wrote `setInspectorOpen` directly — an agent could not open the Inspector | Leaving it as view state |
+| 2026-09-08 | The canvas tab strip keeps tabs + "+"; the right-click menu holds Rename / Duplicate / Delete… and switches to a non-active tab first | The `workspace.*` commands act on the OPEN canvas by contract (a required `mode` keeps delete out of a bare Enter); the Navigator already did exactly this | A `canvasId` parameter on every workspace command |
+| 2026-09-08 | `--radius-card` (4px) on the node wrapper, the card and the LOD rectangle; `--radius` stays for chrome | The three must match or the drag ghost / LOD square off differently; the user asked for cards only | Changing `--radius` globally |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

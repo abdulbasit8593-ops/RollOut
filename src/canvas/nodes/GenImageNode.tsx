@@ -16,6 +16,7 @@ import { NoteAnchor, NoteBadge } from "./noteBits";
 import { Check, Heart, Maximize2, X } from "lucide-react";
 import type { GenImageData } from "../../types";
 import { usePosterUrl } from "../../media/posterUrls";
+import { PosterImg } from "./PosterImg";
 import { useGradedPoster } from "../../media/grade/useGradedPoster";
 import { modelById } from "../../plugins/gen-kit/catalog";
 import { run } from "../../commands/ui";
@@ -76,7 +77,7 @@ function GenImageNodeInner({ id, data, selected }: NodeProps) {
       ) : (
         <div className="asset-card genimg" title={d.prompt || d.name}>
           {url ? (
-            <img className="poster" src={graded ?? url} alt="" draggable={false} loading="lazy" decoding="async" />
+            <PosterImg src={graded ?? url} fallback={d.avgColor} />
           ) : (
             <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />
           )}

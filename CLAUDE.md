@@ -207,6 +207,17 @@
   puts a re-download right of its source. FlowPilot's contract lives in
   `C:\Users\Nimra\Desktop\Api\docs\INTEGRATION_GUIDE.md` (never `git init`
   there, never `--reload`, never delete its `user_data/`).
+- Feature Pack 3 (docs/design/plans/2026-09-08-fp3-plan.md, commits `fp3-N:`).
+  After FP3-0: a generated video's poster is PROVEN before it is stored
+  (`src/media/ensurePoster.ts` — decode the provider's thumbnail, else decode
+  the clip's first frame locally) and every card picture renders through
+  `PosterImg` (onError → the average colour; never a broken-image glyph);
+  `--radius-card` is the one radius for `.react-flow__node` / `.asset-card` /
+  `.asset-lod`; `view.focusWorkflow` (Ctrl+Space, a KEY_ACTION handled BEFORE
+  the hold-to-pan Space branch) closes every panel and fits the graph;
+  `inspector.toggle` is the Inspector's door (never `setInspectorOpen` from a
+  control); the canvas tab strip holds tabs + "+" only — Rename / Duplicate /
+  Delete… live in the tab's right-click menu.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

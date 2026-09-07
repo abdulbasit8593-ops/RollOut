@@ -112,6 +112,31 @@ export function registerViewCommands(bus: CommandBus): void {
 
   reg(
     bus,
+    {
+      name: "view.focusWorkflow",
+      title: "Focus the workflow",
+      description: "Close every panel (the left dock, the Inspector and its side panels, the Terminal, the fullscreen viewer, the palette and the cheat sheet) and zoom out so the whole workflow is visible. Ctrl+Space.",
+      params: z.object({}),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    () => {
+      const app = useApp.getState();
+      app.setSidebarPanel(null);
+      app.setInspectorOpen(false);
+      app.setFullscreen(null);
+      app.toggleCheatsheet(false);
+      app.togglePalette(false);
+      if (bus.getSpec("terminal.toggle")) void bus.dispatch("terminal.toggle", { open: false }); // the Terminal is a plugin: no plugin, nothing to close
+      // fit AFTER the panels have left the layout — the canvas is wider by then
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(fitAll));
+      else fitAll();
+    },
+  );
+
+  reg(
+    bus,
     { name: "help.toggleCheatsheet", title: "Keyboard shortcuts", description: "Show or hide the keyboard cheatsheet overlay (mounted inside a project).", params: openFlag, undo: "none", availableWhen: "projectOpen", agentVisible: false },
     ({ open }) => useApp.getState().toggleCheatsheet(open),
   );

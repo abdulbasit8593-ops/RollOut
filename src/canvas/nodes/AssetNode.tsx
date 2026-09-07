@@ -18,6 +18,7 @@ import { AlertTriangle, Heart, Loader2 } from "lucide-react";
 import type { AssetNodeData } from "../../types";
 import { useApp } from "../../state/appStore";
 import { usePosterUrl } from "../../media/posterUrls";
+import { PosterImg } from "./PosterImg";
 import { useGradedPoster } from "../../media/grade/useGradedPoster";
 import { useVideoSlot } from "../../media/useVideoSlot";
 import { toMediaSrc } from "../../platform/platform";
@@ -94,12 +95,12 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
           {hovered && d.kind === "video" ? (
             <video className="poster" src={toMediaSrc(d.path, d.ephemeral)} muted autoPlay loop playsInline />
           ) : graded ? (
-            <img className="poster" src={graded ?? posterUrl ?? undefined} alt="" draggable={false} loading="lazy" decoding="async" />
+            <PosterImg src={graded} fallback={d.avgColor} />
           ) : d.kind === "image" && d.path && !d.blobKey ? (
             // FP2-0: a disk image shows ITSELF, never its thumbnail — the poster is only the placeholder while the file decodes
             <img className="poster" src={toMediaSrc(d.path, d.ephemeral)} alt="" draggable={false} loading="lazy" decoding="async" style={posterUrl ? { backgroundImage: `url("${posterUrl}")`, backgroundSize: "cover" } : undefined} />
           ) : posterUrl ? (
-            <img className="poster" src={posterUrl} alt="" draggable={false} loading="lazy" decoding="async" />
+            <PosterImg src={posterUrl} fallback={d.avgColor} />
           ) : (
             <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />
           )}

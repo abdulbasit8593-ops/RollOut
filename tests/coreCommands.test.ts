@@ -33,7 +33,7 @@ const EXPECTED = [
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
   "project.enter", "project.create", "project.delete", "project.leave",
-  "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
+  "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.focusWorkflow", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
   "help.toggleCheatsheet", "help.togglePalette",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",
   // FP2-2: the Documents tab as commands
@@ -50,7 +50,7 @@ const EXPECTED = [
   "plugins.list", "plugins.consent", "plugins.enable", "plugins.disable", "plugins.install", "plugins.uninstall", "plugins.reload",
   "recipes.list", "recipes.apply", "recipes.save", "recipes.delete",
   "worker.kill",
-  "node.rename", "trim.set", "speed.set", "inspector.setTab", "inspector.setAdjustTab", "media.fullscreen", "media.exitFullscreen", // FP1-2
+  "node.rename", "trim.set", "speed.set", "inspector.toggle", "inspector.setTab", "inspector.setAdjustTab", "media.fullscreen", "media.exitFullscreen", // FP1-2
   "adjust.set", "adjust.reset", "adjust.setEnabled", "adjust.copy", "adjust.paste", // FP1-3
   "sidebar.setPanel", "sidebar.toggle", "nav.search", "nav.select", "nav.focusNode", // FP1-4
 ];

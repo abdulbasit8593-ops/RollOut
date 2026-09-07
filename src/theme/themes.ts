@@ -80,6 +80,7 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--badge-bg": "rgba(12, 12, 12, 0.75)",
   // shape
   "--radius-sm": "6px",
+  "--radius-card": "4px",
   "--radius": "10px",
   "--radius-lg": "14px",
   "--radius-pill": "999px",

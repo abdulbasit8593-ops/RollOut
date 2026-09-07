@@ -145,7 +145,7 @@ export function InspectorPanel() {
             Details
           </button>
         </div>
-        <button className="icon-btn" title="Hide the Inspector (the rail button brings it back)" onClick={() => useApp.getState().setInspectorOpen(false)}>
+        <button className="icon-btn" title="Hide the Inspector (the rail button brings it back)" onClick={() => void run("inspector.toggle", { open: false })}>
           <X size={14} />
         </button>
       </div>
