@@ -3,11 +3,12 @@
  * panel, both from the `sidebarPanels` registry — never a literal panel in
  * the shell. Which panel is open (or none = collapsed) and the panel's width
  * live in appStore and persist per user. Every click is a command
- * (`sidebar.toggle` / `sidebar.setPanel`, I18); Ctrl+B collapses / expands.
+ * (`sidebar.toggle` / `sidebar.setPanel`, I18); Ctrl+B collapses / expands,
+ * and so does clicking the open panel's strip icon again (FP3-3: the head
+ * lost its collapse icon).
  * Strip glyphs come from the host's one resolver (FP2-1b): filled when open.
  */
 import { useRef, useSyncExternalStore, type ComponentType } from "react";
-import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { listSidebarPanels, subscribeUi } from "../kernel/registry/ui";
 import { clampSidebarW, useApp } from "../state/appStore";
 import { run } from "../commands/ui";
@@ -38,11 +39,8 @@ export function LeftDock() {
       {panel && Comp && (
         <aside className="dock-panel" style={{ width }} data-panel={panel.id}>
           <div className="dock-panel-head">
+            {/* FP3-3: no collapse icon — the strip icon (click it again) and Ctrl+B collapse; a panel may hide this head and draw its own (the Library does, through data-panel) */}
             <span className="dock-panel-title">{panel.title}</span>
-            <span className="grow" />
-            <button className="icon-btn ico-btn" title="Collapse the sidebar (Ctrl+B)" onClick={() => void run("sidebar.toggle", {})}>
-              <SidebarSimpleIcon size={14} />
-            </button>
           </div>
           <div className="dock-panel-body">
             <Comp />

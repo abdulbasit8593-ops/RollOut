@@ -720,6 +720,21 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-08 | The filters are commands and `terminal.read` exists | I18, and an agent debugging the app needs the same view a person has | UI-only filters |
 | 2026-09-08 | An `ErrorBoundary` around the canvas and the tabs writes render crashes to the Terminal and offers "Reload this surface" | A render error used to blank the window with nothing in the log | A single boundary around the whole shell (the bar and the Terminal would die with it) |
 
+### Feature Pack 3 — FP3-3: the Library dock panel (2026-09-08)
+
+- **What was asked**: remove the icon that opened an inner side panel for directories from the Library panel that opens with Ctrl+B (directories are chosen in the Library tab from now on); move the search bar to the top where "LIBRARY" is written with the videos / images icons next to it; remove the collapse icon (clicking the opening icon again collapses); the filters below; a minimal resize bar that matches the design language.
+- **As built**: `EmbedHead` in `LibraryView.tsx` for `embed.mode === "canvas"` (the Sidebar and its toggle are not mounted there; `Toolbar` takes `search={false}`), the dock head hidden for the Library through the existing `data-panel` hook, the collapse button removed from `LeftDock` for every panel, hairline `.panel-resize` / `.drawer-resize`.
+
+**FP3-3 decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-08 | The Library panel draws its own head and the dock hides its generic head for it (`data-panel`), instead of the dock growing a "custom head" API | One panel needs it today; the attribute hook existed for exactly this; a registry field can follow when a second panel asks | `sidebarPanels.head` contribution |
+| 2026-09-08 | The inner directory panel is not mounted in the canvas embed at all (not merely hidden) | The user picks roots in the Library tab; a hidden panel would still subscribe and lay out | Keeping the toggle |
+| 2026-09-08 | Two kind toggles (videos / images); a pressed toggle clicked again means everything | The user asked for the two icons only; "all" needs no third button | Keeping the three-way switch |
+| 2026-09-08 | The collapse icon leaves EVERY dock head, not only the Library's | Consistency: the strip icon and Ctrl+B already collapse; one rule for all panels | A per-panel flag |
+| 2026-09-08 | Resize handles are hairlines app-wide (dock, Inspector, drawer) | The 7 px accent bar was the thing that looked foreign; one rule keeps the three handles alike | Styling only the dock's |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

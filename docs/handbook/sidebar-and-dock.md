@@ -10,7 +10,7 @@ description: The left dock of B-Roll Canvas (FP1-4) — the Figma-style icon str
 ## Words first
 
 - **Strip** — the 36 px column of icons (`.dock-strip`), one per registered panel, in `order`. Click an icon to open its panel; click the open one to collapse the dock.
-- **Panel** — the area next to the strip (`.dock-panel`), 280 px by default, drag its right edge to resize (220 px to 60 % of the window; remembered per user). Its header shows the panel's title and a collapse button.
+- **Panel** — the area next to the strip (`.dock-panel`), 280 px by default, drag its right edge (a hairline handle) to resize (220 px to 60 % of the window; remembered per user). Its header shows the panel's title; collapsing is the strip icon (click the open one again) or Ctrl+B — there is no collapse button since FP3-3. A panel may hide the generic head and draw its own: the Library does (`.dock-panel[data-panel="library"] .dock-panel-head { display: none }`) — title + search + the videos / images toggles, the filters below, and no inner directory panel (roots are picked in the Library tab).
 - **`sidebarPanels`** — the contribution point: `registerSidebarPanel({ id, title, icon, order, component, pluginId })` in `src/kernel/registry/ui.ts`, beside tabs, overlays and the `canvas-right` panels. Ids are kebab-case and global; `order` sorts the strip (ties by title); `icon` is a lucide icon *name* the host resolves (`src/sidebar/icons.ts` — a curated map; an unknown name draws a box).
 - **Open panel** — `useApp.sidebarPanel` (`null` = collapsed); persisted as `bcv:sidebarPanel`, default `navigator`. `sidebarLast` remembers what to reopen; `sidebarW` the width.
 

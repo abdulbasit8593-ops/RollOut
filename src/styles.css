@@ -1676,11 +1676,12 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 }
 
 /* inspector resize handle */
+/* FP3-3: a HAIRLINE handle — invisible until hovered, then a 1 px line in the border colour (the old 7 px accent bar looked foreign) */
 .panel-resize {
-  position: absolute; left: -3px; top: 0; bottom: 0; width: 7px;
+  position: absolute; left: -2px; top: 0; bottom: 0; width: 5px;
   cursor: ew-resize; z-index: 5;
 }
-.panel-resize:hover, .panel-resize.dragging { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.panel-resize:hover, .panel-resize.dragging { background: linear-gradient(to right, transparent 2px, var(--border-strong) 2px, var(--border-strong) 3px, transparent 3px); }
 
 /* ===================== phase 3: documents restructure ===================== */
 
@@ -1835,7 +1836,14 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 .dock-strip { flex: 0 0 36px; width: 36px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 8px; background: var(--panel); border-right: 1px solid var(--border); }
 .dock-strip .rail-btn { width: 30px; height: 30px; }
 .dock-panel { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-right: 1px solid var(--border); }
-.dock-panel .panel-resize { left: auto; right: -3px; }
+.dock-panel .panel-resize { left: auto; right: -2px; }
+/* FP3-3: the Library panel draws its own head (title + search + videos / images) */
+.dock-panel[data-panel="library"] .dock-panel-head { display: none; }
+.lib-embed-head { display: flex; align-items: center; gap: 8px; padding: 7px 8px 6px 10px; border-bottom: 1px solid var(--border); flex: 0 0 auto; min-width: 0; }
+.lib-embed-head .lib-search { flex: 1; min-width: 0; max-width: none; }
+.lib-embed-head .lib-kind { margin: 0; flex: 0 0 auto; }
+.library-view.embed-canvas .lib-toolbar { padding: 6px 10px 6px; }
+.library-view.embed-canvas .lib-toolbar-row { gap: 8px; }
 .dock-panel-head { display: flex; align-items: center; gap: 6px; padding: 8px 6px 4px 10px; flex: 0 0 auto; }
 .dock-panel-head .grow { flex: 1; }
 .dock-panel-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
@@ -2311,7 +2319,7 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
   border-top: 1px solid var(--border-strong); background: var(--bg-well);
 }
 .drawer-resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 5; }
-.drawer-resize:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.drawer-resize:hover { background: linear-gradient(to bottom, transparent 2px, var(--border-strong) 2px, var(--border-strong) 3px, transparent 3px); }
 .term-drawer .term-filters { flex-wrap: wrap; align-items: center; }
 .term-select {
   background: var(--panel-2); border: 1px solid var(--border); color: var(--text-dim);

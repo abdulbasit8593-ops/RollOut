@@ -241,7 +241,14 @@
   from `topicOf(tag)` — a new tag gets a row in `TOPIC_OF_TAG`; the filters
   are commands (`terminal.setLevel/setTopic/setChannel/setQuery/resetFilters`)
   and `terminal.read` is how an agent reads the log; a render crash lands in
-  the Terminal through `ErrorBoundary` (canvas, tabs).
+  the Terminal through `ErrorBoundary` (canvas, tabs). After FP3-3: the
+  Library's canvas embed (`embed.mode === "canvas"`) draws its own head
+  (`EmbedHead`: title + search + videos / images toggles) and never mounts
+  the inner directory `Sidebar` (the dock hides its generic head for it via
+  `data-panel="library"`); no dock head has a collapse icon (the strip icon
+  and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
+  ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
+  smokes are pending.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

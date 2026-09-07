@@ -164,9 +164,55 @@ function Sidebar() {
   );
 }
 
+/* ------------------------------ the embed head ------------------------------ */
+
+/** FP3-3: the canvas dock panel's own head — the title, the search, and the videos / images toggles
+ *  (the dock hides its generic head for this panel; the inner directory panel is gone from the
+ *  embed — roots are picked in the Library TAB). A pressed toggle clicked again means everything. */
+function EmbedHead() {
+  const filters = useLibrary((s) => s.filters);
+  const setFilters = useLibrary((s) => s.setFilters);
+  const items = useLibrary((s) => s.items);
+  const { tags, categories } = useFacets();
+  const names = useMemo(() => [...new Set(Object.values(items).map((i) => i.name))].sort(), [items]);
+  const token = filters.query.split(/\s+/).pop() ?? "";
+  const suggestions = token.startsWith("@") ? categories : token.startsWith("#") ? tags : names;
+  const kind = (k: "video" | "image") => setFilters({ mediaKind: filters.mediaKind === k ? "all" : k });
+  return (
+    <div className="lib-embed-head">
+      <span className="dock-panel-title">Library</span>
+      <div className="lib-search">
+        <AutoInput
+          value={filters.query}
+          onChange={(query) => setFilters({ query })}
+          suggestions={suggestions}
+          tokenMode
+          placeholder="Search · @category · #tag"
+          inputRef={{
+            get current() {
+              return searchEl;
+            },
+            set current(el) {
+              searchEl = el as HTMLInputElement | null;
+            },
+          }}
+        />
+      </div>
+      <div className="view-switch lib-kind" role="group" aria-label="Media kind">
+        <button className={`lib-kind-btn ${filters.mediaKind === "video" ? "on" : ""}`} title={filters.mediaKind === "video" ? "Videos only — click again for everything" : "Videos only"} aria-label="Videos" aria-pressed={filters.mediaKind === "video"} onClick={() => kind("video")}>
+          <FilmStrip size={15} weight={filters.mediaKind === "video" ? "fill" : "regular"} />
+        </button>
+        <button className={`lib-kind-btn ${filters.mediaKind === "image" ? "on" : ""}`} title={filters.mediaKind === "image" ? "Images only — click again for everything" : "Images only"} aria-label="Images" aria-pressed={filters.mediaKind === "image"} onClick={() => kind("image")}>
+          <ImageSquare size={15} weight={filters.mediaKind === "image" ? "fill" : "regular"} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* --------------------------------- toolbar --------------------------------- */
 
-function Toolbar() {
+function Toolbar({ search = true }: { search?: boolean } = {}) {
   const filters = useLibrary((s) => s.filters);
   const setFilters = useLibrary((s) => s.setFilters);
   const clearFilters = useLibrary((s) => s.clearFilters);
@@ -191,23 +237,25 @@ function Toolbar() {
   return (
     <div className="lib-toolbar">
       <div className="lib-toolbar-row">
-        <div className="lib-search">
-          <AutoInput
-            value={filters.query}
-            onChange={(query) => setFilters({ query })}
-            suggestions={suggestions}
-            tokenMode
-            placeholder="Type to search · @category · #tag"
-            inputRef={{
-              get current() {
-                return searchEl;
-              },
-              set current(el) {
-                searchEl = el as HTMLInputElement | null;
-              },
-            }}
-          />
-        </div>
+        {search && (
+          <div className="lib-search">
+            <AutoInput
+              value={filters.query}
+              onChange={(query) => setFilters({ query })}
+              suggestions={suggestions}
+              tokenMode
+              placeholder="Type to search · @category · #tag"
+              inputRef={{
+                get current() {
+                  return searchEl;
+                },
+                set current(el) {
+                  searchEl = el as HTMLInputElement | null;
+                },
+              }}
+            />
+          </div>
+        )}
         <select
           className="lib-sort"
           value={filters.sort}
@@ -799,6 +847,7 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
   const init = useLibrary((s) => s.init);
   // an embed opens fresh: whatever pills/search the main tab (or the other
   // embed) left behind must not silently empty this view
+  const canvasEmbed = embed?.mode === "canvas"; // FP3-3: the dock panel — its own head, no inner directory panel, no toggle
   const [sideOpen, setSideOpen] = useState(!embed);
   useEffect(() => {
     if (embed) {
@@ -847,10 +896,11 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
   return (
     <LibraryEmbedCtx.Provider value={embed ?? null}>
       <div className={`library-view ${embed ? `embed embed-${embed.mode}` : ""}`}>
-        {sideOpen && <Sidebar />}
+        {sideOpen && !canvasEmbed && <Sidebar />}
         <div className="lib-main">
+          {canvasEmbed && <EmbedHead />}
           <div className="lib-topline">
-            {embed && (
+            {embed && !canvasEmbed && (
               <button
                 className={`icon-btn side-toggle ${sideOpen ? "on" : ""}`}
                 title={sideOpen ? "Hide filters" : "Show filters"}
@@ -859,7 +909,7 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
                 <PanelLeft size={14} />
               </button>
             )}
-            <Toolbar />
+            <Toolbar search={!canvasEmbed} />
           </div>
           <Grid items={items} />
         </div>

@@ -1,5 +1,11 @@
 # Changelog
 
+## FP3-3 — the Library dock panel (2026-09-08, Feature Pack 3)
+
+- **The panel's own head**: LIBRARY · the search box · the videos / images toggles (a pressed toggle clicked again shows everything); the filters (sort, stars, categories / tags) sit below. The inner directory panel and its toggle are gone from the canvas panel — directories are picked in the Library tab.
+- **No collapse icon** in any dock head: click the open panel's strip icon again, or Ctrl+B.
+- **Hairline resize handles** everywhere (the dock, the Inspector, the Terminal drawer): invisible until hovered, then a 1 px line — the old 7 px accent bar is gone.
+
 ## FP3-2 — the shell bar, the Terminal drawer, "everything shows in the Terminal" (2026-09-08, Feature Pack 3)
 
 - **A bottom bar on every tab** (`src/shell/ShellBar.tsx`, also on the project gate): the Terminal toggle with the unseen-error badge, live error / warning counts (click = open on that level), the last line, pending work, the engine chip, the version. The Terminal is a **bottom drawer** now (`PanelSlot "shell-bottom"`, resizable), not a canvas-only side panel; the right rail lost its Terminal button.
