@@ -320,7 +320,7 @@ export function ItemPreview() {
             </button>
           )}
         </div>
-        {isVideo && src && <div className="edit-hints">Ctrl+Space play · Ctrl+A/D trim in · Ctrl+Shift+A/D trim out · F screenshot · Esc close</div>}
+        {isVideo && src && <div className="edit-hints">Ctrl+Space play · Ctrl+A/D trim in · Ctrl+Shift+A/D trim out · Shift+S screenshot · Esc close</div>}
         <ItemMetaForm item={item} withName />
       </div>
     </aside>

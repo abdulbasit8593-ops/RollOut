@@ -41,6 +41,7 @@ describe("the fullscreen toggle key", () => {
     const ev = (key: string, shift: boolean) => ({ key, ctrlKey: false, metaKey: false, shiftKey: shift, altKey: false });
     expect(matchesKey(ev("F", true), "media.fullscreen")).toBe(true);
     expect(matchesKey(ev("f", false), "media.fullscreen")).toBe(false); // plain F stays "fit everything"
-    expect(matchesKey(ev("F", false), "editor.screenshot")).toBe(true); // and the editor's screenshot keeps its key
+    expect(matchesKey(ev("F", false), "editor.screenshot")).toBe(false); // FP3-1: the screenshot moved to Shift+S (plain F is "fit everything" on the canvas)
+    expect(keyOf("editor.screenshot")).toBe("Shift+S");
   });
 });

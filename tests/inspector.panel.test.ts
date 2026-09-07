@@ -13,7 +13,7 @@ import { listAdjustTabs, listInspectorSections, sectionsFor } from "../src/kerne
 import type { NodeLike } from "../src/kernel/registry/nodeTypes";
 
 const n = (id: string, type: string, data: Record<string, unknown> = {}): NodeLike => ({ id, type, data });
-const ids = (node: NodeLike, tab: "edit" | "details") => sectionsFor(node, tab).map((s) => s.id);
+const ids = (node: NodeLike, tab: "edit" | "details" | "adjust") => sectionsFor(node, tab).map((s) => s.id);
 
 describe("the Inspector's registrations", () => {
   it("the core panel is in canvas-right under pluginId core", () => {
@@ -23,10 +23,10 @@ describe("the Inspector's registrations", () => {
   it("four core sections, all core, in the spec's tabs and orders (the fifth, Details / Library, is the Library PLUGIN's since FP1-6 — tests/library.plugin.test.ts)", () => {
     // the registry lists by tab (alphabetical: details before edit), then order
     expect(listInspectorSections().map((s) => [s.id, s.tab, s.order])).toEqual([
+      ["adjust", "adjust", 0], // FP3-1: the grade lives in the Adjust panel (its own registry tab), left of the preview
       ["name-info", "details", 0],
       ["provenance", "details", 10],
       ["trim-speed", "edit", 0],
-      ["adjust", "edit", 10],
     ]);
     expect(listInspectorSections().every((s) => s.pluginId === "core")).toBe(true);
   });
@@ -39,10 +39,14 @@ describe("the Inspector's registrations", () => {
     const gen = n("g", "flow.videoGen", { prompt: "p" });
     const note = n("t", "text", { text: "hi" });
     const foreign = n("w", "weather.forecast", {});
-    expect(ids(videoCard, "edit")).toEqual(["trim-speed", "adjust"]);
-    expect(ids(videoAsset, "edit")).toEqual(["trim-speed", "adjust"]);
-    expect(ids(imageCard, "edit")).toEqual(["adjust"]);
-    expect(ids(imageAsset, "edit")).toEqual(["adjust"]);
+    expect(ids(videoCard, "edit")).toEqual(["trim-speed"]);
+    expect(ids(videoAsset, "edit")).toEqual(["trim-speed"]);
+    expect(ids(imageCard, "edit")).toEqual([]);
+    expect(ids(imageAsset, "edit")).toEqual([]);
+    // FP3-1: the Adjust panel's tab — any media, never a generator or a note
+    expect(ids(videoCard, "adjust")).toEqual(["adjust"]);
+    expect(ids(imageAsset, "adjust")).toEqual(["adjust"]);
+    expect(ids(gen, "adjust")).toEqual([]);
     expect(ids(gen, "edit")).toEqual([]);
     expect(ids(note, "edit")).toEqual([]);
     expect(ids(videoCard, "details")).toEqual(["name-info", "provenance"]);

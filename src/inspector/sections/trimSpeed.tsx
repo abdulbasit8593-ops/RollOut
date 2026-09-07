@@ -1,8 +1,8 @@
 /**
  * Edit / Trim & speed (video only, order 0): the two-handle range with the
- * playhead — zoomable and scrollable for precise cuts, with a WAVEFORM the
- * user asks for with one button (decoding the audio costs a full read of the
- * clip, so it is never automatic) — In/Out boxes, and the snapping speed
+ * playhead — zoomable and scrollable for precise cuts, with a WAVEFORM
+ * (on by default since FP3-1; the button turns it off — decoding the audio
+ * costs a full read of the clip) — In/Out boxes, and the snapping speed
  * slider whose readout is editable. Live values go to useLiveEdit (the
  * preview follows, no store write); the commit dispatches `trim.set` /
  * `speed.set` (one undo step each — I19).
@@ -63,7 +63,7 @@ export function TrimSpeedSection({ nodeId }: { nodeId: string }) {
   const playhead = usePlayhead((s) => s.t);
   const url = useMediaUrl(data ? handleOf(data) : null);
   const [zoom, setZoom] = useState(1);
-  const [wantWave, setWantWave] = useState(false);
+  const [wantWave, setWantWave] = useState(true); // FP3-1: pressed by default (the user asked); still one full read of the clip
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const [decoding, setDecoding] = useState(false);
   // a gesture abandoned mid-way (focus lost while a key is held, the node deselected or deleted) must not

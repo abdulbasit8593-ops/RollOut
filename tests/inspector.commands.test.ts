@@ -43,7 +43,7 @@ const fail = async (name: string, params: unknown) => {
 
 beforeEach(() => {
   canvasStore.getState().loadDoc(doc([VIDEO, IMAGE, GEN, NOTE, QUEUED, ASSET, NOPROBE]) as never);
-  useApp.setState({ fullscreen: null, inspectorTab: "edit", adjustTab: null });
+  useApp.setState({ fullscreen: null, inspectorTab: "edit", adjustTab: null, inspectorSub: false, adjustOpen: false, inspectorOpen: false });
   useLiveEdit.getState().clearLive();
   resetInspectorSections();
 });
@@ -181,6 +181,53 @@ describe("node.rename", () => {
     expect(await bus.dispatch("node.rename", { nodeId: "v", name: "Renamed take" })).toMatchObject({ ok: true, value: { changed: false } });
     expect(useLibrary.getState().items[libId!].name).toBe("Hand-edited in the Library"); // a no-op rename touches nothing
     expect((await bus.dispatch("node.rename", { nodeId: "a", name: "No twin" })).ok).toBe(true); // a node without a twin renames without throwing
+  });
+});
+
+describe("FP3-1: the three-aside Inspector and the screenshot", () => {
+  it("setTab opens the subpanel on that tab; toggleSub / toggleAdjust flip or force; reveal opens the Inspector alone (sub=false) or with the subpanel (sub=true)", async () => {
+    expect((await bus.dispatch("inspector.setTab", { tab: "details" })).ok).toBe(true);
+    expect(useApp.getState()).toMatchObject({ inspectorTab: "details", inspectorSub: true });
+    await bus.dispatch("inspector.toggleSub", {});
+    expect(useApp.getState().inspectorSub).toBe(false);
+    await bus.dispatch("inspector.toggleSub", { open: true });
+    expect(useApp.getState().inspectorSub).toBe(true);
+    await bus.dispatch("inspector.toggleAdjust", {});
+    expect(useApp.getState().adjustOpen).toBe(true);
+    await bus.dispatch("inspector.toggleAdjust", { open: false });
+    expect(useApp.getState().adjustOpen).toBe(false);
+    expect((await bus.dispatch("inspector.reveal", { sub: false })).ok).toBe(true); // a single click on a card
+    expect(useApp.getState()).toMatchObject({ inspectorOpen: true, inspectorSub: false });
+    await bus.dispatch("inspector.reveal", { sub: true }); // a double click
+    expect(useApp.getState()).toMatchObject({ inspectorOpen: true, inspectorSub: true });
+    for (const n of ["inspector.toggleSub", "inspector.toggleAdjust", "inspector.reveal"]) expect(bus.getSpec(n)).toMatchObject({ agentVisible: true, undo: "none" });
+  });
+
+  it("the Adjust section lives on the registry's adjust tab (the Adjust panel), never in the Edit subpanel", async () => {
+    await import("../src/inspector/register");
+    const { listInspectorSections } = await import("../src/kernel/registry/inspectorSections");
+    // the import above evaluated register.ts against the registry reset in beforeEach — the core sections are the real ones
+    expect(listInspectorSections().find((s) => s.id === "adjust")?.tab).toBe("adjust");
+    expect(sectionsFor({ id: "v", type: "asset", data: { kind: "video", status: "ready" } }, "edit").map((s) => s.id)).toEqual(["trim-speed"]);
+    expect(sectionsFor({ id: "v", type: "asset", data: { kind: "video", status: "ready" } }, "adjust").map((s) => s.id)).toEqual(["adjust"]);
+    expect(() => registerInspectorSection({ id: "x", tab: "grade" as never, order: 0, appliesTo: { predicate: () => true }, title: "x", component: {} })).toThrow();
+  });
+
+  it("media.screenshot: a video card without a mounted preview is NOT_READY (the frame comes from what the user sees); an image is UNSUPPORTED_NODE; a ghost NOT_FOUND", async () => {
+    expect((await fail("media.screenshot", { nodeId: "v" })).code).toBe("NOT_READY");
+    expect((await fail("media.screenshot", { nodeId: "i" })).code).toBe("UNSUPPORTED_NODE"); // an image
+    expect((await fail("media.screenshot", { nodeId: "ghost" })).code).toBe("NOT_FOUND");
+    expect(bus.getSpec("media.screenshot")).toMatchObject({ agentVisible: true, undo: "internal", availableWhen: "canvasOpen" });
+    const { registerPreviewVideo, previewVideoFor, resetPreviewVideos } = await import("../src/media/previewVideos");
+    const insp = { readyState: 0 } as unknown as HTMLVideoElement;
+    const fs = { readyState: 0 } as unknown as HTMLVideoElement;
+    registerPreviewVideo("v", "canvas.inspector", insp);
+    registerPreviewVideo("v", "canvas.fullscreen", fs);
+    expect(previewVideoFor("v")?.el).toBe(fs); // the newest surface wins
+    registerPreviewVideo("v", "canvas.fullscreen", null); // the viewer unmounts → the Inspector's element is uncovered
+    expect(previewVideoFor("v")?.el).toBe(insp);
+    expect((await fail("media.screenshot", { nodeId: "v" })).message).toContain("still loading"); // mounted but not decoded yet
+    resetPreviewVideos();
   });
 });
 

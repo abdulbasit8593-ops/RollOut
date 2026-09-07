@@ -19,7 +19,8 @@
 import { KernelError } from "../protocol/errors";
 import { getNodeType, resolveNodeTypeId, resolvePortType, type NodeLike } from "./nodeTypes";
 
-export type InspectorTab = "edit" | "details";
+/** edit / details = the subpanel's tabs; adjust = the Adjust panel LEFT of the preview (FP3-1) */
+export type InspectorTab = "edit" | "details" | "adjust";
 export type MediaDataType = "image" | "video" | "media";
 
 export interface InspectorAppliesTo {
@@ -54,7 +55,7 @@ export interface AdjustTabSpec {
 }
 
 const ID = /^[a-z][a-z0-9-]*$/;
-const TABS: readonly InspectorTab[] = ["edit", "details"];
+const TABS: readonly InspectorTab[] = ["edit", "details", "adjust"];
 
 const sections = new Map<string, InspectorSectionSpec>();
 const adjustTabs = new Map<string, AdjustTabSpec>();

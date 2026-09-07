@@ -85,6 +85,9 @@ export interface AppState {
   inspectorOpen: boolean;
   inspectorTab: InspectorTab;
   adjustTab: string | null;
+  /** FP3-1: the subpanel RIGHT of the preview (Edit | Details) and the Adjust panel LEFT of it — session state */
+  inspectorSub: boolean;
+  adjustOpen: boolean;
   fullscreen: FullscreenTarget | null;
   /** library tool panel, per hosting view — `canvas` is DERIVED from the left dock since FP1-4 (open ⇔ sidebarPanel === "library") */
   libOpen: { canvas: boolean; docs: boolean };
@@ -119,6 +122,8 @@ export interface AppState {
   setInspectorOpen: (open: boolean) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   setAdjustTab: (tab: string | null) => void;
+  setInspectorSub: (open: boolean) => void;
+  setAdjustOpen: (open: boolean) => void;
   setFullscreen: (f: FullscreenTarget | null) => void;
   setLibOpen: (view: "canvas" | "docs", open: boolean) => void;
   setRenamingNode: (id: string | null) => void;
@@ -191,8 +196,10 @@ export const useApp = create<AppState>((set) => ({
       return true;
     }
   })(),
-  inspectorTab: "edit",
+  inspectorTab: "details",
   adjustTab: null,
+  inspectorSub: false,
+  adjustOpen: false,
   inspectorW: (() => {
     try {
       return JSON.parse(localStorage.getItem("bcv:inspectorW") ?? "{}") as Record<string, number>;
@@ -226,6 +233,8 @@ export const useApp = create<AppState>((set) => ({
   },
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
   setAdjustTab: (adjustTab) => set({ adjustTab }),
+  setInspectorSub: (inspectorSub) => set({ inspectorSub }),
+  setAdjustOpen: (adjustOpen) => set({ adjustOpen }),
   setLibOpen: (view, open) =>
     set((st) => {
       if (view !== "canvas") return { libOpen: { ...st.libOpen, [view]: open } };

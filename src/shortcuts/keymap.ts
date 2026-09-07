@@ -245,7 +245,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "canvas.pasteGraph", label: "Canvas · paste", def: "Ctrl+V" },
   { id: "editor.playPause", label: "Video · play / pause", def: "Ctrl+Space" },
   { id: "editor.restart", label: "Video · restart from In point", def: "Ctrl+Shift+Space" },
-  { id: "editor.screenshot", label: "Video · take screenshot", def: "F" },
+  // FP3-1: the screenshot is back on the canvas (media.screenshot) — plain F is "fit everything" there, so Shift+S by default
+  { id: "editor.screenshot", label: "Video · take screenshot", def: "Shift+S" },
   { id: "editor.seekBackFrames", label: "Video · back 3 frames", def: "ArrowLeft" },
   { id: "editor.seekFwdFrames", label: "Video · forward 3 frames", def: "ArrowRight" },
   { id: "editor.seekBack5s", label: "Video · back 5 seconds", def: "Ctrl+ArrowLeft" },

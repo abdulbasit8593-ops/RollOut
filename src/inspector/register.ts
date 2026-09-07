@@ -25,8 +25,9 @@ const section = (s: Parameters<typeof registerInspectorSection>[0]) => {
   if (!have.has(s.id)) registerInspectorSection(s);
 };
 section({ id: "trim-speed", tab: "edit", order: 0, appliesTo: { dataTypes: ["video"] }, title: "Trim & speed", component: TrimSpeedSection });
+// FP3-1: the grade lives in the Adjust panel (tab "adjust"), left of the preview
 // FP1-3: enableToggle documents the bypass checkbox the section renders in its own header row (adjust.setEnabled)
-section({ id: "adjust", tab: "edit", order: 10, appliesTo: { dataTypes: ["media"] }, title: "Adjust", enableToggle: true, component: AdjustSection });
+section({ id: "adjust", tab: "adjust", order: 0, appliesTo: { dataTypes: ["media"] }, title: "Adjust", enableToggle: true, component: AdjustSection });
 section({ id: "name-info", tab: "details", order: 0, appliesTo: { predicate: () => true }, title: "Name & info", component: NameInfoSection });
 // result cards, decided from the manifest category — no type literal
 section({ id: "provenance", tab: "details", order: 10, appliesTo: { predicate: (n) => getNodeType(n.type)?.category === "results" }, title: "Provenance", component: ProvenanceSection });

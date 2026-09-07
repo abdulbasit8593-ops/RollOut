@@ -108,6 +108,16 @@ export function useShortcuts(): void {
         }
       }
 
+      // FP3-1: the screenshot of the one selected video's mounted preview (Inspector or fullscreen)
+      if (matchesKey(e, "editor.screenshot")) {
+        const sel = canvasStore.getState().nodes.filter((n) => n.selected);
+        if (sel.length === 1) {
+          asKeyboard("media.screenshot", { nodeId: sel[0].id });
+          e.preventDefault();
+          return;
+        }
+      }
+
       // "d" deletes like Delete
       if (matchesKey(e, "canvas.deleteSelection")) {
         asKeyboard("canvas.deleteSelection");

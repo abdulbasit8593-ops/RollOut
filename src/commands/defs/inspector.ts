@@ -17,6 +17,7 @@ import { mirrorNameToLibrary, renameNode, setSpeed, setTrim } from "../../inspec
 import { isDisplayable } from "../../preview/displayable";
 import { SpeedSchema, TrimFieldsSchema } from "../../media/editSchema";
 import { reg } from "../define";
+import { screenshotNode } from "../../media/screenshot";
 
 const nodeId = z.string().describe("node id (graph.get lists them)");
 const TrimOut = z.object({ inSec: z.number(), outSec: z.number() }).nullable().describe("the stored window, or null = the whole clip");
@@ -105,13 +106,84 @@ export function registerInspectorCommands(bus: CommandBus): void {
     {
       name: "inspector.setTab",
       title: "Inspector tab",
-      description: "Show the Inspector's Edit tab (trim, speed, adjust) or its Details tab (name, provenance, library metadata).",
+      description: "Show the Inspector's subpanel on its Edit tab (trim, speed) or its Details tab (name, provenance, library metadata). Opens the subpanel.",
       params: z.object({ tab: z.enum(["edit", "details"]).describe("edit | details") }),
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
     },
-    ({ tab }) => useApp.getState().setInspectorTab(tab),
+    ({ tab }) => {
+      const app = useApp.getState();
+      app.setInspectorTab(tab);
+      app.setInspectorSub(true);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "inspector.toggleSub",
+      title: "Inspector subpanel",
+      description: "Open or close the Inspector's subpanel (Edit | Details, right of the preview).",
+      params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ open }) => {
+      const app = useApp.getState();
+      app.setInspectorSub(open ?? !app.inspectorSub);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "inspector.toggleAdjust",
+      title: "Adjust panel",
+      description: "Open or close the colour Adjust panel (left of the Inspector's preview).",
+      params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    ({ open }) => {
+      const app = useApp.getState();
+      app.setAdjustOpen(open ?? !app.adjustOpen);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "inspector.reveal",
+      title: "Show the Inspector",
+      description: "Open the Inspector for the selection: with sub=false the preview alone (a single click on a card), with sub=true the preview and its subpanel on the last tab (a double click).",
+      params: z.object({ sub: z.boolean().describe("true = with the Edit | Details subpanel, false = the preview alone") }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ sub }) => {
+      const app = useApp.getState();
+      app.setInspectorOpen(true);
+      app.setInspectorSub(sub);
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "media.screenshot",
+      title: "Take screenshot",
+      description: "Save the frame the mounted preview (Inspector or fullscreen) is showing, at the clip's native size, as a NEW image card right of the clip. NOT_READY when the clip is not open in a preview.",
+      params: z.object({ nodeId }),
+      result: z.object({ newNodeId: z.string(), width: z.number(), height: z.number(), atSec: z.number() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId }) => screenshotNode(nodeId),
   );
 
   reg(

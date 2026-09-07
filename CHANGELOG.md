@@ -1,5 +1,11 @@
 # Changelog
 
+## FP3-1 — the Inspector rework (2026-09-08, Feature Pack 3)
+
+- **Three asides in a row**: the colour **Adjust panel** on the LEFT (opened by the toolbar's Adjust button — `inspector.toggleAdjust`), the **preview** in the middle (the asset at its real bytes, 560 px wide by default, name + toolbar), the **Edit | Details subpanel** on the RIGHT (`inspector.setTab` opens it on a tab, `inspector.toggleSub` closes it). The grade section registers on the new `adjust` tab of the section registry, so plugins can add adjust-panel sections too. The waveform starts pressed.
+- **Clicks**: a single click on an image / video card opens the Inspector alone; a double click opens it with the subpanel (`inspector.reveal {sub}`); a double click on the Inspector's preview opens fullscreen (unchanged; Shift+F and the card's button too).
+- **The screenshot is back**: `media.screenshot {nodeId}` (**Shift+S**, rebindable as "Video · take screenshot") captures the frame the mounted preview shows at the clip's native size and places it as a new image card right of the clip. MediaView registers its `<video>` (`src/media/previewVideos.ts`) so the command always takes what the user sees.
+
 ## FP3-0 — quick wins (2026-09-08, Feature Pack 3)
 
 - **Generated videos always have a picture.** The provider's thumbnail is proven (decoded) before it is stored; when it is empty or undecodable the clip's first frame is decoded locally (`src/media/ensurePoster.ts`, the same probe a dropped file uses) and replaces it. Every card picture renders through `PosterImg`, whose `onError` falls back to the card's average colour — the browser's broken-image glyph is gone.

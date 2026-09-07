@@ -33,7 +33,7 @@ import { minimapColorFor } from "../kernel/registry/nodeTypes";
 import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
 import { cssToken } from "../theme/cssToken";
 import { useThemeVersion } from "../theme/useThemeVersion";
-import { isDisplayable } from "../preview/displayable";
+import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
 import { clearRf, getRf, setRf } from "./rfInstance";
@@ -208,6 +208,9 @@ function ZoomBadge() {
   return <div className="zoom-badge">{Math.round(zoom * 100)}%</div>;
 }
 
+/** a card that carries media (decided from its manifest — never a type literal) */
+const isMediaNode = (n: Node) => mediaTypeOf({ id: n.id, type: n.type, data: (n.data ?? {}) as Record<string, unknown> }) !== null;
+
 export function FlowCanvas() {
   const nodes = useCanvas((s) => s.nodes);
   const edges = useCanvas((s) => s.edges);
@@ -291,12 +294,13 @@ export function FlowCanvas() {
     if (d.dimmed && (node.type === "genImage" || node.type === "genVideo")) {
       return void run("gen.recollapseBatch", { genId: d.genId!, batchId: d.batchId! });
     }
-    // single click selects only — the Inspector panel follows the selection (FP1-2)
+    // FP3-1: a single click on a media card opens the Inspector alone (its subpanel closed); the selection itself is React Flow's
+    if (isMediaNode(node)) void run("inspector.reveal", { sub: false });
   };
   const onNodeDoubleClick = (_e: React.MouseEvent, node: Node) => {
-    // FP1-2: ready media goes fullscreen (was: the Library editor, which librarified the node on the way — Send to Library lives in the Inspector now)
-    if (!isDisplayable(node)) return;
-    void run("media.fullscreen", { nodeId: node.id });
+    // FP3-1: a double click opens the Inspector WITH its subpanel; fullscreen is the preview's double-click, Shift+F, or the card's button
+    if (!isMediaNode(node)) return;
+    void run("inspector.reveal", { sub: true });
   };
 
   // Right-click menu: pile actions when relevant, Rearrange always. With a

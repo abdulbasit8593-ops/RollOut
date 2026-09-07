@@ -217,7 +217,19 @@
   the hold-to-pan Space branch) closes every panel and fits the graph;
   `inspector.toggle` is the Inspector's door (never `setInspectorOpen` from a
   control); the canvas tab strip holds tabs + "+" only — Rename / Duplicate /
-  Delete… live in the tab's right-click menu.
+  Delete… live in the tab's right-click menu. After FP3-1: the Inspector is
+  THREE asides in a row — the Adjust panel (registry tab `adjust`, LEFT), the
+  preview (MediaView at the asset's real bytes; default width 560 under the
+  `inspector-v2` width key), the Edit | Details subpanel (RIGHT) — driven by
+  `appStore.inspectorSub` / `adjustOpen` (session) through `inspector.setTab`
+  (opens the subpanel), `inspector.toggleSub`, `inspector.toggleAdjust`,
+  `inspector.reveal {sub}` (the canvas: single click = preview alone, double
+  click = with the subpanel; a card's double click no longer opens fullscreen);
+  `media.screenshot` (Shift+S = `editor.screenshot`; plain F stays "fit") takes
+  the frame of the MOUNTED preview (MediaView registers its `<video>` in
+  `src/media/previewVideos.ts`; newest surface wins) and places it beside the
+  clip through `placeAssetBeside` — never guesses a time (NOT_READY without a
+  preview); the waveform starts on.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

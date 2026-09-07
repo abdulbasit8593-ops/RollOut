@@ -19,6 +19,7 @@
  * underneath keeps decoding, no second decoder, no second GL context. Without
  * WebGL2 the box says so and shows the ungraded media.
  */
+import { registerPreviewVideo } from "./previewVideos";
 import { useCallback, useEffect, useRef, type CSSProperties, type MutableRefObject, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
 import { useMediaUrl } from "./useMediaUrl";
@@ -83,8 +84,9 @@ export function MediaView(p: MediaViewProps) {
     (el: HTMLVideoElement | null) => {
       innerRef.current = el;
       if (p.videoRef) (p.videoRef as MutableRefObject<HTMLVideoElement | null>).current = el;
+      registerPreviewVideo(p.node.id, p.surface, el); // FP3-1: media.screenshot takes the frame this element shows
     },
-    [p.videoRef],
+    [p.videoRef, p.node.id, p.surface],
   );
 
   // FP1-3: the grade overlay leases the one renderer while the grade changes pixels. A yielding box (the

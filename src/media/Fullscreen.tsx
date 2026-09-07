@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useApp } from "../state/appStore";
+import { dispatch } from "../kernel/commands/bus";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { isEditableTarget, matchesKey } from "../shortcuts/keymap";
 import { displayName } from "../canvas/displayName";
@@ -51,6 +52,12 @@ function NodeFullscreen({ nodeId }: { nodeId: string }) {
       }
       const v = videoRef.current;
       if (!v) return;
+      if (matchesKey(e, "editor.screenshot")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        void dispatch("media.screenshot", { nodeId }, { source: "keyboard" }); // FP3-1: the frame this viewer shows, as a card beside the clip
+        return;
+      }
       if (matchesKey(e, "editor.playPause")) {
         e.preventDefault();
         e.stopImmediatePropagation();

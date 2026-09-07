@@ -684,6 +684,24 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-08 | The canvas tab strip keeps tabs + "+"; the right-click menu holds Rename / Duplicate / Delete… and switches to a non-active tab first | The `workspace.*` commands act on the OPEN canvas by contract (a required `mode` keeps delete out of a bare Enter); the Navigator already did exactly this | A `canvasId` parameter on every workspace command |
 | 2026-09-08 | `--radius-card` (4px) on the node wrapper, the card and the LOD rectangle; `--radius` stays for chrome | The three must match or the drag ghost / LOD square off differently; the user asked for cards only | Changing `--radius` globally |
 
+### Feature Pack 3 — FP3-1: the Inspector rework (2026-09-08)
+
+- **What was asked**: single click → the Inspector alone, double click → with its subpanel, double click on the preview → fullscreen; the adjustment panel on a panel LEFT of the Inspector behind an Adjust button; the asset at its highest quality; the waveform pressed; a much wider Inspector; Details and Edit in a subpanel RIGHT of the Inspector; the screenshot shortcut back.
+- **As built**: `InspectorPanel` renders `.insp-group` = [Adjust aside][preview aside][subpanel aside]; the section registry gained the `adjust` tab (the core grade section moved there from `edit`); four commands (`inspector.toggleSub`, `inspector.toggleAdjust`, `inspector.reveal`, `media.screenshot`) + `inspector.setTab` now opens the subpanel; `src/media/previewVideos.ts` + `src/media/screenshot.ts`; FlowCanvas click / double-click dispatch `inspector.reveal`; `editor.screenshot` defaults to Shift+S with handlers on the canvas and in the fullscreen viewer.
+
+**FP3-1 decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-08 | The Inspector stays ONE `canvas-right` contribution rendered as three asides | The registry's panel order (Inspector left of the Terminal) and the plugin contract are untouched; the side panels are the Inspector's own state | Three registered panels (ordering + a plugin could land between them) |
+| 2026-09-08 | The grade section registers on a new registry tab `adjust`; the Adjust panel renders `sectionsFor(node, "adjust")` | A plugin's grading contribution lands in the Adjust panel with no new SDK; the Edit subpanel keeps trim / speed only | Filtering the section by id in the panel |
+| 2026-09-08 | `inspector.reveal {sub}` is ONE command per click (open the panel + set the subpanel) | A click that dispatched two commands would double the action log for the most common gesture | `inspector.toggle` + `inspector.toggleSub` from the canvas |
+| 2026-09-08 | A card's double click opens the Inspector + subpanel; fullscreen stays on the preview's double click, Shift+F and the card's button | The user's explicit mapping; three other doors to fullscreen remain | Keeping fullscreen on the card |
+| 2026-09-08 | `media.screenshot` takes the frame of the MOUNTED preview (MediaView registers its `<video>`; the newest surface wins) and is NOT_READY otherwise; the shot lands as a canvas card beside the clip (no Library ingest) | "What you see is what you get" — a hidden decode could land on another frame; the old path needed a Library item and a live element from the deleted editor; the Library preview keeps its own button | An offscreen decode at the playhead; ingesting into the Library first |
+| 2026-09-08 | `editor.screenshot` defaults to Shift+S | Plain F is "fit everything" on the canvas (a fixed-table entry that cannot move); the action stays rebindable | A contextual F (screenshot with a video selected, fit otherwise — surprising) |
+| 2026-09-08 | The width key becomes `inspector-v2` (default 560) | Every existing user had a stored 380 under the old key; the wider default must actually show | Migrating the stored value |
+| 2026-09-08 | "Highest quality" is already the case for the preview (MediaView plays the real clip and shows the full image); the poster only stands in while yielding — documented, and the box may grow to 78vh | Nothing to downscale in the Inspector; cards keep their 1280 px posters by design | Removing the poster cap |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

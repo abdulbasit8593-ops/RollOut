@@ -240,7 +240,11 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `inspector.toggle` | `open?` | none | always | yes | Open or close the Inspector panel (the selected node's preview at full quality, with its Details / Edit subpanel and the Adjust panel). |
-| `inspector.setTab` | `tab` | none | always | yes | Show the Inspector's Edit tab (trim, speed, adjust) or its Details tab (name, provenance, library metadata). |
+| `inspector.setTab` | `tab` | none | always | yes | Show the Inspector's subpanel on its Edit tab (trim, speed) or its Details tab (name, provenance, library metadata). Opens the subpanel. |
+| `inspector.toggleSub` | `open?` | none | always | yes | Open or close the Inspector's subpanel (Edit \| Details, right of the preview). |
+| `inspector.toggleAdjust` | `open?` | none | always | yes | Open or close the colour Adjust panel (left of the Inspector's preview). |
+| `inspector.reveal` | `sub` | none | canvasOpen | yes | Open the Inspector for the selection: with sub=false the preview alone (a single click on a card), with sub=true the preview and its subpanel on the last tab (a double click). |
+| `media.screenshot` | `nodeId` | internal | canvasOpen | yes | Save the frame the mounted preview (Inspector or fullscreen) is showing, at the clip's native size, as a NEW image card right of the clip. NOT_READY when the clip is not open in a preview. |
 | `inspector.setAdjustTab` | `tab` | none | always | yes | Pick which grading tab the Inspector's Adjust section shows (a registered adjust tab: basic, hsl, … — NOT_FOUND otherwise). |
 
 ## `media.*` (FP1-2)
@@ -420,4 +424,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_140 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_144 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

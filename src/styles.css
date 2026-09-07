@@ -1978,6 +1978,18 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
   display: flex; flex-direction: column; min-width: 300px;
   background: var(--panel); border-left: 1px solid var(--border-strong);
 }
+/* FP3-1: the Inspector is a ROW of asides — [Adjust] [preview] [subpanel]; the side panels keep their own scroll */
+.insp-group { display: flex; flex: 0 0 auto; align-self: stretch; min-height: 0; }
+.inspector.insp-side { min-width: 0; }
+.inspector.insp-adjust { border-left: 1px solid var(--border-strong); }
+.inspector.insp-sub { border-left: 1px solid var(--border); }
+.insp-side-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.insp-toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+.insp-toolbar .grow { flex: 1; }
+.insp-toolbar .panel-btn.mini { display: inline-flex; align-items: center; gap: 5px; }
+.insp-toolbar .panel-btn.mini.on { color: var(--text); background: var(--panel-2); border-color: var(--border-strong); }
+/* the preview shows the asset at its real bytes: the box grows to the panel, never crops, never upsamples a poster */
+.inspector .insp-media { max-height: 78vh; image-rendering: auto; }
 .insp-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
 .insp-name {
   flex: 1; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 8px;
