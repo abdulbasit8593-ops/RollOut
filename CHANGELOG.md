@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio: drag Media onto the timeline (2026-09-13)
+
+- Drag a card from the Media pane onto a lane: a snapline shows where it lands, the drop places it at that time on that video track (the main track when dropped on empty space), the selection travels as a group when the dragged card is selected. One `studio.addClips`, one undo step; audio and locked lanes refuse (the snapline turns red).
+
 ## Studio polish (2026-09-13)
 
 - **Less rounding** everywhere: `--radius` 10 → 6 px, `--radius-lg` 14 → 8, `--radius-sm` 6 → 4, cards 3 px; the dock panes use the card radius.

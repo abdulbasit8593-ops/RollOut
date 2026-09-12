@@ -9,6 +9,7 @@
  * playhead (studio.setSettings toggles it). The ruler's wheel zooms with Ctrl
  * and scrolls without.
  */
+import { hasPoolDrag, readPoolDrag } from "./poolDrag";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
@@ -77,6 +78,36 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
   const total = Math.max(docDuration(doc), 1);
   // 2026-09-13: the lanes reach the pane's far edge and the track stack sits in the middle — the lanes box is measured
   const [laneBox, setLaneBox] = useState({ w: 0, h: 0 });
+  // a pool drag over the lanes: where it would land (the snapline shows it); the drop is ONE studio.addClips
+  const [poolDrop, setPoolDrop] = useState<{ sec: number; trackId: string | null } | null>(null);
+  const laneUnder = (clientY: number): string | null => {
+    const el = lanesRef.current;
+    if (!el) return null;
+    for (const lane of Array.from(el.querySelectorAll<HTMLElement>(".tl-lane"))) {
+      const r = lane.getBoundingClientRect();
+      if (clientY >= r.top && clientY <= r.bottom) return lane.dataset.track ?? null;
+    }
+    return null;
+  };
+  const onPoolDragOver = (e: React.DragEvent) => {
+    if (!hasPoolDrag(e.dataTransfer)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    const trackId = laneUnder(e.clientY);
+    const track = trackId ? doc.tracks.find((t) => t.id === trackId) : undefined;
+    // a video only lands on a video track (the main one when dropped on empty space); an audio lane refuses
+    const target = track && track.kind === "video" && !track.locked ? track.id : track ? null : (doc.tracks.find((t) => t.main)?.id ?? null);
+    setPoolDrop({ sec: Math.round(secAt(e.clientX) * 1000) / 1000, trackId: target });
+  };
+  const onPoolDrop = (e: React.DragEvent) => {
+    const ids = readPoolDrag(e.dataTransfer);
+    if (ids.length === 0) return;
+    e.preventDefault();
+    const at = poolDrop;
+    setPoolDrop(null);
+    if (!at || !at.trackId) return; // over an audio / locked lane: nothing happens (the snapline said so)
+    void run("studio.addClips", { sequenceId: doc.id, nodeIds: ids, trackId: at.trackId, atSec: at.sec });
+  };
   useLayoutEffect(() => {
     const el = lanesRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -397,7 +428,20 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
             ))}
           </div>
         </div>
-        <div className="tl-lanes" ref={lanesRef} onWheel={onWheel} onPointerMove={onLaneMove} onPointerUp={onLaneUp} onPointerCancel={onLaneUp} onPointerLeave={() => useTimeline.getState().setTransport({ hoverSec: null })}>
+        <div
+          className={`tl-lanes${poolDrop ? (poolDrop.trackId ? " pool-drop" : " pool-drop refused") : ""}`}
+          ref={lanesRef}
+          onWheel={onWheel}
+          onPointerMove={onLaneMove}
+          onPointerUp={onLaneUp}
+          onPointerCancel={onLaneUp}
+          onPointerLeave={() => useTimeline.getState().setTransport({ hoverSec: null })}
+          onDragOver={onPoolDragOver}
+          onDragLeave={(e) => {
+            if (!lanesRef.current?.contains(e.relatedTarget as Node | null)) setPoolDrop(null);
+          }}
+          onDrop={onPoolDrop}
+        >
           <div className="tl-content" style={{ width: contentW }}>
             <div
               className="tl-ruler"
@@ -483,6 +527,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
             ))}
             </div>
             {drag && drag.kind !== "scrub" && drag.snapped !== null && <div className="tl-snapline" style={{ left: drag.snapped * pxPerSec }} />}
+            {poolDrop && <div className={`tl-snapline pool${poolDrop.trackId ? "" : " refused"}`} style={{ left: poolDrop.sec * pxPerSec }} title={poolDrop.trackId ? `drop at ${fmtTime(poolDrop.sec)}` : "a video needs a video track"} />}
             <div className="tl-playhead" style={{ left: transport.playheadSec * pxPerSec }} />
             {doc.settings.previewAxis && transport.hoverSec !== null && <div className="tl-hoverline" style={{ left: transport.hoverSec * pxPerSec }} />}
           </div>

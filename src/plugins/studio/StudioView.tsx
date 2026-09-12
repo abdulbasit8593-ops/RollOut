@@ -34,6 +34,7 @@ import { TimelineEditor } from "./timeline/TimelineEditor";
 import { DockLayout } from "./layout/DockLayout";
 import { useStudioLayout } from "./layout/store";
 import { LAYOUT_PRESETS, type PaneId } from "./layout/model";
+import { POOL_DRAG_MIME } from "./timeline/poolDrag";
 
 const dur = (sec: number | undefined, requested: boolean): string => (sec == null ? "" : `${requested ? "~" : ""}${formatDuration(sec)}`);
 
@@ -46,7 +47,23 @@ function PoolCard({ e }: { e: PoolEntry }) {
   const ratio = e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
   const onClick = (ev: MouseEvent) => useStudio.getState().select(e.nodeId, ev.ctrlKey || ev.metaKey ? "toggle" : ev.shiftKey ? "range" : "one");
   return (
-    <div className={`studio-card ${selected ? "on" : ""}`} onClick={onClick} onDoubleClick={() => void run("studio.addClips", { nodeIds: [e.nodeId] })} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} title="Click to select · double-click to add to the end of the main track">
+    <div
+      className={`studio-card ${selected ? "on" : ""}`}
+      draggable
+      onDragStart={(ev) => {
+        // the whole selection travels when the dragged card is part of it; else this card alone (2026-09-13)
+        const sel = useStudio.getState().selected;
+        const ids = selected && sel.length > 0 ? sel : [e.nodeId];
+        ev.dataTransfer.setData(POOL_DRAG_MIME, JSON.stringify(ids));
+        ev.dataTransfer.effectAllowed = "copy";
+        setHovered(false);
+      }}
+      onClick={onClick}
+      onDoubleClick={() => void run("studio.addClips", { nodeIds: [e.nodeId] })}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title="Click to select · double-click adds to the end of the main track · drag onto the timeline to place it at a time"
+    >
       <div className="lib-thumb" style={{ aspectRatio: ratio }}>
         {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
         {hovered && liveSrc && <video className="hoverv on" src={liveSrc} muted autoPlay loop playsInline />}

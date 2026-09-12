@@ -2716,6 +2716,10 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .tl-marker { position: absolute; top: 14px; width: 10px; height: 12px; margin-left: -5px; border-radius: 2px 2px 6px 6px; cursor: pointer; z-index: 4; }
 .tl-lane { position: relative; border-bottom: 1px solid var(--border); background: var(--bg-sunken); }
 .tl-lane.main { background: var(--bg-well); }
+/* a Media card dragged over the lanes (2026-09-13): the landing time as a snapline; red when the lane refuses (audio / locked) */
+.tl-lanes.pool-drop .tl-lane.video:not(.locked) { outline: 1px dashed var(--accent-55); outline-offset: -1px; }
+.tl-snapline.pool { background: var(--accent); width: 2px; }
+.tl-snapline.pool.refused { background: var(--danger); }
 .tl-lane.audio { background: var(--bg-deep); }
 .tl-lane.locked { background-image: repeating-linear-gradient(-45deg, transparent 0 8px, var(--overlay-50) 8px 10px); }
 .tl-lane.hidden { opacity: 0.45; }
