@@ -47,6 +47,7 @@ import { clipDuration, clipEnd, cutPoints, docDuration, snapTo, type Clip, type 
 import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, seekTo, useTimeline } from "./store";
 
 const HEADER_W = 148;
+const RULER_H = 26;
 /** the tab this editor lives in — from the manifest, never a literal (C20) */
 const TAB_ID = manifest.contributes.tabs![0].id;
 const LANE_H: Record<Track["kind"], number> = { video: 56, text: 34, audio: 40 };
@@ -74,7 +75,19 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
   dragRef.current = drag;
   const pxPerSec = view.pxPerSec;
   const total = Math.max(docDuration(doc), 1);
-  const contentW = Math.max((total + 5) * pxPerSec, 600);
+  // 2026-09-13: the lanes reach the pane's far edge and the track stack sits in the middle — the lanes box is measured
+  const [laneBox, setLaneBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = lanesRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setLaneBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    setLaneBox({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+  const contentW = Math.max((total + 5) * pxPerSec, 600, laneBox.w);
+  const tracksH = doc.tracks.reduce((n, t) => n + LANE_H[t.kind], 0);
+  const padTop = Math.max(0, Math.floor((laneBox.h - RULER_H - tracksH) / 2));
   const secAt = (clientX: number): number => {
     const box = lanesRef.current?.getBoundingClientRect();
     if (!box) return 0;
@@ -282,7 +295,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
 
   const ticks = tickStep(pxPerSec, doc.fps);
   const tickEls: { x: number; label: string | null }[] = [];
-  for (let t = 0; t <= (total + 5); t += ticks.minor) {
+  for (let t = 0; t <= Math.max(total + 5, contentW / pxPerSec); t += ticks.minor) {
     const major = Math.abs(t / ticks.major - Math.round(t / ticks.major)) < 1e-6;
     tickEls.push({ x: t * pxPerSec, label: major ? fmtTime(t) : null });
   }
@@ -378,9 +391,11 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
               <Plus size={11} /> Track
             </button>
           </div>
-          {doc.tracks.map((t) => (
-            <TrackHeader key={t.id} track={t} height={LANE_H[t.kind]} />
-          ))}
+          <div className="tl-track-heads" style={{ paddingTop: padTop }}>
+            {doc.tracks.map((t) => (
+              <TrackHeader key={t.id} track={t} height={LANE_H[t.kind]} />
+            ))}
+          </div>
         </div>
         <div className="tl-lanes" ref={lanesRef} onWheel={onWheel} onPointerMove={onLaneMove} onPointerUp={onLaneUp} onPointerCancel={onLaneUp} onPointerLeave={() => useTimeline.getState().setTransport({ hoverSec: null })}>
           <div className="tl-content" style={{ width: contentW }}>
@@ -430,6 +445,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
                 />
               ))}
             </div>
+            <div className="tl-tracks" style={{ paddingTop: padTop }}>
             {doc.tracks.map((t) => (
               <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: LANE_H[t.kind] }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
                 {t.clips.map((c) => {
@@ -465,6 +481,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
                 })}
               </div>
             ))}
+            </div>
             {drag && drag.kind !== "scrub" && drag.snapped !== null && <div className="tl-snapline" style={{ left: drag.snapped * pxPerSec }} />}
             <div className="tl-playhead" style={{ left: transport.playheadSec * pxPerSec }} />
             {doc.settings.previewAxis && transport.hoverSec !== null && <div className="tl-hoverline" style={{ left: transport.hoverSec * pxPerSec }} />}

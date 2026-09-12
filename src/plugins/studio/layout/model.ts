@@ -3,8 +3,9 @@
  * tree — a split (row or column, with the fraction each child takes) whose
  * leaves are the four panes: media (the pool), details (the selected clip's
  * properties), player (the preview), timeline. Presets are the layouts CapCut
- * offers; the default is CapCut's own — media / details / player across the
- * top, the timeline across the bottom. Every operation here is PURE: the
+ * offers; the default is CapCut's own — media and details over the timeline
+ * on the left, the player the whole height on the right (the timeline never
+ * cuts into the player). Every operation here is PURE: the
  * store keeps the tree, the commands call these, the view renders the tree.
  * Words: a "path" is the list of child indexes from the root to a split.
  */
@@ -29,8 +30,8 @@ export const LAYOUT_PRESETS: readonly LayoutPreset[] = [
   {
     id: "capcut",
     name: "Default",
-    hint: "CapCut — media, details and player across the top, the timeline below",
-    root: split("column", [split("row", [pane("media"), pane("details"), pane("player")], [0.4, 0.27, 0.33]), pane("timeline")], [0.56, 0.44]),
+    hint: "CapCut — media and details over the timeline; the player takes the whole height on the right",
+    root: split("row", [split("column", [split("row", [pane("media"), pane("details")], [0.58, 0.42]), pane("timeline")], [0.5, 0.5]), pane("player")], [0.66, 0.34]),
   },
   {
     id: "timeline",

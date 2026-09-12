@@ -87,9 +87,9 @@ describe("the canvas tab strip and the card radius", () => {
     for (const label of ['"Rename"', '"Duplicate"', '"Delete…"', '"Open"']) expect(src).toContain(label);
   });
   it("cards share --radius-card (token in both the stylesheet and DEFAULT_TOKENS), and every card surface uses it", () => {
-    expect(DEFAULT_TOKENS["--radius-card"]).toBe("4px");
+    expect(DEFAULT_TOKENS["--radius-card"]).toBe("3px"); // 2026-09-13: even squarer (the user)
     const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8"); // vite empties a CSS ?raw import under vitest — read the file
-    expect(css).toContain("--radius-card: 4px;");
+    expect(css).toContain("--radius-card: 3px;");
     expect(css).toMatch(/\.asset-card \{[^}]*border-radius: var\(--radius-card\)/);
     expect(css).toMatch(/\.asset-lod \{[^}]*border-radius: var\(--radius-card\)/);
     expect(css).toMatch(/\.react-flow__node \{ border-radius: var\(--radius-card\); \}/);

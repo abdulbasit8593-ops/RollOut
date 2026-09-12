@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio polish (2026-09-13)
+
+- **Less rounding** everywhere: `--radius` 10 → 6 px, `--radius-lg` 14 → 8, `--radius-sm` 6 → 4, cards 3 px; the dock panes use the card radius.
+- **The default layout** puts the Player at full height on the right; Media and Details sit over the Timeline on the left, so the timeline never cuts into the player. A stored preset follows the preset's current definition.
+- **The player shows the whole frame**: the clip is fitted inside the document frame (contain, black bars) instead of cropped to fill it, and the canvas keeps the document's ratio inside its pane.
+- **The timeline** lanes reach the pane's far edge (ruler included) and the track stack sits in the middle of the lanes box, with room above for video / text tracks and below for audio.
+
 ## Studio dock layout + poster repair (2026-09-13)
 
 - **The Studio is a dock now.** Four panes — Media, Details, Player, Timeline — laid out by a tree of splits; the default is CapCut's (Media / Details / Player across the top, the Timeline across the bottom). A **Layout** button at the top right picks a preset (Default, Timeline, Player, Classic) or resets; every divider drags to resize (one `studio.setSplit` on release), every pane's title drags onto another pane to swap (`studio.swapPanes`); `studio.getLayout` / `studio.setLayout` for agents. The layout is a per-user preference.

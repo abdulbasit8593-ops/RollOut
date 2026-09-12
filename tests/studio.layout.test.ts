@@ -18,8 +18,8 @@ describe("the layout model (pure)", () => {
     for (const p of LAYOUT_PRESETS) expect(validateLayout(p.root), p.id).toBeNull();
     expect(DEFAULT_LAYOUT_ID).toBe("capcut");
     const d = presetById("capcut")!.root;
-    expect(d.kind === "split" && d.dir).toBe("column");
-    expect(panesOf(d)).toEqual(["media", "details", "player", "timeline"]);
+    expect(d.kind === "split" && d.dir).toBe("row"); // [left column | player] — the player takes the whole height, the timeline never cuts into it
+    expect(panesOf(d)).toEqual(["media", "details", "timeline", "player"]);
     expect(validateLayout({ kind: "split", dir: "row", children: [{ kind: "pane", pane: "media" }, { kind: "pane", pane: "media" }], sizes: [0.5, 0.5] })).toContain("twice");
     expect(validateLayout({ kind: "pane", pane: "media" })).toContain("missing");
   });
@@ -32,17 +32,17 @@ describe("the layout model (pure)", () => {
     expect(resized.kind === "split" && resized.sizes).toEqual([0.3, 0.7]);
     expect(() => setSplitSizes(root, [1], [0.5, 0.5])).toThrow(/pane, not a split/);
     expect(() => setSplitSizes(root, [], [0.2, 0.3, 0.5])).toThrow(/children/);
-    const dragged = dragDivider(root, [0], 0, -0.9); // pull the first divider far left
-    const top = (dragged as LayoutNode & { kind: "split" }).children[0] as LayoutNode & { kind: "split" };
+    const dragged = dragDivider(root, [0, 0], 0, -0.9); // pull the media / details divider far left
+    const top = ((dragged as LayoutNode & { kind: "split" }).children[0] as LayoutNode & { kind: "split" }).children[0] as LayoutNode & { kind: "split" };
     expect(top.sizes[0]).toBeGreaterThanOrEqual(0.1);
     expect(top.sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 3);
-    expect(root.kind === "split" && (root.children[0] as { sizes: number[] }).sizes).toEqual([0.4, 0.27, 0.33]); // pure: the input is untouched
+    expect(root.kind === "split" && ((root.children[0] as { children: { sizes: number[] }[] }).children[0]).sizes).toEqual([0.58, 0.42]); // pure: the input is untouched
   });
 
   it("swapPanes trades two leaves and keeps the shape and sizes", () => {
     const root = presetById("capcut")!.root;
     const swapped = swapPanes(root, "media", "player");
-    expect(panesOf(swapped)).toEqual(["player", "details", "media", "timeline"]);
+    expect(panesOf(swapped)).toEqual(["player", "details", "timeline", "media"]);
     expect(validateLayout(swapped)).toBeNull();
     expect(swapPanes(root, "media", "media")).toBe(root);
   });
@@ -58,7 +58,7 @@ describe("the store and the commands", () => {
     s.setPreset("capcut");
     s.swap("media", "details");
     expect(useStudioLayout.getState().presetId).toBeNull();
-    expect(panesOf(useStudioLayout.getState().root)).toEqual(["details", "media", "player", "timeline"]);
+    expect(panesOf(useStudioLayout.getState().root)).toEqual(["details", "media", "timeline", "player"]);
     expect(() => s.setPreset("nope")).toThrow();
     for (const n of LAYOUT_COMMAND_NAMES) expect(manifest.contributes.commands, n).toContain(n);
   });

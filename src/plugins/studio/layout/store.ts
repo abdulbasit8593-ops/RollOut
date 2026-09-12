@@ -24,7 +24,9 @@ function load(): Stored {
     if (!raw) return fallback;
     const s = JSON.parse(raw) as Stored;
     if (!s || typeof s !== "object" || !s.root || validateLayout(s.root)) return fallback;
-    return { presetId: typeof s.presetId === "string" || s.presetId === null ? s.presetId : null, root: s.root };
+    const preset = typeof s.presetId === "string" ? presetById(s.presetId) : undefined;
+    if (preset) return { presetId: preset.id, root: preset.root }; // a preset follows its CURRENT definition (presets improve; a custom tree stays the user's)
+    return { presetId: null, root: s.root };
   } catch {
     return fallback;
   }

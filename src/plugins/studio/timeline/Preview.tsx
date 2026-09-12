@@ -31,8 +31,9 @@ interface Slot {
 
 const DRIFT_SEC = 0.12;
 
-function coverRect(sw: number, sh: number, W: number, H: number): [number, number, number, number] {
-  const s = Math.max(W / sw, H / sh);
+/** the clip fitted INSIDE the frame (2026-09-13: the whole picture, black bars where the ratios differ — never a crop) */
+function containRect(sw: number, sh: number, W: number, H: number): [number, number, number, number] {
+  const s = Math.min(W / sw, H / sh);
   const dw = sw * s;
   const dh = sh * s;
   return [(W - dw) / 2, (H - dh) / 2, dw, dh];
@@ -75,7 +76,7 @@ function drawActive(ctx: CanvasRenderingContext2D, a: ActiveClip, slot: Slot | n
       const sy = c ? c.top * sh : 0;
       const sww = c ? Math.max(1, sw * (1 - c.left - c.right)) : sw;
       const shh = c ? Math.max(1, sh * (1 - c.top - c.bottom)) : sh;
-      const [dx, dy, dw, dh] = coverRect(sww, shh, W, H);
+      const [dx, dy, dw, dh] = containRect(sww, shh, W, H);
       try {
         ctx.drawImage(el, sx, sy, sww, shh, dx, dy, dw, dh);
       } catch {
@@ -244,7 +245,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
   const under = resolveAt(doc, shown);
   return (
     <div className="tl-preview">
-      <div className="tl-preview-frame" style={{ aspectRatio: `${doc.width} / ${doc.height}` }}>
+      <div className="tl-preview-frame">
         <canvas ref={canvasRef} className="tl-preview-canvas" />
         {under.length === 0 && <div className="tl-preview-empty">{total === 0 ? "Add clips from the pool to see them here" : "Nothing at the playhead"}</div>}
       </div>

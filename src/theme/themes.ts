@@ -79,10 +79,10 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--slot": "#3a3a3a",
   "--badge-bg": "rgba(12, 12, 12, 0.75)",
   // shape
-  "--radius-sm": "6px",
-  "--radius-card": "4px",
-  "--radius": "10px",
-  "--radius-lg": "14px",
+  "--radius-sm": "4px",
+  "--radius-card": "3px",
+  "--radius": "6px",
+  "--radius-lg": "8px",
   "--radius-pill": "999px",
   "--shadow": "0 8px 28px rgba(0, 0, 0, 0.45)",
   // type — CutNote's type system: Inter for UI, Poppins for titles, a mono for logs
