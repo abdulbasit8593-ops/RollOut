@@ -2627,12 +2627,46 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 /* The Studio timeline (FP2-4)                                          */
 /* ------------------------------------------------------------------ */
 .tl-layout { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.tl-top { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(360px, 44%); gap: 10px; padding: 10px; min-height: 0; flex: 1 1 52%; }
-.tl-pool { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.tl-pool .studio-grid { overflow: auto; flex: 1 1 auto; min-height: 0; }
-.tl-right { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.tl-seq-head { gap: 6px; }
-.tl-seq-pick { flex: 1 1 auto; min-width: 0; }
+/* the Studio top bar (2026-09-13): the sequence picker left, the layout picker right */
+.studio-topbar { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--panel); flex: 0 0 auto; font-size: 12px; }
+.studio-topbar .grow { flex: 1; }
+.studio-layout-btn { display: inline-flex; align-items: center; gap: 5px; }
+/* the dock (2026-09-13): splits are flex rows / columns; a divider sits at the END of every cell but the last */
+.dock-root { flex: 1 1 auto; min-height: 0; display: flex; padding: 6px; background: var(--bg); }
+.dock-root > .dock-split, .dock-root > .dock-pane { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.dock-split { display: flex; min-width: 0; min-height: 0; }
+.dock-split.row { flex-direction: row; }
+.dock-split.column { flex-direction: column; }
+.dock-cell { position: relative; display: flex; min-width: 0; min-height: 0; }
+.dock-cell > .dock-split, .dock-cell > .dock-pane { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.dock-split.row > .dock-cell { padding-right: 6px; }
+.dock-split.row > .dock-cell:last-child { padding-right: 0; }
+.dock-split.column > .dock-cell { padding-bottom: 6px; }
+.dock-split.column > .dock-cell:last-child { padding-bottom: 0; }
+.dock-divider { position: absolute; z-index: 4; }
+.dock-divider.row { top: 0; bottom: 0; right: -1px; width: 8px; cursor: ew-resize; }
+.dock-divider.column { left: 0; right: 0; bottom: -1px; height: 8px; cursor: ns-resize; }
+.dock-divider.row:hover, .dock-divider.row:active { background: linear-gradient(to right, transparent 3px, var(--border-strong) 3px, var(--border-strong) 4px, transparent 4px); }
+.dock-divider.column:hover, .dock-divider.column:active { background: linear-gradient(to bottom, transparent 3px, var(--border-strong) 3px, var(--border-strong) 4px, transparent 4px); }
+.dock-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.dock-pane.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dock-pane.lifting { opacity: 0.6; }
+.dock-pane-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 6px; border-bottom: 1px solid var(--border); flex: 0 0 auto; cursor: grab; user-select: none; }
+.dock-pane-head:active { cursor: grabbing; }
+.dock-pane-head .grow { flex: 1; }
+.dock-grip { color: var(--text-faint); }
+.dock-pane-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.dock-pane-body { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.dock-pane-body > * { min-height: 0; }
+/* the panes' contents fill their pane */
+.tl-pool { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.tl-pool .studio-grid { overflow: auto; flex: 1 1 auto; min-height: 0; padding: 10px; }
+.tl-seq-pick { flex: 0 1 260px; min-width: 0; }
+.dock-pane[data-pane="player"] .tl-preview { flex: 1 1 auto; min-height: 0; }
+.dock-pane[data-pane="player"] .tl-preview-frame { flex: 1 1 auto; min-height: 0; max-height: none; width: 100%; }
+.dock-pane[data-pane="player"] .tl-preview-canvas { max-height: 100%; }
+.dock-pane[data-pane="details"] .tl-props { flex: 1 1 auto; }
+.dock-pane[data-pane="timeline"] .tl-editor { flex: 1 1 auto; min-height: 0; border-top: 0; }
 .tl-preview { display: flex; flex-direction: column; background: var(--bg-deep); border-bottom: 1px solid var(--border); }
 .tl-preview-frame { position: relative; max-height: 46vh; margin: 0 auto; background: var(--bg-deep); display: grid; place-items: center; }
 .tl-preview-canvas { width: 100%; height: 100%; max-height: 46vh; object-fit: contain; display: block; }
@@ -2650,7 +2684,7 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .tl-facts { margin-top: auto; }
 .tl-empty { margin: auto; }
 
-.tl-editor { display: flex; flex-direction: column; flex: 1 1 48%; min-height: 220px; border-top: 1px solid var(--border); background: var(--bg-sunken); }
+.tl-editor { display: flex; flex-direction: column; flex: 1 1 48%; min-height: 0; border-top: 1px solid var(--border); background: var(--bg-sunken); }
 .tl-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
 .tl-tool { width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: var(--radius-sm); }
 .tl-tool.on { background: var(--accent-soft); color: var(--text-bright); }

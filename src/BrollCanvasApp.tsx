@@ -24,6 +24,7 @@ import { startAgentBridge } from "./agent/wiring";
 import { startWorkerBridge } from "./worker/wiring";
 import "./state/historyWiring"; // Phase 12: finished runs + the action log persist from boot on
 import { installLogBridge } from "./state/logBridge";
+import { armPosterRepair } from "./media/repairPoster";
 import { ShellBar } from "./shell/ShellBar";
 import { ErrorBoundary } from "./shell/ErrorBoundary";
 import { registerCorePlugins } from "./plugins/registerCore";
@@ -47,6 +48,7 @@ export interface BrollCanvasAppProps {
 
 // FP3-2: everything that happens lands in the Terminal — commands, events, runs, plugins, settings, window errors
 installLogBridge();
+armPosterRepair(); // every canvas open: a ready video card whose poster is missing or empty gets its first frame decoded (2026-09-13)
 
 export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
   const ready = useApp((s) => s.ready);

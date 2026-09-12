@@ -735,6 +735,21 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-08 | The collapse icon leaves EVERY dock head, not only the Library's | Consistency: the strip icon and Ctrl+B already collapse; one rule for all panels | A per-panel flag |
 | 2026-09-08 | Resize handles are hairlines app-wide (dock, Inspector, drawer) | The 7 px accent bar was the thing that looked foreign; one rule keeps the three handles alike | Styling only the dock's |
 
+### The Studio dock layout + the poster repair (2026-09-13)
+
+- **What was asked**: the timeline in the middle and a layout that copies CapCut's default (Media / Details / Player across the top, the timeline below), a button in the top corner to pick between several layouts, every section draggable and resizable; and the generated video's thumbnail still missing.
+- **As built**: `src/plugins/studio/layout/` (a pure layout tree with four presets, a per-user store, a renderer with divider drags and title-drag swaps, four commands); StudioView composes the panes and the top bar. `src/media/repairPoster.ts` sweeps the open canvas for empty posters and `PosterImg.onFail` triggers the same repair — the FP3-0 proof only covered NEW generations.
+
+**Decision log additions (2026-09-13):**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-13 | The Studio layout is a TREE of splits over four fixed panes, with presets; no free-floating windows | CapCut's layouts are exactly such trees; a tree renders with flex and resizes with one divider drag; floating windows need a window manager | A window manager; a fixed grid |
+| 2026-09-13 | A divider drag keeps its fraction locally and commits ONE `studio.setSplit` on release; a title drag onto another pane dispatches ONE `studio.swapPanes` | I18 / I19: every gesture ends in one command, no per-pixel dispatches | Dispatching per pointer move |
+| 2026-09-13 | The layout is a per-user preference in localStorage, never in a project or `broll-studio` | It is a workspace habit, like the dock width; a project must look the same on any layout | A project setting; a kernel setting |
+| 2026-09-13 | The dock renderer takes the pane BODIES from its caller | The dock knows nothing about the pool / preview / timeline — a future pane (an effects browser) is one more body | Panes importing their own contents |
+| 2026-09-13 | Posters are repaired on canvas open (a sweep) and on a failed decode (`PosterImg.onFail`), one attempt per card per session | FP3-0 proved posters at generation time only; existing cards kept their empty blob | Regenerating; a manual "fix thumbnails" button |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

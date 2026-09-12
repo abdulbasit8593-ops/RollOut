@@ -11,6 +11,7 @@ import type { Activate } from "../../kernel/plugins/context";
 import { manifest } from "./manifest";
 import { registerStudioCommands } from "./commands";
 import { registerTimelineCommands } from "./timeline/commands";
+import { registerLayoutCommands } from "./layout/commands";
 import { TIMELINE_KEYS } from "./timeline/keys";
 import { armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
@@ -22,6 +23,7 @@ export const activate: Activate = (ctx) => {
   ctx.tabs.add({ ...tab, component: StudioView });
   registerStudioCommands(ctx);
   registerTimelineCommands(ctx);
+  registerLayoutCommands(ctx); // the dock layout: presets, splits, swaps (2026-09-13)
   ctx.keys.register(TIMELINE_KEYS.map(({ id, label, def }) => ({ id, label, def })));
   const disarmHistory = armTimelineHistory();
   useStudio.getState().refreshPool();

@@ -5,6 +5,7 @@
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";
 import { TIMELINE_COMMAND_NAMES } from "./timeline/commandNames";
+import { LAYOUT_COMMAND_NAMES } from "./layout/commands";
 
 export const manifest: PluginManifest = {
   id: "studio",
@@ -14,7 +15,7 @@ export const manifest: PluginManifest = {
   apiVersion: 1,
   contributes: {
     tabs: [{ id: "studio", title: "Studio", order: 15, scope: "project", icon: "Clapperboard" }],
-    commands: ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.play", ...TIMELINE_COMMAND_NAMES],
+    commands: ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.play", ...TIMELINE_COMMAND_NAMES, ...LAYOUT_COMMAND_NAMES],
     docs: { entry: "docs/index.md", title: "Studio" },
   },
 };

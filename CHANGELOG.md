@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio dock layout + poster repair (2026-09-13)
+
+- **The Studio is a dock now.** Four panes — Media, Details, Player, Timeline — laid out by a tree of splits; the default is CapCut's (Media / Details / Player across the top, the Timeline across the bottom). A **Layout** button at the top right picks a preset (Default, Timeline, Player, Classic) or resets; every divider drags to resize (one `studio.setSplit` on release), every pane's title drags onto another pane to swap (`studio.swapPanes`); `studio.getLayout` / `studio.setLayout` for agents. The layout is a per-user preference.
+- **Video thumbnails repaired.** A canvas open sweeps every ready video card whose stored poster is missing or empty and decodes the clip's first frame into it (`src/media/repairPoster.ts`); a card whose picture fails to decode asks for the same repair. Cards generated before FP3-0's proof get their picture back without regenerating.
+
 ## FP3-3 — the Library dock panel (2026-09-08, Feature Pack 3)
 
 - **The panel's own head**: LIBRARY · the search box · the videos / images toggles (a pressed toggle clicked again shows everything); the filters (sort, stars, categories / tags) sit below. The inner directory panel and its toggle are gone from the canvas panel — directories are picked in the Library tab.

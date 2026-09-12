@@ -21,6 +21,7 @@ import { useStackInfo } from "../stackInfo";
 import { genStatusPresentation } from "./genStatus";
 import { GenStatusIcon } from "./GenStatusIcon";
 import { PosterImg } from "./PosterImg";
+import { repairVideoPoster } from "../../media/repairPoster";
 
 function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const d = data as GenVideoData;
@@ -90,7 +91,7 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
           {hovered && clipUrl ? (
             <video className="poster" src={clipUrl} muted autoPlay loop playsInline />
           ) : posterUrl ? (
-            <PosterImg src={graded ?? posterUrl} fallback={d.avgColor} />
+            <PosterImg src={graded ?? posterUrl} fallback={d.avgColor} onFail={() => void (d.blobKey && d.posterKey && repairVideoPoster(id, d.blobKey, d.posterKey))} />
           ) : (
             <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />
           )}

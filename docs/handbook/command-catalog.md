@@ -398,6 +398,10 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.setTool` *(plugin: studio)* | `tool` | none | projectOpen | yes | select (A) or split (B — a click cuts). |
 | `studio.zoom` *(plugin: studio)* | `pxPerSec?` `factor?` `fit?` | none | projectOpen | yes | Zoom the timeline: an absolute scale, a factor (Ctrl+= / Ctrl+−), or fit into a width. |
 | `studio.zoomFit` *(plugin: studio)* | — | none | projectOpen | yes | Fit the whole timeline in the Studio tab (Shift+Z). |
+| `studio.getLayout` *(plugin: studio)* | — | none | projectOpen | yes | The Studio's dock layout: the preset it came from (null once customised), the tree of splits (row / column with the fraction each child takes) and panes (media, details, player, timeline), the panes in reading order, and the presets on offer. |
+| `studio.setLayout` *(plugin: studio)* | `preset` | none | projectOpen | yes | Arrange the Studio's panes by a preset: capcut (the default — media, details and player across the top, the timeline below), timeline (a tall timeline), player (a big player), classic (the FP2-4 arrangement). The layout picker button at the top right of the Studio tab lists the same presets. |
+| `studio.setSplit` *(plugin: studio)* | `path` `sizes` | none | projectOpen | yes | Set the fractions of one split of the layout tree (path = child indexes from the root; sizes = one fraction per child, normalised to sum 1, none below 0.1). A divider drag commits this once on release. |
+| `studio.swapPanes` *(plugin: studio)* | `a` `b` | none | projectOpen | yes | The two panes trade places in the layout (dragging a pane's title onto another pane does this). |
 
 ## `recipes.*`
 

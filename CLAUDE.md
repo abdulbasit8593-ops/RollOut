@@ -248,7 +248,16 @@
   `data-panel="library"`); no dock head has a collapse icon (the strip icon
   and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
   ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
-  smokes are pending.
+  smokes are pending. After the Studio dock (2026-09-13): the Studio tab is
+  a DOCK — `src/plugins/studio/layout/` (model.ts = the pure layout tree +
+  presets + ops, store.ts = the per-user tree in localStorage, DockLayout.tsx
+  = the renderer with divider drags committing ONE `studio.setSplit` and
+  title drags dispatching `studio.swapPanes`, commands.ts = getLayout /
+  setLayout / setSplit / swapPanes); pane bodies come from StudioView (the
+  dock knows nothing about the pool / preview / timeline); the default
+  preset is CapCut's. Posters: `src/media/repairPoster.ts` sweeps every ready
+  video card on `canvas.opened` (armed by the app shell) and `PosterImg`'s
+  `onFail` asks for the same repair — a poster is never left empty.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

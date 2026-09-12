@@ -33,6 +33,10 @@ description: Explains the Studio tab of B-Roll Canvas — since FP2-4 a CapCut-s
 4. Cut: `studio.seek { sec }` then `studio.splitClips`; trim: `studio.trimClip { clipId, inSec, outSec }`; drop a part: `studio.deleteLeft` / `deleteRight` / `removeClips`; move: `studio.moveClipTo { clipId, startSec, trackId? }`; speed / volume / opacity / transform: `studio.setClip { clipId, patch }`; a title: `studio.addTextClip`; a still: `studio.freezeFrame`; sound apart: `studio.detachAudio`; animation: `studio.addKeyframe`.
 5. `studio.getTransport` tells where the playhead is and what is selected; `history.undo` takes the last step back.
 
+## The layout (2026-09-13)
+
+The Studio is a **dock**: four panes — **Media** (the pool: the ready videos of the open canvas), **Details** (the selected clip's properties), **Player** (the preview), **Timeline** — arranged by a layout tree of splits. The default is CapCut's: Media, Details and Player across the top, the Timeline across the bottom. The **Layout** button at the top right lists the presets (`capcut`, `timeline`, `player`, `classic`) and "Reset". Drag a divider to resize (one `studio.setSplit` on release), drag a pane's title onto another pane to swap them (`studio.swapPanes`). The layout is a per-user preference (localStorage), never part of a project; `studio.getLayout` reads it. The sequence picker (open / new / rename / play / delete) sits at the top left.
+
 ## The preview
 
 One `<canvas>` the size of the timeline's frame (1080×1920 by default — `studio.setTimelineProps`). Per visible track, bottom to top, the active clip's media element is drawn with its transform, opacity, crop and incoming transition (crossfade / fade from black); text clips are drawn as text. A `requestAnimationFrame` loop advances the transport and keeps each `<video>` in step with its source time (seek on drift; `playbackRate` = clip speed × rate; backwards shuttling seeks frame by frame). The elements' own audio is the mix (volume keyframed; muted while scrubbing). Every element reports a decoder slot — the timeline may hold **two decoders during a transition** (the FP2-4 amendment to I17, logged in chapter 17).
