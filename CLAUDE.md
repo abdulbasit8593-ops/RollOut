@@ -241,7 +241,17 @@
   from `topicOf(tag)` — a new tag gets a row in `TOPIC_OF_TAG`; the filters
   are commands (`terminal.setLevel/setTopic/setChannel/setQuery/resetFilters`)
   and `terminal.read` is how an agent reads the log; a render crash lands in
-  the Terminal through `ErrorBoundary` (canvas, tabs). After FP3-3: the
+  the Terminal through `ErrorBoundary` (canvas, tabs). After PY-1
+  (2026-09-13): the supervisor (`src-tauri/src/supervisor.rs`) runs a TABLE
+  of workers (`WorkerSpec`: media-worker, python-worker) and routes tasks by
+  the kinds each hello declared (`route_kind`); the Python interpreter is
+  DISCOVERED by Rust (`python/.venv` under the exe dir / the resource dir /
+  the repo in debug, or `PYTHON_WORKER_EXE`) — never a PATH python, never
+  named by the webview (C23); the worker script `src-tauri/python/worker/
+  broll_worker.py` is a bundle resource and `scripts/setup-python.mjs` makes
+  the venv; the wire has `cancel`; the client is per-worker
+  (`available(workerId)`, `workerFor(kind)`, `request(kind, payload,
+  { timeoutMs, onProgress, signal })`, `cancel`). After FP3-3: the
   Library's canvas embed (`embed.mode === "canvas"`) draws its own head
   (`EmbedHead`: title + search + videos / images toggles) and never mounts
   the inner directory `Sidebar` (the dock hides its generic head for it via

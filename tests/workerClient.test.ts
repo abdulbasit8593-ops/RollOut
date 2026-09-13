@@ -247,3 +247,60 @@ describe("the workers store", () => {
     expect(workerRows()[0]).toMatchObject({ state: "unavailable", reason: "no binary — run scripts/build-worker.mjs" });
   });
 });
+
+describe("PY-1: a table of workers, progress, cancel, per-task timeouts", () => {
+  const pyHello = (): SupervisorEvent => ({ type: "hello", workerId: "python-worker", kinds: ["pyInfo", "probeAudio", "transcribe"], pid: 777, version: "0.1.0" });
+
+  it("availability is per worker; a kind routes to the worker that declared it; a crash rejects only that worker's tasks", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    f.emit(hello());
+    expect(c.available()).toBe(true); // the media worker (the Phase 11 callers)
+    expect(c.available("python-worker")).toBe(false);
+    expect(c.workerFor("transcribe")).toBeNull();
+    await expect(c.request("transcribe", {})).rejects.toMatchObject({ code: "WORKER_UNAVAILABLE" });
+    f.emit(pyHello());
+    expect(c.available("python-worker")).toBe(true);
+    expect(c.workerFor("transcribe")).toBe("python-worker");
+    const hash = c.request("hashFile", { path: "a", size: 1 });
+    const tr = c.request("transcribe", { path: "v.mp4" });
+    f.emit({ type: "crashed", workerId: "python-worker", code: 1, stderrTail: "boom", willRestart: true, restarts: 1 });
+    await expect(tr).rejects.toMatchObject({ code: "WORKER_GONE" });
+    expect(c.state("python-worker")).toBe("starting");
+    expect(c.available()).toBe(true); // the media worker is untouched
+    f.emit(result(f.submitted[0].taskId, { hash: "x".repeat(64) }));
+    await expect(hash).resolves.toEqual({ hash: "x".repeat(64) });
+    f.emit({ type: "unavailable", workerId: "python-worker", reason: "no venv" });
+    expect(c.state("python-worker")).toBe("unavailable");
+  });
+
+  it("progress reaches the caller; an abort signal cancels through the transport and rejects CANCELLED; a timeout override applies", async () => {
+    vi.useFakeTimers();
+    const cancelled: string[] = [];
+    const f = makeFakeTransport();
+    f.transport.cancel = async (id) => {
+      cancelled.push(id);
+      return true;
+    };
+    const c = createWorkerClient({ transport: f.transport, taskTimeoutMs: 1000 });
+    f.emit(pyHello());
+    const notes: string[] = [];
+    const ac = new AbortController();
+    const p = c.request("transcribe", { path: "v.mp4" }, { timeoutMs: 60_000, onProgress: (x) => notes.push(`${x.pct ?? "?"}:${x.note ?? ""}`), signal: ac.signal });
+    const id = f.submitted.at(-1)!.taskId;
+    f.emit({ type: "progress", taskId: id, pct: 35, note: "transcribing" });
+    expect(notes).toEqual(["35:transcribing"]);
+    vi.advanceTimersByTime(5_000); // past the client default, inside the override
+    ac.abort();
+    await expect(p).rejects.toMatchObject({ code: "CANCELLED" });
+    expect(cancelled).toEqual([id]);
+    expect(await c.cancel("task_nope")).toBe(true); // the transport answers; nothing pending to reject
+    // a timed-out task is cancelled on the worker too
+    const q = c.request("transcribe", {}, { timeoutMs: 100 });
+    const qid = f.submitted.at(-1)!.taskId;
+    vi.advanceTimersByTime(150);
+    await expect(q).rejects.toMatchObject({ code: "TIMEOUT" });
+    expect(cancelled).toContain(qid);
+  });
+});
+

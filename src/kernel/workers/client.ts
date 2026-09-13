@@ -4,13 +4,20 @@
  * like the Phase 10 agent bridge: this file may import neither @tauri-apps nor
  * src/platform (tests/kernelImports.test.ts), and tests drive it with fakes.
  *
- * Availability is a small state machine fed by supervisor events: hello →
- * available; crashed → every in-flight task rejects WORKER_GONE and the client
- * waits for the restart's hello; dead (three strikes) / unavailable (no
- * binary, disabled) → callers fall back to the webview path (I1) — the
- * library asks `available()` before every hash.
+ * Availability is a small state machine PER WORKER (PY-1: the supervisor runs
+ * a table of them — media-worker, python-worker), fed by supervisor events:
+ * hello → available; crashed → every in-flight task of THAT worker rejects
+ * WORKER_GONE and the client waits for the restart's hello; dead (three
+ * strikes) / unavailable (no binary, disabled) → callers fall back to the
+ * webview path (I1) — the library asks `available()` before every hash.
+ * A task is routed by its KIND (the Rust side finds the worker that declared
+ * it); the client remembers which worker declared which kind so a crash
+ * rejects only that worker's tasks. PY-1 also gives a request its own
+ * timeout, its progress (`onProgress`), and `cancel(taskId)` (the wire's
+ * `cancel` line — the worker answers CANCELLED).
  */
 import type { SupervisorEvent } from "../protocol/worker";
+import { MEDIA_WORKER_ID, WORKER_KINDS } from "../protocol/worker";
 
 export type WorkerClientState = "starting" | "available" | "unavailable" | "dead";
 
@@ -19,13 +26,29 @@ export interface WorkerTransport {
   onEvent(cb: (evt: SupervisorEvent) => void): () => void;
   /** Hand one task to the supervisor (the worker_task invoke). */
   submit(task: { taskId: string; kind: string; payload: unknown }): Promise<void>;
+  /** PY-1: ask the worker holding a task to stop it (the worker_cancel invoke); optional for old transports */
+  cancel?(taskId: string): Promise<boolean>;
+}
+
+export interface RequestOptions {
+  /** overrides the client's default (a transcription runs minutes, not 30 s) */
+  timeoutMs?: number;
+  /** the worker's progress lines for THIS task */
+  onProgress?: (p: { pct?: number; note?: string }) => void;
+  /** aborting the signal cancels the task on the worker and rejects CANCELLED */
+  signal?: AbortSignal;
 }
 
 export interface WorkerClient {
-  state(): WorkerClientState;
-  available(): boolean;
-  /** Run one task; rejects WORKER_UNAVAILABLE / WORKER_BUSY / WORKER_GONE / TIMEOUT or the worker's own error. */
-  request<T = unknown>(kind: string, payload: unknown): Promise<T>;
+  /** the state of one worker (the media worker when unnamed — the Phase 11 callers) */
+  state(workerId?: string): WorkerClientState;
+  available(workerId?: string): boolean;
+  /** which worker answers a kind, from the hellos seen so far (null = none yet) */
+  workerFor(kind: string): string | null;
+  /** Run one task; rejects WORKER_UNAVAILABLE / WORKER_BUSY / WORKER_GONE / TIMEOUT / CANCELLED or the worker's own error. */
+  request<T = unknown>(kind: string, payload: unknown, opts?: RequestOptions): Promise<T>;
+  /** stop a running task: true when the supervisor knew it */
+  cancel(taskId: string): Promise<boolean>;
   /** The first real job: the library fingerprint, byte-for-byte (the worker trusts the caller's size, like fingerprintPath). */
   hashFile(path: string, size: number): Promise<string>;
   /** Every supervisor event, for narration/UI. */
@@ -37,9 +60,13 @@ const DEFAULT_TASK_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_IN_FLIGHT = 64;
 
 interface Pending {
+  kind: string;
+  workerId: string | null;
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  onProgress?: (p: { pct?: number; note?: string }) => void;
+  cleanup?: () => void;
 }
 
 function kerr(code: string, message: string, detail?: string): Error {
@@ -53,50 +80,65 @@ export function createWorkerClient(opts: {
 }): WorkerClient {
   const timeoutMs = opts.taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS;
   const maxInFlight = opts.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT;
-  let state: WorkerClientState = "starting";
+  const states = new Map<string, WorkerClientState>();
+  const kinds = new Map<string, string>(); // kind → workerId, from the hellos
   let seq = 0;
   const pending = new Map<string, Pending>();
   const statusSubs = new Set<(evt: SupervisorEvent) => void>();
   let stopped = false;
 
-  const rejectAll = (code: string, message: string): void => {
-    for (const [, p] of pending) {
-      clearTimeout(p.timer);
-      p.reject(kerr(code, message));
+  const stateOf = (workerId: string): WorkerClientState => states.get(workerId) ?? "starting";
+  const settle = (taskId: string, p: Pending): void => {
+    pending.delete(taskId);
+    clearTimeout(p.timer);
+    p.cleanup?.();
+  };
+  const rejectWorker = (workerId: string | null, code: string, message: string): void => {
+    for (const [id, p] of [...pending]) {
+      // a task whose worker is unknown (no hello seen) dies with any worker — it cannot be attributed
+      if (workerId === null || p.workerId === null || p.workerId === workerId) {
+        settle(id, p);
+        p.reject(kerr(code, message));
+      }
     }
-    pending.clear();
   };
 
   const offEvents = opts.transport.onEvent((evt) => {
     if (stopped) return;
     switch (evt.type) {
       case "hello":
-        state = "available";
+        states.set(evt.workerId, "available");
+        for (const k of evt.kinds) kinds.set(k, evt.workerId);
+        for (const p of pending.values()) if (p.workerId === null && kinds.get(p.kind) === evt.workerId) p.workerId = evt.workerId;
         break;
       case "crashed":
         // the process is gone — so is every task it held; a restart re-hellos
-        state = evt.willRestart ? "starting" : "dead";
-        rejectAll("WORKER_GONE", "the worker crashed mid-task — the caller should fall back");
+        states.set(evt.workerId, evt.willRestart ? "starting" : "dead");
+        rejectWorker(evt.workerId, "WORKER_GONE", `${evt.workerId} crashed mid-task — the caller should fall back`);
         break;
       case "dead":
-        state = "dead";
-        rejectAll("WORKER_GONE", "the worker gave up after three restarts");
+        states.set(evt.workerId, "dead");
+        rejectWorker(evt.workerId, "WORKER_GONE", `${evt.workerId} gave up after three restarts`);
         break;
       case "unavailable":
-        state = "unavailable";
-        rejectAll("WORKER_UNAVAILABLE", "no worker is running");
+        states.set(evt.workerId ?? MEDIA_WORKER_ID, "unavailable");
+        rejectWorker(evt.workerId ?? null, "WORKER_UNAVAILABLE", evt.workerId ? `${evt.workerId} is not running` : "no worker is running");
         break;
+      case "progress": {
+        const p = pending.get(evt.taskId);
+        p?.onProgress?.({ pct: evt.pct, note: evt.note });
+        break;
+      }
       case "result": {
         const p = pending.get(evt.taskId);
         if (!p) break; // a late result after timeout/crash — benign
-        pending.delete(evt.taskId);
-        clearTimeout(p.timer);
+        settle(evt.taskId, p);
         if (evt.ok) p.resolve(evt.value);
         else p.reject(kerr(evt.error?.code ?? "WORKER_ERROR", evt.error?.message ?? "the worker reported a failure", evt.error?.detail));
         break;
       }
       default:
-        break; // spawned/responsive/unresponsive/progress/log: narration only
+        break; // spawned/responsive/unresponsive/log: narration only
     }
     for (const cb of statusSubs) {
       try {
@@ -107,29 +149,56 @@ export function createWorkerClient(opts: {
     }
   });
 
-  const request = async <T>(kind: string, payload: unknown): Promise<T> => {
-    if (state !== "available") throw kerr("WORKER_UNAVAILABLE", `the worker is ${state} — use the webview fallback`);
+  const cancel = async (taskId: string): Promise<boolean> => {
+    const p = pending.get(taskId);
+    let known = false;
+    try {
+      known = (await opts.transport.cancel?.(taskId)) ?? false;
+    } catch {
+      known = false;
+    }
+    if (p) {
+      settle(taskId, p);
+      p.reject(kerr("CANCELLED", "the task was cancelled"));
+    }
+    return known;
+  };
+
+  const request = async <T>(kind: string, payload: unknown, o: RequestOptions = {}): Promise<T> => {
+    // the worker that declared the kind; the media worker's own kinds route there before its hello too (the Phase 11 callers)
+    const workerId = kinds.get(kind) ?? ((WORKER_KINDS as readonly string[]).includes(kind) ? MEDIA_WORKER_ID : null);
+    if (!workerId) throw kerr("WORKER_UNAVAILABLE", `no worker has declared "${kind}" — is its process running? (the Processes tab lists the workers)`);
+    const st = stateOf(workerId);
+    if (st !== "available") throw kerr("WORKER_UNAVAILABLE", `${workerId} is ${st} — use the webview fallback`);
     if (pending.size >= maxInFlight) throw kerr("WORKER_BUSY", `over ${maxInFlight} tasks in flight — retry shortly`);
+    if (o.signal?.aborted) throw kerr("CANCELLED", "the task was cancelled before it started");
     const taskId = `task_${Date.now().toString(36)}_${++seq}`;
+    const limit = o.timeoutMs ?? timeoutMs;
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
-        pending.delete(taskId);
-        reject(kerr("TIMEOUT", `the worker did not answer "${kind}" within ${timeoutMs}ms`));
-      }, timeoutMs);
-      pending.set(taskId, { resolve: resolve as (v: unknown) => void, reject, timer });
+        const p = pending.get(taskId);
+        if (p) settle(taskId, p);
+        void opts.transport.cancel?.(taskId).catch(() => false); // a timed-out task must not keep the worker busy
+        reject(kerr("TIMEOUT", `the worker did not answer "${kind}" within ${limit}ms`));
+      }, limit);
+      const onAbort = () => void cancel(taskId);
+      o.signal?.addEventListener("abort", onAbort, { once: true });
+      pending.set(taskId, { kind, workerId, resolve: resolve as (v: unknown) => void, reject, timer, onProgress: o.onProgress, cleanup: () => o.signal?.removeEventListener("abort", onAbort) });
       opts.transport.submit({ taskId, kind, payload }).catch((e) => {
-        if (!pending.has(taskId)) return;
-        pending.delete(taskId);
-        clearTimeout(timer);
+        const p = pending.get(taskId);
+        if (!p) return;
+        settle(taskId, p);
         reject(kerr("WORKER_UNAVAILABLE", `could not hand the task over: ${e instanceof Error ? e.message : String(e)}`));
       });
     });
   };
 
   return {
-    state: () => state,
-    available: () => state === "available",
+    state: (workerId = MEDIA_WORKER_ID) => stateOf(workerId),
+    available: (workerId = MEDIA_WORKER_ID) => stateOf(workerId) === "available",
+    workerFor: (kind) => kinds.get(kind) ?? null,
     request,
+    cancel,
     hashFile: async (path, size) => {
       const out = (await request<{ hash?: unknown }>("hashFile", { path, size })) ?? {};
       if (typeof out.hash !== "string" || out.hash.length !== 64) {
@@ -144,7 +213,7 @@ export function createWorkerClient(opts: {
     stop: () => {
       stopped = true;
       offEvents();
-      rejectAll("STOPPED", "the worker client stopped");
+      rejectWorker(null, "STOPPED", "the worker client stopped");
       statusSubs.clear();
     },
   };

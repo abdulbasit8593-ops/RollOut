@@ -3,7 +3,7 @@
  *
  * 1. WORKER WIRE (NDJSON over stdio, Rust supervisor ⇄ worker binary): one
  *    JSON object per line — hello · heartbeat (every 500 ms) · task ·
- *    progress · result · log · shutdown. The Rust sides mirror these with
+ *    progress · result · log · shutdown · cancel (PY-1: stop one task). The Rust sides mirror these with
  *    serde structs; THIS file is the authority, and the cross-language hash
  *    parity fixtures are the drift gate.
  *
@@ -18,6 +18,10 @@ import { z } from "zod";
 
 /** Task kinds the media worker answers today. */
 export const WORKER_KINDS = ["hashFile", "probeMeta"] as const;
+/** PY-1 (2026-09-13): the kinds the Python model worker answers (src-tauri/python/worker/broll_worker.py). */
+export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "transcribe"] as const;
+export const MEDIA_WORKER_ID = "media-worker";
+export const PYTHON_WORKER_ID = "python-worker";
 
 /** The worker beats every 500 ms; 3 missed beats flag it unresponsive. */
 export const WORKER_HEARTBEAT_MS = 500;
@@ -89,8 +93,15 @@ export const WorkerShutdownSchema = z
   })
   .describe("supervisor → worker: the app is closing");
 
+export const WorkerCancelSchema = z
+  .strictObject({
+    type: z.literal("cancel").describe("stop one task (PY-1)"),
+    taskId: z.string().describe("which task — the worker answers it with a CANCELLED result"),
+  })
+  .describe("supervisor → worker: the caller gave up on this task");
+
 export const WorkerMessageSchema = z
-  .discriminatedUnion("type", [WorkerHelloSchema, WorkerHeartbeatSchema, WorkerTaskSchema, WorkerProgressSchema, WorkerResultSchema, WorkerLogSchema, WorkerShutdownSchema])
+  .discriminatedUnion("type", [WorkerHelloSchema, WorkerHeartbeatSchema, WorkerTaskSchema, WorkerProgressSchema, WorkerResultSchema, WorkerLogSchema, WorkerShutdownSchema, WorkerCancelSchema])
   .describe("one NDJSON line on the worker wire");
 export type WorkerMessage = z.infer<typeof WorkerMessageSchema>;
 
@@ -128,6 +139,7 @@ export const SupervisorEventSchema = z
     }),
     z.strictObject({
       type: z.literal("unavailable").describe("no worker binary / disabled — the webview fallback carries on (I1)"),
+      workerId: z.string().optional().describe("which worker (absent = the whole supervisor is disabled)"),
       reason: z.string().describe("one plain sentence"),
     }),
     WorkerResultSchema,

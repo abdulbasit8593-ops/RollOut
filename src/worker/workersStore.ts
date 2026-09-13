@@ -110,7 +110,7 @@ export function applyWorkerEvent(evt: SupervisorEvent): void {
     case "unavailable":
       // no worker PROCESS (no binary / spawn failed) — a row with the honest
       // reason; `disabled` stays what the seed said (BCV_WORKER_DISABLE only)
-      patch("media-worker", (r) => {
+      patch(evt.workerId ?? "media-worker", (r) => {
         r.state = "unavailable";
         r.reason = evt.reason;
       });

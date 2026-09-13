@@ -1,0 +1,322 @@
+"""
+broll_worker.py — the Python model worker of B-Roll Canvas (PY-2, 2026-09-13).
+
+It speaks the app's OS-worker protocol (src/kernel/protocol/worker.ts is the
+authority) as NDJSON over stdio, exactly like the Rust media-worker:
+
+    worker → supervisor:  hello · heartbeat (every 500 ms, its own thread) ·
+                          progress · result (exactly once per task) · log
+    supervisor → worker:  task {taskId, kind, payload} · cancel {taskId} · shutdown
+
+Tasks run ONE AT A TIME on a worker thread so the heartbeat never stops while
+a model loads or runs; a `cancel` flips the task's flag, checked between
+transcription segments. The process exits when stdin closes (the app died)
+or on `shutdown`.
+
+Kinds
+  pyInfo     → what this environment can do (versions, CUDA, the models cached)
+  probeAudio → {path} → {durationSec, sampleRate, channels}
+  transcribe → {path, model?, language?, separateVocals?, device?, computeType?}
+               → {language, languageProb, durationSec, model, device,
+                  vocalsSeparated, words:[{text,start,end,prob}], segments:[…]}
+
+The model: faster-whisper (CTranslate2) — `large-v3` by default, with word
+timestamps; a laptop without CUDA runs it int8 on the CPU (slow but exact);
+`auto` picks `large-v3` on CUDA and `large-v3-turbo` on a CPU. Songs: when
+Demucs is installed (requirements.txt) the vocals are separated first
+(htdemucs) so the lyrics are transcribed without the instruments —
+`separateVocals: "auto"` runs it whenever Demucs imports, "on" / "off" force it.
+Audio comes straight out of the video file through PyAV (faster-whisper's own
+decoder) — no ffmpeg on the machine is needed.
+
+Heavy imports (torch, faster_whisper, demucs) happen INSIDE the task, so the
+worker says hello in milliseconds and a missing package fails ONE task with an
+honest message instead of killing the worker.
+"""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import sys
+import threading
+import time
+import traceback
+from typing import Any, Callable, Dict, Optional
+
+VERSION = "0.1.0"
+WORKER_ID = "python-worker"
+KINDS = ["pyInfo", "probeAudio", "transcribe"]
+HEARTBEAT_S = 0.5
+
+_out_lock = threading.Lock()
+
+
+def emit(obj: Dict[str, Any]) -> None:
+    """One NDJSON line, atomically (the lock covers write + flush)."""
+    line = json.dumps(obj, ensure_ascii=False)
+    with _out_lock:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+
+
+def log(level: str, text: str) -> None:
+    emit({"type": "log", "level": level, "text": text})
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Task:
+    def __init__(self, task_id: str, kind: str, payload: Any) -> None:
+        self.id = task_id
+        self.kind = kind
+        self.payload = payload if isinstance(payload, dict) else {}
+        self.cancelled = threading.Event()
+
+    def check(self) -> None:
+        if self.cancelled.is_set():
+            raise Cancelled()
+
+    def progress(self, pct: Optional[float] = None, note: Optional[str] = None) -> None:
+        msg: Dict[str, Any] = {"type": "progress", "taskId": self.id}
+        if pct is not None:
+            msg["pct"] = max(0.0, min(100.0, float(pct)))
+        if note:
+            msg["note"] = note
+        emit(msg)
+
+
+# --------------------------------------------------------------------------- kinds
+
+
+def _has(module: str) -> bool:
+    try:
+        __import__(module)
+        return True
+    except Exception:
+        return False
+
+
+def _cuda() -> Dict[str, Any]:
+    try:
+        import torch  # type: ignore
+
+        ok = bool(torch.cuda.is_available())
+        return {"available": ok, "device": torch.cuda.get_device_name(0) if ok else None, "torch": torch.__version__}
+    except Exception:
+        return {"available": False, "device": None, "torch": None}
+
+
+def _cached_models() -> list:
+    """the faster-whisper models already downloaded (HuggingFace cache) — the first run of a model downloads ~3 GB for large-v3"""
+    found = []
+    try:
+        home = os.path.join(os.path.expanduser("~"), ".cache", "huggingface", "hub")
+        for name in os.listdir(home):
+            if "whisper" in name.lower():
+                found.append(name.replace("models--", "").replace("--", "/"))
+    except Exception:
+        pass
+    return found
+
+
+def kind_py_info(task: Task) -> Dict[str, Any]:
+    return {
+        "python": sys.version.split()[0],
+        "fasterWhisper": _has("faster_whisper"),
+        "demucs": _has("demucs"),
+        "cuda": _cuda(),
+        "cachedModels": _cached_models(),
+        "cwd": os.getcwd(),
+    }
+
+
+def _load_audio(path: str, task: Task) -> Any:
+    """the file's audio as mono float32 at 16 kHz (whisper's rate), decoded by PyAV — a video container is fine"""
+    from faster_whisper.audio import decode_audio  # type: ignore
+
+    task.progress(5, "decoding the audio")
+    return decode_audio(path, sampling_rate=16000)
+
+
+def kind_probe_audio(task: Task) -> Dict[str, Any]:
+    path = str(task.payload.get("path", ""))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    audio = _load_audio(path, task)
+    return {"durationSec": float(len(audio)) / 16000.0, "sampleRate": 16000, "channels": 1}
+
+
+def _pick_model(requested: str, cuda: bool) -> str:
+    if requested and requested != "auto":
+        return requested
+    return "large-v3" if cuda else "large-v3-turbo"
+
+
+def _separate_vocals(path: str, task: Task, device: str) -> Optional[Any]:
+    """Demucs htdemucs → the vocal stem as mono float32 16 kHz; None when Demucs is not installed"""
+    try:
+        import numpy as np  # type: ignore
+        import torch  # type: ignore
+        import torchaudio  # type: ignore
+        from demucs.api import Separator  # type: ignore
+    except Exception as e:  # noqa: BLE001
+        log("info", f"python-worker: Demucs is not installed ({e.__class__.__name__}) — transcribing the mix as is")
+        return None
+    task.progress(10, "separating the vocals from the music (Demucs)")
+    sep = Separator(model="htdemucs", device=device if device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"), progress=False)
+    _origin, stems = sep.separate_audio_file(path)
+    task.check()
+    vocals = stems["vocals"]  # (channels, samples) at sep.samplerate
+    mono = vocals.mean(dim=0, keepdim=True)
+    if sep.samplerate != 16000:
+        mono = torchaudio.functional.resample(mono, sep.samplerate, 16000)
+    task.progress(30, "vocals ready")
+    return mono.squeeze(0).cpu().numpy().astype(np.float32)
+
+
+def kind_transcribe(task: Task) -> Dict[str, Any]:
+    p = task.payload
+    path = str(p.get("path", ""))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    try:
+        from faster_whisper import WhisperModel  # type: ignore
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"faster-whisper is not installed in the worker's Python ({e}) — run scripts/setup-python.mjs") from e
+    cuda = _cuda()["available"]
+    device = str(p.get("device") or "auto")
+    if device == "auto":
+        device = "cuda" if cuda else "cpu"
+    compute = str(p.get("computeType") or ("float16" if device == "cuda" else "int8"))
+    model_name = _pick_model(str(p.get("model") or "auto"), device == "cuda")
+    language = p.get("language") or None
+    if language == "auto":
+        language = None
+    want_vocals = str(p.get("separateVocals") or "auto")
+
+    task.progress(2, f"loading {model_name} on {device} ({compute})")
+    t0 = time.time()
+    model = WhisperModel(model_name, device=device, compute_type=compute)
+    log("debug", f"python-worker: {model_name} loaded in {time.time() - t0:.1f}s on {device}/{compute}")
+    task.check()
+
+    audio = None
+    vocals_separated = False
+    if want_vocals in ("auto", "on"):
+        audio = _separate_vocals(path, task, device)
+        vocals_separated = audio is not None
+        if want_vocals == "on" and audio is None:
+            raise RuntimeError("vocal separation was asked for but Demucs is not installed — run scripts/setup-python.mjs")
+    if audio is None:
+        audio = _load_audio(path, task)
+    duration = float(len(audio)) / 16000.0
+    task.check()
+
+    task.progress(35, "transcribing")
+    segments_iter, info = model.transcribe(
+        audio,
+        language=language,
+        word_timestamps=True,
+        vad_filter=False,  # songs: silence detection would cut sung lines
+        beam_size=5,
+        condition_on_previous_text=True,
+    )
+    words = []
+    segments = []
+    for seg in segments_iter:
+        task.check()
+        segments.append({"start": round(float(seg.start), 3), "end": round(float(seg.end), 3), "text": seg.text.strip()})
+        for w in seg.words or []:
+            words.append({"text": w.word.strip(), "start": round(float(w.start), 3), "end": round(float(w.end), 3), "prob": round(float(w.probability), 3)})
+        if duration > 0:
+            task.progress(35 + 60 * min(1.0, float(seg.end) / duration), f"{len(words)} words · {seg.end:.1f}s of {duration:.1f}s")
+    task.progress(98, "done")
+    return {
+        "language": info.language,
+        "languageProb": round(float(info.language_probability), 3),
+        "durationSec": round(duration, 3),
+        "model": model_name,
+        "device": device,
+        "computeType": compute,
+        "vocalsSeparated": vocals_separated,
+        "words": words,
+        "segments": segments,
+    }
+
+
+HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "transcribe": kind_transcribe}
+
+
+# --------------------------------------------------------------------------- the loop
+
+
+def run_task(task: Task) -> None:
+    handler = HANDLERS.get(task.kind)
+    if handler is None:
+        emit({"type": "result", "taskId": task.id, "ok": False, "error": {"code": "UNKNOWN_KIND", "message": f"python-worker does not answer {task.kind!r}"}})
+        return
+    try:
+        value = handler(task)
+        emit({"type": "result", "taskId": task.id, "ok": True, "value": value})
+    except Cancelled:
+        emit({"type": "result", "taskId": task.id, "ok": False, "error": {"code": "CANCELLED", "message": "the task was cancelled"}})
+    except FileNotFoundError as e:
+        emit({"type": "result", "taskId": task.id, "ok": False, "error": {"code": "NOT_FOUND", "message": f"no such file: {e}"}})
+    except Exception as e:  # noqa: BLE001
+        emit({"type": "result", "taskId": task.id, "ok": False, "error": {"code": "PY_ERROR", "message": str(e) or e.__class__.__name__, "detail": traceback.format_exc()[-4000:]}})
+
+
+def main() -> None:
+    emit({"type": "hello", "workerId": WORKER_ID, "kinds": KINDS, "pid": os.getpid(), "version": VERSION})
+
+    def beat() -> None:
+        while True:
+            emit({"type": "heartbeat", "ts": int(time.time() * 1000)})
+            time.sleep(HEARTBEAT_S)
+
+    threading.Thread(target=beat, daemon=True).start()
+
+    tasks: "queue.Queue[Task]" = queue.Queue()
+    live: Dict[str, Task] = {}
+    live_lock = threading.Lock()
+
+    def runner() -> None:
+        while True:
+            task = tasks.get()
+            run_task(task)
+            with live_lock:
+                live.pop(task.id, None)
+
+    threading.Thread(target=runner, daemon=True).start()
+
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except Exception:  # noqa: BLE001
+            log("warn", "python-worker dropped an unparseable line")
+            continue
+        t = msg.get("type")
+        if t == "shutdown":
+            break
+        if t == "task":
+            task = Task(str(msg.get("taskId", "")), str(msg.get("kind", "")), msg.get("payload"))
+            with live_lock:
+                live[task.id] = task
+            tasks.put(task)
+        elif t == "cancel":
+            with live_lock:
+                task = live.get(str(msg.get("taskId", "")))
+            if task is not None:
+                task.cancelled.set()
+        else:
+            log("warn", f"python-worker ignored a message of type {t!r}")
+
+
+if __name__ == "__main__":
+    main()

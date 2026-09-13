@@ -112,8 +112,8 @@ describe("the Rust wire shapes against the zod authority", () => {
 
   it("the supervisor emits responsive/unresponsive with the schema's keys (spot pins)", () => {
     const src = RUST_SOURCES["/src-tauri/src/supervisor.rs"];
-    expect(src).toContain('"type": "unresponsive", "workerId": WORKER_ID, "missedMs"');
-    expect(src).toContain('"type": "responsive", "workerId": WORKER_ID');
+    expect(src).toContain('"type": "unresponsive", "workerId": id, "missedMs"'); // PY-1: `id` is the spec's worker id (a table of workers)
+    expect(src).toContain('"type": "responsive", "workerId": id');
     expect(src).toContain('"stderrTail"'); // THE rename this gate exists for
   });
 });

@@ -19,7 +19,7 @@ export function registerWorkerCommands(bus: CommandBus): void {
       title: "Kill worker",
       description:
         "Terminate an OS worker process (the Processes Workers section's Kill). The supervisor restarts it fresh — the crash strike counter resets, a kill is a restart button. Desktop only.",
-      params: z.object({ workerId: z.string().describe('worker id from the Processes Workers section (today: "media-worker")') }),
+      params: z.object({ workerId: z.string().describe('worker id from the Processes Workers section ("media-worker", "python-worker")') }),
       result: z.object({ killed: z.boolean().describe("true — the terminate signal was sent") }),
       undo: "none",
       availableWhen: "always",

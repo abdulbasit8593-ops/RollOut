@@ -35,6 +35,7 @@ export function createTauriWorkerTransport(): WorkerTransport {
         else console.warn("worker://event dropped an off-protocol payload", raw);
       }),
     submit: (task) => invoke("worker_task", { taskId: task.taskId, kind: task.kind, payload: task.payload }),
+    cancel: (taskId) => invoke<boolean>("worker_cancel", { taskId }),
   };
 }
 

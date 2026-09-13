@@ -24,14 +24,26 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "**"
+        ]
       }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["msi"],
-    "externalBin": ["binaries/media-worker"],
-    "icon": ["icons/icon.ico", "icons/icon.png"]
+    "targets": [
+      "msi"
+    ],
+    "externalBin": [
+      "binaries/media-worker"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": [
+      "python/worker/*"
+    ]
   }
 }

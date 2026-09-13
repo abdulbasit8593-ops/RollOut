@@ -77,6 +77,7 @@ fn main() {
             gateway::get_agent_info,
             gateway::agent_selftest,
             supervisor::worker_task,
+            supervisor::worker_cancel,
             supervisor::worker_kill,
             supervisor::get_worker_info
         ])

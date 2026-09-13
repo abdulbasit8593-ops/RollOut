@@ -1,22 +1,33 @@
-// Phase 11: the OS-worker supervisor. Spawns the media-worker binary FROM RUST
+// Phase 11: the OS-worker supervisor. Spawns worker processes FROM RUST
 // (tokio::process — capabilities gate only webview→Rust IPC, so this needs ZERO
-// entries in the capability file, C23), reads its NDJSON stdout, watches the
+// entries in the capability file, C23), reads their NDJSON stdout, watches the
 // 500 ms heartbeat (3 missed → `unresponsive`, a flag — heartbeats resuming
 // clear it), collects a stderr tail ring, and on exit reports
 // `crashed {code, stderrTail}` and restarts with backoff (500 ms / 2 s / 8 s,
 // max 3 strikes → `dead`). A MANUAL kill (the Processes Kill button) resets
 // the strike counter — the user asked for a fresh start, not a funeral.
 //
+// PY-1 (2026-09-13): a TABLE of workers, one supervise loop each —
+//   • media-worker: the Rust binary (hashFile, probeMeta)
+//   • python-worker: a Python interpreter running python/worker/broll_worker.py
+//     (transcribe, probeAudio, pyInfo) — the interpreter is DISCOVERED here
+//     (a venv next to the app / in the resources / the repo in debug builds /
+//     PYTHON_WORKER_EXE), never named by the webview, and never a system
+//     Python in release.
+// Tasks route by KIND: every worker declares its kinds in `hello`, and
+// worker_task finds the worker that answers the kind. `cancel {taskId}` goes
+// to whichever worker holds the task.
+//
 // Everything the webview learns arrives as the Tauri event `worker://event`
 // (the protocol's SupervisorEvent union) plus 1 Hz `worker://metrics` via
 // sysinfo. No stdout logging here — release builds have no console; narration
 // happens webview-side from the forwarded events.
 //
-// App exit: nothing special. The worker exits ITSELF when its stdin hits EOF
+// App exit: nothing special. A worker exits ITSELF when its stdin hits EOF
 // (the pipe closes when this process dies), so there are no orphans — logged
 // as a deliberate simplification in chapter 17.
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -31,11 +42,20 @@ const UNRESPONSIVE_AFTER_MS: u64 = 3 * HEARTBEAT_MS;
 const MAX_STRIKES: u32 = 3;
 const BACKOFF_MS: [u64; 3] = [500, 2000, 8000];
 const STDERR_TAIL_LINES: usize = 40;
-const WORKER_ID: &str = "media-worker";
+pub const MEDIA_WORKER_ID: &str = "media-worker";
+pub const PYTHON_WORKER_ID: &str = "python-worker";
+/// The kinds the media worker answered before workers declared them — a task
+/// for one of these goes to the media worker even before its hello landed.
+const LEGACY_MEDIA_KINDS: [&str; 2] = ["hashFile", "probeMeta"];
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 const TRIPLE_EXE: &str = "media-worker-x86_64-pc-windows-msvc.exe";
 #[cfg(not(all(target_os = "windows", target_arch = "x86_64")))]
 const TRIPLE_EXE: &str = "media-worker";
+const PY_SCRIPT_REL: &str = "python/worker/broll_worker.py";
+#[cfg(windows)]
+const PY_VENV_EXE_REL: &str = "python/.venv/Scripts/python.exe";
+#[cfg(not(windows))]
+const PY_VENV_EXE_REL: &str = "python/.venv/bin/python";
 
 /// One row of the process table (what get_worker_info serves).
 #[derive(Clone, Default)]
@@ -56,9 +76,22 @@ enum Ctl {
     Kill,
 }
 
+/// What to run for one worker: the executable, its arguments, its working
+/// directory — or the honest reason it cannot run.
+#[derive(Clone, Debug)]
+pub struct WorkerSpec {
+    pub id: String,
+    pub exe: Option<PathBuf>,
+    pub args: Vec<String>,
+    pub cwd: Option<PathBuf>,
+    pub unavailable: Option<String>,
+}
+
 pub struct Supervisor {
     table: Mutex<HashMap<String, Row>>,
     ctl: Mutex<HashMap<String, mpsc::UnboundedSender<Ctl>>>,
+    /// taskId → the worker that holds it (for cancel); cleared when the result is forwarded
+    tasks: Mutex<HashMap<String, String>>,
 }
 
 impl Supervisor {
@@ -67,6 +100,9 @@ impl Supervisor {
     }
     fn lock_ctl(&self) -> MutexGuard<'_, HashMap<String, mpsc::UnboundedSender<Ctl>>> {
         self.ctl.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn lock_tasks(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.tasks.lock().unwrap_or_else(|e| e.into_inner())
     }
     fn patch_row(&self, id: &str, f: impl FnOnce(&mut Row)) {
         let mut t = self.lock_table();
@@ -87,8 +123,8 @@ fn emit_event(app: &AppHandle, payload: Value) {
     let _ = app.emit("worker://event", payload);
 }
 
-/// Where the worker binary lives. Dev and bundle differ (the harvest's named
-/// risk), so every plausible spot is tried in order:
+/// Where the media-worker binary lives. Dev and bundle differ (the harvest's
+/// named risk), so every plausible spot is tried in order:
 ///   1. next to the app exe, plain name (Tauri renames bundled sidecars)
 ///   2. next to the app exe, triple name (tauri dev copies it verbatim)
 ///   3. DEBUG BUILDS ONLY: src-tauri/binaries/<triple> relative to a dev exe
@@ -96,17 +132,80 @@ fn emit_event(app: &AppHandle, payload: Value) {
 ///      install directory (often to a user-writable root), so release builds
 ///      never look outside their own folder
 ///   4. next to the app exe from a plain `cargo build` of the workspace
-fn worker_candidates(exe_dir: &std::path::Path) -> Vec<PathBuf> {
-    let mut c = vec![exe_dir.join(format!("{WORKER_ID}.exe")), exe_dir.join(TRIPLE_EXE)];
+fn worker_candidates(exe_dir: &Path) -> Vec<PathBuf> {
+    let mut c = vec![exe_dir.join(format!("{MEDIA_WORKER_ID}.exe")), exe_dir.join(TRIPLE_EXE)];
     #[cfg(debug_assertions)]
     c.push(exe_dir.join("../../binaries").join(TRIPLE_EXE));
-    c.push(exe_dir.join(WORKER_ID));
+    c.push(exe_dir.join(MEDIA_WORKER_ID));
     c
 }
 
 pub fn find_worker_exe() -> Option<PathBuf> {
     let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     worker_candidates(&exe_dir).into_iter().find(|p| p.is_file())
+}
+
+/// The roots a Python environment / the worker script may live under, in
+/// order: next to the app exe, the app's resource dir, and — DEBUG BUILDS ONLY
+/// — the repo's src-tauri (target/debug/../..). Release builds never look
+/// outside their install (the same stance as the media worker).
+fn python_roots(exe_dir: &Path, resource_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots = vec![exe_dir.to_path_buf()];
+    if let Some(r) = resource_dir {
+        roots.push(r.to_path_buf());
+    }
+    #[cfg(debug_assertions)]
+    roots.push(exe_dir.join("../.."));
+    roots
+}
+
+/// The interpreter: a venv under one of the roots, else the PYTHON_WORKER_EXE
+/// environment variable (a file that must exist). Never a bare "python" on PATH
+/// — an unknown interpreter with unknown packages is not a worker.
+fn find_python_exe(roots: &[PathBuf]) -> Option<PathBuf> {
+    for r in roots {
+        let p = r.join(PY_VENV_EXE_REL);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    std::env::var_os("PYTHON_WORKER_EXE").map(PathBuf::from).filter(|p| p.is_file())
+}
+
+fn find_python_script(roots: &[PathBuf]) -> Option<PathBuf> {
+    roots.iter().map(|r| r.join(PY_SCRIPT_REL)).find(|p| p.is_file())
+}
+
+fn media_worker_spec() -> WorkerSpec {
+    match find_worker_exe() {
+        Some(exe) => WorkerSpec { id: MEDIA_WORKER_ID.into(), exe: Some(exe), args: vec![], cwd: None, unavailable: None },
+        None => WorkerSpec {
+            id: MEDIA_WORKER_ID.into(),
+            exe: None,
+            args: vec![],
+            cwd: None,
+            unavailable: Some("no media-worker binary found — run scripts/build-worker.mjs (the webview fallback carries on)".into()),
+        },
+    }
+}
+
+fn python_worker_spec(resource_dir: Option<&Path>) -> WorkerSpec {
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
+    let roots = python_roots(&exe_dir, resource_dir);
+    let unavailable = |why: &str| WorkerSpec { id: PYTHON_WORKER_ID.into(), exe: None, args: vec![], cwd: None, unavailable: Some(why.into()) };
+    let Some(script) = find_python_script(&roots) else {
+        return unavailable("the Python worker script (python/worker/broll_worker.py) is not installed with the app");
+    };
+    let Some(py) = find_python_exe(&roots) else {
+        return unavailable("no Python environment for the model nodes — run scripts/setup-python.mjs once (it makes src-tauri/python/.venv), or point PYTHON_WORKER_EXE at a python.exe that has the requirements installed");
+    };
+    WorkerSpec {
+        id: PYTHON_WORKER_ID.into(),
+        exe: Some(py),
+        args: vec!["-u".into(), script.to_string_lossy().into_owned()],
+        cwd: script.parent().map(Path::to_path_buf),
+        unavailable: None,
+    }
 }
 
 /// The stderr tail ring: keep the newest STDERR_TAIL_LINES lines.
@@ -133,8 +232,20 @@ fn backoff_for(manual_kill: bool, strikes: u32) -> u64 {
     }
 }
 
+/// Which worker answers a kind: the one whose hello declared it; before any
+/// hello, the legacy media kinds go to the media worker.
+fn route_kind(table: &HashMap<String, Row>, kind: &str) -> Option<String> {
+    if let Some((id, _)) = table.iter().find(|(_, r)| r.kinds.iter().any(|k| k == kind)) {
+        return Some(id.clone());
+    }
+    if LEGACY_MEDIA_KINDS.contains(&kind) {
+        return Some(MEDIA_WORKER_ID.to_string());
+    }
+    None
+}
+
 /// Called from `.setup()` (after the gateway). Manages state either way so the
-/// commands always answer; spawns the supervise loop on its own thread+runtime
+/// commands always answer; spawns the supervise loops on their own thread+runtime
 /// (the gateway pattern — no shared runtime handle exists).
 pub fn start(app: &mut tauri::App) {
     if std::env::var("BCV_WORKER_DISABLE").ok().as_deref() == Some("1") {
@@ -144,25 +255,40 @@ pub fn start(app: &mut tauri::App) {
     let sup = Arc::new(Supervisor {
         table: Mutex::new(HashMap::new()),
         ctl: Mutex::new(HashMap::new()),
+        tasks: Mutex::new(HashMap::new()),
     });
     app.manage(SupervisorHandle(Some(sup.clone())));
     let handle = app.handle().clone();
+    let resource_dir = app.path().resource_dir().ok();
+    let specs = vec![media_worker_spec(), python_worker_spec(resource_dir.as_deref())];
     std::thread::spawn(move || {
         if let Ok(rt) = tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-            rt.block_on(supervise(handle, sup));
+            rt.block_on(async move {
+                let mut loops = Vec::new();
+                for spec in specs {
+                    loops.push(tokio::spawn(supervise(handle.clone(), sup.clone(), spec)));
+                }
+                for l in loops {
+                    let _ = l.await;
+                }
+            });
         }
     });
 }
 
-async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
-    let Some(exe) = find_worker_exe() else {
-        let reason = "no media-worker binary found — run scripts/build-worker.mjs (the webview fallback carries on)";
-        sup.patch_row(WORKER_ID, |r| { r.state = "unavailable".into(); r.reason = reason.into(); });
-        emit_event(&app, json!({ "type": "unavailable", "reason": reason }));
+async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
+    let id = spec.id.clone();
+    let Some(exe) = spec.exe.clone() else {
+        let reason = spec.unavailable.clone().unwrap_or_else(|| "this worker cannot run".into());
+        sup.patch_row(&id, |r| {
+            r.state = "unavailable".into();
+            r.reason = reason.clone();
+        });
+        emit_event(&app, json!({ "type": "unavailable", "workerId": id, "reason": reason }));
         return;
     };
     let (ctl_tx, mut ctl_rx) = mpsc::unbounded_channel::<Ctl>();
-    sup.lock_ctl().insert(WORKER_ID.into(), ctl_tx);
+    sup.lock_ctl().insert(id.clone(), ctl_tx);
 
     let mut restarts: u32 = 0;
     let mut strikes: u32 = 0;
@@ -173,9 +299,15 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
         // a stale task was already rejected WORKER_GONE by the client.
         while ctl_rx.try_recv().is_ok() {}
         let mut cmd = Command::new(&exe);
-        cmd.stdin(std::process::Stdio::piped())
+        cmd.args(&spec.args)
+            .env("PYTHONUNBUFFERED", "1")
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
+        if let Some(cwd) = &spec.cwd {
+            cmd.current_dir(cwd);
+        }
         #[cfg(windows)]
         {
             // A console-subsystem child under a GUI parent flashes a black
@@ -186,10 +318,13 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                let reason = format!("could not start the worker: {e}");
-                sup.patch_row(WORKER_ID, |r| { r.state = "unavailable".into(); r.reason = reason.clone(); });
-                emit_event(&app, json!({ "type": "unavailable", "reason": reason }));
-                sup.lock_ctl().remove(WORKER_ID);
+                let reason = format!("could not start {id}: {e}");
+                sup.patch_row(&id, |r| {
+                    r.state = "unavailable".into();
+                    r.reason = reason.clone();
+                });
+                emit_event(&app, json!({ "type": "unavailable", "workerId": id, "reason": reason }));
+                sup.lock_ctl().remove(&id);
                 return;
             }
         };
@@ -197,14 +332,14 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
         let spawned_at = now_ms();
         // "starting" until the hello arrives — kinds/version are still empty,
         // and the webview seed must not synthesise a hollow hello from this.
-        sup.patch_row(WORKER_ID, |r| {
+        sup.patch_row(&id, |r| {
             r.pid = pid;
             r.state = "starting".into();
             r.restarts = restarts;
             r.spawned_at_ms = spawned_at;
             r.reason = String::new();
         });
-        emit_event(&app, json!({ "type": "spawned", "workerId": WORKER_ID, "pid": pid, "restarts": restarts }));
+        emit_event(&app, json!({ "type": "spawned", "workerId": id, "pid": pid, "restarts": restarts }));
 
         // stderr → a bounded tail ring (the honest "why" when it crashes)
         let stderr_ring: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
@@ -228,8 +363,12 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
         if let Some(mut w) = child.stdin.take() {
             tokio::spawn(async move {
                 while let Some(s) = line_rx.recv().await {
-                    if w.write_all(s.as_bytes()).await.is_err() { return; }
-                    if w.write_all(b"\n").await.is_err() { return; }
+                    if w.write_all(s.as_bytes()).await.is_err() {
+                        return;
+                    }
+                    if w.write_all(b"\n").await.is_err() {
+                        return;
+                    }
                     let _ = w.flush().await;
                 }
             });
@@ -245,6 +384,7 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
         {
             let app2 = app.clone();
             let stop = metrics_stop.clone();
+            let wid = id.clone();
             tokio::spawn(async move {
                 let mut sys = sysinfo::System::new();
                 let spid = sysinfo::Pid::from_u32(pid);
@@ -258,7 +398,7 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
                     if let Some(p) = sys.process(spid) {
                         let _ = app2.emit(
                             "worker://metrics",
-                            json!({ "workerId": WORKER_ID, "pid": pid, "cpu": p.cpu_usage(), "rssBytes": p.memory(), "uptimeMs": now_ms().saturating_sub(spawned_at) }),
+                            json!({ "workerId": wid, "pid": pid, "cpu": p.cpu_usage(), "rssBytes": p.memory(), "uptimeMs": now_ms().saturating_sub(spawned_at) }),
                         );
                     }
                 }
@@ -283,18 +423,24 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
                                     last_beat = now_ms();
                                     if unresponsive {
                                         unresponsive = false;
-                                        sup.patch_row(WORKER_ID, |r| r.state = "running".into());
-                                        emit_event(&app, json!({ "type": "responsive", "workerId": WORKER_ID }));
+                                        sup.patch_row(&id, |r| r.state = "running".into());
+                                        emit_event(&app, json!({ "type": "responsive", "workerId": id }));
                                     }
                                 }
                                 Some("hello") => {
                                     last_beat = now_ms();
                                     let kinds = msg.get("kinds").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
                                     let version = msg.get("version").and_then(Value::as_str).unwrap_or("").to_string();
-                                    sup.patch_row(WORKER_ID, |r| { r.kinds = kinds; r.version = version; r.state = "running".into(); });
+                                    sup.patch_row(&id, |r| { r.kinds = kinds; r.version = version; r.state = "running".into(); });
                                     emit_event(&app, msg);
                                 }
-                                Some("result" | "progress" | "log") => emit_event(&app, msg),
+                                Some("result") => {
+                                    if let Some(tid) = msg.get("taskId").and_then(Value::as_str) {
+                                        sup.lock_tasks().remove(tid);
+                                    }
+                                    emit_event(&app, msg);
+                                }
+                                Some("progress" | "log") => emit_event(&app, msg),
                                 _ => {}
                             }
                         }
@@ -317,8 +463,8 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
                 _ = watchdog.tick() => {
                     if !unresponsive && now_ms().saturating_sub(last_beat) > UNRESPONSIVE_AFTER_MS {
                         unresponsive = true;
-                        sup.patch_row(WORKER_ID, |r| r.state = "unresponsive".into());
-                        emit_event(&app, json!({ "type": "unresponsive", "workerId": WORKER_ID, "missedMs": now_ms().saturating_sub(last_beat) }));
+                        sup.patch_row(&id, |r| r.state = "unresponsive".into());
+                        emit_event(&app, json!({ "type": "unresponsive", "workerId": id, "missedMs": now_ms().saturating_sub(last_beat) }));
                     }
                 }
                 status = child.wait() => {
@@ -327,6 +473,8 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
             }
         };
         metrics_stop.store(true, Ordering::Relaxed);
+        // every task this worker held is gone with it
+        sup.lock_tasks().retain(|_, w| w != &id);
 
         // the crash verdict + restart policy
         restarts += 1;
@@ -340,17 +488,17 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
             let r = stderr_ring.lock().unwrap_or_else(|e| e.into_inner());
             r.iter().cloned().collect::<Vec<_>>().join("\n")
         };
-        sup.patch_row(WORKER_ID, |r| {
+        sup.patch_row(&id, |r| {
             r.state = if will_restart { "crashed".into() } else { "dead".into() };
             r.restarts = restarts;
             if !will_restart {
                 r.reason = format!("gave up after {MAX_STRIKES} restarts (exit code {exit_code:?})");
             }
         });
-        emit_event(&app, json!({ "type": "crashed", "workerId": WORKER_ID, "code": exit_code, "stderrTail": tail, "willRestart": will_restart, "restarts": restarts }));
+        emit_event(&app, json!({ "type": "crashed", "workerId": id, "code": exit_code, "stderrTail": tail, "willRestart": will_restart, "restarts": restarts }));
         if !will_restart {
-            emit_event(&app, json!({ "type": "dead", "workerId": WORKER_ID }));
-            sup.lock_ctl().remove(WORKER_ID);
+            emit_event(&app, json!({ "type": "dead", "workerId": id }));
+            sup.lock_ctl().remove(&id);
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(backoff_for(manual_kill, strikes))).await;
@@ -359,19 +507,50 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>) {
 
 // ---------- Tauri commands ----------
 
-/// The webview hands one task over; the supervisor writes it to the worker's
-/// stdin. Answers land as worker://event result lines (the client correlates).
+/// The webview hands one task over; the supervisor routes it by KIND to the
+/// worker that declared it and writes it to that worker's stdin. Answers land
+/// as worker://event result lines (the client correlates by taskId).
 #[tauri::command]
 pub fn worker_task(state: tauri::State<'_, SupervisorHandle>, task_id: String, kind: String, payload: Value) -> Result<(), String> {
     let Some(sup) = state.0.as_ref() else {
         return Err("the worker supervisor is disabled (BCV_WORKER_DISABLE)".into());
     };
+    let worker_id = {
+        let t = sup.lock_table();
+        route_kind(&t, &kind)
+    };
+    let Some(worker_id) = worker_id else {
+        return Err(format!("no worker answers \"{kind}\""));
+    };
     let line = json!({ "type": "task", "taskId": task_id, "kind": kind, "payload": payload }).to_string();
     let ctl = sup.lock_ctl();
-    let Some(tx) = ctl.get(WORKER_ID) else {
-        return Err("no worker is running".into());
+    let Some(tx) = ctl.get(&worker_id) else {
+        return Err(format!("{worker_id} is not running"));
     };
-    tx.send(Ctl::Line(line)).map_err(|_| "the worker channel is closed".into())
+    tx.send(Ctl::Line(line)).map_err(|_| "the worker channel is closed".to_string())?;
+    sup.lock_tasks().insert(task_id, worker_id);
+    Ok(())
+}
+
+/// PY-1: ask the worker holding a task to stop it (the wire's `cancel` line).
+/// A task the supervisor does not know (already settled, or never routed) is
+/// a no-op that says so.
+#[tauri::command]
+pub fn worker_cancel(state: tauri::State<'_, SupervisorHandle>, task_id: String) -> Result<bool, String> {
+    let Some(sup) = state.0.as_ref() else {
+        return Err("the worker supervisor is disabled (BCV_WORKER_DISABLE)".into());
+    };
+    let worker_id = sup.lock_tasks().get(&task_id).cloned();
+    let Some(worker_id) = worker_id else {
+        return Ok(false);
+    };
+    let ctl = sup.lock_ctl();
+    let Some(tx) = ctl.get(&worker_id) else {
+        return Ok(false);
+    };
+    let line = json!({ "type": "cancel", "taskId": task_id }).to_string();
+    tx.send(Ctl::Line(line)).map_err(|_| "the worker channel is closed".to_string())?;
+    Ok(true)
 }
 
 /// The Processes Kill button (via the worker.kill command): terminate the
@@ -381,12 +560,9 @@ pub fn worker_kill(state: tauri::State<'_, SupervisorHandle>, worker_id: String)
     let Some(sup) = state.0.as_ref() else {
         return Err("the worker supervisor is disabled".into());
     };
-    if worker_id != WORKER_ID {
-        return Err(format!("no worker \"{worker_id}\""));
-    }
     let ctl = sup.lock_ctl();
-    let Some(tx) = ctl.get(WORKER_ID) else {
-        return Err("no worker is running".into());
+    let Some(tx) = ctl.get(&worker_id) else {
+        return Err(format!("no worker \"{worker_id}\" is running"));
     };
     tx.send(Ctl::Kill).map_err(|_| "the worker channel is closed".into())
 }
@@ -460,7 +636,7 @@ mod tests {
 
     #[test]
     fn worker_candidates_stay_inside_the_exe_dir_in_release() {
-        let exe_dir = std::path::Path::new("app-dir");
+        let exe_dir = Path::new("app-dir");
         let c = worker_candidates(exe_dir);
         // order: plain sidecar name first (a bundled install), triple second
         assert_eq!(c[0], exe_dir.join("media-worker.exe"));
@@ -469,5 +645,32 @@ mod tests {
         // the src-tauri/binaries fallback exists ONLY in debug builds — in a
         // bundled install that path escapes the install directory
         assert_eq!(dev_fallback, cfg!(debug_assertions));
+    }
+
+    #[test]
+    fn python_roots_stay_inside_the_install_in_release() {
+        let exe_dir = Path::new("app-dir");
+        let res = Path::new("res-dir");
+        let roots = python_roots(exe_dir, Some(res));
+        assert_eq!(roots[0], exe_dir);
+        assert_eq!(roots[1], res);
+        let repo = roots.iter().any(|p| p.starts_with(exe_dir.join("../..")));
+        assert_eq!(repo, cfg!(debug_assertions), "the repo root is a DEBUG-only root");
+        // nothing on PATH is ever a candidate: an absent venv + no env var = no interpreter
+        let none: Vec<PathBuf> = vec![PathBuf::from("no-such-dir-xyz")];
+        std::env::remove_var("PYTHON_WORKER_EXE");
+        assert!(find_python_exe(&none).is_none());
+        assert!(find_python_script(&none).is_none());
+    }
+
+    #[test]
+    fn tasks_route_by_declared_kinds_with_the_legacy_media_fallback() {
+        let mut t: HashMap<String, Row> = HashMap::new();
+        assert_eq!(route_kind(&t, "hashFile").as_deref(), Some(MEDIA_WORKER_ID), "before any hello the legacy kinds go to the media worker");
+        assert_eq!(route_kind(&t, "transcribe"), None, "an undeclared kind has no worker");
+        t.insert(PYTHON_WORKER_ID.into(), Row { kinds: vec!["transcribe".into(), "pyInfo".into()], ..Default::default() });
+        t.insert(MEDIA_WORKER_ID.into(), Row { kinds: vec!["hashFile".into(), "probeMeta".into()], ..Default::default() });
+        assert_eq!(route_kind(&t, "transcribe").as_deref(), Some(PYTHON_WORKER_ID));
+        assert_eq!(route_kind(&t, "probeMeta").as_deref(), Some(MEDIA_WORKER_ID));
     }
 }

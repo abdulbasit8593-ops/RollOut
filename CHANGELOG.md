@@ -1,5 +1,11 @@
 # Changelog
 
+## PY-1 — the worker platform grows up: a table of workers, cancel, the Python worker (2026-09-13)
+
+- **A table of workers.** The Rust supervisor runs one loop per worker and routes a task by the kind the worker declared in its hello; `worker_kill` takes any worker id; the Processes tab lists every row.
+- **The Python worker.** `src-tauri/python/worker/broll_worker.py` speaks the app's NDJSON wire (`pyInfo`, `probeAudio`, `transcribe`); Rust discovers the interpreter (a `python/.venv` next to the app / in the resources / the repo in dev, or `PYTHON_WORKER_EXE`) and spawns it — the webview still cannot run programs. `node scripts/setup-python.mjs` makes the venv from `src-tauri/python/requirements.txt` (faster-whisper, Demucs, torch).
+- **Cancel, progress, timeouts.** The wire gained `cancel {taskId}`; the client is per-worker, hands progress to the caller, takes a per-task timeout and an abort signal, and cancels a timed-out task on the worker.
+
 ## Studio: drop previews, overlap bubbles up, the playhead glow fixed (2026-09-13)
 
 - A clip dragged onto another lane is previewed there at lower opacity; a Media drag shows the card's picture in the ghost and a dashed preview of the clip where it would land.

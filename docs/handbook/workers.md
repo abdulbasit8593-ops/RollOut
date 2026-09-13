@@ -24,7 +24,22 @@ Settings → the **"Fingerprint files with the worker process"** boolean (`kerne
 
 - `BCV_WORKER_DISABLE=1` (set before launch) skips the supervisor entirely.
 - No binary found? Run `node scripts/build-worker.mjs` once — it builds the worker and places `src-tauri/binaries/media-worker-<triple>.exe` where both `tauri dev` and `tauri build` (via `bundle.externalBin`) find it. `verify.sh` runs it for you.
-- `probeMeta` exists in the protocol as a stated stub (`{notImplemented: true}`) — the slot where ffmpeg-grade probing plugs in later. The protocol is language-agnostic: a Node or ffmpeg worker speaks the same NDJSON to the same supervisor.
+- `probeMeta` exists in the protocol as a stated stub (`{notImplemented: true}`) — the slot where ffmpeg-grade probing plugs in later. The protocol is language-agnostic: the Python worker (below) is the second speaker of the same NDJSON to the same supervisor.
+
+## A table of workers, and the Python one (PY-1, 2026-09-13)
+
+The supervisor runs **one supervise loop per worker** now; every worker declares its task kinds in `hello`, and `worker_task` routes a task to the worker that declared its kind (the media worker's own kinds route there even before its hello). Two workers today:
+
+| worker | what | where it comes from |
+| --- | --- | --- |
+| `media-worker` | `hashFile`, `probeMeta` | the Rust binary (`scripts/build-worker.mjs`) |
+| `python-worker` | `pyInfo`, `probeAudio`, `transcribe` | a Python interpreter running `src-tauri/python/worker/broll_worker.py` |
+
+**Python is discovered by Rust, never named by the webview** (C23 stays: the webview cannot run programs). The interpreter must be a venv at `python/.venv` under one of the roots — next to the app exe, the app's resource dir, or (debug builds only) the repo's `src-tauri` — or the file `PYTHON_WORKER_EXE` points at. A bare `python` on PATH is never used: an unknown interpreter with unknown packages is not a worker. `node scripts/setup-python.mjs` makes the venv (`--cuda` for the CUDA torch wheels) from `src-tauri/python/requirements.txt`; the worker script ships as a bundle resource (`python/worker/*`). Missing venv → the Processes row says so, and the model nodes refuse with the same sentence.
+
+**The wire grew `cancel {taskId}`** (supervisor → worker): the worker answers the task with a `CANCELLED` result. The client (`src/kernel/workers/client.ts`) is per-worker now — `available(workerId)`, `workerFor(kind)`, `request(kind, payload, { timeoutMs, onProgress, signal })` (a transcription runs minutes: the caller sets the timeout, sees the worker's progress, and an aborted signal cancels on the worker), `cancel(taskId)`. A crash rejects only that worker's tasks. `unavailable` carries `workerId`.
+
+**The Python worker** (`broll_worker.py`) mirrors the Rust one: hello, a heartbeat thread, one task at a time on a worker thread (the heartbeat never stops while a model loads), `cancel` checked between transcription segments, exit on stdin EOF. Heavy imports happen inside a task, so a missing package fails one task with an install hint instead of killing the worker.
 
 ## Killing and watching
 

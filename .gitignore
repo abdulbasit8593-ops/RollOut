@@ -4,3 +4,5 @@ src-tauri/target
 *.local
 *.code-workspace
 src-tauri/binaries
+src-tauri/python/.venv
+__pycache__

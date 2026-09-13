@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+/**
+ * PY-2: make the Python environment the model worker runs in —
+ * src-tauri/python/.venv, from src-tauri/python/requirements.txt. The Rust
+ * supervisor looks for exactly this venv (python/.venv next to the app exe,
+ * in the resources, or — dev builds — in the repo); nothing on PATH is ever
+ * used as the worker. Run once; re-run after editing requirements.txt.
+ *
+ *   node scripts/setup-python.mjs            # CPU torch (works everywhere, slow for large-v3)
+ *   node scripts/setup-python.mjs --cuda     # installs the CUDA 12 torch wheels first
+ *
+ * The first transcription downloads the Whisper model (~3 GB for large-v3,
+ * ~1.6 GB for large-v3-turbo) into the HuggingFace cache; Demucs downloads
+ * htdemucs (~80 MB) on first use.
+ */
+import { execSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const pyDir = join(root, "src-tauri", "python");
+const venv = join(pyDir, ".venv");
+const win = process.platform === "win32";
+const venvPy = win ? join(venv, "Scripts", "python.exe") : join(venv, "bin", "python");
+const cuda = process.argv.includes("--cuda");
+
+/** the first interpreter that answers: the Windows launcher, then python3 / python */
+function findPython() {
+  const tries = win ? [["py", ["-3"]], ["python", []]] : [["python3", []], ["python", []]];
+  for (const [cmd, args] of tries) {
+    const r = spawnSync(cmd, [...args, "--version"], { encoding: "utf8" });
+    if (r.status === 0 && /Python 3\.(1[0-9]|9)/.test(r.stdout + r.stderr)) return { cmd, args };
+  }
+  return null;
+}
+
+if (!existsSync(venvPy)) {
+  const py = findPython();
+  if (!py) {
+    console.error("No Python 3.9+ found. Install Python 3.11 from python.org (tick 'Add to PATH'), then run this again.");
+    process.exit(1);
+  }
+  console.log(`== creating ${venv} with ${py.cmd} ${py.args.join(" ")}`);
+  execSync(`${py.cmd} ${py.args.join(" ")} -m venv "${venv}"`, { stdio: "inherit" });
+}
+console.log("== upgrading pip");
+execSync(`"${venvPy}" -m pip install --upgrade pip`, { stdio: "inherit" });
+if (cuda) {
+  console.log("== installing CUDA torch (cu124 wheels)");
+  execSync(`"${venvPy}" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124`, { stdio: "inherit" });
+}
+console.log("== installing the requirements");
+execSync(`"${venvPy}" -m pip install -r "${join(pyDir, "requirements.txt")}"`, { stdio: "inherit" });
+console.log("== checking the worker starts");
+const r = spawnSync(venvPy, ["-c", "import faster_whisper, sys; print('faster-whisper', faster_whisper.__version__); import importlib; print('demucs', bool(importlib.util.find_spec('demucs')))"], { encoding: "utf8" });
+process.stdout.write(r.stdout + r.stderr);
+console.log(`== ready: ${venvPy}\n   Restart the app — the Processes tab lists python-worker, and the Transcribe node can run.`);

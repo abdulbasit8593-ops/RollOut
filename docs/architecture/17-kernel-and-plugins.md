@@ -762,6 +762,21 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | An overlapping move on an overlay track bubbles UP (`trackWithRoom`: the nearest track above of the same kind with room, else a new track right above); the main track keeps its magnet / refusal; companions still refuse | The user's rule for overlaps; the main track's layout is its own contract | Refusing (the FP2-4 rule); bubbling down |
 | 2026-09-13 | Posters are repaired on canvas open (a sweep) and on a failed decode (`PosterImg.onFail`), one attempt per card per session | FP3-0 proved posters at generation time only; existing cards kept their empty blob | Regenerating; a manual "fix thumbnails" button |
 
+### PY-1 — the worker platform: a table of workers, cancel, the Python worker (2026-09-13)
+
+- **What was asked**: Python nodes that run models on the user's laptop, starting with word-level transcription that also handles songs. The repo's docs never designed Python nodes (the only Python in the product story was FlowPilot, an external HTTP peer); what they DID bless is a language-agnostic worker under the Rust supervisor ("a Node or ffmpeg worker speaks the same NDJSON") — this phase builds on that seam.
+- **As built**: `WorkerSpec` + one supervise loop per worker, kind routing, `worker_cancel`, the Python discovery rules, `bundle.resources` for the script, the Python worker, the setup script; the wire's `cancel`, the per-worker client with progress / timeouts / abort.
+
+**PY-1 decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-13 | The Python interpreter is discovered by Rust from fixed roots (a `python/.venv` next to the exe / in the resources / the repo in debug) or `PYTHON_WORKER_EXE`; never a PATH `python`, never a path the webview names | C23: the webview must stay unable to run programs — a webview-set interpreter path would be exactly that; a PATH python with unknown packages is not a worker | A `python.interpreter` setting; `tauri-plugin-shell` |
+| 2026-09-13 | Tasks route by the kinds each worker declared in its hello (the media worker's own kinds route there before its hello); an undeclared kind is `WORKER_UNAVAILABLE` at the client | One `worker_task` command for every worker; the client never guesses a worker for a kind it has not seen | A `workerId` parameter on every request |
+| 2026-09-13 | `cancel {taskId}` joins the wire; a timed-out task is cancelled on the worker too | A transcription runs minutes; without cancel a timed-out task would keep the worker busy for the caller who gave up | Killing the worker process |
+| 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
+| 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

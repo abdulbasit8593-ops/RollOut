@@ -48,7 +48,7 @@ function narrate(evt: SupervisorEvent): void {
       term.error("worker", `${evt.workerId} gave up after 3 restarts — hashing falls back to the app until the next launch`);
       break;
     case "unavailable":
-      term.info("worker", `no worker process: ${evt.reason}`);
+      term.info("worker", `${evt.workerId ? `${evt.workerId}: ` : "no worker process: "}${evt.reason}`);
       break;
     case "log":
       (term[evt.level] ?? term.info)("worker", evt.text);
@@ -100,7 +100,7 @@ export async function startWorkerBridge(): Promise<void> {
       applyWorkerEvent(evt);
       narrate(evt);
       if (LIFECYCLE.has(evt.type)) {
-        const workerId = "workerId" in evt ? evt.workerId : "media-worker";
+        const workerId = ("workerId" in evt && evt.workerId) || "media-worker";
         eventHub.emit("worker.statusChanged", { workerId, state: hubState(evt) });
       }
     });
@@ -113,16 +113,13 @@ export async function startWorkerBridge(): Promise<void> {
     } else {
       // a hollow row (spawned, no hello yet) must NOT become a synthetic
       // hello — the client would go available with zero kinds
-      const live = info.workers.find((w) => (w.state === "running" || w.state === "unresponsive") && w.version !== "");
-      const gone = info.workers.find((w) => w.state === "dead" || w.state === "unavailable");
-      if (live) inject({ type: "hello", workerId: live.workerId, kinds: live.kinds, pid: live.pid, version: live.version });
-      else if (gone)
-        inject(
-          gone.state === "dead"
-            ? { type: "dead", workerId: gone.workerId }
-            : { type: "unavailable", reason: gone.reason || "no worker binary — run scripts/build-worker.mjs" },
-        );
-      // otherwise: still starting — the real hello arrives momentarily
+      // PY-1: one seed per worker ROW (the supervisor runs a table of them)
+      for (const w of info.workers) {
+        if ((w.state === "running" || w.state === "unresponsive") && w.version !== "") inject({ type: "hello", workerId: w.workerId, kinds: w.kinds, pid: w.pid, version: w.version });
+        else if (w.state === "dead") inject({ type: "dead", workerId: w.workerId });
+        else if (w.state === "unavailable") inject({ type: "unavailable", workerId: w.workerId, reason: w.reason || "no worker binary — run scripts/build-worker.mjs" });
+        // otherwise: still starting — the real hello arrives momentarily
+      }
     }
   } catch {
     // the import or transport itself failed — record the honest state directly

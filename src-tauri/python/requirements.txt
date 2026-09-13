@@ -1,0 +1,13 @@
+# The Python model worker of B-Roll Canvas (src-tauri/python/worker/broll_worker.py).
+# Install into src-tauri/python/.venv with `node scripts/setup-python.mjs`.
+#
+# faster-whisper: Whisper on CTranslate2 — word timestamps, int8 on a CPU, float16 on CUDA.
+# PyAV comes with it and decodes the VIDEO file's audio directly (no ffmpeg on the machine).
+faster-whisper>=1.1.0
+# Demucs separates the vocals from the music before transcribing a song (optional at runtime —
+# the worker transcribes the mix when it is missing). torch is CPU by default; for a CUDA GPU
+# install torch/torchaudio from https://pytorch.org/get-started/locally/ FIRST, then the rest.
+demucs>=4.0.1
+torch>=2.2
+torchaudio>=2.2
+numpy>=1.26
