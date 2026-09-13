@@ -123,6 +123,19 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `terminal.resetFilters` *(plugin: terminal)* | — | none | always | yes | Clear the level, topic, channel and search filters. |
 | `terminal.read` *(plugin: terminal)* | `limit` `level?` `topic?` `query?` | none | always | yes | The last N lines that match the current filters (or the ones given) — what a person sees in the drawer, for an agent. Never includes secrets (the log never carries them). |
 
+## `py.*` (the python-models plugin, 2026-09-13)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `py.addNode` *(plugin: python-models)* | `type` `pos?` | internal | canvasOpen | yes | Add a Transcribe (Whisper) card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released). |
+| `py.setParams` *(plugin: python-models)* | `nodeId` `patch` | none | canvasOpen | yes | Set a Transcribe card's model, language or vocal separation. Not undoable — matches the settings pills. |
+| `py.insertAudioNode` *(plugin: python-models)* | `edgeId` | internal | canvasOpen | yes | Replace a video → transcriber connection with video → Audio card → transcriber: the Audio card stands for the video's sound (its waveform) and is what the model reads. Dispatched automatically when a video is connected to a Transcribe card. |
+| `py.transcribe` *(plugin: python-models)* | `nodeId` | internal | canvasOpen | yes | Run a Transcribe card now: the connected video's audio goes to the Python worker (Whisper, word timestamps; Demucs for songs) and a Word-timeline card appears to its right. The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing. |
+| `py.getTranscript` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The words (text, start, end, probability), segments and language of a Word-timeline card. |
+| `py.transcriptSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The Word-timeline card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words). |
+| `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt). |
+| `py.info` *(plugin: python-models)* | — | none | always | yes | What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running. |
+
 ## `library.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

@@ -2770,3 +2770,49 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .tl-playhead::before { content: ""; position: absolute; top: 0; left: -6px; border: 6px solid transparent; border-top: 8px solid var(--accent); }
 .tl-hoverline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--text-dim); pointer-events: none; z-index: 5; }
 .tl-snapline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--warn); pointer-events: none; z-index: 7; }
+
+/* ---- python-models (PY-3, 2026-09-13): the Audio / Transcribe / Word-timeline cards ---- */
+.py-node { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius-card); overflow: hidden; }
+.py-node.running { border-color: var(--accent-55); }
+.py-node.failed { border-color: var(--danger); }
+.py-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--text); }
+.py-head .grow, .py-foot .grow, .py-transcript-head .grow, .py-wordlist-facts .grow { flex: 1; }
+.py-chip { font-size: 9.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-faint); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 1px 6px; }
+.py-body { display: flex; flex-direction: column; gap: 6px; padding: 8px; flex: 1 1 auto; min-height: 0; }
+.py-row { display: flex; gap: 6px; }
+.py-row > * { flex: 1 1 0; min-width: 0; }
+.py-select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; font-size: 11px; padding: 4px 6px; outline: 0; width: 100%; }
+.py-select:focus { border-color: var(--border-strong); }
+.py-state { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+.py-state.done { color: var(--ok); }
+.py-state.failed { color: var(--danger); white-space: pre-wrap; word-break: break-word; max-height: 54px; overflow: auto; }
+.py-progress { position: relative; height: 18px; border-radius: var(--radius-sm); background: var(--bg-well); overflow: hidden; }
+.py-progress-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-soft); transition: width 0.3s ease; }
+.py-progress-note { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 8px; font-size: 10.5px; color: var(--text); }
+.py-foot { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--border); }
+.py-foot .run-btn:disabled { opacity: 0.4; cursor: default; }
+.py-wave-box { flex: 1 1 auto; min-height: 0; padding: 6px 8px 8px; display: flex; }
+.py-wave { width: 100%; height: 100%; min-height: 36px; color: var(--wave); }
+/* the Word-timeline card */
+.py-transcript { display: flex; flex-direction: column; }
+.py-transcript-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 11px; color: var(--text); border-bottom: 1px solid var(--border); background: var(--panel); }
+.py-transcript-head .icon-btn { width: 20px; height: 20px; }
+.py-transcript-pic { position: relative; flex: 1 1 auto; min-height: 0; background: var(--bg-deep); overflow: hidden; }
+.py-transcript-pic .poster { width: 100%; height: 100%; object-fit: contain; display: block; }
+.py-words { flex: 0 0 auto; padding: 4px 8px 6px; background: var(--bg-well); border-top: 1px solid var(--border); }
+.py-words-axis { position: relative; height: 22px; background: var(--bg-deep); border-radius: var(--radius-sm); overflow: hidden; }
+.py-word { position: absolute; top: 4px; bottom: 4px; background: var(--text-faint); border-radius: 2px; opacity: 0.55; cursor: pointer; }
+.py-word.past { background: var(--text-soft-2); opacity: 0.7; }
+.py-word.on { background: var(--accent); opacity: 1; box-shadow: 0 0 6px var(--accent-55); }
+.py-words-cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
+.py-words-now { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: 11px; }
+.py-words-time { font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); }
+.py-words-text { color: var(--text-bright); font-weight: 600; }
+/* the Inspector's Words section */
+.py-wordlist-facts { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-dim); margin-bottom: 6px; flex-wrap: wrap; }
+.py-wordlist { max-height: 320px; overflow: auto; display: flex; flex-wrap: wrap; gap: 3px; }
+.py-wordrow { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 6px; border-radius: var(--radius-sm); border: 1px solid transparent; font-size: 11.5px; color: var(--text); background: var(--panel-2); cursor: pointer; }
+.py-wordrow:hover { border-color: var(--border-strong); }
+.py-wordrow.on { background: var(--accent-12); border-color: var(--accent); }
+.py-wordrow-time { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-faint); }
+

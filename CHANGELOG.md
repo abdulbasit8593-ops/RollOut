@@ -1,5 +1,11 @@
 # Changelog
 
+## PY-3 — the transcription nodes (2026-09-13)
+
+- **Three cards from the new `python-models` plugin**: **Transcribe** (Whisper with word timestamps through the Python worker; model / language / vocal-separation controls, Run, the worker's progress, Cancel), **Audio** (the sound of a video, drawn as a waveform — inserted automatically when a video is wired into a transcriber), and the **Word-timeline** card (a VIDEO card carrying every word's start and end, the word strip under the picture lighting the spoken word while the hover preview plays; the Inspector's Words section lists the words, click seeks, Copy SRT / Save .srt…).
+- **Songs**: Demucs separates the vocals before Whisper transcribes (auto when installed). **Audio extraction** happens in the worker (PyAV) — no ffmpeg on the machine; a generated clip is written once under the app's data folder so the worker can open it.
+- Data types `audio` / `sound` (audio | video) / `transcript`; commands `py.addNode`, `py.setParams`, `py.insertAudioNode`, `py.transcribe`, `py.getTranscript`, `py.transcriptSrt`, `py.exportSrt`, `py.info`; the dock's **Transcribe** button.
+
 ## PY-1 — the worker platform grows up: a table of workers, cancel, the Python worker (2026-09-13)
 
 - **A table of workers.** The Rust supervisor runs one loop per worker and routes a task by the kind the worker declared in its hello; `worker_kill` takes any worker id; the Processes tab lists every row.

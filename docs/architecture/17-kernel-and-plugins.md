@@ -777,6 +777,20 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### PY-3 — the transcription nodes (2026-09-13)
+
+- **As built**: the `python-models` plugin — data types, three node types with cards, the Transcribe executor (source resolution through the Audio card, a file for the worker, the worker request with progress / cancel, the result card), eight commands, the Words Inspector section, the automatic Audio card on `canvas.edgeCreated`, docs, tests.
+
+**PY-3 decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-13 | The transcriber's input is a UNION `sound` = audio \| video, and the plugin REPLACES a video edge with video → Audio card → transcriber on `canvas.edgeCreated` | The user: attaching a video must create the audio node automatically — the union lets the drag land, the rewrite gives the card; one undo step | Refusing videos; a hidden audio node |
+| 2026-09-13 | The Audio card references the video's own bytes (its waveform is the app's peaks); audio extraction happens in the worker (PyAV) | No second copy of the media (I16), no ffmpeg on the machine, no WebAudio decode of a whole video in the page | A WAV written by the webview |
+| 2026-09-13 | The Word-timeline card IS a video card (mirrored media fields + words), category results, out port `video` | The user asked for "another video node with a custom timeline"; mirroring makes the Inspector, fullscreen and the Studio pool work unchanged | A transcript-only card; widening `AssetKind` |
+| 2026-09-13 | A generated clip is written ONCE to `$APPDATA/python-models/<nodeId>.<ext>` for the worker; an asset's file is read in place | The worker needs a path; the store's bytes have none; writing once keeps re-runs cheap | Streaming bytes over stdin |
+| 2026-09-13 | The card's progress / status live in node data (background patches) while the run is the kernel's | The card shows the worker's note without a run-registry subscription; the run row stays the audit | A store of run views in the plugin |
+
 ## Vocabulary (Phase 6)
 
 | Name | File | One line |

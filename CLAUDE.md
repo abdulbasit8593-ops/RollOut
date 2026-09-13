@@ -251,7 +251,17 @@
   broll_worker.py` is a bundle resource and `scripts/setup-python.mjs` makes
   the venv; the wire has `cancel`; the client is per-worker
   (`available(workerId)`, `workerFor(kind)`, `request(kind, payload,
-  { timeoutMs, onProgress, signal })`, `cancel`). After FP3-3: the
+  { timeoutMs, onProgress, signal })`, `cancel`). After PY-3: the
+  `python-models` core plugin (`src/plugins/python-models/`, namespace `py`)
+  owns the local model nodes — data types `audio` / `sound` (audio | video) /
+  `transcript` (`ctx.dataTypes.register`), node types `py.audio`,
+  `py.transcribe` (executor `executor.ts` → the worker's `transcribe`),
+  `py.transcript` (a VIDEO card: it MIRRORS the source's media fields —
+  `mirrorMedia`, a reference never a copy — plus `words[]`); a video wired
+  into a transcriber gets `py.insertAudioNode` dispatched from
+  `canvas.edgeCreated`; a generated clip is written once to
+  `$APPDATA/python-models/` for the worker; new local models = a worker kind
+  + a card in this plugin. After FP3-3: the
   Library's canvas embed (`embed.mode === "canvas"`) draws its own head
   (`EmbedHead`: title + search + videos / images toggles) and never mounts
   the inner directory `Sidebar` (the dock hides its generic head for it via

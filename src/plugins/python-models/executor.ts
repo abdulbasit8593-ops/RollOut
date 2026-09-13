@@ -1,0 +1,168 @@
+/**
+ * The Transcribe card's executor (PY-3) — what `gen.run` runs for a
+ * `py.transcribe` node, inside a kernel run:
+ *
+ *   1. find the source: the Audio card on `in` (or a video connected directly)
+ *      → the video card it stands for → a FILE the Python worker can open
+ *      (an asset's path as is; a generated clip's bytes written once to
+ *      $APPDATA/python-models/<nodeId>.<ext>);
+ *   2. ask the Python worker for `transcribe` (its progress feeds the run and
+ *      the card; a cancelled run cancels the task on the worker);
+ *   3. put the result on the canvas: a `py.transcript` card right of the
+ *      transcriber, mirroring the video's media (a reference, I16) plus the
+ *      words, joined by a result edge — one undo step.
+ *
+ * Off the desktop, or without the Python worker, it refuses with the
+ * sentence the Processes tab shows for that worker.
+ */
+import type { Node } from "@xyflow/react";
+import type { NodeExecutor, PluginContext, RunHandle } from "../../kernel/plugins/context";
+import { KernelError } from "../../kernel/protocol/errors";
+import { PYTHON_WORKER_ID } from "../../kernel/protocol/worker";
+import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
+import { canvasStore } from "../../state/canvasStore";
+import { getStorage } from "../../storage/storage";
+import { isTauri } from "../../platform/platform";
+import { getWorkerClient } from "../../worker/wiring";
+import { workerRows } from "../../worker/workersStore";
+import { resultEdge } from "../../canvas/edgeRules";
+import { displayName } from "../../canvas/displayName";
+import { newId } from "../../utils/ids";
+import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
+import { mirrorMedia, type TranscriptResult } from "./transcript";
+
+const TRANSCRIBE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // a long clip on a CPU can take an hour; the worker's cancel is the way out
+
+const nodes = () => canvasStore.getState().nodes;
+const byId = (id: string) => nodes().find((n) => n.id === id);
+const like = (n: Node) => ({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
+
+/** the video card a transcriber will read: through its Audio card, or a video connected directly */
+export function sourceVideoOf(transcriberId: string): { video: Node; audio: Node | null } | null {
+  const edge = canvasStore.getState().edges.find((e) => e.target === transcriberId && (e.targetHandle === "in" || e.targetHandle == null));
+  if (!edge) return null;
+  const src = byId(edge.source);
+  if (!src) return null;
+  if (src.type === NODE_AUDIO) {
+    const v = byId(String((src.data as { sourceNodeId?: string }).sourceNodeId ?? ""));
+    return v && mediaTypeOf(like(v)) === "video" ? { video: v, audio: src } : null;
+  }
+  return mediaTypeOf(like(src)) === "video" ? { video: src, audio: null } : null;
+}
+
+const EXT: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "video/x-matroska": "mkv" };
+
+/** a path on disk the worker can open: the asset's own file, or the stored bytes written once under $APPDATA */
+async function filePathFor(video: Node): Promise<string> {
+  const d = video.data as { path?: string; blobKey?: string; ephemeral?: boolean };
+  if (d.path && !d.ephemeral) return d.path;
+  if (!d.blobKey) throw new KernelError("NOT_READY", "This video has no bytes on this computer (a session-only file) — save it first.", "");
+  const blob = await getStorage().getPoster(d.blobKey);
+  if (!blob) throw new KernelError("NOT_FOUND", "The video's bytes are gone from the store.", d.blobKey);
+  const [{ appDataDir, join }, fs] = await Promise.all([import("@tauri-apps/api/path"), import("@tauri-apps/plugin-fs")]);
+  const dir = await join(await appDataDir(), "python-models");
+  if (!(await fs.exists(dir))) await fs.mkdir(dir, { recursive: true });
+  const path = await join(dir, `${video.id.replace(/[^\w.-]+/g, "_")}.${EXT[blob.type] ?? "mp4"}`);
+  if (!(await fs.exists(path))) await fs.writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+  return path;
+}
+
+function patch(nodeId: string, p: Record<string, unknown>): void {
+  if (byId(nodeId)) canvasStore.getState().updateNodeData(nodeId, p); // a background patch — never a snapshot
+}
+
+/** the sentence behind a missing Python worker (the Processes tab shows the same one) */
+export function pythonUnavailableReason(): string | null {
+  const client = getWorkerClient();
+  if (!client) return "Workers need the desktop app.";
+  if (client.available(PYTHON_WORKER_ID)) return null;
+  const row = workerRows().find((r) => r.workerId === PYTHON_WORKER_ID);
+  return row?.reason || `The Python worker is ${row?.state ?? client.state(PYTHON_WORKER_ID)} — see Processes → Workers.`;
+}
+
+/** insert the word-timeline card right of the transcriber, joined by a result edge — one undo step */
+export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult): string {
+  const cs = canvasStore.getState();
+  const gen = byId(transcriberId);
+  if (!gen) throw new KernelError("NOT_FOUND", "The transcriber left the canvas while the model ran.", "");
+  const vd = video.data as { width?: number; height?: number };
+  const w = 320;
+  const ratio = vd.width && vd.height ? vd.height / vd.width : 16 / 9;
+  const h = Math.round(w * Math.min(ratio, 1.2)) + 64;
+  const gw = (gen.measured?.width as number | undefined) ?? (typeof gen.width === "number" ? gen.width : 280);
+  const id = newId("transcript");
+  const name = `${displayName(like(video), (x) => byId(x)).text} · words`;
+  const node: Node = {
+    id,
+    type: NODE_TRANSCRIPT,
+    position: { x: gen.position.x + gw + 60, y: gen.position.y },
+    width: w,
+    height: h,
+    data: {
+      ...mirrorMedia(video.data as Record<string, unknown>),
+      name,
+      status: "ready",
+      sourceNodeId: video.id,
+      transcriberId,
+      language: result.language,
+      languageProb: result.languageProb,
+      model: result.model,
+      device: result.device,
+      vocalsSeparated: result.vocalsSeparated ?? false,
+      words: result.words,
+      segments: result.segments,
+      transcribedAt: Date.now(),
+    },
+  };
+  cs.snapshot();
+  cs.mutate((d) => ({ nodes: [...d.nodes, node], edges: [...d.edges, resultEdge(transcriberId, id)] }), { snapshot: false });
+  return id;
+}
+
+export const transcribeExecutor: NodeExecutor = async ({ node, run, ctx }) => {
+  await transcribeNode(node.id, run, ctx);
+};
+
+export async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext): Promise<{ transcriptNodeId: string; words: number; language: string }> {
+  const gen = byId(nodeId);
+  if (!gen) throw new KernelError("NOT_FOUND", `No node "${nodeId}" on the open canvas.`, "");
+  const src = sourceVideoOf(nodeId);
+  if (!src) throw new KernelError("NOT_READY", "Connect a video (or an Audio card) to the transcriber first.", "");
+  // the card says why it cannot run (the docs promise it), the command refuses honestly
+  const why = isTauri ? pythonUnavailableReason() : "Transcription needs the desktop app — the Python worker runs there.";
+  if (why) {
+    patch(nodeId, { status: "failed", progressPct: null, progressNote: "", error: why });
+    throw new KernelError("NOT_AVAILABLE", why, "node scripts/setup-python.mjs makes the Python environment; the Processes tab lists the workers.");
+  }
+  const client = getWorkerClient()!;
+  const d = gen.data as { model?: string; language?: string; separateVocals?: string };
+  const settingOr = (v: string | undefined, key: string) => (v && v !== "auto" ? v : (ctx.settings.get<string>(key) ?? "auto"));
+  const params = { model: settingOr(d.model, "model"), language: d.language ?? "auto", separateVocals: settingOr(d.separateVocals, "separateVocals") };
+  patch(nodeId, { status: "running", progressPct: 1, progressNote: "preparing the audio source", error: undefined });
+  run.progress(1, "preparing the audio source");
+  try {
+    const path = await filePathFor(src.video);
+    const ac = new AbortController();
+    run.onCancel(() => ac.abort());
+    ctx.log.info(`transcribing "${displayName(like(src.video), (x) => byId(x)).text}" — model ${params.model}, vocals ${params.separateVocals}`);
+    const result = await client.request<TranscriptResult>("transcribe", { path, ...params }, {
+      timeoutMs: TRANSCRIBE_TIMEOUT_MS,
+      signal: ac.signal,
+      onProgress: (p) => {
+        run.progress(p.pct, p.note);
+        patch(nodeId, { progressPct: p.pct ?? null, progressNote: p.note ?? "" });
+      },
+    });
+    if (!result || !Array.isArray(result.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(result).slice(0, 400));
+    const transcriptNodeId = placeTranscript(nodeId, src.video, result);
+    patch(nodeId, { status: "done", progressPct: 100, progressNote: `${result.words.length} words · ${result.language}`, lastResultNodeId: transcriptNodeId, lastRunAt: Date.now() });
+    ctx.log.info(`transcribed ${result.words.length} words (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})`);
+    ctx.ui.toast(`Transcribed ${result.words.length} words`);
+    return { transcriptNodeId, words: result.words.length, language: result.language };
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    const msg = e instanceof Error ? e.message : String(e);
+    patch(nodeId, { status: code === "CANCELLED" ? "idle" : "failed", progressPct: null, progressNote: code === "CANCELLED" ? "cancelled" : "", error: code === "CANCELLED" ? undefined : msg });
+    throw e;
+  }
+}

@@ -25,6 +25,9 @@ import { HandIcon } from "@phosphor-icons/react/dist/csr/Hand";
 import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
 import { ListNumbersIcon } from "@phosphor-icons/react/dist/csr/ListNumbers";
 import { MagicWandIcon } from "@phosphor-icons/react/dist/csr/MagicWand";
+import { MicrophoneIcon } from "@phosphor-icons/react/dist/csr/Microphone";
+import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
+import { ClosedCaptioningIcon } from "@phosphor-icons/react/dist/csr/ClosedCaptioning";
 import { NoteIcon } from "@phosphor-icons/react/dist/csr/Note";
 import { PaletteIcon } from "@phosphor-icons/react/dist/csr/Palette";
 import { PulseIcon } from "@phosphor-icons/react/dist/csr/Pulse";
@@ -53,7 +56,10 @@ const ICONS: Record<string, IconComponent> = {
   Layers: StackIcon,
   LibraryBig: BooksIcon,
   ListOrdered: ListNumbersIcon,
+  Microphone: MicrophoneIcon,
   MousePointer2: CursorIcon,
+  Waveform: WaveformIcon,
+  Captions: ClosedCaptioningIcon,
   Palette: PaletteIcon,
   Puzzle: PuzzlePieceIcon,
   Settings: GearSixIcon,

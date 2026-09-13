@@ -16,6 +16,7 @@ import * as docsHub from "./docs-hub";
 import * as studio from "./studio";
 import * as library from "./library";
 import * as googleFlowNodes from "./google-flow-nodes";
+import * as pythonModels from "./python-models";
 
 export interface CorePlugin {
   manifest: PluginManifest;
@@ -23,7 +24,7 @@ export interface CorePlugin {
 }
 
 /** Converted in P7.5 order: processes → prompts → settings → terminal. FP1-1 adds the provider plugin last; FP1-6 the Library before it. */
-export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, library, googleFlowNodes];
+export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, library, googleFlowNodes, pythonModels]; // PY-3: the local model nodes
 
 export const DISABLED_CORE_PLUGINS = new Set<string>();
 

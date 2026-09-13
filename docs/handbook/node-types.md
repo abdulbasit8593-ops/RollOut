@@ -68,6 +68,10 @@ description: The node-type and data-type registries of B-Roll Canvas (Phase 6) �
 
 The canvas Inspector shows a node's **sections** by `appliesTo` rules, and the `dataTypes` rule is answered from the manifest: `mediaTypeOf(node)` resolves the node's first non-system out port through `resolvePortType` (an asset by `data.kind`; a generator's out port is kernel-owned, so a generator is not media). Add a port to a manifest and the Inspector follows — see [inspector.md](inspector.md).
 
+## Data types from plugins (PY-3)
+
+A plugin registers its own data types with `ctx.dataTypes.register` (removed on deactivate). The python-models plugin adds `audio` (a clip's sound — the `py.audio` card's output), the union `sound` = `audio | video` (the Transcribe card's input, so a video connects directly and the plugin inserts the Audio card), and `transcript` (the words). Its `py.transcript` card's output is plain `video` — it mirrors its source video's media, so it connects, previews and pools like any clip. An asset with `kind: "audio"` still resolves to nothing (there is no audio ASSET kind); the plugin's Audio card is how audio appears on the canvas.
+
 ## When a type has NO manifest: the I20 placeholder
 
 A node whose `type` is not registered (its plugin is disabled or uninstalled) renders `UnknownNode` (`src/canvas/nodes/UnknownNode.tsx`) — React Flow's unknown-type lane, served as the node-type table's permanent `default`. The card shows the type id, says the data and connections are preserved, and offers an **Open Settings → Plugins** button (a `view.set` command, per I18). The node's data, position, size and edges are kept byte for byte; it stays selectable, movable and deletable; hidden generic handles keep its stored edges *drawing*; and re-enabling the plugin restores the real card. A canvas never crashes or loses work because a plugin is missing (I20; `tests/unknownNodeType.test.ts`).

@@ -1,0 +1,223 @@
+/**
+ * The py.* commands (PY-3). Every gesture on the cards is one of these:
+ *   py.addNode          a Transcribe / Audio card at a position (the dock button)
+ *   py.setParams        a Transcribe card's model / language / vocals
+ *   py.insertAudioNode  replace a video → transcriber edge with video → Audio → transcriber
+ *                       (dispatched automatically when a video is connected)
+ *   py.transcribe       run a Transcribe card (= gen.run through its executor)
+ *   py.getTranscript    the words of a Word-timeline card
+ *   py.transcriptSrt    the same as SubRip text
+ *   py.exportSrt        UI: save the SubRip file through a dialog
+ *   py.info             what the Python environment can do (versions, CUDA, cached models)
+ */
+import { z } from "zod";
+import type { Node } from "@xyflow/react";
+import type { PluginContext } from "../../kernel/plugins/context";
+import { KernelError } from "../../kernel/protocol/errors";
+import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
+import { getNodeType } from "../../kernel/registry/nodeTypes";
+import { canvasStore } from "../../state/canvasStore";
+import { isTauri } from "../../platform/platform";
+import { getWorkerClient } from "../../worker/wiring";
+import { displayName } from "../../canvas/displayName";
+import { newId } from "../../utils/ids";
+import type { FlowEdgeData } from "../../types";
+import { LANGUAGES, NODE_AUDIO, NODE_TRANSCRIBE, NODE_TRANSCRIPT, VOCALS, WHISPER_MODELS } from "./nodeTypes";
+import { pythonUnavailableReason, transcribeNode } from "./executor";
+import { toSrt, type Segment, type Word } from "./transcript";
+
+const nodeId = z.string().describe("node id (graph.get lists them)");
+const nodes = () => canvasStore.getState().nodes;
+const byId = (id: string) => nodes().find((n) => n.id === id);
+const like = (n: Node) => ({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
+
+function requireNode(id: string, type?: string): Node {
+  const n = byId(id);
+  if (!n) throw new KernelError("NOT_FOUND", `No node "${id}" on the open canvas.`, "");
+  if (type && n.type !== type) throw new KernelError("UNSUPPORTED_NODE", `"${id}" is a ${n.type}, not a ${type}.`, "");
+  return n;
+}
+
+/** a video-family source for the transcriber: a video card, or the plugin's own transcript card (it mirrors a video) */
+const isVideoSource = (n: Node) => mediaTypeOf(like(n)) === "video";
+
+const SIZES: Record<string, { w: number; h: number }> = { [NODE_TRANSCRIBE]: { w: 280, h: 170 }, [NODE_AUDIO]: { w: 240, h: 96 } };
+
+export function registerPyCommands(ctx: PluginContext): void {
+  ctx.commands.register(
+    {
+      name: "addNode",
+      title: "Add a model card",
+      description: "Add a Transcribe (Whisper) card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released).",
+      params: z.object({ type: z.enum([NODE_TRANSCRIBE, NODE_AUDIO]).describe("py.transcribe | py.audio"), pos: z.object({ x: z.number(), y: z.number() }).optional().describe("flow position; default: near the top-left of the graph") }),
+      result: z.object({ nodeId: z.string() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ type, pos }) => {
+      const m = getNodeType(type);
+      if (!m) throw new KernelError("NOT_FOUND", `The node type ${type} is not registered.`, "");
+      const cs = canvasStore.getState();
+      const at = pos ?? { x: Math.min(0, ...cs.nodes.map((n) => n.position.x)) - 340, y: Math.min(0, ...cs.nodes.map((n) => n.position.y)) };
+      const id = newId(type.split(".").pop() ?? "node");
+      const size = SIZES[type] ?? { w: 260, h: 120 };
+      cs.snapshot();
+      cs.mutate((d) => ({ nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { id, type, position: at, width: size.w, height: size.h, selected: true, data: { ...m.defaults } } as Node], edges: d.edges }), { snapshot: false });
+      return { nodeId: id };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "setParams",
+      title: "Transcribe settings",
+      description: "Set a Transcribe card's model, language or vocal separation. Not undoable — matches the settings pills.",
+      params: z.object({ nodeId, patch: z.object({ model: z.enum(WHISPER_MODELS), language: z.enum(LANGUAGES), separateVocals: z.enum(VOCALS) }).partial().strict() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id, patch }) => {
+      requireNode(id, NODE_TRANSCRIBE);
+      canvasStore.getState().updateNodeData(id, patch);
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "insertAudioNode",
+      title: "Insert the Audio card",
+      description: "Replace a video → transcriber connection with video → Audio card → transcriber: the Audio card stands for the video's sound (its waveform) and is what the model reads. Dispatched automatically when a video is connected to a Transcribe card.",
+      params: z.object({ edgeId: z.string().describe("the edge from the video card into the transcriber's `in`") }),
+      result: z.object({ audioNodeId: z.string() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ edgeId }) => {
+      const cs = canvasStore.getState();
+      const edge = cs.edges.find((e) => e.id === edgeId);
+      if (!edge) throw new KernelError("NOT_FOUND", `No edge "${edgeId}".`, "");
+      const src = requireNode(edge.source);
+      const dst = requireNode(edge.target, NODE_TRANSCRIBE);
+      if (src.type === NODE_AUDIO) throw new KernelError("REJECTED", "That connection already goes through an Audio card.", "");
+      if (!isVideoSource(src)) throw new KernelError("UNSUPPORTED_NODE", "Only a video card gets an Audio card inserted.", "");
+      const sw = (src.measured?.width as number | undefined) ?? (typeof src.width === "number" ? src.width : 200);
+      const size = SIZES[NODE_AUDIO];
+      const x = Math.round((src.position.x + sw + dst.position.x) / 2 - size.w / 2);
+      const audioId = newId("audio");
+      const name = `${displayName(like(src), (i) => byId(i)).text} · audio`;
+      const ref = (source: string, target: string): { id: string; type: string; source: string; sourceHandle: string; target: string; targetHandle: string; data: FlowEdgeData } => ({ id: newId("edge"), type: "flow", source, sourceHandle: "out", target, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } });
+      cs.snapshot();
+      cs.mutate(
+        (d) => ({
+          nodes: [...d.nodes, { id: audioId, type: NODE_AUDIO, position: { x, y: src.position.y }, width: size.w, height: size.h, data: { name, sourceNodeId: src.id } } as Node],
+          edges: [...d.edges.filter((e) => e.id !== edgeId), ref(src.id, audioId), ref(audioId, dst.id)],
+        }),
+        { snapshot: false },
+      );
+      return { audioNodeId: audioId };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "transcribe",
+      title: "Transcribe",
+      description: "Run a Transcribe card now: the connected video's audio goes to the Python worker (Whisper, word timestamps; Demucs for songs) and a Word-timeline card appears to its right. The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing.",
+      params: z.object({ nodeId }),
+      result: z.object({ transcriptNodeId: z.string(), words: z.number(), language: z.string() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    async ({ nodeId: id }) => {
+      requireNode(id, NODE_TRANSCRIBE);
+      const run = ctx.runs.start("py.transcribe", `Transcribe ${displayName(like(byId(id)!), (i) => byId(i)).text}`, { nodeId: id });
+      try {
+        const out = await transcribeNode(id, run, ctx);
+        run.done();
+        return out;
+      } catch (e) {
+        run.fail(e);
+        throw e;
+      }
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "getTranscript",
+      title: "Read a transcript",
+      description: "The words (text, start, end, probability), segments and language of a Word-timeline card.",
+      params: z.object({ nodeId }),
+      result: z.object({ language: z.string(), durationSec: z.number().optional(), words: z.array(z.object({ text: z.string(), start: z.number(), end: z.number(), prob: z.number().optional() })), segments: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })) }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id }) => {
+      const d = requireNode(id, NODE_TRANSCRIPT).data as { language?: string; durationSec?: number; words?: Word[]; segments?: Segment[] };
+      return { language: d.language ?? "", ...(d.durationSec !== undefined ? { durationSec: d.durationSec } : {}), words: d.words ?? [], segments: d.segments ?? [] };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "transcriptSrt",
+      title: "Transcript as SRT",
+      description: "The Word-timeline card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words).",
+      params: z.object({ nodeId }),
+      result: z.object({ srt: z.string() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id }) => {
+      const d = requireNode(id, NODE_TRANSCRIPT).data as { words?: Word[]; segments?: Segment[] };
+      return { srt: toSrt({ words: d.words ?? [], segments: d.segments }) };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "exportSrt",
+      title: "Export subtitles (.srt)…",
+      description: "Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt).",
+      params: z.object({ nodeId }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: false,
+    },
+    async ({ nodeId: id }) => {
+      const n = requireNode(id, NODE_TRANSCRIPT);
+      const d = n.data as { words?: Word[]; segments?: Segment[]; name?: string };
+      if (!isTauri) throw new KernelError("NOT_AVAILABLE", "Saving a file needs the desktop app.", "Copy the text with py.transcriptSrt instead.");
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+      const path = await save({ defaultPath: `${(d.name ?? "subtitles").replace(/[^\w.-]+/g, "_")}.srt`, filters: [{ name: "SubRip subtitles", extensions: ["srt"] }] });
+      if (!path) return;
+      await writeTextFile(path, toSrt({ words: d.words ?? [], segments: d.segments }));
+      ctx.ui.toast(`Saved ${path}`);
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "info",
+      title: "Python environment",
+      description: "What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running.",
+      params: z.object({}),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async () => {
+      if (!isTauri) throw new KernelError("NOT_AVAILABLE", "Workers need the desktop app.", "");
+      const why = pythonUnavailableReason();
+      if (why) throw new KernelError("NOT_AVAILABLE", why, "node scripts/setup-python.mjs makes the Python environment.");
+      return (await getWorkerClient()!.request("pyInfo", {}, { timeoutMs: 30_000 })) as Record<string, unknown>;
+    },
+  );
+}
