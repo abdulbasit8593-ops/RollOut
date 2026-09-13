@@ -7,9 +7,15 @@
  * insertion line) and hands it the ids on release. The drop is ONE
  * `studio.dropClips`. No HTML5 drag events (Tauri swallows them on Windows).
  */
+/** what the timeline draws where the drop would land */
+export interface DropPreview {
+  posterUrl: string | null;
+  durationSec: number;
+}
+
 export interface PoolDropSink {
   /** the pointer moved: true when it is over the lanes (the sink shows where the drop would land) */
-  hover(x: number, y: number): boolean;
+  hover(x: number, y: number, preview?: DropPreview): boolean;
   /** the pointer left the lanes, or the drag ended without a drop */
   leave(): void;
   /** released over the lanes */

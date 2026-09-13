@@ -56,11 +56,13 @@ function PoolCard({ e }: { e: PoolEntry }) {
         if (ev.button !== 0 || (ev.target as HTMLElement).closest("button")) return;
         const sel = useStudio.getState().selected;
         const ids = selected && sel.length > 0 ? sel : [e.nodeId];
+        const preview = { posterUrl, durationSec: e.meta.durationSec ?? 5 };
         startPointerDrag(ev, {
           label: ids.length > 1 ? `${ids.length} clips` : e.name,
+          image: posterUrl,
           onMove: (m) => {
             setHovered(false);
-            poolDropSink()?.hover(m.clientX, m.clientY);
+            poolDropSink()?.hover(m.clientX, m.clientY, preview);
           },
           onDrop: (m) => poolDropSink()?.drop(m.clientX, m.clientY, ids),
           onEnd: () => poolDropSink()?.leave(),

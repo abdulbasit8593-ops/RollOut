@@ -9,7 +9,7 @@
  * playhead (studio.setSettings toggles it). The ruler's wheel zooms with Ctrl
  * and scrolls without.
  */
-import { setPoolDropSink } from "./poolDrag";
+import { setPoolDropSink, type DropPreview } from "./poolDrag";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
@@ -77,6 +77,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
   const selection = useTimeline((s) => s.selection);
   const transport = useTimeline((s) => s.transport);
   const lanesRef = useRef<HTMLDivElement | null>(null);
+  const headsRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
@@ -88,7 +89,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
   // a Media drop makes a NEW track where the pointer is: over a lane → a track of that lane's family inserted THERE (video above
   // the main track, audio below); above every lane → a video track on top; below every lane → an audio track at the bottom.
   // The clips start at the pointer's time. The snapline shows the landing time, the target lane the insertion.
-  const [poolDrop, setPoolDrop] = useState<{ sec: number; kind: "video" | "audio"; index: number; y: number } | null>(null);
+  const [poolDrop, setPoolDrop] = useState<{ sec: number; kind: "video" | "audio"; index: number; y: number; preview?: DropPreview } | null>(null);
   const dropTargetAt = (clientY: number): { kind: "video" | "audio"; index: number; y: number } => {
     const el = lanesRef.current;
     const boundary = doc.tracks.findIndex((t) => t.main);
@@ -152,14 +153,14 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
       return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     };
     setPoolDropSink({
-      hover: (x, y) => {
+      hover: (x, y, preview) => {
         if (!inside(x, y)) {
           setPoolDrop(null);
           return false;
         }
         const target = sinkRef.current.dropTargetAt(y);
         const sec = Math.round(sinkRef.current.secAt(x) * 1000) / 1000;
-        setPoolDrop((p) => (p && p.sec === sec && p.kind === target.kind && p.index === target.index ? p : { sec, ...target }));
+        setPoolDrop((p) => (p && p.sec === sec && p.kind === target.kind && p.index === target.index ? p : { sec, ...target, preview }));
         return true;
       },
       leave: () => setPoolDrop(null),
@@ -395,6 +396,8 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
     tickEls.push({ x: t * pxPerSec, label: major ? fmtTime(t) : null });
   }
   const undoDepth = useTimeline((s) => s.rev); // re-render on every committed step
+  // 2026-09-13: while a clip is dragged onto ANOTHER lane, its box is previewed there at lower opacity (the original stays dashed)
+  const dragClip = drag?.kind === "move" && drag.trackId !== drag.originTrack ? doc.tracks.flatMap((x) => x.clips).find((c) => c.id === drag.clipId) ?? null : null;
 
   return (
     <div className="tl-editor">
@@ -480,9 +483,19 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
       </div>
 
       <div className="tl-body">
-        <div className="tl-headers" style={{ width: HEADER_W }}>
+        <div
+          className="tl-headers"
+          style={{ width: HEADER_W }}
+          onWheel={(e) => {
+            // 2026-09-13: a wheel over the track headers scrolls the tracks (headers + lanes) vertically
+            const el = lanesRef.current;
+            if (!el) return;
+            el.scrollTop += e.deltaY;
+            e.preventDefault();
+          }}
+        >
           <div className="tl-ruler-corner" title="Hover a track header for + (a track above or below it)" />
-          <div className="tl-track-heads" style={{ paddingTop: padTop }}>
+          <div className="tl-track-heads" ref={headsRef} style={{ paddingTop: padTop }}>
             {doc.tracks.map((t, i) => (
               <TrackHeader key={t.id} track={t} height={laneH(t)} index={i} boundary={doc.tracks.findIndex((x) => x.main)} count={doc.tracks.length} />
             ))}
@@ -498,6 +511,9 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
           onPointerLeave={() => {
             glowPlayhead(null);
             useTimeline.getState().setTransport({ hoverSec: null });
+          }}
+          onScroll={(e) => {
+            if (headsRef.current) headsRef.current.scrollTop = e.currentTarget.scrollTop; // the headers follow the lanes' vertical scroll
           }}
         >
           <div className="tl-content" style={{ width: contentW }}>
@@ -550,6 +566,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
             <div className="tl-tracks" style={{ paddingTop: padTop }}>
             {doc.tracks.map((t) => (
               <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: laneH(t) }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
+                {dragClip && drag?.kind === "move" && drag.trackId === t.id && <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />}
                 {t.clips.map((c) => {
                   const d = drag;
                   let start = c.startSec;
@@ -588,7 +605,13 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
             {poolDrop && (
               <>
                 <div className="tl-snapline pool" style={{ left: poolDrop.sec * pxPerSec }} />
-                <div className={`tl-drop-line ${poolDrop.kind}`} style={{ top: poolDrop.y + RULER_H + padTop - (poolDrop.index >= doc.tracks.length ? 0 : 0) }} title={`a new ${poolDrop.kind} track here, from ${fmtTime(poolDrop.sec)}`} />
+                <div className={`tl-drop-line ${poolDrop.kind}`} style={{ top: poolDrop.y + RULER_H + padTop }} title={`a new ${poolDrop.kind} track here, from ${fmtTime(poolDrop.sec)}`} />
+                {poolDrop.preview && (
+                  <div
+                    className="tl-drop-preview"
+                    style={{ left: poolDrop.sec * pxPerSec, width: Math.max(6, poolDrop.preview.durationSec * pxPerSec), top: poolDrop.y + RULER_H + padTop - 22, backgroundImage: poolDrop.preview.posterUrl ? `url("${poolDrop.preview.posterUrl}")` : undefined }}
+                  />
+                )}
               </>
             )}
             <div className="tl-playhead" ref={playheadRef} style={{ left: transport.playheadSec * pxPerSec }}>
@@ -807,6 +830,12 @@ function ClipWave({ clip, width }: { clip: Clip; width: number }) {
     }
   }, [peaks, width, clip.inSec, clip.outSec, clip.sourceDurationSec]);
   return <canvas ref={ref} className="tl-wave" />;
+}
+
+/** the dragged clip on its destination lane, at lower opacity (2026-09-13) */
+function MovePreview({ clip, left, width }: { clip: Clip; left: number; width: number }) {
+  const poster = usePosterUrl(clip.kind === "video" || clip.kind === "image" ? clip.posterKey : undefined);
+  return <div className={`tl-clip preview ${clip.kind}`} style={{ left, width, backgroundImage: poster ? `url("${poster}")` : undefined }} />;
 }
 
 function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void }) {

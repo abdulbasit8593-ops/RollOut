@@ -16,6 +16,8 @@ const CLICK_DISTANCE = 5;
 
 export interface PointerDragArgs {
   label: string;
+  /** a picture for the ghost (a card's poster) — the label goes under it */
+  image?: string | null;
   /** every move past the threshold */
   onMove?: (e: PointerEvent) => void;
   /** release after a real drag */
@@ -42,8 +44,16 @@ export function startPointerDrag(ev: ReactPointerEvent, args: PointerDragArgs): 
     dragging = true;
     if (!ghost) {
       ghost = document.createElement("div");
-      ghost.className = "row-ghost"; // pointer-events: none — it never blocks the hit-test
-      ghost.textContent = args.label;
+      ghost.className = args.image ? "row-ghost with-image" : "row-ghost"; // pointer-events: none — it never blocks the hit-test
+      if (args.image) {
+        const img = document.createElement("img");
+        img.src = args.image;
+        img.alt = "";
+        ghost.appendChild(img);
+        const cap = document.createElement("span");
+        cap.textContent = args.label;
+        ghost.appendChild(cap);
+      } else ghost.textContent = args.label;
       document.body.appendChild(ghost);
       document.body.classList.add("pointer-dragging");
     }

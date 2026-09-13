@@ -587,6 +587,22 @@ export function addClip(doc: TimelineDoc, trackId: string, input: ClipInput, atS
   return { doc: placeClips(doc, track, [{ ...clip, startSec }], { free: true }), clipId: clip.id };
 }
 
+/** 2026-09-13: a move that would overlap on an overlay track goes UP instead — the nearest track above of the same kind
+ *  with room at that time, else a NEW track inserted right above the target. The main track keeps its magnet / refusal. */
+function trackWithRoom(doc: TimelineDoc, target: Track, clip: Clip, startSec: number): { doc: TimelineDoc; track: Track } {
+  const end = round(startSec + clipDuration(clip));
+  if (target.main || !overlapsTrack(target, startSec, end, [clip.id])) return { doc, track: target };
+  const idx = doc.tracks.findIndex((t) => t.id === target.id);
+  for (let i = idx - 1; i >= 0; i--) {
+    const t = doc.tracks[i];
+    if (t.kind !== target.kind || t.main) break;
+    if (t.locked) continue;
+    if (!overlapsTrack(t, startSec, end, [clip.id])) return { doc, track: t };
+  }
+  const added = addTrack(doc, target.kind, { index: idx });
+  return { doc: added.doc, track: getTrack(added.doc, added.trackId) };
+}
+
 /**
  * move a clip; its companions move by the same delta on their own tracks.
  * Main + magnet reorders by position — and because the layout decides where
@@ -594,15 +610,18 @@ export function addClip(doc: TimelineDoc, trackId: string, input: ClipInput, atS
  * the actual delta (a clip that snaps back leaves its detached audio alone).
  * Other tracks refuse a collision; the whole move fails if any part cannot go.
  */
-export function moveClip(doc: TimelineDoc, clipId: string, to: { trackId?: string; startSec: number }): TimelineDoc {
-  const { track: fromTrack, clip } = getClip(doc, clipId);
+export function moveClip(doc0: TimelineDoc, clipId: string, to: { trackId?: string; startSec: number }): TimelineDoc {
+  const { track: fromTrack, clip } = getClip(doc0, clipId);
   assertUnlocked(fromTrack);
   const startSec = round(inRange(to.startSec, 0, Number.MAX_SAFE_INTEGER, "startSec"));
-  const toTrack = to.trackId === undefined ? fromTrack : getTrack(doc, to.trackId);
-  if (toTrack.id !== fromTrack.id) {
-    assertUnlocked(toTrack);
-    if (!kindFits(toTrack.kind, clip.kind)) fail("BAD_PARAMS", `a ${clip.kind} clip does not go on a ${toTrack.kind} track`, toTrack.id);
+  const wanted = to.trackId === undefined ? fromTrack : getTrack(doc0, to.trackId);
+  if (wanted.id !== fromTrack.id) {
+    assertUnlocked(wanted);
+    if (!kindFits(wanted.kind, clip.kind)) fail("BAD_PARAMS", `a ${clip.kind} clip does not go on a ${wanted.kind} track`, wanted.id);
   }
+  const room = trackWithRoom(doc0, wanted, clip, startSec);
+  const doc = room.doc;
+  const toTrack = room.track;
   const companions = companionsOf(doc, clip);
   for (const hit of companions) assertUnlocked(hit.track);
   const moverIds = [clip.id, ...companions.map((h) => h.clip.id)];

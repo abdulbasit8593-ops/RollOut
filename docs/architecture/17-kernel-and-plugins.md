@@ -759,6 +759,7 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | A track's height is an optional `height` on the Track (24–240, `studio.setTrack`), persisted in the sequence; the read model carries it | A resized header must survive a reload; an optional field is backwards compatible with every stored v2 doc | A UI-only height map |
 | 2026-09-13 | The playhead's proximity glow is a CSS variable written by the lanes' pointermove, not React state | Sixty writes a second must not render the timeline | A hover state in the store |
 | 2026-09-13 | The Chromium "ResizeObserver loop completed" window error is logged at debug | It is a benign re-layout notice, not a failure; as an error it dominated the Terminal's counts | Filtering it out entirely |
+| 2026-09-13 | An overlapping move on an overlay track bubbles UP (`trackWithRoom`: the nearest track above of the same kind with room, else a new track right above); the main track keeps its magnet / refusal; companions still refuse | The user's rule for overlaps; the main track's layout is its own contract | Refusing (the FP2-4 rule); bubbling down |
 | 2026-09-13 | Posters are repaired on canvas open (a sweep) and on a failed decode (`PosterImg.onFail`), one attempt per card per session | FP3-0 proved posters at generation time only; existing cards kept their empty blob | Regenerating; a manual "fix thumbnails" button |
 
 ## Vocabulary (Phase 6)

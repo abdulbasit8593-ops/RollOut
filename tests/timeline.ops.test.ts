@@ -512,10 +512,20 @@ describe("moveClip", () => {
     expect(ids(moveClip(doc, "C", { startSec: 1.5 }), "main")).toEqual(["A", "C", "B"]);
   });
 
-  it("refuses a collision on an overlay track and allows an exact fit", () => {
+  it("a collision on an overlay track bubbles UP: the track above with room, else a new track above (2026-09-13); an exact fit stays", () => {
     const doc = D({ v2: [vid("X", 0, 0, 2), vid("Y", 3, 0, 2)] });
-    expect(codeOf(() => moveClip(doc, "X", { startSec: 2 }))).toBe("OVERLAP");
-    expect(codeOf(() => moveClip(doc, "X", { startSec: 4 }))).toBe("OVERLAP");
+    const up = moveClip(doc, "X", { startSec: 2 }); // v2 is the top track: a new video track appears above it with X
+    expect(up.tracks[0].kind).toBe("video");
+    expect(up.tracks[0].id).not.toBe("v2");
+    expect(rows(up, up.tracks[0].id)).toEqual([["X", 2, 4]]);
+    expect(rows(up, "v2")).toEqual([["Y", 3, 5]]);
+    const withRoom = moveClip(up, "Y", { startSec: 3 }); // Y onto its own lane at its own place: no overlap, stays
+    expect(rows(withRoom, "v2")).toEqual([["Y", 3, 5]]);
+    const toAbove = moveClip(up, "Y", { startSec: 5 }); // no overlap → stays on v2
+    expect(rows(toAbove, "v2")).toEqual([["Y", 5, 7]]);
+    const bubbled = moveClip(up, "Y", { startSec: 2, trackId: up.tracks[0].id }); // onto X's lane at X's time → the new track above has room? none above → another new track
+    expect(bubbled.tracks[0].id).not.toBe(up.tracks[0].id);
+    expect(rows(bubbled, bubbled.tracks[0].id)).toEqual([["Y", 2, 4]]);
     expect(rows(moveClip(doc, "X", { startSec: 1 }), "v2")).toEqual([
       ["X", 1, 3],
       ["Y", 3, 5],
@@ -540,7 +550,9 @@ describe("moveClip", () => {
       ["Q", 8, 10],
     ]);
     expect(codeOf(() => moveClip(doc, "X", { startSec: 7 }))).toBe("OVERLAP"); // P would hit Q
-    expect(codeOf(() => moveClip(doc, "P", { startSec: 7 }))).toBe("OVERLAP"); // moving the companion first is the same move
+    const pUp = moveClip(doc, "P", { startSec: 7 }); // 2026-09-13: the MOVER bubbles up (a new audio track above a1 with room); the companion X follows on v2
+    expect(pUp.tracks.find((t) => t.kind === "audio" && t.id !== "a1")?.clips.map((c) => [c.id, c.startSec])).toEqual([["P", 7]]);
+    expect(rows(pUp, "v2")).toEqual([["X", 7, 9]]);
     expect(codeOf(() => moveClip(D({ v2: [vid("X", 1, 0, 2, 1, { groupId: "g" })], a1: [aud("P", 0, 0, 2, 1, { groupId: "g" })] }), "X", { startSec: 0 }))).toBe("BAD_PARAMS"); // P before 0
     const lockedCompanion = D({ v2: [vid("X", 0, 0, 2, 1, { groupId: "g" })], a1: [aud("P", 0, 0, 2, 1, { groupId: "g" })], lock: ["a1"] });
     expect(codeOf(() => moveClip(lockedCompanion, "X", { startSec: 5 }))).toBe("LOCKED");
@@ -585,7 +597,10 @@ describe("moveClip", () => {
       ["X", 1, 2],
       ["A", 4, 6],
     ]);
-    expect(codeOf(() => moveClip(doc, "A", { trackId: "v2", startSec: 0.5 }))).toBe("OVERLAP");
+    const bubbled = moveClip(doc, "A", { trackId: "v2", startSec: 0.5 }); // 2026-09-13: X is in the way on v2 → A goes to a NEW video track above v2
+    expect(bubbled.tracks[0].id).not.toBe("v2");
+    expect(rows(bubbled, bubbled.tracks[0].id)).toEqual([["A", 0.5, 2.5]]);
+    expect(rows(bubbled, "v2")).toEqual([["X", 1, 2]]);
     expect(codeOf(() => moveClip(doc, "A", { trackId: "a1", startSec: 0 }))).toBe("BAD_PARAMS");
     expect(codeOf(() => moveClip(doc, "A", { trackId: "zz", startSec: 0 }))).toBe("NOT_FOUND");
     expect(codeOf(() => moveClip(doc, "zz", { startSec: 0 }))).toBe("NOT_FOUND");

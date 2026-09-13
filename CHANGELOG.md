@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio: drop previews, overlap bubbles up, the playhead glow fixed (2026-09-13)
+
+- A clip dragged onto another lane is previewed there at lower opacity; a Media drag shows the card's picture in the ghost and a dashed preview of the clip where it would land.
+- A move that would overlap on an overlay track goes to the nearest track above with room, else a new track is inserted right above it.
+- A wheel over the track headers scrolls the tracks vertically (headers and lanes together).
+- The playhead's glow sits on the line again (a second `::before` rule had displaced it).
+
 ## Studio: clips between tracks, waveforms, track headers, the playhead (2026-09-13)
 
 - **Clips move between tracks** by dragging; an audio clip may also sit on a video track (black picture, sound only). **Audio clips draw their waveform.**
