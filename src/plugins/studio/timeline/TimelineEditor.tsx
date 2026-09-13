@@ -9,7 +9,7 @@
  * playhead (studio.setSettings toggles it). The ruler's wheel zooms with Ctrl
  * and scrolls without.
  */
-import { hasPoolDrag, readPoolDrag } from "./poolDrag";
+import { setPoolDropSink } from "./poolDrag";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
@@ -105,22 +105,6 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
     const last = lanes[lanes.length - 1]?.getBoundingClientRect();
     return { kind: "audio", index: doc.tracks.length, y: last ? last.bottom - top : 0 };
   };
-  const onPoolDragOver = (e: React.DragEvent) => {
-    if (!hasPoolDrag(e.dataTransfer)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
-    const target = dropTargetAt(e.clientY);
-    const sec = Math.round(secAt(e.clientX) * 1000) / 1000;
-    setPoolDrop((p) => (p && p.sec === sec && p.kind === target.kind && p.index === target.index ? p : { sec, ...target }));
-  };
-  const onPoolDrop = (e: React.DragEvent) => {
-    const ids = readPoolDrag(e.dataTransfer);
-    if (ids.length === 0) return;
-    e.preventDefault();
-    const at = poolDrop ?? { sec: Math.round(secAt(e.clientX) * 1000) / 1000, ...dropTargetAt(e.clientY) };
-    setPoolDrop(null);
-    void run("studio.dropClips", { sequenceId: doc.id, nodeIds: ids, kind: at.kind, index: at.index, atSec: at.sec });
-  };
   useLayoutEffect(() => {
     const el = lanesRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -151,6 +135,37 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
     if (!box) return 0;
     return Math.max(0, (clientX - box.left + (lanesRef.current?.scrollLeft ?? 0)) / pxPerSec);
   };
+
+  // the Media drag (a pointer drag — Tauri swallows HTML5 drag events on Windows) asks this sink where the pointer is;
+  // the latest closures live in a ref so the sink registered once always sees the current document
+  const sinkRef = useRef({ dropTargetAt, secAt, docId: doc.id });
+  sinkRef.current = { dropTargetAt, secAt, docId: doc.id };
+  useEffect(() => {
+    const inside = (x: number, y: number) => {
+      const r = lanesRef.current?.getBoundingClientRect();
+      return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    };
+    setPoolDropSink({
+      hover: (x, y) => {
+        if (!inside(x, y)) {
+          setPoolDrop(null);
+          return false;
+        }
+        const target = sinkRef.current.dropTargetAt(y);
+        const sec = Math.round(sinkRef.current.secAt(x) * 1000) / 1000;
+        setPoolDrop((p) => (p && p.sec === sec && p.kind === target.kind && p.index === target.index ? p : { sec, ...target }));
+        return true;
+      },
+      leave: () => setPoolDrop(null),
+      drop: (x, y, nodeIds) => {
+        setPoolDrop(null);
+        if (!inside(x, y) || nodeIds.length === 0) return;
+        const at = { sec: Math.round(sinkRef.current.secAt(x) * 1000) / 1000, ...sinkRef.current.dropTargetAt(y) };
+        void run("studio.dropClips", { sequenceId: sinkRef.current.docId, nodeIds, kind: at.kind, index: at.index, atSec: at.sec });
+      },
+    });
+    return () => setPoolDropSink(null);
+  }, []);
 
   // the viewport width for zoom-fit
   useLayoutEffect(() => {
@@ -463,11 +478,6 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
           onPointerUp={onLaneUp}
           onPointerCancel={onLaneUp}
           onPointerLeave={() => useTimeline.getState().setTransport({ hoverSec: null })}
-          onDragOver={onPoolDragOver}
-          onDragLeave={(e) => {
-            if (!lanesRef.current?.contains(e.relatedTarget as Node | null)) setPoolDrop(null);
-          }}
-          onDrop={onPoolDrop}
         >
           <div className="tl-content" style={{ width: contentW }}>
             <div

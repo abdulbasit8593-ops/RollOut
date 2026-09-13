@@ -4,7 +4,9 @@
  * live fractions are written straight to the cells' style, no React render
  * per pointer move; ONE `studio.setSplit` commits on release — I19), and
  * panes with a thin GRIP strip at the top (no title: drag the strip onto
- * another pane and the two trade places through `studio.swapPanes`). The
+ * another pane and the two trade places through `studio.swapPanes` — a
+ * pointer drag with a ghost, never HTML5 drag events, which Tauri swallows
+ * on Windows). The
  * pane bodies come from the caller — this file knows nothing about the pool,
  * the preview or the timeline.
  */
@@ -12,9 +14,9 @@ import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { DotsSixIcon } from "@phosphor-icons/react/dist/csr/DotsSix";
 import { run } from "../../../commands/ui";
 import { normalizeSizes, PANE_TITLES, type LayoutNode, type PaneId } from "./model";
+import { startPointerDrag } from "../pointerDrag";
 
 const MIN = 0.1;
-const PANE_MIME = "application/x-broll-studio-pane";
 
 export interface DockPanes {
   body: (pane: PaneId) => ReactNode;
@@ -106,39 +108,40 @@ function Split({ node, path, panes, dragging, setDragging }: { node: LayoutNode 
   );
 }
 
+const paneUnder = (x: number, y: number): PaneId | null => (document.elementFromPoint(x, y)?.closest<HTMLElement>(".dock-pane")?.dataset.pane as PaneId | undefined) ?? null;
+
 function Pane({ pane, panes, dragging, setDragging }: { pane: PaneId; panes: DockPanes; dragging: PaneId | null; setDragging: (p: PaneId | null) => void }) {
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState<PaneId | null>(null); // the pane under the pointer while THIS pane is dragged
   return (
-    <section
-      className={`dock-pane${over && dragging && dragging !== pane ? " drop" : ""}${dragging === pane ? " lifting" : ""}`}
-      data-pane={pane}
-      onDragOver={(e) => {
-        // only a PANE drag lands here — a Media card's drag is the timeline's business
-        if (dragging && dragging !== pane && Array.from(e.dataTransfer.types).includes(PANE_MIME)) {
-          e.preventDefault();
-          setOver(true);
-        }
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        const from = e.dataTransfer.getData(PANE_MIME) as PaneId | "";
-        if (!from) return;
-        e.preventDefault();
-        setOver(false);
-        if (from !== pane) void run("studio.swapPanes", { a: from, b: pane });
-        setDragging(null);
-      }}
-    >
+    <section className={`dock-pane${dragging && dragging !== pane && over === pane ? " drop" : ""}${dragging === pane ? " lifting" : ""}`} data-pane={pane} data-over={over ?? undefined}>
       <div
         className="dock-pane-grip"
-        draggable
         title={`${PANE_TITLES[pane]} — drag onto another panel to swap places`}
-        onDragStart={(e) => {
-          e.dataTransfer.setData(PANE_MIME, pane);
-          e.dataTransfer.effectAllowed = "move";
-          setDragging(pane);
-        }}
-        onDragEnd={() => setDragging(null)}
+        onPointerDown={(e) =>
+          startPointerDrag(e, {
+            label: PANE_TITLES[pane],
+            onMove: (m) => {
+              setDragging(pane);
+              const target = paneUnder(m.clientX, m.clientY);
+              // the highlight lives on the TARGET pane: every pane reads the shared "over" through the DOM class below
+              document.querySelectorAll<HTMLElement>(".dock-pane.drop").forEach((el) => el.classList.remove("drop"));
+              if (target && target !== pane) document.querySelector<HTMLElement>(`.dock-pane[data-pane="${target}"]`)?.classList.add("drop");
+              setOver(target);
+            },
+            onDrop: (m) => {
+              document.querySelectorAll<HTMLElement>(".dock-pane.drop").forEach((el) => el.classList.remove("drop"));
+              const target = paneUnder(m.clientX, m.clientY);
+              setDragging(null);
+              setOver(null);
+              if (target && target !== pane) void run("studio.swapPanes", { a: pane, b: target });
+            },
+            onEnd: () => {
+              document.querySelectorAll<HTMLElement>(".dock-pane.drop").forEach((el) => el.classList.remove("drop"));
+              setDragging(null);
+              setOver(null);
+            },
+          })
+        }
       >
         <DotsSixIcon size={12} />
       </div>

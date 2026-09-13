@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio: the drags work inside the app (2026-09-13)
+
+- The Media → timeline drag and the pane swap were HTML5 drag-and-drop, which Tauri swallows inside the Windows webview — they worked in a browser tab only. Both are pointer drags with a ghost now (`src/plugins/studio/pointerDrag.ts`), like the dock buttons and the sequence rows; the timeline registers a drop sink and draws the landing time and the insertion line while the pointer is over its lanes.
+
 ## Studio: drops make tracks, the player fit, no pane titles, no resize flicker (2026-09-13)
 
 - **A Media drop makes a new track** where the pointer is (over a lane: inserted there; above all lanes: a video track on top; below: an audio track at the bottom), the clips starting at the pointer's time; dropped in the audio zone a video's sound goes on. `studio.dropClips`; `studio.addTrack` takes an `index`; hover a track header for "+" (a track above / below it). Two track kinds for now: video and audio.

@@ -34,7 +34,8 @@ import { TimelineEditor } from "./timeline/TimelineEditor";
 import { DockLayout } from "./layout/DockLayout";
 import { useStudioLayout } from "./layout/store";
 import { LAYOUT_PRESETS, type PaneId } from "./layout/model";
-import { POOL_DRAG_MIME } from "./timeline/poolDrag";
+import { poolDropSink } from "./timeline/poolDrag";
+import { startPointerDrag } from "./pointerDrag";
 
 const dur = (sec: number | undefined, requested: boolean): string => (sec == null ? "" : `${requested ? "~" : ""}${formatDuration(sec)}`);
 
@@ -49,14 +50,21 @@ function PoolCard({ e }: { e: PoolEntry }) {
   return (
     <div
       className={`studio-card ${selected ? "on" : ""}`}
-      draggable
-      onDragStart={(ev) => {
-        // the whole selection travels when the dragged card is part of it; else this card alone (2026-09-13)
+      onPointerDown={(ev) => {
+        // a pointer drag onto the timeline (HTML5 drag events never arrive inside Tauri on Windows): the whole selection
+        // travels when the dragged card is part of it, else this card alone; a plain click stays a click (2026-09-13)
+        if (ev.button !== 0 || (ev.target as HTMLElement).closest("button")) return;
         const sel = useStudio.getState().selected;
         const ids = selected && sel.length > 0 ? sel : [e.nodeId];
-        ev.dataTransfer.setData(POOL_DRAG_MIME, JSON.stringify(ids));
-        ev.dataTransfer.effectAllowed = "copy";
-        setHovered(false);
+        startPointerDrag(ev, {
+          label: ids.length > 1 ? `${ids.length} clips` : e.name,
+          onMove: (m) => {
+            setHovered(false);
+            poolDropSink()?.hover(m.clientX, m.clientY);
+          },
+          onDrop: (m) => poolDropSink()?.drop(m.clientX, m.clientY, ids),
+          onEnd: () => poolDropSink()?.leave(),
+        });
       }}
       onClick={onClick}
       onDoubleClick={() => void run("studio.addClips", { nodeIds: [e.nodeId] })}

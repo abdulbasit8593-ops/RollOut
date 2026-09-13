@@ -2660,6 +2660,7 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .dock-pane-grip:active { cursor: grabbing; }
 .dock-pane-grip svg { transform: rotate(90deg); }
 .dock-pane-body { padding-top: 6px; }
+body.pointer-dragging, body.pointer-dragging * { user-select: none; cursor: grabbing !important; }
 body.dock-resizing-x, body.dock-resizing-x * { cursor: ew-resize !important; user-select: none; }
 body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; user-select: none; }
 .dock-pane-body { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
