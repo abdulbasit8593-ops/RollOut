@@ -7,7 +7,12 @@
  * used as the worker. Run once; re-run after editing requirements.txt.
  *
  *   node scripts/setup-python.mjs            # CPU torch (works everywhere, slow for large-v3)
- *   node scripts/setup-python.mjs --cuda     # installs the CUDA 12 torch wheels first
+ *   node scripts/setup-python.mjs --cuda     # NVIDIA GPU: the CUDA 12.6 torch wheels (cu126)
+ *   node scripts/setup-python.mjs --cuda=cu130   # a newer CUDA index (driver 580+)
+ *
+ * Re-running with --cuda on a venv that already has the CPU torch works: pip
+ * treats 2.x+cpu and 2.x+cu126 as the same version and would keep the CPU one,
+ * so the script uninstalls torch / torchaudio first.
  *
  * The first transcription downloads the Whisper model (~3 GB for large-v3,
  * ~1.6 GB for large-v3-turbo) into the HuggingFace cache; Demucs downloads
@@ -23,7 +28,8 @@ const pyDir = join(root, "src-tauri", "python");
 const venv = join(pyDir, ".venv");
 const win = process.platform === "win32";
 const venvPy = win ? join(venv, "Scripts", "python.exe") : join(venv, "bin", "python");
-const cuda = process.argv.includes("--cuda");
+const cudaArg = process.argv.find((a) => a === "--cuda" || a.startsWith("--cuda="));
+const cuda = cudaArg ? (cudaArg.includes("=") ? cudaArg.split("=")[1] : "cu126") : null;
 
 /** the first interpreter that answers: the Windows launcher, then python3 / python */
 function findPython() {
@@ -47,12 +53,15 @@ if (!existsSync(venvPy)) {
 console.log("== upgrading pip");
 execSync(`"${venvPy}" -m pip install --upgrade pip`, { stdio: "inherit" });
 if (cuda) {
-  console.log("== installing CUDA torch (cu124 wheels)");
-  execSync(`"${venvPy}" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124`, { stdio: "inherit" });
+  console.log(`== installing CUDA torch (${cuda} wheels) — removing any CPU torch first`);
+  spawnSync(venvPy, ["-m", "pip", "uninstall", "-y", "torch", "torchaudio"], { stdio: "inherit" });
+  execSync(`"${venvPy}" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/${cuda}`, { stdio: "inherit" });
 }
 console.log("== installing the requirements");
 execSync(`"${venvPy}" -m pip install -r "${join(pyDir, "requirements.txt")}"`, { stdio: "inherit" });
 console.log("== checking the worker starts");
-const r = spawnSync(venvPy, ["-c", "import faster_whisper, sys; print('faster-whisper', faster_whisper.__version__); import importlib; print('demucs', bool(importlib.util.find_spec('demucs')))"], { encoding: "utf8" });
+const r = spawnSync(venvPy, ["-c", "import faster_whisper, sys; print('faster-whisper', faster_whisper.__version__); import importlib; print('demucs', bool(importlib.util.find_spec('demucs'))); import torch; print('torch', torch.__version__, 'cuda available:', torch.cuda.is_available())"], { encoding: "utf8" });
 process.stdout.write(r.stdout + r.stderr);
+if (cuda && !/cuda available: True/.test(r.stdout)) console.warn("!! torch does not see a CUDA GPU — check the NVIDIA driver (nvidia-smi); the worker will run on the CPU.");
+if (!cuda && /cuda available: False/.test(r.stdout)) console.log("   (an NVIDIA GPU? re-run with --cuda for the CUDA torch — large-v3 is 10x faster on it)");
 console.log(`== ready: ${venvPy}\n   Restart the app — the Processes tab lists python-worker, and the Transcribe node can run.`);

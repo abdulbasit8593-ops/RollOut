@@ -32,6 +32,18 @@ decoder) — no ffmpeg on the machine is needed.
 Heavy imports (torch, faster_whisper, demucs) happen INSIDE the task, so the
 worker says hello in milliseconds and a missing package fails ONE task with an
 honest message instead of killing the worker.
+
+WINDOWS RULE (found 2026-09-13, the first transcription stalled forever): while
+ANY thread sits in a blocking read of stdin (ReadFile on the pipe — `for line
+in sys.stdin`, os.read, even a raw Win32 ReadFile), loading a C extension DLL
+in ANOTHER thread blocks until that read returns. numpy's first import on the
+task thread therefore waited for the next stdin line — which never came. So on
+Windows stdin is POLLED: PeekNamedPipe every 15 ms and ReadFile only the bytes
+that are there (`_stdin_lines`). Never replace it with a blocking read.
+
+Long stages (a model download of gigabytes, Demucs' first run) emit a progress
+tick every 2 s (`_ticking`) so the app's run never looks stalled — the kernel
+flags a run "unresponsive" after 2 min without a signal.
 """
 from __future__ import annotations
 
@@ -51,6 +63,14 @@ HEARTBEAT_S = 0.5
 
 _out_lock = threading.Lock()
 
+# The wire is UTF-8. Under a pipe on Windows Python picks the locale's code page (cp1252) for
+# stdout, and a note with a middle dot became bytes the supervisor could not decode.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        pass
+
 
 def emit(obj: Dict[str, Any]) -> None:
     """One NDJSON line, atomically (the lock covers write + flush)."""
@@ -62,6 +82,127 @@ def emit(obj: Dict[str, Any]) -> None:
 
 def log(level: str, text: str) -> None:
     emit({"type": "log", "level": level, "text": text})
+
+
+def _stdin_lines():
+    """Every line of stdin, WITHOUT a blocking read on Windows (see the header)."""
+    if os.name != "nt":
+        for raw in sys.stdin:
+            yield raw
+        return
+    import msvcrt  # type: ignore
+    import _winapi  # type: ignore
+
+    handle = msvcrt.get_osfhandle(0)
+    buf = b""
+    while True:
+        try:
+            avail = _winapi.PeekNamedPipe(handle)[0]
+        except OSError:
+            break  # the pipe is gone — the app died
+        if not avail:
+            time.sleep(0.015)
+            continue
+        try:
+            data, _err = _winapi.ReadFile(handle, avail)
+        except OSError:
+            break
+        if not data:
+            break
+        buf += data
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            yield line.decode("utf-8", "replace")
+    if buf.strip():
+        yield buf.decode("utf-8", "replace")
+
+
+class _ticking:
+    """`with _ticking(task, pct, lambda secs: note)`: a progress line every 2 s while a long stage runs."""
+
+    def __init__(self, task: "Task", pct: float, note: Callable[[float], str], every: float = 2.0) -> None:
+        self.task, self.pct, self.note, self.every = task, pct, note, every
+        self.stop = threading.Event()
+
+    def __enter__(self) -> "_ticking":
+        t0 = time.time()
+
+        def tick() -> None:
+            while not self.stop.wait(self.every):
+                try:
+                    self.task.progress(self.pct, self.note(time.time() - t0))
+                except Exception:  # noqa: BLE001
+                    pass
+
+        threading.Thread(target=tick, daemon=True).start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.stop.set()
+
+
+def _fmt_bytes(n: float) -> str:
+    return f"{n / 1e9:.2f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+# faster-whisper's HuggingFace repos and their approximate download size (model.bin + the rest)
+_MODEL_REPOS: Dict[str, str] = {
+    "tiny": "Systran/faster-whisper-tiny", "tiny.en": "Systran/faster-whisper-tiny.en",
+    "base": "Systran/faster-whisper-base", "base.en": "Systran/faster-whisper-base.en",
+    "small": "Systran/faster-whisper-small", "small.en": "Systran/faster-whisper-small.en",
+    "medium": "Systran/faster-whisper-medium", "medium.en": "Systran/faster-whisper-medium.en",
+    "large-v3": "Systran/faster-whisper-large-v3", "large": "Systran/faster-whisper-large-v3",
+    "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo", "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+}
+_MODEL_BYTES: Dict[str, float] = {"tiny": 75e6, "tiny.en": 75e6, "base": 145e6, "base.en": 145e6, "small": 484e6, "small.en": 484e6, "medium": 1.53e9, "medium.en": 1.53e9, "large-v3": 3.09e9, "large": 3.09e9, "large-v3-turbo": 1.62e9, "turbo": 1.62e9}
+
+
+def _hf_hub_dir() -> str:
+    return os.environ.get("HF_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"), "hub")
+
+
+def _model_cache_bytes(model_name: str) -> float:
+    """bytes of the model already on disk, half-downloaded files included — the download's progress"""
+    repo = _MODEL_REPOS.get(model_name)
+    if not repo:
+        return 0.0
+    root = os.path.join(_hf_hub_dir(), "models--" + repo.replace("/", "--"))
+    total = 0.0
+    for dirpath, _dirs, files in os.walk(root):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, f))
+            except OSError:
+                pass
+    return total
+
+
+def _load_note(model_name: str, device: str) -> Callable[[float], str]:
+    expected = _MODEL_BYTES.get(model_name, 0.0)
+
+    def note(secs: float) -> str:
+        have = _model_cache_bytes(model_name)
+        if expected and have < expected * 0.98:
+            return f"downloading {model_name} — {_fmt_bytes(have)} of {_fmt_bytes(expected)} (first run only) · {secs:.0f}s"
+        return f"loading {model_name} on {device} · {secs:.0f}s"
+
+    return note
+
+
+def _arm_cuda_dlls() -> None:
+    """CTranslate2 (faster-whisper) loads cuBLAS / cuDNN itself; on Windows the DLLs it wants ship inside the
+    CUDA torch wheel (torch/lib) — put that folder where LoadLibrary looks BEFORE the model loads."""
+    if os.name != "nt":
+        return
+    try:
+        import torch  # type: ignore
+
+        lib = os.path.join(os.path.dirname(torch.__file__), "lib")
+        if os.path.isdir(lib):
+            os.add_dll_directory(lib)
+            os.environ["PATH"] = lib + os.pathsep + os.environ.get("PATH", "")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 class Cancelled(Exception):
@@ -138,7 +279,8 @@ def _load_audio(path: str, task: Task) -> Any:
     from faster_whisper.audio import decode_audio  # type: ignore
 
     task.progress(5, "decoding the audio")
-    return decode_audio(path, sampling_rate=16000)
+    with _ticking(task, 6, lambda s: f"decoding the audio · {s:.0f}s"):
+        return decode_audio(path, sampling_rate=16000)
 
 
 def kind_probe_audio(task: Task) -> Dict[str, Any]:
@@ -166,8 +308,9 @@ def _separate_vocals(path: str, task: Task, device: str) -> Optional[Any]:
         log("info", f"python-worker: Demucs is not installed ({e.__class__.__name__}) — transcribing the mix as is")
         return None
     task.progress(10, "separating the vocals from the music (Demucs)")
-    sep = Separator(model="htdemucs", device=device if device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"), progress=False)
-    _origin, stems = sep.separate_audio_file(path)
+    with _ticking(task, 12, lambda s: f"separating the vocals (Demucs, htdemucs downloads ~80 MB on its first run) · {s:.0f}s"):
+        sep = Separator(model="htdemucs", device=device if device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"), progress=False)
+        _origin, stems = sep.separate_audio_file(path)
     task.check()
     vocals = stems["vocals"]  # (channels, samples) at sep.samplerate
     mono = vocals.mean(dim=0, keepdim=True)
@@ -197,9 +340,11 @@ def kind_transcribe(task: Task) -> Dict[str, Any]:
         language = None
     want_vocals = str(p.get("separateVocals") or "auto")
 
+    _arm_cuda_dlls()
     task.progress(2, f"loading {model_name} on {device} ({compute})")
     t0 = time.time()
-    model = WhisperModel(model_name, device=device, compute_type=compute)
+    with _ticking(task, 3, _load_note(model_name, device)):
+        model = WhisperModel(model_name, device=device, compute_type=compute)
     log("debug", f"python-worker: {model_name} loaded in {time.time() - t0:.1f}s on {device}/{compute}")
     task.check()
 
@@ -292,7 +437,7 @@ def main() -> None:
 
     threading.Thread(target=runner, daemon=True).start()
 
-    for raw in sys.stdin:
+    for raw in _stdin_lines():
         line = raw.strip()
         if not line:
             continue

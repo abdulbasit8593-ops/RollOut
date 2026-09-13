@@ -1429,9 +1429,9 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
 .term-bar em { font-style: normal; font-size: 10px; color: var(--text-faint); }
 .term-body { height: 210px; overflow-y: auto; padding: 6px 10px 10px; border-top: 1px solid var(--border); }
 .term-line { display: flex; gap: 8px; align-items: flex-start; font-family: var(--font-mono); font-size: 11px; line-height: 1.55; }
-.term-time { color: var(--text-faint); flex: 0 0 auto; }
+.term-time { color: var(--text-dim); flex: 0 0 auto; }
 .term-tag { color: var(--accent); flex: 0 0 auto; }
-.term-line pre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--text-dim); }
+.term-line pre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--text); }
 .term-empty { font-size: 11px; color: var(--text-faint); padding: 8px 2px; }
 
 /* source editor */
@@ -2283,8 +2283,8 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 
 .term-line { padding: 1px 0; }
 .term-line .term-level { flex: 0 0 44px; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; padding-top: 2px; }
-.term-line.lv-debug .term-level { color: var(--text-faint, #6b756d); }
-.term-line.lv-debug pre { color: var(--text-faint, #8b958d); }
+.term-line.lv-debug .term-level { color: var(--text-dim, #6b756d); }
+.term-line.lv-debug pre { color: var(--text-soft, #8b958d); } /* 2026-09-13: the user could not read the debug lines — most of the log */
 .term-line.lv-info .term-level { color: var(--info); }
 .term-line.lv-warn .term-level { color: var(--warn); }
 .term-line.lv-warn pre { color: #d8c79a; }

@@ -17,8 +17,8 @@ description: Explains the Python model nodes of B-Roll Canvas — the Transcribe
 - **Python worker** — a Python interpreter Rust discovers in `src-tauri/python/.venv` (or `PYTHON_WORKER_EXE`), never a PATH python, never named by the webview. It decodes the video's audio itself (PyAV) — no ffmpeg on the machine.
 
 ## Set-up (once)
-1. Install Python 3.11 (python.org, tick "Add to PATH").
-2. `node scripts/setup-python.mjs` — makes `src-tauri/python/.venv` and installs `src-tauri/python/requirements.txt` (faster-whisper, Demucs, torch CPU). With an NVIDIA GPU: `node scripts/setup-python.mjs --cuda`.
+1. Install Python 3.10 or newer (python.org, tick "Add to PATH").
+2. `node scripts/setup-python.mjs` — makes `src-tauri/python/.venv` and installs `src-tauri/python/requirements.txt` (faster-whisper, Demucs, torch CPU). **With an NVIDIA GPU: `node scripts/setup-python.mjs --cuda`** (the CUDA 12.6 torch; re-running it on a CPU venv swaps torch — pip would otherwise keep the CPU one). The script's last line says whether torch sees the GPU.
 3. Restart the app. **Processes → Workers** lists `python-worker` (running) — or the honest reason it is not.
 4. `py.info` (the palette, or an agent) says what the environment can do: CUDA, cached models, whether Demucs imports.
 
@@ -38,6 +38,7 @@ description: Explains the Python model nodes of B-Roll Canvas — the Transcribe
 ## Honest limits
 - The worker's Python environment is NOT bundled — torch and the model weights are gigabytes and hardware-specific; the set-up script is the way, and a missing venv is reported as such on the card and in Processes.
 - A generated clip is written once to `%APPDATA%/com.tavio.brollcanvas/python-models/<nodeId>.mp4` so the worker can open it (an asset's own file is read in place).
+- The first run of a model downloads it (large-v3-turbo ≈ 1.6 GB, large-v3 ≈ 3 GB) — the card shows "downloading … 412 MB of 1.62 GB" every 2 s; nothing is stalled.
 - One transcription at a time per worker (a second Run waits in the worker's queue). A long clip on a CPU with large-v3 can take a long time — turbo is the practical CPU choice; the card's progress shows where it is.
 - The word strip lights words from the hover preview's time; the Inspector's list follows the shared playhead.
 - Other local models (translation, TTS, …) are new `kinds` in the worker + a card in this plugin — the same shape.

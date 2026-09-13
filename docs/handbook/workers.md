@@ -41,6 +41,10 @@ The supervisor runs **one supervise loop per worker** now; every worker declares
 
 **The Python worker** (`broll_worker.py`) mirrors the Rust one: hello, a heartbeat thread, one task at a time on a worker thread (the heartbeat never stops while a model loads), `cancel` checked between transcription segments, exit on stdin EOF. Heavy imports happen inside a task, so a missing package fails one task with an install hint instead of killing the worker.
 
+**The Windows stdin rule (2026-09-13).** The first live transcription stalled forever at 1 %: on Windows, while any thread is blocked in a read of stdin (ReadFile on the pipe), loading a C-extension DLL in another thread waits for that read to return — numpy's first import on the task thread waited for the next stdin line, which never came. The worker therefore never blocks on stdin: `_stdin_lines` polls `PeekNamedPipe` every 15 ms and reads only the bytes that are there. Any future Python worker keeps this reader. Long stages (a model download, Demucs' first run) tick a progress line every 2 s so the run is never flagged unresponsive (the kernel's 2-minute rule).
+
+**CUDA.** `node scripts/setup-python.mjs --cuda` installs the cu126 torch (`--cuda=cu130` for a newer index) after uninstalling a CPU torch (pip treats `+cpu` and `+cu126` as the same version). CTranslate2 loads cuBLAS / cuDNN itself; the worker adds torch's `lib` folder to the DLL search path before the model loads so those DLLs are found.
+
 ## Killing and watching
 
 - Processes → Workers → **Kill** (or dispatch `worker.kill {workerId:"media-worker"}`, or kill the PID from Task Manager): the supervisor narrates the crash with the stderr tail, restarts fresh, and any in-flight scan falls back mid-file.

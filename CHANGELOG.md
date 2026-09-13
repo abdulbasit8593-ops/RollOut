@@ -1,5 +1,12 @@
 # Changelog
 
+## PY-3 fix — the first transcription stalled (2026-09-13)
+
+- **The Python worker no longer blocks on stdin.** On Windows a thread blocked reading stdin stops every C-extension DLL load in other threads, so numpy's first import on the task thread waited for a stdin line that never came and the run sat at 1 % forever. The worker now polls the pipe (PeekNamedPipe + ReadFile of what is there) — the same probe that hung now answers pyInfo in seconds.
+- **Long stages tick.** A model download ("downloading large-v3-turbo — 412 MB of 1.62 GB") and Demucs' first run report every 2 s, so the kernel never flags the run unresponsive.
+- **CUDA**: `node scripts/setup-python.mjs --cuda` now really swaps a CPU torch for the cu126 one (pip treated them as the same version) and says whether torch sees the GPU; the worker puts torch's DLL folder on the search path for CTranslate2.
+- **Terminal**: brighter log text (the debug lines are most of the log and were unreadable).
+
 ## PY-3 — the transcription nodes (2026-09-13)
 
 - **Three cards from the new `python-models` plugin**: **Transcribe** (Whisper with word timestamps through the Python worker; model / language / vocal-separation controls, Run, the worker's progress, Cancel), **Audio** (the sound of a video, drawn as a waveform — inserted automatically when a video is wired into a transcriber), and the **Word-timeline** card (a VIDEO card carrying every word's start and end, the word strip under the picture lighting the spoken word while the hover preview plays; the Inspector's Words section lists the words, click seeks, Copy SRT / Save .srt…).
