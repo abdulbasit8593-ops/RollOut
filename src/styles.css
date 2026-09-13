@@ -872,6 +872,8 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
   opacity: 0; transition: opacity 0.18s ease;
 }
 .lib-thumb .hoverv.on { opacity: 1; }
+/* the hover preview must not catch the pointer — a drag starts on the CARD (a Media card is draggable onto the timeline) */
+.studio-card .hoverv { pointer-events: none; }
 .lib-thumb video:focus, .lib-thumb video:focus-visible { outline: none; }
 
 .card-stars {
@@ -2651,11 +2653,15 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .dock-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
 .dock-pane.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dock-pane.lifting { opacity: 0.6; }
-.dock-pane-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 6px; border-bottom: 1px solid var(--border); flex: 0 0 auto; cursor: grab; user-select: none; }
-.dock-pane-head:active { cursor: grabbing; }
-.dock-pane-head .grow { flex: 1; }
-.dock-grip { color: var(--text-faint); }
-.dock-pane-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+/* no titles on the panes (the user, 2026-09-13): a thin grip strip at the top is the swap handle — the dots show on hover */
+.dock-pane { position: relative; }
+.dock-pane-grip { position: absolute; left: 0; right: 0; top: 0; height: 8px; z-index: 6; display: flex; align-items: center; justify-content: center; color: transparent; cursor: grab; user-select: none; }
+.dock-pane-grip:hover { color: var(--text-faint); background: var(--panel-2); }
+.dock-pane-grip:active { cursor: grabbing; }
+.dock-pane-grip svg { transform: rotate(90deg); }
+.dock-pane-body { padding-top: 6px; }
+body.dock-resizing-x, body.dock-resizing-x * { cursor: ew-resize !important; user-select: none; }
+body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; user-select: none; }
 .dock-pane-body { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .dock-pane-body > * { min-height: 0; }
 /* the panes' contents fill their pane */
@@ -2668,7 +2674,7 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .tl-preview { display: flex; flex-direction: column; background: var(--bg-deep); border-bottom: 1px solid var(--border); }
 /* the frame fills its pane; the canvas keeps the document's ratio inside it (object-fit: contain) — the whole picture, black bars around */
 .tl-preview-frame { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; background: var(--bg-deep); display: grid; place-items: center; overflow: hidden; }
-.tl-preview-canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tl-preview-canvas { display: block; max-width: 100%; max-height: 100%; }
 .tl-preview-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-faint); font-size: 12px; text-align: center; padding: 20px; }
 .tl-preview-bar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 11px; color: var(--text-dim); border-top: 1px solid var(--border); }
 .tl-preview-bar .mono { color: var(--text); }
@@ -2717,9 +2723,11 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .tl-lane { position: relative; border-bottom: 1px solid var(--border); background: var(--bg-sunken); }
 .tl-lane.main { background: var(--bg-well); }
 /* a Media card dragged over the lanes (2026-09-13): the landing time as a snapline; red when the lane refuses (audio / locked) */
-.tl-lanes.pool-drop .tl-lane.video:not(.locked) { outline: 1px dashed var(--accent-55); outline-offset: -1px; }
-.tl-snapline.pool { background: var(--accent); width: 2px; }
-.tl-snapline.pool.refused { background: var(--danger); }
+.tl-snapline.pool { background: var(--accent); width: 2px; border: 0; }
+.tl-drop-line { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--accent); pointer-events: none; z-index: 6; }
+.tl-drop-line.audio { border-top-color: var(--warn); }
+.tl-track-add { width: 18px; height: 18px; opacity: 0; }
+.tl-track-head:hover .tl-track-add { opacity: 1; }
 .tl-lane.audio { background: var(--bg-deep); }
 .tl-lane.locked { background-image: repeating-linear-gradient(-45deg, transparent 0 8px, var(--overlay-50) 8px 10px); }
 .tl-lane.hidden { opacity: 0.45; }

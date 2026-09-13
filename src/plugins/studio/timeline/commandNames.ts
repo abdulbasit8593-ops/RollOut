@@ -21,6 +21,7 @@ export const TIMELINE_COMMAND_NAMES = [
   "studio.rotateClips",
   "studio.flipClips",
   "studio.addTrack",
+  "studio.dropClips",
   "studio.removeTrack",
   "studio.setTrack",
   "studio.moveTrack",

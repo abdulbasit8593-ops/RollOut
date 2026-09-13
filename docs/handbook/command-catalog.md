@@ -365,7 +365,8 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.toggleMute` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Flip the sound of the clips (Ctrl+M). |
 | `studio.rotateClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `degrees` | internal | projectOpen | yes | Add degrees to the clips' rotation (R = 90°). |
 | `studio.flipClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `axis` | internal | projectOpen | yes | Mirror the clips horizontally or vertically. |
-| `studio.addTrack` *(plugin: studio)* | `sequenceId?` `kind` `name?` | internal | projectOpen | yes | Add a video / text track above the main track, or an audio track below. |
+| `studio.addTrack` *(plugin: studio)* | `sequenceId?` `kind` `name?` `index?` | internal | projectOpen | yes | Add a video / text track above the main track, or an audio track below it - at the top / bottom, or at a track index (a video track only above the main track, an audio track only below). |
+| `studio.dropClips` *(plugin: studio)* | `sequenceId?` `nodeIds` `kind` `index?` `atSec` | internal | projectOpen | yes | What a Media drag onto the timeline does: a NEW track of the kind at the index (video above the main track, audio below), the clips placed on it from atSec one after another. As audio, a video's sound goes on (an audio clip of the same media). |
 | `studio.removeTrack` *(plugin: studio)* | `sequenceId?` `trackId` | internal | projectOpen | yes | Remove a track and its clips (never the main track). |
 | `studio.setTrack` *(plugin: studio)* | `sequenceId?` `trackId` `patch` | internal | projectOpen | yes | Rename, mute, hide or lock a track. |
 | `studio.moveTrack` *(plugin: studio)* | `sequenceId?` `trackId` `toIndex` | internal | projectOpen | yes | Reorder tracks (video / text above the main track, audio below). |

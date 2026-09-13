@@ -79,42 +79,69 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
   // 2026-09-13: the lanes reach the pane's far edge and the track stack sits in the middle — the lanes box is measured
   const [laneBox, setLaneBox] = useState({ w: 0, h: 0 });
   // a pool drag over the lanes: where it would land (the snapline shows it); the drop is ONE studio.addClips
-  const [poolDrop, setPoolDrop] = useState<{ sec: number; trackId: string | null } | null>(null);
-  const laneUnder = (clientY: number): string | null => {
+  // a Media drop makes a NEW track where the pointer is: over a lane → a track of that lane's family inserted THERE (video above
+  // the main track, audio below); above every lane → a video track on top; below every lane → an audio track at the bottom.
+  // The clips start at the pointer's time. The snapline shows the landing time, the target lane the insertion.
+  const [poolDrop, setPoolDrop] = useState<{ sec: number; kind: "video" | "audio"; index: number; y: number } | null>(null);
+  const dropTargetAt = (clientY: number): { kind: "video" | "audio"; index: number; y: number } => {
     const el = lanesRef.current;
-    if (!el) return null;
-    for (const lane of Array.from(el.querySelectorAll<HTMLElement>(".tl-lane"))) {
+    const boundary = doc.tracks.findIndex((t) => t.main);
+    const lanes = el ? Array.from(el.querySelectorAll<HTMLElement>(".tl-lane")) : [];
+    const box = el?.getBoundingClientRect();
+    const scrollTop = el?.scrollTop ?? 0;
+    const top = box ? box.top - scrollTop : 0;
+    for (const [i, lane] of lanes.entries()) {
       const r = lane.getBoundingClientRect();
-      if (clientY >= r.top && clientY <= r.bottom) return lane.dataset.track ?? null;
+      if (clientY < r.top) continue;
+      if (clientY > r.bottom) continue;
+      const t = doc.tracks[i];
+      const kind = t?.kind === "audio" ? "audio" : "video";
+      // the new track goes ABOVE the hovered lane (a video family) / at its place (audio family): index i, clamped to the kind's zone
+      const index = kind === "video" ? Math.min(i, boundary === -1 ? doc.tracks.length : boundary) : Math.max(i, boundary === -1 ? 0 : boundary + 1);
+      return { kind, index, y: r.top - top };
     }
-    return null;
+    const first = lanes[0]?.getBoundingClientRect();
+    if (first && clientY < first.top) return { kind: "video", index: 0, y: first.top - top };
+    const last = lanes[lanes.length - 1]?.getBoundingClientRect();
+    return { kind: "audio", index: doc.tracks.length, y: last ? last.bottom - top : 0 };
   };
   const onPoolDragOver = (e: React.DragEvent) => {
     if (!hasPoolDrag(e.dataTransfer)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
-    const trackId = laneUnder(e.clientY);
-    const track = trackId ? doc.tracks.find((t) => t.id === trackId) : undefined;
-    // a video only lands on a video track (the main one when dropped on empty space); an audio lane refuses
-    const target = track && track.kind === "video" && !track.locked ? track.id : track ? null : (doc.tracks.find((t) => t.main)?.id ?? null);
-    setPoolDrop({ sec: Math.round(secAt(e.clientX) * 1000) / 1000, trackId: target });
+    const target = dropTargetAt(e.clientY);
+    const sec = Math.round(secAt(e.clientX) * 1000) / 1000;
+    setPoolDrop((p) => (p && p.sec === sec && p.kind === target.kind && p.index === target.index ? p : { sec, ...target }));
   };
   const onPoolDrop = (e: React.DragEvent) => {
     const ids = readPoolDrag(e.dataTransfer);
     if (ids.length === 0) return;
     e.preventDefault();
-    const at = poolDrop;
+    const at = poolDrop ?? { sec: Math.round(secAt(e.clientX) * 1000) / 1000, ...dropTargetAt(e.clientY) };
     setPoolDrop(null);
-    if (!at || !at.trackId) return; // over an audio / locked lane: nothing happens (the snapline said so)
-    void run("studio.addClips", { sequenceId: doc.id, nodeIds: ids, trackId: at.trackId, atSec: at.sec });
+    void run("studio.dropClips", { sequenceId: doc.id, nodeIds: ids, kind: at.kind, index: at.index, atSec: at.sec });
   };
   useLayoutEffect(() => {
     const el = lanesRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setLaneBox({ w: el.clientWidth, h: el.clientHeight }));
+    // the observer's callback must not change layout in the same frame (Chromium: "ResizeObserver loop completed with undelivered
+    // notifications", an uncaught error per frame) — the state lands on the next frame, and only when a number moved
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setLaneBox((b) => (b.w === w && b.h === h ? b : { w, h }));
+    };
+    const ro = new ResizeObserver(() => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    });
     ro.observe(el);
-    setLaneBox({ w: el.clientWidth, h: el.clientHeight });
-    return () => ro.disconnect();
+    measure();
+    return () => {
+      ro.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
   const contentW = Math.max((total + 5) * pxPerSec, 600, laneBox.w);
   const tracksH = doc.tracks.reduce((n, t) => n + LANE_H[t.kind], 0);
@@ -418,18 +445,18 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
       <div className="tl-body">
         <div className="tl-headers" style={{ width: HEADER_W }}>
           <div className="tl-ruler-corner">
-            <button className="chip-btn" title="Add a track" onClick={() => useApp.getState().openCtxMenu({ x: 160, y: 200, items: [{ label: "Video / image track (above)", run: () => void run("studio.addTrack", { kind: "video" }) }, { label: "Text track (above)", run: () => void run("studio.addTrack", { kind: "text" }) }, { label: "Audio track (below)", run: () => void run("studio.addTrack", { kind: "audio" }) }] })}>
+            <button className="chip-btn" title="Add a track" onClick={() => useApp.getState().openCtxMenu({ x: 160, y: 200, items: [{ label: "Video track (on top)", run: () => void run("studio.addTrack", { kind: "video" }) }, { label: "Audio track (at the bottom)", run: () => void run("studio.addTrack", { kind: "audio" }) }] })}>
               <Plus size={11} /> Track
             </button>
           </div>
           <div className="tl-track-heads" style={{ paddingTop: padTop }}>
-            {doc.tracks.map((t) => (
-              <TrackHeader key={t.id} track={t} height={LANE_H[t.kind]} />
+            {doc.tracks.map((t, i) => (
+              <TrackHeader key={t.id} track={t} height={LANE_H[t.kind]} index={i} boundary={doc.tracks.findIndex((x) => x.main)} count={doc.tracks.length} />
             ))}
           </div>
         </div>
         <div
-          className={`tl-lanes${poolDrop ? (poolDrop.trackId ? " pool-drop" : " pool-drop refused") : ""}`}
+          className={`tl-lanes${poolDrop ? " pool-drop" : ""}`}
           ref={lanesRef}
           onWheel={onWheel}
           onPointerMove={onLaneMove}
@@ -527,7 +554,12 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
             ))}
             </div>
             {drag && drag.kind !== "scrub" && drag.snapped !== null && <div className="tl-snapline" style={{ left: drag.snapped * pxPerSec }} />}
-            {poolDrop && <div className={`tl-snapline pool${poolDrop.trackId ? "" : " refused"}`} style={{ left: poolDrop.sec * pxPerSec }} title={poolDrop.trackId ? `drop at ${fmtTime(poolDrop.sec)}` : "a video needs a video track"} />}
+            {poolDrop && (
+              <>
+                <div className="tl-snapline pool" style={{ left: poolDrop.sec * pxPerSec }} />
+                <div className={`tl-drop-line ${poolDrop.kind}`} style={{ top: poolDrop.y + RULER_H + padTop - (poolDrop.index >= doc.tracks.length ? 0 : 0) }} title={`a new ${poolDrop.kind} track here, from ${fmtTime(poolDrop.sec)}`} />
+              </>
+            )}
             <div className="tl-playhead" style={{ left: transport.playheadSec * pxPerSec }} />
             {doc.settings.previewAxis && transport.hoverSec !== null && <div className="tl-hoverline" style={{ left: transport.hoverSec * pxPerSec }} />}
           </div>
@@ -545,8 +577,24 @@ function ToolButton({ title, on, disabled, onClick, children }: { title: string;
   );
 }
 
-function TrackHeader({ track, height }: { track: Track; height: number }) {
+function TrackHeader({ track, height, index, boundary, count }: { track: Track; height: number; index: number; boundary: number; count: number }) {
   const patch = (p: { muted?: boolean; hidden?: boolean; locked?: boolean }) => void run("studio.setTrack", { trackId: track.id, patch: p });
+  // 2026-09-13: hover a lane → "+" adds a track RIGHT HERE (a video track above / below in the video zone, an audio track above / below in the audio zone)
+  const addHere = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const audio = track.kind === "audio";
+    const top = audio ? Math.max(index, boundary + 1) : index;
+    const bottom = audio ? index + 1 : Math.min(index + 1, boundary === -1 ? count : boundary);
+    const kind = audio ? "audio" : "video";
+    useApp.getState().openCtxMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: `${audio ? "Audio" : "Video"} track above this one`, run: () => void run("studio.addTrack", { kind, index: top }) },
+        { label: `${audio ? "Audio" : "Video"} track below this one`, run: () => void run("studio.addTrack", { kind, index: bottom }) },
+      ],
+    });
+  };
   return (
     <div
       className={`tl-track-head ${track.kind} ${track.main ? "main" : ""}`}
@@ -569,6 +617,9 @@ function TrackHeader({ track, height }: { track: Track; height: number }) {
         {track.name}
         {track.main && <em> · main</em>}
       </span>
+      <button className="icon-btn tl-track-add" title="Add a track here" onClick={addHere}>
+        <Plus size={11} />
+      </button>
       <span className="tl-track-btns">
         {track.kind !== "audio" && (
           <button className="icon-btn" title={track.hidden ? "Show track" : "Hide track"} onClick={() => patch({ hidden: !track.hidden })}>

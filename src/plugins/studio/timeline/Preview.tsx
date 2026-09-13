@@ -89,6 +89,34 @@ function drawActive(ctx: CanvasRenderingContext2D, a: ActiveClip, slot: Slot | n
 
 export function Preview({ doc }: { doc: TimelineDoc }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  // 2026-09-13: the whole frame, always — the canvas gets the largest box of the DOCUMENT's ratio that fits the frame,
+  // measured (CSS alone let the frame's box crop it); the observer's state lands on the next frame (no RO loop errors)
+  useEffect(() => {
+    const frame = frameRef.current;
+    const canvas = canvasRef.current;
+    if (!frame || !canvas || typeof ResizeObserver === "undefined") return;
+    let raf = 0;
+    const fit = () => {
+      raf = 0;
+      const W = frame.clientWidth;
+      const H = frame.clientHeight;
+      const d = docRef.current;
+      if (W <= 0 || H <= 0 || !d.width || !d.height) return;
+      const s = Math.min(W / d.width, H / d.height);
+      canvas.style.width = `${Math.max(1, Math.floor(d.width * s))}px`;
+      canvas.style.height = `${Math.max(1, Math.floor(d.height * s))}px`;
+    };
+    const ro = new ResizeObserver(() => {
+      if (!raf) raf = requestAnimationFrame(fit);
+    });
+    ro.observe(frame);
+    fit();
+    return () => {
+      ro.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [doc.width, doc.height]);
   const slots = useRef(new Map<string, Slot>());
   const urls = useRef(new Map<string, string | null>());
   const docRef = useRef(doc);
@@ -245,7 +273,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
   const under = resolveAt(doc, shown);
   return (
     <div className="tl-preview">
-      <div className="tl-preview-frame">
+      <div className="tl-preview-frame" ref={frameRef}>
         <canvas ref={canvasRef} className="tl-preview-canvas" />
         {under.length === 0 && <div className="tl-preview-empty">{total === 0 ? "Add clips from the pool to see them here" : "Nothing at the playhead"}</div>}
       </div>

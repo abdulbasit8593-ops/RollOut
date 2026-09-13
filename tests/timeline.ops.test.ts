@@ -39,6 +39,7 @@ import {
   addKeyframe,
   addMarker,
   addTrack,
+  addTrackWithClips,
   buildClip,
   copyClips,
   createDoc,
@@ -331,6 +332,22 @@ describe("buildClip", () => {
 /* ------------------------------------------------------------------ tracks */
 
 describe("tracks", () => {
+  it("addTrackWithClips (a Media drop): a NEW track at the index with the clips from atSec one after another; as audio the video's sound goes on", () => {
+    const doc = D();
+    const clipIn = (name: string, len: number) => ({ kind: "video" as const, name, handle: { src: "blob" as const, key: `k-${name}` }, sourceDurationSec: 10, outSec: len });
+    const v = addTrackWithClips(doc, "video", [clipIn("a", 4), clipIn("b", 2)], 3, { index: 0 });
+    expect(v.doc.tracks[0].id).toBe(v.trackId);
+    expect(v.doc.tracks[0].kind).toBe("video");
+    expect(v.doc.tracks[0].clips.map((c) => [c.startSec, round(clipEnd(c))])).toEqual([[3, 7], [7, 9]]);
+    expect(v.clipIds).toHaveLength(2);
+    const a = addTrackWithClips(doc, "audio", [clipIn("a", 4)], 1.5);
+    const t = a.doc.tracks[a.doc.tracks.length - 1];
+    expect(t.kind).toBe("audio");
+    expect(t.clips[0]).toMatchObject({ kind: "audio", startSec: 1.5, name: "a · audio" });
+    expect(codeOf(() => addTrackWithClips(doc, "video", [], 0))).toBe("BAD_PARAMS");
+    expect(codeOf(() => addTrackWithClips(doc, "video", [clipIn("a", 4)], 0, { index: 99 }))).toBe("BAD_PARAMS");
+  });
+
   it("addTrack: video / text go above the main track (index 0 by default), audio below (the end), with counted names", () => {
     const doc = D();
     const v = addTrack(doc, "video");

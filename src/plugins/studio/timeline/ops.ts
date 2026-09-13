@@ -436,6 +436,24 @@ export function addTrack(doc: TimelineDoc, kind: TrackKind, opts: { name?: strin
   return { doc: { ...doc, tracks }, trackId: track.id };
 }
 
+/** 2026-09-13: a Media drop — a NEW track of the kind at the index, the clips on it from `atSec` one after another;
+ *  a video dropped as audio becomes an audio clip of the same media (what detachAudio makes) */
+export function addTrackWithClips(doc: TimelineDoc, kind: "video" | "audio", inputs: ClipInput[], atSec: number, opts: { index?: number } = {}): { doc: TimelineDoc; trackId: string; clipIds: string[] } {
+  if (inputs.length === 0) fail("BAD_PARAMS", "nothing to drop");
+  const t = addTrack(doc, kind, { index: opts.index });
+  let out = t.doc;
+  let at = round(inRange(atSec, 0, Number.MAX_SAFE_INTEGER, "atSec"));
+  const clipIds: string[] = [];
+  for (const input of inputs) {
+    const r = addClip(out, t.trackId, kind === "audio" && input.kind === "video" ? { ...input, kind: "audio", name: `${input.name} · audio` } : input, at);
+    out = r.doc;
+    clipIds.push(r.clipId);
+    const placed = getClip(out, r.clipId).clip;
+    at = round(clipEnd(placed));
+  }
+  return { doc: out, trackId: t.trackId, clipIds };
+}
+
 /** the first non-main track of the kind, or a new one (video → "Video 2" on top, text → "Text 1" on top, audio → "Audio 1" at the bottom) */
 export function ensureTrack(doc: TimelineDoc, kind: TrackKind): { doc: TimelineDoc; trackId: string } {
   const hit = doc.tracks.find((t) => t.kind === kind && !t.main);

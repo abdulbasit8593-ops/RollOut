@@ -407,18 +407,40 @@ export function registerTimelineCommands(ctx: PluginContext): void {
 
   ctx.commands.register(
     {
+      name: "dropClips",
+      title: "Drop pool clips on a new track",
+      description: "What a Media drag onto the timeline does: a NEW track of the kind at the index (video above the main track, audio below), the clips placed on it from atSec one after another. As audio, a video's sound goes on (an audio clip of the same media).",
+      params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order"), kind: z.enum(["video", "audio"]), index: z.number().int().min(0).optional().describe("track index for the new track; omit = top for video, bottom for audio"), atSec: sec }),
+      result: z.object({ trackId: z.string(), clipIds: z.array(z.string()) }),
+      ...editing,
+    },
+    async ({ sequenceId: id, nodeIds, kind, index, atSec }) => {
+      await initTimelines();
+      const inputs = clipsFromPool(nodeIds);
+      let out = { trackId: "", clipIds: [] as string[] };
+      edit(id, (d) => {
+        const r = ops.addTrackWithClips(d, kind, inputs, atSec, { index });
+        out = { trackId: r.trackId, clipIds: r.clipIds };
+        return r.doc;
+      });
+      return out;
+    },
+  );
+
+  ctx.commands.register(
+    {
       name: "addTrack",
       title: "Add a track",
-      description: "Add a video / text track above the main track, or an audio track below it.",
-      params: z.object({ sequenceId, kind: KindSchema, name: z.string().trim().min(1).optional() }),
+      description: "Add a video / text track above the main track, or an audio track below it — at the top / bottom, or at a track index (a video track only above the main track, an audio track only below).",
+      params: z.object({ sequenceId, kind: KindSchema, name: z.string().trim().min(1).optional(), index: z.number().int().min(0).optional().describe("where in the track list (top to bottom) the new track goes; omit = top for video / text, bottom for audio") }),
       result: z.object({ trackId: z.string() }),
       ...editing,
     },
-    async ({ sequenceId: id, kind, name }) => {
+    async ({ sequenceId: id, kind, name, index }) => {
       await initTimelines();
       let out = "";
       edit(id, (d) => {
-        const r = ops.addTrack(d, kind, { name });
+        const r = ops.addTrack(d, kind, { name, index });
         out = r.trackId;
         return r.doc;
       });

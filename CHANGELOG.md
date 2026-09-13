@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio: drops make tracks, the player fit, no pane titles, no resize flicker (2026-09-13)
+
+- **A Media drop makes a new track** where the pointer is (over a lane: inserted there; above all lanes: a video track on top; below: an audio track at the bottom), the clips starting at the pointer's time; dropped in the audio zone a video's sound goes on. `studio.dropClips`; `studio.addTrack` takes an `index`; hover a track header for "+" (a track above / below it). Two track kinds for now: video and audio.
+- **The player shows the whole frame**: the canvas is fitted to the document's ratio by measurement, whatever the pane's shape.
+- **Resizing no longer flickers**: divider drags write the live sizes straight to the DOM (no re-render per pointer move) and the timeline's / preview's observers report on the next frame (no more "ResizeObserver loop" errors flooding the Terminal).
+- **No titles on the panes** — a thin grip strip at the top of each pane is its swap handle.
+
 ## Studio: drag Media onto the timeline (2026-09-13)
 
 - Drag a card from the Media pane onto a lane: a snapline shows where it lands, the drop places it at that time on that video track (the main track when dropped on empty space), the selection travels as a group when the dragged card is selected. One `studio.addClips`, one undo step; audio and locked lanes refuse (the snapline turns red).
