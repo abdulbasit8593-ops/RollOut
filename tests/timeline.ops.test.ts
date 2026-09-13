@@ -40,6 +40,7 @@ import {
   addMarker,
   addTrack,
   addTrackWithClips,
+  kindFits,
   buildClip,
   copyClips,
   createDoc,
@@ -348,6 +349,19 @@ describe("tracks", () => {
     expect(codeOf(() => addTrackWithClips(doc, "video", [clipIn("a", 4)], 0, { index: 99 }))).toBe("BAD_PARAMS");
   });
 
+  it("an audio clip fits a video track too (black picture, sound only); a track height is clamped to 24…240", () => {
+    expect(kindFits("video", "audio")).toBe(true);
+    expect(kindFits("audio", "video")).toBe(false);
+    expect(kindFits("text", "audio")).toBe(false);
+    const doc = D();
+    const main = doc.tracks.find((t) => t.main)!;
+    const onVideo = addClip(doc, main.id, { kind: "audio", name: "voice", handle: { src: "blob", key: "k-voice" }, sourceDurationSec: 10, outSec: 3 }, 0);
+    expect(track(onVideo.doc, main.id).clips.some((c) => c.kind === "audio")).toBe(true);
+    expect(setTrackProps(doc, main.id, { height: 90 }).tracks.find((t) => t.main)?.height).toBe(90);
+    expect(codeOf(() => setTrackProps(doc, main.id, { height: 10 }))).toBe("BAD_PARAMS");
+    expect(codeOf(() => setTrackProps(doc, main.id, { height: 999 }))).toBe("BAD_PARAMS");
+  });
+
   it("addTrack: video / text go above the main track (index 0 by default), audio below (the end), with counted names", () => {
     const doc = D();
     const v = addTrack(doc, "video");
@@ -469,7 +483,7 @@ describe("addClip", () => {
   it("checks the clip kind against the track kind, the lock and the track id", () => {
     const doc = D({ v2: [], t1: [], lock: ["v2"] });
     expect(codeOf(() => addClip(doc, "a1", input("C", 1)))).toBe("BAD_PARAMS");
-    expect(codeOf(() => addClip(doc, "main", { kind: "audio", name: "a", handle: H }))).toBe("BAD_PARAMS");
+    expect(codeOf(() => addClip(doc, "main", { kind: "audio", name: "a", handle: H }))).toBeUndefined(); // 2026-09-13: an audio clip may sit on a video track (black picture, sound only)
     expect(codeOf(() => addClip(doc, "t1", { kind: "image", name: "i", handle: H }))).toBe("BAD_PARAMS");
     expect(codeOf(() => addClip(doc, "main", { kind: "text", name: "t" }))).toBe("BAD_PARAMS");
     expect(codeOf(() => addClip(doc, "v2", input("C", 1)))).toBe("LOCKED");

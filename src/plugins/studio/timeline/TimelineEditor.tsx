@@ -39,6 +39,10 @@ import { TextT } from "@phosphor-icons/react/dist/csr/TextT";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { run } from "../../../commands/ui";
 import { usePosterUrl } from "../../../media/posterUrls";
+import { useMediaUrl } from "../../../media/useMediaUrl";
+import { getPeaks } from "../../../media/waveform";
+import { startPointerDrag } from "../pointerDrag";
+import { kindFits, TRACK_MAX_H, TRACK_MIN_H } from "./ops";
 import { useApp, type CtxMenuItem } from "../../../state/appStore";
 import { fmtTime } from "../../../inspector/format";
 import { isEditableTarget, matchesKey } from "../../../shortcuts/keymap";
@@ -52,6 +56,8 @@ const RULER_H = 26;
 /** the tab this editor lives in — from the manifest, never a literal (C20) */
 const TAB_ID = manifest.contributes.tabs![0].id;
 const LANE_H: Record<Track["kind"], number> = { video: 56, text: 34, audio: 40 };
+/** the lane's height: the user's (a resized header) or the kind's default */
+const laneH = (t: Track): number => t.height ?? LANE_H[t.kind];
 const SNAP_PX = 8;
 
 /** the ruler's tick step for a zoom, in seconds (1 frame … 1 minute) */
@@ -128,7 +134,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
     };
   }, []);
   const contentW = Math.max((total + 5) * pxPerSec, 600, laneBox.w);
-  const tracksH = doc.tracks.reduce((n, t) => n + LANE_H[t.kind], 0);
+  const tracksH = doc.tracks.reduce((n, t) => n + laneH(t), 0);
   const padTop = Math.max(0, Math.floor((laneBox.h - RULER_H - tracksH) / 2));
   const secAt = (clientX: number): number => {
     const box = lanesRef.current?.getBoundingClientRect();
@@ -245,9 +251,19 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
     setDrag({ kind: "trim", clipId: clip.id, edge, startX: e.clientX, origin: clip, dSec: 0, snapped: null });
   };
 
+  // 2026-09-13: the playhead lights up as the pointer nears it (a CSS variable written straight to the element — no render)
+  const playheadRef = useRef<HTMLDivElement | null>(null);
+  const glowPlayhead = (clientX: number | null) => {
+    const ph = playheadRef.current;
+    if (!ph) return;
+    if (clientX === null) return ph.style.setProperty("--ph-glow", "0");
+    const dist = Math.abs(clientX - ph.getBoundingClientRect().left);
+    ph.style.setProperty("--ph-glow", Math.max(0, 1 - dist / 48).toFixed(2));
+  };
   const onLaneMove = (e: ReactPointerEvent) => {
     const d = dragRef.current;
     if (!d) {
+      glowPlayhead(e.clientX);
       if (doc.settings.previewAxis) useTimeline.getState().setTransport({ hoverSec: secAt(e.clientX) });
       return;
     }
@@ -280,7 +296,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
         const r = el.getBoundingClientRect();
         if (e.clientY >= r.top && e.clientY <= r.bottom) {
           const t = doc.tracks.find((x) => x.id === el.dataset.track);
-          if (t && !t.locked && ((clip.kind === "audio") === (t.kind === "audio")) && ((clip.kind === "text") === (t.kind === "text"))) trackId = t.id;
+          if (t && !t.locked && kindFits(t.kind, clip.kind)) trackId = t.id; // 2026-09-13: an audio clip may land on a video track
         }
       });
       setDrag({ ...d, dx: start - d.originStart, trackId, snapped });
@@ -330,7 +346,13 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
       });
       return;
     }
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // vertical scroll of the lanes / a trackpad's own horizontal scroll
+    // 2026-09-13: Shift + wheel scrolls the lanes VERTICALLY; a plain wheel scrolls TIME (horizontally); a trackpad's own horizontal scroll passes
+    if (e.shiftKey) {
+      el.scrollTop += e.deltaY;
+      e.preventDefault();
+      return;
+    }
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     el.scrollLeft += e.deltaY;
     e.preventDefault();
   };
@@ -459,25 +481,24 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
 
       <div className="tl-body">
         <div className="tl-headers" style={{ width: HEADER_W }}>
-          <div className="tl-ruler-corner">
-            <button className="chip-btn" title="Add a track" onClick={() => useApp.getState().openCtxMenu({ x: 160, y: 200, items: [{ label: "Video track (on top)", run: () => void run("studio.addTrack", { kind: "video" }) }, { label: "Audio track (at the bottom)", run: () => void run("studio.addTrack", { kind: "audio" }) }] })}>
-              <Plus size={11} /> Track
-            </button>
-          </div>
+          <div className="tl-ruler-corner" title="Hover a track header for + (a track above or below it)" />
           <div className="tl-track-heads" style={{ paddingTop: padTop }}>
             {doc.tracks.map((t, i) => (
-              <TrackHeader key={t.id} track={t} height={LANE_H[t.kind]} index={i} boundary={doc.tracks.findIndex((x) => x.main)} count={doc.tracks.length} />
+              <TrackHeader key={t.id} track={t} height={laneH(t)} index={i} boundary={doc.tracks.findIndex((x) => x.main)} count={doc.tracks.length} />
             ))}
           </div>
         </div>
         <div
-          className={`tl-lanes${poolDrop ? " pool-drop" : ""}`}
+          className={`tl-lanes${poolDrop ? " pool-drop" : ""}${drag?.kind === "scrub" ? " scrubbing" : ""}`}
           ref={lanesRef}
           onWheel={onWheel}
           onPointerMove={onLaneMove}
           onPointerUp={onLaneUp}
           onPointerCancel={onLaneUp}
-          onPointerLeave={() => useTimeline.getState().setTransport({ hoverSec: null })}
+          onPointerLeave={() => {
+            glowPlayhead(null);
+            useTimeline.getState().setTransport({ hoverSec: null });
+          }}
         >
           <div className="tl-content" style={{ width: contentW }}>
             <div
@@ -528,7 +549,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
             </div>
             <div className="tl-tracks" style={{ paddingTop: padTop }}>
             {doc.tracks.map((t) => (
-              <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: LANE_H[t.kind] }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
+              <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: laneH(t) }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
                 {t.clips.map((c) => {
                   const d = drag;
                   let start = c.startSec;
@@ -570,7 +591,19 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
                 <div className={`tl-drop-line ${poolDrop.kind}`} style={{ top: poolDrop.y + RULER_H + padTop - (poolDrop.index >= doc.tracks.length ? 0 : 0) }} title={`a new ${poolDrop.kind} track here, from ${fmtTime(poolDrop.sec)}`} />
               </>
             )}
-            <div className="tl-playhead" style={{ left: transport.playheadSec * pxPerSec }} />
+            <div className="tl-playhead" ref={playheadRef} style={{ left: transport.playheadSec * pxPerSec }}>
+              <div
+                className="tl-playhead-grip"
+                title="Drag to scrub"
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  playheadRef.current?.style.setProperty("--ph-glow", "1");
+                  setDrag({ kind: "scrub", startX: e.clientX });
+                }}
+              />
+            </div>
             {doc.settings.previewAxis && transport.hoverSec !== null && <div className="tl-hoverline" style={{ left: transport.hoverSec * pxPerSec }} />}
           </div>
         </div>
@@ -588,8 +621,16 @@ function ToolButton({ title, on, disabled, onClick, children }: { title: string;
 }
 
 function TrackHeader({ track, height, index, boundary, count }: { track: Track; height: number; index: number; boundary: number; count: number }) {
-  const patch = (p: { muted?: boolean; hidden?: boolean; locked?: boolean }) => void run("studio.setTrack", { trackId: track.id, patch: p });
-  // 2026-09-13: hover a lane → "+" adds a track RIGHT HERE (a video track above / below in the video zone, an audio track above / below in the audio zone)
+  const patch = (p: { muted?: boolean; hidden?: boolean; locked?: boolean; height?: number }) => void run("studio.setTrack", { trackId: track.id, patch: p });
+  // 2026-09-13: double-click the header to rename it in place (Enter commits, Esc cancels)
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(track.name);
+  const commitName = () => {
+    setRenaming(false);
+    const name = draft.trim();
+    if (name && name !== track.name) patch({ name } as never);
+  };
+  // hover → "+" adds a track RIGHT HERE (a video track above / below in the video zone, an audio track above / below in the audio zone)
   const addHere = (e: React.MouseEvent) => {
     e.stopPropagation();
     const audio = track.kind === "audio";
@@ -605,28 +646,105 @@ function TrackHeader({ track, height, index, boundary, count }: { track: Track; 
       ],
     });
   };
+  // drag the name onto another header to reorder (a pointer drag; the main track stays put); ONE studio.moveTrack on release
+  const clearMark = () => document.querySelectorAll<HTMLElement>(".tl-track-head.drop-above, .tl-track-head.drop-below").forEach((el) => el.classList.remove("drop-above", "drop-below"));
+  const headUnder = (x: number, y: number) => {
+    const head = document.elementFromPoint(x, y)?.closest<HTMLElement>(".tl-track-head");
+    if (!head) return null;
+    const r = head.getBoundingClientRect();
+    return { head, hovered: Number(head.dataset.index), below: y > r.top + r.height / 2 };
+  };
+  const startReorder = (e: ReactPointerEvent) => {
+    if (track.main || renaming) return;
+    startPointerDrag(e, {
+      label: track.name,
+      onMove: (m) => {
+        clearMark();
+        const h = headUnder(m.clientX, m.clientY);
+        if (h && h.hovered !== index) h.head.classList.add(h.below ? "drop-below" : "drop-above");
+      },
+      onDrop: (m) => {
+        clearMark();
+        const h = headUnder(m.clientX, m.clientY);
+        if (!h || !Number.isInteger(h.hovered)) return;
+        const target = h.hovered + (h.below ? 1 : 0); // the slot in the full list
+        const toIndex = target > index ? target - 1 : target; // the op inserts among the OTHER tracks
+        if (toIndex !== index) void run("studio.moveTrack", { trackId: track.id, toIndex });
+      },
+      onEnd: clearMark,
+    });
+  };
+  // drag the bottom edge to change the height: the header and its lane follow live, ONE studio.setTrack on release
+  const startResize = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const head = el.parentElement as HTMLElement;
+    const lane = document.querySelector<HTMLElement>(`.tl-lane[data-track="${track.id}"]`);
+    const y0 = e.clientY;
+    let h = height;
+    const move = (m: PointerEvent) => {
+      h = Math.round(Math.max(TRACK_MIN_H, Math.min(TRACK_MAX_H, height + (m.clientY - y0))));
+      head.style.height = `${h}px`;
+      if (lane) lane.style.height = `${h}px`;
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      if (h !== height) patch({ height: h });
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
   return (
     <div
       className={`tl-track-head ${track.kind} ${track.main ? "main" : ""}`}
       style={{ height }}
+      data-index={index}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, input")) return;
+        setDraft(track.name);
+        setRenaming(true);
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         useApp.getState().openCtxMenu({
           x: e.clientX,
           y: e.clientY,
           items: [
-            { label: "Rename…", run: () => { const name = window.prompt("Track name", track.name); if (name) void run("studio.setTrack", { trackId: track.id, patch: { name } }); } },
-            { label: "Move up", run: () => { const s = useTimeline.getState(); const d = s.docs.find((x) => x.id === s.activeId); const i = d?.tracks.findIndex((t) => t.id === track.id) ?? 0; if (i > 0) void run("studio.moveTrack", { trackId: track.id, toIndex: i - 1 }); } },
-            { label: "Move down", run: () => { const s = useTimeline.getState(); const d = s.docs.find((x) => x.id === s.activeId); const i = d?.tracks.findIndex((t) => t.id === track.id) ?? 0; void run("studio.moveTrack", { trackId: track.id, toIndex: i + 1 }); } },
+            { label: "Rename…", run: () => { setDraft(track.name); setRenaming(true); } },
+            { label: "Move up", run: () => { if (index > 0) void run("studio.moveTrack", { trackId: track.id, toIndex: index - 1 }); } },
+            { label: "Move down", run: () => void run("studio.moveTrack", { trackId: track.id, toIndex: index + 1 }) },
+            { label: "Reset height", run: () => patch({ height: LANE_H[track.kind] }) },
             ...(track.main ? [] : [{ label: "Remove track", danger: true, run: () => void run("studio.removeTrack", { trackId: track.id }) }]),
           ],
         });
       }}
     >
-      <span className="tl-track-name ell" title={track.name}>
-        {track.name}
-        {track.main && <em> · main</em>}
-      </span>
+      {renaming ? (
+        <input
+          className="meta-input tl-track-rename"
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commitName}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") commitName();
+            if (e.key === "Escape") setRenaming(false);
+          }}
+        />
+      ) : (
+        <span className="tl-track-name ell" title={`${track.name} — double-click to rename · drag onto another track to reorder`} onPointerDown={startReorder}>
+          {track.name}
+          {track.main && <em> · main</em>}
+        </span>
+      )}
       <button className="icon-btn tl-track-add" title="Add a track here" onClick={addHere}>
         <Plus size={11} />
       </button>
@@ -645,8 +763,50 @@ function TrackHeader({ track, height, index, boundary, count }: { track: Track; 
           {track.locked ? <Lock size={12} weight="fill" /> : <LockOpen size={12} />}
         </button>
       </span>
+      <span className="tl-track-resize" title="Drag to change the track height" onPointerDown={startResize} />
     </div>
   );
+}
+
+/** the audio waveform of an audio clip (its source window, scaled to the clip) — peaks decoded once per media (waveform.ts) */
+function ClipWave({ clip, width }: { clip: Clip; width: number }) {
+  const url = useMediaUrl(clip.handle ?? null);
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const [peaks, setPeaks] = useState<Float32Array | null>(null);
+  const key = clip.handle ? JSON.stringify(clip.handle) : "";
+  useEffect(() => {
+    if (!url || !key) return;
+    let alive = true;
+    void getPeaks(`clip:${key}`, url, clip.sourceDurationSec ?? 0).then((p) => alive && setPeaks(p));
+    return () => {
+      alive = false;
+    };
+  }, [url, key, clip.sourceDurationSec]);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !peaks || peaks.length === 0) return;
+    const w = Math.max(1, Math.floor(width));
+    const h = Math.max(4, c.clientHeight || 24);
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const total = Math.max(clip.sourceDurationSec ?? clip.outSec, 0.001);
+    const n = peaks.length;
+    const i0 = Math.max(0, Math.floor((clip.inSec / total) * n));
+    const i1 = Math.min(n, Math.max(i0 + 1, Math.ceil((clip.outSec / total) * n)));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = getComputedStyle(c).getPropertyValue("--wave").trim() || getComputedStyle(c).color;
+    for (let x = 0; x < w; x++) {
+      const a = i0 + Math.floor((x / w) * (i1 - i0));
+      const b = Math.max(a + 1, i0 + Math.floor(((x + 1) / w) * (i1 - i0)));
+      let v = 0;
+      for (let i = a; i < b && i < n; i++) v = Math.max(v, peaks[i]);
+      const bh = Math.max(1, v * h);
+      ctx.fillRect(x, (h - bh) / 2, 1, bh);
+    }
+  }, [peaks, width, clip.inSec, clip.outSec, clip.sourceDurationSec]);
+  return <canvas ref={ref} className="tl-wave" />;
 }
 
 function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void }) {
@@ -661,6 +821,7 @@ function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onP
       title={`${clip.name} · ${fmtTime(clip.startSec)} → ${fmtTime(clipEnd(clip))} (${dur.toFixed(2)} s${clip.speed !== 1 ? `, ${clip.speed}×` : ""})`}
     >
       <span className="tl-clip-handle in" onPointerDown={(e) => onTrim(e, "in")} />
+      {clip.kind === "audio" && <ClipWave clip={clip} width={width} />}
       <span className="tl-clip-label ell">
         {clip.kind === "text" ? clip.text?.content ?? "Text" : clip.name}
         {clip.speed !== 1 && <em> {clip.speed}×</em>}

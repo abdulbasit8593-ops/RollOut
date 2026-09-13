@@ -147,7 +147,11 @@ export function installLogBridge(deps: LogBridgeDeps = { hub: eventHub, actionLo
       if (n) term.withCtx({ ...a.ctx, commandId: a.id })[n.level](n.tag, n.text, n.detail);
     }
   });
-  const onError = (e: ErrorEvent) => term.error("app", `Uncaught error: ${e.message}`, `${e.filename ?? ""}:${e.lineno ?? 0}:${e.colno ?? 0}\n${(e.error as { stack?: string } | undefined)?.stack ?? ""}`);
+  const onError = (e: ErrorEvent) => {
+    // Chromium reports this when an observer's callback changed layout in the same frame; the frame is simply re-laid out — a debug line, not an error
+    const benign = /ResizeObserver loop/.test(e.message ?? "");
+    term[benign ? "debug" : "error"]("app", `${benign ? "Benign" : "Uncaught error"}: ${e.message}`, `${e.filename ?? ""}:${e.lineno ?? 0}:${e.colno ?? 0}\n${(e.error as { stack?: string } | undefined)?.stack ?? ""}`);
+  };
   const onRejection = (e: PromiseRejectionEvent) => {
     const r = e.reason as { message?: string; stack?: string } | undefined;
     term.error("app", `Unhandled promise rejection: ${r?.message ?? String(e.reason)}`, r?.stack);

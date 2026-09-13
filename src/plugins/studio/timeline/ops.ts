@@ -86,7 +86,10 @@ const KINDS: ClipKind[] = ["video", "image", "audio", "text"];
 
 /** an image or text clip has no source time: inSec stays 0, outSec IS its duration, speed 1 */
 const isFixed = (kind: ClipKind) => kind === "image" || kind === "text";
-const kindFits = (track: TrackKind, clip: ClipKind) => TRACK_KIND_FOR[clip] === track;
+/** 2026-09-13: an AUDIO clip may also sit on a video track (the picture is black there, the sound plays) */
+export const kindFits = (track: TrackKind, clip: ClipKind) => TRACK_KIND_FOR[clip] === track || (clip === "audio" && track === "video");
+export const TRACK_MIN_H = 24;
+export const TRACK_MAX_H = 240;
 const isMagnetMain = (doc: TimelineDoc, track: Track) => !!track.main && doc.settings.magnet;
 /** the rounded end — the value every collision test uses */
 const endOf = (c: Clip) => round(clipEnd(c));
@@ -468,10 +471,11 @@ export function removeTrack(doc: TimelineDoc, trackId: string): TimelineDoc {
   return { ...doc, tracks: doc.tracks.filter((t) => t.id !== trackId) };
 }
 
-export function setTrackProps(doc: TimelineDoc, trackId: string, patch: { name?: string; muted?: boolean; hidden?: boolean; locked?: boolean }): TimelineDoc {
+export function setTrackProps(doc: TimelineDoc, trackId: string, patch: { name?: string; muted?: boolean; hidden?: boolean; locked?: boolean; height?: number }): TimelineDoc {
   const track = getTrack(doc, trackId);
   const next: Track = { ...track };
   if (patch.name !== undefined) next.name = cleanName(patch.name, "a track");
+  if (patch.height !== undefined) next.height = Math.round(inRange(patch.height, TRACK_MIN_H, TRACK_MAX_H, "height")); // 2026-09-13: the lane's height in px (resizable headers)
   for (const key of ["muted", "hidden", "locked"] as const) {
     const v = patch[key];
     if (v === undefined) continue;

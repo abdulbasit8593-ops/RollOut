@@ -470,7 +470,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       name: "setTrack",
       title: "Set track properties",
       description: "Rename a track, mute it (no sound), hide it (not in the preview), lock it (no edits).",
-      params: z.object({ sequenceId, trackId, patch: z.object({ name: z.string().trim().min(1), muted: z.boolean(), hidden: z.boolean(), locked: z.boolean() }).partial().strict() }),
+      params: z.object({ sequenceId, trackId, patch: z.object({ name: z.string().trim().min(1), muted: z.boolean(), hidden: z.boolean(), locked: z.boolean(), height: z.number().min(24).max(240).describe("the lane's height in px") }).partial().strict() }),
       ...editing,
     },
     async ({ sequenceId: id, trackId: tid, patch }) => {

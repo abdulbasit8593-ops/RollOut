@@ -189,7 +189,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       for (const a of actives) {
-        if (a.track.kind === "audio") continue;
+        if (a.track.kind === "audio" || a.clip.kind === "audio") continue; // an audio clip on a video track: black picture, sound only (2026-09-13)
         drawActive(ctx, a, a.clip.handle ? (slots.current.get(a.clip.id) ?? null) : null, canvas.width, canvas.height);
       }
     };

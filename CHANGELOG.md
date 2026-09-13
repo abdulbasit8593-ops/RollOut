@@ -1,5 +1,13 @@
 # Changelog
 
+## Studio: clips between tracks, waveforms, track headers, the playhead (2026-09-13)
+
+- **Clips move between tracks** by dragging; an audio clip may also sit on a video track (black picture, sound only). **Audio clips draw their waveform.**
+- **Wheel**: plain = time (horizontal), Shift = the tracks (vertical), Ctrl = zoom.
+- **Track headers**: double-click to rename in place, drag the name onto another header to reorder, drag the bottom edge to resize the track (the height is kept in the sequence); the corner "+ Track" button is gone — hover any header for "+".
+- **The playhead** has an 18 px grab zone, a glow that grows as the pointer nears it, and grab / grabbing cursors; drag it to scrub.
+- The benign Chromium "ResizeObserver loop" message lands in the Terminal as a debug line, not an error.
+
 ## Studio: the drags work inside the app (2026-09-13)
 
 - The Media → timeline drag and the pane swap were HTML5 drag-and-drop, which Tauri swallows inside the Windows webview — they worked in a browser tab only. Both are pointer drags with a ghost now (`src/plugins/studio/pointerDrag.ts`), like the dock buttons and the sequence rows; the timeline registers a drop sink and draws the landing time and the insertion line while the pointer is over its lanes.

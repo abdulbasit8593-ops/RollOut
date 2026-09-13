@@ -130,6 +130,8 @@ export interface Track {
   muted: boolean;
   hidden: boolean;
   locked: boolean;
+  /** 2026-09-13: the lane's height in px (24–240); absent = the kind's default */
+  height?: number;
   clips: Clip[];
 }
 
@@ -386,6 +388,7 @@ export interface TrackView {
   muted: boolean;
   hidden: boolean;
   locked: boolean;
+  height?: number;
   clips: ClipView[];
 }
 
@@ -444,7 +447,7 @@ export function timelineView(doc: TimelineDoc): TimelineView {
     width: doc.width,
     height: doc.height,
     durationSec: round(docDuration(doc)),
-    tracks: doc.tracks.map((t) => ({ id: t.id, kind: t.kind, name: t.name, main: !!t.main, muted: t.muted, hidden: t.hidden, locked: t.locked, clips: t.clips.map((c) => clipView(t, c)) })),
+    tracks: doc.tracks.map((t) => ({ id: t.id, kind: t.kind, name: t.name, main: !!t.main, muted: t.muted, hidden: t.hidden, locked: t.locked, ...(t.height !== undefined ? { height: t.height } : {}), clips: t.clips.map((c) => clipView(t, c)) })),
     markers: doc.markers,
     settings: doc.settings,
     ...(doc.inSec !== undefined ? { inSec: doc.inSec } : {}),
@@ -491,6 +494,7 @@ export const TrackViewSchema = z.object({
   muted: z.boolean(),
   hidden: z.boolean(),
   locked: z.boolean(),
+  height: z.number().optional().describe("the lane's height in px, when the user resized it"),
   clips: z.array(ClipViewSchema),
 });
 export const TimelineViewSchema = z.object({
