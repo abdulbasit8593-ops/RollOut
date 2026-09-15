@@ -2,6 +2,7 @@
 
 ## Figma's canvas controls (2026-09-16)
 
+- **Known limitation, documented (same day)**: on a Windows precision touchpad two-finger panning locks to one axis and a flick carries on — Windows DirectManipulation's rails and inertia, which Chromium hard-wires; the page only receives one-axis events. Reading the touchpad in Rust would fix it; offered, declined for now. Space + drag and the middle button pan freely.
 - **Fix (same day)**: a two-finger scroll zoomed in and out on the user's laptop — its wheel events looked like mouse notches, and the detected "mouse" mode zooms on a plain wheel. Plain scrolling now pans unless the user explicitly picks "Mouse wheel zooms"; the device guess is only a label on the Settings card.
 - **Touchpad zoom works**: pinch and Ctrl + scroll zoom about the cursor; a two-finger scroll pans; Shift + scroll pans sideways. One gesture engine owns every wheel over the canvas (`src/canvas/useGestures.ts`), and on Windows the WebView's zoom hotkeys are on so touchpad pinches reach the page — the app prevents every browser zoom itself.
 - **Fluid on every machine**: the zoom eases by the clock, not by frames (Settings → Canvas navigation: Smooth zoom on / off, Zoom speed slow / normal / fast); the card shows the last gesture it saw.

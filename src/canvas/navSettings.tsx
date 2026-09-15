@@ -66,6 +66,10 @@ function GestureFeel() {
         Last gesture the canvas saw: <code className="nav-diag">{diag.last}</code>
         {diag.events > 0 ? ` · ${diag.events} events` : ""}. If a pinch never shows up here, the system did not deliver it — tell us the laptop.
       </p>
+      <p className="set-help">
+        <strong>Windows touchpads</strong>: two-finger panning locks to one axis and a flick keeps going for a moment — that is Windows itself (its DirectManipulation
+        rails, the same in Chrome, Edge and the Figma app). The canvas only ever receives one-axis events. To pan freely, drag with the middle button or hold Space.
+      </p>
     </>
   );
 }

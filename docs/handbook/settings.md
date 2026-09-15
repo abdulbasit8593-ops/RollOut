@@ -70,6 +70,8 @@ Two more settings sit under the same card:
 | `kernel.smoothZoom` (default on) | the view eases toward each zoom over ~200 ms, timed by the CLOCK (`1 − e^(−dt/τ)` per frame), so a 30 Hz laptop and a 120 Hz desktop draw the same curve; off = every step lands at once — the choice for a slow computer |
 | `kernel.zoomSpeed` (slow / normal / fast) | how much one notch or pinch step changes the zoom |
 
+**A known Windows limitation (2026-09-16, decided with the user).** On a precision touchpad, two-finger panning locks to one axis and a flick carries on for a moment before the other axis answers. The WebView's engine (Chromium) hands touchpad gestures to Windows DirectManipulation with axis rails and inertia hard-wired (`RAILS_X | RAILS_Y | TRANSLATE_INERTIA`, no flag), so the page only ever receives one-axis wheel events; Chrome, Edge and the Figma desktop app behave the same on Windows. The only real fix would be reading the touchpad in Rust (raw HID input) — offered and declined for now; Space + drag and the middle button pan freely. The card says so.
+
 The card also shows the **last gesture the canvas saw** (`pinch ×1.08 (dx 0, dy −7.3, ctrl; trackpad)`): when a laptop's pinch never appears there, the system never delivered it — the first thing to report. Windows: `zoomHotkeysEnabled` is ON in `tauri.conf.json` because WebView2 swallows touchpad pinches when its pinch zoom is off; the app itself prevents every Ctrl + wheel and Ctrl + / − / 0 the canvas does not use, so the UI never zooms.
 
 ## Dock items (FP1-5)
