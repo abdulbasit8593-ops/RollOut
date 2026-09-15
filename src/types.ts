@@ -21,7 +21,7 @@ import type { AdjustParams } from "./media/grade/schema";
 export const SCHEMA_VERSION = 9; // 9 (flow batch / quality downloads): the optional `provider` ref on result + asset cards — stamp-only
 
 /** The two cursor tools in the dock. */
-export type Tool = "select" | "hand";
+export type Tool = "select" | "hand" | "zoom"; // zoom = Figma's Z tool (2026-09-16)
 
 /** Generation node flavors. */
 /** Canonical generator type ids since v6 (FP1-1): the provider plugin's

@@ -57,7 +57,20 @@ The **Canvas navigation** card chooses how the canvas reads your scrolling — o
 | `mouse` | the wheel zooms; drag with the middle or right button, or hold Space, to pan |
 | `trackpad` | a two-finger swipe pans (both axes), a pinch zooms |
 
-Ctrl + wheel zooms in every mode; double-click on the empty canvas never zooms (node double-click opens the fullscreen viewer). The rule lives in `src/canvas/canvasInput.ts` (`classifyWheel`, pure and tested) and the card writes through `settings.set`, so an agent can switch it too.
+Ctrl + wheel zooms in every mode; double-click on the empty canvas never zooms (node double-click opens the Inspector). The rule lives in `src/canvas/canvasInput.ts` (`classifyWheel`, pure and tested) and the card writes through `settings.set`, so an agent can switch it too.
+
+### Figma's controls and the feel (2026-09-16)
+
+Since 2026-09-16 ONE listener owns every wheel and pinch over the canvas (`src/canvas/useGestures.ts`; the rules are pure in `src/canvas/gestures.ts`): a scroll pans, Shift + scroll pans sideways, Ctrl / Cmd + scroll and a pinch zoom about the cursor (in `mouse` mode the plain wheel zooms, as before). Space + drag, the middle or right button drag, and the Hand tool pan. Keys: `+` / `-` (or with Ctrl) zoom, Shift + 0 = 100 %, Shift + 1 = fit, Shift + 2 = zoom to selection, Ctrl + 0 = 100 %, F = fit, Z = the zoom tool (click = in, Alt + click = out, drag = zoom to the box), arrows nudge the selection 1 px (Shift: 10 px).
+
+Two more settings sit under the same card:
+
+| Setting | What it does |
+| --- | --- |
+| `kernel.smoothZoom` (default on) | the view eases toward each zoom over ~200 ms, timed by the CLOCK (`1 − e^(−dt/τ)` per frame), so a 30 Hz laptop and a 120 Hz desktop draw the same curve; off = every step lands at once — the choice for a slow computer |
+| `kernel.zoomSpeed` (slow / normal / fast) | how much one notch or pinch step changes the zoom |
+
+The card also shows the **last gesture the canvas saw** (`pinch ×1.08 (dx 0, dy −7.3, ctrl; trackpad)`): when a laptop's pinch never appears there, the system never delivered it — the first thing to report. Windows: `zoomHotkeysEnabled` is ON in `tauri.conf.json` because WebView2 swallows touchpad pinches when its pinch zoom is off; the app itself prevents every Ctrl + wheel and Ctrl + / − / 0 the canvas does not use, so the UI never zooms.
 
 ## Dock items (FP1-5)
 

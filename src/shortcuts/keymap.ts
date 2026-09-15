@@ -30,6 +30,10 @@ function ctrl(e: KeyboardEvent): boolean {
 function plain(e: KeyboardEvent, key: string): boolean {
   return !ctrl(e) && !e.altKey && e.key.toLowerCase() === key;
 }
+/** Shift + a digit: the produced character differs per layout ("!" on US), so the physical key (`code`) counts too */
+function shiftDigit(e: KeyboardEvent, digit: string, produced: string): boolean {
+  return e.shiftKey && !ctrl(e) && !e.altKey && (e.code === `Digit${digit}` || e.key === digit || e.key === produced);
+}
 
 /** A row action: dispatch one command as the keyboard. Failures are values (a toast is the UI's job). */
 const key = (name: string, params?: unknown) => () => {
@@ -70,23 +74,44 @@ export const SHORTCUTS: ShortcutEntry[] = [
   },
   {
     keys: "Z",
+    label: "Zoom tool (click = in, Alt + click = out, drag = zoom to the box)",
+    group: "Tools",
+    match: (e) => plain(e, "z") && !e.shiftKey,
+    action: key("tool.set", { tool: "zoom" }),
+  },
+  {
+    keys: "Shift + 1",
+    label: "Zoom to fit",
+    group: "View",
+    match: (e) => shiftDigit(e, "1", "!"),
+    action: key("view.fitAll"),
+  },
+  {
+    keys: "Shift + 2",
     label: "Zoom to selection",
     group: "View",
-    match: (e) => plain(e, "z"),
+    match: (e) => shiftDigit(e, "2", "@"),
     action: key("view.zoomToSelection"),
   },
   {
-    keys: "Ctrl + =",
+    keys: "Shift + 0",
+    label: "Zoom to 100%",
+    group: "View",
+    match: (e) => shiftDigit(e, "0", ")"),
+    action: key("view.zoomTo", { zoom: 1 }),
+  },
+  {
+    keys: "+ / Ctrl + =",
     label: "Zoom in",
     group: "View",
-    match: (e) => ctrl(e) && (e.key === "=" || e.key === "+"),
+    match: (e) => !e.altKey && (e.key === "=" || e.key === "+"),
     action: key("view.zoomIn"),
   },
   {
-    keys: "Ctrl + -",
+    keys: "- / Ctrl + -",
     label: "Zoom out",
     group: "View",
-    match: (e) => ctrl(e) && e.key === "-",
+    match: (e) => !e.altKey && (e.key === "-" || e.key === "_"),
     action: key("view.zoomOut"),
   },
   {
@@ -95,6 +120,20 @@ export const SHORTCUTS: ShortcutEntry[] = [
     group: "View",
     match: (e) => ctrl(e) && e.key === "0",
     action: key("view.zoomTo", { zoom: 1 }),
+  },
+  {
+    keys: "Ctrl + wheel / pinch",
+    label: "Zoom about the cursor (scroll pans; Shift + scroll pans sideways)",
+    group: "View",
+    match: () => false, // the gesture engine (src/canvas/useGestures.ts) — listed so the cheatsheet teaches it
+    action: () => undefined,
+  },
+  {
+    keys: "Arrows",
+    label: "Nudge the selection 1 px (Shift: 10 px)",
+    group: "Edit",
+    match: () => false, // needs the arrow — handled in dispatchShortcut
+    action: () => undefined,
   },
 
   // Edit ---------------------------------------------------------------
@@ -209,10 +248,19 @@ export function isEditableTarget(e: Event): boolean {
  * Run the first matching shortcut. Returns true when one handled the event.
  * (Pure enough to unit-test with fake event objects.)
  */
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
 export function dispatchShortcut(e: KeyboardEvent): boolean {
   // Ctrl+1..9 needs the digit, so it's special-cased before the table.
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9") {
     void dispatch("workspace.jumpToCanvas", { index: Number(e.key) }, { source: "keyboard" });
+    return true;
+  }
+  // the arrows nudge the selection (Figma: 1 px, Shift 10 px) — the direction needs the key
+  const nudge = ARROWS[e.key];
+  if (nudge && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const step = e.shiftKey ? 10 : 1;
+    void dispatch("canvas.nudgeSelection", { dx: nudge[0] * step, dy: nudge[1] * step }, { source: "keyboard" });
     return true;
   }
   for (const entry of SHORTCUTS) {

@@ -276,6 +276,32 @@ export function registerCanvasCommands(bus: CommandBus): void {
     },
   );
 
+  // 2026-09-16 (Figma's arrows): nudge the selection; presses within 600 ms share one undo step, like a drag
+  let lastNudgeAt = 0;
+  reg(
+    bus,
+    {
+      name: "canvas.nudgeSelection",
+      title: "Nudge the selection",
+      description: "Move every selected node by (dx, dy) flow pixels — the arrow keys (1 px; Shift = 10 px). Presses within 600 ms of each other share one undo step.",
+      params: z.object({ dx: z.number().default(0), dy: z.number().default(0) }),
+      result: z.object({ moved: z.number() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ dx, dy }) => {
+      const cs = canvasStore.getState();
+      const ids = new Set(cs.nodes.filter((n) => n.selected).map((n) => n.id));
+      if (ids.size === 0 || (dx === 0 && dy === 0)) return { moved: 0 };
+      const now = Date.now();
+      const fresh = now - lastNudgeAt > 600;
+      lastNudgeAt = now;
+      cs.mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => (ids.has(n.id) ? { ...n, position: { x: n.position.x + dx, y: n.position.y + dy } } : n)) }), { snapshot: fresh });
+      return { moved: ids.size };
+    },
+  );
+
   reg(
     bus,
     {

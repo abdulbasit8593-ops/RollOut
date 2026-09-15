@@ -1,5 +1,11 @@
 # Changelog
 
+## Figma's canvas controls (2026-09-16)
+
+- **Touchpad zoom works**: pinch and Ctrl + scroll zoom about the cursor; a two-finger scroll pans; Shift + scroll pans sideways. One gesture engine owns every wheel over the canvas (`src/canvas/useGestures.ts`), and on Windows the WebView's zoom hotkeys are on so touchpad pinches reach the page — the app prevents every browser zoom itself.
+- **Fluid on every machine**: the zoom eases by the clock, not by frames (Settings → Canvas navigation: Smooth zoom on / off, Zoom speed slow / normal / fast); the card shows the last gesture it saw.
+- **Figma's keys**: `+` / `-` zoom, Shift + 0 / 1 / 2 = 100 % / fit / selection, Z = the zoom tool (click in, Alt + click out, drag a box), arrows nudge the selection (Shift = 10 px). New commands `view.zoomAt`, `view.zoomToRect`, `canvas.nudgeSelection`; `tool.set` accepts `zoom`. Zoom range now 5 %–400 %.
+
 ## PY-3 fix — the first transcription stalled (2026-09-13)
 
 - **The Python worker no longer blocks on stdin.** On Windows a thread blocked reading stdin stops every C-extension DLL load in other threads, so numpy's first import on the task thread waited for a stdin line that never came and the run sat at 1 % forever. The worker now polls the pipe (PeekNamedPipe + ReadFile of what is there) — the same probe that hung now answers pyInfo in seconds.

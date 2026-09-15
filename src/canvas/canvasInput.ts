@@ -108,7 +108,14 @@ function arm(): void {
   });
 }
 
-/** the canvas's view of the device: `mode` drives ReactFlow's wheel props */
+/** the mode right now, for code that runs per wheel event (the gesture engine) — arms the detector on first use */
+export function currentInputMode(): CanvasInputMode {
+  arm();
+  const s = useInputLive.getState();
+  return effectiveInputMode(s.setting, s.detected);
+}
+
+/** the canvas's view of the device: `mode` decides whether a plain wheel zooms (mouse) or pans (trackpad) */
 export function useCanvasInput(): { setting: CanvasInputSetting; detected: CanvasInputMode; mode: CanvasInputMode } {
   arm();
   const setting = useInputLive((s) => s.setting);

@@ -777,6 +777,20 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### Figma's canvas controls (2026-09-16)
+
+- **As built**: `src/canvas/gestures.ts` (pure: wheel intent, zoom about a point, the clock-timed smoother), `src/canvas/useGestures.ts` (the one wheel / WebKit-gesture listener, the rAF loop, the interacting flag, the app-wide zoom guard), `src/canvas/ZoomToolOverlay.tsx` (Z), the keys, `view.zoomAt` / `view.zoomToRect` / `canvas.nudgeSelection`, two kernel settings, `zoomHotkeysEnabled` in tauri.conf.json.
+
+**Decision log additions:**
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-16 | ONE capture-phase wheel listener on the `.react-flow` element owns scroll / pinch; React Flow's `zoomOnScroll` / `panOnScroll` are off (`zoomOnPinch` stays for touch screens) | Figma's semantics (scroll pans, Ctrl + scroll / pinch zooms) and a smoothed zoom need one owner; d3-zoom's wheel path is instant and per-library | Tuning React Flow's props (no smoothing, two owners) |
+| 2026-09-16 | The zoom eases by the CLOCK (`1 − e^(−dt/τ)`, τ = 70 ms), pans are instant | The user: the same feel on a slow or a fast machine — a per-frame lerp runs twice as fast at 120 Hz; a lagging pan feels broken | Frame-count lerps; inertia |
+| 2026-09-16 | `zoomHotkeysEnabled: true` in tauri.conf.json + an app-wide guard that prevents Ctrl + wheel / Ctrl + ± 0 the canvas does not use | WebView2 swallows touchpad pinches when its pinch zoom is off (the user's laptop could not zoom at all); with it on, the pinch arrives as Ctrl + wheel and the page decides | A Rust `with_webview` hook setting IsPinchZoomEnabled (new direct deps) |
+| 2026-09-16 | `Z` is Figma's zoom tool; zoom-to-selection moved to Shift + 2 (F and Shift + 1 both fit) | The user asked for Figma's controls | Keeping Z = zoom to selection |
+| 2026-09-16 | Arrow nudges within 600 ms share one undo step | Holding an arrow is one gesture (I19's spirit) | A snapshot per press |
+
 ### PY-3 — the transcription nodes (2026-09-13)
 
 - **As built**: the `python-models` plugin — data types, three node types with cards, the Transcribe executor (source resolution through the Audio card, a file for the worker, the worker request with progress / cancel, the result card), eight commands, the Words Inspector section, the automatic Audio card on `canvas.edgeCreated`, docs, tests.

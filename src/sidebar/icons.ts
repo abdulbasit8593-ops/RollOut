@@ -26,6 +26,7 @@ import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
 import { ListNumbersIcon } from "@phosphor-icons/react/dist/csr/ListNumbers";
 import { MagicWandIcon } from "@phosphor-icons/react/dist/csr/MagicWand";
 import { MicrophoneIcon } from "@phosphor-icons/react/dist/csr/Microphone";
+import { MagnifyingGlassPlusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { ClosedCaptioningIcon } from "@phosphor-icons/react/dist/csr/ClosedCaptioning";
 import { NoteIcon } from "@phosphor-icons/react/dist/csr/Note";
@@ -57,6 +58,7 @@ const ICONS: Record<string, IconComponent> = {
   LibraryBig: BooksIcon,
   ListOrdered: ListNumbersIcon,
   Microphone: MicrophoneIcon,
+  MagnifyingGlassPlus: MagnifyingGlassPlusIcon,
   MousePointer2: CursorIcon,
   Waveform: WaveformIcon,
   Captions: ClosedCaptioningIcon,

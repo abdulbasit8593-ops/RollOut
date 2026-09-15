@@ -26,14 +26,14 @@ beforeEach(() => canvasStore.getState().loadDoc(doc()));
 const EXPECTED = [
   "canvas.ingestFiles", "canvas.importViaPicker", "canvas.addGenerator", "canvas.addTextNote", "canvas.deleteSelection", "canvas.deleteNodes",
   "canvas.duplicateSelection", "canvas.selectAll", "canvas.clearSelection", "canvas.undo", "canvas.redo", "canvas.connect", "canvas.deleteEdge",
-  "canvas.copySelection", "canvas.pasteGraph", "canvas.setNodeParams", "canvas.commitPrompt", "canvas.renameNode", "canvas.appendPrompts",
+  "canvas.copySelection", "canvas.pasteGraph", "canvas.nudgeSelection", "canvas.setNodeParams", "canvas.commitPrompt", "canvas.renameNode", "canvas.appendPrompts",
   "gen.run", "gen.newGeneratorFrom", "gen.addReferenceUploads", "gen.setFrameUpload", "gen.assignFrame", "gen.assignFrameFromSpec",
   "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.rearrange", "gen.togglePick", "gen.toggleLike", "gen.expandStack",
   "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs", "gen.rerun",
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
   "project.enter", "project.create", "project.delete", "project.leave",
-  "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.focusWorkflow", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo",
+  "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.focusWorkflow", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo", "view.zoomAt", "view.zoomToRect",
   "help.toggleCheatsheet", "help.togglePalette",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",
   // FP2-2: the Documents tab as commands

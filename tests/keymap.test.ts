@@ -21,7 +21,7 @@ describe("keymap matching", () => {
     expect(find("V").match(ev({ key: "v" }))).toBe(true);
     expect(find("V").match(ev({ key: "v", ctrlKey: true }))).toBe(false);
     expect(find("F").match(ev({ key: "f" }))).toBe(true);
-    expect(find("Z").match(ev({ key: "z" }))).toBe(true);
+    expect(find("Z").match(ev({ key: "z" }))).toBe(true); // 2026-09-16: Figma's zoom tool
   });
 
   it("undo/redo distinguish shift", () => {

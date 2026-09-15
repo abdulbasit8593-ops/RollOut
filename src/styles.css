@@ -286,6 +286,16 @@ kbd {
 .react-flow { background: var(--bg); }
 .react-flow.tool-hand .react-flow__pane { cursor: grab; }
 .react-flow.tool-hand .react-flow__pane:active { cursor: grabbing; }
+/* 2026-09-16: Figma's zoom tool — the overlay above pane and cards takes the pointer */
+.zoom-tool-overlay { position: absolute; inset: 0; z-index: 12; cursor: zoom-in; touch-action: none; }
+.zoom-tool-overlay.out { cursor: zoom-out; }
+.zoom-tool-box { position: absolute; border: 1px solid var(--accent); background: var(--accent-12); pointer-events: none; }
+.nav-settings-sub { margin: 10px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); }
+.nav-speed { display: flex; gap: 12px; align-items: center; font-size: 12px; }
+.nav-speed label { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+.nav-diag { font-family: var(--font-mono); font-size: 10.5px; color: var(--text); }
+/* the WebView's page-scale pinch zoom is on (Windows needs it to deliver touchpad pinches as wheel events); touch screens must not scale the UI */
+html, body { touch-action: pan-x pan-y; }
 .react-flow__node { border-radius: var(--radius-card); }
 .react-flow__handle {
   width: 9px; height: 9px; background: var(--accent);

@@ -24,6 +24,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.duplicateSelection` | `nodeIds?` | internal | canvasOpen | yes | Clone the selected nodes (and the edges between them) 28 px down-right. |
 | `canvas.importViaPicker` | `originClient?` | internal | canvasOpen | no | Open the native file picker and add the chosen media to the canvas. |
 | `canvas.ingestFiles` | `files` `origin?` | internal | canvasOpen | yes | Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import. |
+| `canvas.nudgeSelection` | `dx?` `dy?` | internal | canvasOpen | yes | Move every selected node by (dx, dy) flow pixels — the arrow keys (1 px; Shift = 10 px). Presses within 600 ms of each other share one undo step. |
 | `canvas.pasteGraph` | `which?` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
 | `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
 | `canvas.renameNode` | `nodeId` `name` | internal | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. Since FP1-2 the same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override. |
@@ -101,7 +102,9 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `tool.set` | `tool` | none | canvasOpen | yes | Choose the cursor tool: select (box-select, drag nodes) or hand (pan). |
+| `tool.set` | `tool` | none | canvasOpen | yes | Choose the cursor tool: select (box-select, drag nodes), hand (pan), zoom (click = in, Alt + click = out, drag = zoom to the box). |
+| `view.zoomAt` | `factor?` `x` `y` | none | canvasOpen | yes | Multiply the zoom by a factor keeping the flow point (x, y) where it is on screen — the zoom tool's click (factor 2) and Alt + click (0.5). |
+| `view.zoomToRect` | `x` `y` `width` `height` | none | canvasOpen | yes | Fit a rectangle in flow coordinates into the view — the zoom tool's drag. |
 
 ## `help.*`
 
@@ -447,4 +450,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_144 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_147 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

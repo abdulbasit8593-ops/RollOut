@@ -268,7 +268,17 @@
   `data-panel="library"`); no dock head has a collapse icon (the strip icon
   and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
   ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
-  smokes are pending. After the Studio dock (2026-09-13): the Studio tab is
+  smokes are pending. After the Figma controls (2026-09-16): ONE wheel
+  owner — `src/canvas/useGestures.ts` (capture-phase on `.react-flow`;
+  React Flow's zoomOnScroll / panOnScroll stay OFF, zoomOnPinch = touch
+  screens only) with the pure rules in `src/canvas/gestures.ts` (scroll
+  pans, Ctrl + wheel / pinch zooms about the cursor, mouse mode's wheel
+  zooms; the zoom eases by the CLOCK, `kernel.smoothZoom` / `kernel.zoomSpeed`);
+  `zoomHotkeysEnabled` is ON in tauri.conf.json (WebView2 swallows touchpad
+  pinches otherwise) and `installZoomGuard()` prevents every browser zoom —
+  never turn either off alone; Z = the zoom tool (`ZoomToolOverlay`,
+  `view.zoomAt` / `view.zoomToRect`), arrows = `canvas.nudgeSelection`.
+  After the Studio dock (2026-09-13): the Studio tab is
   a DOCK — `src/plugins/studio/layout/` (model.ts = the pure layout tree +
   presets + ops, store.ts = the per-user tree in localStorage, DockLayout.tsx
   = the renderer with divider drags committing ONE `studio.setSplit` and

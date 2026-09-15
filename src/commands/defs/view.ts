@@ -11,6 +11,7 @@ import { getRf } from "../../canvas/rfInstance";
 import { reg } from "../define";
 import { KernelError } from "../../kernel/protocol/errors";
 import { getTab, listTabs } from "../../kernel/registry/ui";
+import { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, clampZoom } from "../../canvas/gestures";
 
 const openFlag = z.object({ open: z.boolean().optional().describe("force open (true) or closed (false); omit to toggle") });
 
@@ -70,7 +71,7 @@ export function registerViewCommands(bus: CommandBus): void {
       name: "tool.set",
       title: "Select tool",
       description: "Choose the cursor tool: select (box-select, drag nodes) or hand (pan).",
-      params: z.object({ tool: z.enum(["select", "hand"]).describe("tool id") }),
+      params: z.object({ tool: z.enum(["select", "hand", "zoom"]).describe("tool id: select (box-select, drag nodes), hand (pan), zoom (click = in, Alt + click = out, drag = zoom to the box)") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
@@ -100,13 +101,56 @@ export function registerViewCommands(bus: CommandBus): void {
       name: "view.zoomTo",
       title: "Zoom to 100%",
       description: "Set the zoom factor (1 = 100%).",
-      params: z.object({ zoom: z.number().min(0.05).max(2.5).default(1).describe("zoom factor between 0.05 and 2.5") }),
+      params: z.object({ zoom: z.number().min(MIN_ZOOM).max(MAX_ZOOM).default(1).describe(`zoom factor between ${MIN_ZOOM} and ${MAX_ZOOM}`) }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ zoom }) => {
       getRf()?.zoomTo(zoom, { duration: 150 });
+    },
+  );
+
+  // 2026-09-16 (Figma's zoom tool): zoom about a flow point, or fit a flow rectangle — the overlay's two gestures, agent-reachable
+  reg(
+    bus,
+    {
+      name: "view.zoomAt",
+      title: "Zoom about a point",
+      description: "Multiply the zoom by a factor keeping the flow point (x, y) where it is on screen — the zoom tool's click (factor 2) and Alt + click (0.5).",
+      params: z.object({
+        factor: z.number().min(0.05).max(20).default(ZOOM_STEP).describe("multiplier, e.g. 2 = twice as close, 0.5 = twice as far"),
+        x: z.number().describe("flow x to keep still"),
+        y: z.number().describe("flow y to keep still"),
+      }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ factor, x, y }) => {
+      const rf = getRf();
+      if (!rf) return;
+      const vp = rf.getViewport();
+      const k = clampZoom(vp.zoom * factor);
+      const sx = x * vp.zoom + vp.x; // where the point is on screen now
+      const sy = y * vp.zoom + vp.y;
+      void rf.setViewport({ zoom: k, x: sx - x * k, y: sy - y * k }, { duration: 220 });
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "view.zoomToRect",
+      title: "Zoom to a rectangle",
+      description: "Fit a rectangle in flow coordinates into the view — the zoom tool's drag.",
+      params: z.object({ x: z.number(), y: z.number(), width: z.number().min(1), height: z.number().min(1) }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ x, y, width, height }) => {
+      void getRf()?.fitBounds({ x, y, width, height }, { duration: 250, padding: 0.05 });
     },
   );
 

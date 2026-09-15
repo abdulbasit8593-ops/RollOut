@@ -49,6 +49,22 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     options: ["auto", "mouse", "trackpad"],
     default: "auto",
   },
+  // 2026-09-16 (Figma controls): the feel of the zoom (Settings → Canvas navigation)
+  {
+    key: "smoothZoom",
+    type: "boolean",
+    label: "Smooth zoom",
+    description: "ON (default): the view eases toward each zoom over about 200 ms, timed by the clock so every machine draws the same curve. OFF: each wheel notch or pinch step lands at once — the choice for a slow computer or a preference for a crisp feel.",
+    default: true,
+  },
+  {
+    key: "zoomSpeed",
+    type: "enum",
+    label: "Zoom speed",
+    description: "How much one wheel notch or pinch changes the zoom: slow, normal (default), fast.",
+    options: ["slow", "normal", "fast"],
+    default: "normal",
+  },
   {
     key: "disabledCorePlugins",
     type: "string",

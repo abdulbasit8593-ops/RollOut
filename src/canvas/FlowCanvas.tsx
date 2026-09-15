@@ -17,7 +17,9 @@ import { useStoreApi, SelectionMode, Background,
   type Node,
   type ReactFlowInstance, } from "@xyflow/react";
 import { useApp } from "../state/appStore";
-import { useCanvasInput } from "./canvasInput";
+import { useCanvasGestures, isGestureActive } from "./useGestures";
+import { MAX_ZOOM, MIN_ZOOM } from "./gestures";
+import { ZoomToolOverlay } from "./ZoomToolOverlay";
 import { planDuration, planModel, planQuantity } from "../plugins/gen-kit/batchOps";
 import { dispatch } from "../kernel/commands/bus";
 import { commandTitle, hasCommand, run } from "../commands/ui";
@@ -221,9 +223,10 @@ export function FlowCanvas() {
   const spaceHeld = useApp((s) => s.spaceHeld);
   const setInteracting = useApp((s) => s.setInteracting);
   const handActive = tool === "hand" || spaceHeld;
-  const trackpad = useCanvasInput().mode === "trackpad"; // FP2-3: swipe pans + pinch zooms on a trackpad; the wheel zooms on a mouse
+  const zoomActive = tool === "zoom" && !spaceHeld; // Figma's Z tool: the overlay takes the pointer
   const connectFrom = useRef<string | null>(null);
   const rfStore = useStoreApi();
+  useCanvasGestures(rfStore); // 2026-09-16: every wheel / pinch over the canvas (scroll pans, Ctrl + wheel and pinch zoom, smoothed)
   const selIdsJoined = useCanvas((s) => s.nodes.filter((n) => n.selected).map((n) => n.id).join(","));
   // RF v12 drops edges created in the same tick as their nodes and never
   // retries — so whenever a node finishes measuring, remap the edges array
@@ -398,7 +401,7 @@ export function FlowCanvas() {
   return (
     <LodProvider>
       <ReactFlow
-        className={handActive ? "tool-hand" : ""}
+        className={handActive ? "tool-hand" : zoomActive ? "tool-zoom" : ""}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -477,24 +480,27 @@ export function FlowCanvas() {
           rf.setViewport(canvasStore.getState().viewport);
         }}
         // Hand tool (or held Space) pans with the left button; otherwise the
-        // left button box-selects and middle/right buttons pan.
+        // left button box-selects and middle/right buttons pan. The zoom tool's overlay takes the left button.
         panOnDrag={handActive ? true : [1, 2]}
-        selectionOnDrag={!handActive}
-        nodesDraggable={!handActive}
-        // FP2-3: a trackpad's two-finger swipe pans (both axes, at full speed) and its pinch — Ctrl+wheel to the browser — zooms;
-        // a mouse keeps "wheel = zoom". Double-click zoom is off in both: node double-click opens the fullscreen viewer.
-        panOnScroll={trackpad}
-        panOnScrollSpeed={1}
-        zoomOnScroll={!trackpad}
+        selectionOnDrag={!handActive && !zoomActive}
+        nodesDraggable={!handActive && !zoomActive}
+        // 2026-09-16: wheels and pinches are the gesture engine's (useCanvasGestures — scroll pans, Ctrl + wheel / pinch zooms,
+        // the mouse mode's wheel zooms, all smoothed by the clock); React Flow keeps only touch-screen pinches (d3's touch path).
+        // Double-click zoom stays off: node double-click opens the Inspector.
+        panOnScroll={false}
+        zoomOnScroll={false}
         zoomOnPinch
         zoomOnDoubleClick={false}
         deleteKeyCode={null} // Delete goes through our keymap (clean undo history)
         multiSelectionKeyCode="Shift"
-        minZoom={0.05}
-        maxZoom={2.5}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
         proOptions={{ hideAttribution: false }}
-        onMoveStart={() => setInteracting(true)}
+        onMoveStart={() => {
+          if (!isGestureActive()) setInteracting(true); // the engine holds the flag itself; setViewport fires these per frame
+        }}
         onMoveEnd={(_e, viewport) => {
+          if (isGestureActive()) return;
           setInteracting(false);
           canvasStore.getState().setViewport(viewport);
         }}
@@ -520,6 +526,7 @@ export function FlowCanvas() {
         />
         <ZoomBadge />
         <Controls position="bottom-right" showInteractive={false} />
+        {zoomActive && <ZoomToolOverlay />}
       </ReactFlow>
       <PromptAppendModal />
       <EmptyHint />

@@ -7,12 +7,16 @@
 import { registerSettingsSection, listSettingsSections } from "../kernel/registry/settingsSections";
 import { run } from "../commands/ui";
 import { CANVAS_INPUT_KEY, CANVAS_INPUT_OPTIONS, useCanvasInput, type CanvasInputSetting } from "./canvasInput";
+import { SMOOTH_ZOOM_KEY, ZOOM_SPEEDS, ZOOM_SPEED_KEY, type ZoomSpeed } from "./gestures";
+import { useGestureDiag, useGestureSettings } from "./useGestures";
 
 const LABELS: Record<CanvasInputSetting, [title: string, help: string]> = {
   auto: ["Detect automatically", "watches how you scroll: wheel notches mean a mouse, small two-finger swipes mean a trackpad"],
-  mouse: ["Mouse", "the wheel zooms; drag with the middle or right button, or hold Space, to pan"],
-  trackpad: ["Trackpad", "two-finger swipe pans, pinch zooms; Ctrl + wheel zooms too"],
+  mouse: ["Mouse", "the wheel zooms; Shift + wheel pans sideways; drag with the middle or right button, or hold Space, to pan"],
+  trackpad: ["Trackpad (Figma's controls)", "two-finger swipe pans, pinch zooms; Ctrl + wheel zooms too"],
 };
+
+const SPEED_LABELS: Record<ZoomSpeed, string> = { slow: "Slow", normal: "Normal", fast: "Fast" };
 
 export function CanvasNavigationSection() {
   const { setting, detected, mode } = useCanvasInput();
@@ -31,7 +35,38 @@ export function CanvasNavigationSection() {
         Using now: <strong>{mode}</strong>
         {setting === "auto" ? ` (detected ${detected})` : ""}.
       </p>
+      <GestureFeel />
     </div>
+  );
+}
+
+/** 2026-09-16: the feel of the zoom (kernel.smoothZoom, kernel.zoomSpeed) and what the last gesture looked like */
+function GestureFeel() {
+  const { smooth, speed } = useGestureSettings();
+  const diag = useGestureDiag();
+  return (
+    <>
+      <h4 className="nav-settings-sub">Feel</h4>
+      <label className="adjust-enable nav-setting-row">
+        <input type="checkbox" checked={smooth} onChange={(e) => void run("settings.set", { pluginId: "kernel", key: SMOOTH_ZOOM_KEY, value: e.target.checked })} />
+        <span>
+          <strong>Smooth zoom</strong> <em className="dock-setting-meta">— eases every zoom over ~200 ms, timed by the clock (the same curve on a slow or a fast computer); off = each step lands at once</em>
+        </span>
+      </label>
+      <div className="nav-setting-row nav-speed">
+        <strong>Zoom speed</strong>
+        {ZOOM_SPEEDS.map((s) => (
+          <label className="adjust-enable" key={s}>
+            <input type="radio" name="zoom-speed" checked={speed === s} onChange={() => void run("settings.set", { pluginId: "kernel", key: ZOOM_SPEED_KEY, value: s })} />
+            <span>{SPEED_LABELS[s]}</span>
+          </label>
+        ))}
+      </div>
+      <p className="set-help">
+        Last gesture the canvas saw: <code className="nav-diag">{diag.last}</code>
+        {diag.events > 0 ? ` · ${diag.events} events` : ""}. If a pinch never shows up here, the system did not deliver it — tell us the laptop.
+      </p>
+    </>
   );
 }
 

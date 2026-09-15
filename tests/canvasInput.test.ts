@@ -56,8 +56,9 @@ describe("the setting", () => {
   });
   it("the canvas reads the hook and hands the mode to ReactFlow's wheel props", () => {
     const src = SOURCES["/src/canvas/FlowCanvas.tsx"];
-    expect(src).toContain("useCanvasInput()");
-    expect(src).toMatch(/panOnScroll=\{trackpad\}/);
-    expect(src).toMatch(/zoomOnScroll=\{!trackpad\}/);
+    // 2026-09-16: the mode is read per wheel event by the gesture engine (currentInputMode); React Flow's own scroll props are off
+    expect(src).toContain("useCanvasGestures(rfStore)");
+    expect(src).toMatch(/panOnScroll=\{false\}/);
+    expect(src).toMatch(/zoomOnScroll=\{false\}/);
   });
 });
