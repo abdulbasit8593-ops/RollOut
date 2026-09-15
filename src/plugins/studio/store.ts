@@ -14,6 +14,7 @@ import { create } from "zustand";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import type { PoolEntry } from "../../kernel/media/pool";
+import { DEFAULT_MEDIA_VIEW, type MediaViewState } from "./mediaPane/model";
 import { useApp } from "../../state/appStore";
 import { useProjects } from "../../projects/projectsStore";
 import { newId } from "../../utils/ids";
@@ -46,6 +47,9 @@ export function sequenceDuration(doc: TimelineDoc): number {
 interface StudioState {
   /** the ready-video pool of the open canvas (ctx.media.pool()) */
   pool: PoolEntry[];
+  /** 2026-09-16: the Media pane's tab, sidebar item, search, sort and grid / list (session; studio.setMediaView) */
+  mediaView: MediaViewState;
+  setMediaView(patch: Partial<Omit<MediaViewState, "side">> & { side?: string }): void;
   /** grid selection: pool nodeIds, in click order */
   selected: string[];
   /** a sequence is playing through the fullscreen slot (Task 6) */
@@ -69,6 +73,15 @@ export function getStudioCtx(): PluginContext | null {
 
 export const useStudio = create<StudioState>((set) => ({
   pool: [],
+  mediaView: DEFAULT_MEDIA_VIEW,
+  setMediaView: (patch) =>
+    set((st) => {
+      const { side, ...rest } = patch;
+      const tab = rest.tab ?? st.mediaView.tab;
+      const next: MediaViewState = { ...st.mediaView, ...rest, tab };
+      if (side !== undefined) next.side = { ...st.mediaView.side, [tab]: side };
+      return { mediaView: next };
+    }),
   selected: [],
   playing: null,
   refreshPool: () =>
@@ -289,6 +302,6 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
 
 /** Tests only. */
 export function resetStudioForTests(): void {
-  useStudio.setState({ pool: [], selected: [], playing: null });
+  useStudio.setState({ pool: [], selected: [], playing: null, mediaView: DEFAULT_MEDIA_VIEW });
   resetTimelineForTests();
 }

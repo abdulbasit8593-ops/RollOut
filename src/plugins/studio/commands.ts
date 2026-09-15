@@ -12,7 +12,8 @@ import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { clipDuration, type TimelineDoc } from "./timeline/model";
-import { addToSequence, createSequence, deleteSequence, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration } from "./store";
+import { addToSequence, createSequence, deleteSequence, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
+import { MEDIA_SORTS, MEDIA_TAB_IDS, sideItemsOf, type MediaTabId } from "./mediaPane/model";
 
 const ClipShape = z.object({
   id: z.string().describe("the clip id — the timeline commands (studio.splitClips …) address it"),
@@ -167,6 +168,37 @@ export function registerStudioCommands(ctx: PluginContext): void {
       await initStudio();
       await deleteSequence(sequenceId);
       return { deleted: true as const };
+    },
+  );
+
+  // 2026-09-16: the Media pane's view — CapCut's tab strip, each tab's sidebar, the search, the sort, grid / list
+  ctx.commands.register(
+    {
+      name: "setMediaView",
+      title: "Media pane view",
+      description: "Set the Studio's Media pane: the top tab (media, audio, text, stickers, effects, transitions, captions, filters, adjustment, templates, ai-avatar), the tab's sidebar item, the search query (words match the name, #tags, @categories, the node type, the length), the sort (added | name | duration) and its direction, grid or list. Omitted fields keep their value.",
+      params: z
+        .object({
+          tab: z.enum(MEDIA_TAB_IDS as [MediaTabId, ...MediaTabId[]]).optional(),
+          side: z.string().optional().describe("a sidebar item id of the (new or current) tab — studio.setMediaView refuses an unknown one"),
+          query: z.string().max(200).optional(),
+          sort: z.enum(MEDIA_SORTS as ["added", "name", "duration"]).optional(),
+          dir: z.enum(["asc", "desc"]).optional(),
+          layout: z.enum(["grid", "list"]).optional().describe("grid | list"),
+        })
+        .strict(),
+      result: z.object({ tab: z.string(), side: z.string(), query: z.string(), sort: z.string(), dir: z.string(), layout: z.string() }),
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
+    ({ tab, side, query, sort, dir, layout }) => {
+      const st = useStudio.getState();
+      const nextTab = tab ?? st.mediaView.tab;
+      if (side !== undefined && !sideItemsOf(nextTab).some((i) => i.id === side)) throw new KernelError("BAD_PARAMS", `The ${nextTab} tab has no sidebar item "${side}".`, sideItemsOf(nextTab).map((i) => i.id).join(", "));
+      st.setMediaView({ tab, side, query, sort, dir, layout });
+      const v = useStudio.getState().mediaView;
+      return { tab: v.tab, side: v.side[v.tab] ?? "", query: v.query, sort: v.sort, dir: v.dir, layout: v.layout };
     },
   );
 

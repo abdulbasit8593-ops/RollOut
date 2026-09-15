@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio: the Media pane in CapCut's layout (2026-09-16)
+
+- A top strip of tabs (Media · Audio · Text · Stickers · Effects · Transitions · Captions · Filters · Adjustment · Templates · AI avatar) with animated Phosphor icons, each tab with its own sidebar (the Media tab's: Import › Media / Subprojects, Yours, Generate, Spaces, Library, Dreamina). The pool grid gained a **search** (name, #tags, @categories, type, length), the **sort / filter** menu (order added, name, length; ascending / descending), a **grid / list** toggle. Only Media › Import › Media is live; the rest are placeholders for the next packs. One command, `studio.setMediaView`; pool entries carry tags and categories.
+
 ## The clip timeline under the canvas (2026-09-16)
 
 - A new core plugin, **clip-timeline**: click a video card and its timeline appears under the canvas — a **captions** track (every word a block, the spoken one lit and named), the **video** as a filmstrip with **trim handles** (one `trim.set` per drag), the **audio waveform** — under a ruler with the shared playhead the Inspector's preview drives. Wheel scrolls sideways, Ctrl + wheel zooms, Fit fits. Commands `ctl.toggle`, `ctl.seek`, `ctl.zoom`. A new panel slot, `canvas-bottom`.

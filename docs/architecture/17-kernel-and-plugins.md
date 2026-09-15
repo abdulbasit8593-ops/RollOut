@@ -777,6 +777,14 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### The Studio Media pane (2026-09-16)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-16 | The Media pane copies CapCut's strip and sidebars by NAME, with placeholders for what is not built | The user: the layout must be final now, the content comes later; an editor from CapCut finds everything where it expects it | Hiding tabs until built |
+| 2026-09-16 | `MediaMeta` carries `tags` / `categories` from the card | The Studio's search must find cards by tag without reaching into the canvas store | A Studio → canvas import |
+| 2026-09-16 | ONE command, `studio.setMediaView`, for every control of the pane | I18: every control dispatches a schema'd command; one patch-shaped command keeps the roster small | Six commands |
+
 ### The clip timeline (2026-09-16)
 
 | Date | Decision | Why | Alternatives rejected |

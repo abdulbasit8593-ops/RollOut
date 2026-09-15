@@ -46,6 +46,9 @@ export const MediaMetaSchema = z
       .optional()
       .describe("blob-store key of the poster (may itself be nested, e.g. poster:genvid:<id>)"),
     contentHash: z.string().optional().describe("content fingerprint (br_… style) when known"),
+    // 2026-09-16: the card's #tags and @categories ride along so the Studio's Media search finds them
+    tags: z.array(z.string()).optional().describe("the card's #tags"),
+    categories: z.array(z.string()).optional().describe("the card's @categories"),
   })
   .describe("facts about a piece of media, carried beside its handle");
 export type MediaMeta = z.infer<typeof MediaMetaSchema>;

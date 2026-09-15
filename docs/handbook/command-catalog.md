@@ -367,6 +367,7 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | `studio.renameSequence` *(plugin: studio)* | `sequenceId` `name` | none | projectOpen | yes | Give a sequence a new name. |
 | `studio.deleteSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Forget a sequence (its clips' bytes are untouched). UI only — deleting user data is a human decision. |
 | `studio.play` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Play the main track through the fullscreen player as ONE cancellable run (the ✕ in Processes, or close the player). UI only. |
+| `studio.setMediaView` *(plugin: studio)* | `tab?` `side?` `query?` `sort?` `dir?` `layout?` | none | projectOpen | yes | Set the Studio's Media pane: the top tab (media, audio, text, stickers, effects, transitions, captions, filters, adjustment, templates, ai-avatar), the tab's sidebar item, the search query (words match the name, #tags, @categories, the node type, the length), the sort (added \| name \| duration) and its direction, grid or list. Omitted fields keep their value. |
 
 FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with trim / speed / volume / transform / keyframes, markers, In / Out). Editing commands are one undo step each (`internal` — the timeline's own history, Ctrl+Z on the Studio tab); transport, selection and view commands are `none`. `sequenceId` defaults to the timeline open in the Studio tab; `clipIds` defaults to the selection.
 

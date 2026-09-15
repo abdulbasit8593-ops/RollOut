@@ -9,23 +9,18 @@
  * goes through run("studio.*" | "view.revealNode" | "history.*"); the stores
  * hold only UI state, so everything survives tab switches.
  */
-import { useEffect, useState, type MouseEvent } from "react";
-import { Crosshair } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { useEffect, type MouseEvent } from "react";
 import { FilmSlate } from "@phosphor-icons/react/dist/csr/FilmSlate";
 import { LayoutIcon } from "@phosphor-icons/react/dist/csr/Layout";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { TrashSimple } from "@phosphor-icons/react/dist/csr/TrashSimple";
-import { X } from "@phosphor-icons/react/dist/csr/X";
 import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
-import { usePosterUrl } from "../../media/posterUrls";
-import { useMediaUrl } from "../../media/useMediaUrl";
-import { useVideoSlot } from "../../media/useVideoSlot";
 import { formatDuration } from "../../utils/format";
-import type { PoolEntry } from "../../kernel/media/pool";
 import { useStudio } from "./store";
+import { MediaPane } from "./mediaPane/MediaPane";
 import { useTimeline } from "./timeline/store";
 import { docDuration, type TimelineDoc } from "./timeline/model";
 import { Preview } from "./timeline/Preview";
@@ -34,108 +29,6 @@ import { TimelineEditor } from "./timeline/TimelineEditor";
 import { DockLayout } from "./layout/DockLayout";
 import { useStudioLayout } from "./layout/store";
 import { LAYOUT_PRESETS, type PaneId } from "./layout/model";
-import { poolDropSink } from "./timeline/poolDrag";
-import { startPointerDrag } from "./pointerDrag";
-
-const dur = (sec: number | undefined, requested: boolean): string => (sec == null ? "" : `${requested ? "~" : ""}${formatDuration(sec)}`);
-
-function PoolCard({ e }: { e: PoolEntry }) {
-  const selected = useStudio((s) => s.selected.includes(e.nodeId));
-  const [hovered, setHovered] = useState(false);
-  const posterUrl = usePosterUrl(e.meta.posterKey);
-  const liveSrc = useMediaUrl(hovered ? e.handle : null); // resolves lazily, only while hovered (rule 5)
-  useVideoSlot("studio.hover", hovered && !!liveSrc); // rule 6
-  const ratio = e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
-  const onClick = (ev: MouseEvent) => useStudio.getState().select(e.nodeId, ev.ctrlKey || ev.metaKey ? "toggle" : ev.shiftKey ? "range" : "one");
-  return (
-    <div
-      className={`studio-card ${selected ? "on" : ""}`}
-      onPointerDown={(ev) => {
-        // a pointer drag onto the timeline (HTML5 drag events never arrive inside Tauri on Windows): the whole selection
-        // travels when the dragged card is part of it, else this card alone; a plain click stays a click (2026-09-13)
-        if (ev.button !== 0 || (ev.target as HTMLElement).closest("button")) return;
-        const sel = useStudio.getState().selected;
-        const ids = selected && sel.length > 0 ? sel : [e.nodeId];
-        const preview = { posterUrl, durationSec: e.meta.durationSec ?? 5 };
-        startPointerDrag(ev, {
-          label: ids.length > 1 ? `${ids.length} clips` : e.name,
-          image: posterUrl,
-          onMove: (m) => {
-            setHovered(false);
-            poolDropSink()?.hover(m.clientX, m.clientY, preview);
-          },
-          onDrop: (m) => poolDropSink()?.drop(m.clientX, m.clientY, ids),
-          onEnd: () => poolDropSink()?.leave(),
-        });
-      }}
-      onClick={onClick}
-      onDoubleClick={() => void run("studio.addClips", { nodeIds: [e.nodeId] })}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      title="Click to select · double-click adds to the end of the main track · drag onto the timeline to place it at a time"
-    >
-      <div className="lib-thumb" style={{ aspectRatio: ratio }}>
-        {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
-        {hovered && liveSrc && <video className="hoverv on" src={liveSrc} muted autoPlay loop playsInline />}
-        {e.meta.durationSec != null && (
-          <span className="dur" title={e.nodeType === "genVideo" ? "~ the length you asked for — the generated file itself was not measured" : "measured from the file"}>
-            {dur(e.meta.durationSec, e.nodeType === "genVideo")}
-          </span>
-        )}
-        <button
-          className="panel-btn studio-reveal"
-          title="Reveal on canvas"
-          onClick={(ev) => {
-            ev.stopPropagation();
-            void run("view.revealNode", { nodeId: e.nodeId });
-          }}
-        >
-          <Crosshair size={11} />
-        </button>
-      </div>
-      <div className="studio-card-name ell" title={e.name}>
-        {e.name}
-      </div>
-    </div>
-  );
-}
-
-/** the MEDIA pane: the pool grid + the selection bar */
-function MediaPane({ active, onCreate }: { active: TimelineDoc | null; onCreate: () => void }) {
-  const pool = useStudio((s) => s.pool);
-  const selected = useStudio((s) => s.selected);
-  const playhead = useTimeline((s) => s.transport.playheadSec);
-  const addSelected = () => {
-    if (!active) return onCreate();
-    void run("studio.addClips", { sequenceId: active.id, nodeIds: selected, atSec: playhead }).then((r) => r.ok && useStudio.getState().clearSelection());
-  };
-  return (
-    <div className="tl-pool">
-      {pool.length === 0 ? (
-        <div className="lib-note">Generate or import a video on the canvas — it appears here when it is ready.</div>
-      ) : (
-        <div className="studio-grid">
-          {pool.map((e) => (
-            <PoolCard key={e.nodeId} e={e} />
-          ))}
-        </div>
-      )}
-      <div className="studio-bar">
-        <span className="grow">{selected.length ? `${selected.length} selected` : `${pool.length} ready · click cards · Ctrl toggles · Shift ranges · double-click adds`}</span>
-        {selected.length > 0 && (
-          <>
-            <button className="panel-btn" onClick={() => useStudio.getState().clearSelection()}>
-              <X size={12} /> Clear
-            </button>
-            <button className="panel-btn accent" title={active ? "Add the selected cards to the timeline at the playhead" : "Create a sequence from the selected cards"} onClick={addSelected}>
-              <Plus size={12} /> {active ? "Add at the playhead" : "New sequence"}
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function NoSequence({ onCreate }: { onCreate: () => void }) {
   return (

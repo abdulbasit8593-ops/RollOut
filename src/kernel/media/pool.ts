@@ -39,6 +39,8 @@ interface VideoData {
   height?: number;
   avgColor?: string;
   contentHash?: string;
+  tags?: string[];
+  categories?: string[];
 }
 
 /** A video card (generated or dropped) that has finished — the one predicate everybody uses. */
@@ -69,6 +71,8 @@ export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
     if (d.avgColor) meta.avgColor = d.avgColor;
     if (d.posterKey) meta.posterKey = d.posterKey;
     if (d.contentHash) meta.contentHash = d.contentHash;
+    if (Array.isArray(d.tags) && d.tags.length) meta.tags = d.tags.filter((t): t is string => typeof t === "string");
+    if (Array.isArray(d.categories) && d.categories.length) meta.categories = d.categories.filter((c): c is string => typeof c === "string");
     out.push({ nodeId: n.id, nodeType: n.type ?? "unknown", name: d.name ?? n.id, handle, meta });
   }
   return out;

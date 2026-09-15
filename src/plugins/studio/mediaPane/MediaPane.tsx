@@ -1,0 +1,272 @@
+/**
+ * The Media pane (2026-09-16, CapCut's layout): a top strip of tabs (Media ·
+ * Audio · Text · Stickers · Effects · Transitions · Captions · Filters ·
+ * Adjustment · Templates · AI avatar), each with its OWN left sidebar, and
+ * the body — for Media › Import › Media the pool grid with a search box, a
+ * sort menu (the funnel), the grid / list toggle and the selection bar; every
+ * other item an honest "coming later" card. Every control dispatches ONE
+ * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
+ */
+import { useState, type MouseEvent } from "react";
+import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { VideoIcon } from "@phosphor-icons/react/dist/csr/Video";
+import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
+import { TextTIcon } from "@phosphor-icons/react/dist/csr/TextT";
+import { StickerIcon } from "@phosphor-icons/react/dist/csr/Sticker";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { ArrowsLeftRightIcon } from "@phosphor-icons/react/dist/csr/ArrowsLeftRight";
+import { ClosedCaptioningIcon } from "@phosphor-icons/react/dist/csr/ClosedCaptioning";
+import { PaletteIcon } from "@phosphor-icons/react/dist/csr/Palette";
+import { SlidersIcon } from "@phosphor-icons/react/dist/csr/Sliders";
+import { LayoutIcon } from "@phosphor-icons/react/dist/csr/Layout";
+import { UserFocusIcon } from "@phosphor-icons/react/dist/csr/UserFocus";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { FadersHorizontalIcon } from "@phosphor-icons/react/dist/csr/FadersHorizontal";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
+import { ListBulletsIcon } from "@phosphor-icons/react/dist/csr/ListBullets";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { UploadSimpleIcon } from "@phosphor-icons/react/dist/csr/UploadSimple";
+import { run } from "../../../commands/ui";
+import { useApp } from "../../../state/appStore";
+import { usePosterUrl } from "../../../media/posterUrls";
+import { useMediaUrl } from "../../../media/useMediaUrl";
+import { useVideoSlot } from "../../../media/useVideoSlot";
+import { formatDuration } from "../../../utils/format";
+import type { PoolEntry } from "../../../kernel/media/pool";
+import { useStudio } from "../store";
+import { useTimeline } from "../timeline/store";
+import type { TimelineDoc } from "../timeline/model";
+import { poolDropSink } from "../timeline/poolDrag";
+import { startPointerDrag } from "../pointerDrag";
+import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
+
+const TAB_ICONS: Record<MediaTabId, typeof VideoIcon> = {
+  media: VideoIcon,
+  audio: MusicNotesIcon,
+  text: TextTIcon,
+  stickers: StickerIcon,
+  effects: SparkleIcon,
+  transitions: ArrowsLeftRightIcon,
+  captions: ClosedCaptioningIcon,
+  filters: PaletteIcon,
+  adjustment: SlidersIcon,
+  templates: LayoutIcon,
+  "ai-avatar": UserFocusIcon,
+};
+const SORT_LABEL: Record<MediaSort, string> = { added: "Order added", name: "Name", duration: "Length" };
+
+const dur = (sec: number | undefined, requested: boolean): string => (sec == null ? "" : `${requested ? "~" : ""}${formatDuration(sec)}`);
+const setView = (patch: Record<string, unknown>) => void run("studio.setMediaView", patch);
+
+function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
+  const selected = useStudio((s) => s.selected.includes(e.nodeId));
+  const [hovered, setHovered] = useState(false);
+  const posterUrl = usePosterUrl(e.meta.posterKey);
+  const liveSrc = useMediaUrl(hovered ? e.handle : null); // resolves lazily, only while hovered (rule 5)
+  useVideoSlot("studio.hover", hovered && !!liveSrc); // rule 6
+  const ratio = e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
+  const m = e.meta as { tags?: string[]; categories?: string[] };
+  const onClick = (ev: MouseEvent) => useStudio.getState().select(e.nodeId, ev.ctrlKey || ev.metaKey ? "toggle" : ev.shiftKey ? "range" : "one");
+  return (
+    <div
+      className={`studio-card ${list ? "list" : ""} ${selected ? "on" : ""}`}
+      onPointerDown={(ev) => {
+        // a pointer drag onto the timeline (HTML5 drag events never arrive inside Tauri on Windows): the whole selection
+        // travels when the dragged card is part of it, else this card alone; a plain click stays a click (2026-09-13)
+        if (ev.button !== 0 || (ev.target as HTMLElement).closest("button")) return;
+        const sel = useStudio.getState().selected;
+        const ids = selected && sel.length > 0 ? sel : [e.nodeId];
+        const preview = { posterUrl, durationSec: e.meta.durationSec ?? 5 };
+        startPointerDrag(ev, {
+          label: ids.length > 1 ? `${ids.length} clips` : e.name,
+          image: posterUrl,
+          onMove: (mv) => {
+            setHovered(false);
+            poolDropSink()?.hover(mv.clientX, mv.clientY, preview);
+          },
+          onDrop: (mv) => poolDropSink()?.drop(mv.clientX, mv.clientY, ids),
+          onEnd: () => poolDropSink()?.leave(),
+        });
+      }}
+      onClick={onClick}
+      onDoubleClick={() => void run("studio.addClips", { nodeIds: [e.nodeId] })}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title="Click to select · double-click adds to the end of the main track · drag onto the timeline to place it at a time"
+    >
+      <div className="lib-thumb" style={list ? undefined : { aspectRatio: ratio }}>
+        {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
+        {hovered && liveSrc && <video className="hoverv on" src={liveSrc} muted autoPlay loop playsInline />}
+        {e.meta.durationSec != null && (
+          <span className="dur" title={e.nodeType === "genVideo" ? "~ the length you asked for — the generated file itself was not measured" : "measured from the file"}>
+            {dur(e.meta.durationSec, e.nodeType === "genVideo")}
+          </span>
+        )}
+        <button
+          className="panel-btn studio-reveal"
+          title="Reveal on canvas"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            void run("view.revealNode", { nodeId: e.nodeId });
+          }}
+        >
+          <CrosshairIcon size={11} />
+        </button>
+      </div>
+      <div className="studio-card-text">
+        <div className="studio-card-name ell" title={e.name}>
+          {e.name}
+        </div>
+        {list && (
+          <div className="studio-card-meta ell">
+            {e.meta.width && e.meta.height ? `${e.meta.width}×${e.meta.height}` : ""}
+            {(m.tags ?? []).map((t) => ` #${t}`).join("")}
+            {(m.categories ?? []).map((c) => ` @${c}`).join("")}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** the pool: search · sort · view, the grid or the list, the selection bar */
+function PoolBody({ active, onCreate }: { active: TimelineDoc | null; onCreate: () => void }) {
+  const pool = useStudio((s) => s.pool);
+  const selected = useStudio((s) => s.selected);
+  const mv = useStudio((s) => s.mediaView);
+  const playhead = useTimeline((s) => s.transport.playheadSec);
+  const shown = filterPool(pool, mv);
+  const addSelected = () => {
+    if (!active) return onCreate();
+    void run("studio.addClips", { sequenceId: active.id, nodeIds: selected, atSec: playhead }).then((r) => r.ok && useStudio.getState().clearSelection());
+  };
+  const sortMenu = (e: MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    useApp.getState().openCtxMenu({
+      x: Math.round(r.right - 200),
+      y: Math.round(r.bottom + 4),
+      items: [
+        ...(["added", "name", "duration"] as MediaSort[]).map((s) => ({ label: `${mv.sort === s ? "● " : ""}Sort by ${SORT_LABEL[s].toLowerCase()}`, run: () => setView({ sort: s }) })),
+        { label: `${mv.dir === "asc" ? "● " : ""}Ascending (A → Z, short → long)`, run: () => setView({ dir: "asc" }) },
+        { label: `${mv.dir === "desc" ? "● " : ""}Descending (newest / Z → A first)`, run: () => setView({ dir: "desc" }) },
+      ],
+    });
+  };
+  return (
+    <div className="tl-pool">
+      <div className="mp-tools">
+        <button className="panel-btn mini mp-import" title="Import — drop files on the canvas, or generate them; they appear here when ready" onClick={() => void run("view.set", { view: "canvas" })}>
+          <UploadSimpleIcon size={12} /> Import
+        </button>
+        <label className="mp-search">
+          <MagnifyingGlassIcon size={12} />
+          <input value={mv.query} placeholder="Search media — name, #tag, @category, 12s…" onChange={(e) => setView({ query: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
+          {mv.query && (
+            <button className="icon-btn" title="Clear" onClick={() => setView({ query: "" })}>
+              <XIcon size={11} />
+            </button>
+          )}
+        </label>
+        <span className="grow" />
+        <button className={`icon-btn${mv.layout === "grid" ? " on" : ""}`} title="Grid" onClick={() => setView({ layout: "grid" })}>
+          <SquaresFourIcon size={14} />
+        </button>
+        <button className={`icon-btn${mv.layout === "list" ? " on" : ""}`} title="List" onClick={() => setView({ layout: "list" })}>
+          <ListBulletsIcon size={14} />
+        </button>
+        <button className="icon-btn mp-sort" title={`Sort: ${SORT_LABEL[mv.sort]}, ${mv.dir === "asc" ? "ascending" : "descending"} — filter by name or date`} onClick={sortMenu}>
+          <FadersHorizontalIcon size={14} />
+          {mv.dir === "asc" ? <CaretUpIcon size={9} /> : <CaretDownIcon size={9} />}
+        </button>
+      </div>
+      <div className="mp-heading">
+        {mv.query ? `${shown.length} of ${pool.length}` : "All"}
+        <em>{SORT_LABEL[mv.sort]}</em>
+      </div>
+      {pool.length === 0 ? (
+        <div className="lib-note mp-empty">Generate or import a video on the canvas — it appears here when it is ready.</div>
+      ) : shown.length === 0 ? (
+        <div className="lib-note mp-empty">Nothing matches “{mv.query}”.</div>
+      ) : (
+        <div className={`studio-grid${mv.layout === "list" ? " list" : ""}`}>
+          {shown.map((e) => (
+            <PoolCard key={e.nodeId} e={e} list={mv.layout === "list"} />
+          ))}
+        </div>
+      )}
+      <div className="studio-bar">
+        <span className="grow">{selected.length ? `${selected.length} selected` : `${pool.length} ready · click cards · Ctrl toggles · Shift ranges · double-click adds`}</span>
+        {selected.length > 0 && (
+          <>
+            <button className="panel-btn" onClick={() => useStudio.getState().clearSelection()}>
+              <XIcon size={12} /> Clear
+            </button>
+            <button className="panel-btn accent" title={active ? "Add the selected cards to the timeline at the playhead" : "Create a sequence from the selected cards"} onClick={addSelected}>
+              <PlusIcon size={12} /> {active ? "Add at the playhead" : "New sequence"}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Placeholder({ tab, item }: { tab: string; item: string }) {
+  return (
+    <div className="mp-placeholder">
+      <div className="big">{item}</div>
+      <div>{tab} › {item} is on the way — the panel and its place are here so the layout is final; the content lands in a later pack.</div>
+    </div>
+  );
+}
+
+export function MediaPane({ active, onCreate }: { active: TimelineDoc | null; onCreate: () => void }) {
+  const mv = useStudio((s) => s.mediaView);
+  const tab = MEDIA_TABS.find((t) => t.id === mv.tab) ?? MEDIA_TABS[0];
+  const sideId = mv.side[tab.id] ?? defaultSideOf(tab.id);
+  const items = tab.sidebar.flatMap((x) => (isGroup(x) ? x.items : [x]));
+  const item = items.find((i) => i.id === sideId) ?? items[0];
+  return (
+    <div className="mp">
+      <div className="mp-tabs" role="tablist">
+        {MEDIA_TABS.map((t) => {
+          const Icon = TAB_ICONS[t.id];
+          const on = t.id === mv.tab;
+          return (
+            <button key={t.id} role="tab" aria-selected={on} className={`mp-tab${on ? " on" : ""}`} title={t.label} onClick={() => setView({ tab: t.id })}>
+              <Icon size={18} weight={on ? "fill" : "regular"} />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mp-body">
+        <div className="mp-side">
+          {tab.sidebar.map((x) =>
+            isGroup(x) ? (
+              <div key={x.id} className="mp-side-group">
+                <div className="mp-side-head">
+                  {x.label} <CaretUpIcon size={10} />
+                </div>
+                {x.items.map((i) => (
+                  <button key={i.id} className={`mp-side-item sub${i.id === item?.id ? " on" : ""}`} onClick={() => setView({ side: i.id })}>
+                    {i.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button key={x.id} className={`mp-side-item${x.id === item?.id ? " on" : ""}`} onClick={() => setView({ side: x.id })}>
+                {x.label}
+                <CaretDownIcon size={10} />
+              </button>
+            ),
+          )}
+        </div>
+        <div className="mp-main">{item?.live ? <PoolBody active={active} onCreate={onCreate} /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
+      </div>
+    </div>
+  );
+}
