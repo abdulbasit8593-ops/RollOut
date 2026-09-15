@@ -380,6 +380,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
       { label: "Add a keyframe here (Alt+K)", run: () => void run("studio.keyframeHere", { clipId: clip.id }) },
       ...(useTimeline.getState().selection.length > 1 ? [{ label: "Group (Ctrl+G)", run: () => void run("studio.groupClips") }, { label: "Link (Ctrl+L)", run: () => void run("studio.linkClips") }] : []),
       ...(clip.groupId ? [{ label: "Ungroup", run: () => void run("studio.ungroupClips", { clipIds: [clip.id] }) }] : []),
+      ...(clip.kind === "compound" ? [{ label: "Ungroup the compound clip (Alt+Shift+G)", run: () => void run("studio.explodeCompound", { clipId: clip.id }) }] : [{ label: `Create a compound clip${useTimeline.getState().selection.length > 1 ? ` (${useTimeline.getState().selection.length} clips)` : ""} (Alt+G)`, run: () => void run("studio.makeCompound") }]),
       { label: "Delete (Del)", danger: true, run: () => void run("studio.removeClips", { clipIds: [clip.id] }) },
       { label: "Delete and close the gap", danger: true, run: () => void run("studio.removeClips", { clipIds: [clip.id], ripple: true }) },
     ];
@@ -852,7 +853,7 @@ function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onP
       <span className="tl-clip-handle in" onPointerDown={(e) => onTrim(e, "in")} />
       {clip.kind === "audio" && <ClipWave clip={clip} width={width} />}
       <span className="tl-clip-label ell">
-        {clip.kind === "text" ? clip.text?.content ?? "Text" : clip.name}
+        {clip.kind === "text" ? clip.text?.content ?? "Text" : clip.kind === "compound" ? `▣ ${clip.name} · ${clip.compound?.tracks.reduce((n, t) => n + t.clips.length, 0) ?? 0} clips` : clip.name}
         {clip.speed !== 1 && <em> {clip.speed}×</em>}
         {clip.muted && clip.kind !== "text" && <em> 🔇</em>}
         {clip.linkId && <em> ⛓</em>}

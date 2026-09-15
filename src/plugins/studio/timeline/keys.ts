@@ -50,6 +50,8 @@ export const TIMELINE_KEYS: TimelineKey[] = [
   { id: "studio.key.selectRight", label: "Timeline · select everything right of the playhead", def: "]", run: cmd("studio.selectSide", { side: "right" }) },
   { id: "studio.key.group", label: "Timeline · group", def: "Ctrl+G", run: ({ selection }) => (selection.length > 1 ? { name: "studio.groupClips" } : null) },
   { id: "studio.key.ungroup", label: "Timeline · ungroup", def: "Ctrl+Shift+G", run: ({ selection }) => (selection.length ? { name: "studio.ungroupClips" } : null) },
+  { id: "studio.key.compound", label: "Timeline · create a compound clip", def: "Alt+G", run: ({ selection }) => (selection.length ? { name: "studio.makeCompound" } : null) },
+  { id: "studio.key.explodeCompound", label: "Timeline · ungroup the compound clip", def: "Alt+Shift+G", run: ({ selection }) => (selection.length === 1 ? { name: "studio.explodeCompound" } : null) },
   { id: "studio.key.toggleEnabled", label: "Timeline · activate / deactivate the clip (V)", def: "V", run: ({ selection, enabledOfSelection }) => (selection.length ? { name: "studio.setClipsEnabled", params: { enabled: enabledOfSelection === false } } : null) },
   { id: "studio.key.detachAudio", label: "Timeline · detach / extract audio", def: "Ctrl+Shift+S", run: ({ selection }) => (selection.length === 1 ? { name: "studio.detachAudio" } : null) },
   { id: "studio.key.link", label: "Timeline · link the selected clips", def: "Ctrl+L", run: ({ selection }) => (selection.length > 1 ? { name: "studio.linkClips" } : null) },

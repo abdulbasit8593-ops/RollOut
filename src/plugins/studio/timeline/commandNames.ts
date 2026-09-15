@@ -30,6 +30,8 @@ export const TIMELINE_COMMAND_NAMES = [
   "studio.removeMarker",
   "studio.groupClips",
   "studio.ungroupClips",
+  "studio.makeCompound",
+  "studio.explodeCompound",
   "studio.linkClips",
   "studio.unlinkClips",
   "studio.detachAudio",

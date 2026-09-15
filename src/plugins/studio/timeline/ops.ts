@@ -80,9 +80,9 @@ const EPS = 1e-9;
 /** the default marker colours, cycled by count */
 export const MARKER_COLORS = ["#e6e6e6", "#e57373", "#f2c14e", "#6fbf8a", "#5fd3c4", "#b39ddb"] as const;
 
-const TRACK_KIND_FOR: Record<ClipKind, TrackKind> = { video: "video", image: "video", audio: "audio", text: "text" };
+const TRACK_KIND_FOR: Record<ClipKind, TrackKind> = { video: "video", image: "video", audio: "audio", text: "text", compound: "video" };
 const TRACK_LABEL: Record<TrackKind, string> = { video: "Video", text: "Text", audio: "Audio" };
-const KINDS: ClipKind[] = ["video", "image", "audio", "text"];
+const KINDS: ClipKind[] = ["video", "image", "audio", "text", "compound"];
 
 /** an image or text clip has no source time: inSec stays 0, outSec IS its duration, speed 1 */
 const isFixed = (kind: ClipKind) => kind === "image" || kind === "text";
@@ -273,10 +273,12 @@ function splitClip(clip: Clip, sec: number): { head: Clip; tail: Clip } {
   return { head, tail };
 }
 
-/** a fresh copy: new id, new keyframe ids, no group / link */
+/** a fresh copy: new id, new keyframe ids, no group / link; a compound clip's nested clips get fresh ids too (they must stay unique) */
 function cloneClip(clip: Omit<Clip, "id" | "groupId" | "linkId">): Clip {
   const base = without(clip as Clip, "id", "groupId", "linkId");
-  return { ...base, id: newId("clip"), keyframes: clip.keyframes.map((k) => ({ ...k, id: newId("kf"), props: { ...k.props } })) };
+  const out: Clip = { ...base, id: newId("clip"), keyframes: clip.keyframes.map((k) => ({ ...k, id: newId("kf"), props: { ...k.props } })) };
+  if (clip.compound) out.compound = { tracks: clip.compound.tracks.map((t) => ({ ...t, id: newId("trk"), clips: t.clips.map((c) => cloneClip(c)) })) };
+  return out;
 }
 
 function newTrack(kind: TrackKind, name: string, main = false): Track {
@@ -912,6 +914,86 @@ function tagClips(doc: TimelineDoc, clipIds: string[], key: "groupId" | "linkId"
     if (value === undefined) return c[key] === undefined ? c : (without(c, key) as Clip);
     return { ...c, [key]: value };
   });
+}
+
+/* ------------------------------------------------------------------ compound clips (2026-09-16, CapCut's) */
+
+let compoundSeq = 0;
+
+/**
+ * the selected clips become ONE clip holding a nested timeline: their tracks
+ * (ids and names kept, so an explode can put them back) with the clips'
+ * starts relative to the earliest start; the compound sits on the topmost
+ * involved video track at that start (the main track keeps its magnet), with
+ * the span as its source (in 0, out = span). Group / link tags are dropped
+ * inside; a locked track refuses.
+ */
+export function makeCompound(doc: TimelineDoc, clipIds: string[], name?: string): { doc: TimelineDoc; clipId: string } {
+  const ids = unique(clipIds);
+  if (ids.length < 1) fail("BAD_PARAMS", "a compound clip needs at least one clip");
+  const hits = ids.map((id) => getClip(doc, id));
+  for (const h of hits) assertUnlocked(h.track);
+  const t0 = round(Math.min(...hits.map((h) => h.clip.startSec)));
+  const t1 = round(Math.max(...hits.map((h) => endOf(h.clip))));
+  const span = round(t1 - t0);
+  if (span < MIN_CLIP_SEC) fail("BAD_PARAMS", "the clips are too short to compound");
+  const tracks: Track[] = [];
+  for (const track of doc.tracks) {
+    const mine = hits.filter((h) => h.track.id === track.id).map((h) => ({ ...without(h.clip, "groupId", "linkId"), startSec: round(h.clip.startSec - t0) }) as Clip);
+    if (mine.length) tracks.push({ ...track, main: undefined, locked: false, hidden: false, clips: sortClips(mine) });
+  }
+  const host = doc.tracks.find((t) => hits.some((h) => h.track.id === t.id) && t.kind === "video") ?? mainTrack(doc) ?? doc.tracks.find((t) => t.kind === "video");
+  if (!host) fail("BAD_PARAMS", "a compound clip needs a video track to sit on");
+  const first = hits.find((h) => h.clip.posterKey)?.clip;
+  compoundSeq += 1;
+  const compound: Clip = compact({
+    id: newId("cmp"),
+    kind: "compound" as const,
+    name: name ? cleanName(name, "a compound clip") : `Compound ${compoundSeq}`,
+    posterKey: first?.posterKey,
+    sourceDurationSec: span,
+    startSec: t0,
+    inSec: 0,
+    outSec: span,
+    speed: 1,
+    volume: 1,
+    muted: false,
+    opacity: 1,
+    transform: { ...IDENTITY_TRANSFORM },
+    enabled: true,
+    keyframes: [],
+    compound: { tracks: tracks.map((t) => ({ ...compact(t) })) },
+  });
+  const cleared = removeClips(doc, ids);
+  const hostNow = getTrack(cleared, host.id);
+  return { doc: placeClips(cleared, hostNow, [compound]), clipId: compound.id };
+}
+
+/**
+ * the nested clips come back onto the timeline at the compound's place:
+ * each on its original track when it still exists (else a new track of that
+ * kind), at compound.start + (their relative start − the compound's In) ÷ its
+ * speed, sliding to the nearest free slot. The compound's trim and speed are
+ * NOT applied to the clips themselves (they return whole).
+ */
+export function explodeCompound(doc: TimelineDoc, clipId: string): { doc: TimelineDoc; clipIds: string[] } {
+  const { track, clip } = getClip(doc, clipId);
+  assertUnlocked(track);
+  if (clip.kind !== "compound" || !clip.compound) fail("BAD_PARAMS", `"${clip.name}" is not a compound clip`, clip.id);
+  let out = removeClips(doc, [clip.id]);
+  const clipIds: string[] = [];
+  for (const nested of clip.compound.tracks) {
+    let target = out.tracks.find((t) => t.id === nested.id && t.kind === nested.kind && !t.locked);
+    if (!target) {
+      const added = addTrack(out, nested.kind, { name: nested.name });
+      out = added.doc;
+      target = getTrack(out, added.trackId);
+    }
+    const restored = nested.clips.map((c) => ({ ...c, startSec: round(Math.max(0, clip.startSec + (c.startSec - clip.inSec) / clip.speed)) }));
+    out = placeClips(out, getTrack(out, target.id), restored, { free: true });
+    clipIds.push(...restored.map((c) => c.id));
+  }
+  return { doc: out, clipIds };
 }
 
 /** clips that always move together */

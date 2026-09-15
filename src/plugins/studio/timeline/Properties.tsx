@@ -29,7 +29,7 @@ export function Properties({ doc }: { doc: TimelineDoc }) {
   if (!hit) {
     return (
       <div className="tl-props">
-        <div className="lib-note">{selection.length > 1 ? `${selection.length} clips selected — group them (Ctrl+G) or edit one at a time.` : "Select a clip to edit its speed, volume, position and more. Right-click a clip for the cutting menu."}</div>
+        <div className="lib-note">{selection.length > 1 ? `${selection.length} clips selected — group them (Ctrl+G), make a compound clip (Alt+G), or edit one at a time.` : "Select a clip to edit its speed, volume, position and more. Right-click a clip for the cutting menu."}</div>
         <TimelineFacts doc={doc} />
       </div>
     );

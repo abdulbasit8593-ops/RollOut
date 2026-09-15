@@ -21,8 +21,8 @@ description: Explains the Studio tab of B-Roll Canvas — since FP2-4 a CapCut-s
 ## What it contributes
 
 - The project tab `studio` (order 15) — pool top left, preview + the selected clip's properties top right, the timeline below.
-- 61 `studio.*` commands: the eight Phase 9 ones plus the timeline's (`docs/handbook/command-catalog.md` lists every one with its keys). Editing commands are ONE undo step each; `studio.deleteSequence` and `studio.play` (the fullscreen run) stay UI-only.
-- 53 rebindable keys (CapCut's defaults — Settings → Shortcuts lists them under "Timeline ·"), registered through `ctx.keys.register`.
+- 70 `studio.*` commands: the Phase 9 ones, the timeline's, the layout's, the Media pane's, the export (`docs/handbook/command-catalog.md` lists every one with its keys). Editing commands are ONE undo step each; `studio.deleteSequence` and `studio.play` (the fullscreen run) stay UI-only.
+- 54 rebindable keys (CapCut's defaults — Settings → Shortcuts lists them under "Timeline ·"), registered through `ctx.keys.register`.
 - The `studio` **undo provider**: Ctrl+Z / Ctrl+Shift+Z on the Studio tab (and the agent's `undo` tool, and `history.undo`) reach the timeline's own past / future, never the canvas's.
 - Its database `broll-studio` (v2 — a v1 sequence becomes a timeline with one main track on first load).
 
@@ -42,6 +42,14 @@ The Studio is a **dock**: four panes — **Media** (the pool: the ready videos o
 
 CapCut's layout: a **top strip** of tabs — Media · Audio · Text · Stickers · Effects · Transitions · Captions · Filters · Adjustment · Templates · AI avatar — each with its OWN left sidebar (Media: Import › Media / Subprojects, Yours, Generate, Spaces, Library, Dreamina; Audio: Music / Sound effects / Extracted / Yours; …). Today ONE item is live — **Media › Import › Media**, the pool of the open canvas — every other item is an honest placeholder card ("on the way"); the strip and the sidebars are here so the layout is final. The pool has a **search box** (every word must match the name, `#tag`, `@category`, the node type, or the length such as `12s`), the **funnel** menu (sort by order added / name / length, ascending or descending — "filter by name or date"), a **grid / list** toggle (the list shows size, tags and categories), and Import (which goes to the canvas — files are dropped or generated there). Every control is ONE `studio.setMediaView`; the pool entries carry the cards' tags and categories (`MediaMeta.tags` / `categories`).
 
+## Compound clips (2026-09-16)
+
+CapCut's: select clips (any tracks) and press **Alt+G** (or right-click → *Create a compound clip*, or `studio.makeCompound`). They become ONE clip — hatched, "▣ Compound N · n clips" — on the topmost involved video track, from the earliest start to the last end, holding the clips as a nested timeline (their tracks by name, their starts relative). It moves, trims, splits, duplicates and keyframes as one; the preview plays the nested content at the compound's source second (its opacity and transition fade the whole). **Alt+Shift+G** (right-click → *Ungroup the compound clip*, `studio.explodeCompound`) puts the clips back at the compound's place — on their original tracks when those still exist, else on new ones. The compound's own trim / speed are not pushed into the clips when it explodes. A duplicate gets fresh nested ids.
+
+## Export (2026-09-16)
+
+The **Export** button at the top right (next to Layout) — the whole timeline (inside its In / Out points when set) or the selected clips — as **video + audio**, **video only** or **audio only**; `studio.export` behind it (UI only: it needs the save dialog). Video exports are recorded in REAL TIME from the very compositor the preview uses (`draw.ts` — preview = export by construction) into MP4 (H.264 + AAC) when the WebView can write it, else WebM (VP9 + Opus); a two-minute timeline takes two minutes, the run in Processes shows the seconds and Cancel stops it; on a slow machine frames may drop. Audio-only is an exact OFFLINE mix (every audible clip with its volume, speed and placement) written as a 48 kHz WAV, fast. No ffmpeg anywhere. Keyframed volume is flattened to the clip's base volume in the audio mix; the video path keeps the preview's keyframes.
+
 ## The preview
 
 One `<canvas>` the size of the timeline's frame (1080×1920 by default — `studio.setTimelineProps`). Per visible track, bottom to top, the active clip's media element is drawn with its transform, opacity, crop and incoming transition (crossfade / fade from black); text clips are drawn as text. A `requestAnimationFrame` loop advances the transport and keeps each `<video>` in step with its source time (seek on drift; `playbackRate` = clip speed × rate; backwards shuttling seeks frame by frame). The elements' own audio is the mix (volume keyframed; muted while scrubbing). Every element reports a decoder slot — the timeline may hold **two decoders during a transition** (the FP2-4 amendment to I17, logged in chapter 17).
@@ -52,7 +60,7 @@ Every KERNEL interaction goes through the public `PluginContext` — the pool vi
 
 ## Honest limits
 
-- No export yet (the compositor is the preview; an ffmpeg export is the next pack's item), no curve speed, no compound clips, no effect / filter / sticker catalogues, no audio waveforms on clips.
+- The export is real time for video (the browser's MediaRecorder; MP4 only where the WebView writes it, else WebM) and offline for audio — no ffmpeg; no curve speed; the Media pane's catalogues (effects, filters, stickers, transitions, templates, AI avatar) are placeholders.
 - Playback accuracy follows the browser's decoders: drift is corrected within 0.12 s; very high rates (8×) skip frames.
 - `studio.freezeFrame` captures from the decoder, so it needs the app UI (headless callers get NOT_AVAILABLE).
 - The pool is the OPEN canvas (the kernel feed's scope), not the whole project; generated clip lengths are the REQUESTED ones until probed.

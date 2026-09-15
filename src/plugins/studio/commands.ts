@@ -14,6 +14,10 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { clipDuration, type TimelineDoc } from "./timeline/model";
 import { addToSequence, createSequence, deleteSequence, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
 import { MEDIA_SORTS, MEDIA_TAB_IDS, sideItemsOf, type MediaTabId } from "./mediaPane/model";
+import { exportFileName, planExport } from "./timeline/exportPure";
+import { renderAudio, renderVideo } from "./timeline/exportRender";
+import { docOf, useTimeline } from "./timeline/store";
+import { isTauri } from "../../platform/platform";
 
 const ClipShape = z.object({
   id: z.string().describe("the clip id — the timeline commands (studio.splitClips …) address it"),
@@ -199,6 +203,59 @@ export function registerStudioCommands(ctx: PluginContext): void {
       st.setMediaView({ tab, side, query, sort, dir, layout });
       const v = useStudio.getState().mediaView;
       return { tab: v.tab, side: v.side[v.tab] ?? "", query: v.query, sort: v.sort, dir: v.dir, layout: v.layout };
+    },
+  );
+
+  // 2026-09-16: the export — the whole timeline (inside In / Out when set) or the selected clips; video + audio, video only, audio only
+  ctx.commands.register(
+    {
+      name: "export",
+      title: "Export…",
+      description: "Render the timeline (inside its In / Out points when set) or the selected clips to a file: video + audio or video only as MP4 (WebM when the WebView cannot write MP4) recorded in real time from the same compositor the preview uses, or audio only as an exact offline WAV mix. One cancellable run; a save dialog picks the file. UI only.",
+      params: z.object({
+        sequenceId: z.string().optional(),
+        what: z.enum(["timeline", "selection"]).default("timeline"),
+        include: z.enum(["video+audio", "video", "audio"]).default("video+audio"),
+        fps: z.number().int().min(10).max(60).optional().describe("the recording's frame rate (default: the timeline's fps)"),
+      }),
+      result: z.object({ runId: z.string(), path: z.string().nullable(), durationSec: z.number(), bytes: z.number() }),
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: false,
+    },
+    async ({ sequenceId, what, include, fps }, cctx) => {
+      uiOnly(cctx.source, "Exporting");
+      if (!isTauri) throw new KernelError("NOT_AVAILABLE", "Exporting a file needs the desktop app.", "");
+      await initStudio();
+      const tl = useTimeline.getState();
+      const doc = docOf(sequenceId ?? tl.activeId ?? "");
+      let plan;
+      try {
+        plan = planExport(doc, what, include, tl.selection);
+      } catch (e) {
+        throw new KernelError("BAD_PARAMS", e instanceof Error ? e.message : String(e), what === "selection" ? "Select clips on the timeline first." : "Add clips first.");
+      }
+      const label = `Export ${what === "selection" ? "the selection of" : ""} "${doc.name}" (${include})`;
+      const run = ctx.runs.start("studio.export", label);
+      try {
+        const out = include === "audio" ? await renderAudio(plan, run, ctx) : await renderVideo(plan, run, ctx, fps ?? doc.fps);
+        const { save } = await import("@tauri-apps/plugin-dialog");
+        const { writeFile } = await import("@tauri-apps/plugin-fs");
+        const path = await save({ defaultPath: exportFileName(doc.name, what, include, out.ext), filters: [{ name: out.ext.toUpperCase(), extensions: [out.ext] }] });
+        if (!path) {
+          run.done();
+          return { runId: run.runId, path: null, durationSec: out.durationSec, bytes: out.bytes.byteLength };
+        }
+        await writeFile(path, out.bytes);
+        run.progress(100, path);
+        run.done();
+        ctx.ui.toast(`Exported ${path}`);
+        ctx.log.info(`exported "${doc.name}" → ${path} (${out.mime}, ${Math.round(out.bytes.byteLength / 1024)} KB, ${out.durationSec.toFixed(1)} s)`);
+        return { runId: run.runId, path, durationSec: out.durationSec, bytes: out.bytes.byteLength };
+      } catch (e) {
+        run.fail(e);
+        throw e;
+      }
     },
   );
 

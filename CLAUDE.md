@@ -268,7 +268,16 @@
   `data-panel="library"`); no dock head has a collapse icon (the strip icon
   and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
   ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
-  smokes are pending. After the clip timeline (2026-09-16): `PanelSlot` has
+  smokes are pending. After the Studio pack of 2026-09-16: the Media pane is
+  `src/plugins/studio/mediaPane/` (CapCut's tabs + sidebars; ONE command
+  `studio.setMediaView`; `MediaMeta.tags` / `categories` ride the pool);
+  compound clips are `kind: "compound"` + `compound.tracks` (a nested
+  timeline; `resolveAt` recurses; `allClipsDeep` for element caches);
+  `studio.export` records the preview's compositor (`timeline/draw.ts`,
+  shared with Preview.tsx) in real time via MediaRecorder (MP4 else WebM)
+  or mixes audio offline to WAV (`exportRender.ts`; the pure half is
+  `exportPure.ts`) - no ffmpeg, ever; the export is UI-only.
+  After the clip timeline (2026-09-16): `PanelSlot` has
   `canvas-bottom` (a strip under the canvas, Canvas tab only; `.canvas-stage`
   is a column, the floating chrome lives in `.canvas-stage-main`); the core
   plugin `clip-timeline` (`src/plugins/clip-timeline/`, namespace `ctl`)

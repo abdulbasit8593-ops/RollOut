@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio: compound clips and the export (2026-09-16)
+
+- **Compound clips** (CapCut's): Alt+G folds the selected clips into one clip holding a nested timeline; it moves, trims, splits and duplicates as one and the preview plays its content; Alt+Shift+G puts the clips back. `studio.makeCompound`, `studio.explodeCompound`.
+- **Export** at the top right: the whole timeline (inside In / Out) or the selected clips, as video + audio, video only (MP4 when the WebView can write it, else WebM — recorded in real time from the preview's own compositor) or audio only (an exact offline WAV mix). One cancellable run, a save dialog. `studio.export`.
+
 ## Studio: the Media pane in CapCut's layout (2026-09-16)
 
 - A top strip of tabs (Media · Audio · Text · Stickers · Effects · Transitions · Captions · Filters · Adjustment · Templates · AI avatar) with animated Phosphor icons, each tab with its own sidebar (the Media tab's: Import › Media / Subprojects, Yours, Generate, Spaces, Library, Dreamina). The pool grid gained a **search** (name, #tags, @categories, type, length), the **sort / filter** menu (order added, name, length; ascending / descending), a **grid / list** toggle. Only Media › Import › Media is live; the rest are placeholders for the next packs. One command, `studio.setMediaView`; pool entries carry tags and categories.

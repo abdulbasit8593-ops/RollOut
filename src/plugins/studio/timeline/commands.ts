@@ -585,6 +585,53 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     },
   );
 
+  // 2026-09-16: CapCut's compound clips — one clip holding a nested timeline, and the way back
+  ctx.commands.register(
+    {
+      name: "makeCompound",
+      title: "Create a compound clip",
+      description: "Turn the selected clips (or the given ones) into ONE compound clip holding them as a nested timeline: it sits on the topmost involved video track from the earliest start, spanning to the last end, and moves / trims / splits as one (Alt+G). studio.explodeCompound restores the clips.",
+      params: z.object({ sequenceId, clipIds: optClipIds, name: z.string().optional().describe("the compound's name (default: Compound N)") }),
+      result: z.object({ clipId: z.string() }),
+      ...editing,
+    },
+    async ({ sequenceId: id, clipIds: ids, name }) => {
+      await initTimelines();
+      let out = "";
+      edit(id, (d) => {
+        const r = ops.makeCompound(d, targetIds(d, ids, "compound"), name);
+        out = r.clipId;
+        return r.doc;
+      });
+      useTimeline.getState().setSelection([out]);
+      return { clipId: out };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "explodeCompound",
+      title: "Ungroup a compound clip",
+      description: "Put a compound clip's nested clips back on the timeline at its place — each on its original track when it still exists, else a new one (Alt+Shift+G). The compound's own trim and speed are not applied to them.",
+      params: z.object({ sequenceId, clipId: z.string().optional().describe("the compound clip; the one selected clip when omitted") }),
+      result: z.object({ clipIds: z.array(z.string()) }),
+      ...editing,
+    },
+    async ({ sequenceId: id, clipId: cid }) => {
+      await initTimelines();
+      const target = cid ?? (useTimeline.getState().selection.length === 1 ? useTimeline.getState().selection[0] : undefined);
+      if (!target) throw new KernelError("BAD_PARAMS", "Name the compound clip, or select exactly one.", "");
+      let out: string[] = [];
+      edit(id, (doc) => {
+        const r = ops.explodeCompound(doc, target);
+        out = r.clipIds;
+        return r.doc;
+      });
+      useTimeline.getState().setSelection(out);
+      return { clipIds: out };
+    },
+  );
+
   ctx.commands.register(
     {
       name: "linkClips",

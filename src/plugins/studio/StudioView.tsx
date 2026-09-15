@@ -12,6 +12,7 @@
 import { useEffect, type MouseEvent } from "react";
 import { FilmSlate } from "@phosphor-icons/react/dist/csr/FilmSlate";
 import { LayoutIcon } from "@phosphor-icons/react/dist/csr/Layout";
+import { ExportIcon } from "@phosphor-icons/react/dist/csr/Export";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
@@ -45,6 +46,24 @@ function NoSequence({ onCreate }: { onCreate: () => void }) {
 /** the top bar: the sequence picker (left) and the layout picker (right) */
 function StudioTopBar({ active, docs, activeId, playing, onCreate }: { active: TimelineDoc | null; docs: TimelineDoc[]; activeId: string | null; playing: boolean; onCreate: () => void }) {
   const presetId = useStudioLayout((s) => s.presetId);
+  const selection = useTimeline((s) => s.selection);
+  // 2026-09-16: the export menu — the whole timeline or the selected clips; video + audio, video only, audio only
+  const pickExport = (e: MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const opts = (what: "timeline" | "selection") => [
+      { label: "Video + audio", run: () => void run("studio.export", { what, include: "video+audio" }) },
+      { label: "Video only", run: () => void run("studio.export", { what, include: "video" }) },
+      { label: "Audio only (WAV)", run: () => void run("studio.export", { what, include: "audio" }) },
+    ];
+    useApp.getState().openCtxMenu({
+      x: Math.round(r.right - 240),
+      y: Math.round(r.bottom + 4),
+      items: [
+        { label: `Export the timeline${active?.inSec !== undefined && active?.outSec !== undefined ? " (In → Out)" : ""}`, children: opts("timeline") },
+        ...(selection.length > 0 ? [{ label: `Export the selection (${selection.length} clip${selection.length === 1 ? "" : "s"})`, children: opts("selection") }] : []),
+      ],
+    });
+  };
   const pickLayout = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     useApp.getState().openCtxMenu({
@@ -97,6 +116,11 @@ function StudioTopBar({ active, docs, activeId, playing, onCreate }: { active: T
         </>
       )}
       <span className="grow" />
+      {active && (
+        <button className="panel-btn mini accent studio-export-btn" title="Export — the whole timeline or the selected clips; video + audio, video only, or audio only" disabled={docDuration(active) === 0} onClick={pickExport}>
+          <ExportIcon size={13} /> Export
+        </button>
+      )}
       <button className="panel-btn mini studio-layout-btn" title="Layout — pick a preset; drag a panel's title onto another to swap, drag a divider to resize" onClick={pickLayout}>
         <LayoutIcon size={13} /> Layout{presetId ? ` · ${LAYOUT_PRESETS.find((p) => p.id === presetId)?.name ?? presetId}` : " · custom"}
       </button>

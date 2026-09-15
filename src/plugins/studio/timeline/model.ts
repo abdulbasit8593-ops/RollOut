@@ -28,7 +28,8 @@ export const IMAGE_DEFAULT_SEC = 3;
 export const TEXT_DEFAULT_SEC = 3;
 
 export type TrackKind = "video" | "audio" | "text";
-export type ClipKind = "video" | "image" | "audio" | "text";
+/** 2026-09-16: `compound` = one clip that holds a nested timeline (CapCut's compound clip); its source is the nested content's own time */
+export type ClipKind = "video" | "image" | "audio" | "text" | "compound";
 
 export interface Transform {
   /** offset from the frame's centre, in fractions of the frame (0.5 = half the width) */
@@ -119,6 +120,12 @@ export interface Clip {
   linkId?: string;
   keyframes: Keyframe[];
   transitionIn?: Transition;
+  /** a compound clip's nested tracks — clip starts relative to the compound's source second 0 (2026-09-16) */
+  compound?: CompoundContent;
+}
+
+export interface CompoundContent {
+  tracks: Track[];
 }
 
 export interface Track {
@@ -294,11 +301,16 @@ export interface ActiveClip {
   transitionIn: number;
 }
 
-/** what plays at timeline second `sec`: one active clip per visible, enabled track — bottom (audio) first, top overlay last */
+/** what plays at timeline second `sec`: one active clip per visible, enabled track — bottom (audio) first, top overlay last;
+ *  a COMPOUND clip contributes its nested timeline's actives at the compound's source second (its opacity and transition multiply theirs) */
 export function resolveAt(doc: TimelineDoc, sec: number): ActiveClip[] {
+  return resolveTracks(doc.tracks, sec, 1);
+}
+
+function resolveTracks(tracks: Track[], sec: number, fade: number): ActiveClip[] {
   const out: ActiveClip[] = [];
-  for (let i = doc.tracks.length - 1; i >= 0; i--) {
-    const track = doc.tracks[i];
+  for (let i = tracks.length - 1; i >= 0; i--) {
+    const track = tracks[i];
     if (track.hidden) continue;
     for (const clip of track.clips) {
       if (!clip.enabled) continue;
@@ -308,10 +320,28 @@ export function resolveAt(doc: TimelineDoc, sec: number): ActiveClip[] {
       const sourceSec = clip.inSec + localSec * clip.speed;
       const t = clip.transitionIn;
       const transitionIn = t && t.durationSec > 0 ? Math.min(1, localSec / t.durationSec) : 1;
-      out.push({ track, clip, sourceSec, localSec, props: propsAt(clip, localSec), transitionIn });
+      const props = propsAt(clip, localSec);
+      if (clip.kind === "compound" && clip.compound) {
+        const inner = resolveTracks(clip.compound.tracks, sourceSec, fade * props.opacity * transitionIn);
+        for (const a of inner) out.push(track.muted || clip.muted ? { ...a, track: { ...a.track, muted: true } } : a);
+      } else out.push({ track, clip, sourceSec, localSec, props: fade === 1 ? props : { ...props, opacity: props.opacity * fade }, transitionIn });
       break; // one clip per track at a time (ops keep tracks non-overlapping)
     }
   }
+  return out;
+}
+
+/** every clip, nested ones included (the preview keeps a media element per clip id) */
+export function allClipsDeep(doc: Pick<TimelineDoc, "tracks">): Clip[] {
+  const out: Clip[] = [];
+  const walk = (tracks: Track[]) => {
+    for (const t of tracks)
+      for (const c of t.clips) {
+        out.push(c);
+        if (c.compound) walk(c.compound.tracks);
+      }
+  };
+  walk(doc.tracks);
   return out;
 }
 
@@ -378,6 +408,8 @@ export interface ClipView {
   linkId?: string;
   keyframes: Keyframe[];
   transitionIn?: Transition;
+  /** a compound clip: how many clips its nested timeline holds */
+  compoundClips?: number;
 }
 
 export interface TrackView {
@@ -435,6 +467,7 @@ export function clipView(track: Track, c: Clip): ClipView {
   if (c.groupId) v.groupId = c.groupId;
   if (c.linkId) v.linkId = c.linkId;
   if (c.transitionIn) v.transitionIn = c.transitionIn;
+  if (c.compound) v.compoundClips = c.compound.tracks.reduce((n, t) => n + t.clips.length, 0);
   return v;
 }
 
@@ -464,9 +497,10 @@ export const MarkerSchema = z.object({ id: z.string(), sec: z.number(), color: z
 export const ClipViewSchema = z.object({
   id: z.string(),
   trackId: z.string(),
-  kind: z.enum(["video", "image", "audio", "text"]),
+  kind: z.enum(["video", "image", "audio", "text", "compound"]),
   name: z.string(),
   nodeId: z.string().optional().describe("the source canvas card, when it came from the pool"),
+  compoundClips: z.number().optional().describe("a compound clip: how many clips its nested timeline holds (studio.explodeCompound restores them)"),
   startSec: z.number().describe("where the clip starts on the timeline"),
   endSec: z.number(),
   durationSec: z.number().describe("seconds on the timeline (source range ÷ speed)"),

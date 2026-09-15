@@ -777,6 +777,14 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### Studio: compound clips and the export (2026-09-16)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-16 | A compound clip is a clip of kind `compound` holding `compound.tracks` (a nested timeline); `resolveAt` recurses at the compound's source second; its ops reuse the flat ones (move, trim, split, duplicate) | One clip that behaves like every other clip — CapCut's semantics — without a second document type | A separate nested-sequence document; expanding on the fly |
+| 2026-09-16 | The video export records the preview's compositor (`draw.ts`) in REAL TIME with MediaRecorder; the audio export is an offline WebAudio mix to WAV | No ffmpeg on the machine and none bundled; the browser's encoders are what exists; sharing `drawActive` keeps preview = export | WebCodecs + a hand-written muxer; PyAV in the Python worker (raw frames over NDJSON are too heavy) |
+| 2026-09-16 | `studio.export` is UI-only (a save dialog) | Writing files needs a path the user picks (the fs scope) | An agent-visible export to a fixed folder |
+
 ### The Studio Media pane (2026-09-16)
 
 | Date | Decision | Why | Alternatives rejected |

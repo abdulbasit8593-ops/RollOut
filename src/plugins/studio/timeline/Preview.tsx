@@ -15,77 +15,19 @@
 import { useEffect, useRef, useState } from "react";
 import { acquireVideoSlot } from "../../../kernel/media/videoSlots";
 import { handleId, type MediaHandle } from "../../../kernel/protocol/media";
-import { cssToken } from "../../../theme/cssToken";
 import { fmtTime } from "../../../inspector/format";
 import { getStudioCtx } from "../store";
-import { clipDuration, docDuration, resolveAt, type ActiveClip, type TimelineDoc } from "./model";
+import { allClipsDeep, clipDuration, docDuration, resolveAt, type TimelineDoc } from "./model";
+import { drawActive, type DrawSource } from "./draw";
 import { tickTransport, useTimeline } from "./store";
 
-interface Slot {
-  el: HTMLVideoElement | HTMLImageElement;
+interface Slot extends DrawSource {
   kind: "video" | "image" | "audio";
   url: string;
   release: () => void;
-  ready: boolean;
 }
 
 const DRIFT_SEC = 0.12;
-
-/** the clip fitted INSIDE the frame (2026-09-13: the whole picture, black bars where the ratios differ — never a crop) */
-function containRect(sw: number, sh: number, W: number, H: number): [number, number, number, number] {
-  const s = Math.min(W / sw, H / sh);
-  const dw = sw * s;
-  const dh = sh * s;
-  return [(W - dw) / 2, (H - dh) / 2, dw, dh];
-}
-
-function drawActive(ctx: CanvasRenderingContext2D, a: ActiveClip, slot: Slot | null, W: number, H: number): void {
-  const { clip, props } = a;
-  const alpha = Math.max(0, Math.min(1, props.opacity)) * a.transitionIn;
-  if (alpha <= 0) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(W / 2 + props.x * W, H / 2 + props.y * H);
-  ctx.rotate((props.rotation * Math.PI) / 180);
-  ctx.scale(props.scale * (clip.transform.flipH ? -1 : 1), props.scale * (clip.transform.flipV ? -1 : 1));
-  ctx.translate(-W / 2, -H / 2);
-  if (clip.kind === "text" && clip.text) {
-    const t = clip.text;
-    ctx.font = `${t.bold ? "700" : "400"} ${t.size}px ${cssToken("--font-head") || "sans-serif"}`;
-    ctx.textAlign = t.align;
-    ctx.textBaseline = "middle";
-    const x = t.align === "left" ? t.x * W - W * 0.4 : t.align === "right" ? t.x * W + W * 0.4 : t.x * W;
-    const lines = t.content.split("\n");
-    const lh = t.size * 1.2;
-    const y0 = t.y * H - ((lines.length - 1) * lh) / 2;
-    if (t.background) {
-      ctx.fillStyle = t.background;
-      const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const bx = t.align === "left" ? x - 16 : t.align === "right" ? x - widest - 16 : x - widest / 2 - 16;
-      ctx.fillRect(bx, y0 - lh / 2 - 8, widest + 32, lines.length * lh + 16);
-    }
-    ctx.fillStyle = t.color;
-    lines.forEach((line, i) => ctx.fillText(line, x, y0 + i * lh));
-  } else if (slot && slot.ready) {
-    const el = slot.el;
-    const sw = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth;
-    const sh = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight;
-    if (sw && sh) {
-      const c = clip.crop;
-      const sx = c ? c.left * sw : 0;
-      const sy = c ? c.top * sh : 0;
-      const sww = c ? Math.max(1, sw * (1 - c.left - c.right)) : sw;
-      const shh = c ? Math.max(1, sh * (1 - c.top - c.bottom)) : sh;
-      const [dx, dy, dw, dh] = containRect(sww, shh, W, H);
-      try {
-        ctx.drawImage(el, sx, sy, sww, shh, dx, dy, dw, dh);
-      } catch {
-        /* a frame not yet decodable — skip this paint */
-      }
-    }
-  }
-  ctx.restore();
-}
 
 export function Preview({ doc }: { doc: TimelineDoc }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -153,7 +95,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       const liveIds = new Set<string>();
       let readyAll = true;
       for (const a of actives) {
-        if (a.clip.kind === "text" || !a.clip.handle) continue;
+        if (a.clip.kind === "text" || a.clip.kind === "compound" || !a.clip.handle) continue;
         liveIds.add(a.clip.id);
         const slot = ensureSlot(a.clip.id, a.clip.handle, a.clip.kind, a.clip.posterKey);
         if (!slot) {
@@ -256,7 +198,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
 
   // clips that left the document drop their elements
   useEffect(() => {
-    const ids = new Set(doc.tracks.flatMap((t) => t.clips.map((c) => c.id)));
+    const ids = new Set(allClipsDeep(doc).map((c) => c.id)); // nested (compound) clips keep their elements too
     for (const [id, slot] of slots.current) {
       if (ids.has(id)) continue;
       if (slot.el instanceof HTMLVideoElement) {

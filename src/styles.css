@@ -2976,3 +2976,9 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .studio-card.list .studio-card-name { margin-top: 0; font-size: 12px; color: var(--text); }
 .studio-card-meta { font-size: 10.5px; color: var(--text-dim); }
 
+/* 2026-09-16: compound clips (CapCut's) and the Studio's Export button */
+.tl-clip.compound { background-color: var(--panel-2); border-color: var(--accent-55); background-image: repeating-linear-gradient(-45deg, transparent 0 10px, var(--accent-12) 10px 14px) !important; }
+.tl-clip.compound .tl-clip-label { color: var(--text-bright); }
+.studio-export-btn { display: inline-flex; align-items: center; gap: 5px; }
+.studio-export-btn:disabled { opacity: 0.4; cursor: default; }
+
