@@ -11,15 +11,15 @@ import { SMOOTH_ZOOM_KEY, ZOOM_SPEEDS, ZOOM_SPEED_KEY, type ZoomSpeed } from "./
 import { useGestureDiag, useGestureSettings } from "./useGestures";
 
 const LABELS: Record<CanvasInputSetting, [title: string, help: string]> = {
-  auto: ["Detect automatically", "watches how you scroll: wheel notches mean a mouse, small two-finger swipes mean a trackpad"],
-  mouse: ["Mouse", "the wheel zooms; Shift + wheel pans sideways; drag with the middle or right button, or hold Space, to pan"],
-  trackpad: ["Trackpad (Figma's controls)", "two-finger swipe pans, pinch zooms; Ctrl + wheel zooms too"],
+  auto: ["Figma's controls (default)", "scrolling pans, Ctrl + scroll and a pinch zoom — on a mouse and a trackpad alike"],
+  mouse: ["Mouse wheel zooms", "the plain wheel zooms; Shift + wheel pans sideways; drag with the middle or right button, or hold Space, to pan"],
+  trackpad: ["Trackpad", "the same as the default: two-finger swipe pans, pinch zooms, Ctrl + wheel zooms too"],
 };
 
 const SPEED_LABELS: Record<ZoomSpeed, string> = { slow: "Slow", normal: "Normal", fast: "Fast" };
 
 export function CanvasNavigationSection() {
-  const { setting, detected, mode } = useCanvasInput();
+  const { setting, detected } = useCanvasInput();
   return (
     <div className="nav-settings">
       <p className="set-help">How the canvas reads your scrolling. The choice applies at once — no restart.</p>
@@ -32,8 +32,8 @@ export function CanvasNavigationSection() {
         </label>
       ))}
       <p className="set-help">
-        Using now: <strong>{mode}</strong>
-        {setting === "auto" ? ` (detected ${detected})` : ""}.
+        Scrolling <strong>{setting === "mouse" ? "zooms" : "pans"}</strong>
+        {setting === "auto" ? ` (the wheel events look like a ${detected} — a label only; the guess never changes what scrolling does)` : ""}.
       </p>
       <GestureFeel />
     </div>

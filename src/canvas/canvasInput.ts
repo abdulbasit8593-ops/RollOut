@@ -115,6 +115,18 @@ export function currentInputMode(): CanvasInputMode {
   return effectiveInputMode(s.setting, s.detected);
 }
 
+/**
+ * What a PLAIN wheel does (2026-09-16 fix): pans, unless the user chose
+ * "mouse" in Settings. The detector's guess is never used for this — on the
+ * user's laptop a two-finger scroll arrived as whole ±100 notches, the
+ * classifier called it a mouse, and every pan zoomed in and out. Figma pans on
+ * a plain scroll whatever the device; the guess only labels the card now.
+ */
+export function wheelMode(): CanvasInputMode {
+  arm();
+  return useInputLive.getState().setting === "mouse" ? "mouse" : "trackpad";
+}
+
 /** the canvas's view of the device: `mode` decides whether a plain wheel zooms (mouse) or pans (trackpad) */
 export function useCanvasInput(): { setting: CanvasInputSetting; detected: CanvasInputMode; mode: CanvasInputMode } {
   arm();

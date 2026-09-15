@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { MAX_ZOOM, MIN_ZOOM, ViewportSmoother, ZOOM_STEP, describeIntent, flowPointAt, looksLikeNotch, normalizeDelta, panBy, parseZoomSpeed, smoothStep, wheelIntent, zoomAround, zoomFactorForWheel } from "../src/canvas/gestures";
 import { SHORTCUTS, dispatchShortcut } from "../src/shortcuts/keymap";
+import { wheelMode } from "../src/canvas/canvasInput";
 
 const px = (deltaX: number, deltaY: number, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ deltaMode: 0, deltaX, deltaY, ctrlKey: false, ...mods });
 
@@ -117,6 +118,15 @@ describe("Figma's keys", () => {
     expect(dispatchShortcut(ev({ key: "ArrowLeft" }))).toBe(true);
     expect(dispatchShortcut(ev({ key: "ArrowDown", shiftKey: true }))).toBe(true);
     expect(dispatchShortcut(ev({ key: "ArrowLeft", ctrlKey: true }))).toBe(false);
+  });
+});
+
+describe("what a plain wheel does comes from the setting, never the device guess", () => {
+  it("wheelMode is trackpad (scroll pans) unless the user chose mouse; the engine reads wheelMode, not the detector", () => {
+    expect(wheelMode()).toBe("trackpad"); // the default setting is auto → pans, whatever the classifier thinks
+    const engine = readFileSync("src/canvas/useGestures.ts", "utf8");
+    expect(engine).toContain("wheelMode()");
+    expect(engine).not.toContain("currentInputMode()");
   });
 });
 

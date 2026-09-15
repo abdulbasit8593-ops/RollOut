@@ -272,8 +272,9 @@
   owner — `src/canvas/useGestures.ts` (capture-phase on `.react-flow`;
   React Flow's zoomOnScroll / panOnScroll stay OFF, zoomOnPinch = touch
   screens only) with the pure rules in `src/canvas/gestures.ts` (scroll
-  pans, Ctrl + wheel / pinch zooms about the cursor, mouse mode's wheel
-  zooms; the zoom eases by the CLOCK, `kernel.smoothZoom` / `kernel.zoomSpeed`);
+  pans, Ctrl + wheel / pinch zooms about the cursor; ONLY the explicit
+  `kernel.canvasInput = mouse` makes a plain wheel zoom — the FP2-3 device
+  guess is a label, never the wheel's meaning; the zoom eases by the CLOCK, `kernel.smoothZoom` / `kernel.zoomSpeed`);
   `zoomHotkeysEnabled` is ON in tauri.conf.json (WebView2 swallows touchpad
   pinches otherwise) and `installZoomGuard()` prevents every browser zoom —
   never turn either off alone; Z = the zoom tool (`ZoomToolOverlay`,

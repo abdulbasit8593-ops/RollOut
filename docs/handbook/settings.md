@@ -53,9 +53,9 @@ The **Canvas navigation** card chooses how the canvas reads your scrolling — o
 
 | Value | What the canvas does |
 | --- | --- |
-| `auto` (default) | watches the wheel events: whole notches of ±100 / ±120 on one axis mean a **mouse**; small, fractional or two-axis deltas mean a **trackpad**. The mode flips live; the card shows which was detected. |
-| `mouse` | the wheel zooms; drag with the middle or right button, or hold Space, to pan |
-| `trackpad` | a two-finger swipe pans (both axes), a pinch zooms |
+| `auto` (default) | **Figma's controls**: scrolling pans, Ctrl + wheel and a pinch zoom — whatever the device. The card still shows what the wheel events look like (whole ±100 / ±120 notches read as a mouse, small fractional two-axis deltas as a trackpad), but since 2026-09-16 that guess is a LABEL only: on a laptop whose two-finger scroll arrived as whole notches the guess said "mouse" and every pan zoomed in and out. |
+| `mouse` | the plain wheel zooms (the explicit choice for wheel-zoom fans); Shift + wheel pans sideways; drag with the middle or right button, or hold Space, to pan |
+| `trackpad` | the same as `auto` |
 
 Ctrl + wheel zooms in every mode; double-click on the empty canvas never zooms (node double-click opens the Inspector). The rule lives in `src/canvas/canvasInput.ts` (`classifyWheel`, pure and tested) and the card writes through `settings.set`, so an agent can switch it too.
 

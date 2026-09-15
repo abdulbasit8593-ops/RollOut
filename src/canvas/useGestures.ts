@@ -22,7 +22,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { getRf } from "./rfInstance";
-import { currentInputMode } from "./canvasInput";
+import { wheelMode } from "./canvasInput";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import { settingsService } from "../kernel/services/settings";
@@ -149,7 +149,7 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
       if (!zooming && t?.closest?.(".nowheel")) return; // scrollable node content keeps its scroll; a pinch over it still zooms the canvas
       e.preventDefault();
       e.stopPropagation();
-      const mode = currentInputMode();
+      const mode = wheelMode(); // the SETTING decides (auto = pans); the device guess only labels the Settings card
       const intent = wheelIntent(e, mode, useGestureSettings.getState().speed);
       note(describeIntent(intent, e, mode));
       if (!intent) return;

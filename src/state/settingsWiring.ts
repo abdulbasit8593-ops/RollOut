@@ -45,7 +45,7 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     key: "canvasInput",
     type: "enum",
     label: "Canvas input device",
-    description: "auto = watch the wheel events and decide (default); mouse = the wheel zooms; trackpad = a two-finger swipe pans and a pinch zooms. Ctrl + wheel zooms in every mode.",
+    description: "auto (default) and trackpad: scrolling pans, Ctrl + wheel and a pinch zoom (Figma's controls, whatever the device); mouse: the plain wheel zooms. The device guess shown in Settings is a label only.",
     options: ["auto", "mouse", "trackpad"],
     default: "auto",
   },
