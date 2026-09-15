@@ -41,7 +41,46 @@ function requireNode(id: string, type?: string): Node {
 /** a video-family source for the transcriber: a video card, or the plugin's own transcript card (it mirrors a video) */
 const isVideoSource = (n: Node) => mediaTypeOf(like(n)) === "video";
 
-const SIZES: Record<string, { w: number; h: number }> = { [NODE_TRANSCRIBE]: { w: 280, h: 170 }, [NODE_AUDIO]: { w: 240, h: 96 } };
+const SIZES: Record<string, { w: number; h: number }> = { [NODE_TRANSCRIBE]: { w: 290, h: 214 }, [NODE_AUDIO]: { w: 240, h: 96 } };
+const GAP = 60;
+
+const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : fallback);
+const refEdgeOf = (source: string, target: string): { id: string; type: string; source: string; sourceHandle: string; target: string; targetHandle: string; data: FlowEdgeData } => ({ id: newId("edge"), type: "flow", source, sourceHandle: "out", target, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } });
+
+/** the ready video cards among some ids (a batch keeps its order; other nodes are skipped, not refused) */
+function readyVideos(ids: string[]): Node[] {
+  return ids.map((i) => byId(i)).filter((n): n is Node => !!n && isVideoSource(n) && (n.data as { status?: string }).status === "ready");
+}
+
+/**
+ * The right-click chain (2026-09-16): for every video, an Audio card to its
+ * right (video → audio), and — when `withTranscriber` — a Transcribe card
+ * after it (audio → transcriber). One snapshot for the whole batch.
+ */
+function chainFromVideos(videos: Node[], withTranscriber: boolean): { audioIds: string[]; transcriberIds: string[] } {
+  const cs = canvasStore.getState();
+  const audioIds: string[] = [];
+  const transcriberIds: string[] = [];
+  const newNodes: Node[] = [];
+  const newEdges: ReturnType<typeof refEdgeOf>[] = [];
+  const tm = getNodeType(NODE_TRANSCRIBE);
+  for (const v of videos) {
+    const x0 = v.position.x + nodeWidth(v, 200) + GAP;
+    const audioId = newId("audio");
+    audioIds.push(audioId);
+    newNodes.push({ id: audioId, type: NODE_AUDIO, position: { x: x0, y: v.position.y }, width: SIZES[NODE_AUDIO].w, height: SIZES[NODE_AUDIO].h, data: { name: `${displayName(like(v), (i) => byId(i)).text} · audio`, sourceNodeId: v.id } } as Node);
+    newEdges.push(refEdgeOf(v.id, audioId));
+    if (withTranscriber) {
+      const tId = newId("transcribe");
+      transcriberIds.push(tId);
+      newNodes.push({ id: tId, type: NODE_TRANSCRIBE, position: { x: x0 + SIZES[NODE_AUDIO].w + GAP, y: v.position.y }, width: SIZES[NODE_TRANSCRIBE].w, height: SIZES[NODE_TRANSCRIBE].h, data: { ...(tm?.defaults ?? {}) } } as Node);
+      newEdges.push(refEdgeOf(audioId, tId));
+    }
+  }
+  cs.snapshot();
+  cs.mutate((d) => ({ nodes: [...d.nodes, ...newNodes], edges: [...d.edges, ...newEdges] }), { snapshot: false });
+  return { audioIds, transcriberIds };
+}
 
 export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
@@ -118,6 +157,44 @@ export function registerPyCommands(ctx: PluginContext): void {
         { snapshot: false },
       );
       return { audioNodeId: audioId };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "extractAudio",
+      title: "Extract audio",
+      description: "Give each ready video card an Audio card to its right (video → audio): the video's sound, drawn as a waveform, ready for a Transcribe card. The right-click menu of a video or a batch of videos.",
+      params: z.object({ nodeIds: z.array(z.string()).min(1).describe("video cards; other nodes are skipped") }),
+      result: z.object({ audioNodeIds: z.array(z.string()) }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeIds }) => {
+      const videos = readyVideos(nodeIds);
+      if (videos.length === 0) throw new KernelError("UNSUPPORTED_NODE", "No ready video among those nodes.", "");
+      return { audioNodeIds: chainFromVideos(videos, false).audioIds };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "transcribeVideos",
+      title: "Extract audio & transcribe",
+      description: "For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Word-timeline card lands right of its transcriber with the words and Copy SRT / Save .srt in the Inspector. The right-click menu of a video or a batch.",
+      params: z.object({ nodeIds: z.array(z.string()).min(1).describe("video cards; other nodes are skipped"), run: z.boolean().default(true).describe("start the transcriptions now (default true)") }),
+      result: z.object({ audioNodeIds: z.array(z.string()), transcriberIds: z.array(z.string()) }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeIds, run: start }) => {
+      const videos = readyVideos(nodeIds);
+      if (videos.length === 0) throw new KernelError("UNSUPPORTED_NODE", "No ready video among those nodes.", "");
+      const out = chainFromVideos(videos, true);
+      if (start) for (const id of out.transcriberIds) void ctx.commands.dispatch("py.transcribe", { nodeId: id }); // each its own run; the worker queues them
+      return { audioNodeIds: out.audioIds, transcriberIds: out.transcriberIds };
     },
   );
 

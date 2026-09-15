@@ -80,7 +80,7 @@ describe("the pure helpers", () => {
 });
 
 describe("the plugin through the host", () => {
-  it("is a core plugin; activation contributes 3 data types, 3 node types (the transcriber with an executor), 8 commands and the Words section; a video connects straight into the transcriber through the sound union", async () => {
+  it("is a core plugin; activation contributes 3 data types, 3 node types (the transcriber with an executor), 10 commands and the Words section; a video connects straight into the transcriber through the sound union", async () => {
     expect(CORE_PLUGINS.map((p) => p.manifest.id)).toContain("python-models");
     const { bus, host } = makeHost();
     host.register(manifest, activate, { trust: "core", origin: "bundled" });

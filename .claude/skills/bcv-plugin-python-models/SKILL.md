@@ -23,6 +23,9 @@ description: Explains the Python model nodes of B-Roll Canvas — the Transcribe
 4. `py.info` (the palette, or an agent) says what the environment can do: CUDA, cached models, whether Demucs imports.
 
 ## Using it
+**The short way:** right-click a video card (or a selection of videos) → **Extract audio & transcribe**. Each video gets its Audio card and a Transcribe card to its right, the transcriptions start at once, and the Word-timeline cards appear as they finish (the original video stays where it is; the Word-timeline card carries its words and the Inspector's Copy SRT / Save .srt…). **Extract audio** alone gives just the Audio card.
+
+**By hand:**
 1. Drop / generate a video on the canvas. Click **Transcribe** in the dock (or drag it where you want it).
 2. Connect the video's output into the Transcribe card's input — an **Audio** card appears between them.
 3. Pick the model (Auto is fine), the language (Auto detects), vocals (Auto = separate for songs when Demucs is there). Press **Run**.
@@ -30,7 +33,7 @@ description: Explains the Python model nodes of B-Roll Canvas — the Transcribe
 5. The **Word-timeline** card appears to the right. Hover it to play; the lit word follows. Open the Inspector for the word list, Copy SRT, Save .srt….
 
 ## Commands (`docs/handbook/command-catalog.md` has the rows)
-`py.addNode {type, pos?}` · `py.setParams {nodeId, patch}` · `py.insertAudioNode {edgeId}` · `py.transcribe {nodeId}` (= `gen.run` on the card) · `py.getTranscript {nodeId}` → words / segments / language · `py.transcriptSrt {nodeId}` → SubRip text · `py.exportSrt {nodeId}` (UI: a save dialog) · `py.info`.
+`py.addNode {type, pos?}` · `py.setParams {nodeId, patch}` · `py.extractAudio {nodeIds}` · `py.transcribeVideos {nodeIds, run?}` · `py.insertAudioNode {edgeId}` · `py.transcribe {nodeId}` (= `gen.run` on the card) · `py.getTranscript {nodeId}` → words / segments / language · `py.transcriptSrt {nodeId}` → SubRip text · `py.exportSrt {nodeId}` (UI: a save dialog) · `py.info`.
 
 ## Data types and ports
 `audio` (a clip's sound), `sound` = audio | video (the transcriber's input, so a video connects directly), `transcript` (the words). The Transcribe card's output and the Word-timeline card's input are kernel-owned (result edges only); the Word-timeline card's output is `video`.

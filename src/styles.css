@@ -2788,7 +2788,38 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .py-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--text); }
 .py-head .grow, .py-foot .grow, .py-transcript-head .grow, .py-wordlist-facts .grow { flex: 1; }
 .py-chip { font-size: 9.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-faint); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 1px 6px; }
-.py-body { display: flex; flex-direction: column; gap: 6px; padding: 8px; flex: 1 1 auto; min-height: 0; }
+.py-body { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; flex: 0 0 auto; }
+/* 2026-09-16 redesign: fixed-height rows, labelled fields with a styled select, a status box that never reflows */
+.py-head { flex: 0 0 auto; height: 32px; padding: 0 10px; }
+.py-head .py-cancel { width: 20px; height: 20px; }
+.py-status { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); }
+.py-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
+.py-status.running i { background: var(--accent); box-shadow: 0 0 6px var(--accent-55); animation: py-pulse 1.2s ease-in-out infinite; }
+.py-status.done i { background: var(--ok); }
+.py-status.failed i { background: var(--danger); }
+.py-status.failed { color: var(--danger); }
+@keyframes py-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.py-field { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; height: 26px; margin: 0; }
+.py-field-label { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
+.py-field-ctl { position: relative; min-width: 0; }
+.py-field-ctl select { appearance: none; -webkit-appearance: none; width: 100%; height: 26px; padding: 0 26px 0 9px; background: var(--bg-well); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; font-size: 11px; outline: 0; cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.py-field-ctl select:hover { border-color: var(--border-strong); }
+.py-field-ctl select:focus { border-color: var(--accent-55); }
+.py-field-ctl select:disabled { opacity: 0.55; cursor: default; }
+.py-field-ctl::after { content: ""; position: absolute; right: 10px; top: 50%; width: 6px; height: 6px; transform: translateY(-65%) rotate(45deg); border-right: 1.5px solid var(--text-dim); border-bottom: 1.5px solid var(--text-dim); pointer-events: none; }
+.py-status-box { flex: 0 0 auto; height: 40px; margin: 0 10px; padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.py-bar { height: 4px; border-radius: 2px; background: var(--bg-well); overflow: hidden; }
+.py-bar-fill { height: 100%; background: var(--accent); transition: width 0.35s ease; }
+.py-status-line { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-dim); min-width: 0; line-height: 1.3; }
+.py-status-line .ell { flex: 1 1 auto; min-width: 0; }
+.py-status-line.done { color: var(--ok); }
+.py-status-line.failed { color: var(--danger); align-items: flex-start; }
+.py-status-text { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.py-pct { font-family: var(--font-mono); font-size: 10px; color: var(--text); flex: 0 0 auto; }
+.py-hint { font-size: 10px; color: var(--text-faint); flex: 0 0 auto; }
+.py-foot { flex: 0 0 auto; height: 38px; padding: 0 10px; }
+.py-transcribe.is-running { border-color: var(--accent-55); }
+.py-transcribe.is-failed { border-color: var(--danger); }
 .py-row { display: flex; gap: 6px; }
 .py-row > * { flex: 1 1 0; min-width: 0; }
 .py-select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; font-size: 11px; padding: 4px 6px; outline: 0; width: 100%; }

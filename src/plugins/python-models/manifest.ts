@@ -9,7 +9,7 @@
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";
 
-export const PY_COMMAND_NAMES = ["py.addNode", "py.setParams", "py.insertAudioNode", "py.transcribe", "py.getTranscript", "py.transcriptSrt", "py.exportSrt", "py.info"] as const;
+export const PY_COMMAND_NAMES = ["py.addNode", "py.setParams", "py.insertAudioNode", "py.extractAudio", "py.transcribeVideos", "py.transcribe", "py.getTranscript", "py.transcriptSrt", "py.exportSrt", "py.info"] as const;
 
 export const manifest: PluginManifest = {
   id: "python-models",

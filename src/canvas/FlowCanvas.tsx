@@ -50,6 +50,17 @@ function minimapColor(n: Node): string {
 }
 
 
+/** 2026-09-16: a video (or a batch of videos) → its Audio card, or the whole audio → transcriber chain — the python-models plugin's commands, offered by title only. */
+function audioItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[] {
+  const ids = selNodes.filter((n) => isReadyVideo(n)).map((n) => n.id);
+  if (ids.length === 0 || !hasCommand("py.transcribeVideos")) return [];
+  const n = ids.length > 1 ? ` (${ids.length})` : "";
+  return [
+    { label: commandTitle("py.extractAudio") + n, run: () => void run("py.extractAudio", { nodeIds: ids }) },
+    { label: commandTitle("py.transcribeVideos") + n, run: () => void run("py.transcribeVideos", { nodeIds: ids }) },
+  ];
+}
+
 /** The batch section shared by node right-click and selection-box right-click. */
 function batchItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[] {
   const items: import("../state/appStore").CtxMenuItem[] = [];
@@ -344,6 +355,7 @@ export function FlowCanvas() {
 
     // ---- batch operations: ≥2 selected nodes incl. the clicked one ----
     const selNodes = canvasStore.getState().nodes.filter((n) => scope.includes(n.id));
+    items.push(...audioItems(selNodes));
     const genSel = selNodes.filter((n) => n.type === "flow.imageGen" || n.type === "flow.videoGen");
     if (genSel.length >= 1) items.push(...batchItems(node.selected ? selNodes : [node]));
     {
@@ -418,6 +430,7 @@ export function FlowCanvas() {
           e.preventDefault();
           const items = [
             ...batchItems(selNodes),
+            ...audioItems(selNodes),
             {
               label: `Delete ${selNodes.length} node(s)`,
               danger: true,
