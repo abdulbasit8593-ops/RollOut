@@ -23,8 +23,9 @@ export interface OverlayContribution {
   component: unknown;
   pluginId: string;
 }
-/** canvas-right = a flex sibling right of the canvas (the Inspector); shell-bottom = a drawer above the shell bar, on every tab (the Terminal, FP3-2) */
-export type PanelSlot = "canvas-right" | "shell-bottom";
+/** canvas-right = a flex sibling right of the canvas (the Inspector); shell-bottom = a drawer above the shell bar, on every tab (the Terminal, FP3-2);
+ *  canvas-bottom = a strip under the canvas itself, Canvas tab only (the clip timeline, 2026-09-16) */
+export type PanelSlot = "canvas-right" | "shell-bottom" | "canvas-bottom";
 export interface PanelContribution {
   id: string;
   slot: PanelSlot;

@@ -141,6 +141,14 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt). |
 | `py.info` *(plugin: python-models)* | — | none | always | yes | What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running. |
 
+## `ctl.*` (the clip-timeline plugin, 2026-09-16)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `ctl.toggle` *(plugin: clip-timeline)* | `open?` | none | canvasOpen | yes | Show or collapse the timeline under the canvas (it appears for the one selected video card: captions, picture, waveform, the playhead, trim handles). |
+| `ctl.seek` *(plugin: clip-timeline)* | `sec` | none | canvasOpen | yes | Move the shared playhead of the selected video to a second — the Inspector's preview (when open) jumps there; the timeline's playhead and the lit word follow. |
+| `ctl.zoom` *(plugin: clip-timeline)* | `pxPerSec?` `factor?` `fit?` | none | canvasOpen | yes | Set the timeline's zoom in pixels per second, multiply it by a factor, or fit the whole clip. |
+
 ## `library.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

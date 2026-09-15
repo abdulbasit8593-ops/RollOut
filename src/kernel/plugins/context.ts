@@ -140,7 +140,7 @@ export interface PluginContext {
     /** a component mounted ONCE at the app shell (modals, pickers) */
     overlay(id: string, component: unknown): void;
   };
-  /** canvas-right (a flex sibling of the canvas) or shell-bottom (a drawer above the shell bar, every tab — FP3-2) */
+  /** canvas-right (a flex sibling of the canvas), shell-bottom (a drawer above the shell bar, every tab — FP3-2) or canvas-bottom (a strip under the canvas, Canvas tab only — 2026-09-16) */
   panels: { add(p: { id: string; slot: PanelSlot; component: unknown }): void };
   nodeTypes: {
     /** manifest + the components it names (by ui.component) + an optional executor for gen.run */

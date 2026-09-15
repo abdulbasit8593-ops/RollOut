@@ -74,7 +74,7 @@ export const activate: Activate = (ctx) => {
 | `ctx.tabs.add({ id, title, order?, scope?, icon?, iconOnly?, component })` | a top-bar tab | rendered by the shell while it is the visible view; `view.set` accepts its id |
 | `ctx.ui.overlay(id, component)` | mounted once at the app shell (pickers, modals) | — |
 | `ctx.ui.toast(msg, level?)` | a toast | — |
-| `ctx.panels.add({ id, slot: "canvas-right", component })` | a panel beside the canvas (the Terminal lives there) | — |
+| `ctx.panels.add({ id, slot: "canvas-right" \| "shell-bottom" \| "canvas-bottom", component })` | a panel beside the canvas (the Inspector), a drawer above the shell bar on every tab (the Terminal), or a strip under the canvas on the Canvas tab (the clip timeline, 2026-09-16) | — |
 | `ctx.nodeTypes.register(manifest, components, executor?)` | a node type (see node-types.md) | the components register under the names the manifest uses; `gen.run` on such a node runs the executor inside a kernel run under your id |
 | `ctx.dataTypes.register(m)` | a data type | — |
 | `ctx.themes.register({ id, name, tokens, fontFaces?, css? })` | a theme (see theming.md) | — |

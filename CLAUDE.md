@@ -268,7 +268,15 @@
   `data-panel="library"`); no dock head has a collapse icon (the strip icon
   and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
   ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
-  smokes are pending. After the Inspector reorder (2026-09-16): the asides are
+  smokes are pending. After the clip timeline (2026-09-16): `PanelSlot` has
+  `canvas-bottom` (a strip under the canvas, Canvas tab only; `.canvas-stage`
+  is a column, the floating chrome lives in `.canvas-stage-main`); the core
+  plugin `clip-timeline` (`src/plugins/clip-timeline/`, namespace `ctl`)
+  draws the one selected video card as captions / filmstrip / waveform
+  tracks with the shared `usePlayhead` and trim handles committing ONE
+  `trim.set`; the words are duck-typed (`data.words` + `sourceNodeId`) -
+  never a python-models literal.
+  After the Inspector reorder (2026-09-16): the asides are
   [Adjust][subpanel][preview] - the PREVIEW is the rightmost, fixed aside
   (`.insp-preview`); the core Edit tab is retired (trim -> the canvas
   timeline, `speed` section -> the adjust tab; the Edit tab renders only when

@@ -113,12 +113,15 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <ErrorBoundary name="canvas">
           <LeftDock /> {/* FP1-4: the icon strip + one panel from the sidebarPanels registry (Navigator, Lines, Library, plugins') */}
           <div className="canvas-stage">
+          <div className="canvas-stage-main">
           <FlowCanvas />
           <CanvasActions />
           {/* FP1-2: the Library editor no longer mounts on the canvas — the Inspector panel (canvas-right) shows the selection; the Library tab and the Documents embed still mount their own Editor */}
           <RenameBar />
           <DockBar />
           <StatusBar />
+          </div>
+          <PluginPanels slot="canvas-bottom" /> {/* 2026-09-16: the clip timeline (and any plugin's strip under the canvas) — the dock stays above it */}
           </div>
           <PluginPanels slot="canvas-right" /> {/* the Inspector (core) and any plugin's canvas-right panel (Phase 7) */}
           <ToolsRail host="canvas" />

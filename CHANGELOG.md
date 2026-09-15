@@ -1,5 +1,9 @@
 # Changelog
 
+## The clip timeline under the canvas (2026-09-16)
+
+- A new core plugin, **clip-timeline**: click a video card and its timeline appears under the canvas — a **captions** track (every word a block, the spoken one lit and named), the **video** as a filmstrip with **trim handles** (one `trim.set` per drag), the **audio waveform** — under a ruler with the shared playhead the Inspector's preview drives. Wheel scrolls sideways, Ctrl + wheel zooms, Fit fits. Commands `ctl.toggle`, `ctl.seek`, `ctl.zoom`. A new panel slot, `canvas-bottom`.
+
 ## Inspector: the preview fixed at the right, tags, readable Details (2026-09-16)
 
 - The Inspector's asides are **[Adjust] [Details] [preview]** now — the picture is always the rightmost panel and every other panel opens to its left. The core **Edit** tab is retired: trimming moves to the canvas timeline, the **speed** slider lives in the Adjust panel.

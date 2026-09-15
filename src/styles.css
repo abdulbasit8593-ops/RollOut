@@ -1831,7 +1831,10 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 
 /* ===================== canvas navigator + chrome polish ===================== */
 
-.canvas-stage { position: relative; flex: 1; min-width: 0; }
+.canvas-stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+/* 2026-09-16: the stage is a column — the canvas with its floating chrome on top, the canvas-bottom strip (the clip timeline) below */
+.canvas-stage-main { position: relative; flex: 1 1 auto; min-height: 0; }
+.canvas-stage-main > .react-flow { height: 100%; }
 .canvas-wrap { display: flex; }
 
 .lines-nav {
@@ -2247,7 +2250,7 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 
 /* the canvas's standalone library editor docks to the stage's right edge —
    same containment as the docs embed, never a stray card at the bottom */
-.canvas-stage > .lib-details {
+.canvas-stage-main > .lib-details, .canvas-stage > .lib-details {
   position: absolute; right: 0; top: 0; bottom: 0; left: auto;
   border-radius: 0; border: 0; border-left: 1px solid var(--border-strong);
   z-index: 40;
@@ -2884,4 +2887,48 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .py-wordrow:hover { border-color: var(--border-strong); }
 .py-wordrow.on { background: var(--accent-12); border-color: var(--accent); }
 .py-wordrow-time { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-faint); }
+
+/* ---- clip-timeline (2026-09-16): the selected video as tracks under the canvas ---- */
+.ctl { flex: 0 0 auto; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border-strong); user-select: none; }
+.ctl.ctl-collapsed { flex-direction: row; justify-content: flex-end; padding: 0 10px; height: 22px; align-items: center; }
+.ctl-reopen { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); background: transparent; border: 0; cursor: pointer; }
+.ctl-reopen:hover { color: var(--text); }
+.ctl-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text); }
+.ctl-head .grow { flex: 1; }
+.ctl-name { font-weight: 600; max-width: 260px; }
+.ctl-fact { color: var(--text-dim); font-size: 11px; }
+.ctl-fact.mono { font-family: var(--font-mono); color: var(--text); }
+.ctl-chip { font-size: 10px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 1px 6px; color: var(--text-dim); }
+.ctl-now { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--bg-well); color: var(--text-dim); font-size: 12px; min-width: 80px; }
+.ctl-now.on { background: var(--accent-12); color: var(--text-bright); font-weight: 600; }
+.ctl-body { display: flex; height: 160px; min-height: 0; }
+.ctl-labels { flex: 0 0 92px; border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; }
+.ctl-label { display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid var(--border); box-sizing: border-box; }
+.ctl-scroll { flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; position: relative; min-width: 0; scrollbar-width: thin; }
+.ctl-scroll.dragging, .ctl-scroll.dragging * { cursor: grabbing !important; }
+.ctl-content { position: relative; }
+.ctl-ruler { position: relative; border-bottom: 1px solid var(--border); background: var(--panel); cursor: text; }
+.ctl-tick { position: absolute; top: 14px; height: 8px; border-left: 1px solid var(--border-2); }
+.ctl-tick.major { top: 0; height: 100%; border-left-color: var(--border-strong); }
+.ctl-tick span { position: absolute; left: 4px; top: 3px; font-size: 10px; color: var(--text-dim); white-space: nowrap; font-family: var(--font-mono); }
+.ctl-lane { position: relative; border-bottom: 1px solid var(--border); background: var(--bg-sunken); box-sizing: border-box; overflow: hidden; }
+.ctl-lane.captions { background: var(--bg-well); }
+.ctl-lane.audio { background: var(--bg-deep); color: var(--wave); }
+.ctl-word { position: absolute; top: 5px; bottom: 5px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--panel-3); color: var(--text-dim); font-size: 11px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
+.ctl-word .ell { max-width: 100%; }
+.ctl-word.past { color: var(--text-soft-2); border-color: var(--border); }
+.ctl-word.on { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 10px var(--accent-55); z-index: 2; }
+.ctl-word:hover { border-color: var(--accent-55); }
+.ctl-film { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: var(--radius-sm); background-size: auto 100%; background-repeat: repeat-x; background-position: left center; background-color: var(--panel-3); }
+.ctl-shade { position: absolute; top: 0; bottom: 0; background: var(--timeline-shade); pointer-events: none; }
+.ctl-trim { position: absolute; top: 2px; bottom: 2px; border: 2px solid var(--accent-55); border-radius: var(--radius-sm); pointer-events: none; box-sizing: border-box; }
+.ctl-handle { position: absolute; top: -2px; bottom: -2px; width: 10px; background: var(--accent); border-radius: 3px; cursor: ew-resize; pointer-events: auto; opacity: 0.85; }
+.ctl-handle:hover { opacity: 1; }
+.ctl-handle.in { left: -6px; }
+.ctl-handle.out { right: -6px; }
+.ctl-wave { display: block; pointer-events: none; }
+.ctl-lane-note { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--text-dim); }
+.ctl-hover { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--text-faint); pointer-events: none; }
+.ctl-playhead { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--accent); pointer-events: none; z-index: 4; box-shadow: 0 0 8px var(--accent-55); }
+.ctl-playhead-cap { position: absolute; top: 0; left: -6px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--accent); }
 
