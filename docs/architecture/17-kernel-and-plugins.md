@@ -777,6 +777,14 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### The Inspector reordered, tags (2026-09-16)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-16 | The preview is the RIGHTMOST aside; Adjust and the subpanel open to its left | The user: the picture's place must be fixed so editors never hunt for it | Keeping [Adjust][preview][Details] |
+| 2026-09-16 | The core Edit tab (trim) is retired; speed → Adjust; trim → the canvas timeline; the Edit tab shows only for plugin edit sections | The user: keep only adjustment and speed in the Inspector; the timeline is where cuts belong | An empty Edit tab |
+| 2026-09-16 | Tags and categories live in node data (`tags[]`, `categories[]`) with `node.setTags`, mirrored to the Library twin through the seam | A card need not be filed to be tagged; the Library's facets stay the search index | Library-only tags |
+
 ### Figma's canvas controls (2026-09-16)
 
 - **As built**: `src/canvas/gestures.ts` (pure: wheel intent, zoom about a point, the clock-timed smoother), `src/canvas/useGestures.ts` (the one wheel / WebKit-gesture listener, the rAF loop, the interacting flag, the app-wide zoom guard), `src/canvas/ZoomToolOverlay.tsx` (Z), the keys, `view.zoomAt` / `view.zoomToRect` / `canvas.nudgeSelection`, two kernel settings, `zoomHotkeysEnabled` in tauri.conf.json.

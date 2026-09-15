@@ -208,8 +208,8 @@ describe("FP3-1: the three-aside Inspector and the screenshot", () => {
     const { listInspectorSections } = await import("../src/kernel/registry/inspectorSections");
     // the import above evaluated register.ts against the registry reset in beforeEach — the core sections are the real ones
     expect(listInspectorSections().find((s) => s.id === "adjust")?.tab).toBe("adjust");
-    expect(sectionsFor({ id: "v", type: "asset", data: { kind: "video", status: "ready" } }, "edit").map((s) => s.id)).toEqual(["trim-speed"]);
-    expect(sectionsFor({ id: "v", type: "asset", data: { kind: "video", status: "ready" } }, "adjust").map((s) => s.id)).toEqual(["adjust"]);
+    expect(sectionsFor({ id: "v", type: "asset", data: { kind: "video", status: "ready" } }, "edit").map((s) => s.id)).toEqual([]); // 2026-09-16: the core Edit tab retired
+    expect(sectionsFor({ id: "v", type: "asset", data: { kind: "video", status: "ready" } }, "adjust").map((s) => s.id)).toEqual(["adjust", "speed"]);
     expect(() => registerInspectorSection({ id: "x", tab: "grade" as never, order: 0, appliesTo: { predicate: () => true }, title: "x", component: {} })).toThrow();
   });
 

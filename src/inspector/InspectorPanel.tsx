@@ -1,19 +1,22 @@
 /**
- * The Inspector (FP1-2, spec 2.2; rebuilt FP3-1) — the core `canvas-right`
- * panel that follows the canvas SELECTION. Since FP3-1 it is THREE asides in
- * a row, all one contribution:
+ * The Inspector (FP1-2, spec 2.2; rebuilt FP3-1; reordered 2026-09-16) — the
+ * core `canvas-right` panel that follows the canvas SELECTION. THREE asides
+ * in a row, all one contribution — and since 2026-09-16 the PREVIEW is the
+ * rightmost, fixed one; every other panel opens to its LEFT (the user: the
+ * editor must always know where the picture is):
  *
- *   [ Adjust panel ]  [ the Inspector: name + toolbar + the preview ]  [ subpanel: Edit | Details ]
- *        left                          the media at its real bytes                 right
+ *   [ Adjust panel ]  [ subpanel: Details (Edit only when a plugin adds one) ]  [ the Inspector: name + toolbar + the preview ]
+ *        left                            left of the preview                                the media at its real bytes, RIGHT
  *
  * The preview is MediaView (the full image / the real clip — never a poster
  * unless it is yielding to the fullscreen viewer); a double-click on it opens
  * fullscreen. The toolbar opens the Adjust panel (`inspector.toggleAdjust`)
  * and the subpanel on a tab (`inspector.setTab`); the subpanel's sections
  * come from the `inspectorSections` registry (sorted by order) — the Adjust
- * panel shows the registry's "adjust" tab. Nothing in here branches on a
- * node type — sections do, through `appliesTo`. Single click on a card opens
- * the Inspector alone, double click opens it with the subpanel
+ * panel shows the registry's "adjust" tab (the grade, and since 2026-09-16
+ * the speed; trimming lives on the canvas timeline). Nothing in here branches
+ * on a node type — sections do, through `appliesTo`. Single click on a card
+ * opens the Inspector alone, double click opens it with the subpanel
  * (`inspector.reveal`, dispatched by the canvas).
  *
  * THE SCROLL RULE (write it into every scrollable panel): the panel is a flex
@@ -103,7 +106,7 @@ function Sections({ like, tab, verb }: { like: Like; tab: InspectorTab; verb: st
 
 export function InspectorPanel() {
   const open = useApp((s) => s.inspectorOpen);
-  const tab = useApp((s) => s.inspectorTab);
+  const storedTab = useApp((s) => s.inspectorTab);
   const subOpen = useApp((s) => s.inspectorSub);
   const adjustOpen = useApp((s) => s.adjustOpen);
   const fullscreen = useApp((s) => s.fullscreen !== null);
@@ -125,6 +128,9 @@ export function InspectorPanel() {
   const empty = <div className="insp-empty">{selCount === 0 ? "Select a node to inspect it." : `${selCount} nodes selected — pick one.`}</div>;
   const setTab = (t: InspectorTab) => void run("inspector.setTab", { tab: t });
   const shotKey = keyOf("editor.screenshot");
+  // 2026-09-16: the core Edit tab retired (trim lives on the canvas timeline, speed in Adjust) — the tab only shows when a plugin adds an edit section
+  const hasEdit = like ? sectionsFor(like, "edit").length > 0 : false;
+  const tab: InspectorTab = storedTab === "edit" && !hasEdit ? "details" : storedTab;
 
   return (
     <div className="insp-group">
@@ -142,7 +148,32 @@ export function InspectorPanel() {
           </div>
         </aside>
       )}
-      <aside className="inspector" style={{ width: panelW }}>
+      {subOpen && like && (
+        <aside className="inspector insp-side insp-sub" style={{ width: SUB_W }}>
+          <div className="insp-head">
+            {hasEdit ? (
+              <div className="insp-tabs" role="tablist">
+                <button role="tab" aria-selected={tab === "edit"} className={`panel-tab-btn${tab === "edit" ? " on" : ""}`} onClick={() => setTab("edit")}>
+                  Edit
+                </button>
+                <button role="tab" aria-selected={tab === "details"} className={`panel-tab-btn${tab === "details" ? " on" : ""}`} onClick={() => setTab("details")}>
+                  Details
+                </button>
+              </div>
+            ) : (
+              <span className="insp-side-title">Details</span>
+            )}
+            <span className="grow" />
+            <button className="icon-btn" title="Close the subpanel" onClick={() => void run("inspector.toggleSub", { open: false })}>
+              <X size={14} />
+            </button>
+          </div>
+          <div className="insp-body">
+            <Sections like={like} tab={tab} verb={tab} />
+          </div>
+        </aside>
+      )}
+      <aside className="inspector insp-preview" style={{ width: panelW }}>
         <div
           className="panel-resize"
           title="Drag to resize"
@@ -169,16 +200,18 @@ export function InspectorPanel() {
         {like && (
           <div className="insp-toolbar" role="toolbar">
             {media && (
-              <button className={`panel-btn mini${adjustOpen ? " on" : ""}`} title="Colour adjustments — opens the Adjust panel on the left" onClick={() => void run("inspector.toggleAdjust", {})}>
+              <button className={`panel-btn mini${adjustOpen ? " on" : ""}`} title="Colour adjustments and speed — opens the Adjust panel to the left" onClick={() => void run("inspector.toggleAdjust", {})}>
                 <SlidersIcon size={13} /> Adjust
               </button>
             )}
-            <button className={`panel-btn mini${subOpen && tab === "details" ? " on" : ""}`} title="Name, provenance, Library metadata — in the subpanel on the right" onClick={() => (subOpen && tab === "details" ? void run("inspector.toggleSub", { open: false }) : setTab("details"))}>
+            <button className={`panel-btn mini${subOpen && tab === "details" ? " on" : ""}`} title="Name, tags, provenance, Library metadata — in the panel to the left" onClick={() => (subOpen && tab === "details" ? void run("inspector.toggleSub", { open: false }) : setTab("details"))}>
               <InfoIcon size={13} /> Details
             </button>
-            <button className={`panel-btn mini${subOpen && tab === "edit" ? " on" : ""}`} title="Trim, speed and the other edits — in the subpanel on the right" onClick={() => (subOpen && tab === "edit" ? void run("inspector.toggleSub", { open: false }) : setTab("edit"))}>
-              <ScissorsIcon size={13} /> Edit
-            </button>
+            {hasEdit && (
+              <button className={`panel-btn mini${subOpen && tab === "edit" ? " on" : ""}`} title="Edits a plugin added — in the panel to the left" onClick={() => (subOpen && tab === "edit" ? void run("inspector.toggleSub", { open: false }) : setTab("edit"))}>
+                <ScissorsIcon size={13} /> Edit
+              </button>
+            )}
             <span className="grow" />
             {media === "video" && (
               <button className="icon-btn" title={`Screenshot the frame the preview shows, as a new card beside the clip (${shotKey})`} onClick={() => void run("media.screenshot", { nodeId: like.id })}>
@@ -207,31 +240,10 @@ export function InspectorPanel() {
               className="insp-media"
             />
           ) : (
-            <div className="insp-empty">No preview for this node — open Details or Edit.</div>
+            <div className="insp-empty">No preview for this node — open Details.</div>
           )}
         </div>
       </aside>
-      {subOpen && like && (
-        <aside className="inspector insp-side insp-sub" style={{ width: SUB_W }}>
-          <div className="insp-head">
-            <div className="insp-tabs" role="tablist">
-              <button role="tab" aria-selected={tab === "edit"} className={`panel-tab-btn${tab === "edit" ? " on" : ""}`} onClick={() => setTab("edit")}>
-                Edit
-              </button>
-              <button role="tab" aria-selected={tab === "details"} className={`panel-tab-btn${tab === "details" ? " on" : ""}`} onClick={() => setTab("details")}>
-                Details
-              </button>
-            </div>
-            <span className="grow" />
-            <button className="icon-btn" title="Close the subpanel" onClick={() => void run("inspector.toggleSub", { open: false })}>
-              <X size={14} />
-            </button>
-          </div>
-          <div className="insp-body">
-            <Sections like={like} tab={tab} verb={tab} />
-          </div>
-        </aside>
-      )}
     </div>
   );
 }

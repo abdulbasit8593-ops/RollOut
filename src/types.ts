@@ -125,6 +125,8 @@ export interface GenImageData {
   /** management (metadata panel) */
   tags?: string[];
   category?: string;
+  /** 2026-09-16: @categories (the Library's facets); `category` above is the older single string */
+  categories?: string[];
   /** FP1-3 (v8): the colour grade (absent = identity; the stored bytes never change — I16) */
   adjust?: AdjustParams;
   [key: string]: unknown;
@@ -160,6 +162,8 @@ export interface GenVideoData {
   liked?: boolean;
   tags?: string[];
   category?: string;
+  /** 2026-09-16: @categories (the Library's facets); `category` above is the older single string */
+  categories?: string[];
   /** FP1-2 (v7): the Inspector's trim window / playback speed (absent = whole clip / 1×) */
   trim?: ClipTrim;
   speed?: number;
@@ -212,6 +216,8 @@ export interface AssetNodeData {
   /** management (metadata panel) */
   tags?: string[];
   category?: string;
+  /** 2026-09-16: @categories (the Library's facets); `category` above is the older single string */
+  categories?: string[];
   durationSec?: number;
   width?: number;
   height?: number;

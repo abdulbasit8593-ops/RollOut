@@ -244,6 +244,7 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `node.setTags` | `nodeId` `tags?` `categories?` | internal | canvasOpen | yes | Set a media card's #tags and / or @categories (each list replaces its predecessor; omit one to keep it). One undo step when something changed; the Library twin of a filed card follows. The Details panel's search box (# tag, @ category). |
 | `node.rename` | `nodeId` `name` | internal | canvasOpen | yes | Set a node's display name (the Inspector header; also its Library twin when it has one). One undo step when it actually changed. An empty name clears the override on generators and notes (their name derives from the prompt / first line again); media and result cards keep needing a name. |
 
 ## `trim.*` (FP1-2)
@@ -452,4 +453,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_147 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_148 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

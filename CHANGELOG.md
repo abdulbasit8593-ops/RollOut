@@ -1,5 +1,10 @@
 # Changelog
 
+## Inspector: the preview fixed at the right, tags, readable Details (2026-09-16)
+
+- The Inspector's asides are **[Adjust] [Details] [preview]** now — the picture is always the rightmost panel and every other panel opens to its left. The core **Edit** tab is retired: trimming moves to the canvas timeline, the **speed** slider lives in the Adjust panel.
+- **Details** sections render as blocks with readable labels (the faint grey is gone), and a new **Tags & categories** section: one search box (`#tag`, `@category`, suggestions from the canvas and the Library), chips with ✕, `node.setTags`, mirrored to the Library twin.
+
 ## Figma's canvas controls (2026-09-16)
 
 - **Known limitation, documented (same day)**: on a Windows precision touchpad two-finger panning locks to one axis and a flick carries on — Windows DirectManipulation's rails and inertia, which Chromium hard-wires; the page only receives one-axis events. Reading the touchpad in Rust would fix it; offered, declined for now. Space + drag and the middle button pan freely.

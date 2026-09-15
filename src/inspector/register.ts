@@ -9,8 +9,9 @@ import { listPanels, registerPanel } from "../kernel/registry/ui";
 import { listAdjustTabs, listInspectorSections, registerAdjustTab, registerInspectorSection } from "../kernel/registry/inspectorSections";
 import { getNodeType } from "../kernel/registry/nodeTypes";
 import { InspectorPanel } from "./InspectorPanel";
-import { TrimSpeedSection } from "./sections/trimSpeed";
+import { SpeedSection } from "./sections/speed";
 import { AdjustSection } from "./sections/adjust";
+import { TagsSection } from "./sections/tags";
 import { BasicTab } from "./grade/BasicTab";
 import { HslTab } from "./grade/HslTab";
 import { NameInfoSection } from "./sections/nameInfo";
@@ -24,11 +25,14 @@ const have = new Set(listInspectorSections().map((s) => s.id));
 const section = (s: Parameters<typeof registerInspectorSection>[0]) => {
   if (!have.has(s.id)) registerInspectorSection(s);
 };
-section({ id: "trim-speed", tab: "edit", order: 0, appliesTo: { dataTypes: ["video"] }, title: "Trim & speed", component: TrimSpeedSection });
+// 2026-09-16: the core Edit tab is retired — trimming lives on the canvas timeline (the clip-timeline plugin), the speed in the Adjust panel
 // FP3-1: the grade lives in the Adjust panel (tab "adjust"), left of the preview
 // FP1-3: enableToggle documents the bypass checkbox the section renders in its own header row (adjust.setEnabled)
 section({ id: "adjust", tab: "adjust", order: 0, appliesTo: { dataTypes: ["media"] }, title: "Adjust", enableToggle: true, component: AdjustSection });
+section({ id: "speed", tab: "adjust", order: 10, appliesTo: { dataTypes: ["video"] }, title: "Speed", component: SpeedSection });
 section({ id: "name-info", tab: "details", order: 0, appliesTo: { predicate: () => true }, title: "Name & info", component: NameInfoSection });
+// 2026-09-16: #tags and @categories on any media node, mirrored to its Library twin
+section({ id: "tags", tab: "details", order: 5, appliesTo: { dataTypes: ["media"] }, title: "Tags & categories", component: TagsSection });
 // result cards, decided from the manifest category — no type literal
 section({ id: "provenance", tab: "details", order: 10, appliesTo: { predicate: (n) => getNodeType(n.type)?.category === "results" }, title: "Provenance", component: ProvenanceSection });
 // FP1-6: the Details / Library section is the Library PLUGIN's contribution now (ctx.inspector.registerSection)

@@ -13,7 +13,7 @@ import { listAdjustTabs } from "../../kernel/registry/inspectorSections";
 import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useLiveEdit } from "../../inspector/liveEdit";
-import { mirrorNameToLibrary, renameNode, setSpeed, setTrim } from "../../inspector/nodeEdits";
+import { mirrorNameToLibrary, mirrorTagsToLibrary, setNodeTags, renameNode, setSpeed, setTrim } from "../../inspector/nodeEdits";
 import { isDisplayable } from "../../preview/displayable";
 import { SpeedSchema, TrimFieldsSchema } from "../../media/editSchema";
 import { reg } from "../define";
@@ -38,6 +38,25 @@ export function registerInspectorCommands(bus: CommandBus): void {
     async ({ nodeId: id, name }) => {
       const r = renameNode(id, name);
       if (r.changed && r.name) await mirrorNameToLibrary(id, r.name);
+      return r;
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "node.setTags",
+      title: "Set tags & categories",
+      description: "Set a media card's #tags and / or @categories (each list replaces its predecessor; omit one to keep it). One undo step when something changed; the Library twin of a filed card follows. The Details panel's search box (# tag, @ category).",
+      params: z.object({ nodeId, tags: z.array(z.string()).optional().describe("the tags to keep (replaces)"), categories: z.array(z.string()).optional().describe("the categories to keep (replaces)") }),
+      result: z.object({ tags: z.array(z.string()), categories: z.array(z.string()), changed: z.boolean() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId: id, tags, categories }) => {
+      const r = setNodeTags(id, { tags, categories });
+      if (r.changed) mirrorTagsToLibrary(id, r.tags, r.categories);
       return r;
     },
   );
@@ -106,7 +125,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     {
       name: "inspector.setTab",
       title: "Inspector tab",
-      description: "Show the Inspector's subpanel on its Edit tab (trim, speed) or its Details tab (name, provenance, library metadata). Opens the subpanel.",
+      description: "Show the Inspector's subpanel (left of the preview since 2026-09-16) on its Details tab (name, tags, provenance, library metadata) — or the Edit tab when a plugin contributes edit sections (the core trim moved to the canvas timeline, the speed to the Adjust panel). Opens the subpanel.",
       params: z.object({ tab: z.enum(["edit", "details"]).describe("edit | details") }),
       undo: "none",
       availableWhen: "always",

@@ -69,6 +69,36 @@ export async function mirrorNameToLibrary(nodeId: string, name: string, store: C
   libraryAccess().store.getState().updateItem(libId, { name }); // FP1-6: through the seam — a no-op while the plugin is off
 }
 
+const cleanList = (v: unknown): string[] | undefined => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))] : undefined);
+
+/** 2026-09-16: #tags and @categories on a node (media only); one snapshot when something changed */
+export function setNodeTags(nodeId: string, patch: { tags?: string[]; categories?: string[] }, store: CanvasStoreLike = canvasStore): { tags: string[]; categories: string[]; changed: boolean } {
+  const n = findNode(store, nodeId);
+  if (!mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> })) throw new KernelError("UNSUPPORTED_NODE", "Tags and categories belong to media cards.", "");
+  const d = n.data as { tags?: unknown; categories?: unknown };
+  const tags = cleanList(patch.tags) ?? cleanList(d.tags) ?? [];
+  const categories = cleanList(patch.categories) ?? cleanList(d.categories) ?? [];
+  const same = JSON.stringify(tags) === JSON.stringify(cleanList(d.tags) ?? []) && JSON.stringify(categories) === JSON.stringify(cleanList(d.categories) ?? []);
+  if (same) return { tags, categories, changed: false };
+  write(store, nodeId, (data) => {
+    const next = { ...data } as Record<string, unknown>;
+    if (tags.length) next.tags = tags;
+    else delete next.tags;
+    if (categories.length) next.categories = categories;
+    else delete next.categories;
+    return next;
+  });
+  return { tags, categories, changed: true };
+}
+
+/** the Library twin follows the tags — the same mirror a rename has */
+export function mirrorTagsToLibrary(nodeId: string, tags: string[], categories: string[], store: CanvasStoreLike = canvasStore): void {
+  const n = store.getState().nodes.find((x) => x.id === nodeId);
+  const libId = (n?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
+  if (!libId) return;
+  libraryAccess().store.getState().updateItem(libId, { tags, categories });
+}
+
 /**
  * Trim: validated by TrimSchema, clamped into the clip's known length; a
  * window covering the whole clip is stored as NO trim. Returns what is stored.

@@ -268,7 +268,14 @@
   `data-panel="library"`); no dock head has a collapse icon (the strip icon
   and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
   ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
-  smokes are pending. After the Figma controls (2026-09-16): ONE wheel
+  smokes are pending. After the Inspector reorder (2026-09-16): the asides are
+  [Adjust][subpanel][preview] - the PREVIEW is the rightmost, fixed aside
+  (`.insp-preview`); the core Edit tab is retired (trim -> the canvas
+  timeline, `speed` section -> the adjust tab; the Edit tab renders only when
+  a plugin registers `tab: "edit"` sections); `node.setTags` writes
+  `data.tags[]` / `data.categories[]` and mirrors the Library twin
+  (`mirrorTagsToLibrary`); Details sections render as blocks.
+  After the Figma controls (2026-09-16): ONE wheel
   owner — `src/canvas/useGestures.ts` (capture-phase on `.react-flow`;
   React Flow's zoomOnScroll / panOnScroll stay OFF, zoomOnPinch = touch
   screens only) with the pure rules in `src/canvas/gestures.ts` (scroll
