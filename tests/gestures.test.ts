@@ -149,3 +149,13 @@ describe("one owner of the wheel (source pins)", () => {
     expect(shell).toContain("installZoomGuard()");
   });
 });
+
+describe("the context menu stays on screen (2026-09-17)", () => {
+  it("clampToWindow moves a box up / left so it never runs past the window, never past the margin", async () => {
+    const { clampToWindow } = await import("../src/canvas/ContextMenu");
+    expect(clampToWindow(100, 100, 200, 300, 1000, 800)).toEqual({ left: 100, top: 100 });
+    expect(clampToWindow(900, 700, 200, 300, 1000, 800)).toEqual({ left: 792, top: 492 });
+    expect(clampToWindow(-20, -20, 200, 300, 1000, 800)).toEqual({ left: 8, top: 8 });
+    expect(clampToWindow(500, 500, 2000, 2000, 1000, 800)).toEqual({ left: 8, top: 8 }); // too big: pinned to the corner, the box itself scrolls
+  });
+});

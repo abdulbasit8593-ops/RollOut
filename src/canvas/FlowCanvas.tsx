@@ -10,7 +10,6 @@ import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from "reac
 import { useStoreApi, SelectionMode, Background,
   BackgroundVariant,
   Controls,
-  MiniMap,
   ReactFlow,
   type Connection,
   type Edge,
@@ -31,7 +30,6 @@ import { listenForOsFileDrops } from "../platform/platform";
 import type { GenImageData } from "../types";
 import { FlowEdge } from "./edges/FlowEdge";
 import { isValidConnection as edgeRuleValid } from "./edgeRules";
-import { minimapColorFor } from "../kernel/registry/nodeTypes";
 import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
 import { cssToken } from "../theme/cssToken";
 import { useThemeVersion } from "../theme/useThemeVersion";
@@ -44,10 +42,6 @@ function isValidConnection(conn: Edge | Connection): boolean {
   return edgeRuleValid(conn, canvasStore.getState().nodes);
 }
 
-/** The minimap colour comes from the node-type manifest (static, or data.avgColor with a fallback; unknown types neutral grey). */
-function minimapColor(n: Node): string {
-  return minimapColorFor(n.type, n.data as Record<string, unknown>);
-}
 
 
 /** 2026-09-16: a video (or a batch of videos) → its Audio card, or the whole audio → transcriber chain — the python-models plugin's commands, offered by title only. */
@@ -529,14 +523,7 @@ export function FlowCanvas() {
         onSelectionDragStop={() => setInteracting(false)}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color={cssToken("--grid-dot")} />
-        <MiniMap
-          position="bottom-right"
-          pannable
-          zoomable
-          nodeColor={minimapColor}
-          nodeStrokeColor="transparent"
-          maskColor={cssToken("--minimap-mask")}
-        />
+        {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one) */}
         <ZoomBadge />
         <Controls position="bottom-right" showInteractive={false} />
         {zoomActive && <ZoomToolOverlay />}

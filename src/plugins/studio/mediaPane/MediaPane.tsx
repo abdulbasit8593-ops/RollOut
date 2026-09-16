@@ -3,7 +3,7 @@
  * Audio · Text · Stickers · Effects · Transitions · Captions · Filters ·
  * Adjustment · Templates · AI avatar), each with its OWN left sidebar, and
  * the body — for Media › Import › Media the pool grid with a search box, a
- * sort menu (the funnel), the grid / list toggle and the selection bar; every
+ * sort menu (the funnel), the grid / list toggle (the old selection bar is gone — 2026-09-17); every
  * other item an honest "coming later" card. Every control dispatches ONE
  * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
  */
@@ -26,7 +26,6 @@ import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { ListBulletsIcon } from "@phosphor-icons/react/dist/csr/ListBullets";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
-import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { UploadSimpleIcon } from "@phosphor-icons/react/dist/csr/UploadSimple";
 import { run } from "../../../commands/ui";
@@ -37,8 +36,6 @@ import { useVideoSlot } from "../../../media/useVideoSlot";
 import { formatDuration } from "../../../utils/format";
 import type { PoolEntry } from "../../../kernel/media/pool";
 import { useStudio } from "../store";
-import { useTimeline } from "../timeline/store";
-import type { TimelineDoc } from "../timeline/model";
 import { poolDropSink } from "../timeline/poolDrag";
 import { startPointerDrag } from "../pointerDrag";
 import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
@@ -133,16 +130,10 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
 }
 
 /** the pool: search · sort · view, the grid or the list, the selection bar */
-function PoolBody({ active, onCreate }: { active: TimelineDoc | null; onCreate: () => void }) {
+function PoolBody() {
   const pool = useStudio((s) => s.pool);
-  const selected = useStudio((s) => s.selected);
   const mv = useStudio((s) => s.mediaView);
-  const playhead = useTimeline((s) => s.transport.playheadSec);
   const shown = filterPool(pool, mv);
-  const addSelected = () => {
-    if (!active) return onCreate();
-    void run("studio.addClips", { sequenceId: active.id, nodeIds: selected, atSec: playhead }).then((r) => r.ok && useStudio.getState().clearSelection());
-  };
   const sortMenu = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     useApp.getState().openCtxMenu({
@@ -197,19 +188,6 @@ function PoolBody({ active, onCreate }: { active: TimelineDoc | null; onCreate: 
           ))}
         </div>
       )}
-      <div className="studio-bar">
-        <span className="grow">{selected.length ? `${selected.length} selected` : `${pool.length} ready · click cards · Ctrl toggles · Shift ranges · double-click adds`}</span>
-        {selected.length > 0 && (
-          <>
-            <button className="panel-btn" onClick={() => useStudio.getState().clearSelection()}>
-              <XIcon size={12} /> Clear
-            </button>
-            <button className="panel-btn accent" title={active ? "Add the selected cards to the timeline at the playhead" : "Create a sequence from the selected cards"} onClick={addSelected}>
-              <PlusIcon size={12} /> {active ? "Add at the playhead" : "New sequence"}
-            </button>
-          </>
-        )}
-      </div>
     </div>
   );
 }
@@ -223,7 +201,7 @@ function Placeholder({ tab, item }: { tab: string; item: string }) {
   );
 }
 
-export function MediaPane({ active, onCreate }: { active: TimelineDoc | null; onCreate: () => void }) {
+export function MediaPane() {
   const mv = useStudio((s) => s.mediaView);
   const tab = MEDIA_TABS.find((t) => t.id === mv.tab) ?? MEDIA_TABS[0];
   const sideId = mv.side[tab.id] ?? defaultSideOf(tab.id);
@@ -265,7 +243,7 @@ export function MediaPane({ active, onCreate }: { active: TimelineDoc | null; on
             ),
           )}
         </div>
-        <div className="mp-main">{item?.live ? <PoolBody active={active} onCreate={onCreate} /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
+        <div className="mp-main">{item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
       </div>
     </div>
   );

@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { run } from "../../../commands/ui";
-import { SliderRow } from "../../../inspector/SliderRow";
+import { SliderRow, parsePercent } from "../../../inspector/SliderRow";
 import { fmtTime } from "../../../inspector/format";
 import { SPEED_MAX, SPEED_MIN, clipDuration, clipEnd, type Clip, type TimelineDoc } from "./model";
 import { useTimeline } from "./store";
@@ -17,11 +17,12 @@ function useDraft(value: string, commit: (v: string) => void) {
   return { draft, setDraft, flush: () => draft !== value && commit(draft) };
 }
 
-function Live({ label, value, min, max, step, defaultValue, scale, snapPoints, format, onCommit }: { label: string; value: number; min: number; max: number; step: number; defaultValue: number; scale?: "linear" | "log"; snapPoints?: readonly number[]; format?: (v: number) => string; onCommit: (v: number) => void }) {
+function Live({ label, value, min, max, step, defaultValue, scale, snapPoints, format, parse, onCommit, onContextMenu }: { label: string; value: number; min: number; max: number; step: number; defaultValue: number; scale?: "linear" | "log"; snapPoints?: readonly number[]; format?: (v: number) => string; parse?: (t: string) => number; onCommit: (v: number) => void; onContextMenu?: (e: React.MouseEvent) => void }) {
   const [live, setLive] = useState<number | null>(null);
   useEffect(() => setLive(null), [value]);
-  return <SliderRow label={label} value={live ?? value} min={min} max={max} step={step} defaultValue={defaultValue} scale={scale} snapPoints={snapPoints} format={format} onInput={setLive} onCommit={(v) => { setLive(null); if (v !== value) onCommit(v); }} />;
+  return <SliderRow label={label} value={live ?? value} min={min} max={max} step={step} defaultValue={defaultValue} scale={scale} snapPoints={snapPoints} format={format} parse={parse} onInput={setLive} onCommit={(v) => { setLive(null); if (v !== value) onCommit(v); }} onContextMenu={onContextMenu} />;
 }
+const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function Properties({ doc }: { doc: TimelineDoc }) {
   const selection = useTimeline((s) => s.selection);
@@ -94,7 +95,7 @@ function ClipProps({ clip, trackName, doc }: { clip: Clip; trackName: string; do
       )}
       {clip.kind !== "text" && clip.kind !== "image" && (
         <>
-          <Live label="Volume" value={clip.volume} min={0} max={2} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set({ volume: v })} />
+          <Live label="Volume" value={clip.volume} min={0} max={2} step={0.01} defaultValue={1} format={pct} parse={parsePercent} onCommit={(v) => set({ volume: v })} />
           <label className="adjust-enable">
             <input type="checkbox" checked={clip.muted} onChange={(e) => set({ muted: e.target.checked })} /> Muted (Ctrl+M)
           </label>
@@ -102,11 +103,12 @@ function ClipProps({ clip, trackName, doc }: { clip: Clip; trackName: string; do
       )}
       {clip.kind !== "audio" && (
         <>
-          <Live label="Opacity" value={clip.opacity} min={0} max={1} step={0.01} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set({ opacity: v })} />
+          <Live label="Opacity" value={clip.opacity} min={0} max={1} step={0.01} defaultValue={1} format={pct} parse={parsePercent} onCommit={(v) => set({ opacity: v })} />
           <div className="meta-label">Transform</div>
-          <Live label="X" value={t.x} min={-1} max={1} step={0.005} defaultValue={0} onCommit={(v) => set({ transform: { x: v } })} />
-          <Live label="Y" value={t.y} min={-1} max={1} step={0.005} defaultValue={0} onCommit={(v) => set({ transform: { y: v } })} />
-          <Live label="Scale" value={t.scale} min={0.1} max={4} step={0.01} defaultValue={1} scale="log" snapPoints={[0.5, 1, 2]} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set({ transform: { scale: v } })} />
+          {/* 2026-09-17: X / Y in PIXELS of the frame (the document stores fractions; ±one frame is the slider's reach) */}
+          <Live label="X" value={Math.round(t.x * doc.width)} min={-doc.width} max={doc.width} step={1} defaultValue={0} format={(v) => `${Math.round(v)} px`} onCommit={(v) => set({ transform: { x: Number((v / doc.width).toFixed(4)) } })} />
+          <Live label="Y" value={Math.round(t.y * doc.height)} min={-doc.height} max={doc.height} step={1} defaultValue={0} format={(v) => `${Math.round(v)} px`} onCommit={(v) => set({ transform: { y: Number((v / doc.height).toFixed(4)) } })} />
+          <Live label="Scale" value={t.scale} min={0.1} max={4} step={0.01} defaultValue={1} scale="log" snapPoints={[0.5, 1, 2]} format={pct} parse={parsePercent} onCommit={(v) => set({ transform: { scale: v } })} />
           <Live label="Rotation" value={t.rotation} min={-180} max={180} step={1} defaultValue={0} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set({ transform: { rotation: v } })} />
           <div className="tl-row">
             <button className="chip-btn" onClick={() => void run("studio.flipClips", { clipIds: [clip.id], axis: "h" })}>

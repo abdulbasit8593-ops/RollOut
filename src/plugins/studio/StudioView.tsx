@@ -150,7 +150,7 @@ export function StudioView() {
   const body = (pane: PaneId) => {
     switch (pane) {
       case "media":
-        return <MediaPane active={active} onCreate={create} />;
+        return <MediaPane />;
       case "details":
         return active ? <Properties doc={active} /> : <div className="lib-note">No sequence — the selected clip's properties show here.</div>;
       case "player":

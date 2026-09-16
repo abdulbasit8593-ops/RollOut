@@ -39,10 +39,14 @@ export interface SliderRowProps {
   gradient?: string;
   onInput: (v: number) => void;
   onCommit: (v: number) => void;
+  /** 2026-09-17: a right-click on the row (the per-property copy / paste menus) */
+  onContextMenu?: (e: React.MouseEvent) => void;
 }
 
 const ARROWS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
 const defaultParse = (text: string) => Number(text.replace(/[^0-9.+-]/g, ""));
+/** a readout shown as a percentage takes its typed value as one too: "150" or "150%" → 1.5 (2026-09-17: typing into a % readout used to land on the max) */
+export const parsePercent = (text: string) => defaultParse(text) / 100;
 
 export function SliderRow(p: SliderRowProps) {
   const step = p.step ?? 1;
@@ -69,7 +73,7 @@ export function SliderRow(p: SliderRowProps) {
   };
 
   return (
-    <div className="slider-row">
+    <div className="slider-row" onContextMenu={p.onContextMenu}>
       <div className="slider-head">
         <span className="slider-label" title="Double-click to reset" onDoubleClick={() => p.onCommit(p.defaultValue)}>
           {p.label}
