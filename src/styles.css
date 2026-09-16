@@ -2997,3 +2997,8 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .tl-preview-bar .icon-btn { width: 22px; height: 22px; }
 .studio-export-btn.tl-tool { color: var(--accent); }
 
+/* 2026-09-17: the Studio's clip grade and the per-property menus */
+.clip-adjust { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
+.clip-adjust.bypassed .slider-row { opacity: 0.55; }
+.tl-props-badge { font-style: normal; font-size: 9px; font-weight: 700; color: var(--text-on-accent); background: var(--accent); border-radius: var(--radius-pill); padding: 0 4px; margin-left: 3px; }
+

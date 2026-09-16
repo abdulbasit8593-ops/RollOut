@@ -10,6 +10,9 @@ import { SliderRow, parsePercent } from "../../../inspector/SliderRow";
 import { fmtTime } from "../../../inspector/format";
 import { SPEED_MAX, SPEED_MIN, clipDuration, clipEnd, type Clip, type TimelineDoc } from "./model";
 import { useTimeline } from "./store";
+import { useApp } from "../../../state/appStore";
+import { allPropsOf, usePropClipboard, type ClipPropPatch, type CopiedProp } from "./propClipboard";
+import { ClipAdjust } from "./ClipAdjust";
 
 function useDraft(value: string, commit: (v: string) => void) {
   const [draft, setDraft] = useState(value);
@@ -44,11 +47,36 @@ function ClipProps({ clip, trackName, doc }: { clip: Clip; trackName: string; do
   const name = useDraft(clip.name, (v) => v.trim() && set({ name: v.trim() }));
   const text = useDraft(clip.text?.content ?? "", (v) => set({ text: { content: v } }));
   const t = clip.transform;
+  const copied = usePropClipboard((s) => s.items);
+  const selection = useTimeline((s) => s.selection);
+  const others = selection.filter((id) => id !== clip.id);
+  // 2026-09-17: the per-property menu — right-click a slider (or the ⋯ button): copy that one, copy everything, paste onto this clip or onto the whole selection
+  const menu = (e: React.MouseEvent, own?: CopiedProp) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const paste = (clipIds: string[]) => void run("studio.pasteClipProps", { clipIds });
+    const items = [
+      ...(own ? [{ label: `Copy ${own.label.toLowerCase()}`, run: () => usePropClipboard.getState().add([own]) }] : []),
+      { label: "Copy every property of this clip", run: () => usePropClipboard.getState().add(allPropsOf(clip)) },
+      ...(copied.length
+        ? [
+            { label: `Paste ${copied.map((c) => c.label.toLowerCase()).join(", ")} → this clip`, run: () => paste([clip.id]) },
+            ...(others.length ? [{ label: `Paste → the ${selection.length} selected clips`, run: () => paste(selection) }] : []),
+            { label: "Forget the copied properties", run: () => usePropClipboard.getState().clear() },
+          ]
+        : []),
+    ];
+    useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items });
+  };
+  const own = (label: string, patch: ClipPropPatch) => (e: React.MouseEvent) => menu(e, { label, patch });
   return (
-    <div className="tl-props">
+    <div className="tl-props" onContextMenu={(e) => menu(e)}>
       <div className="tl-props-head">
         <input className="meta-input edit-name" value={name.draft} onChange={(e) => name.setDraft(e.target.value)} onBlur={name.flush} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} />
         <span className="dock-setting-meta">{clip.kind} · {trackName}</span>
+        <button className="icon-btn" title={copied.length ? `${copied.length} propert${copied.length === 1 ? "y" : "ies"} copied — click to paste or copy more` : "Copy / paste properties (right-click any slider too)"} onClick={(e) => menu(e)}>
+          ⋯{copied.length ? <b className="tl-props-badge">{copied.length}</b> : null}
+        </button>
       </div>
       <div className="meta-facts">
         <div>
@@ -91,11 +119,11 @@ function ClipProps({ clip, trackName, doc }: { clip: Clip; trackName: string; do
         </>
       )}
       {clip.kind !== "text" && clip.kind !== "image" && (
-        <Live label="Speed" value={clip.speed} min={SPEED_MIN} max={Math.min(SPEED_MAX, 8)} step={0.05} defaultValue={1} scale="log" snapPoints={[0.5, 1, 2, 4]} format={(v) => `${v.toFixed(2)}×`} onCommit={(v) => set({ speed: v })} />
+        <Live label="Speed" value={clip.speed} min={SPEED_MIN} max={Math.min(SPEED_MAX, 8)} step={0.05} defaultValue={1} scale="log" snapPoints={[0.5, 1, 2, 4]} format={(v) => `${v.toFixed(2)}×`} onCommit={(v) => set({ speed: v })} onContextMenu={own("Speed", { speed: clip.speed })} />
       )}
       {clip.kind !== "text" && clip.kind !== "image" && (
         <>
-          <Live label="Volume" value={clip.volume} min={0} max={2} step={0.01} defaultValue={1} format={pct} parse={parsePercent} onCommit={(v) => set({ volume: v })} />
+          <Live label="Volume" value={clip.volume} min={0} max={2} step={0.01} defaultValue={1} format={pct} parse={parsePercent} onCommit={(v) => set({ volume: v })} onContextMenu={own("Volume", { volume: clip.volume, muted: clip.muted })} />
           <label className="adjust-enable">
             <input type="checkbox" checked={clip.muted} onChange={(e) => set({ muted: e.target.checked })} /> Muted (Ctrl+M)
           </label>
@@ -103,13 +131,13 @@ function ClipProps({ clip, trackName, doc }: { clip: Clip; trackName: string; do
       )}
       {clip.kind !== "audio" && (
         <>
-          <Live label="Opacity" value={clip.opacity} min={0} max={1} step={0.01} defaultValue={1} format={pct} parse={parsePercent} onCommit={(v) => set({ opacity: v })} />
+          <Live label="Opacity" value={clip.opacity} min={0} max={1} step={0.01} defaultValue={1} format={pct} parse={parsePercent} onCommit={(v) => set({ opacity: v })} onContextMenu={own("Opacity", { opacity: clip.opacity })} />
           <div className="meta-label">Transform</div>
           {/* 2026-09-17: X / Y in PIXELS of the frame (the document stores fractions; ±one frame is the slider's reach) */}
-          <Live label="X" value={Math.round(t.x * doc.width)} min={-doc.width} max={doc.width} step={1} defaultValue={0} format={(v) => `${Math.round(v)} px`} onCommit={(v) => set({ transform: { x: Number((v / doc.width).toFixed(4)) } })} />
-          <Live label="Y" value={Math.round(t.y * doc.height)} min={-doc.height} max={doc.height} step={1} defaultValue={0} format={(v) => `${Math.round(v)} px`} onCommit={(v) => set({ transform: { y: Number((v / doc.height).toFixed(4)) } })} />
-          <Live label="Scale" value={t.scale} min={0.1} max={4} step={0.01} defaultValue={1} scale="log" snapPoints={[0.5, 1, 2]} format={pct} parse={parsePercent} onCommit={(v) => set({ transform: { scale: v } })} />
-          <Live label="Rotation" value={t.rotation} min={-180} max={180} step={1} defaultValue={0} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set({ transform: { rotation: v } })} />
+          <Live label="X" value={Math.round(t.x * doc.width)} min={-doc.width} max={doc.width} step={1} defaultValue={0} format={(v) => `${Math.round(v)} px`} onCommit={(v) => set({ transform: { x: Number((v / doc.width).toFixed(4)) } })} onContextMenu={own("Transform › X", { transform: { x: t.x } })} />
+          <Live label="Y" value={Math.round(t.y * doc.height)} min={-doc.height} max={doc.height} step={1} defaultValue={0} format={(v) => `${Math.round(v)} px`} onCommit={(v) => set({ transform: { y: Number((v / doc.height).toFixed(4)) } })} onContextMenu={own("Transform › Y", { transform: { y: t.y } })} />
+          <Live label="Scale" value={t.scale} min={0.1} max={4} step={0.01} defaultValue={1} scale="log" snapPoints={[0.5, 1, 2]} format={pct} parse={parsePercent} onCommit={(v) => set({ transform: { scale: v } })} onContextMenu={own("Transform › Scale", { transform: { scale: t.scale } })} />
+          <Live label="Rotation" value={t.rotation} min={-180} max={180} step={1} defaultValue={0} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set({ transform: { rotation: v } })} onContextMenu={own("Transform › Rotation", { transform: { rotation: t.rotation } })} />
           <div className="tl-row">
             <button className="chip-btn" onClick={() => void run("studio.flipClips", { clipIds: [clip.id], axis: "h" })}>
               Flip ↔{t.flipH ? " ✓" : ""}
@@ -134,7 +162,8 @@ function ClipProps({ clip, trackName, doc }: { clip: Clip; trackName: string; do
               ))}
             </div>
           </div>
-          {clip.transitionIn && <Live label="Length" value={clip.transitionIn.durationSec} min={0.1} max={3} step={0.05} defaultValue={0.5} format={(v) => `${v.toFixed(2)} s`} onCommit={(v) => set({ transitionIn: { kind: clip.transitionIn!.kind, durationSec: v } })} />}
+          {clip.transitionIn && <Live label="Length" value={clip.transitionIn.durationSec} min={0.1} max={3} step={0.05} defaultValue={0.5} format={(v) => `${v.toFixed(2)} s`} onCommit={(v) => set({ transitionIn: { kind: clip.transitionIn!.kind, durationSec: v } })} onContextMenu={own("Transition in", { transitionIn: clip.transitionIn })} />}
+          {clip.kind !== "text" && <ClipAdjust clip={clip} onMenu={(label, patch, e) => menu(e, { label, patch: { adjust: patch } })} />}
         </>
       )}
       <div className="meta-label">Keyframes ({clip.keyframes.length})</div>

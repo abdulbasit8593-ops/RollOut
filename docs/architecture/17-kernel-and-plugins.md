@@ -777,6 +777,14 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### Properties copy / paste and the clip grade (2026-09-17)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-17 | A clip's grade is `Clip.adjust` (the canvas's AdjustSchema) and the compositor draws graded clips through the app's ONE WebGL renderer, leased by the preview / the export | I17 (one renderer) and "preview = export by construction"; the schema stays the single place a range lives | A second WebGL context in the Studio; a CPU LUT per frame |
+| 2026-09-17 | Copied properties are PATCHES in a session clipboard (`propClipboard.ts`); a paste is ONE `studio.setClips` | One undo step per paste however many clips; a patch a clip cannot take is skipped, never refused | A paste per clip |
+| 2026-09-17 | The canvas grade clipboard holds a WHOLE grade or a PARTIAL patch (`adjust.copy { paths }`) | Copying one parameter must not drag the rest along | A second clipboard |
+
 ### Studio: the timeline tabs (2026-09-17)
 
 | Date | Decision | Why | Alternatives rejected |

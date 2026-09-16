@@ -34,6 +34,7 @@ import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
 import { cssToken } from "../theme/cssToken";
 import { useThemeVersion } from "../theme/useThemeVersion";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
+import { adjustClipboardLabels } from "../inspector/nodeEdits";
 import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
 import { clearRf, getRf, setRf } from "./rfInstance";
@@ -53,6 +54,20 @@ function audioItems(selNodes: Node[]): import("../state/appStore").CtxMenuItem[]
     { label: commandTitle("py.extractAudio") + n, run: () => void run("py.extractAudio", { nodeIds: ids }) },
     { label: commandTitle("py.transcribeVideos") + n, run: () => void run("py.transcribeVideos", { nodeIds: ids }) },
   ];
+}
+
+/** 2026-09-17: the colour grade travels between cards — copy from one, paste onto every selected media card (adjust.copy / adjust.paste) */
+function gradeItems(node: Node, selNodes: Node[]): import("../state/appStore").CtxMenuItem[] {
+  const media = selNodes.filter((n) => mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> }) !== null);
+  if (media.length === 0) return [];
+  const items: import("../state/appStore").CtxMenuItem[] = [];
+  if (mediaTypeOf({ id: node.id, type: node.type, data: node.data as Record<string, unknown> })) items.push({ label: "Copy colour grade", run: () => void run("adjust.copy", { nodeId: node.id }) });
+  const held = adjustClipboardLabels();
+  if (held) {
+    const what = held === "grade" ? "the colour grade" : `${held.length} grade parameter${held.length === 1 ? "" : "s"}`;
+    items.push({ label: media.length > 1 ? `Paste ${what} → ${media.length} cards` : `Paste ${what}`, run: () => void run("adjust.paste", { nodeIds: media.map((n) => n.id) }) });
+  }
+  return items;
 }
 
 /** The batch section shared by node right-click and selection-box right-click. */
@@ -350,6 +365,7 @@ export function FlowCanvas() {
     // ---- batch operations: ≥2 selected nodes incl. the clicked one ----
     const selNodes = canvasStore.getState().nodes.filter((n) => scope.includes(n.id));
     items.push(...audioItems(selNodes));
+    items.push(...gradeItems(node, selNodes));
     const genSel = selNodes.filter((n) => n.type === "flow.imageGen" || n.type === "flow.videoGen");
     if (genSel.length >= 1) items.push(...batchItems(node.selected ? selNodes : [node]));
     {
@@ -425,6 +441,7 @@ export function FlowCanvas() {
           const items = [
             ...batchItems(selNodes),
             ...audioItems(selNodes),
+            ...gradeItems(selNodes[0], selNodes),
             {
               label: `Delete ${selNodes.length} node(s)`,
               danger: true,

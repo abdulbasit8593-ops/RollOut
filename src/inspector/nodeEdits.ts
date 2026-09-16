@@ -182,13 +182,54 @@ export function setAdjustEnabled(nodeId: string, section: "adjust" | "hsl", enab
   return writeGrade(store, nodeId, next);
 }
 
-/** the grade clipboard (module state, session only) — `adjust.copy` / `adjust.paste` */
-let clipboard: AdjustParams | null = null;
+/** the grade clipboard (module state, session only) — `adjust.copy` / `adjust.paste`; 2026-09-17: a WHOLE grade, or a PARTIAL patch (copied parameters) */
+let clipboard: { full: AdjustParams } | { patch: AdjustPatch; labels: string[] } | null = null;
 
-export function copyAdjust(nodeId: string, store: CanvasStoreLike = canvasStore): AdjustParams {
+/** "color.temp" / "hsl.ranges.blue.hue" → the patch carrying that one value of the grade */
+export function pathPatch(a: AdjustParams, path: string): AdjustPatch {
+  const parts = path.split(".");
+  if (parts[0] === "hsl" && parts[1] === "ranges" && parts.length === 4) {
+    const range = parts[2] as keyof AdjustParams["hsl"]["ranges"];
+    const key = parts[3] as keyof AdjustParams["hsl"]["ranges"][typeof range];
+    return { hsl: { ranges: { [range]: { [key]: a.hsl.ranges[range][key] } } } } as AdjustPatch;
+  }
+  const [group, key] = parts as [keyof AdjustParams, string];
+  const g = a[group] as Record<string, number>;
+  if (typeof g !== "object" || typeof g[key] !== "number") throw new KernelError("BAD_PARAMS", `No grade parameter "${path}".`, "Paths look like color.temp, lightness.exposure, effects.vignette or hsl.ranges.blue.hue.");
+  return { [group]: { [key]: g[key] } } as AdjustPatch;
+}
+
+export function copyAdjust(nodeId: string, store: CanvasStoreLike = canvasStore, paths?: string[]): AdjustParams {
   const n = requireMedia(store, nodeId);
-  clipboard = structuredClone(adjustOf((n.data as { adjust?: unknown }).adjust));
-  return clipboard;
+  const grade = structuredClone(adjustOf((n.data as { adjust?: unknown }).adjust));
+  if (paths && paths.length) {
+    // the named parameters only, merged into one patch (copies of several add up)
+    const prev = clipboard && "patch" in clipboard ? clipboard : null;
+    let patch: AdjustPatch = prev?.patch ?? {};
+    for (const p of paths) patch = mergePatchesShallow(patch, pathPatch(grade, p));
+    clipboard = { patch, labels: [...new Set([...(prev?.labels ?? []), ...paths])] };
+  } else clipboard = { full: grade };
+  return grade;
+}
+
+/** two deep-partial grade patches, the second over the first */
+function mergePatchesShallow(a: AdjustPatch, b: AdjustPatch): AdjustPatch {
+  const out = structuredClone(a) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(b)) {
+    if (k === "hsl") {
+      const hb = v as { enabled?: boolean; ranges?: Record<string, Record<string, number>> };
+      const ha = (out.hsl ?? {}) as { enabled?: boolean; ranges?: Record<string, Record<string, number>> };
+      out.hsl = { ...ha, ...(hb.enabled !== undefined ? { enabled: hb.enabled } : {}), ...(hb.ranges ? { ranges: Object.fromEntries(Object.entries({ ...ha.ranges, ...hb.ranges }).map(([r, vals]) => [r, { ...ha.ranges?.[r], ...vals }])) } : {}) };
+    } else if (typeof v === "object" && v !== null) out[k] = { ...(out[k] as object), ...v };
+    else out[k] = v;
+  }
+  return out as AdjustPatch;
+}
+
+/** what the clipboard holds, for the menus: null, the whole grade, or the copied parameter paths */
+export function adjustClipboardLabels(): string[] | "grade" | null {
+  if (!clipboard) return null;
+  return "full" in clipboard ? "grade" : clipboard.labels;
 }
 
 export function hasAdjustClipboard(): boolean {
@@ -203,7 +244,32 @@ export function clearAdjustClipboard(): void {
 /** paste onto every media node named — ONE snapshot for the whole paste (one user action) */
 export function pasteAdjust(nodeIds: string[], store: CanvasStoreLike = canvasStore): { applied: number; adjust: AdjustParams | null } {
   if (!clipboard) throw new KernelError("EMPTY_CLIPBOARD", "No grade has been copied yet.", "Run adjust.copy on a graded node first.");
-  const grade = structuredClone(clipboard);
+  if ("patch" in clipboard) {
+    // copied parameters: each node's own grade with those values over it — one snapshot for the whole paste
+    const patch = clipboard.patch;
+    const targets = nodeIds.map((id) => requireMedia(store, id));
+    const nexts = new Map<string, AdjustParams>();
+    for (const n of targets) {
+      const cur = adjustOf((n.data as { adjust?: unknown }).adjust);
+      const merged = mergeAdjust(cur, patch);
+      if (!sameGrade(cur, merged)) nexts.set(n.id, merged);
+    }
+    if (nexts.size === 0) return { applied: 0, adjust: null };
+    store.getState().snapshot();
+    store.getState().mutate(
+      (d) => ({
+        nodes: d.nodes.map((n) => {
+          const next = nexts.get(n.id);
+          if (!next) return n;
+          return { ...n, data: isDefaultAdjust(next) ? without(n.data as Record<string, unknown>, "adjust") : { ...(n.data as Record<string, unknown>), adjust: next } };
+        }),
+        edges: d.edges,
+      }),
+      { snapshot: false },
+    );
+    return { applied: nexts.size, adjust: null };
+  }
+  const grade = structuredClone(clipboard.full);
   const isDefault = isDefaultAdjust(grade);
   const targets = nodeIds.map((id) => requireMedia(store, id)).filter((n) => !sameGrade(adjustOf((n.data as { adjust?: unknown }).adjust), grade));
   if (targets.length === 0) return { applied: 0, adjust: isDefault ? null : grade };

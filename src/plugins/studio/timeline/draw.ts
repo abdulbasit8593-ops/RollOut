@@ -7,6 +7,8 @@
  * where the ratios differ), text clips as text.
  */
 import { cssToken } from "../../../theme/cssToken";
+import { adjustOf, isDefaultAdjust } from "../../../media/grade/schema";
+import { fitSize, sourceSize, type GradeRenderer } from "../../../media/grade/renderer";
 import type { ActiveClip } from "./model";
 
 export interface DrawSource {
@@ -22,7 +24,21 @@ export function containRect(sw: number, sh: number, W: number, H: number): [numb
   return [(W - dw) / 2, (H - dh) / 2, dw, dh];
 }
 
-export function drawActive(ctx: CanvasRenderingContext2D, a: ActiveClip, slot: DrawSource | null, W: number, H: number): void {
+/**
+ * the element to draw: the clip's picture, or — when the clip carries a grade and the app's renderer is leased to the caller —
+ * that picture through the grade's LUT (the renderer's canvas). A tainted source or a lost context falls back to the raw picture.
+ */
+function gradedSource(el: HTMLVideoElement | HTMLImageElement, a: ActiveClip, grader: GradeRenderer | null): { src: CanvasImageSource; sw: number; sh: number } {
+  const [sw, sh] = sourceSize(el);
+  const adjust = a.clip.adjust;
+  if (!grader || !adjust || !adjust.enabled || isDefaultAdjust(adjustOf(adjust)) || !grader.available || !sw || !sh) return { src: el, sw, sh };
+  const [w, h] = fitSize(sw, sh);
+  grader.setGrade(adjustOf(adjust));
+  if (!grader.draw(el, w, h)) return { src: el, sw, sh };
+  return { src: grader.canvas, sw: w, sh: h };
+}
+
+export function drawActive(ctx: CanvasRenderingContext2D, a: ActiveClip, slot: DrawSource | null, W: number, H: number, grader: GradeRenderer | null = null): void {
   const { clip, props } = a;
   const alpha = Math.max(0, Math.min(1, props.opacity)) * a.transitionIn;
   if (alpha <= 0) return;
@@ -50,9 +66,7 @@ export function drawActive(ctx: CanvasRenderingContext2D, a: ActiveClip, slot: D
     ctx.fillStyle = t.color;
     lines.forEach((line, i) => ctx.fillText(line, x, y0 + i * lh));
   } else if (slot && slot.ready) {
-    const el = slot.el;
-    const sw = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth;
-    const sh = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight;
+    const { src: el, sw, sh } = gradedSource(slot.el, a, grader);
     if (sw && sh) {
       const c = clip.crop;
       const sx = c ? c.left * sw : 0;

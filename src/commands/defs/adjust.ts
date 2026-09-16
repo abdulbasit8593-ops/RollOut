@@ -11,7 +11,7 @@
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { useLiveEdit } from "../../inspector/liveEdit";
-import { copyAdjust, hasAdjustClipboard, pasteAdjust, resetAdjust, setAdjust, setAdjustEnabled } from "../../inspector/nodeEdits";
+import { adjustClipboardLabels, copyAdjust, hasAdjustClipboard, pasteAdjust, resetAdjust, setAdjust, setAdjustEnabled } from "../../inspector/nodeEdits";
 import { AdjustPatchSchema, AdjustSchema } from "../../media/grade/schema";
 import { NodeIdsSchema } from "../schemas";
 import { reg } from "../define";
@@ -88,14 +88,14 @@ export function registerAdjustCommands(bus: CommandBus): void {
     {
       name: "adjust.copy",
       title: "Copy colour grade",
-      description: "Remember a media node's grade (identity counts) so adjust.paste can apply it to other nodes. Session-only; nothing changes.",
-      params: z.object({ nodeId }),
-      result: z.object({ adjust: AdjustSchema }),
+      description: "Remember a media node's grade (identity counts) so adjust.paste can apply it to other nodes — the WHOLE grade, or with `paths` only those parameters (color.temp, lightness.exposure, effects.vignette, hsl.ranges.blue.hue …; several copies add up). Session-only; nothing changes.",
+      params: z.object({ nodeId, paths: z.array(z.string()).optional().describe("parameter paths to copy; omit = the whole grade") }),
+      result: z.object({ adjust: AdjustSchema, clipboard: z.union([z.literal("grade"), z.array(z.string())]).describe("what the clipboard now holds") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    ({ nodeId: id }) => ({ adjust: copyAdjust(id) }),
+    ({ nodeId: id, paths }) => ({ adjust: copyAdjust(id, undefined, paths), clipboard: adjustClipboardLabels() ?? "grade" }),
   );
 
   reg(
@@ -103,7 +103,7 @@ export function registerAdjustCommands(bus: CommandBus): void {
     {
       name: "adjust.paste",
       title: "Paste colour grade",
-      description: "Apply the copied grade to these media nodes (EMPTY_CLIPBOARD when nothing was copied). ONE undo step for the whole paste; nodes already carrying that grade are skipped.",
+      description: "Apply the copied grade — or the copied parameters over each node's own grade — to these media nodes (EMPTY_CLIPBOARD when nothing was copied). ONE undo step for the whole paste; nodes already carrying that grade are skipped.",
       params: z.object({ nodeIds: NodeIdsSchema }),
       result: z.object({ applied: z.number().describe("how many nodes changed"), adjust: AdjustOut }),
       undo: "internal",

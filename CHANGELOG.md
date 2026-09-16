@@ -1,5 +1,10 @@
 # Changelog
 
+## Copy one property, paste onto many; the grade in the Studio (2026-09-17)
+
+- **Studio Properties**: right-click any slider to copy that property (copies add up), copy every property, and paste onto this clip or onto every selected clip in one undo step (Ctrl+Alt+C / Ctrl+Alt+V). Every video and image clip now carries the canvas's colour grade (Adjust + HSL), baked by the compositor through the app's one WebGL renderer — the export shares it. `studio.setClips`, `studio.copyClipProps`, `studio.pasteClipProps`; `studio.setClip` takes `adjust`.
+- **Canvas**: right-click a grade slider to copy that one parameter (or the whole grade) and paste onto the selected cards; a card's menu has *Copy colour grade* and *Paste … → N cards*. `adjust.copy` takes `paths`.
+
 ## Studio: CapCut's timeline tabs, no top bar (2026-09-17)
 
 - The Studio's top bar is gone. The **+** at the start of the timeline toolbar makes a new timeline named for you ("Timeline 01" …); the **tabs row** at the top of the Timeline pane lists them (click opens, double-click renames, right-click Rename / Duplicate / Delete). **Export** and **Layout** are icons at the toolbar's tail; the transport buttons and the time readout moved to the player's bar. `studio.duplicateSequence`.

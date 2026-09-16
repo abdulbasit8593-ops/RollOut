@@ -165,6 +165,21 @@ describe("adjust.copy / adjust.paste", () => {
   });
 });
 
+describe("adjust.copy with paths (2026-09-17: one parameter at a time)", () => {
+  it("copies only the named parameters (several copies add up) and pastes them OVER each target's own grade, one snapshot for the batch", async () => {
+    await bus.dispatch("adjust.set", { nodeId: "v", patch: { color: { temp: 20, saturation: 40 }, hsl: { ranges: { blue: { hue: -15 } } } } });
+    await bus.dispatch("adjust.set", { nodeId: "i", patch: { lightness: { exposure: 30 } } });
+    expect(await bus.dispatch("adjust.copy", { nodeId: "v", paths: ["color.temp"] })).toMatchObject({ ok: true, value: { clipboard: ["color.temp"] } });
+    expect(await bus.dispatch("adjust.copy", { nodeId: "v", paths: ["hsl.ranges.blue.hue"] })).toMatchObject({ ok: true, value: { clipboard: ["color.temp", "hsl.ranges.blue.hue"] } });
+    const p0 = past();
+    expect(await bus.dispatch("adjust.paste", { nodeIds: ["i", "a"] })).toMatchObject({ ok: true, value: { applied: 2 } });
+    expect(data("i").adjust).toMatchObject({ color: { temp: 20, saturation: 0 }, lightness: { exposure: 30 }, hsl: { ranges: { blue: { hue: -15 } } } }); // its own exposure kept, the saturation NOT copied
+    expect(data("a").adjust?.color.temp).toBe(20);
+    expect(past()).toBe(p0 + 1);
+    expect((await fail("adjust.copy", { nodeId: "v", paths: ["color.temperature"] })).code).toBe("BAD_PARAMS");
+  });
+});
+
 describe("undo + I19 for a grade slider", () => {
   it("undo walks the grade back through each commit; fifty live steps on a private store make no entry and the commit exactly one", async () => {
     await bus.dispatch("adjust.set", { nodeId: "v", patch: { color: { temp: 20 } } });

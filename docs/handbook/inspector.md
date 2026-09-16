@@ -80,7 +80,7 @@ Undo therefore restores the value from *before* the gesture. (A live store patch
 | `adjust.set {nodeId, patch}` | FP1-3: a deep-partial of the grade; validated whole; one undo step per real change; a grade equal to the default (all zeros with the default flags: On, HSL off) is stored as nothing |
 | `adjust.reset {nodeId, group?}` | one group (color / lightness / effects / hsl) or everything |
 | `adjust.setEnabled {nodeId, section, enabled}` | the Adjust or HSL bypass |
-| `adjust.copy {nodeId}` / `adjust.paste {nodeIds}` | move a grade between nodes; one undo step per paste |
+| `adjust.copy {nodeId, paths?}` / `adjust.paste {nodeIds}` | move a grade — or, with `paths`, single parameters — between nodes; one undo step per paste. Right-click a grade slider for the menu (copy this parameter, the whole grade, paste onto this card or onto every selected card); a card's right-click menu offers *Copy colour grade* and *Paste … → N cards* (2026-09-17) |
 
 The ranges come from `src/media/editSchema.ts` (`TrimSchema`, `SpeedSchema`) and `src/media/grade/schema.ts` (`AdjustSchema`) — the UI, the commands, the agent descriptions and the tests all derive from those schemas; a range typed into UI code is a bug.
 

@@ -17,6 +17,7 @@ import { HSL_PARAMS, RANGE_HUES, RANGE_NAMES, type HslKey, type RangeName } from
 import { hueOf, nearestRange, samplePixel } from "./eyedropper";
 import { hslPatch, rangeTouched, withPatch } from "./gradeEdit";
 import { useGrade } from "./useGrade";
+import { gradeParamMenu } from "./paramMenu";
 
 const whole = (v: number) => String(Math.round(v));
 const PICKING_CLASS = "grade-picking";
@@ -113,6 +114,7 @@ export function HslTab({ nodeId }: { nodeId: string }) {
           format={whole}
           onInput={(v) => onInput(p.key, v)}
           onCommit={(v) => onCommit(p.key, v)}
+          onContextMenu={(e) => gradeParamMenu(e, nodeId, `hsl.ranges.${range}.${p.key}`, `${range} ${p.label}`)}
         />
       ))}
     </div>

@@ -268,7 +268,14 @@
   `data-panel="library"`); no dock head has a collapse icon (the strip icon
   and Ctrl+B collapse); `.panel-resize` / `.drawer-resize` are hairlines.
   ALL FOUR PHASES OF FEATURE PACK 3 ARE BUILT (2026-09-08); the user's
-  smokes are pending. After the Studio pack of 2026-09-16: the Media pane is
+  smokes are pending. After 2026-09-17: a clip's grade is `Clip.adjust`
+  (AdjustSchema) drawn through the ONE grade renderer (`draw.ts`
+  `gradedSource`; the preview and the export LEASE it - claim / release);
+  properties copy as patches in `timeline/propClipboard.ts` and paste
+  through `studio.setClips`; the canvas grade clipboard holds a whole grade
+  or a partial patch (`adjust.copy { paths }`); ContextMenu clamps itself
+  inside the window; no minimap.
+  After the Studio pack of 2026-09-16: the Media pane is
   `src/plugins/studio/mediaPane/` (CapCut's tabs + sidebars; ONE command
   `studio.setMediaView`; `MediaMeta.tags` / `categories` ride the pool);
   compound clips are `kind: "compound"` + `compound.tracks` (a nested

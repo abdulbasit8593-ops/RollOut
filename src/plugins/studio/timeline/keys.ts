@@ -43,6 +43,8 @@ export const TIMELINE_KEYS: TimelineKey[] = [
   { id: "studio.key.copy", label: "Timeline · copy", def: "Ctrl+C", run: ({ selection }) => (selection.length ? { name: "studio.copyClips" } : null) },
   { id: "studio.key.cut", label: "Timeline · cut", def: "Ctrl+X", run: ({ selection }) => (selection.length ? { name: "studio.cutClips" } : null) },
   { id: "studio.key.paste", label: "Timeline · paste at the playhead", def: "Ctrl+V", run: cmd("studio.pasteClips") },
+  { id: "studio.key.copyProps", label: "Timeline · copy the clip's properties", def: "Ctrl+Alt+C", run: ({ selection }) => (selection.length === 1 ? { name: "studio.copyClipProps" } : null) },
+  { id: "studio.key.pasteProps", label: "Timeline · paste properties onto the selection", def: "Ctrl+Alt+V", run: ({ selection }) => (selection.length ? { name: "studio.pasteClipProps" } : null) },
   { id: "studio.key.duplicate", label: "Timeline · duplicate", def: "Ctrl+D", run: ({ selection }) => (selection.length ? { name: "studio.duplicateClips" } : null) },
   { id: "studio.key.selectAll", label: "Timeline · select every clip", def: "Ctrl+A", run: cmd("studio.selectAll") },
   { id: "studio.key.deselect", label: "Timeline · clear the selection", def: "Alt+X", run: cmd("studio.deselect") },

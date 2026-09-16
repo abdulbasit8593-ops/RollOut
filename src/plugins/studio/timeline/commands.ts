@@ -40,6 +40,8 @@ import {
 import * as ops from "./ops";
 import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, resolveDoc, seekTo, useTimeline } from "./store";
 import { captureFrame } from "./capture";
+import { AdjustPatchSchema } from "../../../media/grade/schema";
+import { allPropsOf, applicablePatch, mergePatches, usePropClipboard, type CopiedProp } from "./propClipboard";
 
 const sequenceId = z.string().optional().describe("the timeline; the one open in the Studio tab when omitted");
 const clipId = z.string().describe("a clip id (studio.getTimeline lists them)");
@@ -387,6 +389,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
             crop: CropSchema.nullable(),
             text: TextStyleSchema.partial(),
             transitionIn: TransitionSchema.nullable(),
+            adjust: AdjustPatchSchema.nullable().describe("a deep-partial colour grade (the canvas's AdjustSchema); null clears the clip's grade"),
           })
           .partial()
           .strict(),
@@ -400,6 +403,101 @@ export function registerTimelineCommands(ctx: PluginContext): void {
         requireClip(d, cid);
         return ops.setClipProps(d, cid, patch);
       });
+    },
+  );
+
+  // 2026-09-17: the same patch onto MANY clips at once (one undo step) — what a paste of copied properties does
+  ctx.commands.register(
+    {
+      name: "setClips",
+      title: "Set properties on several clips",
+      description: "Apply one properties patch (speed, volume, muted, opacity, transform, transitionIn, adjust — studio.setClip's shape) to the given clips or the selection, in ONE undo step. A field a clip cannot take (a speed on an image, a picture property on audio) is skipped for that clip.",
+      params: z.object({
+        sequenceId,
+        clipIds: optClipIds,
+        patch: z
+          .object({
+            speed: z.number().min(SPEED_MIN).max(SPEED_MAX),
+            volume: z.number().min(0).max(2),
+            muted: z.boolean(),
+            opacity: z.number().min(0).max(1),
+            transform: TransformSchema.partial(),
+            transitionIn: TransitionSchema.nullable(),
+            adjust: AdjustPatchSchema.nullable(),
+          })
+          .partial()
+          .strict(),
+      }),
+      result: z.object({ applied: z.number() }),
+      ...editing,
+    },
+    async ({ sequenceId: id, clipIds: ids, patch }) => {
+      await initTimelines();
+      let applied = 0;
+      edit(id, (d) => {
+        let out = d;
+        for (const cid of targetIds(d, ids, "set")) {
+          const { clip } = requireClip(out, cid);
+          const p = applicablePatch(clip, patch);
+          if (Object.keys(p).length === 0) continue;
+          out = ops.setClipProps(out, cid, p);
+          applied++;
+        }
+        return out;
+      });
+      return { applied };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "copyClipProps",
+      title: "Copy clip properties",
+      description: "Remember properties of a clip (the one selected when omitted) for studio.pasteClipProps: every property, or only the named ones (speed, volume, opacity, transform, transitionIn, adjust). Copies merge; session-only.",
+      params: z.object({ sequenceId, clipId: z.string().optional(), props: z.array(z.enum(["speed", "volume", "opacity", "transform", "transitionIn", "adjust"])).optional().describe("omit = every property") }),
+      result: z.object({ copied: z.array(z.string()) }),
+      ...viewing,
+    },
+    async ({ sequenceId: id, clipId: cid, props }) => {
+      await initTimelines();
+      const d = resolveDoc(id);
+      const target = cid ?? (useTimeline.getState().selection.length === 1 ? useTimeline.getState().selection[0] : undefined);
+      if (!target) throw new KernelError("BAD_PARAMS", "Name the clip, or select exactly one.", "");
+      const { clip } = requireClip(d, target);
+      const wanted = new Set(props?.map((p) => ({ speed: "Speed", volume: "Volume", opacity: "Opacity", transform: "Transform", transitionIn: "Transition in", adjust: "Grade" })[p]));
+      const items: CopiedProp[] = allPropsOf(clip).filter((i) => !props || wanted.has(i.label));
+      usePropClipboard.getState().add(items);
+      return { copied: items.map((i) => i.label) };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "pasteClipProps",
+      title: "Paste clip properties",
+      description: "Apply the copied properties (studio.copyClipProps, or the right-click menus of the Properties pane) to the given clips or the selection — one undo step (studio.setClips underneath).",
+      params: z.object({ sequenceId, clipIds: optClipIds }),
+      result: z.object({ applied: z.number(), props: z.array(z.string()) }),
+      ...editing,
+    },
+    async ({ sequenceId: id, clipIds: ids }) => {
+      await initTimelines();
+      const items = usePropClipboard.getState().items;
+      if (items.length === 0) throw new KernelError("EMPTY_CLIPBOARD", "No clip property has been copied yet.", "Right-click a property in the Properties pane, or studio.copyClipProps.");
+      const patch = mergePatches(items);
+      let applied = 0;
+      edit(id, (d) => {
+        let out = d;
+        for (const cid of targetIds(d, ids, "paste onto")) {
+          const { clip } = requireClip(out, cid);
+          const p = applicablePatch(clip, patch);
+          if (Object.keys(p).length === 0) continue;
+          out = ops.setClipProps(out, cid, p);
+          applied++;
+        }
+        return out;
+      });
+      return { applied, props: items.map((i) => i.label) };
     },
   );
 

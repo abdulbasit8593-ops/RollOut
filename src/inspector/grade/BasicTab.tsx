@@ -12,6 +12,7 @@ import { useLiveEdit } from "../liveEdit";
 import { paramsOf, type ParamGroup } from "../../media/grade/schema";
 import { groupTouched, patchAt, withPatch } from "./gradeEdit";
 import { useGrade } from "./useGrade";
+import { gradeParamMenu } from "./paramMenu";
 
 const GROUPS: { id: ParamGroup; label: string }[] = [
   { id: "color", label: "Color" },
@@ -51,6 +52,7 @@ export function BasicTab({ nodeId }: { nodeId: string }) {
               format={whole}
               onInput={(v) => onInput(m.path, v)}
               onCommit={(v) => onCommit(m.path, v)}
+              onContextMenu={(e) => gradeParamMenu(e, nodeId, m.path, m.label)}
             />
           ))}
         </div>

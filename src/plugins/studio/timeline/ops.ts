@@ -25,6 +25,7 @@
  */
 import type { z } from "zod";
 import type { MediaHandle } from "../../../kernel/protocol/media";
+import { AdjustPatchSchema, AdjustSchema, adjustOf, isDefaultAdjust, mergeAdjust, type AdjustPatch } from "../../../media/grade/schema";
 import { newId } from "../../../utils/ids";
 import {
   CropSchema,
@@ -833,11 +834,20 @@ export function setClipProps(
     crop?: Crop | null;
     text?: Partial<TextStyle>;
     transitionIn?: Transition | null;
+    /** 2026-09-17: a deep-partial grade over the clip's (null clears it) */
+    adjust?: AdjustPatch | null;
   },
 ): TimelineDoc {
   const { track, clip } = getClip(doc, clipId);
   assertUnlocked(track);
   const next: Clip = { ...clip };
+  if (patch.adjust === null) delete next.adjust;
+  else if (patch.adjust !== undefined) {
+    if (clip.kind === "audio") fail("BAD_PARAMS", "an audio clip has no picture to grade", clip.id);
+    const merged = parse(AdjustSchema, mergeAdjust(adjustOf(clip.adjust), parse(AdjustPatchSchema, patch.adjust, "adjust")), "adjust");
+    if (isDefaultAdjust(merged)) delete next.adjust;
+    else next.adjust = merged;
+  }
   if (patch.name !== undefined) next.name = cleanName(patch.name, "a clip");
   if (patch.speed !== undefined) {
     const speed = inRange(patch.speed, SPEED_MIN, SPEED_MAX, "speed");

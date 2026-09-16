@@ -24,6 +24,7 @@ import { fmtTime } from "../../../inspector/format";
 import { getStudioCtx } from "../store";
 import { allClipsDeep, clipDuration, docDuration, resolveAt, type TimelineDoc } from "./model";
 import { drawActive, type DrawSource } from "./draw";
+import { getGradeRenderer } from "../../../media/grade/renderer";
 import { tickTransport, useTimeline } from "./store";
 
 interface Slot extends DrawSource {
@@ -75,8 +76,11 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
   const rate = useTimeline((s) => s.transport.rate);
   const shown = doc.settings.previewAxis && hoverSec !== null ? hoverSec : playhead;
 
-  // the render + transport loop
+  // the render + transport loop — the app's one WebGL renderer is leased to the compositor while it is mounted (the clips' grades, 2026-09-17)
   useEffect(() => {
+    const grader = getGradeRenderer();
+    const lease = "studio.preview";
+    grader?.claim(lease);
     let raf = 0;
     let last = performance.now();
     let lastDrawKey = "";
@@ -137,7 +141,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       for (const a of actives) {
         if (a.track.kind === "audio" || a.clip.kind === "audio") continue; // an audio clip on a video track: black picture, sound only (2026-09-13)
-        drawActive(ctx, a, a.clip.handle ? (slots.current.get(a.clip.id) ?? null) : null, canvas.width, canvas.height);
+        drawActive(ctx, a, a.clip.handle ? (slots.current.get(a.clip.id) ?? null) : null, canvas.width, canvas.height, grader && grader.owner === lease ? grader : null);
       }
     };
     const ensureSlot = (clipId: string, handle: MediaHandle, kind: "video" | "image" | "audio", _posterKey?: string): Slot | null => {
@@ -189,6 +193,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
     const current = slots.current;
     return () => {
       cancelAnimationFrame(raf);
+      grader?.release(lease);
       for (const slot of current.values()) {
         if (slot.el instanceof HTMLVideoElement) {
           slot.el.pause();

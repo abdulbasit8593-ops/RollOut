@@ -19,7 +19,7 @@ import type { PluginContext, RunHandle } from "../../../kernel/plugins/context";
 import { KernelError } from "../../../kernel/protocol/errors";
 import { handleId, type MediaHandle } from "../../../kernel/protocol/media";
 import { acquireVideoSlot } from "../../../kernel/media/videoSlots";
-import { crossOriginFor } from "../../../media/grade/renderer";
+import { crossOriginFor, getGradeRenderer } from "../../../media/grade/renderer";
 import { drawActive, type DrawSource } from "./draw";
 import { resolveAt, type ActiveClip, type Clip, type TimelineDoc } from "./model";
 import { audioSegment, encodeWav, pickRecorderMime, type ExportPlan } from "./exportPure";
@@ -220,13 +220,16 @@ export async function renderVideo(plan: ExportPlan, run: RunHandle, ctx: PluginC
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const stopped = new Promise<void>((res) => (rec.onstop = () => res()));
 
+  const grader = getGradeRenderer();
+  const lease = "studio.export";
+  grader?.claim(lease); // the clips' grades render through the app's one WebGL renderer, exactly as the preview draws them
   const paint = (t: number): ActiveClip[] => {
     const actives = resolveAt(doc, t);
     g.fillStyle = "#000";
     g.fillRect(0, 0, canvas.width, canvas.height);
     for (const a of actives) {
       if (a.track.kind === "audio" || a.clip.kind === "audio") continue;
-      drawActive(g, a, slots.get(a.clip.id) ?? null, canvas.width, canvas.height);
+      drawActive(g, a, slots.get(a.clip.id) ?? null, canvas.width, canvas.height, grader && grader.owner === lease ? grader : null);
     }
     return actives;
   };
@@ -266,6 +269,7 @@ export async function renderVideo(plan: ExportPlan, run: RunHandle, ctx: PluginC
   });
   rec.stop();
   await stopped;
+  grader?.release(lease);
   for (const s of slots.values()) {
     if (s.el instanceof HTMLVideoElement) {
       s.el.pause();

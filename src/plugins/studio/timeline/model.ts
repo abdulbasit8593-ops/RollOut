@@ -17,6 +17,7 @@
  */
 import { z } from "zod";
 import type { MediaHandle } from "../../../kernel/protocol/media";
+import { AdjustSchema, type AdjustParams } from "../../../media/grade/schema";
 
 export const TIMELINE_SCHEMA_VERSION = 2 as const;
 export const DEFAULT_FPS = 30;
@@ -122,6 +123,8 @@ export interface Clip {
   transitionIn?: Transition;
   /** a compound clip's nested tracks — clip starts relative to the compound's source second 0 (2026-09-16) */
   compound?: CompoundContent;
+  /** 2026-09-17: the clip's colour grade — the canvas's AdjustSchema, baked into a LUT by the compositor; absent = identity */
+  adjust?: AdjustParams;
 }
 
 export interface CompoundContent {
@@ -410,6 +413,7 @@ export interface ClipView {
   transitionIn?: Transition;
   /** a compound clip: how many clips its nested timeline holds */
   compoundClips?: number;
+  adjust?: AdjustParams;
 }
 
 export interface TrackView {
@@ -468,6 +472,7 @@ export function clipView(track: Track, c: Clip): ClipView {
   if (c.linkId) v.linkId = c.linkId;
   if (c.transitionIn) v.transitionIn = c.transitionIn;
   if (c.compound) v.compoundClips = c.compound.tracks.reduce((n, t) => n + t.clips.length, 0);
+  if (c.adjust) v.adjust = c.adjust;
   return v;
 }
 
@@ -501,6 +506,7 @@ export const ClipViewSchema = z.object({
   name: z.string(),
   nodeId: z.string().optional().describe("the source canvas card, when it came from the pool"),
   compoundClips: z.number().optional().describe("a compound clip: how many clips its nested timeline holds (studio.explodeCompound restores them)"),
+  adjust: AdjustSchema.optional().describe("the clip's colour grade (the canvas's AdjustSchema); absent = identity"),
   startSec: z.number().describe("where the clip starts on the timeline"),
   endSec: z.number(),
   durationSec: z.number().describe("seconds on the timeline (source range ÷ speed)"),
