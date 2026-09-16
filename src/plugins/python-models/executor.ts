@@ -31,7 +31,8 @@ import { newId } from "../../utils/ids";
 import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
 import { mirrorMedia, type TranscriptResult } from "./transcript";
 
-const TRANSCRIBE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // a long clip on a CPU can take an hour; the worker's cancel is the way out
+const TRANSCRIBE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
+const PROGRESS_EVERY_MS = 200; // a long clip on a CPU can take an hour; the worker's cancel is the way out
 
 const nodes = () => canvasStore.getState().nodes;
 const byId = (id: string) => nodes().find((n) => n.id === id);
@@ -145,14 +146,29 @@ export async function transcribeNode(nodeId: string, run: RunHandle, ctx: Plugin
     const ac = new AbortController();
     run.onCancel(() => ac.abort());
     ctx.log.info(`transcribing "${displayName(like(src.video), (x) => byId(x)).text}" — model ${params.model}, vocals ${params.separateVocals}`);
+    // the worker may report many segments a second on a GPU: the run and the card take at most five a second (the last one always lands)
+    let lastPatch = 0;
+    let pendingPatch: ReturnType<typeof setTimeout> | null = null;
+    let latest: { pct?: number; note?: string } | null = null;
+    const flush = () => {
+      pendingPatch = null;
+      if (!latest) return;
+      lastPatch = Date.now();
+      run.progress(latest.pct, latest.note);
+      patch(nodeId, { progressPct: latest.pct ?? null, progressNote: latest.note ?? "" });
+      latest = null;
+    };
     const result = await client.request<TranscriptResult>("transcribe", { path, ...params }, {
       timeoutMs: TRANSCRIBE_TIMEOUT_MS,
       signal: ac.signal,
       onProgress: (p) => {
-        run.progress(p.pct, p.note);
-        patch(nodeId, { progressPct: p.pct ?? null, progressNote: p.note ?? "" });
+        latest = p;
+        const wait = PROGRESS_EVERY_MS - (Date.now() - lastPatch);
+        if (wait <= 0) flush();
+        else if (!pendingPatch) pendingPatch = setTimeout(flush, wait);
       },
     });
+    if (pendingPatch) clearTimeout(pendingPatch);
     if (!result || !Array.isArray(result.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(result).slice(0, 400));
     const transcriptNodeId = placeTranscript(nodeId, src.video, result);
     patch(nodeId, { status: "done", progressPct: 100, progressNote: `${result.words.length} words · ${result.language}`, lastResultNodeId: transcriptNodeId, lastRunAt: Date.now() });

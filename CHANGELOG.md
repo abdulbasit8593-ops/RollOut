@@ -1,5 +1,9 @@
 # Changelog
 
+## Workers never freeze the app (2026-09-16)
+
+- A transcription froze the UI and the laptop: the Python worker ran at normal priority with a thread on every core. Every worker now spawns BELOW NORMAL priority, the model maths gets half the cores minus one (`THREADS`, reported by `py.info`), the loaded Whisper model stays cached between tasks, and the card takes at most five progress patches a second.
+
 ## Studio: compound clips and the export (2026-09-16)
 
 - **Compound clips** (CapCut's): Alt+G folds the selected clips into one clip holding a nested timeline; it moves, trims, splits and duplicates as one and the preview plays its content; Alt+Shift+G puts the clips back. `studio.makeCompound`, `studio.explodeCompound`.

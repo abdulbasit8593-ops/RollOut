@@ -234,6 +234,11 @@ fn backoff_for(manual_kill: bool, strikes: u32) -> u64 {
 
 /// Which worker answers a kind: the one whose hello declared it; before any
 /// hello, the legacy media kinds go to the media worker.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+
 fn route_kind(table: &HashMap<String, Row>, kind: &str) -> Option<String> {
     if let Some((id, _)) = table.iter().find(|(_, r)| r.kinds.iter().any(|k| k == kind)) {
         return Some(id.clone());
@@ -313,7 +318,12 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
             // A console-subsystem child under a GUI parent flashes a black
             // window per spawn in RELEASE builds (dev never shows it — the
             // debug parent owns a console children inherit). CREATE_NO_WINDOW.
-            cmd.creation_flags(0x0800_0000);
+            // 2026-09-16: BELOW_NORMAL_PRIORITY_CLASS too — a model saturating
+            // every core must never starve the webview (the user's UI and
+            // laptop froze during a transcription). Windows lets a child of a
+            // below-normal parent inherit the class, so the venv launcher's
+            // real interpreter runs below normal as well.
+            cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
         }
         let mut child = match cmd.spawn() {
             Ok(c) => c,

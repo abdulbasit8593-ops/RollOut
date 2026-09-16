@@ -57,5 +57,5 @@ describe("handbook command catalog", () => {
     const missing = pluginNames.filter((n) => !md.includes(`\`${n}\``));
     expect(missing).toEqual([]);
     for (const n of pluginNames) expect(md, n).toMatch(new RegExp("`" + n.replace(".", "\\.") + "`\\s*\\*\\(plugin: [a-z-]+\\)\\*"));
-  });
+  }, 30_000); // activates every core plugin — ten of them now; under a running model the default 5 s is not enough (2026-09-16)
 });

@@ -56,10 +56,38 @@ import time
 import traceback
 from typing import Any, Callable, Dict, Optional
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 WORKER_ID = "python-worker"
 KINDS = ["pyInfo", "probeAudio", "transcribe"]
 HEARTBEAT_S = 0.5
+
+# --------------------------------------------------------------------------- the machine stays usable (2026-09-16)
+# The first live transcription froze the user's UI and laptop: the worker ran at normal priority
+# with a thread on every logical core. Two rules, set BEFORE any heavy import:
+#   1. the process runs BELOW NORMAL priority (the supervisor spawns it so on Windows; this is
+#      the belt for a PYTHON_WORKER_EXE run and for other platforms);
+#   2. the maths gets HALF the logical cores minus one (the physical cores, less one for the
+#      app) — OMP / MKL / CTranslate2 / torch all read it.
+_LOGICAL = os.cpu_count() or 4
+THREADS = max(1, _LOGICAL // 2 - 1)
+for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "CT2_INTRA_THREADS"):
+    os.environ.setdefault(_k, str(THREADS))
+
+
+def _lower_priority() -> None:
+    try:
+        if os.name == "nt":
+            import ctypes  # type: ignore
+
+            k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00004000)  # BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            os.nice(5)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+_lower_priority()
 
 _out_lock = threading.Lock()
 
@@ -270,6 +298,8 @@ def kind_py_info(task: Task) -> Dict[str, Any]:
         "demucs": _has("demucs"),
         "cuda": _cuda(),
         "cachedModels": _cached_models(),
+        "threads": THREADS,
+        "logicalCores": _LOGICAL,
         "cwd": os.getcwd(),
     }
 
@@ -309,6 +339,7 @@ def _separate_vocals(path: str, task: Task, device: str) -> Optional[Any]:
         return None
     task.progress(10, "separating the vocals from the music (Demucs)")
     with _ticking(task, 12, lambda s: f"separating the vocals (Demucs, htdemucs downloads ~80 MB on its first run) · {s:.0f}s"):
+        torch.set_num_threads(THREADS)  # never every core — the app keeps the rest
         sep = Separator(model="htdemucs", device=device if device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"), progress=False)
         _origin, stems = sep.separate_audio_file(path)
     task.check()
@@ -318,6 +349,20 @@ def _separate_vocals(path: str, task: Task, device: str) -> Optional[Any]:
         mono = torchaudio.functional.resample(mono, sep.samplerate, 16000)
     task.progress(30, "vocals ready")
     return mono.squeeze(0).cpu().numpy().astype(np.float32)
+
+
+_MODEL_CACHE: Dict[str, Any] = {}
+
+
+def _whisper_model(WhisperModel: Any, model_name: str, device: str, compute: str) -> Any:
+    """one loaded model kept between tasks (a reload costs seconds and gigabytes of reads); a different request drops it"""
+    key = f"{model_name}|{device}|{compute}"
+    if _MODEL_CACHE.get("key") == key:
+        return _MODEL_CACHE["model"]
+    _MODEL_CACHE.clear()
+    model = WhisperModel(model_name, device=device, compute_type=compute, cpu_threads=THREADS)
+    _MODEL_CACHE.update({"key": key, "model": model})
+    return model
 
 
 def kind_transcribe(task: Task) -> Dict[str, Any]:
@@ -344,7 +389,7 @@ def kind_transcribe(task: Task) -> Dict[str, Any]:
     task.progress(2, f"loading {model_name} on {device} ({compute})")
     t0 = time.time()
     with _ticking(task, 3, _load_note(model_name, device)):
-        model = WhisperModel(model_name, device=device, compute_type=compute)
+        model = _whisper_model(WhisperModel, model_name, device, compute)
     log("debug", f"python-worker: {model_name} loaded in {time.time() - t0:.1f}s on {device}/{compute}")
     task.check()
 

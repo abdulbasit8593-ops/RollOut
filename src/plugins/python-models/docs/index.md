@@ -41,6 +41,7 @@ description: Explains the Python model nodes of B-Roll Canvas — the Transcribe
 - The worker's Python environment is NOT bundled — torch and the model weights are gigabytes and hardware-specific; the set-up script is the way, and a missing venv is reported as such on the card and in Processes.
 - A generated clip is written once to `%APPDATA%/com.tavio.brollcanvas/python-models/<nodeId>.mp4` so the worker can open it (an asset's own file is read in place).
 - The first run of a model downloads it (large-v3-turbo ≈ 1.6 GB, large-v3 ≈ 3 GB) — the card shows "downloading … 412 MB of 1.62 GB" every 2 s; nothing is stalled.
+- The worker never freezes the app: it runs below normal priority with half the cores minus one (the app keeps the rest), and the card takes at most five progress updates a second. A long clip still takes long — watch the run in Processes.
 - One transcription at a time per worker (a second Run waits in the worker's queue). A long clip on a CPU with large-v3 can take a long time — turbo is the practical CPU choice; the card's progress shows where it is.
 - The word strip lights words from the hover preview's time; the Inspector's list follows the shared playhead.
 - Other local models (translation, TTS, …) are new `kinds` in the worker + a card in this plugin — the same shape.
