@@ -25,7 +25,7 @@ const have = new Set(listInspectorSections().map((s) => s.id));
 const section = (s: Parameters<typeof registerInspectorSection>[0]) => {
   if (!have.has(s.id)) registerInspectorSection(s);
 };
-// 2026-09-16: the core Edit tab is retired — trimming lives on the canvas timeline (the clip-timeline plugin), the speed in the Adjust panel
+// 2026-09-16: the core Edit tab is retired — trimming lives on the canvas timeline (the Studio's strip under the canvas), the speed in the Adjust panel
 // FP3-1: the grade lives in the Adjust panel (tab "adjust"), left of the preview
 // FP1-3: enableToggle documents the bypass checkbox the section renders in its own header row (adjust.setEnabled)
 section({ id: "adjust", tab: "adjust", order: 0, appliesTo: { dataTypes: ["media"] }, title: "Adjust", enableToggle: true, component: AdjustSection });

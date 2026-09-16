@@ -141,14 +141,6 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt). |
 | `py.info` *(plugin: python-models)* | — | none | always | yes | What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running. |
 
-## `ctl.*` (the clip-timeline plugin, 2026-09-16)
-
-| Command | Params | Undo | Available | Agent | What it does |
-| --- | --- | --- | --- | --- | --- |
-| `ctl.toggle` *(plugin: clip-timeline)* | `open?` | none | canvasOpen | yes | Show or collapse the timeline under the canvas (it appears for the one selected video card: captions, picture, waveform, the playhead, trim handles). |
-| `ctl.seek` *(plugin: clip-timeline)* | `sec` | none | canvasOpen | yes | Move the shared playhead of the selected video to a second — the Inspector's preview (when open) jumps there; the timeline's playhead and the lit word follow. |
-| `ctl.zoom` *(plugin: clip-timeline)* | `pxPerSec?` `factor?` `fit?` | none | canvasOpen | yes | Set the timeline's zoom in pixels per second, multiply it by a factor, or fit the whole clip. |
-
 ## `library.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
@@ -365,6 +357,9 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | `studio.moveClip` *(plugin: studio)* | `sequenceId` `from` `to` | none | projectOpen | yes | Move a clip from one 0-based position to another (the drag and the arrow buttons both dispatch this). |
 | `studio.removeClip` *(plugin: studio)* | `sequenceId` `index` | none | projectOpen | yes | Remove the clip at a 0-based position (the clip's bytes are untouched — only the list entry goes). |
 | `studio.renameSequence` *(plugin: studio)* | `sequenceId` `name` | none | projectOpen | yes | Give a sequence a new name. |
+| `studio.toggleCanvasTimeline` *(plugin: studio)* | `open?` | none | canvasOpen | yes | Show or hide the timeline under the canvas (Ctrl+R): the selected video card's own sequence — its clip on the main track, sound inside it, more tracks and drops welcome — with its captions as a lane, the tabs of this canvas's sequences, and a compact player. The dock toolbar makes room while it shows. |
+| `studio.openCanvasSequence` *(plugin: studio)* | `nodeId?` `sequenceId?` `rebuild?` | none | canvasOpen | yes | Show a canvas sequence in the timeline under the canvas: a video card's own (`nodeId` — built on first use from the card, its trim and speed carried; `rebuild` makes it again from the card) or a sequence by id. Opens the panel. |
+| `studio.createCanvasSequence` *(plugin: studio)* | `name?` | none | canvasOpen | yes | A new free sequence under the canvas (named for you unless given — "Timeline 01" …), opened at once; drop cards onto it. It appears in the Studio's Media › Subprojects as a compound entry. |
 | `studio.duplicateSequence` *(plugin: studio)* | `sequenceId` `name?` | none | projectOpen | yes | A copy of a sequence with fresh ids (named "<name> copy" unless a name is given); the copy opens. |
 | `studio.deleteSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Forget a sequence (its clips' bytes are untouched). UI only — deleting user data is a human decision. |
 | `studio.play` *(plugin: studio)* | `sequenceId` | none | projectOpen | no | Play the main track through the fullscreen player as ONE cancellable run (the ✕ in Processes, or close the player). UI only. |

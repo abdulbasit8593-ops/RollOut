@@ -17,7 +17,6 @@ import * as studio from "./studio";
 import * as library from "./library";
 import * as googleFlowNodes from "./google-flow-nodes";
 import * as pythonModels from "./python-models";
-import * as clipTimeline from "./clip-timeline";
 
 export interface CorePlugin {
   manifest: PluginManifest;
@@ -25,7 +24,7 @@ export interface CorePlugin {
 }
 
 /** Converted in P7.5 order: processes → prompts → settings → terminal. FP1-1 adds the provider plugin last; FP1-6 the Library before it. */
-export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, library, googleFlowNodes, pythonModels, clipTimeline]; // PY-3: the local model nodes; 2026-09-16: the clip timeline under the canvas
+export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, library, googleFlowNodes, pythonModels]; // PY-3: the local model nodes; the timeline under the canvas is the Studio's (2026-09-17)
 
 export const DISABLED_CORE_PLUGINS = new Set<string>();
 

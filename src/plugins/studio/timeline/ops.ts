@@ -53,7 +53,7 @@ import {
   round,
   sortClips,
 } from "./model";
-import type { Clip, ClipKind, Crop, KeyProps, Keyframe, TextStyle, TimelineDoc, TimelineSettings, Track, TrackKind, Transform, Transition } from "./model";
+import type { Clip, ClipKind, CompoundContent, Crop, KeyProps, Keyframe, TextStyle, TimelineDoc, TimelineSettings, Track, TrackKind, Transform, Transition } from "./model";
 
 /* ------------------------------------------------------------------ errors */
 
@@ -316,8 +316,9 @@ export function freeSlotAfter(track: Track, sec: number, durationSec: number, ex
 
 /* ------------------------------------------------------------------ documents */
 
-export function createDoc(p: { id: string; projectId: string; name: string; now: number; fps?: number; width?: number; height?: number }): TimelineDoc {
+export function createDoc(p: { id: string; projectId: string; name: string; now: number; fps?: number; width?: number; height?: number; origin?: { canvasId: string; nodeId?: string } }): TimelineDoc {
   return {
+    ...(p.origin ? { origin: p.origin } : {}),
     schemaVersion: TIMELINE_SCHEMA_VERSION,
     id: p.id,
     projectId: p.projectId,
@@ -531,6 +532,10 @@ export interface ClipInput {
   opacity?: number;
   transform?: Partial<Transform>;
   text?: Partial<TextStyle>;
+  /** 2026-09-17: a compound clip's nested tracks (a canvas sequence dropped onto a timeline) */
+  compound?: CompoundContent;
+  /** the canvas sequence a compound came from, for "reveal" */
+  sequenceId?: string;
 }
 
 /** a clip with every default filled and its ranges validated; startSec 0 — the placing op sets it */
@@ -539,7 +544,8 @@ export function buildClip(input: ClipInput): Clip {
   if (!KINDS.includes(kind)) fail("BAD_PARAMS", `unknown clip kind ${String(kind)}`);
   const name = cleanName(input.name, "a clip");
   const fixed = isFixed(kind);
-  if (kind !== "text" && !input.handle) fail("BAD_PARAMS", `a ${kind} clip needs a media handle`);
+  if (kind === "compound" && !input.compound) fail("BAD_PARAMS", "a compound clip needs its nested tracks");
+  if (kind !== "text" && kind !== "compound" && !input.handle) fail("BAD_PARAMS", `a ${kind} clip needs a media handle`);
   const speed = fixed ? 1 : input.speed === undefined ? 1 : inRange(input.speed, SPEED_MIN, SPEED_MAX, "speed");
   const volume = input.volume === undefined ? 1 : inRange(input.volume, 0, 2, "volume");
   const opacity = input.opacity === undefined ? 1 : inRange(input.opacity, 0, 1, "opacity");
@@ -577,6 +583,7 @@ export function buildClip(input: ClipInput): Clip {
     text,
     enabled: true,
     keyframes: [],
+    compound: input.compound,
   });
 }
 

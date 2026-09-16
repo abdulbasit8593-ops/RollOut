@@ -62,6 +62,8 @@ export const TIMELINE_KEYS: TimelineKey[] = [
   { id: "studio.key.rotate", label: "Timeline · rotate the clip 90°", def: "R", run: ({ selection }) => (selection.length ? { name: "studio.rotateClips", params: { degrees: 90 } } : null) },
   { id: "studio.key.flipH", label: "Timeline · flip the clip horizontally", def: "Ctrl+Shift+F", run: ({ selection }) => (selection.length ? { name: "studio.flipClips", params: { axis: "h" } } : null) },
   { id: "studio.key.addKeyframe", label: "Timeline · add a keyframe at the playhead", def: "Alt+K", run: ({ selection }) => (selection.length === 1 ? { name: "studio.keyframeHere" } : null) },
+  // the timeline under the canvas (2026-09-17)
+  { id: "studio.key.canvasTimeline", label: "Canvas · show / hide the timeline under the canvas", def: "Ctrl+R", run: cmd("studio.toggleCanvasTimeline") },
   // tools and view
   { id: "studio.key.toolSelect", label: "Timeline · select tool (A)", def: "A", run: cmd("studio.setTool", { tool: "select" }) },
   { id: "studio.key.toolSplit", label: "Timeline · split tool (B)", def: "B", run: cmd("studio.setTool", { tool: "split" }) },

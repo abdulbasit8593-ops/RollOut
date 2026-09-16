@@ -16,15 +16,15 @@ const NODES = [
 ];
 
 describe("CapCut's tabs and sidebars", () => {
-  it("eleven tabs in CapCut's order, each with a sidebar; only Media › Import › Media is live; groups expand", () => {
+  it("eleven tabs in CapCut's order, each with a sidebar; only Media › Import › Media and Subprojects are live; groups expand", () => {
     expect(MEDIA_TAB_IDS).toEqual(["media", "audio", "text", "stickers", "effects", "transitions", "captions", "filters", "adjustment", "templates", "ai-avatar"]);
     expect(MEDIA_TABS.map((t) => t.label)).toEqual(["Media", "Audio", "Text", "Stickers", "Effects", "Transitions", "Captions", "Filters", "Adjustment", "Templates", "AI avatar"]);
     expect(sideItemsOf("media").map((i) => i.id)).toEqual(["media", "subprojects", "yours", "generate", "spaces", "library", "dreamina"]);
-    expect(sideItemsOf("media").filter((i) => i.live).map((i) => i.id)).toEqual(["media"]);
+    expect(sideItemsOf("media").filter((i) => i.live).map((i) => i.id)).toEqual(["media", "subprojects"]); // 2026-09-17: Subprojects lists the canvas sequences
     for (const t of MEDIA_TAB_IDS) expect(sideItemsOf(t).length, t).toBeGreaterThan(0);
     expect(defaultSideOf("media")).toBe("media");
     expect(defaultSideOf("audio")).toBe("music");
-    expect(MEDIA_TABS.flatMap((t) => sideItemsOf(t.id)).filter((i) => i.live)).toHaveLength(1);
+    expect(MEDIA_TABS.flatMap((t) => sideItemsOf(t.id)).filter((i) => i.live)).toHaveLength(2);
   });
 });
 

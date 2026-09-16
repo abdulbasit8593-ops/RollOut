@@ -15,6 +15,8 @@ import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import type { PoolEntry } from "../../kernel/media/pool";
 import { DEFAULT_MEDIA_VIEW, type MediaViewState } from "./mediaPane/model";
+import { buildCanvasSequence, compoundInputOf, isSeqId, seqIdOf, sequenceOfCard, type CardLike } from "./canvasSequences";
+import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useProjects } from "../../projects/projectsStore";
 import { newId } from "../../utils/ids";
@@ -49,6 +51,8 @@ interface StudioState {
   pool: PoolEntry[];
   /** 2026-09-16: the Media pane's tab, sidebar item, search, sort and grid / list (session; studio.setMediaView) */
   mediaView: MediaViewState;
+  /** 2026-09-17: the Studio tab's last active sequence — taken back when the canvas panel leaves a canvas sequence active */
+  lastStudioSeq: string | null;
   setMediaView(patch: Partial<Omit<MediaViewState, "side">> & { side?: string }): void;
   /** grid selection: pool nodeIds, in click order */
   selected: string[];
@@ -74,6 +78,7 @@ export function getStudioCtx(): PluginContext | null {
 export const useStudio = create<StudioState>((set) => ({
   pool: [],
   mediaView: DEFAULT_MEDIA_VIEW,
+  lastStudioSeq: null,
   setMediaView: (patch) =>
     set((st) => {
       const { side, ...rest } = patch;
@@ -126,11 +131,37 @@ const projectIdNow = (): string => {
 
 export function clipsFromPool(nodeIds: string[]): ClipInput[] {
   const pool = useStudio.getState().pool;
-  const missing = nodeIds.filter((id) => !pool.some((e) => e.nodeId === id));
+  const docs = useTimeline.getState().docs;
+  const missing = nodeIds.filter((id) => (isSeqId(id) ? !docs.some((d) => d.id === seqIdOf(id)) : !pool.some((e) => e.nodeId === id)));
   if (missing.length > 0) {
-    throw new KernelError("NOT_FOUND", `Not in the pool: ${missing.join(", ")}.`, "Only READY videos of the OPEN canvas can join a sequence (the pool is the Studio grid).");
+    throw new KernelError("NOT_FOUND", `Not in the pool: ${missing.join(", ")}.`, "Only READY videos of the OPEN canvas can join a sequence (the pool is the Studio grid); a canvas sequence rides as seq:<id>.");
   }
-  return nodeIds.map((id) => clipInputOf(pool.find((e) => e.nodeId === id)!));
+  // 2026-09-17: a "seq:<id>" names a canvas sequence — it lands as a COMPOUND clip (its tracks deep-copied)
+  return nodeIds.map((id) => (isSeqId(id) ? compoundInputOf(docs.find((d) => d.id === seqIdOf(id))!) : clipInputOf(pool.find((e) => e.nodeId === id)!)));
+}
+
+/* ------------------------------------------------------- canvas sequences (2026-09-17) */
+
+/** the card's own canvas sequence — found, or built from the card (its trim / speed carried) and stored; `rebuild` replaces it */
+export async function ensureCanvasSequenceFor(nodeId: string, rebuild = false): Promise<TimelineDoc> {
+  const cs = canvasStore.getState();
+  const card = cs.nodes.find((n) => n.id === nodeId);
+  if (!card) throw new KernelError("NOT_FOUND", `No node "${nodeId}" on the open canvas.`, "");
+  const like: CardLike = { id: card.id, type: card.type, data: card.data as Record<string, unknown> };
+  const have = sequenceOfCard(useTimeline.getState().docs, cs.id, nodeId);
+  if (have && !rebuild) return have;
+  if (have) await deleteDoc(have.id);
+  const name = (card.data as { name?: string }).name?.trim() || `Card ${nodeId.slice(-4)}`;
+  const doc = buildCanvasSequence({ projectId: projectIdNow(), canvasId: cs.id ?? "", name, card: like });
+  await insertDoc(doc);
+  return doc;
+}
+
+export async function createCanvasSequence(name: string): Promise<TimelineDoc> {
+  const cs = canvasStore.getState();
+  const doc = buildCanvasSequence({ projectId: projectIdNow(), canvasId: cs.id ?? "", name });
+  await insertDoc(doc);
+  return doc;
 }
 
 /** Load the ACTIVE project's sequences (oldest first). Safe with no project (empty). */

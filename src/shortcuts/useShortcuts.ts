@@ -18,6 +18,7 @@ import { canvasStore } from "../state/canvasStore";
 import { lastMouse } from "../canvas/mouseTracker";
 import { dispatch } from "../kernel/commands/bus";
 import { dispatchShortcut, isEditableTarget, matchesKey } from "./keymap";
+import { hasCommand } from "../commands/ui";
 
 const asKeyboard = (name: string, params?: unknown) => void dispatch(name, params, { source: "keyboard" });
 
@@ -126,6 +127,12 @@ export function useShortcuts(): void {
       }
 
       // FP3-0: Ctrl+Space = focus the workflow — checked BEFORE the hold-to-pan space branch, which swallows every Space
+      // 2026-09-17: the timeline under the canvas (Ctrl+R by default — a plugin key; the open panel's own listener catches it first)
+      if (hasCommand("studio.toggleCanvasTimeline") && matchesKey(e, "studio.key.canvasTimeline")) {
+        asKeyboard("studio.toggleCanvasTimeline");
+        e.preventDefault();
+        return;
+      }
       if (matchesKey(e, "view.focusWorkflow")) {
         asKeyboard("view.focusWorkflow");
         e.preventDefault();

@@ -15,12 +15,14 @@ import { registerLayoutCommands } from "./layout/commands";
 import { TIMELINE_KEYS } from "./timeline/keys";
 import { armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
+import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
 import { configureStudio, initStudio, loadSequences, useStudio } from "./store";
 
 export const activate: Activate = (ctx) => {
   configureStudio(ctx);
   const tab = manifest.contributes.tabs![0];
   ctx.tabs.add({ ...tab, component: StudioView });
+  ctx.panels.add({ id: "canvas-timeline", slot: "canvas-bottom", component: CanvasTimelinePanel }); // 2026-09-17: the timeline under the canvas
   registerStudioCommands(ctx);
   registerTimelineCommands(ctx);
   registerLayoutCommands(ctx); // the dock layout: presets, splits, swaps (2026-09-13)

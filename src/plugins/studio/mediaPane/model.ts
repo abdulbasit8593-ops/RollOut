@@ -26,7 +26,7 @@ export const MEDIA_TABS: { id: MediaTabId; label: string; sidebar: (SideGroup | 
     id: "media",
     label: "Media",
     sidebar: [
-      { id: "import", label: "Import", items: [{ id: "media", label: "Media", live: true }, { id: "subprojects", label: "Subprojects" }] },
+      { id: "import", label: "Import", items: [{ id: "media", label: "Media", live: true }, { id: "subprojects", label: "Subprojects", live: true }] },
       { id: "yours", label: "Yours" },
       { id: "generate", label: "Generate" },
       { id: "spaces", label: "Spaces" },

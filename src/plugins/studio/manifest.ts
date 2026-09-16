@@ -15,7 +15,7 @@ export const manifest: PluginManifest = {
   apiVersion: 1,
   contributes: {
     tabs: [{ id: "studio", title: "Studio", order: 15, scope: "project", icon: "Clapperboard" }],
-    commands: ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.duplicateSequence", "studio.play", "studio.setMediaView", "studio.export", ...TIMELINE_COMMAND_NAMES, ...LAYOUT_COMMAND_NAMES],
+    commands: ["studio.listSequences", "studio.createSequence", "studio.addToSequence", "studio.moveClip", "studio.removeClip", "studio.renameSequence", "studio.deleteSequence", "studio.duplicateSequence", "studio.play", "studio.toggleCanvasTimeline", "studio.openCanvasSequence", "studio.createCanvasSequence", "studio.setMediaView", "studio.export", ...TIMELINE_COMMAND_NAMES, ...LAYOUT_COMMAND_NAMES],
     docs: { entry: "docs/index.md", title: "Studio" },
   },
 };

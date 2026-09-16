@@ -1,5 +1,9 @@
 # Changelog
 
+## The timeline under the canvas is a real sequence (2026-09-17)
+
+- **Ctrl+R** shows the timeline strip under the canvas (the dock makes room). A clicked video card gets its own sequence — the card as the main clip with its sound inside (the waveform along the clip's bottom), its captions as a lane, a compact player — and every Studio operation works there: more tracks, cards dropped from the canvas, compound clips, the grade. **+** makes free timelines with automatic names; the tabs row lists this canvas's sequences. Every timeline made on a canvas appears in the Studio's **Media › Subprojects** as a compound entry that drags onto a Studio timeline. The clip-timeline plugin is retired (its captions lane and waveform live in the Studio's editor now). `studio.toggleCanvasTimeline`, `studio.openCanvasSequence`, `studio.createCanvasSequence`.
+
 ## Copy one property, paste onto many; the grade in the Studio (2026-09-17)
 
 - **Studio Properties**: right-click any slider to copy that property (copies add up), copy every property, and paste onto this clip or onto every selected clip in one undo step (Ctrl+Alt+C / Ctrl+Alt+V). Every video and image clip now carries the canvas's colour grade (Adjust + HSL), baked by the compositor through the app's one WebGL renderer — the export shares it. `studio.setClips`, `studio.copyClipProps`, `studio.pasteClipProps`; `studio.setClip` takes `adjust`.

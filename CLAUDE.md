@@ -284,14 +284,23 @@
   shared with Preview.tsx) in real time via MediaRecorder (MP4 else WebM)
   or mixes audio offline to WAV (`exportRender.ts`; the pure half is
   `exportPure.ts`) - no ffmpeg, ever; the export is UI-only.
-  After the clip timeline (2026-09-16): `PanelSlot` has
-  `canvas-bottom` (a strip under the canvas, Canvas tab only; `.canvas-stage`
-  is a column, the floating chrome lives in `.canvas-stage-main`); the core
-  plugin `clip-timeline` (`src/plugins/clip-timeline/`, namespace `ctl`)
-  draws the one selected video card as captions / filmstrip / waveform
-  tracks with the shared `usePlayhead` and trim handles committing ONE
-  `trim.set`; the words are duck-typed (`data.words` + `sourceNodeId`) -
-  never a python-models literal.
+  After the canvas timeline (2026-09-17, replacing the 2026-09-16
+  clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
+  canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome
+  lives in `.canvas-stage-main`); the strip is the STUDIO's
+  `CanvasTimelinePanel` showing an ordinary TimelineDoc tagged
+  `origin { canvasId, nodeId? }` (`src/plugins/studio/canvasSequences.ts`:
+  a card's own sequence is a COPY taken on first open - trim / speed carried,
+  the sound inside the video clip; free ones from the +); Ctrl+R =
+  `studio.toggleCanvasTimeline` (the dock hides via CSS `:has`);
+  `useTimeline.activeId` is "the document being edited now" - the strip sets
+  it while it shows, StudioView takes `lastStudioSeq` back; a canvas
+  sequence rides pool id lists as `seq:<id>` and lands as a COMPOUND clip
+  (`compoundInputOf`, fresh nested ids; Media > Subprojects lists them); a
+  card dropped on the strip is FlowCanvas's `bcv:card-drop` CustomEvent
+  (core never imports the plugin's drop sink) and the card stays put; the
+  words are duck-typed (`data.words` + `sourceNodeId`) - never a
+  python-models literal.
   After the Inspector reorder (2026-09-16): the asides are
   [Adjust][subpanel][preview] - the PREVIEW is the rightmost, fixed aside
   (`.insp-preview`); the core Edit tab is retired (trim -> the canvas

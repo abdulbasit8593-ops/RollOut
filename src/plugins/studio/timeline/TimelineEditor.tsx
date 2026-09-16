@@ -75,9 +75,15 @@ export interface TimelineEditorProps {
   variant?: "studio" | "canvas";
   /** the + at the toolbar's start: a new sequence (CapCut's "New timeline") */
   onNewSequence?: () => void;
+  /** 2026-09-17: the words of the sequence's card, drawn as a lane above the tracks (the spoken one lit; click seeks) */
+  captions?: readonly { text: string; start: number; end: number }[];
 }
 
-export function TimelineEditor({ doc, variant = "studio", onNewSequence }: TimelineEditorProps) {
+const CAPTIONS_H = 30;
+
+export function TimelineEditor({ doc, variant = "studio", onNewSequence, captions }: TimelineEditorProps) {
+  const myTab = variant === "canvas" ? "canvas" : TAB_ID; // the tab this editor belongs to — its keys and its drop sink live only while that tab shows
+  const visible = useApp((s) => s.view === myTab);
   const view = useTimeline((s) => s.view);
   const selection = useTimeline((s) => s.selection);
   const transport = useTimeline((s) => s.transport);
@@ -140,7 +146,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
     };
   }, []);
   const contentW = Math.max((total + 5) * pxPerSec, 600, laneBox.w);
-  const tracksH = doc.tracks.reduce((n, t) => n + laneH(t), 0);
+  const tracksH = doc.tracks.reduce((n, t) => n + laneH(t), 0) + (captions && captions.length ? CAPTIONS_H : 0);
   const padTop = Math.max(0, Math.floor((laneBox.h - RULER_H - tracksH) / 2));
   const secAt = (clientX: number): number => {
     const box = lanesRef.current?.getBoundingClientRect();
@@ -157,6 +163,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
       const r = lanesRef.current?.getBoundingClientRect();
       return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     };
+    if (!visible) return; // 2026-09-17: two editors may be mounted (the canvas strip stays mounted under other tabs) — only the visible one owns the drag sink
     setPoolDropSink({
       hover: (x, y, preview) => {
         if (!inside(x, y)) {
@@ -177,7 +184,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
       },
     });
     return () => setPoolDropSink(null);
-  }, []);
+  }, [visible]);
 
   // the viewport width for zoom-fit
   useLayoutEffect(() => {
@@ -201,7 +208,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
   // the keyboard: every CapCut key, rebindable, one capture listener while the Studio tab shows
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (useApp.getState().view !== TAB_ID) return;
+      if (useApp.getState().view !== myTab) return;
       if (isEditableTarget(e)) return;
       if (useApp.getState().paletteOpen || useApp.getState().fullscreen) return;
       if (e.key === "Escape") {
@@ -229,7 +236,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [myTab]);
 
   /* ------------------------------------------------------------ pointer gestures */
 
@@ -504,7 +511,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
           }}
         >
           <div className="tl-ruler-corner" title="Hover a track header for + (a track above or below it)" />
-          <div className="tl-track-heads" ref={headsRef} style={{ paddingTop: padTop }}>
+          <div className="tl-track-heads" ref={headsRef} style={{ paddingTop: padTop + (captions && captions.length ? CAPTIONS_H : 0) }}>
             {doc.tracks.map((t, i) => (
               <TrackHeader key={t.id} track={t} height={laneH(t)} index={i} boundary={doc.tracks.findIndex((x) => x.main)} count={doc.tracks.length} />
             ))}
@@ -573,6 +580,20 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence }: Timel
               ))}
             </div>
             <div className="tl-tracks" style={{ paddingTop: padTop }}>
+            {captions && captions.length > 0 && (
+              <div className="tl-lane captions" style={{ height: CAPTIONS_H }} title="the card's words — the spoken one lights; click a word to go there">
+                {captions.map((w, i) => {
+                  const on = transport.playheadSec >= w.start && transport.playheadSec <= w.end + 0.05;
+                  const past = transport.playheadSec > w.end + 0.05;
+                  const width = Math.max(3, (w.end - w.start) * pxPerSec - 1);
+                  return (
+                    <button key={i} className={`tl-word${on ? " on" : past ? " past" : ""}`} style={{ left: w.start * pxPerSec, width }} title={`${w.text} · ${fmtTime(w.start)} → ${fmtTime(w.end)}`} onClick={() => seekTo(w.start)}>
+                      {width > 22 && <span className="ell">{w.text}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {doc.tracks.map((t) => (
               <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: laneH(t) }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
                 {dragClip && drag?.kind === "move" && drag.trackId === t.id && <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />}
@@ -859,7 +880,7 @@ function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onP
       title={`${clip.name} · ${fmtTime(clip.startSec)} → ${fmtTime(clipEnd(clip))} (${dur.toFixed(2)} s${clip.speed !== 1 ? `, ${clip.speed}×` : ""})`}
     >
       <span className="tl-clip-handle in" onPointerDown={(e) => onTrim(e, "in")} />
-      {clip.kind === "audio" && <ClipWave clip={clip} width={width} />}
+      {(clip.kind === "audio" || clip.kind === "video") && <ClipWave clip={clip} width={width} />}
       <span className="tl-clip-label ell">
         {clip.kind === "text" ? clip.text?.content ?? "Text" : clip.kind === "compound" ? `▣ ${clip.name} · ${clip.compound?.tracks.reduce((n, t) => n + t.clips.length, 0) ?? 0} clips` : clip.name}
         {clip.speed !== 1 && <em> {clip.speed}×</em>}

@@ -12,7 +12,10 @@ import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { clipDuration, type TimelineDoc } from "./timeline/model";
-import { addToSequence, createSequence, deleteSequence, duplicateSequence, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
+import { addToSequence, createCanvasSequence, createSequence, deleteSequence, duplicateSequence, ensureCanvasSequenceFor, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
+import { canvasSequencesOf, useCanvasTimeline } from "./canvasSequences";
+import { nextSequenceName } from "./SequenceTabs";
+import { canvasStore } from "../../state/canvasStore";
 import { MEDIA_SORTS, MEDIA_TAB_IDS, sideItemsOf, type MediaTabId } from "./mediaPane/model";
 import { exportFileName, planExport } from "./timeline/exportPure";
 import { renderAudio, renderVideo } from "./timeline/exportRender";
@@ -153,6 +156,72 @@ export function registerStudioCommands(ctx: PluginContext): void {
     async ({ sequenceId, name }) => {
       await initStudio();
       return view(await renameSequence(sequenceId, name));
+    },
+  );
+
+  // 2026-09-17: the timeline UNDER THE CANVAS — canvas sequences (a card's own, or free ones), the panel's door (Ctrl+R)
+  ctx.commands.register(
+    {
+      name: "toggleCanvasTimeline",
+      title: "Canvas timeline",
+      description: "Show or hide the timeline under the canvas (Ctrl+R): the selected video card's own sequence — its clip on the main track, sound inside it, more tracks and drops welcome — with its captions as a lane, the tabs of this canvas's sequences, and a compact player. The dock toolbar makes room while it shows.",
+      params: z.object({ open: z.boolean().optional().describe("force open (true) / hidden (false); omit to flip") }),
+      result: z.object({ open: z.boolean() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ open }) => {
+      const next = open ?? !useCanvasTimeline.getState().open;
+      useCanvasTimeline.getState().setOpen(next);
+      return { open: next };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "openCanvasSequence",
+      title: "Open a canvas sequence",
+      description: "Show a canvas sequence in the timeline under the canvas: a video card's own (`nodeId` — built on first use from the card, its trim and speed carried; `rebuild` makes it again from the card) or a sequence by id. Opens the panel.",
+      params: z.object({ nodeId: z.string().optional().describe("a video card"), sequenceId: z.string().optional().describe("a canvas sequence id"), rebuild: z.boolean().optional().describe("with nodeId: build the card's sequence again from the card") }),
+      result: z.object({ sequenceId: z.string() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    async ({ nodeId, sequenceId, rebuild }) => {
+      await initStudio();
+      let id = sequenceId;
+      if (nodeId) id = (await ensureCanvasSequenceFor(nodeId, rebuild)).id;
+      if (!id) throw new KernelError("BAD_PARAMS", "Name a video card (nodeId) or a sequence (sequenceId).", "");
+      const doc = docOf(id);
+      if (!doc.origin) throw new KernelError("BAD_PARAMS", `"${doc.name}" is a Studio sequence, not a canvas one.`, "Open it on the Studio tab (studio.openSequence).");
+      const st = useCanvasTimeline.getState();
+      st.setActive(id);
+      if (!st.open) st.setOpen(true);
+      return { sequenceId: id };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "createCanvasSequence",
+      title: "New canvas timeline",
+      description: "A new free sequence under the canvas (named for you unless given — \"Timeline 01\" …), opened at once; drop cards onto it. It appears in the Studio's Media › Subprojects as a compound entry.",
+      params: z.object({ name: z.string().min(1).optional() }),
+      result: z.object({ sequenceId: z.string(), name: z.string() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    async ({ name }) => {
+      await initStudio();
+      const mine = canvasSequencesOf(useTimeline.getState().docs, canvasStore.getState().id);
+      const doc = await createCanvasSequence(name ?? nextSequenceName(mine.map((d) => d.name)));
+      const st = useCanvasTimeline.getState();
+      st.setActive(doc.id);
+      if (!st.open) st.setOpen(true);
+      return { sequenceId: doc.id, name: doc.name };
     },
   );
 

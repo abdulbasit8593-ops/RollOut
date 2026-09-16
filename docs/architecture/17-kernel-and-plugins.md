@@ -777,6 +777,16 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### The canvas timeline becomes a sequence (2026-09-17)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-17 | The strip under the canvas is the Studio's (`CanvasTimelinePanel` in the studio plugin; the clip-timeline plugin retired) and shows an ordinary TimelineDoc tagged `origin { canvasId, nodeId? }` | The user: each video's timeline takes more tracks and drops and becomes a compound in the Studio — that IS the Studio's document; two engines would drift | Keeping a second, card-only timeline |
+| 2026-09-17 | A card's sequence is a COPY taken when it first opens (trim / speed carried; "Rebuild from the card" takes it again); the card's own trim stays the card's | Two sources of truth are honest only when the copy moment is visible | Live mirroring card ↔ clip |
+| 2026-09-17 | `useTimeline.activeId` is "the document being edited now": the canvas strip sets it while it shows, the Studio tab takes its `lastStudioSeq` back | One transport, one selection, every studio.* default — no second store | A parallel canvas transport |
+| 2026-09-17 | Canvas sequences ride pool id lists as `seq:<id>` and land as COMPOUND clips (`compoundInputOf`, tracks deep-copied) | The Media pane's drag and `studio.addClips` keep one shape | A separate add-sequence command |
+| 2026-09-17 | A card dropped on the strip is a DOM CustomEvent (`bcv:card-drop`) from FlowCanvas; the card stays where it was | Core must not import the plugin's drop sink | Core importing `poolDrag` |
+
 ### Properties copy / paste and the clip grade (2026-09-17)
 
 | Date | Decision | Why | Alternatives rejected |
@@ -818,8 +828,8 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | Date | Decision | Why | Alternatives rejected |
 | --- | --- | --- | --- |
 | 2026-09-16 | A third panel slot, `canvas-bottom` (a strip under the canvas, Canvas tab only; the stage became a column with the floating chrome in `.canvas-stage-main`) | The user: the timeline sits where the bottom toolbar is, on the canvas — not in the Inspector, not on every tab | Reusing shell-bottom (every tab); a floating overlay |
-| 2026-09-16 | The clip timeline is its own plugin (`clip-timeline`, namespace `ctl`), not part of the Studio | It edits a CARD's data (`trim.set`), the Studio edits a timeline document; the words come duck-typed (`data.words` + `sourceNodeId`) so it never names the python-models plugin | A Studio pane; a core panel |
-| 2026-09-16 | The playhead is the Inspector's shared one (`usePlayhead`) | One time for the preview, the word list, the strip; a click here seeks the preview | A second transport |
+| 2026-09-16 | ~~The clip timeline is its own plugin (`clip-timeline`, namespace `ctl`), not part of the Studio~~ — REVERSED 2026-09-17 (see "The canvas timeline becomes a sequence" above): the strip is the Studio's and shows a real sequence | The user's next batch made each video's timeline a multi-track document with drops and compounds — the Studio's document | — |
+| 2026-09-16 | The words come duck-typed (`data.words` + `sourceNodeId`) so the strip never names the python-models plugin | A plugin literal in another plugin would couple them | Importing python-models |
 
 ### The Inspector reordered, tags (2026-09-16)
 

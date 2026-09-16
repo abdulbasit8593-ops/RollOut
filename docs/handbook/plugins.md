@@ -74,7 +74,7 @@ export const activate: Activate = (ctx) => {
 | `ctx.tabs.add({ id, title, order?, scope?, icon?, iconOnly?, component })` | a top-bar tab | rendered by the shell while it is the visible view; `view.set` accepts its id |
 | `ctx.ui.overlay(id, component)` | mounted once at the app shell (pickers, modals) | — |
 | `ctx.ui.toast(msg, level?)` | a toast | — |
-| `ctx.panels.add({ id, slot: "canvas-right" \| "shell-bottom" \| "canvas-bottom", component })` | a panel beside the canvas (the Inspector), a drawer above the shell bar on every tab (the Terminal), or a strip under the canvas on the Canvas tab (the clip timeline, 2026-09-16) | — |
+| `ctx.panels.add({ id, slot: "canvas-right" \| "shell-bottom" \| "canvas-bottom", component })` | a panel beside the canvas (the Inspector), a drawer above the shell bar on every tab (the Terminal), or a strip under the canvas on the Canvas tab (the Studio's canvas timeline, 2026-09-17) | — |
 | `ctx.nodeTypes.register(manifest, components, executor?)` | a node type (see node-types.md) | the components register under the names the manifest uses; `gen.run` on such a node runs the executor inside a kernel run under your id |
 | `ctx.dataTypes.register(m)` | a data type | — |
 | `ctx.themes.register({ id, name, tokens, fontFaces?, css? })` | a theme (see theming.md) | — |
@@ -121,7 +121,7 @@ KernelError { code: "CONFIG_MISSING", message: 'WeatherGen needs "API key" to be
 | `terminal` | panel `canvas-right`, 3 commands | the log SERVICE stays always-on; only the panel is the plugin |
 | `docs-hub` | tab `docs-hub`, 3 commands, event `docsHub.indexed` | one search over the handbook + every enabled plugin's docs (Phase 8) |
 | `library` | global tab `library`, left-dock panel `library`, Inspector section `library-meta`, settings card `library-hygiene`, 5 commands, database `broll-library` | FP1-6: a converted SLICE — core reaches it only through the seam `src/state/libraryAccess.ts` (Documents, the rename mirror, the fullscreen viewer, the controller); its data model is protocol; the clip editor went, the preview pane is MediaView; its docs are the plugin's `docs/index.md` |
-| `studio` | project tab `studio`, 74 commands (timeline, layout, Media pane, compound clips, export, clip properties), database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): every KERNEL interaction via the public ctx (zero kernel singletons) — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run; its app-layer exceptions are named in its docs |
+| `studio` | project tab `studio`, 77 commands (timeline, layout, Media pane, compound clips, export, clip properties, the canvas timeline) + the canvas-bottom panel, database `broll-studio` | THE REFERENCE PLUGIN (Phase 9): every KERNEL interaction via the public ctx (zero kernel singletons) — the pool via `ctx.media.pool()`, sequences, playback as one cancellable run; its app-layer exceptions are named in its docs |
 
 Documents and the Canvas are not plugins yet — their coupling inventories are in chapter 17 (the Phase 10+ backlog; the Library's entry closed in FP1-6).
 

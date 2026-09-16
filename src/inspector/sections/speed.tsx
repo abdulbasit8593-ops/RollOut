@@ -3,7 +3,7 @@
  * tab the user retired): the snapping speed slider whose readout is
  * editable. The live value goes to useLiveEdit (the preview follows, no
  * store write); the commit dispatches `speed.set` (one undo step — I19).
- * Trimming moved to the canvas timeline (the clip-timeline plugin).
+ * Trimming moved to the canvas timeline (the Studio's strip under the canvas).
  */
 import { useEffect } from "react";
 import { run } from "../../commands/ui";

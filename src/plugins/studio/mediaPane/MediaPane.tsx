@@ -39,6 +39,10 @@ import { useStudio } from "../store";
 import { poolDropSink } from "../timeline/poolDrag";
 import { startPointerDrag } from "../pointerDrag";
 import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
+import { useTimeline } from "../timeline/store";
+import { docDuration, type TimelineDoc } from "../timeline/model";
+import { SEQ_PREFIX } from "../canvasSequences";
+import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 
 const TAB_ICONS: Record<MediaTabId, typeof VideoIcon> = {
   media: VideoIcon,
@@ -192,6 +196,65 @@ function PoolBody() {
   );
 }
 
+/** 2026-09-17: a canvas sequence in the Media pane — a COMPOUND entry: drag it onto the timeline (a compound clip), double-click adds it to the main track */
+function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
+  const first = doc.tracks.flatMap((t) => t.clips).find((c) => c.posterKey);
+  const posterUrl = usePosterUrl(first?.posterKey);
+  const clips = doc.tracks.reduce((n, t) => n + t.clips.length, 0);
+  const id = `${SEQ_PREFIX}${doc.id}`;
+  return (
+    <div
+      className={`studio-card compound ${list ? "list" : ""}`}
+      onPointerDown={(ev) => {
+        if (ev.button !== 0) return;
+        startPointerDrag(ev, {
+          label: `▣ ${doc.name}`,
+          image: posterUrl,
+          onMove: (mv) => poolDropSink()?.hover(mv.clientX, mv.clientY, { posterUrl, durationSec: docDuration(doc) }),
+          onDrop: (mv) => poolDropSink()?.drop(mv.clientX, mv.clientY, [id]),
+          onEnd: () => poolDropSink()?.leave(),
+        });
+      }}
+      onDoubleClick={() => void run("studio.addClips", { nodeIds: [id] })}
+      title={`${doc.name} — a timeline made on the canvas: ${clips} clip${clips === 1 ? "" : "s"}, ${formatDuration(docDuration(doc))}. Drag it onto the timeline (a compound clip); double-click adds it to the main track`}
+    >
+      <div className="lib-thumb" style={list ? undefined : { aspectRatio: "9 / 16" }}>
+        {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
+        <span className="studio-compound-badge" title="a compound (a timeline made on the canvas)">
+          <StackIcon size={11} weight="fill" /> {clips}
+        </span>
+        <span className="dur">{formatDuration(docDuration(doc))}</span>
+      </div>
+      <div className="studio-card-text">
+        <div className="studio-card-name ell">{doc.name}</div>
+        {list && <div className="studio-card-meta ell">compound · {clips} clips · made on the canvas</div>}
+      </div>
+    </div>
+  );
+}
+
+function SubprojectsBody() {
+  const docs = useTimeline((s) => s.docs);
+  const mv = useStudio((s) => s.mediaView);
+  const mine = docs.filter((d) => d.origin);
+  return (
+    <div className="tl-pool">
+      <div className="mp-heading">
+        Timelines made on the canvas <em>{mine.length}</em>
+      </div>
+      {mine.length === 0 ? (
+        <div className="lib-note mp-empty">Press Ctrl+R on the canvas: every video card gets its own timeline there, and + makes free ones. They appear here as compound clips to drag onto a Studio timeline.</div>
+      ) : (
+        <div className={`studio-grid${mv.layout === "list" ? " list" : ""}`}>
+          {mine.map((d) => (
+            <SequenceCard key={d.id} doc={d} list={mv.layout === "list"} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Placeholder({ tab, item }: { tab: string; item: string }) {
   return (
     <div className="mp-placeholder">
@@ -243,7 +306,7 @@ export function MediaPane() {
             ),
           )}
         </div>
-        <div className="mp-main">{item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
+        <div className="mp-main">{item?.id === "subprojects" && tab.id === "media" ? <SubprojectsBody /> : item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
       </div>
     </div>
   );

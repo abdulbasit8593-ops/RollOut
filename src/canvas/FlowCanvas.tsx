@@ -245,6 +245,7 @@ export function FlowCanvas() {
   const handActive = tool === "hand" || spaceHeld;
   const zoomActive = tool === "zoom" && !spaceHeld; // Figma's Z tool: the overlay takes the pointer
   const connectFrom = useRef<string | null>(null);
+  const dragStart = useRef<{ id: string; x: number; y: number } | null>(null);
   const rfStore = useStoreApi();
   useCanvasGestures(rfStore); // 2026-09-16: every wheel / pinch over the canvas (scroll pans, Ctrl + wheel and pinch zoom, smoothed)
   const selIdsJoined = useCanvas((s) => s.nodes.filter((n) => n.selected).map((n) => n.id).join(","));
@@ -528,11 +529,24 @@ export function FlowCanvas() {
           setInteracting(false);
           canvasStore.getState().setViewport(viewport);
         }}
-        onNodeDragStart={() => {
+        onNodeDragStart={(_e, node) => {
           canvasStore.getState().snapshot(); // one undo step per drag
           setInteracting(true);
+          dragStart.current = { id: node.id, x: node.position.x, y: node.position.y };
         }}
-        onNodeDragStop={() => setInteracting(false)}
+        onNodeDragStop={(e, node) => {
+          setInteracting(false);
+          // 2026-09-17: a card released over the timeline strip under the canvas DROPS there (the strip's own event; the plugin listens) and stays where it was
+          const me = e as unknown as { clientX?: number; clientY?: number };
+          if (typeof me.clientX !== "number" || typeof me.clientY !== "number") return;
+          const under = typeof document !== "undefined" ? document.elementFromPoint(me.clientX, me.clientY)?.closest?.(".canvas-tl-open .tl-lanes") : null;
+          const start = dragStart.current;
+          dragStart.current = null;
+          if (!under || !start || start.id !== node.id) return;
+          const ids = node.selected ? canvasStore.getState().nodes.filter((n) => n.selected).map((n) => n.id) : [node.id];
+          canvasStore.getState().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => (n.id === node.id ? { ...n, position: { x: start.x, y: start.y } } : n)) }), { snapshot: false });
+          (under.closest(".canvas-tl-open") ?? under).dispatchEvent(new CustomEvent("bcv:card-drop", { detail: { nodeIds: ids, x: me.clientX, y: me.clientY }, bubbles: true }));
+        }}
         onSelectionDragStart={() => {
           canvasStore.getState().snapshot();
           setInteracting(true);

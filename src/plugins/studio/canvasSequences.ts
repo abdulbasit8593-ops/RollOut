@@ -1,0 +1,146 @@
+/**
+ * Canvas sequences (2026-09-17): timelines that live UNDER THE CANVAS. Every
+ * video card gets its own (made the first time its timeline opens — the card
+ * as the main clip, its trim and speed carried over, its sound inside the
+ * clip like CapCut); the + makes free ones ("Timeline 01" …). They are
+ * ordinary TimelineDocs tagged with `origin { canvasId, nodeId? }`, so every
+ * studio.* command edits them; the Studio tab lists them in its Media pane as
+ * COMPOUND entries (Subprojects) that drop onto a Studio timeline as compound
+ * clips. The panel's UI state (open, which one shows) is this store; the
+ * pure helpers are tested headless.
+ */
+import { create } from "zustand";
+import { handleOf } from "../../kernel/media/pool";
+import { newId } from "../../utils/ids";
+import { effectiveSpeed, effectiveTrim, clipDuration as cardDuration } from "../../media/editSchema";
+import { docDuration, mainTrack, type CompoundContent, type TimelineDoc, type Track } from "./timeline/model";
+import { addClip, createDoc, type ClipInput } from "./timeline/ops";
+
+const KEY = "bcv:canvas-timeline";
+
+interface CanvasTimelineState {
+  open: boolean;
+  /** the canvas sequence the panel shows (null = the selected card's, or the first) */
+  activeId: string | null;
+  setOpen: (open: boolean) => void;
+  setActive: (id: string | null) => void;
+}
+
+function readOpen(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+export const useCanvasTimeline = create<CanvasTimelineState>((set) => ({
+  open: readOpen(),
+  activeId: null,
+  setOpen: (open) => {
+    try {
+      localStorage.setItem(KEY, open ? "open" : "closed");
+    } catch {
+      /* private mode */
+    }
+    set({ open });
+  },
+  setActive: (activeId) => set({ activeId }),
+}));
+
+export interface CardLike {
+  id: string;
+  type?: string;
+  data: Record<string, unknown>;
+}
+
+/** the card as a clip: its bytes by handle, its trim as the source window, its speed, its poster and name */
+export function clipInputOfCard(card: CardLike): ClipInput | null {
+  const d = card.data as { name?: string; posterKey?: string; blobKey?: string; path?: string; ephemeral?: boolean; durationSec?: number; mediaDurationSec?: number; trim?: { inSec: number; outSec: number }; speed?: number };
+  const handle = handleOf(d);
+  if (!handle) return null;
+  const duration = cardDuration(d) ?? undefined;
+  const trim = effectiveTrim(d, duration ?? null);
+  const input: ClipInput = { kind: "video", handle, nodeId: card.id, name: d.name?.trim() || card.id, speed: effectiveSpeed(d) };
+  if (d.posterKey) input.posterKey = d.posterKey;
+  if (duration) input.sourceDurationSec = duration;
+  if (Number.isFinite(trim.inSec)) input.inSec = trim.inSec;
+  if (Number.isFinite(trim.outSec)) input.outSec = trim.outSec;
+  if (card.type === "genVideo") input.requested = true;
+  return input;
+}
+
+/** a new canvas sequence document (not yet stored): a card's own (its clip on the main track) or a free one */
+export function buildCanvasSequence(p: { projectId: string; canvasId: string; name: string; card?: CardLike; now?: number }): TimelineDoc {
+  const now = p.now ?? Date.now();
+  let doc = createDoc({ id: newId("seq"), projectId: p.projectId, name: p.name, now, origin: { canvasId: p.canvasId, ...(p.card ? { nodeId: p.card.id } : {}) } });
+  if (p.card) {
+    const input = clipInputOfCard(p.card);
+    if (input) doc = addClip(doc, mainTrack(doc)!.id, input).doc;
+  }
+  return doc;
+}
+
+export const isCanvasSequence = (d: TimelineDoc): boolean => !!d.origin;
+export const canvasSequencesOf = (docs: readonly TimelineDoc[], canvasId: string | null): TimelineDoc[] => docs.filter((d) => d.origin && d.origin.canvasId === canvasId);
+export const sequenceOfCard = (docs: readonly TimelineDoc[], canvasId: string | null, nodeId: string): TimelineDoc | undefined => docs.find((d) => d.origin && d.origin.canvasId === canvasId && d.origin.nodeId === nodeId);
+/** the Studio tab's own sequences — the ones with no canvas origin */
+export const studioSequencesOf = (docs: readonly TimelineDoc[]): TimelineDoc[] => docs.filter((d) => !d.origin);
+
+/** a sequence as a compound-clip input: its tracks deep-copied with fresh ids, the span as the source, the first video's poster */
+export function compoundInputOf(doc: TimelineDoc): ClipInput {
+  const tracks: Track[] = doc.tracks.map((t) => ({ ...structuredClone(t), id: newId("trk"), main: undefined, locked: false, clips: t.clips.map((c) => ({ ...structuredClone(c), id: newId("clip"), keyframes: c.keyframes.map((k) => ({ ...k, id: newId("kf") })) })) }));
+  const compound: CompoundContent = { tracks: tracks.map((t) => Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) as Track) };
+  const first = doc.tracks.flatMap((t) => t.clips).find((c) => c.posterKey);
+  const span = Math.max(0.05, docDuration(doc));
+  const input: ClipInput = { kind: "compound", name: doc.name, compound, outSec: span, sourceDurationSec: span, sequenceId: doc.id };
+  if (first?.posterKey) input.posterKey = first.posterKey;
+  return input;
+}
+
+/** "seq:<id>" — how a canvas sequence rides a pool-style id list (a Media drag, studio.addClips / dropClips) */
+export const SEQ_PREFIX = "seq:";
+export const isSeqId = (id: string): boolean => id.startsWith(SEQ_PREFIX);
+export const seqIdOf = (id: string): string => id.slice(SEQ_PREFIX.length);
+
+/* ------------------------------------------------------------ captions: the words of a card (moved from the clip-timeline plugin) */
+
+export interface Word {
+  text: string;
+  start: number;
+  end: number;
+  prob?: number;
+}
+
+const isWords = (v: unknown): v is Word[] => Array.isArray(v) && v.every((w) => w && typeof w === "object" && typeof (w as Word).start === "number" && typeof (w as Word).end === "number" && typeof (w as Word).text === "string");
+
+/**
+ * The words of a video card: its own (a Word-timeline card carries them), or
+ * those of a card that transcribed it (any node whose data has `words` and
+ * `sourceNodeId` = this card — duck-typed, no plugin literal). The newest
+ * transcription wins when several exist.
+ */
+export function wordsFor(node: CardLike, nodes: readonly CardLike[]): Word[] {
+  if (isWords(node.data.words)) return node.data.words;
+  let best: { words: Word[]; at: number } | null = null;
+  for (const n of nodes) {
+    if (n.id === node.id || n.data.sourceNodeId !== node.id || !isWords(n.data.words)) continue;
+    const at = typeof n.data.transcribedAt === "number" ? n.data.transcribedAt : 0;
+    if (!best || at > best.at) best = { words: n.data.words, at };
+  }
+  return best?.words ?? [];
+}
+
+/** the index of the word spoken at t (a 50 ms grace after a word), or −1 */
+export function wordAt(words: readonly Word[], t: number): number {
+  let lo = 0;
+  let hi = words.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const w = words[mid];
+    if (t < w.start) hi = mid - 1;
+    else if (t > w.end + 0.05) lo = mid + 1;
+    else return mid;
+  }
+  return -1;
+}

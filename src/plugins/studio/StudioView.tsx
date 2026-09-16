@@ -16,6 +16,7 @@ import { run } from "../../commands/ui";
 import { useStudio } from "./store";
 import { MediaPane } from "./mediaPane/MediaPane";
 import { SequenceTabs, nextSequenceName } from "./SequenceTabs";
+import { studioSequencesOf } from "./canvasSequences";
 import { useTimeline } from "./timeline/store";
 import { Preview } from "./timeline/Preview";
 import { Properties } from "./timeline/Properties";
@@ -38,15 +39,23 @@ function NoSequence({ onCreate }: { onCreate: () => void }) {
 
 export function StudioView() {
   const selected = useStudio((s) => s.selected);
-  const docs = useTimeline((s) => s.docs);
+  const allDocs = useTimeline((s) => s.docs);
+  const docs = studioSequencesOf(allDocs); // 2026-09-17: the canvas's own sequences live under the canvas, not in these tabs
   const activeId = useTimeline((s) => s.activeId);
   const active = docs.find((d) => d.id === activeId) ?? null;
   const root = useStudioLayout((s) => s.root);
 
-  // the first sequence opens itself; a deleted active one falls back
+  // the first sequence opens itself; a deleted active one falls back; a CANVAS sequence left active by the canvas panel gives way to the Studio's last
   useEffect(() => {
-    if (!active && docs.length > 0) useTimeline.getState().setActive(docs[0].id);
-  }, [active, docs]);
+    if (active) {
+      useStudio.setState({ lastStudioSeq: active.id });
+      return;
+    }
+    const last = useStudio.getState().lastStudioSeq;
+    const next = docs.find((d) => d.id === last) ?? docs[0];
+    if (next) useTimeline.getState().setActive(next.id);
+    else if (activeId && allDocs.some((d) => d.id === activeId && d.origin)) useTimeline.getState().setActive(null);
+  }, [active, docs, activeId, allDocs]);
 
   // 2026-09-17: CapCut's +: a new timeline named for the user ("Timeline 01" …), opened at once; the Media selection rides in
   const create = () => {
