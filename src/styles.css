@@ -2983,3 +2983,17 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .studio-export-btn { display: inline-flex; align-items: center; gap: 5px; }
 .studio-export-btn:disabled { opacity: 0.4; cursor: default; }
 
+/* 2026-09-17: the Timeline pane = the sequence tabs row + the editor; the Studio top bar is gone */
+.tl-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.tl-pane .tl-editor { flex: 1 1 auto; border-top: 0; }
+.seq-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; flex: 0 0 auto; }
+.seq-tab { display: flex; align-items: center; max-width: 180px; min-width: 84px; padding: 5px 12px; font-size: 11.5px; color: var(--text-dim); border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; cursor: pointer; user-select: none; }
+.seq-tab:hover { color: var(--text); background: var(--panel-2); }
+.seq-tab.on { color: var(--text-bright); background: var(--bg-sunken); border-color: var(--border); }
+.seq-tab .ell { min-width: 0; }
+.seq-tab-edit { width: 120px; background: var(--bg-well); border: 1px solid var(--accent); border-radius: 4px; color: var(--text); font: inherit; font-size: 11.5px; padding: 1px 4px; outline: 0; }
+.seq-tab-add { display: inline-grid; place-items: center; width: 26px; margin: 2px 0 4px 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer; }
+.seq-tab-add:hover { color: var(--text); background: var(--panel-2); }
+.tl-preview-bar .icon-btn { width: 22px; height: 22px; }
+.studio-export-btn.tl-tool { color: var(--accent); }
+

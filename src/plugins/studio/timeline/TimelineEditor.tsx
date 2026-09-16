@@ -26,12 +26,8 @@ import { LockOpen } from "@phosphor-icons/react/dist/csr/LockOpen";
 import { Magnet } from "@phosphor-icons/react/dist/csr/Magnet";
 import { MagnifyingGlassMinus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
 import { MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
-import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
-import { Play } from "@phosphor-icons/react/dist/csr/Play";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { Scissors } from "@phosphor-icons/react/dist/csr/Scissors";
-import { SkipBack } from "@phosphor-icons/react/dist/csr/SkipBack";
-import { SkipForward } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { Snowflake } from "@phosphor-icons/react/dist/csr/Snowflake";
 import { SpeakerSimpleHigh } from "@phosphor-icons/react/dist/csr/SpeakerSimpleHigh";
 import { SpeakerSimpleSlash } from "@phosphor-icons/react/dist/csr/SpeakerSimpleSlash";
@@ -50,6 +46,7 @@ import { TIMELINE_KEYS } from "./keys";
 import { manifest } from "../manifest";
 import { clipDuration, clipEnd, cutPoints, docDuration, snapTo, type Clip, type TimelineDoc, type Track } from "./model";
 import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, seekTo, useTimeline } from "./store";
+import { ExportButton, LayoutButton } from "../topActions";
 
 const HEADER_W = 148;
 const RULER_H = 26;
@@ -72,7 +69,15 @@ type Drag =
   | { kind: "trim"; clipId: string; edge: "in" | "out"; startX: number; origin: Clip; dSec: number; snapped: number | null }
   | { kind: "scrub"; startX: number };
 
-export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
+export interface TimelineEditorProps {
+  doc: TimelineDoc;
+  /** studio = the Studio tab (Export + Layout icons at the toolbar's tail); canvas = the strip under the canvas (2026-09-17) */
+  variant?: "studio" | "canvas";
+  /** the + at the toolbar's start: a new sequence (CapCut's "New timeline") */
+  onNewSequence?: () => void;
+}
+
+export function TimelineEditor({ doc, variant = "studio", onNewSequence }: TimelineEditorProps) {
   const view = useTimeline((s) => s.view);
   const selection = useTimeline((s) => s.selection);
   const transport = useTimeline((s) => s.transport);
@@ -403,6 +408,14 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
   return (
     <div className="tl-editor">
       <div className="tl-toolbar">
+        {onNewSequence && (
+          <>
+            <ToolButton title="New timeline — a fresh sequence, named for you (double-click its tab to rename)" onClick={onNewSequence}>
+              <Plus size={15} />
+            </ToolButton>
+            <span className="tl-sep" />
+          </>
+        )}
         <ToolButton title="Undo (Ctrl+Z)" onClick={() => void run("history.undo")} key={`u${undoDepth}`}>
           <ArrowUUpLeft size={15} />
         </ToolButton>
@@ -458,19 +471,7 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
           <Eye size={15} weight={doc.settings.previewAxis ? "fill" : "regular"} />
         </ToolButton>
         <span className="grow" />
-        <ToolButton title="To the start (Home)" onClick={() => void run("studio.seek", { to: "start" })}>
-          <SkipBack size={15} />
-        </ToolButton>
-        <ToolButton title={transport.playing ? "Pause (Space)" : "Play (Space)"} onClick={() => void run("studio.togglePlay")}>
-          {transport.playing ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />}
-        </ToolButton>
-        <ToolButton title="To the end (End)" onClick={() => void run("studio.seek", { to: "end" })}>
-          <SkipForward size={15} />
-        </ToolButton>
-        <span className="tl-time mono" title="playhead · length">
-          {fmtTime(transport.playheadSec)} <em>/ {fmtTime(docDuration(doc))}</em>
-        </span>
-        <span className="tl-sep" />
+        {/* 2026-09-17: the transport buttons and the time readout left the toolbar (the player's bar has them; Space plays) */}
         <ToolButton title="Zoom out (Ctrl+−)" onClick={() => void run("studio.zoom", { factor: 1 / 1.5 })}>
           <MagnifyingGlassMinus size={15} />
         </ToolButton>
@@ -481,6 +482,13 @@ export function TimelineEditor({ doc }: { doc: TimelineDoc }) {
         <ToolButton title="Fit the whole timeline (Shift+Z)" onClick={() => void run("studio.zoomFit")}>
           <span className="tl-glyph">⤢</span>
         </ToolButton>
+        {variant === "studio" && (
+          <>
+            <span className="tl-sep" />
+            <ExportButton active={doc} />
+            <LayoutButton />
+          </>
+        )}
       </div>
 
       <div className="tl-body">

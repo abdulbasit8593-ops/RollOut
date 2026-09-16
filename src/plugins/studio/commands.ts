@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { clipDuration, type TimelineDoc } from "./timeline/model";
-import { addToSequence, createSequence, deleteSequence, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
+import { addToSequence, createSequence, deleteSequence, duplicateSequence, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
 import { MEDIA_SORTS, MEDIA_TAB_IDS, sideItemsOf, type MediaTabId } from "./mediaPane/model";
 import { exportFileName, planExport } from "./timeline/exportPure";
 import { renderAudio, renderVideo } from "./timeline/exportRender";
@@ -153,6 +153,25 @@ export function registerStudioCommands(ctx: PluginContext): void {
     async ({ sequenceId, name }) => {
       await initStudio();
       return view(await renameSequence(sequenceId, name));
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "duplicateSequence",
+      title: "Duplicate a sequence",
+      description: "A copy of a sequence with fresh ids (named \"<name> copy\" unless a name is given); the copy opens.",
+      params: z.object({ sequenceId: z.string(), name: z.string().min(1).optional() }),
+      result: SequenceShape,
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
+    async ({ sequenceId, name }) => {
+      await initStudio();
+      const copy = await duplicateSequence(sequenceId, name);
+      useTimeline.getState().setActive(copy.id);
+      return view(copy);
     },
   );
 

@@ -199,6 +199,23 @@ export async function deleteSequence(id: string): Promise<void> {
   await deleteDoc(id);
 }
 
+/** 2026-09-17: a copy of a sequence (fresh ids everywhere; "<name> copy") */
+export async function duplicateSequence(id: string, name?: string): Promise<TimelineDoc> {
+  const src = docOf(id);
+  const now = Date.now();
+  const copy: TimelineDoc = {
+    ...structuredClone(src),
+    id: newId("seq"),
+    name: name?.trim() || `${src.name} copy`,
+    tracks: src.tracks.map((t) => ({ ...structuredClone(t), id: newId("trk"), clips: t.clips.map((c) => ({ ...structuredClone(c), id: newId("clip"), keyframes: c.keyframes.map((k) => ({ ...k, id: newId("kf") })) })) })),
+    markers: src.markers.map((m) => ({ ...m, id: newId("mk") })),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await insertDoc(copy);
+  return copy;
+}
+
 /** The project.delete cascade (L5): remove that project's sequences; answers how many went. */
 export async function deleteSequencesForProject(projectId: string): Promise<number> {
   return deleteTimelinesForProject(projectId);

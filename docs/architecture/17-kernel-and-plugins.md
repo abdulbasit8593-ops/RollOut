@@ -777,6 +777,12 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### Studio: the timeline tabs (2026-09-17)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-17 | The Studio top bar is retired: sequence tabs at the top of the Timeline pane, + in the toolbar, Export / Layout as toolbar icons, the transport in the player's bar | The user: CapCut's arrangement — the tabs row between Media and the timeline, auto-named timelines, fewer buttons on the toolbar | Keeping a top bar |
+
 ### Workers never starve the UI (2026-09-16)
 
 | Date | Decision | Why | Alternatives rejected |

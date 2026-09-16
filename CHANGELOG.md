@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio: CapCut's timeline tabs, no top bar (2026-09-17)
+
+- The Studio's top bar is gone. The **+** at the start of the timeline toolbar makes a new timeline named for you ("Timeline 01" …); the **tabs row** at the top of the Timeline pane lists them (click opens, double-click renames, right-click Rename / Duplicate / Delete). **Export** and **Layout** are icons at the toolbar's tail; the transport buttons and the time readout moved to the player's bar. `studio.duplicateSequence`.
+
 ## Workers never freeze the app (2026-09-16)
 
 - A transcription froze the UI and the laptop: the Python worker ran at normal priority with a thread on every core. Every worker now spawns BELOW NORMAL priority, the model maths gets half the cores minus one (`THREADS`, reported by `py.info`), the loaded Whisper model stays cached between tasks, and the card takes at most five progress patches a second.

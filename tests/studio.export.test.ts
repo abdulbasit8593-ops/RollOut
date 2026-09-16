@@ -66,3 +66,13 @@ describe("the command", () => {
     for (const n of ["studio.export", "studio.makeCompound", "studio.explodeCompound", "studio.setMediaView"]) expect(manifest.contributes.commands).toContain(n);
   });
 });
+
+describe("the sequence tabs (2026-09-17)", () => {
+  it("nextSequenceName hands out Timeline 01, 02 … skipping names in use (case-insensitive)", async () => {
+    const { nextSequenceName } = await import("../src/plugins/studio/SequenceTabs");
+    expect(nextSequenceName([])).toBe("Timeline 01");
+    expect(nextSequenceName(["Timeline 01", "timeline 02", "My cut"])).toBe("Timeline 03");
+    expect(nextSequenceName(["Timeline 02"])).toBe("Timeline 01");
+    expect(nextSequenceName([], "Sequence")).toBe("Sequence 01");
+  });
+});

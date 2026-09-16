@@ -13,6 +13,11 @@
  * mix: volume from the clip (keyframed), muted while scrubbing.
  */
 import { useEffect, useRef, useState } from "react";
+import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
+import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
+import { SkipBackIcon } from "@phosphor-icons/react/dist/csr/SkipBack";
+import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
+import { run } from "../../../commands/ui";
 import { acquireVideoSlot } from "../../../kernel/media/videoSlots";
 import { handleId, type MediaHandle } from "../../../kernel/protocol/media";
 import { fmtTime } from "../../../inspector/format";
@@ -220,6 +225,15 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
         {under.length === 0 && <div className="tl-preview-empty">{total === 0 ? "Add clips from the pool to see them here" : "Nothing at the playhead"}</div>}
       </div>
       <div className="tl-preview-bar">
+        <button className="icon-btn" title="To the start (Home)" onClick={() => void run("studio.seek", { to: "start" })}>
+          <SkipBackIcon size={12} />
+        </button>
+        <button className="icon-btn" title={playing ? "Pause (Space)" : "Play (Space)"} onClick={() => void run("studio.togglePlay")}>
+          {playing ? <PauseIcon size={12} weight="fill" /> : <PlayIcon size={12} weight="fill" />}
+        </button>
+        <button className="icon-btn" title="To the end (End)" onClick={() => void run("studio.seek", { to: "end" })}>
+          <SkipForwardIcon size={12} />
+        </button>
         <span className="mono">{fmtTime(shown)}</span>
         <em>/ {fmtTime(total)}</em>
         {playing && <span className="tl-rate">{rate === 1 ? "▶" : `${rate < 0 ? "◀" : "▶"} ${Math.abs(rate)}×`}</span>}
