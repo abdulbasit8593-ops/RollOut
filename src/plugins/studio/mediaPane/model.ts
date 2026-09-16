@@ -86,7 +86,7 @@ export function haystackOf(e: PoolEntry): string {
 
 /** the pool as the pane shows it: every query word must match; then the sort */
 export function filterPool(pool: PoolEntry[], view: Pick<MediaViewState, "query" | "sort" | "dir">): PoolEntry[] {
-  const words = view.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = (view.query ?? "").toLowerCase().split(/\s+/).filter(Boolean); // a defensive read: a missing query never crashes the pane
   const hits = words.length ? pool.filter((e) => {
     const hay = haystackOf(e);
     return words.every((w) => hay.includes(w));

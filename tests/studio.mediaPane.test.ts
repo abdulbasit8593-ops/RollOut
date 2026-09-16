@@ -61,6 +61,10 @@ describe("the view state", () => {
     expect(useStudio.getState().mediaView).toMatchObject({ tab: "audio", side: { media: "media", audio: "extracted" }, query: "beach", layout: "list" });
     useStudio.getState().setMediaView({ tab: "media" });
     expect(useStudio.getState().mediaView.side.media).toBe("media"); // the Media tab's own choice survived the trip
+    // the command hands EVERY field over, undefined ones included — they must not erase the query / sort / dir / layout (the 2026-09-16 crash)
+    useStudio.getState().setMediaView({ tab: "effects", side: undefined, query: undefined, sort: undefined, dir: undefined, layout: undefined });
+    expect(useStudio.getState().mediaView).toMatchObject({ tab: "effects", query: "beach", sort: "added", dir: "asc", layout: "list" });
+    expect(filterPool([], { query: undefined as never, sort: "added", dir: "asc" })).toEqual([]); // and the filter never throws on a missing query
     useStudio.setState({ mediaView: DEFAULT_MEDIA_VIEW });
   });
 });

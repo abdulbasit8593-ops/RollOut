@@ -78,7 +78,9 @@ export const useStudio = create<StudioState>((set) => ({
     set((st) => {
       const { side, ...rest } = patch;
       const tab = rest.tab ?? st.mediaView.tab;
-      const next: MediaViewState = { ...st.mediaView, ...rest, tab };
+      // only DEFINED fields land — the command passes every field, undefined ones must not erase the query / sort / layout (2026-09-16 crash)
+      const defined = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) as Partial<MediaViewState>;
+      const next: MediaViewState = { ...st.mediaView, ...defined, tab };
       if (side !== undefined) next.side = { ...st.mediaView.side, [tab]: side };
       return { mediaView: next };
     }),
