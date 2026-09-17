@@ -11,7 +11,6 @@ import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { LIBRARY_COLORS, type LibraryColor, type LibraryItem, type Stars } from "../../kernel/protocol/libraryTypes";
-import { isReadyVideo } from "../../kernel/media/pool";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { requireNode, requireSelectedVideoGens } from "../../commands/defs/canvas";
 import { assignFrameFromSpec } from "../../canvas/frameAssign";
@@ -107,7 +106,8 @@ export function registerLibraryCommands(ctx: PluginContext): void {
         if (!(await librarifyNode(n))) throw new KernelError("NOT_READY", `Image "${nodeId}" has no bytes to file.`, "Its stored bytes are missing — regenerate or re-import it.");
         return;
       }
-      if (!isReadyVideo(n) || !(d.blobKey || d.path)) throw new KernelError("NOT_READY", `Video "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
+      // 2026-09-17: any ready VIDEO card with bytes — a generated clip, an upload, the Word-timeline card that mirrors its video (isReadyVideo names only two node types)
+      if (d.status !== "ready" || !(d.blobKey || d.path)) throw new KernelError("NOT_READY", `Video "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
       await sendToLibrary(nodeId);
     },
   );

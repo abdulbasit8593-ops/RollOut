@@ -53,7 +53,7 @@ const HEADER_W = 148;
 const RULER_H = 26;
 /** the tab this editor lives in — from the manifest, never a literal (C20) */
 const TAB_ID = manifest.contributes.tabs![0].id;
-const LANE_H: Record<Track["kind"], number> = { video: 56, text: 34, audio: 40 };
+const LANE_H: Record<Track["kind"], number> = { video: 56, text: 34, audio: 56 }; // 2026-09-17: the audio lane as tall as the video lane — the waveform is the point
 /** the lane's height: the user's (a resized header) or the kind's default */
 const laneH = (t: Track): number => t.height ?? LANE_H[t.kind];
 const SNAP_PX = 8;

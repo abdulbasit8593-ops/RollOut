@@ -2963,7 +2963,7 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .canvas-seq-tab.seq-card.on { border-top: 2px solid var(--accent); }
 .canvas-tl-empty { padding: 20px; }
 /* while the strip shows, the floating dock toolbar makes room (a body class, not :has — style invalidation on every node move was costly) */
-body.canvas-tl-open .dock { display: none; }
+body.has-canvas-timeline .dock { display: none; }
 /* the captions lane (a card's words) */
 .tl-lane.captions { background: var(--bg-well); }
 .tl-word { position: absolute; top: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--panel-3); color: var(--text-dim); font-size: 11px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
@@ -3128,4 +3128,8 @@ body.canvas-tl-open .dock { display: none; }
 /* the sequence card's player in the Inspector: a real size, the document's ratio inside it */
 .insp-stage .seq-preview { height: min(58vh, 640px); display: flex; flex-direction: column; }
 .insp-stage .seq-preview .tl-preview { flex: 1 1 auto; min-height: 0; border-bottom: 0; }
+.audio-inout { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.audio-inout-sep { color: var(--text-faint); }
+.audio-inout .grow { flex: 1; }
+.audio-inout em { font-style: normal; font-size: 10.5px; color: var(--text-faint); }
 

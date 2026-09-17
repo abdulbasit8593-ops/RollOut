@@ -33,7 +33,7 @@ interface Slot extends DrawSource {
   release: () => void;
 }
 
-const DRIFT_SEC = 0.12;
+const PLAY_DRIFT_SEC = 0.35;
 
 export function Preview({ doc }: { doc: TimelineDoc }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -52,8 +52,14 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       const d = docRef.current;
       if (W <= 0 || H <= 0 || !d.width || !d.height) return;
       const s = Math.min(W / d.width, H / d.height);
-      canvas.style.width = `${Math.max(1, Math.floor(d.width * s))}px`;
-      canvas.style.height = `${Math.max(1, Math.floor(d.height * s))}px`;
+      const cssW = Math.max(1, Math.floor(d.width * s));
+      const cssH = Math.max(1, Math.floor(d.height * s));
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      // 2026-09-17 (fps): the backing store matches the pixels on SCREEN (never more than the document) — compositing
+      // 1080×1920 to show 300×530 cost every frame for nothing; the export keeps the document's full size
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      backing.current = { w: Math.min(d.width, Math.round(cssW * dpr)), h: Math.min(d.height, Math.round(cssH * dpr)) };
     };
     const ro = new ResizeObserver(() => {
       if (!raf) raf = requestAnimationFrame(fit);
@@ -65,6 +71,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       if (raf) cancelAnimationFrame(raf);
     };
   }, [doc.width, doc.height]);
+  const backing = useRef<{ w: number; h: number } | null>(null);
   const slots = useRef(new Map<string, Slot>());
   const urls = useRef(new Map<string, string | null>());
   const docRef = useRef(doc);
@@ -96,9 +103,11 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       const actives = resolveAt(d, at);
       const canvas = canvasRef.current;
       if (!canvas) return;
-      if (canvas.width !== d.width || canvas.height !== d.height) {
-        canvas.width = d.width;
-        canvas.height = d.height;
+      const bw = backing.current?.w ?? d.width;
+      const bh = backing.current?.h ?? d.height;
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
       }
       // keep the media elements in step
       const liveIds = new Set<string>();
@@ -120,7 +129,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
           const want = a.sourceSec;
           if (t.playing && t.rate > 0) {
             v.playbackRate = Math.min(16, Math.max(0.0625, a.clip.speed * t.rate));
-            if (Math.abs(v.currentTime - want) > DRIFT_SEC) v.currentTime = want;
+            if (Math.abs(v.currentTime - want) > PLAY_DRIFT_SEC) v.currentTime = want; // a seek mid-play stalls the decoder: only when really adrift
             if (v.paused) void v.play().catch(() => {});
           } else {
             if (!v.paused) v.pause();
@@ -132,7 +141,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       for (const [id, slot] of slots.current) {
         if (!liveIds.has(id) && slot.el instanceof HTMLVideoElement && !slot.el.paused) slot.el.pause();
       }
-      const key = `${at.toFixed(3)}|${d.updatedAt}|${actives.map((a) => a.clip.id).join(",")}|${readyAll}`;
+      const key = `${at.toFixed(3)}|${d.updatedAt}|${actives.map((a) => a.clip.id).join(",")}|${readyAll}|${bw}x${bh}`;
       if (!t.playing && key === lastDrawKey && readyAll) return;
       lastDrawKey = key;
       const ctx = canvas.getContext("2d");

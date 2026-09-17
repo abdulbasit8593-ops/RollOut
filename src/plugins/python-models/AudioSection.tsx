@@ -1,7 +1,8 @@
 /**
- * Adjust / Audio (2026-09-17): the Audio card's own settings in the
- * Inspector — In and Out (the window that plays and exports; `trim.set`),
- * Speed (`speed.set`), Volume and Mute (`py.setAudioProps`). Every slider
+ * Audio (2026-09-17): the Audio card's own settings under the preview —
+ * Speed (`speed.set`), Volume and Mute (`py.setAudioProps`), and the In / Out
+ * the user sets on the TIMELINE by dragging the clip's edges (the strip under
+ * the canvas writes the card's trim through `trim.set`). Every slider
  * keeps its live value in useLiveEdit while dragged (the AudioView follows,
  * no store write) and commits ONE command on release (I19).
  */
@@ -25,12 +26,15 @@ export function AudioSection({ nodeId }: { nodeId: string }) {
   const outSec = Number.isFinite(trim.outSec) ? trim.outSec : duration;
   const speed = live?.speed ?? d.speed ?? 1;
   const volume = live?.volume ?? (typeof d.volume === "number" ? d.volume : 1);
-  const setTrimLive = (next: { inSec: number; outSec: number }) => useLiveEdit.getState().setLive(nodeId, { trim: next });
-  const commitTrim = (next: { inSec: number; outSec: number }) => void run("trim.set", { nodeId, inSec: round(next.inSec, 3), outSec: round(next.outSec, 3) });
   return (
     <div className="audio-section">
-      <SliderRow label="In" value={inSec} min={0} max={Math.max(0.1, duration)} step={0.05} bigStep={1} defaultValue={0} format={(v) => fmtTime(v)} onInput={(v) => setTrimLive({ inSec: Math.min(v, outSec - 0.1), outSec })} onCommit={(v) => commitTrim({ inSec: Math.min(v, outSec - 0.1), outSec })} />
-      <SliderRow label="Out" value={outSec} min={0} max={Math.max(0.1, duration)} step={0.05} bigStep={1} defaultValue={duration} format={(v) => fmtTime(v)} onInput={(v) => setTrimLive({ inSec, outSec: Math.max(v, inSec + 0.1) })} onCommit={(v) => commitTrim({ inSec, outSec: Math.max(v, inSec + 0.1) })} />
+      <div className="audio-inout">
+        <span>In {fmtTime(inSec)}</span>
+        <span className="audio-inout-sep">→</span>
+        <span>Out {fmtTime(outSec)}</span>
+        <span className="grow" />
+        <em>drag the clip's edges on the timeline (Ctrl+R)</em>
+      </div>
       <SliderRow label="Speed" value={speed} min={SPEED_MIN} max={SPEED_MAX} step={0.05} bigStep={0.5} defaultValue={1} scale="log" snapPoints={SPEED_PRESETS} format={(v) => `${Number(v.toFixed(2))}×`} onInput={(v) => useLiveEdit.getState().setLive(nodeId, { speed: v })} onCommit={(v) => void run("speed.set", { nodeId, speed: round(v) })} />
       <SliderRow label="Volume" value={volume} min={0} max={2} step={0.01} bigStep={0.1} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} onInput={(v) => useLiveEdit.getState().setLive(nodeId, { volume: v })} onCommit={(v) => void run("py.setAudioProps", { nodeId, volume: round(v) })} />
       <label className="audio-mute">

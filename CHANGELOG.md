@@ -1,5 +1,14 @@
 # Changelog
 
+## The fluid-UI pass (2026-09-17)
+
+- **The collapsed layout**: the strip's body class shared the strip's own class name, so opening the timeline sized the whole app to 300 px. Fixed (a different class).
+- **Waveforms read a file once**: the card, the timeline clip and the Studio tile of one file share a single cached decode; the size is checked before any download (a 190 MB clip was being read three times over on every selection — the "eternity" when switching between the audio and the video card); the cap is 400 MB and the decode waits for an idle moment.
+- **The Studio preview** composites at the size on screen (device pixels) instead of the document's full frame, and resyncs a playing clip only when it drifts more than a third of a second — real frame rate, no stutter from mid-play seeks. The export still renders at full size.
+- **In / Out live on the timeline**: drag the audio clip's edges under the canvas; the card's trim follows (`trim.set`). The Audio section shows the window and keeps Speed, Volume and Mute. Audio lanes are as tall as video lanes.
+- **Send to Library** takes any ready video card with bytes — the Word-timeline card included.
+- The Tags section no longer recomputes on every drag frame.
+
 ## Arrows always, one selection ring, the Library form for every card (2026-09-17)
 
 - **Arrows**: every node that appears gets its handles re-measured by React Flow and the edges are remapped right after, so an Audio card, a transcriber or a sequence card made in the same tick as its connection shows its arrow at once. The Rearrange button, its command (`gen.rearrange`) and the settle-time auto-layout after a generation are gone — cards stay where you put them.

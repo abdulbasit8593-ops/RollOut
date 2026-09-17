@@ -32,7 +32,10 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
 
   try {
     let entry: Entry;
-    if (node.type === "genVideo") {
+    const nd = node.data as { blobKey?: string; path?: string; status?: string; kind?: string };
+    // 2026-09-17: decided by the card's DATA, not its type — blob-backed (generated clips, the transcript card mirroring one)
+    // or path-backed (uploads, audio assets, a transcript card mirroring an upload)
+    if (nd.blobKey) {
       const d = node.data as GenVideoData;
       if (d.status !== "ready" || !d.blobKey) return;
       const blob = await getStorage().getPoster(d.blobKey); // one record read for the fingerprint — a user click, never a tab switch
@@ -49,9 +52,9 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
         mediaBlobKey: d.blobKey,
         posterKey: d.posterKey,
       };
-    } else if (node.type === "asset") {
+    } else if (nd.path) {
       const d = node.data as AssetNodeData;
-      if (d.kind !== "video" || d.status !== "ready") return;
+      if (d.status !== "ready") return;
       if (isTauri && !d.ephemeral) {
         const info = await statFile(d.path);
         if (!info) throw new Error("could not read the file");

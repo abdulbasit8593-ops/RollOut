@@ -29,12 +29,21 @@ export function parseFacetToken(raw: string): Suggestion | null {
 
 /** the pool of every tag and category in use — the open canvas's nodes plus the Library's items */
 function useFacetPool(): { tags: string[]; categories: string[] } {
-  const nodes = useCanvas((s) => s.nodes);
+  // perf (2026-09-17): a drag replaces the nodes array every frame — subscribe to the tags THEMSELVES (a string), not the array
+  const tagKey = useCanvas((s) => {
+    let k = "";
+    for (const n of s.nodes) {
+      const d = n.data as { tags?: unknown; categories?: unknown };
+      if (Array.isArray(d.tags) && d.tags.length) k += `#${d.tags.join("#")}`;
+      if (Array.isArray(d.categories) && d.categories.length) k += `@${d.categories.join("@")}`;
+    }
+    return k;
+  });
   const items = libraryAccess().store((s) => s.items);
   return useMemo(() => {
     const tags = new Set<string>();
     const cats = new Set<string>();
-    for (const n of nodes) {
+    for (const n of canvasStore.getState().nodes) {
       const d = n.data as { tags?: unknown; categories?: unknown };
       if (Array.isArray(d.tags)) d.tags.forEach((t) => typeof t === "string" && tags.add(t));
       if (Array.isArray(d.categories)) d.categories.forEach((c) => typeof c === "string" && cats.add(c));
@@ -44,7 +53,8 @@ function useFacetPool(): { tags: string[]; categories: string[] } {
       it.categories?.forEach((c) => cats.add(c));
     }
     return { tags: [...tags].sort(), categories: [...cats].sort() };
-  }, [nodes, items]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tagKey, items]);
 }
 
 export function TagsSection({ nodeId }: { nodeId: string }) {

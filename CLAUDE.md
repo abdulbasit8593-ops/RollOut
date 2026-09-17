@@ -323,7 +323,15 @@
   section is retired (the transcript card shows its words; the toolbar has
   Transcribe / Copy SRT / Save .srt by `hasCommand`); PERF RULE: never
   subscribe a heavy component to `s.nodes` (a drag replaces the array every
-  frame) — select ids as a joined string, or the one card's `data`.
+  frame) — select ids as a joined string, or the one card's `data`; NEVER
+  give `document.body` a class that a component also uses for itself (the
+  strip's `canvas-tl-open` on the body sized the app to 300 px — the body
+  class is `has-canvas-timeline`); waveform peaks are cached PER MEDIA URL
+  with the size checked before any download (`sizeAllows`, 400 MB cap) and
+  the decode idle-scheduled; the Studio preview's backing store is the
+  on-screen size (the export renders the document's size); a card's own
+  sequence writes the card's trim when its clip's edges move (In / Out live
+  on the timeline, not in the Inspector).
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

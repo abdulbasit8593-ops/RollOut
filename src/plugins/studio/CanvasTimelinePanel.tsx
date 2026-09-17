@@ -121,6 +121,7 @@ export function CanvasTimelinePanel() {
     return canvasSequencesOf(docs, canvasId).filter((d) => !d.origin?.nodeId || ids.has(d.origin.nodeId));
   }, [docs, canvasId, idsJoined]);
   const active = mine.find((d) => d.id === activeId) ?? null;
+  const ownCard = active && selected && !selected.seq && active.origin?.nodeId === selected.id ? selected.id : null;
   const lanesRef = useRef<HTMLDivElement | null>(null);
 
   // a card clicked while the panel shows → its sequence (a media card's own is made on first use)
@@ -165,7 +166,6 @@ export function CanvasTimelinePanel() {
 
   // THE INSPECTOR IS THE PLAYER: a card's own sequence follows the Inspector's playhead (source seconds → timeline seconds
   // through the card's clip), and a seek on the strip's ruler asks the Inspector to seek. A guard stops the echo.
-  const ownCard = active && selected && !selected.seq && active.origin?.nodeId === selected.id ? selected.id : null;
   const syncing = useRef(false);
   useEffect(() => {
     if (!open || !onCanvas || !ownCard || !active || !inspectorOpen) return;
@@ -193,6 +193,25 @@ export function CanvasTimelinePanel() {
 
   // the words come back as the SAME array object the transcript card holds — a stable subscription (EMPTY when none)
   const originId = active?.origin?.nodeId ?? null;
+  // the timeline IS where In / Out are set (2026-09-17): a card's OWN sequence writes the card's trim when its clip's edges move
+  const ownWindow = useTimeline((s) => {
+    if (!ownCard) return null;
+    const d = s.docs.find((x) => x.id === activeId);
+    const c = d ? ownClip(d, ownCard) : null;
+    return c ? `${c.inSec}|${c.outSec}` : null;
+  });
+  useEffect(() => {
+    if (!ownCard || !ownWindow) return;
+    const [inSec, outSec] = ownWindow.split("|").map(Number);
+    const card = canvasStore.getState().nodes.find((n) => n.id === ownCard);
+    if (!card) return;
+    const d = card.data as { trim?: { inSec: number; outSec: number }; durationSec?: number; mediaDurationSec?: number };
+    const dur = d.mediaDurationSec ?? d.durationSec ?? 0;
+    const cur = d.trim ?? { inSec: 0, outSec: dur };
+    if (Math.abs(cur.inSec - inSec) < 0.01 && Math.abs(cur.outSec - outSec) < 0.01) return;
+    void run("trim.set", { nodeId: ownCard, inSec: Number(inSec.toFixed(3)), outSec: Number(outSec.toFixed(3)) });
+  }, [ownCard, ownWindow]);
+
   const captions = useCanvas((s) => {
     if (!originId || !active) return NO_WORDS;
     const card = s.nodes.find((n) => n.id === originId);
@@ -202,8 +221,8 @@ export function CanvasTimelinePanel() {
   });
   // the dock toolbar makes room while the strip shows (a body class — cheaper than a :has() selector)
   useEffect(() => {
-    document.body.classList.toggle("canvas-tl-open", open && onCanvas);
-    return () => document.body.classList.remove("canvas-tl-open");
+    document.body.classList.toggle("has-canvas-timeline", open && onCanvas); // never the strip's own class: `.canvas-tl-open { height: 300px }` would size the BODY
+    return () => document.body.classList.remove("has-canvas-timeline");
   }, [open, onCanvas]);
 
   if (!onCanvas) return null;
