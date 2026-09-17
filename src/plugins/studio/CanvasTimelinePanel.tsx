@@ -98,14 +98,20 @@ export function CanvasTimelinePanel() {
   const docs = useTimeline((s) => s.docs);
   const inspectorOpen = useApp((s) => s.inspectorOpen);
   // the one selected card: a media card (video / audio) gets its own sequence, a sequence card shows its document
-  const selected = useCanvas((s) => {
+  // a selector must return a STABLE value (a string here, never a fresh object — that loops React's store hook)
+  const selectedKey = useCanvas((s) => {
     const sel = s.nodes.filter((n) => n.selected);
     if (sel.length !== 1) return null;
     const like = toLike(sel[0]);
-    if (typeof like.data.sequenceId === "string") return { id: like.id, seq: like.data.sequenceId as string, media: null };
+    if (typeof like.data.sequenceId === "string") return `${like.id}|seq|${like.data.sequenceId}`;
     const media = mediaTypeOf(like);
-    return media === "video" || media === "audio" ? { id: like.id, seq: null, media } : null;
+    return media === "video" || media === "audio" ? `${like.id}|media|${media}` : null;
   });
+  const selected = useMemo(() => {
+    if (!selectedKey) return null;
+    const [id, kind, rest] = selectedKey.split("|");
+    return kind === "seq" ? { id, seq: rest, media: null } : { id, seq: null, media: rest };
+  }, [selectedKey]);
   // this canvas's sequences whose origin card still exists (or that never had one)
   const mine = useMemo(() => canvasSequencesOf(docs, canvasId).filter((d) => !d.origin?.nodeId || nodes.some((n) => n.id === d.origin!.nodeId)), [docs, canvasId, nodes]);
   const active = mine.find((d) => d.id === activeId) ?? null;
