@@ -179,7 +179,8 @@ export function registerPyCommands(ctx: PluginContext): void {
       agentVisible: true,
     },
     ({ nodeId, volume, muted }) => {
-      const n = requireNode(nodeId, NODE_AUDIO);
+      const n = requireNode(nodeId);
+      if (mediaTypeOf(like(n)) !== "audio") throw new KernelError("UNSUPPORTED_NODE", `"${nodeId}" is not a sound card.`, "Volume and mute belong to Audio cards and audio assets.");
       const d = n.data as { volume?: number; muted?: boolean };
       const next = { volume: volume ?? d.volume ?? 1, muted: muted ?? d.muted ?? false };
       const cs = canvasStore.getState();

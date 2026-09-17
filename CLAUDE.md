@@ -306,7 +306,13 @@
   / confirm`) — never `window.prompt` / `confirm` again; menu shortcuts are
   `hint`s drawn at the row's right edge (`splitHint` lifts a trailing
   "(Ctrl+X)"); the zoom pill (`ZoomControls`) replaced React Flow's
-  controls; the strip under the canvas has NO player — the Inspector plays.
+  controls; the strip under the canvas has NO player — the Inspector plays;
+  the Inspector is ONE column (the preview, then for sound the Audio section,
+  then the collapsible Details block: `inspectorSub` = expanded, default
+  true, `inspector.reveal { sub:false }` leaves it) — the grade keeps its
+  LEFT aside for image / video only; `getPeaks(id, src, dur, size, path?)`
+  falls back to plugin-fs `readFile` for a disk file and logs failures under
+  the `waveform` tag; a flat result draws as a dotted line (`isFlatPeaks`).
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

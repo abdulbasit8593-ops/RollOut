@@ -52,8 +52,8 @@ export function ItemMetaForm({ item, withName = false }: { item: LibraryItem; wi
         suggestions={pools.descs}
         placeholder="What's in this clip, how it's shot, where it works…"
       />
-      <ChipEditor label="Categories" placeholder="e.g. product, lifestyle…" values={item.categories} pool={categories} onChange={(next) => update({ categories: next })} />
-      <ChipEditor label="Tags" placeholder="Add a tag, press Enter" values={item.tags} pool={tags} onChange={(next) => update({ tags: next })} />
+      <ChipEditor label="Categories" placeholder="" values={item.categories} pool={categories} onChange={(next) => update({ categories: next })} />
+      <ChipEditor label="Tags" placeholder="" values={item.tags} pool={tags} onChange={(next) => update({ tags: next })} />
       <label className="meta-label">Stars</label>
       <StarRow value={item.stars} size={16} onChange={(stars) => update({ stars })} />
       <label className="meta-label">Color label</label>

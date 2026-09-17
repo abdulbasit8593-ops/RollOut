@@ -89,11 +89,11 @@ export function AudioView(p: AudioViewProps) {
   useEffect(() => {
     if (!url) return;
     let alive = true;
-    void getPeaks(`node:${p.node.id}`, url, duration, 0).then((pk) => alive && setPeaks(pk));
+    void getPeaks(`node:${p.node.id}`, url, duration, 0, !d.blobKey && d.path && !d.ephemeral ? d.path : undefined).then((pk) => alive && setPeaks(pk));
     return () => {
       alive = false;
     };
-  }, [url, duration, p.node.id]);
+  }, [url, duration, p.node.id, d.blobKey, d.path, d.ephemeral]);
 
   // the playhead loop (like MediaView's): wrap at the trim's Out, report the time
   const trimRef = useRef(trim);

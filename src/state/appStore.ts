@@ -200,7 +200,7 @@ export const useApp = create<AppState>((set) => ({
   })(),
   inspectorTab: "details",
   adjustTab: null,
-  inspectorSub: false,
+  inspectorSub: true, // 2026-09-17: the Details block under the preview starts open
   adjustOpen: false,
   inspectorW: (() => {
     try {

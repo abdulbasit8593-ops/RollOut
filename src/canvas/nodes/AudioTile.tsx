@@ -27,11 +27,11 @@ export function AudioTile({ nodeId, data }: { nodeId: string; data: Record<strin
   useEffect(() => {
     if (!url) return;
     let alive = true;
-    void getPeaks(`node:${nodeId}`, url, duration, 0).then((p) => alive && setPeaks(p));
+    void getPeaks(`node:${nodeId}`, url, duration, 0, !d.blobKey && d.path && !d.ephemeral ? d.path : undefined).then((p) => alive && setPeaks(p));
     return () => {
       alive = false;
     };
-  }, [url, duration, nodeId]);
+  }, [url, duration, nodeId, d.blobKey, d.path, d.ephemeral]);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;

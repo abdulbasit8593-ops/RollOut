@@ -31,6 +31,7 @@ function PyAudioNodeInner({ id, data, selected }: NodeProps) {
   // its own mirrored bytes first (2026-09-17); an older card still reads its source
   const handle = handleOf(d) ?? (src ? handleOf(sd) : null);
   const url = useMediaUrl(handle);
+  const peakPath = handle?.src === "file" ? handle.path : undefined; // a stable dep (handleOf makes a fresh object each render)
   const duration = clipDuration(d) ?? sd.mediaDurationSec ?? sd.durationSec ?? 0;
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -40,11 +41,11 @@ function PyAudioNodeInner({ id, data, selected }: NodeProps) {
   useEffect(() => {
     if (!url) return;
     let alive = true;
-    void getPeaks(`node:${id}`, url, duration, 0).then((p) => alive && setPeaks(p));
+    void getPeaks(`node:${id}`, url, duration, 0, peakPath).then((p) => alive && setPeaks(p));
     return () => {
       alive = false;
     };
-  }, [url, duration, id]);
+  }, [url, duration, id, peakPath]);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;

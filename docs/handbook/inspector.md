@@ -103,7 +103,11 @@ MediaView holds the single video slot for its surface (`canvas.inspector`, `canv
 
 ## Sound in the Inspector (2026-09-17)
 
-`mediaTypeOf` answers **`audio`** for a card whose out port resolves to audio (the python-models Audio card, an audio asset from the Library). MediaView shows the **AudioView** for it: a dark stage with the waveform, the played part lit, a play button, a click to seek — the same single video slot and the same playhead as a video, so the strip under the canvas follows it. `dataTypes: ["media"]` still means image | video (the grade never applies to sound); `dataTypes: ["audio"]` names sound. The Audio card's **Adjust** panel holds the *Audio* section (In / Out, Speed, Volume, Mute — `trim.set`, `speed.set`, `py.setAudioProps`). A plugin can take the whole preview aside for its nodes with `ctx.inspector.registerPreview` (the sequence card's player).
+`mediaTypeOf` answers **`audio`** for a card whose out port resolves to audio (the python-models Audio card, an audio asset from the Library). MediaView shows the **AudioView** for it: a dark stage with the waveform, the played part lit, a play button, a click to seek — the same single video slot and the same playhead as a video, so the strip under the canvas follows it. `dataTypes: ["media"]` still means image | video (the grade never applies to sound); `dataTypes: ["audio"]` names sound. For sound the *Audio* section (In / Out, Speed, Volume, Mute — `trim.set`, `speed.set`, `py.setAudioProps`) sits right UNDER the preview.
+
+## One column (2026-09-17)
+
+The Inspector's preview aside is a scrolling column: the name, the toolbar, the media, and under it the sections — for sound the Audio settings first, then a collapsible **Details** block (name & info, tags, provenance, the Library form; a plugin's Edit sections after them; `inspector.toggleSub` expands / collapses it, open by default; `inspector.reveal { sub: true }` — a double click — expands it, a single click leaves it). The grade keeps its own **Adjust** aside to the left for images and videos. Every section is a card with the same padding; labels sit 14 px under the previous field; the facts are a two-column grid. A plugin can take the whole preview aside for its nodes with `ctx.inspector.registerPreview` (the sequence card's player).
 
 ## Sound in the Inspector (2026-09-17)
 

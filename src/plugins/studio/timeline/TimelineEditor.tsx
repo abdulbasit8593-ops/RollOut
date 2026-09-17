@@ -37,7 +37,7 @@ import { run } from "../../../commands/ui";
 import { promptDialog } from "../../../ui/dialogs";
 import { usePosterUrl } from "../../../media/posterUrls";
 import { useMediaUrl } from "../../../media/useMediaUrl";
-import { getPeaks } from "../../../media/waveform";
+import { getPeaks, isFlatPeaks } from "../../../media/waveform";
 import { startPointerDrag } from "../pointerDrag";
 import { kindFits, TRACK_MAX_H, TRACK_MIN_H } from "./ops";
 import { useApp, type CtxMenuItem } from "../../../state/appStore";
@@ -832,7 +832,7 @@ function ClipWave({ clip, width }: { clip: Clip; width: number }) {
   useEffect(() => {
     if (!url || !key) return;
     let alive = true;
-    void getPeaks(`clip:${key}`, url, clip.sourceDurationSec ?? 0).then((p) => alive && setPeaks(p));
+    void getPeaks(`clip:${key}`, url, clip.sourceDurationSec ?? 0, 0, clip.handle?.src === "file" ? clip.handle.path : undefined).then((p) => alive && setPeaks(p));
     return () => {
       alive = false;
     };
@@ -841,7 +841,7 @@ function ClipWave({ clip, width }: { clip: Clip; width: number }) {
     const c = ref.current;
     if (!c || !peaks || peaks.length === 0) return;
     const w = Math.max(1, Math.floor(width));
-    const h = Math.max(4, c.clientHeight || 24);
+    const h = Math.max(4, c.clientHeight || c.parentElement?.clientHeight || 24);
     c.width = w;
     c.height = h;
     const ctx = c.getContext("2d");
@@ -851,14 +851,22 @@ function ClipWave({ clip, width }: { clip: Clip; width: number }) {
     const i0 = Math.max(0, Math.floor((clip.inSec / total) * n));
     const i1 = Math.min(n, Math.max(i0 + 1, Math.ceil((clip.outSec / total) * n)));
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = getComputedStyle(c).getPropertyValue("--wave").trim() || getComputedStyle(c).color;
-    for (let x = 0; x < w; x++) {
+    // 2026-09-17: mirrored bars in the clip's own colour (the CSS `color`), never thinner than 2 px — a flat line reads as a dotted centre line
+    const color = getComputedStyle(c).color || getComputedStyle(c).getPropertyValue("--wave").trim();
+    ctx.fillStyle = color;
+    if (isFlatPeaks(peaks)) {
+      ctx.globalAlpha = 0.45;
+      for (let x = 0; x < w; x += 4) ctx.fillRect(x, h / 2 - 0.5, 2, 1);
+      return;
+    }
+    const step = w > 1200 ? 2 : 1;
+    for (let x = 0; x < w; x += step) {
       const a = i0 + Math.floor((x / w) * (i1 - i0));
-      const b = Math.max(a + 1, i0 + Math.floor(((x + 1) / w) * (i1 - i0)));
+      const b = Math.max(a + 1, i0 + Math.floor(((x + step) / w) * (i1 - i0)));
       let v = 0;
       for (let i = a; i < b && i < n; i++) v = Math.max(v, peaks[i]);
-      const bh = Math.max(1, v * h);
-      ctx.fillRect(x, (h - bh) / 2, 1, bh);
+      const bh = Math.max(2, v * (h - 2));
+      ctx.fillRect(x, (h - bh) / 2, Math.max(1, step - (step > 1 ? 1 : 0)), bh);
     }
   }, [peaks, width, clip.inSec, clip.outSec, clip.sourceDurationSec]);
   return <canvas ref={ref} className="tl-wave" />;

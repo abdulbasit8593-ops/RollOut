@@ -1,12 +1,14 @@
 /**
- * The Inspector (FP1-2, spec 2.2; rebuilt FP3-1; reordered 2026-09-16) — the
- * core `canvas-right` panel that follows the canvas SELECTION. THREE asides
- * in a row, all one contribution — and since 2026-09-16 the PREVIEW is the
- * rightmost, fixed one; every other panel opens to its LEFT (the user: the
- * editor must always know where the picture is):
+ * The Inspector (FP1-2, spec 2.2; rebuilt FP3-1; reordered 2026-09-16; ONE
+ * column since 2026-09-17) — the core `canvas-right` panel that follows the
+ * canvas SELECTION. The preview aside is a scrolling column: the name, the
+ * toolbar, the media at its real bytes, and UNDER it the sections — for
+ * sound the Audio settings first (In / Out / Speed / Volume), then Details
+ * (name, tags, provenance, the Library form; a plugin's Edit sections after
+ * them) behind a collapsible head (`inspector.toggleSub`). The grade keeps
+ * its own aside to the LEFT for pictures (it is big):
  *
- *   [ Adjust panel ]  [ subpanel: Details (Edit only when a plugin adds one) ]  [ the Inspector: name + toolbar + the preview ]
- *        left                            left of the preview                                the media at its real bytes, RIGHT
+ *   [ Adjust panel (image / video) ]  [ the Inspector: name + toolbar + the preview + the sections under it ]
  *
  * The preview is MediaView (the full image / the real clip — never a poster
  * unless it is yielding to the fullscreen viewer); a double-click on it opens
@@ -32,6 +34,8 @@ import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { ScissorsIcon } from "@phosphor-icons/react/dist/csr/Scissors";
 import { CameraIcon } from "@phosphor-icons/react/dist/csr/Camera";
 import { ArrowsOutIcon } from "@phosphor-icons/react/dist/csr/ArrowsOut";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { run } from "../commands/ui";
 import { useApp } from "../state/appStore";
 import { canvasStore, useCanvas } from "../state/canvasStore";
@@ -45,7 +49,6 @@ const asComponent = (c: unknown): ComponentType<{ nodeId: string }> | null => (t
 /** FP3-1: a new width key — the old "inspector" entry held 380s that would have kept the panel small */
 const WIDTH_KEY = "inspector-v2";
 const DEFAULT_W = 560;
-const SUB_W = 340;
 const ADJUST_W = 320;
 
 /** The header name: shows the display name, edits in place, commits on Enter/blur (only when it really changed). */
@@ -133,9 +136,13 @@ export function InspectorPanel() {
   const hasEdit = like ? sectionsFor(like, "edit").length > 0 : false;
   const tab: InspectorTab = storedTab === "edit" && !hasEdit ? "details" : storedTab;
 
+  // 2026-09-17: the Adjust panel stays a LEFT aside for pictures (the grade is big); for sound and anything else its sections sit under the preview
+  const adjustInline = like ? media !== "image" && media !== "video" : false;
+  const detailsCount = like ? sectionsFor(like, "details").length + (hasEdit ? sectionsFor(like, "edit").length : 0) : 0;
+
   return (
     <div className="insp-group">
-      {adjustOpen && like && media && (
+      {adjustOpen && like && media && !adjustInline && (
         <aside className="inspector insp-side insp-adjust" style={{ width: ADJUST_W }}>
           <div className="insp-head">
             <span className="insp-side-title">Adjust</span>
@@ -146,31 +153,6 @@ export function InspectorPanel() {
           </div>
           <div className="insp-body">
             <Sections like={like} tab="adjust" verb="adjust" />
-          </div>
-        </aside>
-      )}
-      {subOpen && like && (
-        <aside className="inspector insp-side insp-sub" style={{ width: SUB_W }}>
-          <div className="insp-head">
-            {hasEdit ? (
-              <div className="insp-tabs" role="tablist">
-                <button role="tab" aria-selected={tab === "edit"} className={`panel-tab-btn${tab === "edit" ? " on" : ""}`} onClick={() => setTab("edit")}>
-                  Edit
-                </button>
-                <button role="tab" aria-selected={tab === "details"} className={`panel-tab-btn${tab === "details" ? " on" : ""}`} onClick={() => setTab("details")}>
-                  Details
-                </button>
-              </div>
-            ) : (
-              <span className="insp-side-title">Details</span>
-            )}
-            <span className="grow" />
-            <button className="icon-btn" title="Close the subpanel" onClick={() => void run("inspector.toggleSub", { open: false })}>
-              <X size={14} />
-            </button>
-          </div>
-          <div className="insp-body">
-            <Sections like={like} tab={tab} verb={tab} />
           </div>
         </aside>
       )}
@@ -200,16 +182,16 @@ export function InspectorPanel() {
         </div>
         {like && (
           <div className="insp-toolbar" role="toolbar">
-            {media && (
+            {media && !adjustInline && (
               <button className={`panel-btn mini${adjustOpen ? " on" : ""}`} title="Colour adjustments and speed — opens the Adjust panel to the left" onClick={() => void run("inspector.toggleAdjust", {})}>
                 <SlidersIcon size={13} /> Adjust
               </button>
             )}
-            <button className={`panel-btn mini${subOpen && tab === "details" ? " on" : ""}`} title="Name, tags, provenance, Library metadata — in the panel to the left" onClick={() => (subOpen && tab === "details" ? void run("inspector.toggleSub", { open: false }) : setTab("details"))}>
+            <button className={`panel-btn mini${subOpen ? " on" : ""}`} title={subOpen ? "Hide the details under the preview" : "Show the details under the preview"} onClick={() => void run("inspector.toggleSub", {})}>
               <InfoIcon size={13} /> Details
             </button>
             {hasEdit && (
-              <button className={`panel-btn mini${subOpen && tab === "edit" ? " on" : ""}`} title="Edits a plugin added — in the panel to the left" onClick={() => (subOpen && tab === "edit" ? void run("inspector.toggleSub", { open: false }) : setTab("edit"))}>
+              <button className={`panel-btn mini${subOpen && tab === "edit" ? " on" : ""}`} title="Edits a plugin added — under the preview" onClick={() => setTab("edit")}>
                 <ScissorsIcon size={13} /> Edit
               </button>
             )}
@@ -226,27 +208,52 @@ export function InspectorPanel() {
             )}
           </div>
         )}
-        <div className="insp-body">
+        <div className="insp-body insp-column">
           {!like || !node ? (
             empty
-          ) : pluginPreview ? (
-            (() => {
-              const Comp = pluginPreview.component as React.ComponentType<{ nodeId: string }>;
-              return <Comp nodeId={node.id} />;
-            })()
-          ) : media ? (
-            <MediaView
-              node={node}
-              surface="canvas.inspector"
-              yieldSlot={fullscreen || !onCanvas}
-              stampDuration
-              followSeek
-              onTime={usePlayhead.getState().setT}
-              onDoubleClick={() => void run("media.fullscreen", { nodeId: node.id })}
-              className="insp-media"
-            />
           ) : (
-            <div className="insp-empty">No preview for this node — open Details.</div>
+            <>
+              <div className="insp-stage">
+                {pluginPreview ? (
+                  (() => {
+                    const Comp = pluginPreview.component as React.ComponentType<{ nodeId: string }>;
+                    return <Comp nodeId={node.id} />;
+                  })()
+                ) : media ? (
+                  <MediaView
+                    node={node}
+                    surface="canvas.inspector"
+                    yieldSlot={fullscreen || !onCanvas}
+                    stampDuration
+                    followSeek
+                    onTime={usePlayhead.getState().setT}
+                    onDoubleClick={() => void run("media.fullscreen", { nodeId: node.id })}
+                    className="insp-media"
+                  />
+                ) : (
+                  <div className="insp-empty">No preview for this node — its details are below.</div>
+                )}
+              </div>
+              {adjustInline && sectionsFor(like, "adjust").length > 0 && (
+                <div className="insp-stack">
+                  <Sections like={like} tab="adjust" verb="adjust" />
+                </div>
+              )}
+              <div className={`insp-details${subOpen ? " open" : ""}`}>
+                <button className="insp-details-head" onClick={() => void run("inspector.toggleSub", {})} title={subOpen ? "Collapse" : "Expand"}>
+                  {subOpen ? <CaretDownIcon size={11} weight="bold" /> : <CaretRightIcon size={11} weight="bold" />}
+                  <span>Details</span>
+                  <span className="grow" />
+                  <em>{detailsCount}</em>
+                </button>
+                {subOpen && (
+                  <div className="insp-stack">
+                    <Sections like={like} tab="details" verb="inspect" />
+                    {hasEdit && <Sections like={like} tab="edit" verb="edit" />}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
       </aside>

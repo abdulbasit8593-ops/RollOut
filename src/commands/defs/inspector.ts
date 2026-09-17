@@ -125,7 +125,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     {
       name: "inspector.setTab",
       title: "Inspector tab",
-      description: "Show the Inspector's subpanel (left of the preview since 2026-09-16) on its Details tab (name, tags, provenance, library metadata) — or the Edit tab when a plugin contributes edit sections (the core trim moved to the canvas timeline, the speed to the Adjust panel). Opens the subpanel.",
+      description: "Show the Inspector's details block (UNDER the preview since 2026-09-17) on its Details tab (name, tags, provenance, library metadata) — or the Edit tab when a plugin contributes edit sections (the core trim moved to the canvas timeline, the speed to the Adjust panel). Expands the block.",
       params: z.object({ tab: z.enum(["edit", "details"]).describe("edit | details") }),
       undo: "none",
       availableWhen: "always",
@@ -143,7 +143,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     {
       name: "inspector.toggleSub",
       title: "Inspector subpanel",
-      description: "Open or close the Inspector's subpanel (Edit | Details, right of the preview).",
+      description: "Expand or collapse the Inspector's details block under the preview (Details, and a plugin's Edit sections).",
       params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
       undo: "none",
       availableWhen: "always",
@@ -177,8 +177,8 @@ export function registerInspectorCommands(bus: CommandBus): void {
     {
       name: "inspector.reveal",
       title: "Show the Inspector",
-      description: "Open the Inspector for the selection: with sub=false the preview alone (a single click on a card), with sub=true the preview and its subpanel on the last tab (a double click).",
-      params: z.object({ sub: z.boolean().describe("true = with the Edit | Details subpanel, false = the preview alone") }),
+      description: "Open the Inspector for the selection: sub=true (a double click on a card) also expands the details block under the preview; sub=false (a single click) leaves the block as it was.",
+      params: z.object({ sub: z.boolean().describe("true = expand the details block too, false = leave it as it is") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
@@ -186,7 +186,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     ({ sub }) => {
       const app = useApp.getState();
       app.setInspectorOpen(true);
-      app.setInspectorSub(sub);
+      if (sub) app.setInspectorSub(true); // 2026-09-17: the block lives under the preview — a single click no longer hides it
     },
   );
 

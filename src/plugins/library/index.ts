@@ -25,7 +25,7 @@ export const activate: Activate = (ctx) => {
   const panel = manifest.contributes.sidebarPanels![0];
   ctx.sidebar.registerPanel({ ...panel, component: LibraryPanel });
   const section = manifest.contributes.inspectorSections![0];
-  ctx.inspector.registerSection({ ...section, appliesTo: { dataTypes: ["media"] }, component: LibraryMetaSection });
+  ctx.inspector.registerSection({ ...section, appliesTo: { dataTypes: ["media", "audio"] }, component: LibraryMetaSection }); // 2026-09-17: sound files too
   const settings = manifest.contributes.settingsSections![0];
   ctx.settingsSections.add({ ...settings, component: LibraryHygiene });
   registerLibraryCommands(ctx);

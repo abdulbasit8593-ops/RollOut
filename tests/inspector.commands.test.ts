@@ -196,9 +196,10 @@ describe("FP3-1: the three-aside Inspector and the screenshot", () => {
     expect(useApp.getState().adjustOpen).toBe(true);
     await bus.dispatch("inspector.toggleAdjust", { open: false });
     expect(useApp.getState().adjustOpen).toBe(false);
-    expect((await bus.dispatch("inspector.reveal", { sub: false })).ok).toBe(true); // a single click on a card
+    await bus.dispatch("inspector.toggleSub", { open: false });
+    expect((await bus.dispatch("inspector.reveal", { sub: false })).ok).toBe(true); // a single click on a card: the block stays as it was (2026-09-17)
     expect(useApp.getState()).toMatchObject({ inspectorOpen: true, inspectorSub: false });
-    await bus.dispatch("inspector.reveal", { sub: true }); // a double click
+    await bus.dispatch("inspector.reveal", { sub: true }); // a double click expands it
     expect(useApp.getState()).toMatchObject({ inspectorOpen: true, inspectorSub: true });
     for (const n of ["inspector.toggleSub", "inspector.toggleAdjust", "inspector.reveal"]) expect(bus.getSpec(n)).toMatchObject({ agentVisible: true, undo: "none" });
   });

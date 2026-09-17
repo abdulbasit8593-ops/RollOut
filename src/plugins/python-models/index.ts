@@ -26,7 +26,7 @@ export const activate: Activate = (ctx) => {
   registerPyCommands(ctx);
   const [words, audio] = manifest.contributes.inspectorSections!;
   ctx.inspector.registerSection({ ...words, appliesTo: { nodeTypes: [NODE_TRANSCRIPT] }, component: WordsSection });
-  ctx.inspector.registerSection({ ...audio, appliesTo: { nodeTypes: [NODE_AUDIO] }, component: AudioSection }); // 2026-09-17: In / Out / Speed / Volume / Mute
+  ctx.inspector.registerSection({ ...audio, appliesTo: { dataTypes: ["audio"] }, component: AudioSection }); // 2026-09-17: In / Out / Speed / Volume / Mute — every sound card, an audio asset too
   // a video wired straight into a transcriber gets its Audio card inserted between them (the user's rule)
   ctx.events.on("canvas.edgeCreated", (e) => {
     const p = e.payload as { edgeId: string; source: string; target: string; kind?: string };

@@ -32,7 +32,7 @@ section({ id: "adjust", tab: "adjust", order: 0, appliesTo: { dataTypes: ["media
 section({ id: "speed", tab: "adjust", order: 10, appliesTo: { dataTypes: ["video"] }, title: "Speed", component: SpeedSection });
 section({ id: "name-info", tab: "details", order: 0, appliesTo: { predicate: () => true }, title: "Name & info", component: NameInfoSection });
 // 2026-09-16: #tags and @categories on any media node, mirrored to its Library twin
-section({ id: "tags", tab: "details", order: 5, appliesTo: { dataTypes: ["media"] }, title: "Tags & categories", component: TagsSection });
+section({ id: "tags", tab: "details", order: 5, appliesTo: { dataTypes: ["media", "audio"] }, title: "Tags & categories", component: TagsSection });
 // result cards, decided from the manifest category — no type literal
 section({ id: "provenance", tab: "details", order: 10, appliesTo: { predicate: (n) => getNodeType(n.type)?.category === "results" }, title: "Provenance", component: ProvenanceSection });
 // FP1-6: the Details / Library section is the Library PLUGIN's contribution now (ctx.inspector.registerSection)

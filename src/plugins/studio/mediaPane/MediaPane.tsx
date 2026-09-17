@@ -74,7 +74,7 @@ function AudioThumb({ e }: { e: PoolEntry }) {
   useEffect(() => {
     if (!url) return;
     let alive = true;
-    void getPeaks(`node:${e.nodeId}`, url, e.meta.durationSec ?? 0, 0).then((p) => alive && setPeaks(p));
+    void getPeaks(`node:${e.nodeId}`, url, e.meta.durationSec ?? 0, 0, e.handle.src === "file" ? e.handle.path : undefined).then((p) => alive && setPeaks(p));
     return () => {
       alive = false;
     };

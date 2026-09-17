@@ -1,5 +1,10 @@
 # Changelog
 
+## The Inspector as one column; the timeline's waveform (2026-09-17)
+
+- The Inspector's Details (and a plugin's Edit sections, and the Library form) sit UNDER the preview for videos, images and sound — one scrolling column with a collapsible Details head; for sound the In / Out / Speed / Volume settings come first. Sections are cards with one spacing rhythm. The Library form's tag and category fields lost their placeholder text.
+- The timeline draws audio waveforms as bold mirrored bars; a clip the browser cannot decode shows a dotted line and the Terminal says why (tag `waveform`); on the desktop a disk file's bytes are read through the fs plugin when the asset protocol refuses them.
+
 ## Sequence cards, sound as media, popups (2026-09-17)
 
 - **Sequence cards** (a new core plugin, `sequence-node`): right-click a video (or a batch) → *Edit in a new sequence* makes a card beside it with the videos as clips; double-click the card and it is the current sequence — the strip under the canvas shows its timeline, the **Inspector is its player**; *Add to the current sequence* appends more; the strip's + makes an empty card and asks which videos to add (a popup with tiles). Media › Subprojects lists every sequence with a deck frame and a SEQUENCE ribbon; dropped on a Studio timeline it becomes a **linked compound** that refreshes whenever the sequence changes on the canvas — and the Studio's tabs list canvas sequences too, so edits there show on the card. The strip lost its corner player (the Inspector plays), and no longer jitters.
