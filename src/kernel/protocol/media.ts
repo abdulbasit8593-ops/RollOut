@@ -36,7 +36,7 @@ export type MediaHandle = z.infer<typeof MediaHandleSchema>;
 
 export const MediaMetaSchema = z
   .strictObject({
-    kind: z.enum(["video", "image"]).describe("media kind"),
+    kind: z.enum(["video", "image", "audio"]).describe("media kind"),
     durationSec: z.number().nonnegative().optional().describe("video duration in seconds"),
     width: z.number().int().positive().optional().describe("pixel width"),
     height: z.number().int().positive().optional().describe("pixel height"),

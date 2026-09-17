@@ -18,20 +18,23 @@ export const VIDEO_EXTS = ["mp4", "mov", "webm", "mkv", "m4v", "avi"];
 
 export const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"];
 
+/** 2026-09-17: sound files belong to the library too */
+export const AUDIO_EXTS = ["mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma", "aiff"];
+
 export function isVideoFile(name: string): boolean {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   return VIDEO_EXTS.includes(ext);
 }
 
-/** Videos AND images now belong to the one library. */
+/** Videos, images AND audio belong to the one library. */
 export function isMediaFile(name: string): boolean {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  return VIDEO_EXTS.includes(ext) || IMAGE_EXTS.includes(ext);
+  return VIDEO_EXTS.includes(ext) || IMAGE_EXTS.includes(ext) || AUDIO_EXTS.includes(ext);
 }
 
-export function mediaKindOf(name: string): "video" | "image" {
+export function mediaKindOf(name: string): "video" | "image" | "audio" {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  return IMAGE_EXTS.includes(ext) ? "image" : "video";
+  return IMAGE_EXTS.includes(ext) ? "image" : AUDIO_EXTS.includes(ext) ? "audio" : "video";
 }
 
 /** br_ + first 16 hex of the content hash — the portable, rename-proof id. */

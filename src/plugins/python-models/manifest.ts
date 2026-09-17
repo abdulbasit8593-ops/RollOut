@@ -9,7 +9,7 @@
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";
 
-export const PY_COMMAND_NAMES = ["py.addNode", "py.setParams", "py.insertAudioNode", "py.extractAudio", "py.transcribeVideos", "py.transcribe", "py.getTranscript", "py.transcriptSrt", "py.exportSrt", "py.info"] as const;
+export const PY_COMMAND_NAMES = ["py.addNode", "py.setParams", "py.insertAudioNode", "py.setAudioProps", "py.extractAudio", "py.transcribeVideos", "py.transcribe", "py.getTranscript", "py.transcriptSrt", "py.exportSrt", "py.info"] as const;
 
 export const manifest: PluginManifest = {
   id: "python-models",
@@ -24,7 +24,10 @@ export const manifest: PluginManifest = {
       { key: "model", type: "enum", options: ["auto", "large-v3", "large-v3-turbo", "medium", "small", "base"], label: "Whisper model", description: "The default for new Transcribe cards: auto (large-v3 on a CUDA GPU, large-v3-turbo on a CPU), large-v3, large-v3-turbo, medium, small, base. A card's own setting overrides it. The first run of a model downloads it (large-v3 is about 3 GB).", default: "auto" },
       { key: "separateVocals", type: "enum", options: ["auto", "on", "off"], label: "Separate vocals (Demucs)", description: "The default for new cards: auto (separate when Demucs is installed — best for songs), on, off.", default: "auto" },
     ],
-    inspectorSections: [{ id: "py-words", title: "Words", tab: "details", order: 5 }],
+    inspectorSections: [
+      { id: "py-words", title: "Words", tab: "details", order: 5 },
+      { id: "py-audio", title: "Audio", tab: "adjust", order: 5 },
+    ],
     docs: { entry: "docs/index.md", title: "Python models" },
   },
 };

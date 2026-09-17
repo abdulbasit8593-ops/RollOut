@@ -19,6 +19,8 @@ export interface LiveEdit {
   speed?: number;
   /** FP1-3: the WHOLE grade while a slider moves (the renderer re-bakes from it) */
   adjust?: AdjustParams;
+  /** 2026-09-17: an audio card's volume while its slider moves */
+  volume?: number;
 }
 
 interface LiveEditState {

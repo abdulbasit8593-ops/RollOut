@@ -37,7 +37,7 @@ import { useApp } from "../state/appStore";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { displayName } from "../canvas/displayName";
 import { MediaView } from "../media/MediaView";
-import { listInspectorSections, mediaTypeOf, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
+import { listInspectorSections, mediaTypeOf, previewFor, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
 import { usePlayhead } from "./liveEdit";
 import { keyOf } from "../shortcuts/keymap";
 
@@ -124,6 +124,7 @@ export function InspectorPanel() {
 
   const like: Like | null = node ? { id: node.id, type: node.type, data: node.data as Record<string, unknown> } : null;
   const media = like ? mediaTypeOf(like) : null;
+  const pluginPreview = like ? previewFor(like) : null; // 2026-09-17: a plugin's player (the sequence card's) takes the preview aside
   const name = like ? displayName(like, (id) => canvasStore.getState().nodes.find((n) => n.id === id)) : null;
   const empty = <div className="insp-empty">{selCount === 0 ? "Select a node to inspect it." : `${selCount} nodes selected — pick one.`}</div>;
   const setTab = (t: InspectorTab) => void run("inspector.setTab", { tab: t });
@@ -228,6 +229,11 @@ export function InspectorPanel() {
         <div className="insp-body">
           {!like || !node ? (
             empty
+          ) : pluginPreview ? (
+            (() => {
+              const Comp = pluginPreview.component as React.ComponentType<{ nodeId: string }>;
+              return <Comp nodeId={node.id} />;
+            })()
           ) : media ? (
             <MediaView
               node={node}

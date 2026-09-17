@@ -33,6 +33,7 @@ import { adjustOf, isEffective, type AdjustParams } from "./grade/schema";
 import { useGradeOverlay } from "./grade/useGradeOverlay";
 import { crossOriginFor } from "./grade/renderer";
 import { canvasStore } from "../state/canvasStore";
+import { AudioView } from "./AudioView";
 
 export interface MediaViewProps {
   node: Pick<Node, "id" | "type" | "data">;
@@ -66,6 +67,14 @@ type MediaData = ClipEditData & { posterKey?: string; width?: number; height?: n
 export function MediaView(p: MediaViewProps) {
   const d = p.node.data as Record<string, unknown> & MediaData;
   const kind = mediaTypeOf({ id: p.node.id, type: p.node.type, data: d });
+  // 2026-09-17: SOUND has its own stage (the waveform, a play button) — same slot rules, same playhead
+  if (kind === "audio") return <AudioView node={{ id: p.node.id, type: p.node.type, data: d }} surface={p.surface} yieldSlot={p.yieldSlot} autoPlay={p.autoPlay} loop={p.loop} stampDuration={p.stampDuration} followSeek={p.followSeek} onTime={p.onTime} onDoubleClick={p.onDoubleClick} className={p.className} />;
+  return <MediaViewInner {...p} kind={kind} />;
+}
+
+function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) {
+  const d = p.node.data as Record<string, unknown> & MediaData;
+  const kind = p.kind;
   const url = useMediaUrl(kind ? handleOf(d) : null);
   const posterUrl = usePosterUrl(d.posterKey);
   const live = useLiveEdit((s) => (s.live && s.live.nodeId === p.node.id ? s.live : null));

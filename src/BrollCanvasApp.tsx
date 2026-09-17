@@ -33,6 +33,7 @@ import { loadSettingsAndApply } from "./state/settingsWiring";
 import { term } from "./plugins/terminal/store";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
+import { DialogHost } from "./ui/dialogs";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
 import { CommandPalette } from "./commands/CommandPalette";
 import { ProjectGate } from "./projects/ProjectGate";
@@ -139,6 +140,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
       <CommandPalette />
       <Toasts />
       <ContextMenu />
+      <DialogHost /> {/* 2026-09-17: the app's popups */}
       {!ready && <BootSplash />}
     </ReactFlowProvider>
   );

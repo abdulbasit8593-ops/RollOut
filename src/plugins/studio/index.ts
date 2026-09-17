@@ -13,7 +13,7 @@ import { registerStudioCommands } from "./commands";
 import { registerTimelineCommands } from "./timeline/commands";
 import { registerLayoutCommands } from "./layout/commands";
 import { TIMELINE_KEYS } from "./timeline/keys";
-import { armTimelineHistory, useTimeline } from "./timeline/store";
+import { armLinkedCompoundSync, armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
 import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
 import { configureStudio, initStudio, loadSequences, useStudio } from "./store";
@@ -28,6 +28,7 @@ export const activate: Activate = (ctx) => {
   registerLayoutCommands(ctx); // the dock layout: presets, splits, swaps (2026-09-13)
   ctx.keys.register(TIMELINE_KEYS.map(({ id, label, def }) => ({ id, label, def })));
   const disarmHistory = armTimelineHistory();
+  const disarmLinks = armLinkedCompoundSync(); // 2026-09-17: compounds made from canvas sequences follow them
   useStudio.getState().refreshPool();
   ctx.events.on("studio.poolChanged", () => useStudio.getState().refreshPool());
   ctx.events.on("canvas.opened", () => {
@@ -38,6 +39,7 @@ export const activate: Activate = (ctx) => {
   ctx.log.debug(`Studio tab, ${manifest.contributes.commands!.length} commands, ${TIMELINE_KEYS.length} keys, pool feed subscribed`);
   return () => {
     disarmHistory();
+    disarmLinks();
     useTimeline.getState().setTransport({ playing: false, rate: 0 });
     configureStudio(null);
   };

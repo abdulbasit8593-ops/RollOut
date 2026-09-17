@@ -100,3 +100,12 @@ MediaView holds the single video slot for its surface (`canvas.inspector`, `canv
 - `enableToggle` in a section spec is documentation: the Adjust section renders its own bypass checkbox (through `adjust.setEnabled`) in its header row rather than the panel drawing one generically — the panel has no way to know which command a plugin's toggle should dispatch (FP1-3).
 - `ctx.adjustTabs` is not an SDK member yet — FP1-3's tabs are core; a plugin tab is a later pack.
 - Grading needs WebGL2; without it the preview shows the media ungraded with a notice and the grade values are kept. While a grade paints, the browser's native video control bar is off (it cannot draw above the graded canvas) — click the picture to play / pause and use the viewer's keys; a custom scrubber is backlog.
+
+## Sound in the Inspector (2026-09-17)
+
+`mediaTypeOf` answers **`audio`** for a card whose out port resolves to audio (the python-models Audio card, an audio asset from the Library). MediaView shows the **AudioView** for it: a dark stage with the waveform, the played part lit, a play button, a click to seek — the same single video slot and the same playhead as a video, so the strip under the canvas follows it. `dataTypes: ["media"]` still means image | video (the grade never applies to sound); `dataTypes: ["audio"]` names sound. The Audio card's **Adjust** panel holds the *Audio* section (In / Out, Speed, Volume, Mute — `trim.set`, `speed.set`, `py.setAudioProps`). A plugin can take the whole preview aside for its nodes with `ctx.inspector.registerPreview` (the sequence card's player).
+
+## Sound in the Inspector (2026-09-17)
+
+`mediaTypeOf` answers **`audio`** for a card whose out port resolves to audio (the python-models Audio card, an audio asset from the Library). MediaView shows the **AudioView** for it: a dark stage with the waveform, the played part lit, a play button, a click to seek — the same single video slot and the same playhead as a video, so the strip under the canvas follows it. `dataTypes: ["media"]` still means image | video (the grade never applies to sound); `dataTypes: ["audio"]` names sound. The Audio card's **Adjust** panel holds the *Audio* section (In / Out, Speed, Volume, Mute — `trim.set`, `speed.set`, `py.setAudioProps`). A plugin can take the whole preview aside for its nodes with `ctx.inspector.registerPreview` (the sequence card's player).
+

@@ -24,7 +24,14 @@ import { newId } from "../../utils/ids";
 import type { FlowEdgeData } from "../../types";
 import { LANGUAGES, NODE_AUDIO, NODE_TRANSCRIBE, NODE_TRANSCRIPT, VOCALS, WHISPER_MODELS } from "./nodeTypes";
 import { pythonUnavailableReason, transcribeNode } from "./executor";
-import { toSrt, type Segment, type Word } from "./transcript";
+import { mirrorMedia, toSrt, type Segment, type Word } from "./transcript";
+
+/** 2026-09-17: what an Audio card carries — its video's bytes mirrored (a reference), the pool's kind / status, its length */
+export function audioCardData(src: Node, name: string): Record<string, unknown> {
+  const sd = src.data as Record<string, unknown>;
+  const m = mirrorMedia(sd);
+  return { ...m, name, sourceNodeId: src.id, kind: "audio", status: "ready", durationSec: (sd.mediaDurationSec as number | undefined) ?? (sd.durationSec as number | undefined) };
+}
 
 const nodeId = z.string().describe("node id (graph.get lists them)");
 const nodes = () => canvasStore.getState().nodes;
@@ -41,7 +48,7 @@ function requireNode(id: string, type?: string): Node {
 /** a video-family source for the transcriber: a video card, or the plugin's own transcript card (it mirrors a video) */
 const isVideoSource = (n: Node) => mediaTypeOf(like(n)) === "video";
 
-const SIZES: Record<string, { w: number; h: number }> = { [NODE_TRANSCRIBE]: { w: 290, h: 214 }, [NODE_AUDIO]: { w: 240, h: 96 } };
+const SIZES: Record<string, { w: number; h: number }> = { [NODE_TRANSCRIBE]: { w: 290, h: 214 }, [NODE_AUDIO]: { w: 300, h: 150 } };
 const GAP = 60;
 
 const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : fallback);
@@ -68,7 +75,7 @@ function chainFromVideos(videos: Node[], withTranscriber: boolean): { audioIds: 
     const x0 = v.position.x + nodeWidth(v, 200) + GAP;
     const audioId = newId("audio");
     audioIds.push(audioId);
-    newNodes.push({ id: audioId, type: NODE_AUDIO, position: { x: x0, y: v.position.y }, width: SIZES[NODE_AUDIO].w, height: SIZES[NODE_AUDIO].h, data: { name: `${displayName(like(v), (i) => byId(i)).text} · audio`, sourceNodeId: v.id } } as Node);
+    newNodes.push({ id: audioId, type: NODE_AUDIO, position: { x: x0, y: v.position.y }, width: SIZES[NODE_AUDIO].w, height: SIZES[NODE_AUDIO].h, data: audioCardData(v, `${displayName(like(v), (i) => byId(i)).text} · audio`) } as Node);
     newEdges.push(refEdgeOf(v.id, audioId));
     if (withTranscriber) {
       const tId = newId("transcribe");
@@ -151,12 +158,36 @@ export function registerPyCommands(ctx: PluginContext): void {
       cs.snapshot();
       cs.mutate(
         (d) => ({
-          nodes: [...d.nodes, { id: audioId, type: NODE_AUDIO, position: { x, y: src.position.y }, width: size.w, height: size.h, data: { name, sourceNodeId: src.id } } as Node],
+          nodes: [...d.nodes, { id: audioId, type: NODE_AUDIO, position: { x, y: src.position.y }, width: size.w, height: size.h, data: audioCardData(src, name) } as Node],
           edges: [...d.edges.filter((e) => e.id !== edgeId), ref(src.id, audioId), ref(audioId, dst.id)],
         }),
         { snapshot: false },
       );
       return { audioNodeId: audioId };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "setAudioProps",
+      title: "Set an audio card's volume / mute",
+      description: "An Audio card's own volume (0 … 2, 1 = as recorded) and mute — what the Inspector's Audio section commits; the canvas sequence made from the card carries them. One undo step.",
+      params: z.object({ nodeId: z.string().describe("an Audio card"), volume: z.number().min(0).max(2).optional(), muted: z.boolean().optional() }),
+      result: z.object({ volume: z.number(), muted: z.boolean() }),
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      agentVisible: true,
+    },
+    ({ nodeId, volume, muted }) => {
+      const n = requireNode(nodeId, NODE_AUDIO);
+      const d = n.data as { volume?: number; muted?: boolean };
+      const next = { volume: volume ?? d.volume ?? 1, muted: muted ?? d.muted ?? false };
+      const cs = canvasStore.getState();
+      if ((d.volume ?? 1) !== next.volume || (d.muted ?? false) !== next.muted) {
+        cs.snapshot();
+        cs.updateNodeData(nodeId, { volume: next.volume === 1 ? undefined : next.volume, muted: next.muted || undefined });
+      }
+      return next;
     },
   );
 

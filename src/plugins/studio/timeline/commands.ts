@@ -512,12 +512,13 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       result: z.object({ trackId: z.string(), clipIds: z.array(z.string()) }),
       ...editing,
     },
-    async ({ sequenceId: id, nodeIds, kind, index, atSec }) => {
+    async ({ sequenceId: id, nodeIds, kind: askedKind, index, atSec }) => {
       await initTimelines();
       const inputs = clipsFromPool(nodeIds);
+      const kind = inputs.length > 0 && inputs.every((i) => i.kind === "audio") ? "audio" : askedKind; // 2026-09-17: sound always lands on an audio track
       let out = { trackId: "", clipIds: [] as string[] };
       edit(id, (d) => {
-        const r = ops.addTrackWithClips(d, kind, inputs, atSec, { index });
+        const r = ops.addTrackWithClips(d, kind, inputs, atSec, { index: kind === askedKind ? index : undefined });
         out = { trackId: r.trackId, clipIds: r.clipIds };
         return r.doc;
       });

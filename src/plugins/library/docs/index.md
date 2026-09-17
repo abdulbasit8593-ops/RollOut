@@ -38,3 +38,8 @@ Nothing in `src/` outside `src/plugins/library/` imports the plugin (a test grep
 - Moved as-is means the plugin still reaches a few kernel singletons directly rather than through ctx: the command bus (`dispatch` in `LibraryView`), the event hub and the run registry (`libraryStore`), the databases list (`libraryStorage`), the URL cache (`libraryFs`, `LibraryView`), and the core `posterUrls` on the non-hook poster paths (`useLibraryPoster` is the one that goes through `ctx.media.useUrl`). The Studio stays the reference for a plugin built on the public ctx alone; these are the next conversion's cleanup list.
 - The Inspector section shows for every media node (`dataTypes: ["media"]`) — the form for library-backed ones, **Send to Library** for the rest — rather than only for library-backed nodes as the plan first said.
 - Content-addressed ids, sidecar manifests, the search grammar, export and worker scanning are untouched by this conversion — by the spec's own rule.
+
+## Sound files (2026-09-17)
+
+The scan takes audio too (`mp3 wav m4a aac ogg flac opus wma aiff`): a sound file is a Library item with `mediaKind: "audio"` — a dark tile with a waveform mark, its length probed through an `<audio>` element (no poster). The kind filter has a fourth button (the waveform) in the Library tab and in the canvas dock's Library panel: **audio only**. The preview pane plays it through the AudioView. Dragging a sound file onto the canvas makes an **audio asset** card (`asset` with `kind: "audio"`, drawn as its waveform) that plays in the Inspector, joins the Studio pool and a sequence's audio track. *Send to Library* files an Audio card the same way.
+

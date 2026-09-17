@@ -45,3 +45,8 @@ description: Explains the Python model nodes of B-Roll Canvas — the Transcribe
 - One transcription at a time per worker (a second Run waits in the worker's queue). A long clip on a CPU with large-v3 can take a long time — turbo is the practical CPU choice; the card's progress shows where it is.
 - The word strip lights words from the hover preview's time; the Inspector's list follows the shared playhead.
 - Other local models (translation, TTS, …) are new `kinds` in the worker + a card in this plugin — the same shape.
+
+## The Audio card, redesigned (2026-09-17)
+
+The Audio card now carries its video's bytes (mirrored fields — a reference, never a copy) with `kind: "audio"` and `status: "ready"`, so it is MEDIA everywhere: it joins the Studio pool (the Media tab, Audio › Extracted), lands on a sequence's audio track (a right-click *Edit in a new sequence* / *Add to the current sequence*, a drop on a timeline), files into the Library (*Send to Library*), and **double-click plays it in the Inspector** — the AudioView: a dark stage with the waveform, the played part lit, a play button, a click to seek; the strip under the canvas shows its timeline and follows the playback. The card itself draws a large mirrored waveform on a dark stage, its length, speed and mute chips, and where it came from. The Inspector's **Adjust › Audio** section sets In / Out (`trim.set`), Speed (`speed.set`), Volume and Mute (`py.setAudioProps` — one undo step); a sequence made from the card carries the volume and mute. Older Audio cards (made before this) still read their source video's bytes.
+

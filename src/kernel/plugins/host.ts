@@ -23,10 +23,10 @@ import type { CommandHandler } from "../commands/bus";
 import { registerDataType, unregisterDataType } from "../registry/dataTypes";
 import { registerNodeType, unregisterNodeType } from "../registry/nodeTypes";
 import { registerExecutor, executorFor } from "../registry/executors";
-import { registerOverlay, registerPanel, registerSidebarPanel, registerTab } from "../registry/ui";
+import { registerNodeMenu, registerOverlay, registerPanel, registerSidebarPanel, registerTab } from "../registry/ui";
 import { registerKeyActions } from "../registry/keyActions";
 import { registerSettingsSection } from "../registry/settingsSections";
-import { registerInspectorSection } from "../registry/inspectorSections";
+import { registerInspectorPreview, registerInspectorSection } from "../registry/inspectorSections";
 import { openPluginDatabase } from "../services/pluginDb";
 import { activeTheme, registerTheme } from "../registry/themes";
 import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle } from "./context";
@@ -189,7 +189,11 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       ui: {
         toast: (msg, level) => deps.toast(msg, level),
         overlay: (oid, component) => void guarded(() => registerOverlay({ id: oid, component, pluginId: id })),
+        dialog: (spec) => (deps.dialogs ? deps.dialogs.open(spec) : (deps.toast(spec.title), Promise.resolve())),
+        prompt: (p) => (deps.dialogs ? deps.dialogs.prompt(p) : Promise.resolve(null)),
+        confirm: (p) => (deps.dialogs ? deps.dialogs.confirm(p) : Promise.resolve(false)),
       },
+      nodeMenus: { add: (m) => void guarded(() => registerNodeMenu({ ...m, pluginId: id })) },
       panels: { add: (p) => void guarded(() => registerPanel({ ...p, pluginId: id })) },
       nodeTypes: {
         register(manifest, components, executor) {
@@ -233,7 +237,10 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       inspectorSections: { add: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
       sidebarPanels: { add: (s) => void guarded(() => registerSidebarPanel({ ...s, pluginId: id })) },
       // FP1-6: the sugar names of spec 6.1 over the same two registries
-      inspector: { registerSection: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })) },
+      inspector: {
+        registerSection: (s) => void guarded(() => registerInspectorSection({ ...s, pluginId: id })),
+        registerPreview: (p) => void guarded(() => registerInspectorPreview({ ...p, pluginId: id })),
+      },
       sidebar: { registerPanel: (s) => void guarded(() => registerSidebarPanel({ ...s, pluginId: id })) },
       // FP2-4: rebindable key actions, namespaced like commands; they leave with the plugin
       keys: {

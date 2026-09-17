@@ -21,7 +21,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     ports: [
       NOTE_IN,
       // an asset's output is image OR video — decided per node by data.kind (a placeholder is born kind "video" until probed)
-      { id: "out", dataType: "media", direction: "out", capacity: "many", label: "Media", resolveType: { fromData: "kind" } },
+      { id: "out", dataType: "asset", direction: "out", capacity: "many", label: "Media", resolveType: { fromData: "kind" } },
     ],
     defaults: {},
     agent: {

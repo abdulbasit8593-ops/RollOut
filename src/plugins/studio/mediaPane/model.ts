@@ -34,7 +34,7 @@ export const MEDIA_TABS: { id: MediaTabId; label: string; sidebar: (SideGroup | 
       { id: "dreamina", label: "Dreamina" },
     ],
   },
-  { id: "audio", label: "Audio", sidebar: [{ id: "music", label: "Music" }, { id: "sound-effects", label: "Sound effects" }, { id: "extracted", label: "Extracted" }, { id: "yours", label: "Yours" }] },
+  { id: "audio", label: "Audio", sidebar: [{ id: "extracted", label: "Extracted", live: true }, { id: "music", label: "Music" }, { id: "sound-effects", label: "Sound effects" }, { id: "yours", label: "Yours" }] },
   { id: "text", label: "Text", sidebar: [{ id: "add", label: "Add text" }, { id: "templates", label: "Text templates" }, { id: "auto-captions", label: "Auto captions" }] },
   { id: "stickers", label: "Stickers", sidebar: [{ id: "stickers", label: "Stickers" }, { id: "emoji", label: "Emoji" }] },
   { id: "effects", label: "Effects", sidebar: [{ id: "video", label: "Video effects" }, { id: "body", label: "Body effects" }] },

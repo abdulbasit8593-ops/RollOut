@@ -7,6 +7,7 @@
  * example outputs. Double-click any image → it lands on the canvas;
  * the hover clipboard button copies it as PNG for outside tools.
  */
+import { confirmDialog } from "../../ui/dialogs";
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
@@ -341,7 +342,7 @@ function Editor() {
           className="icon-btn ico-btn"
           title="Delete this prompt"
           onClick={() => {
-            if (confirm(`Delete "${prompt.title}" and its images?`)) s().deletePrompt(prompt.id);
+            void confirmDialog({ title: `Delete "${prompt.title}"?`, message: "Its images go with it.", okLabel: "Delete", danger: true }).then((ok) => ok && s().deletePrompt(prompt.id));
           }}
         >
           <TrashSimpleIcon size={14} />

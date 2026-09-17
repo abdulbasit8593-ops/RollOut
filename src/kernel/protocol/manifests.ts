@@ -211,7 +211,7 @@ export const PluginManifestSchema = z
           .array(
             z.strictObject({
               id: z.string().regex(KEBAB, "kebab-case section id").describe("section id"),
-              tab: z.enum(["edit", "details"]).describe("which Inspector tab hosts it"),
+              tab: z.enum(["edit", "details", "adjust"]).describe("which Inspector tab hosts it (adjust = the panel left of the preview)"),
               title: z.string().describe("section title"),
               order: z.number().optional().describe("sort order inside the tab"),
             }),

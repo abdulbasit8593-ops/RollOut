@@ -10,6 +10,8 @@ import type { CanvasMeta, Tool } from "../types";
 
 export interface CtxMenuItem {
   label: string;
+  /** 2026-09-17: a shortcut, drawn small and dim at the row's right edge (a trailing "(Ctrl+X)" in the label is lifted out automatically) */
+  hint?: string;
   danger?: boolean;
   run?: () => void;
   /** flyout submenu (hover to open) */

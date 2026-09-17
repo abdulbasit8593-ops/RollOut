@@ -19,7 +19,7 @@ describe("the Library dock panel (FP3-3)", () => {
     expect(view).toContain("<Toolbar search={!canvasEmbed} />");
     // the head has exactly the two kind toggles (no "all" button — a pressed toggle clicked again means everything)
     const head = view.slice(view.indexOf("function EmbedHead()"), view.indexOf("function Toolbar("));
-    expect(head.match(/lib-kind-btn/g)).toHaveLength(2);
+    expect(head.match(/lib-kind-btn/g)).toHaveLength(3); // videos / images / audio (2026-09-17)
     expect(head).toContain("<FilmStrip");
     expect(head).toContain("<ImageSquare");
     expect(head).not.toContain("SquaresFour");

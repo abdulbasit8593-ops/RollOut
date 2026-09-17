@@ -12,6 +12,7 @@
 import { create } from "zustand";
 import { KernelError } from "../../../kernel/protocol/errors";
 import { registerHistoryProvider } from "../../../kernel/registry/history";
+import { refreshLinkedCompounds } from "../canvasSequences";
 import { useProjects } from "../../../projects/projectsStore";
 import { getStudioDb } from "../db";
 import { TIMELINE_SCHEMA_VERSION, clipDuration, docDuration, findClip, round, type TimelineDoc } from "./model";
@@ -285,6 +286,28 @@ export function clipUnderPlayhead(doc: TimelineDoc, sec: number): string | null 
     if (c) return c.id;
   }
   return null;
+}
+
+/**
+ * 2026-09-17: the live link between a canvas sequence and the compounds made
+ * from it — after every change of the documents, compounds whose source moved
+ * on take its tracks again (a background patch: no history step, persisted).
+ */
+export function armLinkedCompoundSync(): () => void {
+  let scheduled = false;
+  const sync = () => {
+    scheduled = false;
+    const changed = refreshLinkedCompounds(useTimeline.getState().docs, Date.now());
+    if (changed.length === 0) return;
+    useTimeline.setState((s) => ({ docs: s.docs.map((d) => changed.find((c) => c.id === d.id) ?? d), rev: s.rev + 1 }));
+    for (const d of changed) void persist(d).catch(() => {});
+  };
+  const unsub = useTimeline.subscribe((s, prev) => {
+    if (s.docs === prev.docs || scheduled) return;
+    scheduled = true;
+    queueMicrotask(sync);
+  });
+  return unsub;
 }
 
 /** Tests only. */

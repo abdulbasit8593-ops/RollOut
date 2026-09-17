@@ -13,6 +13,7 @@ import { useTimeline } from "./store";
 import { useApp } from "../../../state/appStore";
 import { allPropsOf, usePropClipboard, type ClipPropPatch, type CopiedProp } from "./propClipboard";
 import { ClipAdjust } from "./ClipAdjust";
+import { openSequenceSettings } from "./SequenceSettingsDialog";
 
 function useDraft(value: string, commit: (v: string) => void) {
   const [draft, setDraft] = useState(value);
@@ -190,7 +191,7 @@ function TimelineFacts({ doc }: { doc: TimelineDoc }) {
       <div>
         <em>Frame</em>
         {doc.width}×{doc.height} · {doc.fps} fps
-        <button className="icon-btn inline" title="Frame size and rate" onClick={() => { const v = window.prompt("width x height @ fps", `${doc.width}x${doc.height}@${doc.fps}`); const m = v?.match(/(\d+)\s*x\s*(\d+)\s*@\s*(\d+)/); if (m) void run("studio.setTimelineProps", { patch: { width: Number(m[1]), height: Number(m[2]), fps: Number(m[3]) } }); }}>
+        <button className="icon-btn inline" title="Frame size and rate — the sequence settings popup" onClick={() => void openSequenceSettings(doc)}>
           ✎
         </button>
       </div>

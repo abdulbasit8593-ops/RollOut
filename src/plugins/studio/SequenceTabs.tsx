@@ -9,6 +9,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { confirmDialog } from "../../ui/dialogs";
 import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
 import { formatDuration } from "../../utils/format";
@@ -43,14 +45,17 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
       items: [
         { label: "Rename", run: () => setDraft(doc.name) },
         { label: "Duplicate", run: () => void run("studio.duplicateSequence", { sequenceId: doc.id }) },
-        { label: "Delete", danger: true, run: () => window.confirm(`Delete "${doc.name}"? The clips themselves are untouched.`) && void run("studio.deleteSequence", { sequenceId: doc.id }) },
+        { label: "Delete", danger: true, run: () => void confirmDialog({ title: `Delete "${doc.name}"?`, message: "The clips themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id })) },
       ],
     });
   };
   return (
-    <div className={`seq-tab${active ? " on" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))} — double-click to rename, right-click for more`} onClick={() => !active && void run("studio.openSequence", { sequenceId: doc.id })} onDoubleClick={() => setDraft(doc.name)} onContextMenu={menu}>
+    <div className={`seq-tab${active ? " on" : ""}${doc.origin ? " from-canvas" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${doc.origin ? " — made on the canvas (a sequence card or a card's own timeline); edits here show there too" : ""} — double-click to rename, right-click for more`} onClick={() => !active && void run("studio.openSequence", { sequenceId: doc.id })} onDoubleClick={() => setDraft(doc.name)} onContextMenu={menu}>
       {draft === null ? (
-        <span className="ell">{doc.name}</span>
+        <>
+          {doc.origin && <StackIcon size={11} weight="fill" className="seq-tab-icon" />}
+          <span className="ell">{doc.name}</span>
+        </>
       ) : (
         <input
           ref={ref}

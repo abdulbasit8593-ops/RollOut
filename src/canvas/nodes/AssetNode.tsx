@@ -14,6 +14,7 @@
 import { memo, useContext } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { NoteAnchor, NoteBadge } from "./noteBits";
+import { AudioTile } from "./AudioTile";
 import { AlertTriangle, Heart, Loader2 } from "lucide-react";
 import type { AssetNodeData } from "../../types";
 import { useApp } from "../../state/appStore";
@@ -92,7 +93,9 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
             </button>
           )}
           </div>
-          {hovered && d.kind === "video" ? (
+          {d.kind === "audio" ? (
+            <AudioTile nodeId={id} data={d as unknown as Record<string, unknown>} />
+          ) : hovered && d.kind === "video" ? (
             <video className="poster" src={toMediaSrc(d.path, d.ephemeral)} muted autoPlay loop playsInline />
           ) : graded ? (
             <PosterImg src={graded} fallback={d.avgColor} />
@@ -107,7 +110,7 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
           {d.origin === "uploaded" && <span className="flag">uploaded</span>}
           {d.ephemeral && <span className="flag session">session</span>}
           {d.dup && <span className="flag dup">dup</span>}
-          {d.kind === "video" && <span className="dur">{formatDuration(d.durationSec)}</span>}
+          {(d.kind === "video" || d.kind === "audio") && <span className="dur">{formatDuration(d.durationSec)}</span>}
           <div className="name">{d.name}</div>
           {stack?.isTop && <span className="stack-count">{stack.count}</span>}
         </div>

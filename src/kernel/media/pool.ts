@@ -1,5 +1,5 @@
 /**
- * The Studio pool (Phase 5, P5.4.3/G11): every ready video on the canvas as a
+ * The Studio pool (Phase 5, P5.4.3/G11; audio joined 2026-09-17): every ready video (and audio card) on the canvas as a
  * MediaHandle + facts, computed by ONE kernel selector that FlowCanvas's
  * context menu, the `library.sendNodeToLibrary` guard and (Phase 9) the
  * Studio all share. Piled cards are included — a pile is a layout fact, not a
@@ -51,6 +51,12 @@ export function isReadyVideo(n: PoolNode): boolean {
 }
 
 /** Where the bytes are, as a handle — null when the card names no source. */
+/** 2026-09-17: a READY audio card — a card that says `kind: "audio"` (the python-models Audio card mirrors its video's bytes; an audio asset from the Library) */
+export function isReadyAudio(n: PoolNode): boolean {
+  const d = n.data as VideoData;
+  return d.status === "ready" && d.kind === "audio" && !!(d.blobKey || d.path);
+}
+
 export function handleOf(d: { blobKey?: string; path?: string; ephemeral?: boolean }): MediaHandle | null {
   if (d.blobKey) return { src: "blob", key: d.blobKey };
   if (!d.path) return null;
@@ -60,11 +66,12 @@ export function handleOf(d: { blobKey?: string; path?: string; ephemeral?: boole
 export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
   const out: PoolEntry[] = [];
   for (const n of nodes) {
-    if (!isReadyVideo(n)) continue;
+    const audio = isReadyAudio(n);
+    if (!isReadyVideo(n) && !audio) continue;
     const d = n.data as VideoData;
     const handle = handleOf(d);
     if (!handle) continue;
-    const meta: MediaMeta = { kind: "video" };
+    const meta: MediaMeta = { kind: audio ? "audio" : "video" }; // 2026-09-17: sound rides the pool too (the Studio's Audio tab, the sequence cards)
     if (d.durationSec !== undefined) meta.durationSec = d.durationSec;
     if (d.width) meta.width = d.width;
     if (d.height) meta.height = d.height;

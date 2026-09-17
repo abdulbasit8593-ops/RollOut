@@ -1,42 +1,64 @@
 /**
  * The timeline under the canvas (2026-09-17 — the Studio's `canvas-bottom`
- * panel, replacing the clip-timeline plugin): the selected video card's OWN
- * sequence (its clip on the main track, sound inside it; more tracks, drops,
- * every studio.* command) with the card's captions as a lane, a row of tabs
- * for this canvas's sequences (the cards' own, the free ones the + makes),
- * and a compact player. Ctrl+R shows / hides it; while it shows, the dock
- * toolbar makes room (CSS). It renders only on the Canvas tab, and it sets
- * the Studio store's active document while it shows — the Studio tab takes
- * it back when it shows.
+ * panel): the selected card's sequence — a video card's OWN (its clip on the
+ * main track, sound inside it), an audio card's (its clip on the audio
+ * track), or a SEQUENCE CARD's multi-track document (duck-typed on
+ * `data.sequenceId`, so this file never names that plugin) — with the card's
+ * captions as a lane and a row of tabs for this canvas's sequences. The
+ * INSPECTOR is the player: while a card's own sequence shows, the strip's
+ * playhead follows the Inspector's playback and a click on the ruler seeks
+ * it. Ctrl+R shows / hides the strip; while it shows, the dock toolbar makes
+ * room (CSS). It renders only on the Canvas tab, and it sets the Studio
+ * store's active document while it shows.
  */
 import { useEffect, useMemo, useRef } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
 import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
+import { FilmSlateIcon } from "@phosphor-icons/react/dist/csr/FilmSlate";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
-import { run } from "../../commands/ui";
+import { hasCommand, run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
 import { canvasStore, useCanvas } from "../../state/canvasStore";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { displayName } from "../../canvas/displayName";
 import { formatDuration } from "../../utils/format";
-import { useTimeline } from "./timeline/store";
-import { docDuration, type TimelineDoc } from "./timeline/model";
+import { confirmDialog, promptDialog } from "../../ui/dialogs";
+import { usePlayhead } from "../../inspector/liveEdit";
+import { seekTo, useTimeline } from "./timeline/store";
+import { docDuration, mainTrack, type Clip, type TimelineDoc } from "./timeline/model";
 import { TimelineEditor } from "./timeline/TimelineEditor";
-import { Preview } from "./timeline/Preview";
 import { poolDropSink } from "./timeline/poolDrag";
 import { canvasSequencesOf, sequenceOfCard, useCanvasTimeline, wordsFor } from "./canvasSequences";
 import { keyOf } from "../../shortcuts/keymap";
+
+type CardNode = { id: string; type?: string; data: Record<string, unknown> };
+const toLike = (n: { id: string; type?: string; data: unknown }): CardNode => ({ id: n.id, type: n.type, data: (n.data ?? {}) as Record<string, unknown> });
 
 /** the card a canvas sequence stands for (its origin card), when it still exists */
 function cardOf(doc: TimelineDoc) {
   return doc.origin?.nodeId ? canvasStore.getState().nodes.find((n) => n.id === doc.origin!.nodeId) : undefined;
 }
+/** a sequence CARD (any node whose data names this document) */
+const isSequenceCard = (n: CardNode | undefined, doc: TimelineDoc): boolean => !!n && n.data.sequenceId === doc.id;
+
+/** the clip on the main / audio track that stands for the card itself (a card's own sequence) */
+function ownClip(doc: TimelineDoc, nodeId: string): Clip | null {
+  for (const t of doc.tracks) {
+    const hit = t.clips.find((c) => c.nodeId === nodeId);
+    if (hit) return hit;
+  }
+  return mainTrack(doc)?.clips[0] ?? null;
+}
 
 function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
   const card = cardOf(doc);
-  const label = card ? displayName({ id: card.id, type: card.type, data: card.data as Record<string, unknown> }, (i) => canvasStore.getState().nodes.find((n) => n.id === i)).text : doc.name;
+  const like = card ? toLike(card) : undefined;
+  const seqCard = isSequenceCard(like, doc);
+  const label = like && !seqCard ? displayName(like, (i) => canvasStore.getState().nodes.find((n) => n.id === i)).text : doc.name;
+  const kind = like ? mediaTypeOf(like) : null;
   const menu = (e: React.MouseEvent) => {
     e.preventDefault();
     useApp.getState().openCtxMenu({
@@ -45,19 +67,23 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
       items: [
         {
           label: "Rename",
-          run: () => {
-            const name = window.prompt("Rename the timeline", doc.name);
-            if (name) void run("studio.renameSequence", { sequenceId: doc.id, name });
-          },
+          run: () => void promptDialog({ title: "Rename the timeline", label: "Name", value: doc.name }).then((name) => name && void run("studio.renameSequence", { sequenceId: doc.id, name })),
         },
-        ...(card ? [{ label: "Rebuild from the card (its trim and speed again)", run: () => void run("studio.openCanvasSequence", { nodeId: card.id, rebuild: true }) }] : []),
-        { label: "Delete", danger: true, run: () => window.confirm(`Delete "${doc.name}"? The cards themselves are untouched.`) && void run("studio.deleteSequence", { sequenceId: doc.id }) },
+        ...(seqCard ? [{ label: "Reveal the sequence card", run: () => void run("view.revealNode", { nodeId: card!.id }) }] : []),
+        ...(card && !seqCard ? [{ label: "Rebuild from the card (its trim and speed again)", run: () => void run("studio.openCanvasSequence", { nodeId: card.id, rebuild: true }) }] : []),
+        { label: "Open in the Studio", run: () => void run("studio.openSequence", { sequenceId: doc.id }).then(() => run("view.set", { view: "studio" })) },
+        {
+          label: "Delete",
+          danger: true,
+          run: () => void confirmDialog({ title: `Delete "${doc.name}"?`, message: "The cards themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id })),
+        },
       ],
     });
   };
+  const icon = seqCard ? <StackIcon size={11} weight="fill" /> : kind === "audio" ? <WaveformIcon size={11} /> : card ? <FilmStripIcon size={11} /> : <FilmSlateIcon size={11} />;
   return (
-    <div className={`seq-tab canvas-seq-tab${active ? " on" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${card ? " — this card's own timeline" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
-      {card ? <FilmStripIcon size={11} /> : <StackIcon size={11} />}
+    <div className={`seq-tab canvas-seq-tab${active ? " on" : ""}${seqCard ? " seq-card" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${seqCard ? " — a sequence card" : card ? " — this card's own timeline" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
+      {icon}
       <span className="ell">{label}</span>
     </div>
   );
@@ -70,26 +96,35 @@ export function CanvasTimelinePanel() {
   const canvasId = useCanvas((s) => s.id);
   const nodes = useCanvas((s) => s.nodes);
   const docs = useTimeline((s) => s.docs);
-  const selectedVideoId = useCanvas((s) => {
+  const inspectorOpen = useApp((s) => s.inspectorOpen);
+  // the one selected card: a media card (video / audio) gets its own sequence, a sequence card shows its document
+  const selected = useCanvas((s) => {
     const sel = s.nodes.filter((n) => n.selected);
     if (sel.length !== 1) return null;
-    const n = sel[0];
-    return mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> }) === "video" ? n.id : null;
+    const like = toLike(sel[0]);
+    if (typeof like.data.sequenceId === "string") return { id: like.id, seq: like.data.sequenceId as string, media: null };
+    const media = mediaTypeOf(like);
+    return media === "video" || media === "audio" ? { id: like.id, seq: null, media } : null;
   });
-  const mine = useMemo(() => canvasSequencesOf(docs, canvasId), [docs, canvasId]);
+  // this canvas's sequences whose origin card still exists (or that never had one)
+  const mine = useMemo(() => canvasSequencesOf(docs, canvasId).filter((d) => !d.origin?.nodeId || nodes.some((n) => n.id === d.origin!.nodeId)), [docs, canvasId, nodes]);
   const active = mine.find((d) => d.id === activeId) ?? null;
   const lanesRef = useRef<HTMLDivElement | null>(null);
 
-  // a video card clicked while the panel shows → its own sequence (made on first use)
+  // a card clicked while the panel shows → its sequence (a media card's own is made on first use)
   useEffect(() => {
-    if (!open || !onCanvas || !selectedVideoId) return;
-    const have = sequenceOfCard(docs, canvasId, selectedVideoId);
+    if (!open || !onCanvas || !selected) return;
+    if (selected.seq) {
+      if (docs.some((d) => d.id === selected.seq) && selected.seq !== activeId) useCanvasTimeline.getState().setActive(selected.seq);
+      return;
+    }
+    const have = sequenceOfCard(docs, canvasId, selected.id);
     if (have) {
       if (have.id !== activeId) useCanvasTimeline.getState().setActive(have.id);
       return;
     }
-    void run("studio.openCanvasSequence", { nodeId: selectedVideoId });
-  }, [open, onCanvas, selectedVideoId, docs, canvasId, activeId]);
+    void run("studio.openCanvasSequence", { nodeId: selected.id });
+  }, [open, onCanvas, selected, docs, canvasId, activeId]);
   // nothing chosen yet: the first sequence of this canvas
   useEffect(() => {
     if (!open || !onCanvas || active || mine.length === 0) return;
@@ -116,13 +151,42 @@ export function CanvasTimelinePanel() {
     return () => el.removeEventListener("bcv:card-drop", onDrop);
   }, [open, active]);
 
+  // THE INSPECTOR IS THE PLAYER: a card's own sequence follows the Inspector's playhead (source seconds → timeline seconds
+  // through the card's clip), and a seek on the strip's ruler asks the Inspector to seek. A guard stops the echo.
+  const ownCard = active && selected && !selected.seq && active.origin?.nodeId === selected.id ? selected.id : null;
+  const syncing = useRef(false);
+  useEffect(() => {
+    if (!open || !onCanvas || !ownCard || !active || !inspectorOpen) return;
+    const clip = ownClip(active, ownCard);
+    if (!clip) return;
+    const toTimeline = (src: number) => clip.startSec + Math.max(0, src - clip.inSec) / Math.max(0.01, clip.speed);
+    const toSource = (tl: number) => clip.inSec + Math.max(0, tl - clip.startSec) * clip.speed;
+    const un1 = usePlayhead.subscribe((s, prev) => {
+      if (s.t === prev.t) return;
+      const tl = toTimeline(s.t);
+      if (Math.abs(useTimeline.getState().transport.playheadSec - tl) < 0.03) return;
+      syncing.current = true;
+      seekTo(tl);
+      syncing.current = false;
+    });
+    const un2 = useTimeline.subscribe((s, prev) => {
+      if (syncing.current || s.transport.playheadSec === prev.transport.playheadSec || s.transport.playing) return;
+      usePlayhead.getState().requestSeek(toSource(s.transport.playheadSec));
+    });
+    return () => {
+      un1();
+      un2();
+    };
+  }, [open, onCanvas, ownCard, active, inspectorOpen]);
+
   const captions = useMemo(() => {
     const card = active ? cardOf(active) : undefined;
-    return card ? wordsFor({ id: card.id, type: card.type, data: card.data as Record<string, unknown> }, nodes as never) : [];
+    return card && !isSequenceCard(toLike(card), active!) ? wordsFor(toLike(card), nodes.map(toLike)) : [];
   }, [active, nodes]);
 
   if (!onCanvas) return null;
   const key = keyOf("studio.key.canvasTimeline") || "Ctrl+R";
+  const newSequence = () => (hasCommand("seq.new") ? void run("seq.new", {}) : void run("studio.createCanvasSequence", {}));
   if (!open)
     return (
       <div className="canvas-tl canvas-tl-collapsed">
@@ -138,7 +202,7 @@ export function CanvasTimelinePanel() {
           {mine.map((d) => (
             <Tab key={d.id} doc={d} active={d.id === active?.id} />
           ))}
-          <button className="seq-tab-add" title="New timeline on this canvas — drop cards onto it; it appears in the Studio's Media › Subprojects as a compound clip" onClick={() => void run("studio.createCanvasSequence", {})}>
+          <button className="seq-tab-add" title="New sequence card on the canvas — it asks which videos to add; the Studio's Media › Subprojects lists it as a compound" onClick={newSequence}>
             <PlusIcon size={12} />
           </button>
         </div>
@@ -149,13 +213,10 @@ export function CanvasTimelinePanel() {
       </div>
       {active ? (
         <div className="canvas-tl-body">
-          <TimelineEditor doc={active} variant="canvas" captions={captions} onNewSequence={() => void run("studio.createCanvasSequence", {})} />
-          <div className="canvas-tl-player">
-            <Preview doc={active} />
-          </div>
+          <TimelineEditor doc={active} variant="canvas" captions={captions} onNewSequence={newSequence} />
         </div>
       ) : (
-        <div className="lib-note canvas-tl-empty">Click a video card — its timeline appears here; + makes a free one to drop cards onto.</div>
+        <div className="lib-note canvas-tl-empty">Click a video or audio card — its timeline appears here and the Inspector plays it. Right-click a video → Edit in a new sequence, or press + for an empty sequence card.</div>
       )}
     </div>
   );

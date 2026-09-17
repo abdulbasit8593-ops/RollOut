@@ -1,4 +1,5 @@
 /** Library hygiene — the Settings card (a plugin contribution since FP1-6: `activate` registers it through ctx.settingsSections; the store loads lazily). */
+import { confirmDialog } from "../../ui/dialogs";
 export function LibraryHygiene() {
   return (
     <div className="set-block">
@@ -16,7 +17,7 @@ export function LibraryHygiene() {
         <button
           className="panel-btn danger"
           onClick={() => {
-            if (confirm("Reset the entire library? Items and directories are removed (files on disk are untouched).")) void import("./libraryStore").then(({ useLibrary }) => useLibrary.getState().resetLibrary());
+            void confirmDialog({ title: "Reset the entire library?", message: "Items and directories are removed. Files on disk are untouched.", okLabel: "Reset", danger: true }).then((ok) => ok && void import("./libraryStore").then(({ useLibrary }) => useLibrary.getState().resetLibrary()));
           }}
         >
           Reset library

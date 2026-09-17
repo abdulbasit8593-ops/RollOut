@@ -101,8 +101,8 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       const d = n.data as { status?: string; kind?: string; blobKey?: string; path?: string };
       // the media kind comes from the MANIFEST (a non-system out port), never a type literal (pack §4)
       const kind = mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
-      if (kind === null) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a media card.`, "Only ready media cards (video or image) can be sent to the Library.");
-      if (kind === "image") {
+      if (kind === null) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a media card.`, "Only ready media cards (video, image or audio) can be sent to the Library.");
+      if (kind === "image" || kind === "audio") {
         if (d.status !== "ready") throw new KernelError("NOT_READY", `Image "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
         if (!(await librarifyNode(n))) throw new KernelError("NOT_READY", `Image "${nodeId}" has no bytes to file.`, "Its stored bytes are missing — regenerate or re-import it.");
         return;

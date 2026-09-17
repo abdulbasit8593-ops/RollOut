@@ -19,6 +19,7 @@ import { registerBuiltInThemes } from "../theme/themes";
 import { settingsService } from "../state/settingsWiring";
 import { term } from "./terminal/store";
 import { useApp } from "../state/appStore";
+import { confirmDialog, openDialog, promptDialog, type DialogSpec } from "../ui/dialogs";
 import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
 import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeComponents";
@@ -50,6 +51,7 @@ export const pluginHost: PluginHost = createPluginHost({
   kernel: { getRuns: (o) => kernel.getRuns(o), getSnapshot: () => kernel.getSnapshot() },
   log: (level, tag, text, detail, ctx) => term[level](tag, text, detail, ctx),
   toast: (msg, level) => useApp.getState().toast(level === "error" ? `⚠ ${msg}` : msg),
+  dialogs: { open: (spec) => openDialog(spec as DialogSpec), prompt: promptDialog, confirm: (p) => confirmDialog(p as Parameters<typeof confirmDialog>[0]) }, // 2026-09-17: the app's popups
   blobs: {
     get: (key) => getStorage().getPoster(key),
     set: (key, blob) => getStorage().setPoster(key, blob),

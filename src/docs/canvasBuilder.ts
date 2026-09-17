@@ -72,7 +72,7 @@ export function ugcSpecs(doc: DocEntry): UgcSpec[] {
 }
 
 export type BrollSpec =
-  | { kind: "clip"; markId: string; mediaKind?: "video" | "image"; name: string; path: string; blobKey?: string; posterKey?: string; durationSec?: number; width?: number; height?: number }
+  | { kind: "clip"; markId: string; mediaKind?: "video" | "image" | "audio"; name: string; path: string; blobKey?: string; posterKey?: string; durationSec?: number; width?: number; height?: number }
   | { kind: "gen"; markId: string; prompt: string };
 
 function itemAbsPath(item: LibraryItem, roots: LibraryRoot[]): string {
@@ -93,7 +93,7 @@ export function brollSpecs(doc: DocEntry, items: Record<string, LibraryItem>, ro
           out.push({
             kind: "clip",
             markId: mark.id,
-            mediaKind: (item.mediaKind ?? "video") as "video" | "image",
+            mediaKind: (item.mediaKind ?? "video") as "video" | "image" | "audio",
             name: item.name,
             path: itemAbsPath(item, roots),
             blobKey: item.mediaBlobKey,

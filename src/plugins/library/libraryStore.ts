@@ -153,6 +153,30 @@ export const useLibrary = create<LibraryState>((set, get) => {
     const { items, roots } = get();
     for (const item of Object.values(items)) {
       if (item.missing || item.posterKey || item.probeQueued) continue;
+      if (item.mediaKind === "audio") {
+        // 2026-09-17: a sound file has no poster — only its length
+        if (item.durationSec) continue;
+        const asrc = itemSrc(item, roots);
+        if (!asrc && !item.mediaBlobKey) continue;
+        set((s2) => ({ items: { ...s2.items, [item.id]: { ...s2.items[item.id], probeQueued: true } } }));
+        probeQueue.enqueue({
+          run: async () => {
+            const src = asrc ?? (item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : null);
+            if (!src) return;
+            await new Promise<void>((resolve) => {
+              const a = document.createElement("audio");
+              a.preload = "metadata";
+              a.onloadedmetadata = () => {
+                if (Number.isFinite(a.duration) && a.duration > 0) get().updateItem(item.id, { durationSec: Math.round(a.duration * 1000) / 1000 });
+                resolve();
+              };
+              a.onerror = () => resolve();
+              a.src = src;
+            });
+          },
+        });
+        continue;
+      }
       if ((item.mediaKind ?? "video") === "image") {
         if (item.width) continue;
         const cold = itemSrc(item, roots);

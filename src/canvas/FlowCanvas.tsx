@@ -5,11 +5,10 @@
  *  - OS file drops land here and dispatch canvas.ingestFiles (Phase 2: every
  *    user action here is a command; see src/commands/)
  */
-import { isReadyVideo } from "../kernel/media/pool";
+import { isReadyAudio, isReadyVideo } from "../kernel/media/pool";
 import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useStoreApi, SelectionMode, Background,
   BackgroundVariant,
-  Controls,
   ReactFlow,
   type Connection,
   type Edge,
@@ -25,6 +24,10 @@ import { commandTitle, hasCommand, run } from "../commands/ui";
 import { ASPECTS, clampDuration, imageModelViews, videoModelViews } from "../plugins/gen-kit/catalog";
 import { log } from "../plugins/terminal/store";
 import { useViewport } from "@xyflow/react";
+import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
+import { nodeMenuItems } from "../kernel/registry/ui";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { listenForOsFileDrops } from "../platform/platform";
 import type { GenImageData } from "../types";
@@ -225,9 +228,26 @@ function PromptAppendModal() {
   );
 }
 
-function ZoomBadge() {
+/** 2026-09-17: the zoom pill at the canvas's bottom-right — out · the percentage (click = 100 %) · in · fit; every button a view.* command (I18) */
+function ZoomControls() {
   const { zoom } = useViewport();
-  return <div className="zoom-badge">{Math.round(zoom * 100)}%</div>;
+  return (
+    <div className="zoom-ctl nodrag nopan" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      <button className="zoom-ctl-btn" title="Zoom out (Ctrl+−)" onClick={() => void run("view.zoomOut", {})}>
+        <MinusIcon size={13} weight="bold" />
+      </button>
+      <button className="zoom-ctl-pct" title="Zoom level — click for 100 %" onClick={() => void run("view.zoomTo", { zoom: 1 })}>
+        {Math.round(zoom * 100)}%
+      </button>
+      <button className="zoom-ctl-btn" title="Zoom in (Ctrl+=)" onClick={() => void run("view.zoomIn", {})}>
+        <PlusIcon size={13} weight="bold" />
+      </button>
+      <span className="zoom-ctl-sep" />
+      <button className="zoom-ctl-btn" title="Fit everything in view (Shift+1)" onClick={() => void run("view.fitAll", {})}>
+        <CornersOutIcon size={13} weight="bold" />
+      </button>
+    </div>
+  );
 }
 
 /** a card that carries media (decided from its manifest — never a type literal) */
@@ -325,6 +345,7 @@ export function FlowCanvas() {
     // FP3-1: a double click opens the Inspector WITH its subpanel; fullscreen is the preview's double-click, Shift+F, or the card's button
     if (!isMediaNode(node)) return;
     void run("inspector.reveal", { sub: true });
+    if (hasCommand("studio.toggleCanvasTimeline")) void run("studio.toggleCanvasTimeline", { open: true }); // 2026-09-17: the Inspector plays it, the strip under the canvas shows its timeline
   };
 
   // Right-click menu: pile actions when relevant, Rearrange always. With a
@@ -340,7 +361,7 @@ export function FlowCanvas() {
         items.push({ label: "Delete unselected", danger: true, run: () => void run("gen.deleteUnpicked", { genId: g.genId, batchId: g.batchId }) });
       }
     }
-    if (isReadyVideo(node)) { // the kernel pool predicate (Phase 5, G11) — the same one Studio and the bridge use
+    if (isReadyVideo(node) || isReadyAudio(node)) { // the kernel pool predicate (Phase 5, G11) — the same one Studio and the bridge use
       items.push({ label: "Send to Library", run: () => void run("library.sendNodeToLibrary", { nodeId: node.id }) });
     }
     // the active provider's media doors (2026-09-08): a ready image can be
@@ -367,6 +388,11 @@ export function FlowCanvas() {
     const selNodes = canvasStore.getState().nodes.filter((n) => scope.includes(n.id));
     items.push(...audioItems(selNodes));
     items.push(...gradeItems(node, selNodes));
+    // 2026-09-17: the plugins' rows (the sequence node's "Edit in a sequence" / "Add to the current sequence" …) — a registry, never a type literal here
+    {
+      const like = (n: Node) => ({ id: n.id, type: n.type, data: (n.data ?? {}) as Record<string, unknown> });
+      items.push(...(nodeMenuItems({ clicked: like(node), nodes: selNodes.map(like) }) as import("../state/appStore").CtxMenuItem[]));
+    }
     const genSel = selNodes.filter((n) => n.type === "flow.imageGen" || n.type === "flow.videoGen");
     if (genSel.length >= 1) items.push(...batchItems(node.selected ? selNodes : [node]));
     {
@@ -555,8 +581,7 @@ export function FlowCanvas() {
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color={cssToken("--grid-dot")} />
         {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one) */}
-        <ZoomBadge />
-        <Controls position="bottom-right" showInteractive={false} />
+        <ZoomControls />
         {zoomActive && <ZoomToolOverlay />}
       </ReactFlow>
       <PromptAppendModal />

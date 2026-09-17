@@ -135,11 +135,33 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `py.extractAudio` *(plugin: python-models)* | `nodeIds` | internal | canvasOpen | yes | Give each ready video card an Audio card to its right (video → audio): the video's sound, drawn as a waveform, ready for a Transcribe card. The right-click menu of a video or a batch of videos. |
 | `py.transcribeVideos` *(plugin: python-models)* | `nodeIds` `run?` | internal | canvasOpen | yes | For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Word-timeline card lands right of its transcriber with the words and Copy SRT / Save .srt in the Inspector. The right-click menu of a video or a batch. |
 | `py.insertAudioNode` *(plugin: python-models)* | `edgeId` | internal | canvasOpen | yes | Replace a video → transcriber connection with video → Audio card → transcriber: the Audio card stands for the video's sound (its waveform) and is what the model reads. Dispatched automatically when a video is connected to a Transcribe card. |
+| `py.setAudioProps` *(plugin: python-models)* | `nodeId` `volume?` `muted?` | internal | canvasOpen | yes | An Audio card's own volume (0 … 2, 1 = as recorded) and mute — what the Inspector's Audio section commits; the canvas sequence made from the card carries them. One undo step. |
+| `py.setAudioProps` *(plugin: python-models)* | `nodeId` `volume?` `muted?` | internal | canvasOpen | yes | An Audio card's own volume (0 … 2, 1 = as recorded) and mute — what the Inspector's Audio section commits; the canvas sequence made from the card carries them. One undo step. |
 | `py.transcribe` *(plugin: python-models)* | `nodeId` | internal | canvasOpen | yes | Run a Transcribe card now: the connected video's audio goes to the Python worker (Whisper, word timestamps; Demucs for songs) and a Word-timeline card appears to its right. The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing. |
 | `py.getTranscript` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The words (text, start, end, probability), segments and language of a Word-timeline card. |
 | `py.transcriptSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The Word-timeline card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words). |
 | `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt). |
 | `py.info` *(plugin: python-models)* | — | none | always | yes | What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running. |
+
+## `seq.*` (the sequence-node plugin, 2026-09-17)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `seq.create` *(plugin: sequence-node)* | `nodeIds` `name?` | internal | canvasOpen | yes | Make a sequence card beside the first of these videos with the videos (and audio cards) as its clips, in order — the card becomes the current sequence, the strip under the canvas opens on it. A video's trim and speed carry over. |
+| `seq.new` *(plugin: sequence-node)* | `pos?` `name?` `pick?` | internal | canvasOpen | yes | An empty sequence card at a flow position (the middle of the view when omitted) — the + of the strip under the canvas. It becomes the current sequence; with pick (default true) the popup asks which of this canvas's videos to add. |
+| `seq.addTo` *(plugin: sequence-node)* | `nodeIds` `sequenceNodeId?` | internal | canvasOpen | yes | Append these videos / audio cards to the end of a sequence card's timeline — the current one when none is named (NOT_FOUND when there is none: make one first). Videos go on the main track, audio on the audio track. One undo step in the Studio's history. |
+| `seq.setCurrent` *(plugin: sequence-node)* | `nodeId` | none | canvasOpen | yes | Make a sequence card the CURRENT sequence: the strip under the canvas opens on its timeline and the Inspector shows its player; later "Add to the current sequence" rows append here. |
+| `seq.pickVideos` *(plugin: sequence-node)* | `sequenceNodeId?` | none | canvasOpen | no | UI-only: the popup listing this canvas's ready videos and audio cards with checkboxes; the chosen ones are appended to the sequence card (seq.addTo). |
+
+## `seq.*` (the sequence-node plugin, 2026-09-17)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `seq.create` *(plugin: sequence-node)* | `nodeIds` `name?` | internal | canvasOpen | yes | Make a sequence card beside the first of these videos with the videos (and audio cards) as its clips, in order — the card becomes the current sequence, the strip under the canvas opens on it. A video's trim and speed carry over. |
+| `seq.new` *(plugin: sequence-node)* | `pos?` `name?` `pick?` | internal | canvasOpen | yes | An empty sequence card at a flow position (the middle of the view when omitted) — the + of the strip under the canvas. It becomes the current sequence; with pick (default true) the popup asks which of this canvas's videos to add. |
+| `seq.addTo` *(plugin: sequence-node)* | `nodeIds` `sequenceNodeId?` | internal | canvasOpen | yes | Append these videos / audio cards to the end of a sequence card's timeline — the current one when none is named (NOT_FOUND when there is none: make one first). Videos go on the main track, audio on the audio track. One undo step in the Studio's history. |
+| `seq.setCurrent` *(plugin: sequence-node)* | `nodeId` | none | canvasOpen | yes | Make a sequence card the CURRENT sequence: the strip under the canvas opens on its timeline and the Inspector shows its player; later "Add to the current sequence" rows append here. |
+| `seq.pickVideos` *(plugin: sequence-node)* | `sequenceNodeId?` | none | canvasOpen | no | UI-only: the popup listing this canvas's ready videos and audio cards with checkboxes; the chosen ones are appended to the sequence card (seq.addTo). |
 
 ## `library.*`
 
@@ -148,7 +170,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `library.addItemToCanvas` *(plugin: library)* | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
 | `library.assignItemFrame` *(plugin: library)* | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
 | `library.screenshotToCanvas` *(plugin: library)* | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
-| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet. |
+| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image, an audio card (2026-09-17) — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet. |
 | `library.setItemEdit` *(plugin: library)* | `itemId` `inSec` `outSec` `speed?` | none | always | yes | Set the playable window (In/Out, seconds of the original clip) and the speed of ONE Library video — non-destructive metadata the preview and Export B-Rolls honour. The whole clip at 1× clears the edit. Not undoable — the Library keeps no history. |
 | `library.setItemMeta` *(plugin: library)* | `itemId` `patch` | none | always | yes | Change the name, description, categories, tags, stars or colour label of ONE Library item — only the fields given change. Not undoable — the Library keeps no history. |
 
@@ -251,13 +273,13 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `trim.set` | `nodeId` `inSec` `outSec` | internal | canvasOpen | yes | Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards and video assets only. |
+| `trim.set` | `nodeId` `inSec` `outSec` | internal | canvasOpen | yes | Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards, video assets and (2026-09-17) audio cards. |
 
 ## `speed.*` (FP1-2)
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `speed.set` | `nodeId` `speed` | internal | canvasOpen | yes | Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards and video assets only. |
+| `speed.set` | `nodeId` `speed` | internal | canvasOpen | yes | Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards, video assets and (2026-09-17) audio cards. |
 
 ## `inspector.*` (FP1-2)
 
@@ -373,7 +395,7 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.getTimeline` *(plugin: studio)* | `sequenceId?` | none | projectOpen | yes | The whole timeline: tracks (top to bottom), every clip with its id, start / end, source range, speed, volume, transform, keyframes; markers; settings; In / Out. No file paths. |
 | `studio.getTransport` *(plugin: studio)* | — | none | projectOpen | yes | The playhead, playing / rate, the selection, the clips under the playhead, the tool and the zoom. |
 | `studio.openSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | yes | Make a timeline the one the Studio tab shows and the other studio.* commands act on by default. |
-| `studio.addClips` *(plugin: studio)* | `sequenceId?` `nodeIds` `trackId?` `atSec?` | internal | projectOpen | yes | Place READY pool videos on a track (the main track by default) at a time (the track's end by default). |
+| `studio.addClips` *(plugin: studio)* | `sequenceId?` `nodeIds` `trackId?` `atSec?` | internal | projectOpen | yes | Place READY pool videos (or audio cards) on a track (the main track by default) at a time (the track's end by default); `seq:<id>` names a canvas sequence, which lands as a LINKED compound clip. |
 | `studio.addTextClip` *(plugin: studio)* | `sequenceId?` `text?` `trackId?` `atSec?` `durationSec?` | internal | projectOpen | yes | Put a title on a text track (made above the video when none exists) at a time (the playhead by default). |
 | `studio.splitClips` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` `all?` | internal | projectOpen | yes | Cut clips in two at a time: the named clips, else the selection, else every clip under that time (Ctrl+B / Ctrl+Shift+B). |
 | `studio.deleteLeft` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip before a time (Q). |

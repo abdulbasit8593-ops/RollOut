@@ -125,6 +125,10 @@ export interface Clip {
   compound?: CompoundContent;
   /** 2026-09-17: the clip's colour grade — the canvas's AdjustSchema, baked into a LUT by the compositor; absent = identity */
   adjust?: AdjustParams;
+  /** 2026-09-17: a compound that came from a canvas sequence stays LINKED to it — its nested tracks refresh when that sequence changes */
+  linkedSequenceId?: string;
+  /** the source sequence's updatedAt the nested tracks were last taken at */
+  linkedAt?: number;
 }
 
 export interface CompoundContent {
@@ -415,6 +419,8 @@ export interface ClipView {
   transitionIn?: Transition;
   /** a compound clip: how many clips its nested timeline holds */
   compoundClips?: number;
+  /** a linked compound: the canvas sequence it mirrors */
+  linkedSequenceId?: string;
   adjust?: AdjustParams;
 }
 
@@ -475,6 +481,7 @@ export function clipView(track: Track, c: Clip): ClipView {
   if (c.linkId) v.linkId = c.linkId;
   if (c.transitionIn) v.transitionIn = c.transitionIn;
   if (c.compound) v.compoundClips = c.compound.tracks.reduce((n, t) => n + t.clips.length, 0);
+  if (c.linkedSequenceId) v.linkedSequenceId = c.linkedSequenceId;
   if (c.adjust) v.adjust = c.adjust;
   return v;
 }
@@ -510,6 +517,7 @@ export const ClipViewSchema = z.object({
   name: z.string(),
   nodeId: z.string().optional().describe("the source canvas card, when it came from the pool"),
   compoundClips: z.number().optional().describe("a compound clip: how many clips its nested timeline holds (studio.explodeCompound restores them)"),
+  linkedSequenceId: z.string().optional().describe("a linked compound: the canvas sequence it mirrors (edits there refresh it)"),
   adjust: AdjustSchema.optional().describe("the clip's colour grade (the canvas's AdjustSchema); absent = identity"),
   startSec: z.number().describe("where the clip starts on the timeline"),
   endSec: z.number(),

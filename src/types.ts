@@ -42,7 +42,7 @@ export type VideoMode = "frames" | "ingredients";
 export type Aspect = "16:9" | "4:3" | "1:1" | "3:4" | "9:16";
 export type Batch = 1 | 2 | 3 | 4;
 
-export type AssetKind = "video" | "image";
+export type AssetKind = "video" | "image" | "audio";
 export type AssetStatus = "processing" | "ready" | "error";
 
 /** FP1-2: a clip's playable window in seconds of the ORIGINAL media (absent = the

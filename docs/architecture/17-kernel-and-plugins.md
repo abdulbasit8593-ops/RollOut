@@ -777,6 +777,18 @@ The first feature pack ON the platform begins: `docs/FEATURE_PACK_1_PROMPT.md` (
 | 2026-09-13 | The Python worker imports torch / faster-whisper / Demucs INSIDE a task | The hello must arrive in milliseconds (the 1.5 s unresponsive threshold) and a missing package should fail one task with an install hint, not the worker | Importing at start |
 | 2026-09-13 | The venv is NOT bundled; the script is a resource and the user runs `scripts/setup-python.mjs` (documented honestly) | Torch + Whisper weights are gigabytes and hardware-specific (CPU / CUDA wheels); a bundle cannot choose | PyInstaller one-file; bundling a CPU venv |
 
+### Sequence cards, sound as media, popups (2026-09-17)
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-09-17 | The sequence card is its own core plugin (`sequence-node`, namespace `seq`) that IMPORTS the Studio's stores; its document is a Studio document tagged with the card | The user asked for a new plugin; one timeline engine (the Studio's) — two would drift | A node type inside the Studio plugin; a copy of the timeline model |
+| 2026-09-17 | Plugins add rows to a card's right-click menu through a registry (`ctx.nodeMenus.add`) and take the Inspector's preview aside through another (`ctx.inspector.registerPreview`) | Phase 7's rule: a contribution, never a type literal in FlowCanvas / InspectorPanel | `hasCommand` checks in core for every plugin |
+| 2026-09-17 | A compound made from a canvas sequence is LINKED (`Clip.linkedSequenceId` + `linkedAt`); a store subscription refreshes its nested tracks from the source without a history step; cycles and self-links are skipped | "changes on the Studio side show on the canvas and back" — the Studio's tabs edit the same document, the compound follows it | Live resolution through other documents inside the pure resolver; a copy that never updates |
+| 2026-09-17 | `mediaTypeOf` answers `audio`; `dataTypes: ["media"]` still means image \| video | The grade must never apply to sound; sound gets its own sections and its own preview (AudioView) | A separate "sound" registry |
+| 2026-09-17 | The Audio card MIRRORS its video's bytes (like the Word-timeline card) and says `kind: "audio"`, `status: "ready"` | One duck-typed predicate (`isReadyAudio`) lets the pool, the Library and the sequences take it without naming the plugin | A real audio extraction through the worker (bytes copied) |
+| 2026-09-17 | ONE popup system (`src/ui/dialogs.tsx`, `ctx.ui.dialog / prompt / confirm`); the buttons come from the caller | The user: every prompt / picker in the app's own style, closable by ×, Escape and a click outside | Per-feature modals; browser prompts |
+| 2026-09-17 | The strip under the canvas has no player — the Inspector plays (a card's own sequence follows `usePlayhead`, a ruler click asks it to seek) | The user: the Inspector IS the video player; the corner player also caused the size oscillation | Two players |
+
 ### The canvas timeline becomes a sequence (2026-09-17)
 
 | Date | Decision | Why | Alternatives rejected |

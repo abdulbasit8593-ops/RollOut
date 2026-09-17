@@ -9,6 +9,7 @@
  * header installs from a folder or a .zip. Everything dispatches commands —
  * the card owns no logic.
  */
+import { confirmDialog } from "../../ui/dialogs";
 import { useCallback, useEffect, useState } from "react";
 import type { Icon } from "@phosphor-icons/react/dist/lib/types";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
@@ -67,7 +68,7 @@ async function pickAndInstall(zip: boolean): Promise<void> {
   if (typeof path !== "string") return;
   const r = await run("plugins.install", { path });
   if (!r.ok && r.error?.code === "ALREADY_INSTALLED") {
-    if (window.confirm(`${r.error.message} Replace it? Consent is asked again when the version or the code changed.`)) await run("plugins.install", { path, replace: true });
+    if (await confirmDialog({ title: "Replace the installed plugin?", message: `${r.error.message} Consent is asked again when the version or the code changed.`, okLabel: "Replace" })) await run("plugins.install", { path, replace: true });
   }
 }
 

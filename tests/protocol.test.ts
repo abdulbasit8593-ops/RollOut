@@ -192,7 +192,8 @@ describe("protocol/media", () => {
     expect(MediaHandleSchema.safeParse({ src: "disk", path: "x" }).success).toBe(false);
     expect(MediaHandleSchema.safeParse({ src: "blob", key: "k", extra: 1 }).success).toBe(false);
     expect(MediaMetaSchema.safeParse({ kind: "video", durationSec: 8, width: 1080, height: 1920, posterKey: "poster:genvid:x" }).success).toBe(true);
-    expect(MediaMetaSchema.safeParse({ kind: "audio" }).success).toBe(false);
+    expect(MediaMetaSchema.safeParse({ kind: "audio" }).success).toBe(true); // 2026-09-17: sound rides the pool
+    expect(MediaMetaSchema.safeParse({ kind: "text" }).success).toBe(false);
   });
 });
 

@@ -1,0 +1,78 @@
+/**
+ * Activation of the sequence-node plugin (2026-09-17): the `sequence` data
+ * type, the `seq.sequence` node type with its card, the five commands, the
+ * Inspector preview (the Studio's player for a sequence card), the rows in
+ * a card's right-click menu, and one automatic gesture: a video wired into a
+ * sequence card's left port joins its timeline. Everything through ctx, so
+ * the host removes it all on deactivate.
+ */
+import type { Activate } from "../../kernel/plugins/context";
+import type { DataTypeManifest, NodeTypeManifest, PortSpec } from "../../kernel/protocol/manifests";
+import { isReadyAudio, isReadyVideo } from "../../kernel/media/pool";
+import { canvasStore } from "../../state/canvasStore";
+import { manifest, NODE_SEQUENCE } from "./manifest";
+import { registerSeqCommands } from "./commands";
+import { SequenceNode } from "./SequenceNode";
+import { SequencePreview } from "./SequencePreview";
+import { currentSequenceNode, useSequenceNodes } from "./store";
+
+const NOTE_IN: PortSpec = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" };
+
+export const SEQ_DATA_TYPES: DataTypeManifest[] = [{ id: "sequence", name: "Sequence", color: "#c9a8ff", description: "a multi-track timeline made on the canvas (a sequence card)" }];
+
+export const SEQ_NODE_TYPES: NodeTypeManifest[] = [
+  {
+    id: NODE_SEQUENCE,
+    name: "Sequence",
+    category: "media",
+    ports: [NOTE_IN, { id: "in", dataType: "video", direction: "in", capacity: "many", label: "Videos" }, { id: "out", dataType: "sequence", direction: "out", capacity: "many", label: "Sequence" }],
+    defaultInPort: "in",
+    defaults: { name: "", sequenceId: "", status: "ready" },
+    agent: {
+      description: "A sequence card: a multi-track timeline of the videos around it (data.sequenceId names the Studio document; every studio.* command edits it). seq.create makes one from videos, seq.addTo appends, seq.setCurrent opens it under the canvas.",
+      paramsHint: "data.sequenceId (the Studio document), data.name — read-only; edit the timeline with studio.* on that sequenceId.",
+    },
+    ui: { component: "SequenceNode", minimapColor: "#c9a8ff" },
+  },
+];
+
+export const activate: Activate = (ctx) => {
+  for (const t of SEQ_DATA_TYPES) ctx.dataTypes.register(t);
+  for (const m of SEQ_NODE_TYPES) ctx.nodeTypes.register(m, { SequenceNode });
+  registerSeqCommands(ctx);
+  ctx.inspector.registerPreview({ id: "sequence-player", appliesTo: { nodeTypes: [NODE_SEQUENCE] }, component: SequencePreview, order: 10 });
+  // the rows in a card's right-click menu: for media cards, "Edit in a new sequence" (+ "Add to the current sequence" when one exists); for a sequence card, its own
+  ctx.nodeMenus.add({
+    id: "sequence-node",
+    order: 40,
+    items: ({ clicked, nodes }) => {
+      if (clicked.type === NODE_SEQUENCE) {
+        return [
+          { label: "Open this sequence", run: () => void ctx.commands.dispatch("seq.setCurrent", { nodeId: clicked.id }) },
+          { label: "Add videos…", run: () => void ctx.commands.dispatch("seq.pickVideos", { sequenceNodeId: clicked.id }) },
+          { label: "Open in the Studio", run: () => void ctx.commands.dispatch("studio.openSequence", { sequenceId: clicked.data.sequenceId }).then(() => ctx.commands.dispatch("view.set", { view: "studio" })) },
+        ];
+      }
+      const media = nodes.filter((n) => isReadyVideo(n) || isReadyAudio(n)).map((n) => n.id);
+      if (media.length === 0) return [];
+      const n = media.length > 1 ? ` (${media.length})` : "";
+      const rows = [{ label: `Edit in a new sequence${n}`, run: () => void ctx.commands.dispatch("seq.create", { nodeIds: media }) }];
+      const cur = currentSequenceNode(canvasStore.getState().nodes as never, useSequenceNodes.getState().currentId, NODE_SEQUENCE);
+      if (cur) rows.push({ label: `Add to the current sequence · ${(cur.data as { name?: string }).name || "Sequence"}${n}`, run: () => void ctx.commands.dispatch("seq.addTo", { nodeIds: media, sequenceNodeId: cur.id }) });
+      return rows;
+    },
+  });
+  // a video wired into a sequence card joins it
+  ctx.events.on("canvas.edgeCreated", (e) => {
+    const p = e.payload as { edgeId: string; source: string; target: string; kind?: string };
+    if (p.kind !== "ref") return;
+    const cs = canvasStore.getState();
+    const dst = cs.nodes.find((n) => n.id === p.target);
+    if (!dst || dst.type !== NODE_SEQUENCE) return;
+    void ctx.commands.dispatch("seq.addTo", { nodeIds: [p.source], sequenceNodeId: dst.id });
+  });
+  ctx.log.debug(`sequence-node: ${SEQ_NODE_TYPES.length} node type, ${manifest.contributes.commands!.length} commands`);
+  return () => useSequenceNodes.getState().setCurrent(null);
+};
+
+export { manifest };

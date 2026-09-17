@@ -33,6 +33,7 @@ import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise"
 import { FilmStrip } from "@phosphor-icons/react/dist/csr/FilmStrip";
 import { ImageSquare } from "@phosphor-icons/react/dist/csr/ImageSquare";
 import { SquaresFour } from "@phosphor-icons/react/dist/csr/SquaresFour";
+import { Waveform } from "@phosphor-icons/react/dist/csr/Waveform";
 import { useFacets, useFilteredItems, useLibrary } from "./libraryStore";
 import { dispatch } from "../../kernel/commands/bus";
 import { itemSrc } from "./libraryFs";
@@ -83,9 +84,9 @@ function Sidebar() {
     <aside className="lib-sidebar">
       <div className="view-switch lib-kind">
         {/* FP2-0: icons, not words — the same three filters */}
-        {(["all", "video", "image"] as const).map((k) => (
-          <button key={k} className={`lib-kind-btn ${filters.mediaKind === k ? "on" : ""}`} title={k === "all" ? "Everything" : k === "video" ? "Videos only" : "Images only"} aria-label={k === "all" ? "All" : k === "video" ? "Videos" : "Images"} onClick={() => s().setFilters({ mediaKind: k })}>
-            {k === "all" ? <SquaresFour size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : k === "video" ? <FilmStrip size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : <ImageSquare size={15} weight={filters.mediaKind === k ? "fill" : "regular"} />}
+        {(["all", "video", "image", "audio"] as const).map((k) => (
+          <button key={k} className={`lib-kind-btn ${filters.mediaKind === k ? "on" : ""}`} title={k === "all" ? "Everything" : k === "video" ? "Videos only" : k === "image" ? "Images only" : "Audio only"} aria-label={k === "all" ? "All" : k === "video" ? "Videos" : k === "image" ? "Images" : "Audio"} onClick={() => s().setFilters({ mediaKind: k })}>
+            {k === "all" ? <SquaresFour size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : k === "video" ? <FilmStrip size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : k === "image" ? <ImageSquare size={15} weight={filters.mediaKind === k ? "fill" : "regular"} /> : <Waveform size={15} weight={filters.mediaKind === k ? "fill" : "regular"} />}
           </button>
         ))}
       </div>
@@ -177,7 +178,7 @@ function EmbedHead() {
   const names = useMemo(() => [...new Set(Object.values(items).map((i) => i.name))].sort(), [items]);
   const token = filters.query.split(/\s+/).pop() ?? "";
   const suggestions = token.startsWith("@") ? categories : token.startsWith("#") ? tags : names;
-  const kind = (k: "video" | "image") => setFilters({ mediaKind: filters.mediaKind === k ? "all" : k });
+  const kind = (k: "video" | "image" | "audio") => setFilters({ mediaKind: filters.mediaKind === k ? "all" : k });
   return (
     <div className="lib-embed-head">
       <span className="dock-panel-title">Library</span>
@@ -204,6 +205,9 @@ function EmbedHead() {
         </button>
         <button className={`lib-kind-btn ${filters.mediaKind === "image" ? "on" : ""}`} title={filters.mediaKind === "image" ? "Images only — click again for everything" : "Images only"} aria-label="Images" aria-pressed={filters.mediaKind === "image"} onClick={() => kind("image")}>
           <ImageSquare size={15} weight={filters.mediaKind === "image" ? "fill" : "regular"} />
+        </button>
+        <button className={`lib-kind-btn ${filters.mediaKind === "audio" ? "on" : ""}`} title={filters.mediaKind === "audio" ? "Audio only — click again for everything" : "Audio only"} aria-label="Audio" aria-pressed={filters.mediaKind === "audio"} onClick={() => kind("audio")}>
+          <Waveform size={15} weight={filters.mediaKind === "audio" ? "fill" : "regular"} />
         </button>
       </div>
     </div>
@@ -377,8 +381,8 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
     });
   };
 
-  // Each tile takes the clip's OWN aspect — no letterboxing anywhere.
-  const ratio = item.width && item.height ? `${item.width} / ${item.height}` : "9 / 16";
+  // Each tile takes the clip's OWN aspect — no letterboxing anywhere; a sound file is a wide dark tile with its waveform mark
+  const ratio = item.mediaKind === "audio" ? "16 / 7" : item.width && item.height ? `${item.width} / ${item.height}` : "9 / 16";
 
   return (
     <div
@@ -399,7 +403,17 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
       }}
     >
       <div className="lib-thumb" style={{ aspectRatio: ratio }}>
-        {(item.mediaKind ?? "video") === "image" ? (
+        {item.mediaKind === "audio" ? (
+          <div className="lib-audio-tile" title="a sound file">
+            <Waveform size={22} weight="bold" />
+            <span className="lib-audio-bars" aria-hidden>
+              {Array.from({ length: 24 }, (_, i) => (
+                <i key={i} style={{ height: `${18 + Math.abs(Math.sin(i * 1.7 + item.name.length)) * 60}%` }} />
+              ))}
+            </span>
+            {item.durationSec !== undefined && <span className="dur">{formatDuration(item.durationSec)}</span>}
+          </div>
+        ) : (item.mediaKind ?? "video") === "image" ? (
           <ImageThumb item={item} />
         ) : posterUrl ? (
           <img src={posterUrl} alt="" loading="lazy" decoding="async" />

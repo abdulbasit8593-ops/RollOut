@@ -56,6 +56,7 @@ export async function librarifyNode(node: Node): Promise<string | null> {
   if (d.libraryItemId && lib.items[d.libraryItemId]) return d.libraryItemId;
 
   const isImage = node.type === "genImage" || (node.type === "asset" && d.kind === "image");
+  const isAudio = (d as { kind?: string }).kind === "audio"; // 2026-09-17: a sound card files as audio
   const identity = d.blobKey ?? (d.path ? d.path.replaceAll("\\", "/") : undefined) ?? node.id; // the same relKey spelling as sendToLibrary
   const name = d.name ?? (isImage ? "image" : "video");
 
@@ -116,7 +117,7 @@ export async function librarifyNode(node: Node): Promise<string | null> {
   const proj = useProjects.getState();
   const project = proj.activeId ? proj.projects[proj.activeId] : undefined;
   lib.updateItem(id, {
-    mediaKind: isImage ? "image" : "video",
+    mediaKind: isAudio ? "audio" : isImage ? "image" : "video",
     ...(d.blobKey ? { mediaBlobKey: d.blobKey } : {}),
     ...(d.posterKey ? { posterKey: d.posterKey } : {}),
     ...(prompt || project

@@ -30,11 +30,28 @@ import type { DataTypeManifest, NodeTypeManifest, PluginManifest, PluginRecord, 
 import type { KernelErrorLike } from "../protocol/errors";
 import type { RunRegistry } from "../runs/runRegistry";
 import type { ThemeContribution } from "../registry/themes";
-import type { InspectorSectionInput } from "../registry/inspectorSections";
+import type { InspectorAppliesTo, InspectorSectionInput } from "../registry/inspectorSections";
+import type { NodeMenuContribution } from "../registry/ui";
 import type { MediaHandle } from "../protocol/media";
 import type { PluginDatabase, PluginDbSchema } from "../services/pluginDb";
 
 export type ToastLevel = "info" | "warn" | "error";
+
+/** the popup as the kernel sees it (the body and the actions' run are opaque; src/ui/dialogs.tsx is the real shape) */
+export interface DialogSpecLike {
+  title: string;
+  subtitle?: string;
+  body?: unknown;
+  actions?: { label: string; primary?: boolean; danger?: boolean; disabled?: boolean; run?: () => void | boolean | Promise<void | boolean> }[];
+  width?: number;
+  onClose?: () => void;
+  closeOnBackdrop?: boolean;
+}
+export interface DialogsAccess {
+  open(spec: DialogSpecLike): Promise<void>;
+  prompt(p: { title: string; label?: string; value?: string; placeholder?: string; okLabel?: string; subtitle?: string }): Promise<string | null>;
+  confirm(p: { title: string; message?: unknown; okLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean>;
+}
 
 export type PluginStatusKind = "registered" | "activating" | "active" | "failed" | "disabled";
 
@@ -139,7 +156,15 @@ export interface PluginContext {
     toast(msg: string, level?: ToastLevel): void;
     /** a component mounted ONCE at the app shell (modals, pickers) */
     overlay(id: string, component: unknown): void;
+    /** 2026-09-17: the app's popup — a title, a body (React, opaque here), the ACTIONS you supply; resolves when it closes */
+    dialog(spec: DialogSpecLike): Promise<void>;
+    /** a one-line text prompt (null = cancelled) */
+    prompt(p: { title: string; label?: string; value?: string; placeholder?: string; okLabel?: string; subtitle?: string }): Promise<string | null>;
+    /** a yes / no question */
+    confirm(p: { title: string; message?: unknown; okLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean>;
   };
+  /** 2026-09-17: rows in a card's right-click menu, decided from the clicked card and the selection; removed on deactivate */
+  nodeMenus: { add(m: { id: string; items: NodeMenuContribution["items"]; order?: number }): void };
   /** canvas-right (a flex sibling of the canvas), shell-bottom (a drawer above the shell bar, every tab — FP3-2) or canvas-bottom (a strip under the canvas, Canvas tab only — 2026-09-16) */
   panels: { add(p: { id: string; slot: PanelSlot; component: unknown }): void };
   nodeTypes: {
@@ -163,7 +188,11 @@ export interface PluginContext {
   /** FP2-4: rebindable key actions (Settings → Shortcuts lists them; `matchesKey(e, id)` resolves them); ids must be `<namespace>.*`; removed on deactivate */
   keys: { register(actions: { id: string; label: string; def: string }[]): void };
   /** FP1-6 sugar over the two contribution points above */
-  inspector: { registerSection(s: Omit<InspectorSectionInput, "pluginId">): void };
+  inspector: {
+    registerSection(s: Omit<InspectorSectionInput, "pluginId">): void;
+    /** 2026-09-17: draw the Inspector's preview aside for the nodes `appliesTo` names (a `{ nodeId }` component) — the sequence node's player */
+    registerPreview(p: { id: string; appliesTo: InspectorAppliesTo; component: unknown; order?: number }): void;
+  };
   sidebar: { registerPanel(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };
   /** FP1-6: the open project's id and its changes (the host injects the projects store; the kernel never reads it) */
   project: { current(): string | null; onChange(cb: (projectId: string | null) => void): () => void };
@@ -194,6 +223,8 @@ export interface HostDeps {
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
   log(level: "debug" | "info" | "warn" | "error", tag: string, text: string, detail?: string, ctx?: EventCtx): void;
   toast(msg: string, level?: ToastLevel): void;
+  /** 2026-09-17: the app's popups (src/ui/dialogs.tsx); a host without them answers a toast + null / false */
+  dialogs?: DialogsAccess;
   blobs: BlobAccess;
   /** prefixes a core plugin may keep for existing user data (prompts → "promptimg:") */
   legacyBlobPrefixes?: Record<string, string[]>;

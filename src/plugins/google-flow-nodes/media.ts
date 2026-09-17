@@ -253,9 +253,9 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
         const paidBlocked = o.priced && getFlowConfig().testMode;
         return {
           label: `${o.text}${paidBlocked ? " — needs test mode OFF" : ""}`,
-          run: () => {
+          run: async () => {
             if (!o.quality || paidBlocked) return;
-            if (o.priced && !window.confirm(`"${o.text}" spends Google Flow credits. Continue?`)) return;
+            if (o.priced && !(await ctx.ui.confirm({ title: "Spend credits?", message: `"${o.text}" spends Google Flow credits.`, okLabel: "Download" }))) return;
             void ctx.commands.dispatch("flow.downloadMedia", { nodeId, quality: o.quality, allowPaid: o.priced }).then((res) => {
               if (!res.ok) useApp.getState().toast(res.error.message);
             });

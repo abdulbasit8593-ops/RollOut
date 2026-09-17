@@ -40,7 +40,7 @@ function nodeLikeOf(item: LibraryItem, src: string | null, isVideo: boolean) {
     id: item.id,
     type: "asset",
     data: {
-      kind: isVideo ? "video" : "image",
+      kind: item.mediaKind ?? (isVideo ? "video" : "image"),
       status: "ready",
       name: item.name,
       ...media,

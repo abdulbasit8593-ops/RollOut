@@ -35,8 +35,9 @@ const without = (data: Record<string, unknown>, key: string): Record<string, unk
 
 function requireVideo(store: CanvasStoreLike, nodeId: string) {
   const n = findNode(store, nodeId);
-  if (mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> }) !== "video") {
-    throw new KernelError("UNSUPPORTED_NODE", `"${nodeId}" is not a video.`, "Only video cards and video assets have a trim window and a playback speed — graph.get shows each node's type and kind.");
+  const kind = mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
+  if (kind !== "video" && kind !== "audio") { // 2026-09-17: sound cards trim and speed too
+    throw new KernelError("UNSUPPORTED_NODE", `"${nodeId}" is not a video or audio card.`, "Only video and audio cards have a trim window and a playback speed — graph.get shows each node's type and kind.");
   }
   return n;
 }

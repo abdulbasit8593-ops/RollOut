@@ -83,8 +83,8 @@ export interface LibraryItem {
   stars: Stars;
   color: LibraryColor | null;
   durationSec?: number;
-  /** video (default) or image — one library holds both */
-  mediaKind?: "video" | "image";
+  /** video (default), image or audio (2026-09-17) — one library holds all three */
+  mediaKind?: "video" | "image" | "audio";
   /** provenance for generated media: how this thing came to exist */
   origin?: { prompt?: string; projectId?: string; projectName?: string; model?: string; createdAt?: number };
   width?: number;
@@ -136,8 +136,8 @@ export type LibrarySort = "added" | "name" | "stars" | "duration";
 
 export interface LibraryFilters {
   query: string;
-  /** all | video | image */
-  mediaKind: "all" | "video" | "image";
+  /** all | video | image | audio */
+  mediaKind: "all" | "video" | "image" | "audio";
   /** offline (missing-file) items are hidden unless this is on */
   showOffline: boolean;
   rootId: string | null; // null = all directories

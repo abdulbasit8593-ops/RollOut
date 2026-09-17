@@ -199,6 +199,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
       const st = useCanvasTimeline.getState();
       st.setActive(id);
       if (!st.open) st.setOpen(true);
+      useTimeline.getState().setActive(id); // the document being edited now (the strip's effect does the same when it mounts)
       return { sequenceId: id };
     },
   );

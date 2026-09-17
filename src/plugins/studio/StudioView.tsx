@@ -10,7 +10,7 @@
  * goes through run("studio.*" | "view.revealNode" | "history.*"); the stores
  * hold only UI state, so everything survives tab switches.
  */
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { run } from "../../commands/ui";
 import { useStudio } from "./store";
@@ -40,12 +40,13 @@ function NoSequence({ onCreate }: { onCreate: () => void }) {
 export function StudioView() {
   const selected = useStudio((s) => s.selected);
   const allDocs = useTimeline((s) => s.docs);
-  const docs = studioSequencesOf(allDocs); // 2026-09-17: the canvas's own sequences live under the canvas, not in these tabs
+  // 2026-09-17: the Studio's own sequences first, then the canvas's (sequence cards, cards' own timelines) — every one editable here; the tab marks the canvas ones
+  const docs = useMemo(() => [...studioSequencesOf(allDocs), ...allDocs.filter((d) => !!d.origin)], [allDocs]);
   const activeId = useTimeline((s) => s.activeId);
   const active = docs.find((d) => d.id === activeId) ?? null;
   const root = useStudioLayout((s) => s.root);
 
-  // the first sequence opens itself; a deleted active one falls back; a CANVAS sequence left active by the canvas panel gives way to the Studio's last
+  // the first sequence opens itself; a deleted active one falls back
   useEffect(() => {
     if (active) {
       useStudio.setState({ lastStudioSeq: active.id });
@@ -54,12 +55,11 @@ export function StudioView() {
     const last = useStudio.getState().lastStudioSeq;
     const next = docs.find((d) => d.id === last) ?? docs[0];
     if (next) useTimeline.getState().setActive(next.id);
-    else if (activeId && allDocs.some((d) => d.id === activeId && d.origin)) useTimeline.getState().setActive(null);
-  }, [active, docs, activeId, allDocs]);
+  }, [active, docs]);
 
   // 2026-09-17: CapCut's +: a new timeline named for the user ("Timeline 01" …), opened at once; the Media selection rides in
   const create = () => {
-    const name = nextSequenceName(docs.map((d) => d.name));
+    const name = nextSequenceName(allDocs.map((d) => d.name));
     void run("studio.createSequence", { name, nodeIds: selected }).then((r) => {
       if (!r.ok) return;
       useStudio.getState().clearSelection();

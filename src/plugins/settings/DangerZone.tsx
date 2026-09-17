@@ -2,6 +2,7 @@
  * The Danger zone: the factory reset (two confirms, then the command with its
  * confirm word, then a reload) and — separately — forgetting every secret.
  */
+import { confirmDialog } from "../../ui/dialogs";
 import { run } from "../../commands/ui";
 import { FORGET_WORD, RESET_WORD } from "./commands";
 
@@ -12,9 +13,9 @@ export function DangerZone() {
       <div className="set-row">
         <button
           className="panel-btn danger"
-          onClick={() => {
-            if (!window.confirm("Factory reset: delete ALL projects, canvases, documents, the entire library, the prompts, every preference and setting (theme, provider settings), the action log and run history? Secrets are kept.")) return;
-            if (!window.confirm("Absolutely sure? Everything goes.")) return;
+          onClick={async () => {
+            if (!(await confirmDialog({ title: "Factory reset?", message: "Deletes ALL projects, canvases, documents, the entire library, the prompts, every preference and setting (theme, provider settings), the action log and run history. Secrets are kept.", okLabel: "Reset everything", danger: true }))) return;
+            if (!(await confirmDialog({ title: "Absolutely sure?", message: "Everything goes. This cannot be undone.", okLabel: "Yes, reset", danger: true }))) return;
             void run("settings.factoryReset", { confirm: RESET_WORD }).then((r) => {
               if (!r.ok) return; // the toast says why; nothing was deleted, so no reload
               const v = r.value as { blocked: string[]; failed: string[] };
@@ -29,8 +30,8 @@ export function DangerZone() {
         <button
           className="panel-btn danger"
           title="Delete every stored API key / token of every plugin"
-          onClick={() => {
-            if (!window.confirm("Forget every stored secret (API keys, tokens)? Plugins that need one will ask again.")) return;
+          onClick={async () => {
+            if (!(await confirmDialog({ title: "Forget every stored secret?", message: "API keys and tokens go; plugins that need one will ask again.", okLabel: "Forget them", danger: true }))) return;
             void run("settings.clearSecrets", { confirm: FORGET_WORD });
           }}
         >

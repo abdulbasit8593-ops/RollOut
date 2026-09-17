@@ -244,7 +244,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     canvasStore.getState().loadDoc(doc);
     runRegistry.reset();
     probeCache.reset();
-    const probe = vi.fn(async (_src: string, kind: "video" | "image") => ({ durationSec: kind === "video" ? 3 : undefined, width: 640, height: 360, poster: new Blob(["jpeg"], { type: "image/jpeg" }), avgColor: "rgb(1, 2, 3)" }));
+    const probe = vi.fn(async (_src: string, kind: "video" | "image" | "audio") => ({ durationSec: kind === "video" ? 3 : undefined, width: 640, height: 360, poster: new Blob(["jpeg"], { type: "image/jpeg" }), avgColor: "rgb(1, 2, 3)" }));
     const stat = vi.fn(async () => null);
     const before = { ...probeDeps };
     configureProbe({ probe, stat });

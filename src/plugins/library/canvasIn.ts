@@ -36,9 +36,10 @@ export function specOfItem(item: LibraryItem): FrameSpec {
 export function addItemToCanvas(item: LibraryItem): string {
   const spec = specOfItem(item);
   const isImage = (item.mediaKind ?? "video") === "image";
-  const h = 300;
+  const isAudio = item.mediaKind === "audio";
+  const h = isAudio ? 150 : 300;
   const ar = item.width && item.height ? item.width / item.height : 9 / 16;
-  const w = Math.min(560, Math.max(110, Math.round(h * ar)));
+  const w = isAudio ? 300 : Math.min(560, Math.max(110, Math.round(h * ar)));
   const rf = getRf();
   const center = rf ? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) : { x: 200, y: 200 };
   const store = canvasStore.getState();
@@ -57,7 +58,7 @@ export function addItemToCanvas(item: LibraryItem): string {
           height: h,
           selected: true,
           data: {
-            kind: isImage ? "image" : "video",
+            kind: isAudio ? "audio" : isImage ? "image" : "video",
             status: "ready",
             libraryItemId: item.id,
             name: item.name,

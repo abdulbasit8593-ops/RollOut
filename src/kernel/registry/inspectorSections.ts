@@ -21,7 +21,18 @@ import { getNodeType, resolveNodeTypeId, resolvePortType, type NodeLike } from "
 
 /** edit / details = the subpanel's tabs; adjust = the Adjust panel LEFT of the preview (FP3-1) */
 export type InspectorTab = "edit" | "details" | "adjust";
-export type MediaDataType = "image" | "video" | "media";
+/** 2026-09-17: `audio` joined — a card whose out port resolves to audio (the python-models Audio card, an audio asset); `media` still means image | video (the grade never applies to sound) */
+export type MediaDataType = "image" | "video" | "audio" | "media";
+
+/** 2026-09-17: a plugin-drawn PREVIEW for the Inspector's preview aside — the sequence node's player, say; the first whose `appliesTo` matches wins over MediaView */
+export interface InspectorPreviewSpec {
+  id: string;
+  appliesTo: InspectorAppliesTo;
+  /** a React component taking `{ nodeId }` (opaque to the kernel) */
+  component: unknown;
+  order: number;
+  pluginId: string;
+}
 
 export interface InspectorAppliesTo {
   /** node type ids (canonical; a v6 alias resolves before comparing) */
@@ -58,6 +69,7 @@ const ID = /^[a-z][a-z0-9-]*$/;
 const TABS: readonly InspectorTab[] = ["edit", "details", "adjust"];
 
 const sections = new Map<string, InspectorSectionSpec>();
+const previews = new Map<string, InspectorPreviewSpec>();
 const adjustTabs = new Map<string, AdjustTabSpec>();
 const listeners = new Set<() => void>();
 let sectionCache: InspectorSectionSpec[] | null = null;
@@ -110,13 +122,13 @@ export function listInspectorSections(): InspectorSectionSpec[] {
  * A generator's out port is kernel-owned, so a generator is not media; an
  * unresolved union (an asset without a kind) is not media either.
  */
-export function mediaTypeOf(node: NodeLike): "image" | "video" | null {
+export function mediaTypeOf(node: NodeLike): "image" | "video" | "audio" | null {
   const m = getNodeType(node.type);
   if (!m) return null;
   for (const p of m.ports) {
     if (p.direction !== "out" || p.system) continue;
     const t = resolvePortType(p, node.data ?? {});
-    if (t === "image" || t === "video") return t;
+    if (t === "image" || t === "video" || t === "audio") return t;
   }
   return null;
 }
@@ -126,7 +138,7 @@ export function sectionApplies(s: InspectorSectionSpec, node: NodeLike): boolean
   if (a.nodeTypes?.length && node.type !== undefined && a.nodeTypes.includes(resolveNodeTypeId(node.type))) return true;
   if (a.dataTypes?.length) {
     const t = mediaTypeOf(node);
-    if (t && (a.dataTypes.includes(t) || a.dataTypes.includes("media"))) return true;
+    if (t && (a.dataTypes.includes(t) || (a.dataTypes.includes("media") && t !== "audio"))) return true;
   }
   if (a.predicate) {
     try {
@@ -165,6 +177,26 @@ export function listAdjustTabs(): AdjustTabSpec[] {
 }
 
 /** One subscription covers both registries (sections and adjust tabs). */
+export function registerInspectorPreview(p: { id: string; appliesTo: InspectorAppliesTo; component: unknown; order?: number; pluginId?: string }): () => void {
+  if (!ID.test(p.id)) throw new KernelError("BAD_MANIFEST", `Inspector preview id "${p.id}" is not kebab-case.`, "Use lowercase letters, digits and dashes.");
+  if (previews.has(p.id)) throw new KernelError("BAD_MANIFEST", `An Inspector preview "${p.id}" already exists.`, "Pick another id.");
+  const rec: InspectorPreviewSpec = { id: p.id, appliesTo: p.appliesTo, component: p.component, order: p.order ?? 100, pluginId: p.pluginId ?? "core" };
+  previews.set(p.id, rec);
+  bump();
+  return () => {
+    if (previews.get(p.id) === rec) {
+      previews.delete(p.id);
+      bump();
+    }
+  };
+}
+
+/** the plugin preview for a node, or null (MediaView then) */
+export function previewFor(node: NodeLike): InspectorPreviewSpec | null {
+  const hits = [...previews.values()].filter((p) => sectionApplies({ ...p, tab: "details", title: "", component: p.component } as InspectorSectionSpec, node)).sort((a, b) => a.order - b.order);
+  return hits[0] ?? null;
+}
+
 export function subscribeInspectorSections(cb: () => void): () => void {
   listeners.add(cb);
   return () => {
@@ -176,5 +208,6 @@ export function subscribeInspectorSections(cb: () => void): () => void {
 export function resetInspectorSections(): void {
   sections.clear();
   adjustTabs.clear();
+  previews.clear();
   bump();
 }

@@ -13,7 +13,7 @@ import { create } from "zustand";
 import { handleOf } from "../../kernel/media/pool";
 import { newId } from "../../utils/ids";
 import { effectiveSpeed, effectiveTrim, clipDuration as cardDuration } from "../../media/editSchema";
-import { docDuration, mainTrack, type CompoundContent, type TimelineDoc, type Track } from "./timeline/model";
+import { docDuration, mainTrack, type Clip, type CompoundContent, type TimelineDoc, type Track } from "./timeline/model";
 import { addClip, createDoc, type ClipInput } from "./timeline/ops";
 
 const KEY = "bcv:canvas-timeline";
@@ -61,7 +61,13 @@ export function clipInputOfCard(card: CardLike): ClipInput | null {
   if (!handle) return null;
   const duration = cardDuration(d) ?? undefined;
   const trim = effectiveTrim(d, duration ?? null);
-  const input: ClipInput = { kind: "video", handle, nodeId: card.id, name: d.name?.trim() || card.id, speed: effectiveSpeed(d) };
+  const audio = (d as { kind?: string }).kind === "audio";
+  const input: ClipInput = { kind: audio ? "audio" : "video", handle, nodeId: card.id, name: d.name?.trim() || card.id, speed: effectiveSpeed(d) };
+  if (audio) {
+    const v = (d as { volume?: number; muted?: boolean }).volume;
+    if (typeof v === "number") input.volume = v;
+    if ((d as { muted?: boolean }).muted) input.muted = true;
+  }
   if (d.posterKey) input.posterKey = d.posterKey;
   if (duration) input.sourceDurationSec = duration;
   if (Number.isFinite(trim.inSec)) input.inSec = trim.inSec;
@@ -76,7 +82,8 @@ export function buildCanvasSequence(p: { projectId: string; canvasId: string; na
   let doc = createDoc({ id: newId("seq"), projectId: p.projectId, name: p.name, now, origin: { canvasId: p.canvasId, ...(p.card ? { nodeId: p.card.id } : {}) } });
   if (p.card) {
     const input = clipInputOfCard(p.card);
-    if (input) doc = addClip(doc, mainTrack(doc)!.id, input).doc;
+    const track = input?.kind === "audio" ? doc.tracks.find((t) => t.kind === "audio") ?? mainTrack(doc)! : mainTrack(doc)!;
+    if (input) doc = addClip(doc, track.id, input).doc;
   }
   return doc;
 }
@@ -93,9 +100,50 @@ export function compoundInputOf(doc: TimelineDoc): ClipInput {
   const compound: CompoundContent = { tracks: tracks.map((t) => Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) as Track) };
   const first = doc.tracks.flatMap((t) => t.clips).find((c) => c.posterKey);
   const span = Math.max(0.05, docDuration(doc));
-  const input: ClipInput = { kind: "compound", name: doc.name, compound, outSec: span, sourceDurationSec: span, sequenceId: doc.id };
+  const input: ClipInput = { kind: "compound", name: doc.name, compound, outSec: span, sourceDurationSec: span, sequenceId: doc.id, linkedSequenceId: doc.id, linkedAt: doc.updatedAt };
   if (first?.posterKey) input.posterKey = first.posterKey;
   return input;
+}
+
+/** does `doc` hold (at any depth) a compound linked to `sequenceId`? — the cycle guard */
+export function linksTo(doc: Pick<TimelineDoc, "tracks">, sequenceId: string): boolean {
+  const walk = (tracks: readonly Track[]): boolean => tracks.some((t) => t.clips.some((c) => c.linkedSequenceId === sequenceId || (c.compound ? walk(c.compound.tracks) : false)));
+  return walk(doc.tracks);
+}
+
+/**
+ * The live link (2026-09-17): every compound whose source sequence changed
+ * since it was taken gets the source's tracks again (fresh ids), its span
+ * follows the source when it was whole, its trim stays when it was cut.
+ * Returns the documents that changed (stamped `now`) — the store persists
+ * them without a history step. A source that links back is skipped (no
+ * ping-pong), and a document never refreshes from itself.
+ */
+export function refreshLinkedCompounds(docs: readonly TimelineDoc[], now: number): TimelineDoc[] {
+  const out: TimelineDoc[] = [];
+  for (const doc of docs) {
+    let changed = false;
+    const tracks = doc.tracks.map((t) => {
+      let tChanged = false;
+      const clips = t.clips.map((c) => {
+        if (c.kind !== "compound" || !c.linkedSequenceId || c.linkedSequenceId === doc.id) return c;
+        const src = docs.find((d) => d.id === c.linkedSequenceId);
+        if (!src || (c.linkedAt ?? 0) >= src.updatedAt || linksTo(src, doc.id)) return c;
+        const fresh = compoundInputOf(src);
+        const span = fresh.outSec ?? c.outSec;
+        const whole = c.inSec === 0 && Math.abs(c.outSec - (c.sourceDurationSec ?? c.outSec)) < 0.01;
+        tChanged = true;
+        const next: Clip = { ...c, compound: fresh.compound, sourceDurationSec: span, outSec: whole ? span : Math.min(c.outSec, span), inSec: Math.min(c.inSec, Math.max(0, span - 0.05)), linkedAt: src.updatedAt, name: c.name === src.name ? c.name : c.name };
+        if (fresh.posterKey) next.posterKey = fresh.posterKey;
+        return next;
+      });
+      if (!tChanged) return t;
+      changed = true;
+      return { ...t, clips };
+    });
+    if (changed) out.push({ ...doc, tracks, updatedAt: now });
+  }
+  return out;
 }
 
 /** "seq:<id>" — how a canvas sequence rides a pool-style id list (a Media drag, studio.addClips / dropClips) */

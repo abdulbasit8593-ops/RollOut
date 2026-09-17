@@ -11,6 +11,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { useApp } from "../state/appStore";
+import { splitHint } from "./menuHint";
 
 const MARGIN = 8;
 
@@ -20,6 +21,7 @@ export function clampToWindow(x: number, y: number, w: number, h: number, winW: 
   const top = Math.max(margin, Math.min(y, winH - h - margin));
   return { left, top };
 }
+
 
 function useClamped(open: boolean, x: number, y: number) {
   const ref = useRef<HTMLDivElement>(null);
@@ -49,6 +51,7 @@ function MenuRow({ item, close }: { item: import("../state/appStore").CtxMenuIte
     const top = fly.height <= bottomRoom ? -4 : Math.max(-row.top + MARGIN, bottomRoom - fly.height - 4);
     setFlyStyle({ left, top });
   }, [open]);
+  const { label, hint } = splitHint(item.label, item.hint);
   if (!item.children) {
     return (
       <button
@@ -58,14 +61,15 @@ function MenuRow({ item, close }: { item: import("../state/appStore").CtxMenuIte
           item.run?.();
         }}
       >
-        {item.label}
+        <span className="ctx-label">{label}</span>
+        {hint && <kbd className="ctx-hint">{hint}</kbd>}
       </button>
     );
   }
   return (
     <div className="ctx-sub" ref={rowRef} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button className="ctx-sub-label">
-        {item.label}
+        <span className="ctx-label">{label}</span>
         <span className="ctx-caret">›</span>
       </button>
       {open && (

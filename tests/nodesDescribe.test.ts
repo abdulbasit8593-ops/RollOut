@@ -16,11 +16,11 @@ const bus = createCommandBus();
 registerCoreCommands(bus);
 
 describe("nodes.describe — the teaching card", () => {
-  it("unfiltered: six node types, four data types, the rules; validates against its own schema; plain JSON", () => {
+  it("unfiltered: six node types, six data types, the rules; validates against its own schema; plain JSON", () => {
     const d = describeNodeTypes();
     expect(d.query).toBeNull();
     expect(d.nodeTypes.map((n) => n.id)).toEqual(["asset", "flow.imageGen", "flow.videoGen", "genImage", "genVideo", "text"]); // v6: canonical ids only — aliases are never described
-    expect(d.dataTypes.map((t) => t.id)).toEqual(["annotation", "image", "media", "video"]);
+    expect(d.dataTypes.map((t) => t.id)).toEqual(["annotation", "asset", "audio", "image", "media", "video"]); // 2026-09-17: asset (image | video | audio) and audio
     expect(d.rules).toEqual([...CONNECTION_RULES]);
     expect(NodeTypesDescriptionSchema.safeParse(d).success).toBe(true);
     expect(() => assertPayloadSerializable(d)).not.toThrow();
@@ -33,7 +33,7 @@ describe("nodes.describe — the teaching card", () => {
     expect(by("flow.imageGen").ports.map((p) => p.id)).toEqual(["note", "ref"]);
     expect(by("flow.videoGen").ports.map((p) => p.id)).toEqual(["note", "ref", "frameFirst", "frameLast"]);
     expect(by("genImage").ports.map((p) => p.id)).toEqual(["note", "out"]);
-    expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "media", resolveType: { fromData: "kind" } });
+    expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "asset", resolveType: { fromData: "kind" } });
     expect(by("flow.videoGen").ports.find((p) => p.id === "frameFirst")).toMatchObject({ capacity: 1, slot: "first" });
     expect(by("flow.imageGen").ports.find((p) => p.id === "ref")).not.toHaveProperty("predicate");
     expect(by("flow.videoGen").ports.find((p) => p.id === "ref")).toMatchObject({ predicate: "flow.videoRefsAllowed", capacity: "many" }); // NAMESPACED (review N7: two providers must not clobber each other's predicate)
@@ -63,7 +63,7 @@ describe("nodes.describe — the teaching card", () => {
     const video = describeNodeTypes("VIDEO");
     expect(video.query).toBe("video");
     expect(video.nodeTypes.map((n) => n.id)).toEqual(["asset", "flow.videoGen", "genVideo"]); // asset: its description says image or video
-    expect(video.dataTypes.map((t) => t.id)).toEqual(["annotation", "image", "media", "video"]); // media pulls in its members
+    expect(video.dataTypes.map((t) => t.id)).toEqual(["annotation", "asset", "audio", "image", "media", "video"]); // the asset union pulls in its members (audio too)
     const notes = describeNodeTypes("notes");
     expect(notes.nodeTypes.map((n) => n.id)).toEqual(["text"]);
     expect(notes.dataTypes.map((t) => t.id)).toEqual(["annotation"]);

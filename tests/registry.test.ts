@@ -17,9 +17,11 @@ import { defaultVideoModelId } from "../src/plugins/gen-kit/catalog";
 const N = (id: string, type: string, data: Record<string, unknown> = {}) => ({ id, type, data });
 
 describe("data types (P6.2, H2)", () => {
-  it("the four core types are registered; media is the union of image and video; colours are docs/minimap only", () => {
-    expect(listDataTypes().map((t) => t.id).sort()).toEqual(["annotation", "image", "media", "video"]);
+  it("the six core types are registered; media is the union of image and video, asset adds audio (2026-09-17); colours are docs/minimap only", () => {
+    expect(listDataTypes().map((t) => t.id).sort()).toEqual(["annotation", "asset", "audio", "image", "media", "video"]);
     expect(getDataType("media")?.accepts).toEqual(["image", "video"]);
+    expect(getDataType("asset")?.accepts).toEqual(["image", "video", "audio"]);
+    expect(compatible("audio", "media")).toBe(false); // sound never enters a generator's reference port
     expect(compatible("image", "image")).toBe(true);
     expect(compatible("media", "video")).toBe(true);
     expect(compatible("image", "video")).toBe(false);
@@ -104,9 +106,9 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     const out = portOf("asset", "out", "out")!;
     expect(resolvePortType(out, { kind: "image" })).toBe("image");
     expect(resolvePortType(out, { kind: "video" })).toBe("video");
-    expect(resolvePortType(out, {})).toBe("media");
-    expect(resolvePortType(out, { kind: "annotation" })).toBe("media"); // only the union's own members count
-    expect(resolvePortType(out, { kind: "audio" })).toBe("media");
+    expect(resolvePortType(out, {})).toBe("asset");
+    expect(resolvePortType(out, { kind: "annotation" })).toBe("asset"); // only the union's own members count
+    expect(resolvePortType(out, { kind: "audio" })).toBe("audio"); // 2026-09-17: a sound file is an asset too
     expect(minimapColorFor("asset", { avgColor: "#123456" })).toBe("#123456");
     expect(minimapColorFor("genVideo", {})).toBe("#4a4a4a");
     expect(minimapColorFor("imageGen", {})).toBe("#a78bfa");

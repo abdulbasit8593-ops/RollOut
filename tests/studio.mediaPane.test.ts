@@ -23,8 +23,8 @@ describe("CapCut's tabs and sidebars", () => {
     expect(sideItemsOf("media").filter((i) => i.live).map((i) => i.id)).toEqual(["media", "subprojects"]); // 2026-09-17: Subprojects lists the canvas sequences
     for (const t of MEDIA_TAB_IDS) expect(sideItemsOf(t).length, t).toBeGreaterThan(0);
     expect(defaultSideOf("media")).toBe("media");
-    expect(defaultSideOf("audio")).toBe("music");
-    expect(MEDIA_TABS.flatMap((t) => sideItemsOf(t.id)).filter((i) => i.live)).toHaveLength(2);
+    expect(defaultSideOf("audio")).toBe("extracted"); // 2026-09-17: the live item (the audio cards) opens first
+    expect(MEDIA_TABS.flatMap((t) => sideItemsOf(t.id)).filter((i) => i.live)).toHaveLength(3);
   });
 });
 

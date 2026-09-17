@@ -536,6 +536,9 @@ export interface ClipInput {
   compound?: CompoundContent;
   /** the canvas sequence a compound came from, for "reveal" */
   sequenceId?: string;
+  /** 2026-09-17: a LINKED compound (refreshes from that sequence) */
+  linkedSequenceId?: string;
+  linkedAt?: number;
 }
 
 /** a clip with every default filled and its ranges validated; startSec 0 — the placing op sets it */
@@ -584,6 +587,7 @@ export function buildClip(input: ClipInput): Clip {
     enabled: true,
     keyframes: [],
     compound: input.compound,
+    ...(input.linkedSequenceId ? { linkedSequenceId: input.linkedSequenceId, linkedAt: input.linkedAt ?? 0 } : {}),
   });
 }
 

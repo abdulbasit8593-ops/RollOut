@@ -43,11 +43,34 @@ export interface SidebarPanelContribution {
   pluginId: string;
 }
 
+/** 2026-09-17: a plugin's rows in a card's right-click menu — a function of the clicked card and the selection (never a type literal in FlowCanvas) */
+export interface NodeMenuItem {
+  label: string;
+  /** a shortcut shown dimmed at the row's right edge */
+  hint?: string;
+  danger?: boolean;
+  run?: () => void;
+  children?: NodeMenuItem[];
+}
+export interface NodeMenuLike {
+  id: string;
+  type?: string;
+  data: Record<string, unknown>;
+}
+export interface NodeMenuContribution {
+  id: string;
+  /** `clicked` = the card under the pointer, `nodes` = the selection it belongs to (or just the card); return [] for nothing */
+  items(ctx: { clicked: NodeMenuLike; nodes: NodeMenuLike[] }): NodeMenuItem[];
+  order: number;
+  pluginId: string;
+}
+
 const KEBAB = /^[a-z][a-z0-9-]*$/;
 const tabs = new Map<string, TabContribution>();
 const overlays = new Map<string, OverlayContribution>();
 const panels = new Map<string, PanelContribution>();
 const sidebarPanels = new Map<string, SidebarPanelContribution>();
+const nodeMenus = new Map<string, NodeMenuContribution>();
 const listeners = new Set<() => void>();
 let version = 0;
 let tabsCache: TabContribution[] | null = null;
@@ -171,6 +194,33 @@ export function getSidebarPanel(id: string): SidebarPanelContribution | undefine
 }
 
 /** For useSyncExternalStore: fires after any tab/overlay/panel change. */
+export function registerNodeMenu(m: { id: string; items: NodeMenuContribution["items"]; order?: number; pluginId: string }): () => void {
+  if (!KEBAB.test(m.id)) throw new KernelError("BAD_MANIFEST", `Node menu id "${m.id}" is not kebab-case.`, "Use lowercase letters, digits and dashes.");
+  const cur = nodeMenus.get(m.id);
+  if (cur) throw taken("node menu", m.id, cur.pluginId);
+  nodeMenus.set(m.id, { id: m.id, items: m.items, order: m.order ?? 100, pluginId: m.pluginId });
+  bump();
+  return () => {
+    if (nodeMenus.get(m.id)?.pluginId === m.pluginId) {
+      nodeMenus.delete(m.id);
+      bump();
+    }
+  };
+}
+
+/** every contributed row for a right-click on `clicked` within `nodes`, in contribution order (a throwing contribution adds nothing) */
+export function nodeMenuItems(ctx: { clicked: NodeMenuLike; nodes: NodeMenuLike[] }): NodeMenuItem[] {
+  const out: NodeMenuItem[] = [];
+  for (const m of [...nodeMenus.values()].sort((a, b) => a.order - b.order)) {
+    try {
+      out.push(...m.items(ctx));
+    } catch (e) {
+      console.warn(`[ui registry] node menu "${m.id}" threw`, e);
+    }
+  }
+  return out;
+}
+
 export function subscribeUi(cb: () => void): () => void {
   listeners.add(cb);
   return () => {
@@ -188,5 +238,6 @@ export function resetUi(): void {
   overlays.clear();
   panels.clear();
   sidebarPanels.clear();
+  nodeMenus.clear();
   bump();
 }

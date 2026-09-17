@@ -28,7 +28,7 @@ export type { TimelineDoc as Sequence };
 
 /** a pool entry as a clip input: the handle travels, never bytes (rule 4) */
 export function clipInputOf(e: PoolEntry): ClipInput {
-  const c: ClipInput = { kind: "video", handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" };
+  const c: ClipInput = { kind: e.meta.kind === "audio" ? "audio" : "video", handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" }; // 2026-09-17: audio entries land as audio clips
   if (e.meta.posterKey) c.posterKey = e.meta.posterKey;
   if (e.meta.durationSec !== undefined) c.sourceDurationSec = e.meta.durationSec;
   return c;
@@ -122,6 +122,10 @@ export function setActiveSequence(id: string | null): void {
 }
 
 // ------------------------------------------------------- sequence operations
+
+/** the sequence-node plugin builds documents through these (the Studio owns the database) */
+export const studioProjectId = (): string => projectIdNow();
+export const insertSequenceDoc = (doc: TimelineDoc): Promise<void> => insertDoc(doc);
 
 const projectIdNow = (): string => {
   const id = useProjects.getState().activeId;

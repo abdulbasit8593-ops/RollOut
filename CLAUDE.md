@@ -284,6 +284,29 @@
   shared with Preview.tsx) in real time via MediaRecorder (MP4 else WebM)
   or mixes audio offline to WAV (`exportRender.ts`; the pure half is
   `exportPure.ts`) - no ffmpeg, ever; the export is UI-only.
+  After the sequence cards (2026-09-17): `sequence-node` is a core plugin
+  (`src/plugins/sequence-node/`, namespace `seq`; node type `seq.sequence`
+  with `data.sequenceId` = a Studio document tagged `origin { canvasId,
+  nodeId }` — it imports the Studio's stores ON PURPOSE, one engine); the
+  Studio duck-types a sequence card on `data.sequenceId` (never the type
+  id); plugins add rows to a card's right-click menu through
+  `ctx.nodeMenus.add` (`registerNodeMenu` in the ui registry; FlowCanvas
+  appends them) and take the Inspector's preview aside through
+  `ctx.inspector.registerPreview` (`previewFor`); a compound from a canvas
+  sequence is LINKED (`Clip.linkedSequenceId` / `linkedAt`,
+  `refreshLinkedCompounds` armed by `armLinkedCompoundSync` — a background
+  patch, no history; cycles skipped); `mediaTypeOf` answers `audio` and
+  `dataTypes: ["media"]` still excludes it; the Audio card mirrors its
+  video's bytes with `kind: "audio"` / `status: "ready"` (`isReadyAudio`,
+  the pool's `meta.kind`), MediaView delegates sound to `AudioView`
+  (`src/media/AudioView.tsx`, `drawWave`), the Library scans `AUDIO_EXTS`
+  (`mediaKind: "audio"`, an `asset` card with `kind: "audio"`); ONE popup
+  system (`src/ui/dialogs.tsx` — `openDialog` / `promptDialog` /
+  `confirmDialog`, `<DialogHost>` in the app shell, `ctx.ui.dialog / prompt
+  / confirm`) — never `window.prompt` / `confirm` again; menu shortcuts are
+  `hint`s drawn at the row's right edge (`splitHint` lifts a trailing
+  "(Ctrl+X)"); the zoom pill (`ZoomControls`) replaced React Flow's
+  controls; the strip under the canvas has NO player — the Inspector plays.
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

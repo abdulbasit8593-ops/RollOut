@@ -7,7 +7,7 @@
  * other item an honest "coming later" card. Every control dispatches ONE
  * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
  */
-import { useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { VideoIcon } from "@phosphor-icons/react/dist/csr/Video";
 import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
@@ -30,6 +30,7 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { UploadSimpleIcon } from "@phosphor-icons/react/dist/csr/UploadSimple";
 import { run } from "../../../commands/ui";
 import { useApp } from "../../../state/appStore";
+import { useCanvas } from "../../../state/canvasStore";
 import { usePosterUrl } from "../../../media/posterUrls";
 import { useMediaUrl } from "../../../media/useMediaUrl";
 import { useVideoSlot } from "../../../media/useVideoSlot";
@@ -43,6 +44,9 @@ import { useTimeline } from "../timeline/store";
 import { docDuration, type TimelineDoc } from "../timeline/model";
 import { SEQ_PREFIX } from "../canvasSequences";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
+import { getPeaks } from "../../../media/waveform";
+import { drawWave } from "../../../media/AudioView";
 
 const TAB_ICONS: Record<MediaTabId, typeof VideoIcon> = {
   media: VideoIcon,
@@ -62,18 +66,48 @@ const SORT_LABEL: Record<MediaSort, string> = { added: "Order added", name: "Nam
 const dur = (sec: number | undefined, requested: boolean): string => (sec == null ? "" : `${requested ? "~" : ""}${formatDuration(sec)}`);
 const setView = (patch: Record<string, unknown>) => void run("studio.setMediaView", patch);
 
+/** 2026-09-17: an audio entry's picture — its waveform on a dark stage */
+function AudioThumb({ e }: { e: PoolEntry }) {
+  const url = useMediaUrl(e.handle);
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const [peaks, setPeaks] = useState<Float32Array | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    void getPeaks(`node:${e.nodeId}`, url, e.meta.durationSec ?? 0, 0).then((p) => alive && setPeaks(p));
+    return () => {
+      alive = false;
+    };
+  }, [url, e.nodeId, e.meta.durationSec]);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const cs = getComputedStyle(c);
+    drawWave(c, peaks, 0, { base: cs.getPropertyValue("--wave").trim() || "#8a8a8a", lit: cs.getPropertyValue("--accent").trim() || "#fff", dim: cs.getPropertyValue("--border").trim() || "#333" });
+  }, [peaks]);
+  return (
+    <div className="studio-audio-thumb">
+      <canvas ref={ref} />
+      <span className="studio-audio-mark">
+        <WaveformIcon size={11} weight="bold" /> AUDIO
+      </span>
+    </div>
+  );
+}
+
 function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
   const selected = useStudio((s) => s.selected.includes(e.nodeId));
   const [hovered, setHovered] = useState(false);
+  const audio = e.meta.kind === "audio";
   const posterUrl = usePosterUrl(e.meta.posterKey);
-  const liveSrc = useMediaUrl(hovered ? e.handle : null); // resolves lazily, only while hovered (rule 5)
-  useVideoSlot("studio.hover", hovered && !!liveSrc); // rule 6
-  const ratio = e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
+  const liveSrc = useMediaUrl(hovered && !audio ? e.handle : null); // resolves lazily, only while hovered (rule 5)
+  useVideoSlot("studio.hover", hovered && !audio && !!liveSrc); // rule 6
+  const ratio = audio ? "16 / 7" : e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
   const m = e.meta as { tags?: string[]; categories?: string[] };
   const onClick = (ev: MouseEvent) => useStudio.getState().select(e.nodeId, ev.ctrlKey || ev.metaKey ? "toggle" : ev.shiftKey ? "range" : "one");
   return (
     <div
-      className={`studio-card ${list ? "list" : ""} ${selected ? "on" : ""}`}
+      className={`studio-card ${list ? "list" : ""} ${selected ? "on" : ""}${audio ? " is-audio" : ""}`}
       onPointerDown={(ev) => {
         // a pointer drag onto the timeline (HTML5 drag events never arrive inside Tauri on Windows): the whole selection
         // travels when the dragged card is part of it, else this card alone; a plain click stays a click (2026-09-13)
@@ -98,8 +132,8 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
       onMouseLeave={() => setHovered(false)}
       title="Click to select · double-click adds to the end of the main track · drag onto the timeline to place it at a time"
     >
-      <div className="lib-thumb" style={list ? undefined : { aspectRatio: ratio }}>
-        {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
+      <div className={`lib-thumb${audio ? " audio" : ""}`} style={list ? undefined : { aspectRatio: ratio }}>
+        {audio ? <AudioThumb e={e} /> : posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
         {hovered && liveSrc && <video className="hoverv on" src={liveSrc} muted autoPlay loop playsInline />}
         {e.meta.durationSec != null && (
           <span className="dur" title={e.nodeType === "genVideo" ? "~ the length you asked for — the generated file itself was not measured" : "measured from the file"}>
@@ -134,9 +168,10 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
 }
 
 /** the pool: search · sort · view, the grid or the list, the selection bar */
-function PoolBody() {
-  const pool = useStudio((s) => s.pool);
+function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
+  const all = useStudio((s) => s.pool);
   const mv = useStudio((s) => s.mediaView);
+  const pool = only ? all.filter((e) => (e.meta.kind === "audio") === (only === "audio")) : all; // 2026-09-17: the Audio tab's Extracted shows the sound cards alone
   const shown = filterPool(pool, mv);
   const sortMenu = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -182,7 +217,7 @@ function PoolBody() {
         <em>{SORT_LABEL[mv.sort]}</em>
       </div>
       {pool.length === 0 ? (
-        <div className="lib-note mp-empty">Generate or import a video on the canvas — it appears here when it is ready.</div>
+        <div className="lib-note mp-empty">{only === "audio" ? "Right-click a video on the canvas → Extract audio: its Audio card appears here." : "Generate or import a video on the canvas — it appears here when it is ready."}</div>
       ) : shown.length === 0 ? (
         <div className="lib-note mp-empty">Nothing matches “{mv.query}”.</div>
       ) : (
@@ -202,9 +237,12 @@ function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
   const posterUrl = usePosterUrl(first?.posterKey);
   const clips = doc.tracks.reduce((n, t) => n + t.clips.length, 0);
   const id = `${SEQ_PREFIX}${doc.id}`;
+  const originNode = useCanvas((s) => (doc.origin?.nodeId ? s.nodes.find((n) => n.id === doc.origin!.nodeId) : undefined));
+  const orphan = !!doc.origin?.nodeId && !originNode;
+  const seqCard = !!originNode && (originNode.data as { sequenceId?: string }).sequenceId === doc.id;
   return (
     <div
-      className={`studio-card compound ${list ? "list" : ""}`}
+      className={`studio-card compound sequence ${list ? "list" : ""}${orphan ? " orphan" : ""}`}
       onPointerDown={(ev) => {
         if (ev.button !== 0) return;
         startPointerDrag(ev, {
@@ -216,18 +254,33 @@ function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
         });
       }}
       onDoubleClick={() => void run("studio.addClips", { nodeIds: [id] })}
-      title={`${doc.name} — a timeline made on the canvas: ${clips} clip${clips === 1 ? "" : "s"}, ${formatDuration(docDuration(doc))}. Drag it onto the timeline (a compound clip); double-click adds it to the main track`}
+      title={`${doc.name} — a SEQUENCE made on the canvas: ${clips} clip${clips === 1 ? "" : "s"}, ${doc.tracks.length} tracks, ${formatDuration(docDuration(doc))}. Drag it onto the timeline (a LINKED compound clip — edits on the canvas show here); double-click adds it to the main track${orphan ? ". Its card is gone from the canvas" : ""}`}
+      onContextMenu={(ev) => {
+        ev.preventDefault();
+        useApp.getState().openCtxMenu({
+          x: ev.clientX,
+          y: ev.clientY,
+          items: [
+            { label: "Open this sequence here", run: () => void run("studio.openSequence", { sequenceId: doc.id }) },
+            { label: "Add to the timeline (a linked compound)", run: () => void run("studio.addClips", { nodeIds: [id] }) },
+            ...(originNode ? [{ label: "Reveal its card on the canvas", run: () => void run("view.revealNode", { nodeId: originNode.id }) }] : []),
+          ],
+        });
+      }}
     >
-      <div className="lib-thumb" style={list ? undefined : { aspectRatio: "9 / 16" }}>
+      <div className="lib-thumb seq-thumb" style={list ? undefined : { aspectRatio: "9 / 16" }}>
+        <span className="seq-thumb-back" />
+        <span className="seq-thumb-back two" />
         {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
-        <span className="studio-compound-badge" title="a compound (a timeline made on the canvas)">
+        <span className="studio-compound-badge" title="a sequence (a timeline made on the canvas)">
           <StackIcon size={11} weight="fill" /> {clips}
         </span>
+        <span className="seq-ribbon">{seqCard ? "SEQUENCE" : orphan ? "CARD GONE" : "TIMELINE"}</span>
         <span className="dur">{formatDuration(docDuration(doc))}</span>
       </div>
       <div className="studio-card-text">
         <div className="studio-card-name ell">{doc.name}</div>
-        {list && <div className="studio-card-meta ell">compound · {clips} clips · made on the canvas</div>}
+        {list && <div className="studio-card-meta ell">sequence · {clips} clips · {doc.tracks.length} tracks · made on the canvas</div>}
       </div>
     </div>
   );
@@ -306,7 +359,7 @@ export function MediaPane() {
             ),
           )}
         </div>
-        <div className="mp-main">{item?.id === "subprojects" && tab.id === "media" ? <SubprojectsBody /> : item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
+        <div className="mp-main">{item?.id === "subprojects" && tab.id === "media" ? <SubprojectsBody /> : item?.id === "extracted" && tab.id === "audio" ? <PoolBody only="audio" /> : item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
       </div>
     </div>
   );
