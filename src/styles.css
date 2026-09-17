@@ -222,7 +222,10 @@ kbd {
 /* Generation node cards (the ElevenLabs-style shells)                 */
 /* ------------------------------------------------------------------ */
 
-.rf-selected .gen-node, .rf-selected .asset-card { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+/* 2026-09-17: ONE selection highlight for every card — drawn on React Flow's node element, so every node type (media, generators, the
+   Audio card, the transcriber, the sequence card, notes) shows the same ring; the per-type rings below it are gone */
+.react-flow__node.selected { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-card); }
+.react-flow__node.selected.react-flow__node-text { border-radius: var(--radius); }
 
 /* ------------------------------------------------------------------ */
 /* Asset node cards                                                    */
@@ -674,11 +677,6 @@ html, body { touch-action: pan-x pan-y; }
 /* ===================== rearrange, media handles, edge tags ===================== */
 
 /* floating action button(s) top-center of the canvas */
-.canvas-actions {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
-  z-index: 25; display: flex; gap: 8px;
-}
-.canvas-actions .panel-btn { background: rgba(20, 20, 20, 0.92); backdrop-filter: blur(6px); }
 
 /* the draggable OUTPUT dot on media cards (generated + uploaded) — a clear
    blue dot at the right edge center; the + button sits above it now */
@@ -1588,7 +1586,6 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
    (generators, their results, and uploaded assets of each kind) */
 /* I20 (FP1-1): the missing-plugin placeholder — data preserved, honestly plain */
 .unknown-card { min-width: 180px; max-width: 320px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 8px; background: var(--panel); color: var(--text-dim); }
-.unknown-card.rf-selected { border-color: var(--accent); }
 .unknown-type { font-family: var(--font-mono); font-size: 12px; color: var(--text); margin-bottom: 6px; }
 .unknown-hint { font-size: 11px; color: var(--text-faint); line-height: 1.4; }
 .unknown-open { display: inline; padding: 0; border: none; background: none; color: var(--accent); font-size: 11px; cursor: pointer; text-decoration: underline; }
@@ -1596,16 +1593,6 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
 
 /* v6 (FP1-1): React Flow writes the raw dotted type into the class, so the
    generator selectors are dot-escaped (.react-flow__node-flow\.imageGen) */
-.react-flow__node-flow\.imageGen .rf-selected .gen2-card {
-  border-color: var(--image) !important; box-shadow: 0 0 0 1.5px var(--image);
-}
-.react-flow__node-flow\.videoGen .rf-selected .gen2-card {
-  border-color: var(--video) !important; box-shadow: 0 0 0 1.5px var(--video);
-}
-.react-flow__node-genImage .rf-selected .asset-card { border-color: var(--image); box-shadow: 0 0 0 1.5px var(--image); }
-.react-flow__node-genVideo .rf-selected .asset-card { border-color: var(--video); box-shadow: 0 0 0 1.5px var(--video); }
-.asset-image.rf-selected .asset-card { border-color: var(--image); box-shadow: 0 0 0 1.5px var(--image); }
-.asset-video.rf-selected .asset-card { border-color: var(--video); box-shadow: 0 0 0 1.5px var(--video); }
 
 /* the drag marquee overlays what it spans; the post-drag box reads orange */
 .react-flow__selection {
@@ -1634,7 +1621,6 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
   background: #241d0e; border: 1px solid #7a6428;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
-.text-node.rf-selected { border-color: var(--note); box-shadow: 0 0 0 1.5px var(--note); }
 .text-node-head {
   display: flex; align-items: center; gap: 6px; padding: 6px 9px 2px;
   font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
@@ -2976,8 +2962,8 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .canvas-seq-tab.seq-card { color: var(--text); }
 .canvas-seq-tab.seq-card.on { border-top: 2px solid var(--accent); }
 .canvas-tl-empty { padding: 20px; }
-/* while the strip shows, the floating dock toolbar makes room */
-.canvas-stage:has(.canvas-tl-open) .dock { display: none; }
+/* while the strip shows, the floating dock toolbar makes room (a body class, not :has — style invalidation on every node move was costly) */
+body.canvas-tl-open .dock { display: none; }
 /* the captions lane (a card's words) */
 .tl-lane.captions { background: var(--bg-well); }
 .tl-word { position: absolute; top: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--panel-3); color: var(--text-dim); font-size: 11px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
@@ -3138,4 +3124,8 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .insp-section .audio-mute { padding: 8px 0 0; }
 .insp-section .tags-hint, .insp-section .lib-note { margin-top: 8px; line-height: 1.45; }
 .insp-section .name-info .meta-input { font-weight: 600; }
+
+/* the sequence card's player in the Inspector: a real size, the document's ratio inside it */
+.insp-stage .seq-preview { height: min(58vh, 640px); display: flex; flex-direction: column; }
+.insp-stage .seq-preview .tl-preview { flex: 1 1 auto; min-height: 0; border-bottom: 0; }
 

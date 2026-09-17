@@ -46,13 +46,12 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `gen.rerun` | `nodeId` | internal | canvasOpen | yes | Run a result card's RECORDED settings again (Phase 12 provenance — the card, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated. |
 | `gen.expandStack` | `nodeId` | none | canvasOpen | yes | Spread the pile this card sits in (a reference pile or a result batch). |
 | `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). |
-| `gen.rearrange` | `nodeIds?` | internal | canvasOpen | yes | Auto-arrange generators, references and results: the given nodes, else the selection, else the whole canvas (one undo step). |
 | `gen.recollapseBatch` | `genId` `batchId` | none | canvasOpen | yes | Pile the unpicked results of a batch back up. |
 | `gen.run` | `genId` | internal | canvasOpen | yes | Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. A plugin node type with an executor runs through the plugin host instead (a run under the plugin's id). |
 | `gen.setFrameUpload` | `genId` `slot` | internal | canvasOpen | no | Open the native picker and put the chosen image into a video generator's first or last frame slot. |
 | `gen.spawnFrameGenerators` | `imageIds` `slot` | internal | canvasOpen | yes | For each image, add a video generator to its right with that image as the first or last frame. |
 | `gen.spawnIngredientGenerators` | `imageIds` `kind` `mode` | internal | canvasOpen | yes | Add a generator fed by the images as ingredients — one generator for all of them, or one per image. |
-| `gen.toggleLike` | `nodeId` | none | canvasOpen | yes | Toggle the heart on a card; liked cards never pile up on Rearrange. |
+| `gen.toggleLike` | `nodeId` | none | canvasOpen | yes | Toggle the heart on a card. |
 | `gen.togglePick` | `nodeId` | none | canvasOpen | yes | Toggle a result card as a keeper; the rest of its batch piles up. |
 
 ## `run.*`
@@ -486,4 +485,4 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_148 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_147 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

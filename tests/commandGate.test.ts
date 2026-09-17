@@ -12,7 +12,7 @@ export const DOORWAYS = [
   "ingestFiles", "importViaPicker", "generateImages", "generateVideos", "addItemToCanvas", "sendPromptImageToCanvas", "buildDocCanvases",
   "spawnFrameGens", "spawnIngredientGens", "assignFrame", "assignFrameFromSpec", "deleteActiveCanvas", "createCanvas", "duplicateActiveCanvas",
   "renameActiveCanvas", "switchToCanvas", "sendToLibrary", "addRefUploads", "setFrameUpload", "togglePick", "toggleLike", "expandStackFor",
-  "recollapseBatch", "deleteUnpicked", "expandRefs", "collapseRefs", "rearrange", "copySelection", "pasteGraph", "leaveProject", "enterProject",
+  "recollapseBatch", "deleteUnpicked", "expandRefs", "collapseRefs", "copySelection", "pasteGraph", "leaveProject", "enterProject",
   "deleteProject", "createProject", "placeScreenshotNode", "applyPromptToGenerator",
 ];
 
@@ -46,7 +46,7 @@ describe("Phase 2 gate — UI dispatches, never calls doorways", () => {
   });
 
   it("the checker sees a call and ignores the definition", () => {
-    expect(offendersIn("/src/x.tsx", "void rearrange(ids);")).toEqual(["/src/x.tsx: rearrange("]);
+    expect(offendersIn("/src/x.tsx", "void expandRefs(ids);")).toEqual(["/src/x.tsx: expandRefs("]);
     expect(offendersIn("/src/x.tsx", "export async function takeScreenshot() {}")).toEqual([]);
     expect(offendersIn("/src/x.tsx", 'dispatch("gen.rearrange", { nodeIds })')).toEqual([]);
   });

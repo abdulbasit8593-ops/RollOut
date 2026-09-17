@@ -224,32 +224,3 @@ describe("references live on EDGES (the kit reads the graph, never hidden state)
   });
 });
 
-describe("likes + rearrange (via the bus)", () => {
-  it("liked results form one tidy non-overlapping column; rearrange is idempotent and un-piles everything", async () => {
-    const genId = await addGenerator("imageGen");
-    await ok("canvas.setNodeParams", { nodeIds: [genId], patch: { batch: 3 } });
-    await seams.generateImages(genId, { instant: true });
-    for (const n of cardsOf("genImage")) await ok("gen.toggleLike", { nodeId: n.id });
-
-    canvasStore.getState().mutate((draft) => ({
-      nodes: draft.nodes.map((n, i) => (n.type === "genImage" ? { ...n, position: { x: 5000 + i * 37, y: -900 + i * 311 } } : n)),
-      edges: draft.edges,
-    }));
-
-    await ok("gen.rearrange", { nodeIds: [genId] });
-
-    const cards = cardsOf("genImage");
-    expect(new Set(cards.map((n) => n.position.x)).size).toBe(1);
-    expect(cards.every((n) => !(n.data as GenImageData).stacked)).toBe(true);
-    const sorted = [...cards].sort((a, b) => a.position.y - b.position.y);
-    for (let i = 1; i < sorted.length; i++) {
-      expect(sorted[i].position.y).toBeGreaterThanOrEqual(sorted[i - 1].position.y + (sorted[i - 1].height as number));
-    }
-
-    const snap1 = cardsOf("genImage").map((n) => ({ id: n.id, ...n.position }));
-    await ok("gen.rearrange", { nodeIds: [genId] });
-    expect(cardsOf("genImage").map((n) => ({ id: n.id, ...n.position }))).toEqual(snap1);
-    expect(edges().filter((e) => e.source === genId).every((e) => !e.hidden)).toBe(true);
-  });
-});
-

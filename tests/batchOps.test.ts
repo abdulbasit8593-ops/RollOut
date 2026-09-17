@@ -37,37 +37,6 @@ describe("note edges", () => {
   });
 });
 
-describe("rearrange lays out attached notes", () => {
-  it("stacks a text note above its target after rearrange", async () => {
-    const { canvasStore } = await import("../src/state/canvasStore");
-    const { rearrange } = await import("../src/plugins/gen-kit/genFeature");
-    canvasStore.getState().loadDoc({
-      schemaVersion: 1,
-      id: "c1",
-      name: "t",
-      viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [],
-      edges: [],
-      updatedAt: 0,
-    } as never);
-    const genId = canvasStore.getState().addGenNode("videoGen", { x: 500, y: 500 });
-    const textId = canvasStore.getState().addTextNode({ x: 0, y: 0 });
-    canvasStore.getState().mutate((d) => ({
-      nodes: d.nodes,
-      edges: [
-        ...d.edges,
-        { id: "en", source: textId, target: genId, type: "flow", data: { kind: "note" } } as never,
-      ],
-    }));
-    rearrange([genId]);
-    const nodes = canvasStore.getState().nodes;
-    const gen = nodes.find((n) => n.id === genId)!;
-    const text = nodes.find((n) => n.id === textId)!;
-    expect(text.position.y).toBeLessThan(gen.position.y);
-    expect(Math.abs(text.position.x + 110 - (gen.position.x + 190))).toBeLessThan(2);
-  });
-});
-
 describe("frame dock assignment", () => {
   it("duplicates the image per gen and reassignment swaps the duplicate", async () => {
     const { canvasStore } = await import("../src/state/canvasStore");

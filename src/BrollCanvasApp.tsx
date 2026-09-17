@@ -16,7 +16,6 @@ import { TabsBar } from "./canvas/TabsBar";
 import { FlowCanvas } from "./canvas/FlowCanvas";
 import { DockBar } from "./canvas/DockBar";
 import { StatusBar } from "./canvas/StatusBar";
-import { CanvasActions } from "./canvas/CanvasActions";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
 import { discoverInstalledPlugins } from "./plugins/installedWiring";
@@ -116,7 +115,6 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <div className="canvas-stage">
           <div className="canvas-stage-main">
           <FlowCanvas />
-          <CanvasActions />
           {/* FP1-2: the Library editor no longer mounts on the canvas — the Inspector panel (canvas-right) shows the selection; the Library tab and the Documents embed still mount their own Editor */}
           <RenameBar />
           <DockBar />

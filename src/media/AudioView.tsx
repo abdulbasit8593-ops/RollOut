@@ -111,8 +111,8 @@ export function AudioView(p: AudioViewProps) {
           if (loop) a.currentTime = tr.inSec;
           else a.pause();
         }
-        setT(a.currentTime);
-        setPlaying(!a.paused);
+        setT((prev) => (Math.abs(prev - a.currentTime) < 0.05 ? prev : a.currentTime)); // the stage redraws ~20× a second, not 60
+        setPlaying((prev) => (prev === !a.paused ? prev : !a.paused));
         onTimeRef.current?.(a.currentTime);
       }
       raf = requestAnimationFrame(tick);

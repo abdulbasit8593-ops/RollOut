@@ -312,7 +312,18 @@
   true, `inspector.reveal { sub:false }` leaves it) — the grade keeps its
   LEFT aside for image / video only; `getPeaks(id, src, dur, size, path?)`
   falls back to plugin-fs `readFile` for a disk file and logs failures under
-  the `waveform` tag; a flat result draws as a dotted line (`isFlatPeaks`).
+  the `waveform` tag; a flat result draws as a dotted line (`isFlatPeaks`);
+  ARROWS: FlowCanvas calls `updateNodeInternals` for every node that appears
+  (two frames) then `refreshEdges()` — the one rule; `gen.rearrange`, the
+  Rearrange button (CanvasActions) and the settle-time auto-layout are GONE
+  (never re-add a layout pass after a generation); ONE selection ring:
+  `.react-flow__node.selected` outline (no per-type rings); the Inspector's
+  Library section shows the full form for every media card (a card not in
+  the Library is filed on the first commit — `DraftMetaForm`); the Words
+  section is retired (the transcript card shows its words; the toolbar has
+  Transcribe / Copy SRT / Save .srt by `hasCommand`); PERF RULE: never
+  subscribe a heavy component to `s.nodes` (a drag replaces the array every
+  frame) — select ids as a joined string, or the one card's `data`.
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

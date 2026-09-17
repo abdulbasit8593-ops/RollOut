@@ -27,7 +27,7 @@
  * a flex child refuses to shrink below its content and the panel grows off
  * screen instead of scrolling.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { X } from "lucide-react";
 import { SlidersIcon } from "@phosphor-icons/react/dist/csr/Sliders";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
@@ -36,7 +36,10 @@ import { CameraIcon } from "@phosphor-icons/react/dist/csr/Camera";
 import { ArrowsOutIcon } from "@phosphor-icons/react/dist/csr/ArrowsOut";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
-import { run } from "../commands/ui";
+import { commandTitle, hasCommand, run } from "../commands/ui";
+import { MicrophoneIcon } from "@phosphor-icons/react/dist/csr/Microphone";
+import { ClosedCaptioningIcon } from "@phosphor-icons/react/dist/csr/ClosedCaptioning";
+import { FloppyDiskIcon } from "@phosphor-icons/react/dist/csr/FloppyDisk";
 import { useApp } from "../state/appStore";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { displayName } from "../canvas/displayName";
@@ -119,7 +122,12 @@ export function InspectorPanel() {
   // fullscreen viewer.
   const manualW = useApp((s) => s.inspectorW[WIDTH_KEY] ?? null);
   const selCount = useCanvas((s) => s.nodes.reduce((n, x) => n + (x.selected ? 1 : 0), 0));
-  const node = useCanvas((s) => (selCount === 1 ? s.nodes.find((x) => x.selected) : undefined));
+  // 2026-09-17 (perf): a drag changes the node OBJECT sixty times a second but not its data — subscribe to the three
+  // fields the panel reads, so the column (the media, the sections) re-renders only when the card's data changes
+  const nodeId = useCanvas((s) => (selCount === 1 ? s.nodes.find((x) => x.selected)?.id ?? null : null));
+  const nodeType = useCanvas((s) => (nodeId ? s.nodes.find((x) => x.id === nodeId)?.type : undefined));
+  const nodeData = useCanvas((s) => (nodeId ? s.nodes.find((x) => x.id === nodeId)?.data : undefined));
+  const node = useMemo(() => (nodeId && nodeData ? { id: nodeId, type: nodeType, data: nodeData } : undefined), [nodeId, nodeType, nodeData]);
   useSyncExternalStore(subscribeInspectorSections, listInspectorSections, listInspectorSections); // re-render when a plugin adds a section
   const drag = useRef<{ x: number; w: number } | null>(null);
   if (!open) return null;
@@ -200,6 +208,29 @@ export function InspectorPanel() {
               <button className="icon-btn" title={`Screenshot the frame the preview shows, as a new card beside the clip (${shotKey})`} onClick={() => void run("media.screenshot", { nodeId: like.id })}>
                 <CameraIcon size={14} />
               </button>
+            )}
+            {media === "video" && hasCommand("py.transcribeVideos") && (
+              <button className="icon-btn" title={commandTitle("py.transcribeVideos")} onClick={() => void run("py.transcribeVideos", { nodeIds: [like.id] })}>
+                <MicrophoneIcon size={14} />
+              </button>
+            )}
+            {Array.isArray(like.data.words) && hasCommand("py.transcriptSrt") && (
+              <>
+                <button
+                  className="icon-btn"
+                  title="Copy the subtitles (SRT) to the clipboard"
+                  onClick={() =>
+                    void run("py.transcriptSrt", { nodeId: like.id }).then((r) => {
+                      if (r.ok) void navigator.clipboard.writeText((r.value as { srt: string }).srt);
+                    })
+                  }
+                >
+                  <ClosedCaptioningIcon size={14} />
+                </button>
+                <button className="icon-btn" title="Save the subtitles as a .srt file" onClick={() => void run("py.exportSrt", { nodeId: like.id })}>
+                  <FloppyDiskIcon size={14} />
+                </button>
+              </>
             )}
             {media && (
               <button className="icon-btn" title="Fullscreen (double-click the preview, or Shift+F)" onClick={() => void run("media.fullscreen", { nodeId: like.id })}>

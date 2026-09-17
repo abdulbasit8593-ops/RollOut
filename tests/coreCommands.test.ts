@@ -28,7 +28,7 @@ const EXPECTED = [
   "canvas.duplicateSelection", "canvas.selectAll", "canvas.clearSelection", "canvas.undo", "canvas.redo", "canvas.connect", "canvas.deleteEdge",
   "canvas.copySelection", "canvas.pasteGraph", "canvas.nudgeSelection", "canvas.setNodeParams", "canvas.commitPrompt", "canvas.renameNode", "canvas.appendPrompts",
   "gen.run", "gen.newGeneratorFrom", "gen.addReferenceUploads", "gen.setFrameUpload", "gen.assignFrame", "gen.assignFrameFromSpec",
-  "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.rearrange", "gen.togglePick", "gen.toggleLike", "gen.expandStack",
+  "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.togglePick", "gen.toggleLike", "gen.expandStack",
   "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs", "gen.rerun",
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
@@ -215,7 +215,7 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
     expect(canvasStore.getState().nodes.map((n) => n.id)).toEqual([b.value.nodeId]);
   });
 
-  it("gen.run refuses non-generators; gen.spawnFrameGenerators + gen.rearrange run over the live store", async () => {
+  it("gen.run refuses non-generators; gen.spawnFrameGenerators runs over the live store", async () => {
     const t = (await open.dispatch("canvas.addTextNote", { pos: { x: 0, y: 0 } })) as { value: { nodeId: string } };
     const r = await open.dispatch("gen.run", { genId: t.value.nodeId });
     expect(r.ok).toBe(false);
@@ -226,7 +226,6 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
     );
     expect((await open.dispatch("gen.spawnFrameGenerators", { imageIds: ["img"], slot: "last" })).ok).toBe(true);
     expect(canvasStore.getState().nodes.filter((n) => n.type === "flow.videoGen")).toHaveLength(1);
-    expect((await open.dispatch("gen.rearrange")).ok).toBe(true);
   });
 
   it("graph.get returns the compact, serializable view; commands.list only agent-visible ones", async () => {

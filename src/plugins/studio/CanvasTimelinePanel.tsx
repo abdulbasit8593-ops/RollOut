@@ -35,6 +35,7 @@ import { canvasSequencesOf, sequenceOfCard, useCanvasTimeline, wordsFor } from "
 import { keyOf } from "../../shortcuts/keymap";
 
 type CardNode = { id: string; type?: string; data: Record<string, unknown> };
+const NO_WORDS: ReturnType<typeof wordsFor> = [];
 const toLike = (n: { id: string; type?: string; data: unknown }): CardNode => ({ id: n.id, type: n.type, data: (n.data ?? {}) as Record<string, unknown> });
 
 /** the card a canvas sequence stands for (its origin card), when it still exists */
@@ -94,7 +95,9 @@ export function CanvasTimelinePanel() {
   const open = useCanvasTimeline((s) => s.open);
   const activeId = useCanvasTimeline((s) => s.activeId);
   const canvasId = useCanvas((s) => s.id);
-  const nodes = useCanvas((s) => s.nodes);
+  // perf (2026-09-17): never subscribe to the nodes ARRAY here — a drag replaces it sixty times a second and the whole
+  // timeline would re-render with it; the ids (a string) and the origin card's words (stable references) are enough
+  const idsJoined = useCanvas((s) => s.nodes.map((n) => n.id).join(","));
   const docs = useTimeline((s) => s.docs);
   const inspectorOpen = useApp((s) => s.inspectorOpen);
   // the one selected card: a media card (video / audio) gets its own sequence, a sequence card shows its document
@@ -113,7 +116,10 @@ export function CanvasTimelinePanel() {
     return kind === "seq" ? { id, seq: rest, media: null } : { id, seq: null, media: rest };
   }, [selectedKey]);
   // this canvas's sequences whose origin card still exists (or that never had one)
-  const mine = useMemo(() => canvasSequencesOf(docs, canvasId).filter((d) => !d.origin?.nodeId || nodes.some((n) => n.id === d.origin!.nodeId)), [docs, canvasId, nodes]);
+  const mine = useMemo(() => {
+    const ids = new Set(idsJoined ? idsJoined.split(",") : []);
+    return canvasSequencesOf(docs, canvasId).filter((d) => !d.origin?.nodeId || ids.has(d.origin.nodeId));
+  }, [docs, canvasId, idsJoined]);
   const active = mine.find((d) => d.id === activeId) ?? null;
   const lanesRef = useRef<HTMLDivElement | null>(null);
 
@@ -185,10 +191,20 @@ export function CanvasTimelinePanel() {
     };
   }, [open, onCanvas, ownCard, active, inspectorOpen]);
 
-  const captions = useMemo(() => {
-    const card = active ? cardOf(active) : undefined;
-    return card && !isSequenceCard(toLike(card), active!) ? wordsFor(toLike(card), nodes.map(toLike)) : [];
-  }, [active, nodes]);
+  // the words come back as the SAME array object the transcript card holds — a stable subscription (EMPTY when none)
+  const originId = active?.origin?.nodeId ?? null;
+  const captions = useCanvas((s) => {
+    if (!originId || !active) return NO_WORDS;
+    const card = s.nodes.find((n) => n.id === originId);
+    if (!card || isSequenceCard(toLike(card), active)) return NO_WORDS;
+    const w = wordsFor(toLike(card), s.nodes.map(toLike));
+    return w.length ? w : NO_WORDS;
+  });
+  // the dock toolbar makes room while the strip shows (a body class — cheaper than a :has() selector)
+  useEffect(() => {
+    document.body.classList.toggle("canvas-tl-open", open && onCanvas);
+    return () => document.body.classList.remove("canvas-tl-open");
+  }, [open, onCanvas]);
 
   if (!onCanvas) return null;
   const key = keyOf("studio.key.canvasTimeline") || "Ctrl+R";

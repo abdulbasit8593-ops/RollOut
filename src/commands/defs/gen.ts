@@ -17,7 +17,6 @@ import {
   generateVideos,
   newGenFromImage,
   newVideoFromMedia,
-  rearrange,
   recollapseBatch,
   setFrameUpload,
   toggleLike,
@@ -198,24 +197,6 @@ export function registerGenCommands(bus: CommandBus): void {
     },
   );
 
-  reg(
-    bus,
-    {
-      name: "gen.rearrange",
-      title: "Rearrange",
-      description: "Auto-arrange generators, references and results: the given nodes, else the selection, else the whole canvas (one undo step).",
-      params: z.object({ nodeIds: NodeIdsSchema.optional().describe("scope; default: the selection, or everything") }),
-      undo: "internal",
-      availableWhen: "canvasOpen",
-      agentVisible: true,
-    },
-    ({ nodeIds }) => {
-      if (nodeIds) requireNodes(nodeIds);
-      const all = canvasStore.getState().nodes;
-      const selected = all.filter((n) => n.selected).map((n) => n.id);
-      rearrange(nodeIds ?? (selected.length > 0 ? selected : all.map((n) => n.id)));
-    },
-  );
 
   reg(
     bus,

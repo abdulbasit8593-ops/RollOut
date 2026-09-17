@@ -1,5 +1,12 @@
 # Changelog
 
+## Arrows always, one selection ring, the Library form for every card (2026-09-17)
+
+- **Arrows**: every node that appears gets its handles re-measured by React Flow and the edges are remapped right after, so an Audio card, a transcriber or a sequence card made in the same tick as its connection shows its arrow at once. The Rearrange button, its command (`gen.rearrange`) and the settle-time auto-layout after a generation are gone — cards stay where you put them.
+- **Selection**: one accent ring on React Flow's node element for every card type (media, generators, Audio, Transcribe, sequence cards, notes).
+- **Inspector**: the Library form (description, categories, tags, stars, colour) shows for every media card — a card not in the Library is filed the moment you write something; the Words section is gone (the card shows its words; the toolbar copies / saves the SRT); a Transcribe button joined the toolbar for videos; the sequence card's player has a real size; the hint under the tags box is gone.
+- **Speed**: dragging a card no longer re-renders the timeline strip and the Inspector column every frame (they subscribe to stable values now), the dock hides by a body class instead of a `:has()` selector, and the sound stages redraw ten to twenty times a second instead of sixty.
+
 ## The Inspector as one column; the timeline's waveform (2026-09-17)
 
 - The Inspector's Details (and a plugin's Edit sections, and the Library form) sit UNDER the preview for videos, images and sound — one scrolling column with a collapsible Details head; for sound the In / Out / Speed / Volume settings come first. Sections are cards with one spacing rhythm. The Library form's tag and category fields lost their placeholder text.

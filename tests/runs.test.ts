@@ -449,12 +449,9 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     expect(runRegistry.cancelByNode(card.id)?.runId).toBe(active.runId);
     await vi.waitFor(() => expect(cardStatus(card.id)?.status).toBe("cancelled"));
     expect(cardStatus(card.id)?.error).toBeUndefined();
-    // the cancel itself never snapshots; the ONE extra snapshot is the settle-time rearrange every
-    // finished batch takes — and it already holds the card as cancelled, so undo cannot resurrect "generating"
-    await vi.waitFor(() => expect(canvasStore.getState().past.length).toBe(pastAfterInsert + 1));
-    const later = canvasStore.getState().past.slice(pastAfterInsert);
-    expect(later).toHaveLength(1); // the settle rearrange, and nothing else
-    expect((later[0].nodes.find((n) => n.id === card.id)!.data as { status?: string }).status).toBe("cancelled");
+    // the cancel itself never snapshots, and since 2026-09-17 a finished batch takes no settle-time layout step either
+    await new Promise((r) => setTimeout(r, 20));
+    expect(canvasStore.getState().past.length).toBe(pastAfterInsert);
     expect(errorEntries()).toEqual([]);
     expect(infoLine(/may still finish it server-side/)).toBe(true);
     await vi.waitFor(() => expect(finished).toHaveLength(1));
@@ -635,13 +632,9 @@ describe("run.cancel / run.cancelAll through the bus (P4.3c, F5)", () => {
     await vi.waitFor(() => expect(cards.map((c) => cardStatus(c.id)?.status)).toEqual(["cancelled", "cancelled", "cancelled"]));
     expect(runRegistry.getRuns().active.filter((x) => x.kind === "gen.image")).toEqual([]);
     release();
-    // undo never resurrects a status: step 1 = the settle-time rearrange (positions only, cards stay
-    // cancelled), step 2 = the batch insert itself (the cards vanish)
-    await vi.waitFor(() => expect(canvasStore.getState().past.length).toBe(pastAfterInsert + 1));
-    await bus.dispatch("canvas.undo", {});
-    const stillThere = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
-    expect(stillThere).toHaveLength(3);
-    expect(stillThere.every((n) => (n.data as { status?: string }).status === "cancelled")).toBe(true);
+    // undo never resurrects a status: the one step is the batch insert itself (the cards vanish) — no settle-time layout step since 2026-09-17
+    await new Promise((r) => setTimeout(r, 20));
+    expect(canvasStore.getState().past.length).toBe(pastAfterInsert);
     await bus.dispatch("canvas.undo", {});
     expect(canvasStore.getState().nodes.filter((n) => n.type === "genImage")).toHaveLength(0);
   });

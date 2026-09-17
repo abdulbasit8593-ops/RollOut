@@ -23,7 +23,7 @@ export function AudioTile({ nodeId, data }: { nodeId: string; data: Record<strin
   const ref = useRef<HTMLCanvasElement | null>(null);
   const selected = useCanvas((s) => !!s.nodes.find((n) => n.id === nodeId)?.selected);
   const inspected = useApp((s) => s.inspectorOpen) && selected;
-  const t = usePlayhead((s) => (inspected ? s.t : 0));
+  const t = usePlayhead((s) => (inspected ? Math.round(s.t * 10) / 10 : 0)); // ten redraws a second at most
   useEffect(() => {
     if (!url) return;
     let alive = true;

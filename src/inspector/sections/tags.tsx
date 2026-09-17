@@ -149,7 +149,6 @@ export function TagsSection({ nodeId }: { nodeId: string }) {
           ))}
         </div>
       )}
-      {tags.length === 0 && categories.length === 0 && <div className="tags-hint">Nothing yet. Tags (#) describe the clip; categories (@) file it — both search in the Library.</div>}
     </div>
   );
 }

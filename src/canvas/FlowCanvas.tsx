@@ -23,7 +23,7 @@ import { dispatch } from "../kernel/commands/bus";
 import { commandTitle, hasCommand, run } from "../commands/ui";
 import { ASPECTS, clampDuration, imageModelViews, videoModelViews } from "../plugins/gen-kit/catalog";
 import { log } from "../plugins/terminal/store";
-import { useViewport } from "@xyflow/react";
+import { useUpdateNodeInternals, useViewport } from "@xyflow/react";
 import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
@@ -276,6 +276,30 @@ export function FlowCanvas() {
   useEffect(() => {
     if (measuredCount > 0) canvasStore.getState().refreshEdges();
   }, [measuredCount]);
+  // 2026-09-17: the ONE rule for arrows — every node that APPEARS gets its handles re-measured by React Flow
+  // (updateNodeInternals) on the next frames and the edges are remapped after it, so an edge created in the
+  // same tick as its card (an Audio card, a sequence card, a transcriber) is never dropped for a missing handle
+  const updateNodeInternals = useUpdateNodeInternals();
+  const idsJoined = useCanvas((s) => s.nodes.map((n) => n.id).join(","));
+  const knownIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = idsJoined ? idsJoined.split(",") : [];
+    const fresh = ids.filter((id) => !knownIds.current.has(id));
+    knownIds.current = new Set(ids);
+    if (fresh.length === 0) return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      updateNodeInternals(fresh);
+      raf2 = requestAnimationFrame(() => {
+        updateNodeInternals(fresh);
+        canvasStore.getState().refreshEdges();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [idsJoined, updateNodeInternals]);
   useEffect(() => {
     // React Flow clears its selection box on node clicks; re-assert it on
     // EVERY selection change (ids, not just count — removals included)
@@ -428,10 +452,6 @@ export function FlowCanvas() {
       danger: true,
       run: () => void run("canvas.deleteNodes", { nodeIds: scope }),
     });
-    items.push({
-      label: selIds.length > 1 ? "Rearrange selection" : "Rearrange",
-      run: () => void run("gen.rearrange", { nodeIds: scope }),
-    });
     useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items });
   };
 
@@ -474,7 +494,6 @@ export function FlowCanvas() {
               danger: true,
               run: () => void run("canvas.deleteSelection"),
             },
-            { label: "Rearrange selection", run: () => void run("gen.rearrange", { nodeIds: selNodes.map((n) => n.id) }) },
           ];
           useApp.getState().openCtxMenu({ x: (e as React.MouseEvent).clientX, y: (e as React.MouseEvent).clientY, items });
         }}

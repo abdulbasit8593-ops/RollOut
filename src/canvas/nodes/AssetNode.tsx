@@ -82,7 +82,7 @@ function AssetNodeInner({ id, data, selected }: NodeProps) {
             {!d.stacked && (
             <button
               className={`like-btn nodrag ${d.liked ? "on" : ""}`}
-              title={d.liked ? "Unlike" : "Like — liked cards never pile up on Rearrange"}
+              title={d.liked ? "Unlike" : "Like"}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();

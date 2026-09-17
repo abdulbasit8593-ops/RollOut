@@ -11,7 +11,6 @@ import {
   expandRefs,
   collapseRefs,
   generateImages,
-  rearrange,
   refNodesOf,
   togglePick,
   newVideoFromMedia,
@@ -172,79 +171,6 @@ describe("reference piles", () => {
   });
 });
 
-describe("rearrange", () => {
-  it("♥ liked results stay expanded in a tidy non-overlapping column", async () => {
-    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
-    canvasStore.getState().updateNodeData(genId, { batch: 3 });
-    await generateImages(genId, { instant: true });
-    for (const n of genImages()) canvasStore.getState().updateNodeData(n.id, { liked: true });
-
-    // scatter the results by hand
-    canvasStore.getState().mutate((draft) => ({
-      nodes: draft.nodes.map((n, i) =>
-        n.type === "genImage" ? { ...n, position: { x: 5000 + i * 37, y: -900 + i * 311 } } : n,
-      ),
-      edges: draft.edges,
-    }));
-
-    rearrange([genId]);
-
-    const nodes = genImages();
-    expect(new Set(nodes.map((n) => n.position.x)).size).toBe(1); // one column
-    expect(nodes.every((n) => !(n.data as GenImageData).stacked)).toBe(true);
-    // strictly no overlap: each card starts below the previous one's bottom
-    const sorted = [...nodes].sort((a, b) => a.position.y - b.position.y);
-    for (let i = 1; i < sorted.length; i++) {
-      const prev = sorted[i - 1];
-      expect(sorted[i].position.y).toBeGreaterThanOrEqual(prev.position.y + (prev.height as number));
-    }
-  });
-
-  it("rearrange keeps everything expanded — no piles, every edge visible", async () => {
-    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
-    canvasStore.getState().updateNodeData(genId, { batch: 3 });
-    await generateImages(genId, { instant: true });
-
-    rearrange([genId]);
-
-    expect(genImages().filter((n) => (n.data as GenImageData).stacked)).toHaveLength(0);
-    const visible = canvasStore.getState().edges.filter((e) => e.source === genId && !e.hidden);
-    expect(visible).toHaveLength(3);
-    expect(visible.every((e) => (e.data as FlowEdgeData).countLabel === undefined)).toBe(true);
-  });
-});
-
-describe("rearrange with multiple batches (regression)", () => {
-  it("keeps batch columns separate, edge counts truthful, and is idempotent", async () => {
-    const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
-    canvasStore.getState().updateNodeData(genId, { batch: 2 });
-    await generateImages(genId, { instant: true });
-    await generateImages(genId, { instant: true }); // second 2x batch
-
-    rearrange([genId]);
-    const snapshot1 = genImages().map((n) => ({ id: n.id, ...n.position }));
-    rearrange([genId]); // clicking again must not move anything
-    const snapshot2 = genImages().map((n) => ({ id: n.id, ...n.position }));
-    expect(snapshot2).toEqual(snapshot1);
-
-    // group by batch: batches keep separate columns, everything expanded
-    const byBatch = new Map<string, typeof snapshot1>();
-    for (const n of genImages()) {
-      const b = (n.data as { batchId: string }).batchId;
-      const list = byBatch.get(b) ?? [];
-      list.push({ id: n.id, ...n.position });
-      byBatch.set(b, list);
-    }
-    expect(byBatch.size).toBe(2);
-    const columnXs = [...byBatch.values()].map((list) => Math.min(...list.map((p) => p.x)));
-    expect(new Set(columnXs).size).toBe(2); // batches never share a column
-
-    const edges = canvasStore.getState().edges.filter((e) => e.source === genId);
-    expect(edges.every((e) => !e.hidden)).toBe(true);
-    expect(genImages().every((n) => !(n.data as GenImageData).stacked)).toBe(true);
-  });
-});
-
 describe("in-use results", () => {
   it("a result feeding another generator stays expanded and undimmed", async () => {
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
@@ -253,10 +179,8 @@ describe("in-use results", () => {
     const consumed = genImages()[0];
     newVideoFromMedia(consumed.id); // image → videoGen frame source
 
-    rearrange([genId]);
-
     const after = genImages().find((n) => n.id === consumed.id)!;
-    expect((after.data as GenImageData).stacked).toBe(false);
+    expect((after.data as GenImageData).stacked).toBeFalsy(); // 2026-09-17: no settle-time layout writes `stacked: false` any more
     expect((after.data as GenImageData).dimmed).toBeFalsy();
     // everything expanded: every result edge visible, nothing stacked
     const edges = canvasStore.getState().edges.filter((e) => e.source === genId);
