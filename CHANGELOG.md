@@ -1,5 +1,10 @@
 # Changelog
 
+## A scrub that never sticks; cuts that read as cuts (2026-09-18)
+
+- Scrubbing the playhead (the ruler or the grip) is one window-level gesture: the pointer may leave the lanes, cross the track heads or the app's edge, the lanes scroll along near their edges, and nothing re-renders per move. The playhead is clamped to the timeline you are looking at, never to another one.
+- Every clip has a dark head with a light edge and a pill behind its name, so two pieces of the same video read as two clips.
+
 ## A moved clip makes its own track; image clips show their picture (2026-09-18)
 
 - Drag a clip (a cut piece of the same video, say) ABOVE every lane and it lands on a new video track on top - the lane appears as a dashed ghost while you drag; a sound clip dragged below every lane gets a new audio track. `studio.moveClipTo` takes `newTrack`.

@@ -160,6 +160,56 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     return Math.max(0, (clientX - box.left + (lanesRef.current?.scrollLeft ?? 0)) / pxPerSec);
   };
 
+  // 2026-09-18: SCRUBBING is one window-level gesture — the ruler or the grip starts it, the window follows the pointer wherever
+  // it goes (over the track heads, past the lanes' edges, off the app), the lanes auto-scroll near their edges, and nothing
+  // re-renders per move (the playhead line follows the store). A pointer that got "stuck" was the old per-element capture.
+  const scrubRef = useRef<{ raf: number; x: number } | null>(null);
+  const beginScrub = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const lanes = lanesRef.current;
+    if (!lanes) return;
+    lanes.classList.add("scrubbing");
+    playheadRef.current?.style.setProperty("--ph-glow", "1");
+    const docId = doc.id;
+    const step = () => {
+      const st = scrubRef.current;
+      if (!st) return;
+      st.raf = 0;
+      const box = lanes.getBoundingClientRect();
+      // near an edge: scroll the lanes along, so a scrub can reach beyond the visible stretch
+      const edge = 28;
+      if (st.x < box.left + edge && lanes.scrollLeft > 0) lanes.scrollLeft = Math.max(0, lanes.scrollLeft - Math.min(24, (box.left + edge - st.x) * 0.6));
+      else if (st.x > box.right - edge) lanes.scrollLeft += Math.min(24, (st.x - (box.right - edge)) * 0.6);
+      seekTo(secAt(st.x), docId);
+      if (st.x < box.left + edge || st.x > box.right - edge) st.raf = requestAnimationFrame(step); // keep scrolling while parked at an edge
+    };
+    scrubRef.current = { raf: 0, x: e.clientX };
+    seekTo(secAt(e.clientX), docId);
+    const move = (ev: PointerEvent) => {
+      const st = scrubRef.current;
+      if (!st) return;
+      st.x = ev.clientX;
+      if (!st.raf) st.raf = requestAnimationFrame(step);
+    };
+    const end = () => {
+      const st = scrubRef.current;
+      if (st?.raf) cancelAnimationFrame(st.raf);
+      scrubRef.current = null;
+      lanes.classList.remove("scrubbing");
+      playheadRef.current?.style.setProperty("--ph-glow", "0");
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      window.removeEventListener("blur", end);
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+    window.addEventListener("blur", end);
+  };
+
   // the Media drag (a pointer drag — Tauri swallows HTML5 drag events on Windows) asks this sink where the pointer is;
   // the latest closures live in a ref so the sink registered once always sees the current document
   const sinkRef = useRef({ dropTargetAt, secAt, docId: doc.id });
@@ -319,10 +369,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
       if (doc.settings.previewAxis) useTimeline.getState().setTransport({ hoverSec: secAt(e.clientX) });
       return;
     }
-    if (d.kind === "scrub") {
-      seekTo(secAt(e.clientX));
-      return;
-    }
+    if (d.kind === "scrub") return; // scrubbing is a window-level gesture (beginScrub) since 2026-09-18
     const dSec = (e.clientX - d.startX) / pxPerSec;
     if (d.kind === "move") {
       const hit = doc.tracks.find((t) => t.clips.some((c) => c.id === d.clipId))!;
@@ -569,7 +616,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
           </div>
         </div>
         <div
-          className={`tl-lanes${poolDrop ? " pool-drop" : ""}${drag?.kind === "scrub" ? " scrubbing" : ""}`}
+          className={`tl-lanes${poolDrop ? " pool-drop" : ""}`}
           ref={lanesRef}
           onWheel={onWheel}
           onPointerMove={onLaneMove}
@@ -586,12 +633,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
           <div className="tl-content" style={{ width: contentW }}>
             <div
               className="tl-ruler"
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                seekTo(secAt(e.clientX));
-                setDrag({ kind: "scrub", startX: e.clientX });
-              }}
+              onPointerDown={beginScrub}
               onContextMenu={(e) => {
                 e.preventDefault();
                 const at = secAt(e.clientX);
@@ -636,7 +678,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
                 {captions.map((w, i) => {
                   const width = Math.max(3, (w.end - w.start) * pxPerSec - 1);
                   return (
-                    <button key={i} className="tl-word" style={{ left: w.start * pxPerSec, width }} title={`${w.text} · ${fmtTime(w.start)} → ${fmtTime(w.end)}`} onClick={() => seekTo(w.start)}>
+                    <button key={i} className="tl-word" style={{ left: w.start * pxPerSec, width }} title={`${w.text} · ${fmtTime(w.start)} → ${fmtTime(w.end)}`} onClick={() => seekTo(w.start, doc.id)}>
                       {width > 22 && <span className="ell">{w.text}</span>}
                     </button>
                   );
@@ -649,7 +691,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
               </div>
             )}
             {doc.tracks.map((t) => (
-              <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: laneH(t) }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
+              <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: laneH(t) }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX), doc.id); } }}>
                 {dragClip && drag?.kind === "move" && !drag.newTrack && drag.trackId === t.id && <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />}
                 {t.clips.map((c) => {
                   const d = drag;
@@ -707,13 +749,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
               <div
                 className="tl-playhead-grip"
                 title="Drag to scrub"
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  e.stopPropagation();
-                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                  playheadRef.current?.style.setProperty("--ph-glow", "1");
-                  setDrag({ kind: "scrub", startX: e.clientX });
-                }}
+                onPointerDown={beginScrub}
               />
             </div>
             {doc.settings.previewAxis && hoverSec !== null && <div className="tl-hoverline" style={{ left: hoverSec * pxPerSec }} />}

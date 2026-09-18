@@ -254,10 +254,12 @@ export async function deleteTimelinesForProject(projectId: string): Promise<numb
 
 /* ------------------------------------------------------------------ transport helpers (pure over the store) */
 
-export function seekTo(sec: number): void {
-  const doc = useTimeline.getState().activeId ? useTimeline.getState().docs.find((d) => d.id === useTimeline.getState().activeId) : undefined;
-  const max = doc ? docDuration(doc) : 0;
-  useTimeline.getState().setTransport({ playheadSec: round(Math.max(0, Math.min(max, sec))) });
+export function seekTo(sec: number, docId?: string): void {
+  const s = useTimeline.getState();
+  const id = docId ?? s.activeId;
+  const doc = id ? s.docs.find((d) => d.id === id) : undefined;
+  const max = doc ? docDuration(doc) : Number.MAX_SAFE_INTEGER; // 2026-09-18: an unknown document never pins the playhead at 0
+  s.setTransport({ playheadSec: round(Math.max(0, Math.min(max, sec))) });
 }
 
 /** advance the playhead by wall-clock seconds at the current rate; stops at the ends (or loops) */

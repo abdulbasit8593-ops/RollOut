@@ -3173,3 +3173,10 @@ body.has-canvas-timeline .dock { display: none; }
 /* the ghost lane a moved clip hovers into */
 .tl-lane.ghost-new { background: var(--accent-05); outline: 1px dashed var(--accent-55); outline-offset: -1px; }
 
+/* clip boundaries (2026-09-18): every clip has a dark 3 px head with a light edge, so two pieces of the same video read as two clips */
+.tl-clip { border-color: var(--bg-deep); }
+.tl-clip::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--bg-deep); border-right: 1px solid var(--text-soft-2); z-index: 1; pointer-events: none; }
+.tl-clip::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: var(--overlay-72); z-index: 1; pointer-events: none; }
+.tl-clip.on::before { border-right-color: var(--accent); }
+.tl-clip-label { left: 10px; padding: 1px 5px; border-radius: 3px; background: var(--overlay-50); width: max-content; max-width: calc(100% - 20px); }
+
