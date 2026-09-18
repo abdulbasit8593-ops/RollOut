@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { confirmDialog } from "../../ui/dialogs";
 import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
@@ -55,6 +56,16 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
         <>
           {doc.origin && <StackIcon size={11} weight="fill" className="seq-tab-icon" />}
           <span className="ell">{doc.name}</span>
+          <button
+            className="seq-tab-x"
+            title="Delete this sequence"
+            onClick={(e) => {
+              e.stopPropagation();
+              void confirmDialog({ title: `Delete "${doc.name}"?`, message: "The clips themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id }));
+            }}
+          >
+            <XIcon size={10} weight="bold" />
+          </button>
         </>
       ) : (
         <input

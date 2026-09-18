@@ -111,7 +111,17 @@ function replaceDoc(next: TimelineDoc): void {
 }
 
 async function persist(doc: TimelineDoc): Promise<void> {
+  if (doc.origin?.preview) return; // 2026-09-18: a previewed clip's sequence lives in memory only — never a record, never a tab
   await (await getStudioDb()).put("sequences", doc);
+}
+
+/** 2026-09-18: forget every transient preview sequence but `keepId` (a new card is being viewed) */
+export function dropTransientDocs(keepId?: string): void {
+  const s = useTimeline.getState();
+  const doomed = s.docs.filter((d) => d.origin?.preview && d.id !== keepId).map((d) => d.id);
+  if (doomed.length === 0) return;
+  for (const id of doomed) histories.delete(id);
+  useTimeline.setState((st) => ({ docs: st.docs.filter((d) => !doomed.includes(d.id)), activeId: st.activeId && doomed.includes(st.activeId) ? null : st.activeId }));
 }
 
 /** map a pure op's failure to a kernel error (the codes line up) */
@@ -224,8 +234,8 @@ export async function insertDoc(doc: TimelineDoc): Promise<void> {
 }
 
 export async function deleteDoc(id: string): Promise<void> {
-  docOf(id);
-  await (await getStudioDb()).delete("sequences", id);
+  const doc = docOf(id);
+  if (!doc.origin?.preview) await (await getStudioDb()).delete("sequences", id);
   histories.delete(id);
   useTimeline.setState((s) => ({ docs: s.docs.filter((d) => d.id !== id), activeId: s.activeId === id ? null : s.activeId }));
 }

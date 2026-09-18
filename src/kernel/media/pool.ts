@@ -57,6 +57,13 @@ export function isReadyAudio(n: PoolNode): boolean {
   return d.status === "ready" && d.kind === "audio" && !!(d.blobKey || d.path);
 }
 
+/** 2026-09-18: a READY image card — a generated image or an image asset (the timelines take image clips; the Media pane lists them) */
+export function isReadyImage(n: PoolNode): boolean {
+  const d = n.data as VideoData;
+  if (d.status !== "ready") return false;
+  return n.type === "genImage" || (n.type === "asset" && d.kind === "image");
+}
+
 export function handleOf(d: { blobKey?: string; path?: string; ephemeral?: boolean }): MediaHandle | null {
   if (d.blobKey) return { src: "blob", key: d.blobKey };
   if (!d.path) return null;
@@ -67,11 +74,12 @@ export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
   const out: PoolEntry[] = [];
   for (const n of nodes) {
     const audio = isReadyAudio(n);
-    if (!isReadyVideo(n) && !audio) continue;
+    const image = !audio && isReadyImage(n);
+    if (!isReadyVideo(n) && !audio && !image) continue;
     const d = n.data as VideoData;
     const handle = handleOf(d);
     if (!handle) continue;
-    const meta: MediaMeta = { kind: audio ? "audio" : "video" }; // 2026-09-17: sound rides the pool too (the Studio's Audio tab, the sequence cards)
+    const meta: MediaMeta = { kind: audio ? "audio" : image ? "image" : "video" }; // 2026-09-17: sound rides the pool too; 2026-09-18: pictures too
     if (d.durationSec !== undefined) meta.durationSec = d.durationSec;
     if (d.width) meta.width = d.width;
     if (d.height) meta.height = d.height;

@@ -184,8 +184,9 @@ export interface TimelineDoc {
   /** the In / Out points of the ruler (a playback / export range), when set */
   inSec?: number;
   outSec?: number;
-  /** 2026-09-17: a CANVAS sequence — the timeline under the canvas of `canvasId`, a card's own when `nodeId` is set */
-  origin?: { canvasId: string; nodeId?: string };
+  /** 2026-09-17: a CANVAS sequence — the timeline under the canvas of `canvasId`; `nodeId` = a sequence card (or, with `preview`, the media card being viewed);
+   *  2026-09-18: `preview` = the transient sequence of a clip the user is just viewing — never persisted, never listed */
+  origin?: { canvasId: string; nodeId?: string; preview?: boolean };
   createdAt: number;
   updatedAt: number;
 }
@@ -449,7 +450,7 @@ export interface TimelineView {
   settings: TimelineSettings;
   inSec?: number;
   outSec?: number;
-  origin?: { canvasId: string; nodeId?: string };
+  origin?: { canvasId: string; nodeId?: string; preview?: boolean };
   createdAt: number;
   updatedAt: number;
 }
@@ -562,7 +563,7 @@ export const TimelineViewSchema = z.object({
   settings: z.object({ magnet: z.boolean(), snapping: z.boolean(), linkage: z.boolean(), previewAxis: z.boolean() }),
   inSec: z.number().optional(),
   outSec: z.number().optional(),
-  origin: z.object({ canvasId: z.string(), nodeId: z.string().optional() }).optional().describe("a canvas sequence: the timeline under that canvas, a card's own when nodeId is set"),
+  origin: z.object({ canvasId: z.string(), nodeId: z.string().optional(), preview: z.boolean().optional() }).optional().describe("a canvas sequence: the timeline under that canvas — nodeId = a sequence card, preview = the transient sequence of a clip being viewed"),
   createdAt: z.number(),
   updatedAt: z.number(),
 });

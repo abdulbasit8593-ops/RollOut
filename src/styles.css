@@ -3144,3 +3144,11 @@ body.has-canvas-timeline .dock { display: none; }
 .hud-close:hover { color: var(--text); background: var(--panel-2); }
 .tabsbar .tab-export { margin-left: auto; margin-right: 10px; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
 
+/* the × on a sequence tab (2026-09-18): on hover only */
+.seq-tab { position: relative; padding-right: 22px; }
+.seq-tab-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-grid; place-items: center; width: 16px; height: 16px; border: 0; border-radius: 4px; background: transparent; color: var(--text-faint); cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+.seq-tab:hover .seq-tab-x, .seq-tab.on .seq-tab-x { opacity: 1; }
+.seq-tab-x:hover { color: var(--danger-2); background: var(--danger-soft); }
+.canvas-seq-tab.preview { color: var(--text-faint); font-style: italic; padding-right: 12px; }
+.canvas-seq-tab.preview.on { color: var(--text-dim); }
+

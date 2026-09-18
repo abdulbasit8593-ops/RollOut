@@ -15,20 +15,20 @@ import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import type { PoolEntry } from "../../kernel/media/pool";
 import { DEFAULT_MEDIA_VIEW, type MediaViewState } from "./mediaPane/model";
-import { buildCanvasSequence, compoundInputOf, isSeqId, seqIdOf, sequenceOfCard, type CardLike } from "./canvasSequences";
+import { buildCanvasSequence, compoundInputOf, isSeqId, isSequenceCardDoc, seqIdOf, sequenceOfCard, type CardLike } from "./canvasSequences";
 import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useProjects } from "../../projects/projectsStore";
 import { newId } from "../../utils/ids";
 import { clipDuration, mainTrack, sortClips, type Clip, type TimelineDoc } from "./timeline/model";
 import { addClip, createDoc, layoutMain, removeClips, setDocProps, type ClipInput } from "./timeline/ops";
-import { applyEdit, deleteDoc, deleteTimelinesForProject, docOf, initTimelines, insertDoc, loadTimelines, resetTimelineForTests, useTimeline } from "./timeline/store";
+import { applyEdit, deleteDoc, deleteTimelinesForProject, docOf, dropTransientDocs, initTimelines, insertDoc, loadTimelines, resetTimelineForTests, useTimeline } from "./timeline/store";
 
 export type { TimelineDoc as Sequence };
 
 /** a pool entry as a clip input: the handle travels, never bytes (rule 4) */
 export function clipInputOf(e: PoolEntry): ClipInput {
-  const c: ClipInput = { kind: e.meta.kind === "audio" ? "audio" : "video", handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" }; // 2026-09-17: audio entries land as audio clips
+  const c: ClipInput = { kind: e.meta.kind === "audio" ? "audio" : e.meta.kind === "image" ? "image" : "video", handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" }; // 2026-09-17: audio entries land as audio clips; 2026-09-18: images as image clips
   if (e.meta.posterKey) c.posterKey = e.meta.posterKey;
   if (e.meta.durationSec !== undefined) c.sourceDurationSec = e.meta.durationSec;
   return c;
@@ -146,19 +146,40 @@ export function clipsFromPool(nodeIds: string[]): ClipInput[] {
 
 /* ------------------------------------------------------- canvas sequences (2026-09-17) */
 
-/** the card's own canvas sequence — found, or built from the card (its trim / speed carried) and stored; `rebuild` replaces it */
+/**
+ * The sequence of the clip being VIEWED (2026-09-18): transient — built from the card (its trim / speed carried), kept in
+ * memory while it shows, replaced by the next viewed clip, never persisted, never listed. Its edits that belong to the
+ * card (In / Out) go to the card through trim.set; a cut worth keeping starts with "Edit in a new sequence".
+ */
 export async function ensureCanvasSequenceFor(nodeId: string, rebuild = false): Promise<TimelineDoc> {
   const cs = canvasStore.getState();
   const card = cs.nodes.find((n) => n.id === nodeId);
   if (!card) throw new KernelError("NOT_FOUND", `No node "${nodeId}" on the open canvas.`, "");
   const like: CardLike = { id: card.id, type: card.type, data: card.data as Record<string, unknown> };
   const have = sequenceOfCard(useTimeline.getState().docs, cs.id, nodeId);
-  if (have && !rebuild) return have;
-  if (have) await deleteDoc(have.id);
+  if (have && have.origin?.preview && !rebuild) {
+    dropTransientDocs(have.id);
+    return have;
+  }
+  if (have) await deleteDoc(have.id); // a stale persisted card-own sequence from before 2026-09-18, or a rebuild
+  dropTransientDocs();
   const name = (card.data as { name?: string }).name?.trim() || `Card ${nodeId.slice(-4)}`;
-  const doc = buildCanvasSequence({ projectId: projectIdNow(), canvasId: cs.id ?? "", name, card: like });
+  const doc = buildCanvasSequence({ projectId: projectIdNow(), canvasId: cs.id ?? "", name, card: like, preview: true });
   await insertDoc(doc);
   return doc;
+}
+
+/**
+ * 2026-09-18: the one-time sweep of the sequences a clip PREVIEW used to persist (every click on a card made one and the
+ * Studio listed them all) — a canvas sequence whose card exists but is not a sequence card is junk; it goes. A sequence
+ * card's document and the free timelines stay.
+ */
+export async function cleanupStaleCardSequences(): Promise<number> {
+  const cs = canvasStore.getState();
+  if (!cs.id) return 0;
+  const doomed = useTimeline.getState().docs.filter((d) => d.origin && d.origin.canvasId === cs.id && d.origin.nodeId && !d.origin.preview && !isSequenceCardDoc(d, cs.nodes as never) && cs.nodes.some((n) => n.id === d.origin!.nodeId));
+  for (const d of doomed) await deleteDoc(d.id);
+  return doomed.length;
 }
 
 export async function createCanvasSequence(name: string): Promise<TimelineDoc> {

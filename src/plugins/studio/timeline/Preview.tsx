@@ -77,11 +77,25 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
   const docRef = useRef(doc);
   docRef.current = doc;
   const [, bump] = useState(0);
-  const playhead = useTimeline((s) => s.transport.playheadSec);
-  const hoverSec = useTimeline((s) => s.transport.hoverSec);
+  // 2026-09-18 (fps): the frame loop reads the store directly; React re-renders this component at most FOUR times a second
+  // (a coarse playhead for the "what is under it" line) — the time readout is written by hand every frame
+  const playhead = useTimeline((s) => Math.round(s.transport.playheadSec * 4) / 4);
+  const hoverSec = useTimeline((s) => (s.transport.hoverSec === null ? null : Math.round(s.transport.hoverSec * 4) / 4));
   const playing = useTimeline((s) => s.transport.playing);
   const rate = useTimeline((s) => s.transport.rate);
   const shown = doc.settings.previewAxis && hoverSec !== null ? hoverSec : playhead;
+  const timeRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(
+    () =>
+      useTimeline.subscribe((s) => {
+        const el = timeRef.current;
+        if (!el) return;
+        const t = docRef.current.settings.previewAxis && s.transport.hoverSec !== null ? s.transport.hoverSec : s.transport.playheadSec;
+        const text = fmtTime(t);
+        if (el.textContent !== text) el.textContent = text;
+      }),
+    [],
+  );
 
   // the render + transport loop — the app's one WebGL renderer is leased to the compositor while it is mounted (the clips' grades, 2026-09-17)
   useEffect(() => {
@@ -248,7 +262,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
         <button className="icon-btn" title="To the end (End)" onClick={() => void run("studio.seek", { to: "end" })}>
           <SkipForwardIcon size={12} />
         </button>
-        <span className="mono">{fmtTime(shown)}</span>
+        <span className="mono" ref={timeRef}>{fmtTime(shown)}</span>
         <em>/ {fmtTime(total)}</em>
         {playing && <span className="tl-rate">{rate === 1 ? "▶" : `${rate < 0 ? "◀" : "▶"} ${Math.abs(rate)}×`}</span>}
         {doc.settings.previewAxis && hoverSec !== null && <span className="tl-axis">preview axis</span>}

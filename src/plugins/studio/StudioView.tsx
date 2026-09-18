@@ -16,7 +16,7 @@ import { run } from "../../commands/ui";
 import { useStudio } from "./store";
 import { MediaPane } from "./mediaPane/MediaPane";
 import { SequenceTabs, nextSequenceName } from "./SequenceTabs";
-import { studioSequencesOf } from "./canvasSequences";
+import { listedCanvasSequences, studioSequencesOf } from "./canvasSequences";
 import { useTimeline } from "./timeline/store";
 import { Preview } from "./timeline/Preview";
 import { Properties } from "./timeline/Properties";
@@ -41,7 +41,7 @@ export function StudioView() {
   const selected = useStudio((s) => s.selected);
   const allDocs = useTimeline((s) => s.docs);
   // 2026-09-17: the Studio's own sequences first, then the canvas's (sequence cards, cards' own timelines) — every one editable here; the tab marks the canvas ones
-  const docs = useMemo(() => [...studioSequencesOf(allDocs), ...allDocs.filter((d) => !!d.origin)], [allDocs]);
+  const docs = useMemo(() => [...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs)], [allDocs]); // 2026-09-18: never a clip's transient preview
   const activeId = useTimeline((s) => s.activeId);
   const active = docs.find((d) => d.id === activeId) ?? null;
   const root = useStudioLayout((s) => s.root);

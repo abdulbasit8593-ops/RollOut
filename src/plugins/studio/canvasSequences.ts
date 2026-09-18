@@ -62,24 +62,27 @@ export function clipInputOfCard(card: CardLike): ClipInput | null {
   const duration = cardDuration(d) ?? undefined;
   const trim = effectiveTrim(d, duration ?? null);
   const audio = (d as { kind?: string }).kind === "audio";
-  const input: ClipInput = { kind: audio ? "audio" : "video", handle, nodeId: card.id, name: d.name?.trim() || card.id, speed: effectiveSpeed(d) };
+  const image = !audio && ((d as { kind?: string }).kind === "image" || card.type === "genImage");
+  const input: ClipInput = { kind: audio ? "audio" : image ? "image" : "video", handle, nodeId: card.id, name: d.name?.trim() || card.id, speed: image ? 1 : effectiveSpeed(d) };
   if (audio) {
     const v = (d as { volume?: number; muted?: boolean }).volume;
     if (typeof v === "number") input.volume = v;
     if ((d as { muted?: boolean }).muted) input.muted = true;
   }
   if (d.posterKey) input.posterKey = d.posterKey;
-  if (duration) input.sourceDurationSec = duration;
-  if (Number.isFinite(trim.inSec)) input.inSec = trim.inSec;
-  if (Number.isFinite(trim.outSec)) input.outSec = trim.outSec;
+  if (!image) {
+    if (duration) input.sourceDurationSec = duration;
+    if (Number.isFinite(trim.inSec)) input.inSec = trim.inSec;
+    if (Number.isFinite(trim.outSec)) input.outSec = trim.outSec;
+  }
   if (card.type === "genVideo") input.requested = true;
   return input;
 }
 
 /** a new canvas sequence document (not yet stored): a card's own (its clip on the main track) or a free one */
-export function buildCanvasSequence(p: { projectId: string; canvasId: string; name: string; card?: CardLike; now?: number }): TimelineDoc {
+export function buildCanvasSequence(p: { projectId: string; canvasId: string; name: string; card?: CardLike; now?: number; preview?: boolean }): TimelineDoc {
   const now = p.now ?? Date.now();
-  let doc = createDoc({ id: newId("seq"), projectId: p.projectId, name: p.name, now, origin: { canvasId: p.canvasId, ...(p.card ? { nodeId: p.card.id } : {}) } });
+  let doc = createDoc({ id: newId("seq"), projectId: p.projectId, name: p.name, now, origin: { canvasId: p.canvasId, ...(p.card ? { nodeId: p.card.id } : {}), ...(p.preview ? { preview: true } : {}) } });
   if (p.card) {
     const input = clipInputOfCard(p.card);
     const track = input?.kind === "audio" ? doc.tracks.find((t) => t.kind === "audio") ?? mainTrack(doc)! : mainTrack(doc)!;
@@ -89,6 +92,21 @@ export function buildCanvasSequence(p: { projectId: string; canvasId: string; na
 }
 
 export const isCanvasSequence = (d: TimelineDoc): boolean => !!d.origin;
+/** 2026-09-18: the canvas sequences worth LISTING (the Studio's tabs, Media › Subprojects, the strip's row) — never a transient preview */
+export const listedCanvasSequences = (docs: readonly TimelineDoc[]): TimelineDoc[] => docs.filter((d) => !!d.origin && !d.origin.preview);
+/** a sequence CARD's document: the card names it back (`data.sequenceId`) — duck-typed, never the node type */
+export const isSequenceCardDoc = (d: TimelineDoc, nodes: readonly { id: string; data: Record<string, unknown> }[]): boolean => !!d.origin?.nodeId && nodes.some((n) => n.id === d.origin!.nodeId && n.data.sequenceId === d.id);
+/**
+ * The strip's row (2026-09-18): the sequence CARDS of this canvas first (in creation order), then free timelines, then — last —
+ * the transient preview of the clip being viewed (when there is one). A stale card-own sequence never shows.
+ */
+export function stripSequences(docs: readonly TimelineDoc[], canvasId: string | null, nodes: readonly { id: string; data: Record<string, unknown> }[]): TimelineDoc[] {
+  const mine = docs.filter((d) => d.origin && d.origin.canvasId === canvasId);
+  const cards = mine.filter((d) => !d.origin!.preview && isSequenceCardDoc(d, nodes)).sort((a, b) => a.createdAt - b.createdAt);
+  const free = mine.filter((d) => !d.origin!.preview && !d.origin!.nodeId).sort((a, b) => a.createdAt - b.createdAt);
+  const preview = mine.filter((d) => d.origin!.preview);
+  return [...cards, ...free, ...preview];
+}
 export const canvasSequencesOf = (docs: readonly TimelineDoc[], canvasId: string | null): TimelineDoc[] => docs.filter((d) => d.origin && d.origin.canvasId === canvasId);
 export const sequenceOfCard = (docs: readonly TimelineDoc[], canvasId: string | null, nodeId: string): TimelineDoc | undefined => docs.find((d) => d.origin && d.origin.canvasId === canvasId && d.origin.nodeId === nodeId);
 /** the Studio tab's own sequences — the ones with no canvas origin */

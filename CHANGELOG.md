@@ -1,5 +1,13 @@
 # Changelog
 
+## Playback at the real frame rate; the timeline rows kept clean (2026-09-18)
+
+- **The Studio preview plays at the clip's frame rate** again: the timeline editor and the player no longer re-render on every playhead tick — the playhead line, the lit caption word, the follow-scroll and the time readout are written by hand from a store subscription. (A playing sequence used to re-render the whole lane stack sixty times a second.)
+- **A viewed clip's sequence is transient**: clicking a card shows its timeline under the canvas but no longer creates a saved sequence — it lives in memory, is replaced by the next clip, and never appears in the Studio's tabs or Media. The junk sequences those clicks left behind are swept when a canvas opens. Adjustments to the clip (In / Out, speed, the grade) live on the card and stay. A cut worth keeping starts with *Edit in a new sequence*.
+- The strip's row lists the sequence cards of the canvas first, free timelines next, the viewed clip last. Every sequence tab (Studio and strip) has a × on hover to delete it.
+- **Drops land**: a card dragged onto the strip's lanes joins the sequence (the dragged card itself was hiding the lanes from the hit-test); a card dropped ON a sequence card joins that sequence. Images join the pool — the Media pane lists them, and they drop onto timelines as image clips; sequence cards take images and audio too.
+- Sequence cards appear first in the Media grid as well as under Subprojects.
+
 ## The debug HUD, a quieter autosave, the canvas as a JSON file (2026-09-18)
 
 - **Ctrl+Shift+D** shows a strip across the very top of the app with the numbers behind a lag: fps, the average and worst frame of the last second, long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, and whether a drag is in flight. Red cells are the ones to look at. `debug.toggleHud`; `debug.perf` gives an agent the same numbers.

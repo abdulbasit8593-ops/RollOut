@@ -513,13 +513,14 @@ describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events
     ];
     expect(nodes.filter(isReadyVideo).map((n) => n.id)).toEqual(["v1", "a1", "a2", "a3", "a6"]);
     const pool = readyVideoPool(nodes);
-    expect(pool.map((e) => e.nodeId)).toEqual(["v1", "a1", "a2", "a3"]); // a6 names no source
+    expect(pool.map((e) => e.nodeId)).toEqual(["v1", "a1", "a2", "a3", "a4"]); // a6 names no source; a4 (an image) rides the pool since 2026-09-18
+    expect(pool[4].meta.kind).toBe("image");
     expect(pool[0]).toEqual({ nodeId: "v1", nodeType: "genVideo", name: "v1", handle: { src: "blob", key: "genvid:v1" }, meta: { kind: "video", durationSec: 4, width: 720, height: 1280, avgColor: "#123", posterKey: "poster:genvid:v1" } }); // name falls back to the id (Phase 9: PoolEntry carries nodeType + name)
     expect(pool[1].handle).toEqual({ src: "file", path: "C:/clips/a.mp4" });
     expect(pool[2].handle).toEqual({ src: "ephemeral", url: "blob:session-1" }); // a piled card is still media
     expect(pool[3].handle).toEqual({ src: "blob", key: "libmedia:br_1" }); // blob-backed asset with path ""
     expect(handleOf({})).toBeNull();
-    expect(poolIds(nodes)).toEqual(["a1", "a2", "a3", "v1"]); // exactly the pool's ids (a sourceless card is not in the pool)
+    expect(poolIds(nodes)).toEqual(["a1", "a2", "a3", "a4", "v1"]); // exactly the pool's ids (a sourceless card is not in the pool)
   });
 
   it("studio.poolChanged fires (ids only, throttled) when the live canvas pool changes, and only then", async () => {

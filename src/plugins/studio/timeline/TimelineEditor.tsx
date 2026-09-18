@@ -87,9 +87,14 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
   const visible = useApp((s) => s.view === myTab);
   const view = useTimeline((s) => s.view);
   const selection = useTimeline((s) => s.selection);
-  const transport = useTimeline((s) => s.transport);
+  // 2026-09-18 (fps): the editor never subscribes to the PLAYHEAD — a playing sequence moves it sixty times a second and a
+  // re-render of the lanes each time is what dropped the Studio to a few frames a second. The line, the lit caption and the
+  // follow-scroll are written by hand from a store subscription; handlers read the playhead at gesture time.
+  const hoverSec = useTimeline((s) => s.transport.hoverSec);
+  const playheadNow = () => useTimeline.getState().transport.playheadSec;
   const lanesRef = useRef<HTMLDivElement | null>(null);
   const headsRef = useRef<HTMLDivElement | null>(null);
+  const playheadRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
@@ -198,13 +203,47 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     return () => ro.disconnect();
   }, []);
 
-  // keep the playhead in view while playing
+  // the playhead line, the lit caption word and the follow-scroll: one subscription, no React render
+  const captionsRef = useRef<HTMLDivElement | null>(null);
+  const litRef = useRef(-1);
   useEffect(() => {
-    const el = lanesRef.current;
-    if (!el || !transport.playing) return;
-    const x = transport.playheadSec * pxPerSec;
-    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = Math.max(0, x - 60);
-  }, [transport.playheadSec, transport.playing, pxPerSec]);
+    const apply = (sec: number) => {
+      const ph = playheadRef.current;
+      if (ph) ph.style.left = `${sec * pxPerSec}px`;
+      const lane = captionsRef.current;
+      if (lane && captions && captions.length) {
+        let lo = 0;
+        let hi = captions.length - 1;
+        let idx = -1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const w = captions[mid];
+          if (sec < w.start) hi = mid - 1;
+          else if (sec > w.end + 0.05) lo = mid + 1;
+          else {
+            idx = mid;
+            break;
+          }
+        }
+        if (idx !== litRef.current) {
+          if (litRef.current >= 0) lane.children[litRef.current]?.classList.remove("on");
+          if (idx >= 0) lane.children[idx]?.classList.add("on");
+          litRef.current = idx;
+        }
+      }
+      const el = lanesRef.current;
+      if (el && useTimeline.getState().transport.playing) {
+        const x = sec * pxPerSec;
+        if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = Math.max(0, x - 60);
+      }
+    };
+    litRef.current = -1;
+    apply(playheadNow());
+    return useTimeline.subscribe((s, prev) => {
+      if (s.transport.playheadSec !== prev.transport.playheadSec) apply(s.transport.playheadSec);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pxPerSec, captions, doc.id]);
 
   // the keyboard: every CapCut key, rebindable, one capture listener while the Studio tab shows
   useEffect(() => {
@@ -266,7 +305,6 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
   };
 
   // 2026-09-13: the playhead lights up as the pointer nears it (a CSS variable written straight to the element — no render)
-  const playheadRef = useRef<HTMLDivElement | null>(null);
   const glowPlayhead = (clientX: number | null) => {
     const ph = playheadRef.current;
     if (!ph) return;
@@ -292,7 +330,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
       let start = Math.max(0, d.originStart + dSec);
       let snapped: number | null = null;
       if (doc.settings.snapping && !e.altKey) {
-        const pts = cutPoints(doc, { excludeClipIds: [d.clipId] }).concat(transport.playheadSec);
+        const pts = cutPoints(doc, { excludeClipIds: [d.clipId] }).concat(playheadNow());
         const s1 = snapTo(start, pts, SNAP_PX / pxPerSec);
         const s2 = snapTo(start + clipDuration(clip), pts, SNAP_PX / pxPerSec);
         if (s1.snapped !== null) {
@@ -319,7 +357,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
       let sec = d.edge === "in" ? c.startSec + dSec : clipEnd(c) + dSec;
       let snapped: number | null = null;
       if (doc.settings.snapping && !e.altKey) {
-        const s1 = snapTo(sec, cutPoints(doc, { excludeClipIds: [c.id] }).concat(transport.playheadSec), SNAP_PX / pxPerSec);
+        const s1 = snapTo(sec, cutPoints(doc, { excludeClipIds: [c.id] }).concat(playheadNow()), SNAP_PX / pxPerSec);
         if (s1.snapped !== null) {
           sec = s1.sec;
           snapped = s1.sec;
@@ -583,13 +621,11 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
             </div>
             <div className="tl-tracks" style={{ paddingTop: padTop }}>
             {captions && captions.length > 0 && (
-              <div className="tl-lane captions" style={{ height: CAPTIONS_H }} title="the card's words — the spoken one lights; click a word to go there">
+              <div className="tl-lane captions" ref={captionsRef} style={{ height: CAPTIONS_H }} title="the card's words — the spoken one lights; click a word to go there">
                 {captions.map((w, i) => {
-                  const on = transport.playheadSec >= w.start && transport.playheadSec <= w.end + 0.05;
-                  const past = transport.playheadSec > w.end + 0.05;
                   const width = Math.max(3, (w.end - w.start) * pxPerSec - 1);
                   return (
-                    <button key={i} className={`tl-word${on ? " on" : past ? " past" : ""}`} style={{ left: w.start * pxPerSec, width }} title={`${w.text} · ${fmtTime(w.start)} → ${fmtTime(w.end)}`} onClick={() => seekTo(w.start)}>
+                    <button key={i} className="tl-word" style={{ left: w.start * pxPerSec, width }} title={`${w.text} · ${fmtTime(w.start)} → ${fmtTime(w.end)}`} onClick={() => seekTo(w.start)}>
                       {width > 22 && <span className="ell">{w.text}</span>}
                     </button>
                   );
@@ -646,7 +682,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
                 )}
               </>
             )}
-            <div className="tl-playhead" ref={playheadRef} style={{ left: transport.playheadSec * pxPerSec }}>
+            <div className="tl-playhead" ref={playheadRef} style={{ left: playheadNow() * pxPerSec }}>
               <div
                 className="tl-playhead-grip"
                 title="Drag to scrub"
@@ -659,7 +695,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
                 }}
               />
             </div>
-            {doc.settings.previewAxis && transport.hoverSec !== null && <div className="tl-hoverline" style={{ left: transport.hoverSec * pxPerSec }} />}
+            {doc.settings.previewAxis && hoverSec !== null && <div className="tl-hoverline" style={{ left: hoverSec * pxPerSec }} />}
           </div>
         </div>
       </div>

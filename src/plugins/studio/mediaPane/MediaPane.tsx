@@ -7,7 +7,7 @@
  * other item an honest "coming later" card. Every control dispatches ONE
  * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
  */
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { VideoIcon } from "@phosphor-icons/react/dist/csr/Video";
 import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
@@ -42,7 +42,7 @@ import { startPointerDrag } from "../pointerDrag";
 import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
 import { useTimeline } from "../timeline/store";
 import { docDuration, type TimelineDoc } from "../timeline/model";
-import { SEQ_PREFIX } from "../canvasSequences";
+import { SEQ_PREFIX, listedCanvasSequences } from "../canvasSequences";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { getPeaks } from "../../../media/waveform";
@@ -99,8 +99,11 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
   const selected = useStudio((s) => s.selected.includes(e.nodeId));
   const [hovered, setHovered] = useState(false);
   const audio = e.meta.kind === "audio";
-  const posterUrl = usePosterUrl(e.meta.posterKey);
-  const liveSrc = useMediaUrl(hovered && !audio ? e.handle : null); // resolves lazily, only while hovered (rule 5)
+  const image = e.meta.kind === "image";
+  const posterKeyUrl = usePosterUrl(e.meta.posterKey);
+  const imageUrl = useMediaUrl(image && !e.meta.posterKey ? e.handle : null); // an image without a poster shows itself
+  const posterUrl = posterKeyUrl ?? (image ? imageUrl : null);
+  const liveSrc = useMediaUrl(hovered && !audio && !image ? e.handle : null); // resolves lazily, only while hovered (rule 5)
   useVideoSlot("studio.hover", hovered && !audio && !!liveSrc); // rule 6
   const ratio = audio ? "16 / 7" : e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
   const m = e.meta as { tags?: string[]; categories?: string[] };
@@ -171,6 +174,10 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
 function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
   const all = useStudio((s) => s.pool);
   const mv = useStudio((s) => s.mediaView);
+  // 2026-09-18: the sequences made on the canvas (sequence cards) sit FIRST in the Media grid, as the user expects to find them
+  const allDocs = useTimeline((s) => s.docs);
+  const sequences = useMemo(() => (only ? [] : listedCanvasSequences(allDocs)), [only, allDocs]);
+  const seqKey = sequences.map((d) => d.id).join(",");
   const pool = only ? all.filter((e) => (e.meta.kind === "audio") === (only === "audio")) : all; // 2026-09-17: the Audio tab's Extracted shows the sound cards alone
   const shown = filterPool(pool, mv);
   const sortMenu = (e: MouseEvent) => {
@@ -216,12 +223,13 @@ function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
         {mv.query ? `${shown.length} of ${pool.length}` : "All"}
         <em>{SORT_LABEL[mv.sort]}</em>
       </div>
-      {pool.length === 0 ? (
+      {pool.length === 0 && sequences.length === 0 ? (
         <div className="lib-note mp-empty">{only === "audio" ? "Right-click a video on the canvas → Extract audio: its Audio card appears here." : "Generate or import a video on the canvas — it appears here when it is ready."}</div>
       ) : shown.length === 0 ? (
         <div className="lib-note mp-empty">Nothing matches “{mv.query}”.</div>
       ) : (
-        <div className={`studio-grid${mv.layout === "list" ? " list" : ""}`}>
+        <div className={`studio-grid${mv.layout === "list" ? " list" : ""}`} data-seqs={seqKey}>
+          {!mv.query && sequences.map((d) => <SequenceCard key={d.id} doc={d} list={mv.layout === "list"} />)}
           {shown.map((e) => (
             <PoolCard key={e.nodeId} e={e} list={mv.layout === "list"} />
           ))}
@@ -289,7 +297,7 @@ function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
 function SubprojectsBody() {
   const docs = useTimeline((s) => s.docs);
   const mv = useStudio((s) => s.mediaView);
-  const mine = docs.filter((d) => d.origin);
+  const mine = listedCanvasSequences(docs);
   return (
     <div className="tl-pool">
       <div className="mp-heading">

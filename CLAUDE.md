@@ -339,7 +339,18 @@
   controller saves it on `VIEWPORT_SAVE_MS`); a canvas exports / imports as
   ONE JSON file (`src/canvas/canvasJson.ts` pack / parse,
   `workspace.exportCanvasJson` / `importCanvasJson`, a dropped `.json` on
-  the canvas imports, `importCanvasDoc` gives it a NEW id).
+  the canvas imports, `importCanvasDoc` gives it a NEW id); PLAYBACK RULE:
+  nothing subscribes React to `transport.playheadSec` per frame — the
+  editor / the player write the playhead line, the lit caption, the
+  follow-scroll and the readout from `useTimeline.subscribe` (a coarse
+  quarter-second selector is the most a component may take); a viewed
+  clip's sequence is TRANSIENT (`origin.preview`, never persisted —
+  `persist()` skips it, `dropTransientDocs` replaces it, `listedCanvasSequences`
+  / `stripSequences` exclude it; `cleanupStaleCardSequences` sweeps the old
+  persisted ones on canvas open); the pool takes images (`isReadyImage`,
+  `meta.kind: "image"` → image clips); a card dropped on the strip is
+  hit-tested against the lanes' BOX, a card dropped on a sequence card
+  joins it (`seq.addTo` by name).
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

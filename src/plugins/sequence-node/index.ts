@@ -8,7 +8,7 @@
  */
 import type { Activate } from "../../kernel/plugins/context";
 import type { DataTypeManifest, NodeTypeManifest, PortSpec } from "../../kernel/protocol/manifests";
-import { isReadyAudio, isReadyVideo } from "../../kernel/media/pool";
+import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
 import { canvasStore } from "../../state/canvasStore";
 import { manifest, NODE_SEQUENCE } from "./manifest";
 import { registerSeqCommands } from "./commands";
@@ -53,7 +53,7 @@ export const activate: Activate = (ctx) => {
           { label: "Open in the Studio", run: () => void ctx.commands.dispatch("studio.openSequence", { sequenceId: clicked.data.sequenceId }).then(() => ctx.commands.dispatch("view.set", { view: "studio" })) },
         ];
       }
-      const media = nodes.filter((n) => isReadyVideo(n) || isReadyAudio(n)).map((n) => n.id);
+      const media = nodes.filter((n) => isReadyVideo(n) || isReadyAudio(n) || isReadyImage(n)).map((n) => n.id);
       if (media.length === 0) return [];
       const n = media.length > 1 ? ` (${media.length})` : "";
       const rows = [{ label: `Edit in a new sequence${n}`, run: () => void ctx.commands.dispatch("seq.create", { nodeIds: media }) }];

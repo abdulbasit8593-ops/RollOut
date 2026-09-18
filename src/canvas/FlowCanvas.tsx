@@ -599,13 +599,29 @@ export function FlowCanvas() {
           // 2026-09-17: a card released over the timeline strip under the canvas DROPS there (the strip's own event; the plugin listens) and stays where it was
           const me = e as unknown as { clientX?: number; clientY?: number };
           if (typeof me.clientX !== "number" || typeof me.clientY !== "number") return;
-          const under = typeof document !== "undefined" ? document.elementFromPoint(me.clientX, me.clientY)?.closest?.(".canvas-tl-open .tl-lanes") : null;
           const start = dragStart.current;
           dragStart.current = null;
-          if (!under || !start || start.id !== node.id) return;
+          if (!start || start.id !== node.id) return;
           const ids = node.selected ? canvasStore.getState().nodes.filter((n) => n.selected).map((n) => n.id) : [node.id];
-          canvasStore.getState().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => (n.id === node.id ? { ...n, position: { x: start.x, y: start.y } } : n)) }), { snapshot: false });
-          (under.closest(".canvas-tl-open") ?? under).dispatchEvent(new CustomEvent("bcv:card-drop", { detail: { nodeIds: ids, x: me.clientX, y: me.clientY }, bubbles: true }));
+          const restore = () => canvasStore.getState().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => (n.id === node.id ? { ...n, position: { x: start.x, y: start.y } } : n)) }), { snapshot: false });
+          // 2026-09-18: the lanes' BOX decides (the dragged card itself sits under the pointer, so elementFromPoint never saw the lanes)
+          const lanes = document.querySelector<HTMLElement>(".canvas-tl-open .tl-lanes");
+          const r = lanes?.getBoundingClientRect();
+          if (lanes && r && me.clientX >= r.left && me.clientX <= r.right && me.clientY >= r.top && me.clientY <= r.bottom) {
+            restore();
+            (lanes.closest(".canvas-tl-open") ?? lanes).dispatchEvent(new CustomEvent("bcv:card-drop", { detail: { nodeIds: ids, x: me.clientX, y: me.clientY }, bubbles: true }));
+            return;
+          }
+          // a card dropped ON a sequence card joins that sequence (duck-typed on data.sequenceId; the plugin's command by name)
+          if (hasCommand("seq.addTo")) {
+            const hit = document.elementsFromPoint(me.clientX, me.clientY).map((el) => (el as HTMLElement).closest?.(".react-flow__node")).find((el) => el && !ids.includes((el as HTMLElement).dataset.id ?? "")) as HTMLElement | undefined;
+            const targetId = hit?.dataset.id;
+            const target = targetId ? canvasStore.getState().nodes.find((n) => n.id === targetId) : undefined;
+            if (target && typeof (target.data as { sequenceId?: unknown }).sequenceId === "string") {
+              restore();
+              void run("seq.addTo", { nodeIds: ids, sequenceNodeId: target.id });
+            }
+          }
         }}
         onSelectionDragStart={() => {
           canvasStore.getState().snapshot();

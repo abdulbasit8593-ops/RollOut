@@ -316,7 +316,7 @@ export function freeSlotAfter(track: Track, sec: number, durationSec: number, ex
 
 /* ------------------------------------------------------------------ documents */
 
-export function createDoc(p: { id: string; projectId: string; name: string; now: number; fps?: number; width?: number; height?: number; origin?: { canvasId: string; nodeId?: string } }): TimelineDoc {
+export function createDoc(p: { id: string; projectId: string; name: string; now: number; fps?: number; width?: number; height?: number; origin?: { canvasId: string; nodeId?: string; preview?: boolean } }): TimelineDoc {
   return {
     ...(p.origin ? { origin: p.origin } : {}),
     schemaVersion: TIMELINE_SCHEMA_VERSION,

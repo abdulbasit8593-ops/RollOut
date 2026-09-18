@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { Node } from "@xyflow/react";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { isReadyAudio, isReadyVideo } from "../../kernel/media/pool";
+import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
 import { canvasStore, cascadeFrom } from "../../state/canvasStore";
 import { getRf } from "../../canvas/rfInstance";
 import { newId } from "../../utils/ids";
@@ -35,7 +35,7 @@ const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | 
 
 /** the ready media cards (video or audio) among some ids, in order; other nodes are skipped */
 export function readyMedia(ids: string[]): Node[] {
-  return ids.map((i) => byId(i)).filter((n): n is Node => !!n && (isReadyVideo(n) || isReadyAudio(n)));
+  return ids.map((i) => byId(i)).filter((n): n is Node => !!n && (isReadyVideo(n) || isReadyAudio(n) || isReadyImage(n)));
 }
 
 function requireSequenceNode(id: string): Node {
@@ -197,7 +197,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
       const target = sequenceNodeId ? requireSequenceNode(sequenceNodeId) : currentSequenceNode(nodes(), useSequenceNodes.getState().currentId, NODE_SEQUENCE);
       if (!target) throw new KernelError("NOT_FOUND", "There is no current sequence.", "Double-click a sequence card first.");
       const doc = docOfNode(target as Node, useTimeline.getState().docs);
-      const candidates = nodes().filter((n) => isReadyVideo(n) || isReadyAudio(n));
+      const candidates = nodes().filter((n) => isReadyVideo(n) || isReadyAudio(n) || isReadyImage(n));
       if (candidates.length === 0) {
         ctx.ui.toast("No ready videos on this canvas yet — drop or generate some, then add them.", "warn");
         return;

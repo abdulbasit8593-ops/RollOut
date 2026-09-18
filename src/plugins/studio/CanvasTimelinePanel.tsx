@@ -31,7 +31,8 @@ import { seekTo, useTimeline } from "./timeline/store";
 import { docDuration, mainTrack, type Clip, type TimelineDoc } from "./timeline/model";
 import { TimelineEditor } from "./timeline/TimelineEditor";
 import { poolDropSink } from "./timeline/poolDrag";
-import { canvasSequencesOf, sequenceOfCard, useCanvasTimeline, wordsFor } from "./canvasSequences";
+import { sequenceOfCard, stripSequences, useCanvasTimeline, wordsFor } from "./canvasSequences";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { keyOf } from "../../shortcuts/keymap";
 
 type CardNode = { id: string; type?: string; data: Record<string, unknown> };
@@ -81,11 +82,24 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
       ],
     });
   };
+  const preview = !!doc.origin?.preview;
   const icon = seqCard ? <StackIcon size={11} weight="fill" /> : kind === "audio" ? <WaveformIcon size={11} /> : card ? <FilmStripIcon size={11} /> : <FilmSlateIcon size={11} />;
   return (
-    <div className={`seq-tab canvas-seq-tab${active ? " on" : ""}${seqCard ? " seq-card" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${seqCard ? " — a sequence card" : card ? " — this card's own timeline" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
+    <div className={`seq-tab canvas-seq-tab${active ? " on" : ""}${seqCard ? " seq-card" : ""}${preview ? " preview" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${seqCard ? " — a sequence card" : preview ? " — the clip you are viewing (not kept: Edit in a new sequence keeps a cut)" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
       {icon}
       <span className="ell">{label}</span>
+      {!preview && (
+        <button
+          className="seq-tab-x"
+          title="Delete this sequence"
+          onClick={(e) => {
+            e.stopPropagation();
+            void confirmDialog({ title: `Delete "${doc.name}"?`, message: seqCard ? "The sequence card stays on the canvas without a timeline; the clips themselves are untouched." : "The clips themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id }));
+          }}
+        >
+          <XIcon size={10} weight="bold" />
+        </button>
+      )}
     </div>
   );
 }
@@ -115,11 +129,16 @@ export function CanvasTimelinePanel() {
     const [id, kind, rest] = selectedKey.split("|");
     return kind === "seq" ? { id, seq: rest, media: null } : { id, seq: null, media: rest };
   }, [selectedKey]);
-  // this canvas's sequences whose origin card still exists (or that never had one)
+  // 2026-09-18: the row = the sequence CARDS of this canvas first, free timelines, then the transient preview of the viewed clip
+  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
   const mine = useMemo(() => {
-    const ids = new Set(idsJoined ? idsJoined.split(",") : []);
-    return canvasSequencesOf(docs, canvasId).filter((d) => !d.origin?.nodeId || ids.has(d.origin.nodeId));
-  }, [docs, canvasId, idsJoined]);
+    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => {
+      const [id, sequenceId] = pair.split(":");
+      return { id, data: { sequenceId } };
+    });
+    return stripSequences(docs, canvasId, nodes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docs, canvasId, seqCardKey, idsJoined]);
   const active = mine.find((d) => d.id === activeId) ?? null;
   const ownCard = active && selected && !selected.seq && active.origin?.nodeId === selected.id ? selected.id : null;
   const lanesRef = useRef<HTMLDivElement | null>(null);
