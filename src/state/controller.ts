@@ -31,17 +31,21 @@ import { getRf } from "../canvas/rfInstance";
 import { useProjects, oldestProjectId } from "../projects/projectsStore";
 import { useDocs } from "../docs/docsStore";
 import { term } from "../plugins/terminal/store";
+import { perf } from "../debug/perf";
 import { settingsService } from "./settingsWiring";
 
 /* ------------------------------ autosave ------------------------------ */
 
-const AUTOSAVE_MS = 500;
+const AUTOSAVE_MS = 1500;
+/** a pan / zoom alone is saved on a slow timer — it never adds up to a save burst while the user moves around (2026-09-18) */
+const VIEWPORT_SAVE_MS = 8000;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSavedRev = 0;
+let lastSavedViewport: unknown = null;
 
-function scheduleSave(): void {
+function scheduleSave(ms = AUTOSAVE_MS): void {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_MS);
+  saveTimer = setTimeout(() => void saveNow(), ms);
 }
 
 export async function saveNow(): Promise<void> {
@@ -50,12 +54,14 @@ export async function saveNow(): Promise<void> {
     saveTimer = null;
   }
   const s = canvasStore.getState();
-  if (!s.id || s.rev === lastSavedRev) return;
+  if (!s.id || (s.rev === lastSavedRev && s.viewport === lastSavedViewport)) return;
   const doc = s.serialize();
   if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
   const t0 = performance.now();
   await getStorage().saveCanvas(doc);
   lastSavedRev = s.rev;
+  lastSavedViewport = s.viewport;
+  perf.count("saves");
   // announced only AFTER the IndexedDB put — a listener may rely on the bytes being there
   eventHub.emit(
     "canvas.saved",
@@ -70,9 +76,11 @@ export async function saveNow(): Promise<void> {
   );
 }
 
-// One subscription drives autosave for the whole app.
+// One subscription drives autosave for the whole app: content changes soon, a viewport move much later.
 canvasStore.subscribe((s, prev) => {
-  if (s.rev !== prev.rev && s.id) scheduleSave();
+  if (!s.id) return;
+  if (s.rev !== prev.rev) scheduleSave();
+  else if (s.viewport !== prev.viewport && !saveTimer) scheduleSave(VIEWPORT_SAVE_MS);
 });
 
 /* --------------------------- canvas lifecycle -------------------------- */
@@ -193,6 +201,7 @@ async function openCanvas(id: string): Promise<void> {
   if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
   canvasStore.getState().loadDoc(doc);
   lastSavedRev = 0;
+  lastSavedViewport = canvasStore.getState().viewport; // the just-loaded view is "saved" — a viewport-only save is owed only after a move
   getRf()?.setViewport(doc.viewport); // restore where the user left off
   const index = await storage.getIndex();
   await storage.setIndex({ ...index, activeId: doc.id });
@@ -236,6 +245,23 @@ export async function duplicateActiveCanvas(): Promise<void> {
   order.splice(at === -1 ? order.length : at + 1, 0, copy.id);
   await storage.setIndex({ order, activeId: copy.id });
   await openCanvas(copy.id);
+}
+
+/** 2026-09-18: a canvas from a JSON file — a NEW id (never overwrite the one it was exported from), placed after the open one, opened at once. */
+export async function importCanvasDoc(doc: CanvasDoc): Promise<string> {
+  await saveNow();
+  const storage = getStorage();
+  const projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
+  const fresh: CanvasDoc = migrateDoc({ ...doc, id: newId("canvas"), projectId, updatedAt: Date.now() });
+  await storage.saveCanvas(fresh);
+  const index = await storage.getIndex();
+  const current = canvasStore.getState().id;
+  const at = current ? index.order.indexOf(current) : -1;
+  const order = [...index.order];
+  order.splice(at === -1 ? order.length : at + 1, 0, fresh.id);
+  await storage.setIndex({ order, activeId: fresh.id });
+  await openCanvas(fresh.id);
+  return fresh.id;
 }
 
 /** Returns which canvas opened afterwards and, for a safe delete that actually moved nodes, the canvas they went to. */

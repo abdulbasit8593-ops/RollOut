@@ -33,6 +33,7 @@ import { term } from "./plugins/terminal/store";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { DialogHost } from "./ui/dialogs";
+import { DebugHud } from "./debug/DebugHud";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
 import { CommandPalette } from "./commands/CommandPalette";
 import { ProjectGate } from "./projects/ProjectGate";
@@ -107,6 +108,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
   return (
     <ReactFlowProvider>
       <div className="app-shell">
+        <DebugHud /> {/* 2026-09-18: the performance strip (Ctrl+Shift+D) */}
         <TopBar />
         {view === "canvas" && <TabsBar />}
         <div className="canvas-wrap" style={view === "canvas" ? undefined : { display: "none" }} onContextMenu={(e) => e.preventDefault()}>

@@ -26,7 +26,7 @@ describe("canvas.changed", () => {
     const got: { canvasId: string; rev: number }[] = [];
     const off = eventHub.on("canvas.changed", (e) => got.push(e.payload as { canvasId: string; rev: number }));
     for (let i = 0; i < 300; i++) {
-      canvasStore.getState().setViewport({ x: i, y: 0, zoom: 1 }); // a viewport move bumps rev too — "rev moved", not "content changed"
+      canvasStore.getState().refreshEdges(); // a rev bump — "rev moved", not "content changed" (a viewport move no longer bumps rev, 2026-09-18)
       vi.advanceTimersByTime(10);
     }
     eventHub.flushThrottled();

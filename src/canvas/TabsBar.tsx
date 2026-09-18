@@ -8,6 +8,7 @@
  */
 import { useState } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { ExportIcon } from "@phosphor-icons/react/dist/csr/Export";
 import { useApp, type CtxMenuItem } from "../state/appStore";
 import { run } from "../commands/ui";
 
@@ -87,6 +88,9 @@ export function TabsBar() {
           <PlusIcon size={15} />
         </button>
       </div>
+      <button className="panel-btn mini tab-export" title="Export this canvas as a JSON file — drop the file on any canvas to load it back" onClick={() => void run("workspace.exportCanvasJson")}>
+        <ExportIcon size={13} /> JSON
+      </button>
     </div>
   );
 }

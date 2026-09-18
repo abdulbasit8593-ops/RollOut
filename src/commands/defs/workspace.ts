@@ -11,6 +11,9 @@ import { useProjects } from "../../projects/projectsStore";
 import { createCanvas, cycleCanvas, deleteActiveCanvas, duplicateActiveCanvas, jumpToCanvas, renameActiveCanvas, switchToCanvas } from "../../state/controller";
 import { reg } from "../define";
 import { WorkspaceListSchema } from "../schemas";
+import { isTauri } from "../../platform/platform";
+import { canvasJsonFileName, packCanvasJson, parseCanvasJson } from "../../canvas/canvasJson";
+import { importCanvasDoc } from "../../state/controller";
 
 const canvasIdResult = z.object({ canvasId: z.string().nullable().describe("the canvas now open") });
 
@@ -125,6 +128,67 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
       agentVisible: true,
     },
     ({ dir }) => cycleCanvas(dir),
+  );
+
+  // 2026-09-18: a canvas as ONE JSON file — out through a save dialog, back in through a drop on the canvas (or this command)
+  reg(
+    bus,
+    {
+      name: "workspace.exportCanvasJson",
+      title: "Export canvas as JSON",
+      description: "Write the open canvas (nodes, edges, viewport) as one JSON file through a save dialog (a download in the browser). Drop the file on any canvas to load it as a new canvas. The bytes of generated clips stay in this machine's store — the file points at them.",
+      params: z.object({}),
+      result: z.object({ path: z.string().nullable(), bytes: z.number() }),
+      undo: "none",
+      availableWhen: "canvasOpen",
+      agentVisible: false,
+    },
+    async () => {
+      const s = canvasStore.getState();
+      const text = packCanvasJson(s.serialize());
+      const fileName = canvasJsonFileName(s.name || "canvas");
+      if (isTauri) {
+        const { save } = await import("@tauri-apps/plugin-dialog");
+        const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+        const path = await save({ defaultPath: fileName, filters: [{ name: "B-Roll Canvas JSON", extensions: ["json"] }] });
+        if (!path) return { path: null, bytes: 0 };
+        await writeTextFile(path, text);
+        useApp.getState().toast(`Exported ${fileName}`);
+        return { path, bytes: text.length };
+      }
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return { path: null, bytes: text.length };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "workspace.importCanvasJson",
+      title: "Import a canvas from JSON",
+      description: "Load a canvas exported as JSON (workspace.exportCanvasJson, or any saved canvas document) as a NEW canvas in the open project, right after the open one, and switch to it. The canvas keeps its cards and connections; a generated clip plays when its bytes are in this machine's store.",
+      params: z.object({ json: z.string().min(2).describe("the file's text") }),
+      result: canvasIdResult,
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
+    async ({ json }) => {
+      let parsed;
+      try {
+        parsed = parseCanvasJson(json);
+      } catch (e) {
+        throw new KernelError("BAD_PARAMS", e instanceof Error ? e.message : String(e), "Export a canvas with the JSON button on the canvas tab bar, then drop that file.");
+      }
+      const id = await importCanvasDoc(parsed.canvas);
+      useApp.getState().toast(`Imported "${parsed.canvas.name}" as a new canvas`);
+      return { canvasId: id };
+    },
   );
 
   reg(

@@ -1,5 +1,11 @@
 # Changelog
 
+## The debug HUD, a quieter autosave, the canvas as a JSON file (2026-09-18)
+
+- **Ctrl+Shift+D** shows a strip across the very top of the app with the numbers behind a lag: fps, the average and worst frame of the last second, long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, and whether a drag is in flight. Red cells are the ones to look at. `debug.toggleHud`; `debug.perf` gives an agent the same numbers.
+- A pan or zoom no longer counts as a content change: no revision bump, no `canvas.changed`, no autosave burst — the view is saved on its own eight-second timer, and content autosaves 1.5 s after the last edit (was 0.5 s).
+- **JSON** on the canvas tab bar exports the open canvas as one file; drop that file on any canvas and it loads as a new canvas next to the open one (`workspace.exportCanvasJson`, `workspace.importCanvasJson`). The bytes of generated clips stay in this machine's store; the file points at them.
+
 ## The fluid-UI pass (2026-09-17)
 
 - **The collapsed layout**: the strip's body class shared the strip's own class name, so opening the timeline sized the whole app to 300 px. Fixed (a different class).

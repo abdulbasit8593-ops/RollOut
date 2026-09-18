@@ -303,6 +303,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "media.fullscreen", label: "Media · fullscreen (toggle)", def: "Shift+F" },
   // FP1-4: the left dock — Ctrl+B was free in the fixed table (A/D/Z/Y/T, Tab, ±, 0 are taken)
   { id: "sidebar.toggle", label: "Sidebar · collapse / expand the left dock", def: "Ctrl+B" },
+  { id: "debug.toggleHud", label: "Debug · show / hide the performance HUD", def: "Ctrl+Shift+D" },
   // FP1-4 / F12: the Navigator's search focus is rebindable and cheat-sheet visible; it only fires outside editables
   { id: "nav.focusSearch", label: "Navigator · focus the node search", def: "/" },
   // FP3-0: close every panel and see the whole workflow (Ctrl+Space; inside the fullscreen viewer and the Library preview the same chord is play / pause — their capture-phase listeners win while mounted)

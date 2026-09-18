@@ -24,6 +24,7 @@ import { useStore as useZustand } from "zustand";
 import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData, type LegacyGenKind } from "../types";
 import { noteSnapshot } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
+import { perf } from "../debug/perf";
 import { poolIds } from "../kernel/media/pool";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
@@ -163,7 +164,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         get().id ? { canvasId: get().id! } : undefined,
       );
     },
-    setViewport: (v) => set((s) => ({ viewport: v, rev: s.rev + 1 })),
+    setViewport: (v) => set({ viewport: v }), // 2026-09-18: a pan / zoom is not a content change — no rev, no canvas.changed, no autosave burst (the controller saves the viewport on its own slow timer)
 
     mutate: (fn, opts) => {
       if (opts?.snapshot !== false) get().snapshot();
@@ -417,6 +418,7 @@ export const canvasStore = createCanvasStore();
 // test factory never reaches this subscription). It is NOT a content signal:
 // rev also bumps on selection clicks, rename, viewport moves, refreshEdges
 // and hydration.
+canvasStore.subscribe(() => perf.count("storeUpdates")); // 2026-09-18: the HUD's store/s
 canvasStore.subscribe((s, prev) => {
   // A pending throttled change of the OLD canvas is delivered NOW (still correctly
   // attributed), not up to 100 ms later when another canvas is already open (review S2).

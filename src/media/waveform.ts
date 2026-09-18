@@ -123,6 +123,9 @@ export function getPeaks(itemId: string, src: string, durationSec = 0, sizeBytes
   return p;
 }
 
+/** how many media files have a waveform decoded this session (the HUD) */
+export const peaksCacheSize = (): number => cache.size;
+
 /** forget a cached waveform (a file whose bytes changed) */
 export function forgetPeaks(src: string): void {
   cache.delete(src);

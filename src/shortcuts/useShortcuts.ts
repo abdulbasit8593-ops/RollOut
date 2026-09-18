@@ -74,6 +74,11 @@ export function useShortcuts(): void {
         return;
       }
 
+      if (matchesKey(e, "debug.toggleHud")) {
+        asKeyboard("debug.toggleHud", {}); // 2026-09-18: the performance HUD
+        e.preventDefault();
+        return;
+      }
       if (matchesKey(e, "sidebar.toggle")) {
         asKeyboard("sidebar.toggle", {}); // FP1-4: the left dock
         e.preventDefault();

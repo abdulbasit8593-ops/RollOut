@@ -28,7 +28,7 @@ const EXPECTED = [
   "canvas.duplicateSelection", "canvas.selectAll", "canvas.clearSelection", "canvas.undo", "canvas.redo", "canvas.connect", "canvas.deleteEdge",
   "canvas.copySelection", "canvas.pasteGraph", "canvas.nudgeSelection", "canvas.setNodeParams", "canvas.commitPrompt", "canvas.renameNode", "canvas.appendPrompts",
   "gen.run", "gen.newGeneratorFrom", "gen.addReferenceUploads", "gen.setFrameUpload", "gen.assignFrame", "gen.assignFrameFromSpec",
-  "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.togglePick", "gen.toggleLike", "gen.expandStack",
+  "gen.spawnFrameGenerators", "gen.spawnIngredientGenerators", "gen.togglePick", "debug.toggleHud", "debug.perf", "workspace.exportCanvasJson", "workspace.importCanvasJson", "gen.toggleLike", "gen.expandStack",
   "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs", "gen.rerun",
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",

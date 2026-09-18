@@ -29,7 +29,8 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
 import { nodeMenuItems } from "../kernel/registry/ui";
 import { canvasStore, useCanvas } from "../state/canvasStore";
-import { listenForOsFileDrops } from "../platform/platform";
+import { isTauri, listenForOsFileDrops } from "../platform/platform";
+import { looksLikeCanvasJson } from "./canvasJson";
 import type { GenImageData } from "../types";
 import { FlowEdge } from "./edges/FlowEdge";
 import { isValidConnection as edgeRuleValid } from "./edgeRules";
@@ -463,7 +464,21 @@ export function FlowCanvas() {
     return listenForOsFileDrops((files, client) => {
       const rf = getRf();
       if (!rf) return;
-      void dispatch("canvas.ingestFiles", { files, origin: rf.screenToFlowPosition(client) });
+      // 2026-09-18: a canvas JSON file dropped on the canvas loads as a new canvas; media files land as cards
+      const jsons = files.filter((f) => looksLikeCanvasJson(f.name));
+      for (const f of jsons) {
+        void (async () => {
+          try {
+            const text = f.ephemeral || !isTauri ? await (await fetch(f.path)).text() : await (await import("@tauri-apps/plugin-fs")).readTextFile(f.path);
+            const r = await dispatch("workspace.importCanvasJson", { json: text });
+            if (!r.ok) useApp.getState().toast(`⚠ ${r.error.message}`);
+          } catch (e) {
+            useApp.getState().toast(`⚠ Could not read ${f.name}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        })();
+      }
+      const media = files.filter((f) => !looksLikeCanvasJson(f.name));
+      if (media.length > 0) void dispatch("canvas.ingestFiles", { files: media, origin: rf.screenToFlowPosition(client) });
     });
   }, []);
 

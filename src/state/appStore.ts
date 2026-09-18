@@ -85,6 +85,8 @@ export interface AppState {
   inspectorW: Record<string, number>;
   /** FP1-2: the canvas Inspector panel — open (persisted), which tab, which grading tab */
   inspectorOpen: boolean;
+  /** 2026-09-18: the debug HUD across the top (Ctrl+Shift+D) */
+  debugHud: boolean;
   inspectorTab: InspectorTab;
   adjustTab: string | null;
   /** FP3-1: the subpanel RIGHT of the preview (Edit | Details) and the Adjust panel LEFT of it — session state */
@@ -122,6 +124,7 @@ export interface AppState {
   setPromptAppend: (t: { ids: string[] } | null) => void;
   setInspectorW: (projectId: string, w: number | null) => void;
   setInspectorOpen: (open: boolean) => void;
+  setDebugHud: (on: boolean) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   setAdjustTab: (tab: string | null) => void;
   setInspectorSub: (open: boolean) => void;
@@ -198,6 +201,13 @@ export const useApp = create<AppState>((set) => ({
       return true;
     }
   })(),
+  debugHud: (() => {
+    try {
+      return localStorage.getItem("bcv:debugHud") === "1";
+    } catch {
+      return false;
+    }
+  })(),
   inspectorTab: "details",
   adjustTab: null,
   inspectorSub: true, // 2026-09-17: the Details block under the preview starts open
@@ -232,6 +242,14 @@ export const useApp = create<AppState>((set) => ({
       /* private mode etc. — the choice just does not persist */
     }
     set({ inspectorOpen });
+  },
+  setDebugHud: (on) => {
+    try {
+      localStorage.setItem("bcv:debugHud", on ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
+    set({ debugHud: on });
   },
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
   setAdjustTab: (adjustTab) => set({ adjustTab }),

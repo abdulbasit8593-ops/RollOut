@@ -71,6 +71,8 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `workspace.deleteCanvas` | `mode` | none | canvasOpen | yes | Delete the open canvas. mode safe: first move its nodes and edges onto the neighbouring canvas of this project and re-file its Library clips there (refused when the project has only this canvas). mode purge: delete it together with its Library items. Destructive and NOT undoable — the neighbour is edited in storage while closed, and opening a canvas clears undo history. |
 | `workspace.duplicateCanvas` | — | none | canvasOpen | yes | Copy the open canvas (nodes, edges, viewport) into a new canvas right after it and open the copy. |
 | `workspace.jumpToCanvas` | `index` | none | projectOpen | yes | Open the N-th canvas of the tab strip (1-based). |
+| `workspace.exportCanvasJson` | — | none | canvasOpen | no | Write the open canvas (nodes, edges, viewport) as one JSON file through a save dialog (a download in the browser). Drop the file on any canvas to load it as a new canvas. The bytes of generated clips stay in this machine's store — the file points at them. |
+| `workspace.importCanvasJson` | `json` | none | projectOpen | yes | Load a canvas exported as JSON (workspace.exportCanvasJson, or any saved canvas document) as a NEW canvas in the open project, right after the open one, and switch to it. The canvas keeps its cards and connections; a generated clip plays when its bytes are in this machine's store. |
 | `workspace.list` | — | none | projectOpen | yes | The canvases of the open project in tab order, plus which one is open. |
 | `workspace.renameCanvas` | `name` | none | canvasOpen | yes | Rename the open canvas (saved immediately; not undoable). |
 | `workspace.switchCanvas` | `canvasId` | none | projectOpen | yes | Open another canvas of this project (the current one autosaves first). Undo history does not carry across canvases. |
@@ -479,10 +481,17 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | `system.snapshot` | — | none | always | yes | The one JSON to orient on: project, the open canvas graph (or null), active runs with status/progress/cancellable, engine mode, test mode, queue slots, ingest depth, the busy counter and the schema version. |
 | `system.status` | — | none | always | yes | A quick health snapshot: engine mode, test mode, busy counter, the visible tab, whether a project/canvas is open, and the command count. |
 
+## `debug.*` (2026-09-18)
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `debug.toggleHud` | `open?` | none | always | yes | Show or hide the debug strip across the top of the app (Ctrl+Shift+D): fps, average and worst frame time, long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, and whether a drag is in flight. |
+| `debug.perf` | — | none | always | yes | The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts). Zeros until the HUD has been on for a second. |
+
 ## `commands.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_147 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_151 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

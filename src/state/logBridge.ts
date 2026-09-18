@@ -21,6 +21,7 @@
  * only — never a value (C30). Pure narration is exported for the tests.
  */
 import { eventHub } from "../kernel/events/hub";
+import { perf } from "../debug/perf";
 import { commandBus } from "../kernel/commands/bus";
 import type { ActionEntry, ActionLog } from "../kernel/commands/actionLog";
 import type { EventEnvelope } from "../kernel/protocol/events";
@@ -131,6 +132,7 @@ export interface LogBridgeDeps {
 /** Subscribe once; returns the disposer. */
 export function installLogBridge(deps: LogBridgeDeps = { hub: eventHub, actionLog: commandBus.actionLog, win: typeof window !== "undefined" ? window : null }): () => void {
   const offHub = deps.hub.on("*", (env) => {
+    perf.count("hubEvents"); // 2026-09-18: the HUD's events/s
     const n = narrateEvent(env);
     if (n) term.withCtx(env.ctx)[n.level](n.tag, n.text, n.detail);
   });

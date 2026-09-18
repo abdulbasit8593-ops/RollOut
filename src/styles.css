@@ -3133,3 +3133,14 @@ body.has-canvas-timeline .dock { display: none; }
 .audio-inout .grow { flex: 1; }
 .audio-inout em { font-style: normal; font-size: 10.5px; color: var(--text-faint); }
 
+/* ---- the debug HUD (2026-09-18): one thin strip across the very top ---- */
+.hud { display: flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px; background: var(--bg-deep); border-bottom: 1px solid var(--border-strong); font-family: var(--font-mono); font-size: 10.5px; color: var(--text-soft); flex: none; overflow: hidden; white-space: nowrap; }
+.hud-cell { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 7px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.hud-cell em { font-style: normal; font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
+.hud-cell.warn { color: var(--danger-2); background: var(--danger-soft); }
+.hud-sep { width: 1px; height: 12px; margin: 0 4px; background: var(--border-strong); }
+.hud .grow { flex: 1; }
+.hud-close { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim); cursor: pointer; }
+.hud-close:hover { color: var(--text); background: var(--panel-2); }
+.tabsbar .tab-export { margin-left: auto; margin-right: 10px; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+

@@ -331,7 +331,15 @@
   the decode idle-scheduled; the Studio preview's backing store is the
   on-screen size (the export renders the document's size); a card's own
   sequence writes the card's trim when its clip's edges move (In / Out live
-  on the timeline, not in the Inspector).
+  on the timeline, not in the Inspector). After 2026-09-18: the debug HUD
+  (`src/debug/perf.ts` — `PerfSampler`, `foldFrames`; `DebugHud.tsx` at the
+  top of the app shell; `debug.toggleHud` = Ctrl+Shift+D, `debug.perf`) —
+  the stores, the hub and the autosave call `perf.count()`; a viewport move
+  does NOT bump `rev` (`setViewport` writes only the viewport; the
+  controller saves it on `VIEWPORT_SAVE_MS`); a canvas exports / imports as
+  ONE JSON file (`src/canvas/canvasJson.ts` pack / parse,
+  `workspace.exportCanvasJson` / `importCanvasJson`, a dropped `.json` on
+  the canvas imports, `importCanvasDoc` gives it a NEW id).
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome
