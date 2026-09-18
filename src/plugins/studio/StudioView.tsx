@@ -14,6 +14,10 @@ import { useEffect, useMemo } from "react";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { run } from "../../commands/ui";
 import { useStudio } from "./store";
+import { useApp } from "../../state/appStore";
+import { manifest } from "./manifest";
+
+const TAB_ID = manifest.contributes.tabs![0].id;
 import { useCanvas } from "../../state/canvasStore";
 import { MediaPane } from "./mediaPane/MediaPane";
 import { SequenceTabs, nextSequenceName } from "./SequenceTabs";
@@ -45,6 +49,7 @@ export function StudioView() {
   const canvasId = useCanvas((s) => s.id);
   const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
   const closed = useStudio((s) => s.closedSeqIds);
+  const onStudio = useApp((s) => s.view === TAB_ID); // 2026-09-18: this player drives the transport only while the Studio tab shows
   const docs = useMemo(() => {
     const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
     return [...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs, { canvasId, nodes }).filter((d) => !closed.includes(d.id))]; // 2026-09-18: never a clip's transient preview, never junk, not a closed tab
@@ -81,7 +86,7 @@ export function StudioView() {
       case "details":
         return active ? <Properties doc={active} /> : <div className="lib-note">No sequence — the selected clip's properties show here.</div>;
       case "player":
-        return active ? <Preview doc={active} /> : <NoSequence onCreate={create} />;
+        return active ? <Preview doc={active} active={onStudio} /> : <NoSequence onCreate={create} />;
       case "timeline":
         return (
           <div className="tl-pane">

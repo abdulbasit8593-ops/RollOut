@@ -49,6 +49,8 @@ interface TimelineState {
   selection: string[];
   clipboard: ClipboardClip[];
   transport: Transport;
+  /** 2026-09-18: where each document's playhead was when another became active */
+  playheads: Record<string, number>;
   view: TimelineViewState;
   /** the id of the last-committed history step, for UI badges */
   rev: number;
@@ -65,9 +67,16 @@ export const useTimeline = create<TimelineState>((set) => ({
   selection: [],
   clipboard: [],
   transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false },
+  playheads: {},
   view: { pxPerSec: DEFAULT_PX_PER_SEC, scrollSec: 0, viewportPx: 0, tool: "select" },
   rev: 0,
-  setActive: (activeId) => set({ activeId, selection: [], transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false } }),
+  setActive: (activeId) =>
+    set((s) => {
+      if (s.activeId === activeId) return s;
+      const playheads = s.activeId ? { ...s.playheads, [s.activeId]: s.transport.playheadSec } : s.playheads;
+      // one transport for the app: a switch STOPS playback (the old document's player is a still now) and restores the new one's playhead
+      return { activeId, selection: [], playheads, transport: { playing: false, rate: 0, playheadSec: (activeId && playheads[activeId]) || 0, hoverSec: null, loop: s.transport.loop } };
+    }),
   setSelection: (selection) => set({ selection }),
   setTransport: (patch) => set((s) => ({ transport: { ...s.transport, ...patch } })),
   setView: (patch) => set((s) => ({ view: { ...s.view, ...patch } })),
@@ -326,5 +335,5 @@ export function armLinkedCompoundSync(): () => void {
 export function resetTimelineForTests(): void {
   histories.clear();
   inited = null;
-  useTimeline.setState({ docs: [], activeId: null, selection: [], clipboard: [], transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false }, view: { pxPerSec: DEFAULT_PX_PER_SEC, scrollSec: 0, viewportPx: 0, tool: "select" }, rev: 0 });
+  useTimeline.setState({ docs: [], activeId: null, selection: [], clipboard: [], transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false }, playheads: {}, view: { pxPerSec: DEFAULT_PX_PER_SEC, scrollSec: 0, viewportPx: 0, tool: "select" }, rev: 0 });
 }

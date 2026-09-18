@@ -6,16 +6,20 @@
 import { Preview } from "../studio/timeline/Preview";
 import { useTimeline } from "../studio/timeline/store";
 import { useCanvas } from "../../state/canvasStore";
+import { useApp } from "../../state/appStore";
 import { sequenceIdOfNode } from "./store";
 
 export function SequencePreview({ nodeId }: { nodeId: string }) {
   const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
   const seqId = sequenceIdOfNode(node ? { id: node.id, type: node.type, data: node.data as Record<string, unknown> } : null);
   const doc = useTimeline((s) => s.docs.find((d) => d.id === seqId));
+  const onCanvas = useApp((s) => s.view === "canvas");
+  const isActive = useTimeline((s) => s.activeId === doc?.id);
   if (!doc) return <div className="insp-empty">This sequence card has no timeline any more.</div>;
+  // the card's player drives the transport only on the canvas and only for the ACTIVE document (the Studio's player never plays under it)
   return (
     <div className="seq-preview">
-      <Preview doc={doc} />
+      <Preview doc={doc} active={onCanvas && isActive} />
     </div>
   );
 }

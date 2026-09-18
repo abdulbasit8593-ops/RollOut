@@ -1,5 +1,10 @@
 # Changelog
 
+## One driver, look-ahead at every cut (2026-09-18)
+
+- **One player at a time.** The transport is one object for the app and exactly one player drives it: the Studio's on the Studio tab, a sequence card's on the canvas. Any other mounted player is a still — it never plays its clips. (Playing a timeline used to sound the hidden sequence player too.) Switching documents stops playback and each document remembers its own playhead.
+- **Cut boundaries are a frame, not a stall.** The clips that start within the next two seconds get their element made and parked on their first frame while the current clip plays; elements far from the playhead are released (at most eight live).
+
 ## The video is the clock; a closed tab is not a deleted sequence; a taller sequence card (2026-09-18)
 
 - **Studio playback**: while a video plays, the playhead is read back from that video's own time, so it never drifts and never needs a mid-play seek — the seeks were the jerks. The wall clock only runs across gaps, images and text; a buffering clip makes the clock wait for it.

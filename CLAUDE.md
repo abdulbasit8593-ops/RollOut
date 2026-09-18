@@ -343,7 +343,14 @@
   nothing subscribes React to `transport.playheadSec` per frame — the
   editor / the player write the playhead line, the lit caption, the
   follow-scroll and the readout from `useTimeline.subscribe` (a coarse
-  quarter-second selector is the most a component may take); a viewed
+  quarter-second selector is the most a component may take); ONE DRIVER:
+  `Preview` takes `active` and only the active Preview that claimed the
+  module token ticks the transport / plays elements (the Studio's on the
+  Studio tab, the sequence card's on the canvas) — every other mounted
+  Preview is a still; the playing video is the clock; the next two seconds'
+  clips are pre-made and parked on their first frame (LOOKAHEAD_SEC), at
+  most MAX_SLOTS elements live; `setActive` stops playback and keeps
+  `playheads[docId]`; a viewed
   clip's sequence is TRANSIENT (`origin.preview`, never persisted —
   `persist()` skips it, `dropTransientDocs` replaces it, `listedCanvasSequences`
   / `stripSequences` exclude it; `cleanupStaleCardSequences` sweeps the old

@@ -11,6 +11,23 @@
  * reports a decoder slot (rule 6 — the timeline may hold two during a
  * transition, the FP2-4 amendment to I17). The elements' own audio IS the
  * mix: volume from the clip (keyframed), muted while scrubbing.
+ *
+ * THE PLAYBACK MODEL (2026-09-18, rewritten after the double-play and the
+ * cut-boundary stalls):
+ *   1. ONE DRIVER. The transport is one object for the whole app, and exactly
+ *      one mounted Preview drives it: the one whose `active` prop is true
+ *      (its tab is the visible one) and that claimed the driver token first.
+ *      Every other Preview is a still: it pauses and mutes its elements,
+ *      never ticks, and only repaints when the playhead moves. The Studio's
+ *      player is active on the Studio tab, the sequence card's player on the
+ *      canvas — never both.
+ *   2. THE VIDEO IS THE CLOCK. While a video plays, the playhead is read back
+ *      from its currentTime; the wall clock runs only across gaps, images and
+ *      text, and waits (up to 1.5 s) for a clip that is still buffering.
+ *   3. LOOK-AHEAD. The clips that start within the next two seconds get their
+ *      element made and seeked to their first frame while the current clip
+ *      still plays, so a cut boundary is a frame, not a stall. Elements far
+ *      from the playhead are released (at most eight live).
  */
 import { useEffect, useRef, useState } from "react";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
@@ -34,9 +51,24 @@ interface Slot extends DrawSource {
 }
 
 const PLAY_DRIFT_SEC = 0.35;
+const LOOKAHEAD_SEC = 2;
+const MAX_SLOTS = 8;
 
-export function Preview({ doc }: { doc: TimelineDoc }) {
+/** the one Preview that drives the transport (module-wide) */
+let driver: symbol | null = null;
+
+export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const me = useRef(Symbol("preview")).current;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    if (!active) return;
+    if (driver === null) driver = me;
+    return () => {
+      if (driver === me) driver = null;
+    };
+  }, [active, me]);
   const frameRef = useRef<HTMLDivElement | null>(null);
   // 2026-09-13: the whole frame, always — the canvas gets the largest box of the DOCUMENT's ratio that fits the frame,
   // measured (CSS alone let the frame's box crop it); the observer's state lands on the next frame (no RO loop errors)
@@ -115,7 +147,8 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       const s = useTimeline.getState();
-      if (s.transport.playing) {
+      const driving = activeRef.current && driver === me;
+      if (driving && s.transport.playing) {
         const v = master?.el;
         if (master && v && s.transport.rate > 0 && !v.paused) {
           if (!v.seeking && v.readyState >= 2) {
@@ -130,6 +163,7 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
         } else tickTransport(dt);
       } else waitSince = 0;
       const t = useTimeline.getState().transport;
+      const playing = driving && t.playing; // a still Preview never plays its elements
       const d = docRef.current;
       const at = d.settings.previewAxis && t.hoverSec !== null ? t.hoverSec : t.playheadSec;
       const actives = resolveAt(d, at);
@@ -155,11 +189,11 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
         if (!slot.ready) readyAll = false;
         if (slot.el instanceof HTMLVideoElement) {
           const v = slot.el;
-          const audible = t.playing && t.rate > 0 && !a.clip.muted && !a.track.muted;
+          const audible = playing && t.rate > 0 && !a.clip.muted && !a.track.muted;
           v.muted = !audible;
           v.volume = Math.max(0, Math.min(1, a.props.volume));
           const want = a.sourceSec;
-          if (t.playing && t.rate > 0) {
+          if (playing && t.rate > 0) {
             v.playbackRate = Math.min(16, Math.max(0.0625, a.clip.speed * t.rate));
             if (Math.abs(v.currentTime - want) > PLAY_DRIFT_SEC) v.currentTime = want; // a seek mid-play stalls the decoder: only when really adrift
             if (v.paused) void v.play().catch(() => {});
@@ -178,12 +212,38 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
         master = { el: slot.el, at, sourceSec: a.sourceSec, speed: Math.max(0.0625, a.clip.speed), endTl: at + (a.clip.outSec - a.sourceSec) / Math.max(0.0625, a.clip.speed) };
         break;
       }
-      // pause everything that left the playhead
+      // LOOK-AHEAD: the clips that start within the next seconds get an element now, parked on their first frame
+      const soonIds = new Set<string>();
+      if (playing && t.rate > 0) {
+        for (const a of resolveAt(d, at + LOOKAHEAD_SEC)) {
+          if (liveIds.has(a.clip.id) || a.clip.kind === "text" || a.clip.kind === "compound" || !a.clip.handle) continue;
+          soonIds.add(a.clip.id);
+          const slot = ensureSlot(a.clip.id, a.clip.handle, a.clip.kind, a.clip.posterKey);
+          if (slot && slot.el instanceof HTMLVideoElement && slot.ready && slot.el.paused && !slot.el.seeking) {
+            const first = a.clip.startSec > at ? a.clip.inSec : a.sourceSec;
+            if (Math.abs(slot.el.currentTime - first) > 0.3) slot.el.currentTime = first;
+          }
+        }
+      }
+      // pause everything that left the playhead; release what is far from it (a cut into many pieces must not keep a decoder each)
       for (const [id, slot] of slots.current) {
         if (!liveIds.has(id) && slot.el instanceof HTMLVideoElement && !slot.el.paused) slot.el.pause();
       }
+      if (slots.current.size > MAX_SLOTS) {
+        for (const [id, slot] of slots.current) {
+          if (liveIds.has(id) || soonIds.has(id)) continue;
+          if (slot.el instanceof HTMLVideoElement) {
+            slot.el.pause();
+            slot.el.removeAttribute("src");
+            slot.el.load();
+          }
+          slot.release();
+          slots.current.delete(id);
+          if (slots.current.size <= MAX_SLOTS) break;
+        }
+      }
       const key = `${at.toFixed(3)}|${d.updatedAt}|${actives.map((a) => a.clip.id).join(",")}|${readyAll}|${bw}x${bh}`;
-      if (!t.playing && key === lastDrawKey && readyAll) return;
+      if (!playing && key === lastDrawKey && readyAll) return;
       lastDrawKey = key;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
