@@ -1,5 +1,11 @@
 # Changelog
 
+## A moved clip makes its own track; image clips show their picture (2026-09-18)
+
+- Drag a clip (a cut piece of the same video, say) ABOVE every lane and it lands on a new video track on top - the lane appears as a dashed ghost while you drag; a sound clip dragged below every lane gets a new audio track. `studio.moveClipTo` takes `newTrack`.
+- Image clips show the image itself on the timeline (an image asset has no poster).
+- The x and the tick on a sequence tab sit in the row after the name, centred with the text.
+
 ## Menu flyouts, tab polish, touchpad panning over cards (2026-09-18)
 
 - A right-click submenu now opens beside its row as its own box (it was clipped inside the menu's scroll area).

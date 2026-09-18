@@ -3166,3 +3166,10 @@ body.has-canvas-timeline .dock { display: none; }
 .seq-tab-add svg { display: block; }
 .canvas-seq-tab.preview { padding-right: 12px; }
 
+/* the tab's x / tick sits IN the row (a flex child after the name), so the tab centres it with the text (2026-09-18) */
+.seq-tab { padding-right: 8px; gap: 8px; }
+.seq-tab-x { position: static; transform: none; flex: 0 0 auto; margin-left: 2px; }
+.canvas-seq-tab.preview { padding-right: 12px; }
+/* the ghost lane a moved clip hovers into */
+.tl-lane.ghost-new { background: var(--accent-05); outline: 1px dashed var(--accent-55); outline-offset: -1px; }
+

@@ -66,7 +66,7 @@ export function tickStep(pxPerSec: number, fps: number): { major: number; minor:
 }
 
 type Drag =
-  | { kind: "move"; clipId: string; startX: number; originStart: number; originTrack: string; dx: number; trackId: string; snapped: number | null }
+  | { kind: "move"; clipId: string; startX: number; originStart: number; originTrack: string; dx: number; trackId: string; snapped: number | null; newTrack: { kind: "video" | "audio"; index: number } | null }
   | { kind: "trim"; clipId: string; edge: "in" | "out"; startX: number; origin: Clip; dSec: number; snapped: number | null }
   | { kind: "scrub"; startX: number };
 
@@ -294,7 +294,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     else if (additive) void run("studio.select", { clipIds: [clip.id], mode: "toggle" });
     else if (!already) void run("studio.select", { clipIds: [clip.id], mode: "set" });
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setDrag({ kind: "move", clipId: clip.id, startX: e.clientX, originStart: clip.startSec, originTrack: track.id, dx: 0, trackId: track.id, snapped: null });
+    setDrag({ kind: "move", clipId: clip.id, startX: e.clientX, originStart: clip.startSec, originTrack: track.id, dx: 0, trackId: track.id, snapped: null, newTrack: null });
   };
 
   const beginTrim = (e: ReactPointerEvent, clip: Clip, track: Track, edge: "in" | "out") => {
@@ -342,16 +342,23 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
         }
       }
       // which lane is under the pointer
-      const lanes = lanesRef.current?.querySelectorAll<HTMLElement>("[data-track]");
+      const lanes = Array.from(lanesRef.current?.querySelectorAll<HTMLElement>("[data-track]") ?? []);
       let trackId = d.trackId;
-      lanes?.forEach((el) => {
+      let newTrack: { kind: "video" | "audio"; index: number } | null = null;
+      lanes.forEach((el) => {
         const r = el.getBoundingClientRect();
         if (e.clientY >= r.top && e.clientY <= r.bottom) {
           const t = doc.tracks.find((x) => x.id === el.dataset.track);
           if (t && !t.locked && kindFits(t.kind, clip.kind)) trackId = t.id; // 2026-09-13: an audio clip may land on a video track
         }
       });
-      setDrag({ ...d, dx: start - d.originStart, trackId, snapped });
+      // 2026-09-18: ABOVE every lane = a new video track on top (a cut piece dragged over its own clip lands there); BELOW every lane = a new audio
+      // track at the bottom for a sound clip - what a Media drop already did, now for a clip that is being moved
+      const first = lanes[0]?.getBoundingClientRect();
+      const last = lanes[lanes.length - 1]?.getBoundingClientRect();
+      if (first && e.clientY < first.top - 2) newTrack = { kind: "video", index: 0 };
+      else if (last && e.clientY > last.bottom + 2 && clip.kind === "audio") newTrack = { kind: "audio", index: doc.tracks.length };
+      setDrag({ ...d, dx: start - d.originStart, trackId: newTrack ? d.originTrack : trackId, snapped, newTrack });
     } else {
       const c = d.origin;
       let sec = d.edge === "in" ? c.startSec + dSec : clipEnd(c) + dSec;
@@ -373,6 +380,10 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     if (!d || d.kind === "scrub") return;
     if (d.kind === "move") {
       const start = Math.max(0, d.originStart + d.dx);
+      if (d.newTrack) {
+        void run("studio.moveClipTo", { clipId: d.clipId, startSec: Number(start.toFixed(3)), newTrack: d.newTrack });
+        return;
+      }
       if (Math.abs(d.dx) < 0.001 && d.trackId === d.originTrack) return;
       void run("studio.moveClipTo", { clipId: d.clipId, startSec: Number(start.toFixed(3)), ...(d.trackId !== d.originTrack ? { trackId: d.trackId } : {}) });
     } else {
@@ -632,9 +643,14 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
                 })}
               </div>
             )}
+            {dragClip && drag?.kind === "move" && drag.newTrack?.kind === "video" && (
+              <div className="tl-lane video ghost-new" style={{ height: LANE_H.video }} title="a new video track">
+                <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />
+              </div>
+            )}
             {doc.tracks.map((t) => (
               <div key={t.id} className={`tl-lane ${t.kind} ${t.main ? "main" : ""} ${t.locked ? "locked" : ""} ${t.hidden ? "hidden" : ""}`} data-track={t.id} style={{ height: laneH(t) }} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) { void run("studio.deselect"); seekTo(secAt(e.clientX)); } }}>
-                {dragClip && drag?.kind === "move" && drag.trackId === t.id && <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />}
+                {dragClip && drag?.kind === "move" && !drag.newTrack && drag.trackId === t.id && <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />}
                 {t.clips.map((c) => {
                   const d = drag;
                   let start = c.startSec;
@@ -681,6 +697,11 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
                   />
                 )}
               </>
+            )}
+            {dragClip && drag?.kind === "move" && drag.newTrack?.kind === "audio" && (
+              <div className="tl-lane audio ghost-new" style={{ height: LANE_H.audio }} title="a new audio track">
+                <MovePreview clip={dragClip} left={Math.max(0, dragClip.startSec + drag.dx) * pxPerSec} width={Math.max(6, clipDuration(dragClip) * pxPerSec)} />
+              </div>
             )}
             <div className="tl-playhead" ref={playheadRef} style={{ left: playheadNow() * pxPerSec }}>
               <div
@@ -910,12 +931,19 @@ function ClipWave({ clip, width }: { clip: Clip; width: number }) {
 
 /** the dragged clip on its destination lane, at lower opacity (2026-09-13) */
 function MovePreview({ clip, left, width }: { clip: Clip; left: number; width: number }) {
-  const poster = usePosterUrl(clip.kind === "video" || clip.kind === "image" ? clip.posterKey : undefined);
+  const poster = useClipPicture(clip);
   return <div className={`tl-clip preview ${clip.kind}`} style={{ left, width, backgroundImage: poster ? `url("${poster}")` : undefined }} />;
 }
 
+/** a clip's picture: its poster, or - an image clip without one (2026-09-18) - the image itself */
+function useClipPicture(clip: Clip): string | null {
+  const poster = usePosterUrl(clip.kind === "video" || clip.kind === "image" || clip.kind === "compound" ? clip.posterKey : undefined);
+  const self = useMediaUrl(clip.kind === "image" && !clip.posterKey ? (clip.handle ?? null) : null);
+  return poster ?? self;
+}
+
 function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void }) {
-  const poster = usePosterUrl(clip.kind === "video" || clip.kind === "image" ? clip.posterKey : undefined);
+  const poster = useClipPicture(clip);
   const dur = clipDuration(clip);
   return (
     <div

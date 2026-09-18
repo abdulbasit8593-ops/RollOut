@@ -272,14 +272,18 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     {
       name: "moveClipTo",
       title: "Move a clip",
-      description: "Put a clip at a time, optionally on another track. Grouped clips (and, with linkage on, a clip and its detached audio) move together. On the main track the magnet reorders; elsewhere an overlap is refused.",
-      params: z.object({ sequenceId, clipId, startSec: sec, trackId: z.string().optional() }),
+      description: "Put a clip at a time, optionally on another track - or on a NEW track (`newTrack`: a video track at an index above the main track, an audio track below; what a drag above every lane does). Grouped clips (and, with linkage on, a clip and its detached audio) move together. On the main track the magnet reorders; elsewhere an overlap is refused.",
+      params: z.object({ sequenceId, clipId, startSec: sec, trackId: z.string().optional(), newTrack: z.object({ kind: z.enum(["video", "audio"]), index: z.number().int().min(0).optional() }).optional().describe("make a track of this kind at this index and move the clip onto it") }),
       ...editing,
     },
-    async ({ sequenceId: id, clipId: cid, startSec, trackId: tid }) => {
+    async ({ sequenceId: id, clipId: cid, startSec, trackId: tid, newTrack }) => {
       await initTimelines();
       edit(id, (d) => {
         requireClip(d, cid);
+        if (newTrack) {
+          const made = ops.addTrack(d, newTrack.kind, { index: newTrack.index });
+          return ops.moveClip(made.doc, cid, { trackId: made.trackId, startSec });
+        }
         if (tid) requireTrack(d, tid);
         return ops.moveClip(d, cid, { trackId: tid, startSec });
       });

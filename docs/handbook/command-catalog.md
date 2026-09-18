@@ -403,7 +403,7 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.deleteRight` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip after a time (W). |
 | `studio.removeClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `ripple?` | internal | projectOpen | yes | Delete clips; the magnet closes the gap on the main track, ripple closes it elsewhere (Delete / Ctrl+Shift+D). |
 | `studio.cutClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Copy the clips to the Studio clipboard and remove them (Ctrl+X). |
-| `studio.moveClipTo` *(plugin: studio)* | `sequenceId?` `clipId` `startSec` `trackId?` | internal | projectOpen | yes | Put a clip at a time, optionally on another track; groups and linked audio follow; the magnet reorders the main track; an overlap elsewhere is refused. |
+| `studio.moveClipTo` *(plugin: studio)* | `sequenceId?` `clipId` `startSec` `trackId?` `newTrack?` | internal | projectOpen | yes | Put a clip at a time, optionally on another track; groups and linked audio follow; the magnet reorders the main track; an overlap elsewhere is refused. |
 | `studio.trimClip` *(plugin: studio)* | `sequenceId?` `clipId` `inSec?` `outSec?` | internal | projectOpen | yes | Change a clip's source In / Out; trimming In keeps the clip's end, trimming Out keeps its start. |
 | `studio.duplicateClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Copy clips right after themselves (Ctrl+D). |
 | `studio.copyClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | none | projectOpen | yes | Copy clips to the Studio clipboard (Ctrl+C). |
