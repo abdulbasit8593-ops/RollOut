@@ -1665,7 +1665,7 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 }
 .ctx-sub:hover > .ctx-sub-label { background: var(--panel-2); color: var(--text); }
 .ctx-caret { color: var(--text-faint); }
-.ctx-flyout { position: absolute; left: calc(100% - 4px); top: -4px; }
+.ctx-flyout { position: fixed; z-index: 95; min-width: 160px; } /* a portal beside its row (2026-09-18) */
 
 /* inspector polish: aligned header, notes list */
 .lib-details .panel-head { align-items: center; }
@@ -3153,4 +3153,16 @@ body.has-canvas-timeline .dock { display: none; }
 .canvas-seq-tab.preview.on { color: var(--text-dim); }
 .seq-tab-x.armed { opacity: 1; color: var(--text-on-accent); background: var(--danger); }
 .seq-tab-x.armed:hover { background: var(--danger-2); color: var(--text-on-accent); }
+
+/* the sequence tabs, tidied (2026-09-18): room before the ×, a × that shows, a centred + */
+.seq-tab { padding-right: 32px; }
+.seq-tab-x { right: 7px; width: 18px; height: 18px; line-height: 0; color: var(--text-dim); }
+.seq-tab-x svg { display: block; }
+.seq-tab:hover .seq-tab-x, .seq-tab.on .seq-tab-x { opacity: 1; background: var(--panel-3); }
+.seq-tab-x:hover { color: var(--danger-2); background: var(--danger-soft); }
+.seq-tab-x.armed, .seq-tab-x.armed:hover { color: var(--white); background: var(--danger); }
+.seq-tabs { align-items: center; }
+.seq-tab-add { align-self: center; width: 26px; height: 26px; margin: 0 0 0 6px; line-height: 0; }
+.seq-tab-add svg { display: block; }
+.canvas-seq-tab.preview { padding-right: 12px; }
 

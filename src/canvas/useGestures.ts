@@ -146,7 +146,13 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
       const t = e.target as Element | null;
       if (t?.closest?.(".react-flow__minimap, .react-flow__controls")) return; // d3 owns the minimap's own zoom
       const zooming = e.ctrlKey || e.metaKey;
-      if (!zooming && t?.closest?.(".nowheel")) return; // scrollable node content keeps its scroll; a pinch over it still zooms the canvas
+      // scrollable content keeps its scroll: a floating picker always; a NODE's box only while that node is selected (2026-09-18: a two-finger
+      // pan that crossed a generator's prompt used to stop dead as the prompt scrolled instead) — a pinch over it still zooms the canvas
+      const nw = zooming ? null : t?.closest?.(".nowheel");
+      if (nw) {
+        const node = nw.closest(".react-flow__node");
+        if (!node || node.classList.contains("selected")) return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const mode = wheelMode(); // the SETTING decides (auto = pans); the device guess only labels the Settings card

@@ -1,5 +1,11 @@
 # Changelog
 
+## Menu flyouts, tab polish, touchpad panning over cards (2026-09-18)
+
+- A right-click submenu now opens beside its row as its own box (it was clipped inside the menu's scroll area).
+- Sequence tabs: the × is visible and has room before it, the ✓ is white on red, the + is centred.
+- A two-finger pan no longer stops when the pointer crosses a generator card: a card's scrollable box (the prompt) only takes the wheel while that card is selected.
+
 ## Fewer popups, cleaner Media, "Edit in sequence ▸" (2026-09-18)
 
 - Deleting a sequence from a tab no longer opens a popup: the × turns into a ✓ in place and a second click deletes; leaving the tab disarms it.

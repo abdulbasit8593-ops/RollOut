@@ -8,7 +8,8 @@
  * window scrolls. Flyouts do the same, opening to the left when the right
  * side has no room.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import gsap from "gsap";
 import { useApp } from "../state/appStore";
 import { splitHint } from "./menuHint";
@@ -40,17 +41,28 @@ function MenuRow({ item, close }: { item: import("../state/appStore").CtxMenuIte
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const flyRef = useRef<HTMLDivElement>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [flyStyle, setFlyStyle] = useState<React.CSSProperties | null>(null);
+  // 2026-09-18: the flyout is a PORTAL fixed at the row's edge — inside the menu it was clipped by the menu's scroll box
   useLayoutEffect(() => {
     if (!open || !rowRef.current || !flyRef.current) return;
     const row = rowRef.current.getBoundingClientRect();
     const fly = flyRef.current.getBoundingClientRect();
     const rightRoom = window.innerWidth - row.right - MARGIN;
-    const left = fly.width <= rightRoom ? row.width - 4 : -fly.width + 4; // to the right, else to the left of the row
-    const bottomRoom = window.innerHeight - row.top - MARGIN;
-    const top = fly.height <= bottomRoom ? -4 : Math.max(-row.top + MARGIN, bottomRoom - fly.height - 4);
+    const left = fly.width <= rightRoom ? row.right - 4 : Math.max(MARGIN, row.left - fly.width + 4); // to the right, else to the left of the row
+    const top = Math.max(MARGIN, Math.min(row.top - 4, window.innerHeight - fly.height - MARGIN));
     setFlyStyle({ left, top });
   }, [open]);
+  const enter = () => {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = null;
+    setOpen(true);
+  };
+  const leave = () => {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => setOpen(false), 140);
+  };
+  useEffect(() => () => void (leaveTimer.current && clearTimeout(leaveTimer.current)), []);
   const { label, hint } = splitHint(item.label, item.hint);
   if (!item.children) {
     return (
@@ -67,18 +79,20 @@ function MenuRow({ item, close }: { item: import("../state/appStore").CtxMenuIte
     );
   }
   return (
-    <div className="ctx-sub" ref={rowRef} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <div className="ctx-sub" ref={rowRef} onMouseEnter={enter} onMouseLeave={leave}>
       <button className="ctx-sub-label">
         <span className="ctx-label">{label}</span>
         <span className="ctx-caret">›</span>
       </button>
-      {open && (
-        <div className="ctx-menu ctx-flyout" ref={flyRef} style={flyStyle ?? { visibility: "hidden" }}>
-          {item.children.map((child, i) => (
-            <MenuRow key={i} item={child} close={close} />
-          ))}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div className="ctx-menu ctx-flyout" ref={flyRef} style={flyStyle ?? { left: 0, top: 0, visibility: "hidden" }} onMouseEnter={enter} onMouseLeave={leave} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+            {item.children.map((child, i) => (
+              <MenuRow key={i} item={child} close={close} />
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
