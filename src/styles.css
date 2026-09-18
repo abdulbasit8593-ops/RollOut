@@ -3145,30 +3145,16 @@ body.has-canvas-timeline .dock { display: none; }
 .tabsbar .tab-export { margin-left: auto; margin-right: 10px; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
 
 /* the × on a sequence tab (2026-09-18): on hover only */
-.seq-tab { position: relative; padding-right: 22px; }
-.seq-tab-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-grid; place-items: center; width: 16px; height: 16px; border: 0; border-radius: 4px; background: transparent; color: var(--text-faint); cursor: pointer; opacity: 0; transition: opacity 0.12s; }
-.seq-tab:hover .seq-tab-x, .seq-tab.on .seq-tab-x { opacity: 1; }
-.seq-tab-x:hover { color: var(--danger-2); background: var(--danger-soft); }
 .canvas-seq-tab.preview { color: var(--text-faint); font-style: italic; padding-right: 12px; }
 .canvas-seq-tab.preview.on { color: var(--text-dim); }
-.seq-tab-x.armed { opacity: 1; color: var(--text-on-accent); background: var(--danger); }
-.seq-tab-x.armed:hover { background: var(--danger-2); color: var(--text-on-accent); }
 
 /* the sequence tabs, tidied (2026-09-18): room before the ×, a × that shows, a centred + */
-.seq-tab { padding-right: 32px; }
-.seq-tab-x { right: 7px; width: 18px; height: 18px; line-height: 0; color: var(--text-dim); }
-.seq-tab-x svg { display: block; }
-.seq-tab:hover .seq-tab-x, .seq-tab.on .seq-tab-x { opacity: 1; background: var(--panel-3); }
-.seq-tab-x:hover { color: var(--danger-2); background: var(--danger-soft); }
-.seq-tab-x.armed, .seq-tab-x.armed:hover { color: var(--white); background: var(--danger); }
 .seq-tabs { align-items: center; }
 .seq-tab-add { align-self: center; width: 26px; height: 26px; margin: 0 0 0 6px; line-height: 0; }
 .seq-tab-add svg { display: block; }
 .canvas-seq-tab.preview { padding-right: 12px; }
 
 /* the tab's x / tick sits IN the row (a flex child after the name), so the tab centres it with the text (2026-09-18) */
-.seq-tab { padding-right: 8px; gap: 8px; }
-.seq-tab-x { position: static; transform: none; flex: 0 0 auto; margin-left: 2px; }
 .canvas-seq-tab.preview { padding-right: 12px; }
 /* the ghost lane a moved clip hovers into */
 .tl-lane.ghost-new { background: var(--accent-05); outline: 1px dashed var(--accent-55); outline-offset: -1px; }
@@ -3183,4 +3169,15 @@ body.has-canvas-timeline .dock { display: none; }
 /* the sequence card, portrait (2026-09-18) */
 .seq-card-poster { width: 118px; border-radius: 8px; }
 .seq-node-stage { padding: 12px 0 18px; }
+
+/* the sequence tab's x / tick — ONE rule (2026-09-18): a flex child after the name, a fixed 18 px box with no UA padding, the glyph
+   centred by flex; the tab centres the box with the text */
+.seq-tab { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; line-height: 18px; }
+.seq-tab .ell { line-height: 18px; }
+.seq-tab-x { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim); cursor: pointer; opacity: 0; transition: opacity 0.12s, background 0.12s; line-height: 0; }
+.seq-tab-x svg { display: block; width: 11px; height: 11px; }
+.seq-tab:hover .seq-tab-x, .seq-tab.on .seq-tab-x { opacity: 1; background: var(--panel-3); }
+.seq-tab-x:hover { color: var(--danger-2); background: var(--danger-soft); }
+.seq-tab-x.armed, .seq-tab-x.armed:hover { opacity: 1; color: var(--white); background: var(--danger); }
+.canvas-seq-tab.preview { padding-right: 12px; }
 
