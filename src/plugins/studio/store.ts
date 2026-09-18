@@ -172,12 +172,13 @@ export async function ensureCanvasSequenceFor(nodeId: string, rebuild = false): 
 /**
  * 2026-09-18: the one-time sweep of the sequences a clip PREVIEW used to persist (every click on a card made one and the
  * Studio listed them all) — a canvas sequence whose card exists but is not a sequence card is junk; it goes. A sequence
- * card's document and the free timelines stay.
+ * card's document and the free timelines stay; an orphan (its card deleted) goes too.
  */
 export async function cleanupStaleCardSequences(): Promise<number> {
   const cs = canvasStore.getState();
   if (!cs.id) return 0;
-  const doomed = useTimeline.getState().docs.filter((d) => d.origin && d.origin.canvasId === cs.id && d.origin.nodeId && !d.origin.preview && !isSequenceCardDoc(d, cs.nodes as never) && cs.nodes.some((n) => n.id === d.origin!.nodeId));
+  // a card-own sequence (its card exists but is a plain media card) and an ORPHAN (its card is gone) both go — the user wants no junk (2026-09-18)
+  const doomed = useTimeline.getState().docs.filter((d) => d.origin && d.origin.canvasId === cs.id && d.origin.nodeId && !d.origin.preview && !isSequenceCardDoc(d, cs.nodes as never));
   for (const d of doomed) await deleteDoc(d.id);
   return doomed.length;
 }

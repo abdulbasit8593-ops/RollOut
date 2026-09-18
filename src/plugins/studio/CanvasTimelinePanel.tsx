@@ -11,7 +11,7 @@
  * room (CSS). It renders only on the Canvas tab, and it sets the Studio
  * store's active document while it shows.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
 import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
@@ -25,14 +25,14 @@ import { canvasStore, useCanvas } from "../../state/canvasStore";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { displayName } from "../../canvas/displayName";
 import { formatDuration } from "../../utils/format";
-import { confirmDialog, promptDialog } from "../../ui/dialogs";
+import { promptDialog } from "../../ui/dialogs";
 import { usePlayhead } from "../../inspector/liveEdit";
-import { seekTo, useTimeline } from "./timeline/store";
+import { dropTransientDocs, seekTo, useTimeline } from "./timeline/store";
 import { docDuration, mainTrack, type Clip, type TimelineDoc } from "./timeline/model";
 import { TimelineEditor } from "./timeline/TimelineEditor";
 import { poolDropSink } from "./timeline/poolDrag";
 import { sequenceOfCard, stripSequences, useCanvasTimeline, wordsFor } from "./canvasSequences";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { DeleteTick } from "./SequenceTabs";
 import { keyOf } from "../../shortcuts/keymap";
 
 type CardNode = { id: string; type?: string; data: Record<string, unknown> };
@@ -56,6 +56,7 @@ function ownClip(doc: TimelineDoc, nodeId: string): Clip | null {
 }
 
 function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
+  const [armed, setArmed] = useState(false);
   const card = cardOf(doc);
   const like = card ? toLike(card) : undefined;
   const seqCard = isSequenceCard(like, doc);
@@ -77,7 +78,7 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
         {
           label: "Delete",
           danger: true,
-          run: () => void confirmDialog({ title: `Delete "${doc.name}"?`, message: "The cards themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id })),
+          run: () => void run("studio.deleteSequence", { sequenceId: doc.id }),
         },
       ],
     });
@@ -85,21 +86,10 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
   const preview = !!doc.origin?.preview;
   const icon = seqCard ? <StackIcon size={11} weight="fill" /> : kind === "audio" ? <WaveformIcon size={11} /> : card ? <FilmStripIcon size={11} /> : <FilmSlateIcon size={11} />;
   return (
-    <div className={`seq-tab canvas-seq-tab${active ? " on" : ""}${seqCard ? " seq-card" : ""}${preview ? " preview" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${seqCard ? " — a sequence card" : preview ? " — the clip you are viewing (not kept: Edit in a new sequence keeps a cut)" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
+    <div onMouseLeave={() => setArmed(false)} className={`seq-tab canvas-seq-tab${active ? " on" : ""}${seqCard ? " seq-card" : ""}${preview ? " preview" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${seqCard ? " — a sequence card" : preview ? " — the clip you are viewing (not kept: Edit in a new sequence keeps a cut)" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
       {icon}
       <span className="ell">{label}</span>
-      {!preview && (
-        <button
-          className="seq-tab-x"
-          title="Delete this sequence"
-          onClick={(e) => {
-            e.stopPropagation();
-            void confirmDialog({ title: `Delete "${doc.name}"?`, message: seqCard ? "The sequence card stays on the canvas without a timeline; the clips themselves are untouched." : "The clips themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id }));
-          }}
-        >
-          <XIcon size={10} weight="bold" />
-        </button>
-      )}
+      {!preview && <DeleteTick armed={armed} onArm={() => setArmed(true)} onConfirm={() => void run("studio.deleteSequence", { sequenceId: doc.id })} />}
     </div>
   );
 }
@@ -157,6 +147,11 @@ export function CanvasTimelinePanel() {
     }
     void run("studio.openCanvasSequence", { nodeId: selected.id });
   }, [open, onCanvas, selected, docs, canvasId, activeId]);
+  // 2026-09-18: nothing inspected (no single card selected) → the viewed clip's transient sequence leaves the strip
+  useEffect(() => {
+    if (!open || !onCanvas || selected) return;
+    dropTransientDocs();
+  }, [open, onCanvas, selected]);
   // nothing chosen yet: the first sequence of this canvas
   useEffect(() => {
     if (!open || !onCanvas || active || mine.length === 0) return;

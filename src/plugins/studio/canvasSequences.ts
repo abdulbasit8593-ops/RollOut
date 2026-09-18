@@ -92,8 +92,18 @@ export function buildCanvasSequence(p: { projectId: string; canvasId: string; na
 }
 
 export const isCanvasSequence = (d: TimelineDoc): boolean => !!d.origin;
-/** 2026-09-18: the canvas sequences worth LISTING (the Studio's tabs, Media › Subprojects, the strip's row) — never a transient preview */
-export const listedCanvasSequences = (docs: readonly TimelineDoc[]): TimelineDoc[] => docs.filter((d) => !!d.origin && !d.origin.preview);
+/**
+ * 2026-09-18: the canvas sequences worth LISTING (the Studio's tabs, Media, the strip's row) — never a transient preview, and
+ * for the OPEN canvas only a sequence CARD's document or a free timeline (a document whose card is gone or is a plain media
+ * card is junk). Sequences of other canvases are listed as they are (their cards are not on hand to check).
+ */
+export function listedCanvasSequences(docs: readonly TimelineDoc[], open?: { canvasId: string | null; nodes: readonly { id: string; data: Record<string, unknown> }[] }): TimelineDoc[] {
+  return docs.filter((d) => {
+    if (!d.origin || d.origin.preview) return false;
+    if (!open || d.origin.canvasId !== open.canvasId || !d.origin.nodeId) return true;
+    return isSequenceCardDoc(d, open.nodes);
+  });
+}
 /** a sequence CARD's document: the card names it back (`data.sequenceId`) — duck-typed, never the node type */
 export const isSequenceCardDoc = (d: TimelineDoc, nodes: readonly { id: string; data: Record<string, unknown> }[]): boolean => !!d.origin?.nodeId && nodes.some((n) => n.id === d.origin!.nodeId && n.data.sequenceId === d.id);
 /**

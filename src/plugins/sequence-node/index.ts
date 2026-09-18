@@ -56,10 +56,22 @@ export const activate: Activate = (ctx) => {
       const media = nodes.filter((n) => isReadyVideo(n) || isReadyAudio(n) || isReadyImage(n)).map((n) => n.id);
       if (media.length === 0) return [];
       const n = media.length > 1 ? ` (${media.length})` : "";
-      const rows = [{ label: `Edit in a new sequence${n}`, run: () => void ctx.commands.dispatch("seq.create", { nodeIds: media }) }];
-      const cur = currentSequenceNode(canvasStore.getState().nodes as never, useSequenceNodes.getState().currentId, NODE_SEQUENCE);
-      if (cur) rows.push({ label: `Add to the current sequence · ${(cur.data as { name?: string }).name || "Sequence"}${n}`, run: () => void ctx.commands.dispatch("seq.addTo", { nodeIds: media, sequenceNodeId: cur.id }) });
-      return rows;
+      // 2026-09-18: ONE row, "Edit in sequence ▸", whose flyout lists a new sequence and every sequence card of this canvas (● = the current one)
+      const all = canvasStore.getState().nodes;
+      const cur = currentSequenceNode(all as never, useSequenceNodes.getState().currentId, NODE_SEQUENCE);
+      const cards = all.filter((c) => c.type === NODE_SEQUENCE);
+      return [
+        {
+          label: `Edit in sequence${n}`,
+          children: [
+            { label: "New sequence", run: () => void ctx.commands.dispatch("seq.create", { nodeIds: media }) },
+            ...cards.map((c) => ({
+              label: `${cur?.id === c.id ? "● " : ""}${(c.data as { name?: string }).name || "Sequence"}`,
+              run: () => void ctx.commands.dispatch("seq.addTo", { nodeIds: media, sequenceNodeId: c.id }),
+            })),
+          ],
+        },
+      ];
     },
   });
   // a video wired into a sequence card joins it

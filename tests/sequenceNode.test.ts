@@ -134,11 +134,14 @@ describe("the commands", () => {
       const n = canvasStore.getState().nodes.find((x) => x.id === id)!;
       return { id: n.id, type: n.type, data: n.data as Record<string, unknown> };
     };
-    // before any card: only "Edit in a new sequence"
-    expect(nodeMenuItems({ clicked: like("v1"), nodes: [like("v1"), like("v2")] }).map((i) => i.label)).toEqual(["Edit in a new sequence (2)"]);
+    // before any card: one row, "Edit in sequence ▸", with only "New sequence" inside
+    const before = nodeMenuItems({ clicked: like("v1"), nodes: [like("v1"), like("v2")] });
+    expect(before.map((i) => i.label)).toEqual(["Edit in sequence (2)"]);
+    expect(before[0].children!.map((i) => i.label)).toEqual(["New sequence"]);
     const first = ((await bus.dispatch("seq.create", { nodeIds: ["v1"] })) as { value: { nodeId: string; sequenceId: string } }).value;
-    const rows = nodeMenuItems({ clicked: like("v2"), nodes: [like("v2")] }).map((i) => i.label);
-    expect(rows).toEqual(["Edit in a new sequence", "Add to the current sequence · Sequence 01"]);
+    const rows = nodeMenuItems({ clicked: like("v2"), nodes: [like("v2")] });
+    expect(rows.map((i) => i.label)).toEqual(["Edit in sequence"]);
+    expect(rows[0].children!.map((i) => i.label)).toEqual(["New sequence", "● Sequence 01"]); // the current card is marked
     expect(nodeMenuItems({ clicked: like(first.nodeId), nodes: [like(first.nodeId)] }).map((i) => i.label)).toEqual(["Open this sequence", "Add videos…", "Open in the Studio"]);
     // a wire into the card
     eventHub.emit("canvas.edgeCreated", { edgeId: "e1", source: "v2", target: first.nodeId, kind: "ref" }, { canvasId: "c-seq" });

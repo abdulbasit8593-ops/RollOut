@@ -3151,4 +3151,6 @@ body.has-canvas-timeline .dock { display: none; }
 .seq-tab-x:hover { color: var(--danger-2); background: var(--danger-soft); }
 .canvas-seq-tab.preview { color: var(--text-faint); font-style: italic; padding-right: 12px; }
 .canvas-seq-tab.preview.on { color: var(--text-dim); }
+.seq-tab-x.armed { opacity: 1; color: var(--text-on-accent); background: var(--danger); }
+.seq-tab-x.armed:hover { background: var(--danger-2); color: var(--text-on-accent); }
 

@@ -14,6 +14,7 @@ import { useEffect, useMemo } from "react";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { run } from "../../commands/ui";
 import { useStudio } from "./store";
+import { useCanvas } from "../../state/canvasStore";
 import { MediaPane } from "./mediaPane/MediaPane";
 import { SequenceTabs, nextSequenceName } from "./SequenceTabs";
 import { listedCanvasSequences, studioSequencesOf } from "./canvasSequences";
@@ -41,7 +42,12 @@ export function StudioView() {
   const selected = useStudio((s) => s.selected);
   const allDocs = useTimeline((s) => s.docs);
   // 2026-09-17: the Studio's own sequences first, then the canvas's (sequence cards, cards' own timelines) — every one editable here; the tab marks the canvas ones
-  const docs = useMemo(() => [...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs)], [allDocs]); // 2026-09-18: never a clip's transient preview
+  const canvasId = useCanvas((s) => s.id);
+  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const docs = useMemo(() => {
+    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+    return [...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs, { canvasId, nodes })]; // 2026-09-18: never a clip's transient preview, never junk
+  }, [allDocs, canvasId, seqCardKey]);
   const activeId = useTimeline((s) => s.activeId);
   const active = docs.find((d) => d.id === activeId) ?? null;
   const root = useStudioLayout((s) => s.root);

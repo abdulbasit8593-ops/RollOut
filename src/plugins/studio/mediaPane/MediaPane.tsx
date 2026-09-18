@@ -176,7 +176,13 @@ function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
   const mv = useStudio((s) => s.mediaView);
   // 2026-09-18: the sequences made on the canvas (sequence cards) sit FIRST in the Media grid, as the user expects to find them
   const allDocs = useTimeline((s) => s.docs);
-  const sequences = useMemo(() => (only ? [] : listedCanvasSequences(allDocs)), [only, allDocs]);
+  const canvasId = useCanvas((s) => s.id);
+  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const sequences = useMemo(() => {
+    if (only) return [];
+    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+    return listedCanvasSequences(allDocs, { canvasId, nodes });
+  }, [only, allDocs, canvasId, seqCardKey]);
   const seqKey = sequences.map((d) => d.id).join(",");
   const pool = only ? all.filter((e) => (e.meta.kind === "audio") === (only === "audio")) : all; // 2026-09-17: the Audio tab's Extracted shows the sound cards alone
   const shown = filterPool(pool, mv);
@@ -297,7 +303,12 @@ function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
 function SubprojectsBody() {
   const docs = useTimeline((s) => s.docs);
   const mv = useStudio((s) => s.mediaView);
-  const mine = listedCanvasSequences(docs);
+  const canvasId = useCanvas((s) => s.id);
+  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const mine = useMemo(() => {
+    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+    return listedCanvasSequences(docs, { canvasId, nodes });
+  }, [docs, canvasId, seqCardKey]);
   return (
     <div className="tl-pool">
       <div className="mp-heading">

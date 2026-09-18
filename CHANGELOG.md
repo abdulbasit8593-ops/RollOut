@@ -1,5 +1,12 @@
 # Changelog
 
+## Fewer popups, cleaner Media, "Edit in sequence ▸" (2026-09-18)
+
+- Deleting a sequence from a tab no longer opens a popup: the × turns into a ✓ in place and a second click deletes; leaving the tab disarms it.
+- The Media grid stopped showing orphan sequences (the ones whose card is gone, and the old per-click sequences): they are swept when a canvas opens and never listed; only sequence cards and free timelines show.
+- When no card is inspected, the viewed clip's transient timeline leaves the strip.
+- Right-click any asset → **Edit in sequence ▸** lists a new sequence and every sequence card of the canvas (● marks the current one).
+
 ## Playback at the real frame rate; the timeline rows kept clean (2026-09-18)
 
 - **The Studio preview plays at the clip's frame rate** again: the timeline editor and the player no longer re-render on every playhead tick — the playhead line, the lit caption word, the follow-scroll and the time readout are written by hand from a store subscription. (A playing sequence used to re-render the whole lane stack sixty times a second.)

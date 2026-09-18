@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { confirmDialog } from "../../ui/dialogs";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
 import { formatDuration } from "../../utils/format";
@@ -27,8 +27,36 @@ export function nextSequenceName(names: readonly string[], prefix = "Timeline"):
   return `${prefix} ${Date.now()}`;
 }
 
+/** 2026-09-18: the × on a sequence tab turns into a ✓ in place — a second click deletes; leaving the tab disarms it (no popup) */
+export function DeleteTick({ armed, onArm, onConfirm }: { armed: boolean; onArm: () => void; onConfirm: () => void }) {
+  return armed ? (
+    <button
+      className="seq-tab-x armed"
+      title="Click again to delete"
+      onClick={(e) => {
+        e.stopPropagation();
+        onConfirm();
+      }}
+    >
+      <CheckIcon size={11} weight="bold" />
+    </button>
+  ) : (
+    <button
+      className="seq-tab-x"
+      title="Delete this sequence (a ✓ asks once more)"
+      onClick={(e) => {
+        e.stopPropagation();
+        onArm();
+      }}
+    >
+      <XIcon size={10} weight="bold" />
+    </button>
+  );
+}
+
 function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (draft !== null) ref.current?.select();
@@ -46,26 +74,17 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
       items: [
         { label: "Rename", run: () => setDraft(doc.name) },
         { label: "Duplicate", run: () => void run("studio.duplicateSequence", { sequenceId: doc.id }) },
-        { label: "Delete", danger: true, run: () => void confirmDialog({ title: `Delete "${doc.name}"?`, message: "The clips themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id })) },
+        { label: "Delete", danger: true, run: () => void run("studio.deleteSequence", { sequenceId: doc.id }) },
       ],
     });
   };
   return (
-    <div className={`seq-tab${active ? " on" : ""}${doc.origin ? " from-canvas" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${doc.origin ? " — made on the canvas (a sequence card or a card's own timeline); edits here show there too" : ""} — double-click to rename, right-click for more`} onClick={() => !active && void run("studio.openSequence", { sequenceId: doc.id })} onDoubleClick={() => setDraft(doc.name)} onContextMenu={menu}>
+    <div onMouseLeave={() => setArmed(false)} className={`seq-tab${active ? " on" : ""}${doc.origin ? " from-canvas" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${doc.origin ? " — made on the canvas (a sequence card or a card's own timeline); edits here show there too" : ""} — double-click to rename, right-click for more`} onClick={() => !active && void run("studio.openSequence", { sequenceId: doc.id })} onDoubleClick={() => setDraft(doc.name)} onContextMenu={menu}>
       {draft === null ? (
         <>
           {doc.origin && <StackIcon size={11} weight="fill" className="seq-tab-icon" />}
           <span className="ell">{doc.name}</span>
-          <button
-            className="seq-tab-x"
-            title="Delete this sequence"
-            onClick={(e) => {
-              e.stopPropagation();
-              void confirmDialog({ title: `Delete "${doc.name}"?`, message: "The clips themselves are untouched.", okLabel: "Delete", danger: true }).then((ok) => ok && void run("studio.deleteSequence", { sequenceId: doc.id }));
-            }}
-          >
-            <XIcon size={10} weight="bold" />
-          </button>
+          <DeleteTick armed={armed} onArm={() => setArmed(true)} onConfirm={() => void run("studio.deleteSequence", { sequenceId: doc.id })} />
         </>
       ) : (
         <input
