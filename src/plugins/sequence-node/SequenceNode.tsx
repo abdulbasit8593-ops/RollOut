@@ -21,7 +21,7 @@ import { useSequenceNodes } from "./store";
 
 function Card({ posterKey, i, n }: { posterKey?: string; i: number; n: number }) {
   const url = usePosterUrl(posterKey);
-  const spread = Math.min(18, 70 / Math.max(1, n));
+  const spread = Math.min(26, 96 / Math.max(1, n));
   const x = (i - (n - 1) / 2) * spread;
   const rot = (i - (n - 1) / 2) * Math.min(5, 14 / Math.max(1, n));
   return (
@@ -54,7 +54,18 @@ function SequenceNodeInner({ id, data, selected }: NodeProps) {
         </div>
         <div className="seq-node-stage">
           {!doc ? (
-            <div className="lib-note">Its timeline is gone.</div>
+            <button
+              className="seq-node-add nodrag"
+              title="Its timeline was deleted — make a fresh one for this card"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                void run("seq.setCurrent", { nodeId: id });
+              }}
+            >
+              <PlusIcon size={16} weight="bold" />
+              <span>Rebuild the timeline</span>
+            </button>
           ) : clips.length === 0 ? (
             <button
               className="seq-node-add nodrag"

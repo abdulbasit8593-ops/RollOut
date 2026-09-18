@@ -1,5 +1,11 @@
 # Changelog
 
+## The video is the clock; a closed tab is not a deleted sequence; a taller sequence card (2026-09-18)
+
+- **Studio playback**: while a video plays, the playhead is read back from that video's own time, so it never drifts and never needs a mid-play seek — the seeks were the jerks. The wall clock only runs across gaps, images and text; a buffering clip makes the clock wait for it.
+- **Closing a canvas sequence's tab in the Studio no longer deletes it**: the × closes the tab, the sequence card keeps its timeline, and Media › Subprojects (or the card) opens it again. A sequence card whose timeline was deleted earlier offers *Rebuild the timeline*; any action on it makes a fresh one.
+- The sequence card is portrait now (a 9:16 deck), and the strip under the canvas shows no × on a sequence card's tab (delete the card to lose it).
+
 ## A scrub that never sticks; cuts that read as cuts (2026-09-18)
 
 - Scrubbing the playhead (the ruler or the grip) is one window-level gesture: the pointer may leave the lanes, cross the track heads or the app's edge, the lanes scroll along near their edges, and nothing re-renders per move. The playhead is clamped to the timeline you are looking at, never to another one.

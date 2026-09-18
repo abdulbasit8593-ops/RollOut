@@ -12,7 +12,7 @@
 import { z } from "zod";
 import type { PluginContext } from "../../../kernel/plugins/context";
 import { KernelError } from "../../../kernel/protocol/errors";
-import { clipsFromPool, getStudioCtx } from "../store";
+import { clipsFromPool, getStudioCtx, useStudio } from "../store";
 import {
   CropSchema,
   IMAGE_DEFAULT_SEC,
@@ -135,6 +135,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     async ({ sequenceId: id }) => {
       await initTimelines();
       docOf(id);
+      useStudio.getState().openSeq(id); // 2026-09-18: a closed canvas sequence's tab comes back
       useTimeline.getState().setActive(id);
     },
   );

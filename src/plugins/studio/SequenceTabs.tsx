@@ -16,6 +16,8 @@ import { run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
 import { formatDuration } from "../../utils/format";
 import { docDuration, type TimelineDoc } from "./timeline/model";
+import { useStudio } from "./store";
+import { useTimeline } from "./timeline/store";
 
 /** "Timeline 01", "Timeline 02", … — the first number no sequence of this list carries (pure) */
 export function nextSequenceName(names: readonly string[], prefix = "Timeline"): string {
@@ -74,7 +76,7 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
       items: [
         { label: "Rename", run: () => setDraft(doc.name) },
         { label: "Duplicate", run: () => void run("studio.duplicateSequence", { sequenceId: doc.id }) },
-        { label: "Delete", danger: true, run: () => void run("studio.deleteSequence", { sequenceId: doc.id }) },
+        doc.origin ? { label: "Close this tab", run: () => useStudio.getState().closeSeq(doc.id) } : { label: "Delete", danger: true, run: () => void run("studio.deleteSequence", { sequenceId: doc.id }) },
       ],
     });
   };
@@ -84,7 +86,21 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
         <>
           {doc.origin && <StackIcon size={11} weight="fill" className="seq-tab-icon" />}
           <span className="ell">{doc.name}</span>
-          <DeleteTick armed={armed} onArm={() => setArmed(true)} onConfirm={() => void run("studio.deleteSequence", { sequenceId: doc.id })} />
+          {doc.origin ? (
+            <button
+              className="seq-tab-x"
+              title="Close this tab — the sequence card on the canvas keeps its timeline; Media › Subprojects opens it again"
+              onClick={(e) => {
+                e.stopPropagation();
+                useStudio.getState().closeSeq(doc.id);
+                if (useTimeline.getState().activeId === doc.id) useTimeline.getState().setActive(null);
+              }}
+            >
+              <XIcon size={10} weight="bold" />
+            </button>
+          ) : (
+            <DeleteTick armed={armed} onArm={() => setArmed(true)} onConfirm={() => void run("studio.deleteSequence", { sequenceId: doc.id })} />
+          )}
         </>
       ) : (
         <input

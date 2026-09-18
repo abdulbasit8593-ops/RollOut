@@ -3180,3 +3180,7 @@ body.has-canvas-timeline .dock { display: none; }
 .tl-clip.on::before { border-right-color: var(--accent); }
 .tl-clip-label { left: 10px; padding: 1px 5px; border-radius: 3px; background: var(--overlay-50); width: max-content; max-width: calc(100% - 20px); }
 
+/* the sequence card, portrait (2026-09-18) */
+.seq-card-poster { width: 118px; border-radius: 8px; }
+.seq-node-stage { padding: 12px 0 18px; }
+

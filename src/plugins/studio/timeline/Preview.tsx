@@ -105,13 +105,31 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
     let raf = 0;
     let last = performance.now();
     let lastDrawKey = "";
+    // 2026-09-18: while a video plays, THAT VIDEO IS THE CLOCK — the playhead is read back from its currentTime, so it never drifts
+    // from it and never needs a mid-play seek (the seeks were the jerks). The wall clock only runs across gaps, images and text,
+    // and while a video is still buffering the clock waits for it (up to 1.5 s).
+    let master: { el: HTMLVideoElement; at: number; sourceSec: number; speed: number; endTl: number } | null = null;
+    let waitSince = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       const s = useTimeline.getState();
-      if (s.transport.playing) tickTransport(dt);
-      const t = s.transport;
+      if (s.transport.playing) {
+        const v = master?.el;
+        if (master && v && s.transport.rate > 0 && !v.paused) {
+          if (!v.seeking && v.readyState >= 2) {
+            waitSince = 0;
+            const tl = master.at + (v.currentTime - master.sourceSec) / master.speed;
+            if (tl >= master.endTl - 0.001 || tl < master.at - 0.5) tickTransport(dt); // the clip ran out: the transport steps on to what is next
+            else if (Math.abs(tl - s.transport.playheadSec) > 0.0005) s.setTransport({ playheadSec: Math.round(tl * 1000) / 1000 });
+          } else {
+            if (!waitSince) waitSince = now;
+            if (now - waitSince > 1500) tickTransport(dt); // a clip that never gets ready must not freeze the sequence
+          }
+        } else tickTransport(dt);
+      } else waitSince = 0;
+      const t = useTimeline.getState().transport;
       const d = docRef.current;
       const at = d.settings.previewAxis && t.hoverSec !== null ? t.hoverSec : t.playheadSec;
       const actives = resolveAt(d, at);
@@ -150,6 +168,15 @@ export function Preview({ doc }: { doc: TimelineDoc }) {
             if (Math.abs(v.currentTime - want) > 1 / Math.max(1, d.fps)) v.currentTime = want;
           }
         }
+      }
+      // the clock for the next frame: the first playing video under the playhead (the main track first — resolveAt lists it first)
+      master = null;
+      for (const a of actives) {
+        if (a.clip.kind !== "video" || !a.clip.handle) continue;
+        const slot = slots.current.get(a.clip.id);
+        if (!slot || !(slot.el instanceof HTMLVideoElement)) continue;
+        master = { el: slot.el, at, sourceSec: a.sourceSec, speed: Math.max(0.0625, a.clip.speed), endTl: at + (a.clip.outSec - a.sourceSec) / Math.max(0.0625, a.clip.speed) };
+        break;
       }
       // pause everything that left the playhead
       for (const [id, slot] of slots.current) {

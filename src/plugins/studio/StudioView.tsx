@@ -44,10 +44,11 @@ export function StudioView() {
   // 2026-09-17: the Studio's own sequences first, then the canvas's (sequence cards, cards' own timelines) — every one editable here; the tab marks the canvas ones
   const canvasId = useCanvas((s) => s.id);
   const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const closed = useStudio((s) => s.closedSeqIds);
   const docs = useMemo(() => {
     const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
-    return [...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs, { canvasId, nodes })]; // 2026-09-18: never a clip's transient preview, never junk
-  }, [allDocs, canvasId, seqCardKey]);
+    return [...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs, { canvasId, nodes }).filter((d) => !closed.includes(d.id))]; // 2026-09-18: never a clip's transient preview, never junk, not a closed tab
+  }, [allDocs, canvasId, seqCardKey, closed]);
   const activeId = useTimeline((s) => s.activeId);
   const active = docs.find((d) => d.id === activeId) ?? null;
   const root = useStudioLayout((s) => s.root);

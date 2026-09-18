@@ -19,13 +19,13 @@ import { newId } from "../../utils/ids";
 import { useTimeline } from "../studio/timeline/store";
 import { buildCanvasSequence, clipInputOfCard, useCanvasTimeline } from "../studio/canvasSequences";
 import { addClip, buildClip } from "../studio/timeline/ops";
-import { mainTrack } from "../studio/timeline/model";
+import { mainTrack, type TimelineDoc } from "../studio/timeline/model";
 import { initStudio, insertSequenceDoc, studioProjectId } from "../studio/store";
 import { NODE_SEQUENCE } from "./manifest";
-import { currentSequenceNode, docOfNode, nextSequenceNodeName, sequenceIdOfNode, useSequenceNodes } from "./store";
+import { currentSequenceNode, docOfNode, nextSequenceNodeName, useSequenceNodes } from "./store";
 import { VideoPicker } from "./VideoPicker";
 
-export const SEQ_SIZE = { w: 320, h: 196 };
+export const SEQ_SIZE = { w: 264, h: 420 }; // 2026-09-18: a portrait card — the deck reads at 9:16
 const GAP = 60;
 
 const nodes = () => canvasStore.getState().nodes;
@@ -36,6 +36,20 @@ const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | 
 /** the ready media cards (video or audio) among some ids, in order; other nodes are skipped */
 export function readyMedia(ids: string[]): Node[] {
   return ids.map((i) => byId(i)).filter((n): n is Node => !!n && (isReadyVideo(n) || isReadyAudio(n) || isReadyImage(n)));
+}
+
+/** 2026-09-18: a sequence card whose document was deleted gets an EMPTY one again (same card, new sequence id) — never a dead card */
+async function ensureCardDoc(node: Node): Promise<TimelineDoc> {
+  const have = docOfNode(node as never, useTimeline.getState().docs);
+  if (have) return have;
+  await initStudio();
+  const cs = canvasStore.getState();
+  const name = ((node.data as { name?: string }).name ?? "").trim() || nextSequenceNodeName(cs.nodes.filter((n) => n.type === NODE_SEQUENCE).map((n) => ((n.data as { name?: string }).name ?? "")));
+  let doc = buildCanvasSequence({ projectId: studioProjectId(), canvasId: cs.id ?? "", name });
+  doc = { ...doc, origin: { canvasId: cs.id ?? "", nodeId: node.id } };
+  await insertSequenceDoc(doc);
+  cs.updateNodeData(node.id, { sequenceId: doc.id }); // a background patch: the card names its new timeline
+  return doc;
 }
 
 function requireSequenceNode(id: string): Node {
@@ -136,8 +150,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
       await initStudio();
       const target = sequenceNodeId ? requireSequenceNode(sequenceNodeId) : currentSequenceNode(nodes(), useSequenceNodes.getState().currentId, NODE_SEQUENCE);
       if (!target) throw new KernelError("NOT_FOUND", "There is no current sequence.", "Double-click a sequence card to make it current, or right-click a video → Edit in a new sequence.");
-      const doc = docOfNode(target as Node, useTimeline.getState().docs);
-      if (!doc) throw new KernelError("NOT_FOUND", "That sequence card's timeline is gone.", "");
+      const doc = await ensureCardDoc(target as Node);
       const media = readyMedia(nodeIds);
       if (media.length === 0) throw new KernelError("UNSUPPORTED_NODE", "No ready video or audio card among those nodes.", "");
       const videos = media.filter((m) => clipInputOfCard(like(m))?.kind !== "audio").map((m) => m.id);
@@ -172,8 +185,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
     },
     async ({ nodeId }) => {
       const n = requireSequenceNode(nodeId);
-      const seqId = sequenceIdOfNode(like(n));
-      if (!seqId) throw new KernelError("NOT_FOUND", "That sequence card names no timeline.", "");
+      const seqId = (await ensureCardDoc(n)).id;
       useSequenceNodes.getState().setCurrent(nodeId);
       canvasStore.getState().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((x) => (x.selected !== (x.id === nodeId) ? { ...x, selected: x.id === nodeId } : x)) }), { snapshot: false });
       const r = await ctx.commands.dispatch("studio.openCanvasSequence", { sequenceId: seqId });
@@ -196,7 +208,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
     async ({ sequenceNodeId }) => {
       const target = sequenceNodeId ? requireSequenceNode(sequenceNodeId) : currentSequenceNode(nodes(), useSequenceNodes.getState().currentId, NODE_SEQUENCE);
       if (!target) throw new KernelError("NOT_FOUND", "There is no current sequence.", "Double-click a sequence card first.");
-      const doc = docOfNode(target as Node, useTimeline.getState().docs);
+      const doc = await ensureCardDoc(target as Node);
       const candidates = nodes().filter((n) => isReadyVideo(n) || isReadyAudio(n) || isReadyImage(n));
       if (candidates.length === 0) {
         ctx.ui.toast("No ready videos on this canvas yet — drop or generate some, then add them.", "warn");

@@ -53,6 +53,10 @@ interface StudioState {
   mediaView: MediaViewState;
   /** 2026-09-17: the Studio tab's last active sequence — taken back when the canvas panel leaves a canvas sequence active */
   lastStudioSeq: string | null;
+  /** 2026-09-18: canvas sequences whose Studio tab was CLOSED (the document lives on — the card keeps its timeline); Media opens them again */
+  closedSeqIds: string[];
+  closeSeq: (id: string) => void;
+  openSeq: (id: string) => void;
   setMediaView(patch: Partial<Omit<MediaViewState, "side">> & { side?: string }): void;
   /** grid selection: pool nodeIds, in click order */
   selected: string[];
@@ -79,6 +83,20 @@ export const useStudio = create<StudioState>((set) => ({
   pool: [],
   mediaView: DEFAULT_MEDIA_VIEW,
   lastStudioSeq: null,
+  closedSeqIds: readClosed(),
+  closeSeq: (id) =>
+    set((s) => {
+      const next = s.closedSeqIds.includes(id) ? s.closedSeqIds : [...s.closedSeqIds, id];
+      writeClosed(next);
+      return { closedSeqIds: next };
+    }),
+  openSeq: (id) =>
+    set((s) => {
+      if (!s.closedSeqIds.includes(id)) return s;
+      const next = s.closedSeqIds.filter((x) => x !== id);
+      writeClosed(next);
+      return { closedSeqIds: next };
+    }),
   setMediaView: (patch) =>
     set((st) => {
       const { side, ...rest } = patch;
@@ -122,6 +140,24 @@ export function setActiveSequence(id: string | null): void {
 }
 
 // ------------------------------------------------------- sequence operations
+
+const CLOSED_KEY = "bcv:studio-closed-sequences";
+function readClosed(): string[] {
+  try {
+    const raw = localStorage.getItem(CLOSED_KEY);
+    const v = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function writeClosed(ids: string[]): void {
+  try {
+    localStorage.setItem(CLOSED_KEY, JSON.stringify(ids));
+  } catch {
+    /* private mode */
+  }
+}
 
 /** the sequence-node plugin builds documents through these (the Studio owns the database) */
 export const studioProjectId = (): string => projectIdNow();

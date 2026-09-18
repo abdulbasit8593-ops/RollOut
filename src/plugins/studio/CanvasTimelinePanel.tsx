@@ -75,11 +75,7 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
         ...(seqCard ? [{ label: "Reveal the sequence card", run: () => void run("view.revealNode", { nodeId: card!.id }) }] : []),
         ...(card && !seqCard ? [{ label: "Rebuild from the card (its trim and speed again)", run: () => void run("studio.openCanvasSequence", { nodeId: card.id, rebuild: true }) }] : []),
         { label: "Open in the Studio", run: () => void run("studio.openSequence", { sequenceId: doc.id }).then(() => run("view.set", { view: "studio" })) },
-        {
-          label: "Delete",
-          danger: true,
-          run: () => void run("studio.deleteSequence", { sequenceId: doc.id }),
-        },
+        ...(seqCard ? [] : [{ label: "Delete", danger: true, run: () => void run("studio.deleteSequence", { sequenceId: doc.id }) }]),
       ],
     });
   };
@@ -89,7 +85,7 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
     <div onMouseLeave={() => setArmed(false)} className={`seq-tab canvas-seq-tab${active ? " on" : ""}${seqCard ? " seq-card" : ""}${preview ? " preview" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${seqCard ? " — a sequence card" : preview ? " — the clip you are viewing (not kept: Edit in a new sequence keeps a cut)" : ""}; right-click for more`} onClick={() => !active && void run("studio.openCanvasSequence", { sequenceId: doc.id })} onContextMenu={menu}>
       {icon}
       <span className="ell">{label}</span>
-      {!preview && <DeleteTick armed={armed} onArm={() => setArmed(true)} onConfirm={() => void run("studio.deleteSequence", { sequenceId: doc.id })} />}
+      {!preview && !seqCard && <DeleteTick armed={armed} onArm={() => setArmed(true)} onConfirm={() => void run("studio.deleteSequence", { sequenceId: doc.id })} />}
     </div>
   );
 }
