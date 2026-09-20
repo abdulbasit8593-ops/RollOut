@@ -5,9 +5,35 @@
  * its nodes, a foreign or newer file is refused with a plain sentence.
  */
 import { describe, expect, it } from "vitest";
-import { PerfSampler, foldFrames } from "../src/debug/perf";
+import { PerfSampler, foldFrames, foldSpans } from "../src/debug/perf";
 import { CANVAS_JSON_FORMAT, canvasJsonFileName, looksLikeCanvasJson, packCanvasJson, parseCanvasJson } from "../src/canvas/canvasJson";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
+
+describe("the slowest things (2026-09-20)", () => {
+  it("folds spans per name inside the window — the worst per name, worst first, counted; nothing under 4 ms is kept", () => {
+    const s = new PerfSampler();
+    s.span("inspector.reveal", 29, 1000);
+    s.span("inspector.reveal", 12, 2000);
+    s.span("canvas.loadDoc", 180, 3000);
+    s.span("tiny", 2, 3000); // under the floor: dropped
+    s.span("old", 900, -20_000); // outside the window
+    expect(s.slowest(5000)).toEqual([
+      { label: "canvas.loadDoc", ms: 180, count: 1 },
+      { label: "inspector.reveal", ms: 29, count: 2 },
+    ]);
+    expect(foldSpans([{ label: "a", ms: 10, at: 0 }], 20_000)).toEqual([]);
+    const snap = s.tick(5000);
+    expect(snap.slowest.map((x) => x.label)).toEqual(["canvas.loadDoc", "inspector.reveal"]);
+  });
+  it("the snapshot carries the last second's frame durations for the graph", () => {
+    const s = new PerfSampler();
+    s.frame(0);
+    s.frame(16);
+    s.frame(50);
+    expect(s.tick(1000).frames).toEqual([16, 34]);
+    expect(s.tick(2000).frames).toEqual([]);
+  });
+});
 
 describe("PerfSampler heartbeat (2026-09-20)", () => {
   it("folds the worst lateness of the last second into busyMs and starts over", () => {

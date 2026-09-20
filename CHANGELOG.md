@@ -1,5 +1,12 @@
 # Changelog
 
+## The debug HUD as a game overlay, a loading screen for a canvas, a terminal that reads like one (2026-09-20)
+
+- **F8 shows the debug HUD** (Ctrl+Shift+D never reached the app — the WebView keeps the browser's own chords). It is an overlay in the top-left corner now, over everything, in large monospace type: the numbers are green, amber or red — never on a coloured background — with a bar graph of the last second's frames, and a **"slowest 10 s" row that names what took the time** (a command and its milliseconds, the canvas document load, the LOD flip when zooming across the threshold, unattributed long tasks). Read that row when something hitches.
+- **Opening a canvas shows a loading screen** ("Opening Canvas 2…") until the new cards are on screen, instead of a frozen picture.
+- **The Terminal reads like a terminal**: black, monospace, larger type, one line per entry — `time.ms │ LEVEL │ tag │ text` — with the detail printed right under it (nothing to click open). The buttons (copy, Copy for AI, show the card) appear at the row's right edge on hover.
+- **Settings → Interface → Interface scale** (100–200 %): the whole app drawn larger — for a 4K screen pick 150 % or more. The Studio's ripple delete is **Shift+Delete** now.
+
 ## A compound clip opens on its own; a lighter populated canvas (2026-09-20)
 
 - **Double-click a compound clip** in the Studio: it opens as its own composition — a tab of its own (dashed, "▣ name") showing only the clips inside. Edit them there; every change is written back into the compound at once. The ← at the toolbar's start (or the tab's ×) returns to the timeline. A compound that came from a canvas sequence stops following it at the first edit inside — the compound and the sequence are different things from then on. From the strip under the canvas a double-click opens the composition in the Studio. (`studio.openCompound` / `studio.closeCompound`)

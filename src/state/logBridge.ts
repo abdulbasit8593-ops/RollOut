@@ -145,6 +145,7 @@ export function installLogBridge(deps: LogBridgeDeps = { hub: eventHub, actionLo
     if (fresh.length === 0) return;
     lastId = all.at(-1)?.id ?? lastId;
     for (const a of fresh.reverse()) {
+      perf.span(a.name, a.durationMs); // 2026-09-20: the HUD names the slow commands
       const n = narrateAction(a);
       if (n) term.withCtx({ ...a.ctx, commandId: a.id })[n.level](n.tag, n.text, n.detail);
     }

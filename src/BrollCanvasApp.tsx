@@ -33,6 +33,7 @@ import { term } from "./plugins/terminal/store";
 import { Toasts } from "./canvas/Toasts";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { DialogHost } from "./ui/dialogs";
+import { CanvasVeil } from "./canvas/CanvasVeil";
 import { DebugHud } from "./debug/DebugHud";
 import { Cheatsheet } from "./shortcuts/Cheatsheet";
 import { CommandPalette } from "./commands/CommandPalette";
@@ -108,7 +109,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
   return (
     <ReactFlowProvider>
       <div className="app-shell">
-        <DebugHud /> {/* 2026-09-18: the performance strip (Ctrl+Shift+D) */}
+        <DebugHud /> {/* 2026-09-18: the performance overlay (F8) */}
         <TopBar />
         {view === "canvas" && <TabsBar />}
         <div className="canvas-wrap" style={view === "canvas" ? undefined : { display: "none" }} onContextMenu={(e) => e.preventDefault()}>
@@ -117,6 +118,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <div className="canvas-stage">
           <div className="canvas-stage-main">
           <FlowCanvas />
+          <CanvasVeil /> {/* 2026-09-20: the loading screen while a canvas opens */}
           {/* FP1-2: the Library editor no longer mounts on the canvas — the Inspector panel (canvas-right) shows the selection; the Library tab and the Documents embed still mount their own Editor */}
           <RenameBar />
           <DockBar />

@@ -67,6 +67,7 @@ Two more settings sit under the same card:
 
 | Setting | What it does |
 | --- | --- |
+| `kernel.uiScale` (default 100) | the interface scale in percent — how large the whole app is drawn (Settings → Interface; 150 or more for a 4K screen). The WebView's own zoom in the Tauri app (`Webview.setZoom`), CSS zoom in a browser; the canvas's zoom is untouched; the zoom guard still keeps the wheel and Ctrl + / − from changing it by accident. | — |
 | `kernel.smoothZoom` (default on) | the view eases toward each zoom over ~200 ms, timed by the CLOCK (`1 − e^(−dt/τ)` per frame), so a 30 Hz laptop and a 120 Hz desktop draw the same curve; off = every step lands at once — the choice for a slow computer |
 | `kernel.zoomSpeed` (slow / normal / fast) | how much one notch or pinch step changes the zoom |
 

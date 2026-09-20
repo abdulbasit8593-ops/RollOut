@@ -32,6 +32,7 @@ import { useProjects, oldestProjectId } from "../projects/projectsStore";
 import { useDocs } from "../docs/docsStore";
 import { term } from "../plugins/terminal/store";
 import { perf } from "../debug/perf";
+import { armUiScale } from "../shell/uiScale";
 import { settingsService } from "./settingsWiring";
 
 /* ------------------------------ autosave ------------------------------ */
@@ -132,6 +133,7 @@ export async function initApp(): Promise<void> {
   const t0 = performance.now();
   // Phase 7: settings first — every plugin's values must be in memory before the first job
   await bootStep("settings", () => settingsService.load());
+  armUiScale(); // 2026-09-20: the interface scale (kernel.uiScale) — before anything is drawn large or small
   if (!settingsService.isSecure() && settingsService.describe().some((d) => Object.values(d.secretsSet).some(Boolean))) {
     term.warn("boot", "secrets are stored UNENCRYPTED (no OS keychain in this build) — dev mode", "Every secret field in Settings shows the same warning. The Tauri build stores secrets in Windows Credential Manager.");
   }
@@ -193,13 +195,36 @@ export async function leaveProject(): Promise<void> {
   useProjects.getState().closeProject();
 }
 
+/** after `n` frames (or at once outside a browser) */
+function afterFrames(n: number, fn: () => void): void {
+  if (typeof requestAnimationFrame === "undefined") return fn();
+  if (n <= 0) return fn();
+  requestAnimationFrame(() => afterFrames(n - 1, fn));
+}
+
 async function openCanvas(id: string): Promise<void> {
+  const t0 = performance.now();
+  // 2026-09-20: a loading screen over the canvas until two frames after the new cards are mounted (opening a populated canvas is one long task)
+  useApp.getState().setCanvasOpening(useApp.getState().canvases.find((c) => c.id === id)?.name ?? "canvas");
+  try {
+    await openCanvasInner(id);
+  } finally {
+    afterFrames(2, () => {
+      useApp.getState().setCanvasOpening(null);
+      perf.span("canvas.open (wall)", performance.now() - t0);
+    });
+  }
+}
+
+async function openCanvasInner(id: string): Promise<void> {
   const storage = getStorage();
   const raw = await storage.loadCanvas(id);
   const doc = raw ? migrateDoc(raw) : emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
   // defensive adoption for anything that slipped through unstamped
   if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
+  const tLoad = performance.now();
   canvasStore.getState().loadDoc(doc);
+  perf.span("canvas.loadDoc", performance.now() - tLoad);
   lastSavedRev = 0;
   lastSavedViewport = canvasStore.getState().viewport; // the just-loaded view is "saved" — a viewport-only save is owed only after a move
   getRf()?.setViewport(doc.viewport); // restore where the user left off

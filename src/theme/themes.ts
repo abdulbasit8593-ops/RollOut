@@ -89,6 +89,10 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--font-ui": '"Inter", "Segoe UI", system-ui, sans-serif',
   "--font-head": '"Poppins", "Segoe UI", system-ui, sans-serif',
   "--font-mono": 'ui-monospace, "Cascadia Mono", Consolas, monospace',
+  "--term-bg": "#000000",
+  "--hud-bg": "rgba(0, 0, 0, 0.82)",
+  "--hud-ok": "#7ee787",
+  "--hud-warn": "#e3b341",
 };
 
 /**

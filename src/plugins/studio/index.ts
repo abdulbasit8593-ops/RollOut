@@ -13,6 +13,7 @@ import { registerStudioCommands } from "./commands";
 import { registerTimelineCommands } from "./timeline/commands";
 import { registerLayoutCommands } from "./layout/commands";
 import { TIMELINE_KEYS } from "./timeline/keys";
+import { perf } from "../../debug/perf";
 import { armLinkedCompoundSync, armSubCompositionSync, armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
 import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
@@ -33,7 +34,9 @@ export const activate: Activate = (ctx) => {
   useStudio.getState().refreshPool();
   ctx.events.on("studio.poolChanged", () => useStudio.getState().refreshPool());
   ctx.events.on("canvas.opened", () => {
+    const t0 = performance.now();
     useStudio.getState().refreshPool();
+    perf.span("studio.refreshPool", performance.now() - t0);
     void loadSequences().then(() => cleanupStaleCardSequences()).then((n) => n && ctx.log.info(`swept ${n} stale card sequence(s)`)); // a project switch lands here too (openCanvas) — the sequence list follows the project; 2026-09-18: junk goes
   });
   void initStudio().catch((e) => ctx.log.warn("could not read broll-studio — sequences will load on the next open", e instanceof Error ? e.message : String(e)));

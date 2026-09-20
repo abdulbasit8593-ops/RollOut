@@ -27,6 +27,12 @@ export function useShortcuts(): void {
     const onKeyDown = (e: KeyboardEvent) => {
       const app = useApp.getState();
 
+      // F8: the performance HUD — on every tab, the gate included, even from inside a text field (a debug overlay is chrome, not editing)
+      if (matchesKey(e, "debug.toggleHud")) {
+        asKeyboard("debug.toggleHud", {});
+        e.preventDefault();
+        return;
+      }
       // Ctrl+K: the command palette, on every tab and even from inside a text field (D6) — it is not a text-editing chord
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         asKeyboard("help.togglePalette");
@@ -74,11 +80,6 @@ export function useShortcuts(): void {
         return;
       }
 
-      if (matchesKey(e, "debug.toggleHud")) {
-        asKeyboard("debug.toggleHud", {}); // 2026-09-18: the performance HUD
-        e.preventDefault();
-        return;
-      }
       if (matchesKey(e, "sidebar.toggle")) {
         asKeyboard("sidebar.toggle", {}); // FP1-4: the left dock
         e.preventDefault();

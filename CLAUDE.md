@@ -375,7 +375,26 @@
   transform`, a card resolves its clip's blob URL only while HOVERED
   (`useMediaUrl(hovered ? handle : null)`), and the HUD's `busy` cell
   (heartbeat lateness, `PerfSampler.late`) tells JS-bound from GPU-bound —
-  read it BEFORE guessing at a lag.
+  read it BEFORE guessing at a lag. After the 2026-09-20 debug pass: the
+  HUD is a GAME OVERLAY (`.hud` fixed top-left over everything, 14 px mono,
+  values green / amber / red by threshold — never a coloured background —
+  a frame-time graph, and a "slowest 10s" row fed by `perf.span(label,
+  ms)`: every command from the log bridge, `canvas.loadDoc`,
+  `canvas.open (wall)`, `studio.refreshPool`, LOD flips, long tasks — name a
+  new heavy phase with a span, never a console.time); its key is **F8**
+  (Ctrl+Shift+D never reached the page — the WebView keeps the browser's
+  own accelerator chords while `zoomHotkeysEnabled` is on, so never bind
+  an app chord to a Chromium / Edge accelerator; the Studio's ripple delete
+  is Shift+Delete now) and it toggles on EVERY tab before the text-field
+  gate; a canvas open shows the VEIL (`useApp.canvasOpening`, `CanvasVeil`
+  inside `.canvas-stage-main`, cleared two frames after `loadDoc`) — a
+  loading screen, never a frozen picture; the Terminal body reads like a
+  terminal (`--term-bg` black, mono 13 px, `time.ms │ LEVEL │ tag │ text`,
+  the detail printed under the line — no expander; the stamp carries
+  milliseconds); the interface scale is `kernel.uiScale` (Settings →
+  Interface; `src/shell/uiScale.ts` applies it through `Webview.setZoom`
+  in Tauri — capability `core:webview:allow-set-webview-zoom` — else CSS
+  zoom; `armUiScale()` runs right after the settings load in initApp).
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

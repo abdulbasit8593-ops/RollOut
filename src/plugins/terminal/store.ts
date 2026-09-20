@@ -121,7 +121,8 @@ export function evictOne(entries: TermEntry[]): TermEntry[] {
 }
 
 function stamp(): string {
-  return new Date().toLocaleTimeString([], { hour12: false });
+  const d = new Date();
+  return `${d.toLocaleTimeString([], { hour12: false })}.${String(d.getMilliseconds()).padStart(3, "0")}`; // 2026-09-20: milliseconds — two lines of one hitch read as one
 }
 
 /** Open by default — the terminal is a first-class debugging surface now.

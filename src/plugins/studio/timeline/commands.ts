@@ -259,7 +259,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     {
       name: "removeClips",
       title: "Delete clips",
-      description: "Remove clips (the named ones, else the selection). On the main track the magnet closes the gap; ripple = true closes it on other tracks too (Delete / Ctrl+Shift+D).",
+      description: "Remove clips (the named ones, else the selection). On the main track the magnet closes the gap; ripple = true closes it on other tracks too (Delete / Shift+Delete).",
       params: z.object({ sequenceId, clipIds: optClipIds, ripple: z.boolean().optional() }),
       ...editing,
     },

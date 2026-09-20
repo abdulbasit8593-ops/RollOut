@@ -39,7 +39,7 @@ export const TIMELINE_KEYS: TimelineKey[] = [
   { id: "studio.key.delete", label: "Timeline · delete the selection", def: "Delete", run: ({ selection }) => (selection.length ? { name: "studio.removeClips" } : null) },
   { id: "studio.key.deleteLeft", label: "Timeline · delete left of the playhead (Q)", def: "Q", run: cmd("studio.deleteLeft") },
   { id: "studio.key.deleteRight", label: "Timeline · delete right of the playhead (W)", def: "W", run: cmd("studio.deleteRight") },
-  { id: "studio.key.rippleDelete", label: "Timeline · delete and close the gap", def: "Ctrl+Shift+D", run: ({ selection }) => (selection.length ? { name: "studio.removeClips", params: { ripple: true } } : null) },
+  { id: "studio.key.rippleDelete", label: "Timeline · delete and close the gap", def: "Shift+Delete", run: ({ selection }) => (selection.length ? { name: "studio.removeClips", params: { ripple: true } } : null) }, // 2026-09-20: Ctrl+Shift+D is a browser accelerator the WebView keeps; Shift+Delete is Premiere's ripple delete
   { id: "studio.key.copy", label: "Timeline · copy", def: "Ctrl+C", run: ({ selection }) => (selection.length ? { name: "studio.copyClips" } : null) },
   { id: "studio.key.cut", label: "Timeline · cut", def: "Ctrl+X", run: ({ selection }) => (selection.length ? { name: "studio.cutClips" } : null) },
   { id: "studio.key.paste", label: "Timeline · paste at the playhead", def: "Ctrl+V", run: cmd("studio.pasteClips") },

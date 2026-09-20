@@ -34,6 +34,7 @@ import "../inspector/register";
 import "../sidebar/register"; // FP1-4: the left dock's core panels (Navigator, Lines, Library) — before the plugins, like the Inspector
 import "../canvas/dockSettings"; // FP1-5: Settings → Dock items (hide / reorder the bottom dock's declared buttons)
 import "../canvas/navSettings"; // FP2-3: Settings → Canvas navigation (mouse / trackpad)
+import "../shell/InterfaceSettings"; // 2026-09-20: Settings → Interface (the scale)
 
 export const pluginHost: PluginHost = createPluginHost({
   bus: commandBus,

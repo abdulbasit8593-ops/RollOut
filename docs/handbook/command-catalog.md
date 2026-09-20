@@ -401,7 +401,7 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.splitClips` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` `all?` | internal | projectOpen | yes | Cut clips in two at a time: the named clips, else the selection, else every clip under that time (Ctrl+B / Ctrl+Shift+B). |
 | `studio.deleteLeft` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip before a time (Q). |
 | `studio.deleteRight` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip after a time (W). |
-| `studio.removeClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `ripple?` | internal | projectOpen | yes | Delete clips; the magnet closes the gap on the main track, ripple closes it elsewhere (Delete / Ctrl+Shift+D). |
+| `studio.removeClips` *(plugin: studio)* | `sequenceId?` `clipIds?` `ripple?` | internal | projectOpen | yes | Delete clips; the magnet closes the gap on the main track, ripple closes it elsewhere (Delete / Shift+Delete). |
 | `studio.cutClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Copy the clips to the Studio clipboard and remove them (Ctrl+X). |
 | `studio.moveClipTo` *(plugin: studio)* | `sequenceId?` `clipId` `startSec` `trackId?` `newTrack?` | internal | projectOpen | yes | Put a clip at a time, optionally on another track; groups and linked audio follow; the magnet reorders the main track; an overlap elsewhere is refused. |
 | `studio.trimClip` *(plugin: studio)* | `sequenceId?` `clipId` `inSec?` `outSec?` | internal | projectOpen | yes | Change a clip's source In / Out; trimming In keeps the clip's end, trimming Out keeps its start. |
@@ -487,8 +487,8 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `debug.toggleHud` | `open?` | none | always | yes | Show or hide the debug strip across the top of the app (Ctrl+Shift+D): fps, average and worst frame time, long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, and whether a drag is in flight. |
-| `debug.perf` | — | none | always | yes | The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts). Zeros until the HUD has been on for a second. |
+| `debug.toggleHud` | `open?` | none | always | yes | Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, whether a drag is in flight, and the slowest named things of the last ten seconds. |
+| `debug.perf` | — | none | always | yes | The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, busyMs, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts) plus the slowest named things of the last ten seconds. Zeros until the HUD has been on for a second. |
 
 ## `commands.*`
 

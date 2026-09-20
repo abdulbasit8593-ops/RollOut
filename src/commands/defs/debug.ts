@@ -1,7 +1,8 @@
 /**
  * debug.* — the developer's instruments (2026-09-18): the HUD across the
- * top of the app (frame rate, frame times, long tasks, store / event rates,
- * memory, element counts) and a snapshot of the same numbers for an agent.
+ * top-left corner (frame rate, frame times, long tasks, store / event rates,
+ * memory, element counts, the slowest named things) and a snapshot of the
+ * same numbers for an agent.
  */
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
@@ -15,7 +16,7 @@ export function registerDebugCommands(bus: CommandBus): void {
     {
       name: "debug.toggleHud",
       title: "Debug HUD",
-      description: "Show or hide the debug strip across the top of the app (Ctrl+Shift+D): fps, average and worst frame time, long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, and whether a drag is in flight.",
+      description: "Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, whether a drag is in flight, and the slowest named things of the last ten seconds.",
       params: z.object({ open: z.boolean().optional().describe("force on (true) / off (false); omit to flip") }),
       result: z.object({ open: z.boolean() }),
       undo: "none",
@@ -35,16 +36,16 @@ export function registerDebugCommands(bus: CommandBus): void {
     {
       name: "debug.perf",
       title: "Performance snapshot",
-      description: "The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts). Zeros until the HUD has been on for a second.",
+      description: "The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, busyMs, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts) plus the slowest named things of the last ten seconds. Zeros until the HUD has been on for a second.",
       params: z.object({}),
-      result: z.object({ fps: z.number(), avgMs: z.number(), maxMs: z.number(), slow: z.number(), longTasks: z.number(), longestTaskMs: z.number(), storeUpdates: z.number(), hubEvents: z.number(), saves: z.number(), heapMb: z.number(), domNodes: z.number(), mediaElements: z.number(), running: z.boolean() }),
+      result: z.object({ fps: z.number(), avgMs: z.number(), maxMs: z.number(), slow: z.number(), busyMs: z.number(), longTasks: z.number(), longestTaskMs: z.number(), storeUpdates: z.number(), hubEvents: z.number(), saves: z.number(), heapMb: z.number(), domNodes: z.number(), mediaElements: z.number(), slowest: z.array(z.object({ label: z.string(), ms: z.number(), count: z.number() })), running: z.boolean() }),
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
     },
     () => {
       const s = perf.snapshot;
-      return { fps: s.fps, avgMs: Math.round(s.avgMs * 10) / 10, maxMs: Math.round(s.maxMs * 10) / 10, slow: s.slow, longTasks: s.longTasks, longestTaskMs: Math.round(s.longestTaskMs), storeUpdates: s.storeUpdates, hubEvents: s.hubEvents, saves: s.saves, heapMb: Math.round(s.heapMb), domNodes: s.domNodes, mediaElements: s.mediaElements, running: perf.running };
+      return { fps: s.fps, avgMs: Math.round(s.avgMs * 10) / 10, maxMs: Math.round(s.maxMs * 10) / 10, slow: s.slow, busyMs: Math.round(s.busyMs * 10) / 10, longTasks: s.longTasks, longestTaskMs: Math.round(s.longestTaskMs), storeUpdates: s.storeUpdates, hubEvents: s.hubEvents, saves: s.saves, heapMb: Math.round(s.heapMb), domNodes: s.domNodes, mediaElements: s.mediaElements, slowest: perf.slowest().map((x) => ({ label: x.label, ms: Math.round(x.ms), count: x.count })), running: perf.running };
     },
   );
 }

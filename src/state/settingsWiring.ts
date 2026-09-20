@@ -65,6 +65,15 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     options: ["slow", "normal", "fast"],
     default: "normal",
   },
+  // 2026-09-20: the interface scale (Settings → Interface)
+  {
+    key: "uiScale",
+    type: "enum",
+    label: "Interface scale",
+    description: "How large the whole interface is drawn, in percent (100 = as designed; 150 or more for a 4K screen). The WebView's own zoom in the app; the canvas's zoom is untouched.",
+    options: ["100", "125", "150", "175", "200"],
+    default: "100",
+  },
   {
     key: "disabledCorePlugins",
     type: "string",

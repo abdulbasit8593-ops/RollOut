@@ -85,7 +85,10 @@ export interface AppState {
   inspectorW: Record<string, number>;
   /** FP1-2: the canvas Inspector panel — open (persisted), which tab, which grading tab */
   inspectorOpen: boolean;
-  /** 2026-09-18: the debug HUD across the top (Ctrl+Shift+D) */
+  /** 2026-09-20: the name of the canvas being opened — the veil over the canvas shows while it is set */
+  canvasOpening: string | null;
+  setCanvasOpening: (name: string | null) => void;
+  /** 2026-09-18: the debug HUD overlay (F8) */
   debugHud: boolean;
   inspectorTab: InspectorTab;
   adjustTab: string | null;
@@ -178,6 +181,7 @@ export const useApp = create<AppState>((set) => ({
   tool: "select",
   spaceHeld: false,
   interacting: false,
+  canvasOpening: null,
 
   view: "canvas",
   hover: null,
@@ -229,6 +233,7 @@ export const useApp = create<AppState>((set) => ({
   setTool: (t) => set({ tool: t }),
   setSpaceHeld: (v) => set({ spaceHeld: v }),
   setInteracting: (v) => set((s) => ({ interacting: v, hover: v ? null : s.hover })),
+  setCanvasOpening: (canvasOpening) => set({ canvasOpening }),
   setHover: (h) => set({ hover: h }),
   setView: (view) => set({ view, hover: null }),
   setPendingFocus: (pendingFocus) => set({ pendingFocus }),

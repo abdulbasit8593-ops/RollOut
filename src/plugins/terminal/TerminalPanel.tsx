@@ -15,13 +15,13 @@
  *
  * Per line: the copy button, "Copy for AI" on warnings and errors (entry +
  * last 5 actions + engine + version), the crosshair that shows the card on
- * the canvas, and the detail expander (stacks, payloads). "Copy visible"
- * copies the filtered lines. Autoscroll only while pinned to the bottom.
+ * the canvas; the detail (stacks, payloads) prints right under the line.
+ * "Copy visible" copies the filtered lines. Autoscroll only while pinned to
+ * the bottom. 2026-09-20: the body reads like a terminal — black, mono,
+ * `time │ LEVEL │ tag │ text`, larger type (the user is on a 4K screen).
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { BracketsCurlyIcon } from "@phosphor-icons/react/dist/csr/BracketsCurly";
-import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
-import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CopySimpleIcon } from "@phosphor-icons/react/dist/csr/CopySimple";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
@@ -67,9 +67,31 @@ const FILTERS: { id: TermFilter; label: string }[] = [
   { id: "error", label: "Error" },
 ];
 
+/** the level, padded to the column (pure) */
+export function levelCol(level: string): string {
+  return level.toUpperCase().padEnd(5, " ");
+}
+/** the tag, cut / padded to the column (pure) */
+export function tagCol(tag: string, width = 10): string {
+  return (tag.length > width ? tag.slice(0, width - 1) + "…" : tag).padEnd(width, " ");
+}
+/** the detail block indented under its line, every line marked (pure) */
+export function detailBlock(detail: string): string {
+  return detail
+    .replace(/\s+$/, "")
+    .split("\n")
+    .map((l) => `             │      ${l}`)
+    .join("\n");
+}
+
+/**
+ * 2026-09-20: one entry = one text line, the way a terminal prints it —
+ * `time │ LEVEL │ tag        │ text` — and its detail (a stack, a payload)
+ * right under it, always, indented under the same bar: nothing to click open.
+ * The copy / Copy-for-AI / crosshair buttons sit at the row's right edge on hover.
+ */
 function TermLine({ e }: { e: TermEntry }) {
   const [copied, setCopied] = useState(false);
-  const [expanded, setExpanded] = useState(false);
 
   const onCopy = async (ev: MouseEvent) => {
     ev.stopPropagation();
@@ -107,37 +129,34 @@ function TermLine({ e }: { e: TermEntry }) {
 
   return (
     <div className={`term-line lv-${e.level}`}>
-      <div className="term-line-head">
+      <pre className="term-row">
         <span className="term-time">{e.time}</span>
-        <span className="term-level">{e.level.toUpperCase()}</span>
-        <span className="term-tag" title={`topic: ${e.topic}`}>[{e.tag}]</span>
-        {e.ctx?.pluginId && <span className="term-plugin">{e.ctx.pluginId}</span>}
-        <span className="grow" />
+        <span className="term-sep"> │ </span>
+        <span className="term-level">{levelCol(e.level)}</span>
+        <span className="term-sep"> │ </span>
+        <span className="term-tag" title={`topic: ${e.topic}`}>{tagCol(e.tag)}</span>
+        <span className="term-sep"> │ </span>
+        {e.ctx?.pluginId && <span className="term-plugin">{e.ctx.pluginId} · </span>}
+        <span className={`term-text${showNode ? " term-link" : ""}`} onClick={showNode} title={showNode ? "Show this card on the canvas" : undefined}>
+          {e.text}
+        </span>
+      </pre>
+      {e.detail && <pre className="term-detail">{detailBlock(e.detail)}</pre>}
+      <span className="term-actions">
         {showNode && (
           <button className="term-copy always ico-btn" title="Show this card on the canvas" onClick={showNode}>
-            <CrosshairIcon size={11} />
+            <CrosshairIcon size={12} />
           </button>
         )}
         {(e.level === "error" || e.level === "warn") && (
           <button className="term-copy ai ico-btn" title="Copy for AI — entry + last 5 actions + engine + version as JSON" onClick={onCopyForAI}>
-            <SparkleIcon size={11} weight="fill" />
+            <SparkleIcon size={12} weight="fill" />
           </button>
         )}
         <button className={`term-copy ico-btn ${e.level === "error" ? "always" : ""}`} title="Copy this entry (message + detail)" onClick={onCopy}>
-          {copied ? <CheckIcon size={11} weight="bold" /> : <CopySimpleIcon size={11} />}
+          {copied ? <CheckIcon size={12} weight="bold" /> : <CopySimpleIcon size={12} />}
         </button>
-      </div>
-      <div className="term-msg">
-        <pre className={showNode ? "term-link" : undefined} onClick={showNode} title={showNode ? "Show this card on the canvas" : undefined}>
-          {e.text}
-        </pre>
-        {e.detail && (
-          <button className="term-detail-toggle" onClick={() => setExpanded((x) => !x)}>
-            {expanded ? <CaretDownIcon size={10} weight="bold" /> : <CaretRightIcon size={10} weight="bold" />} detail
-          </button>
-        )}
-        {e.detail && expanded && <pre className="term-detail">{e.detail}</pre>}
-      </div>
+      </span>
     </div>
   );
 }
