@@ -13,7 +13,7 @@ import { registerStudioCommands } from "./commands";
 import { registerTimelineCommands } from "./timeline/commands";
 import { registerLayoutCommands } from "./layout/commands";
 import { TIMELINE_KEYS } from "./timeline/keys";
-import { armLinkedCompoundSync, armTimelineHistory, useTimeline } from "./timeline/store";
+import { armLinkedCompoundSync, armSubCompositionSync, armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
 import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
 import { cleanupStaleCardSequences, configureStudio, initStudio, loadSequences, useStudio } from "./store";
@@ -29,6 +29,7 @@ export const activate: Activate = (ctx) => {
   ctx.keys.register(TIMELINE_KEYS.map(({ id, label, def }) => ({ id, label, def })));
   const disarmHistory = armTimelineHistory();
   const disarmLinks = armLinkedCompoundSync(); // 2026-09-17: compounds made from canvas sequences follow them
+  const disarmSubs = armSubCompositionSync(); // 2026-09-20: an opened compound clip writes back into its clip
   useStudio.getState().refreshPool();
   ctx.events.on("studio.poolChanged", () => useStudio.getState().refreshPool());
   ctx.events.on("canvas.opened", () => {
@@ -40,6 +41,7 @@ export const activate: Activate = (ctx) => {
   return () => {
     disarmHistory();
     disarmLinks();
+    disarmSubs();
     useTimeline.getState().setTransport({ playing: false, rate: 0 });
     configureStudio(null);
   };

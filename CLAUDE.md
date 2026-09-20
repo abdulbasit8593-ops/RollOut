@@ -357,7 +357,25 @@
   persisted ones on canvas open); the pool takes images (`isReadyImage`,
   `meta.kind: "image"` → image clips); a card dropped on the strip is
   hit-tested against the lanes' BOX, a card dropped on a sequence card
-  joins it (`seq.addTo` by name).
+  joins it (`seq.addTo` by name). After 2026-09-20 (the vision pass): the
+  Studio's timeline is THE main timeline (a CapCut clone to be); the canvas
+  is the thinking / generating brain and a sequence card is a quick on-the-
+  spot edit; a compound clip OPENS IN ISOLATION (`studio.openCompound` —
+  double-click; `src/plugins/studio/subCompositions.ts`): a TRANSIENT
+  `TimelineDoc` tagged `sub { docId, clipId }` (never persisted — `persist`
+  skips it; `orderWithSubs` seats its tab after its timeline's) whose every
+  change is written back into the clip by `armSubCompositionSync` (a
+  background patch, no history; `refreshSubCompositions` with the module's
+  `subSynced` map; orphans close themselves) and the FIRST edit inside CUTS
+  `linkedSequenceId` (the user's rule: edited inside = no longer the canvas
+  sequence); `refreshLinkedCompounds` skips a clip that is open
+  (`openCompoundClipIds`); PERF RULES for a populated canvas: NO
+  `backdrop-filter` on anything a card repeats (twenty of them re-blurred
+  the canvas every pan frame), `.react-flow__viewport` is `will-change:
+  transform`, a card resolves its clip's blob URL only while HOVERED
+  (`useMediaUrl(hovered ? handle : null)`), and the HUD's `busy` cell
+  (heartbeat lateness, `PerfSampler.late`) tells JS-bound from GPU-bound —
+  read it BEFORE guessing at a lag.
   After the canvas timeline (2026-09-17, replacing the 2026-09-16
   clip-timeline plugin): `PanelSlot` has `canvas-bottom` (a strip under the
   canvas, Canvas tab only; `.canvas-stage` is a column, the floating chrome

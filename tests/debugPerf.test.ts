@@ -9,6 +9,17 @@ import { PerfSampler, foldFrames } from "../src/debug/perf";
 import { CANVAS_JSON_FORMAT, canvasJsonFileName, looksLikeCanvasJson, packCanvasJson, parseCanvasJson } from "../src/canvas/canvasJson";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 
+describe("PerfSampler heartbeat (2026-09-20)", () => {
+  it("folds the worst lateness of the last second into busyMs and starts over", () => {
+    const s = new PerfSampler();
+    s.late(4);
+    s.late(38);
+    s.late(-2); // early is not late
+    expect(s.tick(1000).busyMs).toBe(38);
+    expect(s.tick(2000).busyMs).toBe(0);
+  });
+});
+
 describe("the frame sampler", () => {
   it("folds one second of frames into fps, average, worst and slow counts", () => {
     expect(foldFrames([])).toEqual({ fps: 0, avgMs: 0, maxMs: 0, slow: 0 });

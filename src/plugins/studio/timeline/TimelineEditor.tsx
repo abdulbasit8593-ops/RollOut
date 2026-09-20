@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
 import { ArrowUUpRight } from "@phosphor-icons/react/dist/csr/ArrowUUpRight";
+import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowsOutLineHorizontal } from "@phosphor-icons/react/dist/csr/ArrowsOutLineHorizontal";
 import { BookmarkSimple } from "@phosphor-icons/react/dist/csr/BookmarkSimple";
 import { Cursor } from "@phosphor-icons/react/dist/csr/Cursor";
@@ -489,6 +490,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
       { label: "Add a keyframe here (Alt+K)", run: () => void run("studio.keyframeHere", { clipId: clip.id }) },
       ...(useTimeline.getState().selection.length > 1 ? [{ label: "Group (Ctrl+G)", run: () => void run("studio.groupClips") }, { label: "Link (Ctrl+L)", run: () => void run("studio.linkClips") }] : []),
       ...(clip.groupId ? [{ label: "Ungroup", run: () => void run("studio.ungroupClips", { clipIds: [clip.id] }) }] : []),
+      ...(clip.kind === "compound" ? [{ label: "Open the compound (edit the clips inside)", hint: "double-click", run: () => openCompound(clip.id) }] : []),
       ...(clip.linkedSequenceId ? [{ label: "Open the linked sequence", run: () => void run("studio.openSequence", { sequenceId: clip.linkedSequenceId }) }] : []),
       ...(clip.kind === "compound" ? [{ label: clip.linkedSequenceId ? "Ungroup (breaks the link to its sequence) (Alt+Shift+G)" : "Ungroup the compound clip (Alt+Shift+G)", run: () => void run("studio.explodeCompound", { clipId: clip.id }) }] : [{ label: `Create a compound clip${useTimeline.getState().selection.length > 1 ? ` (${useTimeline.getState().selection.length} clips)` : ""} (Alt+G)`, run: () => void run("studio.makeCompound") }]),
       { label: "Delete (Del)", danger: true, run: () => void run("studio.removeClips", { clipIds: [clip.id] }) },
@@ -507,12 +509,29 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     tickEls.push({ x: t * pxPerSec, label: major ? fmtTime(t) : null });
   }
   const undoDepth = useTimeline((s) => s.rev); // re-render on every committed step
+  // 2026-09-20: a compound clip opens as its own composition (a tab of its own; from the strip: in the Studio)
+  const parentName = useTimeline((st) => (doc.sub ? st.docs.find((d) => d.id === doc.sub!.docId)?.name ?? "" : ""));
+  const openCompound = (clipId: string) =>
+    void run("studio.openCompound", { sequenceId: doc.id, clipId }).then((r) => {
+      if (r.ok && variant === "canvas") void run("view.set", { view: "studio" });
+    });
   // 2026-09-13: while a clip is dragged onto ANOTHER lane, its box is previewed there at lower opacity (the original stays dashed)
   const dragClip = drag?.kind === "move" && drag.trackId !== drag.originTrack ? doc.tracks.flatMap((x) => x.clips).find((c) => c.id === drag.clipId) ?? null : null;
 
   return (
     <div className="tl-editor">
       <div className="tl-toolbar">
+        {doc.sub && (
+          <>
+            <ToolButton title={`Back to ${parentName || "the timeline"} — the edits made here are in the compound clip already`} onClick={() => void run("studio.closeCompound", { sequenceId: doc.id })}>
+              <ArrowLeft size={15} />
+            </ToolButton>
+            <span className="tl-sub-crumb ell" title="an opened compound clip: what you change here changes the clip, and only the clip">
+              {parentName} ▸ <b>▣ {doc.name}</b>
+            </span>
+            <span className="tl-sep" />
+          </>
+        )}
         {onNewSequence && (
           <>
             <ToolButton title="New timeline — a fresh sequence, named for you (double-click its tab to rename)" onClick={onNewSequence}>
@@ -721,6 +740,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
                       onPointerDown={(e) => beginMove(e, c, t)}
                       onTrim={(e, edge) => beginTrim(e, c, t, edge)}
                       onContextMenu={(e) => clipMenu(e, c, t)}
+                      onDoubleClick={c.kind === "compound" ? () => openCompound(c.id) : undefined}
                     />
                   );
                 })}
@@ -978,7 +998,7 @@ function useClipPicture(clip: Clip): string | null {
   return poster ?? self;
 }
 
-function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void }) {
+function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu, onDoubleClick }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void; onDoubleClick?: () => void }) {
   const poster = useClipPicture(clip);
   const dur = clipDuration(clip);
   return (
@@ -987,7 +1007,8 @@ function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onP
       style={{ left, width, backgroundImage: poster ? `url("${poster}")` : undefined }}
       onPointerDown={onPointerDown}
       onContextMenu={onContextMenu}
-      title={`${clip.name} · ${fmtTime(clip.startSec)} → ${fmtTime(clipEnd(clip))} (${dur.toFixed(2)} s${clip.speed !== 1 ? `, ${clip.speed}×` : ""})`}
+      onDoubleClick={onDoubleClick}
+      title={`${clip.name} · ${fmtTime(clip.startSec)} → ${fmtTime(clipEnd(clip))} (${dur.toFixed(2)} s${clip.speed !== 1 ? `, ${clip.speed}×` : ""})${clip.kind === "compound" ? " — double-click to open it as its own composition" : ""}`}
     >
       <span className="tl-clip-handle in" onPointerDown={(e) => onTrim(e, "in")} />
       {(clip.kind === "audio" || clip.kind === "video") && <ClipWave clip={clip} width={width} />}

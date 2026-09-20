@@ -187,6 +187,8 @@ export interface TimelineDoc {
   /** 2026-09-17: a CANVAS sequence — the timeline under the canvas of `canvasId`; `nodeId` = a sequence card (or, with `preview`, the media card being viewed);
    *  2026-09-18: `preview` = the transient sequence of a clip the user is just viewing — never persisted, never listed */
   origin?: { canvasId: string; nodeId?: string; preview?: boolean };
+  /** 2026-09-20: an opened compound clip — this document IS the inside of clip `clipId` of document `docId`; transient (never persisted), its edits write back into the clip */
+  sub?: { docId: string; clipId: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -451,6 +453,8 @@ export interface TimelineView {
   inSec?: number;
   outSec?: number;
   origin?: { canvasId: string; nodeId?: string; preview?: boolean };
+  /** an opened compound clip: the document and the clip it is the inside of */
+  sub?: { docId: string; clipId: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -502,6 +506,7 @@ export function timelineView(doc: TimelineDoc): TimelineView {
     ...(doc.inSec !== undefined ? { inSec: doc.inSec } : {}),
     ...(doc.outSec !== undefined ? { outSec: doc.outSec } : {}),
     ...(doc.origin ? { origin: doc.origin } : {}),
+    ...(doc.sub ? { sub: doc.sub } : {}),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
@@ -564,6 +569,7 @@ export const TimelineViewSchema = z.object({
   inSec: z.number().optional(),
   outSec: z.number().optional(),
   origin: z.object({ canvasId: z.string(), nodeId: z.string().optional(), preview: z.boolean().optional() }).optional().describe("a canvas sequence: the timeline under that canvas — nodeId = a sequence card, preview = the transient sequence of a clip being viewed"),
+  sub: z.object({ docId: z.string(), clipId: z.string() }).optional().describe("an opened compound clip: this document is the inside of that clip (studio.openCompound); its edits write back into the clip"),
   createdAt: z.number(),
   updatedAt: z.number(),
 });

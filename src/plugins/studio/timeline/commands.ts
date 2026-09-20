@@ -38,7 +38,7 @@ import {
   type TimelineDoc,
 } from "./model";
 import * as ops from "./ops";
-import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, resolveDoc, seekTo, useTimeline } from "./store";
+import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, resolveDoc, seekTo, useTimeline, openSubComposition, closeSubComposition } from "./store";
 import { captureFrame } from "./capture";
 import { AdjustPatchSchema } from "../../../media/grade/schema";
 import { allPropsOf, applicablePatch, mergePatches, usePropClipboard, type CopiedProp } from "./propClipboard";
@@ -733,6 +733,43 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       });
       useTimeline.getState().setSelection(out);
       return { clipIds: out };
+    },
+  );
+
+  // 2026-09-20: a compound clip opened in ISOLATION — its own tab, edited alone, written back into the clip; the way back
+  ctx.commands.register(
+    {
+      name: "openCompound",
+      title: "Open a compound clip",
+      description: "Open a compound clip as its own composition: a tab of its own where the clips inside are edited in isolation (double-click a compound clip). Every edit inside is written back into the compound at once; a compound that was linked to a canvas sequence stops following it at the first edit inside (the compound and the sequence are no longer the same thing). studio.closeCompound returns to the timeline it sits on.",
+      params: z.object({ sequenceId, clipId: z.string().optional().describe("the compound clip; the one selected clip when omitted") }),
+      result: z.object({ id: z.string().describe("the opened composition's sequence id") }),
+      ...viewing,
+    },
+    async ({ sequenceId: id, clipId: cid }) => {
+      await initTimelines();
+      const doc = resolveDoc(id);
+      const target = cid ?? (useTimeline.getState().selection.length === 1 ? useTimeline.getState().selection[0] : undefined);
+      if (!target) throw new KernelError("BAD_PARAMS", "Name the compound clip, or select exactly one.", "");
+      const sub = openSubComposition(doc.id, target);
+      useStudio.getState().openSeq(sub.id);
+      return { id: sub.id };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "closeCompound",
+      title: "Back to the timeline",
+      description: "Close an opened compound clip's composition and return to the timeline it sits on (its edits are in the compound already).",
+      params: z.object({ sequenceId: z.string().optional().describe("the opened composition; the active one when omitted") }),
+      result: z.object({ parentId: z.string().describe("the timeline the compound sits on") }),
+      ...viewing,
+    },
+    async ({ sequenceId: id }) => {
+      await initTimelines();
+      const doc = resolveDoc(id);
+      return { parentId: closeSubComposition(doc.id) };
     },
   );
 

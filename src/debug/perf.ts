@@ -47,6 +47,9 @@ export interface PerfSnapshot extends FrameStats {
   domNodes: number;
   /** mounted <video> / <audio> elements (decoders) */
   mediaElements: number;
+  /** 2026-09-20: how late the 100 ms heartbeat timer fired at worst in the last second — main-thread time taken by JS / layout / paint.
+   *  Low with a low fps = the GPU / compositor is the bottleneck (images, filters); high = JavaScript is. */
+  busyMs: number;
   /** the moment of this snapshot */
   at: number;
 }
@@ -57,7 +60,8 @@ interface Counters {
   saves: number;
 }
 
-const EMPTY: PerfSnapshot = { fps: 0, avgMs: 0, maxMs: 0, slow: 0, longTasks: 0, longestTaskMs: 0, storeUpdates: 0, hubEvents: 0, saves: 0, heapMb: 0, domNodes: 0, mediaElements: 0, at: 0 };
+const EMPTY: PerfSnapshot = { fps: 0, avgMs: 0, maxMs: 0, slow: 0, longTasks: 0, longestTaskMs: 0, storeUpdates: 0, hubEvents: 0, saves: 0, heapMb: 0, domNodes: 0, mediaElements: 0, busyMs: 0, at: 0 };
+const HEARTBEAT_MS = 100;
 
 /**
  * The live sampler: `start()` once (idempotent), `subscribe` for a snapshot
@@ -70,6 +74,8 @@ export class PerfSampler {
   private timer: ReturnType<typeof setInterval> | null = null;
   private counters: Counters = { storeUpdates: 0, hubEvents: 0, saves: 0 };
   private longTasks: number[] = [];
+  private lateness: number[] = [];
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
   private observer: PerformanceObserver | null = null;
   private listeners = new Set<(s: PerfSnapshot) => void>();
   snapshot: PerfSnapshot = EMPTY;
@@ -83,6 +89,11 @@ export class PerfSampler {
   frame(now: number): void {
     if (this.last >= 0) this.frames.push(now - this.last);
     this.last = now;
+  }
+
+  /** feed one heartbeat's lateness, ms (the timer calls this; tests call it by hand) */
+  late(ms: number): void {
+    this.lateness.push(Math.max(0, ms));
   }
 
   /** fold the last second into a snapshot (tests call it by hand) */
@@ -99,9 +110,11 @@ export class PerfSampler {
       heapMb: env?.heapMb ?? 0,
       domNodes: env?.domNodes ?? 0,
       mediaElements: env?.mediaElements ?? 0,
+      busyMs: this.lateness.reduce((m, d) => (d > m ? d : m), 0),
       at: now,
     };
     this.longTasks = [];
+    this.lateness = [];
     this.counters = { storeUpdates: 0, hubEvents: 0, saves: 0 };
     this.snapshot = snap;
     for (const l of [...this.listeners]) l(snap);
@@ -123,6 +136,12 @@ export class PerfSampler {
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+    let due = performance.now() + HEARTBEAT_MS;
+    this.heartbeat = setInterval(() => {
+      const now = performance.now();
+      this.late(now - due);
+      due = now + HEARTBEAT_MS;
+    }, HEARTBEAT_MS);
     this.timer = setInterval(() => {
       const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
       this.tick(performance.now(), {
@@ -149,6 +168,9 @@ export class PerfSampler {
     cancelAnimationFrame(this.raf);
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+    this.lateness = [];
     this.observer?.disconnect();
     this.observer = null;
     this.frames = [];

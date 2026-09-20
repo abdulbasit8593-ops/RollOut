@@ -13,6 +13,7 @@ import { create } from "zustand";
 import { KernelError } from "../../../kernel/protocol/errors";
 import { registerHistoryProvider } from "../../../kernel/registry/history";
 import { refreshLinkedCompounds } from "../canvasSequences";
+import { buildSubComposition, openCompoundClipIds, orphanSubCompositions, refreshSubCompositions, subIdOf } from "../subCompositions";
 import { useProjects } from "../../../projects/projectsStore";
 import { getStudioDb } from "../db";
 import { TIMELINE_SCHEMA_VERSION, clipDuration, docDuration, findClip, round, type TimelineDoc } from "./model";
@@ -120,7 +121,7 @@ function replaceDoc(next: TimelineDoc): void {
 }
 
 async function persist(doc: TimelineDoc): Promise<void> {
-  if (doc.origin?.preview) return; // 2026-09-18: a previewed clip's sequence lives in memory only — never a record, never a tab
+  if (doc.origin?.preview || doc.sub) return; // 2026-09-18: a previewed clip's sequence lives in memory only — never a record, never a tab; 2026-09-20: an opened compound too (its data is the clip)
   await (await getStudioDb()).put("sequences", doc);
 }
 
@@ -244,8 +245,9 @@ export async function insertDoc(doc: TimelineDoc): Promise<void> {
 
 export async function deleteDoc(id: string): Promise<void> {
   const doc = docOf(id);
-  if (!doc.origin?.preview) await (await getStudioDb()).delete("sequences", id);
+  if (!doc.origin?.preview && !doc.sub) await (await getStudioDb()).delete("sequences", id);
   histories.delete(id);
+  subSynced.delete(id);
   useTimeline.setState((s) => ({ docs: s.docs.filter((d) => d.id !== id), activeId: s.activeId === id ? null : s.activeId }));
 }
 
@@ -318,7 +320,79 @@ export function armLinkedCompoundSync(): () => void {
   let scheduled = false;
   const sync = () => {
     scheduled = false;
-    const changed = refreshLinkedCompounds(useTimeline.getState().docs, Date.now());
+    const docs = useTimeline.getState().docs;
+    const changed = refreshLinkedCompounds(docs, Date.now(), openCompoundClipIds(docs));
+    if (changed.length === 0) return;
+    useTimeline.setState((s) => ({ docs: s.docs.map((d) => changed.find((c) => c.id === d.id) ?? d), rev: s.rev + 1 }));
+    for (const d of changed) void persist(d).catch(() => {});
+  };
+  const unsub = useTimeline.subscribe((s, prev) => {
+    if (s.docs === prev.docs || scheduled) return;
+    scheduled = true;
+    queueMicrotask(sync);
+  });
+  return unsub;
+}
+
+/* ------------------------------------------------------------------ opened compound clips (2026-09-20) */
+
+/** each opened composition's updatedAt as last written into its clip */
+const subSynced = new Map<string, number>();
+
+/**
+ * Open a compound clip as its own composition: a transient document (the
+ * clip's nested tracks, the parent's frame) that becomes the active one. A
+ * second open of the same clip finds the open composition.
+ */
+export function openSubComposition(parentId: string, clipId: string): TimelineDoc {
+  const parent = docOf(parentId);
+  const id = subIdOf(parentId, clipId);
+  const have = useTimeline.getState().docs.find((d) => d.id === id);
+  if (have) {
+    useTimeline.getState().setActive(id);
+    return have;
+  }
+  const doc = buildSubComposition(parent, clipId, Date.now());
+  subSynced.set(doc.id, doc.updatedAt); // opened = in step with the clip; nothing is written back until an edit
+  useTimeline.setState((s) => ({ docs: [...s.docs, doc] }));
+  useTimeline.getState().setActive(id);
+  return doc;
+}
+
+/** close an opened composition (its edits are in the clip already) and make its document the active one; answers that document's id */
+export function closeSubComposition(id: string): string {
+  const doc = docOf(id);
+  if (!doc.sub) throw new KernelError("BAD_PARAMS", `"${doc.name}" is not an opened compound clip.`, "studio.openCompound opens one (double-click a compound clip).");
+  const parentId = doc.sub.docId;
+  histories.delete(id);
+  subSynced.delete(id);
+  useTimeline.setState((s) => ({ docs: s.docs.filter((d) => d.id !== id) }));
+  const st = useTimeline.getState();
+  if (st.activeId === id) st.setActive(st.docs.some((d) => d.id === parentId) ? parentId : null);
+  return parentId;
+}
+
+/**
+ * The write-back: after every change of the documents, each opened
+ * composition that moved is written into its clip (a background patch on the
+ * parent — no history step; a parent that is itself open carries it further
+ * up on the next pass), and a composition whose clip is gone closes itself.
+ */
+export function armSubCompositionSync(): () => void {
+  let scheduled = false;
+  const sync = () => {
+    scheduled = false;
+    const docs = useTimeline.getState().docs;
+    const orphans = orphanSubCompositions(docs);
+    if (orphans.length > 0) {
+      for (const id of orphans) {
+        histories.delete(id);
+        subSynced.delete(id);
+      }
+      useTimeline.setState((s) => ({ docs: s.docs.filter((d) => !orphans.includes(d.id)), activeId: s.activeId && orphans.includes(s.activeId) ? null : s.activeId }));
+      return; // the next pass (this set fired the subscription) writes back
+    }
+    const changed = refreshSubCompositions(docs, Date.now(), subSynced);
     if (changed.length === 0) return;
     useTimeline.setState((s) => ({ docs: s.docs.map((d) => changed.find((c) => c.id === d.id) ?? d), rev: s.rev + 1 }));
     for (const d of changed) void persist(d).catch(() => {});
@@ -333,6 +407,7 @@ export function armLinkedCompoundSync(): () => void {
 
 /** Tests only. */
 export function resetTimelineForTests(): void {
+  subSynced.clear();
   histories.clear();
   inited = null;
   useTimeline.setState({ docs: [], activeId: null, selection: [], clipboard: [], transport: { playing: false, rate: 0, playheadSec: 0, hoverSec: null, loop: false }, playheads: {}, view: { pxPerSec: DEFAULT_PX_PER_SEC, scrollSec: 0, viewportPx: 0, tool: "select" }, rev: 0 });

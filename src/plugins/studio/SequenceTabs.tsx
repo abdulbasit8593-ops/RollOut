@@ -75,18 +75,33 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
       y: e.clientY,
       items: [
         { label: "Rename", run: () => setDraft(doc.name) },
-        { label: "Duplicate", run: () => void run("studio.duplicateSequence", { sequenceId: doc.id }) },
-        doc.origin ? { label: "Close this tab", run: () => useStudio.getState().closeSeq(doc.id) } : { label: "Delete", danger: true, run: () => void run("studio.deleteSequence", { sequenceId: doc.id }) },
+        ...(doc.sub
+          ? [{ label: "Back to the timeline (close this composition)", run: () => void run("studio.closeCompound", { sequenceId: doc.id }) }]
+          : [
+              { label: "Duplicate", run: () => void run("studio.duplicateSequence", { sequenceId: doc.id }) },
+              doc.origin ? { label: "Close this tab", run: () => useStudio.getState().closeSeq(doc.id) } : { label: "Delete", danger: true, run: () => void run("studio.deleteSequence", { sequenceId: doc.id }) },
+            ]),
       ],
     });
   };
   return (
-    <div onMouseLeave={() => setArmed(false)} className={`seq-tab${active ? " on" : ""}${doc.origin ? " from-canvas" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${doc.origin ? " — made on the canvas (a sequence card or a card's own timeline); edits here show there too" : ""} — double-click to rename, right-click for more`} onClick={() => !active && void run("studio.openSequence", { sequenceId: doc.id })} onDoubleClick={() => setDraft(doc.name)} onContextMenu={menu}>
+    <div onMouseLeave={() => setArmed(false)} className={`seq-tab${active ? " on" : ""}${doc.origin ? " from-canvas" : ""}${doc.sub ? " sub" : ""}`} title={`${doc.name} · ${formatDuration(docDuration(doc))}${doc.sub ? " — a compound clip opened on its own: what you change here changes the clip (and only the clip); the × goes back to its timeline" : doc.origin ? " — made on the canvas (a sequence card or a card's own timeline); edits here show there too" : ""} — double-click to rename, right-click for more`} onClick={() => !active && void run("studio.openSequence", { sequenceId: doc.id })} onDoubleClick={() => setDraft(doc.name)} onContextMenu={menu}>
       {draft === null ? (
         <>
-          {doc.origin && <StackIcon size={11} weight="fill" className="seq-tab-icon" />}
+          {doc.sub ? <span className="seq-tab-icon seq-tab-sub-icon">▣</span> : doc.origin && <StackIcon size={11} weight="fill" className="seq-tab-icon" />}
           <span className="ell">{doc.name}</span>
-          {doc.origin ? (
+          {doc.sub ? (
+            <button
+              className="seq-tab-x"
+              title="Back to the timeline — this composition closes; its edits are in the compound clip"
+              onClick={(e) => {
+                e.stopPropagation();
+                void run("studio.closeCompound", { sequenceId: doc.id });
+              }}
+            >
+              <XIcon size={10} weight="bold" />
+            </button>
+          ) : doc.origin ? (
             <button
               className="seq-tab-x"
               title="Close this tab — the sequence card on the canvas keeps its timeline; Media › Subprojects opens it again"

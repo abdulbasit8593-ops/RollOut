@@ -147,14 +147,14 @@ export function linksTo(doc: Pick<TimelineDoc, "tracks">, sequenceId: string): b
  * them without a history step. A source that links back is skipped (no
  * ping-pong), and a document never refreshes from itself.
  */
-export function refreshLinkedCompounds(docs: readonly TimelineDoc[], now: number): TimelineDoc[] {
+export function refreshLinkedCompounds(docs: readonly TimelineDoc[], now: number, skipClipIds?: ReadonlySet<string>): TimelineDoc[] {
   const out: TimelineDoc[] = [];
   for (const doc of docs) {
     let changed = false;
     const tracks = doc.tracks.map((t) => {
       let tChanged = false;
       const clips = t.clips.map((c) => {
-        if (c.kind !== "compound" || !c.linkedSequenceId || c.linkedSequenceId === doc.id) return c;
+        if (c.kind !== "compound" || !c.linkedSequenceId || c.linkedSequenceId === doc.id || skipClipIds?.has(c.id)) return c; // 2026-09-20: a clip open as a composition is the user's — never overwritten under them
         const src = docs.find((d) => d.id === c.linkedSequenceId);
         if (!src || (c.linkedAt ?? 0) >= src.updatedAt || linksTo(src, doc.id)) return c;
         const fresh = compoundInputOf(src);

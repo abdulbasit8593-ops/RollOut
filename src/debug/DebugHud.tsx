@@ -64,6 +64,7 @@ export function DebugHud() {
       <Cell label="worst" value={ms(snap.maxMs)} warn={snap.maxMs > 50} title="the longest frame of the last second" />
       <Cell label="slow" value={String(snap.slow)} warn={snap.slow > 3} title="frames over 33 ms in the last second — each one a visible hitch" />
       <Cell label="long tasks" value={snap.longTasks ? `${snap.longTasks} · ${Math.round(snap.longestTaskMs)}ms` : "0"} warn={snap.longTasks > 0} title="main-thread blocks over 50 ms (PerformanceObserver longtask; some WebViews do not report it)" />
+      <Cell label="busy" value={ms(snap.busyMs)} warn={snap.busyMs > 30} title="how late a 100 ms heartbeat fired at worst — the main thread's JS / layout / paint. LOW busy with a LOW fps = the GPU / compositor is the bottleneck (big images, filters); HIGH busy = JavaScript is (look at store/s, events/s, long tasks)" />
       <span className="hud-sep" />
       <Cell label="store/s" value={String(snap.storeUpdates)} warn={snap.storeUpdates > 120} title="canvas store updates in the last second (a drag makes ~60; a hitch here is a re-render storm)" />
       <Cell label="events/s" value={String(snap.hubEvents)} warn={snap.hubEvents > 60} title="event hub deliveries in the last second" />

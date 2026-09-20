@@ -27,10 +27,11 @@ function GenVideoNodeInner({ id, data, selected }: NodeProps) {
   const d = data as GenVideoData;
   const lowDetail = useContext(LodContext);
   const posterUrl = usePosterUrl(d.status === "ready" ? d.posterKey : undefined);
-  const clipUrl = useMediaUrl(d.status === "ready" && d.blobKey ? { src: "blob", key: d.blobKey } : null); // the handle idiom (Phase 9, L3)
   const graded = useGradedPoster(posterUrl, d.adjust); // FP1-3: the poster through the node's grade; the hover <video> stays the raw clip
   const stack = useStackInfo(id);
   const hovered = useApp((s) => s.hover?.nodeId === id);
+  // 2026-09-20 (perf): the clip's URL is resolved only while THIS card is hovered — a populated canvas used to open every card's blob at mount
+  const clipUrl = useMediaUrl(hovered && d.status === "ready" && d.blobKey ? { src: "blob", key: d.blobKey } : null); // the handle idiom (Phase 9, L3)
   const p = genStatusPresentation(d.status);
   useVideoSlot("canvas.hover", hovered && !!clipUrl && p.kind === "ready" && !lowDetail); // rule 6
 

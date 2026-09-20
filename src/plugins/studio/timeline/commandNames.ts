@@ -3,6 +3,8 @@ export const TIMELINE_COMMAND_NAMES = [
   "studio.getTimeline",
   "studio.getTransport",
   "studio.openSequence",
+  "studio.openCompound",
+  "studio.closeCompound",
   "studio.addClips",
   "studio.addTextClip",
   "studio.splitClips",

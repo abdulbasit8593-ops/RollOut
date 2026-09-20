@@ -1,5 +1,11 @@
 # Changelog
 
+## A compound clip opens on its own; a lighter populated canvas (2026-09-20)
+
+- **Double-click a compound clip** in the Studio: it opens as its own composition — a tab of its own (dashed, "▣ name") showing only the clips inside. Edit them there; every change is written back into the compound at once. The ← at the toolbar's start (or the tab's ×) returns to the timeline. A compound that came from a canvas sequence stops following it at the first edit inside — the compound and the sequence are different things from then on. From the strip under the canvas a double-click opens the composition in the Studio. (`studio.openCompound` / `studio.closeCompound`)
+- **A populated canvas pans lighter.** The pick / like / cancel buttons on cards no longer blur what is behind them (twenty of those re-blurred the whole canvas on every pan frame); the canvas viewport is its own compositor layer; a generated-video card opens its clip only while you hover it, not when the canvas opens.
+- **The debug HUD says what kind of lag it is.** A new `busy` cell: how late a 100 ms heartbeat fired at worst. Low busy with a low fps = the GPU is the bottleneck (big pictures, filters); high busy = JavaScript is (look at store/s, events/s, long tasks).
+
 ## One driver, look-ahead at every cut (2026-09-18)
 
 - **One player at a time.** The transport is one object for the app and exactly one player drives it: the Studio's on the Studio tab, a sequence card's on the canvas. Any other mounted player is a still — it never plays its clips. (Playing a timeline used to sound the hidden sequence player too.) Switching documents stops playback and each document remembers its own playhead.
