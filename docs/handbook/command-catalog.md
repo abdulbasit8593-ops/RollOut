@@ -1,11 +1,17 @@
 ---
 name: bcv-handbook-command-catalog
-description: Every command registered by the B-Roll Canvas core (Phase 2), grouped by namespace, with its parameters, undo mode, availability and agent visibility; use to find the exact command name and params before dispatching or when writing a plugin that calls the app.
+description: Every command registered by the B-Roll Canvas core and its core plugins, grouped by namespace, with its parameters, undo mode, availability and agent visibility; use to find the exact command name and params before dispatching or when writing a plugin that calls the app.
 ---
 
-# Command catalog (core, Phase 2)
+# Command catalog
 
-Generated from the live registry (`commands.list` / `describeCommand`); the drift test `tests/commandCatalog.test.ts` fails when a registered command is missing here. A trailing `?` marks an optional parameter. **Undo**: `internal` = the body takes its own snapshot (one Ctrl+Z), `none` = never snapshots. **Available**: `canvasOpen` needs a project AND a canvas, `projectOpen` a project, `always` also works on the project gate. **Agent**: exposed through `commands.list` and the MCP gateway (Phase 10). Destructive commands (`workspace.deleteCanvas`, `project.delete`) keep a required parameter on purpose, so the palette never runs them from a bare Enter.
+## Purpose
+
+This page is the list of every command the app registers — the core ones from `src/commands/defs/` and the ones the core plugins register in their `activate()` (marked *(plugin: id)*). A **command** is a named, schema-checked function the kernel runs on someone's behalf; how commands work is explained in [commands.md](commands.md). This page exists so that a person, a plugin author or an agent can find the exact name and parameters before dispatching, without reading the code.
+
+What we want from it: the docs and the registry never drift. The page is generated from the live registry (`commands.list` / `describeCommand`), and the drift test `tests/commandCatalog.test.ts` fails when a registered command is missing here or when the count line at the bottom is wrong — a command is never deleted from the docs to make the test pass; the page is regenerated instead.
+
+How to read a row: a trailing `?` marks an optional parameter. **Undo**: `internal` = the body takes its own snapshot (one Ctrl+Z), `none` = never snapshots. **Available**: `canvasOpen` needs a project AND a canvas, `projectOpen` a project, `always` also works on the project gate. **Agent**: exposed through `commands.list` and the MCP gateway ([agent-gateway.md](agent-gateway.md)). Destructive commands (`workspace.deleteCanvas`, `project.delete`) keep a required parameter on purpose, so the palette never runs them from a bare Enter. The params column names the fields; `commands.list` returns the full JSON Schema with every field's `.describe()` string.
 
 ## `canvas.*`
 
@@ -27,7 +33,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `canvas.nudgeSelection` | `dx?` `dy?` | internal | canvasOpen | yes | Move every selected node by (dx, dy) flow pixels — the arrow keys (1 px; Shift = 10 px). Presses within 600 ms of each other share one undo step. |
 | `canvas.pasteGraph` | `which?` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
 | `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
-| `canvas.renameNode` | `nodeId` `name` | internal | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. Since FP1-2 the same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override. |
+| `canvas.renameNode` | `nodeId` `name` | internal | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. The same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override. |
 | `canvas.selectAll` | — | none | canvasOpen | yes | Select every node and edge. |
 | `canvas.setNodeParams` | `nodeIds` `patch` | none | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. Not undoable — matches the settings pills. |
 | `canvas.undo` | — | none | canvasOpen | yes | Undo the most recent snapshot on this canvas (last-in-first-out). |
@@ -43,7 +49,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `gen.deleteUnpicked` | `genId` `batchId` | internal | canvasOpen | yes | Delete every result of a batch that is not picked (one undo step). |
 | `gen.expandBatch` | `genId` `batchId` | none | canvasOpen | yes | Spread a whole result batch into a column. |
 | `gen.expandRefs` | `genId` | none | canvasOpen | yes | Spread a generator's reference pile into a column. |
-| `gen.rerun` | `nodeId` | internal | canvasOpen | yes | Run a result card's RECORDED settings again (Phase 12 provenance — the card, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated. |
+| `gen.rerun` | `nodeId` | internal | canvasOpen | yes | Run a result card's RECORDED settings again (the card's recorded provenance, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated. |
 | `gen.expandStack` | `nodeId` | none | canvasOpen | yes | Spread the pile this card sits in (a reference pile or a result batch). |
 | `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). |
 | `gen.recollapseBatch` | `genId` `batchId` | none | canvasOpen | yes | Pile the unpicked results of a batch back up. |
@@ -60,7 +66,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | --- | --- | --- | --- | --- | --- |
 | `run.cancel` | `runId?`, `nodeId?` (exactly one) | none | projectOpen | yes | Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side. |
 | `run.cancelAll` | — | none | projectOpen | yes | Stop every queued or running generation at once (ingest probes are not cancellable and are left alone). Returns the run ids asked to stop. |
-| `run.show` | `runId` | none | projectOpen | yes | Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId since Phase 12 (the card menu's Show run). |
+| `run.show` | `runId` | none | projectOpen | yes | Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId (the card menu's Show run). |
 
 ## `workspace.*`
 
@@ -127,7 +133,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `terminal.resetFilters` *(plugin: terminal)* | — | none | always | yes | Clear the level, topic, channel and search filters. |
 | `terminal.read` *(plugin: terminal)* | `limit` `level?` `topic?` `query?` | none | always | yes | The last N lines that match the current filters (or the ones given) — what a person sees in the drawer, for an agent. Never includes secrets (the log never carries them). |
 
-## `py.*` (the python-models plugin, 2026-09-13)
+## `py.*` (the python-models plugin)
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -144,7 +150,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt). |
 | `py.info` *(plugin: python-models)* | — | none | always | yes | What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running. |
 
-## `seq.*` (the sequence-node plugin, 2026-09-17)
+## `seq.*` (the sequence-node plugin)
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -154,7 +160,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `seq.setCurrent` *(plugin: sequence-node)* | `nodeId` | none | canvasOpen | yes | Make a sequence card the CURRENT sequence: the strip under the canvas opens on its timeline and the Inspector shows its player; later "Add to the current sequence" rows append here. |
 | `seq.pickVideos` *(plugin: sequence-node)* | `sequenceNodeId?` | none | canvasOpen | no | UI-only: the popup listing this canvas's ready videos and audio cards with checkboxes; the chosen ones are appended to the sequence card (seq.addTo). |
 
-## `seq.*` (the sequence-node plugin, 2026-09-17)
+## `seq.*` (the sequence-node plugin)
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -171,11 +177,11 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 | `library.addItemToCanvas` *(plugin: library)* | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
 | `library.assignItemFrame` *(plugin: library)* | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
 | `library.screenshotToCanvas` *(plugin: library)* | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
-| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image, an audio card (2026-09-17) — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet. |
+| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet. |
 | `library.setItemEdit` *(plugin: library)* | `itemId` `inSec` `outSec` `speed?` | none | always | yes | Set the playable window (In/Out, seconds of the original clip) and the speed of ONE Library video — non-destructive metadata the preview and Export B-Rolls honour. The whole clip at 1× clears the edit. Not undoable — the Library keeps no history. |
 | `library.setItemMeta` *(plugin: library)* | `itemId` `patch` | none | always | yes | Change the name, description, categories, tags, stars or colour label of ONE Library item — only the fields given change. Not undoable — the Library keeps no history. |
 
-## `flow.*` (the Google Flow provider plugin, 2026-09-08)
+## `flow.*` (the Google Flow provider plugin)
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -195,7 +201,7 @@ Generated from the live registry (`commands.list` / `describeCommand`); the drif
 
 ## `history.*`
 
-FP2-4 — undo for the FOCUSED surface: the canvas on the canvas tab, the Studio timeline on the Studio tab (the undo-provider registry, `src/kernel/registry/history.ts`). Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y and the agent's `undo` tool route here; `canvas.undo` / `canvas.redo` stay as the canvas's own doors.
+Undo for the FOCUSED surface: the canvas on the canvas tab, the Studio timeline on the Studio tab (the undo-provider registry, `src/kernel/registry/history.ts`). Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y and the agent's `undo` tool route here; `canvas.undo` / `canvas.redo` stay as the canvas's own doors.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -210,7 +216,7 @@ FP2-4 — undo for the FOCUSED surface: the canvas on the canvas tab, the Studio
 | `docs.printJson` | `docId?` | none | projectOpen | yes | Write the selected document (or the one named) as JSON into the Terminal and return it — what the Terminal's Doc JSON button does. |
 | `docs.buildCanvases` | `docId` | internal | projectOpen | yes | Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live. |
 
-FP2-2 — the Documents tab as commands (every one `undo: none` — the docs store keeps no history; `docId` defaults to the selected document):
+The Documents tab as commands (every one `undo: none` — the docs store keeps no history; `docId` defaults to the selected document):
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -263,26 +269,26 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | --- | --- | --- | --- | --- | --- |
 | `nodes.describe` | `query?` | none | always | yes | Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, a generator's selectable models with their capabilities, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect. |
 
-## `node.*` (FP1-2)
+## `node.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `node.setTags` | `nodeId` `tags?` `categories?` | internal | canvasOpen | yes | Set a media card's #tags and / or @categories (each list replaces its predecessor; omit one to keep it). One undo step when something changed; the Library twin of a filed card follows. The Details panel's search box (# tag, @ category). |
 | `node.rename` | `nodeId` `name` | internal | canvasOpen | yes | Set a node's display name (the Inspector header; also its Library twin when it has one). One undo step when it actually changed. An empty name clears the override on generators and notes (their name derives from the prompt / first line again); media and result cards keep needing a name. |
 
-## `trim.*` (FP1-2)
+## `trim.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `trim.set` | `nodeId` `inSec` `outSec` | internal | canvasOpen | yes | Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards, video assets and (2026-09-17) audio cards. |
+| `trim.set` | `nodeId` `inSec` `outSec` | internal | canvasOpen | yes | Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards, video assets and audio cards. |
 
-## `speed.*` (FP1-2)
+## `speed.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `speed.set` | `nodeId` `speed` | internal | canvasOpen | yes | Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards, video assets and (2026-09-17) audio cards. |
+| `speed.set` | `nodeId` `speed` | internal | canvasOpen | yes | Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards, video assets and audio cards. |
 
-## `inspector.*` (FP1-2)
+## `inspector.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -294,14 +300,14 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | `media.screenshot` | `nodeId` | internal | canvasOpen | yes | Save the frame the mounted preview (Inspector or fullscreen) is showing, at the clip's native size, as a NEW image card right of the clip. NOT_READY when the clip is not open in a preview. |
 | `inspector.setAdjustTab` | `tab` | none | always | yes | Pick which grading tab the Inspector's Adjust section shows (a registered adjust tab: basic, hsl, … — NOT_FOUND otherwise). |
 
-## `media.*` (FP1-2)
+## `media.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `media.fullscreen` | `nodeId` | none | canvasOpen | yes | Open a ready media node (an image or video asset, a result card) in the fullscreen viewer — trim and speed apply; Left/Right step through the batch's siblings; Esc, a double-click, the backdrop or the toggle key close it. |
 | `media.exitFullscreen` | — | none | always | yes | Close the fullscreen viewer if it is open. |
 
-## `adjust.*` (FP1-3)
+## `adjust.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -311,14 +317,14 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | `adjust.copy` | `nodeId` `paths?` | none | canvasOpen | yes | Remember a media node's grade (identity counts) so adjust.paste can apply it to other nodes — the WHOLE grade, or with `paths` only those parameters (color.temp, lightness.exposure, effects.vignette, hsl.ranges.blue.hue …; several copies add up). Session-only; nothing changes. |
 | `adjust.paste` | `nodeIds` | internal | canvasOpen | yes | Apply the copied grade — or the copied parameters over each node's own grade — to these media nodes (EMPTY_CLIPBOARD when nothing was copied). ONE undo step for the whole paste; nodes already carrying that grade are skipped. |
 
-## `sidebar.*` (FP1-4)
+## `sidebar.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `sidebar.setPanel` | `id` | none | canvasOpen | yes | Open this panel in the left dock (navigator, lines, library, or a plugin's). NOT_FOUND names the registered ids. |
 | `sidebar.toggle` | `id?` | none | canvasOpen | yes | Without an id: collapse the left dock, or expand it to the panel that was open last. With an id: open that panel, or collapse the dock when it is already the open one (the strip button's behaviour). |
 
-## `nav.*` (FP1-4)
+## `nav.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -389,7 +395,7 @@ FP2-2 — the Documents tab as commands (every one `undo: none` — the docs sto
 | `studio.export` *(plugin: studio)* | `sequenceId?` `what?` `include?` `fps?` | none | projectOpen | no | Render the timeline (inside its In / Out points when set) or the selected clips to a file: video + audio or video only as MP4 (WebM when the WebView cannot write MP4) recorded in real time from the same compositor the preview uses, or audio only as an exact offline WAV mix. One cancellable run; a save dialog picks the file. UI only. |
 | `studio.setMediaView` *(plugin: studio)* | `tab?` `side?` `query?` `sort?` `dir?` `layout?` | none | projectOpen | yes | Set the Studio's Media pane: the top tab (media, audio, text, stickers, effects, transitions, captions, filters, adjustment, templates, ai-avatar), the tab's sidebar item, the search query (words match the name, #tags, @categories, the node type, the length), the sort (added \| name \| duration) and its direction, grid or list. Omitted fields keep their value. |
 
-FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with trim / speed / volume / transform / keyframes, markers, In / Out). Editing commands are one undo step each (`internal` — the timeline's own history, Ctrl+Z on the Studio tab); transport, selection and view commands are `none`. `sequenceId` defaults to the timeline open in the Studio tab; `clipIds` defaults to the selection.
+The TIMELINE (a sequence is a timeline: tracks, clips with trim / speed / volume / transform / keyframes, markers, In / Out). Editing commands are one undo step each (`internal` — the timeline's own history, Ctrl+Z on the Studio tab); transport, selection and view commands are `none`. `sequenceId` defaults to the timeline open in the Studio tab; `clipIds` defaults to the selection.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -428,7 +434,7 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.ungroupClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Let grouped clips move on their own (Ctrl+Shift+G). |
 | `studio.makeCompound` *(plugin: studio)* | `sequenceId?` `clipIds?` `name?` | internal | projectOpen | yes | Turn the selected clips (or the given ones) into ONE compound clip holding them as a nested timeline: it sits on the topmost involved video track from the earliest start, spanning to the last end, and moves / trims / splits as one (Alt+G). studio.explodeCompound restores the clips. |
 | `studio.explodeCompound` *(plugin: studio)* | `sequenceId?` `clipId?` | internal | projectOpen | yes | Put a compound clip's nested clips back on the timeline at its place — each on its original track when it still exists, else a new one (Alt+Shift+G). The compound's own trim and speed are not applied to them. |
-| `studio.openCompound` *(plugin: studio)* | `sequenceId?` `clipId?` | none | projectOpen | yes | Open a compound clip as its own composition: a tab of its own where the clips inside are edited in isolation (double-click a compound clip). Every edit inside is written back into the compound at once; a compound that was linked to a canvas sequence stops following it at the first edit inside (the compound and the sequence are no longer the same thing). studio.closeCompound returns to the timeline it sits on. |
+| `studio.openCompound` *(plugin: studio)* | `sequenceId?` `clipId?` | none | projectOpen | yes | Open a compound clip as its own composition: a tab of its own where the clips inside are edited in isolation (double-click a compound clip). Every edit inside is written back into the compound at once; a compound that was linked to a canvas sequence stops following it at the first edit inside (from then on the compound and the sequence are different things). studio.closeCompound returns to the timeline it sits on. |
 | `studio.closeCompound` *(plugin: studio)* | `sequenceId?` | none | projectOpen | yes | Close an opened compound clip's composition and return to the timeline it sits on (its edits are in the compound already). |
 | `studio.linkClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Link a video and an audio clip so the linkage toggle moves them together (Ctrl+L). |
 | `studio.unlinkClips` *(plugin: studio)* | `sequenceId?` `clipIds?` | internal | projectOpen | yes | Break the link between clips. |
@@ -455,13 +461,13 @@ FP2-4 — the TIMELINE (a sequence is a timeline since FP2-4: tracks, clips with
 | `studio.zoom` *(plugin: studio)* | `pxPerSec?` `factor?` `fit?` | none | projectOpen | yes | Zoom the timeline: an absolute scale, a factor (Ctrl+= / Ctrl+−), or fit into a width. |
 | `studio.zoomFit` *(plugin: studio)* | — | none | projectOpen | yes | Fit the whole timeline in the Studio tab (Shift+Z). |
 | `studio.getLayout` *(plugin: studio)* | — | none | projectOpen | yes | The Studio's dock layout: the preset it came from (null once customised), the tree of splits (row / column with the fraction each child takes) and panes (media, details, player, timeline), the panes in reading order, and the presets on offer. |
-| `studio.setLayout` *(plugin: studio)* | `preset` | none | projectOpen | yes | Arrange the Studio's panes by a preset: capcut (the default — media, details and player across the top, the timeline below), timeline (a tall timeline), player (a big player), classic (the FP2-4 arrangement). The layout picker button at the top right of the Studio tab lists the same presets. |
+| `studio.setLayout` *(plugin: studio)* | `preset` | none | projectOpen | yes | Arrange the Studio's panes by a preset: capcut (the default — media, details and player across the top, the timeline below), timeline (a tall timeline), player (a big player), classic (the pool left, the player over the details right, the timeline below). The layout picker button at the top right of the Studio tab lists the same presets. |
 | `studio.setSplit` *(plugin: studio)* | `path` `sizes` | none | projectOpen | yes | Set the fractions of one split of the layout tree (path = child indexes from the root; sizes = one fraction per child, normalised to sum 1, none below 0.1). A divider drag commits this once on release. |
 | `studio.swapPanes` *(plugin: studio)* | `a` `b` | none | projectOpen | yes | The two panes trade places in the layout (dragging a pane's title onto another pane does this). |
 
 ## `recipes.*`
 
-Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placeholders fill from `params` at apply time; `{{$N.field}}` reads step N's result (how a later step uses the node id an earlier step created). The built-in `recipe.imageBatch` (params `prompt`, `count`) expands to add/prompt/run triplets. `recipes.save` captures the ACTION LOG, whose params are summarized — it refuses steps carrying a masked `<secret>`, and long strings may have been truncated, so review saved steps.
+A recipe is a saved sequence of commands. `{{param}}` placeholders fill from `params` at apply time; `{{$N.field}}` reads step N's result (how a later step uses the node id an earlier step created). The built-in `recipe.imageBatch` (params `prompt`, `count`) expands to add/prompt/run triplets. `recipes.save` captures the ACTION LOG, whose params are summarized — it refuses steps carrying a masked `<secret>`, and long strings may have been truncated, so review saved steps.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -483,7 +489,7 @@ Phase 10 (P10.4): a recipe is a saved sequence of commands. `{{param}}` placehol
 | `system.snapshot` | — | none | always | yes | The one JSON to orient on: project, the open canvas graph (or null), active runs with status/progress/cancellable, engine mode, test mode, queue slots, ingest depth, the busy counter and the schema version. |
 | `system.status` | — | none | always | yes | A quick health snapshot: engine mode, test mode, busy counter, the visible tab, whether a project/canvas is open, and the command count. |
 
-## `debug.*` (2026-09-18)
+## `debug.*`
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |

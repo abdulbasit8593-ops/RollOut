@@ -1,28 +1,26 @@
 ---
 name: bcv-handbook-generation-providers
-description: The generation-provider architecture of B-Roll Canvas (FP1-1) — the gen-kit / provider-plugin split, the GenerationProvider contract with the kit-owned poll loop, models.json capabilities driving ports and rules, the node-type factory with v6 aliases, the runtime seam for money-path questions, the I15 isolation wall, and the write-a-provider-in-an-afternoon walkthrough; use when adding a provider, touching generation plumbing, or asking what a model can do.
+description: The generation-provider architecture of B-Roll Canvas — the gen-kit / provider-plugin split, the GenerationProvider contract with the kit-owned poll loop, one job per Run click with references on the wire, the provider ref on cards and the four flow.* media commands, models.json capabilities driving ports and rules, the node-type factory, the runtime seam for money-path questions, the I15 isolation wall, and the write-a-provider-in-an-afternoon walkthrough; use when adding a provider, touching generation plumbing, or asking what a model can do.
 ---
 
 # Generation providers
 
-Since FP1-1 the app's generation stack is split in two:
+## Purpose
 
-- **The gen-kit** (`src/plugins/gen-kit/`) — everything provider-agnostic:
-  batches, result cards, piles, curation, rearrange, the run/queue plumbing,
-  the media-plane writes, the `gen.*` commands, and the machinery on this
-  page: the provider contract, the registry, the poll loop, the catalog.
-  (The generator UI shells — ImageGenNode/VideoGenNode and the model picker —
-  live in `src/canvas/`, named by the manifests and resolved by the host;
-  they read the catalog through the kit and are shared by every provider.)
-- **A provider plugin** (`src/plugins/google-flow-nodes/` is the reference) —
-  everything specific to one service: the wire client, the `models.json`
-  catalog, the settings (including the dangerous test-mode switch), the
-  Settings section, docs. Pack invariant **I15** is the wall:
-  `tests/providerIsolation.test.ts` greps every core file for provider
-  vocabulary and fails the gate on a leak.
+A **provider** is the service that turns a prompt into pixels — an image or a video. Google Flow is the provider that ships with the app; Higgsfield or HeyGen would be more of them. The app must be able to add a provider without touching the canvas, the queue, the run registry, the undo history or the media plane, and it must never learn one provider's vocabulary in its core code.
 
-A "provider" is the thing that turns a prompt into pixels — Google Flow today;
-Higgsfield or HeyGen tomorrow, as plugins with the same shape.
+We achieve that with a split. The **gen-kit** (`src/plugins/gen-kit/`) holds everything that is the same for every provider: the run and queue plumbing, result cards, batches, piles and curation, the media-plane writes, the `gen.*` commands, and the machinery this page describes — the provider contract, the registry, the poll loop, the catalog. A **provider plugin** (`src/plugins/google-flow-nodes/` is the reference) holds everything that belongs to one service: the wire client, its `models.json` catalog, its settings (including the dangerous test-mode switch), its Settings section and its docs.
+
+The wall between the two is invariant **I15**: nothing provider-specific may live outside the provider's folder. `tests/providerIsolation.test.ts` greps every core file for provider vocabulary (case-insensitive, marketing labels included) and fails the gate on a leak; a whitelist row needs a written reason.
+
+The contract between the kit and a provider is small on purpose: a provider implements *submit → poll → download* and nothing else. The kit drives that loop, so cancellation, timeouts and progress behave identically for every provider by construction. One click on Run is ONE job whatever the quantity; references ride the request as handles; every result card remembers which provider made it, so the provider's own commands can act on the card later.
+
+## The split
+
+- **The gen-kit** (`src/plugins/gen-kit/`) — provider-agnostic: batches, result cards, piles, curation, the run/queue plumbing, the media-plane writes, the `gen.*` commands, the provider contract, the registry, the poll loop, the catalog. The generator UI shells — ImageGenNode / VideoGenNode and the model picker — live in `src/canvas/`, are named by the manifests and resolved by the host; they read the catalog through the kit and are shared by every provider.
+- **A provider plugin** (`src/plugins/google-flow-nodes/` is the reference) — specific to one service: the wire client (`client.ts`), the `models.json` catalog, the settings (`settings.ts`), the Settings section (`GoogleFlowSection.tsx`), the media commands (`media.ts`), docs.
+
+The gen-kit is a library folder under `src/plugins/`, not a registered plugin of its own: the `gen.*` commands register with the core bus, and the generator node types register through the provider plugin using the kit's factory.
 
 ## The contract (`src/plugins/gen-kit/provider.ts`)
 
@@ -37,120 +35,89 @@ interface GenerationProvider {
   download(jobId, signal): Promise<Blob>;        // the first item
   downloadAll?(jobId, signal): Promise<ProviderBatch>;  // the whole row: { expected, items[{ blob, poster?, provider? }], errors[], refs? }
   cancel?(jobId): Promise<void>;                 // best-effort courtesy
-  pollIntervalMs?; pollTimeoutMs?;
+  pollIntervalMs?; pollTimeoutMs?;               // defaults 2500 ms and 10 min
 }
 ```
 
-**The kit owns the loop.** `runProviderJob(provider, req, ctx)` drives
-submit → poll → download: cadence, the TIMEOUT deadline (a hanging poll is
-raced against it, so a dead service cannot stall a job forever), abort
-handling (the courtesy `cancel()` fires once on abort or timeout — never
-after the job already completed), and progress heartbeats (each poll feeds
-the run, so a long queue never looks stalled). A provider never sleeps,
-loops, or touches the canvas/queue/storage — this is what makes cancellation
-behave identically for every provider *by construction*.
+**The kit owns the loop.** `runProviderJob(provider, req, ctx)` drives submit → poll → download: the cadence, the TIMEOUT deadline (a hanging poll is raced against it, so a dead service cannot stall a job forever), abort handling (the courtesy `cancel()` fires once on abort or timeout — never after the job already completed, because cancelling a finished, billed job could make a provider delete the asset), and progress heartbeats (each poll feeds the run, so a long queue never looks stalled). A provider never sleeps, loops, or touches the canvas, the queue or storage — that is what makes cancellation behave identically for every provider *by construction*.
 
-## Batches and references (2026-09-08)
+The registry (`src/plugins/gen-kit/registry.ts`) holds providers by id together with their **transport** (the provider's execution adapter, built on `runProviderJob` plus its own post-processing such as pixel inspection and posters). A second registration of the same id is a terminal error — two plugins claiming `google-flow` is a configuration bug the user must see.
 
-**One Run click = ONE job.** `GenRequest.count` is the quantity the user
-chose (1–4). The kit's `runProviderBatch` drives one submit → poll →
-`downloadAll` and hands back a `ProviderBatch`: the delivered items in order,
-one error string per refused or missing slot, and `refs` (which reference,
-by wire index, got which provider media id). The engine's
-`generateImageBatch` / `generateVideoBatch` open ONE run and ONE queue slot
-per batch; `genFeature.runBatchIntoCards` fills the N cards from the N slots
-(a missing slot fails its card with the reason). A transport without
-`generateBatch` (the placeholder painter) is called N times — the kit hides
-that difference from the cards.
+## One Run click = one job
 
-**References** ride the request as `GenRef { handle, providerMediaId?, nodeId }`:
-ingredients in `refs`, a frames-mode video's start / end in `frames`. The
-provider decides how they travel (bytes, or the id it already holds). When
-the job reports the ids it assigned, the kit stamps `provider` on the
-reference cards so the next run sends ids only.
+`GenRequest.count` is the quantity the user chose (1–4). The kit's `runProviderBatch` drives ONE submit → poll → `downloadAll` and hands back a `ProviderBatch`: the delivered items in order, one error string per refused or missing slot, and `refs` (which reference, by wire index, got which provider media id). The engine's `generateImageBatch` / `generateVideoBatch` open ONE run and ONE queue slot per batch; `genFeature.runBatchIntoCards` fills the N cards from the N slots — a missing slot fails *its* card with the provider's reason, the delivered slots stay ready. A transport without `generateBatch` (the placeholder painter) is called N times inside that one job; the kit hides the difference from the cards.
 
-**The provider ref** (`ProviderMediaRef { id, mediaId, projectId?, tileId? }`,
-`src/types.ts`, schema v9 stamp-only) is provider-neutral by name: core
-stores it and shows the provider's own commands (by their titles) on cards
-that carry it — `commandTitle()` / `hasCommand()` in `src/commands/ui.ts`
-keep provider words out of core (I15). `src/canvas/placeBeside.ts` places a
-provider's re-download right of its source card.
+**References** ride the request as `GenRef { handle, providerMediaId?, nodeId }` (`src/plugins/gen-kit/transport.ts`): ingredients in `refs`, a frames-mode video's start / end in `frames`. The provider decides how they travel — the bytes, or the id it already holds — and reads bytes through `readHandleBytes` (an upload is a legitimate whole-media read; the media-plane rule "nothing fetches whole media for DISPLAY" is untouched). When the job reports the ids it assigned, the kit stamps `provider` on the reference cards, so the next run sends ids only.
+
+**The provider ref** — `ProviderMediaRef { id, mediaId, projectId?, tileId? }` in `src/types.ts` — is a provider-neutral field on result and asset cards. Core stores it and offers the provider's own commands on cards that carry it by their *titles*: `commandTitle()` / `hasCommand()` in `src/commands/ui.ts` keep provider words out of core (I15), and a disabled plugin removes the menu rows automatically. The reference plugin registers four such commands in `media.ts`:
+
+| Command | What |
+| --- | --- |
+| `flow.uploadMedia {nodeId}` | put a ready image card into the open Flow project; the card gets its `provider` ref |
+| `flow.downloadOptions {nodeId}` | the qualities the provider offers for this card (some priced) |
+| `flow.downloadMedia {nodeId, quality, allowPaid?}` | fetch the card at a quality; the bytes land as a NEW asset card right of the source (`placeAssetBeside` in `src/canvas/placeBeside.ts`) carrying the same provider ref |
+| `flow.pickDownload {nodeId}` | the quality menu — a priced choice asks first |
 
 ## The catalog (`models.json`)
 
-Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?,
-capabilities, ui? }`. It is zod-validated at plugin load — a bad entry is a
-**terminal error naming the field**, never a crash. Two rules with teeth:
+Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?, capabilities, ui? }`. It is zod-validated at plugin load (`parseModelCatalog`) — a bad entry is a **terminal error naming the field**, never a crash. Two rules with teeth:
 
-- `id` is the **app model id** and is stable by contract: it enters the
-  Phase-12 duplicate-request fingerprint (runKey), so renaming one silently
-  orphans stored duplicate hints.
-- `capabilities` (aspects, durations, frame slots, reference rules, maxBatch)
-  drive everything: the generator node type's ports (the kit factory), the
-  video-reference legality rule, the duration menus, and `nodes.describe` —
-  the factory stamps a `models` block (app id, label, tier, capabilities;
-  never wire ids) onto each generator manifest, so agents learn what
-  `data.model`/`data.videoModel` may legally be. Core never spells a model
-  id — `src/plugins/gen-kit/catalog.ts` answers every model question from
-  the ACTIVE provider's catalog.
+- `id` is the **app model id** and is stable by contract: it enters the duplicate-request fingerprint (the `runKey`), so renaming one silently orphans stored duplicate hints. `wireId` is what goes on the wire; `testModeWireId` is the cheap stand-in while the provider's test mode is on. Neither ever leaves the provider.
+- `capabilities` (aspects, durations, frame slots, reference rules, `maxBatch`) drive everything: the generator node type's ports (the kit factory), the video-reference legality rule, the duration menus, and `nodes.describe` — the factory stamps a `models` block (app id, label, tier, capabilities; never wire ids) onto each generator manifest, so agents learn what `data.model` / `data.videoModel` may legally be. Core never spells a model id: `src/plugins/gen-kit/catalog.ts` answers every model question from the ACTIVE provider's catalog, and an unknown id falls back to the kind's default entry, then to the CHEAPEST tier — never to whatever sits first in the file.
+
+The optional `ui` block (`iconLetter`, `credits`, `badge`, `tags`, `description`) is presentation for the picker — data, never wire.
 
 ## Node types from the factory
 
-`registerProviderNodeTypes(provider, { namespace, image, video, aliases })`
-builds `<ns>.imageGen` / `<ns>.videoGen` manifests from the catalog and
-registers them (plus the retired-id ALIASES — the v6 one-version bridge that
-keeps old documents, saved recipes and fixtures resolving). The UI shells are
-the shared components; a provider ships zero React to get working generators.
+`registerProviderNodeTypes(provider, { namespace, image, video, aliases })` (`src/plugins/gen-kit/nodeTypes.ts`) builds the `<ns>.imageGen` / `<ns>.videoGen` manifests from the catalog and registers them, together with a NAMESPACED connection predicate (`<ns>.videoRefsAllowed`: a video reference is legal exactly when the selected model's capabilities say so and the node is in ingredients mode). The declared default model ids are checked against the catalog at registration — a default that misses is terminal. `aliases` are retired ids that must keep resolving for one schema version (the reference plugin maps `imageGen` / `videoGen` onto `flow.imageGen` / `flow.videoGen`, so older documents, saved recipes and fixtures keep loading). The UI shells are the shared components: a provider ships zero React to get working generators. `generatorTypeId(kind)` tells the kit which ids are registered, so nothing in the kit hardcodes a namespace. The function returns the disposer a deactivating plugin calls.
 
 ## The runtime seam (`src/plugins/gen-kit/runtime.ts`)
 
-Core's three money-path questions — *is test mode on? how wide is the queue?
-what word arms spending?* — are answered by `providerRuntime()`, which the
-provider plugin configures from its own live settings. With no provider the
-answers are the safe ones (test mode on; nothing can spend).
+Core's three money-path questions — *is test mode on? how wide is the queue? what word arms spending?* — are answered by `providerRuntime()`, which the provider plugin configures from its own live settings (`configureProviderRuntime`). With no provider the answers are the safe ones: test mode on, nothing can spend. The reference plugin's test mode is a `dangerous` setting: turning it off means typing `SPEND`, and only the Settings tab may set its dangerous value.
 
-## Write the Higgsfield plugin in an afternoon
+## Write the next provider in an afternoon
 
-1. **Copy the folder**: `src/plugins/google-flow-nodes` → `src/plugins/higgsfield-nodes`.
-   Manifest: `id: "higgsfield-nodes"`, `namespace: "higgs"`, your settings
-   (keep a `testMode` with a `dangerous` confirm word if requests cost money).
-2. **Transcribe your catalog** into `models.json`: your model ids, wire ids,
-   capabilities. Run the app once — a bad entry fails loudly with the field name.
-3. **Implement the client**: `submit` posts your wire request and returns your
-   job id; `poll` maps your job states onto `queued|running|done|failed`
-   (remember the result URL on `done` so `download` reads no extra wire);
-   `download` fetches the bytes — and `downloadAll` the whole row when your
-   service answers a quantity with one job (send `req.count`; map your
-   per-item failures into `errors`). Throw `GenApiError` with the standard codes
-   (`NOT_CONFIGURED`, `HTTP`, `JOB_FAILED`, `BAD_RESPONSE`, `NETWORK`) — cards
-   and the Terminal render them for free.
-4. **Register from `activate()`** (never at module evaluation — a disabled
-   plugin must actually be disabled): export arm functions that register and
-   return disposers, call them in `activate()`, and return the combined
-   disposer as your Deactivate. The reference plugin's shape:
-   `armHiggsfieldProvider()` (registers provider + transport +
-   `configureProviderRuntime`) and `armHiggsfieldNodeTypes()`
-   (`registerProviderNodeTypes(provider, { namespace: "higgs", ... })` —
-   no aliases; those are only for renames).
-5. **Add to CORE_PLUGINS** (or ship as an installed plugin), write
-   `docs/index.md`, run `npm run check`. The picker, `nodes.describe`
-   (including your models block) and the engine chip render your catalog
-   with zero further edits. Two places still spell the `flow.` type ids
-   today — the dock's ghost buttons and the canvas context menus — so a
-   second provider's generators appear there only after the FP1-5 dock
-   work generalizes them (logged in chapter 17).
+1. **Copy the folder**: `src/plugins/google-flow-nodes` → `src/plugins/higgsfield-nodes`. Manifest: `id: "higgsfield-nodes"`, `namespace: "higgs"`, your settings (keep a `testMode` with a `dangerous` confirm word if requests cost money).
+2. **Transcribe your catalog** into `models.json`: your model ids, wire ids, capabilities. Run the app once — a bad entry fails loudly with the field name.
+3. **Implement the client**: `submit` posts your wire request and returns your job id; `poll` maps your job states onto `queued | running | done | failed` (remember the result URL on `done` so `download` reads no extra wire); `download` fetches the bytes — and `downloadAll` the whole row when your service answers a quantity with one job (send `req.count`; map your per-item failures into `errors`). Throw `GenApiError` with the standard codes (`NOT_CONFIGURED`, `HTTP`, `TIMEOUT`, `JOB_FAILED`, `BAD_RESPONSE`, `NETWORK`) — cards and the Terminal render them for free.
+4. **Register from `activate()`** — never at module evaluation, because a disabled plugin must actually be disabled. Export arm functions that register and return disposers, call them in `activate()`, and return the combined disposer as your Deactivate. The reference plugin's shape: `armGoogleFlowProvider()` (registers the provider + transport and calls `configureProviderRuntime`) and `armGoogleFlowNodeTypes()` (`registerProviderNodeTypes(provider, { namespace: "flow", ... })`). A new provider needs no aliases — those are only for renames.
+5. **Add it to the core plugin list** (`src/plugins/registerCore.ts`) or ship it as an installed plugin, write `docs/index.md`, run `npm run check`. The picker, `nodes.describe` (including your models block), the engine chip and the bottom dock's generator buttons render your catalog with zero further edits.
 
-What you inherit without writing it: the queue and its priorities, runs +
-cancellation + the Processes tab, batches/piles/curation/rearrange, undo,
-the duplicate-request hint, placeholder mode, and the I15 wall that keeps
-your vocabulary inside your folder.
+What you inherit without writing it: the queue and its priorities, runs + cancellation + the Processes tab, batches / piles / curation, undo, the duplicate-request hint, placeholder mode, and the I15 wall that keeps your vocabulary inside your folder.
 
-## The honest limits (today)
+## Decisions
 
-- ONE active provider drives the engine (`flow` mode = the first registered
-  provider). Multi-provider selection is a later pack.
-- The gen-kit is a library folder, not yet a registered plugin of its own —
-  `gen.*` commands still register with the core bus (names unchanged; the
-  kit's plugin-ification is logged as deferred in chapter 17).
-- References are not sent on the wire for Google Flow (its plugin docs carry
-  the caveat verbatim).
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The KIT owns the poll loop; a provider only implements submit / poll / download | cancellation, timeouts and progress behave the same for every provider by construction | a provider-owned promise per job (every provider re-implements abort and timeout) |
+| The kit keeps its TRANSPORT as the internal execution seam and adapts a `GenerationProvider` into it | the engine, the queue and `genFeature` stay unchanged and characterization-tested; providers still get the small contract | rewriting the engine onto the provider shape (risk without benefit) |
+| The gen-kit is a library folder, not a registered plugin; `gen.*` stay on the core bus | zero churn in the command roster and the recipes | moving `gen.*` into a plugin (a roster split and a recipe re-plumb for no user-visible gain) |
+| Registration lives in `activate()` through arm functions that return disposers | disabling a provider must disable it — its generators become I20 placeholders and Run cannot reach the wire | registering at module evaluation with a disable check inside the client |
+| The engine's `flow` mode resolves the FIRST registered provider | a single-provider world with no provider string in the kit (I15) | a kit-side `google-flow` literal; a provider-selection UI |
+| A second registration of the same provider id is a terminal error | two plugins claiming one id is a configuration bug the user must see | silent last-writer-wins |
+| `models.json` ids are APP ids and stable; they enter the `runKey` | renaming one silently orphans stored duplicate hints | hashing the wire string (private to the client, and test mode collapses every model onto one wire id) |
+| The `runKey` hashes the app model id + testMode + engineMode, never the wire string | the wire mapping stays private to the one file that talks HTTP; a test-mode duplicate is not a real-money duplicate | exporting the wire model from the client; ignoring test mode |
+| A bad catalog entry is a terminal error naming the field | a provider author fixes it in one read; a half-loaded catalog would hide a premium model behind a typo | crashing; skipping the entry |
+| `modelEntry`'s last resort is the CHEAPEST tier; a declared default missing from the catalog is terminal at registration | a silent fallback that picks whatever sits first is a money bug | first-entry fallback; a runtime warning nobody reads before spending |
+| The `ui` block lives in `models.json` | the picker is catalog-driven; presentation is data, never wire | a parallel picker-info table (two sources of truth) |
+| The video-reference predicate is NAMESPACED per provider and registered / unregistered by the factory | two providers must never clobber each other's connection rule; a predicate must die with its plugin | one global predicate (last writer wins silently) |
+| ONE Run click = ONE provider job whatever the quantity (`count` → the wire quantity); the queue counts jobs | the provider's ×N is one generation returning one row — N requests spent N queue slots and could not honour idempotency | N jobs merged afterwards; a kit-level coalescer over single requests |
+| A slot the provider could not deliver fails ITS card with the reason; the delivered slots stay ready | a partial row is normal (a refused tile); failing the whole batch would throw away paid results | all-or-nothing batches; silently deleting the missing cards |
+| References ride as `GenRef { handle, providerMediaId?, nodeId }`; the PROVIDER decides bytes-vs-id and reads bytes through `readHandleBytes` | the kit stays provider-agnostic yet a provider that already holds the media must not re-upload; an upload is a legitimate whole-media read | uploading every reference on every run; a kernel bytes API |
+| `ProviderMediaRef` is a provider-NEUTRAL field on result and asset cards | core must store where a card came from so the provider's commands can act, without learning provider vocabulary | a `flowMediaName` field (an I15 leak); a side table in the plugin's database (a card copied to another canvas would lose it) |
+| Core offers the provider's doors by `commandTitle()` / `hasCommand()` | the labels are the plugin's own titles, so core spells no provider name and a disabled plugin removes the rows automatically | a menu-contribution registry for two items |
+| A quality download lands as a NEW asset card right of the source | the original stays untouched (I16 — bytes never change); the screenshot placement is the proven model | replacing the card's bytes; a child pile |
+| The courtesy `cancel()` fires on abort or timeout but never after the job completed server-side | cancelling a finished, billed job could make a provider delete the asset | cancelling unconditionally |
+| Every poll is raced against the remaining deadline | a wire that accepts the connection and never answers must still TIMEOUT instead of parking the run "generating" forever | trusting the provider's poll to return |
+| The provider's settings live under ITS plugin id; test mode is a `dangerous` setting disarmed by typing `SPEND` and defaults ON | the money path must never flip by accident; only the Settings tab may set a dangerous value | kernel-level provider settings |
+| The Documents tab's model vocabulary is a WHITELISTED I15 exception | those words are values in persisted user documents (a script format), not provider wiring | renaming the document format (rewrites user data for a lint) |
+| The canvas context-menu branches in `FlowCanvas.tsx` still spell `flow.imageGen` / `flow.videoGen` | the dock is registry-driven; the menu branches wait for a second provider to need them | rewriting the canvas menu without a second provider |
+
+## The honest limits
+
+- ONE active provider drives the engine (`flow` mode = the first registered provider). Multi-provider selection is later work.
+- The gen-kit is a library folder, not a registered plugin of its own — `gen.*` commands register with the core bus.
+- `GenRequest.extras` preserves unknown per-provider node settings end to end, but no provider declares an `extrasSchema` and no UI renders one.
+- The generator cards' aspect chips, batch maximum and the frames / ingredients toggle still read shared tables; durations, video references and model lists are catalog-driven.
+- `flow.uploadMedia` takes images only; video references are not plumbed on the reference provider (its own docs carry the caveat).
+- The canvas context menus spell the reference provider's generator ids; a second provider's generators appear in the dock but not in those menu branches.

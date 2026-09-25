@@ -125,7 +125,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     {
       name: "inspector.setTab",
       title: "Inspector tab",
-      description: "Show the Inspector's details block (UNDER the preview since 2026-09-17) on its Details tab (name, tags, provenance, library metadata) — or the Edit tab when a plugin contributes edit sections (the core trim moved to the canvas timeline, the speed to the Adjust panel). Expands the block.",
+      description: "Show the Inspector's details block (under the preview) on its Details tab (name, tags, provenance, library metadata) — or the Edit tab when a plugin contributes edit sections (the core trim moved to the canvas timeline, the speed to the Adjust panel). Expands the block.",
       params: z.object({ tab: z.enum(["edit", "details"]).describe("edit | details") }),
       undo: "none",
       availableWhen: "always",

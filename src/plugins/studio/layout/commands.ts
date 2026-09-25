@@ -36,7 +36,7 @@ export function registerLayoutCommands(ctx: PluginContext): void {
     {
       name: "setLayout",
       title: "Studio layout preset",
-      description: "Arrange the Studio's panes by a preset: capcut (the default — media, details and player across the top, the timeline below), timeline (a tall timeline), player (a big player), classic (the FP2-4 arrangement). The layout picker button at the top right of the Studio tab lists the same presets.",
+      description: "Arrange the Studio's panes by a preset: capcut (the default — media, details and player across the top, the timeline below), timeline (a tall timeline), player (a big player), classic (the pool left, the player over the details right, the timeline below). The layout picker button at the top right of the Studio tab lists the same presets.",
       params: z.object({ preset: z.enum(LAYOUT_PRESETS.map((p) => p.id) as [string, ...string[]]).describe("a preset id from studio.getLayout") }),
       ...viewing,
     },

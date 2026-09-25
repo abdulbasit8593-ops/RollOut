@@ -1,26 +1,66 @@
 ---
 name: bcv-plugin-sequence-node
-description: Explains the sequence card of B-Roll Canvas (2026-09-17) — a multi-track timeline that lives on the canvas among the videos it is made of; right-click a card → Edit in sequence ▸ (a new one, or any sequence card by name), double-click the card to make it current, the strip under the canvas and the Studio edit the same document, and a compound made from it in the Studio stays linked; use when working with sequences on the canvas or cutting several videos into one from an agent.
+description: Explains the sequence card of B-Roll Canvas — a multi-track timeline that lives on the canvas among the videos it is made of; right-click a card → Edit in sequence ▸ (a new one, or any sequence card by name), double-click the card to make it current, the strip under the canvas and the Studio edit the same document, and a compound made from it in the Studio stays linked until it is edited inside; use when working with sequences on the canvas or cutting several videos into one from an agent.
 ---
 
 # Sequence node
 
-**What it is.** A **sequence card** is a timeline on the canvas. It has tracks, clips, the grade, keyframes — everything the Studio's timeline has — because its document *is* a Studio document (stored in `broll-studio`, tagged `origin { canvasId, nodeId }`). The card shows its clips' posters fanned like a deck, its length, clip and track counts, and a **current** ring when the strip under the canvas shows it.
+## Purpose
 
-**Making one.** Right-click a ready video, image or audio card (or a batch) → **Edit in sequence ▸** → **New sequence**: a card appears to the right of the first one with the videos as clips on the main track (audio cards go on the audio track), a video's trim and speed carried over. The strip under the canvas opens on it (Ctrl+R hides / shows the strip). The **+** on the strip makes an empty card in the middle of the view and asks which videos to add (a popup with tiles and checkboxes — the order you tick is the order they land).
+The canvas is the thinking and generating brain of the app: models and providers are nodes on it, and clips appear there while they are still generating. A **sequence card** lets the user make a fast, on-the-spot edit right where the clips are — put one clip over another as B-roll, order a few clips, trim them — without leaving for the Studio. The Studio remains the main editor and its timeline THE main timeline; a sequence card is the quick sketch beside the material.
 
-**Editing it.** Double-click the card: it becomes the **current sequence** — the strip shows its timeline, the Inspector's preview aside shows its **player** (the Studio's compositor with ⏮ ▶ ⏭). Right-click other cards → **Edit in sequence ▸** and pick a sequence card by name (● marks the current one) to append them; dropping a card ON a sequence card does the same. Wire a video into the card's left port: it joins too. On the strip everything the Studio does works: more tracks, drops of cards from the canvas, split, trim, the grade, compound clips.
+We want a sequence card to be a real timeline (tracks, clips, the grade, keyframes — everything the Studio's timeline has), to be edited in two places without drifting (the strip under the canvas and the Studio tab), and to reach the Studio's main timeline as a *subproject*: a compound clip that follows the canvas sequence until the user opens it in the Studio and edits the clips inside — from that first edit on, the compound is its own composition.
 
-**In the Studio.** Media › **Subprojects** lists every sequence made on a canvas as a compound entry (the stacked-cards look, the ▣ badge with its clip count). Drag one onto a Studio timeline: it lands as a **linked compound clip** — edit the sequence on the canvas (or in its own Studio tab: the tabs row lists canvas sequences too, with the stack icon) and every linked compound refreshes; the link is `Clip.linkedSequenceId`. Right-click a linked compound → **Open the linked sequence**.
+We achieve this with ONE timeline engine: the card's document IS a Studio document (stored in `broll-studio`, tagged `origin { canvasId, nodeId }`), created through the Studio's store and edited through `studio.*` commands. The plugin adds the node type `seq.sequence`, the `sequence` data type, five `seq.*` commands, rows in a card's right-click menu (`ctx.nodeMenus.add`), the Inspector's preview for the card (`ctx.inspector.registerPreview` — the Studio's player), and one automatic gesture: a video wired into the card's left port joins its timeline.
 
-**Commands** (`seq.*`; an agent reaches them through `commands.list`):
+## What it is
+
+A **sequence card** is a timeline on the canvas. It has tracks, clips, the grade, keyframes — everything the Studio's timeline has — because its document *is* a Studio document. The card is portrait (a 9:16 deck, 264 × 420): it shows its clips' posters fanned like a deck (up to five), its name, its length, clip and track counts, a bar per track, and a **current** badge when the strip under the canvas shows it. A card whose document is gone shows **Rebuild the timeline**: a click gives it an empty document again (the same card, a new sequence id).
+
+## Making one
+
+Right-click a ready video, image or audio card (or a batch) → **Edit in sequence ▸** → **New sequence** (`seq.create`): a card appears to the right of the first one with the videos as clips on the main track (audio cards go on the audio track), a video's trim and speed carried over; it is selected and current at once, and the strip under the canvas opens on it (Ctrl+R hides / shows the strip). The **+** on the strip makes an empty card in the middle of the view (`seq.new`) and asks which videos to add (`seq.pickVideos`: a popup with tiles and checkboxes — the order you tick is the order they land). Cards are named "Sequence 01", "Sequence 02" … unless you name them.
+
+## Editing it
+
+Double-click the card (`seq.setCurrent`): it becomes the **current sequence** — the strip shows its timeline, the Inspector's preview aside shows its **player** (the Studio's `Preview` with ⏮ ▶ ⏭; it drives playback only while the canvas shows and the card's document is the active one — one driver app-wide). Right-click other cards → **Edit in sequence ▸** and pick a sequence card by name (● marks the current one) to append them (`seq.addTo`); dropping a card ON a sequence card does the same (FlowCanvas dispatches `seq.addTo` by name — it never imports this plugin). Wire a video into the card's left port: it joins too (`canvas.edgeCreated`). Right-click the card itself: **Open this sequence**, **Add videos…**, **Open in the Studio**. On the strip everything the Studio does works: more tracks, drops of cards from the canvas, split, trim, the grade, compound clips.
+
+## In the Studio
+
+Media › **Subprojects** lists every sequence made on a canvas as a compound entry (the stacked-cards look, the SEQUENCE ribbon, the ▣ badge with its clip count). Drag one onto a Studio timeline: it lands as a **linked compound clip** — edit the sequence on the canvas (or in its own Studio tab: the tabs row lists canvas sequences too, with the stack icon) and every linked compound refreshes; the link is `Clip.linkedSequenceId`. Right-click a linked compound → **Open the linked sequence**. Double-click the compound to open it in isolation and edit the clips inside: the first edit inside cuts the link — the compound and the canvas sequence are different things from then on.
+
+## Commands
+
+`seq.*`; an agent reaches them through `commands.list`:
 
 | Command | Params | What it does |
 | --- | --- | --- |
-| `seq.create` | `nodeIds`, `name?` | a sequence card beside the first video with the videos as clips; current at once |
+| `seq.create` | `nodeIds`, `name?` | a sequence card beside the first video with the videos as clips; current at once (one undo step) |
 | `seq.new` | `pos?`, `name?`, `pick?` | an empty card (the strip's +); `pick` (default true) opens the Add videos popup |
-| `seq.addTo` | `nodeIds`, `sequenceNodeId?` | append videos / audio to a card's timeline (the current one by default) |
-| `seq.setCurrent` | `nodeId` | make a card current: the strip and the Inspector show it |
+| `seq.addTo` | `nodeIds`, `sequenceNodeId?` | append videos / audio to a card's timeline (the current one by default; NOT_FOUND when there is none) — through `studio.addClips` / `studio.dropClips`, one step in the Studio's history |
+| `seq.setCurrent` | `nodeId` | make a card current: the strip and the Inspector show it (`studio.openCanvasSequence` + `inspector.reveal`) |
 | `seq.pickVideos` | `sequenceNodeId?` | UI-only: the Add videos popup |
 
-**Honest limits.** Deleting the card keeps its timeline (Media › Subprojects still lists it, marked *card gone*; the Studio's tabs open it). A card cannot be dropped into its own timeline. The card's name and the sequence's name are one (rename the sequence: the tab under the canvas, or `studio.renameSequence`).
+## Decisions
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The sequence card is its own core plugin (`sequence-node`, namespace `seq`) that IMPORTS the Studio's stores on purpose; its document is a Studio document tagged with the card | One timeline engine — two would drift; the Studio's commands, history and player work on the card's document unchanged | A node type inside the Studio plugin; a copy of the timeline model |
+| The Studio duck-types a sequence card on `data.sequenceId`, never on the type id; FlowCanvas dispatches `seq.addTo` by name behind `hasCommand` | Neither core nor the Studio may name this plugin; disabling it removes the door | A type literal in the Studio or FlowCanvas |
+| Menu rows come through `ctx.nodeMenus.add`, the preview through `ctx.inspector.registerPreview` | A contribution, never a type literal in FlowCanvas / InspectorPanel | `hasCommand` checks in core for every row |
+| ONE row, "Edit in sequence ▸", whose flyout lists a new sequence and every sequence card of this canvas (● = the current one) | Appending to a named card must not need making it current first | Two rows ("new" / "add to current") |
+| A compound made from a canvas sequence is LINKED (`Clip.linkedSequenceId`); a store subscription refreshes its nested tracks without a history step; cycles and self-links are skipped; a clip that is open in isolation is skipped | Changes on either side show on the other; a refresh under the user's hands would throw an edit away | Live resolution through other documents; a copy that never updates |
+| The FIRST edit inside an opened compound CUTS the link; opening and closing unchanged keeps it | Once the clips inside are edited in the Studio, the compound and the canvas sequence become two different things | Detaching on open; merging both sides |
+| The Inspector plays the sequence (the Studio's `Preview`, active only on the canvas and only for the active document); the strip has no player | One driver app-wide; the Inspector IS the video player | Two players |
+| A card whose document is gone shows "Rebuild the timeline" and gets an EMPTY document again (the same card, a new id) — never a dead card | Closing a Studio tab must not kill the card; a card must always be usable | Deleting the card with its document |
+| The card is portrait (264 × 420) with the posters fanned as a deck | A 9:16 deck reads as "a stack of clips" at a glance and matches the app's b-roll format | A landscape card |
+| The card's name and the sequence's name are one | Two names for one thing would drift | A separate card label |
+| The Add videos popup is the app's dialog (`ctx.ui.dialog`) with tiles, checkboxes and the tick order | Every prompt in the app's own style, closable by ×, Escape and a click outside; the order matters for a timeline | A browser prompt; an unordered multi-select |
+| `seq.setCurrent` selects the card, opens the strip on its document and reveals the Inspector's preview without the subpanel | One gesture puts the timeline and the player in front of the user | Opening the Studio tab |
+
+## Honest limits
+
+- Deleting the card leaves its timeline in `broll-studio` until the canvas is next opened (Media › Subprojects shows it as *CARD GONE* meanwhile); the sweep on canvas open (`cleanupStaleCardSequences`) removes orphans.
+- A card cannot be dropped into its own timeline.
+- The card's name and the sequence's name are one (rename the sequence: the tab under the canvas, or `studio.renameSequence`).
+

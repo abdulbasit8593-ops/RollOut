@@ -35,9 +35,9 @@ paths (`ephemeral` handles render the poster, warn on play).
 **C15 Engine safety** — testMode default true; Lite pin; picker "lies" by design;
 the Settings credit-spend confirm does not exist yet — Phase 7 (P7.2.4) CREATES it
 (today the only switch is the Terminal `EngineChip`, no confirm); §0 item 5 always.
-**C16 References aren't on the wire** — nothing may claim otherwise in snapshots or
-Processes.
-**C17 Terminal cap 600** — audit data lives in action log + run history, never only
+**C16 References ride the request as `GenRef`s** (`refs` / `frames`; the provider decides
+bytes-vs-id) — snapshots and Processes must say exactly what was sent, never more.
+**C17 The Terminal is a bounded ring (2500 lines, the oldest non-error evicted first)** — audit data lives in action log + run history, never only
 the terminal.
 **C18 Ids** — keep `newId`; fix hand-rolled stragglers (`takeScreenshot`)
 opportunistically.

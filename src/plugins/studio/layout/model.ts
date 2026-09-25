@@ -48,7 +48,7 @@ export const LAYOUT_PRESETS: readonly LayoutPreset[] = [
   {
     id: "classic",
     name: "Classic",
-    hint: "the pool left, the player over the details right, the timeline below (the FP2-4 layout)",
+    hint: "the pool left, the player over the details right, the timeline below (the earlier arrangement)",
     root: split("column", [split("row", [pane("media"), split("column", [pane("player"), pane("details")], [0.6, 0.4])], [0.56, 0.44]), pane("timeline")], [0.52, 0.48]),
   },
 ];

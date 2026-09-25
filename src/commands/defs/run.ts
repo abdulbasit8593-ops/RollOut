@@ -85,7 +85,7 @@ export function registerRunCommands(bus: CommandBus): void {
       name: "run.show",
       title: "Show run",
       description:
-        "Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId since Phase 12 (the card menu's Show run).",
+        "Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId (the card menu's Show run).",
       params: z.object({ runId: z.string().describe("run id (a card's data.runId, run.* events, get_runs)") }),
       result: z.object({ where: z.enum(["active", "recent", "history"]).describe("where the run was found") }),
       undo: "none",

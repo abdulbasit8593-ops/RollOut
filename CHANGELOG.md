@@ -1,5 +1,14 @@
 # Changelog
 
+This file is the only place history lives. The documentation (`docs/architecture/`, `docs/handbook/`, every plugin's `docs/index.md`) describes the program as it is, with no dates or phases.
+
+## The documentation describes the present (2026-09-25)
+
+- **The architecture guide is rewritten** (`docs/architecture/`, 18 chapters, one per main thing). Every chapter has the same shape: **Purpose** (what the part is for, what we are trying to achieve, how we achieved it), Words you need, How it works, **Decisions** (decision · why · what we rejected — the standing decisions of that part, drawn from the code, the old decision log and the working agreements), Rules that must hold, Where it lives, Things that trip people up, Terms. No migration logs, no phase histories, no dates. The glossary is rebuilt from the chapters' term lists.
+- **The handbook and every plugin's docs page** get a Purpose section and a Decisions table, lose their history markers (phases, dates, "Status" columns), and are re-checked against the code.
+- **Removed** the historical work orders and plans (`docs/FEATURE_PACK_1_PROMPT.md`, `docs/design/plans/`, the FP1 design note, the refs README) — git keeps them. The timeline research note stays as a present-tense design reference.
+- The invariant ledger's stale numbers are corrected (autosave 1.5 s, the Terminal ring 2500, references ride the request as `GenRef`s, the media-plane exceptions the code has).
+
 ## The debug HUD as a game overlay, a loading screen for a canvas, a terminal that reads like one (2026-09-20)
 
 - **F8 shows the debug HUD** (Ctrl+Shift+D never reached the app — the WebView keeps the browser's own chords). It is an overlay in the top-left corner now, over everything, in large monospace type: the numbers are green, amber or red — never on a coloured background — with a bar graph of the last second's frames, and a **"slowest 10 s" row that names what took the time** (a command and its milliseconds, the canvas document load, the LOD flip when zooming across the threshold, unattributed long tasks). Read that row when something hitches.

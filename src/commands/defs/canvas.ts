@@ -385,7 +385,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.renameNode",
       title: "Rename card",
-      description: "Rename a card; its Library twin (libraryItemId) is renamed too. Since FP1-2 the same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override.",
+      description: "Rename a card; its Library twin (libraryItemId) is renamed too. The same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override.",
       params: z.object({ nodeId: z.string().describe("node id"), name: z.string().min(1).describe("new name") }),
       undo: "internal",
       availableWhen: "canvasOpen",

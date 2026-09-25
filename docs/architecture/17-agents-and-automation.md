@@ -1,0 +1,553 @@
+# 17. Agents and automation: the MCP gateway, recipes and the action log
+
+## Purpose
+
+B-Roll Canvas can be driven by a program instead of a person. An *agent* (an AI tool such as Claude Code, or a plain script) reads the app's state, runs its commands and reads its logs — so the app can be operated and diagnosed without a human at the keyboard. This works because of one design choice: every user action is a *command* on one command bus ([chapter 5](05-state-controller-and-storage.md)). If clicking a button is `dispatch("canvas.addTextNote")`, then an agent that can call `dispatch` can do what the button does, with the same validation, the same undo step and the same log entry.
+
+The goal is three-fold. An agent should be able to **operate** the app (add cards, set prompts, run generators, cut a timeline). It should be able to **diagnose** it (read the Terminal, the action log, the performance sampler, the docs). And it should never be able to do something the user could not see or undo.
+
+The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1` (your own computer only) that speaks *MCP* — the Model Context Protocol, a standard way for an AI tool to discover and call another program's *tools*. The server lives in the Rust process ([gateway.rs](../../src-tauri/src/gateway.rs)) and answers nothing itself: it forwards every call into the app window as a Tauri event and waits for the answer. Inside the window a pure *router* ([bridge.ts](../../src/kernel/agent/bridge.ts)) finds the tool and runs it; the fourteen tools ([tools.ts](../../src/agent/tools.ts)) either read kernel state directly or dispatch a command with `source: "agent"`, which is what makes the ⚡ badge appear in the Terminal. Every route except `GET /health` needs a *bearer token* that is freshly generated on each launch and shown in exactly one place, Settings → Agent. Two more pieces complete the picture: *recipes* (saved command sequences an agent or a person can replay) and the *action log* (the record of every command the bus ran, in memory and on disk).
+
+## Words you need
+
+| Term | Meaning |
+| --- | --- |
+| agent | A program (Claude Code, any MCP client, a curl script) that drives the app through the gateway instead of the mouse. |
+| MCP | Model Context Protocol — a JSON-RPC standard through which an AI tool lists and calls another program's *tools*. |
+| tool | One named operation the gateway offers to agents (`get_state`, `dispatch`, …). Not a command: a tool may *call* commands. |
+| JSON-RPC | A tiny request/response format over JSON: `{ "jsonrpc": "2.0", "id", "method", "params" }` in, `result` or `error` out. |
+| gateway | The axum HTTP server inside the Rust process that accepts agent calls on `127.0.0.1`. |
+| bearer token | A password sent in the `Authorization: Bearer <token>` header. Here: a random uuid made at every launch. |
+| loopback | The `127.0.0.1` address — traffic that never leaves this computer. |
+| Tauri event | A message from the Rust process to the web page (`emit` / `listen`). Distinct from a kernel *hub event*. |
+| invoke | A call from the web page into a Rust `#[tauri::command]`. |
+| oneshot channel | A single-use mailbox: one side waits for exactly one value, the other side drops it in. |
+| transport | The object that carries requests into the router and answers back out. The Tauri transport is one implementation; tests use a fake. |
+| router (bridge) | The kernel module that matches a request to a tool, guards it, runs it and answers exactly once. |
+| guarded tool | A tool that needs an open project; it answers `NO_PROJECT` otherwise. Only `get_state` is unguarded. |
+| agent-visible | A command whose spec says `agentVisible: true`. Only these may be dispatched, described or listed by an agent. |
+| source | Who dispatched a command: `ui`, `keyboard`, `agent`, `plugin` or `system`. Stored on every log entry. |
+| action log | The kernel's record of every command the bus ran (name, source, outcome, duration, summarized params). |
+| ring | A fixed-size list that drops its oldest entry when full. The in-memory action log is a ring of 200. |
+| FIFO | First in, first out — the persisted action log keeps the newest 2000 entries per store and trims the oldest. |
+| debounce | Waiting a short quiet period (500 ms) and then doing one write for everything that piled up. |
+| recipe | A saved list of steps `{ name, params }` that `recipes.apply` replays in order. |
+| placeholder | A `{{name}}` inside a recipe's params, filled at apply time; `{{$2.nodeId}}` reads step 2's result. |
+| snapshot | One undo step. One user action takes one snapshot; a recipe of N mutating steps takes N. |
+| kernel snapshot | The one JSON `kernel.getSnapshot()` returns: project, compact graph, active runs, queue, media stats. |
+| compact graph | The open canvas as data an agent can read: nodes with whitelisted fields, edges as ids. Media as keys, never bytes. |
+| Origin header | What a browser page sends to say which site it came from. Command-line clients send none. |
+| DNS rebinding | An attack where a hostile web page makes the browser talk to `127.0.0.1`. The gateway refuses foreign origins. |
+| constant-time comparison | Comparing two strings in a way whose duration does not reveal how many leading bytes matched. |
+| log bridge | The module that narrates every command, hub event and window error into the Terminal. |
+| span | A named duration the performance sampler keeps (`perf.span(label, ms)`); `debug.perf` lists the slowest of the last ten seconds. |
+
+## How it works
+
+### The path of one call
+
+```text
+  Claude Code / curl                     the Rust process                         the web page
+ ────────────────────                ─────────────────────────                ───────────────────────────────
+  POST /mcp  (bearer) ──────────────▶ gateway.rs
+                                       origin_ok? authorized?
+                                       initialize / ping ── answered here
+                                       tools/list, tools/call:
+                                       forward(method, params)
+                                         reqId = uuid, oneshot (tx, rx)
+                                         emit "agent://request" ───────────▶ platform/agentBridge.ts  listen()
+                                         await rx  (30 s)                          │
+                                                                                   ▼
+                                                                          kernel/agent/bridge.ts  (the router)
+                                                                            tools/list? unknown? guarded + no project?
+                                                                            25 s timer, tool.run(params)
+                                                                                   │
+                                                                                   ▼
+                                                                          agent/tools.ts  (the 14 tools)
+                                                                            reads  → kernel.getSnapshot(), stores
+                                                                            writes → kernel.dispatch(name, params,
+                                                                                       { source: "agent" })
+                                                                                   │
+                                       agent_response(reqId, body) ◀───────── invoke  (transport.respond)
+                                         tx.send(body) → rx resolves
+  ◀──────── 200 { jsonrpc, id, result }  call_result(body)
+```
+
+Three layers, three folders, and each one only knows the next: Rust knows HTTP and the event name; the platform file knows Tauri; the router knows tools; the tools know the kernel.
+
+### The gateway server (Rust)
+
+[gateway.rs](../../src-tauri/src/gateway.rs) starts from the app's `.setup()` hook in [main.rs](../../src-tauri/src/main.rs). `start()` first reads two environment variables: `BCV_AGENT_DISABLE=1` means no server at all, and `BCV_AGENT_PORT` moves the base port (default `8517`). `pick_port` binds `127.0.0.1:base`, then `base+1` … `base+9` — ten tries — with a synchronous std bind, so the port is known the moment setup finishes. A dedicated thread then owns a tokio runtime and serves; `main()` stays synchronous. The `Shared` record (token, port, a `running` flag, the pending map) is managed by Tauri so the three invokes can see it.
+
+Three routes:
+
+| Route | Auth | What it does |
+| --- | --- | --- |
+| `GET /health` | none | `{ ok, app: "b-roll-canvas", version, mcp: "/mcp" }` — a reachability probe; still origin-checked. |
+| `POST /mcp` | bearer | The MCP streamable-HTTP endpoint. Rust answers `initialize` and `ping` itself; `tools/list` and `tools/call` are forwarded. |
+| `POST /rpc` | bearer | Plain JSON for curl and scripts: `{ method, params }` in, the page's raw `{ ok, value }` / `{ ok: false, error }` out. |
+
+`forward()` is the heart. It refuses when 256 calls are already pending (`BUSY`), makes a `reqId`, inserts a oneshot sender into the pending map, emits `agent://request` with `{ reqId, method, params }`, and awaits the receiver for at most 30 s (`FORWARD_TIMEOUT_SECS`). A `PendingGuard` removes the map entry in its destructor — the only cleanup that still runs when an HTTP client disconnects and axum drops the handler future mid-await. The `agent_response` invoke finds the sender by `reqId` and drops the page's answer in; an unknown `reqId` means the timeout already fired, and the late reply is ignored.
+
+On `/mcp`, `initialize` echoes the client's protocol version when it is one of `2024-11-05`, `2025-03-26`, `2025-06-18`, else answers the newest. A message without an `id` is a notification and gets `202 Accepted`. A JSON array is refused (batching is not part of the newest revision). A tool's failure rides *inside* the MCP result as `{ content: [{ type: "text", text }], isError: true }` — only a transport problem (timeout, emit failure, busy) becomes a JSON-RPC error.
+
+Two more invokes serve Settings: `get_agent_info` returns `{ running, port, token }` — the only place the token leaves Rust — and `agent_selftest` runs the health probe *in Rust*, because a `fetch` from the page to `127.0.0.1` is cross-origin, the gateway sends no CORS headers, and the browser would report failure against a healthy server.
+
+### The page side: transport, wiring, router
+
+[platform/agentBridge.ts](../../src/platform/agentBridge.ts) is the only file in the agent plumbing that imports `@tauri-apps`. `createTauriAgentTransport()` returns an `AgentTransport`: `onRequest(cb)` calls `listen("agent://request", …)` and returns an unsubscribe that also covers the race where `stop()` lands before `listen` has resolved; `respond(reqId, body)` is `invoke("agent_response", { reqId, result: body })`.
+
+[agent/wiring.ts](../../src/agent/wiring.ts) is the meeting point. `startAgentBridge()` does nothing in the browser build (`isTauri` false — Settings → Agent says the gateway needs the desktop app). In Tauri it builds the `AgentToolDeps` — `kernel.getSnapshot`, `kernel.getRuns`, `kernel.dispatch`, the bus's unfiltered `listCommands`, the action log, the Terminal entries with `channelOf` precomputed, the Docs Hub store and its `searchDocs`, `describeNodeTypes` — and calls `createAgentBridge` with the Tauri transport, `buildAgentTools(deps)`, a `projectOpen()` probe over the projects store, and a log hook. The hook writes one Terminal line per call under the tag `agent` (topic `api`): `get_state ok in 3ms` at info, `dispatch failed (FORBIDDEN) in 1ms` at warn — the method name whitespace-collapsed and cut at 80 characters, never the params, never the token. The boot shell ([BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx)) runs this as the `agent bridge` boot step following the `app` step, so the first tool call sees a fully booted app.
+
+[kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) is the router. It is pure: no Tauri, no stores, no DOM — the transport and the `projectOpen` probe are injected, and `tests/kernelImports.test.ts` pins that this file imports neither `@tauri-apps` nor `src/platform`. `handle(msg)` does, in order:
+
+1. `tools/list` is the MCP protocol layer, not a tool: answer every tool's `name`, `description`, `inputSchema` — never guarded, so a client can enumerate tools with no project open.
+2. Unknown method → `METHOD_NOT_FOUND`.
+3. A guarded tool with `projectOpen()` false → `NO_PROJECT` ("Open a project in the app first.", detail: call `get_state`, dispatch `project.enter`).
+4. Start a 25 s timer (`DEFAULT_TOOL_TIMEOUT_MS`, under Rust's 30 s so the page names the failure); run the tool; answer `{ ok: true, value }` or `{ ok: false, error }`. A thrown value that already carries a string `code` keeps it; anything else becomes `TOOL_ERROR`.
+
+`respond` runs at most once per request, wraps the transport call in a promise so a rejected invoke (the window is closing) never becomes an unhandled rejection, and calls the log hook inside a try — a throwing logger must not break the listener. `stop()` sets a flag, unsubscribes and sweeps every timer: a request that still reaches the handler is dropped, and an in-flight tool finishing later answers nothing.
+
+### The fourteen tools
+
+Every tool below is guarded (needs an open project) except `get_state`. Reads leave no trace in the action log; the three mutating tools go through the bus with `source: "agent"`.
+
+| Tool | Params | Returns | Errors beyond `NO_PROJECT` |
+| --- | --- | --- | --- |
+| `get_state` | — | `{ snapshot, recentErrors }` — the kernel snapshot (project, compact graph, active runs, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log. **Never guarded — call it first.** | — |
+| `get_graph` | — | `{ graph }` — the snapshot's compact graph, or `null` when no canvas is open. | — |
+| `list_commands` | — | `{ commands }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability). | — |
+| `describe_command` | `name` | That one descriptor. | `NOT_FOUND` (no such command), `FORBIDDEN` (exists but hidden) |
+| `dispatch` | `name`, `params?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }`. | `UNKNOWN_COMMAND`, `FORBIDDEN`; inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
+| `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types, connection rules — filtered by a case-insensitive substring. | — |
+| `get_runs` | — | `{ active, recent }` — running jobs and the ring of finished ones (up to 100). | — |
+| `cancel_run` | `runId` | The result of `run.cancel { runId }`. | as `dispatch` |
+| `get_terminal` | `level?`, `limit?` (≤ 600), `pluginId?` | `{ lines }` — `{ time, level, tag, text, detail?, pluginId }`, newest last; `pluginId: "core"` is the kernel. | `BAD_PARAMS` |
+| `get_action_log` | `limit?` (≤ 200) | `{ entries }` — `{ name, source, ok, ts, durationMs, params, error?, pluginId?, snapshotted? }`, newest last. | `BAD_PARAMS` |
+| `undo` | — | The result of `history.undo` — one step back on the focused surface (the canvas on the canvas tab, the timeline on the Studio tab). | as `dispatch` |
+| `docs_list` | — | `{ groups, docs }` — every indexed document (handbook + enabled plugin docs) without bodies. | — |
+| `docs_get` | `id` | One document with its full markdown `body`. | `NOT_FOUND` |
+| `docs_search` | `query`, `limit?` | `{ hits }` — scored over titles, descriptions, headings and bodies. | `BAD_PARAMS` |
+
+Two distinctions matter for a small model retrying: `dispatch` answers `UNKNOWN_COMMAND` for a typo and `FORBIDDEN` for a real command that is not agent-visible; `describe_command` answers `NOT_FOUND` and `FORBIDDEN` the same way. Both are decided from the bus's *unfiltered* command list, which is why the wiring hands it in unfiltered.
+
+Note the shape of a failed command through `dispatch`: the *tool* succeeds (`isError` absent) and its `value` is a `CommandResult` with `ok: false` and a `KernelError` (`code`, `message`, `detail?`). Only a tool-level refusal (`FORBIDDEN`, `UNKNOWN_COMMAND`, `NO_PROJECT`, `TIMEOUT`) sets `isError`.
+
+### Reads bypass the bus; mutations dispatch as `agent`
+
+The read tools call `kernel.getSnapshot()`, the run registry, the action log, the Terminal store and the Docs Hub store directly. They never dispatch, so an agent polling `get_state` every few seconds writes nothing into the 200-entry action log and the user's own actions stay visible. The three mutating tools — `dispatch`, `cancel_run`, `undo` — call `kernel.dispatch(name, params, { source: "agent" })`. The bus treats `agent` like any source: lookup, availability guard, zod parse, snapshot rule, handler, `command.completed` / `command.failed`, an `ActionEntry` with `source: "agent"`. That entry is what the Terminal's Actions chip and the Processes tab's "Last actions" render with the ⚡ badge.
+
+`agentVisible` is *tool-layer* metadata. The bus never checks it — the UI dispatches hidden commands all day. The two agent doors check it: the `dispatch` tool, and `recipes.apply` when the caller's source is `agent` (see Recipes). A handler-side `uiOnly()` guard exists on top for the `plugins.*` commands and three Studio commands (delete sequence, export, play) — a second wall for the few commands where a wrong source would be worst.
+
+### Connecting Claude Code and curl
+
+Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx), registered by the Settings plugin at order 55) shows the gateway's status, the token, a "Copy token" button, a "Check gateway" button (the Rust self-test) and a ready-made command with the real port and token filled in:
+
+```text
+claude mcp add --transport http broll-canvas http://127.0.0.1:8517/mcp --header "Authorization: Bearer <token>"
+```
+
+Run it in any terminal, then type `/mcp` inside Claude Code to see the server connected and its fourteen tools listed. The token rotates every launch, so the command is re-copied per session.
+
+curl needs no MCP client — `/rpc` is plain JSON:
+
+```text
+curl http://127.0.0.1:8517/health
+  → {"ok":true,"app":"b-roll-canvas","version":"…","mcp":"/mcp"}
+
+curl -X POST http://127.0.0.1:8517/rpc \
+     -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+     -d "{\"method\":\"get_state\",\"params\":{}}"
+  → {"ok":true,"value":{"snapshot":{…},"recentErrors":[]}}
+
+curl -X POST http://127.0.0.1:8517/rpc \
+     -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+     -d "{\"method\":\"dispatch\",\"params\":{\"name\":\"canvas.addTextNote\",\"params\":{}}}"
+  → {"ok":true,"value":{"id":"cmd_…","ok":true,"value":{"nodeId":"…"},"durationMs":4}}
+```
+
+Without the header both `/mcp` and `/rpc` answer `401` with `WWW-Authenticate: Bearer`. With a browser `Origin` from a foreign site every route answers `403`.
+
+### The token
+
+The token is a uuid v4 minted in `start()` and held in `Shared.token`. It travels on exactly two roads: the HTTP `Authorization` header (in) and the `get_agent_info` invoke result (out, to Settings → Agent). It is never a Tauri event payload, never a hub event, never a log line, never a setting, never on disk. Three mechanisms make "never" hold rather than hope:
+
+- The hub's payload guard ([protocol/events.ts](../../src/kernel/protocol/events.ts) `SECRET_KEY_RE`, armed by [hub.ts](../../src/kernel/events/hub.ts) in dev and in tests) throws on any hub payload carrying a string under a key named `secret`, `apiKey`, `api_key`, `token`, `password` or `passphrase`. `token` is a *poisoned* key by design — gateway traffic therefore rides a Tauri event named `agent://request`, a name the hub's `namespace.noun` rule would refuse anyway.
+- The action log's `summarizeParams` masks a string under any of those keys as `"<secret>"`, so even a command that took a token as a param logs a mask.
+- The bridge's log hook receives only `{ method, ok, durationMs, code? }` — it cannot log a param by accident because it never sees one.
+
+The Settings panel shows the token *unmasked* on purpose: it exists to be pasted into an agent, and it dies with the session.
+
+### Recipes: saved command sequences
+
+A recipe is a saved sequence of commands: `{ id, name, params: string[], steps: [{ name, params }], createdAt, builtIn? }` ([recipesStore.ts](../../src/kernel/services/recipesStore.ts)). Saved recipes live in the `recipes` store of the `broll-kernel` database ([kernelDb.ts](../../src/kernel/services/kernelDb.ts)); built-in ones are code-backed, listed with `steps: 0`, expanded at apply time and undeletable. The four commands are core and agent-visible ([defs/recipes.ts](../../src/commands/defs/recipes.ts)):
+
+| Command | Params | Result | Refuses with |
+| --- | --- | --- | --- |
+| `recipes.list` | — | `[{ id, name, params, steps, builtIn }]` — built-ins first, then saved ones by creation time. | — |
+| `recipes.apply` | `id`, `params?` | `{ completed, total, failed? { index, name, error } }` — always an OK result; the first failing step ends the run. | `NOT_FOUND` |
+| `recipes.save` | `name`, `count` (1–50) | `{ id, steps }` — the last `count` successful action-log entries, never `recipes.*` entries. | `NOTHING_TO_SAVE`, `SECRET_IN_PARAMS`, `SUMMARIZED_PARAMS` |
+| `recipes.delete` | `id` | `{ removed }` | `REJECTED` for a built-in |
+
+**Placeholders.** `applyTemplate` walks a step's params. A string that *is* exactly one placeholder, `"{{count}}"`, substitutes the raw value of any JSON type; a placeholder inside a longer string interpolates as text. `"{{$2.nodeId}}"` reads step 2's *result* and drills by path — how a later step uses the node an earlier step created. A missing param or a reference to a later step is `MISSING_PARAM`, reported in the same `{ completed, failed }` shape as a failing step because the earlier steps already ran. `templateParams` lists the `{{name}}` placeholders a recipe needs, for `recipes.list`.
+
+**The built-in.** `recipe.imageBatch { prompt, count }` (count clamped 1–8) expands to triplets: `canvas.addGenerator { kind: "flow.imageGen" }`, `canvas.commitPrompt { nodeId: "{{$N.nodeId}}", prompt: "{{prompt}}" }`, `gen.run { genId: "{{$N.nodeId}}" }` — so `count: 2` is six steps.
+
+**Replay inherits the caller.** `recipes.apply` runs each step through the *child* dispatch (`cctx.dispatch`), so every step carries the caller's `source`: an agent-applied recipe is ⚡ all the way down, and each mutating step takes its own snapshot — a recipe of N mutations is N undo steps, and `recipes.apply` itself is `undo: "none"`.
+
+**The escalation guard.** `recipes.save` captures the *user's* action log, which may contain UI-only commands. Without a check, an agent could save the user's `engine.setMode` and replay it — laundering a hidden command past the `dispatch` tool's gate. So `apply` refuses, with `FORBIDDEN` in the `failed` slot, any step whose spec is not `agentVisible` when `cctx.source === "agent"`. A replay the user triggers in the app has no such limit.
+
+**What save refuses.** The action log stores *summarized* params: strings cut at 200 characters with a `… (+N chars)` marker, arrays cut at five items, depth cut at three, secret-named keys masked as `"<secret>"`. Replaying a mask writes the mask into real data; replaying a cut-off prompt writes the cut-off text. `save` therefore refuses any step carrying `"<secret>"` (`SECRET_IN_PARAMS`) or any summary marker (`SUMMARIZED_PARAMS`, matched by `hasSummaryMarks`), and tells the user to save a shorter range.
+
+**Old ids keep replaying.** A saved recipe may name a node type by a retired id (`imageGen` for `flow.imageGen`). The node-type registry ([nodeTypes.ts](../../src/kernel/registry/nodeTypes.ts)) keeps *aliases* — old id → canonical id — that resolve through every door (rendering, verdicts, defaults) but stay invisible to listings and `describe_node_types`; the command enums accept both spellings and the handler normalizes, so the created card is canonical. An alias that collides with a registered id, or two types claiming one old id, is a `BAD_MANIFEST` error rather than a silent hijack.
+
+The Terminal's Actions chip carries an inline "save as recipe" form (`SaveRecipeBar` in [ActionsPanel.tsx](../../src/plugins/terminal/ActionsPanel.tsx)) that asks for a name and a count and dispatches `recipes.save`.
+
+### The action log: what the bus records
+
+[actionLog.ts](../../src/kernel/commands/actionLog.ts) is a kernel structure: audit data lives in the kernel, never only in the Terminal (C17). The bus ([bus.ts](../../src/kernel/commands/bus.ts)) appends one `ActionEntry` per dispatch — successes *and* failures, every source, even selection-only commands:
+
+```text
+ActionEntry {
+  id, name, source, pluginId?,
+  ts            epoch ms
+  durationMs
+  ok, error?    (a KernelErrorLike on failure)
+  undo          "none" | "boundary" | "internal"
+  params        summarizeParams(parsed) — bounded, secrets masked
+  snapshotted?  true when the handler took at least one undo snapshot
+  ctx?          { projectId, canvasId, … } — the correlation context
+}
+```
+
+The in-memory log is a ring of `ACTION_LOG_LIMIT = 200`, oldest dropped, and `entries()` returns the *same* array reference until the next change — the `useSyncExternalStore` contract the Actions chip and the Processes tail rely on. `terminal.clear` never clears it.
+
+Three readers render it live:
+
+- The Terminal's **Actions chip** ([ActionsPanel.tsx](../../src/plugins/terminal/ActionsPanel.tsx)): newest first, `source` (an `agent` entry reads "⚡ agent" in the `--warn` colour), duration, outcome, an Undo button on the most recent undoable entry of the open canvas, and the save-recipe form.
+- The Processes tab's **Last actions** ([ProcessesView.tsx](../../src/plugins/processes/ProcessesView.tsx)): the same tail, the same badge.
+- The **log bridge** ([logBridge.ts](../../src/state/logBridge.ts)) narrates every entry into the Terminal at debug level — `canvas.addTextNote · agent · 4 ms · snapshot · undo:internal` — and hands the duration to `perf.span(name, durationMs)` so the debug HUD and `debug.perf` can name slow commands.
+
+**Persistence.** The history service ([history.ts](../../src/kernel/services/history.ts), wired once in [historyWiring.ts](../../src/state/historyWiring.ts)) subscribes to the log. New entries go into a buffer that flushes once per 500 ms debounce window (the autosave cadence) onto one serialized write chain whose errors are swallowed into a console warning — dispatch never waits on IndexedDB, and a failing history never breaks the app. Entries land in the `actionHistory` store of `broll-kernel` ([historyIdb.ts](../../src/kernel/services/historyIdb.ts)) under the key `${16-digit ts}:${id}`, so plain key order *is* time order: "newest first" is a backwards cursor and the FIFO trim to `HISTORY_CAP = 2000` a forwards one, never a 2000-row `getAll`. The service tracks the ring by entry *identity* (`lastId`), not length — a ring's length pins at 200, so a length delta would stop persisting there. `tailActions(projectId, limit)` filters by the entry's `ctx.projectId`, which is what "per project" means. A log `clear()` discards the pending buffer, and the factory reset flushes then stops the service, so nothing re-creates the database mid-delete.
+
+Nothing reads `tailActions`: the Actions chip and `get_action_log` read the live ring of 200. The durable tail exists so the guarantee "the action log survives a restart" is true; a reader over it is unbuilt.
+
+### What an agent reads to diagnose
+
+Everything below is an agent-visible command reached through `dispatch` (or its tool twin):
+
+| Question | Command / tool | What comes back |
+| --- | --- | --- |
+| Where is the app? | `get_state`, `system.status`, `system.snapshot` | Project, canvas summary, engine/test mode, busy counters, the visible tab. |
+| What is on the canvas? | `get_graph` / `graph.get` | Nodes with prompts, statuses, models, names, `runId`; edges with kind and slot; the camera; the revision. |
+| What can I do? | `list_commands` / `commands.list`, `describe_command` | Descriptors with JSON-Schema params. |
+| What is a card? | `describe_node_types` / `nodes.describe { query? }` | Purpose, how to fill `data`, ports with data type and capacity, a generator's models, the connection rules. |
+| What went wrong? | `get_terminal { level: "error" }`, `terminal.read { limit, level, topic, query }` | Log lines; `terminal.read` honours the drawer's filters and adds topic and correlation ids. |
+| What did anyone do? | `get_action_log`, the `recentErrors` of `get_state` | Every command with source, outcome, duration. |
+| Is it slow? | `debug.perf` (turn the sampler on with `debug.toggleHud { open: true }` first) | fps, avg / max frame ms, slow frames, `busyMs` (main-thread lateness), long tasks, store updates, hub events, saves, heap, DOM and media counts, the `slowest` named spans of the last ten seconds. |
+| What is running? | `get_runs`, `cancel_run` | Active runs and the finished ring. |
+| What is in the timeline? | `studio.getTimeline { sequenceId }`, `studio.getTransport` | Tracks, clips with ids and ranges, markers, In / Out; the playhead, play state, selection. |
+| What does the doc say? | `docs_search` / `docsHub.search`, `docs_get`, `docs_list` | The handbook and every enabled plugin's docs. |
+| Which canvases exist? | `workspace.list` | Ids, names, the active one. |
+| What can I replay? | `recipes.list` | Built-ins and saved recipes with their placeholders. |
+
+The Library plugin registers no read command; an agent sees a Library item once it is a card on a canvas (`get_graph`).
+
+### What an agent cannot do
+
+- **See pixels.** No tool returns an image. The compact graph carries media as keys and handles (I11); `get_terminal` and `get_action_log` are text. `media.screenshot` places a frame *on the canvas* as a card — the agent still cannot look at it.
+- **Run programs.** Workers are spawned from Rust, the webview cannot spawn anything (C23), and no tool runs a shell.
+- **Touch secrets.** `secrets.set`, `secrets.clear`, the Settings plugin's `clearSecrets` and `factoryReset` are `agentVisible: false`; a secret never appears in a snapshot, a log line or an event (C30).
+- **Cross the money path or plugin trust.** `engine.setMode`, every `plugins.*` management command, the OS pickers (`canvas.importViaPicker`, the Prompts picker, `flow.pickDownload`), the exports (`workspace.exportCanvasJson`, `docs.exportJson`, the Studio's export and SRT export), `docs.delete` and `docs.aiStructure`, `canvas.deleteSelection`, the reference uploads, the help overlays and the Studio's `deleteSequence` / `play` are hidden — `list_commands` omits them, `dispatch` answers `FORBIDDEN`, `recipes.apply` refuses them for an agent.
+- **Act with no project open.** Every tool but `get_state` answers `NO_PROJECT`; `dispatch project.enter` opens one.
+- **Hide.** Every mutation is an `ActionEntry` with `source: "agent"`, a ⚡ badge, a Terminal line and an undo step the user can take back.
+
+### The security model
+
+Plain words, as Settings → Agent says: anyone on *this* computer who holds the token can act as you inside the app, including commands that read and write files. The webview runs with `csp: null` and a wide file scope, so the token is the single gate. What protects you:
+
+| Layer | Mechanism |
+| --- | --- |
+| Reach | The listener binds `127.0.0.1` only. Nothing on the network can connect. |
+| Identity | A uuid v4 bearer minted per launch, compared with `ct_eq` (constant time), scheme case-insensitive (RFC 7235); `401` + `WWW-Authenticate: Bearer` otherwise. |
+| Exposure | The token is shown only in Settings → Agent through the `get_agent_info` invoke; `token` is a masked key in the action log and a poisoned key in hub payloads. |
+| Browsers | Any request with a foreign `Origin` is `403` on every route, `/health` included; the host is matched *exactly* (`127.0.0.1`, `localhost`, `::1`, `tauri.localhost`, `asset.localhost`) — never by prefix, so `localhost.evil.com` fails. |
+| The one open door | `GET /health` reveals the app name, version and the `/mcp` path — nothing about state. |
+| Scope | `FORBIDDEN` at the tool layer for every non-agent-visible command, and again inside `recipes.apply` for an agent caller. |
+| Time | 25 s per tool in the page, 30 s per forwarded call in Rust; a late reply is ignored; at most 256 calls pending (`BUSY`). |
+| Off switch | `BCV_AGENT_DISABLE=1` before launch; `BCV_AGENT_PORT` to move. |
+
+One accepted gap: the listener is a plain std bind without an exclusive-address flag, so a local process that wins a rebind race could present a fake gateway to a client holding a copied token. Closing it needs the `socket2` crate — a new dependency, ask-first.
+
+### Life of a tool call
+
+What happens when Claude Code runs `dispatch { name: "canvas.addTextNote" }`:
+
+1. Claude Code POSTs `{ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": "dispatch", "arguments": { "name": "canvas.addTextNote", "params": {} } } }` to `/mcp` with the bearer header.
+2. `mcp()`: no `Origin` header → allowed; `authorized()` → `ct_eq` matches; JSON parses; `id` present; method `tools/call`; the name is not a protocol method.
+3. `forward()`: pending < 256; `reqId = uuid`; `(tx, rx)` made and inserted; `PendingGuard` armed; `app.emit("agent://request", { reqId, method: "dispatch", params: { name, params } })`; `rx` awaited with the 30 s timeout.
+4. The page's `listen("agent://request")` fires; the transport hands the payload to the router's `handle`.
+5. The router: not `tools/list`; the `dispatch` tool exists; it is guarded and `projectOpen()` is true; a 25 s timer starts; `tool.run(params)`.
+6. The tool: `needString(params, "name")`; the unfiltered command list has `canvas.addTextNote` with `agentVisible: true`; `deps.dispatch("canvas.addTextNote", {}, { source: "agent" })`.
+7. The bus: lookup; `availableWhen: "canvasOpen"` holds; zod parse; the handler snapshots once and inserts the note; `command.completed` is emitted; `actionLog.append({ name, source: "agent", ok: true, snapshotted: true, params: {}, durationMs: 4, … })`; the result `{ id, ok: true, value: { nodeId }, durationMs: 4 }` returns.
+8. The router answers `{ ok: true, value: <that result> }` through `transport.respond` → `invoke("agent_response", { reqId, result })`; the log hook writes `dispatch ok in 5ms` under `agent`.
+9. Rust's `agent_response` removes the `reqId`, `tx.send(result)`; `rx` resolves; `call_result` wraps it as `{ content: [{ type: "text", text: "{…}" }] }`; `rpc_ok(7, …)`; HTTP 200.
+10. Meanwhile in the page: the Actions chip re-renders with a new "⚡ agent" row; the log bridge writes `canvas.addTextNote · agent · 4 ms · snapshot · undo:internal` and `perf.span("canvas.addTextNote", 4)`; the history service buffers the entry and flushes it into `actionHistory` within 500 ms; the user sees the note appear and can press Ctrl+Z.
+
+### Worked example: an agent reproduces a canvas-switch hitch
+
+The report: "switching canvases stutters." The agent has no eyes, so it makes the app measure itself. Numbers are illustrative.
+
+```text
+→ get_state
+← { snapshot: { project: { id: "p_1", name: "Brand film" }, canvas: { canvasId: "c_a", … },
+                runs: [], queue: { running: 0, queued: 0 }, … }, recentErrors: [] }
+
+→ dispatch { name: "workspace.list" }
+← { ok: true, value: { activeId: "c_a", canvases: [{ id: "c_a", name: "Shots" }, { id: "c_b", name: "B-roll" }] } }
+
+→ dispatch { name: "debug.toggleHud", params: { open: true } }        # the sampler runs only while the HUD is on
+← { ok: true, value: { open: true } }
+
+→ dispatch { name: "workspace.switchCanvas", params: { canvasId: "c_b" } }
+← { ok: true, value: undefined, durationMs: 812 }
+
+→ dispatch { name: "workspace.switchCanvas", params: { canvasId: "c_a" } }
+← { ok: true, durationMs: 790 }
+
+→ dispatch { name: "debug.perf" }
+← { ok: true, value: { fps: 41, avgMs: 24.3, maxMs: 690, slow: 9, busyMs: 611, longTasks: 2, longestTaskMs: 588,
+                       storeUpdates: 37, hubEvents: 12, saves: 2, heapMb: 412, domNodes: 3180, mediaElements: 3,
+                       slowest: [ { label: "canvas.open (wall)",   ms: 780, count: 2 },
+                                  { label: "workspace.switchCanvas", ms: 812, count: 2 },
+                                  { label: "long task",            ms: 588, count: 2 },
+                                  { label: "canvas.loadDoc",       ms: 402, count: 2 },
+                                  { label: "lod flip: boxes → cards", ms: 96, count: 2 } ],
+                       running: true } }
+
+→ get_terminal { limit: 12 }
+← { lines: [
+     { time: "14:02:11.204", level: "info",  tag: "agent",  text: "dispatch ok in 815ms", pluginId: "core" },
+     { time: "14:02:11.201", level: "debug", tag: "commands", text: "workspace.switchCanvas · agent · 812 ms · undo:none", pluginId: "core" },
+     { time: "14:02:11.198", level: "debug", tag: "canvas", text: "canvas.opened c_b", pluginId: "core" },
+     { time: "14:02:10.410", level: "debug", tag: "studio", text: "studio.refreshPool 61 ms", pluginId: "studio" },
+     … ] }
+
+→ get_action_log { limit: 4 }
+← { entries: [ { name: "workspace.switchCanvas", source: "agent", ok: true, durationMs: 812, params: { canvasId: "c_b" } },
+               { name: "workspace.switchCanvas", source: "agent", ok: true, durationMs: 790, params: { canvasId: "c_a" } },
+               { name: "debug.perf",             source: "agent", ok: true, durationMs: 1 }, … ] }
+```
+
+Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, not GPU-bound (the HUD's `busy` cell rule); `canvas.open (wall)` ≈ `workspace.switchCanvas` says the whole cost is the open; `canvas.loadDoc` is half of it, so the rest is the veil, `updateNodeInternals` and the LOD flip. The agent then reads `docs_search { query: "canvas open veil" }` for the mechanism and reports a hypothesis with numbers — without a human touching the keyboard. Every step it took is in the Actions chip with a ⚡ badge; nothing needs undoing because switching canvases is `undo: "none"`.
+
+## Decisions
+
+### The gateway (Rust)
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The server binds `127.0.0.1` only. | Nothing on the network may reach an ingress that gates file read/write. | Binding all interfaces with authentication only. |
+| The gateway ships on by default; `BCV_AGENT_DISABLE=1` turns it off, `BCV_AGENT_PORT` moves it. | Agents must plug in without a setup dance; a kill switch stays one env var away. | A default-off Settings toggle. |
+| The port is `8517` with ten tries upward. | A taken port must not kill the gateway; Settings shows whichever port won. | Failing when 8517 is taken; a random port. |
+| The port is picked with a synchronous std bind in `.setup()`; a dedicated thread owns the tokio runtime. | `get_agent_info` answers the moment the window exists; `main()` stays synchronous. | Binding inside the runtime (Settings could show nothing for a while). |
+| Rust owns the JSON-RPC / MCP envelope and answers `initialize` and `ping` itself; `tools/list` and `tools/call` are forwarded. | The page owns tool semantics; protocol chatter must not wake it. | Forwarding everything; a tool registry in Rust. |
+| `/rpc` is a plain-JSON sibling of `/mcp`. | curl and scripts need no MCP client to drive the app. | MCP only. |
+| A tool failure rides inside the MCP result with `isError`; only transport problems become JSON-RPC errors. | MCP semantics: the agent reads the error code as content and retries the right thing. | JSON-RPC errors for every failure. |
+| Each forwarded call waits on a oneshot with a 30 s timeout; a `PendingGuard` removes the pending entry in its destructor. | A disconnecting client makes axum drop the handler future mid-await — only destructors run. | Cleanup lines placed after the await. |
+| At most 256 calls pend at once (`BUSY`). | An authenticated client must not fan unbounded requests into the webview. | No cap. |
+| A `running` flag mirrors the server thread, not the start. | Settings must never show a port that answers nothing. | A "started" boolean. |
+| A poisoned mutex yields its data instead of panicking. | A panic while the pending map is held must not kill the gateway for the session. | `unwrap()`. |
+| The Settings health check runs in Rust (`agent_selftest`). | A page `fetch` to `127.0.0.1` is cross-origin, the gateway sends no CORS headers, so the browser always reports failure. | A `fetch` from the page. |
+| JSON-RPC batching is refused; notifications get `202`. | The newest MCP revision dropped batching and defines the notification acknowledgement. | Accepting arrays. |
+| Known protocol versions are echoed; unknown ones get the newest. | Older clients keep working; new ones are not lied to. | One fixed version string. |
+| Nothing in the gateway logs to stdout. | Release builds have no console (`windows_subsystem = "windows"`). | `println!` diagnostics. |
+| `axum` is the one direct crate; `tokio` and `uuid` are promoted from transitive with pinned features. | New dependencies are ask-first; the two were already compiled by Tauri's own stack. | A heavier MCP framework crate. |
+
+### The bridge (page)
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The kernel router gets its transport injected; `src/kernel/agent/bridge.ts` imports neither `@tauri-apps` nor `src/platform`. | The kernel folder rule (`tests/kernelImports.test.ts`); tests drive the router with a fake transport in Node (I4). | Importing Tauri inside the kernel. |
+| `agent://request` is a Tauri event, never a hub event, and appears in no event catalogue. | The hub's name rule refuses it and the payload guard throws on a `token` key — gateway traffic is not app state. | Renaming the event to fit the hub; renaming the token field to pass the guard. |
+| Exactly one response per request — success, error, guard or timeout. | The Rust oneshot must always resolve; a second answer would hit a removed entry. | Relying on the Rust timeout alone. |
+| A hung tool is cut off at 25 s, under Rust's 30 s. | The page names the failure (`TIMEOUT` with the tool's name) instead of Rust guessing. | One timeout in Rust. |
+| Guarded tools answer `NO_PROJECT` when no project is open; `get_state` and `tools/list` are exempt. | An agent can always orient; the bus's `NOT_AVAILABLE` says less than "open a project". | Unguarded diagnostic tools (a uniform rule wins; revisit if it bites). |
+| `respond` is promise-safe and the log hook is guarded. | A closing window must not raise an unhandled rejection; a throwing logger must not break the listener. | Bare calls. |
+| `stop()` sets a flag and sweeps timers; a late request is dropped; an in-flight tool finishing later answers nothing. | The Rust side has already timed out or moved on; a stray answer has no receiver. | Answering anyway. |
+| The bridge boots as the `agent bridge` step following the `app` step; the browser build is a no-op. | The first tool call must see a fully booted app; browser mode keeps working with no server (I1). | Booting it first. |
+| Every bridge call is narrated as method, outcome and duration only; the method string is whitespace-collapsed and cut at 80 characters. | Never params, never the token; a wire-supplied string must not forge Terminal lines or flood the ring. | Logging params at debug level. |
+| The `agent` folder is a slice the kernel may not import. | It pulls Tauri and stores. | Placing the tools in the kernel. |
+| `src/agent/wiring.ts` imports two plugin stores (Terminal, Docs Hub) directly — a named exception to plugin citizenship. | The tools need the Terminal ring and the docs index and no seam exists for them. | A seam for two stores nothing else reads. |
+
+### The tools
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| Read tools bypass the bus and leave no action-log entries; only `dispatch`, `cancel_run` and `undo` dispatch, with `source: "agent"`. | A polling agent would flood the 200-entry ring and bury the user's actions; mutations must stay visible (⚡). | Routing reads through commands; a bus-side `agentVisible` check. |
+| `agentVisible` is enforced at the tool layer and in `recipes.apply`, never by the bus. | The bus serves the UI, which dispatches hidden commands; the two agent doors are the places to gate. | Bus enforcement (a larger change to the dispatch invariant). |
+| `dispatch` tells `UNKNOWN_COMMAND` from `FORBIDDEN`; `describe_command` tells `NOT_FOUND` from `FORBIDDEN`. | A small model must retry the right thing — fix a typo, or stop asking. | One error code. |
+| The wiring hands in the *unfiltered* command list. | Unknown and forbidden can only be told apart when the hidden commands are visible to the tool. | `listCommands({ agentVisible: true })`. |
+| `get_state` derives `recentErrors` from the action log (the last three failures). | The log already records failures; a second error ring would drift. | A separate error ring. |
+| `get_graph` rides the snapshot's compact graph: whitelisted fields, media as keys. | The agent needs ids, prompts and statuses, not pixels; bytes never ride an event or a wire (I11). | The raw canvas store. |
+| `get_terminal` caps at 600 lines and filters by level and `pluginId` via `channelOf`; `get_action_log` caps at 200. | Bounded answers fit the timeout and an MCP payload; the ring holds 200 anyway. | Unbounded reads. |
+| `undo` dispatches `history.undo`. | One undo door for the focused surface — the Studio timeline keeps its own history. | Dispatching `canvas.undo` directly. |
+| `cancel_run` dispatches `run.cancel`. | One cancellation path, visible in the log with the ⚡ badge. | Calling the run registry directly. |
+| Tool dependencies arrive as `AgentToolDeps`. | Tests drive the fourteen tools with plain objects; the real interfaces assign structurally. | Importing the singletons inside `tools.ts`. |
+| The tool descriptions are written for a model: what it returns and what to call first. | The description is the agent's only manual before `docs_search`. | Terse names. |
+
+### Recipes
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| A recipe is `steps: [{ name, params }]` in the `recipes` store of `broll-kernel`; built-ins are code-backed, expand at apply and cannot be deleted. | A built-in that lives in code never goes stale in the database. | Seeding built-ins into the store. |
+| An exact-placeholder string substitutes the raw value of any type; embedded placeholders interpolate; `{{$N.path}}` reads step N's result. | `imageBatch`'s later steps need the `nodeId` its first step creates; a count must stay a number. | A fixed variable list; string-only substitution. |
+| `apply` replays through the child dispatch so every step inherits the caller's source. | An agent-applied recipe is ⚡ all the way down; a UI-applied one reads as the user's. | Replaying as `system`. |
+| `apply` stops at the first failing step and reports `{ completed, total, failed }` as an OK result; a missing param reports the same shape. | Earlier steps already ran — the caller must know how far it got. | Throwing (the progress is lost). |
+| A recipe = N snapshots; `recipes.apply` is `undo: "none"`. | The steps are separate actions replayed; one honest undo per mutation matches the action log (I5). | One snapshot per recipe (needs batch-snapshot machinery no command has). |
+| An agent-applied recipe may contain only agent-visible steps; a UI apply replays anything. | `save` captures the user's log — without the check an agent could launder a hidden command past the `dispatch` gate. | Trusting saved steps. |
+| `save` takes the last N *successful* entries, skips `recipes.*` entries, and refuses `"<secret>"` masks and summary markers. | Replaying a mask or a cut-off string writes it into real data; a recipe that saves itself would recurse. | Storing raw params in the log. |
+| Retired node-type ids are registry aliases and the command enums accept them; the handler normalizes. | A saved recipe naming an old generator kind must replay and create a canonical card. | A recipe migration; letting old ids fail. |
+| An alias colliding with a registered id, or two types claiming one old id, is a `BAD_MANIFEST` error. | A silent hijack would steal every legacy resolution. | Last registration wins. |
+| The built-in's param is `count` (1–8), not `batch`. | `batch` already means results per run on a generator; this is how many generators. | Reusing `batch`. |
+| The Actions chip's save form is inline. | The app has one popup system; `window.prompt` is banned. | `window.prompt`. |
+
+### The action log
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The log records every command, successes and failures, every source, selection-only ones included; `terminal.clear` never clears it. | Audit data lives in the kernel (C17); filtering is the Terminal's job. | A `logged` flag on `CommandSpec`. |
+| Params are stored as a bounded summary (200 chars, 5 items, depth 3) with secret-named keys masked. | 500 dropped files must not bloat the ring; a secret never lands in a log (C30). | Raw params. |
+| The ring holds 200 entries and returns a stable array reference between appends. | The `useSyncExternalStore` contract — three panels subscribe. | A fresh array per read. |
+| Successful commands are narrated to the Terminal *from the action log*; failures stay with the Terminal service's `command.failed` subscription. | The log already holds bounded, secret-scrubbed params and the snapshot flag; narrating both events would double every failure. | Subscribing `command.completed`. |
+| Every entry's duration becomes a `perf.span` under the command's name. | The HUD and `debug.perf` name the slow commands; nothing else needs a `console.time`. | Ad-hoc timers. |
+| The log persists per project into `actionHistory` (2000, FIFO) through a 500 ms debounced buffer on one serialized, error-swallowed write chain. | Dispatch never waits on IndexedDB; a failing history never breaks the app. | Per-entry writes; throwing into the hub. |
+| Keys are `${16-digit ts}:${id}` so key order is time order. | Newest-first is a backwards cursor and the trim a forwards one — never a 2000-row `getAll`. | Auto-increment keys plus a timestamp index. |
+| Persistence tracks the ring by entry identity, not length. | The ring's length pins at 200, so a length delta would stop persisting at the 200th command. | Length tracking. |
+| A `clear()` discards the pending buffer; the factory reset flushes then stops the service. | No ghosts re-persisted after the delete; the reset's own success entry must not re-create the database. | Letting the buffer drain. |
+| The persisted tail has no reader; the Actions chip and `get_action_log` read the live ring. | The live ring answers every present question; a history reader is unbuilt work. | Loading 2000 rows into a panel. |
+| Agent entries wear the ⚡ badge in the Actions chip and the Processes tail, in the `--warn` colour. | The user must always see what an agent did, at a glance. | A plain `agent` label in the command's colour. |
+
+### Security
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| A uuid v4 bearer per launch, compared in constant time, scheme case-insensitive, `401` + `WWW-Authenticate` otherwise. | Timing must not leak how much of a guess matched; RFC 7235 says the scheme is case-insensitive. | A stored long-lived key; a plain `==`. |
+| The token is shown only in Settings → Agent through `get_agent_info`, unmasked. | It exists to be pasted into an agent and dies with the session; every other road (events, logs, stores) is closed by guards. | Masking it; showing it in a toast or the Terminal. |
+| `token` is a poisoned hub-payload key and a masked action-log key. | A guard that throws in tests catches the leak at the first `npm test`, not in a user's log. | Convention alone. |
+| A foreign `Origin` is `403` on every route, `/health` included; hosts are matched exactly. | DNS rebinding; a prefix check lets `localhost.evil.com` through; a hostile page must not even fingerprint the port. | Prefix matching; CORS headers. |
+| `GET /health` is open and reveals only name, version and the `/mcp` path. | Clients need a probe; the probe must say nothing about state. | Requiring the token on `/health`. |
+| The token is stated plainly as the single gate to file read/write via commands. | The capability file widens nothing, but a webview with `csp: null` and a wide fs scope behind a localhost ingress is exactly that; the Settings text says so. | A softer description. |
+| No exclusive-address flag on the listener. | The flag needs the `socket2` crate — a new dependency, ask-first; the gap needs a local process racing a launch. | Adding the crate silently. |
+| Secrets, the money path, plugin trust, OS pickers, exports and destructive docs commands are `agentVisible: false`. | These stay human decisions: a wrong source would spend money, reveal a secret, open a dialog the agent cannot see, or delete. | Exposing everything with a confirm word. |
+| Workers are spawned from Rust with zero capability entries. | The webview — and therefore an agent — must stay unable to run programs (C23). | A shell tool. |
+
+## Rules that must hold
+
+- Every agent mutation goes through `dispatch()` with `source: "agent"` — never a store write from a tool (I12). Reads never dispatch.
+- `src/kernel/agent/bridge.ts` imports neither `@tauri-apps` nor `src/platform`; the transport is injected (`tests/kernelImports.test.ts`).
+- Exactly one response per request; a guarded tool with no project answers `NO_PROJECT`; the page timeout (25 s) stays under the Rust one (30 s) (`tests/agentBridge.test.ts`).
+- A non-agent-visible command is `FORBIDDEN` at the tool layer *and* inside `recipes.apply` for an agent caller (`tests/recipes.test.ts`).
+- The token rides only the `Authorization` header and the `get_agent_info` invoke. `token` stays in `SECRET_KEY_RE`; `agent://request` stays a Tauri event outside the hub.
+- Bytes never cross the gateway: the compact graph carries keys and handles (I11).
+- One user action = one snapshot; a recipe of N mutating steps = N snapshots; background patches never snapshot (I5).
+- The action log records every command, in memory (200) and on disk (`actionHistory`, 2000 FIFO per store, project-scoped by `ctx.projectId`); audit data lives in the kernel, never only in the Terminal (C17). `terminal.clear` never touches it.
+- The action log stores summarized params; `recipes.save` refuses masks and summary markers.
+- Secrets never appear in a snapshot, an event, a log line or a recipe (C30, C23).
+- The browser build starts no server and the bridge is a no-op there (I1); the kernel modules run in Node (I4).
+- Every new user control dispatches a schema'd `agentVisible` command (I18) — that is what keeps "an agent can do what the UI does" true.
+- Every agent line in the Terminal is attributable: tag `agent`, `pluginId` stamped by the SDK (I13).
+- The docs an agent reads through `docs_*` are the same handbook and plugin docs the Docs Hub renders (I14).
+
+## Where it lives
+
+| File or folder | What is in it |
+| --- | --- |
+| [src-tauri/src/gateway.rs](../../src-tauri/src/gateway.rs) | The axum server: `start`, `pick_port`, the three routes, `forward` + `PendingGuard`, `authorized` / `ct_eq`, `origin_ok` / `allowed_origin`, the envelope helpers, the `agent_response` / `get_agent_info` / `agent_selftest` invokes, six Rust unit tests. |
+| [src-tauri/src/main.rs](../../src-tauri/src/main.rs) | Calls `gateway::start` from `.setup()` and registers the three invokes. |
+| [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml) | `axum`, `tokio`, `uuid` — the gateway's crates. |
+| [src/platform/agentBridge.ts](../../src/platform/agentBridge.ts) | `createTauriAgentTransport` (`listen` + `invoke`), `getAgentInfo`, `agentSelftest` — the only agent file that imports `@tauri-apps`. |
+| [src/kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) | `createAgentBridge` — the pure router; `AgentRequest`, `AgentResponseBody`, `AgentTransport`, `AgentTool` types. |
+| [src/agent/tools.ts](../../src/agent/tools.ts) | `buildAgentTools(deps)` — the fourteen tools and `AgentToolDeps`. |
+| [src/agent/wiring.ts](../../src/agent/wiring.ts) | `startAgentBridge` — binds the real kernel, stores and transport; the Terminal log hook. |
+| [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) | The boot steps; `agent bridge` runs following `app`. |
+| [src/kernel/kernel.ts](../../src/kernel/kernel.ts) | `KernelSnapshot` and `getSnapshot()` — what `get_state` returns. |
+| [src/commands/graphView.ts](../../src/commands/graphView.ts) | `compactGraph` — the whitelist behind `get_graph` and `graph.get`. |
+| [src/commands/defs/queries.ts](../../src/commands/defs/queries.ts) | `graph.get`, `system.status`, `system.snapshot`, `commands.list`. |
+| [src/commands/defs/recipes.ts](../../src/commands/defs/recipes.ts) | `recipes.list` / `apply` / `save` / `delete`, the escalation guard, `hasSummaryMarks`. |
+| [src/kernel/services/recipesStore.ts](../../src/kernel/services/recipesStore.ts) | `Recipe`, the IDB persistence, `applyTemplate`, `templateParams`, `BUILT_IN_RECIPES`, `expandBuiltIn`. |
+| [src/kernel/services/kernelDb.ts](../../src/kernel/services/kernelDb.ts) | `KERNEL_STORES` — `recipes`, `runHistory`, `actionHistory`, `runKeys` in `broll-kernel`. |
+| [src/kernel/commands/actionLog.ts](../../src/kernel/commands/actionLog.ts) | `ActionEntry`, `ACTION_LOG_LIMIT`, `summarizeParams`, `createActionLog`. |
+| [src/kernel/commands/bus.ts](../../src/kernel/commands/bus.ts) | The dispatch pipeline that appends every entry. |
+| [src/kernel/services/history.ts](../../src/kernel/services/history.ts) | `createHistory` — the debounced, serialized persister; `tailActions`, `tailRuns`, `flush`, `stop`. |
+| [src/kernel/services/historyIdb.ts](../../src/kernel/services/historyIdb.ts) | `HISTORY_CAP`, `historyKey`, the IDB adapter (append / tail / trim). |
+| [src/state/historyWiring.ts](../../src/state/historyWiring.ts) | Wires the history service to the real bus, hub and registry. |
+| [src/state/logBridge.ts](../../src/state/logBridge.ts) | Narrates the action log and hub events into the Terminal; `perf.span` per command. |
+| [src/kernel/protocol/commands.ts](../../src/kernel/protocol/commands.ts) | `COMMAND_SOURCES`, `CommandSpec.agentVisible`, `CommandResult`. |
+| [src/kernel/protocol/events.ts](../../src/kernel/protocol/events.ts) | `SECRET_KEY_RE` — the poisoned keys; `assertPayloadSerializable`. |
+| [src/kernel/events/hub.ts](../../src/kernel/events/hub.ts) | Arms the payload guard. |
+| [src/kernel/registry/nodeTypes.ts](../../src/kernel/registry/nodeTypes.ts) | Node-type aliases (old id → canonical) and `describeNodeTypes`. |
+| [src/kernel/docs/docsIndex.ts](../../src/kernel/docs/docsIndex.ts) | `searchDocs` — the scorer behind `docs_search` and `docsHub.search`. |
+| [src/plugins/docs-hub/store.ts](../../src/plugins/docs-hub/store.ts) | `getDocsHub` — the indexed groups and entries. |
+| [src/plugins/terminal/ActionsPanel.tsx](../../src/plugins/terminal/ActionsPanel.tsx) | The Actions chip: the ⚡ badge, Undo, `SaveRecipeBar`. |
+| [src/plugins/terminal/commands.ts](../../src/plugins/terminal/commands.ts) | `terminal.read` and the filter commands. |
+| [src/plugins/terminal/store.ts](../../src/plugins/terminal/store.ts) | `channelOf`, `TOPIC_OF_TAG` (`agent` → `api`). |
+| [src/plugins/processes/ProcessesView.tsx](../../src/plugins/processes/ProcessesView.tsx) | The "Last actions" tail with the same badge. |
+| [src/plugins/settings/AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx) | Settings → Agent: status, token, the `claude mcp add` snippet, the health check. |
+| [src/plugins/settings/index.ts](../../src/plugins/settings/index.ts) | Registers the `agent` settings section. |
+| [src/commands/defs/debug.ts](../../src/commands/defs/debug.ts) | `debug.toggleHud`, `debug.perf`. |
+| [src/debug/perf.ts](../../src/debug/perf.ts) | `PerfSampler`, `span`, `slowest`. |
+| [src/commands/defs/history.ts](../../src/commands/defs/history.ts) | `history.undo` / `history.redo` — the focused-surface undo the `undo` tool calls. |
+| [src/plugins/studio/timeline/commands.ts](../../src/plugins/studio/timeline/commands.ts) | `studio.getTimeline`, `studio.getTransport`. |
+| [docs/handbook/agent-gateway.md](../handbook/agent-gateway.md) | The user-facing page: connecting, the tools, recipes, security. |
+| [docs/handbook/command-catalog.md](../handbook/command-catalog.md) | Every command with its Agent column. |
+| [docs/handbook/commands.md](../handbook/commands.md) | The `CommandSpec` rules, including when to set `agentVisible: false`. |
+| [tests/agentBridge.test.ts](../../tests/agentBridge.test.ts) | The router, the fourteen tools and the Tauri transport over mocked modules. |
+| [tests/recipes.test.ts](../../tests/recipes.test.ts) | Templating, apply / save / delete, the escalation guard, a legacy recipe replaying through aliases. |
+| [tests/actionLog.test.ts](../../tests/actionLog.test.ts) | The ring, the stable reference, `summarizeParams`. |
+| [tests/history.test.ts](../../tests/history.test.ts) | The IDB adapter, the restart gate, the debounce, identity tracking, project scoping. |
+| [tests/kernelImports.test.ts](../../tests/kernelImports.test.ts) | Pins that the router imports no Tauri and no slice. |
+| [corner-cases.md](../../.claude/skills/bcv-kernel/references/corner-cases.md) | C17, C23, C30. |
+
+## Things that trip people up
+
+- **"My tool call succeeded but the command failed."** `dispatch` returns the bus's `CommandResult`; look at `value.ok` and `value.error.code`, not at MCP's `isError`. Only tool-level refusals set `isError`.
+- **Everything answers `NO_PROJECT`.** Only `get_state` works with no project. Read its `snapshot.project`, then `dispatch project.enter`.
+- **`FORBIDDEN` on a command that exists.** It is `agentVisible: false` on purpose (secrets, money path, pickers, plugin management). There is no flag to flip from the agent side; a person does it in the app.
+- **The token from yesterday does not work.** It rotates every launch. Copy the new command from Settings → Agent and run `claude mcp add` again.
+- **"Check gateway" from the page would always fail** — that is why the probe lives in Rust. Do not add a `fetch` to `127.0.0.1` from the webview.
+- **The Rust side timed out at 30 s but the page never answered.** The page cuts a tool at 25 s; if you see a Rust `TIMEOUT` the page was not listening (still booting, or `stop()` ran). `get_state` again once the splash is gone.
+- **A polling agent floods nothing** — reads bypass the bus. But every `dispatch` is an action-log entry and a Terminal line; do not loop mutations to "watch" state.
+- **`debug.perf` returns zeros.** The sampler runs only while the HUD is on; dispatch `debug.toggleHud { open: true }` first and wait a second.
+- **`recipes.save` refuses with `SUMMARIZED_PARAMS`.** A captured prompt was longer than 200 characters; the log holds a cut-off copy. Save a range that skips it, or redo the action with a shorter value.
+- **A recipe replayed by an agent stops with `FORBIDDEN` at step k.** The user's log contained a hidden command. Steps 1..k−1 already ran — read `completed`.
+- **Putting a `token` field in a hub event or a snapshot** throws in tests. That is the guard working; route the value through an invoke or drop it.
+- **Adding a tool means editing three places:** `tools.ts` (the tool), `tests/agentBridge.test.ts` (the exact tool list is asserted), and the handbook page. The `tools/list` answer derives from the array, so nothing else needs a change.
+- **Adding a Terminal tag** for agent-related lines needs a row in `TOPIC_OF_TAG`, else it files under `app` instead of `api`.
+- **Never bind the gateway to anything but `127.0.0.1`,** never log the token, never add a route without the bearer check. Each of those turns "anyone on this computer with the token" into "anyone".
+
+## Terms for the glossary
+
+- **agent** — a program that drives the app through the MCP gateway instead of the mouse.
+- **MCP (Model Context Protocol)** — the JSON-RPC standard through which an AI tool lists and calls another program's tools.
+- **tool (MCP)** — one named operation the gateway offers; may read state or dispatch commands.
+- **gateway** — the axum HTTP server on `127.0.0.1` inside the Rust process that forwards agent calls into the web page.
+- **bearer token** — the per-launch uuid an agent must send in the `Authorization` header; shown only in Settings → Agent.
+- **agent bridge (router)** — the pure kernel module that matches a forwarded request to a tool, guards it and answers exactly once.
+- **transport (agent)** — the injected object that delivers requests to the router and answers back; Tauri in the app, a fake in tests.
+- **guarded tool** — a tool that answers `NO_PROJECT` when no project is open; all but `get_state`.
+- **agent-visible** — `agentVisible: true` on a command spec; the only commands an agent may list, describe or dispatch.
+- **source (command)** — who dispatched: `ui`, `keyboard`, `agent`, `plugin`, `system`.
+- **⚡ badge** — the mark on an action-log entry whose source is `agent`.
+- **action log** — the kernel's record of every command the bus ran; a ring of 200 in memory, `actionHistory` (2000, FIFO) on disk.
+- **summarized params** — the bounded copy of a command's params the action log stores: 200 chars, 5 items, depth 3, secrets masked.
+- **poisoned key** — a payload key (`token`, `secret`, …) whose string value makes the hub's guard throw.
+- **recipe** — a saved list of command steps replayed in order by `recipes.apply`.
+- **placeholder** — `{{name}}` filled from apply's params, or `{{$N.path}}` read from step N's result.
+- **escalation guard** — `recipes.apply`'s refusal to replay a non-agent-visible step for an agent caller.
+- **compact graph** — the whitelisted view of the open canvas that `get_graph` / `graph.get` return.
+- **kernel snapshot** — the one JSON `kernel.getSnapshot()` returns; the body of `get_state`.
+- **oneshot channel** — a single-use mailbox the gateway uses to wait for one answer per forwarded call.
+- **PendingGuard** — the destructor-driven cleanup that removes a pending call even when the HTTP client disconnects.
+- **history service** — the debounced, serialized persister of the action log and finished runs.
+- **span (perf)** — a named duration the sampler keeps; `debug.perf` lists the slowest of the last ten seconds.

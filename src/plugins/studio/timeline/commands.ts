@@ -741,7 +741,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     {
       name: "openCompound",
       title: "Open a compound clip",
-      description: "Open a compound clip as its own composition: a tab of its own where the clips inside are edited in isolation (double-click a compound clip). Every edit inside is written back into the compound at once; a compound that was linked to a canvas sequence stops following it at the first edit inside (the compound and the sequence are no longer the same thing). studio.closeCompound returns to the timeline it sits on.",
+      description: "Open a compound clip as its own composition: a tab of its own where the clips inside are edited in isolation (double-click a compound clip). Every edit inside is written back into the compound at once; a compound that was linked to a canvas sequence stops following it at the first edit inside (from then on the compound and the sequence are different things). studio.closeCompound returns to the timeline it sits on.",
       params: z.object({ sequenceId, clipId: z.string().optional().describe("the compound clip; the one selected clip when omitted") }),
       result: z.object({ id: z.string().describe("the opened composition's sequence id") }),
       ...viewing,

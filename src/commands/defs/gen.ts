@@ -276,7 +276,7 @@ export function registerGenCommands(bus: CommandBus): void {
       name: "gen.rerun",
       title: "Re-run with same settings",
       description:
-        "Run a result card's RECORDED settings again (Phase 12 provenance — the card, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges (a card cannot reconstruct its refs) — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated.",
+        "Run a result card's RECORDED settings again (the card's recorded provenance, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges (a card cannot reconstruct its refs) — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated.",
       params: z.object({ nodeId: nodeId.describe("a genImage or genVideo card id") }),
       result: z.object({ genId: z.string().describe("the generator that ran"), created: z.boolean().describe("true when a fresh generator was seeded") }),
       undo: "internal",

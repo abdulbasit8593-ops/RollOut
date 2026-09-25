@@ -1,6 +1,11 @@
-# The Studio timeline — what CapCut's desktop timeline does (research, 2026-09-05)
+---
+name: bcv-design-timeline-research
+description: What CapCut's desktop timeline and preview offer, gathered as one checklist the Studio's timeline is built against; the terms a timeline editor uses; which of these operations the Studio provides as commands.
+---
 
-> Design reference for Feature Pack 2's timeline (the Studio tab). This page records what CapCut's
+# The Studio timeline — what CapCut's desktop timeline does
+
+> Design reference for the Studio's timeline. This page records what CapCut's
 > desktop editor offers on its timeline and preview, gathered from public cheat sheets and guides,
 > so the build has one checklist to work from. **Words first:** a *timeline* is the strip of time
 > at the bottom of a video editor where clips sit on *tracks* (rows); the *playhead* is the vertical
@@ -91,16 +96,10 @@ The in-app Help → Shortcuts panel is rebindable; these are its defaults as rep
 | Text | Add text / Confirm text edit | Ctrl+T / Ctrl+Enter |
 | Project | Export / Save | Ctrl+E (Ctrl+Shift+E) / Ctrl+S |
 
-## 4. What this app builds (the scope decision)
+## 4. What this app builds
 
-The Studio timeline is a **B-roll assembly editor**, not a full CapCut: every operation above that
-acts on *time and layout* is built (sections 2 and 3 minus the effect / filter / sticker / template
-catalogues, the curve-speed editor, compound clips and export), every one of them is a **command**
-an agent can dispatch, and the preview window composites the tracks in the browser (video and image
-clips with transform + opacity + speed + trim, text clips, per-clip audio with volume / mute). The
-full decision list is in `docs/design/plans/2026-09-05-fp2-timeline.md` and the as-built record in
-chapter 17.
+The Studio timeline is a **B-roll assembly editor** built toward a complete CapCut-style editor: every operation above that acts on *time and layout* exists (splits, trims, ripple edits, snapping, links and groups, keyframes, markers, text clips, transitions, compound clips that open in isolation, the export), and every one of them is a **command** an agent can dispatch. The preview window composites the tracks in the browser: video and image clips with transform, opacity, speed, trim and a colour grade; text clips; per-clip audio with volume and mute. Not built: the effect / filter / sticker / template catalogues and the curve-speed editor. The full design is chapter 11 of the architecture guide (`docs/architecture/11-the-studio.md`) and the plugin's own page (`src/plugins/studio/docs/index.md`).
 
-Sources (public cheat sheets, read 2026-09-05): tutorialtactic.com/blog/capcut-shortcuts,
+Sources (public cheat sheets): tutorialtactic.com/blog/capcut-shortcuts,
 skillademia.com/shortcuts/capcut-shortcuts, filmora.wondershare.com/advanced-video-editing/capcut-timeline,
 techpp.com (icons and symbols of the desktop timeline), capcut.com/resource (keyframes, how-to guides).

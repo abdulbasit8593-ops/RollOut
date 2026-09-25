@@ -9,8 +9,8 @@ echo "== the worker binary (Phase 11: bundle.externalBin needs it; dev probes it
 node scripts/build-worker.mjs
 echo "== cargo check + clippy + test (the WORKSPACE: app + media-worker; the pre-commit hook stays JS-only)"
 (cd src-tauri && cargo check --workspace --quiet && cargo clippy --workspace --all-targets --quiet -- -D warnings && cargo test --workspace --quiet)
-echo "== ClipPilot gate (must be empty; chapter 17 is the historical log and may name what was removed)"
-if grep -rniE "clippilot|merge[ _-]?(contract|surface)" src README.md docs/architecture --exclude=17-kernel-and-plugins.md; then
+echo "== ClipPilot gate (must be empty)"
+if grep -rniE "clippilot|merge[ _-]?(contract|surface)" src README.md docs/architecture; then
   echo "FAIL: ClipPilot mentions remain"; exit 1
 fi
 echo "== Phase 2 gate: UI files dispatch commands, never call doorways directly (tests/commandGate.test.ts is the full list)"

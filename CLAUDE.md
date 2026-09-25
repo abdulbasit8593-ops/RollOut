@@ -1,9 +1,11 @@
 # Working agreements for Claude Code in this repo
 - The 13-phase kernel+plugin conversion is COMPLETE (2026-08-31, all phases
   reviewed + user-smoked). The "After Phase N" rules below are PERMANENT
-  invariants, not history. Read docs/architecture/00-START-HERE.md before
-  structural work; docs/architecture/17-kernel-and-plugins.md holds the
-  migration + decision logs; docs/handbook/ is the platform reference (the
+  invariants, not history. Read docs/architecture/00-start-here.md before
+  structural work; every chapter of that guide has a Purpose section and a
+  Decisions table (decision · why · what we rejected) — the docs describe the
+  program AS IT IS, never a diary (history lives only in CHANGELOG.md and
+  git); docs/handbook/ is the platform reference (the
   invariant ledger I1–I14 and corner cases C1–C30 live verbatim in
   .claude/skills/bcv-kernel/references/). Code wins over docs. The spec and
   phase plans were removed post-completion — git history keeps them.
@@ -62,7 +64,7 @@
   kernel.workerHash with the in-page fallback (I1); "unresponsive" is a stored
   RunRecord FLAG, never a status; a new worker = a workspace member under
   src-tauri/workers/ + bundle.externalBin + scripts/build-worker.mjs.
-- Feature Pack 1 (docs/FEATURE_PACK_1_PROMPT.md, in progress — commits `fp1-N:`)
+- Feature Pack 1 (complete; its commits are `fp1-N:`)
   adds invariants I15–I20: I15 nothing provider-specific outside
   src/plugins/google-flow-nodes/ (no FlowPilot/flowClient/flowConfig/WIRE_MODEL/
   Google model ids in core — ARMED since FP1-1: tests/providerIsolation.test.ts,
@@ -155,7 +157,7 @@
   ctx.sidebar.registerPanel; library.* are plugin commands (108 core + 5).
   ALL SEVEN PHASES OF FEATURE PACK 1 ARE BUILT (2026-09-05); the user's smoke
   rounds are pending.
-- Feature Pack 2 (docs/design/plans/2026-09-05-fp2-plan.md, commits `fp2-N:`).
+- Feature Pack 2 (complete; its commits are `fp2-N:`).
   After FP2-0: posters are 1280 px / quality 0.9 (src/media/probe.ts —
   POSTER_MAX; graded thumbs follow) and a probe asks for CORS only off-origin
   (crossOriginFor); a Library card with no poster and no probe running shows
@@ -207,7 +209,7 @@
   puts a re-download right of its source. FlowPilot's contract lives in
   `C:\Users\Nimra\Desktop\Api\docs\INTEGRATION_GUIDE.md` (never `git init`
   there, never `--reload`, never delete its `user_data/`).
-- Feature Pack 3 (docs/design/plans/2026-09-08-fp3-plan.md, commits `fp3-N:`).
+- Feature Pack 3 (complete; its commits are `fp3-N:`).
   After FP3-0: a generated video's poster is PROVEN before it is stored
   (`src/media/ensurePoster.ts` — decode the provider's thumbnail, else decode
   the clip's first frame locally) and every card picture renders through
@@ -403,7 +405,8 @@
   `origin { canvasId, nodeId? }` (`src/plugins/studio/canvasSequences.ts`:
   a card's own sequence is a COPY taken on first open - trim / speed carried,
   the sound inside the video clip; free ones from the +); Ctrl+R =
-  `studio.toggleCanvasTimeline` (the dock hides via CSS `:has`);
+  `studio.toggleCanvasTimeline` (the dock hides under the body class
+  `has-canvas-timeline`);
   `useTimeline.activeId` is "the document being edited now" - the strip sets
   it while it shows, StudioView takes `lastStudioSeq` back; a canvas
   sequence rides pool id lists as `seq:<id>` and lands as a COMPOUND clip
@@ -449,7 +452,9 @@
 - Ask first: WIRE_MODEL / flowConfig.testMode / FlowPilot wire changes; data
   deletion; security posture (ACL, gateway auth, secrets); new dependencies;
   changing an invariant; skipping a gate. Decide everything else yourself and
-  record it in the decision log (docs/architecture/17-kernel-and-plugins.md).
+  record it as a row in the OWNING CHAPTER's Decisions table in
+  docs/architecture/ (present tense: decision · why · rejected; the template
+  is docs/architecture/00-start-here.md) — never a dated entry.
 - Keep current, unprompted, with every change: docs/architecture, docs/handbook,
   the Docs Hub content, .claude/skills (scripts/sync-skills.mjs runs in the
   pre-commit hook and `npm run check` fails on drift), this file.
