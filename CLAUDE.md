@@ -474,7 +474,11 @@
   a terminal move only for `settles:false` runs). The words live in
   `src/kernel/protocol/status.ts` (`NODE_STATUSES`, `LastRunSchema`,
   `RUN_OWNED_KEYS`, `RETIRED_NODE_KEYS`); `nodeRunView` (src/kernel/runs/
-  nodeView.ts) is the one pure reader.
+  nodeView.ts) is the one pure reader. Until their writers convert, the gen
+  cards, the asset probe and the Transcribe card still write their legacy
+  words into node data, and the gen engine's run names only its batch's
+  first card (`run.cancel` keeps its stamped-`runId` fallback for the rest)
+  — never ADD a new node-data status write.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.
