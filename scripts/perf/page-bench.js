@@ -26,7 +26,24 @@
   if (window.__bench) return;
 
   const now = () => performance.now();
-  const raf = () => new Promise((r) => requestAnimationFrame(r));
+  /** the next frame — or 1 s, whichever comes first: a page whose frames STOP (a stalled renderer) must not hang a probe forever */
+  let rafStalls = 0;
+  const raf = () =>
+    new Promise((r) => {
+      let done = false;
+      const t = setTimeout(() => {
+        if (done) return;
+        done = true;
+        rafStalls++;
+        r();
+      }, 1000);
+      requestAnimationFrame(() => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        r();
+      });
+    });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* ------------------------------------------------------------------ recording */
@@ -428,6 +445,7 @@
         return vp ? parseTransform(vp.style.transform) : null;
       })(),
       paint: paintState(),
+      rafStalls,
     };
   }
 
@@ -665,5 +683,6 @@
     waitStill,
     visibilityLog,
     hasLoaf: !!loafObs,
+    rafStalls: () => rafStalls,
   };
 })();

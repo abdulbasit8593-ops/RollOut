@@ -325,7 +325,8 @@
    * wiring (notes, references, piles) and the extras band. Plus `bench-empty`, and for
    * n >= 100 the same cards as a WIDE grid of bands (`bench-<n>g`).
    */
-  async function seedAll({ sizes, media, projectName = "perf-bench", seed = 1234, viewportZoom = 0.6, grid = true }) {
+  async function seedAll({ sizes, media, projectName = "perf-bench", seed = 1234, viewportZoom = 0.6, grid = true, version = 2 }) {
+    const v2 = version >= 2; // version 1 = the first bench's canvases exactly (media cards + generators + result edges; no thumbnails)
     const t0 = performance.now();
     const m = await mods();
     const P = m.projects.useProjects;
@@ -376,8 +377,10 @@
       const key = `poster:bench:${p.i}`;
       posterKeys.push({ key, avg: poster.avg, w: poster.w, h: poster.h });
       writes.push(st.setPoster(key, poster.blob));
-      writes.push(st.setPoster(`thumb:${key}`, poster.thumb));
-      thumbBytes += poster.thumb.size;
+      if (v2) {
+        writes.push(st.setPoster(`thumb:${key}`, poster.thumb));
+        thumbBytes += poster.thumb.size;
+      }
       if (p.generated && p.kind === "video") {
         const clip = clipPort[p.i % 2];
         clipBytes += clip.size;
@@ -429,12 +432,14 @@
         const gdata = { ...m.canvasStoreM.defaultGenData(typeId), prompt: PROMPTS[b % PROMPTS.length], batch: 4 };
         add({ id: genId, type: typeId, position: { x: gx, y: gy }, data: gdata, width: 380 });
         // seed v2: a text note under every generator, attached to it (a note edge)
-        const noteId = m.ids.newId("text");
-        add({ id: noteId, type: "text", position: { x: gx, y: gy + 285 }, data: { text: NOTES[b % NOTES.length] } });
-        edges.push(noteEdge(m, noteId, genId));
+        if (v2) {
+          const noteId = m.ids.newId("text");
+          add({ id: noteId, type: "text", position: { x: gx, y: gy + 285 }, data: { text: NOTES[b % NOTES.length] } });
+          edges.push(noteEdge(m, noteId, genId));
+        }
         const batchId = m.ids.newId("batch");
         // seed v2: image batches from the 4th band row on are PILED (the app's collapsed pile: a cascade, the top card wears the count)
-        const piled = kind === "image" && row >= 3;
+        const piled = v2 && kind === "image" && row >= 3;
         for (const p of items) {
           const pk = posterKeys[p.i];
           const pos = piled ? { x: gx + 380 + 64 + p.inBatch * 10, y: gy + p.inBatch * 10 } : { x: gx + 380 + 64 + p.inBatch * (card916.w + 24), y: gy };
@@ -480,7 +485,7 @@
       // seed v2: every generator gets a reference picture from its band's asset row (asset slots 3 and 7 of a row are images):
       // an image generator on its "ref" port, a video generator on "ref" / "frameFirst" / "frameLast" in turn
       let refs = 0;
-      for (const [, g] of genIdOfBatch) {
+      for (const [, g] of v2 ? genIdOfBatch : []) {
         const k = g.row * m.gridM.GRID_COLS + (g.col === 0 ? 3 : 7);
         const src = assetNodes[k];
         if (!src || src.data.kind !== "image") continue;
@@ -488,41 +493,44 @@
         edges.push(m.edgeRules.refEdge(src.id, g.genId, slot));
         refs++;
       }
-      // the extras band, under everything: one of every other node type
-      const bands = 1 + Math.max(...nodes.map((nd) => Math.floor(nd.position.y / BAND_H)));
-      const ey = bands * BAND_H;
-      const videoAssets = assetNodes.filter((a) => a.data.kind === "video");
-      const src = videoAssets[0];
-      const seqId = m.ids.newId("seq");
-      const SEQ = m.seqCommands.SEQ_SIZE;
-      const seqClips = videoAssets.slice(0, 3);
-      add({ id: seqId, type: m.seqManifest.NODE_SEQUENCE, position: { x: 0, y: ey }, width: SEQ.w, height: SEQ.h, data: { name: "Sequence 01", sequenceId: "", status: "ready" } });
-      const audioId = m.ids.newId("audio");
-      add({ id: audioId, type: m.pyTypes.NODE_AUDIO, position: { x: 360, y: ey }, width: 300, height: 150, data: m.pyCommands.audioCardData(src, `${src.data.name} · audio`) });
-      edges.push(inEdge(m, src.id, audioId));
-      const trId = m.ids.newId("transcribe");
-      add({ id: trId, type: m.pyTypes.NODE_TRANSCRIBE, position: { x: 720, y: ey }, width: 290, height: 214, data: { model: "auto", language: "auto", separateVocals: "auto", status: "idle" } });
-      edges.push(inEdge(m, audioId, trId));
-      const words = WORDS.map((text, w) => ({ text, start: Math.round(w * 0.22 * 100) / 100, end: Math.round((w * 0.22 + 0.2) * 100) / 100, prob: 0.9 }));
-      const tsId = m.ids.newId("transcript");
-      const tsH = Math.round(320 * Math.min(src.data.height / src.data.width, 1.2)) + 64;
-      add({
-        id: tsId,
-        type: m.pyTypes.NODE_TRANSCRIPT,
-        position: { x: 1070, y: ey },
-        width: 320,
-        height: tsH,
-        data: { ...m.pyTranscript.mirrorMedia(src.data), name: `${src.data.name} · words`, status: "ready", sourceNodeId: src.id, transcriberId: trId, language: "en", languageProb: 0.99, model: "base", device: "cpu", vocalsSeparated: false, words, segments: [{ start: 0, end: words[words.length - 1].end, text: WORDS.join(" ") }], transcribedAt: 1 },
-      });
-      edges.push(m.edgeRules.resultEdge(trId, tsId));
-      const tsNote = m.ids.newId("text");
-      add({ id: tsNote, type: "text", position: { x: 1070, y: ey + tsH + 40 }, data: { text: "Subtitles: burn these in for the TikTok cut." } });
-      edges.push(noteEdge(m, tsNote, tsId));
-      const soundId = m.ids.newId("asset");
-      add({ id: soundId, type: "asset", position: { x: 1450, y: ey }, width: 300, height: 150, data: { path: `/scripts/perf/out/media/${media.audio[0]}`, name: "voiceover_take2.wav", kind: "audio", status: "ready", origin: "uploaded", durationSec: media.audioSeconds } });
-      const ghostId = m.ids.newId("ghost");
-      add({ id: ghostId, type: "bench.retiredPlugin", position: { x: 1810, y: ey }, width: 240, height: 120, data: { name: "A card from a removed plugin", payload: { keep: [1, 2, 3] } } });
-
+      // the extras band, under everything: one of every other node type (seed v2)
+      let seqId = null;
+      let seqClips = [];
+      if (v2) {
+        const bands = 1 + Math.max(...nodes.map((nd) => Math.floor(nd.position.y / BAND_H)));
+        const ey = bands * BAND_H;
+        const videoAssets = assetNodes.filter((a) => a.data.kind === "video");
+        const src = videoAssets[0];
+        seqId = m.ids.newId("seq");
+        const SEQ = m.seqCommands.SEQ_SIZE;
+        seqClips = videoAssets.slice(0, 3);
+        add({ id: seqId, type: m.seqManifest.NODE_SEQUENCE, position: { x: 0, y: ey }, width: SEQ.w, height: SEQ.h, data: { name: "Sequence 01", sequenceId: "", status: "ready" } });
+        const audioId = m.ids.newId("audio");
+        add({ id: audioId, type: m.pyTypes.NODE_AUDIO, position: { x: 360, y: ey }, width: 300, height: 150, data: m.pyCommands.audioCardData(src, `${src.data.name} · audio`) });
+        edges.push(inEdge(m, src.id, audioId));
+        const trId = m.ids.newId("transcribe");
+        add({ id: trId, type: m.pyTypes.NODE_TRANSCRIBE, position: { x: 720, y: ey }, width: 290, height: 214, data: { model: "auto", language: "auto", separateVocals: "auto", status: "idle" } });
+        edges.push(inEdge(m, audioId, trId));
+        const words = WORDS.map((text, w) => ({ text, start: Math.round(w * 0.22 * 100) / 100, end: Math.round((w * 0.22 + 0.2) * 100) / 100, prob: 0.9 }));
+        const tsId = m.ids.newId("transcript");
+        const tsH = Math.round(320 * Math.min(src.data.height / src.data.width, 1.2)) + 64;
+        add({
+          id: tsId,
+          type: m.pyTypes.NODE_TRANSCRIPT,
+          position: { x: 1070, y: ey },
+          width: 320,
+          height: tsH,
+          data: { ...m.pyTranscript.mirrorMedia(src.data), name: `${src.data.name} · words`, status: "ready", sourceNodeId: src.id, transcriberId: trId, language: "en", languageProb: 0.99, model: "base", device: "cpu", vocalsSeparated: false, words, segments: [{ start: 0, end: words[words.length - 1].end, text: WORDS.join(" ") }], transcribedAt: 1 },
+        });
+        edges.push(m.edgeRules.resultEdge(trId, tsId));
+        const tsNote = m.ids.newId("text");
+        add({ id: tsNote, type: "text", position: { x: 1070, y: ey + tsH + 40 }, data: { text: "Subtitles: burn these in for the TikTok cut." } });
+        edges.push(noteEdge(m, tsNote, tsId));
+        const soundId = m.ids.newId("asset");
+        add({ id: soundId, type: "asset", position: { x: 1450, y: ey }, width: 300, height: 150, data: { path: `/scripts/perf/out/media/${media.audio[0]}`, name: "voiceover_take2.wav", kind: "audio", status: "ready", origin: "uploaded", durationSec: media.audioSeconds } });
+        const ghostId = m.ids.newId("ghost");
+        add({ id: ghostId, type: "bench.retiredPlugin", position: { x: 1810, y: ey }, width: 240, height: 120, data: { name: "A card from a removed plugin", payload: { keep: [1, 2, 3] } } });
+      }
       const doc = {
         schemaVersion: m.types.SCHEMA_VERSION,
         id: m.ids.newId("canvas"),
@@ -533,7 +541,7 @@
         edges,
         updatedAt: Date.now(),
       };
-      nodes.find((x) => x.id === seqId).data.sequenceId = await makeSequenceDoc(m, doc.id, seqId, "Sequence 01", seqClips);
+      if (seqId) nodes.find((x) => x.id === seqId).data.sequenceId = await makeSequenceDoc(m, doc.id, seqId, "Sequence 01", seqClips);
       await st.saveCanvas(doc);
       counts[`bench-${n}`] = kinds;
       made.push({ id: doc.id, name: doc.name, nodes: nodes.length, edges: edges.length, generators: batches.size, results: genCards.length, assets: assetCards.length, refs, kinds });
@@ -562,8 +570,8 @@
           for (const f of REF_FIELDS) if (typeof data[f] === "string" && data[f]) data[f] = idOf(data[f]);
           return { ...nd, id: idOf(nd.id), data, position: { x: nd.position.x + col * BAND_W, y: nd.position.y - band * BAND_H + row * BAND_H } };
         });
-        const gseq = gnodes.find((x) => x.id === idOf(seqId));
-        gseq.data = { ...gseq.data, sequenceId: await makeSequenceDoc(m, gdocId, gseq.id, "Sequence 01", seqClips.map((c) => ({ ...c, id: idOf(c.id) }))) };
+        const gseq = seqId ? gnodes.find((x) => x.id === idOf(seqId)) : null;
+        if (gseq) gseq.data = { ...gseq.data, sequenceId: await makeSequenceDoc(m, gdocId, gseq.id, "Sequence 01", seqClips.map((c) => ({ ...c, id: idOf(c.id) }))) };
         const gedges = edges.map((e) => ({ ...e, id: idOf(e.id), source: idOf(e.source), target: idOf(e.target) }));
         const gdoc = { ...doc, id: gdocId, name: `bench-${n}g`, nodes: gnodes, edges: gedges, updatedAt: Date.now() };
         await st.saveCanvas(gdoc);
@@ -594,7 +602,7 @@
     await st.setIndex({ order, activeId: empty ? empty.id : ix.activeId });
 
     return {
-      seedVersion: 2,
+      seedVersion: v2 ? 2 : 1,
       projectId: pid,
       canvases: made,
       posters: plan.length,

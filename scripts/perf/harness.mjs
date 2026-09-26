@@ -370,7 +370,7 @@ export class Harness {
   }
 
   /** boot twice (the first load of a fresh dependency cache may re-optimise deps), install the seeder, make the media, seed */
-  async bootAndSeed({ sizes, remakeMedia = false, grid = true }) {
+  async bootAndSeed({ sizes, remakeMedia = false, grid = true, version = 2 }) {
     this.log("booting the app (first load warms Vite's dependency cache)");
     await this.loadApp();
     await sleep(1500);
@@ -378,7 +378,7 @@ export class Harness {
     await this.evaluate(readFileSync(join(HERE, "seed-page.js"), "utf8"));
     const media = await this.ensureMedia(remakeMedia);
     this.log("seeding canvases through the app's own modules (project.create/enter, getStorage().setPoster/saveCanvas, the Studio's document helpers)");
-    const seeded = await this.evaluate(`window.__benchSeed.seedAll({ sizes: ${JSON.stringify(sizes)}, media: ${JSON.stringify(media)}, projectName: ${JSON.stringify(PROJECT)}, seed: ${SEED}, grid: ${grid} })`, 900000);
+    const seeded = await this.evaluate(`window.__benchSeed.seedAll({ sizes: ${JSON.stringify(sizes)}, media: ${JSON.stringify(media)}, projectName: ${JSON.stringify(PROJECT)}, seed: ${SEED}, grid: ${grid}, version: ${version} })`, 900000);
     seeded.media = media;
     this.log(`   seeded (v${seeded.seedVersion}) in ${seeded.ms} ms: ${seeded.canvases.map((c) => `${c.name} (${c.nodes} nodes / ${c.edges} edges)`).join(", ")}; posters ${seeded.posters} x ~${seeded.posterAvgKb} KB, thumbnails ~${seeded.thumbAvgKb} KB, clip bytes ${seeded.clipBytesMb} MB`);
     await sleep(2500); // the rename autosave

@@ -23,6 +23,7 @@
  *   --baseline <file>    the results file ratio rules compare with (default out/baseline-v2.json)
  *   --flags k=v,k2       window.__bcvFlags = { k: "v", k2: true } in every page (A/B a switch without a rebuild)
  *   --inject-css "css"   add a stylesheet to every page load (A/B an idea without editing src/)
+ *   --seed 1             the first bench's canvases (no notes / references / piles / extras band / thumbnails): reproduces out/baseline.json
  *   --skip-grid          skip the wide-grid scenarios (g_*)
  *   --no-profile         skip the CPU-profile + trace pass
  *   --no-backfill        skip j_backfill
@@ -56,7 +57,7 @@ function parseFlags(s) {
 }
 
 function parseArgs(argv) {
-  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "baseline", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
+  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "baseline", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => argv[++i];
@@ -83,6 +84,7 @@ function parseArgs(argv) {
       a.flagsRaw = v();
       a.flags = parseFlags(a.flagsRaw);
     } else if (k === "--skip-grid") a.skipGrid = true;
+    else if (k === "--seed") a.seedVersion = Number(v());
     else if (k === "--help" || k === "-h") {
       console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]);
       process.exit(0);
@@ -93,7 +95,7 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 
 /** e.g. dev-headless-dpr1 / prod-headless-dpr2-nogpu / prod-headed-dpr1-css: runs of the same mode are comparable */
-const modeName = () => `${args.prod ? "prod" : "dev"}-${args.headed ? "headed" : "headless"}-dpr${args.dpr}${args.noGpu ? "-nogpu" : ""}${args.injectCss ? "-css" : ""}${args.flagsRaw ? `-flags[${args.flagsRaw}]` : ""}`;
+const modeName = () => `${args.prod ? "prod" : "dev"}-${args.headed ? "headed" : "headless"}-dpr${args.dpr}${args.noGpu ? "-nogpu" : ""}${args.injectCss ? "-css" : ""}${args.flagsRaw ? `-flags[${args.flagsRaw}]` : ""}${args.seedVersion !== 2 ? `-seed${args.seedVersion}` : ""}`;
 
 const log = (...m) => console.log(`[bench ${new Date().toISOString().slice(11, 19)}]`, ...m);
 
@@ -282,11 +284,12 @@ async function restoreViewport(target, tries = 3) {
   return bench("viewport()");
 }
 
-/** a picture of the whole page (what the cards look like), out/shots/<tag>-<mode>-<name>.png */
+/** a picture of the whole page (what the cards look like), out/shots/<tag>-<mode>-<name>.jpg — JPEG: a full-page PNG at DPR 2 is
+ *  tens of MB, and a CDP reply that large closes the DevTools socket */
 async function snap(name) {
   try {
-    const { data } = await H.page.send("Page.captureScreenshot", { format: "png" });
-    writeFileSync(join(SHOTS, `${args.tag}-${modeName()}-${name}.png`), Buffer.from(data, "base64"));
+    const { data } = await H.page.send("Page.captureScreenshot", { format: "jpeg", quality: 80 });
+    writeFileSync(join(SHOTS, `${args.tag}-${modeName()}-${name}.jpg`), Buffer.from(data, "base64"));
   } catch {
     /* a picture is a nicety */
   }
@@ -1031,7 +1034,9 @@ function summarize(runs) {
 function compareWith(file, run) {
   if (!existsSync(file)) return log(`compare: ${file} not found`);
   const other = JSON.parse(readFileSync(file, "utf8"));
-  const prev = (other.runs ?? []).find((r) => r.meta.mode === run.meta.mode) ?? (other.runs ?? [])[0];
+  // the same mode, else the same mode without the seed / flags / css suffixes (a --seed 1 run against the first baseline), else the first run
+  const base = run.meta.mode.replace(/-(seed\d+|flags\[.*\]|css)/g, "");
+  const prev = (other.runs ?? []).find((r) => r.meta.mode === run.meta.mode) ?? (other.runs ?? []).find((r) => r.meta.mode === base) ?? (other.runs ?? [])[0];
   if (!prev) return log("compare: no run in that file");
   console.log(`\nCOMPARE with ${file} (${prev.meta.mode}, ${prev.meta.date})  — before -> now`);
   const key = (r) => `${r.n}|${r.scenario}`;
@@ -1049,8 +1054,23 @@ function judge(profileName, runs) {
   const profile = resolveProfile(thresholds, profileName);
   const files = {};
   if (existsSync(args.baseline)) files["baseline-v2"] = JSON.parse(readFileSync(args.baseline, "utf8"));
+  // a measured run is judged whatever its mode (a profile with no rule for it FAILS: the wrong mode was run);
+  // a stored file of several modes is judged on the modes the profile names, and at least one must be there
   let ok = true;
-  for (const run of runs) ok = printVerdicts(profileName, run.meta.mode, evaluateProfile(profile, run, files)) && ok;
+  let judged = 0;
+  for (const run of runs) {
+    const verdict = evaluateProfile(profile, run, files);
+    if (args.check && verdict.applied === 0) {
+      console.log(`\nASSERT ${profileName} on ${run.meta.mode}: not applicable (the profile names no rule for this mode)`);
+      continue;
+    }
+    judged++;
+    ok = printVerdicts(profileName, run.meta.mode, verdict) && ok;
+  }
+  if (judged === 0) {
+    ok = false;
+    console.log(`\nASSERT ${profileName}: no run of a mode this profile names`);
+  }
   console.log(ok ? `\nASSERT ${profileName}: PASS` : `\nASSERT ${profileName}: FAIL`);
   return ok;
 }
@@ -1074,7 +1094,7 @@ async function main() {
     await H.attachPage();
     if (Object.keys(args.flags).length) log(`window.__bcvFlags = ${JSON.stringify(args.flags)}`);
     if (args.injectCss) log(`injecting CSS into every page: ${args.injectCss}`);
-    const seeded = await H.bootAndSeed({ sizes: args.sizes, remakeMedia: args.remakeMedia, grid: !args.skipGrid });
+    const seeded = await H.bootAndSeed({ sizes: args.sizes, remakeMedia: args.remakeMedia, grid: !args.skipGrid, version: args.seedVersion });
     const types = await H.evaluate(`(async () => { const m = await import("/src/plugins/gen-kit/nodeTypes.ts"); return { generators: [m.generatorTypeId("video"), m.generatorTypeId("image")] }; })()`);
 
     if (args.prod) await H.switchToProd();

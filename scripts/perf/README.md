@@ -66,6 +66,7 @@ machine: no parallel builds, tests or other benches.
 | `--baseline file` | the file ratio rules compare with (default `out/baseline-v2.json`) |
 | `--flags k=v,k2` | `window.__bcvFlags = { k: "v", k2: true }` in every page: a switchboard the app may read to A/B an idea |
 | `--inject-css "css"` | add a stylesheet to every page load |
+| `--seed 1` | the first bench's canvases (media cards, generators, result edges; no notes, references, piles, extras band or thumbnails): reproduces `out/baseline.json` (mode suffix `-seed1`) |
 | `--skip-grid` / `--no-backfill` / `--no-profile` | skip the wide-grid scenarios / j_backfill / the CPU-profile + trace pass |
 | `--save-trace` | keep the raw traces (`out/*.trace.json`, open in DevTools → Performance) |
 | `--remake-media` | re-record the clips / images in `out/media/` |
@@ -181,4 +182,4 @@ Results go to `out/smoke.json`; on a failure, the pictures to `out/shots/smoke-*
 - `page-bench.js`: injected into every page (sampler, long tasks, LoAF, open / paint / hover probes, card pickers, the raw blob-store key helpers)
 - `seed-page.js`: the dev-only seeding through the app's own modules (seed v2)
 - `vite.perf.config.mjs`: the app's `vite.config.ts` + the port (`BCV_PERF_PORT`), its own cache dir (`BCV_PERF_CACHE`), no HMR / watcher
-- `out/<tag>.json`: results (kept: `baseline.json` is the first bench, `baseline-v2.json` the rebuild's reference); `out/media/`, `out/shots/`, `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)
+- `out/<tag>.json`: results (kept: `baseline.json` is the first bench (seed 1, Edge 153); `baseline-v2.json` the rebuild's reference: HEAD before the rebuild, seed v2, the four modes, N = 100 and 400; `repro-seed1.json` the same harness on seed 1, proving it reproduces `baseline.json`); `out/media/`, `out/shots/` (hover crops as PNG, page pictures as JPEG: a full-page PNG at DPR 2 is big enough to close the DevTools socket), `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)
