@@ -22,7 +22,7 @@ export const COUNTERS = [
   "hubEvents",
   /** canvas autosaves */
   "saves",
-  /** graph-index builds (the canvas index; wired when it lands) */
+  /** graph-index builds (src/state/canvasIndex.ts: one per structure change; a drag frame or a selection click builds none) */
   "indexBuilds",
   /** background-patch queue flushes (wired when the patch queue lands) */
   "patchFlushes",
