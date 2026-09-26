@@ -396,9 +396,25 @@
   `primePosterUrl(` anywhere else is a reasoned whitelist row in
   tests/pictureWriters.characterization.test.ts (clip bytes, or a writer
   that moves in a named later step — delete its row when it moves);
-  `armMediaJobs()` (the app shell) registers the `picture` / `makeThumb`
-  jobs and the idle back-fill (canvas open + `studio.poolChanged`,
-  background priority, cards in view first);
+  `armMediaJobs()` (the app shell) registers the `picture` / `makeThumb` /
+  `graded` / `posterRepair` jobs, forgets a result whose URL was replaced
+  (`media.urlReplaced`) or whose graded URL the LRU evicted, and arms the
+  idle back-fill (canvas open + `studio.poolChanged`, background priority,
+  cards in view first); the card media layer (`src/media/card/`:
+  `cardMediaOf(node)` = the ONE description of a card's media, from its
+  data + manifest `ui.media`; `CardPicture` = ONE persistent never-lazy
+  `<img>`, swapped only after `decode()`, the colour tier hiding it;
+  `CardMedia` = the hover video over it after the 150 ms intent of the ONE
+  `cardHover()`, revealed on its first rVFC frame; `CardWave`; needs through
+  `usePicture` / `usePeaks`, priority from `useCardPriority`) exists before
+  any card uses it — the node-shell steps move the cards onto it; tiers and
+  visibility read the SETTLED view (`src/canvas/settledZoom.ts`, published
+  only when no gesture runs; only src/state subscribes to the canvas store,
+  so the view's door is `subscribeViewport`); graded card pictures render
+  at the tier's edge (`GRADE_EDGE` 480 / 1280, the `graded` job, never while
+  busy, in memory only — I16); MediaView's poster is `usePicture` (poster
+  tier) and a MediaView / AudioView that reports its time drives
+  `clocks.inspector`;
   THE CANVAS GATE is `scripts/perf/` (Node + CDP, no dependencies, own ports
   5199 / 5198, a throwaway Edge profile, never 5173): `canvas-bench.mjs
   --prod --assert <profile>` judges a run against `thresholds.json`

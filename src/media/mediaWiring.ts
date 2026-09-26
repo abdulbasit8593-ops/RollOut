@@ -11,8 +11,11 @@
  * perf hooks (a `media.<kind>` span for a job of 4 ms or more, a
  * `mediaQueued` count per job). A job declared before its handler exists
  * parks (stats().parked); `armMediaJobs()` — called once by the app shell —
- * registers the handlers (`picture`, `makeThumb`) and arms the thumbnail
- * back-fill, so tests that merely import this file start no media work.
+ * registers the handlers (`picture`, `makeThumb`, `graded`, `posterRepair`),
+ * keeps the scheduler's results honest (a URL the cache replaced or the
+ * graded LRU revoked is forgotten, so the next need reads again) and arms
+ * the thumbnail back-fill, so tests that merely import this file start no
+ * media work.
  */
 import { configureUrlCache } from "../kernel/media/urlCache";
 import { configureMediaService } from "../kernel/media/mediaService";
@@ -31,9 +34,14 @@ import { eventHub } from "../kernel/events/hub";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { thumbIndex } from "./thumbs/thumbIndex";
 import { encodeThumb } from "./thumbs/encodeThumb";
-import { makeThumbHandler, pictureHandler, type PictureJobDeps } from "./jobs/pictureJobs";
+import { gradedJobPrefix, makeThumbHandler, pictureHandler, pictureJobKey, type PictureJobDeps } from "./jobs/pictureJobs";
 import { createThumbBackfill, type BackfillDeps, type ScreenSize } from "./jobs/backfill";
-import { storeThumb } from "./pictures";
+import { gradedHandler, type GradedJobDeps } from "./jobs/gradedJob";
+import { posterRepairHandler, type PosterRepairDeps } from "./jobs/repairJob";
+import { onGradedEvicted, peekGradedPoster, putGraded, releaseGraded, renderGradedUrl } from "./grade/thumbs";
+import { THUMB_PREFIX } from "../kernel/media/pictureKeys";
+import { storePicture, storeThumb } from "./pictures";
+import { repairVideoPoster } from "./repairPoster";
 
 // readMany: ONE blob-store read for a batch; a host adapter without getMany reads key by key
 configureUrlCache({
@@ -176,16 +184,58 @@ export const appBackfillDeps: BackfillDeps = {
   scheduler: mediaScheduler,
 };
 
+/** what the graded job is made of in the app: the one renderer, the in-memory LRU (I16), one render per frame */
+export const appGradedJobDeps: GradedJobDeps = {
+  frame: () => new Promise<void>((resolve) => browserRaf(resolve)),
+  peek: peekGradedPoster,
+  render: renderGradedUrl,
+  put: putGraded,
+  release: releaseGraded,
+};
+
+/** the poster repair in the app: repairPoster's decode + store, then the one writer remakes what the old bytes made */
+export const appPosterRepairDeps: PosterRepairDeps = {
+  repair: repairVideoPoster,
+  refresh: (posterKey) => storePicture({ sourceKey: posterKey, alreadyStored: true, replace: true }),
+};
+
+/**
+ * The scheduler results a replaced URL makes stale (pure): a replaced source key (a poster primed with
+ * `replace`) → its poster-tier picture and every graded result of it; a replaced thumbnail → the thumb-tier
+ * picture of its source and every graded result of it. Keys are never split: the thumb prefix is stripped.
+ */
+export function staleOnUrlReplaced(key: string): string[] {
+  if (key.startsWith(THUMB_PREFIX)) {
+    const src = key.slice(THUMB_PREFIX.length);
+    return [pictureJobKey(src, "thumb"), gradedJobPrefix(src)];
+  }
+  return [pictureJobKey(key, "poster"), gradedJobPrefix(key)];
+}
+
 let armed: (() => void) | null = null;
 
 /**
- * Register the picture jobs on THE scheduler and arm the thumbnail back-fill
- * (canvas.opened / studio.poolChanged → an idle scan). Once per app; a second
- * call returns the same disposer.
+ * Register the media jobs on THE scheduler (picture, makeThumb, graded,
+ * posterRepair), keep its results honest (media.urlReplaced, graded
+ * evictions) and arm the thumbnail back-fill (canvas.opened /
+ * studio.poolChanged → an idle scan). Once per app; a second call returns the
+ * same disposer.
  */
 export function armMediaJobs(): () => void {
   if (armed) return armed;
-  const offs = [mediaScheduler.register(pictureHandler(appPictureJobDeps)), mediaScheduler.register(makeThumbHandler(appPictureJobDeps))];
+  const offs = [
+    mediaScheduler.register(pictureHandler(appPictureJobDeps)),
+    mediaScheduler.register(makeThumbHandler(appPictureJobDeps)),
+    mediaScheduler.register(gradedHandler(appGradedJobDeps)),
+    mediaScheduler.register(posterRepairHandler(appPosterRepairDeps)),
+    // a URL the cache replaced (and revoked) must not be handed out again: the next need reads the new one
+    eventHub.on("media.urlReplaced", (e) => {
+      const key = (e.payload as { key?: unknown } | undefined)?.key;
+      if (typeof key === "string") for (const k of staleOnUrlReplaced(key)) mediaScheduler.invalidate(k);
+    }),
+    // a graded URL the LRU evicted is revoked: forget the result (a mounted card pins its key, so none is on screen)
+    onGradedEvicted((key) => mediaScheduler.invalidate(key)),
+  ];
   const backfill = createThumbBackfill(appBackfillDeps);
   const dispose = () => {
     backfill.dispose();

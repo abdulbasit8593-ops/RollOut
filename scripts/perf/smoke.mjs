@@ -573,6 +573,17 @@ async function checkPlayback(id) {
     await sleep(200);
   }
   if (!playing || playing.count === 0) return record("playback", "inspector-store-writes", false, "the Inspector did not play the selected video within 8 s");
+  // M4: the Inspector's poster comes through the media scheduler (usePicture, the poster tier) - the same decodable picture as before
+  const poster = await H.evaluate(`(async () => {
+    const v = [...document.querySelectorAll("video")].find((x) => !x.closest(".react-flow"));
+    const src = v?.getAttribute("poster") ?? null;
+    if (!src) return { src: null, w: 0 };
+    const img = new Image();
+    img.src = src;
+    try { await img.decode(); } catch { return { src, w: -1 }; }
+    return { src: src.slice(0, 5), w: img.naturalWidth, h: img.naturalHeight };
+  })()`);
+  record("playback", "inspector-poster", !!poster?.src && poster.w > 0, `the Inspector video's poster= ${poster?.src ?? "missing"} decodes at ${poster?.w ?? 0}x${poster?.h ?? 0}`);
   await sleep(500);
   const a = await H.counters();
   const t1 = playing.t;

@@ -47,9 +47,12 @@ export function makeThumbJob(sourceKey: string): JobSpec<MakeThumbParams> {
   return { kind: MAKE_THUMB_KIND, key: makeThumbJobKey(sourceKey), params: { sourceKey } };
 }
 
-/** every job result that depends on a source's bytes — what a replaced picture invalidates */
+/** the prefix of every `graded` result of one source (all tiers, all grades — gradedJob.ts builds the full keys) */
+export const gradedJobPrefix = (sourceKey: string): string => `graded(${sourceKey})`;
+
+/** every job result (or result prefix) that depends on a source's bytes — what a replaced picture invalidates */
 export function pictureDependentKeys(sourceKey: string): string[] {
-  return [pictureJobKey(sourceKey, "thumb"), pictureJobKey(sourceKey, "poster"), makeThumbJobKey(sourceKey)];
+  return [pictureJobKey(sourceKey, "thumb"), pictureJobKey(sourceKey, "poster"), makeThumbJobKey(sourceKey), gradedJobPrefix(sourceKey)];
 }
 
 /** at most this many keys per batched blob-store read */

@@ -143,7 +143,7 @@ describe("job keys", () => {
     expect(pictureJobKey("poster:a", "thumb")).toBe("picture.thumb(poster:a)");
     expect(makeThumbJobKey("poster:a")).toBe("makeThumb(poster:a)");
     expect(makeThumbJobKey("poster:ab").startsWith(makeThumbJobKey("poster:a"))).toBe(false);
-    expect(pictureDependentKeys("k")).toEqual(["picture.thumb(k)", "picture.poster(k)", "makeThumb(k)"]);
+    expect(pictureDependentKeys("k")).toEqual(["picture.thumb(k)", "picture.poster(k)", "makeThumb(k)", "graded(k)"]); // M4: the graded results of the old bytes go too
     expect(makeThumbJob("k")).toEqual({ kind: "makeThumb", key: "makeThumb(k)", params: { sourceKey: "k" } });
     expect(pictureJob("k", "poster")).toEqual({ kind: "picture", key: "picture.poster(k)", params: { sourceKey: "k", tier: "poster" } });
   });

@@ -497,3 +497,14 @@ canvasStore.subscribe((s, prev) => {
 export function useCanvas<T>(selector: (s: CanvasState) => T): T {
   return useZustand(canvasStore, selector);
 }
+
+/**
+ * Calls back whenever the committed viewport changed (a move ended, a canvas
+ * opened) — the one door outside src/state to the store's view (the settled
+ * view, src/canvas/settledZoom.ts). Returns the unsubscribe.
+ */
+export function subscribeViewport(cb: () => void): () => void {
+  return canvasStore.subscribe((s, prev) => {
+    if (s.viewport !== prev.viewport) cb();
+  });
+}

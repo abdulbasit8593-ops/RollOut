@@ -7,6 +7,8 @@
  * rule 6); it loops inside the trim window at the card's speed and volume,
  * and reports its time to the Inspector's playhead like a video does, so
  * the timeline strip under the canvas follows it. Click the stage to seek.
+ * A view that reports its time also drives the Inspector play clock
+ * (`clocks.inspector`), which the sound cards' lit waveform reads.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
@@ -20,6 +22,7 @@ import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
 import { clipDuration, effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { fmtTime } from "../inspector/format";
 import { canvasStore } from "../state/canvasStore";
+import { clocks, type ClockDriver } from "../kernel/media/playClock";
 
 const EPS = 0.02;
 
@@ -100,20 +103,56 @@ export function AudioView(p: AudioViewProps) {
   trimRef.current = trim;
   const onTimeRef = useRef(p.onTime);
   onTimeRef.current = p.onTime;
+  // the Inspector clock: a view that reports its time drives it (the newest one wins; a fullscreen viewer does not)
+  const drivesClock = mounted && !!p.onTime;
+  const clock = useRef<{ driver: ClockDriver; wrapping: boolean } | null>(null);
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!drivesClock || !el) return;
+    const c = { driver: clocks.inspector.drive(`audioview:${p.surface}`, p.node.id), wrapping: false };
+    clock.current = c;
+    const onPlay = () => c.driver.play();
+    const onPause = () => c.driver.pause();
+    const onEnded = () => c.driver.ended();
+    const onSeeked = () => {
+      if (c.wrapping) c.wrapping = false; // our own loop back to In: a publish, never a seek
+      else c.driver.seeked(el.currentTime);
+    };
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("ended", onEnded);
+    el.addEventListener("seeked", onSeeked);
+    if (!el.paused) c.driver.play();
+    return () => {
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onEnded);
+      el.removeEventListener("seeked", onSeeked);
+      if (clock.current === c) clock.current = null;
+      c.driver.release();
+    };
+  }, [drivesClock, p.surface, p.node.id, url]);
   useEffect(() => {
     if (!mounted) return;
     let raf = 0;
+    let published = Number.NaN;
     const tick = () => {
       const a = audioRef.current;
       if (a) {
         const tr = trimRef.current;
         if (!a.paused && Number.isFinite(tr.outSec) && a.currentTime >= tr.outSec - EPS) {
-          if (loop) a.currentTime = tr.inSec;
-          else a.pause();
+          if (loop) {
+            if (clock.current) clock.current.wrapping = true;
+            a.currentTime = tr.inSec;
+          } else a.pause();
         }
         setT((prev) => (Math.abs(prev - a.currentTime) < 0.05 ? prev : a.currentTime)); // the stage redraws ~20× a second, not 60
         setPlaying((prev) => (prev === !a.paused ? prev : !a.paused));
         onTimeRef.current?.(a.currentTime);
+        if (clock.current && a.currentTime !== published) {
+          published = a.currentTime;
+          clock.current.driver.publish(published);
+        }
       }
       raf = requestAnimationFrame(tick);
     };

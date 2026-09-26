@@ -12,12 +12,26 @@ import { on } from "../kernel/events/hub";
 import { settingsService } from "../kernel/services/settings";
 import { isTauri } from "../platform/platform";
 import { term } from "../plugins/terminal/store";
+import type { UiScaleInfo } from "../media/tiers";
 
 export const UI_SCALE_KEY = "uiScale";
 export const UI_SCALES = ["100", "125", "150", "175", "200"] as const;
 export type UiScale = (typeof UI_SCALES)[number];
 
-export const useUiScale = create<{ pct: number }>(() => ({ pct: 100 }));
+/**
+ * How the scale is applied — the picture tiers need it to count device
+ * pixels: "webview" = the WebView's own zoom (already inside
+ * devicePixelRatio), "css" = the root element's CSS zoom (NOT inside it),
+ * "none" = 100 %.
+ */
+export type UiScaleMode = UiScaleInfo["mode"];
+
+export const useUiScale = create<UiScaleInfo>(() => ({ pct: 100, mode: "none" }));
+
+/** the scale now and how it is applied (pixelScale in src/media/tiers.ts reads it) */
+export function uiScaleInfo(): UiScaleInfo {
+  return useUiScale.getState();
+}
 
 /** the stored percentage, clamped to something usable (pure) */
 export function scaleOf(raw: unknown): number {
@@ -29,7 +43,7 @@ export function scaleOf(raw: unknown): number {
 let applied = -1;
 export async function applyUiScale(pct: number): Promise<void> {
   const p = scaleOf(pct);
-  useUiScale.setState({ pct: p });
+  useUiScale.setState({ pct: p }); // the Settings control shows the choice at once; the mode follows once it is applied
   if (applied === p) return;
   applied = p;
   const factor = p / 100;
@@ -37,12 +51,14 @@ export async function applyUiScale(pct: number): Promise<void> {
     try {
       const { getCurrentWebview } = await import("@tauri-apps/api/webview");
       await getCurrentWebview().setZoom(factor);
+      useUiScale.setState({ pct: p, mode: p === 100 ? "none" : "webview" });
       return;
     } catch (e) {
       term.warn("settings", `could not scale the interface through the WebView (${e instanceof Error ? e.message : String(e)}) — falling back to CSS zoom`);
     }
   }
   if (typeof document !== "undefined") document.documentElement.style.zoom = factor === 1 ? "" : String(factor);
+  useUiScale.setState({ pct: p, mode: p === 100 ? "none" : "css" });
 }
 
 function stored(): number {

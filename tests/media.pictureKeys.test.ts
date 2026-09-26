@@ -9,7 +9,7 @@ import { probeCacheKey } from "../src/kernel/media/probeCache";
 
 /**
  * The media standard §9's manifest table (ui.media.picture per bundled type) — the manifests
- * declare it in M4; until then this table stands in for them. The generators (flow.imageGen /
+ * declare it in the node-shell steps (F2a-F5; cardMediaOf defaults from the out port until then); this table stands in for them. The generators (flow.imageGen /
  * flow.videoGen and their one-version aliases imageGen / videoGen) show no picture.
  */
 const PICTURE_OF: Record<string, PictureFrom> = {

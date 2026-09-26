@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { POSTER_MAX, POSTER_QUALITY, posterSize } from "../src/media/probe";
+import { GRADE_EDGE } from "../src/media/grade/thumbs";
+import { THUMB_EDGE } from "../src/media/tiers";
 
 const SOURCES = import.meta.glob("/src/{media/useMediaUrl.ts,media/probe.ts,plugins/library/LibraryView.tsx,plugins/library/libraryStore.ts,media/grade/thumbs.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -44,6 +46,12 @@ describe("the spinner regressions stay fixed (source pins)", () => {
     const store = SOURCES["/src/plugins/library/libraryStore.ts"];
     expect(store).not.toContain('console.warn("library.probe"');
     expect(store).toContain("regenerateThumbnails: () => {");
-    expect(SOURCES["/src/media/grade/thumbs.ts"]).toContain("THUMB_EDGE = 1280");
+    // M4 (the card media standard S5): a graded picture is rendered at its TIER's edge - the thumbnail's 480, the poster's 1280 -
+    // never smaller than the picture it grades, and never the 1280 for a thumbnail-sized card
+    expect(GRADE_EDGE).toEqual({ thumb: 480, poster: 1280 });
+    expect(GRADE_EDGE.thumb).toBe(THUMB_EDGE);
+    expect(GRADE_EDGE.poster).toBe(POSTER_MAX);
+    expect(SOURCES["/src/media/grade/thumbs.ts"]).toContain("GRADE_EDGE = Object.freeze({ thumb: 480, poster: 1280 } as const)");
+    expect(SOURCES["/src/media/grade/thumbs.ts"]).not.toMatch(/THUMB_EDGE = 1280/);
   });
 });

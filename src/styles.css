@@ -266,6 +266,18 @@ kbd {
 .asset-card.broken { color: var(--danger); border-color: rgba(229, 99, 110, 0.6); }
 .asset-card .small-name { font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
 .asset-lod { width: 100%; height: 100%; border-radius: var(--radius-card); }
+/* the card media layer (src/media/card/): ONE persistent picture over the card colour, the hover video above it
+   at opacity 0 until its first decoded frame, the colour tier hiding the same <img> (never unmounting it) */
+.card-media { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.card-pic { position: absolute; inset: 0; overflow: hidden; }
+.card-pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-pic[data-fit="contain"] > img { object-fit: contain; }
+.card-pic > img[data-empty], .card-pic[data-tier="color"] > img { visibility: hidden; }
+.card-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 80ms linear; pointer-events: none; }
+.card-live[data-shown] { opacity: 1; }
+.card-wave { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 60%, var(--panel-2) 0%, var(--bg-deep) 75%); }
+.card-wave-canvas { position: absolute; left: 0; right: 0; top: 22%; height: 56%; width: 100%; color: var(--wave); }
+.card-wave-mark { position: absolute; left: 10px; top: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; color: var(--text-faint); }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

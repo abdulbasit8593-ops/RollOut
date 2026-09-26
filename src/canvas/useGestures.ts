@@ -68,6 +68,19 @@ export function isGestureActive(): boolean {
   return active;
 }
 
+let lastWheel = 0;
+/**
+ * When the canvas last took a wheel / pinch (performance.now ms; 0 = never).
+ * The hover intent needs a REAL pointer move after it — a card sliding under
+ * a still pointer during a scroll is not a hover.
+ */
+export function lastWheelAt(): number {
+  return lastWheel;
+}
+const noteWheel = (): void => {
+  lastWheel = typeof performance !== "undefined" ? performance.now() : Date.now();
+};
+
 const END_AFTER_MS = 160;
 const DIAG_EVERY_MS = 120;
 
@@ -155,6 +168,7 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
       }
       e.preventDefault();
       e.stopPropagation();
+      noteWheel();
       const mode = wheelMode(); // the SETTING decides (auto = pans); the device guess only labels the Settings card
       const intent = wheelIntent(e, mode, useGestureSettings.getState().speed);
       note(describeIntent(intent, e, mode));
@@ -175,6 +189,7 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
     };
     const onGestureChange = (e: Event): void => {
       e.preventDefault();
+      noteWheel();
       const g = e as WebKitGestureEvent;
       const factor = g.scale / gestureScale;
       gestureScale = g.scale;

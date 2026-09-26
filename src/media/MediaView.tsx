@@ -18,12 +18,21 @@
  * slot and painted per frame through `useGradeOverlay` — the media element
  * underneath keeps decoding, no second decoder, no second GL context. Without
  * WebGL2 the box says so and shows the ungraded media.
+ *
+ * The poster is a scheduler need like every card picture (`usePicture`,
+ * the 1280 poster tier at interactive priority: the same URL, one read
+ * path). A box that reports its time (`onTime`: the Inspector, the Library
+ * pane) also drives the Inspector play clock (`clocks.inspector`): play,
+ * pause, ended and a real seek as events, the time only when it moved. The
+ * sound cards' lit waveform reads it.
  */
 import { registerPreviewVideo } from "./previewVideos";
 import { useCallback, useEffect, useRef, type CSSProperties, type MutableRefObject, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
 import { useMediaUrl } from "./useMediaUrl";
-import { usePosterUrl } from "./posterUrls";
+import { usePicture } from "./card/usePicture";
+import { PRIORITY } from "../kernel/media/scheduler";
+import { clocks, type ClockDriver } from "../kernel/media/playClock";
 import { useVideoSlot } from "./useVideoSlot";
 import { handleOf } from "../kernel/media/pool";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
@@ -76,7 +85,7 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
   const d = p.node.data as Record<string, unknown> & MediaData;
   const kind = p.kind;
   const url = useMediaUrl(kind ? handleOf(d) : null);
-  const posterUrl = usePosterUrl(d.posterKey);
+  const posterUrl = usePicture(kind === "video" ? (d.posterKey ?? null) : null, { tier: "poster", owner: `mediaview:${p.surface}:${p.node.id}`, priority: PRIORITY.interactive }).url;
   const live = useLiveEdit((s) => (s.live && s.live.nodeId === p.node.id ? s.live : null));
   const edit: ClipEditData = { ...d, ...(live?.trim ? { trim: live.trim } : {}), ...(live?.speed !== undefined ? { speed: live.speed } : {}) };
   const trim = effectiveTrim(edit);
@@ -112,18 +121,54 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
   trimRef.current = trim;
   const onTimeRef = useRef(p.onTime);
   onTimeRef.current = p.onTime;
+  // the Inspector clock: a box that reports its time drives it (the newest one wins; a fullscreen viewer does not)
+  const drivesClock = showVideo && !!p.onTime;
+  const clock = useRef<{ driver: ClockDriver; wrapping: boolean } | null>(null);
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!drivesClock || !el) return;
+    const c = { driver: clocks.inspector.drive(`mediaview:${p.surface}`, p.node.id), wrapping: false };
+    clock.current = c;
+    const onPlay = () => c.driver.play();
+    const onPause = () => c.driver.pause();
+    const onEnded = () => c.driver.ended();
+    const onSeeked = () => {
+      if (c.wrapping) c.wrapping = false; // our own loop back to In: a publish, never a seek
+      else c.driver.seeked(el.currentTime);
+    };
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("ended", onEnded);
+    el.addEventListener("seeked", onSeeked);
+    if (!el.paused) c.driver.play();
+    return () => {
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onEnded);
+      el.removeEventListener("seeked", onSeeked);
+      if (clock.current === c) clock.current = null;
+      c.driver.release();
+    };
+  }, [drivesClock, p.surface, p.node.id, url]);
   useEffect(() => {
     if (!showVideo) return;
     let raf = 0;
+    let published = Number.NaN;
     const tick = () => {
       const v = innerRef.current;
       if (v) {
         const t = trimRef.current;
         if (!v.paused && Number.isFinite(t.outSec) && v.currentTime >= t.outSec - EPS) {
-          if (loop) v.currentTime = t.inSec;
-          else v.pause();
+          if (loop) {
+            if (clock.current) clock.current.wrapping = true;
+            v.currentTime = t.inSec;
+          } else v.pause();
         }
         onTimeRef.current?.(v.currentTime);
+        if (clock.current && v.currentTime !== published) {
+          published = v.currentTime;
+          clock.current.driver.publish(published);
+        }
       }
       raf = requestAnimationFrame(tick);
     };

@@ -4,9 +4,17 @@
  * hash, the headless render path answers null and caches nothing, the CORS
  * decision for foreign origins, and the source contract — the three cards
  * show `graded ?? poster`, and the thumbnail module never touches storage.
+ *
+ * M4 (the card media standard S5): the `graded` scheduler job — the tier's
+ * picture at the tier's edge (GRADE_EDGE), on the gpu lane, NEVER started
+ * while a gesture or playback is busy, one render per frame, the result kept
+ * in the same LRU under the job key; an eviction tells the scheduler.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { THUMB_MAX, clearGradedPosters, createThumbCache, gradedPosterCount, renderGradedPoster, thumbKey } from "../src/media/grade/thumbs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GRADE_EDGE, THUMB_MAX, clearGradedPosters, createThumbCache, gradedPosterCount, onGradedEvicted, peekGradedPoster, putGraded, renderGradedPoster, renderGradedUrl, thumbKey } from "../src/media/grade/thumbs";
+import { createMediaScheduler, PRIORITY, type JobCtx, type JobHandler, type SchedulerDeps } from "../src/kernel/media/scheduler";
+import { GRADED_KIND, gradedHandler, gradedJob, gradedJobKey, gradedJobPrefix, type GradedJobDeps } from "../src/media/jobs/gradedJob";
+import { PICTURE_KIND, pictureJobKey } from "../src/media/jobs/pictureJobs";
 import { crossOriginFor } from "../src/media/grade/renderer";
 import { adjustHash, defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 import { gradeStats } from "../src/media/grade/gradeStats";
@@ -33,6 +41,7 @@ describe("the LRU", () => {
     expect(released).toEqual(["url-b", "url-a"]);
     expect(c.peek("a")).toBe("url-a2");
     expect(heard).toBe(5);
+    expect(createThumbCache.length).toBe(2); // M4: release(url, key) — the key tells the scheduler which result went
     c.clear();
     expect(released.length).toBe(5);
     expect(c.size()).toBe(0);
@@ -121,5 +130,124 @@ describe("the cards and the module in the source", () => {
     const view = SOURCES["/src/media/MediaView.tsx"];
     expect(view).toContain("(showImage && !p.yieldSlot)"); // a yielding box gives up the lease too (review R4)
     expect(view).toContain('controls={nativeControls}'); // the native bar cannot draw above the graded canvas (review R3)
+  });
+});
+
+describe("the graded job (M4 — the card media standard S5)", () => {
+  const a = mergeAdjust(defaultAdjust(), { color: { temp: 10 } });
+
+  function harness(busy0: boolean) {
+    const rafs: (() => void)[] = [];
+    let busy = busy0;
+    const watchers = new Set<() => void>();
+    const deps: SchedulerDeps = {
+      raf: (cb) => void rafs.push(cb),
+      idle: (cb) => void cb(),
+      isBusy: () => busy,
+      watchBusy: (cb) => (watchers.add(cb), () => void watchers.delete(cb)),
+    };
+    const s = createMediaScheduler(deps);
+    const renders: [string, number][] = [];
+    const frames: (() => void)[] = [];
+    const kept = new Map<string, string>();
+    const gdeps: GradedJobDeps = {
+      frame: () => new Promise<void>((r) => frames.push(r)),
+      peek: (k) => kept.get(k) ?? null,
+      render: vi.fn(async (src: string, _a, edge: number) => {
+        renders.push([src, edge]);
+        return { url: `graded:${src}@${edge}`, bytes: 10 };
+      }),
+      put: (k, url) => void kept.set(k, url),
+      release: vi.fn(),
+    };
+    const picture: JobHandler = { kind: PICTURE_KIND, lane: "io", holdWhileBusy: false, run: async (p) => `blob:${(p as { tier: string }).tier}` };
+    s.register(picture);
+    s.register(gradedHandler(gdeps));
+    const settle = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+    const flushFrames = () => {
+      for (const f of frames.splice(0)) f();
+      for (const f of rafs.splice(0)) f();
+    };
+    return { s, renders, kept, gdeps, settle, flushFrames, setBusy: (v: boolean) => { busy = v; if (!v) for (const w of [...watchers]) w(); } };
+  }
+
+  it("keys: graded(<source>)(<tier>:<hash>) — one prefix covers every tier and grade of a source; the job is gpu-lane and held while busy", () => {
+    expect(gradedJobKey("poster:a", "thumb", a)).toBe(`graded(poster:a)(thumb:${adjustHash(a)})`);
+    expect(gradedJobKey("poster:a", "poster", a).startsWith(gradedJobPrefix("poster:a"))).toBe(true);
+    expect(gradedJobKey("poster:ab", "thumb", a).startsWith(gradedJobPrefix("poster:a"))).toBe(false);
+    expect(gradedJob("k", "poster", a)).toEqual({ kind: GRADED_KIND, key: gradedJobKey("k", "poster", a), params: { sourceKey: "k", tier: "poster", adjust: a } });
+    const h = gradedHandler({ frame: async () => {}, peek: () => null, render: async () => null, put: () => {}, release: () => {} });
+    expect(h.lane).toBe("gpu");
+    expect(h.holdWhileBusy).toBe(true);
+  });
+
+  it("never starts while a gesture or playback is busy; renders the tier's picture at GRADE_EDGE once busy ends, one frame later", async () => {
+    const t = harness(true);
+    t.s.declare("card-1", [gradedJob("poster:a", "thumb", a)], PRIORITY.visible);
+    await t.settle();
+    t.flushFrames();
+    await t.settle();
+    expect(t.renders).toEqual([]); // held: nothing rendered during the gesture
+    expect(t.s.stats().running.gpu).toBe(0);
+    t.setBusy(false);
+    await t.settle();
+    expect(t.renders).toEqual([]); // it waits for a frame before it renders
+    t.flushFrames();
+    await t.settle();
+    expect(t.renders).toEqual([["blob:thumb", GRADE_EDGE.thumb]]);
+    t.flushFrames(); // the scheduler's one flush
+    const key = gradedJobKey("poster:a", "thumb", a);
+    expect(t.s.peek(key)).toEqual({ ok: true, value: "graded:blob:thumb@480" });
+    expect(t.kept.get(key)).toBe("graded:blob:thumb@480"); // kept in the in-memory LRU under the JOB key
+  });
+
+  it("the poster tier renders at 1280; a kept LRU entry answers without a render; no renderer = null (the plain picture shows)", async () => {
+    const t = harness(false);
+    t.s.declare("card-2", [gradedJob("poster:b", "poster", a)], PRIORITY.interactive);
+    await t.settle();
+    t.flushFrames();
+    await t.settle();
+    expect(t.renders).toEqual([["blob:poster", GRADE_EDGE.poster]]);
+    const kept = harness(false);
+    kept.kept.set(gradedJobKey("poster:c", "thumb", a), "blob:kept");
+    kept.s.declare("card-3", [gradedJob("poster:c", "thumb", a)], PRIORITY.visible);
+    await kept.settle();
+    kept.flushFrames();
+    expect(kept.renders).toEqual([]);
+    expect(kept.s.peek(gradedJobKey("poster:c", "thumb", a))).toEqual({ ok: true, value: "blob:kept" });
+    const none = gradedHandler({ frame: async () => {}, peek: () => null, render: async () => null, put: vi.fn(), release: vi.fn() });
+    const ctx = { signal: new AbortController().signal, priority: PRIORITY.visible, need: (async () => ({ ok: true as const, value: "blob:x" })) as JobCtx["need"] };
+    expect(await none.run({ sourceKey: "k", tier: "thumb", adjust: a }, ctx)).toBeNull();
+  });
+
+  it("a need that went away mid-render gives its URL back instead of keeping it", async () => {
+    const ctrl = new AbortController();
+    const release = vi.fn();
+    const put = vi.fn();
+    const h = gradedHandler({ frame: async () => {}, peek: () => null, render: async () => { ctrl.abort(); return { url: "blob:late", bytes: 1 }; }, put, release });
+    const ctx = { signal: ctrl.signal, priority: PRIORITY.visible, need: (async () => ({ ok: true as const, value: "blob:x" })) as JobCtx["need"] };
+    await expect(h.run({ sourceKey: "k", tier: "thumb", adjust: a }, ctx)).rejects.toMatchObject({ code: "CANCELLED" });
+    expect(release).toHaveBeenCalledWith("blob:late");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("the app LRU: putGraded keeps under the job key, an eviction or clear is heard with the key (the scheduler forgets it); a re-put of the same key is not an eviction", () => {
+    const heard: string[] = [];
+    const off = onGradedEvicted((k) => heard.push(k));
+    const k = gradedJobKey("poster:z", "thumb", a);
+    putGraded(k, "blob:z1", 5);
+    expect(peekGradedPoster(k)).toBe("blob:z1");
+    putGraded(k, "blob:z2", 5);
+    expect(heard).toEqual([]);
+    clearGradedPosters();
+    expect(heard).toEqual([k]);
+    off();
+  });
+
+  it("headless: the shared render answers null (no WebGL2), so the job shows the plain picture", async () => {
+    expect(await renderGradedUrl("blob:nothing", a, GRADE_EDGE.thumb)).toBeNull();
+    expect(pictureJobKey("k", "thumb")).toBe("picture.thumb(k)");
   });
 });
