@@ -14,7 +14,9 @@
  *    exception is the React Flow binding itself — FlowCanvas.tsx's
  *    `(s) => s.nodes` and `(s) => s.edges`, the arrays React Flow draws —
  *    and it is a rule of its own below, not an allowlist row: there is NO
- *    allowlist.
+ *    allowlist. Every selector is an inline arrow whose parameter is only
+ *    ever read as `s.<field>`, so no scan hides behind a named selector or
+ *    a helper handed the whole state.
  * 2. Nobody reads the store through another hook (`useStore(canvasStore`,
  *    `useZustand(canvasStore`) or under another name (`useCanvas as`), and
  *    `useCanvas()` always takes a selector.
@@ -105,6 +107,19 @@ describe("the selector gate (rebuild step C2b): nobody selects over the whole gr
 
   it("useCanvas always takes a selector, and never the whole state", () => {
     const bad = calls.filter((c) => !c.arg.trim() || /^\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*$/.test(c.arg.trim())).map((c) => `${c.file}:${c.line}`);
+    expect(bad).toEqual([]);
+  });
+
+  it("every selector is an inline arrow that only reads fields of the state (a named selector or a helper handed the whole state would hide a scan from this gate)", () => {
+    const bad = calls
+      .filter((c) => {
+        const m = /^\s*\(?\s*(\w+)\s*\)?\s*=>([\s\S]*)$/.exec(c.arg);
+        if (!m) return true; // not an inline arrow: `useCanvas(pickNodes)`
+        const [, param, body] = m;
+        // every use of the parameter is a member read (`s.id`, `s?.past`), never `f(s)` / `{ ...s }` / `s[k]`
+        return [...body.matchAll(new RegExp(`\\b${param}\\b`, "g"))].some((u) => !/^\s*\??\./.test(body.slice(u.index! + param.length)));
+      })
+      .map((c) => `${c.file}:${c.line} useCanvas(${squash(c.arg).slice(0, 90)})`);
     expect(bad).toEqual([]);
   });
 
