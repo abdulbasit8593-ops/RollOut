@@ -17,10 +17,10 @@
  */
 import { KernelError } from "../../kernel/protocol/errors";
 import type { NodeTypeManifest, PortSpec } from "../../kernel/protocol/manifests";
+import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 import { registerConnectionPredicate, registerNodeType, unregisterConnectionPredicate, unregisterNodeType } from "../../kernel/registry/nodeTypes";
 import type { GenerationProvider, ModelEntry } from "./provider";
 
-const NOTE_IN: PortSpec = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" };
 
 /** The ACTIVE provider's registered generator type ids — how the kit (catalog
  *  defaults, canvasBuilder) names generators WITHOUT hardcoding a provider

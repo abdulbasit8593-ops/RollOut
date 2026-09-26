@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { KernelError } from "./errors";
 import { COMMAND_NAME_RE } from "./commands";
+import { NodeUiSchema } from "./nodeUi";
 
 const KEBAB = /^[a-z][a-z0-9-]*$/;
 const CAMEL = /^[a-z][a-zA-Z0-9]*$/;
@@ -87,38 +88,7 @@ export const NodeTypeManifestSchema = z
         paramsHint: z.string().optional().describe("how to fill node data, for agents"),
       })
       .describe("agent-facing text for this node type"),
-    ui: z
-      .strictObject({
-        component: z.string().describe("name of the React component that renders it (resolved by the host, not the kernel)"),
-        minimapColor: z
-          .union(
-            [
-              z.string().describe("static CSS color"),
-              z
-                .strictObject({
-                  fromData: z.literal("avgColor").describe("read node data.avgColor"),
-                  fallback: z.string().describe("CSS color when avgColor is unset"),
-                })
-                .describe("data-driven color"),
-            ],
-            { error: 'a CSS color string, or { fromData: "avgColor", fallback }' },
-          )
-          .optional()
-          .describe("static CSS color, or read node data.avgColor with a fallback"),
-        dock: z
-          .strictObject({
-            icon: z.string().describe("a lucide icon name the host resolves, e.g. Image"),
-            label: z.string().describe("the button's label, e.g. Image Gen"),
-            group: z.string().regex(KEBAB, "kebab-case group id").describe("buttons of one group sit together between dividers, e.g. tools / generate / import"),
-            order: z.number().optional().describe("sort order inside the dock (default 100)"),
-            command: z.string().regex(COMMAND_NAME_RE, "namespace.verbObject").describe("the command a click dispatches, e.g. canvas.addGenerator"),
-            params: z.record(z.string(), z.unknown()).optional().describe("the command's params (a drag adds `pos`)"),
-            draggable: z.boolean().optional().describe("true = the button can be dragged onto the canvas; the command must accept `pos`"),
-          })
-          .optional()
-          .describe("FP1-5: a button in the bottom dock — the dock renders ONLY these declarations (users hide / reorder them in Settings → Dock items)"),
-      })
-      .describe("how the host renders it"),
+    ui: NodeUiSchema,
   })
   .describe("a node type a plugin adds to the canvas");
 export type NodeTypeManifest = z.infer<typeof NodeTypeManifestSchema>;

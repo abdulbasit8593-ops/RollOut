@@ -10,14 +10,14 @@
  *                  a VIDEO card that mirrors its source's media and carries
  *                  every word's start and end
  */
-import type { DataTypeManifest, NodeTypeManifest, PortSpec } from "../../kernel/protocol/manifests";
+import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
+import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 
 export const NODE_AUDIO = "py.audio";
 export const NODE_TRANSCRIBE = "py.transcribe";
 export const NODE_TRANSCRIPT = "py.transcript";
 
 /** the note anchor every non-text node renders (noteBits.tsx) */
-const NOTE_IN: PortSpec = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" };
 
 export const PY_DATA_TYPES: DataTypeManifest[] = [
   { id: "sound", name: "Sound", color: "#7dd3a0", accepts: ["audio", "video"], description: "audio OR video — what a transcriber takes; a video connected here gets an Audio card inserted automatically" },

@@ -7,7 +7,8 @@
  * the host removes it all on deactivate.
  */
 import type { Activate } from "../../kernel/plugins/context";
-import type { DataTypeManifest, NodeTypeManifest, PortSpec } from "../../kernel/protocol/manifests";
+import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
+import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
 import { canvasStore } from "../../state/canvasStore";
 import { manifest, NODE_SEQUENCE } from "./manifest";
@@ -16,7 +17,6 @@ import { SequenceNode } from "./SequenceNode";
 import { SequencePreview } from "./SequencePreview";
 import { currentSequenceNode, useSequenceNodes } from "./store";
 
-const NOTE_IN: PortSpec = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" };
 
 export const SEQ_DATA_TYPES: DataTypeManifest[] = [{ id: "sequence", name: "Sequence", color: "#c9a8ff", description: "a multi-track timeline made on the canvas (a sequence card)" }];
 

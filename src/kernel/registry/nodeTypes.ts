@@ -14,6 +14,7 @@
  */
 import { NodeTypeManifestSchema, type NodeTypeManifest, type PortSpec } from "../protocol/manifests";
 import { KernelError } from "../protocol/errors";
+import type { Chip } from "../protocol/nodeUi";
 import { compatible, getDataType, isUnion, listDataTypes } from "./dataTypes";
 
 export interface NodeLike {
@@ -40,6 +41,14 @@ export interface PredicateCtx {
 }
 export type ConnectionPredicate = (ctx: PredicateCtx) => boolean;
 
+/**
+ * A chips function (the node standard): the header chips JSON cannot express
+ * (a generator's model label from its provider's catalog). Pure — it reads
+ * the node and returns chips; the manifest names it by id in
+ * `ui.header.chipsFn`, and it is registered in code beside the manifest.
+ */
+export type ChipsFn = (node: NodeLike) => readonly Chip[];
+
 export interface Verdict {
   valid: boolean;
   /** why (for agents and the terminal), empty when valid */
@@ -54,6 +63,7 @@ export interface Verdict {
 
 const manifests = new Map<string, NodeTypeManifest>();
 const predicates = new Map<string, ConnectionPredicate>();
+const chipsFns = new Map<string, ChipsFn>();
 /** alias id → canonical id (FP1-1: `imageGen` → `flow.imageGen` for ONE version). */
 const aliases = new Map<string, string>();
 const changeListeners = new Set<() => void>();
@@ -107,6 +117,16 @@ export function registerNodeType(manifest: NodeTypeManifest, opts: { replace?: b
   if (r.data.defaultInPort && !r.data.ports.some((p) => p.id === r.data.defaultInPort && p.direction === "in")) {
     problems.push(`defaultInPort: "${r.data.defaultInPort}" is not one of the in ports`);
   }
+  // the node UI contract's references (node standard S1): ui.ports presents
+  // DECLARED ports only, and a chips function must exist before its manifest
+  const portIds = [...new Set(r.data.ports.map((p) => p.id))];
+  for (const key of Object.keys(r.data.ui.ports ?? {})) {
+    if (!portIds.includes(key)) problems.push(`ui.ports.${key}: "${key}" names no port of this node type (its ports: ${portIds.join(", ") || "none"}) — ui.ports only presents a declared port, it never adds one: declare it under ports first, or fix the key`);
+  }
+  const chipsFn = r.data.ui.header?.chipsFn;
+  if (chipsFn !== undefined && !chipsFns.has(chipsFn)) {
+    problems.push(`ui.header.chipsFn: "${chipsFn}" is not a registered chips function — call registerChipsFn("${chipsFn}", fn) before registering the node type, or remove the field`);
+  }
   if (problems.length) throw new KernelError("BAD_MANIFEST", `Node type "${id}" refers to things that do not exist.`, problems.join("\n"));
   const existing = manifests.get(r.data.id);
   if (existing && !opts.replace && JSON.stringify(existing) !== JSON.stringify(r.data)) {
@@ -141,6 +161,21 @@ export function registerConnectionPredicate(id: string, fn: ConnectionPredicate)
 /** A plugin deactivating takes its predicates with it (review round, FP1-1). */
 export function unregisterConnectionPredicate(id: string): void {
   predicates.delete(id);
+}
+
+/** Register a chips function by id (register it BEFORE the manifest that names it). */
+export function registerChipsFn(id: string, fn: ChipsFn): void {
+  chipsFns.set(id, fn);
+}
+
+/** A plugin deactivating takes its chips functions with it. */
+export function unregisterChipsFn(id: string): void {
+  chipsFns.delete(id);
+}
+
+/** The chips function a manifest names; undefined when it is not (or no longer) registered. */
+export function getChipsFn(id: string | undefined): ChipsFn | undefined {
+  return id === undefined ? undefined : chipsFns.get(id);
 }
 
 export function getNodeType(id: string | undefined): NodeTypeManifest | undefined {
@@ -387,6 +422,7 @@ export function unregisterNodeType(id: string): void {
 export function resetNodeTypes(): void {
   manifests.clear();
   predicates.clear();
+  chipsFns.clear();
   aliases.clear();
   notifyChanged();
 }

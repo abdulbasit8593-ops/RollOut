@@ -7,10 +7,9 @@
  */
 import "./dataTypes";
 import { registerNodeType } from "../kernel/registry/nodeTypes";
-import type { NodeTypeManifest, PortSpec } from "../kernel/protocol/manifests";
+import type { NodeTypeManifest } from "../kernel/protocol/manifests";
+import { NOTE_IN } from "../kernel/protocol/nodeUi";
 
-/** Every non-text node renders the note anchor (noteBits.tsx) — a text note may attach to any of them. */
-const NOTE_IN: PortSpec = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" };
 const AVG = { fromData: "avgColor", fallback: "#4a4a4a" } as const;
 
 export const CORE_NODE_TYPES: NodeTypeManifest[] = [
