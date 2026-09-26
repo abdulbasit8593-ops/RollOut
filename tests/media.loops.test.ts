@@ -288,4 +288,16 @@ describe("the clock sample React may take (useClockEvery's snapshot)", () => {
     d.play();
     expect(sampleHolds(s, c.get(), 0.25)).toBe(false);
   });
+
+  it("a sample holds inside its own bucket for a step that is not a binary fraction (no fresh snapshot per read)", () => {
+    const c = createPlayClock("transport");
+    const d = c.drive("p", "doc");
+    for (const step of [0.1, 1 / 30, 1 / 24, 0.07]) {
+      for (let i = 0; i < 5000; i++) {
+        d.publish((i + 0.5) * step);
+        const s = clockSample(c.get(), step);
+        expect(sampleHolds(s, c.get(), step)).toBe(true);
+      }
+    }
+  });
 });

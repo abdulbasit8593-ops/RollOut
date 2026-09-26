@@ -26,7 +26,10 @@ export function clockSample(f: Readonly<ClockFrame>, stepSec: number): ClockSamp
 
 /** the cached sample still describes the frame (pure) — the snapshot keeps its identity until this turns false */
 export function sampleHolds(s: ClockSample, f: Readonly<ClockFrame>, stepSec: number): boolean {
-  return s.playing === f.playing && s.sourceId === f.sourceId && clockBucket(s.t, stepSec) === clockBucket(f.t, stepSec);
+  // s.t is bucket * step; floor(s.t / step) can land one bucket low in floating point (0.1 * 43 / 0.1 = 42.99…),
+  // which would hand useSyncExternalStore a fresh snapshot on every read (a render loop) — round recovers the bucket exactly
+  const sampled = stepSec > 0 ? Math.round(s.t / stepSec) : s.t;
+  return s.playing === f.playing && s.sourceId === f.sourceId && sampled === clockBucket(f.t, stepSec);
 }
 
 export function useClockEvery(clock: ReadClock, stepSec: number): ClockSample {
