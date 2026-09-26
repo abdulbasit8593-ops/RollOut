@@ -17,7 +17,6 @@ import { SequenceNode } from "./SequenceNode";
 import { SequencePreview } from "./SequencePreview";
 import { currentSequenceNode, useSequenceNodes } from "./store";
 
-
 export const SEQ_DATA_TYPES: DataTypeManifest[] = [{ id: "sequence", name: "Sequence", color: "#c9a8ff", description: "a multi-track timeline made on the canvas (a sequence card)" }];
 
 export const SEQ_NODE_TYPES: NodeTypeManifest[] = [

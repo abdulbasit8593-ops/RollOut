@@ -21,7 +21,6 @@ import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 import { registerConnectionPredicate, registerNodeType, unregisterConnectionPredicate, unregisterNodeType } from "../../kernel/registry/nodeTypes";
 import type { GenerationProvider, ModelEntry } from "./provider";
 
-
 /** The ACTIVE provider's registered generator type ids — how the kit (catalog
  *  defaults, canvasBuilder) names generators WITHOUT hardcoding a provider
  *  namespace (review: "flow.*" literals inside the agnostic kit). */

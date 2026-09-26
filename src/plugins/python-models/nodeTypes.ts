@@ -17,8 +17,6 @@ export const NODE_AUDIO = "py.audio";
 export const NODE_TRANSCRIBE = "py.transcribe";
 export const NODE_TRANSCRIPT = "py.transcript";
 
-/** the note anchor every non-text node renders (noteBits.tsx) */
-
 export const PY_DATA_TYPES: DataTypeManifest[] = [
   { id: "sound", name: "Sound", color: "#7dd3a0", accepts: ["audio", "video"], description: "audio OR video — what a transcriber takes; a video connected here gets an Audio card inserted automatically" },
   { id: "transcript", name: "Transcript", color: "#d8b45a", description: "words with their start and end times (the Transcribe card's result)" },
