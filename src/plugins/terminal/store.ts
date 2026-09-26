@@ -18,6 +18,7 @@ import { create } from "zustand";
 import type { EventCtx } from "../../kernel/protocol/events";
 import type { KernelErrorLike } from "../../kernel/protocol/errors";
 import { eventHub } from "../../kernel/events/hub";
+import { perf } from "../../debug/perf";
 
 export type TermLevel = "debug" | "info" | "warn" | "error";
 
@@ -181,6 +182,7 @@ export const useTerminal = create<TerminalState>((set) => ({
     eventHub.emit("terminal.entry", { id, level, tag });
   },
 }));
+useTerminal.subscribe(() => perf.count("termNotifies")); // every Terminal store notification (the bench's idle-with-the-Terminal-open probe)
 
 /** Legacy signature — existing narrate-style call sites stay untouched. */
 export function log(tag: string, text: string): void {

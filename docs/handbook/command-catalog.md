@@ -493,8 +493,8 @@ A recipe is a saved sequence of commands. `{{param}}` placeholders fill from `pa
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `debug.toggleHud` | `open?` | none | always | yes | Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, canvas-store updates and hub events per second, autosaves, JS heap, DOM and media element counts, zoom, node / edge counts, pending ingest, decoded waveforms, whether a drag is in flight, and the slowest named things of the last ten seconds. |
-| `debug.perf` | — | none | always | yes | The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, busyMs, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts) plus the slowest named things of the last ten seconds. Zeros until the HUD has been on for a second. |
+| `debug.toggleHud` | `open?` | none | always | yes | Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, the DEV / PROD build badge, store updates and hub events per second, autosaves, JS heap, DOM and media element counts, the declared counters per second, zoom, node / edge counts, pending ingest, decoded waveforms, whether a drag is in flight, and the slowest named things of the last ten seconds. |
+| `debug.perf` | — | none | always | yes | The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, busyMs, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts, every declared counter per second) plus the slowest named things of the last ten seconds, the running totals of the declared counters since the page loaded and the build (dev / prod). Per-second values are zeros until the HUD has been on for a second; the totals always count. |
 
 ## `commands.*`
 

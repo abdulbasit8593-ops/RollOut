@@ -6,7 +6,46 @@
  * moments the main thread was blocked for more than 50 ms, which is what a
  * "laggy" feel is made of. The maths is pure (`FrameStats`, tested); the
  * DOM parts are guarded so tests and headless code can import this module.
+ *
+ * The COUNTERS are declared ONCE, here (`COUNTERS`): the HUD shows them per
+ * second, the bench (scripts/perf/) and the smoke read their running totals
+ * through `window.__bcvPerf` (read-only numbers; installed at module load, so
+ * a production build carries it too). A new counter is a new name in the
+ * list, never an ad-hoc global.
  */
+
+/** every counter a gate reads — the one list (the bench, the smoke, the HUD, debug.perf all iterate it) */
+export const COUNTERS = [
+  /** zustand store notifications: the canvas store, the Inspector playhead, the Studio timeline */
+  "storeUpdates",
+  /** event hub deliveries */
+  "hubEvents",
+  /** canvas autosaves */
+  "saves",
+  /** graph-index builds (the canvas index; wired when it lands) */
+  "indexBuilds",
+  /** background-patch queue flushes (wired when the patch queue lands) */
+  "patchFlushes",
+  /** canvas `rev` bumps — the autosave's signal */
+  "contentRevs",
+  /** blob-store reads of a poster / clip record */
+  "posterReads",
+  /** React Flow `dimensions` changes (a node re-measured) */
+  "rfDimensionChanges",
+  /** Terminal store notifications */
+  "termNotifies",
+  /** media jobs queued (wired when the media scheduler lands) */
+  "mediaQueued",
+] as const;
+export type CounterName = (typeof COUNTERS)[number];
+export type CounterValues = Record<CounterName, number>;
+
+/** pure: a record with every declared counter at zero */
+export function zeroCounters(): CounterValues {
+  const o = {} as CounterValues;
+  for (const k of COUNTERS) o[k] = 0;
+  return o;
+}
 
 export interface FrameStats {
   /** frames in the last second */
@@ -37,10 +76,11 @@ export interface PerfSnapshot extends FrameStats {
   /** long tasks (> 50 ms) in the last second, and the longest of them */
   longTasks: number;
   longestTaskMs: number;
-  /** counters per second */
+  /** counters per second (the three the HUD has always shown, then every declared counter) */
   storeUpdates: number;
   hubEvents: number;
   saves: number;
+  counters: CounterValues;
   /** JS heap, MB (Chromium only; 0 elsewhere) */
   heapMb: number;
   /** DOM elements */
@@ -91,13 +131,7 @@ export function foldSpans(spans: readonly Span[], now: number, windowMs = SLOW_W
   return [...byLabel.values()].sort((a, b) => b.ms - a.ms).slice(0, n);
 }
 
-interface Counters {
-  storeUpdates: number;
-  hubEvents: number;
-  saves: number;
-}
-
-const EMPTY: PerfSnapshot = { fps: 0, avgMs: 0, maxMs: 0, slow: 0, longTasks: 0, longestTaskMs: 0, storeUpdates: 0, hubEvents: 0, saves: 0, heapMb: 0, domNodes: 0, mediaElements: 0, busyMs: 0, slowest: [], frames: [], at: 0 };
+const EMPTY: PerfSnapshot = { fps: 0, avgMs: 0, maxMs: 0, slow: 0, longTasks: 0, longestTaskMs: 0, storeUpdates: 0, hubEvents: 0, saves: 0, counters: zeroCounters(), heapMb: 0, domNodes: 0, mediaElements: 0, busyMs: 0, slowest: [], frames: [], at: 0 };
 const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const HEARTBEAT_MS = 100;
 
@@ -110,7 +144,9 @@ export class PerfSampler {
   private last = -1; // -1 = no frame seen yet (a frame at t = 0 is a real frame)
   private raf = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private counters: Counters = { storeUpdates: 0, hubEvents: 0, saves: 0 };
+  private counters: CounterValues = zeroCounters();
+  /** running totals since the page loaded — never reset (the bench reads deltas of these) */
+  private sums: CounterValues = zeroCounters();
   private longTasks: number[] = [];
   private lateness: number[] = [];
   private spans: Span[] = [];
@@ -120,8 +156,14 @@ export class PerfSampler {
   snapshot: PerfSnapshot = EMPTY;
   running = false;
 
-  count(what: keyof Counters, n = 1): void {
+  count(what: CounterName, n = 1): void {
     this.counters[what] += n;
+    this.sums[what] += n;
+  }
+
+  /** every counter's running total since the page loaded (a copy) */
+  totals(): CounterValues {
+    return { ...this.sums };
   }
 
   /** feed one frame boundary (the rAF loop calls this; tests call it by hand) */
@@ -159,6 +201,7 @@ export class PerfSampler {
       storeUpdates: this.counters.storeUpdates,
       hubEvents: this.counters.hubEvents,
       saves: this.counters.saves,
+      counters: { ...this.counters },
       heapMb: env?.heapMb ?? 0,
       domNodes: env?.domNodes ?? 0,
       mediaElements: env?.mediaElements ?? 0,
@@ -170,7 +213,7 @@ export class PerfSampler {
     this.spans = this.spans.filter((s) => s.at >= now - SLOW_WINDOW_MS);
     this.longTasks = [];
     this.lateness = [];
-    this.counters = { storeUpdates: 0, hubEvents: 0, saves: 0 };
+    this.counters = zeroCounters();
     this.snapshot = snap;
     for (const l of [...this.listeners]) l(snap);
     return snap;
@@ -237,3 +280,25 @@ export class PerfSampler {
 }
 
 export const perf = new PerfSampler();
+
+/** which bundle this is — the HUD's DEV / PROD badge (judge smoothness on PROD: React's dev build is much slower) */
+export const BUILD: "dev" | "prod" = import.meta.env?.DEV ? "dev" : "prod";
+
+/** what the bench and the smoke read (`window.__bcvPerf`): numbers only, nothing that changes the app */
+export interface PerfGlobal {
+  build: "dev" | "prod";
+  counters: readonly CounterName[];
+  totals: () => CounterValues;
+  snapshot: () => PerfSnapshot;
+}
+
+/** install the read-only hook on `target` (the window); idempotent */
+export function installPerfGlobal(target: Record<string, unknown>, sampler: PerfSampler = perf, build: "dev" | "prod" = BUILD): PerfGlobal {
+  const have = target.__bcvPerf as PerfGlobal | undefined;
+  if (have) return have;
+  const g: PerfGlobal = Object.freeze({ build, counters: COUNTERS, totals: () => sampler.totals(), snapshot: () => sampler.snapshot });
+  target.__bcvPerf = g;
+  return g;
+}
+
+if (typeof window !== "undefined") installPerfGlobal(window as unknown as Record<string, unknown>);

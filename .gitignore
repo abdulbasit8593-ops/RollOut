@@ -6,3 +6,5 @@ src-tauri/target
 src-tauri/binaries
 src-tauri/python/.venv
 __pycache__
+# agent worktrees (throwaway prototypes; never committed)
+.claude/worktrees/

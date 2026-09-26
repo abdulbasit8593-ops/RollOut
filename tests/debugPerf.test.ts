@@ -5,7 +5,7 @@
  * its nodes, a foreign or newer file is refused with a plain sentence.
  */
 import { describe, expect, it } from "vitest";
-import { PerfSampler, foldFrames, foldSpans } from "../src/debug/perf";
+import { BUILD, COUNTERS, PerfSampler, foldFrames, foldSpans, installPerfGlobal, zeroCounters } from "../src/debug/perf";
 import { CANVAS_JSON_FORMAT, canvasJsonFileName, looksLikeCanvasJson, packCanvasJson, parseCanvasJson } from "../src/canvas/canvasJson";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 
@@ -73,6 +73,48 @@ describe("the frame sampler", () => {
     expect(next).toMatchObject({ fps: 0, storeUpdates: 0, hubEvents: 0, saves: 0 });
     off();
     expect(s.running).toBe(false); // start() needs a window — headless it never runs
+  });
+});
+
+describe("the declared counters (the bench's gate numbers)", () => {
+  it("the ONE list names every counter a later gate reads, in a pinned order", () => {
+    expect([...COUNTERS]).toEqual(["storeUpdates", "hubEvents", "saves", "indexBuilds", "patchFlushes", "contentRevs", "posterReads", "rfDimensionChanges", "termNotifies", "mediaQueued"]);
+    expect(Object.keys(zeroCounters())).toEqual([...COUNTERS]);
+    expect(Object.values(zeroCounters()).every((v) => v === 0)).toBe(true);
+  });
+  it("per-second counters reset at each tick; the running totals never do", () => {
+    const s = new PerfSampler();
+    s.count("posterReads", 3);
+    s.count("rfDimensionChanges");
+    s.count("storeUpdates", 2);
+    const a = s.tick(1000);
+    expect(a.counters.posterReads).toBe(3);
+    expect(a.counters.rfDimensionChanges).toBe(1);
+    expect(a.storeUpdates).toBe(2); // the HUD's named cell reads the same counter
+    expect(a.counters.storeUpdates).toBe(2);
+    s.count("posterReads");
+    const b = s.tick(2000);
+    expect(b.counters.posterReads).toBe(1);
+    expect(b.counters.rfDimensionChanges).toBe(0);
+    expect(s.totals()).toMatchObject({ posterReads: 4, rfDimensionChanges: 1, storeUpdates: 2, mediaQueued: 0 });
+    const t = s.totals();
+    t.posterReads = 99; // a copy: the caller cannot rewrite the sampler
+    expect(s.totals().posterReads).toBe(4);
+  });
+  it("window.__bcvPerf is a frozen read-only view: the build, the list, the totals, the snapshot; installing twice keeps the first", () => {
+    const s = new PerfSampler();
+    const win: Record<string, unknown> = {};
+    const g = installPerfGlobal(win, s, "prod");
+    expect(win.__bcvPerf).toBe(g);
+    expect(Object.isFrozen(g)).toBe(true);
+    expect(g.build).toBe("prod");
+    expect(g.counters).toBe(COUNTERS);
+    s.count("contentRevs", 5);
+    expect(g.totals().contentRevs).toBe(5);
+    s.tick(1000);
+    expect(g.snapshot().counters.contentRevs).toBe(5);
+    expect(installPerfGlobal(win, new PerfSampler(), "dev")).toBe(g);
+    expect(BUILD).toBe("dev"); // vitest runs Vite's dev mode
   });
 });
 

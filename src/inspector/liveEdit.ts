@@ -12,6 +12,7 @@
 import { create } from "zustand";
 import type { Trim } from "../media/editSchema";
 import type { AdjustParams } from "../media/grade/schema";
+import { perf } from "../debug/perf";
 
 export interface LiveEdit {
   nodeId: string;
@@ -64,3 +65,4 @@ export const usePlayhead = create<PlayheadState>((set) => ({
   requestSeek: (t) => set((s) => ({ seek: { t, seq: (s.seek?.seq ?? 0) + 1 } })),
   reset: () => set({ t: 0, seek: null }),
 }));
+usePlayhead.subscribe(() => perf.count("storeUpdates")); // a playhead write is a store write (the HUD's store/s, the bench's Inspector-playing probe)

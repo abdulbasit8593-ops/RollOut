@@ -16,6 +16,7 @@ import { refreshLinkedCompounds } from "../canvasSequences";
 import { buildSubComposition, openCompoundClipIds, orphanSubCompositions, refreshSubCompositions, subIdOf } from "../subCompositions";
 import { useProjects } from "../../../projects/projectsStore";
 import { getStudioDb } from "../db";
+import { perf } from "../../../debug/perf";
 import { TIMELINE_SCHEMA_VERSION, clipDuration, docDuration, findClip, round, type TimelineDoc } from "./model";
 import { TimelineOpError, migrateV1, type ClipboardClip } from "./ops";
 
@@ -83,6 +84,7 @@ export const useTimeline = create<TimelineState>((set) => ({
   setView: (patch) => set((s) => ({ view: { ...s.view, ...patch } })),
   setClipboard: (clipboard) => set({ clipboard }),
 }));
+useTimeline.subscribe(() => perf.count("storeUpdates")); // a timeline / transport write is a store write (the HUD's store/s)
 
 /* ------------------------------------------------------------------ history */
 

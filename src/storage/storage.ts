@@ -7,6 +7,7 @@
 import { openDB, type IDBPDatabase } from "idb";
 import type { CanvasDoc, CanvasMeta } from "../types";
 import { registerDbCloser } from "../kernel/services/databases";
+import { perf } from "../debug/perf";
 
 export interface WorkspaceIndex {
   order: string[];
@@ -95,6 +96,7 @@ export class IdbStorage implements StorageAdapter {
     await d.put("meta", ix, "index");
   }
   async getPoster(key: string): Promise<Blob | null> {
+    perf.count("posterReads"); // the bench's open probe: a healthy open reads no poster it already knows
     const d = await this.db();
     const rec = (await d.get("posters", key)) as PosterRecord | undefined;
     return rec ? new Blob([rec.buf], { type: rec.type }) : null;

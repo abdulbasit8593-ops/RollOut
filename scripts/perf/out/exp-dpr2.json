@@ -1,0 +1,4509 @@
+{
+ "about": "B-Roll Canvas canvas benchmark — see scripts/perf/README.md",
+ "runs": [
+  {
+   "meta": {
+    "mode": "dev-headless-dpr2",
+    "date": "2026-09-26T09:56:34.325Z",
+    "idleMs": 12000,
+    "seed": 1234,
+    "sizes": [
+     400
+    ],
+    "injectCss": null,
+    "refresh": {
+     "p50FrameMs": 6.1,
+     "fps": 163.7
+    },
+    "browser": "Edg/153.0.4234.48",
+    "headless": true,
+    "dpr": 2,
+    "viewport": {
+     "w": 1896,
+     "h": 988,
+     "dpr": 2,
+     "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0",
+     "loaf": true
+    },
+    "gpu": {
+     "devices": [
+      "NVIDIA GeForce RTX 3060 Laptop GPU 32.0.16.1047",
+      "AMD Radeon(TM) Graphics 31.0.21024.2004",
+      "Microsoft Basic Render Driver 10.0.19041.5794"
+     ],
+     "featureStatus": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+     }
+    },
+    "commit": "b23bdc4",
+    "seeded": {
+     "projectId": "proj_mui7pn18_xfyh52",
+     "canvases": [
+      {
+       "id": "canvas_mui7pxbh_fuhw6s",
+       "name": "bench-400",
+       "nodes": 450,
+       "edges": 200,
+       "generators": 50,
+       "results": 200,
+       "assets": 200
+      }
+     ],
+     "posters": 400,
+     "posterAvgKb": 274,
+     "clipBytesMb": 772,
+     "ms": 13427,
+     "media": {
+      "portrait": [
+       "clip-port-0.mp4",
+       "clip-port-1.mp4"
+      ],
+      "landscape": [
+       "clip-land-0.mp4",
+       "clip-land-1.mp4"
+      ],
+      "images": [
+       "image-0.jpg",
+       "image-1.jpg",
+       "image-2.jpg",
+       "image-3.jpg"
+      ],
+      "clipType": "video/mp4",
+      "clipSeconds": 6
+     }
+    },
+    "consoleErrors": []
+   },
+   "summary": [
+    {
+     "n": 400,
+     "scenario": "e_open_cold",
+     "fps": 1.1,
+     "p50FrameMs": 121.2,
+     "p95FrameMs": 9466.4,
+     "maxFrameMs": 9466.4,
+     "framesOver50ms": 8,
+     "longTasks": 6,
+     "longestTaskMs": 8522,
+     "notes": "mounted 10613 ms · painted 11102 ms · 18 visible"
+    },
+    {
+     "n": 400,
+     "scenario": "a_pan_fresh",
+     "fps": 57.2,
+     "p50FrameMs": 18.2,
+     "p95FrameMs": 36.4,
+     "maxFrameMs": 60.7,
+     "framesOver50ms": 1,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "lag 22 ms · stepCv 0.41 · wheels 126/180"
+    },
+    {
+     "n": 400,
+     "scenario": "a2_pan_repeat",
+     "fps": 59.4,
+     "p50FrameMs": 18.2,
+     "p95FrameMs": 36.3,
+     "maxFrameMs": 48.4,
+     "framesOver50ms": 0,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "lag 37 ms · stepCv 0.35"
+    },
+    {
+     "n": 400,
+     "scenario": "c_idle_visible",
+     "fps": 163.8,
+     "p50FrameMs": 6.1,
+     "p95FrameMs": 6.2,
+     "maxFrameMs": 42.5,
+     "framesOver50ms": 0,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "12 s untouched (the idle page itself)"
+    },
+    {
+     "n": 400,
+     "scenario": "c_pan_after_idle",
+     "fps": 60.7,
+     "p50FrameMs": 18.2,
+     "p95FrameMs": 30.4,
+     "maxFrameMs": 48.6,
+     "framesOver50ms": 0,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "lag 22 ms · stepCv 0.36"
+    },
+    {
+     "n": 400,
+     "scenario": "d_pan_after_hidden",
+     "fps": 61,
+     "p50FrameMs": 18.2,
+     "p95FrameMs": 30.4,
+     "maxFrameMs": 36.4,
+     "framesOver50ms": 0,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "lag 22 ms · minimise, page hidden"
+    },
+    {
+     "n": 400,
+     "scenario": "b_zoom",
+     "fps": 41,
+     "p50FrameMs": 24.1,
+     "p95FrameMs": 48.4,
+     "maxFrameMs": 606.1,
+     "framesOver50ms": 5,
+     "longTasks": 4,
+     "longestTaskMs": 604,
+     "notes": "lag 510 ms · zoom 0.272–1.127"
+    },
+    {
+     "n": 400,
+     "scenario": "b2_pan_after_zoom",
+     "fps": 48.3,
+     "p50FrameMs": 24.2,
+     "p95FrameMs": 42.5,
+     "maxFrameMs": 66.6,
+     "framesOver50ms": 1,
+     "longTasks": 1,
+     "longestTaskMs": 50,
+     "notes": "lag 29 ms · stepCv 0.21"
+    },
+    {
+     "n": 400,
+     "scenario": "e_open_warm",
+     "fps": 5.3,
+     "p50FrameMs": 12.1,
+     "p95FrameMs": 1393.7,
+     "maxFrameMs": 1393.7,
+     "framesOver50ms": 3,
+     "longTasks": 3,
+     "longestTaskMs": 851,
+     "notes": "mounted 1838 ms · painted 1879 ms"
+    },
+    {
+     "n": 400,
+     "scenario": "f_hover_generated",
+     "fps": 153.8,
+     "p50FrameMs": 6.1,
+     "p95FrameMs": 6.2,
+     "maxFrameMs": 42.4,
+     "framesOver50ms": 0,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "1st video frame 211 ms · blank frames 5/2 · remounts 0"
+    },
+    {
+     "n": 400,
+     "scenario": "f_hover_asset",
+     "fps": 160,
+     "p50FrameMs": 6.1,
+     "p95FrameMs": 6.2,
+     "maxFrameMs": 30.3,
+     "framesOver50ms": 0,
+     "longTasks": 0,
+     "longestTaskMs": 0,
+     "notes": "1st video frame 154 ms · blank frames 5/5 · remounts 0"
+    }
+   ],
+   "runs": {
+    "400": {
+     "cards": 400,
+     "canvas": {
+      "id": "canvas_mui7pxbh_fuhw6s",
+      "name": "bench-400",
+      "nodes": 450,
+      "edges": 200,
+      "generators": 50,
+      "results": 200,
+      "assets": 200
+     },
+     "scenarios": {
+      "e_open_cold": {
+       "mountedMs": 10613,
+       "veilSeen": true,
+       "veilGoneMs": 10918,
+       "allVisiblePaintedMs": 11102,
+       "visibleCards": 18,
+       "unpaintedAtEnd": 0,
+       "frames": {
+        "label": "open bench-400",
+        "durationMs": 11102,
+        "frames": 12,
+        "fps": 1.1,
+        "p50FrameMs": 121.2,
+        "p95FrameMs": 9466.4,
+        "p99FrameMs": 9466.4,
+        "maxFrameMs": 9466.4,
+        "framesOver25ms": 10,
+        "framesOver50ms": 8,
+        "longTasks": 6,
+        "longestTaskMs": 8522,
+        "longTaskTotalMs": 9973,
+        "wheel": {
+         "received": 0,
+         "framesWithWheel": 0,
+         "maxPerFrame": 0
+        },
+        "loaf": {
+         "count": 3,
+         "totalMs": 9832,
+         "blockingMs": 9560,
+         "scriptMs": 9522,
+         "styleLayoutMs": 421,
+         "forcedLayoutMs": 120,
+         "topScripts": [
+          {
+           "ms": 8020,
+           "what": "user-callback FrameRequestCallback  /scripts/perf/.vite-cache/deps/@xyflow_react.js"
+          },
+          {
+           "ms": 867,
+           "what": "event-listener IDBRequest.onsuccess fn=success /scripts/perf/.vite-cache/deps/idb.js"
+          },
+          {
+           "ms": 387,
+           "what": "user-callback ResizeObserverCallback  /scripts/perf/.vite-cache/deps/@xyflow_react.js"
+          },
+          {
+           "ms": 206,
+           "what": "user-callback FrameRequestCallback  /src/canvas/FlowCanvas.tsx"
+          },
+          {
+           "ms": 24,
+           "what": "user-callback TimerHandler:setTimeout  /scripts/perf/.vite-cache/deps/@xyflow_react.js"
+          },
+          {
+           "ms": 11,
+           "what": "user-callback TimerHandler:setTimeout  /src/kernel/events/hub.ts"
+          },
+          {
+           "ms": 8,
+           "what": "user-callback ResizeObserverCallback  /src/navigator/NavigatorPanel.tsx"
+          }
+         ]
+        },
+        "motion": {
+         "movingFrames": 1,
+         "stillFrames": 11,
+         "meanStepPx": 340.3,
+         "stepCv": 0,
+         "zoomMin": 0.6,
+         "zoomMax": 1
+        },
+        "frameDeltas": [
+         6.1,
+         36.4,
+         6,
+         9466.4,
+         478.8,
+         133.3,
+         30.4,
+         102.9,
+         206.1,
+         169.6,
+         175.8,
+         121.2
+        ]
+       },
+       "state": {
+        "domNodes": 11988,
+        "flowNodes": 450,
+        "imgs": 400,
+        "videos": 0,
+        "heapMb": 161,
+        "visibility": "visible",
+        "focus": true,
+        "activeTab": "bench-400",
+        "veil": false,
+        "viewport": [
+         60,
+         60,
+         0.6
+        ],
+        "paint": {
+         "nodes": 450,
+         "visible": 18,
+         "painted": 18,
+         "pending": 0
+        }
+       }
+      },
+      "a_pan_fresh": {
+       "label": "pan fresh",
+       "durationMs": 3481,
+       "frames": 199,
+       "fps": 57.2,
+       "p50FrameMs": 18.2,
+       "p95FrameMs": 36.4,
+       "p99FrameMs": 42.5,
+       "maxFrameMs": 60.7,
+       "framesOver25ms": 21,
+       "framesOver50ms": 1,
+       "longTasks": 0,
+       "longestTaskMs": 0,
+       "longTaskTotalMs": 0,
+       "wheel": {
+        "received": 126,
+        "framesWithWheel": 122,
+        "maxPerFrame": 2
+       },
+       "loaf": {
+        "count": 0,
+        "totalMs": 0,
+        "blockingMs": 0,
+        "scriptMs": 0,
+        "styleLayoutMs": 0,
+        "forcedLayoutMs": 0,
+        "topScripts": []
+       },
+       "motion": {
+        "movingFrames": 122,
+        "stillFrames": 77,
+        "meanStepPx": 46.3,
+        "stepCv": 0.41,
+        "zoomMin": 0.6,
+        "zoomMax": 0.6
+       },
+       "input": {
+        "sent": 180,
+        "wallMs": 3030
+       },
+       "lagAfterInputMs": 22,
+       "cdp": {
+        "TaskDurationMs": 3055,
+        "ScriptDurationMs": 486,
+        "LayoutDurationMs": 5,
+        "RecalcStyleDurationMs": 8,
+        "LayoutCount": 4,
+        "RecalcStyleCount": 124,
+        "JSHeapUsedMb": 99,
+        "Nodes": 20672
+       },
+       "frameDeltasHead": [
+        1.6,
+        6,
+        18.2,
+        6.1,
+        18.1,
+        60.7,
+        6,
+        12.2,
+        24.2,
+        24.3,
+        12,
+        12.2,
+        42.3,
+        42.5,
+        6,
+        18.4,
+        24.1,
+        24.3,
+        24.2,
+        18.2,
+        42.4,
+        6,
+        6.1,
+        12.1,
+        24.3,
+        24.2,
+        24.2,
+        18.2,
+        36.4,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        18.2,
+        24.3,
+        24.1,
+        24.3,
+        36.4,
+        18.2,
+        24.2,
+        24.2,
+        24.3,
+        24.2,
+        18.2,
+        42.4,
+        36.4,
+        24.2,
+        30.4,
+        30.3,
+        18.2,
+        24.2,
+        36.3,
+        18.2,
+        24.3,
+        18.2,
+        12,
+        12.1,
+        24.3,
+        6.1,
+        18.1,
+        42.5,
+        24.2,
+        18.2,
+        24.2,
+        24.3,
+        18.2,
+        24.2,
+        24.3,
+        24.3,
+        36.2,
+        18.2,
+        24.3,
+        18.1,
+        24.2,
+        24.3,
+        24.2,
+        18.3,
+        36.3,
+        24.3,
+        24.2,
+        18.2,
+        24.3,
+        24.1,
+        18.4,
+        18.1,
+        36.3,
+        18.3,
+        24.2,
+        30.3,
+        18.8,
+        23.7,
+        24.2,
+        24.2,
+        42.4,
+        18.2,
+        24.3,
+        24.2,
+        18.1,
+        24.3,
+        24.2,
+        18.3,
+        36.3,
+        24.2,
+        18.2,
+        24.3,
+        18.2,
+        24.2,
+        24.2,
+        18.3,
+        24.1,
+        30.4,
+        24.2,
+        18.2,
+        24.2,
+        24.3,
+        24.3,
+        18.4,
+        23.9,
+        30.3,
+        24.3,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        24.3,
+        18.2,
+        24.2,
+        36.4,
+        18.2,
+        24.2,
+        24.3,
+        24.2,
+        6,
+        6.2,
+        6.1,
+        6,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.2,
+        6,
+        6.1,
+        12.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.2,
+        5.9,
+        6.1,
+        6.1,
+        6,
+        6.2,
+        5.9,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1
+       ]
+      },
+      "a2_pan_repeat": {
+       "label": "pan repeat",
+       "durationMs": 3519,
+       "frames": 209,
+       "fps": 59.4,
+       "p50FrameMs": 18.2,
+       "p95FrameMs": 36.3,
+       "p99FrameMs": 36.4,
+       "maxFrameMs": 48.4,
+       "framesOver25ms": 18,
+       "framesOver50ms": 0,
+       "longTasks": 0,
+       "longestTaskMs": 0,
+       "longTaskTotalMs": 0,
+       "wheel": {
+        "received": 132,
+        "framesWithWheel": 132,
+        "maxPerFrame": 1
+       },
+       "loaf": {
+        "count": 0,
+        "totalMs": 0,
+        "blockingMs": 0,
+        "scriptMs": 0,
+        "styleLayoutMs": 0,
+        "forcedLayoutMs": 0,
+        "topScripts": []
+       },
+       "motion": {
+        "movingFrames": 132,
+        "stillFrames": 77,
+        "meanStepPx": 42.8,
+        "stepCv": 0.35,
+        "zoomMin": 0.6,
+        "zoomMax": 0.6
+       },
+       "input": {
+        "sent": 180,
+        "wallMs": 3040
+       },
+       "lagAfterInputMs": 37,
+       "cdp": {
+        "TaskDurationMs": 3206,
+        "ScriptDurationMs": 526,
+        "LayoutDurationMs": 0,
+        "RecalcStyleDurationMs": 6,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 132,
+        "JSHeapUsedMb": 89,
+        "Nodes": 19329
+       },
+       "frameDeltasHead": [
+        6,
+        6.1,
+        18.2,
+        6.1,
+        12,
+        6.1,
+        12.1,
+        6.2,
+        12,
+        6.1,
+        30.3,
+        18.2,
+        12.1,
+        12.1,
+        18.1,
+        12.2,
+        12.1,
+        24.3,
+        18.1,
+        24.3,
+        18.2,
+        24.2,
+        24.3,
+        24.2,
+        18.2,
+        36.4,
+        18.1,
+        18.2,
+        24.2,
+        24.3,
+        24.2,
+        18.2,
+        24.3,
+        36.3,
+        18.2,
+        24.2,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        18.3,
+        24.2,
+        36.3,
+        18.2,
+        24.2,
+        18.3,
+        24.2,
+        18.1,
+        24.3,
+        24.3,
+        36.4,
+        24.2,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        30.4,
+        24.2,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.3,
+        18.2,
+        24.2,
+        36.4,
+        18.1,
+        24.4,
+        24.2,
+        18.1,
+        24.2,
+        18.3,
+        12.1,
+        12.1,
+        30.3,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        24.3,
+        18.1,
+        24.3,
+        18.2,
+        24.3,
+        36.3,
+        24.2,
+        24.3,
+        24.2,
+        18.1,
+        18.3,
+        18.2,
+        12.1,
+        12.1,
+        36.3,
+        30.3,
+        6.1,
+        12.1,
+        24.3,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        18.2,
+        24.5,
+        24,
+        36.3,
+        18.2,
+        24.2,
+        24.3,
+        18.1,
+        24.3,
+        18.2,
+        36.3,
+        18.2,
+        24.3,
+        18.1,
+        24.3,
+        24.3,
+        18.1,
+        24.3,
+        18.2,
+        24.2,
+        30.3,
+        24.3,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.3,
+        18.9,
+        35.6,
+        18.1,
+        24.3,
+        18.2,
+        24.2,
+        24.2,
+        18.3,
+        36.3,
+        48.4,
+        36.5,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.2,
+        12,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.2,
+        5.9,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1
+       ]
+      },
+      "c_idle_visible": {
+       "label": "idle visible",
+       "durationMs": 12005,
+       "frames": 1967,
+       "fps": 163.8,
+       "p50FrameMs": 6.1,
+       "p95FrameMs": 6.2,
+       "p99FrameMs": 6.2,
+       "maxFrameMs": 42.5,
+       "framesOver25ms": 2,
+       "framesOver50ms": 0,
+       "longTasks": 0,
+       "longestTaskMs": 0,
+       "longTaskTotalMs": 0,
+       "wheel": {
+        "received": 0,
+        "framesWithWheel": 0,
+        "maxPerFrame": 0
+       },
+       "loaf": {
+        "count": 1,
+        "totalMs": 53,
+        "blockingMs": 0,
+        "scriptMs": 0,
+        "styleLayoutMs": 0,
+        "forcedLayoutMs": 0,
+        "topScripts": []
+       },
+       "motion": {
+        "movingFrames": 0,
+        "stillFrames": 1967
+       },
+       "lagAfterInputMs": null,
+       "cdp": {
+        "TaskDurationMs": 1059,
+        "ScriptDurationMs": 94,
+        "LayoutDurationMs": 2,
+        "RecalcStyleDurationMs": 0,
+        "LayoutCount": 1,
+        "RecalcStyleCount": 1,
+        "JSHeapUsedMb": 64,
+        "Nodes": 15163
+       },
+       "frameDeltasHead": [
+        6.2,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6,
+        6.2,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        5.9,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        5.9,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.2,
+        6,
+        6.1,
+        36.3,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6,
+        6.2,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1
+       ]
+      },
+      "c_pan_after_idle": {
+       "label": "pan after idle (visible)",
+       "durationMs": 3478,
+       "frames": 211,
+       "fps": 60.7,
+       "p50FrameMs": 18.2,
+       "p95FrameMs": 30.4,
+       "p99FrameMs": 36.5,
+       "maxFrameMs": 48.6,
+       "framesOver25ms": 19,
+       "framesOver50ms": 0,
+       "longTasks": 0,
+       "longestTaskMs": 0,
+       "longTaskTotalMs": 0,
+       "wheel": {
+        "received": 130,
+        "framesWithWheel": 129,
+        "maxPerFrame": 2
+       },
+       "loaf": {
+        "count": 0,
+        "totalMs": 0,
+        "blockingMs": 0,
+        "scriptMs": 0,
+        "styleLayoutMs": 0,
+        "forcedLayoutMs": 0,
+        "topScripts": []
+       },
+       "motion": {
+        "movingFrames": 129,
+        "stillFrames": 82,
+        "meanStepPx": 43.8,
+        "stepCv": 0.36,
+        "zoomMin": 0.6,
+        "zoomMax": 0.6
+       },
+       "input": {
+        "sent": 180,
+        "wallMs": 3035
+       },
+       "lagAfterInputMs": 22,
+       "cdp": {
+        "TaskDurationMs": 3094,
+        "ScriptDurationMs": 514,
+        "LayoutDurationMs": 0,
+        "RecalcStyleDurationMs": 6,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 129,
+        "JSHeapUsedMb": 66,
+        "Nodes": 15163
+       },
+       "frameDeltasHead": [
+        6.1,
+        6,
+        12.2,
+        6,
+        6.1,
+        12.1,
+        6.1,
+        18.1,
+        6.1,
+        12.1,
+        24.2,
+        6.1,
+        12.1,
+        30.3,
+        18.2,
+        6,
+        18.2,
+        36.4,
+        24.2,
+        24.3,
+        18.2,
+        24.2,
+        24.3,
+        24.2,
+        18.2,
+        18.2,
+        30.2,
+        24.3,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        24.2,
+        24.3,
+        30.3,
+        24.2,
+        24.2,
+        18.2,
+        24.3,
+        24.2,
+        18.3,
+        24.1,
+        30.4,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        36.5,
+        24.1,
+        48.6,
+        24.2,
+        18.2,
+        24.3,
+        18,
+        18.3,
+        30.3,
+        30.7,
+        17.8,
+        24.2,
+        24.2,
+        18.2,
+        24.3,
+        18.1,
+        24.3,
+        30.3,
+        24.3,
+        18.1,
+        18.2,
+        24.2,
+        18.3,
+        6,
+        18.1,
+        18.2,
+        36.4,
+        6,
+        12.2,
+        18.4,
+        5.9,
+        6,
+        12.1,
+        18.2,
+        12.1,
+        18.2,
+        6,
+        12.2,
+        24.2,
+        36.4,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.3,
+        6,
+        18.3,
+        18,
+        30.4,
+        24.2,
+        24.2,
+        18.4,
+        24.1,
+        18.2,
+        24.3,
+        24.2,
+        30.3,
+        24.2,
+        24.2,
+        18.2,
+        24.2,
+        24.3,
+        24.2,
+        24.3,
+        36.3,
+        18.2,
+        24.3,
+        24.2,
+        18.4,
+        12,
+        12.1,
+        24.3,
+        42.4,
+        30.3,
+        24.3,
+        24.2,
+        24.2,
+        19.6,
+        22.9,
+        24.2,
+        36.3,
+        18.2,
+        24.2,
+        24.3,
+        18.2,
+        24.3,
+        24.1,
+        18.3,
+        36.4,
+        18.1,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        18.1,
+        24.4,
+        18.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        12.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1
+       ]
+      },
+      "d_pan_after_hidden": {
+       "label": "pan after hidden",
+       "durationMs": 3461,
+       "frames": 210,
+       "fps": 61,
+       "p50FrameMs": 18.2,
+       "p95FrameMs": 30.4,
+       "p99FrameMs": 36.4,
+       "maxFrameMs": 36.4,
+       "framesOver25ms": 21,
+       "framesOver50ms": 0,
+       "longTasks": 0,
+       "longestTaskMs": 0,
+       "longTaskTotalMs": 0,
+       "wheel": {
+        "received": 130,
+        "framesWithWheel": 128,
+        "maxPerFrame": 2
+       },
+       "loaf": {
+        "count": 1,
+        "totalMs": 78,
+        "blockingMs": 0,
+        "scriptMs": 0,
+        "styleLayoutMs": 0,
+        "forcedLayoutMs": 0,
+        "topScripts": []
+       },
+       "motion": {
+        "movingFrames": 128,
+        "stillFrames": 82,
+        "meanStepPx": 44.1,
+        "stepCv": 0.36,
+        "zoomMin": 0.6,
+        "zoomMax": 0.6
+       },
+       "input": {
+        "sent": 180,
+        "wallMs": 3016
+       },
+       "lagAfterInputMs": 22,
+       "cdp": {
+        "TaskDurationMs": 3063,
+        "ScriptDurationMs": 507,
+        "LayoutDurationMs": 0,
+        "RecalcStyleDurationMs": 6,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 128,
+        "JSHeapUsedMb": 66,
+        "Nodes": 15183
+       },
+       "frameDeltasHead": [
+        6.2,
+        30.3,
+        18.1,
+        12.1,
+        12.2,
+        6,
+        18.1,
+        6.1,
+        18.2,
+        6.1,
+        18.2,
+        24.2,
+        18.2,
+        6,
+        18.2,
+        30.4,
+        24.2,
+        24.3,
+        18.1,
+        12.1,
+        12.2,
+        24.1,
+        18.2,
+        18.2,
+        18.2,
+        36.4,
+        24.2,
+        18.2,
+        24.3,
+        24.1,
+        18.3,
+        24.2,
+        24.2,
+        18.2,
+        36.4,
+        24.2,
+        18.2,
+        24.3,
+        24.2,
+        18.1,
+        24.3,
+        24.3,
+        36.4,
+        18.1,
+        36.3,
+        18.3,
+        24.2,
+        18.1,
+        24.3,
+        6.1,
+        18.1,
+        36.4,
+        30.4,
+        30.3,
+        30.3,
+        24.2,
+        24.2,
+        18.2,
+        30.3,
+        24.2,
+        24.3,
+        24.3,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        30.4,
+        24.1,
+        18.3,
+        24.2,
+        18.2,
+        18.2,
+        18.2,
+        6,
+        18.2,
+        36.3,
+        6.1,
+        12.1,
+        24.3,
+        18.2,
+        6,
+        18.2,
+        18.2,
+        24.2,
+        6.1,
+        18.1,
+        18.3,
+        36.3,
+        24.3,
+        12,
+        12.2,
+        24.2,
+        18.2,
+        18.2,
+        24.2,
+        24.2,
+        18.3,
+        30.2,
+        24.3,
+        24.2,
+        18.2,
+        24.3,
+        18.1,
+        24.3,
+        18.2,
+        6,
+        18.2,
+        36.4,
+        18.1,
+        24.3,
+        18.2,
+        24.2,
+        18.1,
+        24.3,
+        18.2,
+        24.3,
+        30.3,
+        12.1,
+        12.1,
+        18.2,
+        36.3,
+        6.2,
+        30.2,
+        18.1,
+        24.4,
+        30.2,
+        18.8,
+        23.7,
+        24.2,
+        24.2,
+        18.3,
+        24.2,
+        18.2,
+        24.2,
+        30.3,
+        24.2,
+        24.3,
+        18.2,
+        24.3,
+        18,
+        24.4,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        12.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1
+       ],
+       "hide": {
+        "method": "minimise",
+        "visibilityWhileHidden": "hidden",
+        "visibilityAfter": "visible",
+        "events": [
+         {
+          "t": 43061,
+          "what": "visibilitychange",
+          "vis": "hidden",
+          "focus": true
+         },
+         {
+          "t": 55573,
+          "what": "visibilitychange",
+          "vis": "visible",
+          "focus": true
+         }
+        ]
+       }
+      },
+      "b_zoom": {
+       "label": "zoom",
+       "durationMs": 4537,
+       "frames": 186,
+       "fps": 41,
+       "p50FrameMs": 24.1,
+       "p95FrameMs": 48.4,
+       "p99FrameMs": 145.5,
+       "maxFrameMs": 606.1,
+       "framesOver25ms": 44,
+       "framesOver50ms": 5,
+       "longTasks": 4,
+       "longestTaskMs": 604,
+       "longTaskTotalMs": 816,
+       "wheel": {
+        "received": 116,
+        "framesWithWheel": 106,
+        "maxPerFrame": 2
+       },
+       "loaf": {
+        "count": 2,
+        "totalMs": 635,
+        "blockingMs": 526,
+        "scriptMs": 557,
+        "styleLayoutMs": 64,
+        "forcedLayoutMs": 0,
+        "topScripts": [
+         {
+          "ms": 557,
+          "what": "user-callback FrameRequestCallback fn=frame /src/canvas/useGestures.ts"
+         }
+        ]
+       },
+       "motion": {
+        "movingFrames": 123,
+        "stillFrames": 63,
+        "meanStepPx": 23,
+        "stepCv": 0.54,
+        "zoomMin": 0.272,
+        "zoomMax": 1.127
+       },
+       "input": {
+        "sent": 180,
+        "wallMs": 3598
+       },
+       "lagAfterInputMs": 510,
+       "cdp": {
+        "TaskDurationMs": 4127,
+        "ScriptDurationMs": 1047,
+        "LayoutDurationMs": 48,
+        "RecalcStyleDurationMs": 34,
+        "LayoutCount": 132,
+        "RecalcStyleCount": 124,
+        "JSHeapUsedMb": 68,
+        "Nodes": 15193
+       },
+       "frameDeltasHead": [
+        6,
+        6,
+        12.1,
+        18.3,
+        24.2,
+        24.2,
+        18.2,
+        30.3,
+        24.3,
+        18.2,
+        24.2,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        24.3,
+        18.2,
+        24.2,
+        24.3,
+        24.3,
+        24.1,
+        18.2,
+        24.3,
+        18.1,
+        24.3,
+        24.2,
+        18.2,
+        24.3,
+        18.1,
+        24.3,
+        18.2,
+        24.2,
+        18.2,
+        24.2,
+        18.3,
+        24.2,
+        24.2,
+        18.2,
+        24.2,
+        30.4,
+        30.2,
+        30.3,
+        24.3,
+        24.2,
+        18.2,
+        24.2,
+        18.2,
+        36.4,
+        18.2,
+        24.2,
+        18.2,
+        24.3,
+        24.2,
+        24.2,
+        18.3,
+        24.2,
+        24.1,
+        18.3,
+        24.2,
+        18.2,
+        24.3,
+        24.1,
+        18.3,
+        24.1,
+        18.2,
+        24.4,
+        36.3,
+        24.2,
+        24.2,
+        36.4,
+        24.2,
+        36.4,
+        24.3,
+        42.4,
+        24.2,
+        36.4,
+        48.5,
+        42.4,
+        48.5,
+        42.4,
+        48.5,
+        48.4,
+        54.6,
+        42.5,
+        103,
+        24.2,
+        12.2,
+        24.1,
+        606.1,
+        145.5,
+        48.4,
+        30.4,
+        66.7,
+        48.4,
+        48.5,
+        30.3,
+        24.2,
+        36.4,
+        30.3,
+        30.3,
+        30.3,
+        30.3,
+        30.3,
+        36.3,
+        30.3,
+        30.3,
+        30.4,
+        24.2,
+        30.3,
+        30.3,
+        30.3,
+        24.2,
+        36.5,
+        42.4,
+        36.3,
+        24.3,
+        36.3,
+        6.1,
+        24.2,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1
+       ],
+       "viewAfter": [
+        60.0388,
+        60.0217,
+        0.599946
+       ],
+       "viewRestored": [
+        60.0388,
+        60.0217,
+        0.599946
+       ]
+      },
+      "b2_pan_after_zoom": {
+       "label": "pan after zoom",
+       "durationMs": 3538,
+       "frames": 171,
+       "fps": 48.3,
+       "p50FrameMs": 24.2,
+       "p95FrameMs": 42.5,
+       "p99FrameMs": 48.5,
+       "maxFrameMs": 66.6,
+       "framesOver25ms": 77,
+       "framesOver50ms": 1,
+       "longTasks": 1,
+       "longestTaskMs": 50,
+       "longTaskTotalMs": 50,
+       "wheel": {
+        "received": 100,
+        "framesWithWheel": 99,
+        "maxPerFrame": 2
+       },
+       "loaf": {
+        "count": 0,
+        "totalMs": 0,
+        "blockingMs": 0,
+        "scriptMs": 0,
+        "styleLayoutMs": 0,
+        "forcedLayoutMs": 0,
+        "topScripts": []
+       },
+       "motion": {
+        "movingFrames": 99,
+        "stillFrames": 72,
+        "meanStepPx": 57.1,
+        "stepCv": 0.21,
+        "zoomMin": 0.6,
+        "zoomMax": 0.6
+       },
+       "input": {
+        "sent": 180,
+        "wallMs": 3078
+       },
+       "lagAfterInputMs": 29,
+       "cdp": {
+        "TaskDurationMs": 3167,
+        "ScriptDurationMs": 413,
+        "LayoutDurationMs": 2,
+        "RecalcStyleDurationMs": 5,
+        "LayoutCount": 1,
+        "RecalcStyleCount": 101,
+        "JSHeapUsedMb": 89,
+        "Nodes": 15213
+       },
+       "frameDeltasHead": [
+        6.1,
+        6.1,
+        24.2,
+        6.1,
+        6.1,
+        66.6,
+        6,
+        18.2,
+        30.4,
+        30.3,
+        6,
+        24.3,
+        30.2,
+        24.3,
+        30.3,
+        24.2,
+        42.5,
+        30.3,
+        30.3,
+        24.2,
+        24.2,
+        30.4,
+        42.4,
+        30.3,
+        30.3,
+        30.3,
+        30.3,
+        24.2,
+        30.3,
+        30.3,
+        42.5,
+        30.3,
+        24.2,
+        30.3,
+        30.3,
+        30.3,
+        42.4,
+        30.3,
+        30.3,
+        30.3,
+        24.3,
+        30.3,
+        30.3,
+        42.4,
+        36.4,
+        30.2,
+        30.4,
+        24.2,
+        30.3,
+        42.4,
+        30.3,
+        30.3,
+        24.2,
+        30.4,
+        30.3,
+        42.5,
+        24.1,
+        24.3,
+        30.2,
+        30.5,
+        30.2,
+        42.5,
+        30.2,
+        30.3,
+        30.3,
+        30.3,
+        30.4,
+        24.2,
+        48.4,
+        36.4,
+        24.3,
+        30.3,
+        24.2,
+        30.3,
+        30.3,
+        42.5,
+        30.2,
+        30.4,
+        30.3,
+        24.2,
+        30.3,
+        48.5,
+        24.2,
+        30.4,
+        30.2,
+        30.4,
+        30.3,
+        24.2,
+        30.4,
+        42.3,
+        30.4,
+        30.3,
+        30.3,
+        24.4,
+        42.3,
+        30.2,
+        30.3,
+        30.3,
+        30.4,
+        24.1,
+        30.4,
+        30.3,
+        48.5,
+        30.2,
+        30.4,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        12.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.2,
+        6,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        6,
+        6,
+        6.2,
+        6,
+        6.1,
+        6,
+        6.1,
+        6,
+        6.1,
+        6.1,
+        6.1,
+        5.9,
+        6.1,
+        6.1,
+        6
+       ]
+      },
+      "e_open_warm": {
+       "mountedMs": 1838,
+       "veilSeen": true,
+       "veilGoneMs": 1875,
+       "allVisiblePaintedMs": 1879,
+       "visibleCards": 18,
+       "unpaintedAtEnd": 0,
+       "frames": {
+        "label": "open bench-400",
+        "durationMs": 1879,
+        "frames": 10,
+        "fps": 5.3,
+        "p50FrameMs": 12.1,
+        "p95FrameMs": 1393.7,
+        "p99FrameMs": 1393.7,
+        "maxFrameMs": 1393.7,
+        "framesOver25ms": 4,
+        "framesOver50ms": 3,
+        "longTasks": 3,
+        "longestTaskMs": 851,
+        "longTaskTotalMs": 1531,
+        "wheel": {
+         "received": 0,
+         "framesWithWheel": 0,
+         "maxPerFrame": 0
+        },
+        "loaf": {
+         "count": 2,
+         "totalMs": 1661,
+         "blockingMs": 1354,
+         "scriptMs": 1255,
+         "styleLayoutMs": 151,
+         "forcedLayoutMs": 2,
+         "topScripts": [
+          {
+           "ms": 851,
+           "what": "event-listener IDBRequest.onsuccess fn=success /scripts/perf/.vite-cache/deps/idb.js"
+          },
+          {
+           "ms": 156,
+           "what": "user-callback FrameRequestCallback  /src/canvas/FlowCanvas.tsx"
+          },
+          {
+           "ms": 137,
+           "what": "user-callback ResizeObserverCallback  /scripts/perf/.vite-cache/deps/@xyflow_react.js"
+          },
+          {
+           "ms": 50,
+           "what": "user-callback FrameRequestCallback  /scripts/perf/.vite-cache/deps/@xyflow_react.js"
+          },
+          {
+           "ms": 30,
+           "what": "user-callback TimerHandler:setTimeout  /scripts/perf/.vite-cache/deps/@xyflow_react.js"
+          },
+          {
+           "ms": 29,
+           "what": "user-callback TimerHandler:setTimeout  /src/kernel/events/hub.ts"
+          }
+         ]
+        },
+        "motion": {
+         "movingFrames": 1,
+         "stillFrames": 9,
+         "meanStepPx": 340.4,
+         "stepCv": 0,
+         "zoomMin": 0.6,
+         "zoomMax": 1
+        },
+        "frameDeltas": [
+         4.7,
+         1393.7,
+         321.2,
+         60.6,
+         12.1,
+         6.1,
+         6,
+         48.5,
+         18.2,
+         6.1
+        ]
+       }
+      },
+      "f_hover_generated": {
+       "card": {
+        "id": "genvid_mui7pxbg_1tr95w",
+        "rect": {
+         "x": 762,
+         "y": 138,
+         "w": 106,
+         "h": 188
+        }
+       },
+       "states": {
+        "runs": [
+         {
+          "state": "poster",
+          "fromMs": 0,
+          "toMs": 106,
+          "frames": 17
+         },
+         {
+          "state": "video-no-frame(blank)",
+          "fromMs": 121,
+          "toMs": 175,
+          "frames": 5
+         },
+         {
+          "state": "video-frame",
+          "fromMs": 211,
+          "toMs": 1597,
+          "frames": 226
+         }
+        ],
+        "nodeRemounts": 0,
+        "blankFrames": 5
+       },
+       "firstVideoFrameMs": 211,
+       "frames": {
+        "label": "hover generated",
+        "durationMs": 1611,
+        "frames": 248,
+        "fps": 153.8,
+        "p50FrameMs": 6.1,
+        "p95FrameMs": 6.2,
+        "p99FrameMs": 24.3,
+        "maxFrameMs": 42.4,
+        "framesOver25ms": 1,
+        "framesOver50ms": 0,
+        "longTasks": 0,
+        "longestTaskMs": 0,
+        "longTaskTotalMs": 0,
+        "wheel": {
+         "received": 0,
+         "framesWithWheel": 0,
+         "maxPerFrame": 0
+        },
+        "loaf": {
+         "count": 0,
+         "totalMs": 0,
+         "blockingMs": 0,
+         "scriptMs": 0,
+         "styleLayoutMs": 0,
+         "forcedLayoutMs": 0,
+         "topScripts": []
+        },
+        "motion": {
+         "movingFrames": 0,
+         "stillFrames": 248
+        }
+       },
+       "screenshotCard": {
+        "id": "genvid_mui7pxbg_mvd9d7",
+        "rect": {
+         "x": 642,
+         "y": 138,
+         "w": 106,
+         "h": 188
+        }
+       },
+       "screenshotStates": {
+        "runs": [
+         {
+          "state": "poster",
+          "fromMs": 0,
+          "toMs": 107,
+          "frames": 17
+         },
+         {
+          "state": "video-no-frame(blank)",
+          "fromMs": 120,
+          "toMs": 165,
+          "frames": 2
+         },
+         {
+          "state": "video-frame",
+          "fromMs": 217,
+          "toMs": 1496,
+          "frames": 202
+         }
+        ],
+        "nodeRemounts": 0,
+        "blankFrames": 2
+       },
+       "screencastFrames": 10,
+       "shots": [
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-00-67ms.png",
+         "msAfterPointerEnter": 67
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-01-83ms.png",
+         "msAfterPointerEnter": 83
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-02-113ms.png",
+         "msAfterPointerEnter": 113
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-03-261ms.png",
+         "msAfterPointerEnter": 261
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-04-305ms.png",
+         "msAfterPointerEnter": 305
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-05-359ms.png",
+         "msAfterPointerEnter": 359
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-06-496ms.png",
+         "msAfterPointerEnter": 496
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-07-533ms.png",
+         "msAfterPointerEnter": 533
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-generated-08-575ms.png",
+         "msAfterPointerEnter": 575
+        }
+       ]
+      },
+      "f_hover_asset": {
+       "card": {
+        "id": "asset_mui7pxbh_v93ony",
+        "rect": {
+         "x": 731,
+         "y": 380,
+         "w": 163,
+         "h": 113
+        }
+       },
+       "states": {
+        "runs": [
+         {
+          "state": "poster",
+          "fromMs": 0,
+          "toMs": 62,
+          "frames": 12
+         },
+         {
+          "state": "video-no-frame(blank)",
+          "fromMs": 76,
+          "toMs": 133,
+          "frames": 5
+         },
+         {
+          "state": "video-frame",
+          "fromMs": 154,
+          "toMs": 1596,
+          "frames": 240
+         }
+        ],
+        "nodeRemounts": 0,
+        "blankFrames": 5
+       },
+       "firstVideoFrameMs": 154,
+       "frames": {
+        "label": "hover asset",
+        "durationMs": 1603,
+        "frames": 257,
+        "fps": 160,
+        "p50FrameMs": 6.1,
+        "p95FrameMs": 6.2,
+        "p99FrameMs": 18,
+        "maxFrameMs": 30.3,
+        "framesOver25ms": 1,
+        "framesOver50ms": 0,
+        "longTasks": 0,
+        "longestTaskMs": 0,
+        "longTaskTotalMs": 0,
+        "wheel": {
+         "received": 0,
+         "framesWithWheel": 0,
+         "maxPerFrame": 0
+        },
+        "loaf": {
+         "count": 0,
+         "totalMs": 0,
+         "blockingMs": 0,
+         "scriptMs": 0,
+         "styleLayoutMs": 0,
+         "forcedLayoutMs": 0,
+         "topScripts": []
+        },
+        "motion": {
+         "movingFrames": 0,
+         "stillFrames": 257
+        }
+       },
+       "screenshotCard": {
+        "id": "asset_mui7pxbh_ry5pd5",
+        "rect": {
+         "x": 554,
+         "y": 380,
+         "w": 163,
+         "h": 113
+        }
+       },
+       "screenshotStates": {
+        "runs": [
+         {
+          "state": "poster",
+          "fromMs": 1,
+          "toMs": 60,
+          "frames": 12
+         },
+         {
+          "state": "video-no-frame(blank)",
+          "fromMs": 74,
+          "toMs": 113,
+          "frames": 5
+         },
+         {
+          "state": "video-frame",
+          "fromMs": 128,
+          "toMs": 1497,
+          "frames": 219
+         }
+        ],
+        "nodeRemounts": 0,
+        "blankFrames": 5
+       },
+       "screencastFrames": 9,
+       "shots": [
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-00-82ms.png",
+         "msAfterPointerEnter": 82
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-01-139ms.png",
+         "msAfterPointerEnter": 139
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-02-162ms.png",
+         "msAfterPointerEnter": 162
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-03-252ms.png",
+         "msAfterPointerEnter": 252
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-04-309ms.png",
+         "msAfterPointerEnter": 309
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-05-433ms.png",
+         "msAfterPointerEnter": 433
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-06-468ms.png",
+         "msAfterPointerEnter": 468
+        },
+        {
+         "file": "scripts/perf/out/shots/exp-dpr2-dev-headless-dpr2-hover-n400-asset-07-512ms.png",
+         "msAfterPointerEnter": 512
+        }
+       ]
+      }
+     },
+     "profileOpenColdFirst": {
+      "file": "scripts/perf/out/exp-dpr2-dev-headless-dpr2-n400-open-cold-first.cpuprofile",
+      "totalMs": 11165,
+      "idleAndProgram": [
+       {
+        "what": "(program)",
+        "ms": 519
+       },
+       {
+        "what": "(idle)",
+        "ms": 294
+       }
+      ],
+      "top": [
+       {
+        "selfMs": 1231.3,
+        "pct": 11,
+        "fn": "collectNoteTexts",
+        "src": "/src/plugins/gen-kit/batchOps.ts:22"
+       },
+       {
+        "selfMs": 871.6,
+        "pct": 7.8,
+        "fn": "exports.jsx",
+        "src": "/scripts/perf/.vite-cache/deps/chunk-RS7G5S7I.js:239"
+       },
+       {
+        "selfMs": 704.5,
+        "pct": 6.3,
+        "fn": "run",
+        "src": ""
+       },
+       {
+        "selfMs": 426.8,
+        "pct": 3.8,
+        "fn": "ReactElement",
+        "src": "/scripts/perf/.vite-cache/deps/chunk-RS7G5S7I.js:127"
+       },
+       {
+        "selfMs": 410.5,
+        "pct": 3.7,
+        "fn": "(garbage collector)",
+        "src": ""
+       },
+       {
+        "selfMs": 294.6,
+        "pct": 2.6,
+        "fn": "exports.jsxDEV",
+        "src": "/scripts/perf/.vite-cache/deps/react_jsx-dev-runtime.js:239"
+       },
+       {
+        "selfMs": 270.4,
+        "pct": 2.4,
+        "fn": "(anonymous)",
+        "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:133"
+       },
+       {
+        "selfMs": 267.2,
+        "pct": 2.4,
+        "fn": "addObjectDiffToProperties",
+        "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:3081"
+       },
+       {
+        "selfMs": 244.3,
+        "pct": 2.2,
+        "fn": "checkIfSnapshotChanged",
+        "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:6093"
+       },
+       {
+        "selfMs": 175.6,
+        "pct": 1.6,
+        "fn": "(anonymous)",
+        "src": "/src/plugins/gen-kit/batchOps.ts:23"
+       },
+       {
+        "selfMs": 168.5,
+        "pct": 1.5,
+        "fn": "memoizedSelector",
+        "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:110"
+       },
+       {
+        "selfMs": 165.9,
+        "pct": 1.5,
+        "fn": "exports.createElement",
+        "src": "/scripts/perf/.vite-cache/deps/chunk-BXOWGTCE.js:761"
+       },
+       {
+        "selfMs": 149.3,
+        "pct": 1.3,
+        "fn": "shallow$1",
+        "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:6344"
+       },
+       {
+        "selfMs": 132.8,
+        "pct": 1.2,
+        "fn": "logComponentRender",
+        "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:3167"
+       },
+       {
+        "selfMs": 130.2,
+        "pct": 1.2,
+        "fn": "jsxDEVImpl",
+        "src": "/scripts/perf/.vite-cache/deps/react_jsx-dev-runtime.js:168"
+       }
+      ]
+     },
+     "stateAtEnd": {
+      "domNodes": 12159,
+      "flowNodes": 450,
+      "imgs": 400,
+      "videos": 0,
+      "heapMb": 144,
+      "visibility": "visible",
+      "focus": true,
+      "activeTab": "bench-400",
+      "veil": false,
+      "viewport": [
+       60.0388,
+       60.0217,
+       0.599946
+      ],
+      "paint": {
+       "nodes": 450,
+       "visible": 18,
+       "painted": 17,
+       "pending": 1
+      }
+     }
+    }
+   },
+   "profiles": {
+    "open_cold_again": {
+     "file": "scripts/perf/out/exp-dpr2-dev-headless-dpr2-n400-open-cold-again.cpuprofile",
+     "result": {
+      "mountedMs": 2473,
+      "allVisiblePaintedMs": 2883
+     },
+     "totalMs": 2916,
+     "idleAndProgram": [
+      {
+       "what": "(program)",
+       "ms": 533
+      },
+      {
+       "what": "(idle)",
+       "ms": 146
+      }
+     ],
+     "top": [
+      {
+       "selfMs": 215.2,
+       "pct": 7.4,
+       "fn": "collectNoteTexts",
+       "src": "/src/plugins/gen-kit/batchOps.ts:22"
+      },
+      {
+       "selfMs": 213.9,
+       "pct": 7.3,
+       "fn": "run",
+       "src": ""
+      },
+      {
+       "selfMs": 153.2,
+       "pct": 5.3,
+       "fn": "exports.jsxDEV",
+       "src": "/scripts/perf/.vite-cache/deps/react_jsx-dev-runtime.js:239"
+      },
+      {
+       "selfMs": 94.4,
+       "pct": 3.2,
+       "fn": "exports.jsx",
+       "src": "/scripts/perf/.vite-cache/deps/chunk-RS7G5S7I.js:239"
+      },
+      {
+       "selfMs": 85.2,
+       "pct": 2.9,
+       "fn": "(garbage collector)",
+       "src": ""
+      },
+      {
+       "selfMs": 73.3,
+       "pct": 2.5,
+       "fn": "exports.createElement",
+       "src": "/scripts/perf/.vite-cache/deps/chunk-BXOWGTCE.js:761"
+      },
+      {
+       "selfMs": 72.9,
+       "pct": 2.5,
+       "fn": "Blob",
+       "src": ""
+      },
+      {
+       "selfMs": 62.7,
+       "pct": 2.2,
+       "fn": "createObjectURL",
+       "src": ""
+      },
+      {
+       "selfMs": 58.1,
+       "pct": 2,
+       "fn": "success",
+       "src": "/scripts/perf/.vite-cache/deps/idb.js:32"
+      },
+      {
+       "selfMs": 51.2,
+       "pct": 1.8,
+       "fn": "querySelector",
+       "src": ""
+      },
+      {
+       "selfMs": 45.6,
+       "pct": 1.6,
+       "fn": "ReactElement",
+       "src": "/scripts/perf/.vite-cache/deps/react_jsx-dev-runtime.js:127"
+      },
+      {
+       "selfMs": 36.9,
+       "pct": 1.3,
+       "fn": "(anonymous)",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:133"
+      },
+      {
+       "selfMs": 33,
+       "pct": 1.1,
+       "fn": "ReactElement",
+       "src": "/scripts/perf/.vite-cache/deps/chunk-RS7G5S7I.js:127"
+      },
+      {
+       "selfMs": 28.9,
+       "pct": 1,
+       "fn": "logComponentRender",
+       "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:3167"
+      },
+      {
+       "selfMs": 28.1,
+       "pct": 1,
+       "fn": "validateProperty",
+       "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:2345"
+      }
+     ]
+    },
+    "trace_pan_fresh": {
+     "result": {
+      "fps": 53.3,
+      "p95FrameMs": 36.4,
+      "maxFrameMs": 54.6,
+      "lagAfterInputMs": 23,
+      "wheel": {
+       "received": 116,
+       "framesWithWheel": 113,
+       "maxPerFrame": 2
+      },
+      "cdp": {
+       "TaskDurationMs": 3103,
+       "ScriptDurationMs": 469,
+       "LayoutDurationMs": 25,
+       "RecalcStyleDurationMs": 9,
+       "LayoutCount": 8,
+       "RecalcStyleCount": 115,
+       "JSHeapUsedMb": 118,
+       "Nodes": 18852
+      }
+     },
+     "events": 182610,
+     "threads": {
+      "GPU Process / Chrome_ChildIOThread": {
+       "busyMs": 23,
+       "threads": 1,
+       "top": [
+        {
+         "name": "IOHandler::OnIOCompleted",
+         "selfMs": 15.5
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 2.6
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 2.3
+        },
+        {
+         "name": "Scheduler::ScheduleTask",
+         "selfMs": 1.1
+        },
+        {
+         "name": "GpuChannelMessageFilter::FlushDeferredRequests",
+         "selfMs": 1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "SyncToken::Wait",
+         "selfMs": 0
+        }
+       ]
+      },
+      "GPU Process / PerfettoTrace": {
+       "busyMs": 1,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0.3
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 0.2
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 0.1
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Receive mojo reply",
+         "selfMs": 0
+        }
+       ]
+      },
+      "renderer / CrRendererMain": {
+       "busyMs": 3140,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Layerize",
+         "selfMs": 1083.8
+        },
+        {
+         "name": "HitTest",
+         "selfMs": 725.5
+        },
+        {
+         "name": "FunctionCall",
+         "selfMs": 468.3
+        },
+        {
+         "name": "ProxyMain::BeginMainFrame",
+         "selfMs": 301.5
+        },
+        {
+         "name": "Paint",
+         "selfMs": 253.1
+        },
+        {
+         "name": "IntersectionObserverController::computeIntersections",
+         "selfMs": 96.8
+        },
+        {
+         "name": "LayerTreeHost::WaitForCommitCompletion",
+         "selfMs": 40.5
+        },
+        {
+         "name": "Layout",
+         "selfMs": 25.3
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 22.7
+        },
+        {
+         "name": "PrePaint",
+         "selfMs": 20.9
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 19.1
+        },
+        {
+         "name": "Commit",
+         "selfMs": 10.9
+        },
+        {
+         "name": "LayerTreeHost::DoUpdateLayers",
+         "selfMs": 9.9
+        },
+        {
+         "name": "UpdateLayoutTree",
+         "selfMs": 8.8
+        }
+       ]
+      },
+      "renderer / Compositor": {
+       "busyMs": 313,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Graphics.Pipeline",
+         "selfMs": 38.4
+        },
+        {
+         "name": "TreeSynchronizer::PushLayerPropertiesTo.Active",
+         "selfMs": 22.1
+        },
+        {
+         "name": "LayerTreeImpl::UpdateTiles",
+         "selfMs": 17
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 16.9
+        },
+        {
+         "name": "TreeSynchronizer::PushLayerPropertiesTo.Main",
+         "selfMs": 14.8
+        },
+        {
+         "name": "LayerTreeImpl::PullProperties",
+         "selfMs": 14.5
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 13.2
+        },
+        {
+         "name": "GpuChannelHost::VerifyFlush",
+         "selfMs": 13.1
+        },
+        {
+         "name": "LayerTreeHostImpl::BuildHitTestData",
+         "selfMs": 11.1
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 10.6
+        },
+        {
+         "name": "IOHandler::OnIOCompleted",
+         "selfMs": 10.6
+        },
+        {
+         "name": "Scheduler::BeginImplFrame",
+         "selfMs": 10.3
+        },
+        {
+         "name": "draw_property_utils::ComputeDrawPropertiesOfVisibleLayers",
+         "selfMs": 9.7
+        },
+        {
+         "name": "TileManager::AssignGpuMemoryToTiles",
+         "selfMs": 8.7
+        }
+       ]
+      },
+      "GPU Process / VizCompositorThread": {
+       "busyMs": 99,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Graphics.Pipeline",
+         "selfMs": 34.5
+        },
+        {
+         "name": "DirectRenderer::DrawRenderPass",
+         "selfMs": 10.2
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 7.7
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 7
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 6.1
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 5.5
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 5
+        },
+        {
+         "name": "DisplayScheduler::BeginFrame",
+         "selfMs": 4.4
+        },
+        {
+         "name": "ExternalBeginFrameSource::OnBeginFrame",
+         "selfMs": 4.3
+        },
+        {
+         "name": "Surface::ActivateFrame",
+         "selfMs": 3.4
+        },
+        {
+         "name": "DisplayScheduler::ScheduleBeginFrameDeadline",
+         "selfMs": 2.4
+        },
+        {
+         "name": "DirectRenderer::DrawFrame",
+         "selfMs": 1.5
+        },
+        {
+         "name": "SendBeginFrameDecision",
+         "selfMs": 1.3
+        },
+        {
+         "name": "OverlayProcessorWin::ProcessForOverlays",
+         "selfMs": 1.3
+        }
+       ]
+      },
+      "GPU Process / GpuVSyncThread": {
+       "busyMs": 3503,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 3494.1
+        },
+        {
+         "name": "WinVSyncProvider::GetVSyncParameters",
+         "selfMs": 4
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 2.6
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 2.2
+        }
+       ]
+      },
+      "renderer / ThreadPoolForegroundWorker": {
+       "busyMs": 256,
+       "threads": 15,
+       "top": [
+        {
+         "name": "Decode Image",
+         "selfMs": 112.1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 60.4
+        },
+        {
+         "name": "RasterImplementation::RasterCHROMIUM",
+         "selfMs": 40.1
+        },
+        {
+         "name": "GpuImageDecodeCache::DecodeImage",
+         "selfMs": 13.3
+        },
+        {
+         "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+         "selfMs": 8.4
+        },
+        {
+         "name": "GpuImageDecodeCache::UploadImage",
+         "selfMs": 6.3
+        },
+        {
+         "name": "ThreadPool_RunTask",
+         "selfMs": 3.6
+        },
+        {
+         "name": "GpuRasterBuffer::Playback",
+         "selfMs": 1.6
+        },
+        {
+         "name": "TaskGraphRunner::RunTask",
+         "selfMs": 1.5
+        },
+        {
+         "name": "RasterizerTaskImpl::RunOnWorkerThread",
+         "selfMs": 1.4
+        },
+        {
+         "name": "RasterTask",
+         "selfMs": 1.1
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 0.8
+        },
+        {
+         "name": "CommandBufferProxyImpl::OrderingBarrier",
+         "selfMs": 0.6
+        },
+        {
+         "name": "TaskSetFinishedTaskImpl::RunOnWorkerThread",
+         "selfMs": 0.5
+        }
+       ]
+      },
+      "GPU Process / CrGpuMain": {
+       "busyMs": 358,
+       "threads": 1,
+       "top": [
+        {
+         "name": "RasterDecoderImpl::DoEndRasterCHROMIUM::Flush",
+         "selfMs": 162.8
+        },
+        {
+         "name": "RasterDecoderImpl::DoRasterCHROMIUM::Deserializing",
+         "selfMs": 79.5
+        },
+        {
+         "name": "CommandBufferService:PutChanged",
+         "selfMs": 58.2
+        },
+        {
+         "name": "SkiaOutputSurfaceImplOnGpu::FinishPaintRenderPass",
+         "selfMs": 13.1
+        },
+        {
+         "name": "DXGISwapChainImageBacking::Present",
+         "selfMs": 11.1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 5.1
+        },
+        {
+         "name": "Scheduler::RunTask",
+         "selfMs": 3.8
+        },
+        {
+         "name": "RasterDecoderImpl::DoBeginRasterCHROMIUM",
+         "selfMs": 3.4
+        },
+        {
+         "name": "GPUTask",
+         "selfMs": 3
+        },
+        {
+         "name": "RasterDecoderImpl::DoEndRasterCHROMIUM",
+         "selfMs": 1.9
+        },
+        {
+         "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+         "selfMs": 1.7
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 1.5
+        },
+        {
+         "name": "DCLayerTree::CommitAndClearPendingOverlays",
+         "selfMs": 1.4
+        },
+        {
+         "name": "GpuChannel::ExecuteDeferredRequest",
+         "selfMs": 1.3
+        }
+       ]
+      },
+      "renderer / ThreadPoolServiceThread": {
+       "busyMs": 0,
+       "threads": 1,
+       "top": [
+        {
+         "name": "RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0
+        }
+       ]
+      },
+      "GPU Process / ThreadPoolForegroundWorker": {
+       "busyMs": 14,
+       "threads": 3,
+       "top": [
+        {
+         "name": "ANGLEPlatformImpl::RunWorkerTask",
+         "selfMs": 13.9
+        },
+        {
+         "name": "ThreadPool_RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0
+        }
+       ]
+      }
+     },
+     "invalidations": [
+      {
+       "count": 113,
+       "what": "StyleRecalc · Inline CSS style declaration was mutated · DIV class='react-flow__viewport xyflow__viewport react-flow__container'"
+      },
+      {
+       "count": 19,
+       "what": "Layout · Size changed · IMG class='poster'"
+      },
+      {
+       "count": 8,
+       "what": "StyleRecalc · Animation · BUTTON class='fs-btn'"
+      },
+      {
+       "count": 6,
+       "what": "StyleInvalidator · Invalidation set matched class · DIV class='react-flow__handle react-flow__handle-top nodrag nopan note-anchor target connectable connectablestart connectableend connectionindicator'"
+      },
+      {
+       "count": 6,
+       "what": "StyleRecalc · Related style rule · DIV class='react-flow__handle react-flow__handle-top nodrag nopan note-anchor target connectable connectablestart connectableend connectionindicator'"
+      },
+      {
+       "count": 6,
+       "what": "StyleInvalidator · Invalidation set matched class · BUTTON class='like-btn nodrag'"
+      },
+      {
+       "count": 6,
+       "what": "StyleRecalc · Related style rule · BUTTON class='like-btn nodrag'"
+      },
+      {
+       "count": 6,
+       "what": "StyleInvalidator · Invalidation set matched tagName · svg class='lucide lucide-heart'"
+      },
+      {
+       "count": 6,
+       "what": "StyleRecalc · Related style rule · svg class='lucide lucide-heart'"
+      },
+      {
+       "count": 6,
+       "what": "StyleInvalidator · Invalidation set matched class · DIV class='react-flow__handle react-flow__handle-right nodrag nopan media-out-handle source connectable connectablestart connectableend connectionindicator'"
+      },
+      {
+       "count": 6,
+       "what": "StyleRecalc · Related style rule · DIV class='react-flow__handle react-flow__handle-right nodrag nopan media-out-handle source connectable connectablestart connectableend connectionindicator'"
+      },
+      {
+       "count": 4,
+       "what": "ScheduleStyle · 0x60b4145006c0 · DIV class='react-flow__node react-flow__node-asset nopan selectable draggable'"
+      },
+      {
+       "count": 4,
+       "what": "StyleInvalidator · Invalidation set invalidates self · DIV class='react-flow__node react-flow__node-asset nopan selectable draggable'"
+      },
+      {
+       "count": 4,
+       "what": "StyleRecalc · Related style rule · DIV class='react-flow__node react-flow__node-asset nopan selectable draggable'"
+      },
+      {
+       "count": 4,
+       "what": "StyleInvalidator · Element has pending invalidation list · DIV class='react-flow__node react-flow__node-asset nopan selectable draggable'"
+      }
+     ]
+    },
+    "trace_pan_after_idle": {
+     "result": {
+      "fps": 56.1,
+      "p95FrameMs": 36.4,
+      "maxFrameMs": 36.5,
+      "lagAfterInputMs": 23,
+      "wheel": {
+       "received": 123,
+       "framesWithWheel": 123,
+       "maxPerFrame": 1
+      },
+      "cdp": {
+       "TaskDurationMs": 3090,
+       "ScriptDurationMs": 512,
+       "LayoutDurationMs": 0,
+       "RecalcStyleDurationMs": 6,
+       "LayoutCount": 0,
+       "RecalcStyleCount": 123,
+       "JSHeapUsedMb": 75,
+       "Nodes": 15123
+      }
+     },
+     "events": 180364,
+     "threads": {
+      "GPU Process / Chrome_ChildIOThread": {
+       "busyMs": 20,
+       "threads": 1,
+       "top": [
+        {
+         "name": "IOHandler::OnIOCompleted",
+         "selfMs": 13.8
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 2.3
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 1.7
+        },
+        {
+         "name": "Scheduler::ScheduleTask",
+         "selfMs": 0.9
+        },
+        {
+         "name": "GpuChannelMessageFilter::FlushDeferredRequests",
+         "selfMs": 0.8
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "SyncToken::Wait",
+         "selfMs": 0
+        }
+       ]
+      },
+      "GPU Process / PerfettoTrace": {
+       "busyMs": 1,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0.3
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 0.2
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Receive mojo reply",
+         "selfMs": 0.1
+        }
+       ]
+      },
+      "renderer / CrRendererMain": {
+       "busyMs": 3123,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Layerize",
+         "selfMs": 1112.5
+        },
+        {
+         "name": "HitTest",
+         "selfMs": 732.3
+        },
+        {
+         "name": "FunctionCall",
+         "selfMs": 486.4
+        },
+        {
+         "name": "ProxyMain::BeginMainFrame",
+         "selfMs": 276.1
+        },
+        {
+         "name": "Paint",
+         "selfMs": 207.8
+        },
+        {
+         "name": "IntersectionObserverController::computeIntersections",
+         "selfMs": 100.9
+        },
+        {
+         "name": "LayerTreeHost::WaitForCommitCompletion",
+         "selfMs": 41.7
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 23.3
+        },
+        {
+         "name": "PrePaint",
+         "selfMs": 18.2
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 16.7
+        },
+        {
+         "name": "Commit",
+         "selfMs": 10.8
+        },
+        {
+         "name": "LayerTreeHost::DoUpdateLayers",
+         "selfMs": 9.9
+        },
+        {
+         "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+         "selfMs": 8.2
+        },
+        {
+         "name": "UpdateLayer",
+         "selfMs": 7
+        }
+       ]
+      },
+      "renderer / Compositor": {
+       "busyMs": 292,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Graphics.Pipeline",
+         "selfMs": 35.2
+        },
+        {
+         "name": "TreeSynchronizer::PushLayerPropertiesTo.Active",
+         "selfMs": 22.5
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 18.1
+        },
+        {
+         "name": "LayerTreeImpl::PullProperties",
+         "selfMs": 15.5
+        },
+        {
+         "name": "TreeSynchronizer::PushLayerPropertiesTo.Main",
+         "selfMs": 15.5
+        },
+        {
+         "name": "LayerTreeImpl::UpdateTiles",
+         "selfMs": 14.5
+        },
+        {
+         "name": "GpuChannelHost::VerifyFlush",
+         "selfMs": 13.2
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 11.4
+        },
+        {
+         "name": "LayerTreeHostImpl::BuildHitTestData",
+         "selfMs": 10.2
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 9.5
+        },
+        {
+         "name": "IOHandler::OnIOCompleted",
+         "selfMs": 9.4
+        },
+        {
+         "name": "Scheduler::BeginImplFrame",
+         "selfMs": 9.1
+        },
+        {
+         "name": "TileManager::AssignGpuMemoryToTiles",
+         "selfMs": 9
+        },
+        {
+         "name": "draw_property_utils::ComputeDrawPropertiesOfVisibleLayers",
+         "selfMs": 8.5
+        }
+       ]
+      },
+      "GPU Process / VizCompositorThread": {
+       "busyMs": 89,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Graphics.Pipeline",
+         "selfMs": 30.4
+        },
+        {
+         "name": "DirectRenderer::DrawRenderPass",
+         "selfMs": 9.2
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 7.1
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 6
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 5.4
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 5
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 4.7
+        },
+        {
+         "name": "ExternalBeginFrameSource::OnBeginFrame",
+         "selfMs": 4.2
+        },
+        {
+         "name": "DisplayScheduler::BeginFrame",
+         "selfMs": 4.1
+        },
+        {
+         "name": "Surface::ActivateFrame",
+         "selfMs": 3
+        },
+        {
+         "name": "DisplayScheduler::ScheduleBeginFrameDeadline",
+         "selfMs": 2.3
+        },
+        {
+         "name": "DirectRenderer::DrawFrame",
+         "selfMs": 1.3
+        },
+        {
+         "name": "SendBeginFrameDecision",
+         "selfMs": 1.1
+        },
+        {
+         "name": "OverlayProcessorWin::ProcessForOverlays",
+         "selfMs": 1
+        }
+       ]
+      },
+      "GPU Process / GpuVSyncThread": {
+       "busyMs": 3486,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 3478.5
+        },
+        {
+         "name": "WinVSyncProvider::GetVSyncParameters",
+         "selfMs": 3.5
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 2.3
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 1.9
+        }
+       ]
+      },
+      "renderer / ThreadPoolForegroundWorker": {
+       "busyMs": 477,
+       "threads": 15,
+       "top": [
+        {
+         "name": "V8.GC_MC_BACKGROUND_MARKING",
+         "selfMs": 209.5
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 120.8
+        },
+        {
+         "name": "V8.GC_MC_BACKGROUND_SWEEPING",
+         "selfMs": 77.4
+        },
+        {
+         "name": "RasterImplementation::RasterCHROMIUM",
+         "selfMs": 38.9
+        },
+        {
+         "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+         "selfMs": 16.8
+        },
+        {
+         "name": "ThreadPool_RunTask",
+         "selfMs": 2.3
+        },
+        {
+         "name": "GpuRasterBuffer::Playback",
+         "selfMs": 1.7
+        },
+        {
+         "name": "RasterizerTaskImpl::RunOnWorkerThread",
+         "selfMs": 1.4
+        },
+        {
+         "name": "TaskGraphRunner::RunTask",
+         "selfMs": 1.4
+        },
+        {
+         "name": "V8.GC_MC_CLEAR_STRING_TABLE",
+         "selfMs": 1.1
+        },
+        {
+         "name": "RasterTask",
+         "selfMs": 1.1
+        },
+        {
+         "name": "V8.GC_MC_BACKGROUND_EVACUATE_UPDATE_POINTERS",
+         "selfMs": 0.8
+        },
+        {
+         "name": "V8.GC_MC_CLEAR_WEAK_GLOBAL_HANDLES",
+         "selfMs": 0.8
+        },
+        {
+         "name": "TaskSetFinishedTaskImpl::RunOnWorkerThread",
+         "selfMs": 0.5
+        }
+       ]
+      },
+      "GPU Process / CrGpuMain": {
+       "busyMs": 276,
+       "threads": 1,
+       "top": [
+        {
+         "name": "RasterDecoderImpl::DoEndRasterCHROMIUM::Flush",
+         "selfMs": 145
+        },
+        {
+         "name": "RasterDecoderImpl::DoRasterCHROMIUM::Deserializing",
+         "selfMs": 80.5
+        },
+        {
+         "name": "SkiaOutputSurfaceImplOnGpu::FinishPaintRenderPass",
+         "selfMs": 11.3
+        },
+        {
+         "name": "DXGISwapChainImageBacking::Present",
+         "selfMs": 9.3
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 3.6
+        },
+        {
+         "name": "Scheduler::RunTask",
+         "selfMs": 3.3
+        },
+        {
+         "name": "CommandBufferService:PutChanged",
+         "selfMs": 2.8
+        },
+        {
+         "name": "RasterDecoderImpl::DoBeginRasterCHROMIUM",
+         "selfMs": 2.6
+        },
+        {
+         "name": "GPUTask",
+         "selfMs": 2.3
+        },
+        {
+         "name": "RasterDecoderImpl::DoEndRasterCHROMIUM",
+         "selfMs": 1.8
+        },
+        {
+         "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+         "selfMs": 1.4
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 1.3
+        },
+        {
+         "name": "DCLayerTree::CommitAndClearPendingOverlays",
+         "selfMs": 1.1
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 1.1
+        }
+       ]
+      }
+     },
+     "invalidations": [
+      {
+       "count": 123,
+       "what": "StyleRecalc · Inline CSS style declaration was mutated · DIV class='react-flow__viewport xyflow__viewport react-flow__container'"
+      }
+     ]
+    },
+    "trace_pan_after_zoom": {
+     "result": {
+      "fps": 49,
+      "p95FrameMs": 36.3,
+      "maxFrameMs": 36.4,
+      "lagAfterInputMs": 31,
+      "wheel": {
+       "received": 101,
+       "framesWithWheel": 100,
+       "maxPerFrame": 2
+      },
+      "cdp": {
+       "TaskDurationMs": 3128,
+       "ScriptDurationMs": 402,
+       "LayoutDurationMs": 0,
+       "RecalcStyleDurationMs": 5,
+       "LayoutCount": 0,
+       "RecalcStyleCount": 100,
+       "JSHeapUsedMb": 73,
+       "Nodes": 21499
+      }
+     },
+     "events": 171458,
+     "threads": {
+      "renderer / CrRendererMain": {
+       "busyMs": 3151,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Layerize",
+         "selfMs": 1612.2
+        },
+        {
+         "name": "HitTest",
+         "selfMs": 599.5
+        },
+        {
+         "name": "FunctionCall",
+         "selfMs": 402.4
+        },
+        {
+         "name": "ProxyMain::BeginMainFrame",
+         "selfMs": 181.1
+        },
+        {
+         "name": "Paint",
+         "selfMs": 109.6
+        },
+        {
+         "name": "IntersectionObserverController::computeIntersections",
+         "selfMs": 65
+        },
+        {
+         "name": "LayerTreeHost::WaitForCommitCompletion",
+         "selfMs": 54
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 18.2
+        },
+        {
+         "name": "LayerTreeHost::DoUpdateLayers",
+         "selfMs": 14.6
+        },
+        {
+         "name": "PrePaint",
+         "selfMs": 14.5
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 12
+        },
+        {
+         "name": "Commit",
+         "selfMs": 10.9
+        },
+        {
+         "name": "auto cc::LayerTreeHost::SetNeedsCommit(bool)::(lambda)::operator()()::(lambda)::operator()(uint32_t) const",
+         "selfMs": 10.4
+        },
+        {
+         "name": "UpdateLayer",
+         "selfMs": 10.3
+        }
+       ]
+      },
+      "GPU Process / Chrome_ChildIOThread": {
+       "busyMs": 17,
+       "threads": 1,
+       "top": [
+        {
+         "name": "IOHandler::OnIOCompleted",
+         "selfMs": 12.7
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 1.8
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 1.4
+        },
+        {
+         "name": "Scheduler::ScheduleTask",
+         "selfMs": 0.8
+        },
+        {
+         "name": "GpuChannelMessageFilter::FlushDeferredRequests",
+         "selfMs": 0.7
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0
+        }
+       ]
+      },
+      "GPU Process / PerfettoTrace": {
+       "busyMs": 1,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0.3
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 0.2
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Receive mojo reply",
+         "selfMs": 0.1
+        }
+       ]
+      },
+      "renderer / Compositor": {
+       "busyMs": 316,
+       "threads": 1,
+       "top": [
+        {
+         "name": "TreeSynchronizer::PushLayerPropertiesTo.Active",
+         "selfMs": 33.7
+        },
+        {
+         "name": "Graphics.Pipeline",
+         "selfMs": 29.2
+        },
+        {
+         "name": "TreeSynchronizer::PushLayerPropertiesTo.Main",
+         "selfMs": 23.8
+        },
+        {
+         "name": "LayerTreeImpl::UpdateTiles",
+         "selfMs": 22.7
+        },
+        {
+         "name": "LayerTreeImpl::PullProperties",
+         "selfMs": 21.9
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 20.9
+        },
+        {
+         "name": "draw_property_utils::ComputeDrawPropertiesOfVisibleLayers",
+         "selfMs": 12
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 10.6
+        },
+        {
+         "name": "GpuChannelHost::VerifyFlush",
+         "selfMs": 10.4
+        },
+        {
+         "name": "LayerTreeHostImpl::BuildHitTestData",
+         "selfMs": 10.3
+        },
+        {
+         "name": "IOHandler::OnIOCompleted",
+         "selfMs": 8.9
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 8.9
+        },
+        {
+         "name": "TileManager::AssignGpuMemoryToTiles",
+         "selfMs": 8.9
+        },
+        {
+         "name": "Scheduler::BeginImplFrame",
+         "selfMs": 8.8
+        }
+       ]
+      },
+      "GPU Process / VizCompositorThread": {
+       "busyMs": 76,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Graphics.Pipeline",
+         "selfMs": 25.9
+        },
+        {
+         "name": "DirectRenderer::DrawRenderPass",
+         "selfMs": 7.1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 6.2
+        },
+        {
+         "name": "Receive mojo message",
+         "selfMs": 5.3
+        },
+        {
+         "name": "SimpleWatcher::OnHandleReady",
+         "selfMs": 5.2
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 4.5
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 4.5
+        },
+        {
+         "name": "ExternalBeginFrameSource::OnBeginFrame",
+         "selfMs": 3.5
+        },
+        {
+         "name": "DisplayScheduler::BeginFrame",
+         "selfMs": 3.3
+        },
+        {
+         "name": "Surface::ActivateFrame",
+         "selfMs": 2.3
+        },
+        {
+         "name": "DisplayScheduler::ScheduleBeginFrameDeadline",
+         "selfMs": 1.9
+        },
+        {
+         "name": "SendBeginFrameDecision",
+         "selfMs": 1.1
+        },
+        {
+         "name": "DirectRenderer::DrawFrame",
+         "selfMs": 1
+        },
+        {
+         "name": "OverlayProcessorWin::ProcessForOverlays",
+         "selfMs": 0.8
+        }
+       ]
+      },
+      "GPU Process / GpuVSyncThread": {
+       "busyMs": 3515,
+       "threads": 1,
+       "top": [
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 3499.4
+        },
+        {
+         "name": "WaitForVSync Sleep",
+         "selfMs": 7.6
+        },
+        {
+         "name": "WinVSyncProvider::GetVSyncParameters",
+         "selfMs": 3.5
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 2.3
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 1.8
+        }
+       ]
+      },
+      "renderer / ThreadPoolForegroundWorker": {
+       "busyMs": 60,
+       "threads": 8,
+       "top": [
+        {
+         "name": "RasterImplementation::RasterCHROMIUM",
+         "selfMs": 31.4
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 12.9
+        },
+        {
+         "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+         "selfMs": 7.7
+        },
+        {
+         "name": "ThreadPool_RunTask",
+         "selfMs": 1.6
+        },
+        {
+         "name": "GpuRasterBuffer::Playback",
+         "selfMs": 1.3
+        },
+        {
+         "name": "RasterizerTaskImpl::RunOnWorkerThread",
+         "selfMs": 1.1
+        },
+        {
+         "name": "TaskGraphRunner::RunTask",
+         "selfMs": 1.1
+        },
+        {
+         "name": "RasterTask",
+         "selfMs": 0.9
+        },
+        {
+         "name": "CommandBufferProxyImpl::OrderingBarrier",
+         "selfMs": 0.4
+        },
+        {
+         "name": "TaskSetFinishedTaskImpl::RunOnWorkerThread",
+         "selfMs": 0.4
+        },
+        {
+         "name": "CommandBuffer::OrderingBarrier",
+         "selfMs": 0.3
+        },
+        {
+         "name": "DidFinishRunningAllTilesTask::RunOnWorkerThread",
+         "selfMs": 0.2
+        },
+        {
+         "name": "cc::TaskGraphWorkQueue::ScheduleTasks",
+         "selfMs": 0.1
+        },
+        {
+         "name": "TransferBuffer::Free",
+         "selfMs": 0.1
+        }
+       ]
+      },
+      "GPU Process / CrGpuMain": {
+       "busyMs": 216,
+       "threads": 1,
+       "top": [
+        {
+         "name": "RasterDecoderImpl::DoEndRasterCHROMIUM::Flush",
+         "selfMs": 112.4
+        },
+        {
+         "name": "RasterDecoderImpl::DoRasterCHROMIUM::Deserializing",
+         "selfMs": 61.1
+        },
+        {
+         "name": "SkiaOutputSurfaceImplOnGpu::FinishPaintRenderPass",
+         "selfMs": 8.9
+        },
+        {
+         "name": "DXGISwapChainImageBacking::Present",
+         "selfMs": 8
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 3.9
+        },
+        {
+         "name": "Scheduler::RunTask",
+         "selfMs": 2.8
+        },
+        {
+         "name": "CommandBufferService:PutChanged",
+         "selfMs": 2.2
+        },
+        {
+         "name": "RasterDecoderImpl::DoBeginRasterCHROMIUM",
+         "selfMs": 1.9
+        },
+        {
+         "name": "GPUTask",
+         "selfMs": 1.9
+        },
+        {
+         "name": "RasterDecoderImpl::DoEndRasterCHROMIUM",
+         "selfMs": 1.4
+        },
+        {
+         "name": "SharedImageStub::OnDestroySharedImage",
+         "selfMs": 1.2
+        },
+        {
+         "name": "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
+         "selfMs": 1.2
+        },
+        {
+         "name": "RunTask",
+         "selfMs": 1.1
+        },
+        {
+         "name": "DCLayerTree::CommitAndClearPendingOverlays",
+         "selfMs": 0.9
+        }
+       ]
+      },
+      "renderer / ThreadPoolServiceThread": {
+       "busyMs": 0,
+       "threads": 1,
+       "top": [
+        {
+         "name": "RunTask",
+         "selfMs": 0.1
+        },
+        {
+         "name": "Edge_RunTask",
+         "selfMs": 0
+        },
+        {
+         "name": "ThreadControllerImpl::RunTask",
+         "selfMs": 0
+        }
+       ]
+      }
+     },
+     "invalidations": [
+      {
+       "count": 100,
+       "what": "StyleRecalc · Inline CSS style declaration was mutated · DIV class='react-flow__viewport xyflow__viewport react-flow__container'"
+      }
+     ]
+    },
+    "pan_after_zoom": {
+     "file": "scripts/perf/out/exp-dpr2-dev-headless-dpr2-n400-pan-after-zoom.cpuprofile",
+     "result": {
+      "fps": 47.6,
+      "p95FrameMs": 36.4,
+      "maxFrameMs": 54.6,
+      "lagAfterInputMs": 36,
+      "wheel": {
+       "received": 98,
+       "framesWithWheel": 97,
+       "maxPerFrame": 2
+      },
+      "cdp": {
+       "TaskDurationMs": 3202,
+       "ScriptDurationMs": 416,
+       "LayoutDurationMs": 0,
+       "RecalcStyleDurationMs": 5,
+       "LayoutCount": 0,
+       "RecalcStyleCount": 97,
+       "JSHeapUsedMb": 71,
+       "Nodes": 21519
+      }
+     },
+     "totalMs": 3545,
+     "idleAndProgram": [
+      {
+       "what": "(program)",
+       "ms": 2805
+      },
+      {
+       "what": "(idle)",
+       "ms": 323
+      }
+     ],
+     "top": [
+      {
+       "selfMs": 49.7,
+       "pct": 1.4,
+       "fn": "(anonymous)",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:133"
+      },
+      {
+       "selfMs": 36.4,
+       "pct": 1,
+       "fn": "checkIfSnapshotChanged",
+       "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:6093"
+      },
+      {
+       "selfMs": 32.7,
+       "pct": 0.9,
+       "fn": "memoizedSelector",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:110"
+      },
+      {
+       "selfMs": 19,
+       "pct": 0.5,
+       "fn": "(anonymous)",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:6297"
+      },
+      {
+       "selfMs": 18.2,
+       "pct": 0.5,
+       "fn": "setState",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:6292"
+      },
+      {
+       "selfMs": 17.6,
+       "pct": 0.5,
+       "fn": "run",
+       "src": ""
+      },
+      {
+       "selfMs": 15.7,
+       "pct": 0.4,
+       "fn": "shallow$1",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:6344"
+      },
+      {
+       "selfMs": 15,
+       "pct": 0.4,
+       "fn": "exports.jsxDEV",
+       "src": "/scripts/perf/.vite-cache/deps/react_jsx-dev-runtime.js:239"
+      },
+      {
+       "selfMs": 14.2,
+       "pct": 0.4,
+       "fn": "collectNoteTexts",
+       "src": "/src/plugins/gen-kit/batchOps.ts:22"
+      },
+      {
+       "selfMs": 14.2,
+       "pct": 0.4,
+       "fn": "(garbage collector)",
+       "src": ""
+      },
+      {
+       "selfMs": 13.7,
+       "pct": 0.4,
+       "fn": "prepareFreshStack",
+       "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:12095"
+      },
+      {
+       "selfMs": 12.4,
+       "pct": 0.4,
+       "fn": "(anonymous)",
+       "src": "/scripts/perf/.vite-cache/deps/react-dom_client.js:6089"
+      },
+      {
+       "selfMs": 12.1,
+       "pct": 0.3,
+       "fn": "BackgroundComponent",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:9392"
+      },
+      {
+       "selfMs": 11.2,
+       "pct": 0.3,
+       "fn": "(anonymous)",
+       "src": "/scripts/perf/.vite-cache/deps/@xyflow_react.js:7699"
+      },
+      {
+       "selfMs": 10.2,
+       "pct": 0.3,
+       "fn": "exports.createElement",
+       "src": "/scripts/perf/.vite-cache/deps/chunk-BXOWGTCE.js:761"
+      }
+     ]
+    },
+    "domAfterZoom": {
+     "domNodes": 12014,
+     "flowNodes": 450,
+     "imgs": 400,
+     "videos": 0,
+     "heapMb": 100,
+     "visibility": "visible",
+     "focus": true,
+     "activeTab": "bench-400",
+     "veil": false,
+     "viewport": [
+      60.0776,
+      60.0434,
+      0.599892
+     ],
+     "paint": {
+      "nodes": 450,
+      "visible": 18,
+      "painted": 18,
+      "pending": 0
+     }
+    }
+   }
+  }
+ ]
+}

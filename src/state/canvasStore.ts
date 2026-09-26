@@ -138,8 +138,12 @@ export function createCanvasStore(): StoreApi<CanvasState> {
     future: [],
     rev: 0,
 
-    onNodesChange: (changes) =>
-      set((s) => ({ nodes: applyNodeChanges(changes, s.nodes), rev: s.rev + 1 })),
+    onNodesChange: (changes) => {
+      let measured = 0;
+      for (const c of changes) if (c.type === "dimensions") measured++;
+      if (measured) perf.count("rfDimensionChanges", measured); // the bench's tab-return / open probe: how many nodes React Flow re-measured
+      set((s) => ({ nodes: applyNodeChanges(changes, s.nodes), rev: s.rev + 1 }));
+    },
     onEdgesChange: (changes) =>
       set((s) => ({ edges: applyEdgeChanges(changes, s.edges), rev: s.rev + 1 })),
     onConnect: (conn) => {
@@ -418,7 +422,10 @@ export const canvasStore = createCanvasStore();
 // test factory never reaches this subscription). It is NOT a content signal:
 // rev also bumps on selection clicks, rename, viewport moves, refreshEdges
 // and hydration.
-canvasStore.subscribe(() => perf.count("storeUpdates")); // 2026-09-18: the HUD's store/s
+canvasStore.subscribe((s, prev) => {
+  perf.count("storeUpdates"); // 2026-09-18: the HUD's store/s
+  if (s.rev > prev.rev) perf.count("contentRevs"); // the autosave's signal, counted for the bench
+});
 canvasStore.subscribe((s, prev) => {
   // A pending throttled change of the OLD canvas is delivered NOW (still correctly
   // attributed), not up to 100 ms later when another canvas is already open (review S2).

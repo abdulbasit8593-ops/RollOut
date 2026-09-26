@@ -1,0 +1,184 @@
+# The canvas gate (`scripts/perf/`)
+
+Two scripts measure the canvas the same way before and after every change of the canvas
+rebuild, and they are its gate:
+
+- **`canvas-bench.mjs`**, the benchmark. It starts its own copy of the app, fills canvases
+  with 100 and 400 realistic cards of every node type, moves around them the way a person
+  does with a touchpad, and writes the numbers to `out/<tag>.json`. With `--assert <profile>`
+  it judges the run against `thresholds.json` and exits 1 on a miss.
+- **`smoke.mjs`**, the click-level smoke (about 70 s). It seeds a small canvas and clicks,
+  drags, box-selects, connects, deletes, hovers, pans with Space and plays a video in the
+  Inspector, checking what a person would notice. Every rebuild step runs it.
+
+Nothing here touches your real data. The browser gets a **throwaway profile** in the OS temp
+folder (deleted afterwards). The app is served by the scripts' **own Vite servers** (the bench on
+port 5199, the smoke on 5198; your `npm run dev` / `tauri dev` on 5173 is never touched, and a
+port that already serves something is refused), each with its own dependency cache
+(`.vite-cache/`, `.vite-cache-smoke/`). Every process a script starts, it stops.
+
+Needs only Node 22+ (the global `WebSocket` and `fetch`) and Edge or Chrome. No npm dependencies.
+
+## Run it
+
+```bash
+# the smoke: exit 0 = every required check passed (EXPECTED-FAIL lines are known, listed failures)
+node scripts/perf/smoke.mjs
+node scripts/perf/smoke.mjs --only ring,drag        # some checks only; --headed to watch
+
+# the release-build bench, judged against a gate profile (exit 1 on any miss)
+node scripts/perf/canvas-bench.mjs --prod --tag after-c1 --assert C1
+
+# judge a stored result again without running anything
+node scripts/perf/canvas-bench.mjs --check scripts/perf/out/after-c1.json --assert C1
+
+# the four modes of the release gate, appended into one file
+node scripts/perf/canvas-bench.mjs --prod --tag release
+node scripts/perf/canvas-bench.mjs --prod --dpr 2 --tag release --append
+node scripts/perf/canvas-bench.mjs --prod --dpr 2 --no-gpu --tag release --append
+node scripts/perf/canvas-bench.mjs --tag release --append
+
+# a quick look: one size, a short idle, no profile pass
+node scripts/perf/canvas-bench.mjs --sizes 100 --idle 3000 --no-profile --tag quick
+
+# an A/B experiment without editing src/
+node scripts/perf/canvas-bench.mjs --prod --sizes 400 --tag no-dots --inject-css ".react-flow__background{display:none}"
+node scripts/perf/canvas-bench.mjs --prod --sizes 400 --tag lod-off --flags lod=false   # only when the app reads window.__bcvFlags.lod (none does today)
+```
+
+A full bench run (both sizes, the profile pass, the back-fill) takes about 12 minutes; `--prod`
+adds the build. Run perf gates on the **release build** (`--prod`) on an otherwise **idle**
+machine: no parallel builds, tests or other benches.
+
+| Flag | Meaning |
+| --- | --- |
+| `--sizes 100,400` | card counts, one seeded canvas each (plus a wide-grid copy of each) |
+| `--prod` | measure a production build (vite build + vite preview) instead of the dev server |
+| `--dpr 2` | device scale factor; 2 ≈ a 4K screen at 200 % |
+| `--no-gpu` | software raster + compositing (`--disable-gpu`): a GPU-blocklisted WebView2 |
+| `--headed` | a real window instead of headless (off-screen at x = −3000) |
+| `--idle 12000` | how long "left alone" lasts before the after-idle pans (ms) |
+| `--browser edge\|chrome` | which browser (Edge by default: Tauri on Windows is WebView2 = Edge) |
+| `--tag name` / `--append` | output file `out/<name>.json`; append instead of overwrite (one run per mode) |
+| `--compare file` | print before → now for every scenario |
+| `--assert profile` | judge the run against `thresholds.json` → `profiles.<profile>`; exit 1 on any miss |
+| `--check file` | with `--assert`: judge every run stored in `file`, measure nothing |
+| `--baseline file` | the file ratio rules compare with (default `out/baseline-v2.json`) |
+| `--flags k=v,k2` | `window.__bcvFlags = { k: "v", k2: true }` in every page: a switchboard the app may read to A/B an idea |
+| `--inject-css "css"` | add a stylesheet to every page load |
+| `--skip-grid` / `--no-backfill` / `--no-profile` | skip the wide-grid scenarios / j_backfill / the CPU-profile + trace pass |
+| `--save-trace` | keep the raw traces (`out/*.trace.json`, open in DevTools → Performance) |
+| `--remake-media` | re-record the clips / images in `out/media/` |
+
+The mode name (`meta.mode`) says how a run was made: `prod-headless-dpr1`, `prod-headless-dpr2`,
+`prod-headless-dpr2-nogpu`, `dev-headless-dpr1` (plus `-css` / `-flags[...]`). Compare like with like.
+
+## What gets seeded (seed v2)
+
+The app opens on the project gate. The scripts get past it the way the UI does: in Vite dev a
+page-side `await import("/src/…")` returns the **same module instances** the running app uses, so
+`seed-page.js` calls the app's own code (`project.create` / `project.enter`, `getStorage().setPoster`
+/ `saveCanvas`, the Studio's document helpers). With `--prod` the bench seeds through the dev
+server first, then builds the bundle and serves it with `vite preview` on the SAME origin
+(IndexedDB belongs to the origin, so the production app finds the seeded project).
+
+Each canvas `bench-<N>` holds, in bands so any view shows every kind:
+
+- **N/2 generated results** in batches of 4 beside their generator (N/8 generators). 3 of 4 batches are videos (`genVideo`, 9:16, the clip bytes in the blob store), 1 of 4 images (`genImage`). Image batches from the 4th band row on are **piled** (`stacked`, the collapsed pile with its count badge).
+- **N/2 imported assets** (`asset`, 16:9) on the drop grid, 3 of 4 videos, 1 of 4 images (files in `out/media/`).
+- **a text note under every generator**, attached to it (a note edge), and **a reference picture wired into every generator** from its band's image assets: an image generator's `ref`, a video generator's `ref` / `frameFirst` / `frameLast` in turn.
+- **an extras band** under everything: a **sequence card** with its timeline (3 clips), an **Audio card** (`py.audio`) from a video, a **Transcribe card** fed by it, a **Word-timeline card** (`py.transcript`, 30 words) with a note attached, an **audio asset** (a WAV), and a card whose plugin is gone (the I20 placeholder).
+- **every card has its own poster**: a distinct 1280 px JPEG at quality 0.9 (about 270 KB), and its **thumbnail** under `thumb:<posterKey>` (480 px WebP q0.8, about 13 KB: the media standard's card tier), like a canvas whose thumbnails were already made. `j_backfill` deletes them.
+- `bench-<N>g`: the same cards as a WIDE grid of bands (a zoomed-out view holds as many as possible), and `bench-empty`, where every fresh page load starts.
+
+Everything is deterministic (seeded PRNG) except the node ids. Measurement never uses the app's
+modules: `page-bench.js` reads the DOM React Flow renders and the app's read-only counters
+(`window.__bcvPerf`), so the same scenarios run on the dev server and on a production build.
+
+## The scenarios
+
+Before every scenario the view is put back exactly where the document opens (x 60, y 60, zoom 0.6)
+with real input. Input is real browser input over CDP (`Input.dispatchMouseEvent` / `dispatchKeyEvent`).
+
+| Name | What happens | The question |
+| --- | --- | --- |
+| `e_open_cold` | fresh page load, click the `bench-N` tab; counters for 10 s | how long until every card in view shows its picture, first time |
+| `a_pan_fresh` / `a2_pan_repeat` | a 3 s two-finger pan (60 wheel events/s, two circles of radius 450 px), then again | is panning smooth right after opening; warm |
+| `c_idle_visible` → `c_pan_after_idle` | 12 s untouched, then the pan | does the idle page do work; the user's "left it, came back" case |
+| `d_pan_after_hidden` | 12 s minimised (headless: another tab in front), restore, pan at once | the "I was in another app" case |
+| `b_zoom` → `b2_pan_after_zoom` | 3 s pinch in / out across the LOD threshold, then the pan | is zooming smooth; does a zoom leave the canvas slower |
+| `b3_zoom_sweep` → `b4_pan_after_sweep` | 0.6 → 0.2 (hold) → 0.6 (hold), twice, then the pan | two LOD round trips |
+| `e_open_warm` | away to `bench-empty` and back; counters for 20 s | reopening a canvas this session already showed; saves / poster reads after an open |
+| `f_hover_generated` / `f_hover_asset` | pointer onto a video card; its state every frame, plus a screencast of a second card | does the card blank before the video plays |
+| `i_pan_inspector_playing` | click a video card (the Inspector plays it), then the pan | store writes per second while the Inspector plays; the pan's cost |
+| `l_pan_live` | click a generator (its editor live), then the pan | a live card in view |
+| `k_drag` | drag an image card for 2 s (60 moves/s), release, Ctrl+Z | a drag's frames and script time; undo restores |
+| `g_tab_return` | the Studio tab for 3 s, back to the Canvas tab, pan at once | how many nodes the return re-measures; the first pan after it |
+| `g_open_grid`, `g_pan_z03`, `g_pan_fit` | the wide grid: open, a pan at zoom 0.30, a pan at the zoom that fits all | zoomed out; everything in view (below the LOD threshold) |
+| `g_pan_z035_full` | Ctrl+Space (every panel closed), zoom 0.35, the pan (~130 cards in view) | the most cards a full screen shows with pictures |
+| `j_backfill` | LAST, largest N: the `thumb:` keys deleted, a fresh open, a pan at once; 20 s | the thumbnail back-fill: long tasks, a pan during it, thumbnails back |
+
+The largest N also gets a **profile pass**: a second cold open (CPU profile), traces of a pan,
+a pan after idle and a pan after a zoom, and a CPU profile of the pan after a zoom.
+
+## Reading the numbers
+
+Per scenario (in `summary`, printed as a table):
+
+- **fps**: frames the page produced per second (rAF count); the ceiling is the display rate (`meta.refresh`, 165 Hz on this laptop).
+- **p50 / p95 / max FrameMs**: time between frames. Smooth = p95 near the display interval (6 ms at 165 Hz).
+- **framesOver50ms**, **longTasks / longestTaskMs**: visible hitches; main-thread tasks over 50 ms.
+- **lag** (`lagAfterInputMs`): how long the canvas kept moving after the last input event (near 0 = it follows the fingers).
+- **metrics**: `scriptMs` / `taskMs` (Chrome's counters for the window), and every **declared app counter** (`src/debug/perf.ts` → `COUNTERS`) as a delta and a per-second rate: `storeUpdates` (the canvas store, the Inspector playhead, the Studio timeline), `hubEvents`, `saves`, `indexBuilds`, `patchFlushes`, `contentRevs`, `posterReads`, `rfDimensionChanges`, `termNotifies`, `mediaQueued` (a counter the app does not wire yet reads 0). Opens add `paintedMs`, `mountedMs`, `posterReadsAfterOpen`, `savesAfterOpen`, `rfDimensionChangesOnOpen`; hovers `blankFrames`, `firstVideoFrameMs`; `g_tab_return` `rfDimensionChangesOnReturn`; `j_backfill` `deletedThumbs`, `thumbsAfter20s`.
+- **stepCv**, **wheels**, **cdp**, **loaf**, **profiles**, **invalidations**: how evenly the canvas moved, coalesced wheel events, main-thread time by kind, long animation frames with script attribution, the top self-time functions, what repainted every frame.
+
+## The gate (`thresholds.json`, `--assert`)
+
+A profile is a list of rules: a metric of some scenarios, for some modes and sizes, against an
+absolute `min` / `max`, or a factor of another file (`ratioOf: "baseline-v2"`, same mode), of
+another scenario of the same run (`ratioOfScenario`), or of another metric of the same row
+(`ratioOfMetric`). A profile may `include` others. A scenario or metric the run lacks FAILS, and a
+profile that checks nothing fails too. Profiles: `R` (the renderer switch and release acceptance),
+`C1`, `C2a`, `C2b`, `C3`, `C5`, `C7`, `C8`, `M3`, `M8`, `F2a`, `F2b`, `F3`, `L1`, and `no-regress`.
+`out/baseline-v2.json` is HEAD before the rebuild (seed v2, the four modes, N = 100 and 400).
+
+## The smoke's checks
+
+| Check | Pass when |
+| --- | --- |
+| `ring:<type>` | a click on a card of that type selects it (`.selected` and the store) AND a ring shows on all four sides of the card's content box (screenshot pixels before vs after, the best line from 3 px inside to 8 px outside) |
+| `box:*` | a rubber band from an empty spot touching ONE card selects only it, its ring shows, and no dashed group rectangle is visible |
+| `drag:*` | a drag moves the card in the store; Ctrl+Z puts it back exactly |
+| `connect:*` | a drag from an image's `out` to an image generator's `ref` makes one edge (Ctrl+Z removes it); from a video's `out` it makes none |
+| `delete:*` | Delete removes the selected card; Ctrl+Z restores it |
+| `hover:<type>` | hovering a video card shows no blank frame (the bench's per-frame probe) |
+| `space:*` | Space + drag on an empty spot pans the viewport, without and with the timeline strip open (the strip clicked first) |
+| `box-fit:<type>` / `ports:<type>` | no visible part of the card leaves its React Flow box (ports excluded, clipping respected); every output port's centre is on the box's right edge (±2 px) |
+| `playback:*` | a selected video playing in the Inspector for 2 s makes at most 2 store writes |
+
+`EXPECTED_FAIL` in `smoke.mjs` lists the checks HEAD fails, each with its reason and the plan step
+that fixes it. They print `EXPECTED-FAIL` and do not fail the run. A listed check that PASSES fails
+the run (`UNEXPECTED-PASS`): the step that fixed it deletes its row, so the check becomes required.
+Results go to `out/smoke.json`; on a failure, the pictures to `out/shots/smoke-*.png`.
+
+## Caveats (read before trusting a number)
+
+- **Edge is not WebView2 inside Tauri, but close.** Same Chromium engine family, same GPU path on Windows. The app's clips come from `asset://` in Tauri; here over HTTP from Vite or from the blob store.
+- **Headless is realistic here.** GPU compositing is on in headless Edge on this machine (`meta.gpu.featureStatus.gpu_compositing`); headed runs gave the same numbers. `--headed --dpr 2` is limited by the screen: use headless for DPR 2.
+- **Synthetic wheel input.** Chrome merges some of the 60 events/s. Frame times are trustworthy; `lag` is a fair relative number.
+- **The first open of a canvas in a browser profile is special** (slow); the bench profiles it, then a second cold open in the profile pass.
+- **Dev mode is much slower** at far zoom (React's development build under StrictMode); gates are judged on `--prod`.
+- The smoke uses the app's own modules (dev server only) to place the view and read the store; the bench never does.
+
+## Files
+
+- `canvas-bench.mjs`: the bench (scenarios, summary, JSON, `--assert` / `--check`)
+- `smoke.mjs`: the click-level smoke
+- `harness.mjs`: shared by both (own Vite server, throwaway browser, page, input, media, seed)
+- `assert.mjs`: the judge (pure: a run + a profile → verdicts)
+- `thresholds.json`: the gate profiles
+- `cdp.mjs`: a tiny DevTools-protocol client over Node's global `WebSocket`
+- `page-bench.js`: injected into every page (sampler, long tasks, LoAF, open / paint / hover probes, card pickers, the raw blob-store key helpers)
+- `seed-page.js`: the dev-only seeding through the app's own modules (seed v2)
+- `vite.perf.config.mjs`: the app's `vite.config.ts` + the port (`BCV_PERF_PORT`), its own cache dir (`BCV_PERF_CACHE`), no HMR / watcher
+- `out/<tag>.json`: results (kept: `baseline.json` is the first bench, `baseline-v2.json` the rebuild's reference); `out/media/`, `out/shots/`, `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)

@@ -3,9 +3,11 @@
  * in the top-left corner OVER everything while it is on (F8, `debug.toggleHud`),
  * in a large monospace font, the values coloured green / amber / red by
  * thresholds — never a coloured background, so a red number stays readable.
- * Four rows: the frame (fps, average, worst, slow frames, busy, long tasks,
- * with a bar graph of the last second's frame times), the app (store / hub /
- * saves per second, heap, DOM, media elements), the canvas (nodes, edges,
+ * Five rows: the frame (fps, average, worst, slow frames, busy, long tasks,
+ * with a bar graph of the last second's frame times, and the DEV / PROD badge
+ * — judge smoothness on PROD), the app (store / hub / saves per second, heap,
+ * DOM, media elements), the declared counters per second (every name in
+ * perf.ts COUNTERS the row above does not show), the canvas (nodes, edges,
  * zoom, ingest, waveforms, drag), and the SLOWEST things of the last ten
  * seconds — commands with their duration, canvas opens, sequence loads,
  * poster sweeps, LOD flips, long tasks — so a hitch has a name, not just a
@@ -15,7 +17,7 @@
 import { useEffect, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { useViewport } from "@xyflow/react";
-import { perf, type PerfSnapshot } from "./perf";
+import { BUILD, COUNTERS, perf, type PerfSnapshot } from "./perf";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import { ingestStats } from "../state/controller";
@@ -24,6 +26,10 @@ import { run } from "../commands/ui";
 import { keyOf } from "../shortcuts/keymap";
 
 type Tone = "ok" | "warn" | "bad" | "dim";
+
+/** the counters the app row shows by name; the counters row shows every other declared one */
+const APP_ROW = new Set<string>(["storeUpdates", "hubEvents", "saves"]);
+const COUNTER_ROW = COUNTERS.filter((c) => !APP_ROW.has(c));
 
 /** a value's colour from two thresholds (higher is worse unless `invert`) */
 function tone(v: number, warn: number, bad: number, invert = false): Tone {
@@ -116,17 +122,23 @@ export function DebugHud() {
         <Cell label="busy" value={ms(snap.busyMs)} t={tone(snap.busyMs, 20, 40)} title="how late a 100 ms heartbeat fired at worst — the main thread's JavaScript / layout / paint. LOW busy with a LOW fps = the GPU / compositor is the bottleneck (big pictures, filters); HIGH busy = JavaScript is (see the slowest row)" />
         <Cell label="long" value={snap.longTasks ? `${snap.longTasks}×${Math.round(snap.longestTaskMs)}ms` : "0"} t={tone(snap.longTasks, 1, 3)} title="main-thread blocks over 50 ms in the last second (count × the longest)" />
         <FrameGraph frames={snap.frames} />
+        <Cell label="build" value={BUILD.toUpperCase()} t={BUILD === "prod" ? "ok" : "warn"} title="which bundle this is: DEV = React's development build (much slower, what tauri dev shows), PROD = the release build — judge smoothness on PROD" />
         <button className="hud-close" title={`Hide the debug HUD (${key})`} onClick={() => void run("debug.toggleHud", { open: false })}>
           <XIcon size={12} weight="bold" />
         </button>
       </div>
       <div className="hud-row">
-        <Cell label="store/s" value={String(snap.storeUpdates)} t={tone(snap.storeUpdates, 80, 150)} title="canvas store updates in the last second (a drag makes ~60; more is a re-render storm)" />
+        <Cell label="store/s" value={String(snap.storeUpdates)} t={tone(snap.storeUpdates, 80, 150)} title="store updates in the last second — the canvas store, the Inspector playhead and the Studio timeline (a drag makes ~60; more is a re-render storm)" />
         <Cell label="events/s" value={String(snap.hubEvents)} t={tone(snap.hubEvents, 40, 80)} title="event hub deliveries in the last second" />
         <Cell label="saves" value={String(snap.saves)} t={tone(snap.saves, 1, 2)} title="autosaves in the last second" />
         <Cell label="heap" value={snap.heapMb ? `${Math.round(snap.heapMb)}MB` : "n/a"} t={tone(snap.heapMb, 800, 1500)} title="JS heap in use" />
         <Cell label="dom" value={String(snap.domNodes)} t={tone(snap.domNodes, 4000, 8000)} title="DOM elements on the page" />
         <Cell label="media" value={String(snap.mediaElements)} t={tone(snap.mediaElements, 2, 4)} title="mounted <video> / <audio> elements — each one a decoder" />
+      </div>
+      <div className="hud-row" title="the declared counters (perf.ts COUNTERS) per second — the numbers the bench's gates read">
+        {COUNTER_ROW.map((c) => (
+          <Cell key={c} label={c} value={String(snap.counters[c])} t={snap.counters[c] ? "warn" : "dim"} />
+        ))}
       </div>
       <div className="hud-row">
         <Cell label="nodes" value={`${counts.nodes} · ${counts.edges}e`} title="cards · edges on the open canvas" />

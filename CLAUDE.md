@@ -336,7 +336,19 @@
   on the timeline, not in the Inspector). After 2026-09-18: the debug HUD
   (`src/debug/perf.ts` — `PerfSampler`, `foldFrames`; `DebugHud.tsx` at the
   top of the app shell; `debug.toggleHud` = Ctrl+Shift+D, `debug.perf`) —
-  the stores, the hub and the autosave call `perf.count()`; a viewport move
+  the stores, the hub, the autosave, the blob store's poster reads and React
+  Flow's re-measures call `perf.count(<name>)`; every counter is DECLARED
+  once in `COUNTERS` (perf.ts — the HUD's counters row, `debug.perf` and the
+  bench read that list; the bench reads the totals through the read-only
+  `window.__bcvPerf`; the HUD shows DEV / PROD — judge smoothness on PROD);
+  THE CANVAS GATE is `scripts/perf/` (Node + CDP, no dependencies, own ports
+  5199 / 5198, a throwaway Edge profile, never 5173): `canvas-bench.mjs
+  --prod --assert <profile>` judges a run against `thresholds.json`
+  (ratio rules against `out/baseline-v2.json`, the seed-v2 HEAD before the
+  rebuild) and `smoke.mjs` is the click-level smoke every rebuild step runs
+  — a check HEAD fails is an `EXPECTED_FAIL` row naming the step that fixes
+  it, and that step deletes the row (an unexpected pass fails the smoke);
+  a viewport move
   does NOT bump `rev` (`setViewport` writes only the viewport; the
   controller saves it on `VIEWPORT_SAVE_MS`); a canvas exports / imports as
   ONE JSON file (`src/canvas/canvasJson.ts` pack / parse,
