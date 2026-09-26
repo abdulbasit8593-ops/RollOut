@@ -9,7 +9,8 @@
  */
 import { useState } from "react";
 import { run } from "../../commands/ui";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
+import { useNodeContent } from "../../state/useCanvasIndex";
 import { useFacets, useLibrary } from "./libraryStore";
 import { isDisplayable } from "../../preview/displayable";
 import { ItemMetaForm } from "./ItemMetaForm";
@@ -34,7 +35,7 @@ function DraftMetaForm({ nodeId }: { nodeId: string }) {
     void (async () => {
       const sent = await run("library.sendNodeToLibrary", { nodeId });
       if (!sent.ok) return;
-      const itemId = (canvasStore.getState().nodes.find((n) => n.id === nodeId)?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
+      const itemId = (canvasIndex.current().nodeById.get(nodeId)?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
       if (itemId) await run("library.setItemMeta", { itemId, patch: next });
     })().finally(() => setBusy(false));
   };
@@ -63,7 +64,7 @@ function DraftMetaForm({ nodeId }: { nodeId: string }) {
 }
 
 export function LibraryMetaSection({ nodeId }: { nodeId: string }) {
-  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
+  const node = useNodeContent(nodeId); // type + data only: a drag frame never re-renders the form
   const libId = (node?.data as { libraryItemId?: string } | undefined)?.libraryItemId;
   const item = useLibrary((s) => (libId ? s.items[libId] : undefined));
   if (!node) return null;

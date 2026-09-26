@@ -19,9 +19,10 @@ import { manifest } from "./manifest";
 
 const TAB_ID = manifest.contributes.tabs![0].id;
 import { useCanvas } from "../../state/canvasStore";
+import { useStructureDerived } from "../../state/useCanvasIndex";
 import { MediaPane } from "./mediaPane/MediaPane";
 import { SequenceTabs, nextSequenceName } from "./SequenceTabs";
-import { listedCanvasSequences, studioSequencesOf } from "./canvasSequences";
+import { listedCanvasSequences, seqCardFold, seqCardsOf, studioSequencesOf } from "./canvasSequences";
 import { orderWithSubs } from "./subCompositions";
 import { useTimeline } from "./timeline/store";
 import { Preview } from "./timeline/Preview";
@@ -48,11 +49,11 @@ export function StudioView() {
   const allDocs = useTimeline((s) => s.docs);
   // 2026-09-17: the Studio's own sequences first, then the canvas's (sequence cards, cards' own timelines) — every one editable here; the tab marks the canvas ones
   const canvasId = useCanvas((s) => s.id);
-  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const seqCardKey = useStructureDerived(seqCardFold, []); // the graph index: once per structure change, never per drag frame
   const closed = useStudio((s) => s.closedSeqIds);
   const onStudio = useApp((s) => s.view === TAB_ID); // 2026-09-18: this player drives the transport only while the Studio tab shows
   const docs = useMemo(() => {
-    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+    const nodes = seqCardsOf(seqCardKey);
     // 2026-09-18: never a clip's transient preview, never junk, not a closed tab; 2026-09-20: an opened compound's tab right after its timeline's
     return orderWithSubs([...studioSequencesOf(allDocs), ...listedCanvasSequences(allDocs, { canvasId, nodes }).filter((d) => !closed.includes(d.id))]);
   }, [allDocs, canvasId, seqCardKey, closed]);

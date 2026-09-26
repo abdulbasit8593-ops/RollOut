@@ -352,13 +352,24 @@
   selectedIds, keys) — never a whole-graph selector or a
   `getState().nodes.find` per card; the index is the one
   `studio.poolChanged` announcer (tests/canvasIndex.test.ts holds it to the
-  P02 oracles on 200 graphs); the Inspector's
+  P02 oracles on 200 graphs); THE SELECTOR GATE
+  (tests/canvasSelectors.gate.test.ts, NO allowlist): no `useCanvas(`
+  selector names `nodes` / `edges` except FlowCanvas's React Flow binding
+  (`(s) => s.nodes`, `(s) => s.edges`), `useCanvas` always takes a scalar
+  selector under its own name, only src/state/ subscribes to canvasStore,
+  and no card / edge component reads `getState().nodes` / `.edges`; a
+  panel's own fold is `useStructureDerived(fn, deps)` returning a PRIMITIVE
+  (the Studio's sequence cards = `seqCardFold`, the strip's captions =
+  `wordsOwnerOf` + that card's data); FlowCanvas's edge revalidation hears
+  `useMeasuredCount()` (the index's one geometry signal, `subscribeMeasured`
+  — the global `subscribe` never fires for geometry); the Inspector's
   Library section shows the full form for every media card (a card not in
   the Library is filed on the first commit — `DraftMetaForm`); the Words
   section is retired (the transcript card shows its words; the toolbar has
-  Transcribe / Copy SRT / Save .srt by `hasCommand`); PERF RULE: never
-  subscribe a heavy component to `s.nodes` (a drag replaces the array every
-  frame) — read the graph index (a key, or the one card's facts / data); NEVER
+  Transcribe / Copy SRT / Save .srt by `hasCommand`); PERF RULE: no
+  component selects over `s.nodes` (a drag replaces the array every frame;
+  the selector gate refuses it) — read the graph index (a key, or the one
+  card's facts / content / data); NEVER
   give `document.body` a class that a component also uses for itself (the
   strip's `canvas-tl-open` on the body sized the app to 300 px — the body
   class is `has-canvas-timeline`); waveform peaks are cached PER MEDIA URL

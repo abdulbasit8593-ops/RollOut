@@ -10,14 +10,16 @@ import { highlightSegments } from "../src/navigator/highlight";
 const SOURCES = import.meta.glob("/src/navigator/NavigatorPanel.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 describe("the panel in the source (I18, F10, F12, decision 6)", () => {
-  it("every change is a command, the selector is the only model, search is debounced 60 ms, `/` respects editables, the tree windows past the threshold, no type literals", () => {
+  it("every change is a command, the index's navigator model is the only model, search is debounced 60 ms, `/` respects editables, the tree windows past the threshold, no type literals", () => {
     const src = SOURCES["/src/navigator/NavigatorPanel.tsx"];
     for (const call of ['run("nav.focusNode"', 'run("nav.select"', 'run("node.rename"', 'run("workspace.switchCanvas"', 'run("workspace.createCanvas"', 'run("workspace.renameCanvas"', 'run("workspace.duplicateCanvas"', 'run("workspace.deleteCanvas"', 'run("project.enter"', 'run("project.leave"', 'run("canvas.pasteGraph"', 'run("canvas.deleteSelection"']) {
       expect(src, call).toContain(call);
     }
     expect(src).toContain('run("canvas.copySelection", { scope: "upstream" })'); // "copy with workflow" = upstream (Appendix A)
     expect(src).toContain('run("canvas.copySelection", { scope: "upstream+results" })');
-    expect(src).toContain("buildNavigator(");
+    expect(src).toContain("useNavigatorModel("); // the model is the graph index's (buildNavigator behind it, rebuilt once per structure change — C2b)
+    expect(src).toContain('useCanvasKey("selectedKey")');
+    expect(src).not.toMatch(/\buseCanvas\s*\(/); // never a whole-graph selector (tests/canvasSelectors.gate.test.ts)
     expect(src).toContain("searchNavigator(");
     expect(src).toContain("const SEARCH_DEBOUNCE_MS = 60");
     expect(src).toContain("isEditableTarget(e)");
@@ -26,7 +28,7 @@ describe("the panel in the source (I18, F10, F12, decision 6)", () => {
     expect(src).toContain("selectionSyncPlan("); // the sync runs on selection changes only (review S1)
     expect(src).toMatch(/\}, \[selectedJoined\]\);/);
     expect(src).toContain("list.length > WINDOW_THRESHOLD");
-    expect(src).not.toMatch(/canvasStore\.getState\(\)|\.mutate\(|updateNodeData|\.snapshot\(/); // the panel READS through useCanvas and never writes the store
+    expect(src).not.toMatch(/canvasStore\.getState\(\)|\.mutate\(|updateNodeData|\.snapshot\(/); // the panel READS through the graph index and never writes the store
     expect(src).not.toMatch(/type === "/); // no type literals — icons and colours come from the manifests
     expect(src).toContain("minimapColorFor(");
     expect(src).toContain("mediaTypeOf(");

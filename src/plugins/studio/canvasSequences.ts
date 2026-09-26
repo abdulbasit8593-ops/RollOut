@@ -122,6 +122,26 @@ export const sequenceOfCard = (docs: readonly TimelineDoc[], canvasId: string | 
 /** the Studio tab's own sequences — the ones with no canvas origin */
 export const studioSequencesOf = (docs: readonly TimelineDoc[]): TimelineDoc[] => docs.filter((d) => !d.origin);
 
+/**
+ * The sequence cards of the open canvas as ONE string, `nodeId:sequenceId` pairs joined with "," — the fold the
+ * Studio's views hand the graph index (`useStructureDerived(seqCardFold, [])`), so it runs once per structure change,
+ * never per drag frame. Duck-typed on `data.sequenceId` (never the sequence card's type id).
+ */
+export function seqCardFold(nodes: readonly { id: string; data: Record<string, unknown> }[]): string {
+  let out = "";
+  for (const n of nodes) {
+    const sid = n.data.sequenceId;
+    if (typeof sid !== "string") continue;
+    out += `${out ? "," : ""}${n.id}:${sid}`;
+  }
+  return out;
+}
+
+/** seqCardFold's string back as the minimal card list `listedCanvasSequences` / `stripSequences` read */
+export function seqCardsOf(key: string): { id: string; data: Record<string, unknown> }[] {
+  return (key ? key.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+}
+
 /** a sequence as a compound-clip input: its tracks deep-copied with fresh ids, the span as the source, the first video's poster */
 export function compoundInputOf(doc: TimelineDoc): ClipInput {
   const tracks: Track[] = doc.tracks.map((t) => ({ ...structuredClone(t), id: newId("trk"), main: undefined, locked: false, clips: t.clips.map((c) => ({ ...structuredClone(c), id: newId("clip"), keyframes: c.keyframes.map((k) => ({ ...k, id: newId("kf") })) })) }));
@@ -197,14 +217,21 @@ const isWords = (v: unknown): v is Word[] => Array.isArray(v) && v.every((w) => 
  * transcription wins when several exist.
  */
 export function wordsFor(node: CardLike, nodes: readonly CardLike[]): Word[] {
-  if (isWords(node.data.words)) return node.data.words;
-  let best: { words: Word[]; at: number } | null = null;
+  const owner = wordsOwnerOf(node, nodes);
+  if (!owner) return [];
+  return (owner === node.id ? node : nodes.find((n) => n.id === owner))!.data.words as Word[];
+}
+
+/** WHICH card holds `wordsFor(node, nodes)` — the node itself, the newest transcription of it, or null. A primitive, so the canvas strip can fold it once per structure change and read the words through that card's data. */
+export function wordsOwnerOf(node: CardLike, nodes: readonly CardLike[]): string | null {
+  if (isWords(node.data.words)) return node.id;
+  let best: { id: string; at: number } | null = null;
   for (const n of nodes) {
     if (n.id === node.id || n.data.sourceNodeId !== node.id || !isWords(n.data.words)) continue;
     const at = typeof n.data.transcribedAt === "number" ? n.data.transcribedAt : 0;
-    if (!best || at > best.at) best = { words: n.data.words, at };
+    if (!best || at > best.at) best = { id: n.id, at };
   }
-  return best?.words ?? [];
+  return best?.id ?? null;
 }
 
 /** the index of the word spoken at t (a 50 ms grace after a word), or −1 */

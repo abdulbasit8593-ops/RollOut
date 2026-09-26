@@ -11,9 +11,11 @@
  * - useCanvasKey(k)      — one of the index's keys (counts, joined ids, the pool, the facet signature)
  * - useStructureDerived  — a panel's own PRIMITIVE fold of (nodes, edges), recomputed once per structure change
  * - useNavigatorModel()  — the Navigator's model, rebuilt once per structure change
+ * - useMeasuredCount()   — how many cards React Flow has measured (FlowCanvas's edge revalidation; a geometry signal)
  *
- * The rule for new code: a component never selects over `s.nodes` / `s.edges`;
- * a handler reads `canvasIndex.current()`.
+ * The rule for new code: a component never selects over `s.nodes` / `s.edges`
+ * (tests/canvasSelectors.gate.test.ts — only FlowCanvas's React Flow binding
+ * does); a handler reads `canvasIndex.current()`.
  */
 import "./canvasStore"; // the live store binds the index at its evaluation — importing a hook guarantees it is bound
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
@@ -49,6 +51,14 @@ export function useNodeData<T = Record<string, unknown>>(id: string | null | und
 export function useCanvasKey<K extends keyof CanvasKeys>(k: K): CanvasKeys[K] {
   const get = () => canvasIndex.current().keys[k];
   return useSyncExternalStore(canvasIndex.subscribe, get, get);
+}
+
+const getMeasured = () => canvasIndex.current().measuredCount;
+const subscribeMeasured = (cb: () => void) => canvasIndex.subscribeMeasured(cb);
+
+/** How many cards React Flow has measured: moves when a card is measured for the first time, never on a drag frame. */
+export function useMeasuredCount(): number {
+  return useSyncExternalStore(subscribeMeasured, getMeasured, getMeasured);
 }
 
 const sameDeps = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));

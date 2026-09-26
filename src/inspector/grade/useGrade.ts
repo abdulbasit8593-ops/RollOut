@@ -5,12 +5,12 @@
  * the section header and MediaView agree on this order, so the preview and
  * the thumb never disagree.
  */
-import { useCanvas } from "../../state/canvasStore";
+import { useNodeData } from "../../state/useCanvasIndex";
 import { useLiveEdit } from "../liveEdit";
 import { adjustOf, type AdjustParams } from "../../media/grade/schema";
 
 export function useGrade(nodeId: string): AdjustParams {
-  const stored = useCanvas((s) => (s.nodes.find((n) => n.id === nodeId)?.data as { adjust?: unknown } | undefined)?.adjust);
+  const stored = useNodeData<{ adjust?: unknown }>(nodeId)?.adjust;
   const live = useLiveEdit((s) => (s.live?.nodeId === nodeId ? s.live.adjust : undefined));
   return live ?? adjustOf(stored);
 }

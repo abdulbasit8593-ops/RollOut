@@ -9,7 +9,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { run } from "../../commands/ui";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
+import { useCanvasKey, useNodeData } from "../../state/useCanvasIndex";
 import { libraryAccess } from "../../state/libraryAccess";
 
 type Facet = "tag" | "category";
@@ -29,21 +30,14 @@ export function parseFacetToken(raw: string): Suggestion | null {
 
 /** the pool of every tag and category in use — the open canvas's nodes plus the Library's items */
 function useFacetPool(): { tags: string[]; categories: string[] } {
-  // perf (2026-09-17): a drag replaces the nodes array every frame — subscribe to the tags THEMSELVES (a string), not the array
-  const tagKey = useCanvas((s) => {
-    let k = "";
-    for (const n of s.nodes) {
-      const d = n.data as { tags?: unknown; categories?: unknown };
-      if (Array.isArray(d.tags) && d.tags.length) k += `#${d.tags.join("#")}`;
-      if (Array.isArray(d.categories) && d.categories.length) k += `@${d.categories.join("@")}`;
-    }
-    return k;
-  });
+  // the graph index's facet signature (every card's tags and categories as one string): a drag frame or a
+  // selection click never re-reads the pool, only a tag / category change does
+  const tagKey = useCanvasKey("facetKey");
   const items = libraryAccess().store((s) => s.items);
   return useMemo(() => {
     const tags = new Set<string>();
     const cats = new Set<string>();
-    for (const n of canvasStore.getState().nodes) {
+    for (const n of canvasIndex.current().nodes) {
       const d = n.data as { tags?: unknown; categories?: unknown };
       if (Array.isArray(d.tags)) d.tags.forEach((t) => typeof t === "string" && tags.add(t));
       if (Array.isArray(d.categories)) d.categories.forEach((c) => typeof c === "string" && cats.add(c));
@@ -58,7 +52,7 @@ function useFacetPool(): { tags: string[]; categories: string[] } {
 }
 
 export function TagsSection({ nodeId }: { nodeId: string }) {
-  const data = useCanvas((s) => s.nodes.find((n) => n.id === nodeId)?.data as { tags?: string[]; categories?: string[] } | undefined);
+  const data = useNodeData<{ tags?: string[]; categories?: string[] }>(nodeId);
   const pool = useFacetPool();
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState(false);
@@ -167,7 +161,7 @@ export function TagsSection({ nodeId }: { nodeId: string }) {
 export function canvasFacets(): { tags: string[]; categories: string[] } {
   const tags = new Set<string>();
   const cats = new Set<string>();
-  for (const n of canvasStore.getState().nodes) {
+  for (const n of canvasIndex.current().nodes) {
     const d = n.data as { tags?: unknown; categories?: unknown };
     if (Array.isArray(d.tags)) d.tags.forEach((t) => typeof t === "string" && tags.add(t));
     if (Array.isArray(d.categories)) d.categories.forEach((c) => typeof c === "string" && cats.add(c));

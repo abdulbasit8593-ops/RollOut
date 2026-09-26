@@ -8,7 +8,7 @@
  */
 import { useEffect } from "react";
 import { run } from "../../commands/ui";
-import { useCanvas } from "../../state/canvasStore";
+import { useNodeData } from "../../state/useCanvasIndex";
 import { useLiveEdit } from "../../inspector/liveEdit";
 import { SliderRow } from "../../inspector/SliderRow";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, clipDuration, effectiveTrim } from "../../media/editSchema";
@@ -17,7 +17,7 @@ import { fmtTime } from "../../inspector/format";
 const round = (v: number, places = 2) => Number(v.toFixed(places));
 
 export function AudioSection({ nodeId }: { nodeId: string }) {
-  const d = useCanvas((s) => s.nodes.find((n) => n.id === nodeId)?.data as { trim?: { inSec: number; outSec: number }; speed?: number; volume?: number; muted?: boolean; durationSec?: number; mediaDurationSec?: number } | undefined) ?? {};
+  const d = useNodeData<{ trim?: { inSec: number; outSec: number }; speed?: number; volume?: number; muted?: boolean; durationSec?: number; mediaDurationSec?: number }>(nodeId) ?? {};
   const live = useLiveEdit((s) => (s.live?.nodeId === nodeId ? s.live : null));
   useEffect(() => () => useLiveEdit.getState().clearLive(nodeId), [nodeId]);
   const duration = clipDuration(d) ?? 0;

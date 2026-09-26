@@ -14,7 +14,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { SpeakerSimpleSlashIcon } from "@phosphor-icons/react/dist/csr/SpeakerSimpleSlash";
 import { NoteAnchor, NoteBadge } from "../../../canvas/nodes/noteBits";
-import { useCanvas } from "../../../state/canvasStore";
+import { useNodeFacts } from "../../../state/useCanvasIndex";
 import { useMediaUrl } from "../../../media/useMediaUrl";
 import { getPeaks } from "../../../media/waveform";
 import { drawWave } from "../../../media/AudioView";
@@ -26,13 +26,13 @@ import { clipDuration, effectiveSpeed } from "../../../media/editSchema";
 
 function PyAudioNodeInner({ id, data, selected }: NodeProps) {
   const d = data as { name?: string; sourceNodeId?: string; blobKey?: string; path?: string; ephemeral?: boolean; durationSec?: number; mediaDurationSec?: number; volume?: number; muted?: boolean; speed?: number; trim?: { inSec: number; outSec: number } };
-  const src = useCanvas((s) => s.nodes.find((n) => n.id === d.sourceNodeId));
-  const sd = (src?.data ?? {}) as { blobKey?: string; path?: string; ephemeral?: boolean; durationSec?: number; mediaDurationSec?: number; name?: string };
+  // the graph index resolves `data.sourceNodeId` (its name, its bytes, its length) — no whole-graph scan per card
+  const src = useNodeFacts(id).source;
   // its own mirrored bytes first (2026-09-17); an older card still reads its source
-  const handle = handleOf(d) ?? (src ? handleOf(sd) : null);
+  const handle = handleOf(d) ?? src?.handle ?? null;
   const url = useMediaUrl(handle);
   const peakPath = handle?.src === "file" ? handle.path : undefined; // a stable dep (handleOf makes a fresh object each render)
-  const duration = clipDuration(d) ?? sd.mediaDurationSec ?? sd.durationSec ?? 0;
+  const duration = clipDuration(d) ?? src?.durationSec ?? 0;
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
   // the played part lights while THIS card plays in the Inspector
@@ -83,7 +83,7 @@ function PyAudioNodeInner({ id, data, selected }: NodeProps) {
           {!gone && <div className="py-audio-grid" />}
         </div>
         <div className="py-audio-foot">
-          <span className="ell">{src ? `from ${sd.name ?? "its video"}` : "extracted audio"}</span>
+          <span className="ell">{src ? `from ${src.name ?? "its video"}` : "extracted audio"}</span>
           <span className="grow" />
           {typeof d.volume === "number" && d.volume !== 1 && <span className="py-audio-vol">{Math.round(d.volume * 100)}%</span>}
         </div>

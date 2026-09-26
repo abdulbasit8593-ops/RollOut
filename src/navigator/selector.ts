@@ -2,9 +2,11 @@
  * The Navigator's derived view (FP1-4, spec 4.3) — PURE and memoized: from
  * the canvas store's nodes + edges it builds the tree rows the panel draws
  * and the lowercase "haystack" the search runs over. It never rescans on
- * its own: the panel calls `buildNavigator(nodes, edges)` on every store
- * change and gets the SAME model back while the two arrays are the same
- * objects (a WeakMap on the nodes array + an edges identity check).
+ * its own: the graph index's `useNavigatorModel()` (src/state/
+ * useCanvasIndex.ts) calls `buildNavigator(nodes, edges)` once per
+ * STRUCTURE change (never per drag frame or selection click), and a repeat
+ * call with the same two arrays gets the SAME model back (a WeakMap on the
+ * nodes array + an edges identity check).
  *
  * Shape (ref-05, Appendix A): result cards nest under the generator that
  * made them (the `result` edge, else `data.genId`); everything else is flat,

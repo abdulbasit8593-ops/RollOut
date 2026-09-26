@@ -15,7 +15,7 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { NoteAnchor, NoteBadge } from "../../../canvas/nodes/noteBits";
-import { useCanvas } from "../../../state/canvasStore";
+import { useNodeFacts } from "../../../state/useCanvasIndex";
 import { run } from "../../../commands/ui";
 import { LANGUAGES, VOCALS, WHISPER_MODELS } from "../nodeTypes";
 
@@ -53,7 +53,7 @@ function Field({ label, title, value, options, labels, disabled, onChange }: { l
 
 function PyTranscribeNodeInner({ id, data, selected }: NodeProps) {
   const d = data as Data;
-  const connected = useCanvas((s) => s.edges.some((e) => e.target === id && (e.targetHandle === "in" || e.targetHandle == null)));
+  const connected = useNodeFacts(id).inputConnected; // the graph index: an edge arrives on "in" (or names no handle)
   const patch = (p: Record<string, string>) => void run("py.setParams", { nodeId: id, patch: p });
   const status = d.status ?? "idle";
   const running = status === "running";

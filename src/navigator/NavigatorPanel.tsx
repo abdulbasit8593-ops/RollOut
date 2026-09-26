@@ -16,9 +16,10 @@
  * tree back to the first selected row. The rebindable "focus the node
  * search" key (default `/`) works while focus is not in an editable (F12);
  * the search is debounced 60 ms over precomputed haystacks (F10). Beyond 200
- * visible rows the tree is windowed (in-house, plan decision 6). Rows are
- * memoized so a canvas drag (a new nodes array every frame) re-renders only
- * what changed. The selector's cost is logged past the 2 ms budget.
+ * visible rows the tree is windowed (in-house, plan decision 6). The model
+ * comes from the graph index (`useNavigatorModel`, rebuilt once per
+ * structure change — a canvas drag never re-renders the panel) and rows are
+ * memoized. The selector's cost is logged past the 2 ms budget.
  *
  * Class names are `navp-*`: the Documents tab's DocNav owns `.nav-head` /
  * `.nav-section` (review R2) — only the shared row classes (`nav-row`,
@@ -28,20 +29,21 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import { ChevronDown, ChevronRight, FileText, Image, Plus, Search, StickyNote, Video, Wand2, X, type LucideIcon } from "lucide-react";
 import type { CtxMenuItem } from "../state/appStore";
 import { useApp } from "../state/appStore";
-import { useCanvas } from "../state/canvasStore";
+import { canvasIndex, KEY_SEP } from "../state/canvasIndex";
+import { useCanvasKey, useNavigatorModel } from "../state/useCanvasIndex";
 import { useProjects } from "../projects/projectsStore";
 import { run } from "../commands/ui";
 import { isEditableTarget, matchesKey } from "../shortcuts/keymap";
 import { minimapColorFor } from "../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { log } from "../plugins/terminal/store";
-import { buildNavigator, searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavRow } from "./selector";
+import { searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavRow } from "./selector";
 import { highlightSegments } from "./highlight";
 import { ROW_H, WINDOW_THRESHOLD, scrollToRow, windowRows } from "./windower";
 
 const SEARCH_DEBOUNCE_MS = 60; // F10: never search at keystroke rate
 const BUDGET_MS = 2; // spec §4: the selector at 500 nodes
-const SEP = "␞";
+const SEP = KEY_SEP; // the graph index joins its id keys with the record-separator glyph
 let lastBudgetLog = 0;
 
 type NodeLike = { id: string; type?: string; data: Record<string, unknown> };
@@ -255,11 +257,10 @@ const Row = memo(function Row(p: RowProps) {
 /* ------------------------------------------------------------------ the node tree */
 
 function Nodes() {
-  const nodes = useCanvas((s) => s.nodes);
-  const edges = useCanvas((s) => s.edges);
-  const selectedJoined = useCanvas((s) => s.nodes.filter((n) => n.selected).map((n) => n.id).join(SEP));
-  const model = useMemo(() => buildNavigator(nodes as NodeLike[], edges), [nodes, edges]);
-  const byNode = useMemo(() => new Map((nodes as NodeLike[]).map((n) => [n.id, n])), [nodes]);
+  // the graph index: the model (buildNavigator) is rebuilt once per STRUCTURE change — a drag frame or a selection
+  // click never rebuilds it — and the selection is the index's joined key (rebuild step C2b)
+  const model = useNavigatorModel();
+  const selectedJoined = useCanvasKey("selectedKey");
   const selected = useMemo(() => new Set(selectedJoined ? selectedJoined.split(SEP) : []), [selectedJoined]);
 
   // the budget instrument: a debug line when the selector passed 2 ms (rate-limited, never a toast)
@@ -520,7 +521,7 @@ function Nodes() {
         {win.padTop > 0 && <div style={{ height: win.padTop }} />}
         {slice.map((row, i) => {
           const idx = win.start + i;
-          const node = byNode.get(row.id);
+          const node: NodeLike | undefined = canvasIndex.current().contentById.get(row.id); // data changes rebuild the model, so this render sees them
           return (
             <Row
               key={row.id}

@@ -21,7 +21,9 @@ import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { hasCommand, run } from "../../commands/ui";
 import { useApp } from "../../state/appStore";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { useCanvas } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
+import { useCanvasKey, useNodeContent, useNodeData, useStructureDerived } from "../../state/useCanvasIndex";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { displayName } from "../../canvas/displayName";
 import { formatDuration } from "../../utils/format";
@@ -31,17 +33,17 @@ import { dropTransientDocs, seekTo, useTimeline } from "./timeline/store";
 import { docDuration, mainTrack, type Clip, type TimelineDoc } from "./timeline/model";
 import { TimelineEditor } from "./timeline/TimelineEditor";
 import { poolDropSink } from "./timeline/poolDrag";
-import { sequenceOfCard, stripSequences, useCanvasTimeline, wordsFor } from "./canvasSequences";
+import { seqCardFold, seqCardsOf, sequenceOfCard, stripSequences, useCanvasTimeline, wordsOwnerOf, type Word } from "./canvasSequences";
 import { DeleteTick } from "./SequenceTabs";
 import { keyOf } from "../../shortcuts/keymap";
 
 type CardNode = { id: string; type?: string; data: Record<string, unknown> };
-const NO_WORDS: ReturnType<typeof wordsFor> = [];
+const NO_WORDS: Word[] = [];
 const toLike = (n: { id: string; type?: string; data: unknown }): CardNode => ({ id: n.id, type: n.type, data: (n.data ?? {}) as Record<string, unknown> });
 
 /** the card a canvas sequence stands for (its origin card), when it still exists */
 function cardOf(doc: TimelineDoc) {
-  return doc.origin?.nodeId ? canvasStore.getState().nodes.find((n) => n.id === doc.origin!.nodeId) : undefined;
+  return doc.origin?.nodeId ? canvasIndex.current().nodeById.get(doc.origin.nodeId) : undefined;
 }
 /** a sequence CARD (any node whose data names this document) */
 const isSequenceCard = (n: CardNode | undefined, doc: TimelineDoc): boolean => !!n && n.data.sequenceId === doc.id;
@@ -60,7 +62,7 @@ function Tab({ doc, active }: { doc: TimelineDoc; active: boolean }) {
   const card = cardOf(doc);
   const like = card ? toLike(card) : undefined;
   const seqCard = isSequenceCard(like, doc);
-  const label = like && !seqCard ? displayName(like, (i) => canvasStore.getState().nodes.find((n) => n.id === i)).text : doc.name;
+  const label = like && !seqCard ? displayName(like, (i) => canvasIndex.current().nodeById.get(i)).text : doc.name;
   const kind = like ? mediaTypeOf(like) : null;
   const menu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -95,34 +97,32 @@ export function CanvasTimelinePanel() {
   const open = useCanvasTimeline((s) => s.open);
   const activeId = useCanvasTimeline((s) => s.activeId);
   const canvasId = useCanvas((s) => s.id);
-  // perf (2026-09-17): never subscribe to the nodes ARRAY here — a drag replaces it sixty times a second and the whole
-  // timeline would re-render with it; the ids (a string) and the origin card's words (stable references) are enough
-  const idsJoined = useCanvas((s) => s.nodes.map((n) => n.id).join(","));
+  // perf: never subscribe to the nodes ARRAY here — a drag replaces it sixty times a second and the whole timeline
+  // would re-render with it; the graph index's keys (strings) and the origin card's words (stable references) are enough
+  const idsJoined = useCanvasKey("idsKey");
   const docs = useTimeline((s) => s.docs);
   const inspectorOpen = useApp((s) => s.inspectorOpen);
   // the one selected card: a media card (video / audio) gets its own sequence, a sequence card shows its document
-  // a selector must return a STABLE value (a string here, never a fresh object — that loops React's store hook)
-  const selectedKey = useCanvas((s) => {
-    const sel = s.nodes.filter((n) => n.selected);
-    if (sel.length !== 1) return null;
-    const like = toLike(sel[0]);
+  // the graph index's selection key + the ONE card's content, folded to a STABLE string (the effects below key on it)
+  const selCount = useCanvasKey("selectedCount");
+  const selKey = useCanvasKey("selectedKey");
+  const one = useNodeContent(selCount === 1 ? selKey : null);
+  const selectedKey = useMemo(() => {
+    if (!one) return null;
+    const like = toLike(one);
     if (typeof like.data.sequenceId === "string") return `${like.id}|seq|${like.data.sequenceId}`;
     const media = mediaTypeOf(like);
     return media === "video" || media === "audio" ? `${like.id}|media|${media}` : null;
-  });
+  }, [one]);
   const selected = useMemo(() => {
     if (!selectedKey) return null;
     const [id, kind, rest] = selectedKey.split("|");
     return kind === "seq" ? { id, seq: rest, media: null } : { id, seq: null, media: rest };
   }, [selectedKey]);
   // 2026-09-18: the row = the sequence CARDS of this canvas first, free timelines, then the transient preview of the viewed clip
-  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const seqCardKey = useStructureDerived(seqCardFold, []);
   const mine = useMemo(() => {
-    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => {
-      const [id, sequenceId] = pair.split(":");
-      return { id, data: { sequenceId } };
-    });
-    return stripSequences(docs, canvasId, nodes);
+    return stripSequences(docs, canvasId, seqCardsOf(seqCardKey));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docs, canvasId, seqCardKey, idsJoined]);
   const active = mine.find((d) => d.id === activeId) ?? null;
@@ -213,7 +213,7 @@ export function CanvasTimelinePanel() {
   useEffect(() => {
     if (!ownCard || !ownWindow) return;
     const [inSec, outSec] = ownWindow.split("|").map(Number);
-    const card = canvasStore.getState().nodes.find((n) => n.id === ownCard);
+    const card = canvasIndex.current().nodeById.get(ownCard);
     if (!card) return;
     const d = card.data as { trim?: { inSec: number; outSec: number }; durationSec?: number; mediaDurationSec?: number };
     const dur = d.mediaDurationSec ?? d.durationSec ?? 0;
@@ -222,13 +222,20 @@ export function CanvasTimelinePanel() {
     void run("trim.set", { nodeId: ownCard, inSec: Number(inSec.toFixed(3)), outSec: Number(outSec.toFixed(3)) });
   }, [ownCard, ownWindow]);
 
-  const captions = useCanvas((s) => {
-    if (!originId || !active) return NO_WORDS;
-    const card = s.nodes.find((n) => n.id === originId);
-    if (!card || isSequenceCard(toLike(card), active)) return NO_WORDS;
-    const w = wordsFor(toLike(card), s.nodes.map(toLike));
-    return w.length ? w : NO_WORDS;
-  });
+  // which card holds the origin card's words: folded once per structure change (a primitive); the words themselves are
+  // that card's own array, read through its data
+  const activeDocId = active?.id ?? null;
+  const wordsOwner = useStructureDerived(
+    (nodes) => {
+      if (!originId || !activeDocId) return null;
+      const card = nodes.find((n) => n.id === originId);
+      if (!card || toLike(card).data.sequenceId === activeDocId) return null; // a sequence card shows no captions
+      return wordsOwnerOf(toLike(card), nodes.map(toLike));
+    },
+    [originId, activeDocId],
+  );
+  const ownerWords = useNodeData<{ words?: Word[] }>(wordsOwner)?.words;
+  const captions = wordsOwner && ownerWords?.length ? ownerWords : NO_WORDS;
   // the dock toolbar makes room while the strip shows (a body class — cheaper than a :has() selector)
   useEffect(() => {
     document.body.classList.toggle("has-canvas-timeline", open && onCanvas); // never the strip's own class: `.canvas-tl-open { height: 300px }` would size the BODY

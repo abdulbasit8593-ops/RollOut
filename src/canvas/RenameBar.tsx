@@ -2,15 +2,12 @@
  *  Enter commits (node + its library twin), Esc or F2 closes. */
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../state/appStore";
-import { useCanvas } from "../state/canvasStore";
+import { useNodeData } from "../state/useCanvasIndex";
 import { run } from "../commands/ui";
 
 export function RenameBar() {
   const nodeId = useApp((s) => s.renamingNode);
-  const name = useCanvas((s) => {
-    const n = nodeId ? s.nodes.find((x) => x.id === nodeId) : undefined;
-    return ((n?.data as { name?: string } | undefined)?.name ?? "") as string;
-  });
+  const name = (useNodeData<{ name?: string }>(nodeId)?.name ?? "") as string;
   const [val, setVal] = useState(name);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {

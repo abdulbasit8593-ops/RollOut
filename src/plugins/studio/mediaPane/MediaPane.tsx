@@ -31,6 +31,7 @@ import { UploadSimpleIcon } from "@phosphor-icons/react/dist/csr/UploadSimple";
 import { run } from "../../../commands/ui";
 import { useApp } from "../../../state/appStore";
 import { useCanvas } from "../../../state/canvasStore";
+import { useNodeContent, useStructureDerived } from "../../../state/useCanvasIndex";
 import { usePosterUrl } from "../../../media/posterUrls";
 import { useMediaUrl } from "../../../media/useMediaUrl";
 import { useVideoSlot } from "../../../media/useVideoSlot";
@@ -42,7 +43,7 @@ import { startPointerDrag } from "../pointerDrag";
 import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
 import { useTimeline } from "../timeline/store";
 import { docDuration, type TimelineDoc } from "../timeline/model";
-import { SEQ_PREFIX, listedCanvasSequences } from "../canvasSequences";
+import { SEQ_PREFIX, listedCanvasSequences, seqCardFold, seqCardsOf } from "../canvasSequences";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { getPeaks } from "../../../media/waveform";
@@ -177,10 +178,10 @@ function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
   // 2026-09-18: the sequences made on the canvas (sequence cards) sit FIRST in the Media grid, as the user expects to find them
   const allDocs = useTimeline((s) => s.docs);
   const canvasId = useCanvas((s) => s.id);
-  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const seqCardKey = useStructureDerived(seqCardFold, []); // the graph index: once per structure change, never per drag frame
   const sequences = useMemo(() => {
     if (only) return [];
-    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+    const nodes = seqCardsOf(seqCardKey);
     return listedCanvasSequences(allDocs, { canvasId, nodes });
   }, [only, allDocs, canvasId, seqCardKey]);
   const seqKey = sequences.map((d) => d.id).join(",");
@@ -251,7 +252,7 @@ function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
   const posterUrl = usePosterUrl(first?.posterKey);
   const clips = doc.tracks.reduce((n, t) => n + t.clips.length, 0);
   const id = `${SEQ_PREFIX}${doc.id}`;
-  const originNode = useCanvas((s) => (doc.origin?.nodeId ? s.nodes.find((n) => n.id === doc.origin!.nodeId) : undefined));
+  const originNode = useNodeContent(doc.origin?.nodeId); // type + data only: a drag frame never re-renders the card
   const orphan = !!doc.origin?.nodeId && !originNode;
   const seqCard = !!originNode && (originNode.data as { sequenceId?: string }).sequenceId === doc.id;
   return (
@@ -304,9 +305,9 @@ function SubprojectsBody() {
   const docs = useTimeline((s) => s.docs);
   const mv = useStudio((s) => s.mediaView);
   const canvasId = useCanvas((s) => s.id);
-  const seqCardKey = useCanvas((s) => s.nodes.filter((n) => typeof (n.data as { sequenceId?: unknown }).sequenceId === "string").map((n) => `${n.id}:${(n.data as { sequenceId: string }).sequenceId}`).join(","));
+  const seqCardKey = useStructureDerived(seqCardFold, []); // the graph index: once per structure change, never per drag frame
   const mine = useMemo(() => {
-    const nodes = (seqCardKey ? seqCardKey.split(",") : []).map((pair) => ({ id: pair.split(":")[0], data: { sequenceId: pair.split(":")[1] } }));
+    const nodes = seqCardsOf(seqCardKey);
     return listedCanvasSequences(docs, { canvasId, nodes });
   }, [docs, canvasId, seqCardKey]);
   return (

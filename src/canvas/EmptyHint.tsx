@@ -1,10 +1,10 @@
 /** Shown on a blank canvas — an empty screen is an invitation to act. */
 import { CloudArrowDownIcon } from "@phosphor-icons/react/dist/csr/CloudArrowDown";
 import { useApp } from "../state/appStore";
-import { useCanvas } from "../state/canvasStore";
+import { useCanvasKey } from "../state/useCanvasIndex";
 
 export function EmptyHint() {
-  const empty = useCanvas((s) => s.nodes.length === 0);
+  const empty = useCanvasKey("empty");
   const pending = useApp((s) => s.queuePending);
   if (!empty || pending > 0) return null;
   return (

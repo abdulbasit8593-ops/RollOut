@@ -88,7 +88,7 @@ ctx.inspector.registerSection({
 ctx.inspector.registerPreview({ id: "forecast-map", appliesTo: { nodeTypes: ["weather.forecast"] }, component: ForecastMap, order: 10 });
 ```
 
-Declare the section in the manifest too (`contributes.inspectorSections: [{ id, tab, title, order? }]`) so Settings → Plugins and the consent screen can list it. The section vanishes when the plugin deactivates. Inside the component read node data through the canvas store's hook (`useCanvas`) and change it ONLY by dispatching commands — for a slider follow the contract below. Core code calls `registerInspectorSection(...)` directly (`src/inspector/register.ts` is the example). A section whose predicate throws hides itself, never the panel.
+Declare the section in the manifest too (`contributes.inspectorSections: [{ id, tab, title, order? }]`) so Settings → Plugins and the consent screen can list it. The section vanishes when the plugin deactivates. Inside the component read the card through the graph index's hooks (`useNodeData(nodeId)` for its data, `useNodeContent(nodeId)` for type + data, `useNodeFacts(nodeId)` for what the graph says about it — `src/state/useCanvasIndex.ts`; never a `useCanvas` selector over `s.nodes`, which re-runs on every drag frame and which `tests/canvasSelectors.gate.test.ts` refuses) and change it ONLY by dispatching commands — for a slider follow the contract below. Core code calls `registerInspectorSection(...)` directly (`src/inspector/register.ts` is the example). A section whose predicate throws hides itself, never the panel.
 
 ## The undo contract for sliders (I19)
 

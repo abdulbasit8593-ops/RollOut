@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { TimelineViewSchema, docDuration, mainTrack, resolveAt, timelineView } from "../src/plugins/studio/timeline/model";
 import { addClip, buildClip, createDoc } from "../src/plugins/studio/timeline/ops";
-import { SEQ_PREFIX, buildCanvasSequence, canvasSequencesOf, clipInputOfCard, compoundInputOf, isSeqId, seqIdOf, sequenceOfCard, studioSequencesOf, wordAt, wordsFor } from "../src/plugins/studio/canvasSequences";
+import { SEQ_PREFIX, buildCanvasSequence, canvasSequencesOf, clipInputOfCard, compoundInputOf, isSeqId, seqCardFold, seqCardsOf, seqIdOf, sequenceOfCard, studioSequencesOf, wordAt, wordsFor, wordsOwnerOf } from "../src/plugins/studio/canvasSequences";
 
 const card = { id: "n1", type: "video", data: { name: "Clip one", blobKey: "genvid:n1", posterKey: "poster:n1", durationSec: 12, trim: { inSec: 2, outSec: 9 }, speed: 1.5 } };
 
@@ -75,6 +75,24 @@ describe("a sequence as a compound clip (seq:<id>)", () => {
   });
 });
 
+describe("the sequence cards of a canvas as one string (the Studio's structure fold)", () => {
+  it("seqCardFold keeps nodeId:sequenceId pairs in node order (duck-typed on data.sequenceId); seqCardsOf reads them back", () => {
+    const nodes = [
+      { id: "a", data: { sequenceId: "s1" } },
+      { id: "b", data: { name: "video" } },
+      { id: "c", data: { sequenceId: "s2" } },
+      { id: "d", data: { sequenceId: 7 } },
+    ];
+    expect(seqCardFold(nodes)).toBe("a:s1,c:s2");
+    expect(seqCardFold([])).toBe("");
+    expect(seqCardsOf("a:s1,c:s2")).toEqual([
+      { id: "a", data: { sequenceId: "s1" } },
+      { id: "c", data: { sequenceId: "s2" } },
+    ]);
+    expect(seqCardsOf("")).toEqual([]);
+  });
+});
+
 describe("captions", () => {
   const w = (text: string, start: number, end: number) => ({ text, start, end });
   it("a card's own words win; else the NEWEST transcriber pointing at it; else none", () => {
@@ -86,6 +104,11 @@ describe("captions", () => {
     const other = { id: "t3", data: { sourceNodeId: "w", words: [w("x", 0, 1)], transcribedAt: 9 } };
     expect(wordsFor(video, [video, t1, t2, other]).map((x) => x.text)).toEqual(["new", "er"]);
     expect(wordsFor(video, [video, other])).toEqual([]);
+    // WHICH card holds them (the canvas strip folds this primitive once per structure change, then reads that card's data)
+    expect(wordsOwnerOf(own, [own])).toBe("v");
+    expect(wordsOwnerOf(video, [video, t1, t2, other])).toBe("t2");
+    expect(wordsOwnerOf(video, [video, other])).toBeNull();
+    expect(wordsFor(video, [video, t1, t2, other])).toBe(t2.data.words); // the card's own array, never a copy
   });
   it("wordAt finds the spoken word with a 50 ms grace", () => {
     const words = [w("a", 0, 0.5), w("b", 0.6, 1), w("c", 1.5, 2)];

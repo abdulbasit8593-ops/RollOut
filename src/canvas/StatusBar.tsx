@@ -3,11 +3,11 @@ import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { CursorIcon } from "@phosphor-icons/react/dist/csr/Cursor";
 import { GraphIcon } from "@phosphor-icons/react/dist/csr/Graph";
 import { useApp } from "../state/appStore";
-import { useCanvas } from "../state/canvasStore";
+import { useCanvasKey } from "../state/useCanvasIndex";
 
 export function StatusBar() {
-  const nodeCount = useCanvas((s) => s.nodes.length);
-  const selectedCount = useCanvas((s) => s.nodes.reduce((n, node) => n + (node.selected ? 1 : 0), 0));
+  const nodeCount = useCanvasKey("nodeCount");
+  const selectedCount = useCanvasKey("selectedCount");
   const pending = useApp((s) => s.queuePending);
 
   return (

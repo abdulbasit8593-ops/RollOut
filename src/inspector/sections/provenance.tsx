@@ -5,16 +5,18 @@
  * with same settings" (gen.rerun).
  */
 import { run } from "../../commands/ui";
-import { useCanvas } from "../../state/canvasStore";
+import { useNodeContent, useStructureDerived } from "../../state/useCanvasIndex";
+import { canvasIndex } from "../../state/canvasIndex";
 import { modelById, videoModelById } from "../../plugins/gen-kit/catalog";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 
 export function ProvenanceSection({ nodeId }: { nodeId: string }) {
-  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
+  const node = useNodeContent(nodeId);
   const d = (node?.data ?? {}) as { prompt?: string; model?: string; videoModel?: string; aspect?: string; seq?: number; batchId?: string; runId?: string; durationSec?: number; mode?: string };
-  const batchSize = useCanvas((s) => (d.batchId ? s.nodes.filter((n) => (n.data as { batchId?: string }).batchId === d.batchId).length : 0));
+  // the index counts every batch once per structure change (batchCountById) — never a scan per drag frame
+  const batchSize = useStructureDerived(() => (d.batchId ? canvasIndex.current().batchCountById.get(d.batchId) ?? 0 : 0), [d.batchId]);
   if (!node) return null;
-  const kind = mediaTypeOf({ id: node.id, type: node.type, data: node.data as Record<string, unknown> });
+  const kind = mediaTypeOf({ id: node.id, type: node.type, data: node.data });
   const model = kind === "video" ? videoModelById(d.videoModel) : modelById(d.model);
   return (
     <div className="provenance">

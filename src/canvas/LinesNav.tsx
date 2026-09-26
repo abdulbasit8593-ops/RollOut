@@ -8,9 +8,12 @@
  * whether it is open.
  */
 import { useEffect, useMemo, useState } from "react";
+import type { Node } from "@xyflow/react";
 import { Heart } from "lucide-react";
 import { useApp } from "../state/appStore";
-import { useCanvas, canvasStore } from "../state/canvasStore";
+import { canvasStore } from "../state/canvasStore";
+import { canvasIndex } from "../state/canvasIndex";
+import { useStructureDerived } from "../state/useCanvasIndex";
 import { useDocs } from "../docs/docsStore";
 import { useProjects } from "../projects/projectsStore";
 import { getStorage } from "../storage/storage";
@@ -33,7 +36,7 @@ function centerOn(nodeId: string) {
 /** Jump to the node stamped {key:value} — switching canvases if it lives on
  *  the document's UGC / B-Rolls canvas rather than the open one. */
 async function jumpToStamp(key: "lineId" | "markId", value: string, docName: string, projectId: string | null) {
-  const here = canvasStore.getState().nodes.find((n) => (n.data as Record<string, unknown>)[key] === value);
+  const here = canvasIndex.current().nodes.find((n) => (n.data as Record<string, unknown>)[key] === value);
   if (here) return centerOn(here.id);
   const suffix = key === "lineId" ? "UGC" : "B-Rolls";
   const metas = await getStorage().listCanvases();
@@ -41,6 +44,23 @@ async function jumpToStamp(key: "lineId" | "markId", value: string, docName: str
   if (!meta) return useApp.getState().toast("Build the canvases first");
   useApp.getState().setPendingFocus({ key, value });
   await dispatch("workspace.switchCanvas", { canvasId: meta.id });
+}
+
+/** "Other": media on this canvas tied to no line / mark — `id\u0001name` rows joined with SEP (a primitive, for useStructureDerived) */
+function othersFold(nodes: readonly Node[]): string {
+  const stampedGens = new Set(
+    nodes.filter((n) => (n.data as { lineId?: string; markId?: string }).lineId || (n.data as { markId?: string }).markId).map((n) => n.id),
+  );
+  return nodes
+    .filter((n) => {
+      const d = n.data as { genId?: string; lineId?: string; markId?: string; name?: string };
+      if (d.lineId || d.markId) return false;
+      if (n.type === "asset") return true;
+      if ((n.type === "genImage" || n.type === "genVideo") && (!d.genId || !stampedGens.has(d.genId))) return true;
+      return false;
+    })
+    .map((n) => `${n.id}\u0001${(n.data as { name?: string }).name ?? n.type}`)
+    .join(SEP);
 }
 
 export function LinesNav() {
@@ -55,26 +75,12 @@ export function LinesNav() {
   });
   const [tab, setTab] = useState<"lines" | "brolls" | "other">("lines");
 
-  // done/liked per stamp, from the LIVE canvas — the completeness index, folded once per nodes array (Phase 5, G10)
-  const statusJoined = useCanvas((s) => completenessOf(s.nodes));
+  // done/liked per stamp, from the LIVE canvas — the completeness index, folded once per structure change (Phase 5, G10)
+  const statusJoined = useStructureDerived(completenessOf, []);
   const status = useMemo(() => parseIndex(statusJoined), [statusJoined]);
 
   // "Other": media on this canvas tied to no line/mark
-  const otherJoined = useCanvas((s) => {
-    const stampedGens = new Set(
-      s.nodes.filter((n) => (n.data as { lineId?: string; markId?: string }).lineId || (n.data as { markId?: string }).markId).map((n) => n.id),
-    );
-    return s.nodes
-      .filter((n) => {
-        const d = n.data as { genId?: string; lineId?: string; markId?: string; name?: string };
-        if (d.lineId || d.markId) return false;
-        if (n.type === "asset") return true;
-        if ((n.type === "genImage" || n.type === "genVideo") && (!d.genId || !stampedGens.has(d.genId))) return true;
-        return false;
-      })
-      .map((n) => `${n.id}\u0001${(n.data as { name?: string }).name ?? n.type}`)
-      .join(SEP);
-  });
+  const otherJoined = useStructureDerived(othersFold, []);
   const others = useMemo(
     () => (otherJoined ? otherJoined.split(SEP).map((p) => ({ id: p.split("\u0001")[0], name: p.split("\u0001")[1] })) : []),
     [otherJoined],

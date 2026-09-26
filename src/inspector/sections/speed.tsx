@@ -7,7 +7,7 @@
  */
 import { useEffect } from "react";
 import { run } from "../../commands/ui";
-import { useCanvas } from "../../state/canvasStore";
+import { useNodeData } from "../../state/useCanvasIndex";
 import { useLiveEdit } from "../liveEdit";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from "../../media/editSchema";
 import { SliderRow } from "../SliderRow";
@@ -15,7 +15,7 @@ import { SliderRow } from "../SliderRow";
 const round = (v: number, places = 2) => Number(v.toFixed(places));
 
 export function SpeedSection({ nodeId }: { nodeId: string }) {
-  const stored = useCanvas((s) => (s.nodes.find((n) => n.id === nodeId)?.data as { speed?: number } | undefined)?.speed);
+  const stored = useNodeData<{ speed?: number }>(nodeId)?.speed;
   const live = useLiveEdit((s) => (s.live?.nodeId === nodeId ? s.live.speed : undefined));
   // a gesture abandoned mid-way must not outlive this section (review M1)
   useEffect(() => () => useLiveEdit.getState().clearLive(nodeId), [nodeId]);

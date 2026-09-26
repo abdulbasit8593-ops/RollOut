@@ -5,13 +5,13 @@
  */
 import { Preview } from "../studio/timeline/Preview";
 import { useTimeline } from "../studio/timeline/store";
-import { useCanvas } from "../../state/canvasStore";
+import { useNodeContent } from "../../state/useCanvasIndex";
 import { useApp } from "../../state/appStore";
 import { sequenceIdOfNode } from "./store";
 
 export function SequencePreview({ nodeId }: { nodeId: string }) {
-  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
-  const seqId = sequenceIdOfNode(node ? { id: node.id, type: node.type, data: node.data as Record<string, unknown> } : null);
+  const node = useNodeContent(nodeId); // type + data only: a drag frame never re-renders the player
+  const seqId = sequenceIdOfNode(node ?? null);
   const doc = useTimeline((s) => s.docs.find((d) => d.id === seqId));
   const onCanvas = useApp((s) => s.view === "canvas");
   const isActive = useTimeline((s) => s.activeId === doc?.id);

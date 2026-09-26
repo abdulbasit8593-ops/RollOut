@@ -27,7 +27,7 @@
  * a flex child refuses to shrink below its content and the panel grows off
  * screen instead of scrolling.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { X } from "lucide-react";
 import { SlidersIcon } from "@phosphor-icons/react/dist/csr/Sliders";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
@@ -41,7 +41,8 @@ import { MicrophoneIcon } from "@phosphor-icons/react/dist/csr/Microphone";
 import { ClosedCaptioningIcon } from "@phosphor-icons/react/dist/csr/ClosedCaptioning";
 import { FloppyDiskIcon } from "@phosphor-icons/react/dist/csr/FloppyDisk";
 import { useApp } from "../state/appStore";
-import { canvasStore, useCanvas } from "../state/canvasStore";
+import { canvasIndex, KEY_SEP } from "../state/canvasIndex";
+import { useCanvasKey, useNodeContent } from "../state/useCanvasIndex";
 import { displayName } from "../canvas/displayName";
 import { MediaView } from "../media/MediaView";
 import { listInspectorSections, mediaTypeOf, previewFor, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
@@ -121,13 +122,12 @@ export function InspectorPanel() {
   // restarted the clip every time the mouse crossed a card. It yields only to a surface that REPLACES it: the
   // fullscreen viewer.
   const manualW = useApp((s) => s.inspectorW[WIDTH_KEY] ?? null);
-  const selCount = useCanvas((s) => s.nodes.reduce((n, x) => n + (x.selected ? 1 : 0), 0));
-  // 2026-09-17 (perf): a drag changes the node OBJECT sixty times a second but not its data — subscribe to the three
-  // fields the panel reads, so the column (the media, the sections) re-renders only when the card's data changes
-  const nodeId = useCanvas((s) => (selCount === 1 ? s.nodes.find((x) => x.selected)?.id ?? null : null));
-  const nodeType = useCanvas((s) => (nodeId ? s.nodes.find((x) => x.id === nodeId)?.type : undefined));
-  const nodeData = useCanvas((s) => (nodeId ? s.nodes.find((x) => x.id === nodeId)?.data : undefined));
-  const node = useMemo(() => (nodeId && nodeData ? { id: nodeId, type: nodeType, data: nodeData } : undefined), [nodeId, nodeType, nodeData]);
+  // the graph index (rebuild step C2b): the selection count and key, then the ONE card's content — a new object only
+  // when its type or data changed, so a drag frame or a click on another card never re-renders the column
+  const selCount = useCanvasKey("selectedCount");
+  const selectedKey = useCanvasKey("selectedKey");
+  const nodeId = selCount === 1 ? selectedKey.split(KEY_SEP)[0] || null : null;
+  const node = useNodeContent(nodeId);
   useSyncExternalStore(subscribeInspectorSections, listInspectorSections, listInspectorSections); // re-render when a plugin adds a section
   const drag = useRef<{ x: number; w: number } | null>(null);
   if (!open) return null;
@@ -136,7 +136,7 @@ export function InspectorPanel() {
   const like: Like | null = node ? { id: node.id, type: node.type, data: node.data as Record<string, unknown> } : null;
   const media = like ? mediaTypeOf(like) : null;
   const pluginPreview = like ? previewFor(like) : null; // 2026-09-17: a plugin's player (the sequence card's) takes the preview aside
-  const name = like ? displayName(like, (id) => canvasStore.getState().nodes.find((n) => n.id === id)) : null;
+  const name = like ? displayName(like, (id) => canvasIndex.current().nodeById.get(id)) : null;
   const empty = <div className="insp-empty">{selCount === 0 ? "Select a node to inspect it." : `${selCount} nodes selected — pick one.`}</div>;
   const setTab = (t: InspectorTab) => void run("inspector.setTab", { tab: t });
   const shotKey = keyOf("editor.screenshot");

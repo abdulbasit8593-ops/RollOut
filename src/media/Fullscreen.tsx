@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
-import { canvasStore, useCanvas } from "../state/canvasStore";
+import { canvasIndex } from "../state/canvasIndex";
+import { useNodeContent } from "../state/useCanvasIndex";
 import { isEditableTarget, matchesKey } from "../shortcuts/keymap";
 import { displayName } from "../canvas/displayName";
 import { useVideoSlot } from "./useVideoSlot";
@@ -24,7 +25,7 @@ import { libraryAccess } from "../state/libraryAccess";
 
 /** The node form: one canvas node through MediaView, siblings on the arrow keys. */
 function NodeFullscreen({ nodeId }: { nodeId: string }) {
-  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
+  const node = useNodeContent(nodeId); // type + data only: nothing re-renders the viewer while a card is dragged
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const close = () => useApp.getState().setFullscreen(null);
 
@@ -46,7 +47,7 @@ function NodeFullscreen({ nodeId }: { nodeId: string }) {
       if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        const next = stepFullscreen(canvasStore.getState().nodes, nodeId, e.key === "ArrowRight" ? 1 : -1);
+        const next = stepFullscreen(canvasIndex.current().nodes, nodeId, e.key === "ArrowRight" ? 1 : -1);
         if (next) useApp.getState().setFullscreen({ nodeId: next });
         return;
       }
@@ -78,7 +79,7 @@ function NodeFullscreen({ nodeId }: { nodeId: string }) {
   }, [nodeId]);
 
   if (!node) return null;
-  const name = displayName({ id: node.id, type: node.type, data: node.data as Record<string, unknown> }, (id) => canvasStore.getState().nodes.find((n) => n.id === id)).text;
+  const name = displayName({ id: node.id, type: node.type, data: node.data }, (id) => canvasIndex.current().nodeById.get(id)).text;
   return (
     <div className="fs-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <button className="fs-close" title="Close (Esc)" onClick={close}>

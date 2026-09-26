@@ -22,7 +22,7 @@ import { clearRf, getRf } from "./rfInstance";
 import { RF_STATIC, toolProps, zoomToolActive } from "./flowProps";
 import { bindFlowStore, installPreSelection, installSelectionBoxRule, onOsFileDrop } from "./flowHandlers";
 import { canvasIndex, KEY_SEP } from "../state/canvasIndex";
-import { useCanvasKey } from "../state/useCanvasIndex";
+import { useCanvasKey, useMeasuredCount } from "../state/useCanvasIndex";
 import { CanvasBackground } from "./CanvasBackground";
 import { ZoomControls } from "./ZoomControls";
 import { PromptAppendModal } from "./PromptAppendModal";
@@ -31,6 +31,7 @@ import { PromptAppendModal } from "./PromptAppendModal";
 let mountedCanvases = 0;
 
 export function FlowCanvas() {
+  // THE React Flow binding: the only whole-array selectors in the app (tests/canvasSelectors.gate.test.ts)
   const nodes = useCanvas((s) => s.nodes);
   const edges = useCanvas((s) => s.edges);
 
@@ -58,7 +59,7 @@ export function FlowCanvas() {
   // RF v12 drops edges created in the same tick as their nodes and never
   // retries — so whenever a node finishes measuring, remap the edges array
   // to force revalidation. This is what "arrows only after Rearrange" was.
-  const measuredCount = useCanvas((s) => s.nodes.filter((n) => n.measured).length);
+  const measuredCount = useMeasuredCount(); // the graph index counts measured cards: no O(N) filter per store write
   useEffect(() => {
     if (measuredCount > 0) canvasStore.getState().refreshEdges();
   }, [measuredCount]);

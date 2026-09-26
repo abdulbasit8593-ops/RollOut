@@ -7,7 +7,8 @@
  */
 import { useEffect, useState } from "react";
 import { run } from "../../commands/ui";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
+import { useNodeContent } from "../../state/useCanvasIndex";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { displayName } from "../../canvas/displayName";
 import { clipDuration } from "../../media/editSchema";
@@ -15,12 +16,12 @@ import { formatDuration } from "../../utils/format";
 import { fmtTime } from "../format";
 
 export function NameInfoSection({ nodeId }: { nodeId: string }) {
-  const node = useCanvas((s) => s.nodes.find((n) => n.id === nodeId));
+  const node = useNodeContent(nodeId); // type + data only: a drag frame never re-renders the section
   const d = (node?.data ?? {}) as Record<string, unknown> & { name?: string; width?: number; height?: number; createdAt?: number; libraryItemId?: string; durationSec?: number; mediaDurationSec?: number };
   const [draft, setDraft] = useState(d.name ?? "");
   useEffect(() => setDraft(d.name ?? ""), [nodeId, d.name]);
   if (!node) return null;
-  const derived = displayName({ id: node.id, type: node.type, data: d }, (id) => canvasStore.getState().nodes.find((n) => n.id === id));
+  const derived = displayName({ id: node.id, type: node.type, data: d }, (id) => canvasIndex.current().nodeById.get(id));
   const manifest = getNodeType(node.type);
   const commit = () => {
     if (draft.trim() === (d.name ?? "").trim()) return;
