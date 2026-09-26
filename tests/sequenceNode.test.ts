@@ -17,7 +17,9 @@ import { createRunRegistry } from "../src/kernel/runs/runRegistry";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { createSettingsService } from "../src/kernel/services/settings";
 import { nodeMenuItems, resetUi } from "../src/kernel/registry/ui";
-import { previewFor, resetInspectorSections } from "../src/kernel/registry/inspectorSections";
+import { mediaTypeOf, previewFor, resetInspectorSections } from "../src/kernel/registry/inspectorSections";
+import { getNodeType } from "../src/kernel/registry/nodeTypes";
+import { isDisplayable } from "../src/preview/displayable";
 import { canvasStore } from "../src/state/canvasStore";
 import { useProjects } from "../src/projects/projectsStore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
@@ -127,6 +129,19 @@ describe("the commands", () => {
     expect(useCanvasTimeline.getState().activeId).toBe(first.sequenceId);
     expect(useTimeline.getState().activeId).toBe(first.sequenceId);
     expect((await bus.dispatch("seq.setCurrent", { nodeId: "v1" })).ok).toBe(false); // not a sequence card
+  });
+  it("a sequence card is not displayable media (isDisplayable is false): its out port carries a 'sequence', not an image / video / audio — fullscreen and the sibling ring skip it (pinned before the canvas rebuild)", async () => {
+    const { bus } = await makeHost();
+    expect(getNodeType(NODE_SEQUENCE)?.ports.find((p) => p.direction === "out")?.dataType).toBe("sequence");
+    const r = await bus.dispatch("seq.create", { nodeIds: ["v1"] });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const card = canvasStore.getState().nodes.find((n) => n.id === (r as { value: { nodeId: string } }).value.nodeId)!;
+    expect((card.data as { status?: string }).status).toBe("ready");
+    expect(mediaTypeOf({ id: card.id, type: card.type, data: card.data as Record<string, unknown> })).toBeNull();
+    expect(isDisplayable(card)).toBe(false);
+    expect(isDisplayable({ id: "s", type: NODE_SEQUENCE, data: {} })).toBe(false);
+    // the cards it is made of stay displayable
+    expect(isDisplayable(canvasStore.getState().nodes.find((n) => n.id === "v1")!)).toBe(true);
   });
   it("the right-click rows come from the registry, and a video wired into the card joins it", async () => {
     const { bus } = await makeHost();
