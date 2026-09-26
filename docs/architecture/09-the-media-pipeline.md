@@ -142,6 +142,8 @@ The Library's own cards have three states — poster, spinner (a key or a probe 
 [urlCache.ts](../../src/kernel/media/urlCache.ts) holds ONE object URL per blob-store key per session, shared by every tab:
 
 - `get(key)` answers from the map (a *hit*), from the *missing* set (a key whose bytes were absent is remembered so a tab switch never re-reads it — also a hit), or reads the blob store once (a *miss*) with concurrent reads sharing one in-flight promise. An unwired cache throws a message that names the fix (`import src/media/mediaWiring.ts`).
+- `getMany(keys)` is `get` for a batch: hits, known-missing keys and reads in flight are answered and counted exactly as `get` answers them, and the keys the cache does not know yet are read in ONE store read through the injected `readMany` (`getStorage().getMany`: one readonly transaction; a backend without it reads key by key). Results keep the order of `keys`; a key listed twice is read once.
+- A finished read never overwrites a URL that a `prime` registered while it ran: the fresher bytes win.
 - `peek(key)` is the synchronous look; `has(key)`.
 - `prime(key, blob, replace?)` registers a URL for bytes the caller already holds — no store read. With `replace` it revokes the URL it orphans, clears any in-flight read (a read racing the prime must not overwrite it with the old bytes) and emits `media.urlReplaced { key }` so mounted consumers re-resolve.
 - `registerForeign(scope, url, bytes)` / `releaseForeign(scope, url)` count URLs minted elsewhere; release revokes.
@@ -455,7 +457,7 @@ URL count does not move.
 | File or folder | What is in it |
 | --- | --- |
 | [src/kernel/protocol/media.ts](../../src/kernel/protocol/media.ts) | `MediaHandleSchema`, `MediaMetaSchema`, `handleId` |
-| [src/kernel/media/urlCache.ts](../../src/kernel/media/urlCache.ts) | the URL cache: `get`, `peek`, `prime`, `registerForeign`, `releaseForeign`, `stats`; `media.urlMinted` / `media.urlReplaced` |
+| [src/kernel/media/urlCache.ts](../../src/kernel/media/urlCache.ts) | the URL cache: `get`, `getMany` (the unknown keys in ONE store read through the injected `readMany`), `peek`, `prime`, `registerForeign`, `releaseForeign`, `stats`; `media.urlMinted` / `media.urlReplaced` |
 | [src/kernel/media/probeCache.ts](../../src/kernel/media/probeCache.ts) | `probeCacheKey`, `canonicalPath`, `contentPosterKey`, `createProbeCache`; `media.probeCached` |
 | [src/kernel/media/videoSlots.ts](../../src/kernel/media/videoSlots.ts) | `acquireVideoSlot`, `videoSlotStats` |
 | [src/kernel/media/pool.ts](../../src/kernel/media/pool.ts) | `readyVideoPool`, `isReadyVideo`, `isReadyAudio`, `isReadyImage`, `handleOf`, `poolIds` |

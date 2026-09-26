@@ -12,7 +12,14 @@ import { toMediaSrc } from "../platform/platform";
 import { canvasStore } from "../state/canvasStore";
 import { gradeStats } from "./grade/gradeStats";
 
-configureUrlCache({ readBlob: (key) => getStorage().getPoster(key) });
+// readMany: ONE blob-store read for a batch; a host adapter without getMany reads key by key
+configureUrlCache({
+  readBlob: (key) => getStorage().getPoster(key),
+  readMany: (keys) => {
+    const s = getStorage();
+    return s.getMany ? s.getMany(keys) : Promise.all(keys.map((k) => s.getPoster(k)));
+  },
+});
 
 /** Disk path → something a <video>/<img> can load (asset protocol on Tauri, passthrough in the browser). */
 export const fileUrl = (path: string): string => toMediaSrc(path, false);

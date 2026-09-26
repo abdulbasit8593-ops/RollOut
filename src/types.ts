@@ -257,6 +257,8 @@ export interface CanvasMeta {
   updatedAt: number;
   /** which project this canvas belongs to (unstamped = legacy, adopted on boot) */
   projectId?: string;
+  /** how many cards the document holds (IndexedDB's `canvasMeta` row carries it; another backend may omit it) */
+  nodeCount?: number;
 }
 
 /** A file arriving from an OS drop, the picker, or browser drag-and-drop. */

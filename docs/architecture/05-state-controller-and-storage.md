@@ -211,16 +211,22 @@ StorageAdapter
   saveCanvas(doc)                               getPoster(key) → Blob | null
   deleteCanvas(id)                              setPoster(key, blob)
                                                 deletePoster(key)
+  optional, key-only or batched (a backend without them gets per-key fallbacks):
+  listKeys(prefix) → string[]    hasKeys(keys) → boolean[]
+  getMany(keys) → (Blob | null)[]    listPosterKeys() → string[]
 ```
 
 `IdbStorage` implements it over one IndexedDB database:
 
 ```text
-"broll-canvas" (version 1)
+"broll-canvas" (version 2)
  ├─ "canvases"   key = canvas id     value = CanvasDoc (the whole document as one record)
+ ├─ "canvasMeta" key = canvas id     value = CanvasMeta { id, name, updatedAt, projectId?, nodeCount }
  ├─ "meta"       key = "index"       value = WorkspaceIndex { order, activeId }
  └─ "posters"    key = blob key      value = PosterRecord { buf: ArrayBuffer, type }
 ```
+
+`canvasMeta` is the list row of each document. `saveCanvas` and `deleteCanvas` write `canvases` and `canvasMeta` in ONE readwrite transaction, so the list can never disagree with what is stored. `listCanvases` reads `canvasMeta` only: it compares `count()` of both stores (no values read) and, only when they differ, rebuilds the missing metas from their documents and drops orphan metas (a self-heal). The version 1 → 2 upgrade creates `canvasMeta` and backfills it with ONE cursor pass over `canvases` inside the upgrade transaction. The key-only reads (`listKeys` with an `IDBKeyRange` over the prefix, `hasKeys` with `getKey`, `listPosterKeys` with `getAllKeys`) never read a value; `getMany` reads several records in one readonly transaction and counts `posterReads` per record, as `getPoster` does.
 
 One connection per adapter, memoized in `db()`; `blocking` (another tab wants a newer version) closes it; `close()` exists so a factory reset can delete the database without being "blocked"; the adapter registers that closer with the database list. `PosterRecord` stores an `ArrayBuffer` plus the MIME type rather than a `Blob` so the record survives structured clone everywhere, including the Node test runner. `setStorage(adapter)` installs an alternate backend (the `storage` prop of `BrollCanvasApp`); `getStorage()` lazily builds `IdbStorage` when nothing was set.
 
@@ -258,7 +264,7 @@ IndexedDB, all inside the WebView profile of the app's origin (uninstalling or c
 
 | Database | Version | Object stores | Owner |
 | --- | --- | --- | --- |
-| `broll-canvas` | 1 | `canvases` (id → `CanvasDoc`), `meta` (`"index"` → `WorkspaceIndex`), `posters` (blob key → `{ buf, type }`) | `IdbStorage` |
+| `broll-canvas` | 2 | `canvases` (id → `CanvasDoc`), `canvasMeta` (id → `CanvasMeta`), `meta` (`"index"` → `WorkspaceIndex`), `posters` (blob key → `{ buf, type }`) | `IdbStorage` |
 | `broll-projects` | 1 | `projects` (keyPath `id`) | `projectsStore` |
 | `broll-docs` | 1 | `docs` (keyPath `id`), `settings` (`"extras"` → the left/right extra-word menus) | `docsStore` |
 | `broll-library` | 1 | `items`, `roots` (keyPath `id`) | the Library plugin |
@@ -388,6 +394,8 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone. O
 | --- | --- | --- |
 | Storage is a nine-method interface with one IndexedDB implementation. | A disk or server backend swaps in without touching the app. | `idb` calls scattered through the app. |
 | One memoized connection per adapter; `blocking` closes it; a closer is registered for the reset. | A 500-file drop must not open 500 connections; a reset must not be "blocked" by an open handle. | A connection per call. |
+| A `canvasMeta` store holds each document's list row (`id`, `name`, `updatedAt`, `projectId?`, `nodeCount`), written in the same transaction as the document; `listCanvases` reads it only, with a `count()`-based self-heal. | Opening the app, switching tabs and entering a project listed canvases by deserializing every whole document; the list row is a few bytes. | Deriving the list from `getAll("canvases")`; a separate write after the document (two transactions can disagree after a crash). |
+| The blob store answers key-only and batched reads (`listKeys`, `hasKeys`, `listPosterKeys`, `getMany`) as OPTIONAL adapter methods. | A thumb index, a poster sweep and a batch of card pictures need keys or one transaction, never N full reads; an alternate backend stays valid without them. | Making them required; a `get` per key to test presence. |
 | Posters are `{ buf: ArrayBuffer, type }` records, not `Blob`s. | Structured clone works everywhere, including the Node test runner. | `Blob` values. |
 | The `posters` store is the one blob store, keyed by prefix; plugins get `storageBlobs(prefix)`. | One store, one URL cache; a plugin cannot touch another's keys. | A database per plugin for bytes. |
 | Every `CanvasDoc` carries `schemaVersion`; a mismatch — older or newer — restamps and normalizes, never rejects. | Old data loads; even a document from a newer app loads best-effort (I7, C21). | Refusing unknown versions. |

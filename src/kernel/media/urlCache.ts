@@ -7,6 +7,8 @@
  * why the app feels instant. The two things the cache needs from the app are
  * INJECTED (the kernel may import neither storage/ nor platform/):
  *   readBlob(key)  — the blob store read (getStorage().getPoster)
+ *   readMany(keys) — optional: several keys in ONE store read (getStorage().getMany);
+ *                    without it `getMany` falls back to one readBlob per key
  * `src/media/mediaWiring.ts` does the injection at module evaluation.
  *
  * Instruments: `media.urlMinted {key, bytes}` on the FIRST mint of a key,
@@ -22,6 +24,8 @@ import { eventHub, type EventHub } from "../events/hub";
 
 export interface UrlCacheDeps {
   readBlob(key: string): Promise<Blob | null>;
+  /** several keys in one store read, in order, null for a missing key */
+  readMany?(keys: readonly string[]): Promise<(Blob | null)[]>;
 }
 
 export interface UrlCacheStats {
@@ -40,6 +44,13 @@ export interface UrlCacheStats {
 export interface UrlCache {
   /** key → object URL; memoized, concurrent reads de-duplicated; null when the key is missing */
   get(key: string): Promise<string | null>;
+  /**
+   * `get` for several keys at once: the keys the cache does not know yet are
+   * read in ONE store read (`readMany`); hits, known-missing keys and reads
+   * already in flight are answered as `get` answers them and counted the same.
+   * Results keep the order of `keys`.
+   */
+  getMany(keys: readonly string[]): Promise<(string | null)[]>;
   /** synchronous peek — null until get/prime ran */
   peek(key: string): string | null;
   /** register a URL for bytes you already hold (no store read). `replace` revokes the orphaned URL. */
@@ -65,6 +76,7 @@ function revoke(url: string): void {
 export function createUrlCache(deps: Partial<UrlCacheDeps> = {}, opts: { hub?: EventHub } = {}): UrlCache & { configure(d: UrlCacheDeps): void } {
   const hub = opts.hub ?? eventHub;
   let readBlob: UrlCacheDeps["readBlob"] | null = deps.readBlob ?? null;
+  let readMany: UrlCacheDeps["readMany"] | null = deps.readMany ?? null;
   const urls = new Map<string, string>();
   const bytes = new Map<string, number>();
   const inflight = new Map<string, Promise<string | null>>();
@@ -83,35 +95,90 @@ export function createUrlCache(deps: Partial<UrlCacheDeps> = {}, opts: { hub?: E
     return url;
   };
 
+  /** a finished store read: a prime that landed while it ran wins (never overwrite fresher bytes with the old ones) */
+  const settle = (key: string, blob: Blob | null): string | null => {
+    const primed = urls.get(key);
+    if (primed) return primed;
+    if (!blob) {
+      missing.add(key);
+      return null;
+    }
+    return store(key, blob);
+  };
+
+  /** memory answers (hit, known-missing, in flight) or undefined when the store must be read */
+  const known = (key: string): Promise<string | null> | undefined => {
+    const hit = urls.get(key);
+    if (hit) {
+      hits++;
+      return Promise.resolve(hit);
+    }
+    if (missing.has(key)) {
+      hits++; // a known-absent key is answered from memory: a tab switch must not re-read it
+      return Promise.resolve(null);
+    }
+    return inflight.get(key);
+  };
+
+  const unwired = (): Error => new Error("urlCache is not wired: import src/media/mediaWiring.ts (posterUrls does) before reading blob URLs");
+
   const cache: UrlCache & { configure(d: UrlCacheDeps): void } = {
     configure(d) {
       readBlob = d.readBlob;
+      readMany = d.readMany ?? null;
     },
     async get(key) {
-      const hit = urls.get(key);
-      if (hit) {
-        hits++;
-        return hit;
-      }
-      if (missing.has(key)) {
-        hits++; // a known-absent key is answered from memory: a tab switch must not re-read it
-        return null;
-      }
-      const pending = inflight.get(key);
-      if (pending) return pending;
-      if (!readBlob) throw new Error("urlCache is not wired: import src/media/mediaWiring.ts (posterUrls does) before reading blob URLs");
+      const mem = known(key);
+      if (mem) return mem;
+      if (!readBlob) throw unwired();
       misses++;
       const read = readBlob;
-      const p = (async () => {
-        const blob = await read(key);
-        if (!blob) {
-          missing.add(key);
-          return null;
-        }
-        return store(key, blob);
-      })().finally(() => inflight.delete(key));
+      const p = read(key)
+        .then((blob) => settle(key, blob))
+        .finally(() => {
+          if (inflight.get(key) === p) inflight.delete(key);
+        });
       inflight.set(key, p);
       return p;
+    },
+    async getMany(keys) {
+      const out: Promise<string | null>[] = [];
+      const toRead: string[] = [];
+      const queued = new Set<string>(); // a key listed twice is read once
+      for (const key of keys) {
+        const mem = known(key);
+        if (mem) {
+          out.push(mem);
+          continue;
+        }
+        if (!queued.has(key)) {
+          queued.add(key);
+          toRead.push(key);
+          misses++;
+        } // a duplicate rides the first one's read uncounted, as a concurrent `get` joins a read in flight
+        out.push(Promise.resolve(null)); // placeholder, replaced below
+      }
+      if (toRead.length > 0) {
+        const many = readMany;
+        const one = readBlob;
+        const batch = many ? many(toRead) : one ? Promise.all(toRead.map((k) => one(k))) : null;
+        if (!batch) throw unwired();
+        const perKey = new Map<string, Promise<string | null>>();
+        toRead.forEach((key, i) => {
+          const p: Promise<string | null> = batch
+            .then((blobs) => settle(key, blobs[i] ?? null))
+            .finally(() => {
+              if (inflight.get(key) === p) inflight.delete(key);
+            });
+          inflight.set(key, p);
+          perKey.set(key, p);
+        });
+        keys.forEach((key, i) => {
+          const p = perKey.get(key);
+          if (p) out[i] = p;
+        });
+      }
+      return Promise.all(out);
     },
     peek: (key) => urls.get(key) ?? null,
     prime(key, blob, replace = false) {
