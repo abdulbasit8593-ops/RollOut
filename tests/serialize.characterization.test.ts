@@ -1,18 +1,17 @@
 /**
- * Today's `serialize()` — the ONE shape every save, export and agent read
- * of the open canvas starts from — frozen before the canvas rebuild
- * changes it (rebuild step P02; tests only). What it does today:
+ * `serialize()` — the ONE shape every save, export and agent read of the
+ * open canvas starts from (pinned by rebuild step P02; the transient-key pins
+ * changed on purpose in step C3, SCHEMA_VERSION 11). What it does:
  *   - eight keys, in this order: projectId, schemaVersion, id, name,
  *     viewport, nodes, edges, updatedAt; nothing of the undo history / rev;
- *   - the node and edge ARRAYS are the store's own (same references, no
- *     copy, no filtering): React Flow's transient keys — selected, dragging,
- *     resizing, measured, handles — ride along into the saved document;
+ *   - the node and edge arrays are NEW arrays of `persistedNode` /
+ *     `persistedEdge`: React Flow's transient keys — selected, dragging,
+ *     resizing, measured, internals, positionAbsolute, handles on a node,
+ *     selected on an edge — never reach the saved document; a node or edge
+ *     that carries none is the store's own object (no copy for nothing);
  *   - schemaVersion is always the current SCHEMA_VERSION, whatever the loaded
  *     document said; updatedAt is the clock at the call;
  *   - with no canvas id it invents a fresh one per call and never stores it.
- * The rebuild (content-only rev, declared geometry) changes the transient
- * keys on purpose; that step updates the "transient keys" pins here in the
- * same commit.
  */
 import type { Edge, Node } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,43 +67,52 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("serialize() today", () => {
-  it("eight keys in a fixed order; the store's own arrays and viewport (no copy); the current schema version; updatedAt = now", () => {
+describe("serialize()", () => {
+  it("eight keys in a fixed order; new node / edge arrays, the store's own objects where nothing is transient; the current schema version; updatedAt = now", () => {
     const store = createCanvasStore();
     const doc = DOC();
     store.getState().loadDoc(doc);
     const out = store.getState().serialize();
     expect(Object.keys(out)).toEqual(["projectId", "schemaVersion", "id", "name", "viewport", "nodes", "edges", "updatedAt"]);
-    expect(out.nodes).toBe(doc.nodes); // the same array the document was loaded with
-    expect(out.edges).toBe(doc.edges);
+    expect(out.nodes).not.toBe(doc.nodes); // C3: persistedNode per node
+    expect(out.edges).not.toBe(doc.edges);
+    expect(out.nodes[2]).toBe(doc.nodes[2]); // w1 carries no transient key: the same object
+    expect(out.edges[1]).toBe(doc.edges[1]); // e2 is not selected: the same object
+    expect(out.nodes[0]).not.toBe(doc.nodes[0]); // t1 had transient keys: a copy without them
     expect(out.viewport).toBe(doc.viewport);
     expect(out).toMatchObject({ projectId: "p-ser", schemaVersion: SCHEMA_VERSION, id: "c-ser", name: "Serialize me", updatedAt: Date.parse("2026-09-26T12:00:00Z") });
   });
 
-  it("transient keys: selected / dragging / resizing / measured / handles on nodes and selected on edges are SAVED as they are", () => {
+  it("transient keys: selected / dragging / resizing / measured / handles on nodes and selected on edges are NEVER saved; every other key is (C3)", () => {
     const store = createCanvasStore();
     store.getState().loadDoc(DOC());
     const out = store.getState().serialize();
-    expect(out.nodes).toEqual(NODES()); // byte for byte, every transient key included
-    expect(out.edges).toEqual(EDGES());
+    const TRANSIENT = ["selected", "dragging", "resizing", "measured", "internals", "positionAbsolute", "handles"];
+    const expectedNodes = NODES().map((n) => Object.fromEntries(Object.entries(n).filter(([k]) => !TRANSIENT.includes(k))));
+    expect(out.nodes).toEqual(expectedNodes); // byte for byte, minus the session keys
+    expect(out.edges).toEqual(EDGES().map(({ selected: _s, ...e }) => e));
     const t1 = out.nodes.find((n) => n.id === "t1")!;
-    expect(Object.keys(t1).sort()).toEqual(["data", "dragging", "height", "id", "measured", "position", "resizing", "selected", "type", "width", "zIndex"]);
-    expect(out.nodes.find((n) => n.id === "a1")!.handles).toHaveLength(1);
-    expect(out.edges[0].selected).toBe(true);
+    expect(Object.keys(t1)).toEqual(["id", "type", "position", "width", "height", "zIndex", "data"]); // the order kept
+    for (const n of out.nodes) for (const k of TRANSIENT) expect(k in n, `${n.id}.${k}`).toBe(false);
+    for (const e of out.edges) expect("selected" in e, e.id).toBe(false);
   });
 
-  it("what React Flow writes lands in the next save: a selection, a measurement, a drag frame", () => {
+  it("what React Flow writes stays in the session: a selection, a measurement, a drag frame never reach the save; the store still has them", () => {
     const store = createCanvasStore();
     store.getState().loadDoc(DOC());
     store.getState().onNodesChange([{ type: "select", id: "a1", selected: true }]);
     store.getState().onNodesChange([{ type: "dimensions", id: "w1", dimensions: { width: 301, height: 199 } }]);
     store.getState().onNodesChange([{ type: "position", id: "t1", position: { x: 15, y: 25 }, dragging: true }]);
     const out = store.getState().serialize();
-    expect(out.nodes.find((n) => n.id === "a1")!.selected).toBe(true);
-    expect(out.nodes.find((n) => n.id === "w1")!.measured).toEqual({ width: 301, height: 199 });
+    expect("selected" in out.nodes.find((n) => n.id === "a1")!).toBe(false);
+    expect("measured" in out.nodes.find((n) => n.id === "w1")!).toBe(false);
     const t1 = out.nodes.find((n) => n.id === "t1")!;
-    expect(t1.position).toEqual({ x: 15, y: 25 });
-    expect(t1.dragging).toBe(true);
+    expect(t1.position).toEqual({ x: 15, y: 25 }); // the position is content (the save writes where the card is)
+    expect("dragging" in t1).toBe(false);
+    const live = store.getState().nodes;
+    expect(live.find((n) => n.id === "a1")!.selected).toBe(true);
+    expect(live.find((n) => n.id === "w1")!.measured).toEqual({ width: 301, height: 199 });
+    expect(live.find((n) => n.id === "t1")!.dragging).toBe(true);
   });
 
   it("no undo history, no rev, no store-only fields; the viewport a pan wrote", () => {

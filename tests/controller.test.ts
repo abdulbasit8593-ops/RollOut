@@ -5,7 +5,7 @@
  * open that foreign canvas.
  */
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useProjects } from "../src/projects/projectsStore";
 import { useApp } from "../src/state/appStore";
 import { canvasStore } from "../src/state/canvasStore";
@@ -98,5 +98,47 @@ describe("canvas.saved / canvas.opened (Phase 3)", () => {
     expect(got).toHaveLength(before);
     off();
     p.closeProject();
+  });
+});
+
+describe("autosave reads content-only rev (C3)", () => {
+  it("after an open: selections, measurements, drag frames, edge remaps and an equal view never save; a view move saves 8 s after, never mid-gesture", async () => {
+    const { switchToCanvas } = await import("../src/state/controller");
+    const p = useProjects.getState();
+    const a = (await p.createProject("Rev", "Ai UGC"))!;
+    p.openProject(a);
+    const storage = getStorage();
+    await storage.saveCanvas(doc("cR0", a));
+    await storage.saveCanvas(doc("cR1", a, [{ id: "n1", type: "text", position: { x: 0, y: 0 }, data: { text: "x" } }]));
+    await storage.setIndex({ order: ["cR0", "cR1"], activeId: "cR0" });
+    useApp.getState().setCanvases((await storage.listCanvases()).filter((m) => m.projectId === a), "cR0");
+    canvasStore.getState().loadDoc((await storage.loadCanvas("cR0"))!);
+    await switchToCanvas("cR1");
+    const save = vi.spyOn(storage, "saveCanvas").mockResolvedValue(undefined as never);
+    vi.useFakeTimers();
+    try {
+      const st = () => canvasStore.getState();
+      st().onNodesChange([{ type: "select", id: "n1", selected: true }]);
+      st().onNodesChange([{ type: "dimensions", id: "n1", dimensions: { width: 220, height: 80 } }]);
+      st().onNodesChange([{ type: "position", id: "n1", position: { x: 5, y: 5 }, dragging: true }]);
+      st().refreshEdges();
+      st().setViewport({ ...st().viewport }); // React Flow's onMoveEnd after an open: the same view, a new object
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(save).not.toHaveBeenCalled();
+
+      useApp.getState().setInteracting(true); // a pan is running
+      st().setViewport({ x: 40, y: 0, zoom: 1 });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(save).not.toHaveBeenCalled(); // due mid-gesture: waits
+      useApp.getState().setInteracting(false);
+      await vi.advanceTimersByTimeAsync(8_500);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0][0].viewport).toEqual({ x: 40, y: 0, zoom: 1 });
+    } finally {
+      vi.useRealTimers();
+      save.mockRestore();
+      canvasStore.getState().reset();
+      p.closeProject();
+    }
   });
 });

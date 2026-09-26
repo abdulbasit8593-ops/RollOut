@@ -197,6 +197,7 @@ export function onNodeDragStart(_e: unknown, node: Node): void {
 
 export function onNodeDragStop(e: unknown, node: Node): void {
   useApp.getState().setInteracting(false);
+  canvasStore.getState().commitDrag(); // C3: the drag's end is the content change (a no-op when React Flow already released it)
   // 2026-09-17: a card released over the timeline strip under the canvas DROPS there (the strip's own event; the plugin listens) and stays where it was
   const me = e as { clientX?: number; clientY?: number };
   if (typeof me.clientX !== "number" || typeof me.clientY !== "number") return;
@@ -234,6 +235,7 @@ export function onSelectionDragStart(): void {
 
 export function onSelectionDragStop(): void {
   useApp.getState().setInteracting(false);
+  canvasStore.getState().commitDrag();
 }
 
 /**

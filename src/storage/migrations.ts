@@ -33,11 +33,20 @@
  * edges on a port that does not exist. The rule is now decided by the target's
  * MANIFEST (`repairTargetHandle`) and runs on every load, so a canvas the old
  * rule damaged heals on its next open — and one whose target type is not
- * registered yet (a plugin switched off) heals on the first open after.
+ * registered yet (a plugin switched off) heals on the first open after ·
+ * 11 = transient React Flow state is never document data (rebuild step C3):
+ * `selected`, `dragging`, `resizing`, `measured`, `internals`,
+ * `positionAbsolute` and `handles` leave every node and `selected` every edge
+ * (`TRANSIENT_NODE_KEYS` / `TRANSIENT_EDGE_KEYS` in src/state/contentRev.ts —
+ * the one list `serialize()` also strips). Unconditional and idempotent, like
+ * the zIndex strip; nothing else of a node or edge changes. The selection no
+ * longer survives a reload (it is session state), and `measured` / `handles`
+ * are re-derived by React Flow (and, later, by the declared geometry).
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
 import { getNodeType } from "../kernel/registry/nodeTypes";
+import { persistedEdge, persistedNode } from "../state/contentRev";
 
 /**
  * The target handle an edge should carry, decided by the target type's
@@ -98,7 +107,9 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   widenGens(out.nodes as { type?: string; width?: number | string }[]);
   out = {
     ...out,
-    nodes: out.nodes.map((n) => {
+    nodes: out.nodes.map((raw) => {
+      // v11: React Flow's transient keys are session state (unconditional, idempotent)
+      const n = persistedNode(raw);
       let next = n.zIndex ? { ...n, zIndex: 0 } : n;
       // results saved before stable ordering get seq by original array order
       const isResult = next.type === "genImage" || next.type === "genVideo";
@@ -119,7 +130,8 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
       if (isResult) seqFill = Math.max(seqFill + 1, (next.data as { seq?: number }).seq! + 1);
       return next;
     }),
-    edges: out.edges.map((e) => {
+    edges: out.edges.map((stored) => {
+      const e = persistedEdge(stored); // v11: an edge's selection is session state
       const raw = (e.data ?? {}) as Record<string, unknown>;
       // v4: spawnGens (pre-Phase-2) stored the HANDLE id in data.slot; the
       // typed value is "first" | "last" | absent.

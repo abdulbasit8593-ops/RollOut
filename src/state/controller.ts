@@ -9,13 +9,13 @@
  *   -> poster saved to storage + primed as an object URL
  *   -> canvasStore.hydrateAsset flips the card to "ready"
  */
-import type { XYPosition } from "@xyflow/react";
+import type { Viewport, XYPosition } from "@xyflow/react";
 import { libraryAccess } from "./libraryAccess";
 import { useApp } from "./appStore";
 import { eventHub } from "../kernel/events/hub";
 import { workPending } from "../kernel/events/work";
 import { createRun, safeTransition } from "../kernel/runs/runRegistry";
-import { canvasStore } from "./canvasStore";
+import { canvasStore, sameViewport } from "./canvasStore";
 import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
@@ -41,12 +41,31 @@ const AUTOSAVE_MS = 1500;
 /** a pan / zoom alone is saved on a slow timer — it never adds up to a save burst while the user moves around (2026-09-18) */
 const VIEWPORT_SAVE_MS = 8000;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** what the armed timer is for: a content save is never pushed back by a view move */
+let savePending: "content" | "viewport" | null = null;
 let lastSavedRev = 0;
-let lastSavedViewport: unknown = null;
+let lastSavedViewport: Viewport | null = null;
 
 function scheduleSave(ms = AUTOSAVE_MS): void {
   if (saveTimer) clearTimeout(saveTimer);
+  savePending = "content";
   saveTimer = setTimeout(() => void saveNow(), ms);
+}
+
+/**
+ * A view-only save (C3): VIEWPORT_SAVE_MS after the LAST view move, and never while a pan / zoom / drag is
+ * running (`useApp.interacting`) — a timer that comes due mid-gesture waits another VIEWPORT_SAVE_MS (the
+ * gesture's own end moves the view and re-arms it anyway). Never replaces an armed content save.
+ */
+function scheduleViewportSave(): void {
+  if (saveTimer && savePending === "content") return;
+  if (saveTimer) clearTimeout(saveTimer);
+  savePending = "viewport";
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (useApp.getState().interacting) scheduleViewportSave();
+    else void saveNow();
+  }, VIEWPORT_SAVE_MS);
 }
 
 export async function saveNow(): Promise<void> {
@@ -54,8 +73,9 @@ export async function saveNow(): Promise<void> {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  savePending = null;
   const s = canvasStore.getState();
-  if (!s.id || (s.rev === lastSavedRev && s.viewport === lastSavedViewport)) return;
+  if (!s.id || (s.rev === lastSavedRev && sameViewport(s.viewport, lastSavedViewport))) return; // C3: rev counts content only; a view is compared by value
   const doc = s.serialize();
   if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
   const t0 = performance.now();
@@ -77,11 +97,12 @@ export async function saveNow(): Promise<void> {
   );
 }
 
-// One subscription drives autosave for the whole app: content changes soon, a viewport move much later.
+// One subscription drives autosave for the whole app: content changes soon (rev counts content only, C3),
+// a viewport move much later and never mid-gesture.
 canvasStore.subscribe((s, prev) => {
   if (!s.id) return;
   if (s.rev !== prev.rev) scheduleSave();
-  else if (s.viewport !== prev.viewport && !saveTimer) scheduleSave(VIEWPORT_SAVE_MS);
+  else if (!sameViewport(s.viewport, prev.viewport)) scheduleViewportSave();
 });
 
 /* --------------------------- canvas lifecycle -------------------------- */

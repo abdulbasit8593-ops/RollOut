@@ -19,13 +19,14 @@ import {
   type Viewport,
   type XYPosition,
 } from "@xyflow/react";
-import { createStore, type StoreApi } from "zustand/vanilla";
+import { createStore, type StateCreator, type StoreApi } from "zustand/vanilla";
 import { useStore as useZustand } from "zustand";
 import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData, type LegacyGenKind } from "../types";
 import { noteSnapshot } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { perf } from "../debug/perf";
 import { bindCanvasIndex } from "./canvasIndex";
+import { commitContent, contentDiff, persistedEdge, persistedNode, type Committed, type ContentState } from "./contentRev";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
@@ -63,7 +64,13 @@ export interface CanvasState {
   viewport: Viewport;
   past: Snap[];
   future: Snap[];
-  /** bumps on every persisted-worthy change; the controller autosaves on it */
+  /**
+   * Counts CONTENT changes (rebuild step C3): the store's setState derives it from `contentDiff` — one bump per
+   * write that changed a node's or edge's content, the order, the name or the project; never a selection, a
+   * measurement, a drag frame, an edge remap or a viewport move. The controller autosaves on it and
+   * `canvas.changed` announces it. `loadDoc` / `reset` set it to 0 (an explicit `rev` in a write resets the
+   * content baseline); no action ever writes it otherwise.
+   */
   rev: number;
 
   // React Flow plumbing
@@ -104,6 +111,9 @@ export interface CanvasState {
   /** shallow-remap edges so React Flow revalidates them (v12 drops edges
       added in the same tick as their nodes and never retries) */
   refreshEdges: () => void;
+  /** A drag ended: any node React Flow left with `dragging: true` (a pointer lost mid-drag) is released, so its
+   *  new position becomes content. A no-op when React Flow already sent `dragging: false`. */
+  commitDrag: () => void;
   duplicateSelected: () => void;
   selectAll: () => void;
   clearSelection: () => void;
@@ -121,13 +131,57 @@ export function defaultGenData(kind: GenKind | LegacyGenKind): GenNodeData {
   return defaultsFor(kind) as GenNodeData; // defaultsFor resolves v6 aliases
 }
 
+/** Two views are the same when x, y and zoom are (a React Flow onMoveEnd hands back a NEW object for the same view). */
+export function sameViewport(a: Viewport | null | undefined, b: Viewport | null | undefined): boolean {
+  return a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.zoom === b.zoom);
+}
+
 /** Structured deep copy — nodes/edges are plain JSON-ish objects. */
 function snap(nodes: Node[], edges: Edge[]): Snap {
   return structuredClone({ nodes, edges });
 }
 
+type SetState = StoreApi<CanvasState>["setState"];
+
+/**
+ * The store's ONE setState (every action and every outside `canvasStore.setState` goes through it): a write that
+ * carries `rev` is a new baseline (load / reset), anything else gets `rev + 1` when `contentDiff` says the
+ * content moved, and keeps `rev` otherwise.
+ */
+function contentRevSet(raw: SetState, get: () => CanvasState, committed: { current: Committed | null }): SetState {
+  return ((partial: CanvasState | Partial<CanvasState> | ((s: CanvasState) => CanvasState | Partial<CanvasState>), replace?: boolean) => {
+    const s = get();
+    const out = typeof partial === "function" ? partial(s) : partial;
+    if (out === s || out == null) return;
+    const write = (x: Partial<CanvasState>): void => (replace ? raw(x as CanvasState, true) : raw(x));
+    const next: ContentState = {
+      nodes: out.nodes ?? (replace ? [] : s.nodes),
+      edges: out.edges ?? (replace ? [] : s.edges),
+      name: "name" in out ? (out.name as string) : s.name,
+      projectId: "projectId" in out ? out.projectId : s.projectId,
+    };
+    if ("rev" in out) {
+      committed.current = commitContent(next); // a load / reset: the new baseline, at the rev it names
+      write(out);
+      return;
+    }
+    const d = contentDiff((committed.current ??= commitContent(s)), next);
+    const bumped = s.rev + 1;
+    write(d.changed ? { ...out, rev: bumped } : out);
+  }) as SetState;
+}
+
+/** The middleware that installs `contentRevSet` as the store's setState — for the actions AND for `api.setState`. */
+function withContentRev(creator: StateCreator<CanvasState>): StateCreator<CanvasState> {
+  return (rawSet, get, api) => {
+    const set = contentRevSet(rawSet, get, { current: null });
+    api.setState = set;
+    return creator(set, get, api);
+  };
+}
+
 export function createCanvasStore(): StoreApi<CanvasState> {
-  return createStore<CanvasState>((set, get) => ({
+  return createStore<CanvasState>(withContentRev((set, get) => ({
     id: null,
     name: "Canvas 1",
     projectId: undefined,
@@ -142,17 +196,17 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       let measured = 0;
       for (const c of changes) if (c.type === "dimensions") measured++;
       if (measured) perf.count("rfDimensionChanges", measured); // the bench's tab-return / open probe: how many nodes React Flow re-measured
-      set((s) => ({ nodes: applyNodeChanges(changes, s.nodes), rev: s.rev + 1 }));
+      set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) }));
     },
     onEdgesChange: (changes) =>
-      set((s) => ({ edges: applyEdgeChanges(changes, s.edges), rev: s.rev + 1 })),
+      set((s) => ({ edges: applyEdgeChanges(changes, s.edges) })),
     onConnect: (conn) => {
       const edge = buildEdgeForConnection(conn, get().nodes);
       if (!edge) return;
       // one connection per (source, target, kind, slot) — the registry's capacity rule (Phase 6, H8)
       if (capacityConflicts(edge, get().edges, get().nodes.find((n) => n.id === edge.target)?.type).duplicate) return;
       get().snapshot();
-      set((s) => ({ edges: [...s.edges, edge], rev: s.rev + 1 }));
+      set((s) => ({ edges: [...s.edges, edge] }));
       notifyEdgeCreated(edge); // genFeature's listener — its microtask is queued FIRST, so it runs before hub subscribers (E6)
       if (!get().id) return; // factory stores (tests) stay silent, like canvas.changed and node.statusChanged
       eventHub.emit(
@@ -168,17 +222,16 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         get().id ? { canvasId: get().id! } : undefined,
       );
     },
-    setViewport: (v) => set({ viewport: v }), // 2026-09-18: a pan / zoom is not a content change — no rev, no canvas.changed, no autosave burst (the controller saves the viewport on its own slow timer)
+    setViewport: (v) => set((s) => (sameViewport(s.viewport, v) ? s : { viewport: v })), // C3: an equal view (React Flow's onMoveEnd after an open restores it) is no write at all; 2026-09-18: a pan / zoom is not a content change — no rev, no canvas.changed, no autosave burst (the controller saves the viewport on its own slow timer)
 
     mutate: (fn, opts) => {
       if (opts?.snapshot !== false) get().snapshot();
       const draft = { nodes: [...get().nodes], edges: [...get().edges] };
       const out = fn(draft) ?? draft;
-      set((s) => ({ nodes: out.nodes, edges: out.edges, rev: s.rev + 1 }));
+      set({ nodes: out.nodes, edges: out.edges });
     },
     updateNodeData: (nodeId, patch) =>
       set((s) => ({
-        rev: s.rev + 1,
         nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n)),
       })),
 
@@ -198,7 +251,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           future: [...s.future, snap(s.nodes, s.edges)],
           nodes: prev.nodes,
           edges: prev.edges,
-          rev: s.rev + 1,
         };
       }),
     redo: () =>
@@ -210,11 +262,10 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           past: [...s.past, snap(s.nodes, s.edges)],
           nodes: next.nodes,
           edges: next.edges,
-          rev: s.rev + 1,
         };
       }),
 
-    rename: (name) => set((s) => ({ name: name.trim() || s.name, rev: s.rev + 1 })),
+    rename: (name) => set((s) => ({ name: name.trim() || s.name })),
 
     addGenNode: (kind, pos) => {
       get().snapshot();
@@ -229,7 +280,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         data: defaultGenData(type as GenKind),
         width: 380,
       };
-      set((s) => ({ nodes: [...s.nodes, node], rev: s.rev + 1 }));
+      set((s) => ({ nodes: [...s.nodes, node] }));
       return node.id;
     },
 
@@ -244,7 +295,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       };
       set((s) => ({
         nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node],
-        rev: s.rev + 1,
       }));
       return node.id;
     },
@@ -274,7 +324,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         existingPaths.add(f.path);
         return { id, type: "asset", position: spots[i], data, width: 170, height: 236 };
       });
-      set((s) => ({ nodes: [...s.nodes, ...nodes], rev: s.rev + 1 }));
+      set((s) => ({ nodes: [...s.nodes, ...nodes] }));
       return created;
     },
 
@@ -284,7 +334,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         if (cur !== patch.status) eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
       }
       set((s) => ({
-        rev: s.rev + 1,
         nodes: s.nodes.map((n) =>
           n.id === nodeId
             ? {
@@ -302,13 +351,18 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       if (!node || (node.data as { prompt?: string }).prompt === prompt) return;
       get().snapshot();
       set((s) => ({
-        rev: s.rev + 1,
         nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, prompt } } : n)),
       }));
     },
 
+    // C3: an edge remap is content-equal, so this bumps no rev and owes no save (it stays until the renderer switch, R)
     refreshEdges: () =>
-      set((st) => ({ rev: st.rev + 1, edges: st.edges.map((e) => ({ ...e })) })),
+      set((st) => ({ edges: st.edges.map((e) => ({ ...e })) })),
+
+    commitDrag: () => {
+      if (!get().nodes.some((n) => n.dragging)) return;
+      set((s) => ({ nodes: s.nodes.map((n) => (n.dragging ? { ...n, dragging: false } : n)) }));
+    },
 
     deleteSelected: () => {
       const { nodes, edges } = get();
@@ -318,7 +372,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       get().snapshot();
       const doomedEdgeIds = new Set(doomedEdges.map((e) => e.id));
       set((s) => ({
-        rev: s.rev + 1,
         nodes: s.nodes.filter((n) => !doomed.has(n.id)),
         edges: s.edges.filter((e) => !doomedEdgeIds.has(e.id)),
       }));
@@ -351,7 +404,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           selected: false,
         }));
       set((s) => ({
-        rev: s.rev + 1,
         nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...clones],
         edges: [...s.edges, ...edgeClones],
       }));
@@ -383,21 +435,22 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     serialize: () => {
       const s = get();
+      // C3 (SCHEMA_VERSION 11): React Flow's transient keys are session state, never document data
       return {
         projectId: get().projectId,
         schemaVersion: SCHEMA_VERSION,
         id: s.id ?? newId("canvas"),
         name: s.name,
         viewport: s.viewport,
-        nodes: s.nodes,
-        edges: s.edges,
+        nodes: s.nodes.map(persistedNode),
+        edges: s.edges.map(persistedEdge),
         updatedAt: Date.now(),
       };
     },
 
     reset: () =>
       set({ id: null, name: "Canvas 1", projectId: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 }),
-  }));
+  })));
 }
 
 /** The app's single live instance. Tests call createCanvasStore() themselves. */
@@ -421,12 +474,12 @@ export const canvasStore = createCanvasStore();
 // id set, compared on structure changes only — never a poolIds scan per drag frame).
 bindCanvasIndex(canvasStore);
 
-// Phase 3: the ONE canvas the app shows announces "rev moved" — throttled
-// (drags fire per pointer move, C9), gated on a stable id (loadDoc sets rev
-// back to 0 and changes the id; reset() clears it; the createCanvasStore()
-// test factory never reaches this subscription). It is NOT a content signal:
-// rev also bumps on selection clicks, rename, viewport moves, refreshEdges
-// and hydration.
+// Phase 3: the ONE canvas the app shows announces "its content changed" —
+// throttled (a stream of hydration writes, C9), gated on a stable id (loadDoc
+// sets rev back to 0 and changes the id; reset() clears it; the
+// createCanvasStore() test factory never reaches this subscription). Since
+// rebuild step C3 rev counts content only (contentRev.ts): a selection click,
+// a measurement, a drag frame, an edge remap or a viewport move never moves it.
 canvasStore.subscribe((s, prev) => {
   perf.count("storeUpdates"); // 2026-09-18: the HUD's store/s
   if (s.rev > prev.rev) perf.count("contentRevs"); // the autosave's signal, counted for the bench

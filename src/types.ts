@@ -18,7 +18,7 @@ import type { AdjustParams } from "./media/grade/schema";
  *      (stamp-only — a migration never invents them; absent = whole clip, 1×) ·
  *  8 = the colour grade DECLARED (FP1-3): media nodes may carry `adjust`
  *      (AdjustSchema; stamp-only; absent = identity). */
-export const SCHEMA_VERSION = 10; // 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
+export const SCHEMA_VERSION = 11; // 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand" | "zoom"; // zoom = Figma's Z tool (2026-09-16)

@@ -529,6 +529,24 @@
   pre-v10 damage on the Audio card / transcriber / sequence card); an
   unregistered target type is left alone. Never rewrite a handle on load by
   its name or a type id.
+- Content-only rev (the canvas rebuild, step C3; SCHEMA_VERSION 11):
+  canvasStore's ONE `setState` (the `withContentRev` middleware — the actions
+  AND `canvasStore.setState` go through it) derives `rev` from `contentDiff`
+  (src/state/contentRev.ts): one bump per write that changed content (add /
+  remove / reorder, a drag END, data / type / size, rename, undo / redo),
+  never for session state (a selection, a React Flow measurement, a drag
+  frame, an edge remap, a viewport move) — so `canvas.changed` is a content
+  signal and a selection never autosaves. No action writes `rev` by hand (a
+  write carrying `rev` is a baseline: `loadDoc` / `reset`; tests/canvasRev
+  greps for `rev: x.rev + 1`). React Flow's transient keys
+  (`TRANSIENT_NODE_KEYS`: selected, dragging, resizing, measured, internals,
+  positionAbsolute, handles; `selected` on an edge) are never document data:
+  `serialize()` writes `persistedNode` / `persistedEdge` and `migrateDoc`
+  strips them on every load. A drag's end calls `commitDrag()` (a pointer
+  lost mid-drag still saves). An equal view (same x / y / zoom, a new
+  object) is no store write (`sameViewport`); a view-only autosave comes
+  `VIEWPORT_SAVE_MS` after the LAST view move and never while
+  `useApp.interacting` (a timer due mid-gesture waits another period).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

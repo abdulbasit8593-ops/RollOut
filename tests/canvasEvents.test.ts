@@ -20,13 +20,13 @@ describe("canvas.changed", () => {
     vi.useRealTimers();
   });
 
-  it("a 3-second drag (300 rev bumps) yields ≤ ~10 events per second, the last one carries the final rev — and it means 'rev moved'", async () => {
+  it("3 seconds of content writes (300 rev bumps) yield ≤ ~10 events per second, the last one carries the final rev — it means 'content changed'", async () => {
     vi.useFakeTimers();
-    canvasStore.getState().loadDoc(doc("c-drag"));
+    canvasStore.getState().loadDoc({ ...doc("c-drag"), nodes: [{ id: "t", type: "text", position: { x: 0, y: 0 }, data: { text: "" } }] });
     const got: { canvasId: string; rev: number }[] = [];
     const off = eventHub.on("canvas.changed", (e) => got.push(e.payload as { canvasId: string; rev: number }));
     for (let i = 0; i < 300; i++) {
-      canvasStore.getState().refreshEdges(); // a rev bump — "rev moved", not "content changed" (a viewport move no longer bumps rev, 2026-09-18)
+      canvasStore.getState().updateNodeData("t", { text: `typed ${i}` }); // a content write — one rev bump each (C3: rev counts content only)
       vi.advanceTimersByTime(10);
     }
     eventHub.flushThrottled();
@@ -51,6 +51,41 @@ describe("canvas.changed", () => {
     eventHub.flushThrottled();
     await Promise.resolve();
     expect(got).toEqual([{ canvasId: "c-gate", rev: expect.any(Number), reason: "store" }]);
+    off();
+  });
+});
+
+describe("canvas.changed is a content signal (C3)", () => {
+  afterEach(() => eventHub.flushThrottled());
+
+  it("a selection click, a measurement, a drag frame, an edge remap and a viewport move emit nothing; the drag's end emits once", async () => {
+    canvasStore.getState().loadDoc({
+      ...doc("c-content"),
+      nodes: [
+        { id: "a", type: "text", position: { x: 0, y: 0 }, data: { text: "a" } },
+        { id: "b", type: "text", position: { x: 300, y: 0 }, data: { text: "b" } },
+      ],
+      edges: [{ id: "e", source: "a", target: "b", type: "flow", data: { kind: "note" } }],
+    });
+    const got: unknown[] = [];
+    const off = eventHub.on("canvas.changed", (e) => got.push(e.payload));
+    const st = () => canvasStore.getState();
+    st().onNodesChange([{ type: "select", id: "a", selected: true }]);
+    st().onEdgesChange([{ type: "select", id: "e", selected: true }]);
+    st().onNodesChange([{ type: "dimensions", id: "b", dimensions: { width: 220, height: 140 } }]);
+    st().onNodesChange([{ type: "position", id: "a", position: { x: 5, y: 5 }, dragging: true }]);
+    st().refreshEdges();
+    st().setViewport({ x: 9, y: 9, zoom: 2 });
+    st().clearSelection();
+    st().selectAll();
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got).toEqual([]);
+    expect(st().rev).toBe(0);
+    st().onNodesChange([{ type: "position", id: "a", position: { x: 6, y: 6 }, dragging: false }]);
+    eventHub.flushThrottled();
+    await Promise.resolve();
+    expect(got).toEqual([{ canvasId: "c-content", rev: 1, reason: "store" }]);
     off();
   });
 });

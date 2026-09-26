@@ -10,7 +10,7 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 10", () => expect(SCHEMA_VERSION).toBe(10)); // 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 11", () => expect(SCHEMA_VERSION).toBe(11)); // 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
@@ -226,7 +226,7 @@ describe("migrations: v10 the edge repair (a target handle names a port the targ
     } as unknown as CanvasDoc;
     const input = structuredClone(doc);
     const out = migrateDoc(doc);
-    expect(out.schemaVersion).toBe(10);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const handles = Object.fromEntries(out.edges.map((e) => [e.id, e.targetHandle]));
     expect(handles).toEqual({ e1: "in", e2: "in", e3: "ref", e4: "frameFirst", e5: "in", e6: null, e7: "ref", e8: "note" });
     // only targetHandle can move: every other field of every edge is byte-identical
@@ -241,5 +241,74 @@ describe("migrations: v10 the edge repair (a target handle names a port the targ
     const out = migrateDoc(doc);
     expect(out.nodes[1].type).toBe("flow.videoGen");
     expect(out.edges[0].targetHandle).toBe("ref");
+  });
+});
+
+describe("migrations: v11 transient React Flow state is never document data", () => {
+  // a v9 document as the old serialize() saved it: React Flow's session keys rode along
+  const v9 = (): CanvasDoc =>
+    ({
+      schemaVersion: 9,
+      id: "c11",
+      name: "c11",
+      projectId: "p",
+      viewport: { x: 1, y: 2, zoom: 0.5 },
+      updatedAt: 7,
+      nodes: [
+        {
+          id: "t",
+          type: "text",
+          position: { x: 10, y: 20 },
+          width: 220,
+          selected: true,
+          dragging: true,
+          resizing: false,
+          measured: { width: 220, height: 141 },
+          internals: { z: 3 },
+          positionAbsolute: { x: 10, y: 20 },
+          handles: [{ id: "note-out", type: "source", position: "right", x: 1, y: 2, width: 6, height: 6 }],
+          data: { text: "keep me", nested: { deep: [1, "two"] } },
+        },
+        { id: "a", type: "asset", position: { x: 400, y: 0 }, width: 272, height: 189, data: { kind: "video", status: "ready", name: "clip.mp4", path: "C:/clip.mp4" } },
+        { id: "w", type: "weather.card", position: { x: 0, y: 500 }, selected: false, measured: { width: 1, height: 1 }, data: { anything: true } },
+      ],
+      edges: [
+        { id: "e1", source: "t", sourceHandle: "note-out", target: "a", targetHandle: "note", type: "flow", selected: true, data: { kind: "note", deletable: true, tone: "normal" } },
+        { id: "e2", source: "a", target: "w", targetHandle: "in", type: "flow", data: { kind: "ref", deletable: true, tone: "normal" } },
+      ],
+    }) as unknown as CanvasDoc;
+  const NODE_KEYS = ["selected", "dragging", "resizing", "measured", "internals", "positionAbsolute", "handles"];
+
+  it("strips the transient keys from every node and `selected` from every edge; every other field is byte-identical", () => {
+    const input = v9();
+    const out = migrateDoc(structuredClone(input));
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
+    for (const n of out.nodes) for (const k of NODE_KEYS) expect(k in n, `${n.id}.${k}`).toBe(false);
+    for (const e of out.edges) expect("selected" in e, e.id).toBe(false);
+    // the input minus those keys, JSON-compared (JSON drops the undefined targetHandle the edge defaults add)
+    const expected = structuredClone(input) as unknown as { nodes: Record<string, unknown>[]; edges: Record<string, unknown>[]; schemaVersion: number };
+    for (const n of expected.nodes) for (const k of NODE_KEYS) delete n[k];
+    for (const e of expected.edges) delete e.selected;
+    expected.schemaVersion = SCHEMA_VERSION;
+    expect(JSON.parse(JSON.stringify(out))).toEqual(JSON.parse(JSON.stringify(expected)));
+    // the unknown type (I20) loses only its session keys; its data is the same object
+    expect(out.nodes[2]).toEqual({ id: "w", type: "weather.card", position: { x: 0, y: 500 }, data: { anything: true } });
+  });
+
+  it("is idempotent (migrateDoc twice = once) and never adds a key", () => {
+    const once = migrateDoc(v9());
+    const twice = migrateDoc(structuredClone(once));
+    expect(twice).toEqual(once);
+    const input = v9();
+    const out = migrateDoc(structuredClone(input));
+    out.nodes.forEach((n, i) => {
+      for (const k of Object.keys(n)) expect(k in (input.nodes[i] as object), `${n.id} gained ${k}`).toBe(true);
+    });
+  });
+
+  it("a node without transient keys keeps its identity through the strip (no copy for nothing)", () => {
+    const doc = migrateDoc(base(11, [{ id: "a", type: "asset", position: { x: 0, y: 0 }, data: { kind: "image", status: "ready" } }]));
+    const again = migrateDoc(doc);
+    expect(again.nodes[0]).toBe(doc.nodes[0]);
   });
 });
