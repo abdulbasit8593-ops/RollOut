@@ -7,7 +7,8 @@
  * with a bar graph of the last second's frame times, and the DEV / PROD badge
  * — judge smoothness on PROD), the app (store / hub / saves per second, heap,
  * DOM, media elements), the declared counters per second (every name in
- * perf.ts COUNTERS the row above does not show), the canvas (nodes, edges,
+ * perf.ts COUNTERS the row above does not show) and `media q` (the media
+ * scheduler's waiting / running jobs right now — 0/0 while idle), the canvas (nodes, edges,
  * zoom, ingest, waveforms, drag), and the SLOWEST things of the last ten
  * seconds — commands with their duration, canvas opens, sequence loads,
  * poster sweeps, LOD flips, long tasks — so a hitch has a name, not just a
@@ -22,6 +23,8 @@ import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import { ingestStats } from "../state/controller";
 import { peaksCacheSize } from "../media/waveform";
+import { mediaScheduler } from "../media/mediaWiring";
+import { describeMediaQueue, mediaQueueTotals } from "../kernel/media/mediaService";
 import { run } from "../commands/ui";
 import { keyOf } from "../shortcuts/keymap";
 
@@ -44,6 +47,17 @@ function Cell({ label, value, t = "dim", title }: { label: string; value: string
       <b className={`hud-v ${t}`}>{value}</b>
     </span>
   );
+}
+
+/** the media scheduler's queue right now (read once a second, with the snapshot) */
+interface MediaQueueView {
+  queued: number;
+  running: number;
+  detail: string;
+}
+function readMediaQueue(): MediaQueueView {
+  const s = mediaScheduler.stats();
+  return { ...mediaQueueTotals(s), detail: describeMediaQueue(s) };
 }
 
 function Zoom() {
@@ -93,6 +107,7 @@ export function DebugHud() {
   const onCanvas = useApp((s) => s.view === "canvas");
   const [snap, setSnap] = useState<PerfSnapshot>(perf.snapshot);
   const [counts, setCounts] = useState({ nodes: 0, edges: 0, pending: 0, peaks: 0 });
+  const [mq, setMq] = useState<MediaQueueView>(readMediaQueue);
   useEffect(() => {
     if (!on) {
       perf.stop();
@@ -103,6 +118,7 @@ export function DebugHud() {
       setSnap(s);
       const cs = canvasStore.getState();
       setCounts({ nodes: cs.nodes.length, edges: cs.edges.length, pending: ingestStats().pending, peaks: peaksCacheSize() });
+      setMq(readMediaQueue());
     });
     return () => {
       off();
@@ -139,6 +155,12 @@ export function DebugHud() {
         {COUNTER_ROW.map((c) => (
           <Cell key={c} label={c} value={String(snap.counters[c])} t={snap.counters[c] ? "warn" : "dim"} />
         ))}
+        <Cell
+          label="media q"
+          value={`${mq.queued}/${mq.running}`}
+          t={mq.queued + mq.running === 0 ? "dim" : tone(mq.queued, 50, 200)}
+          title={`the media scheduler right now: waiting / running jobs (0/0 while idle — nothing then asks for a frame). Per lane, waiting/running: ${mq.detail}`}
+        />
       </div>
       <div className="hud-row">
         <Cell label="nodes" value={`${counts.nodes} · ${counts.edges}e`} title="cards · edges on the open canvas" />

@@ -34,7 +34,7 @@ export const COUNTERS = [
   "rfDimensionChanges",
   /** Terminal store notifications */
   "termNotifies",
-  /** media jobs queued (wired when the media scheduler lands) */
+  /** media jobs queued (src/media/mediaWiring.ts: the app media scheduler counts one per job it creates) */
   "mediaQueued",
 ] as const;
 export type CounterName = (typeof COUNTERS)[number];

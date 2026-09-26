@@ -9,7 +9,7 @@
 import "fake-indexeddb/auto";
 import { useTimeline } from "../src/plugins/studio/timeline/store";
 import { afterEach, describe, expect, it } from "vitest";
-import { createMediaService } from "../src/kernel/media/mediaService";
+import { createMediaService, emptySchedulerStats } from "../src/kernel/media/mediaService";
 import { readyVideoPool, type PoolNode } from "../src/kernel/media/pool";
 import type { PluginMedia } from "../src/kernel/plugins/context";
 import type { MediaHandle } from "../src/kernel/protocol/media";
@@ -267,7 +267,7 @@ describe("sequence playback", () => {
       posterUrl: async () => null,
       meta: async () => null,
       pool: () => readyVideoPool(PLAY_NODES),
-      stats: () => ({ urls: 0, blobBytesEstimate: 0, foreignUrls: 0, probeCacheHits: 0, probeCacheMisses: 0, urlCacheHits: 0, urlCacheMisses: 0, activeVideoSlots: 0, peakVideoSlots: 0, gradeBakeMs: 0, gradeFrameMs: 0, gradedPosters: 0, gradeContexts: 0 }),
+      stats: () => ({ urls: 0, blobBytesEstimate: 0, foreignUrls: 0, probeCacheHits: 0, probeCacheMisses: 0, urlCacheHits: 0, urlCacheMisses: 0, activeVideoSlots: 0, peakVideoSlots: 0, gradeBakeMs: 0, gradeFrameMs: 0, gradedPosters: 0, gradeContexts: 0, scheduler: emptySchedulerStats() }),
       useUrl: () => null, // FP1-6: the SDK's media URL hook (a test host answers null)
     };
     const host = createPluginHost({

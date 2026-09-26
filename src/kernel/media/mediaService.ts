@@ -12,6 +12,7 @@ import type { MediaHandle, MediaMeta } from "../protocol/media";
 import { readyVideoPool, type PoolEntry, type PoolNode } from "./pool";
 import { urlCache as defaultUrlCache, type UrlCache } from "./urlCache";
 import { videoSlotStats } from "./videoSlots";
+import { LANES, type Lane, type SchedulerStats } from "./scheduler";
 
 export interface MediaStats {
   /** blob-store keys with a live object URL */
@@ -36,6 +37,36 @@ export interface MediaStats {
   gradedPosters: number;
   /** FP1-3: WebGL contexts the grade pipeline created — I17 says this reads ≤ 1 */
   gradeContexts: number;
+  /** the media scheduler's queue: queued / running per lane, parked (no handler yet), done / failed / cancelled, flushes — zeros when unwired */
+  scheduler: SchedulerStats;
+}
+
+/** a scheduler's stats with nothing in it (the unwired service) */
+export function emptySchedulerStats(): SchedulerStats {
+  const lanes = (): Record<Lane, number> => ({ io: 0, encode: 0, gpu: 0, decode: 0, worker: 0 });
+  return { queued: lanes(), running: lanes(), parked: 0, done: 0, failed: 0, cancelled: 0, flushes: 0 };
+}
+
+/** the HUD's `media q` cell (pure): waiting jobs (queued + parked) / running jobs, every lane together */
+export function mediaQueueTotals(s: SchedulerStats): { queued: number; running: number } {
+  let queued = s.parked;
+  let running = 0;
+  for (const lane of LANES) {
+    queued += s.queued[lane];
+    running += s.running[lane];
+  }
+  return { queued, running };
+}
+
+/** the per-lane breakdown a tooltip shows (pure): "io 2/6 · encode 0/1 · … · parked 3" (queued/running per lane) */
+export function describeMediaQueue(s: SchedulerStats): string {
+  const lanes = LANES.map((lane) => `${lane} ${s.queued[lane]}/${s.running[lane]}`).join(" · ");
+  return `${lanes} · parked ${s.parked} · done ${s.done} · failed ${s.failed} · cancelled ${s.cancelled}`;
+}
+
+/** the part of the scheduler the service reads (the app injects `mediaScheduler` from src/media/mediaWiring.ts) */
+export interface SchedulerStatsSource {
+  stats(): SchedulerStats;
 }
 
 /** What the grade pipeline (src/media/grade/gradeStats.ts) plugs in — the kernel never imports it. */
@@ -61,6 +92,8 @@ export interface MediaServiceDeps {
   poolNodes: (() => readonly PoolNode[]) | null;
   /** FP1-3: the grade pipeline's counters (zeros when unwired) */
   gradeStats: (() => GradeStatsView) | null;
+  /** the app media scheduler — its lanes ride stats().scheduler */
+  scheduler: SchedulerStatsSource | null;
 }
 
 export interface MediaService {
@@ -83,6 +116,7 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
     probe: deps.probe ?? null,
     poolNodes: deps.poolNodes ?? null,
     gradeStats: deps.gradeStats ?? null,
+    scheduler: deps.scheduler ?? null,
   };
   const svc: MediaService = {
     configure(patch) {
@@ -129,6 +163,7 @@ export function createMediaService(deps: Partial<MediaServiceDeps> = {}): MediaS
         gradeFrameMs: g.frameMs,
         gradedPosters: g.posters,
         gradeContexts: g.contexts,
+        scheduler: d.scheduler?.stats() ?? emptySchedulerStats(),
       };
     },
   };

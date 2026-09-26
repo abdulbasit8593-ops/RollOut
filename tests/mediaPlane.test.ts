@@ -564,10 +564,14 @@ describe("instruments (P5.5 gate): system.snapshot.media and the Processes Media
     const r = await bus.dispatch("system.snapshot", {});
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const media = (r.value as { media: Record<string, number> }).media;
-    // FP1-3 added the four grade budgets (bake / contexts / frame / graded posters)
+    const { scheduler, ...media } = (r.value as { media: Record<string, number> & { scheduler: Record<string, unknown> } }).media;
+    // FP1-3 added the four grade budgets (bake / contexts / frame / graded posters); M2 the media scheduler's queue
     expect(Object.keys(media).sort()).toEqual(["activeVideoSlots", "blobBytesEstimate", "foreignUrls", "gradeBakeMs", "gradeContexts", "gradeFrameMs", "gradedPosters", "peakVideoSlots", "probeCacheHits", "probeCacheMisses", "urlCacheHits", "urlCacheMisses", "urls"]);
     for (const v of Object.values(media)) expect(typeof v).toBe("number");
+    // the queue is plain too: a number per lane for queued / running, then plain counts
+    expect(Object.keys(scheduler).sort()).toEqual(["cancelled", "done", "failed", "flushes", "parked", "queued", "running"]);
+    for (const k of ["queued", "running"]) expect(Object.keys(scheduler[k] as object).sort()).toEqual(["decode", "encode", "gpu", "io", "worker"]);
+    expect(JSON.parse(JSON.stringify(scheduler))).toEqual(scheduler);
     expect(SOURCES["/src/plugins/processes/ProcessesView.tsx"]).toContain("mediaService.stats()");
     // the snapshot is the live singleton, not a fresh cache: activity moves it
     primePosterUrl("poster:snapshot-probe", new Blob(["1234"]));

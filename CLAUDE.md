@@ -384,7 +384,11 @@
   Flow's re-measures call `perf.count(<name>)`; every counter is DECLARED
   once in `COUNTERS` (perf.ts — the HUD's counters row, `debug.perf` and the
   bench read that list; the bench reads the totals through the read-only
-  `window.__bcvPerf`; the HUD shows DEV / PROD — judge smoothness on PROD);
+  `window.__bcvPerf`; the HUD shows DEV / PROD — judge smoothness on PROD;
+  its counters row ends with `media q`, the ONE app media scheduler's
+  waiting / running jobs — `mediaScheduler` in src/media/mediaWiring.ts,
+  busy = interacting || isGestureActive() || clocks.transport playing, and
+  it reads 0/0 with no frame requested while idle);
   THE CANVAS GATE is `scripts/perf/` (Node + CDP, no dependencies, own ports
   5199 / 5198, a throwaway Edge profile, never 5173): `canvas-bench.mjs
   --prod --assert <profile>` judges a run against `thresholds.json`

@@ -148,6 +148,9 @@ export const RunViewSchema = z
   })
   .describe("one kernel run (plain data)");
 
+/** a count per media-scheduler lane (src/kernel/media/scheduler.ts LANES) */
+const MediaLanesSchema = z.object({ io: z.number(), encode: z.number(), gpu: z.number(), decode: z.number(), worker: z.number() });
+
 export const KernelSnapshotSchema = z
   .object({
     project: z.object({ id: z.string().nullable(), name: z.string().optional() }),
@@ -173,6 +176,17 @@ export const KernelSnapshotSchema = z
         gradeFrameMs: z.number().describe("FP1-3: a moving average of one graded frame's draw (ms)"),
         gradedPosters: z.number().describe("FP1-3: graded thumbnails in the in-memory LRU"),
         gradeContexts: z.number().describe("FP1-3: WebGL contexts the grade pipeline created (≤ 1 by I17)"),
+        scheduler: z
+          .object({
+            queued: MediaLanesSchema.describe("jobs waiting per lane"),
+            running: MediaLanesSchema.describe("jobs running per lane"),
+            parked: z.number().describe("jobs whose kind has no handler yet"),
+            done: z.number(),
+            failed: z.number(),
+            cancelled: z.number(),
+            flushes: z.number().describe("frame flushes that delivered results"),
+          })
+          .describe("the media scheduler's queue (the HUD's media q)"),
       })
       .describe("the media plane instruments (Phase 5 + the FP1-3 grade budgets)"),
     schemaVersion: z.number(),
