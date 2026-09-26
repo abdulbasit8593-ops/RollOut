@@ -10,7 +10,7 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/plu
 ## The five rules
 1. Components read stores and call actions/commands; they never touch storage or Tauri directly.
 2. One user action = one undo snapshot; hydration and status patches never snapshot (`mutate(fn, { snapshot: false })`, `updateNodeData`). Known pre-existing pair: a Run snapshots at insert and again at settle-time rearrange — do not multiply it.
-3. Every persisted-worthy change bumps `rev`; autosave (500 ms, `s.id` gate) is the only writer of canvases.
+3. Every persisted-worthy change bumps `rev` and nothing else does: canvasStore's one `setState` derives it from `contentDiff` (`src/state/contentRev.ts`), so no action writes `rev` by hand and selection / measurement / drag frames / edge remaps / viewport moves never move it. Autosave (`AUTOSAVE_MS` 1.5 s after the last bump, a view-only move `VIEWPORT_SAVE_MS` after the last move and never mid-gesture, `s.id` gate) is the only writer of canvases, and `serialize()` never writes React Flow's transient keys (`persistedNode` / `persistedEdge`).
 4. Persisted-shape change ⇒ bump `SCHEMA_VERSION` + migration + test in the same commit. The funnel restamps any mismatch and normalizes unconditionally — never make it reject.
 5. Kernel code (`src/kernel/`) imports no React, no `@xyflow/react`, no `@tauri-apps/*`, no slice stores — inject probes/adapters from app code instead.
 
@@ -28,7 +28,7 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/plu
 
 ## Events (Phase 3)
 - Emit through `src/kernel/events/hub.ts`: plain data only (ids, keys, handles — the DEV guard walks every payload), `namespace.nounPastTense` names from `EVENT_NAMES` (extend the catalog + `docs/handbook/events.md` + chapter 17 together). Delivery is a microtask; only `work.pendingChanged` is synchronous — do not add more sync streams without a written reason.
-- Anything that can fire per pointer move goes through `emitThrottled(key, …)` (C9). `canvas.changed` means "rev moved", never "content changed".
+- Anything that can fire per pointer move goes through `emitThrottled(key, …)` (C9). `canvas.changed` (`reason: "store"`) means "the content changed": `rev` counts content only (rebuild step C3).
 - Never subscribe the Terminal to `"*"` (C17). App-side sources and adapters register at module evaluation in modules tests already import (appStore, canvasStore, terminalStore) — there is no kernel bootstrap in vitest.
 - Correlation: pass `ctx` down (`generate*({ctx})` → `GenerateRequest.ctx` → `JobOptions.ctx`); narrate with `term.withCtx(ctx)`.
 
