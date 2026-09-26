@@ -485,6 +485,15 @@
   words into node data, and the gen engine's run names only its batch's
   first card (`run.cancel` keeps its stamped-`runId` fallback for the rest)
   — never ADD a new node-data status write.
+- Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
+  names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
+  every load through `repairTargetHandle` (src/storage/migrations.ts): a
+  declared or absent handle stays; an undeclared `in` becomes `ref` only on a
+  type that declares `ref` and no `in` (the legacy generator); any other
+  undeclared handle goes back to `in` where the type declares `in` (heals the
+  pre-v10 damage on the Audio card / transcriber / sequence card); an
+  unregistered target type is left alone. Never rewrite a handle on load by
+  its name or a type id.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

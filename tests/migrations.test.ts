@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { migrateDoc } from "../src/storage/migrations";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { migrateDoc, repairTargetHandle } from "../src/storage/migrations";
+import { registerNodeType, unregisterNodeType } from "../src/kernel/registry/nodeTypes";
+import "../src/canvas/nodeManifests";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData } from "../src/types";
 import { INTERRUPTED_ERROR, runStatusFromCard } from "../src/kernel/protocol/status";
 import { AdjustSchema, defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
@@ -8,7 +10,7 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 9", () => expect(SCHEMA_VERSION).toBe(9)); // 9: the provider media ref declared (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 10", () => expect(SCHEMA_VERSION).toBe(10)); // 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
@@ -154,5 +156,90 @@ describe("migrations: v4 edge-slot normalization", () => {
     expect(edge("e1").data).toMatchObject({ kind: "ref", deletable: true, tone: "normal" });
     // untouched rules still hold: result edges keep their "in" handle and their own deletable flag
     expect(edge("e5")).toMatchObject({ targetHandle: "in", data: { kind: "result", deletable: false } });
+  });
+});
+
+describe("migrations: v10 the edge repair (a target handle names a port the target declares)", () => {
+  // two plain test types, so the rule is shown by MANIFEST, never by a type id:
+  // one whose single input is "in" (the Audio card / transcriber / sequence card shape),
+  // one whose input is "ref" only (the generator shape)
+  beforeAll(() => {
+    registerNodeType({
+      id: "mig.single",
+      name: "One input",
+      category: "test",
+      defaultInPort: "in",
+      ports: [
+        { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" },
+        { id: "in", dataType: "video", direction: "in", capacity: 1, label: "In" },
+        { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Out" },
+      ],
+      defaults: {},
+      agent: { description: "test type" },
+      ui: { component: "MigSingle" },
+    });
+    registerNodeType({
+      id: "mig.refonly",
+      name: "Ref input",
+      category: "test",
+      ports: [{ id: "ref", dataType: "media", direction: "in", capacity: "many", label: "Ref" }],
+      defaults: {},
+      agent: { description: "test type" },
+      ui: { component: "MigRefOnly" },
+    });
+  });
+  afterAll(() => {
+    unregisterNodeType("mig.single");
+    unregisterNodeType("mig.refonly");
+  });
+
+  const node = (id: string, type: string) => ({ id, type, position: { x: 0, y: 0 }, data: { status: "ready", genId: "g", batchId: "b", seq: 1 } });
+  const edge = (id: string, target: string, targetHandle: string | null, kind = "ref") => ({ id, source: "src", target, sourceHandle: "out", targetHandle, type: "flow", data: { kind, deletable: kind !== "result", tone: "normal" } });
+
+  it("repairTargetHandle: keeps a declared handle and an absent one, maps a legacy 'in' to 'ref', a stray handle back to 'in', and leaves an unknown type alone", () => {
+    expect(repairTargetHandle("in", "mig.single")).toBe("in"); // the bug: this used to become "ref"
+    expect(repairTargetHandle("note", "mig.single")).toBe("note");
+    expect(repairTargetHandle("ref", "mig.single")).toBe("in"); // the damage heals
+    expect(repairTargetHandle("frameFirst", "mig.single")).toBe("in"); // any undeclared handle on an "in" card
+    expect(repairTargetHandle("in", "mig.refonly")).toBe("ref"); // the legacy generator rule, decided by the manifest
+    expect(repairTargetHandle("ref", "mig.refonly")).toBe("ref");
+    expect(repairTargetHandle("elsewhere", "mig.refonly")).toBe("elsewhere"); // nothing to map it to
+    expect(repairTargetHandle(null, "mig.single")).toBeNull(); // the default in-port
+    expect(repairTargetHandle(undefined, "mig.single")).toBeUndefined();
+    expect(repairTargetHandle("ref", "someone.elses")).toBe("ref"); // not registered (a plugin off): untouched, heals on a later load
+    expect(repairTargetHandle("ref", undefined)).toBe("ref"); // the edge's target is not on the canvas
+  });
+
+  it("a v9 doc: an 'in' edge into an 'in' card survives the load, a damaged 'ref' goes back to 'in', the video generator still takes its legacy 'in' as 'ref'", () => {
+    const doc = {
+      ...base(9, [node("src", "genVideo"), node("a", "mig.single"), node("b", "mig.single"), node("g", "flow.videoGen"), node("r", "genImage"), node("x", "someone.elses")]),
+      edges: [
+        edge("e1", "a", "in"),
+        edge("e2", "b", "ref"),
+        edge("e3", "g", "in"),
+        edge("e4", "g", "frameFirst"),
+        edge("e5", "r", "in", "result"),
+        edge("e6", "a", null),
+        edge("e7", "x", "ref"),
+        edge("e8", "b", "note", "note"),
+      ],
+    } as unknown as CanvasDoc;
+    const input = structuredClone(doc);
+    const out = migrateDoc(doc);
+    expect(out.schemaVersion).toBe(10);
+    const handles = Object.fromEntries(out.edges.map((e) => [e.id, e.targetHandle]));
+    expect(handles).toEqual({ e1: "in", e2: "in", e3: "ref", e4: "frameFirst", e5: "in", e6: null, e7: "ref", e8: "note" });
+    // only targetHandle can move: every other field of every edge is byte-identical
+    const strip = (e: Record<string, unknown>) => JSON.stringify({ ...e, targetHandle: undefined });
+    expect(out.edges.map((e) => strip(e as never))).toEqual(input.edges.map((e) => strip(e as never)));
+    // idempotent: loading the loaded doc changes nothing
+    expect(migrateDoc(structuredClone(out)).edges).toEqual(out.edges);
+  });
+
+  it("a pre-v6 video generator (the old id) still gets its single 'in' input as 'ref' after the rename", () => {
+    const doc = { ...base(3, [node("src", "asset"), node("g", "videoGen")]), edges: [edge("e1", "g", "in")] } as unknown as CanvasDoc;
+    const out = migrateDoc(doc);
+    expect(out.nodes[1].type).toBe("flow.videoGen");
+    expect(out.edges[0].targetHandle).toBe("ref");
   });
 });

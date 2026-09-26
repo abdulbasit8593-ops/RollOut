@@ -25,10 +25,43 @@
  * absent = identity, and a grade is never written by a migration ·
  * 9 = the provider media ref DECLARED (batch generation + quality downloads:
  * `provider { id, mediaId, projectId?, tileId? }` on result and asset cards) —
- * stamp-only; absent = the provider does not know this media.
+ * stamp-only; absent = the provider does not know this media ·
+ * 10 = an edge's target handle names a port its target DECLARES (the edge
+ * repair): the old unconditional "every non-result `in` becomes `ref`" rule
+ * (meant for the pre-v4 video generator alone) also rewrote the Audio card's,
+ * the transcriber's and the sequence card's `in`, so every load left those
+ * edges on a port that does not exist. The rule is now decided by the target's
+ * MANIFEST (`repairTargetHandle`) and runs on every load, so a canvas the old
+ * rule damaged heals on its next open — and one whose target type is not
+ * registered yet (a plugin switched off) heals on the first open after.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
+import { getNodeType } from "../kernel/registry/nodeTypes";
+
+/**
+ * The target handle an edge should carry, decided by the target type's
+ * manifest (never by a type id). A handle the manifest declares as an in-port
+ * is kept; an absent handle (the default in-port) is kept; an unregistered
+ * target type is left alone (a placeholder keeps its data, I20). An
+ * UNDECLARED handle is repaired:
+ *   - `in` on a type that declares `ref` but no `in` → `ref` (the legacy
+ *     generator: its old single input became the reference port);
+ *   - anything else on a type that declares `in` → `in` (undoes the old
+ *     rule's damage: `ref` on the Audio card / transcriber / sequence card);
+ *   - otherwise the handle is left as it is.
+ * Pure and idempotent: a repaired handle is a declared one.
+ */
+export function repairTargetHandle(targetHandle: string | null | undefined, targetType: string | undefined): string | null | undefined {
+  if (typeof targetHandle !== "string") return targetHandle;
+  const m = getNodeType(targetType);
+  if (!m) return targetHandle;
+  const inPorts = new Set(m.ports.filter((p) => p.direction === "in").map((p) => p.id));
+  if (inPorts.has(targetHandle)) return targetHandle;
+  if (targetHandle === "in" && inPorts.has("ref")) return "ref";
+  if (inPorts.has("in")) return "in";
+  return targetHandle;
+}
 
 function widenGens(nodes: { type?: string; width?: number | string }[]): void {
   for (const n of nodes) {
@@ -61,6 +94,7 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   // Node zIndex is also stripped — piles now order by array position, and a
   // React Flow v12 quirk makes edges inherit a node's zIndex and vanish.
   let seqFill = 1;
+  const typeOf = new Map(out.nodes.map((n) => [n.id, n.type]));
   widenGens(out.nodes as { type?: string; width?: number | string }[]);
   out = {
     ...out,
@@ -94,9 +128,10 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
       return {
         ...e,
         type: e.type ?? "flow",
-        // videoGen's old single "in" handle became the "ref" (ingredients)
-        // input — but generator→result edges keep their "in".
-        targetHandle: e.targetHandle === "in" && raw.kind !== "result" ? "ref" : e.targetHandle,
+        // v10: the handle must name a port the target declares — the legacy
+        // generator's old "in" becomes "ref", a damaged "ref" on a card whose
+        // input is "in" goes back (repairTargetHandle; unconditional, idempotent)
+        targetHandle: repairTargetHandle(e.targetHandle, typeOf.get(e.target)),
         data: { kind: "link", deletable: true, tone: "normal", ...rest, ...(slot === undefined ? {} : { slot }) },
       };
     }),

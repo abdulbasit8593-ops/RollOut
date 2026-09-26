@@ -349,29 +349,17 @@ const STORED = [
 ];
 
 /**
- * What a LOAD does to them: migrateDoc runs on every canvas open and rewrites
- * a non-result edge's target handle "in" to "ref" (the pre-v4 video
- * generator's old input). Today that also hits the Audio card's, the
- * transcriber's and the sequence card's "in" — ports named "ref" do not
- * exist on those types, so the loaded edge resolves to no port. RECORDED,
- * NOT ENDORSED: the rebuild decides; a fix updates this list.
+ * What a LOAD does to them: nothing. migrateDoc runs on every canvas open and
+ * keeps a target handle the target's manifest declares (SCHEMA_VERSION 10,
+ * repairTargetHandle). Before v10 it rewrote every non-result "in" to "ref"
+ * (a rule meant for the pre-v4 video generator alone), which left the Audio
+ * card's, the transcriber's and the sequence card's edges on a port that does
+ * not exist — the Transcribe card then read "no source" after a reload.
  */
-const LOADED = [
-  "text.note-out -> asset.note [note/-]",
-  "asset.out -> flow.imageGen.ref [ref/-]",
-  "asset.out -> flow.videoGen.frameFirst [ref/first]",
-  "genImage.out -> flow.videoGen.frameLast [ref/last]",
-  "genImage.- -> flow.videoGen.- [ref/-]",
-  "flow.imageGen.out -> genImage.in [result/-]",
-  "flow.videoGen.out -> genVideo.in [result/-]",
-  "genVideo.out -> flow.videoGen.ref [ref/-]",
-  "genVideo.out -> py.audio.ref [ref/-]",
-  "py.audio.out -> py.transcribe.ref [ref/-]",
-  "py.transcribe.out -> py.transcript.in [result/-]",
-  "genVideo.- -> seq.sequence.- [ref/-]",
-  "asset.out -> seq.sequence.ref [ref/-]",
-];
-const UNRESOLVED_AFTER_LOAD = ["genVideo.out -> py.audio.ref [ref/-]", "py.audio.out -> py.transcribe.ref [ref/-]", "asset.out -> seq.sequence.ref [ref/-]"];
+const LOADED = STORED;
+
+/** the three edges the pre-v10 rule damaged, as a v9 save carries them */
+const DAMAGED_BY_OLD_RULE = ["genVideo.out -> py.audio.ref [ref/-]", "py.audio.out -> py.transcribe.ref [ref/-]", "asset.out -> seq.sequence.ref [ref/-]"];
 
 describe("D. the handle ids stored edges use", () => {
   let saved: CanvasDoc;
@@ -396,13 +384,29 @@ describe("D. the handle ids stored edges use", () => {
     }
   });
 
-  it("a load (migrateDoc) rewrites every non-result 'in' to 'ref' — three edges then name no port (recorded, not endorsed)", () => {
+  it("a load (migrateDoc) keeps every declared target handle — every edge still resolves to a port", () => {
     const loaded = migrateDoc(structuredClone(saved));
     expect(loaded.edges.map((e) => describeStored(e, types))).toEqual(LOADED);
     const unresolved = loaded.edges.filter((e) => !targetPortOf(e as never, types.get(e.target))).map((e) => describeStored(e, types));
-    expect(unresolved).toEqual(UNRESOLVED_AFTER_LOAD);
-    // the ids and ends survive a load; only targetHandle moves
+    expect(unresolved).toEqual([]);
+    // the ids and ends survive a load
     expect(loaded.edges.map((e) => [e.id, e.source, e.target, e.sourceHandle])).toEqual(saved.edges.map((e) => [e.id, e.source, e.target, e.sourceHandle]));
+  });
+
+  it("a v9 save the old rule damaged (a non-result 'in' rewritten to 'ref') heals on its next load: every edge goes back to its declared 'in'", () => {
+    // the pre-v10 rule, applied the way every earlier load applied it
+    const damaged: CanvasDoc = {
+      ...structuredClone(saved),
+      schemaVersion: 9,
+      edges: structuredClone(saved.edges).map((e) => ({ ...e, targetHandle: e.targetHandle === "in" && (e.data as { kind?: string } | undefined)?.kind !== "result" ? "ref" : e.targetHandle })),
+    };
+    const unresolvedBefore = damaged.edges.filter((e) => !targetPortOf(e as never, types.get(e.target))).map((e) => describeStored(e, types));
+    expect(unresolvedBefore).toEqual(DAMAGED_BY_OLD_RULE);
+    const healed = migrateDoc(damaged);
+    expect(healed.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(healed.edges.map((e) => describeStored(e, types))).toEqual(STORED);
+    expect(healed.edges.filter((e) => !targetPortOf(e as never, types.get(e.target)))).toEqual([]);
+    expect(migrateDoc(structuredClone(healed)).edges).toEqual(healed.edges); // idempotent
   });
 });
 
