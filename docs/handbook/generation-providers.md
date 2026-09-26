@@ -111,7 +111,7 @@ What you inherit without writing it: the queue and its priorities, runs + cancel
 | Every poll is raced against the remaining deadline | a wire that accepts the connection and never answers must still TIMEOUT instead of parking the run "generating" forever | trusting the provider's poll to return |
 | The provider's settings live under ITS plugin id; test mode is a `dangerous` setting disarmed by typing `SPEND` and defaults ON | the money path must never flip by accident; only the Settings tab may set a dangerous value | kernel-level provider settings |
 | The Documents tab's model vocabulary is a WHITELISTED I15 exception | those words are values in persisted user documents (a script format), not provider wiring | renaming the document format (rewrites user data for a lint) |
-| The canvas context-menu branches in `FlowCanvas.tsx` still spell `flow.imageGen` / `flow.videoGen` | the dock is registry-driven; the menu branches wait for a second provider to need them | rewriting the canvas menu without a second provider |
+| The canvas context-menu branches in `src/canvas/canvasMenus.ts` still spell `flow.imageGen` / `flow.videoGen` | the dock is registry-driven; the menu branches wait for a second provider to need them | rewriting the canvas menu without a second provider |
 
 ## The honest limits
 

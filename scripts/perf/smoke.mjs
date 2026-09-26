@@ -16,6 +16,10 @@
  *   7 space      with the timeline strip open, holding Space and dragging on the canvas pans the viewport
  *   8 box-fit    no card's content leaves its React Flow box, and every output port sits on the card's right edge (±2 px)
  *   9 playback   a selected video playing in the Inspector for 2 s writes no store per frame
+ *  10 binding    what React Flow's handlers own (C1 moved them to module functions): Shift-click adds and removes a
+ *                card, each right-click menu opens with its rows (a card, a card in a selection, an arrow, the pane), a
+ *                note dragged onto a card's body attaches, a card dropped on the strip under the canvas or on a
+ *                sequence card lands there and stays where it was
  *
  * Checks HEAD fails today are listed in EXPECTED_FAIL with the reason and the plan
  * step that fixes them: they print EXPECTED-FAIL and do not fail the run. A listed
@@ -33,7 +37,7 @@
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Harness, OUT, SHOTS, MOD_CTRL, sleep } from "./harness.mjs";
+import { Harness, OUT, SHOTS, MOD_CTRL, MOD_SHIFT, sleep } from "./harness.mjs";
 
 const PORT = 5198;
 const N = 32; // the smallest seed that holds every node type (the 4th batch is an image batch → an image generator)
@@ -42,24 +46,12 @@ const N = 32; // the smallest seed that holds every node type (the 4th batch is 
  * The checks HEAD fails, keyed "<check>:<subject>", with the reason and the step that fixes them.
  * A step that fixes one DELETES its row here (the smoke then requires it).
  */
-const FOCUS = "the click focuses the node and xyflow's `.react-flow__node.selectable:focus { outline: none }` hides the `.selected` outline ring (C1: nodesFocusable={false})";
 const BADGE = "the attached note's badge (noteBits .note-badge) pokes 9 px outside the React Flow box, so no ring on the box surrounds it (the shell's badges sit inside)";
 const PORT_OFF = "the output port's dot is centred about 7 px right of the box (the handle CSS); the shell's Ports draw it ON the edge";
 const EXPECTED_FAIL = {
-  "ring:asset.audio": { step: "C1", reason: FOCUS },
-  "ring:asset.image": { step: "C1", reason: FOCUS },
-  "ring:asset.video": { step: "C1", reason: FOCUS },
-  "ring:bench.retiredPlugin": { step: "C1", reason: FOCUS },
-  "ring:genImage": { step: "C1", reason: FOCUS },
-  "ring:genVideo": { step: "C1", reason: FOCUS },
-  "ring:py.audio": { step: "C1", reason: FOCUS },
-  "ring:py.transcribe": { step: "C1", reason: FOCUS },
-  "ring:seq.sequence": { step: "C1", reason: FOCUS },
-  "ring:text": { step: "C1", reason: FOCUS },
-  "ring:flow.imageGen": { step: "F3", reason: `${FOCUS}; then ${BADGE}` },
-  "ring:flow.videoGen": { step: "F3", reason: `${FOCUS}; then ${BADGE}` },
-  "ring:py.transcript": { step: "F4", reason: `${FOCUS}; then ${BADGE}` },
-  "box:no-group-rect": { step: "C1", reason: "React Flow draws the dashed nodes-selection rectangle after ANY rubber-band selection, even of one card (C1 shows it only for more than one, decided in onSelectionEnd)" },
+  "ring:flow.imageGen": { step: "F3", reason: BADGE },
+  "ring:flow.videoGen": { step: "F3", reason: BADGE },
+  "ring:py.transcript": { step: "F4", reason: BADGE },
   "hover:genVideo": { step: "F2b", reason: "the hover <video> replaces the poster before its first frame is decoded: about 5 blank frames (the shell keeps the picture until requestVideoFrameCallback)" },
   "hover:asset.video": { step: "F2a", reason: "the hover <video> replaces the poster before its first frame is decoded: about 5 blank frames (CardMedia reveals the video on its first frame)" },
   "space:pan-with-strip": { step: "L6", reason: "once the strip under the canvas was clicked, its own key listener takes Space (play / pause) even over the canvas; the key router gives Space to the panel under the pointer" },
@@ -114,8 +106,34 @@ function record(check, subject, pass, detail) {
 
 const PAGE_HELPERS = String.raw`(async () => {
   if (window.__smoke) return true;
-  const [cs, ui, rf] = await Promise.all([import("/src/state/canvasStore.ts"), import("/src/commands/ui.ts"), import("/src/canvas/rfInstance.ts")]);
+  const [cs, ui, rf, app, hub] = await Promise.all([import("/src/state/canvasStore.ts"), import("/src/commands/ui.ts"), import("/src/canvas/rfInstance.ts"), import("/src/state/appStore.ts"), import("/src/kernel/events/hub.ts")]);
   const store = cs.canvasStore;
+  /** every command that completed or failed, and every card-drop event the strip received (the binding check) */
+  const cmds = [];
+  hub.eventHub.on("command.*", (e) => void cmds.push({ event: e.name, name: e.payload && e.payload.name }));
+  const cardDrops = [];
+  document.addEventListener("bcv:card-drop", (e) => void cardDrops.push(e.detail), true);
+  /** the open right-click menu's top-level labels (null: none open); closes it */
+  function takeMenu() {
+    const m = app.useApp.getState().ctxMenu;
+    app.useApp.getState().openCtxMenu(null);
+    return m ? m.items.map((i) => i.label) : null;
+  }
+  /** a point on an arrow's path, in client pixels (the middle of its length) */
+  function edgePoint(id) {
+    const path = document.querySelector('.react-flow__edge[data-id="' + CSS.escape(id) + '"] path');
+    if (!path) return null;
+    const p = path.getPointAtLength(path.getTotalLength() / 2);
+    const m = path.getScreenCTM();
+    return { x: Math.round(m.a * p.x + m.c * p.y + m.e), y: Math.round(m.b * p.x + m.d * p.y + m.f) };
+  }
+  /** a point inside the strip's lanes (null: the strip is not open) */
+  function laneBox() {
+    const lanes = document.querySelector(".canvas-tl-open .tl-lanes");
+    if (!lanes) return null;
+    const r = lanes.getBoundingClientRect();
+    return r.width > 20 && r.height > 20 ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + Math.min(40, r.height / 2)) } : null;
+  }
   const paneEl = () => document.querySelector(".react-flow");
   const nodeEl = (id) => document.querySelector('.react-flow__node[data-id="' + CSS.escape(id) + '"]');
   const sizeOf = (n) => ({ w: n.measured?.width ?? n.width ?? 0, h: n.measured?.height ?? n.height ?? 0 });
@@ -248,7 +266,7 @@ const PAGE_HELPERS = String.raw`(async () => {
       right: best((o) => line(false, Math.round(box.r + o), Math.round(vy0), Math.round(vy1))),
     };
   }
-  window.__smoke = { store, run: ui.run, nodes, edges, place, viewport, paneBox, contentBox, ports, handleCentre, groupRect, paneAt, ringSides, nodeEl };
+  window.__smoke = { store, run: ui.run, nodes, edges, place, viewport, paneBox, contentBox, ports, handleCentre, groupRect, paneAt, ringSides, nodeEl, cmds, cardDrops, takeMenu, edgePoint, laneBox };
   return true;
 })()`;
 
@@ -567,6 +585,125 @@ async function checkPlayback(id) {
   await clearSelection();
 }
 
+/** a right-click (press + release of the right button): the browser fires contextmenu */
+async function rightClick(p) {
+  await H.mouseMove(p);
+  await H.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "right", buttons: 2, clickCount: 1 });
+  await H.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "right", buttons: 0, clickCount: 1 });
+  await sleep(250);
+  return S("takeMenu()");
+}
+/** a click with the Shift key held down the way a person does it (React Flow reads the key; the handler reads shiftKey) */
+async function shiftClick(p) {
+  await H.key("Shift", { code: "ShiftLeft", vk: 16, modifiers: MOD_SHIFT, up: false });
+  await H.click(p, MOD_SHIFT);
+  await H.key("Shift", { code: "ShiftLeft", vk: 16, modifiers: 0, down: false });
+  await sleep(300);
+}
+/** fit a few cards into the pane (at most 100 %) */
+async function frame(ids) {
+  const ns = (await S("nodes()")).filter((n) => ids.includes(n.id));
+  const l = Math.min(...ns.map((n) => n.x));
+  const t = Math.min(...ns.map((n) => n.y));
+  const r = Math.max(...ns.map((n) => n.x + n.w));
+  const b = Math.max(...ns.map((n) => n.y + n.h));
+  const pane = await S("paneBox()");
+  const zoom = Math.min(1, ((pane.w - 160) / (r - l)) * 0.95, ((pane.h - 160) / (b - t)) * 0.95);
+  await S(`place(${JSON.stringify({ x: l, y: t })}, 80, 80, ${zoom})`);
+  await sleep(400);
+}
+const selectedIds = async () => (await S("nodes()")).filter((n) => n.selected).map((n) => n.id).sort();
+
+async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
+  // Shift-click adds a card to the selection, a second Shift-click takes it out again
+  await clearSelection();
+  await frame([a, b]);
+  await clickSelect(a);
+  await shiftClick(await H.bench(`safePoint(${JSON.stringify(b)})`));
+  const both = await selectedIds();
+  record("shift", "adds", JSON.stringify(both) === JSON.stringify([a, b].sort()), `selected after Shift-click: ${both.length} (${both.join(", ")})`);
+  await shiftClick(await H.bench(`safePoint(${JSON.stringify(a)})`));
+  const one = await selectedIds();
+  record("shift", "removes", JSON.stringify(one) === JSON.stringify([b]), `selected after a second Shift-click on the first: ${one.join(", ") || "none"}`);
+  await neutral();
+
+  // the right-click menus: a card, the selection box around two selected cards, an arrow, the pane
+  await clearSelection();
+  const card = await rightClick(await H.bench(`safePoint(${JSON.stringify(a)})`));
+  record("menu", "node", !!card && card.at(-1) === "Delete", `rows: ${card ? card.join(" | ") : "no menu"}`);
+  await clearSelection();
+  await H.evaluate(`window.__smoke.store.getState().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => ({ ...n, selected: n.id === ${JSON.stringify(a)} || n.id === ${JSON.stringify(b)} })) }), { snapshot: false })`);
+  await sleep(300);
+  // the dashed selection box lets clicks through (pointer-events: none), so a right-click on a selected CARD is the
+  // selection's menu: its batch rows and "Delete 2 node(s)"
+  const sel = await rightClick(await H.bench(`safePoint(${JSON.stringify(b)})`));
+  record("menu", "selection", !!sel && sel.at(-1) === "Delete 2 node(s)", `rows: ${sel ? sel.join(" | ") : "no menu"}`);
+  await clearSelection();
+  const edge = (await S("edges()"))[0];
+  await frame([edge.source, edge.target]);
+  const ep = await S(`edgePoint(${JSON.stringify(edge.id)})`);
+  const em = ep ? await rightClick(ep) : null;
+  record("menu", "edge", !!em && em.join() === "Delete connection", ep ? `rows: ${em ? em.join(" | ") : "no menu"}` : "arrow not drawn");
+  const pane = await S("paneBox()");
+  let spot = null;
+  for (let y = pane.top + 30; y < pane.top + pane.h - 30 && !spot; y += 23) for (let x = pane.left + 30; x < pane.left + pane.w - 30 && !spot; x += 31) if (await S(`paneAt(${Math.round(x)}, ${Math.round(y)})`)) spot = { x: Math.round(x), y: Math.round(y) };
+  const pm = spot ? await rightClick(spot) : null;
+  record("menu", "pane", !!pm && pm.join() === "Add text note", spot ? `rows: ${pm ? pm.join(" | ") : "no menu"}` : "no empty pane spot");
+
+  // a note's arrow dropped anywhere on a card's BODY attaches (forgiving notes)
+  await clearSelection();
+  await frame([textId, noteTarget]);
+  const from = await S(`handleCentre(${JSON.stringify(textId)}, "note-out")`);
+  const onto = await H.bench(`safePoint(${JSON.stringify(noteTarget)})`);
+  const e0 = (await S("edges()")).length;
+  if (from && onto) {
+    await H.drag(from, onto, { steps: 16, ms: 300 });
+    await sleep(400);
+  }
+  const made = (await S("edges()")).filter((e) => e.source === textId && e.target === noteTarget && e.kind === "note");
+  record("note", "attach", !!from && made.length === 1, from ? `note-out -> card body: edges ${e0} -> ${(await S("edges()")).length}` : "the note's handle was not found");
+  if (made.length) {
+    await neutral();
+    await H.key("z", { modifiers: MOD_CTRL });
+    await sleep(300);
+  }
+
+  // a card dropped on the strip under the canvas lands there (the strip's event) and stays where it was
+  await clearSelection();
+  const opened = await H.evaluate(`window.__smoke.run("studio.toggleCanvasTimeline", { open: true }).then((r) => r.ok)`);
+  await sleep(900);
+  await placeNode(videoId, 120, 40, 0.6);
+  const lane = await S("laneBox()");
+  const v0 = await nodeById(videoId);
+  const drops0 = await H.evaluate("window.__smoke.cardDrops.length");
+  if (opened && lane) {
+    await H.drag(await H.bench(`safePoint(${JSON.stringify(videoId)})`), lane, { steps: 20, ms: 400 });
+    await sleep(500);
+  }
+  const drops = await H.evaluate(`window.__smoke.cardDrops.slice(${drops0})`);
+  const v1 = await nodeById(videoId);
+  const stayed = Math.abs(v1.x - v0.x) <= 1 && Math.abs(v1.y - v0.y) <= 1;
+  record("drop", "strip", !!lane && drops.length === 1 && drops[0].nodeIds.includes(videoId) && stayed, lane ? `card-drop events ${drops.length}; the card stayed ${stayed}` : `the strip's lanes are not shown (opened ${opened})`);
+  await H.evaluate(`window.__smoke.run("studio.toggleCanvasTimeline", { open: false })`);
+  await sleep(400);
+
+  // a card dropped ON a sequence card joins it (seq.addTo) and stays where it was
+  await clearSelection();
+  await frame([videoId, seqId]);
+  const s0 = await nodeById(videoId);
+  const c0 = await H.evaluate("window.__smoke.cmds.length");
+  const target = await H.bench(`safePoint(${JSON.stringify(seqId)})`);
+  if (target) {
+    await H.drag(await H.bench(`safePoint(${JSON.stringify(videoId)})`), target, { steps: 20, ms: 400 });
+    await sleep(600);
+  }
+  const ran = (await H.evaluate(`window.__smoke.cmds.slice(${c0})`)).filter((c) => c.name === "seq.addTo");
+  const s1 = await nodeById(videoId);
+  const kept = Math.abs(s1.x - s0.x) <= 1 && Math.abs(s1.y - s0.y) <= 1;
+  record("drop", "sequence", !!target && ran.some((c) => c.event === "command.completed") && kept, target ? `seq.addTo ${ran.map((c) => c.event.split(".")[1]).join(", ") || "not dispatched"}; the card stayed ${kept}` : "no spot on the sequence card");
+  await clearSelection();
+}
+
 /* ------------------------------------------------------------------ main */
 
 async function main() {
@@ -618,6 +755,13 @@ async function main() {
     if (want("space")) await checkSpacePan(freeImage.id);
     if (want("box-fit")) await checkBoxFit(subjects);
     if (want("playback")) await checkPlayback(videoGens[1]?.id ?? videoGens[0].id);
+    if (want("binding")) {
+      const text = ns.find((n) => n.type === "text");
+      const other = imageAssets.find((n) => n.id !== freeImage.id) ?? assetVideo;
+      const noteTarget = imageAssets.find((n) => n.id !== freeImage.id && n.id !== other.id && !es.some((e) => e.source === text.id && e.target === n.id)) ?? freeImage;
+      const seq = ns.find((n) => n.type === "seq.sequence");
+      await checkBinding({ a: freeImage.id, b: other.id, textId: text.id, noteTarget: noteTarget.id, videoId: assetVideo.id, seqId: seq.id });
+    }
   } catch (e) {
     failed = true;
     console.error(e);

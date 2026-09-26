@@ -302,8 +302,8 @@
   nodeId }` — it imports the Studio's stores ON PURPOSE, one engine); the
   Studio duck-types a sequence card on `data.sequenceId` (never the type
   id); plugins add rows to a card's right-click menu through
-  `ctx.nodeMenus.add` (`registerNodeMenu` in the ui registry; FlowCanvas
-  appends them) and take the Inspector's preview aside through
+  `ctx.nodeMenus.add` (`registerNodeMenu` in the ui registry;
+  `src/canvas/canvasMenus.ts` appends them) and take the Inspector's preview aside through
   `ctx.inspector.registerPreview` (`previewFor`); a compound from a canvas
   sequence is LINKED (`Clip.linkedSequenceId` / `linkedAt`,
   `refreshLinkedCompounds` armed by `armLinkedCompoundSync` — a background
@@ -329,7 +329,17 @@
   (two frames) then `refreshEdges()` — the one rule; `gen.rearrange`, the
   Rearrange button (CanvasActions) and the settle-time auto-layout are GONE
   (never re-add a layout pass after a generation); ONE selection ring:
-  `.react-flow__node.selected` outline (no per-type rings); the Inspector's
+  `.react-flow__node.selected` outline (no per-type rings); STABLE REACT
+  FLOW PROPS: `<ReactFlow>` gets nodes / edges / nodeTypes, `{...RF_STATIC}`
+  (`src/canvas/flowProps.ts`: module constants + the module handlers of
+  `src/canvas/flowHandlers.ts`, which read the stores at call time) and one
+  tool-props object memoised on [tool, spaceHeld] — never an inline arrow,
+  object or array (tests/flowCanvas.props.test.ts); the right-click rows are
+  `src/canvas/canvasMenus.ts` (pinned by tests/canvasMenus.test.ts); a card
+  never takes focus (`nodesFocusable: false`), Space is the keymap's alone
+  (`panActivationKeyCode: null`), and the dashed group box shows only around
+  MORE than one selected card (`correctSelectionBox`, also run a microtask
+  after `onSelectionEnd`); the Inspector's
   Library section shows the full form for every media card (a card not in
   the Library is filed on the first commit — `DraftMetaForm`); the Words
   section is retired (the transcript card shows its words; the toolbar has
@@ -433,7 +443,8 @@
   it while it shows, StudioView takes `lastStudioSeq` back; a canvas
   sequence rides pool id lists as `seq:<id>` and lands as a COMPOUND clip
   (`compoundInputOf`, fresh nested ids; Media > Subprojects lists them); a
-  card dropped on the strip is FlowCanvas's `bcv:card-drop` CustomEvent
+  card dropped on the strip is the canvas's `bcv:card-drop` CustomEvent
+  (`onNodeDragStop` in `src/canvas/flowHandlers.ts`)
   (core never imports the plugin's drop sink) and the card stays put; the
   words are duck-typed (`data.words` + `sourceNodeId`) - never a
   python-models literal.

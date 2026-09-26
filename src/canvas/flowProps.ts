@@ -1,0 +1,89 @@
+/**
+ * The props React Flow gets, all stable (rebuild step C1, data plane R1).
+ * `<ReactFlow>` receives nodes / edges / nodeTypes, the spread RF_STATIC (module
+ * constants and the module handlers of flowHandlers.ts) and the one tool-props
+ * object FlowCanvas memoises on [tool, spaceHeld]. Nothing here is created per
+ * render, so a store write never hands React Flow a changed prop
+ * (tests/flowCanvas.props.test.ts greps the element).
+ */
+import { SelectionMode, type Edge, type Node, type ReactFlowProps } from "@xyflow/react";
+import { FlowEdge } from "./edges/FlowEdge";
+import { MAX_ZOOM, MIN_ZOOM } from "./gestures";
+import * as H from "./flowHandlers";
+
+/** middle and right buttons pan while the left one box-selects */
+export const PAN_BUTTONS: number[] = [1, 2];
+export const SNAP_GRID: [number, number] = [16, 16];
+export const DEFAULT_EDGE_OPTIONS = { type: "flow" } as const;
+export const PRO_OPTIONS = { hideAttribution: false } as const;
+export const EDGE_TYPES = { flow: FlowEdge } as const;
+
+/** every behaviour flag and every handler; spread once: <ReactFlow {...RF_STATIC} … /> */
+export const RF_STATIC: Readonly<Partial<ReactFlowProps<Node, Edge>>> = Object.freeze({
+  edgeTypes: EDGE_TYPES,
+  defaultEdgeOptions: DEFAULT_EDGE_OPTIONS,
+  selectionMode: SelectionMode.Partial,
+  snapToGrid: true,
+  snapGrid: SNAP_GRID,
+  // keyboard: every key is the app's (useShortcuts). Delete goes through the keymap (a clean undo history);
+  // Space has ONE owner (the keymap's hold-to-pan sets spaceHeld, which toolProps turns into panOnDrag)
+  disableKeyboardA11y: true,
+  deleteKeyCode: null,
+  panActivationKeyCode: null,
+  multiSelectionKeyCode: "Shift",
+  // a card never takes focus: a focused card's `:focus { outline: none }` hid the selection ring
+  nodesFocusable: false,
+  // 2026-09-16: wheels and pinches are the gesture engine's (useCanvasGestures — scroll pans, Ctrl + wheel / pinch zooms,
+  // the mouse mode's wheel zooms, all smoothed by the clock); React Flow keeps only touch-screen pinches (d3's touch path).
+  // Double-click zoom stays off: node double-click opens the Inspector.
+  panOnScroll: false,
+  zoomOnScroll: false,
+  zoomOnPinch: true,
+  zoomOnDoubleClick: false,
+  minZoom: MIN_ZOOM,
+  maxZoom: MAX_ZOOM,
+  proOptions: PRO_OPTIONS,
+  isValidConnection: H.isValidConnection,
+  onNodesChange: H.onNodesChange,
+  onEdgesChange: H.onEdgesChange,
+  onConnect: H.onConnect,
+  onConnectStart: H.onConnectStart,
+  onConnectEnd: H.onConnectEnd,
+  onInit: H.onInit,
+  onNodeClick: H.onNodeClick,
+  onNodeDoubleClick: H.onNodeDoubleClick,
+  onNodeContextMenu: H.onNodeContextMenu,
+  onSelectionContextMenu: H.onSelectionContextMenu,
+  onEdgeContextMenu: H.onEdgeContextMenu,
+  onPaneContextMenu: H.onPaneContextMenu,
+  onMoveStart: H.onMoveStart,
+  onMoveEnd: H.onMoveEnd,
+  onNodeDragStart: H.onNodeDragStart,
+  onNodeDragStop: H.onNodeDragStop,
+  onSelectionDragStart: H.onSelectionDragStart,
+  onSelectionDragStop: H.onSelectionDragStop,
+  onSelectionEnd: H.onSelectionEnd,
+});
+
+export type ToolProps = Pick<ReactFlowProps<Node, Edge>, "className" | "panOnDrag" | "selectionOnDrag" | "nodesDraggable">;
+
+/**
+ * What the active tool changes. The hand tool (or a held Space) pans with the left
+ * button; otherwise the left button box-selects and middle / right buttons pan.
+ * The zoom tool's overlay takes the left button (Figma's Z).
+ */
+export function toolProps(tool: string, spaceHeld: boolean): ToolProps {
+  const handActive = tool === "hand" || spaceHeld;
+  const zoomActive = tool === "zoom" && !spaceHeld;
+  return {
+    className: handActive ? "tool-hand" : zoomActive ? "tool-zoom" : "",
+    panOnDrag: handActive ? true : PAN_BUTTONS,
+    selectionOnDrag: !handActive && !zoomActive,
+    nodesDraggable: !handActive && !zoomActive,
+  };
+}
+
+/** the zoom tool's overlay shows (the same rule toolProps uses) */
+export function zoomToolActive(tool: string, spaceHeld: boolean): boolean {
+  return tool === "zoom" && !spaceHeld;
+}

@@ -47,7 +47,7 @@ The Inspector is one contribution rendered as up to TWO asides in a row:
 
 Nothing selected: "Select a node to inspect it." Several selected: "N nodes selected — pick one."
 
-**Clicks on a card** (FlowCanvas): a single click → `inspector.reveal {sub:false}` (opens the Inspector, leaves the Details block as it was); a double click → `inspector.reveal {sub:true}` (expands it). One command per click, so the action log stays one line per gesture. A card that carries no media (a generator, a note) leaves the Inspector alone.
+**Clicks on a card** (`onNodeClick` / `onNodeDoubleClick` in `src/canvas/flowHandlers.ts`): a single click → `inspector.reveal {sub:false}` (opens the Inspector, leaves the Details block as it was); a double click → `inspector.reveal {sub:true}` (expands it). One command per click, so the action log stays one line per gesture. A card that carries no media (a generator, a note) leaves the Inspector alone.
 
 ## What the sections show
 

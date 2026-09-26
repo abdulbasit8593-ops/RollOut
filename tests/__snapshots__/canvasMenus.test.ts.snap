@@ -1,0 +1,4536 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a card's right-click menu (nodeMenu) > a dimmed pile 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "gen.expandStack",
+        {
+          "nodeId": "gp",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Expand pile",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "gen.deleteUnpicked",
+        {
+          "batchId": "b2",
+          "genId": "g1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete unselected",
+  },
+  {
+    "dispatches": [
+      [
+        "flow.uploadMedia",
+        {
+          "nodeId": "gp",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Upload to Google Flow",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "gp",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "gp",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "gp",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.rerun",
+        {
+          "nodeId": "gp",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Re-run with same settings",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "gp",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a failed generated image 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "gx",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.rerun",
+        {
+          "nodeId": "gx",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Re-run with same settings",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "gx",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a generated image with a run and a provider media id 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "flow.pickDownload",
+        {
+          "nodeId": "gi",
+          "x": 120,
+          "y": 340,
+        },
+        "ui",
+      ],
+    ],
+    "label": "Download from Google Flow…",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "gi",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "gi",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "gi",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "dispatches": [
+      [
+        "run.show",
+        {
+          "runId": "run-7",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Show run",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.rerun",
+        {
+          "nodeId": "gi",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Re-run with same settings",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "gi",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a generated video 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "gv",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "gv",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "gv",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "gv",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.rerun",
+        {
+          "nodeId": "gv",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Re-run with same settings",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a mixed selection of everything 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (3)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (3)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+                "a1",
+                "i1",
+                "i2",
+                "gi",
+                "gp",
+                "gv",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+                "a1",
+                "i1",
+                "i2",
+                "gi",
+                "gp",
+                "gv",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence (8)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (2)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 6,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "6s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "8s",
+      },
+      {
+        "dispatches": [],
+        "label": "10s",
+      },
+    ],
+    "label": "Set duration",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 2>",
+      },
+    ],
+    "label": "Set video model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 2>",
+      },
+    ],
+    "label": "Set image model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "16:9",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "16:9",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "4:3",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4:3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "1:1",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "1:1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "3:4",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "3:4",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "9:16",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "9:16",
+      },
+    ],
+    "label": "Set aspect ratio",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "ig",
+      "vg",
+    ],
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set start frame",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set end frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "ig",
+        },
+        null,
+      ],
+      [
+        "gen.run",
+        {
+          "genId": "vg",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "slot": "first",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Each of 2 → video gen (START)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "slot": "last",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Each of 2 → video gen (END)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "kind": "flow.videoGen",
+          "mode": "each",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Each → video gen (ingredient)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "kind": "flow.videoGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "All → ONE video gen (ingredients)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "kind": "flow.imageGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "All → ONE image gen (ingredients)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "a1",
+            "i1",
+            "i2",
+            "gi",
+            "gp",
+            "gv",
+            "gx",
+            "ig",
+            "vg",
+            "t1",
+            "s1",
+            "u1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 14 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a ready audio card 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "a1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "a1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "a1",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "a1",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "a1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a ready video inside a selection of two videos 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence (2)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 2 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a ready video with an unselected click beside a selection 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence (2)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 2 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a ready video, nothing selected 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "v1",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "v1",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "v1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a sequence card 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "seq.setCurrent",
+        {
+          "nodeId": "s1",
+        },
+        "plugin",
+      ],
+    ],
+    "label": "Open this sequence",
+  },
+  {
+    "dispatches": [
+      [
+        "seq.pickVideos",
+        {
+          "sequenceNodeId": "s1",
+        },
+        "plugin",
+      ],
+    ],
+    "label": "Add videos…",
+  },
+  {
+    "dispatches": [
+      [
+        "studio.openSequence",
+        {
+          "sequenceId": "seq-a",
+        },
+        "plugin",
+      ],
+      [
+        "view.set",
+        {
+          "view": "studio",
+        },
+        "plugin",
+      ],
+    ],
+    "label": "Open in the Studio",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "s1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > a text note 1`] = `
+[
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "t1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > an image generator alone 1`] = `
+[
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (1)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 2>",
+      },
+    ],
+    "label": "Set image model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "16:9",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "16:9",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "4:3",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4:3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "1:1",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "1:1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "3:4",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "3:4",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "9:16",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "9:16",
+      },
+    ],
+    "label": "Set aspect ratio",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "ig",
+    ],
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "ig",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (1)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "ig",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > an image generator, not selected, beside a selected video generator 1`] = `
+[
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (1)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 2>",
+      },
+    ],
+    "label": "Set image model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "16:9",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "16:9",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "4:3",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4:3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "1:1",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "1:1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "3:4",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "3:4",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "9:16",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "9:16",
+      },
+    ],
+    "label": "Set aspect ratio",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "ig",
+    ],
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "ig",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (1)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "vg",
+            "ig",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 2 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > an unknown (placeholder) card 1`] = `
+[
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "u1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > both generators and an image selected 1`] = `
+[
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "i1",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "i1",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (2)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 6,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "6s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "8s",
+      },
+      {
+        "dispatches": [],
+        "label": "10s",
+      },
+    ],
+    "label": "Set duration",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 2>",
+      },
+    ],
+    "label": "Set video model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 2>",
+      },
+    ],
+    "label": "Set image model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "16:9",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "16:9",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "4:3",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4:3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "1:1",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "1:1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "3:4",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "3:4",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "9:16",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "9:16",
+      },
+    ],
+    "label": "Set aspect ratio",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "ig",
+      "vg",
+    ],
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set start frame",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set end frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "ig",
+        },
+        null,
+      ],
+      [
+        "gen.run",
+        {
+          "genId": "vg",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "slot": "first",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Video gen · START frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "slot": "last",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Video gen · END frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "kind": "flow.videoGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Video gen · ingredient",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "kind": "flow.imageGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Image gen · ingredient",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "i1",
+            "ig",
+            "vg",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 3 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > one image 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "flow.uploadMedia",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Upload to Google Flow",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "i1",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "i1",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "slot": "first",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Video gen · START frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "slot": "last",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Video gen · END frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "kind": "flow.videoGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Video gen · ingredient",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+          ],
+          "kind": "flow.imageGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "→ Image gen · ingredient",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "i1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > two images selected 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "flow.uploadMedia",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Upload to Google Flow",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "i1",
+                "i2",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "i1",
+                "i2",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "slot": "first",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Each of 2 → video gen (START)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnFrameGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "slot": "last",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Each of 2 → video gen (END)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "kind": "flow.videoGen",
+          "mode": "each",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Each → video gen (ingredient)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "kind": "flow.videoGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "All → ONE video gen (ingredients)",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.spawnIngredientGenerators",
+        {
+          "imageIds": [
+            "i1",
+            "i2",
+          ],
+          "kind": "flow.imageGen",
+          "mode": "one",
+        },
+        "ui",
+      ],
+    ],
+    "label": "All → ONE image gen (ingredients)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "i1",
+            "i2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 2 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > with a grade on the clipboard, a media selection offers the paste (a whole grade, then two copied parameters) 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.paste",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Paste the colour grade → 2 cards",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence (2)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "t1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 3 node(s)",
+  },
+]
+`;
+
+exports[`a card's right-click menu (nodeMenu) > with a grade on the clipboard, a media selection offers the paste (a whole grade, then two copied parameters) 2`] = `
+[
+  {
+    "dispatches": [
+      [
+        "library.sendNodeToLibrary",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Send to Library",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.paste",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Paste 2 grade parameters → 2 cards",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "seq.create",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+            },
+            "plugin",
+          ],
+        ],
+        "label": "New sequence",
+      },
+      {
+        "dispatches": [
+          [
+            "seq.addTo",
+            {
+              "nodeIds": [
+                "v1",
+                "v2",
+              ],
+              "sequenceNodeId": "s1",
+            },
+            "plugin",
+          ],
+        ],
+        "label": "● Cut A",
+      },
+    ],
+    "label": "Edit in sequence (2)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteNodes",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "t1",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Delete 3 node(s)",
+  },
+]
+`;
+
+exports[`the selection box's right-click menu (selectionMenu) > a mixed selection of everything 1`] = `
+[
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (2)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 6,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "6s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "8s",
+      },
+      {
+        "dispatches": [],
+        "label": "10s",
+      },
+    ],
+    "label": "Set duration",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 2>",
+      },
+    ],
+    "label": "Set video model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 2>",
+      },
+    ],
+    "label": "Set image model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "16:9",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "16:9",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "4:3",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4:3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "1:1",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "1:1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "3:4",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "3:4",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "9:16",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "9:16",
+      },
+    ],
+    "label": "Set aspect ratio",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "ig",
+      "vg",
+    ],
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set start frame",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set end frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "ig",
+        },
+        null,
+      ],
+      [
+        "gen.run",
+        {
+          "genId": "vg",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (3)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+            "gv",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (3)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteSelection",
+        null,
+        "ui",
+      ],
+    ],
+    "label": "Delete 14 node(s)",
+  },
+]
+`;
+
+exports[`the selection box's right-click menu (selectionMenu) > a text note alone 1`] = `
+[
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteSelection",
+        null,
+        "ui",
+      ],
+    ],
+    "label": "Delete 1 node(s)",
+  },
+]
+`;
+
+exports[`the selection box's right-click menu (selectionMenu) > a video generator and two images (frames offered) 1`] = `
+[
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (1)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 6,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "6s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "8s",
+      },
+      {
+        "dispatches": [],
+        "label": "10s",
+      },
+    ],
+    "label": "Set duration",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 2>",
+      },
+    ],
+    "label": "Set video model",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "vg",
+    ],
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set start frame",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set end frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "vg",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (1)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteSelection",
+        null,
+        "ui",
+      ],
+    ],
+    "label": "Delete 3 node(s)",
+  },
+]
+`;
+
+exports[`the selection box's right-click menu (selectionMenu) > two generators and an image 1`] = `
+[
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 1,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 2,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×2",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 3,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+                "vg",
+              ],
+              "patch": {
+                "batch": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "×4",
+      },
+    ],
+    "label": "Set quantity (2)",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 4,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 6,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "6s",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "8s",
+      },
+      {
+        "dispatches": [],
+        "label": "10s",
+      },
+    ],
+    "label": "Set duration",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "vg",
+              ],
+              "patch": {
+                "durationSec": 8,
+                "videoModel": "<video model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<video model 2>",
+      },
+    ],
+    "label": "Set video model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 1 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 1>",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "model": "<image model 2 id>",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "<image model 2>",
+      },
+    ],
+    "label": "Set image model",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "16:9",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "16:9",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "4:3",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "4:3",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "1:1",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "1:1",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "3:4",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "3:4",
+      },
+      {
+        "dispatches": [
+          [
+            "canvas.setNodeParams",
+            {
+              "nodeIds": [
+                "ig",
+              ],
+              "patch": {
+                "aspect": "9:16",
+              },
+            },
+            "ui",
+          ],
+        ],
+        "label": "9:16",
+      },
+    ],
+    "label": "Set aspect ratio",
+  },
+  {
+    "dispatches": [],
+    "label": "Append to prompts…",
+    "promptAppend": [
+      "ig",
+      "vg",
+    ],
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "first",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set start frame",
+  },
+  {
+    "children": [
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i2",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still two with a very long name ",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "i1",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Still one",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gi",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Hero",
+      },
+      {
+        "dispatches": [
+          [
+            "gen.assignFrame",
+            {
+              "slot": "last",
+              "sourceId": "gp",
+            },
+            "ui",
+          ],
+        ],
+        "label": "Pile",
+      },
+    ],
+    "label": "Set end frame",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.run",
+        {
+          "genId": "ig",
+        },
+        null,
+      ],
+      [
+        "gen.run",
+        {
+          "genId": "vg",
+        },
+        null,
+      ],
+    ],
+    "label": "Run all (2)",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteSelection",
+        null,
+        "ui",
+      ],
+    ],
+    "label": "Delete 3 node(s)",
+  },
+]
+`;
+
+exports[`the selection box's right-click menu (selectionMenu) > two videos 1`] = `
+[
+  {
+    "dispatches": [
+      [
+        "py.extractAudio",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "py.transcribeVideos",
+        {
+          "nodeIds": [
+            "v1",
+            "v2",
+          ],
+        },
+        "ui",
+      ],
+    ],
+    "label": "Extract audio & transcribe (2)",
+  },
+  {
+    "dispatches": [
+      [
+        "adjust.copy",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Copy colour grade",
+  },
+  {
+    "danger": true,
+    "dispatches": [
+      [
+        "canvas.deleteSelection",
+        null,
+        "ui",
+      ],
+    ],
+    "label": "Delete 2 node(s)",
+  },
+]
+`;

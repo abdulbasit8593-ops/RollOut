@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyWheel, createInputDetector, effectiveInputMode, parseCanvasInputSetting, CANVAS_INPUT_KEY } from "../src/canvas/canvasInput";
 
-const SOURCES = import.meta.glob("/src/canvas/FlowCanvas.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/canvas/{FlowCanvas.tsx,flowProps.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const px = (deltaX: number, deltaY: number, ctrlKey = false) => ({ deltaMode: 0, deltaX, deltaY, ctrlKey });
 
 describe("classifyWheel", () => {
@@ -56,9 +56,10 @@ describe("the setting", () => {
   });
   it("the canvas reads the hook and hands the mode to ReactFlow's wheel props", () => {
     const src = SOURCES["/src/canvas/FlowCanvas.tsx"];
+    const props = SOURCES["/src/canvas/flowProps.ts"]; // C1: the stable props live in RF_STATIC
     // 2026-09-16: the mode is read per wheel event by the gesture engine (currentInputMode); React Flow's own scroll props are off
     expect(src).toContain("useCanvasGestures(rfStore)");
-    expect(src).toMatch(/panOnScroll=\{false\}/);
-    expect(src).toMatch(/zoomOnScroll=\{false\}/);
+    expect(props).toMatch(/panOnScroll: false/);
+    expect(props).toMatch(/zoomOnScroll: false/);
   });
 });

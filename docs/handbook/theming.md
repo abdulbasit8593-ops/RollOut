@@ -59,7 +59,7 @@ Honest limits: `--white` means literal white (hover borders, text on the coloure
 
 ## Where CSS variables cannot reach — `cssToken()`
 
-An SVG stroke prop, a React Flow prop and a canvas-2D `fillStyle` cannot say `var(--x)`. `src/theme/cssToken.ts` reads the live value from `:root` (`getComputedStyle`), caches it, and forgets the cache when a theme is applied (`theme.changed`, and the registry's own subscription); in Node (tests) it answers from the ACTIVE theme's map, then `DEFAULT_TOKENS`. The sites: the edge strokes (`src/canvas/edges/FlowEdge.tsx`), the grid dots (`src/canvas/FlowCanvas.tsx`), the Inspector's dual-range slider (`src/inspector/RangeDual.tsx`) and the Studio timeline's compositor (`src/plugins/studio/timeline/draw.ts`). React components that read tokens at render (`FlowEdge`, `FlowCanvas`, `RangeDual`) call `useThemeVersion()` (`src/theme/useThemeVersion.ts`) so a theme change re-renders them.
+An SVG stroke prop, a React Flow prop and a canvas-2D `fillStyle` cannot say `var(--x)`. `src/theme/cssToken.ts` reads the live value from `:root` (`getComputedStyle`), caches it, and forgets the cache when a theme is applied (`theme.changed`, and the registry's own subscription); in Node (tests) it answers from the ACTIVE theme's map, then `DEFAULT_TOKENS`. The sites: the edge strokes (`src/canvas/edges/FlowEdge.tsx`), the grid dots (`src/canvas/CanvasBackground.tsx`), the Inspector's dual-range slider (`src/inspector/RangeDual.tsx`) and the Studio timeline's compositor (`src/plugins/studio/timeline/draw.ts`). React components that read tokens at render (`FlowEdge`, `CanvasBackground`, `RangeDual`) call `useThemeVersion()` (`src/theme/useThemeVersion.ts`) so a theme change re-renders them.
 
 ## Themes
 

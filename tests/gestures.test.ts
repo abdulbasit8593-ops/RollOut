@@ -132,16 +132,19 @@ describe("what a plain wheel does comes from the setting, never the device guess
 
 describe("one owner of the wheel (source pins)", () => {
   const flow = readFileSync("src/canvas/FlowCanvas.tsx", "utf8");
+  const props = readFileSync("src/canvas/flowProps.ts", "utf8");
+  const handlers = readFileSync("src/canvas/flowHandlers.ts", "utf8");
   const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as { app: { windows: { zoomHotkeysEnabled?: boolean }[] } };
   const shell = readFileSync("src/BrollCanvasApp.tsx", "utf8");
   it("FlowCanvas hands wheels to the gesture engine; React Flow's own scroll handling is off, its touch pinch stays; the zoom range is the shared one", () => {
     expect(flow).toContain("useCanvasGestures(rfStore)");
-    expect(flow).toMatch(/panOnScroll=\{false\}/);
-    expect(flow).toMatch(/zoomOnScroll=\{false\}/);
-    expect(flow).toMatch(/\bzoomOnPinch\b/);
-    expect(flow).toMatch(/minZoom=\{MIN_ZOOM\}/);
-    expect(flow).toMatch(/maxZoom=\{MAX_ZOOM\}/);
-    expect(flow).toContain("isGestureActive()");
+    expect(flow).toContain("{...RF_STATIC}"); // C1: the stable props live in flowProps.ts, the handlers in flowHandlers.ts
+    expect(props).toMatch(/panOnScroll: false/);
+    expect(props).toMatch(/zoomOnScroll: false/);
+    expect(props).toMatch(/zoomOnPinch: true/);
+    expect(props).toMatch(/minZoom: MIN_ZOOM/);
+    expect(props).toMatch(/maxZoom: MAX_ZOOM/);
+    expect(handlers).toContain("isGestureActive()");
     expect(flow).toContain("<ZoomToolOverlay />");
   });
   it("the WebView's zoom hotkeys are on (touchpad pinches need it on Windows) AND the app installs its zoom guard — never one without the other", () => {

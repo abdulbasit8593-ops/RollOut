@@ -7,9 +7,10 @@ rebuild, and they are its gate:
   with 100 and 400 realistic cards of every node type, moves around them the way a person
   does with a touchpad, and writes the numbers to `out/<tag>.json`. With `--assert <profile>`
   it judges the run against `thresholds.json` and exits 1 on a miss.
-- **`smoke.mjs`**, the click-level smoke (about 70 s). It seeds a small canvas and clicks,
-  drags, box-selects, connects, deletes, hovers, pans with Space and plays a video in the
-  Inspector, checking what a person would notice. Every rebuild step runs it.
+- **`smoke.mjs`**, the click-level smoke (about 80 s). It seeds a small canvas and clicks,
+  drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
+  Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
+  sequence card, checking what a person would notice. Every rebuild step runs it.
 
 Nothing here touches your real data. The browser gets a **throwaway profile** in the OS temp
 folder (deleted afterwards). The app is served by the scripts' **own Vite servers** (the bench on
@@ -157,6 +158,10 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 | `space:*` | Space + drag on an empty spot pans the viewport, without and with the timeline strip open (the strip clicked first) |
 | `box-fit:<type>` / `ports:<type>` | no visible part of the card leaves its React Flow box (ports excluded, clipping respected); every output port's centre is on the box's right edge (±2 px) |
 | `playback:*` | a selected video playing in the Inspector for 2 s makes at most 2 store writes |
+| `shift:*` | Shift-click (the key held, as a person does) adds a second card to the selection; a second Shift-click on the first takes it out |
+| `menu:*` | a right-click opens its menu: a card (last row "Delete"), a card inside a two-card selection ("Delete 2 node(s)"; the dashed box lets clicks through), an arrow ("Delete connection"), the empty pane ("Add text note") |
+| `note:attach` | a note's arrow dragged from its `note-out` port and dropped on a card's BODY (not a port) attaches one note edge (Ctrl+Z removes it) |
+| `drop:strip` / `drop:sequence` | a card dragged onto the strip's lanes fires one `bcv:card-drop`, a card dragged onto a sequence card runs `seq.addTo`; either way the card stays where it was |
 
 `EXPECTED_FAIL` in `smoke.mjs` lists the checks HEAD fails, each with its reason and the plan step
 that fixes it. They print `EXPECTED-FAIL` and do not fail the run. A listed check that PASSES fails
