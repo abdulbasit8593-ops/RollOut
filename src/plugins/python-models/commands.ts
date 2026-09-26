@@ -23,7 +23,7 @@ import { displayName } from "../../canvas/displayName";
 import { newId } from "../../utils/ids";
 import type { FlowEdgeData } from "../../types";
 import { LANGUAGES, NODE_AUDIO, NODE_TRANSCRIBE, NODE_TRANSCRIPT, VOCALS, WHISPER_MODELS } from "./nodeTypes";
-import { pythonUnavailableReason, transcribeNode } from "./executor";
+import { pythonUnavailableReason, TRANSCRIBE_RUN, transcribeNode } from "./executor";
 import { mirrorMedia, toSrt, type Segment, type Word } from "./transcript";
 
 /** 2026-09-17: what an Audio card carries — its video's bytes mirrored (a reference), the pool's kind / status, its length */
@@ -243,7 +243,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     },
     async ({ nodeId: id }) => {
       requireNode(id, NODE_TRANSCRIBE);
-      const run = ctx.runs.start("py.transcribe", `Transcribe ${displayName(like(byId(id)!), (i) => byId(i)).text}`, { nodeId: id });
+      const run = ctx.runs.start("py.transcribe", `Transcribe ${displayName(like(byId(id)!), (i) => byId(i)).text}`, { nodeId: id, ...TRANSCRIBE_RUN });
       try {
         const out = await transcribeNode(id, run, ctx);
         run.done();

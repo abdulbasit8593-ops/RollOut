@@ -255,9 +255,15 @@
   the repo in debug, or `PYTHON_WORKER_EXE`) — never a PATH python, never
   named by the webview (C23); the worker script `src-tauri/python/worker/
   broll_worker.py` is a bundle resource and `scripts/setup-python.mjs` makes
-  the venv; the wire has `cancel`; the client is per-worker
+  the venv; the wire has `cancel` and an optional `started` line (the worker
+  took the task off its queue — a worker-riding run moves Queued → Running
+  there, never at submit; the first progress is the fallback for a worker
+  that never sends it); the client is per-worker
   (`available(workerId)`, `workerFor(kind)`, `request(kind, payload,
-  { timeoutMs, onProgress, signal })`, `cancel`). After PY-3: the
+  { timeoutMs, onProgress, onStarted, signal })`, `cancel`); a worker-riding
+  executor names its lane (`ctx.nodeTypes.register(…, executor, { lane:
+  "worker:<id>", verb })`) so a task behind a busy worker reads "queued · N
+  ahead". After PY-3: the
   `python-models` core plugin (`src/plugins/python-models/`, namespace `py`)
   owns the local model nodes — data types `audio` / `sound` (audio | video) /
   `transcript` (`ctx.dataTypes.register`), node types `py.audio`,

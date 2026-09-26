@@ -124,6 +124,12 @@ export interface NodeLikeForExecutor {
 /** Runs a node of a plugin-contributed type inside a kernel run; throw to fail it. */
 export type NodeExecutor = (args: { node: NodeLikeForExecutor; run: RunHandle; ctx: PluginContext }) => Promise<void> | void;
 
+/** How the host opens an executor's run: the queue it waits in (`worker:<workerId>` for a worker-riding executor — "Queued · N ahead") and the running word its card shows. */
+export interface ExecutorRunOpts {
+  lane?: string;
+  verb?: string;
+}
+
 /** Namespaced access to the shared blob store (`<pluginId>:` keys, or a legacy prefix the host allow-lists). */
 export interface BlobAccess {
   get(key: string): Promise<Blob | null>;
@@ -194,8 +200,8 @@ export interface PluginContext {
   /** canvas-right (a flex sibling of the canvas), shell-bottom (a drawer above the shell bar, every tab — FP3-2) or canvas-bottom (a strip under the canvas, Canvas tab only — 2026-09-16) */
   panels: { add(p: { id: string; slot: PanelSlot; component: unknown }): void };
   nodeTypes: {
-    /** manifest + the components it names (by ui.component) + an optional executor for gen.run */
-    register(manifest: NodeTypeManifest, components: Record<string, unknown>, executor?: NodeExecutor): void;
+    /** manifest + the components it names (by ui.component) + an optional executor for gen.run (+ the lane / verb its runs open with) */
+    register(manifest: NodeTypeManifest, components: Record<string, unknown>, executor?: NodeExecutor, runOpts?: ExecutorRunOpts): void;
   };
   dataTypes: { register(m: DataTypeManifest): void };
   themes: { register(t: Omit<ThemeContribution, "pluginId">): void };

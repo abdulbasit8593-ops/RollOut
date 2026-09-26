@@ -116,4 +116,13 @@ describe("the Rust wire shapes against the zod authority", () => {
     expect(src).toContain('"type": "responsive", "workerId": id');
     expect(src).toContain('"stderrTail"'); // THE rename this gate exists for
   });
+
+  it("status S2: the supervisor forwards the worker's 'started' line to the webview (one match arm with progress and log)", () => {
+    const src = RUST_SOURCES["/src-tauri/src/supervisor.rs"];
+    expect(src).toMatch(/Some\("progress" \| "log" \| "started"\) => emit_event\(&app, msg\)/);
+    // and both unions know the line, so the webview parses what Rust forwards
+    const shapes = schemaShapes();
+    expect([...(shapes.get("started") ?? [])].sort()).toEqual(["taskId", "type"]);
+    expect(SupervisorEventSchema.safeParse({ type: "started", taskId: "t1" }).success).toBe(true);
+  });
 });

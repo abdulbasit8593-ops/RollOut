@@ -5,17 +5,19 @@
  * run under the owning plugin's id (host.executeNode). Core generators keep
  * their engine path — no core node registers an executor.
  */
-import type { NodeExecutor } from "../plugins/context";
+import type { ExecutorRunOpts, NodeExecutor } from "../plugins/context";
 
 export interface ExecutorEntry {
   fn: NodeExecutor;
   pluginId: string;
+  /** the lane / verb the host opens the executor's run with */
+  runOpts?: ExecutorRunOpts;
 }
 
 const executors = new Map<string, ExecutorEntry>();
 
-export function registerExecutor(typeId: string, fn: NodeExecutor, pluginId: string): () => void {
-  const rec: ExecutorEntry = { fn, pluginId };
+export function registerExecutor(typeId: string, fn: NodeExecutor, pluginId: string, runOpts?: ExecutorRunOpts): () => void {
+  const rec: ExecutorEntry = { fn, pluginId, ...(runOpts ? { runOpts: { ...runOpts } } : {}) };
   executors.set(typeId, rec);
   return () => {
     if (executors.get(typeId) === rec) executors.delete(typeId);

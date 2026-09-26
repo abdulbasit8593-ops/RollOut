@@ -54,7 +54,7 @@ function narrate(evt: SupervisorEvent): void {
       (term[evt.level] ?? term.info)("worker", evt.text);
       break;
     default:
-      break; // result/progress: the client correlates; nothing to say
+      break; // result / started / progress: the client correlates (onStarted, onProgress); nothing to say
   }
 }
 

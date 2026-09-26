@@ -116,7 +116,7 @@ export function applyWorkerEvent(evt: SupervisorEvent): void {
       });
       break;
     default:
-      break; // result/progress/log never touch the table
+      break; // result / started / progress / log never touch the table
   }
 }
 

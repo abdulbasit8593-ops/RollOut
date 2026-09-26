@@ -211,7 +211,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       nodeMenus: { add: (m) => void guarded(() => registerNodeMenu({ ...m, pluginId: id })) },
       panels: { add: (p) => void guarded(() => registerPanel({ ...p, pluginId: id })) },
       nodeTypes: {
-        register(manifest, components, executor) {
+        register(manifest, components, executor, runOpts) {
           assertLive();
           registerNodeType(manifest);
           track(() => {
@@ -219,7 +219,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
             deps.nodeComponents.invalidate?.();
           });
           for (const [name, comp] of Object.entries(components)) track(deps.nodeComponents.register(name, comp));
-          if (executor) track(registerExecutor(manifest.id, executor, id));
+          if (executor) track(registerExecutor(manifest.id, executor, id, runOpts));
           deps.nodeComponents.invalidate?.();
         },
       },
@@ -444,7 +444,8 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       const e = entries.get(ex.pluginId);
       const ctx = e?.ctx;
       if (!e || !ctx || e.status !== "active") throw new KernelError("NOT_AVAILABLE", `Plugin "${ex.pluginId}" is not active.`, "Enable it in Settings → Plugins.");
-      const run = ctx.runs.start(`${ctx.namespace}.execute`, `${e.record.manifest.name}: ${node.id}`, { nodeId: node.id });
+      // the executor's declared lane / verb (a worker-riding executor waits in `worker:<id>` — "Queued · N ahead")
+      const run = ctx.runs.start(`${ctx.namespace}.execute`, `${e.record.manifest.name}: ${node.id}`, { nodeId: node.id, lane: ex.runOpts?.lane, verb: ex.runOpts?.verb });
       try {
         await ex.fn({ node, run, ctx });
         run.done();

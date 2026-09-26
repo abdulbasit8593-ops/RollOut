@@ -385,6 +385,17 @@ describe("protocol schemas: every field is described (agents read the strings)",
   });
 });
 
+describe("the worker wire's started line (status S2)", () => {
+  it("both unions accept { type: 'started', taskId } and refuse extra keys or a missing taskId", () => {
+    const line = { type: "started", taskId: "task_1" };
+    expect(barrel.WorkerStartedSchema.parse(line)).toEqual(line);
+    expect(barrel.WorkerMessageSchema.safeParse(line).success).toBe(true);
+    expect(barrel.SupervisorEventSchema.safeParse(line).success).toBe(true);
+    expect(barrel.WorkerMessageSchema.safeParse({ ...line, pct: 1 }).success).toBe(false); // strict
+    expect(barrel.SupervisorEventSchema.safeParse({ type: "started" }).success).toBe(false);
+  });
+});
+
 describe("protocol barrel", () => {
   it("re-exports every module", () => {
     expect(typeof barrel.newId).toBe("function");

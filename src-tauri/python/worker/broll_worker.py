@@ -5,7 +5,8 @@ It speaks the app's OS-worker protocol (src/kernel/protocol/worker.ts is the
 authority) as NDJSON over stdio, exactly like the Rust media-worker:
 
     worker → supervisor:  hello · heartbeat (every 500 ms, its own thread) ·
-                          progress · result (exactly once per task) · log
+                          started (the task left the queue) · progress ·
+                          result (exactly once per task) · log
     supervisor → worker:  task {taskId, kind, payload} · cancel {taskId} · shutdown
 
 Tasks run ONE AT A TIME on a worker thread so the heartbeat never stops while
@@ -476,9 +477,17 @@ def main() -> None:
     def runner() -> None:
         while True:
             task = tasks.get()
-            run_task(task)
-            with live_lock:
-                live.pop(task.id, None)
+            try:
+                if task.cancelled.is_set():
+                    # cancelled while it waited in the queue: answer it, never start it
+                    emit({"type": "result", "taskId": task.id, "ok": False, "error": {"code": "CANCELLED", "message": "the task was cancelled"}})
+                else:
+                    # the app's run moves from Queued to Running on this line (a task behind a busy worker reads "Queued")
+                    emit({"type": "started", "taskId": task.id})
+                    run_task(task)
+            finally:
+                with live_lock:
+                    live.pop(task.id, None)
 
     threading.Thread(target=runner, daemon=True).start()
 

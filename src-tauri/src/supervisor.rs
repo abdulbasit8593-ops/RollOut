@@ -450,7 +450,7 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
                                     }
                                     emit_event(&app, msg);
                                 }
-                                Some("progress" | "log") => emit_event(&app, msg),
+                                Some("progress" | "log" | "started") => emit_event(&app, msg),
                                 _ => {}
                             }
                         }

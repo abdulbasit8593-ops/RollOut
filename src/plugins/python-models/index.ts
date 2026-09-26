@@ -12,7 +12,7 @@ import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { manifest } from "./manifest";
 import { NODE_AUDIO, NODE_TRANSCRIBE, PY_DATA_TYPES, PY_NODE_TYPES } from "./nodeTypes";
 import { registerPyCommands } from "./commands";
-import { transcribeExecutor } from "./executor";
+import { TRANSCRIBE_RUN, transcribeExecutor } from "./executor";
 import { PyAudioNode } from "./nodes/PyAudioNode";
 import { PyTranscribeNode } from "./nodes/PyTranscribeNode";
 import { PyTranscriptNode } from "./nodes/PyTranscriptNode";
@@ -21,7 +21,7 @@ import { AudioSection } from "./AudioSection";
 export const activate: Activate = (ctx) => {
   for (const t of PY_DATA_TYPES) ctx.dataTypes.register(t);
   const components = { PyAudioNode, PyTranscribeNode, PyTranscriptNode };
-  for (const m of PY_NODE_TYPES) ctx.nodeTypes.register(m, components, m.id === NODE_TRANSCRIBE ? transcribeExecutor : undefined);
+  for (const m of PY_NODE_TYPES) ctx.nodeTypes.register(m, components, m.id === NODE_TRANSCRIBE ? transcribeExecutor : undefined, m.id === NODE_TRANSCRIBE ? TRANSCRIBE_RUN : undefined);
   registerPyCommands(ctx);
   const [audio] = manifest.contributes.inspectorSections!;
   ctx.inspector.registerSection({ ...audio, appliesTo: { dataTypes: ["audio"] }, component: AudioSection }); // 2026-09-17: In / Out / Speed / Volume / Mute — every sound card, an audio asset too (the Words section retired the same day: the card shows its words, the toolbar copies / saves the SRT)

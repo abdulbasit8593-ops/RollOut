@@ -7,7 +7,11 @@
  *      (an asset's path as is; a generated clip's bytes written once to
  *      $APPDATA/python-models/<nodeId>.<ext>);
  *   2. ask the Python worker for `transcribe` (its progress feeds the run and
- *      the card; a cancelled run cancels the task on the worker);
+ *      the card; a cancelled run cancels the task on the worker). The run
+ *      waits QUEUED in the lane `worker:python-worker` until the worker's
+ *      `started` line (onStarted) — a transcription behind a busy worker
+ *      reads "Queued · 1 ahead"; a worker that never sends the line is
+ *      started by its first progress (the SDK's fallback);
  *   3. put the result on the canvas: a `py.transcript` card right of the
  *      transcriber, mirroring the video's media (a reference, I16) plus the
  *      words, joined by a result edge — one undo step.
@@ -16,7 +20,7 @@
  * sentence the Processes tab shows for that worker.
  */
 import type { Node } from "@xyflow/react";
-import type { NodeExecutor, PluginContext, RunHandle } from "../../kernel/plugins/context";
+import type { ExecutorRunOpts, NodeExecutor, PluginContext, RunHandle } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { PYTHON_WORKER_ID } from "../../kernel/protocol/worker";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
@@ -32,6 +36,8 @@ import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
 import { mirrorMedia, type TranscriptResult } from "./transcript";
 
 const TRANSCRIBE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
+/** every transcription run waits in the Python worker's lane (one task at a time there — "N ahead" is exact) */
+export const TRANSCRIBE_RUN: Required<ExecutorRunOpts> = { lane: `worker:${PYTHON_WORKER_ID}`, verb: "Transcribing" };
 const PROGRESS_EVERY_MS = 200; // a long clip on a CPU can take an hour; the worker's cancel is the way out
 
 const nodes = () => canvasStore.getState().nodes;
@@ -139,11 +145,11 @@ export async function transcribeNode(nodeId: string, run: RunHandle, ctx: Plugin
   const d = gen.data as { model?: string; language?: string; separateVocals?: string };
   const settingOr = (v: string | undefined, key: string) => (v && v !== "auto" ? v : (ctx.settings.get<string>(key) ?? "auto"));
   const params = { model: settingOr(d.model, "model"), language: d.language ?? "auto", separateVocals: settingOr(d.separateVocals, "separateVocals") };
+  // the run stays QUEUED until the worker takes the task (its `started` line below); the card keeps its legacy "running" word meanwhile
   patch(nodeId, { status: "running", progressPct: 1, progressNote: "preparing the audio source", error: undefined });
-  run.started(); // runs start queued; the card says running from here (the worker's own "started" line refines this later)
-  run.progress(1, "preparing the audio source");
   try {
     const path = await filePathFor(src.video);
+    patch(nodeId, { progressNote: "waiting for the Python worker" });
     const ac = new AbortController();
     run.onCancel(() => ac.abort());
     ctx.log.info(`transcribing "${displayName(like(src.video), (x) => byId(x)).text}" — model ${params.model}, vocals ${params.separateVocals}`);
@@ -162,6 +168,11 @@ export async function transcribeNode(nodeId: string, run: RunHandle, ctx: Plugin
     const result = await client.request<TranscriptResult>("transcribe", { path, ...params }, {
       timeoutMs: TRANSCRIBE_TIMEOUT_MS,
       signal: ac.signal,
+      // the worker took the task off its queue: Queued → Running (a worker without the line is started by its first progress)
+      onStarted: () => {
+        run.started();
+        patch(nodeId, { progressNote: "starting" });
+      },
       onProgress: (p) => {
         latest = p;
         const wait = PROGRESS_EVERY_MS - (Date.now() - lastPatch);

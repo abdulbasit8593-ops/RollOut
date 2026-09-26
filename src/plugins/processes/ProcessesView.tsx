@@ -1,7 +1,8 @@
 /**
  * The Processes tab (Phase 4, P4.6): what the kernel is doing right now.
  *   • active runs — label · kind · card link · status (stalled = yellow, not a
- *     status) · waited · elapsed · progress note · Cancel
+ *     status; a queued run in a lane adds "· N ahead") · waited · elapsed ·
+ *     progress note · Cancel
  *   • recently finished runs (the registry's ring)
  *   • pressure: queue slots, ingest depth, the busy counter, terminal lines
  *   • the ONE shared engine chip, and the tail of the action log
@@ -127,6 +128,14 @@ function StatusGlyph({ status }: { status: string }) {
   return <Glyph size={11} weight={status === "done" || status === "failed" || status === "stalled" ? "fill" : "regular"} className={status === "running" ? "ico-spin" : undefined} />;
 }
 
+/** the status pill's words: a flag wins over the status; a queued run in a lane says how many runs wait before it ("queued · 1 ahead") */
+export function runStatusText(r: Pick<RunView, "status" | "stalled" | "unresponsive" | "ahead">): string {
+  if (r.unresponsive) return "unresponsive";
+  if (r.stalled) return "stalled";
+  if (r.status === "queued" && r.ahead) return `queued · ${r.ahead} ahead`;
+  return r.status;
+}
+
 function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: boolean }) {
   const waited = r.startedAt !== undefined ? r.startedAt - r.createdAt : now - r.createdAt;
   const elapsed = r.startedAt !== undefined ? (r.endedAt ?? now) - r.startedAt : 0;
@@ -147,7 +156,7 @@ function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: bo
       )}
       <span className={`proc-status ${statusClass}`}>
         <StatusGlyph status={statusClass} />
-        {r.unresponsive ? "unresponsive" : r.stalled ? "stalled" : r.status}
+        {runStatusText(r)}
       </span>
       <span className="proc-ms" title="waited for a slot">{secs(waited)}</span>
       <span className="proc-ms" title="running time">{r.startedAt !== undefined ? secs(elapsed) : "—"}</span>

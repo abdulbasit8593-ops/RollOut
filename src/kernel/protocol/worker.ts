@@ -3,7 +3,8 @@
  *
  * 1. WORKER WIRE (NDJSON over stdio, Rust supervisor ⇄ worker binary): one
  *    JSON object per line — hello · heartbeat (every 500 ms) · task ·
- *    progress · result · log · shutdown · cancel (PY-1: stop one task). The Rust sides mirror these with
+ *    started (optional: the worker took the task off its queue) · progress ·
+ *    result · log · shutdown · cancel (PY-1: stop one task). The Rust sides mirror these with
  *    serde structs; THIS file is the authority, and the cross-language hash
  *    parity fixtures are the drift gate.
  *
@@ -60,6 +61,13 @@ export const WorkerTaskSchema = z
   })
   .describe("supervisor → worker: do this");
 
+export const WorkerStartedSchema = z
+  .strictObject({
+    type: z.literal("started").describe("the worker took the task off its queue and began it"),
+    taskId: z.string().describe("which task"),
+  })
+  .describe("worker → supervisor: this task really began (optional — a worker that never sends it is started by its first progress line)");
+
 export const WorkerProgressSchema = z
   .strictObject({
     type: z.literal("progress").describe("optional mid-task note"),
@@ -101,7 +109,7 @@ export const WorkerCancelSchema = z
   .describe("supervisor → worker: the caller gave up on this task");
 
 export const WorkerMessageSchema = z
-  .discriminatedUnion("type", [WorkerHelloSchema, WorkerHeartbeatSchema, WorkerTaskSchema, WorkerProgressSchema, WorkerResultSchema, WorkerLogSchema, WorkerShutdownSchema, WorkerCancelSchema])
+  .discriminatedUnion("type", [WorkerHelloSchema, WorkerHeartbeatSchema, WorkerTaskSchema, WorkerStartedSchema, WorkerProgressSchema, WorkerResultSchema, WorkerLogSchema, WorkerShutdownSchema, WorkerCancelSchema])
   .describe("one NDJSON line on the worker wire");
 export type WorkerMessage = z.infer<typeof WorkerMessageSchema>;
 
@@ -143,6 +151,7 @@ export const SupervisorEventSchema = z
       reason: z.string().describe("one plain sentence"),
     }),
     WorkerResultSchema,
+    WorkerStartedSchema,
     WorkerProgressSchema,
     WorkerLogSchema,
   ])

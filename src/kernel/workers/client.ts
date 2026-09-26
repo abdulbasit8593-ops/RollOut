@@ -14,7 +14,11 @@
  * it); the client remembers which worker declared which kind so a crash
  * rejects only that worker's tasks. PY-1 also gives a request its own
  * timeout, its progress (`onProgress`), and `cancel(taskId)` (the wire's
- * `cancel` line — the worker answers CANCELLED).
+ * `cancel` line — the worker answers CANCELLED). The optional `started` line
+ * (the worker took the task off its queue) reaches the caller as
+ * `onStarted`, at most once per task; a worker that never sends it (the
+ * media-worker) simply never calls it — the caller's first progress is the
+ * fallback.
  */
 import type { SupervisorEvent } from "../protocol/worker";
 import { MEDIA_WORKER_ID, WORKER_KINDS } from "../protocol/worker";
@@ -35,6 +39,8 @@ export interface RequestOptions {
   timeoutMs?: number;
   /** the worker's progress lines for THIS task */
   onProgress?: (p: { pct?: number; note?: string }) => void;
+  /** the worker's `started` line for THIS task (it left the worker's queue) — at most once; never for a worker that does not send it */
+  onStarted?: () => void;
   /** aborting the signal cancels the task on the worker and rejects CANCELLED */
   signal?: AbortSignal;
 }
@@ -66,6 +72,7 @@ interface Pending {
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
   onProgress?: (p: { pct?: number; note?: string }) => void;
+  onStarted?: () => void;
   cleanup?: () => void;
 }
 
@@ -124,6 +131,15 @@ export function createWorkerClient(opts: {
         states.set(evt.workerId ?? MEDIA_WORKER_ID, "unavailable");
         rejectWorker(evt.workerId ?? null, "WORKER_UNAVAILABLE", evt.workerId ? `${evt.workerId} is not running` : "no worker is running");
         break;
+      case "started": {
+        const p = pending.get(evt.taskId);
+        const cb = p?.onStarted;
+        if (p && cb) {
+          p.onStarted = undefined; // exactly once, even if a worker repeats the line
+          cb();
+        }
+        break;
+      }
       case "progress": {
         const p = pending.get(evt.taskId);
         p?.onProgress?.({ pct: evt.pct, note: evt.note });
@@ -183,7 +199,7 @@ export function createWorkerClient(opts: {
       }, limit);
       const onAbort = () => void cancel(taskId);
       o.signal?.addEventListener("abort", onAbort, { once: true });
-      pending.set(taskId, { kind, workerId, resolve: resolve as (v: unknown) => void, reject, timer, onProgress: o.onProgress, cleanup: () => o.signal?.removeEventListener("abort", onAbort) });
+      pending.set(taskId, { kind, workerId, resolve: resolve as (v: unknown) => void, reject, timer, onProgress: o.onProgress, onStarted: o.onStarted, cleanup: () => o.signal?.removeEventListener("abort", onAbort) });
       opts.transport.submit({ taskId, kind, payload }).catch((e) => {
         const p = pending.get(taskId);
         if (!p) return;

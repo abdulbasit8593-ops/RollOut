@@ -302,5 +302,34 @@ describe("PY-1: a table of workers, progress, cancel, per-task timeouts", () => 
     await expect(q).rejects.toMatchObject({ code: "TIMEOUT" });
     expect(cancelled).toContain(qid);
   });
+
+  it("status S2: a 'started' line calls onStarted exactly once and settles nothing; a worker that never sends it still resolves", async () => {
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport });
+    f.emit(pyHello());
+    const seen: string[] = [];
+    let starts = 0;
+    c.onStatus((e) => seen.push(e.type));
+    const p = c.request("transcribe", { path: "v.mp4" }, { onStarted: () => starts++ });
+    const id = f.submitted.at(-1)!.taskId;
+    f.emit({ type: "started", taskId: "task_other" }); // someone else's task — benign
+    expect(starts).toBe(0);
+    f.emit({ type: "started", taskId: id });
+    f.emit({ type: "started", taskId: id }); // a repeated line never calls twice
+    expect(starts).toBe(1);
+    expect(seen.filter((t) => t === "started")).toHaveLength(3); // narration listeners still see every line
+    f.emit(result(id, { words: [] }));
+    await expect(p).resolves.toEqual({ words: [] });
+    f.emit({ type: "started", taskId: id }); // a late line after the result — benign
+    expect(starts).toBe(1);
+    // the media worker never sends the line: no onStarted, the task still resolves
+    f.emit(hello());
+    let mediaStarts = 0;
+    const h = c.request("hashFile", { path: "a", size: 1 }, { onStarted: () => mediaStarts++ });
+    f.emit({ type: "progress", taskId: f.submitted.at(-1)!.taskId, pct: 50 });
+    f.emit(result(f.submitted.at(-1)!.taskId, { hash: "h".repeat(64) }));
+    await expect(h).resolves.toEqual({ hash: "h".repeat(64) });
+    expect(mediaStarts).toBe(0);
+  });
 });
 
