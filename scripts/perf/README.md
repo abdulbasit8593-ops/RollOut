@@ -150,7 +150,7 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 | --- | --- |
 | `select:<type>` | a click on a card of that type selects it (`.selected` and the store) - its own row, so an expected ring failure never hides a click that stopped selecting |
 | `ring:<type>` | the click above selects the card AND a ring shows on all four sides of the card's content box (screenshot pixels before vs after, the best line from 3 px inside to 8 px outside) |
-| `box:*` | a rubber band from an empty spot touching ONE card selects only it, its ring shows, and no dashed group rectangle is visible |
+| `box:*` | a rubber band from an empty spot touching ONE card selects only it, its ring shows, and no dashed group rectangle is visible; `box:group-rect-several` (run with the binding group) boxes two or more cards and the dashed rectangle IS visible |
 | `drag:*` | a drag moves the card in the store; Ctrl+Z puts it back exactly |
 | `connect:*` | a drag from an image's `out` to an image generator's `ref` makes one edge (Ctrl+Z removes it); from a video's `out` it makes none |
 | `delete:*` | Delete removes the selected card; Ctrl+Z restores it |

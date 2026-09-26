@@ -17,7 +17,7 @@
  *   8 box-fit    no card's content leaves its React Flow box, and every output port sits on the card's right edge (±2 px)
  *   9 playback   a selected video playing in the Inspector for 2 s writes no store per frame
  *  10 binding    what React Flow's handlers own (C1 moved them to module functions): Shift-click adds and removes a
- *                card, each right-click menu opens with its rows (a card, a card in a selection, an arrow, the pane), a
+ *                card, a rubber band over several cards keeps the dashed group box (box:group-rect-several), each right-click menu opens with its rows (a card, a card in a selection, an arrow, the pane), a
  *                note dragged onto a card's body attaches, a card dropped on the strip under the canvas or on a
  *                sequence card lands there and stays where it was
  *
@@ -626,6 +626,23 @@ async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
   const one = await selectedIds();
   record("shift", "removes", JSON.stringify(one) === JSON.stringify([b]), `selected after a second Shift-click on the first: ${one.join(", ") || "none"}`);
   await neutral();
+
+  // the other half of box:no-group-rect: a rubber band over SEVERAL cards keeps React Flow's dashed group box
+  await clearSelection();
+  await frame([a, b]);
+  const pb = await S("paneBox()");
+  let bandFrom = null;
+  for (let y = pb.top + 12; y < pb.top + 78 && !bandFrom; y += 11) for (let x = pb.left + 12; x < pb.left + 78 && !bandFrom; x += 11) if (await S(`paneAt(${Math.round(x)}, ${Math.round(y)})`)) bandFrom = { x: Math.round(x), y: Math.round(y) };
+  const bandTo = await H.bench(`safePoint(${JSON.stringify(b)})`);
+  let several = null;
+  if (bandFrom && bandTo) {
+    await H.drag(bandFrom, bandTo, { steps: 14, ms: 250 });
+    await sleep(300);
+    several = await S("groupRect()");
+  }
+  const boxed = await selectedIds();
+  await neutral();
+  record("box", "group-rect-several", boxed.length > 1 && !!several && several.visible, bandFrom ? `boxed ${boxed.length} card(s); ${several ? `dashed group rectangle ${several.w}x${several.h} visible ${several.visible}` : "no group rectangle"}` : "no empty pane spot to start a rubber band");
 
   // the right-click menus: a card, the selection box around two selected cards, an arrow, the pane
   await clearSelection();
