@@ -68,17 +68,15 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 describe("the oracle copies are the legacy code", () => {
   it("every oracle has a marked body in the fixture, and every legacy selector that still exists contains it word for word", () => {
     expect(FIXTURE).toBeTruthy();
-    let checked = 0;
     for (const o of ORACLE_SOURCES) {
       const body = oracleBody(o.name);
       expect(body.length, o.name).toBeGreaterThan(20);
+      // an anchor names the whole-graph SCAN (s.nodes / s.edges), so "anchor present" means "the legacy scan is still live"
+      if (o.name !== "noteTexts") expect(o.anchor, o.name).toMatch(/\bs\.(nodes|edges)\b/);
       const src = LEGACY[o.file];
-      if (src === undefined || !src.includes(o.anchor)) continue; // the index replaced it: the copy is now the definition
+      if (src === undefined || !squash(src).includes(squash(o.anchor))) continue; // the index replaced it: the copy is now the definition
       expect(squash(src).includes(body), `${o.file}: the ${o.name} selector differs from its oracle copy — the copy must stay verbatim`).toBe(true);
-      checked++;
     }
-    // the count of legacy selectors still live only ever goes DOWN as the index takes them over
-    expect(checked).toBeLessThanOrEqual(ORACLE_SOURCES.length);
   });
 
   it("collectNoteTexts (the one oracle that is still a plain function) answers like its copy on 200 random graphs", () => {

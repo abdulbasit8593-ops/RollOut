@@ -169,19 +169,27 @@ export function oracleNeighborSelected(s: OracleState, source: string, target: s
   // </oracle:neighborSelected>
 }
 
-/** Every oracle's name, where its legacy copy lives, and the text that says the legacy selector is still there. */
+/**
+ * Every oracle's name, where its legacy copy lives, and the ANCHOR: the text
+ * (compared whitespace-collapsed) that says the legacy WHOLE-GRAPH scan is
+ * still there — the selector's opening through its first `s.nodes` /
+ * `s.edges` read (for the plain function collectNoteTexts, its signature).
+ * An anchor names the scan, not the variable or hook: a rewrite that keeps
+ * `useStackInfo` or `const refNames = useCanvas(` but reads the index makes
+ * the verbatim check go quiet instead of red.
+ */
 export const ORACLE_SOURCES: readonly { name: string; file: string; anchor: string }[] = [
-  { name: "noteTexts", file: "/src/plugins/gen-kit/batchOps.ts", anchor: "export function collectNoteTexts(" },
-  { name: "stackInfo", file: "/src/canvas/stackInfo.ts", anchor: "export function useStackInfo(" },
-  { name: "imageGenRefNames", file: "/src/canvas/nodes/ImageGenNode.tsx", anchor: "const refNames = useCanvas(" },
-  { name: "videoGenRefNames", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const refNames = useCanvas(" },
-  { name: "ingredientCount", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const ingredientCount = useCanvas(" },
-  { name: "firstFilled", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const firstFilled = useCanvas(" },
-  { name: "lastFilled", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const lastFilled = useCanvas(" },
-  { name: "transcribeConnected", file: "/src/plugins/python-models/nodes/PyTranscribeNode.tsx", anchor: "const connected = useCanvas(" },
-  { name: "audioTileSelected", file: "/src/canvas/nodes/AudioTile.tsx", anchor: "const selected = useCanvas(" },
-  { name: "pyAudioSource", file: "/src/plugins/python-models/nodes/PyAudioNode.tsx", anchor: "const src = useCanvas(" },
-  { name: "neighborSelected", file: "/src/canvas/edges/FlowEdge.tsx", anchor: "const neighborSelected = useCanvas(" },
+  { name: "noteTexts", file: "/src/plugins/gen-kit/batchOps.ts", anchor: "export function collectNoteTexts(nodes: Node[], edges: Edge[], targetId: string): string[] {" },
+  { name: "stackInfo", file: "/src/canvas/stackInfo.ts", anchor: "useShallow((s) => { const node = s.nodes.find((n) => n.id === nodeId);" },
+  { name: "imageGenRefNames", file: "/src/canvas/nodes/ImageGenNode.tsx", anchor: "const refNames = useCanvas( useShallow((s) => { const ids = s.edges" },
+  { name: "videoGenRefNames", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const refNames = useCanvas( useShallow((s) => { const ids = s.edges" },
+  { name: "ingredientCount", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const ingredientCount = useCanvas((s) => s.edges.filter(" },
+  { name: "firstFilled", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const firstFilled = useCanvas((s) => s.edges.some(" },
+  { name: "lastFilled", file: "/src/canvas/nodes/VideoGenNode.tsx", anchor: "const lastFilled = useCanvas((s) => s.edges.some(" },
+  { name: "transcribeConnected", file: "/src/plugins/python-models/nodes/PyTranscribeNode.tsx", anchor: "const connected = useCanvas((s) => s.edges.some(" },
+  { name: "audioTileSelected", file: "/src/canvas/nodes/AudioTile.tsx", anchor: "const selected = useCanvas((s) => !!s.nodes.find(" },
+  { name: "pyAudioSource", file: "/src/plugins/python-models/nodes/PyAudioNode.tsx", anchor: "const src = useCanvas((s) => s.nodes.find(" },
+  { name: "neighborSelected", file: "/src/canvas/edges/FlowEdge.tsx", anchor: "const neighborSelected = useCanvas((s) => { for (const n of s.nodes)" },
 ];
 
 /** Everything the legacy selectors answer for ONE node, in one object (what the index's NodeFacts must reproduce). */
