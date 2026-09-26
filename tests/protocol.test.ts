@@ -8,8 +8,14 @@ import {
   INTERRUPTED_ERROR,
   INTERRUPTED_PREFIX,
   LEGAL_TRANSITIONS,
+  LastRunSchema,
+  NODE_STATUSES,
+  NodeStatusSchema,
+  RETIRED_NODE_KEYS,
+  RUN_OWNED_KEYS,
   RUN_STATUSES,
   RunStatusSchema,
+  TERMINAL_RUN_STATUSES,
   assertTransition,
   isTerminal,
   runStatusFromCard,
@@ -17,6 +23,7 @@ import {
 import {
   EVENT_NAMES,
   EventEnvelopeSchema,
+  NodeStatusChangedPayloadSchema,
   assertEventName,
   assertPayloadSerializable,
   isKnownEventName,
@@ -130,6 +137,37 @@ describe("protocol/status", () => {
     expect(runStatusFromCard("failed", "Interrupted by user")).toBe("failed");
     expect(runStatusFromCard("failed", "NETWORK: Could not reach FlowPilot.")).toBe("failed");
     expect(runStatusFromCard("ready")).toBe("done");
+  });
+});
+
+describe("protocol/status — the node status vocabulary (node standard S1)", () => {
+  it("ONE list: a node status is idle or a run status; the terminal statuses are exactly the ones with no way out", () => {
+    expect(NODE_STATUSES).toEqual(["idle", "queued", "running", "done", "failed", "cancelled", "interrupted"]);
+    expect(TERMINAL_RUN_STATUSES).toEqual(RUN_STATUSES.filter((st) => isTerminal(st)));
+    expect(NodeStatusSchema.safeParse("idle").success).toBe(true);
+    for (const legacy of ["generating", "ready", "processing", "error"]) expect(NodeStatusSchema.safeParse(legacy).success).toBe(false); // the card words are not the vocabulary
+  });
+
+  it("LastRunSchema is strict: a terminal status + a time, optional run facts; a live status or an unknown key is refused", () => {
+    expect(LastRunSchema.safeParse({ status: "done", at: 1 }).success).toBe(true);
+    const full = { status: "failed", at: 2, runId: "run_1", kind: "py.transcribe", error: "No answer.", code: "NETWORK", note: "n", resultNodeId: "t1", wrote: ["blobKey", "@box"] };
+    expect(LastRunSchema.parse(full)).toEqual(full);
+    expect(LastRunSchema.safeParse({ status: "running", at: 1 }).success).toBe(false);
+    expect(LastRunSchema.safeParse({ status: "done" }).success).toBe(false);
+    expect(LastRunSchema.safeParse({ status: "done", at: 1, progressPct: 50 }).success).toBe(false);
+  });
+
+  it("the run-owned keys and the retired keys are two disjoint lists", () => {
+    expect(RUN_OWNED_KEYS).toEqual(["lastRun", "needsProbe", "unreadable"]);
+    expect(RETIRED_NODE_KEYS).toEqual(["status", "progressPct", "progressNote", "lastRunAt", "lastResultNodeId"]);
+    for (const k of RUN_OWNED_KEYS) expect(RETIRED_NODE_KEYS as readonly string[]).not.toContain(k);
+  });
+
+  it("node.statusChanged: nodeId + status, runId / recorded for the standard, genId / batchId for the legacy writers", () => {
+    expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: "queued", runId: "run_1", recorded: false }).success).toBe(true);
+    expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: "generating", genId: "g", batchId: "b" }).success).toBe(true);
+    expect(NodeStatusChangedPayloadSchema.safeParse({ status: "queued" }).success).toBe(false);
+    expect(() => assertPayloadSerializable({ nodeId: "n", status: "done", runId: "run_1", recorded: true })).not.toThrow();
   });
 });
 
@@ -334,6 +372,9 @@ describe("protocol schemas: every field is described (agents read the strings)",
       MediaHandleSchema,
       MediaMetaSchema,
       KernelErrorSchema,
+      // the node status standard
+      LastRunSchema,
+      NodeStatusChangedPayloadSchema,
       // Phase 11: the OS-worker protocol + what the webview receives
       WorkerMessageSchema: barrel.WorkerMessageSchema,
       SupervisorEventSchema: barrel.SupervisorEventSchema,

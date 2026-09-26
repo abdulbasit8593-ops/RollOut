@@ -222,6 +222,7 @@ function makeHost() {
     toast: () => {},
     blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
     nodeComponents: { register: () => () => {} },
+    openCanvasId: () => canvasStore.getState().id, // a run on a card captures the open canvas (the node status standard)
   });
   return { bus, host };
 }

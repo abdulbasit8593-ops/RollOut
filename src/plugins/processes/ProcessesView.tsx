@@ -221,7 +221,7 @@ const HISTORY_FILTERS = ["all", "done", "failed", "cancelled", "interrupted"] as
 
 /** A stored run rendered through the same row as a live one — the derived
  *  view flags are meaningless at rest, so they render as plain/none. */
-const asView = (r: StoredRun): RunView => ({ ...(r as unknown as RunView), cancellable: false, stalled: false });
+const asView = (r: StoredRun): RunView => ({ ...(r as unknown as RunView), nodeIds: r.nodeIds ?? [], settles: false, cancellable: false, stalled: false });
 
 function HistorySection({ now }: { now: number }) {
   useSyncExternalStore(subscribeHistoryTail, historyTailVersion, historyTailVersion);

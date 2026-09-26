@@ -20,8 +20,10 @@
 import type { EventHub } from "../events/hub";
 import { HISTORY_CAP, type HistoryPersistence, type RunKeyHit } from "./historyIdb";
 
-/** A finished run at rest: the RunRecord shape minus `cancel` (functions) and
- *  minus the view-only `cancellable`/`stalled` (derived, meaningless at rest). */
+/** A finished run at rest: the RunRecord shape minus `cancel` (functions),
+ *  minus the view-only `cancellable`/`stalled`/`ahead` (derived, meaningless at
+ *  rest) and minus `settles` (a live contract with the owner). An IDB VALUE,
+ *  not an index — new optional fields need no database version. */
 export interface StoredRun {
   runId: string;
   kind: string;
@@ -29,7 +31,13 @@ export interface StoredRun {
   status: string;
   pluginId?: string;
   nodeId?: string;
+  /** the node status standard: every card the run drove (absent on older rows and on runs about no card) */
+  nodeIds?: string[];
   canvasId?: string;
+  /** the queue it waited in ("gen", "ingest", `worker:<id>`) */
+  lane?: string;
+  /** the running word it showed ("Generating", "Transcribing") */
+  verb?: string;
   projectId?: string;
   commandId?: string;
   runKey?: string;
@@ -59,7 +67,7 @@ export interface HistoryService {
 
 export function createHistory(deps: {
   hub: Pick<EventHub, "on">;
-  getRun(runId: string): (StoredRun & { cancellable?: boolean; stalled?: boolean }) | undefined;
+  getRun(runId: string): (StoredRun & { cancellable?: boolean; stalled?: boolean; ahead?: number; settles?: boolean }) | undefined;
   actionLog: { subscribe(fn: () => void): () => void; entries(): readonly unknown[] };
   persistence: HistoryPersistence;
   debounceMs?: number;
@@ -86,7 +94,8 @@ export function createHistory(deps: {
     if (!runId) return;
     const v = deps.getRun(runId);
     if (!v) return; // already rotated out of the ring — nothing trustworthy to store
-    const { cancellable: _c, stalled: _s, ...rec } = v;
+    const { cancellable: _c, stalled: _s, ahead: _a, settles: _st, nodeIds, ...rest } = v;
+    const rec: StoredRun = nodeIds && nodeIds.length > 0 ? { ...rest, nodeIds } : rest;
     enqueue(async () => {
       await persistence.append("runHistory", rec.endedAt ?? Date.now(), rec.runId, rec);
       await persistence.trim("runHistory", cap);

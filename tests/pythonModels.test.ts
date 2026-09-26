@@ -35,10 +35,11 @@ function makeHost() {
   registerCoreCommands(bus);
   bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }), emit: (name, payload, ctx) => void eventHub.emit(name as never, payload, ctx) });
   const hub = createEventHub();
+  const runs = createRunRegistry({ hub });
   const host = createPluginHost({
     bus,
     hub: eventHub, // the plugin listens for canvas.edgeCreated on the app hub the canvas store emits on
-    runs: createRunRegistry({ hub }),
+    runs,
     media: createMediaService(),
     settings: createSettingsService(),
     kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
@@ -46,9 +47,10 @@ function makeHost() {
     toast: () => {},
     blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
     nodeComponents: { register: () => () => {} },
+    openCanvasId: () => canvasStore.getState().id, // a run on a card captures the open canvas (the node status standard)
   });
   live = host;
-  return { bus, host };
+  return { bus, host, runs };
 }
 
 const WORDS: Word[] = [
@@ -108,7 +110,7 @@ describe("the plugin through the host", () => {
   });
 
   it("wiring a video into a transcriber inserts the Audio card between them (one command, one undo step); the executor resolves the video through it", async () => {
-    const { bus, host } = makeHost();
+    const { bus, host, runs } = makeHost();
     host.register(manifest, activate, { trust: "core", origin: "bundled" });
     await host.activateAll();
     const cs = canvasStore.getState();
@@ -134,6 +136,12 @@ describe("the plugin through the host", () => {
     const r = await bus.dispatch("py.transcribe", { nodeId: trId });
     expect(!r.ok && r.error.code).toBe("NOT_AVAILABLE");
     expect(canvasStore.getState().nodes.find((n) => n.id === trId)?.data).toMatchObject({ status: "failed" });
+    // the node status standard: while the card has a live run, a second transcribe is refused with BUSY — the command and the card's Run (executeNode) alike
+    const held = runs.createRun({ kind: "py.transcribe", label: "held", nodeId: trId, canvasId: canvasStore.getState().id! });
+    const busy = await bus.dispatch("py.transcribe", { nodeId: trId });
+    expect(!busy.ok && busy.error.code).toBe("BUSY");
+    await expect(host.executeNode({ id: trId, type: "py.transcribe", data: {} })).rejects.toMatchObject({ code: "BUSY" });
+    runs.transition(held.runId, "cancelled");
     expect(!(await bus.dispatch("py.info", {})).ok).toBe(true);
     const params = await bus.dispatch("py.setParams", { nodeId: trId, patch: { model: "large-v3-turbo", separateVocals: "off" } });
     expect(params.ok).toBe(true);

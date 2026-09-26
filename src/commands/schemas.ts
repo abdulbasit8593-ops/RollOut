@@ -126,9 +126,13 @@ export const RunViewSchema = z
     kind: z.string().describe("gen.image | gen.video | ingest.probe | a plugin kind"),
     label: z.string(),
     pluginId: z.string().optional(),
-    nodeId: z.string().optional(),
-    canvasId: z.string().optional(),
+    nodeId: z.string().optional().describe("the primary card (defaults to nodeIds[0])"),
+    nodeIds: z.array(z.string()).describe("every card whose live status this run is (a xN batch = N cards; [] = no card)"),
+    canvasId: z.string().optional().describe("the canvas the cards live on, captured at start"),
     projectId: z.string().optional().describe("the open project at creation — how run history scopes (Phase 12)"),
+    lane: z.string().optional().describe("the queue it waits in (gen, ingest, worker:<id>)"),
+    verb: z.string().optional().describe("the running word (Generating, Transcribing); absent = Running"),
+    settles: z.boolean().describe("true = the owner records each card's outcome (lastRun)"),
     commandId: z.string().optional(),
     runKey: z.string().optional().describe("the duplicate-request fingerprint a gen run carries (Phase 12)"),
     unresponsive: z.boolean().optional().describe("stored worker verdict: 3 heartbeats missed (Phase 11 — a flag, never a status)"),
@@ -140,6 +144,7 @@ export const RunViewSchema = z
     progress: z.object({ pct: z.number().optional(), note: z.string().optional() }).optional(),
     cancellable: z.boolean().describe("run.cancel can stop it (ingest probes cannot be)"),
     stalled: z.boolean().describe("running with no signal for 2 min — a flag, not a status"),
+    ahead: z.number().optional().describe("queued only: earlier active runs in the same lane"),
   })
   .describe("one kernel run (plain data)");
 

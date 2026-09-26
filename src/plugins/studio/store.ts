@@ -350,6 +350,7 @@ export async function playSequence(id: string): Promise<{ runId: string; clips: 
   }
 
   const run = c.runs.start("studio.playSequence", `Play "${seq.name}" (${playable.length} clip${playable.length === 1 ? "" : "s"})`);
+  run.started(); // playback begins now (runs start queued)
   for (let i = 0; i < clips.length; i += 1) {
     if (srcs[i] === null) c.log.warn(`clip ${i + 1} "${clips[i].name}" skipped — its bytes are gone`);
   }

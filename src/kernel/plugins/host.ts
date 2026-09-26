@@ -29,7 +29,7 @@ import { registerSettingsSection } from "../registry/settingsSections";
 import { registerInspectorPreview, registerInspectorSection } from "../registry/inspectorSections";
 import { openPluginDatabase } from "../services/pluginDb";
 import { activeTheme, registerTheme } from "../registry/themes";
-import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle } from "./context";
+import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle, RunStartOpts } from "./context";
 
 export type { PluginStatus, PluginStatusKind } from "./context";
 
@@ -112,9 +112,11 @@ export function createPluginHost(deps: HostDeps): PluginHost {
     };
     const namespaced = (name: string) => (name.includes(".") ? name : `${ns}.${name}`);
 
-    const startRun = (kind: string, label: string, opts?: { nodeId?: string; canvasId?: string }): RunHandle => {
+    const startRun = (kind: string, label: string, opts?: RunStartOpts): RunHandle => {
       assertLive();
-      const r = deps.runs.createRun({ kind, label, pluginId: id, nodeId: opts?.nodeId, canvasId: opts?.canvasId });
+      // the node standard: a card's run is captured on the canvas it was started on (never read at settle)
+      const canvasId = opts?.canvasId ?? (opts?.nodeId ? (deps.openCanvasId?.() ?? undefined) : undefined);
+      const r = deps.runs.createRun({ kind, label, pluginId: id, nodeId: opts?.nodeId, canvasId, verb: opts?.verb, lane: opts?.lane, settles: opts?.settles });
       const ac = new AbortController();
       let finished = false;
       const move = (to: "running" | "done" | "failed" | "cancelled", err?: unknown) => {
@@ -126,22 +128,35 @@ export function createPluginHost(deps: HostDeps): PluginHost {
           /* already finished by the kernel — it keeps the first terminal state */
         }
       };
+      const start = () => {
+        if (!finished) deps.runs.started(r.runId); // a no-op once running
+      };
       // the user cancelled: the run is cancelled NOW, whatever the executor does later
       deps.runs.attachCancel(r.runId, () => {
         ac.abort();
         move("cancelled");
       });
-      move("running");
+      // the run stays QUEUED until the work really begins: started(), or the first progress()
       return {
         runId: r.runId,
+        ...(canvasId ? { canvasId } : {}),
         signal: ac.signal,
         get finished() {
           return finished;
         },
+        started: start,
         progress: (pct, note) => {
-          if (!finished) deps.runs.progress(r.runId, pct, note);
+          if (finished) return;
+          start();
+          deps.runs.progress(r.runId, pct, note);
         },
-        done: () => move("done"),
+        setUnresponsive: (flag) => {
+          if (!finished) deps.runs.setUnresponsive(r.runId, flag);
+        },
+        done: () => {
+          start(); // done from queued = running → done with a duration of 0
+          move("done");
+        },
         fail: (err) => {
           if (finished) return; // done or cancelled already — a late failure is not an error
           const ke = toKernelError(err);

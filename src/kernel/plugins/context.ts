@@ -69,18 +69,37 @@ export interface TermChannel {
   error(text: string, detail?: string): void;
 }
 
-/** One unit of work, owned by the kernel: the plugin reports, the kernel transitions. */
+/**
+ * One unit of work, owned by the kernel: the plugin reports, the kernel transitions.
+ * A run begins QUEUED: `started()` says the work really began (a worker's
+ * "started" line, a queue slot opened); the first `progress()` starts it
+ * implicitly, and `done()` on a still-queued run goes running → done (0 ms).
+ */
 export interface RunHandle {
   runId: string;
+  /** the canvas the run's card lives on — captured at start (the open canvas when the caller named none) */
+  readonly canvasId?: string;
   /** aborted when the user cancels the run (Processes ✕, run.cancel) — the run is already `cancelled` then */
   signal: AbortSignal;
+  /** queued → running; a no-op once running or finished */
+  started(): void;
   progress(pct?: number, note?: string): void;
+  /** mirror the worker's missed-heartbeat verdict (worker.statusChanged) onto the run — a flag, never a status */
+  setUnresponsive(flag: boolean): void;
   done(): void;
   /** finishes the run as failed and logs the error under the channel; after a cancel or a done it is ignored */
   fail(err: unknown): void;
   onCancel(cb: () => void): void;
   /** true once the run reached a terminal state (done, failed, cancelled) */
   readonly finished: boolean;
+}
+
+export interface RunStartOpts {
+  nodeId?: string;
+  canvasId?: string;
+  verb?: string;
+  lane?: string;
+  settles?: boolean;
 }
 
 export interface TabContributionInput {
@@ -149,7 +168,14 @@ export interface PluginContext {
     emit(name: string, payload: unknown): void;
   };
   runs: {
-    start(kind: string, label: string, opts?: { nodeId?: string; canvasId?: string }): RunHandle;
+    /**
+     * A queued run under your plugin id. `nodeId` makes it the card's live
+     * status (a second run on that card is refused with BUSY); `canvasId`
+     * defaults to the open canvas at this moment. `verb` is the running word,
+     * `lane` the queue whose members wait on each other (Processes shows "N
+     * ahead"), `settles:false` = the outcome stays a toast (no lastRun).
+     */
+    start(kind: string, label: string, opts?: RunStartOpts): RunHandle;
   };
   tabs: { add(t: TabContributionInput): void };
   ui: {
@@ -228,6 +254,8 @@ export interface HostDeps {
   blobs: BlobAccess;
   /** prefixes a core plugin may keep for existing user data (prompts → "promptimg:") */
   legacyBlobPrefixes?: Record<string, string[]>;
+  /** the canvas open right now — `ctx.runs.start({ nodeId })` captures it when the caller names none (a host without it requires canvasId) */
+  openCanvasId?(): string | null;
   /** the host-side node component registry (src/canvas/nodeComponents.ts); `invalidate` re-derives React Flow's table after a manifest-only change */
   nodeComponents: { register(name: string, component: unknown): () => void; invalidate?(): void };
 }

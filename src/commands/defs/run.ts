@@ -31,11 +31,11 @@ export function registerRunCommands(bus: CommandBus): void {
       name: "run.cancel",
       title: "Cancel run",
       description:
-        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (a result card — its newest active run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side.",
+        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (any card whose live status the run is — card 3 of a x4 batch reaches the batch's one run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side.",
       params: z
         .object({
           runId: z.string().optional().describe("run id (from run.* events or the Processes tab)"),
-          nodeId: z.string().optional().describe("result card id — cancels its newest active run"),
+          nodeId: z.string().optional().describe("card id — cancels the active run that card belongs to"),
         })
         .refine((p) => Boolean(p.runId) !== Boolean(p.nodeId), { message: "give exactly one of runId or nodeId" }),
       result: CancelResultSchema,
@@ -53,8 +53,8 @@ export function registerRunCommands(bus: CommandBus): void {
       // a card whose run just finished is a harmless race (the ✕ was clicked as the job settled) — not an error
       const hit = runRegistry.cancelByNode(nodeId!);
       if (hit) return { cancelled: 1, runIds: [hit.runId] };
-      // a card of a xN batch shares ONE run with its siblings (2026-09-08): the run's nodeId is the
-      // first card — the others reach the job through the runId stamped on them
+      // cancelByNode matches every card a run names (nodeIds); a gen batch still names only its first card
+      // until gen-kit passes all of them — the others reach the job through the runId stamped on them
       const stamped = (canvasStore.getState().nodes.find((n) => n.id === nodeId)?.data as { runId?: string } | undefined)?.runId;
       return stamped && runRegistry.cancelRun(stamped) ? { cancelled: 1, runIds: [stamped] } : { cancelled: 0, runIds: [] };
     },

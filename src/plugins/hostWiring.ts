@@ -21,6 +21,7 @@ import { term } from "./terminal/store";
 import { useApp } from "../state/appStore";
 import { confirmDialog, openDialog, promptDialog, type DialogSpec } from "../ui/dialogs";
 import { useProjects } from "../projects/projectsStore";
+import { canvasStore } from "../state/canvasStore";
 import { getStorage } from "../storage/storage";
 import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeComponents";
 import { kernel } from "../commands/kernelWiring";
@@ -60,6 +61,8 @@ export const pluginHost: PluginHost = createPluginHost({
   },
   // core plugins keep the prefixes their users' data already lives under
   legacyBlobPrefixes: { prompts: ["promptimg:"] },
+  // the node status standard: a plugin run on a card captures the canvas open at its start
+  openCanvasId: () => canvasStore.getState().id,
   nodeComponents: {
     register: (name, component) => {
       const off = registerNodeComponent(name, component);

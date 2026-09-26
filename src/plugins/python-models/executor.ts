@@ -140,6 +140,7 @@ export async function transcribeNode(nodeId: string, run: RunHandle, ctx: Plugin
   const settingOr = (v: string | undefined, key: string) => (v && v !== "auto" ? v : (ctx.settings.get<string>(key) ?? "auto"));
   const params = { model: settingOr(d.model, "model"), language: d.language ?? "auto", separateVocals: settingOr(d.separateVocals, "separateVocals") };
   patch(nodeId, { status: "running", progressPct: 1, progressNote: "preparing the audio source", error: undefined });
+  run.started(); // runs start queued; the card says running from here (the worker's own "started" line refines this later)
   run.progress(1, "preparing the audio source");
   try {
     const path = await filePathFor(src.video);

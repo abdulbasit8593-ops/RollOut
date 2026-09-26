@@ -79,6 +79,24 @@ export const EventCtxSchema = z.object({
 });
 export type EventCtx = z.infer<typeof EventCtxSchema>;
 
+/**
+ * `node.statusChanged` — one envelope per node whose status moved (ctx
+ * `{ canvasId, nodeId, runId }`). The run registry emits the LIVE moves
+ * (queued, running — and a terminal one only for a run that does not settle)
+ * with `recorded:false`; the settle emits `recorded:true` after `lastRun` is
+ * written. Legacy card writers (gen-kit, the asset probe) still emit their
+ * own words without `recorded` until they convert.
+ */
+export const NodeStatusChangedPayloadSchema = z.object({
+  nodeId: z.string().describe("the card whose status moved"),
+  status: z.string().describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted); legacy emitters still send generating / ready / error"),
+  runId: z.string().optional().describe("the run behind the move"),
+  recorded: z.boolean().optional().describe("true = lastRun is already written; false = a live registry transition; absent on legacy emitters"),
+  genId: z.string().optional().describe("legacy gen-kit: the generator"),
+  batchId: z.string().optional().describe("legacy gen-kit: the batch"),
+});
+export type NodeStatusChangedPayload = z.infer<typeof NodeStatusChangedPayloadSchema>;
+
 export const EventEnvelopeSchema = z.object({
   id: z.string().describe("evt_… id"),
   name: z.string().regex(EVENT_NAME_RE, "namespace.nounPastTense").describe("event name"),

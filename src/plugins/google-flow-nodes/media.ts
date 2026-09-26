@@ -110,7 +110,9 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
       const handle = handleOf(d);
       if (!handle) throw new KernelError("NOT_READY", "This card has no bytes to upload.", "");
       const { baseUrl, projectId } = requireConfig();
-      const run = ctx.runs.start("flow.upload", `Upload "${d.name ?? nodeId}" to Google Flow`, { nodeId });
+      // live on the source card (a second job on it is BUSY); the outcome stays a toast — no lastRun
+      const run = ctx.runs.start("flow.upload", `Upload "${d.name ?? nodeId}" to Google Flow`, { nodeId, verb: "Uploading", settles: false });
+      run.started();
       try {
         run.progress(5, "reading the image");
         const blob = await readHandleBytes(handle);
@@ -185,7 +187,8 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
       const { baseUrl, projectId, testMode } = { ...requireConfig(), testMode: getFlowConfig().testMode };
       if (allowPaid && testMode) throw new KernelError("REJECTED", "A priced download needs test mode OFF (Settings → Generation engine, type SPEND).", "Image upscales are free — pick 2k or 4k for an image.");
       const pid = p.projectId ?? projectId;
-      const run = ctx.runs.start("flow.download", `Download ${quality} — ${sd.name ?? nodeId}`, { nodeId });
+      const run = ctx.runs.start("flow.download", `Download ${quality} — ${sd.name ?? nodeId}`, { nodeId, verb: "Downloading", settles: false });
+      run.started();
       try {
         run.progress(5, "asking Google Flow (an upscale can take a minute)");
         const dl = await fetchJson<DownloadResponse>(`${baseUrl}/api/download-media`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: pid, mediaName: p.mediaId, quality, allowPaid: !!allowPaid }) });

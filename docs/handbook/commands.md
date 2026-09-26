@@ -86,6 +86,7 @@ Everything a user *decides* is a command. What stays a direct store write is boo
 | the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` |
 | core handlers | `NOT_FOUND`, `REJECTED` (connect, engine, plugins), `NOT_A_GENERATOR`, `NOT_A_RESULT`, `EMPTY_CLIPBOARD`, `SINGLE_CANVAS`, `CATEGORY_DISABLED`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `EMPTY_DOC`, `WRONG_PROJECT`, `PROJECT_OPEN`, `UNSUPPORTED_NODE`, `EXISTS` (docs), `NOTHING_TO_SAVE` / `MISSING_PARAM` / `FORBIDDEN` (recipes) |
 | plugin commands | `UNSUPPORTED_ITEM`, `NOT_READY` (the Library, the provider's media commands, the screenshot) |
+| the run registry (any command that starts a run on a card) | `BUSY` — the card already has an active run (`run.cancel {nodeId}` or wait) |
 | anything thrown without a code | `INTERNAL` (`toKernelError`, see [errors.md](errors.md)) |
 
 The Terminal shows the caller-mistake codes (`SOFT_CODES` in the Terminal store) as `warn` and everything else as `error`.

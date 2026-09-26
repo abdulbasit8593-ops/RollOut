@@ -50,11 +50,11 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `canvas.saved` | autosave wrote — after the IndexedDB put | canvasId, rev, nodes, edges, ms | microtask |
 | `canvas.opened` | `openCanvas` loaded a document into the store | canvasId, name, nodes | microtask |
 | `canvas.edgeCreated` | a user drew a connection (after the `onEdgeCreated` listeners) | canvasId, edgeId, source, target, kind, slot | microtask |
-| `node.statusChanged` | a result card or asset moved in its lifecycle | nodeId, status, genId?, batchId? | microtask |
+| `node.statusChanged` | a card's status moved: the run registry announces the LIVE moves of every card a run names (`queued` at create, `running` at start; a terminal status only for a run created with `settles:false`) with `recorded:false`; a settle announces the outcome with `recorded:true` after `lastRun` is written; legacy writers (gen-kit, the asset probe) still send their card words (`generating`, `ready`, `error`) until they convert. Ctx `{ canvasId, nodeId, runId }` (`NodeStatusChangedPayloadSchema`) | nodeId, status, runId?, recorded?, genId?, batchId? | microtask |
 | `work.pendingChanged` | pending work (+/−) — feeds the status-bar counter (`appStore.queuePending`) | delta, reason: ingest / gen | **sync** |
 | `ingest.dropped` / `ingest.probed` | files entered the pipeline / one probe finished | count · nodeId, ok, ms, cached?, error? | microtask |
 | `terminal.entry` | a line was written to the Terminal | id, level, tag (never the text) | microtask |
-| `run.created` | the registry opened a run (`createRun`) | runId, kind, label, pluginId?, nodeId?, canvasId?, commandId? | microtask |
+| `run.created` | the registry opened a run (`createRun`) — always `queued` | runId, kind, label, pluginId?, nodeId?, canvasId?, commandId?, lane?, verb? | microtask |
 | `run.statusChanged` | a legal transition happened (`transition`) | runId, status, error? (plain `{ code, message, detail? }`) | microtask |
 | `run.progress` | the owner / transport enriched a run (`progress`) — also the heartbeat behind `stalled` | runId, pct?, note? | throttled 100 ms per run, flushed before `run.finished` |
 | `run.finished` | a run reached a terminal status | runId, kind, status, waitedMs, durationMs, error? | microtask |

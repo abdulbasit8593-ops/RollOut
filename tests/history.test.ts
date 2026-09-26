@@ -191,6 +191,23 @@ describe("the history service", () => {
     svc.stop();
   });
 
+  it("the node status standard: a stored run keeps nodeIds / lane / verb, drops the live-only settles / ahead, and an empty nodeIds is left out", async () => {
+    const { hub, svc, stores, runs } = makeService();
+    runs.set("r1", { ...finished({ nodeIds: ["g1", "g2"], lane: "gen", verb: "Generating" }), settles: true, ahead: 0 } as ReturnType<typeof finished>);
+    runs.set("r2", { ...finished({ runId: "r2", nodeIds: [] }), settles: false } as ReturnType<typeof finished>);
+    hub.emit("run.finished", { runId: "r1", kind: "gen.image", status: "done", waitedMs: 1, durationMs: 2 });
+    hub.emit("run.finished", { runId: "r2", kind: "gen.image", status: "done", waitedMs: 1, durationMs: 2 });
+    await settle();
+    await svc.flush();
+    const stored = [...stores.runHistory.values()] as Record<string, unknown>[];
+    const r1 = stored.find((r) => r.runId === "r1")!;
+    const r2 = stored.find((r) => r.runId === "r2")!;
+    expect(r1).toMatchObject({ nodeIds: ["g1", "g2"], lane: "gen", verb: "Generating" });
+    for (const k of ["settles", "ahead", "cancellable", "stalled"]) expect(k in r1).toBe(false);
+    expect("nodeIds" in r2).toBe(false);
+    svc.stop();
+  });
+
   it("upserts the runKeys index only for DONE runs that carry a runKey and a project", async () => {
     const { hub, svc, runKeys, runs } = makeService();
     runs.set("r1", finished({ runId: "r1", runKey: "k1", nodeId: "n1", canvasId: "c1" }));

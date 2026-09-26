@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventHub } from "../src/kernel/events/hub";
 import { createRunRegistry, RECENT_LIMIT } from "../src/kernel/runs/runRegistry";
+import { nodeRunView, ORPHAN_ERROR } from "../src/kernel/runs/nodeView";
 import { LEGAL_TRANSITIONS, RUN_STATUSES, type RunStatus } from "../src/kernel/protocol/status";
 import { queueStats, submitJob } from "../src/plugins/gen-kit/jobQueue";
 import { setFlowConfig } from "../src/plugins/google-flow-nodes/config";
@@ -126,7 +127,7 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
 
   it("running stamps startedAt; a terminal status stamps endedAt, moves the run to recent, emits statusChanged then finished", async () => {
     const { reg, clock, events } = makeRegistry();
-    const run = reg.createRun({ kind: "gen.video", label: "v", nodeId: "n2" });
+    const run = reg.createRun({ kind: "gen.video", label: "v", nodeId: "n2", canvasId: "c1" });
     clock.tick(50);
     reg.transition(run.runId, "running");
     expect(reg.getRuns().active[0]?.startedAt).toBe(1_050);
@@ -214,15 +215,15 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
 
   it("attachCancel / cancelRun / cancelByNode / cancelAll invoke the owner's cancel; probes without one are reported as not cancellable", () => {
     const { reg } = makeRegistry();
-    const a = reg.createRun({ kind: "gen.image", label: "a", nodeId: "nA" });
-    const b = reg.createRun({ kind: "gen.image", label: "b", nodeId: "nA" }); // newer run on the same node
-    const probe = reg.createRun({ kind: "ingest.probe", label: "clip.mp4", nodeId: "nP" });
+    const a = reg.createRun({ kind: "gen.image", label: "a", nodeId: "nA", canvasId: "c1" });
+    const b = reg.createRun({ kind: "gen.image", label: "b", nodeIds: ["nB1", "nB2"], canvasId: "c1" }); // a x2 batch: one run, two cards
+    const probe = reg.createRun({ kind: "ingest.probe", label: "clip.mp4", nodeId: "nP", canvasId: "c1" });
     const cancelA = vi.fn();
     const cancelB = vi.fn();
     reg.attachCancel(a.runId, cancelA);
     reg.attachCancel(b.runId, cancelB);
     expect(reg.getRuns().active.map((r) => r.cancellable)).toEqual([true, true, false]);
-    expect(reg.cancelByNode("nA")?.runId).toBe(b.runId); // newest active run on the node
+    expect(reg.cancelByNode("nB2")?.runId).toBe(b.runId); // the second card reaches the batch's one run
     expect(cancelB).toHaveBeenCalledTimes(1);
     expect(cancelA).not.toHaveBeenCalled();
     expect(reg.cancelByNode("nP")).toBeUndefined(); // no cancel attached
@@ -249,6 +250,278 @@ describe("run registry — lifecycle the kernel guarantees (P4.1)", () => {
     const view = reg.getRuns().active[0];
     (view as { status: RunStatus }).status = "done";
     expect(reg.getRun(run.runId)?.status).toBe("queued");
+  });
+});
+
+describe("the node status standard S1 — one active run per node, per-node views, lanes", () => {
+  it("a run on a card needs its canvas (BAD_PARAMS); a bare nodeId IS the run's one node; nodeIds [] drives no card", () => {
+    const { reg } = makeRegistry();
+    expect(() => reg.createRun({ kind: "t.x", label: "x", nodeId: "n1" })).toThrowError(expect.objectContaining({ code: "BAD_PARAMS" }));
+    expect(() => reg.createRun({ kind: "t.x", label: "x", nodeIds: ["n1", "n2"] })).toThrowError(expect.objectContaining({ code: "BAD_PARAMS" }));
+    expect(reg.getRuns().active).toEqual([]); // a refused run leaves nothing behind
+    const one = reg.createRun({ kind: "t.x", label: "x", nodeId: "n1", canvasId: "c1" });
+    expect(one).toMatchObject({ nodeId: "n1", nodeIds: ["n1"], canvasId: "c1", settles: true, status: "queued" });
+    const batch = reg.createRun({ kind: "gen.image", label: "b", nodeIds: ["b1", "b2", "b2"], canvasId: "c1", lane: "gen", verb: "Generating" });
+    expect(batch).toMatchObject({ nodeId: "b1", nodeIds: ["b1", "b2"], lane: "gen", verb: "Generating", settles: true }); // primary = nodeIds[0], duplicates folded
+    const free = reg.createRun({ kind: "t.x", label: "free", nodeId: "n1", nodeIds: [] }); // about n1, drives nobody's status: no canvas needed, no BUSY
+    expect(free).toMatchObject({ nodeId: "n1", nodeIds: [], settles: false });
+    expect(reg.activeForNode("n1")?.runId).toBe(one.runId);
+  });
+
+  it("BUSY when a second run names a card that already has an active run; a different card is fine; the card is free again after the finish", () => {
+    const { reg } = makeRegistry();
+    const a = reg.createRun({ kind: "py.transcribe", label: "a", nodeId: "t1", canvasId: "c1" });
+    let err: unknown;
+    try {
+      reg.createRun({ kind: "py.transcribe", label: "again", nodeIds: ["t2", "t1"], canvasId: "c1" });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toMatchObject({ code: "BUSY", message: "This card is already working." });
+    expect((err as { detail: string }).detail).toContain(a.runId);
+    expect((err as { detail: string }).detail).toContain("run.cancel");
+    expect(reg.activeForNode("t2")).toBeUndefined(); // the refused run claimed nothing
+    expect(() => reg.createRun({ kind: "py.transcribe", label: "b", nodeId: "t2", canvasId: "c1" })).not.toThrow();
+    reg.transition(a.runId, "failed", new Error("x"));
+    expect(() => reg.createRun({ kind: "py.transcribe", label: "retry", nodeId: "t1", canvasId: "c1" })).not.toThrow();
+  });
+
+  it("cancelByNode on card 3 cancels a x4 batch — the ONE run every card names", () => {
+    const { reg } = makeRegistry();
+    const cards = ["g1", "g2", "g3", "g4"];
+    const run = reg.createRun({ kind: "gen.image", label: "x4", nodeIds: cards, canvasId: "c1", lane: "gen" });
+    const cancel = vi.fn(() => reg.transition(run.runId, "cancelled"));
+    reg.attachCancel(run.runId, cancel);
+    expect(reg.cancelByNode("g3")?.runId).toBe(run.runId);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    for (const c of cards) expect(reg.activeForNode(c)).toBeUndefined();
+    expect(reg.cancelByNode("g4")).toBeUndefined(); // finished: nothing left to cancel
+  });
+
+  it("runs are queued by default; started() moves queued → running once and is a no-op after (running, finished, unknown)", () => {
+    const { reg, clock } = makeRegistry();
+    const r = reg.createRun({ kind: "t.x", label: "x", nodeId: "n1", canvasId: "c1" });
+    expect(reg.getRun(r.runId)?.status).toBe("queued");
+    clock.tick(40);
+    reg.started(r.runId);
+    expect(reg.getRun(r.runId)).toMatchObject({ status: "running", startedAt: 1_040 });
+    clock.tick(10);
+    reg.started(r.runId); // a second "started" line: ignored
+    expect(reg.getRun(r.runId)?.startedAt).toBe(1_040);
+    reg.transition(r.runId, "done");
+    expect(() => reg.started(r.runId)).not.toThrow();
+    expect(() => reg.started("run_ghost")).not.toThrow();
+    expect(reg.getRun(r.runId)?.status).toBe("done");
+  });
+
+  it("activeForNode returns the SAME frozen object across reads until that node's run changes", () => {
+    const { reg } = makeRegistry();
+    const r = reg.createRun({ kind: "t.x", label: "x", nodeIds: ["n1", "n2"], canvasId: "c1" });
+    const other = reg.createRun({ kind: "t.x", label: "y", nodeId: "m1", canvasId: "c1" });
+    const v1 = reg.activeForNode("n1")!;
+    expect(reg.activeForNode("n1")).toBe(v1);
+    expect(Object.isFrozen(v1)).toBe(true);
+    expect(v1).toMatchObject({ runId: r.runId, status: "queued", nodeIds: ["n1", "n2"], cancellable: false, stalled: false });
+    const m1 = reg.activeForNode("m1");
+    reg.started(r.runId);
+    const v2 = reg.activeForNode("n1")!;
+    expect(v2).not.toBe(v1);
+    expect(v2.status).toBe("running");
+    expect(reg.activeForNode("n1")).toBe(v2);
+    expect(reg.activeForNode("m1")).toBe(m1); // another node's view is untouched
+    reg.progress(r.runId, 10.2, "a");
+    const v3 = reg.activeForNode("n1")!;
+    expect(v3).not.toBe(v2);
+    expect(v3.progress).toEqual({ pct: 10.2, note: "a" });
+    reg.progress(r.runId, 10.4, "a"); // same rounded percent, same note: the view stays
+    expect(reg.activeForNode("n1")).toBe(v3);
+    reg.attachCancel(r.runId, () => undefined);
+    expect(reg.activeForNode("n1")).not.toBe(v3);
+    expect(reg.activeForNode("n1")?.cancellable).toBe(true);
+    reg.transition(r.runId, "done");
+    expect(reg.activeForNode("n1")).toBeUndefined();
+    expect(reg.activeForNode("n2")).toBeUndefined();
+    expect(reg.activeForNode("nobody")).toBeUndefined();
+    reg.transition(other.runId, "cancelled");
+  });
+
+  it("subscribeNode fires on create / running / a progress that shows / terminal — never on an unchanged rounded percent and note, never for another node", () => {
+    const { reg } = makeRegistry();
+    const heard: string[] = [];
+    const offA = reg.subscribeNode("a", () => heard.push(`a:${reg.activeForNode("a")?.status ?? "none"}`));
+    const offB = reg.subscribeNode("b", () => heard.push("b"));
+    const batches: string[][] = [];
+    const offAll = reg.subscribeNodes((ids) => batches.push([...ids]));
+    const r = reg.createRun({ kind: "t.x", label: "x", nodeId: "a", canvasId: "c1" });
+    reg.started(r.runId);
+    reg.progress(r.runId, 42.2, "reading");
+    reg.progress(r.runId, 42.4, "reading"); // rounds to 42, same note → silent
+    reg.progress(r.runId, 42.6, "reading"); // 43 → heard
+    reg.progress(r.runId, 42.6, "writing"); // a new note → heard
+    reg.progress(r.runId, 42.6, "writing"); // nothing new → silent
+    reg.setUnresponsive(r.runId, true);
+    reg.setUnresponsive(r.runId, true); // no flip → silent
+    reg.transition(r.runId, "done");
+    expect(heard).toEqual(["a:queued", "a:running", "a:running", "a:running", "a:running", "a:running", "a:none"]);
+    expect(batches).toEqual([["a"], ["a"], ["a"], ["a"], ["a"], ["a"], ["a"]]);
+    offA();
+    offB();
+    offAll();
+    const r2 = reg.createRun({ kind: "t.x", label: "x2", nodeId: "a", canvasId: "c1" });
+    reg.transition(r2.runId, "cancelled");
+    expect(heard).toHaveLength(7); // unsubscribed
+  });
+
+  it("ahead is the number of earlier active runs in the same lane (queued runs only); a finish moves the followers' views", () => {
+    const { reg } = makeRegistry();
+    const w1 = reg.createRun({ kind: "py.transcribe", label: "1", nodeId: "t1", canvasId: "c1", lane: "worker:python-worker" });
+    const g1 = reg.createRun({ kind: "gen.image", label: "g", nodeId: "g1", canvasId: "c1", lane: "gen" });
+    const w2 = reg.createRun({ kind: "py.transcribe", label: "2", nodeId: "t2", canvasId: "c1", lane: "worker:python-worker" });
+    const w3 = reg.createRun({ kind: "py.transcribe", label: "3", nodeId: "t3", canvasId: "c1", lane: "worker:python-worker" });
+    const free = reg.createRun({ kind: "t.x", label: "no lane", nodeId: "f1", canvasId: "c1" });
+    expect(reg.activeForNode("t1")?.ahead).toBe(0);
+    expect(reg.activeForNode("t2")?.ahead).toBe(1);
+    expect(reg.activeForNode("t3")?.ahead).toBe(2);
+    expect(reg.activeForNode("g1")?.ahead).toBe(0); // another lane does not count
+    expect(reg.activeForNode("f1")?.ahead).toBeUndefined(); // no lane, no position
+    expect(reg.getRuns().active.find((r) => r.runId === w3.runId)?.ahead).toBe(2); // getRuns carries it too
+    reg.started(w1.runId);
+    expect(reg.activeForNode("t1")?.ahead).toBeUndefined(); // running: no queue position
+    expect(reg.activeForNode("t2")?.ahead).toBe(1); // the running one is still ahead of it
+    const t2Before = reg.activeForNode("t2");
+    const g1Before = reg.activeForNode("g1");
+    const heard: string[] = [];
+    reg.subscribeNode("t3", () => heard.push("t3"));
+    reg.subscribeNode("g1", () => heard.push("g1"));
+    reg.transition(w1.runId, "done");
+    expect(reg.activeForNode("t2")).not.toBe(t2Before);
+    expect(reg.activeForNode("t2")?.ahead).toBe(0);
+    expect(reg.activeForNode("t3")?.ahead).toBe(1);
+    expect(heard).toEqual(["t3"]); // the other lane heard nothing
+    expect(reg.activeForNode("g1")).toBe(g1Before);
+    for (const r of [g1, w2, w3, free]) reg.transition(r.runId, "cancelled");
+  });
+
+  it("refreshStale recomputes the per-node stalled flag and notifies only the nodes whose flag flipped; a beat clears it", () => {
+    const { reg, clock } = makeRegistry();
+    const slow = reg.createRun({ kind: "t.x", label: "slow", nodeId: "s1", canvasId: "c1" });
+    const busy = reg.createRun({ kind: "t.x", label: "busy", nodeId: "b1", canvasId: "c1" });
+    const waiting = reg.createRun({ kind: "t.x", label: "waiting", nodeId: "w1", canvasId: "c1" });
+    reg.started(slow.runId);
+    reg.started(busy.runId);
+    const heard: string[] = [];
+    for (const id of ["s1", "b1", "w1"]) reg.subscribeNode(id, () => heard.push(id));
+    clock.tick(100_000);
+    reg.progress(busy.runId, 50, "working");
+    heard.length = 0;
+    clock.tick(30_000); // slow: 130 s without a beat; busy: 30 s; waiting is queued (never stalls)
+    reg.refreshStale();
+    expect(heard).toEqual(["s1"]);
+    expect(reg.activeForNode("s1")?.stalled).toBe(true);
+    expect(reg.activeForNode("b1")?.stalled).toBe(false);
+    expect(reg.activeForNode("w1")?.stalled).toBe(false);
+    heard.length = 0;
+    reg.refreshStale(); // nothing flipped
+    expect(heard).toEqual([]);
+    reg.progress(slow.runId, undefined, "alive"); // a beat clears it at once
+    expect(reg.activeForNode("s1")?.stalled).toBe(false);
+    expect(heard).toEqual(["s1"]);
+    for (const r of [slow, busy, waiting]) reg.transition(r.runId, "cancelled");
+  });
+
+  it("node.statusChanged per card for queued and running (recorded:false, ctx canvasId/nodeId/runId); the terminal move only when the run does not settle", async () => {
+    const { hub, reg } = makeRegistry();
+    const seen: { payload: Record<string, unknown>; ctx?: Record<string, unknown> }[] = [];
+    hub.on("node.statusChanged", (e) => seen.push({ payload: e.payload as Record<string, unknown>, ctx: e.ctx as Record<string, unknown> | undefined }));
+    const settling = reg.createRun({ kind: "gen.image", label: "x2", nodeIds: ["g1", "g2"], canvasId: "c1" });
+    reg.started(settling.runId);
+    reg.transition(settling.runId, "done");
+    await Promise.resolve();
+    expect(seen.map((e) => [e.payload.nodeId, e.payload.status])).toEqual([["g1", "queued"], ["g2", "queued"], ["g1", "running"], ["g2", "running"]]);
+    expect(seen[0]).toEqual({ payload: { nodeId: "g1", status: "queued", runId: settling.runId, recorded: false }, ctx: { runId: settling.runId, nodeId: "g1", canvasId: "c1" } });
+    expect(seen[1].ctx?.nodeId).toBe("g2"); // the ctx names THIS card, not the primary
+    seen.length = 0;
+    const toast = reg.createRun({ kind: "flow.upload", label: "up", nodeId: "a1", canvasId: "c1", settles: false });
+    reg.started(toast.runId);
+    reg.transition(toast.runId, "failed", new Error("no"));
+    await Promise.resolve();
+    expect(seen.map((e) => [e.payload.status, e.payload.recorded])).toEqual([["queued", false], ["running", false], ["failed", false]]);
+    seen.length = 0;
+    reg.createRun({ kind: "t.x", label: "no cards", canvasId: "c1" });
+    await Promise.resolve();
+    expect(seen).toEqual([]); // a run about no card announces nothing per node
+  });
+
+  it("reset notifies the nodes that showed a live run and forgets every view", () => {
+    const { reg } = makeRegistry();
+    reg.createRun({ kind: "t.x", label: "x", nodeId: "n1", canvasId: "c1" });
+    const heard: string[] = [];
+    reg.subscribeNode("n1", () => heard.push(String(reg.activeForNode("n1")?.status)));
+    reg.reset();
+    expect(heard).toEqual(["undefined"]);
+    expect(reg.activeForNode("n1")).toBeUndefined();
+    expect(() => reg.createRun({ kind: "t.x", label: "again", nodeId: "n1", canvasId: "c1" })).not.toThrow(); // no ghost BUSY
+  });
+});
+
+describe("nodeRunView — one node's status from its active run and its lastRun (pure)", () => {
+  it("a live run wins: status, verb, progress, ahead and the flags come from the run", () => {
+    const { reg } = makeRegistry();
+    const r = reg.createRun({ kind: "py.transcribe", label: "t", nodeId: "t1", canvasId: "c1", lane: "worker:python-worker", verb: "Transcribing" });
+    reg.attachCancel(r.runId, () => undefined);
+    const queued = nodeRunView("t1", reg.activeForNode("t1"), { status: "done", at: 1 }, { hasMedia: false });
+    expect(queued).toEqual({ nodeId: "t1", status: "queued", live: true, runId: r.runId, kind: "py.transcribe", verb: "Transcribing", ahead: 0, stalled: false, unresponsive: false, cancellable: true });
+    reg.started(r.runId);
+    reg.progress(r.runId, 42, "segment 3");
+    reg.setUnresponsive(r.runId, true);
+    const running = nodeRunView("t1", reg.activeForNode("t1"), undefined, { hasMedia: false, orphan: "interrupted" });
+    expect(running).toMatchObject({ status: "running", live: true, progress: { pct: 42, note: "segment 3" }, unresponsive: true, cancellable: true });
+    expect(running.ahead).toBeUndefined();
+    expect(running.orphaned).toBeUndefined(); // the orphan rule never beats a live run
+  });
+
+  it("no run: the lastRun is the terminal view; a malformed one reads unknown (I20), never a throw", () => {
+    expect(nodeRunView("n", undefined, { status: "failed", at: 7, runId: "run_1", kind: "gen.video", error: "No answer.", code: "NETWORK" }, { hasMedia: true })).toEqual({
+      nodeId: "n",
+      status: "failed",
+      live: false,
+      stalled: false,
+      unresponsive: false,
+      cancellable: false,
+      runId: "run_1",
+      kind: "gen.video",
+      error: "No answer.",
+      code: "NETWORK",
+      at: 7,
+    });
+    expect(nodeRunView("n", undefined, { status: "done", at: 3, note: "812 words · en" }, { hasMedia: false })).toMatchObject({ status: "done", note: "812 words · en", at: 3 });
+    for (const bad of [{ status: "generating", at: 1 }, { status: "done" }, "ready", 5, { status: "done", at: 1, extra: true }]) {
+      expect(nodeRunView("n", undefined, bad, { hasMedia: true })).toEqual({ nodeId: "n", status: "unknown", live: false, stalled: false, unresponsive: false, cancellable: false });
+    }
+  });
+
+  it("no run, no lastRun: the orphan rule reads interrupted only for a card without media; everything else is idle", () => {
+    expect(nodeRunView("g", undefined, undefined, { hasMedia: false, orphan: "interrupted" })).toEqual({
+      nodeId: "g",
+      status: "interrupted",
+      live: false,
+      stalled: false,
+      unresponsive: false,
+      cancellable: false,
+      error: ORPHAN_ERROR,
+      orphaned: true,
+    });
+    expect(nodeRunView("g", undefined, null, { hasMedia: true, orphan: "interrupted" }).status).toBe("idle");
+    expect(nodeRunView("g", undefined, undefined, { hasMedia: false }).status).toBe("idle");
+  });
+
+  it("a FINISHED run view (the Processes tab's recent rows) reads as its terminal status, not live", () => {
+    const { reg } = makeRegistry();
+    const r = reg.createRun({ kind: "t.x", label: "x", nodeId: "n", canvasId: "c1" });
+    reg.transition(r.runId, "failed", new Error("boom"));
+    const v = nodeRunView("n", reg.getRun(r.runId), undefined, { hasMedia: true });
+    expect(v).toMatchObject({ status: "failed", live: false, cancellable: false, error: "boom", code: "INTERNAL" });
+    expect(typeof v.at).toBe("number");
   });
 });
 

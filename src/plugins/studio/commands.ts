@@ -326,6 +326,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
       }
       const label = `Export ${what === "selection" ? "the selection of" : ""} "${doc.name}" (${include})`;
       const run = ctx.runs.start("studio.export", label);
+      run.started(); // the render begins now (runs start queued)
       try {
         const out = include === "audio" ? await renderAudio(plan, run, ctx) : await renderVideo(plan, run, ctx, fps ?? doc.fps);
         const { save } = await import("@tauri-apps/plugin-dialog");

@@ -276,7 +276,7 @@ deactivate(id)
 | `commands.has(name)` | feature detection | — |
 | `events.on(pattern, cb)` | listen to anything | disposed on deactivate |
 | `events.emit(name, payload)` | announce | only `<namespace>.*` (a bare noun is namespaced); `pluginId` stamped; DEV refuses a secret-looking value |
-| `runs.start(kind, label, { nodeId?, canvasId? })` → `RunHandle` | a unit of work | the kernel creates the record under your id and moves it to `running`; you `progress`, `done()` or `fail(err)` (`fail` logs under your channel); the user's ✕ cancels it at once and aborts `signal`; a late `done` / `fail` is ignored; deactivation cancels your runs |
+| `runs.start(kind, label, { nodeId?, canvasId?, verb?, lane?, settles? })` → `RunHandle` | a unit of work | the kernel creates the record under your id as `queued` (with `nodeId`: that card's live status, `canvasId` captured from the open canvas, a second run on the card `BUSY`); you `started()` when the work begins (the first `progress` also starts it), `progress`, `setUnresponsive`, `done()` or `fail(err)` (`fail` logs under your channel); the user's ✕ cancels it at once and aborts `signal`; a late `done` / `fail` is ignored; deactivation cancels your runs |
 | `tabs.add({ id, title, order?, scope?, icon?, iconOnly?, component })` | a top-bar tab | rendered by the shell; `view.set` accepts its id |
 | `ui.toast(msg, level?)` | a toast | — |
 | `ui.overlay(id, component)` | mounted once at the app shell | — |

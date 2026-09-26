@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-runs
-description: The B-Roll Canvas run lifecycle (queued, running, done, failed, cancelled, interrupted), the run registry and its events, the unresponsive flag, persisted history, how cancellation travels from a card or the Processes tab into the HTTP layer, the guarantee/enrich split between kernel and plugins, the Processes tab, KernelApi and the NOT_CONFIGURED error story; use when starting, reporting, cancelling or displaying work.
+description: The B-Roll Canvas run lifecycle (queued, running, done, failed, cancelled, interrupted), the run registry and its events, runs on cards (one active run per card, BUSY, per-node views, lanes and queue position, the node status vocabulary), the unresponsive flag, persisted history, how cancellation travels from a card or the Processes tab into the HTTP layer, the guarantee/enrich split between kernel and plugins, the Processes tab, KernelApi and the NOT_CONFIGURED error story; use when starting, reporting, cancelling or displaying work.
 ---
 
 # Runs and processes
@@ -15,7 +15,8 @@ How we get it: the **run registry** (`src/kernel/runs/runRegistry.ts`) keeps a `
 
 | The kernel guarantees (`src/kernel/runs/runRegistry.ts`) | A plugin / transport may enrich |
 | --- | --- |
-| every run starts `queued` and ends in exactly one terminal state | `progress(runId, pct?, note?)` — "still queued at Google, 45 s" |
+| every run starts `queued` and ends in exactly one terminal state | `started(runId)` — the work really began (a worker's "started" line, a queue slot opened) |
+| a card has at most ONE active run (`BUSY` otherwise) | `progress(runId, pct?, note?)` — "still queued at Google, 45 s" |
 | every move goes through the transition table (anything else throws `BAD_TRANSITION`) | a `label` and a `kind` of its own (`"weatherGen.fetch"`) |
 | `run.created` / `run.statusChanged` / `run.progress` / `run.finished` events, plain data only | a `cancel` it attaches (`attachCancel`) — without one the run simply is not cancellable |
 | the last 100 finished runs stay readable (`getRuns().recent`, `RECENT_LIMIT`); the last 2000 persist per store | nothing else: a plugin can never set a status by hand |
@@ -38,25 +39,43 @@ queued ──▶ running ──▶ done
 
 **Stalled is not a status either.** `getRuns()` computes `stalled: true` for a `running` run whose last heartbeat (any transition or progress call) is older than `staleAfterMs` (`STALE_AFTER_MS`, 120 s). It is derived at read time — there is no timer in the kernel. Polling transports report every poll as progress, so a long provider queue never looks stalled; a run that really stopped talking does.
 
-**What a run carries.** `RunRecord` holds ids and strings only: `runId, kind, label, pluginId?, nodeId?, canvasId?, projectId?, commandId?, runKey?, unresponsive?, status, error?, createdAt, startedAt?, endedAt?, progress?, cancel?`. `projectId` is the open project at creation — how history scopes per project; `runKey` is the duplicate-request fingerprint a gen run carries (stamp both at every new `createRun` site). `error` is the plain wire shape `{ code, message, detail? }` — never an error class instance, so a snapshot of the registry is always serializable.
+**What a run carries.** `RunRecord` holds ids and strings only: `runId, kind, label, pluginId?, nodeId?, nodeIds, canvasId?, projectId?, commandId?, runKey?, lane?, verb?, settles, unresponsive?, status, error?, createdAt, startedAt?, endedAt?, progress?, cancel?`. `nodeIds` names every card whose live status the run is (see "Runs on cards" below); `lane` is the queue it waits in, `verb` the running word a card shows, `settles` whether the owner records each card's outcome. `projectId` is the open project at creation — how history scopes per project; `runKey` is the duplicate-request fingerprint a gen run carries (stamp both at every new `createRun` site). `error` is the plain wire shape `{ code, message, detail? }` — never an error class instance, so a snapshot of the registry is always serializable.
 
-**History.** Finished runs PERSIST: the history service (`src/kernel/services/history.ts`, wired in `src/state/historyWiring.ts`) subscribes to `run.finished`, stores the record (minus `cancel` and the derived view flags) in `broll-kernel`'s `runHistory` store (the last 2000, FIFO, `historyIdb.ts`), buffers the action log into `actionHistory` (a 500 ms debounce, so dispatch's hot path never waits on IndexedDB), and indexes done gen runs by `${projectId}:${runKey}` in `runKeys` for the duplicate-request toast. The service is enqueue-serialized and error-swallowed. `run.show { runId }` deep-links the Processes tab at a live OR historical run.
+**History.** Finished runs PERSIST: the history service (`src/kernel/services/history.ts`, wired in `src/state/historyWiring.ts`) subscribes to `run.finished`, stores the record (minus `cancel`, the derived view flags `cancellable` / `stalled` / `ahead`, and the live-only `settles`; `nodeIds` / `lane` / `verb` are kept — IDB values, not indexes, so older rows read fine) in `broll-kernel`'s `runHistory` store (the last 2000, FIFO, `historyIdb.ts`), buffers the action log into `actionHistory` (a 500 ms debounce, so dispatch's hot path never waits on IndexedDB), and indexes done gen runs by `${projectId}:${runKey}` in `runKeys` for the duplicate-request toast. The service is enqueue-serialized and error-swallowed. `run.show { runId }` deep-links the Processes tab at a live OR historical run.
 
 ## The registry API
 
 ```ts
 import { createRun, transition, progress, getRuns, attachCancel, cancelRun, safeTransition, setUnresponsive } from "src/kernel/runs/runRegistry";
 
-const run = createRun({ kind: "gen.image", label, nodeId, canvasId, projectId, commandId, runKey }); // queued, emits run.created
+const run = createRun({ kind: "gen.image", label, nodeIds, canvasId, lane, verb, projectId, commandId, runKey }); // queued, emits run.created
 attachCancel(run.runId, () => ctrl.abort());                                     // the OWNER holds the AbortController
-transition(run.runId, "running");                                                // emits run.statusChanged
+runRegistry.started(run.runId);                                                  // queued → running (a no-op once running); emits run.statusChanged
 progress(run.runId, undefined, "still queued at Google, 45 s");                  // throttled run.progress + heartbeat
 transition(run.runId, "done" | "failed" | "cancelled", err?);                    // + run.finished, moves to recent
 getRuns({ staleAfterMs? }) // → { active: RunView[], recent: RunView[] } — plain copies with cancellable + stalled
 getRun(runId)              // one view, active or recent
+runRegistry.activeForNode(nodeId)            // a card's live run — cached + frozen, the SAME object until that card's run changes
+runRegistry.subscribeNode(nodeId, cb)        // cb when THAT card's view changed; subscribeNodes(ids => …) for a batch reader
+runRegistry.refreshStale()                   // recompute the per-card stalled flag (the app's ticker calls it while runs are active)
 ```
 
-Owners use `safeTransition` (a transition that logs instead of throwing) so a bookkeeping slip can never break the real work. A finished run drops its `cancel` (this also releases the owner's `AbortController`) and flushes its pending `run.progress` before `run.finished`. `cancelByNode(nodeId)` finds the newest active cancellable run on a node; `cancelAll()` asks every active cancellable run to stop. The registry is DOM-free and store-free like the bus and the hub; tests build their own with `createRunRegistry({ hub, now })`.
+Owners use `safeTransition` (a transition that logs instead of throwing) so a bookkeeping slip can never break the real work. A finished run drops its `cancel` (this also releases the owner's `AbortController`) and flushes its pending `run.progress` before `run.finished`. `cancelByNode(nodeId)` cancels the active run whose `nodeIds` include that card (card 3 of a ×4 reaches the batch's one run); `cancelAll()` asks every active cancellable run to stop. The registry is DOM-free and store-free like the bus and the hub; tests build their own with `createRunRegistry({ hub, now })`.
+
+## Runs on cards (the node status standard)
+
+A card's **live** state (queued, running, progress, stalled, unresponsive, cancellable, queue position) lives ONLY in the registry, looked up by the card's id — never in `node.data`, a snapshot or a save, so after a reload nothing stale can remain. The rules:
+
+- **A run on a card names its cards and its canvas.** `createRun({ nodeIds, canvasId })` — a ×N batch names its N cards; a bare `nodeId` means `nodeIds: [nodeId]`; an explicit `nodeIds: []` is a run *about* a card that drives no card's status. `canvasId` is REQUIRED whenever the run has cards (`BAD_PARAMS` otherwise): it is captured at start, so the outcome can land on that canvas even after a tab switch. `ctx.runs.start({ nodeId })` fills it from the canvas open at that moment.
+- **One active run per card.** A second run naming a card that already has one is refused with `BUSY` ("This card is already working."; the detail names `run.cancel {nodeId}` and the run). Generators are never in `nodeIds` (a gen run's cards are its fresh result cards), so Run stays clickable on a generator.
+- **Runs begin queued.** The owner calls `started()` when the work really begins — a worker's `started` line, a queue slot opening, the provider's `generating` phase. Through the SDK the first `progress()` also starts the run, and `done()` on a still-queued run goes running → done with a duration of 0.
+- **Per-card reads.** `activeForNode(nodeId)` returns a frozen view that stays the SAME object until that card's run changes (safe for `useSyncExternalStore`); `subscribeNode(nodeId, cb)` tells exactly that card; a `progress()` with the same rounded percent and the same note notifies nobody (owners still report at most five times a second).
+- **Lanes.** `lane` is a queue whose members wait on each other (`"gen"`, `"ingest"`, `worker:<workerId>`); a queued run's `ahead` is the number of earlier active runs in its lane (exact for the serial Python worker, approximate for the multi-slot gen queue).
+- **`stalled` per card** is the flag `refreshStale()` last computed (running + no heartbeat for 120 s; only flipped cards are notified; a beat clears it at once). `getRuns()` still derives it at read time.
+- **`node.statusChanged`.** The registry announces the live moves of every card a run names — `queued` at create, `running` at start — with `recorded:false` and ctx `{ canvasId, nodeId, runId }`; a terminal move only for a run created with `settles:false` (its outcome stays a toast — the Flow upload / download). A settling owner announces the outcome itself after it recorded `lastRun`.
+- **The vocabulary** (`src/kernel/protocol/status.ts`): `NODE_STATUSES` = `idle` + the six run statuses; `TERMINAL_RUN_STATUSES`; `LastRunSchema` (the terminal outcome a card keeps: `status, at, runId?, kind?, error?, code?, note?, resultNodeId?, wrote?`); `RUN_OWNED_KEYS` (`lastRun`, `needsProbe`, `unreadable`) and `RETIRED_NODE_KEYS` (the old card words' keys). `nodeRunView(nodeId, run, lastRun, { hasMedia, orphan? })` (`src/kernel/runs/nodeView.ts`, pure) turns a card's run and outcome into the one view every surface reads: a live run, else the `lastRun` (a malformed one reads `unknown`, I20), else `interrupted` for an orphaned result card with no media, else `idle`.
+
+Until the writers convert, the generation and probe cards still carry their legacy words (`generating`, `ready`, …) and emit them on `node.statusChanged` without `recorded`; the gen engine's run names only its first card, so `run.cancel {nodeId}` keeps its stamped-`runId` fallback for the other cards of a batch.
 
 ## How a generation becomes a run
 
@@ -67,20 +86,20 @@ gen.run ──▶ genFeature ──▶ engine.generateImage/Video (or the batch 
                               │  ctx = { ...ctx, runId }        → every queue line reads run=…
                               ▼
                           submitJob({ signal: ctrl.signal, onPhase, onProgress, run: (jc) => transport().generateX(req, jc) })
-                              │  "generating" → transition running
+                              │  "generating" → transition running (the run is queued until then)
                               │  resolve      → transition done
                               │  reject       → isCancellation ? cancelled : failed (with the plain error)
 ```
 
 The card words map onto run statuses (`GEN_STATUS_TO_RUN_STATUS`): `queued → queued`, `generating → running`, `ready → done`, `failed → failed`, `cancelled → cancelled`. `interrupted` has no card word: when the app closes while a card is queued or generating, the load-time migration marks it `failed` with the exact text `INTERRUPTED_ERROR` ("Interrupted — the app closed while this was generating."), and `runStatusFromCard(status, error)` recognizes the `Interrupted —` prefix (note the em dash) as `interrupted` for history. ONE Run click is ONE provider job whatever the quantity — `GenRequest.count` rides the request, never N requests for a ×N.
 
-**Other run kinds.** An ingest probe is an `ingest.probe` run created in `enqueueProbe` (`src/state/controller.ts`) — visible in Processes, **not** cancellable (no `cancel` attached). A Library scan is a `library.scan` run (`src/plugins/library/libraryStore.ts`) — cancellable, worker-hashed behind the `kernel.workerHash` setting with the in-page fallback (see [workers.md](workers.md)). A plugin node type with an *executor* runs inside a kernel run under the plugin's id: `gen.run` hands the node to the host (`executeNode`), whose `run` handle offers `progress / done / fail` and `signal` for cancel ([node-types.md](node-types.md)).
+**Other run kinds.** An ingest probe is an `ingest.probe` run created in `enqueueProbe` (`src/state/controller.ts`) — visible in Processes, **not** cancellable (no `cancel` attached). A Library scan is a `library.scan` run (`src/plugins/library/libraryStore.ts`) — cancellable, worker-hashed behind the `kernel.workerHash` setting with the in-page fallback (see [workers.md](workers.md)). A plugin node type with an *executor* runs inside a kernel run under the plugin's id: `gen.run` hands the node to the host (`executeNode`), whose `run` handle offers `started / progress / setUnresponsive / done / fail`, the captured `canvasId` and `signal` for cancel ([node-types.md](node-types.md)); a second run on the same card is `BUSY`.
 
 ## Cancellation, end to end
 
 The owner of the work owns the `AbortController`; everything below only **observes** the signal:
 
-1. **Ask.** `run.cancel { nodeId }` (the ✕ on a queued/generating card — result cards carry `data.runId`, stamped the moment their run opens; the registry otherwise finds the newest active run on that node) or `run.cancel { runId }` (the Processes tab) or `run.cancelAll {}`. All three are commands: logged, undo `none`, agent-visible.
+1. **Ask.** `run.cancel { nodeId }` (the ✕ on a queued/generating card — the registry finds the active run whose `nodeIds` include the card; result cards also carry `data.runId`, stamped the moment their run opens, the fallback for the cards of a gen batch) or `run.cancel { runId }` (the Processes tab) or `run.cancelAll {}`. All three are commands: logged, undo `none`, agent-visible.
 2. **The queue** (`src/plugins/gen-kit/jobQueue.ts`): aborted while **waiting** → the job leaves its lane, `run()` is never called, phase `"cancelled"`, the promise rejects `CANCELLED`. Aborted while **running** → the job is raced against the abort: the concurrency slot is freed and the promise rejects **now**; when the transport settles later, that result is dropped (a `settled` guard — no double decrement, no second phase). Either way the narration is an **info** line — never an error (one error entry per *failed* job is a pinned contract).
 3. **The provider.** The kit's `runProviderJob` / `runProviderBatch` loop (`src/plugins/gen-kit/provider.ts`) drives `submit → poll → download`; the provider's client passes the signal to every `fetch`. An abort mid-poll fires the courtesy `cancel()` once and checks `isCancellation(e)` **before** wrapping a throw into `NETWORK`; the honesty line is verbatim: *"job J1 cancelled — FlowPilot may still finish it server-side; we stopped listening"* (there is no recall endpoint). The placeholder engine aborts its fake-latency sleep (`abortableSleep`) and its `MediaRecorder` capture loop.
 4. **The card.** `genFeature`'s catch branches on `isCancellation(err)` → `updateNodeData({ status: "cancelled" })`: a calm gray state, no error text, **no undo snapshot** (a cancel is not a user edit of the graph; the batch insert stays the one undo step). It piles like a failed card.
@@ -104,6 +123,12 @@ The `processes` core plugin (`src/plugins/processes/`, a tab contribution — `v
 | A fixed transition table; anything else throws `BAD_TRANSITION` | an impossible move (done → running) is a bug worth surfacing, not a state worth storing | free-form status writes |
 | Moving a finished run is `BAD_TRANSITION`, not `NOT_FOUND` | the run exists; it simply has no legal targets | reporting it as unknown |
 | `stalled` is derived at read time from the last heartbeat | no timer in the kernel; polling transports report every poll, so a long queue never looks stalled | a stall timer per run; a `stalled` status |
+| A card's live state lives only in the registry, looked up by node id | nothing stale survives a reload, an undo or a save; one place answers every surface | status words in node data written mid-run |
+| One active run per card; a second is `BUSY` | two runs racing for one card's status cannot both be shown truthfully; the caller learns how to cancel or wait | queueing the second run; last-writer-wins |
+| Runs begin `queued`; the owner calls `started()` when work really begins (the SDK starts on the first progress) | a task waiting behind a busy worker must read "Queued · N ahead", not "Running" | running at creation |
+| A run with cards needs its `canvasId`, captured at start | the outcome must land on the canvas the card lives on even after a tab switch | reading the open canvas at settle time |
+| `activeForNode` hands out a cached frozen view; progress notifies only on a change the card would show | 400 cards subscribe per node with O(1) notifies and zero re-renders for invisible changes | a whole-registry subscription per card |
+| `ahead` is derived within a lane, never stored | the position changes whenever an earlier run leaves; deriving it cannot drift | a stored queue index |
 | `unresponsive` is a stored FLAG the owner sets, never a status | the worker verdict must not add transitions; heartbeats resuming clear it | a seventh status |
 | A worker crash never maps to `interrupted` | the scan falls back per file to in-page hashing and ends `done`; `interrupted` stays the load-time verdict | failing the scan on a crash |
 | `interrupted` is written by the load-time migration with a sentinel text (`INTERRUPTED_PREFIX`) | cards have no sixth word; the sentinel lets history classify the run without a schema change | a new card status |
@@ -119,7 +144,7 @@ The `processes` core plugin (`src/plugins/processes/`, a tab contribution — `v
 | The last 100 finished runs stay in memory; 2000 persist per store, FIFO, per project | the tab answers instantly; history survives restarts without growing forever | unbounded memory; no persistence |
 | History writes are enqueue-serialized, error-swallowed and debounced (500 ms for the action log) | dispatch never waits on IndexedDB; a storage failure never fails a command | awaiting IndexedDB in dispatch |
 | `projectId` and `runKey` are stamped at creation | history scopes per project; the duplicate toast hashes the app model id + testMode + engineMode, never the wire string | deriving them later |
-| Result cards carry `data.runId` | `run.cancel { nodeId }` and `run.show` find the run without a search | scanning the registry by node |
+| Result cards carry `data.runId` | `run.show` finds a finished run, and `run.cancel { nodeId }` reaches a gen batch's run from any of its cards until the engine names them all | scanning the registry by node |
 | The Processes tab is a plain plugin tab that reads the registry and dispatches commands | zero coupling beyond the kernel and the bus; the first tab converted, the pattern every tab follows | a core view with store access |
 | The engine chip is read-only; `engine.setMode` lives behind the credit-spend confirm | a money path needs a typed confirm | a toggle in the chip |
 | `KernelApi` readers are injected providers | the kernel folder may not import slices | kernel imports of stores |

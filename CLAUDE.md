@@ -459,6 +459,22 @@
   preset is CapCut's. Posters: `src/media/repairPoster.ts` sweeps every ready
   video card on `canvas.opened` (armed by the app shell) and `PosterImg`'s
   `onFail` asks for the same repair — a poster is never left empty.
+- The node status standard, S1 (the canvas rebuild, step L4): runs BEGIN
+  QUEUED — `createRun` and `ctx.runs.start` never start themselves; the owner
+  calls `started()` when the work really begins (the SDK also starts on the
+  first `progress()`, and `done()` from queued is running → done in 0 ms). A
+  run on a card names `nodeIds` (a xN batch = N cards; a bare `nodeId` =
+  `[nodeId]`) and the `canvasId` captured at start (`BAD_PARAMS` without it;
+  the host fills it from the open canvas); a card has ONE active run — a
+  second is `BUSY` (a soft code); generators are never in `nodeIds`. A card's
+  live state is `runRegistry.activeForNode(id)` (a frozen view, the same
+  object until that card's run changes) + `subscribeNode` — never node data;
+  `ahead` is derived within a `lane`; `node.statusChanged` carries `runId` /
+  `recorded` (the registry announces queued / running with `recorded:false`,
+  a terminal move only for `settles:false` runs). The words live in
+  `src/kernel/protocol/status.ts` (`NODE_STATUSES`, `LastRunSchema`,
+  `RUN_OWNED_KEYS`, `RETIRED_NODE_KEYS`); `nodeRunView` (src/kernel/runs/
+  nodeView.ts) is the one pure reader.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

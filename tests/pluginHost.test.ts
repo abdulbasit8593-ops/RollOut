@@ -73,10 +73,10 @@ interface Harness {
   blobs: Map<string, Blob>;
 }
 
-function harness(): Harness {
+function harness(opts: { now?: () => number; openCanvasId?: (() => string | null) | null } = {}): Harness {
   const bus = createCommandBus();
   const hub = createEventHub({ guardPayloads: true });
-  const runs = createRunRegistry({ hub });
+  const runs = createRunRegistry({ hub, now: opts.now });
   const logs: Harness["logs"] = [];
   const toasts: string[] = [];
   const events: EventEnvelope[] = [];
@@ -96,6 +96,7 @@ function harness(): Harness {
     toast: (msg) => toasts.push(msg),
     blobs: { get: async (k) => blobs.get(k) ?? null, set: async (k, b) => void blobs.set(k, b), delete: async (k) => void blobs.delete(k) },
     legacyBlobPrefixes: { prompts: ["promptimg:"] },
+    ...(opts.openCanvasId === null ? {} : { openCanvasId: opts.openCanvasId ?? (() => "c1") }),
     nodeComponents: {
       register: (name, comp) => {
         components.set(name, comp);
@@ -212,12 +213,13 @@ describe("the PluginContext — citizenship wired by the SDK (I13)", () => {
     expect(seen).toEqual(["canvas.changed"]);
   });
 
-  it("runs: start → running under the plugin id; progress enriches; done/fail finish it; fail logs; cancel → cancelled", async () => {
+  it("runs: start → queued under the plugin id; progress starts and enriches; done/fail finish it; fail logs; cancel → cancelled", async () => {
     const h = harness();
     const ctx = await active(h, () => {});
     const r1 = ctx.runs.start("weatherGen.fetch", "Fetch Lahore", { nodeId: "n1" });
-    expect(h.runs.getRun(r1.runId)).toMatchObject({ status: "running", pluginId: "weather-gen", nodeId: "n1", kind: "weatherGen.fetch", cancellable: true });
+    expect(h.runs.getRun(r1.runId)).toMatchObject({ status: "queued", pluginId: "weather-gen", nodeId: "n1", nodeIds: ["n1"], canvasId: "c1", kind: "weatherGen.fetch", cancellable: true });
     r1.progress(50, "half");
+    expect(h.runs.getRun(r1.runId)?.status).toBe("running"); // the first progress means started
     expect(h.runs.getRun(r1.runId)?.progress).toEqual({ pct: 50, note: "half" });
     r1.done();
     expect(h.runs.getRun(r1.runId)?.status).toBe("done");
@@ -241,6 +243,59 @@ describe("the PluginContext — citizenship wired by the SDK (I13)", () => {
     expect(h.runs.getRun(r1.runId)?.status).toBe("done");
     expect(h.logs.length).toBe(logsBefore);
   });
+
+  it("the node standard: runs start QUEUED; started() / the first progress start them; done() from queued is running → done in 0 ms; verb / lane / settles ride along", async () => {
+    let t = 5_000;
+    const h = harness({ now: () => t });
+    const finished: Record<string, unknown>[] = [];
+    h.hub.on("run.finished", (e) => void finished.push(e.payload as Record<string, unknown>));
+    const ctx = await active(h, () => {});
+    const a = ctx.runs.start("weatherGen.fetch", "a", { nodeId: "n1", verb: "Fetching", lane: "worker:weather", settles: false });
+    expect(h.runs.getRun(a.runId)).toMatchObject({ status: "queued", verb: "Fetching", lane: "worker:weather", settles: false, nodeIds: ["n1"], canvasId: "c1" });
+    expect(a.canvasId).toBe("c1");
+    t += 10;
+    a.started();
+    expect(h.runs.getRun(a.runId)).toMatchObject({ status: "running", startedAt: 5_010 });
+    a.started(); // idempotent
+    a.setUnresponsive(true);
+    expect(h.runs.activeForNode("n1")?.unresponsive).toBe(true);
+    a.setUnresponsive(false);
+    expect(h.runs.activeForNode("n1")?.unresponsive).toBeUndefined();
+    a.done();
+    a.setUnresponsive(true); // after the finish: ignored
+    expect(h.runs.getRun(a.runId)?.unresponsive).toBeUndefined();
+
+    const b = ctx.runs.start("weatherGen.fetch", "b"); // no node: no canvas captured, no BUSY bookkeeping
+    expect(b.canvasId).toBeUndefined();
+    expect(h.runs.getRun(b.runId)).toMatchObject({ status: "queued", nodeIds: [], settles: false });
+    t += 30;
+    b.done(); // never started: queued → running → done, duration 0
+    expect(h.runs.getRun(b.runId)).toMatchObject({ status: "done", startedAt: 5_040, endedAt: 5_040 });
+    await flush();
+    expect(finished.find((f) => f.runId === b.runId)).toMatchObject({ status: "done", durationMs: 0, waitedMs: 30 });
+
+    const c = ctx.runs.start("weatherGen.fetch", "c", { nodeId: "n2", canvasId: "c9" }); // an explicit canvas wins over the open one
+    expect(c.canvasId).toBe("c9");
+    expect(() => ctx.runs.start("weatherGen.fetch", "c again", { nodeId: "n2" })).toThrowError(expect.objectContaining({ code: "BUSY" }));
+    c.fail(new Error("nope")); // queued → failed is legal
+    expect(h.runs.getRun(c.runId)?.status).toBe("failed");
+    const d = ctx.runs.start("weatherGen.fetch", "d", { nodeId: "n3" });
+    h.runs.cancelRun(d.runId); // cancelled while still queued
+    expect(h.runs.getRun(d.runId)?.status).toBe("cancelled");
+    d.progress(10); // after the finish: ignored, never restarted
+    expect(h.runs.getRun(d.runId)?.startedAt).toBeUndefined();
+  });
+
+  it("a host without an open canvas refuses a card run (BAD_PARAMS) — it would have nowhere to settle", async () => {
+    const h = harness({ openCanvasId: null });
+    const ctx = await active(h, () => {});
+    expect(() => ctx.runs.start("weatherGen.fetch", "x", { nodeId: "n1" })).toThrowError(expect.objectContaining({ code: "BAD_PARAMS" }));
+    expect(ctx.runs.start("weatherGen.fetch", "y", { nodeId: "n1", canvasId: "c2" }).canvasId).toBe("c2");
+    const h2 = harness({ openCanvasId: () => null }); // injected, but no canvas is open
+    const ctx2 = await active(h2, () => {});
+    expect(() => ctx2.runs.start("weatherGen.fetch", "x", { nodeId: "n1" })).toThrowError(expect.objectContaining({ code: "BAD_PARAMS" }));
+  });
+
 
   it("review round: a deactivate during a pending activate waits and tears down; a retained ctx is refused afterwards; the plugin's runs are cancelled", async () => {
     const h = harness();
@@ -435,7 +490,8 @@ describe("node types from plugins — executors run inside kernel runs (J13)", (
     expect(executorFor("weatherGen")?.pluginId).toBe("weather-gen");
 
     await h.host.executeNode({ id: "w1", type: "weatherGen", data: {} });
-    expect(h.runs.getRun(handle!.runId)).toMatchObject({ status: "done", pluginId: "weather-gen", nodeId: "w1", kind: "weatherGen.execute", progress: { pct: 100 } });
+    expect(h.runs.getRun(handle!.runId)).toMatchObject({ status: "done", pluginId: "weather-gen", nodeId: "w1", canvasId: "c1", kind: "weatherGen.execute", progress: { pct: 100 } });
+    expect(handle!.canvasId).toBe("c1"); // captured at start from the open canvas
 
     mode = "throw";
     await h.host.executeNode({ id: "w2", type: "weatherGen", data: {} });
@@ -445,6 +501,8 @@ describe("node types from plugins — executors run inside kernel runs (J13)", (
     mode = "wait";
     const p = h.host.executeNode({ id: "w3", type: "weatherGen", data: {} });
     const activeRun = h.runs.getRuns().active.find((r) => r.nodeId === "w3")!;
+    // the node standard: a second run on the SAME card is refused while the first is live
+    await expect(h.host.executeNode({ id: "w3", type: "weatherGen", data: {} })).rejects.toMatchObject({ code: "BUSY" });
     expect(h.runs.cancelRun(activeRun.runId)).toBe(true);
     await p;
     expect(h.runs.getRun(activeRun.runId)?.status).toBe("cancelled");

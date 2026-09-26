@@ -350,7 +350,7 @@ function runBatchIntoCards(p: {
   return (async () => {
     try {
       const outcome = await p.run({
-        ctx: { ...p.ctx, nodeId: created[0]?.id },
+        ctx: { ...p.ctx, nodeId: created[0]?.id, canvasId: runCanvasId ?? undefined }, // a run on a card names its canvas (captured at start)
         onRun: (runId) => created.forEach((n) => cs().updateNodeData(n.id, { runId })), // Phase 12 provenance — a background patch, never a snapshot (C5)
         onStatus: (phase) => {
           if (phase !== "generating") return;

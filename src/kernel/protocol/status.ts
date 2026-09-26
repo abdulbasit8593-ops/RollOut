@@ -41,6 +41,38 @@ export function isTerminal(s: RunStatus): boolean {
   return LEGAL_TRANSITIONS[s].length === 0;
 }
 
+/** The statuses a run ENDS in — what a node keeps as its outcome (`lastRun.status`). */
+export const TERMINAL_RUN_STATUSES = ["done", "failed", "cancelled", "interrupted"] as const;
+export type TerminalRunStatus = (typeof TERMINAL_RUN_STATUSES)[number];
+
+/**
+ * The node status standard: a node's status is its ACTIVE run's status (the
+ * run registry, looked up by nodeId — never stored), else its `lastRun`'s,
+ * else idle. ONE list for the whole app; anything else renders "unknown" (I20).
+ */
+export const NODE_STATUSES = ["idle", ...RUN_STATUSES] as const;
+export type NodeStatus = (typeof NODE_STATUSES)[number];
+export const NodeStatusSchema = z.enum(NODE_STATUSES).describe("a node's status: its active run's, else its lastRun's, else idle");
+
+/** The terminal outcome a node keeps: undo-transparent, written ONLY by settleNodeRun. */
+export const LastRunSchema = z.strictObject({
+  status: z.enum(TERMINAL_RUN_STATUSES).describe("how the run ended"),
+  at: z.number().describe("epoch ms the run ended (legacy migration: lastRunAt ?? doc.updatedAt)"),
+  runId: z.string().optional().describe("absent on migrated legacy outcomes"),
+  kind: z.string().optional().describe("the RunKind, e.g. gen.video, ingest.probe"),
+  error: z.string().optional().describe("short card-safe message (KernelError.message) when failed/interrupted"),
+  code: z.string().optional().describe("KernelError code when failed"),
+  note: z.string().optional().describe("one-line summary, e.g. '812 words · en'"),
+  resultNodeId: z.string().optional().describe("the card this run produced (may no longer exist)"),
+  wrote: z.array(z.string()).optional().describe("data keys the settle patch wrote ('@box' = node width/height): what undo carries across a settle"),
+});
+export type LastRun = z.infer<typeof LastRunSchema>;
+
+/** Node-data keys ONLY settleNodeRun may write (a manifest may not default them; the gate greps writers). */
+export const RUN_OWNED_KEYS = ["lastRun", "needsProbe", "unreadable"] as const;
+/** Keys that leave node data with the rewriting migration (the gate refuses them anywhere in src except migrations.ts, once it is armed). */
+export const RETIRED_NODE_KEYS = ["status", "progressPct", "progressNote", "lastRunAt", "lastResultNodeId"] as const;
+
 /** Throws KernelError("BAD_TRANSITION") when `from → to` is not in the table. */
 export function assertTransition(from: RunStatus, to: RunStatus): void {
   if (!LEGAL_TRANSITIONS[from].includes(to)) {

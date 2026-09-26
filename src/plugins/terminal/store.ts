@@ -211,7 +211,7 @@ export function formatEntry(e: TermEntry): string {
 export const SOFT_CODES: ReadonlySet<string> = new Set([
   "NOT_AVAILABLE", "BAD_PARAMS", "UNKNOWN_COMMAND", "NOT_FOUND", "REJECTED", "SINGLE_CANVAS", "EMPTY_CLIPBOARD",
   "CATEGORY_DISABLED", "NOT_A_GENERATOR", "EMPTY_DOC", "WRONG_PROJECT", "UNSUPPORTED_ITEM", "UNSUPPORTED_NODE",
-  "NOT_READY", "NO_CANVAS_VIEW", "NO_SELECTION", "PROJECT_OPEN",
+  "NOT_READY", "NO_CANVAS_VIEW", "NO_SELECTION", "PROJECT_OPEN", "BUSY",
 ]);
 
 // Phase 3: the Terminal is a CONSUMER of the bus, not its private printer.

@@ -30,14 +30,14 @@ A `KernelError` passes through; any object with a string `code` is adopted by du
 
 ## How the Terminal shows an error
 
-The Terminal store subscribes to `command.failed` and writes one line per failure: `warn` when the code is in `SOFT_CODES` (a caller's mistake — `NOT_AVAILABLE`, `BAD_PARAMS`, `UNKNOWN_COMMAND`, `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `EMPTY_CLIPBOARD`, `CATEGORY_DISABLED`, `NOT_A_GENERATOR`, `EMPTY_DOC`, `WRONG_PROJECT`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `PROJECT_OPEN`), `error` otherwise. A failed run lands as `warn` through the log bridge (`run.statusChanged` / `run.finished` with `status: "failed"`). The line reads `time.ms │ LEVEL │ tag │ text` and the detail prints right under it, indented — no expander; every row offers a copy button, and warnings and errors offer "Copy for AI" (the entry plus its detail). The ring keeps 2500 lines and evicts the oldest NON-error line first, so an error is never pushed out by chatter (C17).
+The Terminal store subscribes to `command.failed` and writes one line per failure: `warn` when the code is in `SOFT_CODES` (a caller's mistake — `NOT_AVAILABLE`, `BAD_PARAMS`, `UNKNOWN_COMMAND`, `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `EMPTY_CLIPBOARD`, `CATEGORY_DISABLED`, `NOT_A_GENERATOR`, `EMPTY_DOC`, `WRONG_PROJECT`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `PROJECT_OPEN`, `BUSY`), `error` otherwise. A failed run lands as `warn` through the log bridge (`run.statusChanged` / `run.finished` with `status: "failed"`). The line reads `time.ms │ LEVEL │ tag │ text` and the detail prints right under it, indented — no expander; every row offers a copy button, and warnings and errors offer "Copy for AI" (the entry plus its detail). The ring keeps 2500 lines and evicts the oldest NON-error line first, so an error is never pushed out by chatter (C17).
 
 ## Code families
 
 | Family | Codes | Where they are raised |
 | --- | --- | --- |
 | the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`, `INTERNAL` | `src/kernel/commands/bus.ts` |
-| runs | `BAD_TRANSITION`, `NOT_FOUND` | `src/kernel/protocol/status.ts`, `src/kernel/runs/runRegistry.ts` |
+| runs | `BAD_TRANSITION`, `NOT_FOUND`, `BUSY` (a card that already has an active run — "This card is already working."; the detail names `run.cancel {nodeId}` and the run), `BAD_PARAMS` (a run on a card without its `canvasId`) | `src/kernel/protocol/status.ts`, `src/kernel/runs/runRegistry.ts` |
 | events | `BAD_PAYLOAD`, `BAD_EVENT_NAME` | `src/kernel/protocol/events.ts` |
 | manifests and registries | `BAD_MANIFEST`, `NOT_FOUND` | `src/kernel/protocol/manifests.ts`, `src/kernel/registry/` |
 | settings | `CONFIG_MISSING` | `src/kernel/services/settings.ts` (`require`) |
@@ -70,6 +70,7 @@ Both are soft codes in spirit — the Terminal shows the failed run as a warning
 | The Terminal levels a failure by `SOFT_CODES` (warn) versus everything else (error) | a caller's mistake must not read like a crash; a crash must not hide among warnings | every failure at error level |
 | The detail prints under its line, no expander | a terminal reads top to bottom; a click per detail cost time in every debugging session | a toggle per row |
 | `toJSON()` never includes the stack unless it is in `detail` | the action log and the run registry stay small and serializable | stacks in every log row |
+| `BUSY` is a soft code: a second run on a working card is refused, not crashed | the card is busy, nothing broke; the detail tells the caller (a person or an agent) how to cancel or wait | queueing a second run behind the first; letting two runs race for one card's status |
 | `CONFIG_MISSING` and `NOT_CONFIGURED` stay two codes | one names a setting the user can fill in; the other names a transport that cannot start — different fixes, different owners | merging them |
 | A failed run never throws across the bus: the plain error sits on the record and on `run.finished` | a bookkeeping error must not break the work (`safeTransition`) | exceptions from the registry |
 
