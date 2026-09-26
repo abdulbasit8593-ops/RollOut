@@ -13,6 +13,7 @@ import { IngestQueue } from "../../media/ingestQueue";
 import { POSTER_MAX, probeAndPoster } from "../../media/probe";
 import { getStorage } from "../../storage/storage";
 import { getPosterUrl, primePosterUrl } from "../../media/posterUrls";
+import { storePicture } from "../../media/pictures";
 import { isTauri } from "../../platform/platform";
 import {
   applyFilters,
@@ -212,8 +213,8 @@ export const useLibrary = create<LibraryState>((set, get) => {
             if (!src) return;
             const result = await probeAndPoster(src, "video");
             const posterKey = `libposter:${item.id}`;
-            await getStorage().setPoster(posterKey, result.poster);
-            primePosterUrl(posterKey, result.poster);
+            // a re-probe (Retry, a lost poster, Regenerate thumbnails) REPLACES the key's bytes: re-prime + remake the thumbnail
+            await storePicture({ sourceKey: posterKey, bytes: result.poster, thumb: result.thumb, replace: true });
             get().updateItem(item.id, {
               posterKey,
               durationSec: result.durationSec,
@@ -629,8 +630,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
         patch.posterKey = entry.posterKey;
       } else if (entry.posterBlob) {
         const posterKey = `libposter:${id}`;
-        await getStorage().setPoster(posterKey, entry.posterBlob);
-        primePosterUrl(posterKey, entry.posterBlob, true);
+        await storePicture({ sourceKey: posterKey, bytes: entry.posterBlob, replace: true });
         patch.posterKey = posterKey;
       }
       const merged = { ...items, [id]: { ...items[id], ...patch } };

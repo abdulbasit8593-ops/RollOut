@@ -9,8 +9,10 @@
  * the browser's frame and idle callbacks, the app's busy signal (an
  * interaction, a wheel / pinch gesture, the transport clock playing) and the
  * perf hooks (a `media.<kind>` span for a job of 4 ms or more, a
- * `mediaQueued` count per job). Job handlers register on it in later steps;
- * a job declared before its handler exists parks (stats().parked).
+ * `mediaQueued` count per job). A job declared before its handler exists
+ * parks (stats().parked); `armMediaJobs()` — called once by the app shell —
+ * registers the handlers (`picture`, `makeThumb`) and arms the thumbnail
+ * back-fill, so tests that merely import this file start no media work.
  */
 import { configureUrlCache } from "../kernel/media/urlCache";
 import { configureMediaService } from "../kernel/media/mediaService";
@@ -24,6 +26,14 @@ import { useApp } from "../state/appStore";
 import { isGestureActive } from "../canvas/useGestures";
 import { perf } from "../debug/perf";
 import { gradeStats } from "./grade/gradeStats";
+import { urlCache } from "../kernel/media/urlCache";
+import { eventHub } from "../kernel/events/hub";
+import { mediaTypeOf } from "../kernel/registry/inspectorSections";
+import { thumbIndex } from "./thumbs/thumbIndex";
+import { encodeThumb } from "./thumbs/encodeThumb";
+import { makeThumbHandler, pictureHandler, type PictureJobDeps } from "./jobs/pictureJobs";
+import { createThumbBackfill, type BackfillDeps, type ScreenSize } from "./jobs/backfill";
+import { storeThumb } from "./pictures";
 
 // readMany: ONE blob-store read for a batch; a host adapter without getMany reads key by key
 configureUrlCache({
@@ -130,3 +140,58 @@ export const mediaScheduler: MediaScheduler = createMediaScheduler(schedulerDeps
 // gradeStats: the FP1-3 colour pipeline's budgets (bake / frame / graded thumbs / GL contexts) for the Processes card;
 // scheduler: the media queue's lanes (queued / running / parked) for stats() and the HUD's `media q`
 configureMediaService({ fileUrl, probe: probeCache, poolNodes: () => canvasStore.getState().nodes, gradeStats, scheduler: mediaScheduler });
+
+/* ------------------------------------------------------------ the jobs + the back-fill (armed by the app shell) */
+
+/** what the picture jobs are made of in the app */
+export const appPictureJobDeps: PictureJobDeps = {
+  index: thumbIndex,
+  urls: urlCache,
+  read: (key) => getStorage().getPoster(key),
+  encode: (blob, signal) => encodeThumb(blob, signal),
+  storeThumb: (sourceKey, thumb) => storeThumb(sourceKey, thumb),
+};
+
+/** the canvas pane's size (the view the back-fill orders by); the window where the pane is not mounted */
+function canvasScreen(): ScreenSize {
+  if (typeof document !== "undefined") {
+    const r = document.querySelector(".react-flow")?.getBoundingClientRect();
+    if (r && r.width > 0 && r.height > 0) return { w: r.width, h: r.height };
+  }
+  if (typeof window !== "undefined") return { w: window.innerWidth, h: window.innerHeight };
+  return { w: 1920, h: 1080 };
+}
+
+export const appBackfillDeps: BackfillDeps = {
+  idle: browserIdle,
+  on: (event, cb) => eventHub.on(event, () => cb()),
+  nodes: () => canvasStore.getState().nodes,
+  view: () => canvasStore.getState().viewport,
+  screen: canvasScreen,
+  pictureFrom: (n) => {
+    const t = mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
+    return t === "image" ? "self" : t === "video" ? "poster" : null;
+  },
+  index: thumbIndex,
+  scheduler: mediaScheduler,
+};
+
+let armed: (() => void) | null = null;
+
+/**
+ * Register the picture jobs on THE scheduler and arm the thumbnail back-fill
+ * (canvas.opened / studio.poolChanged → an idle scan). Once per app; a second
+ * call returns the same disposer.
+ */
+export function armMediaJobs(): () => void {
+  if (armed) return armed;
+  const offs = [mediaScheduler.register(pictureHandler(appPictureJobDeps)), mediaScheduler.register(makeThumbHandler(appPictureJobDeps))];
+  const backfill = createThumbBackfill(appBackfillDeps);
+  const dispose = () => {
+    backfill.dispose();
+    for (const off of offs) off();
+    armed = null;
+  };
+  armed = dispose;
+  return dispose;
+}

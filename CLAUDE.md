@@ -388,7 +388,17 @@
   its counters row ends with `media q`, the ONE app media scheduler's
   waiting / running jobs — `mediaScheduler` in src/media/mediaWiring.ts,
   busy = interacting || isGestureActive() || clocks.transport playing, and
-  it reads 0/0 with no frame requested while idle);
+  it reads 0/0 with no frame requested while idle); a card picture is
+  written ONLY through `storePicture` (src/media/pictures.ts: the bytes,
+  their primed URL, the 480 px WebP `thumb:<sourceKey>` — the probe's own
+  or the `makeThumb` job's, encoded in a module worker — the session thumb
+  index of ONE `listKeys("thumb:")`, invalidation on `replace`);
+  `primePosterUrl(` anywhere else is a reasoned whitelist row in
+  tests/pictureWriters.characterization.test.ts (clip bytes, or a writer
+  that moves in a named later step — delete its row when it moves);
+  `armMediaJobs()` (the app shell) registers the `picture` / `makeThumb`
+  jobs and the idle back-fill (canvas open + `studio.poolChanged`,
+  background priority, cards in view first);
   THE CANVAS GATE is `scripts/perf/` (Node + CDP, no dependencies, own ports
   5199 / 5198, a throwaway Edge profile, never 5173): `canvas-bench.mjs
   --prod --assert <profile>` judges a run against `thresholds.json`

@@ -29,6 +29,7 @@ import { canvasStore } from "../../state/canvasStore";
 import { useApp, type CtxMenuItem } from "../../state/appStore";
 import { getStorage } from "../../storage/storage";
 import { primePosterUrl } from "../../media/posterUrls";
+import { storePicture } from "../../media/pictures";
 import { probeAndPoster } from "../../media/probe";
 import { placeAssetBeside } from "../../canvas/placeBeside";
 import { getFlowConfig } from "./config";
@@ -196,8 +197,12 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
         run.progress(70, "fetching the file");
         const blob = await fetchBytes(`${baseUrl}/api/download-file?name=${encodeURIComponent(dl.filename)}`);
         const blobKey = `flowdl:${nodeId}:${quality}:${Date.now().toString(36)}`;
-        await getStorage().setPoster(blobKey, blob);
-        primePosterUrl(blobKey, blob);
+        // an image download IS its card's picture (thumbnail included); a clip's bytes are not a picture
+        if (kind === "image") await storePicture({ sourceKey: blobKey, bytes: blob });
+        else {
+          await getStorage().setPoster(blobKey, blob);
+          primePosterUrl(blobKey, blob);
+        }
         let posterKey: string | undefined;
         let width: number | undefined;
         let height: number | undefined;
@@ -213,8 +218,7 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
             avgColor = probe.avgColor;
             if (kind === "video") {
               posterKey = `poster:${blobKey}`;
-              await getStorage().setPoster(posterKey, probe.poster);
-              primePosterUrl(posterKey, probe.poster);
+              await storePicture({ sourceKey: posterKey, bytes: probe.poster, thumb: probe.thumb });
             }
           } finally {
             URL.revokeObjectURL(url);

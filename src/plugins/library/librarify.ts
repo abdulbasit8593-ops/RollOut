@@ -18,6 +18,7 @@ import { useLibrary } from "./libraryStore";
 import { useProjects } from "../../projects/projectsStore";
 import { getStorage } from "../../storage/storage";
 import { primePosterUrl } from "../../media/posterUrls";
+import { storePicture } from "../../media/pictures";
 import { fingerprintBlob, fingerprintPath } from "./libraryFs";
 import { isTauri, statFile, toMediaSrc } from "../../platform/platform";
 import { clipDuration } from "../../media/editSchema";
@@ -72,12 +73,14 @@ export async function librarifyNode(node: Node): Promise<string | null> {
       useApp.getState().toast("This clip's bytes are missing — it cannot be sent to the Library");
       return null; // never mint a library item that points at nothing (review)
     }
-    primePosterUrl(d.blobKey, media);
+    // an image's bytes are its picture (warm + thumbnail through the one picture writer); a clip's bytes only warm its URL
+    if (isImage && !d.posterKey) await storePicture({ sourceKey: d.blobKey, bytes: media, alreadyStored: true });
+    else primePosterUrl(d.blobKey, media);
     hash = await fingerprintBlob(media);
     size = media.size;
     if (d.posterKey) {
       const poster = await getStorage().getPoster(d.posterKey);
-      if (poster) primePosterUrl(d.posterKey, poster);
+      if (poster) await storePicture({ sourceKey: d.posterKey, bytes: poster, alreadyStored: true });
     }
   } else if (d.path && isTauri && !d.ephemeral) {
     const st = await statFile(d.path);

@@ -12,16 +12,25 @@
  * lead-in, and a cross-origin source only asks for CORS when it needs to
  * (`crossOriginFor`) — a tainted 1×1 readback used to throw and lose the
  * poster entirely.
+ *
+ * The media standard S3: the probe also hands back the card THUMBNAIL
+ * (`thumb`, THUMB_EDGE = 480 px long edge, WebP q0.8 — JPEG where WebP is
+ * not encodable), drawn from the poster canvas the halving chain already
+ * made, so a dropped file needs no second decode for its card picture. A
+ * failed thumbnail never costs the poster (the scheduler makes it later).
  */
 import { acquireVideoSlot } from "../kernel/media/videoSlots";
 import type { AssetKind } from "../types";
 import { crossOriginFor } from "./grade/renderer";
+import { THUMB_QUALITY, THUMB_TYPE, thumbSize } from "./tiers";
 
 export interface ProbeResult {
   durationSec?: number;
   width: number;
   height: number;
   poster: Blob;
+  /** the 480 px card thumbnail from the same halving chain (absent when it could not be encoded) */
+  thumb?: Blob;
   avgColor: string;
 }
 
@@ -95,14 +104,31 @@ function averageColor(canvas: HTMLCanvasElement): { avgColor: string; dark: bool
   }
 }
 
-function drawPoster(source: CanvasImageSource, w: number, h: number): { poster: Promise<Blob>; avgColor: string; dark: boolean } {
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b), type, quality));
+}
+
+/** the card thumbnail from the poster canvas (one more step down the halving chain); undefined when it cannot be encoded */
+async function thumbFrom(poster: HTMLCanvasElement): Promise<Blob | undefined> {
+  try {
+    const [tw, th] = thumbSize(poster.width, poster.height);
+    const small = drawScaled(poster, poster.width, poster.height, tw, th);
+    let out = await canvasBlob(small, THUMB_TYPE, THUMB_QUALITY);
+    if (!out || out.type !== THUMB_TYPE) out = await canvasBlob(small, "image/jpeg", THUMB_QUALITY);
+    return out ?? undefined;
+  } catch {
+    return undefined; // a tainted or unencodable canvas: the makeThumb job tries again from the stored poster
+  }
+}
+
+function drawPoster(source: CanvasImageSource, w: number, h: number): { poster: Promise<Blob>; thumb: () => Promise<Blob | undefined>; avgColor: string; dark: boolean } {
   const [cw, ch] = posterSize(w, h);
   const canvas = drawScaled(source, w, h, cw, ch);
   const { avgColor, dark } = averageColor(canvas);
   const poster = new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("poster encode failed"))), "image/jpeg", POSTER_QUALITY);
   });
-  return { poster, avgColor, dark };
+  return { poster, thumb: () => thumbFrom(canvas), avgColor, dark };
 }
 
 async function seekTo(video: HTMLVideoElement, t: number): Promise<void> {
@@ -146,7 +172,9 @@ async function probeVideo(src: string): Promise<ProbeResult> {
       const again = drawPoster(video, w, h);
       if (!again.dark) drawn = again;
     }
-    return { durationSec, width: w, height: h, poster: await drawn.poster, avgColor: drawn.avgColor };
+    const poster = await drawn.poster;
+    const thumb = await drawn.thumb(); // only the frame that became the poster is thumbnailed
+    return { durationSec, width: w, height: h, poster, ...(thumb ? { thumb } : {}), avgColor: drawn.avgColor };
   } finally {
     video.removeAttribute("src");
     video.load(); // release the decoder
@@ -162,8 +190,10 @@ async function probeImage(src: string): Promise<ProbeResult> {
   await withTimeout(img.decode(), 20_000, "image decode");
   const w = img.naturalWidth || 320;
   const h = img.naturalHeight || 320;
-  const { poster, avgColor } = drawPoster(img, w, h);
-  return { width: w, height: h, poster: await poster, avgColor };
+  const drawn = drawPoster(img, w, h);
+  const poster = await drawn.poster;
+  const thumb = await drawn.thumb();
+  return { width: w, height: h, poster, ...(thumb ? { thumb } : {}), avgColor: drawn.avgColor };
 }
 
 export function probeAndPoster(src: string, kind: AssetKind): Promise<ProbeResult> {

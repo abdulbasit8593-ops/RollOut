@@ -9,8 +9,7 @@
 import { canvasStore } from "../state/canvasStore";
 import { KernelError } from "../kernel/protocol/errors";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
-import { getStorage } from "../storage/storage";
-import { primePosterUrl } from "./posterUrls";
+import { storePicture } from "./pictures";
 import { placeAssetBeside } from "../canvas/placeBeside";
 import { displayName } from "../canvas/displayName";
 import { newId } from "../utils/ids";
@@ -65,8 +64,7 @@ export async function screenshotNode(nodeId: string): Promise<ScreenshotResult> 
   const atSec = v.currentTime;
   const { blob, avgColor } = await grabFrame(v);
   const blobKey = `shot:${newId("shot")}`;
-  await getStorage().setPoster(blobKey, blob);
-  primePosterUrl(blobKey, blob);
+  await storePicture({ sourceKey: blobKey, bytes: blob }); // a screenshot card's picture is itself: stored once, its thumbnail made off the main thread
   const name = displayName(like, (id) => canvasStore.getState().nodes.find((n) => n.id === id)).text;
   const newNodeId = placeAssetBeside(nodeId, { kind: "image", name: `${name} · frame ${fmtTime(atSec)}`, blobKey, width: v.videoWidth, height: v.videoHeight, avgColor });
   if (!newNodeId) throw new KernelError("NOT_FOUND", "The clip left the canvas while the frame was captured.", "");

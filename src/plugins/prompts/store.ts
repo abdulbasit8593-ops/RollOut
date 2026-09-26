@@ -11,7 +11,7 @@ import { openDB, type IDBPDatabase } from "idb";
 import { registerDbCloser } from "../../kernel/services/databases";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { primePosterUrl } from "../../media/posterUrls";
+import { storePicture } from "../../media/pictures";
 import { isTauri } from "../../platform/platform";
 import { newId } from "../../utils/ids";
 import type { BlobAccess, PluginContext } from "../../kernel/plugins/context";
@@ -280,8 +280,8 @@ export const usePrompts = create<PromptsState>((set, get) => {
       for (const { blob } of blobs) {
         const id = newId("pimg");
         const blobKey = `promptimg:${id}`;
-        await promptBlobs().set(blobKey, blob);
-        primePosterUrl(blobKey, blob);
+        await promptBlobs().set(blobKey, blob); // the plugin's scoped blob access writes the bytes
+        await storePicture({ sourceKey: blobKey, bytes: blob, alreadyStored: true }); // warm + a card thumbnail
         images.push({ id, blobKey, ...(await imageDims(blob)), addedAt: Date.now() });
       }
       patchVersion(promptId, versionId, (v) => ({ ...v, images: [...v.images, ...images] }));

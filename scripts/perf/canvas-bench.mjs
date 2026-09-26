@@ -691,8 +691,12 @@ async function backfill(n, canvas) {
   const open = await bench(`openTab(${JSON.stringify(`bench-${n}`)}, ${canvas.nodes})`, 180000);
   await sleep(300);
   const r = await pan("pan during the thumbnail back-fill");
+  // the rest of the 20 s: the jobs the pan held run now (idle slices) — their own long tasks, apart from the pan's
+  await bench(`start("back-fill after the pan")`);
   const rest = 20000 - (Date.now() - t0);
   if (rest > 0) await sleep(rest);
+  const after = await bench("stop()");
+  r.idle = { durationMs: after?.durationMs ?? null, longTasks: after?.longTasks ?? null, longestTaskMs: after?.longestTaskMs ?? null, fps: after?.fps ?? null };
   const c1 = await H.counters();
   r.open = { mountedMs: open.mountedMs, allVisiblePaintedMs: open.allVisiblePaintedMs };
   r.deletedThumbs = deleted;
@@ -1025,7 +1029,7 @@ function summarize(runs) {
     if (r.j_backfill) {
       const j = r.j_backfill;
       if (j.skipped) rows.push(row(N, "j_backfill", null, j.skipped));
-      else rows.push(row(N, "j_backfill", j, `deleted ${j.deletedThumbs} thumbs · ${j.thumbsAfter20s} back after 20 s · mediaQueued ${j.window?.delta.mediaQueued ?? "-"} · open painted ${j.open.allVisiblePaintedMs} ms`, { thumbsAfter20s: j.thumbsAfter20s, deletedThumbs: j.deletedThumbs, mediaQueuedIn20s: j.window?.delta.mediaQueued ?? null }));
+      else rows.push(row(N, "j_backfill", j, `deleted ${j.deletedThumbs} thumbs · ${j.thumbsAfter20s} back after 20 s · after the pan ${j.idle?.longTasks ?? "-"} long tasks · mediaQueued ${j.window?.delta.mediaQueued ?? "-"} · open painted ${j.open.allVisiblePaintedMs} ms`, { thumbsAfter20s: j.thumbsAfter20s, deletedThumbs: j.deletedThumbs, mediaQueuedIn20s: j.window?.delta.mediaQueued ?? null, idleLongTasks: j.idle?.longTasks ?? null, idleLongestTaskMs: j.idle?.longestTaskMs ?? null }));
     }
   }
   return rows;
@@ -1139,7 +1143,7 @@ async function main() {
       log(`— j_backfill N=${nMax}: thumbnails deleted, fresh open, pan during the back-fill`);
       runs[nMax].j_backfill = await backfill(nMax, seeded.canvases.find((c) => c.name === `bench-${nMax}`));
       const j = runs[nMax].j_backfill;
-      log(`   back-fill: deleted ${j.deletedThumbs}, ${j.thumbsAfter20s} back after 20 s; pan ${j.fps} fps p95 ${j.p95FrameMs} ms, ${j.longTasks} long tasks; counters ${JSON.stringify(j.window?.delta ?? {})}`);
+      log(`   back-fill: deleted ${j.deletedThumbs}, ${j.thumbsAfter20s} back after 20 s; pan ${j.fps} fps p95 ${j.p95FrameMs} ms, ${j.longTasks} long tasks; after the pan ${j.idle?.longTasks ?? "-"} long tasks (longest ${j.idle?.longestTaskMs ?? "-"} ms); counters ${JSON.stringify(j.window?.delta ?? {})}`);
     }
 
     const summary = summarize(runs);
