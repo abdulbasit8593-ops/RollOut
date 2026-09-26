@@ -24,7 +24,9 @@ import { useLiveEdit, usePlayhead } from "../../inspector/liveEdit";
 import { MAX_ZOOM, MIN_ZOOM, RangeDual, ZOOM_STEP } from "../../inspector/RangeDual";
 import { SliderRow } from "../../inspector/SliderRow";
 import { fmtTime } from "../../inspector/format";
-import { getPeaks } from "../../media/waveform";
+import { usePeaks } from "../../media/card/usePicture";
+import { PRIORITY } from "../../kernel/media/scheduler";
+import { itemHandle } from "./libraryFs";
 import { MIN_TRIM_SPAN, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from "../../media/editSchema";
 import { useApp } from "../../state/appStore";
 import { run } from "../../commands/ui";
@@ -63,7 +65,6 @@ export function ItemPreview() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [wantWave, setWantWave] = useState(false);
-  const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const [muted, setMuted] = useState(true); // the editor's mute toggle, kept (review round)
   const fsOpen = useApp((s) => s.fullscreen !== null); // the pane yields its decoder to the fullscreen viewer (I17)
   const nudgeTimer = useRef<number | null>(null);
@@ -80,7 +81,6 @@ export function ItemPreview() {
   useEffect(() => {
     setZoom(1);
     setWantWave(false);
-    setPeaks(null);
     return () => {
       if (nudgeTimer.current) {
         // a pending nudge commit flushes rather than dying with the pane
@@ -94,14 +94,9 @@ export function ItemPreview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 
-  useEffect(() => {
-    if (!wantWave || !item || !src || !isVideo) return;
-    let alive = true;
-    void getPeaks(`lib:${item.id}`, src, duration, item.size ?? 0).then((p) => alive && setPeaks(p));
-    return () => {
-      alive = false;
-    };
-  }, [wantWave, item, src, isVideo, duration]);
+  // the on-demand waveform: a peaks need on the item's bytes — the pane may decode in the page once (the job stores it)
+  const waveHandle = useMemo(() => (wantWave && item && isVideo ? itemHandle(item, roots) : null), [wantWave, item, isVideo, roots]);
+  const peaks = usePeaks(waveHandle, { owner: `library.preview:${item?.id ?? ""}#wave`, durationSec: duration, allowInPageDecode: true, priority: PRIORITY.interactive });
 
   const commit = (next: ClipEdit) => {
     if (!item) return;
@@ -255,7 +250,7 @@ export function ItemPreview() {
               <button className={`icon-btn${muted ? "" : " on"}`} title={muted ? "Unmute" : "Mute"} onClick={() => setMuted((m) => !m)}>
                 {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
               </button>
-              <button className={`icon-btn${wantWave ? " on" : ""}`} title={wantWave ? "Hide the waveform" : "Show the waveform (reads the whole clip once)"} onClick={() => setWantWave((w) => !w)}>
+              <button className={`icon-btn${wantWave ? " on" : ""}`} title={wantWave ? "Hide the waveform" : "Show the waveform (made once and kept)"} onClick={() => setWantWave((w) => !w)}>
                 <AudioLines size={13} />
               </button>
               <button className="icon-btn" title="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / ZOOM_STEP))}>

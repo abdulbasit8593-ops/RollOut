@@ -1,7 +1,9 @@
 /**
  * AudioView (2026-09-17): what MediaView shows for a card whose media is
  * SOUND — an Audio card, an audio asset. In place of the picture: a dark
- * stage with the clip's waveform drawn large (the app's own peaks), the
+ * stage with the clip's waveform drawn large (the persisted peaks — a
+ * `peaks` need that MAY decode the file in the page once, because the
+ * Inspector is where a clip is opened; the answer is stored), the
  * played part lit, a playhead line, and a play / pause button. The `<audio>`
  * element underneath is a decoder like a `<video>` (the single video slot,
  * rule 6); it loops inside the trim window at the card's speed and volume,
@@ -17,7 +19,8 @@ import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { useMediaUrl } from "./useMediaUrl";
 import { useVideoSlot } from "./useVideoSlot";
 import { handleOf } from "../kernel/media/pool";
-import { getPeaks } from "./waveform";
+import { usePeaks } from "./card/usePicture";
+import { PRIORITY } from "../kernel/media/scheduler";
 import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
 import { clipDuration, effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { fmtTime } from "../inspector/format";
@@ -84,19 +87,11 @@ export function AudioView(p: AudioViewProps) {
   useVideoSlot(p.surface, mounted); // rule 6: a decoder is a decoder
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [peaks, setPeaks] = useState<Float32Array | null>(null);
+  // the waveform: a need, never an effect of its own; the Inspector may decode in the page (once — the job persists it)
+  const peaks = usePeaks(handleOf(d), { owner: `audioview:${p.surface}:${p.node.id}`, durationSec: duration, allowInPageDecode: true, priority: PRIORITY.interactive });
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const loop = p.loop ?? true;
-
-  useEffect(() => {
-    if (!url) return;
-    let alive = true;
-    void getPeaks(`node:${p.node.id}`, url, duration, 0, !d.blobKey && d.path && !d.ephemeral ? d.path : undefined).then((pk) => alive && setPeaks(pk));
-    return () => {
-      alive = false;
-    };
-  }, [url, duration, p.node.id, d.blobKey, d.path, d.ephemeral]);
 
   // the playhead loop (like MediaView's): wrap at the trim's Out, report the time
   const trimRef = useRef(trim);

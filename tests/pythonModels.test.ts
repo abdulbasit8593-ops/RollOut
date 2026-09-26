@@ -25,6 +25,15 @@ import { CORE_PLUGINS } from "../src/plugins/registerCore";
 import { fmtSrtTime, linesFromWords, mirrorMedia, toSrt, wordIndexAt, type Word } from "../src/plugins/python-models/transcript";
 import { placeTranscript, sourceVideoOf } from "../src/plugins/python-models/executor";
 import "../src/canvas/nodeManifests";
+import { PYTHON_LIGHT_KINDS, PYTHON_WORKER_KINDS } from "../src/kernel/protocol/worker";
+
+// the worker script itself (a root-relative raw glob reaches outside /src)
+const WORKER_PY = Object.values(import.meta.glob("/src-tauri/python/worker/broll_worker.py", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[0];
+/** the python list / set literal assigned to NAME, as strings */
+const pyStrings = (name: string): string[] => {
+  const m = new RegExp(`^${name}(?:: [^=]+)? = [\\[{]([^\\]}]*)[\\]}]`, "m").exec(WORKER_PY);
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+};
 
 const doc = (): CanvasDoc => ({ schemaVersion: SCHEMA_VERSION, id: "c-py", name: "py", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
 
@@ -177,5 +186,19 @@ describe("the plugin through the host", () => {
     const srt = await bus.dispatch("py.transcriptSrt", { nodeId: id });
     expect(srt.ok && (srt.value as { srt: string }).srt).toContain("Hello there");
     expect(!(await bus.dispatch("py.getTranscript", { nodeId: "t" })).ok).toBe(true); // not a transcript card
+  });
+});
+
+describe("the python worker script (media standard S6)", () => {
+  it("declares exactly the protocol's kinds, answers peaks, and runs peaks on the LIGHT lane", () => {
+    expect(WORKER_PY).toBeTruthy();
+    expect([...pyStrings("KINDS")].sort()).toEqual([...PYTHON_WORKER_KINDS].sort());
+    expect([...pyStrings("LIGHT_KINDS")].sort()).toEqual([...PYTHON_LIGHT_KINDS].sort());
+    expect(pyStrings("LIGHT_KINDS")).toContain("peaks");
+    expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"peaks": kind_peaks/);
+    expect(WORKER_PY).toContain("def kind_peaks(task: Task)");
+    // a light task goes to its own runner thread
+    expect(WORKER_PY).toContain("(light if task.kind in LIGHT_KINDS else heavy).put(task)");
+    expect(WORKER_PY).toContain("AudioResampler(format=\"flt\", layout=\"mono\", rate=PEAKS_RATE)");
   });
 });

@@ -24,7 +24,8 @@ import { mediaScheduler } from "../mediaWiring";
 import { PRIORITY, type JobResult, type JobSpec, type MediaScheduler, type NeedPriority } from "../../kernel/media/scheduler";
 import { thumbKeyOf } from "../../kernel/media/pictureKeys";
 import { urlCache } from "../../kernel/media/urlCache";
-import { handleId, type MediaHandle } from "../../kernel/protocol/media";
+import type { MediaHandle } from "../../kernel/protocol/media";
+import { peaksJob, peaksJobKey } from "../jobs/peaksJob";
 import type { PictureTier } from "../tiers";
 import { pictureJob, pictureJobKey, type StoredTier } from "../jobs/pictureJobs";
 import { gradedJob, gradedJobKey } from "../jobs/gradedJob";
@@ -129,21 +130,8 @@ export function usePicture(sourceKey: string | null, o: UsePictureOptions): Pict
 
 /* ------------------------------------------------------------ waveform peaks */
 
-export const PEAKS_KIND = "peaks";
-
-export interface PeaksParams {
-  handle: MediaHandle;
-  durationSec: number;
-  /** the Inspector / timeline / Library may decode a whole file in the page ONCE (persisted); a card never */
-  allowInPageDecode: boolean;
-}
-
-/** a card's need and an inspector's need are different jobs (a deferred card result must not block the inspect decode) */
-export const peaksJobKey = (h: MediaHandle, allowInPageDecode: boolean): string => `${PEAKS_KIND}${allowInPageDecode ? ".decode" : ""}(${handleId(h)})`;
-
-export function peaksJob(h: MediaHandle, durationSec: number, allowInPageDecode: boolean): JobSpec<PeaksParams> {
-  return { kind: PEAKS_KIND, key: peaksJobKey(h, allowInPageDecode), params: { handle: h, durationSec, allowInPageDecode } };
-}
+// the job keys live with the job (src/media/jobs/peaksJob.ts); re-exported for the surfaces that build their own needs
+export { PEAKS_KIND, peaksJob, peaksJobKey, type PeaksParams } from "../jobs/peaksJob";
 
 export interface UsePeaksOptions {
   owner: string;

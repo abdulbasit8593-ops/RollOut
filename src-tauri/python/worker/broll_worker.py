@@ -9,14 +9,22 @@ authority) as NDJSON over stdio, exactly like the Rust media-worker:
                           result (exactly once per task) · log
     supervisor → worker:  task {taskId, kind, payload} · cancel {taskId} · shutdown
 
-Tasks run ONE AT A TIME on a worker thread so the heartbeat never stops while
-a model loads or runs; a `cancel` flips the task's flag, checked between
-transcription segments. The process exits when stdin closes (the app died)
-or on `shutdown`.
+Tasks run on two runner threads so the heartbeat never stops while a model
+loads or runs: the HEAVY lane (transcribe) runs one task at a time, and the
+LIGHT lane (`LIGHT_KINDS`: pyInfo, probeAudio, peaks) runs its own tasks one
+at a time beside it — so a waveform never waits behind a four-hour
+transcription. A `cancel` flips the task's flag, checked between
+transcription segments and between decoded audio frames; it reaches a task
+on either lane. The process exits when stdin closes (the app died) or on
+`shutdown`.
 
 Kinds
   pyInfo     → what this environment can do (versions, CUDA, the models cached)
   probeAudio → {path} → {durationSec, sampleRate, channels}
+  peaks      → {path, buckets?} → {peaks:[buckets floats 0..1], durationSec, hasAudio}
+               the clip's waveform: PyAV streams the first audio track as mono
+               float at 2 kHz and folds every sample's |value| into the bucket
+               its time falls in — the whole file is never held in memory
   transcribe → {path, model?, language?, separateVocals?, device?, computeType?}
                → {language, languageProb, durationSec, model, device,
                   vocalsSeparated, words:[{text,start,end,prob}], segments:[…]}
@@ -57,9 +65,11 @@ import time
 import traceback
 from typing import Any, Callable, Dict, Optional
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 WORKER_ID = "python-worker"
-KINDS = ["pyInfo", "probeAudio", "transcribe"]
+KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe"]
+# the kinds that run on the LIGHT runner thread (never queued behind a transcription)
+LIGHT_KINDS = {"pyInfo", "probeAudio", "peaks"}
 HEARTBEAT_S = 0.5
 
 # --------------------------------------------------------------------------- the machine stays usable (2026-09-16)
@@ -322,6 +332,102 @@ def kind_probe_audio(task: Task) -> Dict[str, Any]:
     return {"durationSec": float(len(audio)) / 16000.0, "sampleRate": 16000, "channels": 1}
 
 
+PEAKS_BUCKETS = 640  # the app's WAVE_BUCKETS (src/media/waveform.ts)
+PEAKS_RATE = 2000  # mono samples per second the audio is resampled to — plenty for a 640-bar picture
+PEAKS_BLOCK = 20  # samples per block (10 ms) kept while the length is unknown
+
+
+def _peaks_duration(container: Any, stream: Any) -> float:
+    """the audio track's length in seconds (the container's when the stream does not say); 0 = unknown"""
+    try:
+        if stream.duration is not None and stream.time_base is not None:
+            d = float(stream.duration * stream.time_base)
+            if d > 0:
+                return d
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if container.duration is not None:
+            import av  # type: ignore
+
+            d = float(container.duration) / float(av.time_base)
+            if d > 0:
+                return d
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
+def kind_peaks(task: Task) -> Dict[str, Any]:
+    """the clip's waveform, streamed: never more than one decoded frame in memory (a 4-hour file is fine)"""
+    path = str(task.payload.get("path", ""))
+    try:
+        buckets = int(task.payload.get("buckets") or PEAKS_BUCKETS)
+    except (TypeError, ValueError):
+        buckets = PEAKS_BUCKETS
+    buckets = max(16, min(4096, buckets))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    import av  # type: ignore
+    import numpy as np  # type: ignore
+
+    with av.open(path) as container:
+        audio = [s for s in container.streams if s.type == "audio"]
+        if not audio:
+            return {"peaks": [], "durationSec": _peaks_duration(container, None) or None, "hasAudio": False}
+        stream = audio[0]
+        stream.thread_type = "AUTO"
+        duration = _peaks_duration(container, stream)
+        total = duration * PEAKS_RATE  # the expected sample count (0 = unknown: keep 10 ms blocks, fold at the end)
+        peaks = np.zeros(buckets, dtype=np.float32)
+        blocks: list = []
+        seen = 0  # samples folded so far — the time axis (pts can be missing after a resample)
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=PEAKS_RATE)
+
+        def fold(frames: Any) -> None:
+            nonlocal seen
+            for f in frames or []:
+                a = np.abs(f.to_ndarray().reshape(-1).astype(np.float32, copy=False))
+                n = int(a.shape[0])
+                if n == 0:
+                    continue
+                if total > 0:
+                    idx = ((seen + np.arange(n)) * (buckets / total)).astype(np.int64)
+                    np.clip(idx, 0, buckets - 1, out=idx)
+                    np.maximum.at(peaks, idx, a)
+                else:
+                    pad = (-n) % PEAKS_BLOCK
+                    b = np.pad(a, (0, pad)) if pad else a
+                    blocks.append(b.reshape(-1, PEAKS_BLOCK).max(axis=1))
+                seen += n
+
+        frames = 0
+        for packet in container.demux(stream):
+            try:
+                decoded = packet.decode()
+            except av.error.InvalidDataError:  # type: ignore[attr-defined]
+                continue  # one damaged packet never costs the whole waveform
+            for frame in decoded:
+                fold(resampler.resample(frame))
+                frames += 1
+                if frames % 64 == 0:
+                    task.check()
+        fold(resampler.resample(None))  # flush the resampler's tail
+        task.check()
+
+        if total <= 0:
+            if blocks:
+                allb = np.concatenate(blocks)
+                idx = (np.arange(allb.shape[0]) * (buckets / allb.shape[0])).astype(np.int64)
+                np.maximum.at(peaks, idx, allb)
+            duration = seen / PEAKS_RATE
+        if seen == 0:
+            return {"peaks": [], "durationSec": duration or None, "hasAudio": False}
+        top = max(float(peaks.max()), 0.001)
+        peaks /= top
+        return {"peaks": [round(float(v), 4) for v in peaks], "durationSec": duration, "hasAudio": True}
+
+
 def _pick_model(requested: str, cuda: bool) -> str:
     if requested and requested != "auto":
         return requested
@@ -438,7 +544,7 @@ def kind_transcribe(task: Task) -> Dict[str, Any]:
     }
 
 
-HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "transcribe": kind_transcribe}
+HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "peaks": kind_peaks, "transcribe": kind_transcribe}
 
 
 # --------------------------------------------------------------------------- the loop
@@ -470,11 +576,13 @@ def main() -> None:
 
     threading.Thread(target=beat, daemon=True).start()
 
-    tasks: "queue.Queue[Task]" = queue.Queue()
+    # two lanes: the HEAVY one (a transcription can run for hours) and the LIGHT one (LIGHT_KINDS) beside it
+    heavy: "queue.Queue[Task]" = queue.Queue()
+    light: "queue.Queue[Task]" = queue.Queue()
     live: Dict[str, Task] = {}
     live_lock = threading.Lock()
 
-    def runner() -> None:
+    def runner(tasks: "queue.Queue[Task]") -> None:
         while True:
             task = tasks.get()
             try:
@@ -489,7 +597,8 @@ def main() -> None:
                 with live_lock:
                     live.pop(task.id, None)
 
-    threading.Thread(target=runner, daemon=True).start()
+    threading.Thread(target=runner, args=(heavy,), daemon=True).start()
+    threading.Thread(target=runner, args=(light,), daemon=True).start()
 
     for raw in _stdin_lines():
         line = raw.strip()
@@ -507,7 +616,7 @@ def main() -> None:
             task = Task(str(msg.get("taskId", "")), str(msg.get("kind", "")), msg.get("payload"))
             with live_lock:
                 live[task.id] = task
-            tasks.put(task)
+            (light if task.kind in LIGHT_KINDS else heavy).put(task)
         elif t == "cancel":
             with live_lock:
                 task = live.get(str(msg.get("taskId", "")))

@@ -20,7 +20,31 @@ import { z } from "zod";
 /** Task kinds the media worker answers today. */
 export const WORKER_KINDS = ["hashFile", "probeMeta"] as const;
 /** PY-1 (2026-09-13): the kinds the Python model worker answers (src-tauri/python/worker/broll_worker.py). */
-export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "transcribe"] as const;
+export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe"] as const;
+/**
+ * The Python worker's LIGHT lane: these kinds run on their own runner thread,
+ * never queued behind a transcription (a waveform must not wait hours).
+ */
+export const PYTHON_LIGHT_KINDS = ["pyInfo", "probeAudio", "peaks"] as const;
+
+/** the waveform's bucket count on the wire (the app's WAVE_BUCKETS) */
+export const PEAKS_WIRE_BUCKETS = 640;
+
+export const PeaksTaskPayloadSchema = z
+  .strictObject({
+    path: z.string().min(1).describe("absolute path of the media file"),
+    buckets: z.number().int().min(16).max(4096).optional().describe("how many peak buckets (default 640)"),
+  })
+  .describe("python-worker `peaks` task: stream the first audio track as mono at 2 kHz into N max-abs buckets");
+
+export const PeaksResultSchema = z
+  .strictObject({
+    peaks: z.array(z.number()).describe("N bucket peaks normalised to 0..1 (empty when the file has no audio)"),
+    durationSec: z.number().nullable().describe("the audio track's length, when known"),
+    hasAudio: z.boolean().describe("false = the file has no audio track (the app draws the flat 'no audio' line)"),
+  })
+  .describe("python-worker `peaks` result value");
+export type PeaksResult = z.infer<typeof PeaksResultSchema>;
 export const MEDIA_WORKER_ID = "media-worker";
 export const PYTHON_WORKER_ID = "python-worker";
 

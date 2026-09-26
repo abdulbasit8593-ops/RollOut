@@ -24,6 +24,8 @@ export interface CardWaveProps {
   handle: MediaHandle | null;
   durationSec: number;
   trim?: { inSec: number; outSec: number };
+  /** the scheduler owner (default `<nodeId>#wave`) — a surface off the canvas names its own, so two mounts never release each other's need */
+  owner?: string;
 }
 
 /** the "no waveform yet" line: a dotted centre line in the wave colour */
@@ -43,8 +45,8 @@ export function drawDotted(c: HTMLCanvasElement, color: string): void {
   ctx.globalAlpha = 1;
 }
 
-export function CardWave({ nodeId, handle, durationSec, trim }: CardWaveProps) {
-  const peaks = usePeaks(handle, { owner: `${nodeId}#wave`, durationSec, allowInPageDecode: false });
+export function CardWave({ nodeId, handle, durationSec, trim, owner }: CardWaveProps) {
+  const peaks = usePeaks(handle, { owner: owner ?? `${nodeId}#wave`, durationSec, allowInPageDecode: false });
   const ref = useRef<HTMLCanvasElement | null>(null);
   const trimRef = useRef(trim);
   trimRef.current = trim;
@@ -54,7 +56,7 @@ export function CardWave({ nodeId, handle, durationSec, trim }: CardWaveProps) {
     if (!c) return;
     const cs = getComputedStyle(c);
     const base = cs.getPropertyValue("--wave").trim() || "#8a8a8a";
-    if (!peaks || isFlatPeaks(peaks)) {
+    if (!peaks || peaks.length === 0 || isFlatPeaks(peaks)) {
       drawDotted(c, base);
       return;
     }

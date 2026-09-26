@@ -9,14 +9,15 @@
  * media: its out port is `audio`). Volume / mute badges show the card's own
  * settings (the Inspector's Audio section).
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { SpeakerSimpleSlashIcon } from "@phosphor-icons/react/dist/csr/SpeakerSimpleSlash";
 import { NoteAnchor, NoteBadge } from "../../../canvas/nodes/noteBits";
 import { useNodeFacts } from "../../../state/useCanvasIndex";
-import { useMediaUrl } from "../../../media/useMediaUrl";
-import { getPeaks } from "../../../media/waveform";
+import { usePeaks } from "../../../media/card/usePicture";
+import { drawDotted } from "../../../media/card/CardWave";
+import { isFlatPeaks } from "../../../media/waveform";
 import { drawWave } from "../../../media/AudioView";
 import { handleOf } from "../../../kernel/media/pool";
 import { usePlayhead } from "../../../inspector/liveEdit";
@@ -30,22 +31,13 @@ function PyAudioNodeInner({ id, data, selected }: NodeProps) {
   const src = useNodeFacts(id).source;
   // its own mirrored bytes first (2026-09-17); an older card still reads its source
   const handle = handleOf(d) ?? src?.handle ?? null;
-  const url = useMediaUrl(handle);
-  const peakPath = handle?.src === "file" ? handle.path : undefined; // a stable dep (handleOf makes a fresh object each render)
   const duration = clipDuration(d) ?? src?.durationSec ?? 0;
-  const [peaks, setPeaks] = useState<Float32Array | null>(null);
+  // the PERSISTED waveform: a card never reads or decodes its file (a dotted line until the clip is opened once)
+  const peaks = usePeaks(handle, { owner: `${id}#wave`, durationSec: duration, allowInPageDecode: false });
   const ref = useRef<HTMLCanvasElement | null>(null);
   // the played part lights while THIS card plays in the Inspector
   const inspected = useApp((s) => s.inspectorOpen) && selected;
   const t = usePlayhead((s) => (inspected ? Math.round(s.t * 10) / 10 : 0)); // ten redraws a second at most
-  useEffect(() => {
-    if (!url) return;
-    let alive = true;
-    void getPeaks(`node:${id}`, url, duration, 0, peakPath).then((p) => alive && setPeaks(p));
-    return () => {
-      alive = false;
-    };
-  }, [url, duration, id, peakPath]);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
@@ -53,6 +45,10 @@ function PyAudioNodeInner({ id, data, selected }: NodeProps) {
     const base = cs.getPropertyValue("--wave").trim() || "#8a8a8a";
     const lit = cs.getPropertyValue("--accent").trim() || "#ffffff";
     const dim = cs.getPropertyValue("--border").trim() || "#333";
+    if (!peaks || peaks.length === 0 || isFlatPeaks(peaks)) {
+      drawDotted(c, base); // deferred until the clip is opened, over the cap, or no audio
+      return;
+    }
     const total = duration || 1;
     const range = d.trim ? { a: d.trim.inSec / total, b: d.trim.outSec / total } : undefined;
     drawWave(c, peaks, inspected ? t / total : 0, { base, lit, dim }, range);

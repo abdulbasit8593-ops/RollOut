@@ -263,7 +263,11 @@
   { timeoutMs, onProgress, onStarted, signal })`, `cancel`); a worker-riding
   executor names its lane (`ctx.nodeTypes.register(…, executor, { lane:
   "worker:<id>", verb })`) so a task behind a busy worker reads "queued · N
-  ahead". After PY-3: the
+  ahead"; the Python worker has TWO runner threads — the heavy lane
+  (`transcribe`) and the LIGHT lane (`LIGHT_KINDS` = `PYTHON_LIGHT_KINDS`:
+  `pyInfo`, `probeAudio`, `peaks`), so a waveform never waits behind a
+  transcription (tests/pythonModels.test.ts pins the script's KINDS /
+  LIGHT_KINDS to the protocol). After PY-3: the
   `python-models` core plugin (`src/plugins/python-models/`, namespace `py`)
   owns the local model nodes — data types `audio` / `sound` (audio | video) /
   `transcript` (`ctx.dataTypes.register`), node types `py.audio`,
@@ -322,9 +326,11 @@
   the Inspector is ONE column (the preview, then for sound the Audio section,
   then the collapsible Details block: `inspectorSub` = expanded, default
   true, `inspector.reveal { sub:false }` leaves it) — the grade keeps its
-  LEFT aside for image / video only; `getPeaks(id, src, dur, size, path?)`
-  falls back to plugin-fs `readFile` for a disk file and logs failures under
-  the `waveform` tag; a flat result draws as a dotted line (`isFlatPeaks`);
+  LEFT aside for image / video only; the in-page waveform decode
+  (`decodePeaksInPage`, private to the peaks job) falls back to plugin-fs
+  `readFile` for a disk file and logs failures under the `waveform` tag; a
+  flat or empty result draws as a dotted line (`isFlatPeaks`, compared as
+  a float32);
   ARROWS: FlowCanvas calls `updateNodeInternals` for every node that appears
   (two frames) then `refreshEdges()` — the one rule; `gen.rearrange`, the
   Rearrange button (CanvasActions) and the settle-time auto-layout are GONE
@@ -372,9 +378,8 @@
   card's facts / content / data); NEVER
   give `document.body` a class that a component also uses for itself (the
   strip's `canvas-tl-open` on the body sized the app to 300 px — the body
-  class is `has-canvas-timeline`); waveform peaks are cached PER MEDIA URL
-  with the size checked before any download (`sizeAllows`, 400 MB cap) and
-  the decode idle-scheduled; the Studio preview's backing store is the
+  class is `has-canvas-timeline`); waveform peaks are PERSISTED (the
+  peaks job below — never a per-URL memory cache); the Studio preview's backing store is the
   on-screen size (the export renders the document's size); a card's own
   sequence writes the card's trim when its clip's edges move (In / Out live
   on the timeline, not in the Inspector). After 2026-09-18: the debug HUD
@@ -414,7 +419,20 @@
   at the tier's edge (`GRADE_EDGE` 480 / 1280, the `graded` job, never while
   busy, in memory only — I16); MediaView's poster is `usePicture` (poster
   tier) and a MediaView / AudioView that reports its time drives
-  `clocks.inspector`;
+  `clocks.inspector`; WAVEFORMS are a `peaks` need (`usePeaks`) answered by
+  the `peaks` job (src/media/jobs/peaksJob.ts): the stored `peaks:<mediaKey>`
+  record (640 floats, 2.5 KB; 0 bytes = over the in-page cap; the flat line
+  = no audio), else the Python worker's streamed `peaks` kind for a disk
+  file, else the bytes in hand, else — ONLY when the need says
+  `allowInPageDecode: true` (AudioView, the timeline's ClipWave, the Library
+  pane) — `decodePeaksInPage` once, else DEFERRED (a dotted line); every
+  maker writes the record, and a waveform made for one need refreshes the
+  deferred answers of the same media (`refreshPeaksOf`), a worker hello
+  retries the deferred disk files (`retryDeferredPeaks`); a canvas card or a
+  Media tile ALWAYS passes `allowInPageDecode: false` and never resolves its
+  clip's URL for a waveform (tests/media.peaks.test.ts greps both;
+  `decodePeaksInPage` / `decodePeaksFromBytes` are imported by the job
+  alone);
   THE CANVAS GATE is `scripts/perf/` (Node + CDP, no dependencies, own ports
   5199 / 5198, a throwaway Edge profile, never 5173): `canvas-bench.mjs
   --prod --assert <profile>` judges a run against `thresholds.json`

@@ -10,7 +10,7 @@
  * and scrolls without.
  */
 import { setPoolDropSink, type DropPreview } from "./poolDrag";
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
 import { ArrowUUpRight } from "@phosphor-icons/react/dist/csr/ArrowUUpRight";
@@ -38,7 +38,8 @@ import { run } from "../../../commands/ui";
 import { promptDialog } from "../../../ui/dialogs";
 import { usePosterUrl } from "../../../media/posterUrls";
 import { useMediaUrl } from "../../../media/useMediaUrl";
-import { getPeaks, isFlatPeaks } from "../../../media/waveform";
+import { isFlatPeaks } from "../../../media/waveform";
+import { usePeaks } from "../../../media/card/usePicture";
 import { startPointerDrag } from "../pointerDrag";
 import { kindFits, TRACK_MAX_H, TRACK_MIN_H } from "./ops";
 import { useApp, type CtxMenuItem } from "../../../state/appStore";
@@ -936,20 +937,11 @@ function TrackHeader({ track, height, index, boundary, count }: { track: Track; 
   );
 }
 
-/** the audio waveform of an audio clip (its source window, scaled to the clip) — peaks decoded once per media (waveform.ts) */
+/** the audio waveform of an audio clip (its source window, scaled to the clip) — the persisted peaks; the timeline may decode in the page once (the job stores it) */
 function ClipWave({ clip, width }: { clip: Clip; width: number }) {
-  const url = useMediaUrl(clip.handle ?? null);
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const [peaks, setPeaks] = useState<Float32Array | null>(null);
-  const key = clip.handle ? JSON.stringify(clip.handle) : "";
-  useEffect(() => {
-    if (!url || !key) return;
-    let alive = true;
-    void getPeaks(`clip:${key}`, url, clip.sourceDurationSec ?? 0, 0, clip.handle?.src === "file" ? clip.handle.path : undefined).then((p) => alive && setPeaks(p));
-    return () => {
-      alive = false;
-    };
-  }, [url, key, clip.sourceDurationSec]);
+  const owner = `studio.clipWave:${useId()}`; // one owner per mounted tile (the strip and the Studio may show one clip at once)
+  const peaks = usePeaks(clip.handle ?? null, { owner, durationSec: clip.sourceDurationSec ?? 0, allowInPageDecode: true });
   useEffect(() => {
     const c = ref.current;
     if (!c || !peaks || peaks.length === 0) return;

@@ -7,7 +7,7 @@
  * other item an honest "coming later" card. Every control dispatches ONE
  * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
  */
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { VideoIcon } from "@phosphor-icons/react/dist/csr/Video";
 import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
@@ -45,9 +45,7 @@ import { useTimeline } from "../timeline/store";
 import { docDuration, type TimelineDoc } from "../timeline/model";
 import { SEQ_PREFIX, listedCanvasSequences, seqCardFold, seqCardsOf } from "../canvasSequences";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
-import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
-import { getPeaks } from "../../../media/waveform";
-import { drawWave } from "../../../media/AudioView";
+import { CardWave } from "../../../media/card/CardWave";
 
 const TAB_ICONS: Record<MediaTabId, typeof VideoIcon> = {
   media: VideoIcon,
@@ -67,33 +65,9 @@ const SORT_LABEL: Record<MediaSort, string> = { added: "Order added", name: "Nam
 const dur = (sec: number | undefined, requested: boolean): string => (sec == null ? "" : `${requested ? "~" : ""}${formatDuration(sec)}`);
 const setView = (patch: Record<string, unknown>) => void run("studio.setMediaView", patch);
 
-/** 2026-09-17: an audio entry's picture — its waveform on a dark stage */
+/** an audio entry's picture: its PERSISTED waveform (CardWave — a card's need, never an in-page decode; a dotted line until the clip is opened once) */
 function AudioThumb({ e }: { e: PoolEntry }) {
-  const url = useMediaUrl(e.handle);
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  const [peaks, setPeaks] = useState<Float32Array | null>(null);
-  useEffect(() => {
-    if (!url) return;
-    let alive = true;
-    void getPeaks(`node:${e.nodeId}`, url, e.meta.durationSec ?? 0, 0, e.handle.src === "file" ? e.handle.path : undefined).then((p) => alive && setPeaks(p));
-    return () => {
-      alive = false;
-    };
-  }, [url, e.nodeId, e.meta.durationSec]);
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const cs = getComputedStyle(c);
-    drawWave(c, peaks, 0, { base: cs.getPropertyValue("--wave").trim() || "#8a8a8a", lit: cs.getPropertyValue("--accent").trim() || "#fff", dim: cs.getPropertyValue("--border").trim() || "#333" });
-  }, [peaks]);
-  return (
-    <div className="studio-audio-thumb">
-      <canvas ref={ref} />
-      <span className="studio-audio-mark">
-        <WaveformIcon size={11} weight="bold" /> AUDIO
-      </span>
-    </div>
-  );
+  return <CardWave nodeId={e.nodeId} owner={`studio.pool:${e.nodeId}#wave`} handle={e.handle} durationSec={e.meta.durationSec ?? 0} />;
 }
 
 function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {

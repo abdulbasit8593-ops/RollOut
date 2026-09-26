@@ -1,48 +1,63 @@
 /**
- * Waveform peaks for the timeline, the Audio card, the AudioView and the
- * Studio's audio tiles: read the clip's bytes ONCE, decode the audio track
- * with WebAudio, and reduce it to N peak buckets.
+ * Waveform peaks decoded IN THE PAGE (the media standard R3 / S6): read a
+ * clip's bytes, decode its audio track with WebAudio and fold it into
+ * `WAVE_BUCKETS` max-abs buckets.
  *
- * 2026-09-17 (the fluid-UI pass): the cache is keyed by the MEDIA (its URL),
- * so the card, the clip and the tile of one file share a single read —
- * three readers used to pull a 190 MB file three times over, on every
- * selection. The size is checked BEFORE any download (`stat` for a disk
- * file, else a HEAD request, else the caller's size); a file over the cap
- * is remembered as "no waveform" and never fetched again. The decode is
- * scheduled when the browser is idle, so a click never waits behind it.
- * The bytes come from `fetch(src)` first; when that fails for a disk file
- * they are read through the fs plugin. A clip without audio, or one the
- * browser cannot decode, yields a flat, near-silent line — and the Terminal
- * says why (tag `waveform`).
+ * These two functions are PRIVATE to the `peaks` job
+ * (src/media/jobs/peaksJob.ts — the only importer; a test greps it). Nothing
+ * else decodes a waveform: a surface declares a `peaks` need (`usePeaks`) and
+ * the job answers from the persisted `peaks:<mediaKey>` record, the Python
+ * worker (streamed, off the page), the bytes already in hand, or — only for
+ * a surface that allows it (the Inspector, the Studio timeline, the Library
+ * pane) — `decodePeaksInPage`, once per media ever, because the job persists
+ * the answer. A canvas card never reaches this file.
+ *
+ * - Over the cap (`MAX_BYTES` / `MAX_SECONDS`, checked BEFORE any download:
+ *   the blob's size, a `stat` for a disk file, else a HEAD request) → an
+ *   EMPTY array: "no waveform" (the job stores it as a 0-byte record).
+ * - Bytes that cannot be read (a missing blob, a file gone) → a thrown error
+ *   with a `code`: nothing is persisted, the next need tries again.
+ * - Bytes the browser cannot decode (no audio track, an unknown container)
+ *   → the FLAT line (`isFlatPeaks`): a final answer, persisted — and the
+ *   Terminal says why (tag `waveform`).
+ * - A disk file is read with `fetch` (the asset protocol) first, then the fs
+ *   plugin's `readFile`.
  */
 import { isTauri, statFile } from "../platform/platform";
 import { log } from "../plugins/terminal/store";
 
-const cache = new Map<string, Float32Array>();
-const inflight = new Map<string, Promise<Float32Array>>();
-
 export const WAVE_BUCKETS = 640;
-/** the largest file we decode for a waveform (a 4-minute 1080p clip is ~300 MB) */
+/** the largest file decoded in the page for a waveform (a 4-minute 1080p clip is ~300 MB) — the Python worker streams, so it has no cap */
 export const MAX_BYTES = 400 * 1024 * 1024;
 export const MAX_SECONDS = 600;
-const FLAT = 0.06;
+/** the value of every bucket of the "no audio decoded" line */
+export const FLAT = 0.06;
 
-/** a flat line = "no audio decoded"; callers may draw it differently */
-export const isFlatPeaks = (p: Float32Array): boolean => p.length > 0 && p.every((v) => v === FLAT);
+/** a flat line = "no audio decoded"; callers may draw it differently (compared as a float32 — the array stores FLAT rounded) */
+const FLAT32 = Math.fround(FLAT);
+export const isFlatPeaks = (p: Float32Array): boolean => p.length > 0 && p.every((v) => v === FLAT32);
 
-/** pure: may a file of this size / length get a waveform? */
+/** the "no audio" answer */
+export const flatPeaks = (): Float32Array => new Float32Array(WAVE_BUCKETS).fill(FLAT);
+
+/** pure: may a file of this size / length be decoded in the page? */
 export const sizeAllows = (bytes: number, seconds: number): boolean => bytes <= MAX_BYTES && seconds <= MAX_SECONDS;
 
-const idle = (): Promise<void> => new Promise((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 30)));
+/** what an in-page decode reads: a Blob in hand (the blob store), or a URL (+ its disk path for the fs fallback) */
+export type InPageSource = { blob: Blob } | { url: string; path?: string; sizeBytes?: number };
 
-async function sizeOf(src: string, path: string | undefined, hint: number): Promise<number> {
-  if (hint > 0) return hint;
-  if (path && isTauri) {
-    const st = await statFile(path);
+function readError(code: string, message: string): Error {
+  return Object.assign(new Error(message), { code });
+}
+
+async function sizeOf(src: { url: string; path?: string; sizeBytes?: number }): Promise<number> {
+  if (src.sizeBytes && src.sizeBytes > 0) return src.sizeBytes;
+  if (src.path && isTauri) {
+    const st = await statFile(src.path);
     if (st) return st.size;
   }
   try {
-    const head = await fetch(src, { method: "HEAD" });
+    const head = await fetch(src.url, { method: "HEAD" });
     const len = Number(head.headers.get("content-length") ?? 0);
     if (len > 0) return len;
   } catch {
@@ -51,82 +66,71 @@ async function sizeOf(src: string, path: string | undefined, hint: number): Prom
   return 0;
 }
 
-async function bytesOf(src: string, path?: string): Promise<ArrayBuffer> {
+async function bytesOf(src: { url: string; path?: string }, signal?: AbortSignal): Promise<ArrayBuffer> {
   try {
-    const r = await fetch(src);
+    const r = await fetch(src.url, signal ? { signal } : undefined);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const b = await r.arrayBuffer();
     if (b.byteLength > 0) return b;
     throw new Error("empty response");
   } catch (e) {
-    if (!path || !isTauri) throw e;
+    if (signal?.aborted) throw readError("CANCELLED", "the waveform is no longer needed");
+    if (!src.path || !isTauri) throw readError("READ_FAILED", `could not read the clip: ${e instanceof Error ? e.message : String(e)}`);
     const { readFile } = await import("@tauri-apps/plugin-fs");
-    const u8 = await readFile(path);
+    const u8 = await readFile(src.path);
     return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;
   }
 }
 
-/** peaks for one media file — `itemId` is only a label for the Terminal now; the cache is per `src` */
-export function getPeaks(itemId: string, src: string, durationSec = 0, sizeBytes = 0, path?: string): Promise<Float32Array> {
-  if (durationSec > MAX_SECONDS) return Promise.resolve(new Float32Array(0));
-  const hit = cache.get(src);
-  if (hit) return Promise.resolve(hit);
-  const pending = inflight.get(src);
-  if (pending) return pending;
-
-  const p = (async () => {
-    try {
-      const size = await sizeOf(src, path, sizeBytes);
-      if (size > MAX_BYTES) {
-        log("waveform", `${itemId}: ${Math.round(size / 1048576)} MB is over the ${Math.round(MAX_BYTES / 1048576)} MB waveform cap — no waveform for this file`);
-        const none = new Float32Array(0);
-        cache.set(src, none);
-        return none;
-      }
-      await idle(); // never in the way of a click or a drag
-      const bytes = await bytesOf(src, path);
-      if (bytes.byteLength > MAX_BYTES) {
-        const none = new Float32Array(0);
-        cache.set(src, none);
-        return none;
-      }
-      const ctx = new OfflineAudioContext(1, 1, 44100);
-      const audio = await ctx.decodeAudioData(bytes);
-      const data = audio.getChannelData(0);
-      const peaks = new Float32Array(WAVE_BUCKETS);
-      const per = Math.max(1, Math.floor(data.length / WAVE_BUCKETS));
-      for (let b = 0; b < WAVE_BUCKETS; b++) {
-        let max = 0;
-        const start = b * per;
-        const end = Math.min(data.length, start + per);
-        for (let i = start; i < end; i += 4) {
-          const v = Math.abs(data[i]);
-          if (v > max) max = v;
-        }
-        peaks[b] = max;
-      }
-      let top = 0.001;
-      for (let b = 0; b < WAVE_BUCKETS; b++) if (peaks[b] > top) top = peaks[b];
-      for (let b = 0; b < WAVE_BUCKETS; b++) peaks[b] = peaks[b] / top;
-      cache.set(src, peaks);
-      return peaks;
-    } catch (e) {
-      log("waveform", `${itemId}: no waveform — ${e instanceof Error ? e.message : String(e)} (the clip may have no audio track, or the browser cannot decode its container)`);
-      const flat = new Float32Array(WAVE_BUCKETS).fill(FLAT);
-      cache.set(src, flat);
-      return flat;
-    } finally {
-      inflight.delete(src);
+/** pure: fold decoded samples into `buckets` max-abs peaks, normalised so the loudest is 1 */
+export function foldPeaks(data: Float32Array, buckets = WAVE_BUCKETS): Float32Array {
+  const peaks = new Float32Array(buckets);
+  const per = Math.max(1, Math.floor(data.length / buckets));
+  for (let b = 0; b < buckets; b++) {
+    let max = 0;
+    const start = b * per;
+    const end = Math.min(data.length, start + per);
+    for (let i = start; i < end; i += 4) {
+      const v = Math.abs(data[i]);
+      if (v > max) max = v;
     }
-  })();
-  inflight.set(src, p);
-  return p;
+    peaks[b] = max;
+  }
+  let top = 0.001;
+  for (let b = 0; b < buckets; b++) if (peaks[b] > top) top = peaks[b];
+  for (let b = 0; b < buckets; b++) peaks[b] = peaks[b] / top;
+  return peaks;
 }
 
-/** how many media files have a waveform decoded this session (the HUD) */
-export const peaksCacheSize = (): number => cache.size;
+/** decode bytes already in hand (a clip just generated, a blob-store clip): peaks, or the flat "no audio" line */
+export async function decodePeaksFromBytes(label: string, bytes: ArrayBuffer | Blob, durationSec = 0): Promise<Float32Array> {
+  const size = bytes instanceof Blob ? bytes.size : bytes.byteLength;
+  if (!sizeAllows(size, durationSec)) {
+    log("waveform", `${label}: ${Math.round(size / 1048576)} MB / ${Math.round(durationSec)} s is over the in-page waveform cap (${Math.round(MAX_BYTES / 1048576)} MB, ${MAX_SECONDS} s) — no waveform unless the Python worker makes it`);
+    return new Float32Array(0);
+  }
+  try {
+    const buf = bytes instanceof Blob ? await bytes.arrayBuffer() : bytes;
+    const ctx = new OfflineAudioContext(1, 1, 44100);
+    const audio = await ctx.decodeAudioData(buf);
+    return foldPeaks(audio.getChannelData(0));
+  } catch (e) {
+    log("waveform", `${label}: no waveform — ${e instanceof Error ? e.message : String(e)} (the clip may have no audio track, or the browser cannot decode its container)`);
+    return flatPeaks();
+  }
+}
 
-/** forget a cached waveform (a file whose bytes changed) */
-export function forgetPeaks(src: string): void {
-  cache.delete(src);
+/** read a clip's WHOLE bytes in the page and decode them — the last resort, once per media ever (the job persists it) */
+export async function decodePeaksInPage(label: string, src: InPageSource, durationSec = 0, signal?: AbortSignal): Promise<Float32Array> {
+  if (durationSec > MAX_SECONDS) return decodePeaksFromBytes(label, new Blob([]), durationSec);
+  if ("blob" in src) return decodePeaksFromBytes(label, src.blob, durationSec);
+  const size = await sizeOf(src);
+  if (size > MAX_BYTES) {
+    log("waveform", `${label}: ${Math.round(size / 1048576)} MB is over the ${Math.round(MAX_BYTES / 1048576)} MB in-page waveform cap — no waveform unless the Python worker makes it`);
+    return new Float32Array(0);
+  }
+  if (signal?.aborted) throw readError("CANCELLED", "the waveform is no longer needed");
+  const bytes = await bytesOf(src, signal);
+  if (signal?.aborted) throw readError("CANCELLED", "the waveform is no longer needed");
+  return decodePeaksFromBytes(label, bytes, durationSec);
 }

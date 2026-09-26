@@ -379,6 +379,9 @@ describe("protocol schemas: every field is described (agents read the strings)",
       WorkerMessageSchema: barrel.WorkerMessageSchema,
       SupervisorEventSchema: barrel.SupervisorEventSchema,
       WorkerMetricsSchema: barrel.WorkerMetricsSchema,
+      // the python worker's peaks kind (media standard S6)
+      PeaksTaskPayloadSchema: barrel.PeaksTaskPayloadSchema,
+      PeaksResultSchema: barrel.PeaksResultSchema,
     })) {
       expect(undescribed(s, name)).toEqual([]);
     }
@@ -393,6 +396,24 @@ describe("the worker wire's started line (status S2)", () => {
     expect(barrel.SupervisorEventSchema.safeParse(line).success).toBe(true);
     expect(barrel.WorkerMessageSchema.safeParse({ ...line, pct: 1 }).success).toBe(false); // strict
     expect(barrel.SupervisorEventSchema.safeParse({ type: "started" }).success).toBe(false);
+  });
+});
+
+describe("the python worker's peaks kind (media standard S6)", () => {
+  it("PYTHON_WORKER_KINDS includes peaks, and it runs on the LIGHT lane (never behind a transcription)", () => {
+    expect(barrel.PYTHON_WORKER_KINDS).toContain("peaks");
+    expect(barrel.PYTHON_LIGHT_KINDS).toContain("peaks");
+    expect(barrel.PYTHON_LIGHT_KINDS).not.toContain("transcribe");
+    for (const k of barrel.PYTHON_LIGHT_KINDS) expect(barrel.PYTHON_WORKER_KINDS).toContain(k);
+  });
+  it("the task and the answer are strict: 640 buckets by default, no audio = hasAudio false", () => {
+    expect(barrel.PEAKS_WIRE_BUCKETS).toBe(640);
+    expect(barrel.PeaksTaskPayloadSchema.safeParse({ path: "c:/a.mp4", buckets: 640 }).success).toBe(true);
+    expect(barrel.PeaksTaskPayloadSchema.safeParse({ path: "" }).success).toBe(false);
+    expect(barrel.PeaksTaskPayloadSchema.safeParse({ path: "c:/a.mp4", extra: 1 }).success).toBe(false);
+    expect(barrel.PeaksResultSchema.safeParse({ peaks: [0, 1], durationSec: 2, hasAudio: true }).success).toBe(true);
+    expect(barrel.PeaksResultSchema.safeParse({ peaks: [], durationSec: null, hasAudio: false }).success).toBe(true);
+    expect(barrel.PeaksResultSchema.safeParse({ peaks: [], hasAudio: false }).success).toBe(false);
   });
 });
 

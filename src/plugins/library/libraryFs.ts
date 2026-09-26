@@ -16,6 +16,7 @@ import { peekPosterUrl } from "../../media/posterUrls";
 import { urlCache } from "../../kernel/media/urlCache";
 import { absolutePath, isMediaFile, manifestPathFor, parseManifest, type ScanEntry } from "./libraryCore";
 import type { LibraryItem, LibraryManifest, LibraryRoot } from "./types";
+import type { MediaHandle } from "../../kernel/protocol/media";
 import { MANIFEST_NAME } from "./types";
 import { newId } from "../../utils/ids";
 
@@ -266,4 +267,23 @@ export function itemSrc(item: LibraryItem, roots: LibraryRoot[]): string | null 
     return url;
   }
   return null;
+}
+
+/**
+ * The item's bytes as a MediaHandle (the media plane's name for them) — what a `peaks` need is declared on:
+ * the blob-store clip first, else the first live disk location (desktop), else the session URL (browser demo).
+ */
+export function itemHandle(item: LibraryItem, roots: LibraryRoot[]): MediaHandle | null {
+  if (item.mediaBlobKey) return { src: "blob", key: item.mediaBlobKey };
+  if (isTauri) {
+    for (const loc of item.locations) {
+      const root = roots.find((r) => r.id === loc.rootId);
+      if (!root) continue;
+      if (loc.absPath) return { src: "file", path: loc.absPath };
+      if (root.kind !== "canvas") return { src: "file", path: absolutePath(root, loc.relPath) };
+    }
+    return null;
+  }
+  const url = itemSrc(item, roots);
+  return url ? { src: "ephemeral", url } : null;
 }

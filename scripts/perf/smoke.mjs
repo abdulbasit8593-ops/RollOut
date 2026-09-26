@@ -562,6 +562,40 @@ async function checkBoxFit(subjects) {
   }
 }
 
+/**
+ * waves (media standard S6): a sound card on screen never reads or decodes its file — its waveform is a
+ * persisted peaks need (a dotted line until the clip is opened once). The old per-card getPeaks fetched
+ * the whole file an idle slice after mount (every card mounts at open). Each sound card is brought into
+ * view, then 2.5 s pass; no resource entry since the page loaded may name its file. It runs before every
+ * other check: selecting (the Inspector), hovering and playing a card read its file on purpose.
+ */
+async function checkWaves(ids) {
+  for (const [subject, id] of ids) {
+    await clearSelection();
+    await placeNode(id, 120, 80, 1);
+    await sleep(2500);
+    const files = await H.evaluate(`(() => {
+      const n = window.__smoke.store.getState().nodes.find((x) => x.id === ${JSON.stringify(id)});
+      const d = (n && n.data) || {};
+      const want = [d.path, d.blobKey].filter(Boolean).map((p) => String(p).split("/").pop());
+      const hit = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => want.some((w) => w && u.includes(w)));
+      return { want, hit };
+    })()`);
+    record("waves", subject, files.hit.length === 0, files.hit.length === 0 ? `no read of ${files.want.join(", ") || "its bytes"} at mount` : `the card read its file: ${files.hit.join(", ")}`);
+  }
+  // opening one in the Inspector makes its waveform (the AudioView's need may decode in the page, once)
+  const [, first] = ids[0];
+  await placeNode(first, 120, 80, 1);
+  await clickSelect(first);
+  let made = 0;
+  for (let i = 0; i < 40 && made < 1; i++) {
+    await sleep(200);
+    made = await H.evaluate(`import("/src/media/jobs/peaksJob.ts").then((m) => m.peaksStats().made)`);
+  }
+  record("waves", "inspect-makes", made >= 1, made >= 1 ? `the Inspector made ${made} waveform(s)` : `the Inspector made no waveform within 8 s (media q ${JSON.stringify(await H.evaluate('import("/src/media/mediaWiring.ts").then((m) => m.mediaScheduler.stats())'))})`);
+  await clearSelection();
+}
+
 async function checkPlayback(id) {
   await clearSelection();
   await placeNode(id, 90, 70, 0.6);
@@ -741,6 +775,8 @@ async function main() {
     await H.launchBrowser();
     await H.attachPage();
     await H.page.send("Emulation.setFocusEmulationEnabled", { enabled: true }); // keys reach the page as if its window had focus
+    // every resource the page loads stays listed (the default buffer of 250 fills with Vite's modules first): the waves check reads it
+    await H.page.send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(1000000)" });
     const seeded = await H.bootAndSeed({ sizes: [N], grid: false });
     await H.loadApp();
     await H.enterProject();
@@ -766,6 +802,12 @@ async function main() {
     const genTypes = await H.evaluate(`import("/src/plugins/gen-kit/nodeTypes.ts").then((m) => ({ image: m.generatorTypeId("image"), video: m.generatorTypeId("video") }))`);
     const imageGen = ns.find((n) => n.type === genTypes.image);
 
+    // FIRST, before any check selects, hovers or plays a card (those read files on purpose)
+    if (want("waves")) {
+      const sound = ns.find((n) => n.type === "asset" && n.kind === "audio");
+      const pyAudio = ns.find((n) => n.type === "py.audio");
+      await checkWaves([["asset.audio", sound.id], ["py.audio", pyAudio.id]]);
+    }
     if (want("ring")) await checkRing(subjects);
     if (want("box")) await checkBoxSelect(freeImage.id);
     if (want("drag")) await checkDrag(freeImage.id);

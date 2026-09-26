@@ -22,7 +22,7 @@ import { BUILD, COUNTERS, perf, type PerfSnapshot } from "./perf";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import { ingestStats } from "../state/controller";
-import { peaksCacheSize } from "../media/waveform";
+import { peaksStats } from "../media/jobs/peaksJob";
 import { mediaScheduler } from "../media/mediaWiring";
 import { describeMediaQueue, mediaQueueTotals } from "../kernel/media/mediaService";
 import { run } from "../commands/ui";
@@ -106,7 +106,7 @@ export function DebugHud() {
   const interacting = useApp((s) => s.interacting);
   const onCanvas = useApp((s) => s.view === "canvas");
   const [snap, setSnap] = useState<PerfSnapshot>(perf.snapshot);
-  const [counts, setCounts] = useState({ nodes: 0, edges: 0, pending: 0, peaks: 0 });
+  const [counts, setCounts] = useState({ nodes: 0, edges: 0, pending: 0, peaks: 0, peaksRead: 0 });
   const [mq, setMq] = useState<MediaQueueView>(readMediaQueue);
   useEffect(() => {
     if (!on) {
@@ -117,7 +117,7 @@ export function DebugHud() {
     const off = perf.subscribe((s) => {
       setSnap(s);
       const cs = canvasStore.getState();
-      setCounts({ nodes: cs.nodes.length, edges: cs.edges.length, pending: ingestStats().pending, peaks: peaksCacheSize() });
+      setCounts({ nodes: cs.nodes.length, edges: cs.edges.length, pending: ingestStats().pending, peaks: peaksStats().made, peaksRead: peaksStats().read });
       setMq(readMediaQueue());
     });
     return () => {
@@ -166,7 +166,7 @@ export function DebugHud() {
         <Cell label="nodes" value={`${counts.nodes} · ${counts.edges}e`} title="cards · edges on the open canvas" />
         {onCanvas && <Zoom />}
         <Cell label="ingest" value={String(counts.pending)} t={counts.pending ? "warn" : "dim"} title="files being probed" />
-        <Cell label="peaks" value={String(counts.peaks)} title="waveforms decoded this session" />
+        <Cell label="peaks" value={`${counts.peaks}/${counts.peaksRead}`} title="waveforms made this session (Python worker or in-page decode) / read from their stored peaks: records" />
         <Cell label="drag" value={interacting ? "yes" : "no"} t={interacting ? "warn" : "dim"} title="an interaction (drag / pan / zoom) is in flight" />
       </div>
       <div className="hud-row hud-slow" title="the slowest things of the last ten seconds: commands (their name and duration), canvas opens, sequence loads, poster sweeps, LOD flips and unattributed long tasks">

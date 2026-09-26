@@ -7,7 +7,8 @@ rebuild, and they are its gate:
   with 100 and 400 realistic cards of every node type, moves around them the way a person
   does with a touchpad, and writes the numbers to `out/<tag>.json`. With `--assert <profile>`
   it judges the run against `thresholds.json` and exits 1 on a miss.
-- **`smoke.mjs`**, the click-level smoke (about 80 s). It seeds a small canvas and clicks,
+- **`smoke.mjs`**, the click-level smoke (about 85 s). It seeds a small canvas, first checks that
+  no sound card reads its file at mount and that the Inspector makes a waveform once (`waves`), then clicks,
   drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
   Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
   sequence card, checking what a person would notice. Every rebuild step runs it.
@@ -148,6 +149,7 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 
 | Check | Pass when |
 | --- | --- |
+| `waves:<type>` / `waves:inspect-makes` | run FIRST: a sound card (`asset.audio`, `py.audio`) brought into view reads no file for 2.5 s (no resource entry since the page loaded names it; the smoke keeps every resource entry); then selecting one makes its waveform in the Inspector (`peaksStats().made` rises) |
 | `select:<type>` | a click on a card of that type selects it (`.selected` and the store) - its own row, so an expected ring failure never hides a click that stopped selecting |
 | `ring:<type>` | the click above selects the card AND a ring shows on all four sides of the card's content box (screenshot pixels before vs after, the best line from 3 px inside to 8 px outside) |
 | `box:*` | a rubber band from an empty spot touching ONE card selects only it, its ring shows, and no dashed group rectangle is visible; `box:group-rect-several` (run with the binding group) boxes two or more cards and the dashed rectangle IS visible |

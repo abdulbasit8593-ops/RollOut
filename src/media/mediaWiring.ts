@@ -11,7 +11,8 @@
  * perf hooks (a `media.<kind>` span for a job of 4 ms or more, a
  * `mediaQueued` count per job). A job declared before its handler exists
  * parks (stats().parked); `armMediaJobs()` — called once by the app shell —
- * registers the handlers (`picture`, `makeThumb`, `graded`, `posterRepair`),
+ * registers the handlers (`picture`, `makeThumb`, `graded`, `posterRepair`,
+ * `peaks` + its three makers `peaksWorker` / `peaksDecode` / `peaksBytes`),
  * keeps the scheduler's results honest (a URL the cache replaced or the
  * graded LRU revoked is forgotten, so the next need reads again) and arms
  * the thumbnail back-fill, so tests that merely import this file start no
@@ -38,6 +39,7 @@ import { gradedJobPrefix, makeThumbHandler, pictureHandler, pictureJobKey, type 
 import { createThumbBackfill, type BackfillDeps, type ScreenSize } from "./jobs/backfill";
 import { gradedHandler, type GradedJobDeps } from "./jobs/gradedJob";
 import { posterRepairHandler, type PosterRepairDeps } from "./jobs/repairJob";
+import { appPeaksJobDeps, peaksBytesHandler, peaksDecodeHandler, peaksHandler, peaksWorkerHandler, refreshPeaksOf, retryDeferredPeaks, deferredPeaks } from "./jobs/peaksJob";
 import { onGradedEvicted, peekGradedPoster, putGraded, releaseGraded, renderGradedUrl } from "./grade/thumbs";
 import { THUMB_PREFIX } from "../kernel/media/pictureKeys";
 import { storePicture, storeThumb } from "./pictures";
@@ -214,9 +216,24 @@ export function staleOnUrlReplaced(key: string): string[] {
 
 let armed: (() => void) | null = null;
 
+function registerPeaks(): (() => void)[] {
+  // a waveform made for one need refreshes the deferred answers of the same media's other needs
+  const deps = appPeaksJobDeps((h) => refreshPeaksOf(h, mediaScheduler, browserRaf));
+  return [
+    mediaScheduler.register(peaksHandler(deps)),
+    mediaScheduler.register(peaksWorkerHandler(deps)),
+    mediaScheduler.register(peaksDecodeHandler(deps)),
+    mediaScheduler.register(peaksBytesHandler(deps)),
+    // a worker that comes up after the cards mounted (the Python worker says hello: state "running"): the deferred disk files ask again
+    eventHub.on("worker.statusChanged", (e) => {
+      if ((e.payload as { state?: unknown } | undefined)?.state === "running") retryDeferredPeaks(deferredPeaks, mediaScheduler);
+    }),
+  ];
+}
+
 /**
  * Register the media jobs on THE scheduler (picture, makeThumb, graded,
- * posterRepair), keep its results honest (media.urlReplaced, graded
+ * posterRepair, the peaks jobs), keep its results honest (media.urlReplaced, graded
  * evictions) and arm the thumbnail back-fill (canvas.opened /
  * studio.poolChanged → an idle scan). Once per app; a second call returns the
  * same disposer.
@@ -228,6 +245,7 @@ export function armMediaJobs(): () => void {
     mediaScheduler.register(makeThumbHandler(appPictureJobDeps)),
     mediaScheduler.register(gradedHandler(appGradedJobDeps)),
     mediaScheduler.register(posterRepairHandler(appPosterRepairDeps)),
+    ...registerPeaks(),
     // a URL the cache replaced (and revoked) must not be handed out again: the next need reads the new one
     eventHub.on("media.urlReplaced", (e) => {
       const key = (e.payload as { key?: unknown } | undefined)?.key;

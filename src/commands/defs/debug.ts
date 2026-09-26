@@ -16,7 +16,7 @@ export function registerDebugCommands(bus: CommandBus): void {
     {
       name: "debug.toggleHud",
       title: "Debug HUD",
-      description: "Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, the DEV / PROD build badge, store updates and hub events per second, autosaves, JS heap, DOM and media element counts, the declared counters per second, zoom, node / edge counts, pending ingest, decoded waveforms, whether a drag is in flight, and the slowest named things of the last ten seconds.",
+      description: "Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, the DEV / PROD build badge, store updates and hub events per second, autosaves, JS heap, DOM and media element counts, the declared counters per second, zoom, node / edge counts, pending ingest, waveforms made / read from their stored records, whether a drag is in flight, and the slowest named things of the last ten seconds.",
       params: z.object({ open: z.boolean().optional().describe("force on (true) / off (false); omit to flip") }),
       result: z.object({ open: z.boolean() }),
       undo: "none",
