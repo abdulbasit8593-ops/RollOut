@@ -59,7 +59,7 @@ machine: no parallel builds, tests or other benches.
 | `--headed` | a real window instead of headless (off-screen at x = −3000) |
 | `--idle 12000` | how long "left alone" lasts before the after-idle pans (ms) |
 | `--browser edge\|chrome` | which browser (Edge by default: Tauri on Windows is WebView2 = Edge) |
-| `--tag name` / `--append` | output file `out/<name>.json`; append instead of overwrite (one run per mode) |
+| `--tag name` / `--append` | output file `out/<name>.json` (default `last`, git-ignored: a run without a tag never overwrites the committed baselines); append instead of overwrite (one run per mode) |
 | `--compare file` | print before → now for every scenario |
 | `--assert profile` | judge the run against `thresholds.json` → `profiles.<profile>`; exit 1 on any miss |
 | `--check file` | with `--assert`: judge every run stored in `file`, measure nothing |
@@ -147,7 +147,8 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 
 | Check | Pass when |
 | --- | --- |
-| `ring:<type>` | a click on a card of that type selects it (`.selected` and the store) AND a ring shows on all four sides of the card's content box (screenshot pixels before vs after, the best line from 3 px inside to 8 px outside) |
+| `select:<type>` | a click on a card of that type selects it (`.selected` and the store) - its own row, so an expected ring failure never hides a click that stopped selecting |
+| `ring:<type>` | the click above selects the card AND a ring shows on all four sides of the card's content box (screenshot pixels before vs after, the best line from 3 px inside to 8 px outside) |
 | `box:*` | a rubber band from an empty spot touching ONE card selects only it, its ring shows, and no dashed group rectangle is visible |
 | `drag:*` | a drag moves the card in the store; Ctrl+Z puts it back exactly |
 | `connect:*` | a drag from an image's `out` to an image generator's `ref` makes one edge (Ctrl+Z removes it); from a video's `out` it makes none |
@@ -160,6 +161,8 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 `EXPECTED_FAIL` in `smoke.mjs` lists the checks HEAD fails, each with its reason and the plan step
 that fixes it. They print `EXPECTED-FAIL` and do not fail the run. A listed check that PASSES fails
 the run (`UNEXPECTED-PASS`): the step that fixed it deletes its row, so the check becomes required.
+A row that matches no check on a run is STALE and fails the run too (a renamed or retired subject
+must not drop out of the ratchet silently).
 Results go to `out/smoke.json`; on a failure, the pictures to `out/shots/smoke-*.png`.
 
 ## Caveats (read before trusting a number)

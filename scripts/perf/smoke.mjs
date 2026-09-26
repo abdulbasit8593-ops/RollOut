@@ -5,8 +5,9 @@
  * the dev server, then drives the page with REAL input over CDP and checks what
  * a person would notice:
  *
- *   1 ring       a click on each node type selects it (.selected) and a visible ring surrounds the WHOLE card
- *                (screenshot pixels on all four sides of the card's content box, before vs after the click)
+ *   1 ring       a click on each node type selects it (.selected and the store: the "select:<type>" rows) and a visible
+ *                ring surrounds the WHOLE card (the "ring:<type>" rows: screenshot pixels on all four sides of the
+ *                card's content box, before vs after the click)
  *   2 box        box-selecting ONE card shows its ring and no dashed group rectangle
  *   3 drag       dragging a card moves it (the store position) and Ctrl+Z restores it
  *   4 connect    a drag from an output port to a compatible input makes an edge; to an incompatible one it does not
@@ -345,6 +346,8 @@ async function checkRing(subjects) {
     const r = await ringAround(id, () => clickSelect(id));
     const selected = await H.evaluate(`!!window.__smoke.nodeEl(${JSON.stringify(id)})?.classList.contains("selected")`);
     const inStore = (await nodeById(id))?.selected ?? false;
+    // the selection itself is its own (required) row: a ring row that is expected to fail must not hide a click that stopped selecting
+    record("select", subject, selected && inStore, `.selected ${selected}, store ${inStore} (clicked ${lastClicked})`);
     const pass = selected && inStore && r.ok;
     if (!pass) {
       savePng(`ring-${subject}-before`, r.a);
@@ -632,8 +635,10 @@ async function main() {
   for (const r of expected) byStep.set(r.expected.step, [...(byStep.get(r.expected.step) ?? []), r.key]);
   for (const [step, keys] of byStep) console.log(`  EXPECTED-FAIL until ${step}: ${keys.join(", ")}`);
   for (const r of fails) console.log(`  ${r.status} ${r.key}: ${r.detail}`);
-  for (const k of stale) console.log(`  (EXPECTED_FAIL row "${k}" matched no check this run)`);
-  process.exit(failed || fails.length ? 1 : 0);
+  // a row that matched no check on a full run is STALE (its subject was renamed or retired): it fails the run, so the
+  // ratchet never loses a row silently — the step that retired the subject deletes the row
+  for (const k of stale) console.log(`  STALE EXPECTED_FAIL row "${k}" matched no check this run — delete it (or fix the check that should have produced it)`);
+  process.exit(failed || fails.length || stale.length ? 1 : 0);
 }
 
 main().catch((e) => {

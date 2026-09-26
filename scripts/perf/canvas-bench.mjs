@@ -15,7 +15,7 @@
  *   --no-gpu             software raster + compositing (--disable-gpu): a GPU-blocklisted WebView2
  *   --idle 12000         the idle time (ms) before the "after idle" pans
  *   --browser edge|chrome
- *   --tag baseline       output file name: out/<tag>.json
+ *   --tag last           output file name: out/<tag>.json (the default "last" is git-ignored; the committed baselines are never a default target)
  *   --append             add this run to out/<tag>.json instead of overwriting it (one run per mode)
  *   --compare <file>     print this run next to a run of the same mode in <file>
  *   --assert <profile>   judge the run against scripts/perf/thresholds.json profiles.<profile>; exit 1 on any miss
@@ -57,7 +57,7 @@ function parseFlags(s) {
 }
 
 function parseArgs(argv) {
-  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "baseline", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
+  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "last", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => argv[++i];

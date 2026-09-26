@@ -335,7 +335,7 @@
   sequence writes the card's trim when its clip's edges move (In / Out live
   on the timeline, not in the Inspector). After 2026-09-18: the debug HUD
   (`src/debug/perf.ts` — `PerfSampler`, `foldFrames`; `DebugHud.tsx` at the
-  top of the app shell; `debug.toggleHud` = Ctrl+Shift+D, `debug.perf`) —
+  top of the app shell; `debug.toggleHud` = F8, `debug.perf`) —
   the stores, the hub, the autosave, the blob store's poster reads and React
   Flow's re-measures call `perf.count(<name>)`; every counter is DECLARED
   once in `COUNTERS` (perf.ts — the HUD's counters row, `debug.perf` and the

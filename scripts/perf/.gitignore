@@ -7,3 +7,4 @@ out/logs/
 out/*.cpuprofile
 out/*.trace.json
 out/smoke.json
+out/last.json
