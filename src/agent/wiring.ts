@@ -9,7 +9,7 @@ import { searchDocs } from "../kernel/docs/docsIndex";
 import { describeNodeTypes } from "../kernel/registry/nodeTypes";
 import { kernel } from "../commands/kernelWiring";
 import { getDocsHub } from "../plugins/docs-hub/store";
-import { channelOf, term, useTerminal } from "../plugins/terminal/store";
+import { channelOf, term, termLog } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { isTauri } from "../platform/platform";
 
@@ -31,7 +31,7 @@ export async function startAgentBridge(): Promise<void> {
     listCommands: () => commandBus.listCommands(), // unfiltered: the tools tell "unknown" from "forbidden"
     actionLog: () => commandBus.actionLog.entries(),
     terminal: () =>
-      useTerminal.getState().entries.map((e) => ({
+      termLog.entries().map((e) => ({
         time: e.time,
         level: e.level,
         tag: e.tag,

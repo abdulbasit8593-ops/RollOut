@@ -14,7 +14,7 @@ import { acquireVideoSlot, resetVideoSlots, videoSlotStats } from "../src/kernel
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { canonicalPath, contentPosterKey, createProbeCache, hashString, probeCache, probeCacheKey, type ProbeCacheRecord } from "../src/kernel/media/probeCache";
 import { configureProbe, ingestFiles, initApp, probeDeps } from "../src/state/controller";
-import { useTerminal } from "../src/plugins/terminal/store";
+import { useTerminal, termLog } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";
 import { completenessIndex, completenessOf, markComplete, parseIndex, serializeIndex } from "../src/docs/completeness";
 import { handleOf, isReadyVideo, poolIds, readyVideoPool } from "../src/kernel/media/pool";
@@ -280,7 +280,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
       expect(probe).toHaveBeenCalledTimes(4);
       expect((ready()[6].data as { posterKey: string }).posterKey).toBe(`poster:${ready()[6].id}`); // per-node key, no cache row
       expect(probeCache.stats()).toEqual({ hits: 3, misses: 3 }); // the session drop added NO lookup
-      expect(useTerminal.getState().entries.filter((e) => e.tag === "ingest" && /cache hit/.test(e.text))).toHaveLength(3);
+      expect(termLog.entries().filter((e) => e.tag === "ingest" && /cache hit/.test(e.text))).toHaveLength(3);
     } finally {
       configureProbe(before);
       off();
@@ -337,7 +337,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
       expect(k1).toBe(k2);
       expect(probe).toHaveBeenCalledTimes(1); // the second job joined the first
       expect(setPoster.mock.calls.filter((c) => c[0] === k1)).toHaveLength(1);
-      expect(useTerminal.getState().entries.some((e) => e.tag === "ingest" && /shared an in-flight probe/.test(e.text))).toBe(true);
+      expect(termLog.entries().some((e) => e.tag === "ingest" && /shared an in-flight probe/.test(e.text))).toBe(true);
     } finally {
       configureProbe(before);
       runRegistry.reset();
@@ -425,7 +425,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     expect(useLibrary.getState().items[id]?.mediaBlobKey).toBe("genvid:boot"); // it really loaded
     expect(useDocs.getState().ready).toBe(true);
     expect(usePrompts.getState().ready).toBe(true);
-    const boot = useTerminal.getState().entries.filter((e) => e.tag === "boot" && e.level === "info").map((e) => e.text);
+    const boot = termLog.entries().filter((e) => e.tag === "boot" && e.level === "info").map((e) => e.text);
     for (const step of ["projects", "library", "docs", "prompts"]) expect(boot.some((t) => t.startsWith(`${step} ready in`)), step).toBe(true);
     expect(boot.at(-1)).toMatch(/^app ready in \d+ ms/);
     expect(reads.mock.calls.map((c) => c[0])).toEqual([]); // boot read ZERO clips
@@ -439,7 +439,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     useTerminal.getState().clear();
     await initApp();
     expect(useApp.getState().ready).toBe(true);
-    const errors = useTerminal.getState().entries.filter((e) => e.tag === "boot" && e.level === "error");
+    const errors = termLog.entries().filter((e) => e.tag === "boot" && e.level === "error");
     expect(errors).toHaveLength(1);
     expect(errors[0].text).toContain("idb dead");
     boom.mockRestore();

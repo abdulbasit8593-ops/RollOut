@@ -9,7 +9,8 @@ import { z } from "zod";
 import { createEventHub } from "../src/kernel/events/hub";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { installLogBridge, narrateAction, narrateEvent, SKIPPED_EVENTS } from "../src/state/logBridge";
-import { evictOne, MAX, topicOf, useTerminal, visibleEntries, type TermEntry } from "../src/plugins/terminal/store";
+import { createTermLog } from "../src/plugins/terminal/log";
+import { MAX, topicOf, useTerminal, visibleEntries, termLog } from "../src/plugins/terminal/store";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -54,23 +55,23 @@ describe("the bridge on live seams", () => {
     const off = installLogBridge({ hub, actionLog: bus.actionLog, win: null });
     hub.emit("run.created", { runId: "run_9", kind: "gen.video", label: "clip" }, { runId: "run_9" });
     await flush();
-    const runLine = useTerminal.getState().entries.find((e) => e.tag === "run");
+    const runLine = termLog.entries().find((e) => e.tag === "run");
     expect(runLine).toMatchObject({ level: "debug", ctx: { runId: "run_9" } });
     expect(runLine?.text).toContain("gen.video");
     await bus.dispatch("t.ping", { n: 1 });
     await flush();
-    const cmd = useTerminal.getState().entries.find((e) => e.tag === "cmd");
+    const cmd = termLog.entries().find((e) => e.tag === "cmd");
     expect(cmd?.text).toContain("t.ping · ui");
     expect(cmd?.ctx?.commandId).toMatch(/^cmd_/);
     // no loop: every line emits terminal.entry on the SINGLETON hub; on this hub the bridge skips it by name
-    const before = useTerminal.getState().entries.length;
+    const before = termLog.entries().length;
     hub.emit("terminal.entry", { id: 1, level: "info", tag: "x" });
     await flush();
-    expect(useTerminal.getState().entries.length).toBe(before);
+    expect(termLog.entries().length).toBe(before);
     off();
     hub.emit("canvas.opened", { canvasId: "c", name: "after", nodes: 0 });
     await flush();
-    expect(useTerminal.getState().entries.some((e) => e.text.includes("after"))).toBe(false);
+    expect(termLog.entries().some((e) => e.text.includes("after"))).toBe(false);
   });
 });
 
@@ -91,15 +92,22 @@ describe("topics, the ring, the search", () => {
   });
 
   it("the ring holds MAX lines and evicts the OLDEST NON-ERROR first — chatter never pushes an error out (C17)", () => {
-    const mk = (i: number, level: TermEntry["level"]): TermEntry => ({ id: i, time: "", level, tag: "t", topic: "app", text: `${i}` });
-    const full = [mk(0, "error"), ...Array.from({ length: MAX - 1 }, (_, i) => mk(i + 1, "debug"))];
-    expect(evictOne(full.slice(0, MAX - 1))).toHaveLength(MAX - 1); // below the cap nothing goes
-    const after = evictOne(full);
-    expect(after).toHaveLength(MAX - 1);
+    // the ring is termLog's two lanes now (log.ts); the full C17 cases live in terminalLog.test.ts
+    expect(MAX).toBe(2500);
+    const ring = createTermLog({ schedule: null, time: () => "" });
+    ring.push("error", "t", "0");
+    for (let i = 1; i < MAX; i++) ring.push("debug", "t", `${i}`);
+    expect(ring.entries()).toHaveLength(MAX); // at the cap nothing went yet
+    ring.push("debug", "t", "next");
+    const after = ring.entries();
+    expect(after).toHaveLength(MAX);
     expect(after[0].level).toBe("error"); // the error stayed, the oldest debug went
-    expect(after[1].id).toBe(2);
-    const allErrors = Array.from({ length: MAX }, (_, i) => mk(i, "error"));
-    expect(evictOne(allErrors)[0].id).toBe(1); // only errors left: the oldest goes
+    expect(after[1].text).toBe("2");
+    const allErrors = createTermLog({ schedule: null, time: () => "" });
+    for (let i = 0; i < MAX; i++) allErrors.push("error", "t", `${i}`);
+    allErrors.push("error", "t", "one more");
+    expect(allErrors.entries()[0].text).toBe("1"); // only errors left: the oldest goes
+    expect(after[0].topic).toBe("app");
   });
 
   it("visibleEntries narrows by topic and by a case-insensitive search over text / tag / ids", () => {
@@ -107,7 +115,7 @@ describe("topics, the ring, the search", () => {
     t.push("info", "flow", "job J1 accepted", undefined, { runId: "run_a" });
     t.push("warn", "library", "scan slow");
     t.push("debug", "cmd", "canvas.addNode · user · 2 ms", undefined, { commandId: "cmd_7" });
-    const s = useTerminal.getState();
+    const s = { ...useTerminal.getState(), entries: termLog.entries() };
     expect(visibleEntries({ ...s, topic: "api" }).map((e) => e.text)).toEqual(["job J1 accepted"]);
     expect(visibleEntries({ ...s, topic: "all", query: "RUN_A" }).map((e) => e.text)).toEqual(["job J1 accepted"]);
     expect(visibleEntries({ ...s, query: "cmd_7" }).map((e) => e.tag)).toEqual(["cmd"]);

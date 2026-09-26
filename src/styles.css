@@ -3229,3 +3229,12 @@ body.has-canvas-timeline .dock { display: none; }
 .term-drawer .term-line:hover .term-actions .term-copy, .term-drawer .term-actions .term-copy.always { opacity: 1; }
 .term-drawer .term-empty { font-family: var(--font-mono); font-size: 13px; color: var(--text-dim); }
 .term-head, .term-chip, .term-select, .term-search { font-size: 12px; }
+/* the windowed body (R6): row heights are COUNTED (termWindow.ts), so every character is one column of the body's font,
+   wrapping is by character, the line height comes from TERM_LINE_H (inline), and a row never grows past its counted height */
+.term-drawer .term-body { position: relative; scrollbar-gutter: stable; overflow-anchor: none; }
+.term-drawer .term-line { overflow: hidden; contain: content; line-height: inherit; }
+.term-drawer .term-row, .term-drawer .term-detail { line-height: inherit; word-break: break-all; overflow-wrap: anywhere; }
+.term-drawer .term-row .term-level { font-size: inherit; padding-top: 0; letter-spacing: 0; }
+.term-drawer .term-actions .term-copy { height: 18px; }
+.term-drawer .term-probe-line { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; contain: none; overflow: visible; }
+.term-drawer .term-probe-line .term-row { white-space: pre; }

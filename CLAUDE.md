@@ -239,7 +239,11 @@
   action log + every hub event (except `SKIPPED_EVENTS`) + window errors at
   debug level — never add ad-hoc logging for what the bridge already covers,
   never put a value in `settings.changed`; the Terminal ring is 2500 and
-  evicts the oldest NON-error first (C17 kept); every line has a `topic`
+  evicts the oldest NON-error first (C17 kept); the lines live in `termLog`
+  (`src/plugins/terminal/log.ts` — two lanes, O(1) counters, at most ONE
+  notification per frame) and `useTerminal` is UI state only; the drawer is
+  windowed with COUNTED row heights (`termWindow.ts`, memo rows, never a
+  `scrollHeight` read) and the shell bar / Processes read counters, never lines; every line has a `topic`
   from `topicOf(tag)` — a new tag gets a row in `TOPIC_OF_TAG`; the filters
   are commands (`terminal.setLevel/setTopic/setChannel/setQuery/resetFilters`)
   and `terminal.read` is how an agent reads the log; a render crash lands in

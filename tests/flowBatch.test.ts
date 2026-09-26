@@ -14,7 +14,7 @@ import { setFlowConfig } from "../src/plugins/google-flow-nodes/config";
 import { qualityOf, registerFlowMediaCommands } from "../src/plugins/google-flow-nodes/media";
 import { manifest } from "../src/plugins/google-flow-nodes/manifest";
 import { getStorage } from "../src/storage/storage";
-import { useTerminal } from "../src/plugins/terminal/store";
+import { useTerminal, termLog } from "../src/plugins/terminal/store";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { createPluginHost } from "../src/kernel/plugins/host";
@@ -180,7 +180,7 @@ describe("references on the wire", () => {
     // the ref card now carries FlowPilot's media id — the next run sends { mediaName } only
     expect((canvasStore.getState().nodes.find((n) => n.id === "img1")!.data as { provider?: { mediaId?: string } }).provider).toMatchObject({ id: "google-flow", mediaId: "up-77", projectId: "p1" });
     // and no reference bytes reached the Terminal
-    expect(useTerminal.getState().entries.some((e) => (e.detail ?? "").includes("base64,"))).toBe(false);
+    expect(termLog.entries().some((e) => (e.detail ?? "").includes("base64,"))).toBe(false);
   });
 
   it("frames mode sends start / end by role; a card that already has a Flow id goes as { mediaName } — no bytes", async () => {

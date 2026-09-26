@@ -1,7 +1,7 @@
 /** The Terminal plugin's commands: toggle / clear / the four filters (setLevel, setTopic, setChannel, setQuery) / resetFilters / read (FP3-2: the filters and the read are what an agent uses to debug). */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
-import { TOPICS, useTerminal, visibleEntries } from "./store";
+import { termLog, TOPICS, useTerminal, visibleEntries } from "./store";
 
 export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
@@ -123,7 +123,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
     },
     ({ limit, level, topic, query }) => {
       const s = useTerminal.getState();
-      const all = visibleEntries({ entries: s.entries, filter: level ?? s.filter, channel: s.channel, topic: topic ?? s.topic, query: query ?? s.query });
+      const all = visibleEntries({ entries: termLog.entries(), filter: level ?? s.filter, channel: s.channel, topic: topic ?? s.topic, query: query ?? s.query });
       return { total: all.length, lines: all.slice(-limit).map((e) => ({ id: e.id, time: e.time, level: e.level, tag: e.tag, topic: e.topic, text: e.text, ...(e.detail ? { detail: e.detail } : {}), ...(e.ctx ? { ctx: Object.fromEntries(Object.entries(e.ctx).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}) })) };
     },
   );

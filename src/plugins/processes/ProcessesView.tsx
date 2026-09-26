@@ -30,7 +30,7 @@ import { queueStats } from "../gen-kit/jobQueue";
 import { ingestStats } from "../../state/controller";
 import { useApp } from "../../state/appStore";
 import { canvasStore } from "../../state/canvasStore";
-import { useTerminal } from "../terminal/store";
+import { useTermCounts } from "../terminal/store";
 import { run } from "../../commands/ui";
 import { EngineChip } from "../gen-kit/EngineChip";
 import { mediaService } from "../../kernel/media/mediaService";
@@ -294,7 +294,7 @@ export function ProcessesView() {
   const ingest = ingestStats();
   const pending = useApp((s) => s.queuePending);
   const reveal = useApp((s) => s.pendingRunReveal); // run.show highlights live rows too
-  const termCount = useTerminal((s) => s.entries.length);
+  const termCount = useTermCounts().total; // O(1), at most one re-render per frame
   const actions = useSyncExternalStore(commandBus.actionLog.subscribe, commandBus.actionLog.entries, commandBus.actionLog.entries);
   const media = mediaService.stats(); // re-read on every render (the tick while runs are active, run.* events, store changes)
   const mb = (media.blobBytesEstimate / (1024 * 1024)).toFixed(1);

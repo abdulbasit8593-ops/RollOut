@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { canvasStore } from "../src/state/canvasStore";
 import { generateImages } from "../src/plugins/gen-kit/genFeature";
-import { useTerminal } from "../src/plugins/terminal/store";
+import { useTerminal, termLog } from "../src/plugins/terminal/store";
 import { eventHub } from "../src/kernel/events/hub";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
@@ -18,7 +18,7 @@ describe("correlation ids travel from the command to the queue narration", () =>
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { prompt: "p", batch: 2 });
     await generateImages(genId, { instant: true, ctx: { commandId: "cmd_test" } });
-    const lines = useTerminal.getState().entries.filter((e) => e.tag === "queue");
+    const lines = termLog.entries().filter((e) => e.tag === "queue");
     expect(lines.length).toBeGreaterThanOrEqual(3); // queued + start + done for the ONE job a Run click is (2026-09-08: a x2 is one job)
     for (const l of lines) {
       expect(l.ctx?.commandId).toBe("cmd_test");
@@ -40,7 +40,7 @@ describe("correlation ids travel from the command to the queue narration", () =>
     await Promise.resolve();
     expect(statuses[0]).toBe("queued");
     expect(statuses).toContain("generating");
-    const queueLine = useTerminal.getState().entries.find((e) => e.tag === "queue");
+    const queueLine = termLog.entries().find((e) => e.tag === "queue");
     expect(queueLine?.ctx?.commandId).toBe(r.id);
     off();
   });

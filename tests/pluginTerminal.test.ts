@@ -13,7 +13,7 @@ import { createSettingsService } from "../src/kernel/services/settings";
 import { listPanels, resetUi } from "../src/kernel/registry/ui";
 import { registerCorePlugins } from "../src/plugins/registerCore";
 import * as terminal from "../src/plugins/terminal";
-import { channelsOf, formatEntry as formatNew, log as logNew, term as termNew, useTerminal as useNew, visibleEntries } from "../src/plugins/terminal/store";
+import { channelsOf, formatEntry as formatNew, log as logNew, term as termNew, useTerminal as useNew, visibleEntries, termLog } from "../src/plugins/terminal/store";
 import { formatEntry, log, term, useTerminal, SOFT_CODES, type TermEntry, type TermFilter } from "../src/plugins/terminal/store";
 
 function boot() {
@@ -71,7 +71,7 @@ describe("the Terminal plugin", () => {
     expect(listPanels()).toEqual([]);
     expect(bus.getSpec("terminal.toggle")).toBeUndefined();
     log("gen", "still narrating");
-    expect(useTerminal.getState().entries.at(-1)?.text).toBe("still narrating");
+    expect(termLog.entries().at(-1)?.text).toBe("still narrating");
   });
 
   it("channels: entries are attributed by the pluginId the SDK stamps; setChannel narrows the visible lines; the dropdown lists core + plugins in first-seen order", async () => {
@@ -84,14 +84,15 @@ describe("the Terminal plugin", () => {
     useTerminal.getState().setChannel("all");
     await host.activateAll();
     term.info("gen", "a core line");
-    const s = useTerminal.getState();
+    const s = { ...useTerminal.getState(), entries: termLog.entries() };
     expect(channelsOf(s.entries)).toEqual(["core", "terminal", "weather-gen", "other"]);
+    expect(termLog.channels()).toEqual(["core", "terminal", "weather-gen", "other"]); // the service keeps the same list at push
     expect(visibleEntries({ entries: s.entries, filter: "all", channel: "weather-gen" }).map((e) => e.text)).toEqual(["fetched Lahore"]);
     expect(visibleEntries({ entries: s.entries, filter: "warn", channel: "all" }).map((e) => e.text)).toEqual(["careful"]);
     expect(visibleEntries({ entries: s.entries, filter: "all", channel: "core" }).map((e) => e.text)).toEqual(["a core line"]);
     expect((await bus.dispatch("terminal.setChannel", { channel: "other" })).ok).toBe(true);
     expect(useTerminal.getState().channel).toBe("other");
-    expect(visibleEntries(useTerminal.getState()).map((e) => e.text)).toEqual(["careful"]);
+    expect(visibleEntries({ ...useTerminal.getState(), entries: termLog.entries() }).map((e) => e.text)).toEqual(["careful"]);
     useTerminal.getState().setChannel("all");
   });
 });

@@ -21,7 +21,7 @@ import {
 } from "../src/plugins/google-flow-nodes/config";
 import { migrateDoc } from "../src/storage/migrations";
 import "../src/plugins/google-flow-nodes/client"; // FP1-1: registers the provider + transport (module evaluation) — flow mode resolves from the kit registry now
-import { formatEntry, log, useTerminal } from "../src/plugins/terminal/store";
+import { formatEntry, log, unseenErrors, useTerminal, termLog } from "../src/plugins/terminal/store";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData, type GenVideoData } from "../src/types";
 
 function emptyDoc(): CanvasDoc {
@@ -37,7 +37,7 @@ function emptyDoc(): CanvasDoc {
 }
 
 const genImages = () => canvasStore.getState().nodes.filter((n) => n.type === "genImage");
-const errorEntries = () => useTerminal.getState().entries.filter((e) => e.level === "error");
+const errorEntries = () => termLog.entries().filter((e) => e.level === "error");
 
 beforeEach(() => {
   canvasStore.getState().loadDoc(emptyDoc());
@@ -399,14 +399,14 @@ describe("terminal store (debug-first)", () => {
     expect(useTerminal.getState().open).toBe(true); // debugging surface, on by default
     useTerminal.getState().setOpen(false);
     useTerminal.getState().push("error", "flow", "it broke", "stack…");
-    expect(useTerminal.getState().unseenErrors).toBe(1);
+    expect(unseenErrors()).toBe(1); // termLog.counts().errorSeq - ackErrorSeq
     useTerminal.getState().setOpen(true); // opening acknowledges the badge
-    expect(useTerminal.getState().unseenErrors).toBe(0);
+    expect(unseenErrors()).toBe(0);
   });
 
   it("formatEntry carries the detail payload for the copy button", () => {
     useTerminal.getState().push("error", "flow", "HTTP 500", "response body here");
-    const e = useTerminal.getState().entries.at(-1)!;
+    const e = termLog.entries().at(-1)!;
     const copied = formatEntry(e);
     expect(copied).toContain("[ERROR]");
     expect(copied).toContain("HTTP 500");
@@ -415,7 +415,7 @@ describe("terminal store (debug-first)", () => {
 
   it("legacy log() still lands as info", () => {
     log("docs", "narration line");
-    const e = useTerminal.getState().entries.at(-1)!;
+    const e = termLog.entries().at(-1)!;
     expect(e.level).toBe("info");
     expect(e.text).toBe("narration line");
   });

@@ -11,7 +11,7 @@ The Terminal is the app's debugging surface: everything the app does lands in on
 
 We want three things. The log must be complete without anyone remembering to log: every command, every event, every run transition, every plugin activation, every settings change and every window error is narrated by ONE bridge, not by sixty call sites. A real error must never be pushed out by chatter, and the log must never carry a secret. And the drawer must be reachable from every tab, yet remain a plugin: switch it off and the log service keeps narrating — only the drawer goes.
 
-We achieve this with a *service* (`store.ts`: `log`, `term`, the ring of 2500 lines, always on because it is module-evaluated), the *log bridge* (`src/state/logBridge.ts`, installed once by the app shell, subscribed to the action log, the event hub's `*` and the window), *topics* derived from each line's tag, and the plugin, which contributes the drawer as a `shell-bottom` panel plus eight `terminal.*` commands — the filters and the read.
+We achieve this with a *service* (`store.ts`: `log`, `term`; the lines live in `termLog` in `log.ts`, a ring of 2500 lines with O(1) counters, always on because it is module-evaluated), the *log bridge* (`src/state/logBridge.ts`, installed once by the app shell, subscribed to the action log, the event hub's `*` and the window), *topics* derived from each line's tag, and the plugin, which contributes the drawer as a `shell-bottom` panel plus eight `terminal.*` commands — the filters and the read.
 
 **In one sentence:** everything the app does lands in one log; the *service* (`store.ts`) is always on, the *log bridge* (`src/state/logBridge.ts`) feeds it every command, event, run, plugin, setting and window error, and the *drawer* that shows it is a plugin contribution in the `shell-bottom` slot — a bottom drawer on every tab, opened from the shell bar.
 
@@ -25,9 +25,10 @@ We achieve this with a *service* (`store.ts`: `log`, `term`, the ring of 2500 li
 ## The service (always on)
 
 - `log(tag, text)` / `term.debug|info|warn|error(tag, text, detail?, ctx?)` / `term.withCtx(ctx)`; every line gets its topic from `topicOf(tag)` at push (a tag without a row is `app`).
-- The ring holds **2500** lines (`MAX`); when full the **oldest non-error** line goes first (`evictOne` — C17: chatter never pushes a real error out).
+- The ring holds **2500** lines (`MAX`) in two lanes, errors and the rest; when full the **oldest non-error** line goes first (C17: chatter never pushes a real error out), else the oldest error.
+- `termLog` keeps the counters (per level, the last line, the channels) as lines arrive, so the shell bar and the Processes tab never walk the ring; listeners hear **at most one notification per animation frame**, however many lines a burst writes. `useTerminal` holds the drawer's UI state only (open, the four filters).
 - Subscribes to `command.failed` itself (soft codes warn, the rest error). Announces `terminal.entry` with ids only — never the text.
-- Counts the errors nobody has seen (`unseenErrors`) for the shell bar's badge.
+- Counts the errors nobody has seen for the shell bar's badge: `errorSeq` (every error this session) minus the value acknowledged when the drawer last opened, closed or was cleared (`useUnseenErrors`).
 
 ## The log bridge
 
@@ -42,7 +43,7 @@ Installed once by the app shell (`installLogBridge`). It narrates, at **debug** 
 - Panel `terminal` in slot `shell-bottom` (a resizable bottom drawer, on every tab and on the project gate; the shell bar toggles it — with the plugin switched off the bar's button says so).
 - Commands `terminal.toggle { open? }`, `terminal.clear` (the action log is separate and stays), and the filters — `terminal.setLevel { level }`, `terminal.setTopic { topic }`, `terminal.setChannel { channel }` (`all` | `core` | a plugin id), `terminal.setQuery { query }` (a case-insensitive substring over the text, the tag, the topic and the ids), `terminal.resetFilters` — plus **`terminal.read { limit, level?, topic?, query? }`**: the newest matching lines (up to 500) for an agent, exactly what a person sees.
 - Per line: copy (message + detail), **Copy for AI** on warnings and errors (entry + last 5 actions + engine + version as JSON), the crosshair that shows the card on the canvas — the buttons sit at the row's right edge on hover. **Copy visible** copies the filtered lines. "Doc JSON" dispatches `docs.printJson`. The **Actions** chip swaps the body for the kernel action log.
-- **The text**: the body reads like a terminal — black, monospace, 13 px — one line per entry, `HH:MM:SS.mmm │ LEVEL │ tag │ text`, and the detail (a stack, a payload) printed right under it, indented under the same bar: nothing to click open. Levels colour the text (debug grey, info white, warn amber, error red). Too small on a 4K screen? Settings → Interface → Interface scale draws the whole app larger.
+- **The text**: the body reads like a terminal — black, monospace, 13 px — one line per entry, `HH:MM:SS.mmm │ LEVEL │ tag │ text`, and the detail (a stack, a payload) printed right under it, indented under the same bar: nothing to click open. A long detail shows its first 12 lines and a "… N more lines (copy the entry)" line; the copy buttons always carry the whole entry. Only the lines on screen are drawn, so a full ring costs what fits in the drawer. Levels colour the text (debug grey, info white, warn amber, error red). Too small on a 4K screen? Settings → Interface → Interface scale draws the whole app larger.
 
 ## Debugging recipes
 
@@ -66,6 +67,7 @@ Installed once by the app shell (`installLogBridge`). It narrates, at **debug** 
 | `terminal.clear` never clears the action log | Audit data lives in the kernel | One clear for both |
 | The filters are commands and `terminal.read` exists | I18, and an agent debugging the app needs the same view a person has | UI-only filters |
 | An `ErrorBoundary` around the canvas and the tabs writes render crashes to the Terminal and offers "Reload this surface" | A render error must not blank the window with nothing in the log | A single boundary around the whole shell (the bar and the Terminal would die with it) |
+| The log is a data service (`termLog`): two lanes, counters kept at push, one notification per frame; the drawer is WINDOWED with counted row heights (`termWindow.ts`) and memoized rows; the shell bar reads counters only | The old store copied the whole ring and re-rendered every line (details included) and re-measured the list for each new line, so the app slowed down with the session's age | A virtualization dependency (measured heights); a store with an entries array; per-line React updates |
 | The body reads like a terminal: black, mono 13 px, `time.ms │ LEVEL │ tag │ text`, the detail printed under its line, the buttons on hover at the row's edge | Lines must be readable on a 4K screen and a detail must not cost a click | A stacked head / message layout with an expander; a pop-out window |
 | "Copy for AI" bundles the entry, the last 5 actions, the engine and the version as JSON | One paste gives an agent everything it needs to diagnose the line | Copying the message alone |
 | The Chromium "ResizeObserver loop completed" window error is logged at debug | A benign re-layout notice must not dominate the error counts | Filtering it out entirely |

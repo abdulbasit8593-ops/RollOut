@@ -7,7 +7,7 @@ import { queueStats, submitJob } from "../src/plugins/gen-kit/jobQueue";
 import { setFlowConfig } from "../src/plugins/google-flow-nodes/config";
 import { flowTransport } from "../src/plugins/google-flow-nodes/client";
 import { isCancellation } from "../src/plugins/gen-kit/transport";
-import { useTerminal } from "../src/plugins/terminal/store";
+import { useTerminal, termLog } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";
 import { getTab, registerTab } from "../src/kernel/registry/ui";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
@@ -49,8 +49,8 @@ afterEach(async () => {
 });
 
 
-const errorEntries = () => useTerminal.getState().entries.filter((e) => e.level === "error");
-const infoLine = (re: RegExp) => useTerminal.getState().entries.some((e) => e.level === "info" && re.test(e.text));
+const errorEntries = () => termLog.entries().filter((e) => e.level === "error");
+const infoLine = (re: RegExp) => termLog.entries().some((e) => e.level === "info" && re.test(e.text));
 
 /** A registry on its own hub with a controllable clock. */
 function makeRegistry() {
@@ -460,7 +460,7 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     const recent = runRegistry.getRuns().recent.find((r) => r.runId === active.runId);
     expect(recent?.status).toBe("cancelled");
     // every queue line for this job carries the run id (F10)
-    const queueLines = useTerminal.getState().entries.filter((e) => e.tag === "queue" && e.ctx?.nodeId === card.id);
+    const queueLines = termLog.entries().filter((e) => e.tag === "queue" && e.ctx?.nodeId === card.id);
     expect(queueLines.length).toBeGreaterThanOrEqual(2);
     for (const l of queueLines) expect(l.ctx?.runId).toBe(active.runId);
     expect(useApp.getState().queuePending).toBe(0);
@@ -492,7 +492,7 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     expect(recent.map((r) => r.status).sort()).toEqual(["cancelled", "done"]);
     expect(recent.find((r) => r.status === "cancelled")?.startedAt).toBeUndefined(); // never started
     // F10 on the placeholder path too: every queue line of this batch carries the run id
-    const lines = useTerminal.getState().entries.filter((e) => e.tag === "queue" && e.ctx?.nodeId);
+    const lines = termLog.entries().filter((e) => e.tag === "queue" && e.ctx?.nodeId);
     expect(lines.length).toBeGreaterThanOrEqual(3);
     for (const l of lines) expect(l.ctx?.runId).toMatch(/^run_/);
   });

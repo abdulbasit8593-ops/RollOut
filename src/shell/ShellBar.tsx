@@ -4,25 +4,23 @@
  * with the unseen-error badge, the live error / warning counts (a click
  * opens the drawer on that level), the last line the app wrote, the pending
  * work, the engine chip and the version. The drawer itself is the Terminal
- * plugin's `shell-bottom` panel, mounted right above this bar.
+ * plugin's `shell-bottom` panel, mounted right above this bar. It reads the
+ * log's COUNTERS only (termLog, O(1)) — never the lines.
  */
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
 import { useApp } from "../state/appStore";
-import { useTerminal, type TermLevel } from "../plugins/terminal/store";
+import { useTermCounts, useTerminal, useUnseenErrors, type TermLevel } from "../plugins/terminal/store";
 import { hasCommand, run } from "../commands/ui";
 import { EngineChip } from "../plugins/gen-kit/EngineChip";
 
 export function ShellBar() {
   const open = useTerminal((s) => s.open);
-  const unseen = useTerminal((s) => s.unseenErrors);
-  const entries = useTerminal((s) => s.entries);
+  const unseen = useUnseenErrors();
+  const { error: errors, warn: warns, last } = useTermCounts(); // O(1) counters, at most one re-render per frame
   const pending = useApp((s) => s.queuePending);
-  const errors = entries.reduce((n, e) => n + (e.level === "error" ? 1 : 0), 0);
-  const warns = entries.reduce((n, e) => n + (e.level === "warn" ? 1 : 0), 0);
-  const last = entries.length ? entries[entries.length - 1] : null;
   const can = hasCommand("terminal.toggle"); // the drawer is a plugin: no plugin, the door says so
   const openAt = (level: TermLevel | "all") => {
     void run("terminal.toggle", { open: true });

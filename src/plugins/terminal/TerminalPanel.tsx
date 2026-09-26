@@ -16,11 +16,18 @@
  * Per line: the copy button, "Copy for AI" on warnings and errors (entry +
  * last 5 actions + engine + version), the crosshair that shows the card on
  * the canvas; the detail (stacks, payloads) prints right under the line.
- * "Copy visible" copies the filtered lines. Autoscroll only while pinned to
- * the bottom. 2026-09-20: the body reads like a terminal — black, mono,
- * `time │ LEVEL │ tag │ text`, larger type (the user is on a 4K screen).
+ * "Copy visible" copies the filtered lines. The body reads like a terminal —
+ * black, mono, `time │ LEVEL │ tag │ text`.
+ *
+ * The body is WINDOWED (the canvas rebuild, R6): the lines come from
+ * `termLog` (at most one notification per frame), every row's height is
+ * counted from its text (`termWindow.ts` — monospace, a fixed line height,
+ * character wrapping), and only the rows on screen (plus an overscan) render,
+ * as memoized `TermLine`s — a detail exists only while its row is on screen.
+ * Pinned to the bottom, the body scrolls to the counted total height; nothing
+ * here asks the layout how tall the list is.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { BracketsCurlyIcon } from "@phosphor-icons/react/dist/csr/BracketsCurly";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CopySimpleIcon } from "@phosphor-icons/react/dist/csr/CopySimple";
@@ -30,7 +37,8 @@ import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindo
 import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ClipboardTextIcon } from "@phosphor-icons/react/dist/csr/ClipboardText";
-import { channelsOf, formatEntry, TOPICS, useTerminal, visibleEntries, type TermEntry, type TermFilter } from "./store";
+import { formatEntry, termLog, TOPICS, useTermChannels, useTermCounts, useTerminal, useTermVersion, visibleEntries, type TermEntry, type TermFilter } from "./store";
+import { detailLines, layoutRows, levelCol, tagCol, TERM_LINE_H, windowAt } from "./termWindow";
 import { engineBanner } from "../gen-kit/engine";
 import { useApp } from "../../state/appStore";
 import { ActionsPanel } from "./ActionsPanel";
@@ -67,30 +75,14 @@ const FILTERS: { id: TermFilter; label: string }[] = [
   { id: "error", label: "Error" },
 ];
 
-/** the level, padded to the column (pure) */
-export function levelCol(level: string): string {
-  return level.toUpperCase().padEnd(5, " ");
-}
-/** the tag, cut / padded to the column (pure) */
-export function tagCol(tag: string, width = 10): string {
-  return (tag.length > width ? tag.slice(0, width - 1) + "…" : tag).padEnd(width, " ");
-}
-/** the detail block indented under its line, every line marked (pure) */
-export function detailBlock(detail: string): string {
-  return detail
-    .replace(/\s+$/, "")
-    .split("\n")
-    .map((l) => `             │      ${l}`)
-    .join("\n");
-}
-
 /**
- * 2026-09-20: one entry = one text line, the way a terminal prints it —
+ * One entry = one text line, the way a terminal prints it —
  * `time │ LEVEL │ tag        │ text` — and its detail (a stack, a payload)
- * right under it, always, indented under the same bar: nothing to click open.
+ * right under it, indented under the same bar. The row's height is the
+ * counted one (`height`), so the window's arithmetic and the screen agree.
  * The copy / Copy-for-AI / crosshair buttons sit at the row's right edge on hover.
  */
-function TermLine({ e }: { e: TermEntry }) {
+const TermLine = memo(function TermLine({ e, height }: { e: TermEntry; height: number }) {
   const [copied, setCopied] = useState(false);
 
   const onCopy = async (ev: MouseEvent) => {
@@ -128,7 +120,7 @@ function TermLine({ e }: { e: TermEntry }) {
     : undefined;
 
   return (
-    <div className={`term-line lv-${e.level}`}>
+    <div className={`term-line lv-${e.level}`} style={{ height }}>
       <pre className="term-row">
         <span className="term-time">{e.time}</span>
         <span className="term-sep"> │ </span>
@@ -141,7 +133,7 @@ function TermLine({ e }: { e: TermEntry }) {
           {e.text}
         </span>
       </pre>
-      {e.detail && <pre className="term-detail">{detailBlock(e.detail)}</pre>}
+      {e.detail && <pre className="term-detail">{detailLines(e.detail).join("\n")}</pre>}
       <span className="term-actions">
         {showNode && (
           <button className="term-copy always ico-btn" title="Show this card on the canvas" onClick={showNode}>
@@ -159,36 +151,98 @@ function TermLine({ e }: { e: TermEntry }) {
       </span>
     </div>
   );
+});
+
+/** the characters in the hidden probe that measures one monospace column */
+const PROBE = "0".repeat(64);
+/** a body not measured yet: a guess that is corrected on the first resize callback */
+const FALLBACK = { w: 960, h: 240, charW: 8 };
+/** within this many px of the bottom counts as pinned */
+const PIN_SLACK = 24;
+
+/** The windowed body: only the rows a scroll position shows render; heights are counted, never measured. */
+function TermBody({ visible, empty }: { visible: readonly TermEntry[]; empty: string }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLSpanElement>(null);
+  const [box, setBox] = useState(FALLBACK);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [pinned, setPinned] = useState(true);
+
+  // the body's content box and one column's width: read on resize only (never per line)
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((recs) => {
+      const r = recs[recs.length - 1].contentRect;
+      const probeW = probeRef.current?.getBoundingClientRect().width ?? 0;
+      const charW = probeW > 0 ? probeW / PROBE.length : FALLBACK.charW;
+      setBox((b) => (b.w === r.width && b.h === r.height && b.charW === charW ? b : { w: r.width, h: r.height, charW }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const cols = Math.max(20, Math.floor(box.w / box.charW));
+  const offsets = useMemo(() => layoutRows(visible, cols), [visible, cols]);
+  const totalH = offsets[offsets.length - 1];
+  const viewTop = pinned ? Math.max(0, totalH - box.h) : scrollTop;
+  const win = windowAt(offsets, viewTop, box.h);
+  const shown = visible.slice(win.start, win.end);
+
+  // pinned to the bottom: scroll to the counted total (the browser clamps it)
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (el && pinned) el.scrollTop = totalH;
+  }, [pinned, totalH, box.h]);
+
+  const onScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const st = el.scrollTop;
+    setScrollTop(st);
+    setPinned(st + box.h >= totalH - PIN_SLACK);
+  };
+
+  return (
+    <div className="term-body" ref={bodyRef} onScroll={onScroll} style={{ lineHeight: `${TERM_LINE_H}px` }}>
+      {/* one row's font, unwrapped: its width / PROBE.length is one column (measured on resize only) */}
+      <div className="term-line term-probe-line" aria-hidden="true">
+        <pre className="term-row">
+          <span ref={probeRef}>{PROBE}</span>
+        </pre>
+      </div>
+      {win.padTop > 0 && <div style={{ height: win.padTop }} />}
+      {shown.map((e, i) => (
+        <TermLine key={e.id} e={e} height={offsets[win.start + i + 1] - offsets[win.start + i]} />
+      ))}
+      {win.padBottom > 0 && <div style={{ height: win.padBottom }} />}
+      {visible.length === 0 && <div className="term-empty">{empty}</div>}
+    </div>
+  );
 }
 
 const HEIGHT_KEY = "terminal-h";
 const DEFAULT_H = 260;
 const MIN_H = 140;
 
-export function TerminalPanel() {
-  const open = useTerminal((s) => s.open);
-  const entries = useTerminal((s) => s.entries);
+function TerminalDrawer() {
   const filter = useTerminal((s) => s.filter);
   const channel = useTerminal((s) => s.channel);
   const topic = useTerminal((s) => s.topic);
   const query = useTerminal((s) => s.query);
+  const version = useTermVersion();
+  const counts = useTermCounts();
+  const channels = useTermChannels();
   const [tab, setTab] = useState<"log" | "actions">("log");
   const [draft, setDraft] = useState(query);
   const [copiedAll, setCopiedAll] = useState(false);
   const actionCount = useSyncExternalStore(commandBus.actionLog.subscribe, () => commandBus.actionLog.entries().length, () => 0);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const pinnedRef = useRef(true);
   const drag = useRef<{ y: number; h: number } | null>(null);
   const manualH = useApp((s) => s.inspectorW[HEIGHT_KEY] ?? null);
 
-  const visible = visibleEntries({ entries, filter, channel, topic, query });
-  const channels = channelsOf(entries);
-  const errorCount = entries.reduce((n, e) => (e.level === "error" ? n + 1 : n), 0);
-
-  // Announce where pixels come from, once per app session, in plain words.
-  useEffect(() => {
-    useTerminal.getState().push("info", "gen", engineBanner());
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the key: termLog.entries() is one array per version
+  const visible = useMemo(() => visibleEntries({ entries: termLog.entries(), filter, channel, topic, query }), [version, filter, channel, topic, query]);
+  const errorCount = counts.error;
 
   // the search box commits after a pause — a filter per keystroke over 2500 lines is wasted work
   useEffect(() => {
@@ -198,21 +252,8 @@ export function TerminalPanel() {
   }, [draft, query]);
   useEffect(() => setDraft(query), [query]);
 
-  // Autoscroll only while the user is pinned to the bottom.
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
-  }, [visible.length, open]);
-
-  if (!open) return null;
   const maxH = typeof window !== "undefined" ? Math.round(window.innerHeight * 0.7) : 600;
   const panelH = manualH != null ? Math.min(maxH, Math.max(MIN_H, manualH)) : DEFAULT_H;
-
-  const onScroll = () => {
-    const el = bodyRef.current;
-    if (!el) return;
-    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-  };
 
   const copyVisible = async () => {
     if (await copyText(visible.map(formatEntry).join("\n"))) {
@@ -245,9 +286,7 @@ export function TerminalPanel() {
         <span className="term-title with-glyph">
           <TerminalWindowIcon size={13} /> Terminal
         </span>
-        <em>
-          {narrowed ? `${visible.length} of ${entries.length}` : entries.length}
-        </em>
+        <em>{narrowed ? `${visible.length} of ${counts.total}` : counts.total}</em>
         <span className="grow" />
         <button className="chip-btn ico-btn" title="Copy every visible line (message + detail)" onClick={() => void copyVisible()}>
           {copiedAll ? <CheckIcon size={11} weight="bold" /> : <ClipboardTextIcon size={11} />} Copy visible
@@ -299,16 +338,19 @@ export function TerminalPanel() {
           {actionCount > 0 && <b>{actionCount}</b>}
         </button>
       </div>
-      {tab === "actions" ? (
-        <ActionsPanel />
-      ) : (
-        <div className="term-body" ref={bodyRef} onScroll={onScroll}>
-          {visible.map((e) => (
-            <TermLine key={e.id} e={e} />
-          ))}
-          {visible.length === 0 && <div className="term-empty">{entries.length === 0 ? "The app narrates its work here." : "No lines match these filters."}</div>}
-        </div>
-      )}
+      {tab === "actions" ? <ActionsPanel /> : <TermBody visible={visible} empty={counts.total === 0 ? "The app narrates its work here." : "No lines match these filters."} />}
     </section>
   );
+}
+
+export function TerminalPanel() {
+  const open = useTerminal((s) => s.open);
+
+  // Announce where pixels come from, once per app session, in plain words.
+  useEffect(() => {
+    termLog.push("info", "gen", engineBanner());
+  }, []);
+
+  // closed: nothing below subscribes to the log, so a busy moment costs the drawer nothing
+  return open ? <TerminalDrawer /> : null;
 }
