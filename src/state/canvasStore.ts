@@ -25,7 +25,7 @@ import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, t
 import { noteSnapshot } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { perf } from "../debug/perf";
-import { poolIds } from "../kernel/media/pool";
+import { bindCanvasIndex } from "./canvasIndex";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
@@ -416,6 +416,11 @@ export function cascadeFrom(pos: XYPosition, nodes: Node[]): XYPosition {
 
 export const canvasStore = createCanvasStore();
 
+// Rebuild step C2a: the graph index is the FIRST subscriber, so every later subscriber (and every handler)
+// reads a current `canvasIndex.current()`. It is also the one studio.poolChanged announcer (the ready-media
+// id set, compared on structure changes only — never a poolIds scan per drag frame).
+bindCanvasIndex(canvasStore);
+
 // Phase 3: the ONE canvas the app shows announces "rev moved" — throttled
 // (drags fire per pointer move, C9), gated on a stable id (loadDoc sets rev
 // back to 0 and changes the id; reset() clears it; the createCanvasStore()
@@ -439,19 +444,3 @@ canvasStore.subscribe((s, prev) => {
 export function useCanvas<T>(selector: (s: CanvasState) => T): T {
   return useZustand(canvasStore, selector);
 }
-
-// Phase 5 (G11): the Studio pool — the ready videos on the open canvas — announces its id
-// set whenever it changes (ids only, throttled per canvas; a switch flushes the old key).
-let lastPoolKey: string | null = null; // null = "nothing announced yet for this canvas", so an EMPTY pool after a switch still announces
-canvasStore.subscribe((s, prev) => {
-  if (prev.id && s.id !== prev.id) {
-    eventHub.flushThrottledKey(`studio.poolChanged:${prev.id}`);
-    lastPoolKey = null;
-  }
-  if (!s.id || s.nodes === prev.nodes) return;
-  const ids = poolIds(s.nodes);
-  const key = ids.join(",");
-  if (key === lastPoolKey) return;
-  lastPoolKey = key;
-  eventHub.emitThrottled(`studio.poolChanged:${s.id}`, "studio.poolChanged", { canvasId: s.id, nodeIds: ids }, { canvasId: s.id }, 100);
-});

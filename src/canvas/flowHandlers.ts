@@ -4,6 +4,10 @@
  * (canvasStore / useApp .getState(), getRf()), so its identity never changes and
  * a store write never hands React Flow a new prop.
  *
+ * A handler that needs a card or an edge reads the graph index
+ * (`canvasIndex.current()`: nodeById, edgeById, edgesByNode, selectedIds, keys)
+ * — never a scan of `getState().nodes` (rebuild step C2a).
+ *
  * The gesture state the handlers share (the note being dragged from, the card a
  * drag started on, the selection before a Shift-click) is module state: only one
  * FlowCanvas exists at a time (FlowCanvas warns in development on a second mount).
@@ -11,6 +15,7 @@
 import type { Connection, Edge, Node, NodeChange, EdgeChange, ReactFlowInstance, Viewport } from "@xyflow/react";
 import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
+import { canvasIndex } from "../state/canvasIndex";
 import { dispatch } from "../kernel/commands/bus";
 import { hasCommand, run } from "../commands/ui";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
@@ -50,14 +55,30 @@ export function bindFlowStore(store: SelectionBoxStore): () => void {
 
 /** The dashed group box shows only around MORE than one selected card. */
 export function correctSelectionBox(): void {
-  const count = canvasStore.getState().nodes.reduce((k, n) => (n.selected ? k + 1 : k), 0);
-  flowStore?.setState({ nodesSelectionActive: count > 1 });
+  flowStore?.setState({ nodesSelectionActive: canvasIndex.current().keys.selectedCount > 1 });
+}
+
+/**
+ * React Flow clears its selection box on a node click; the rule is re-asserted on EVERY change of the selected
+ * ids (removals included) by the graph index's subscription — synchronously, right after the store write that
+ * changed them, outside React (rebuild step C2a; onSelectionEnd runs the same rule for a rubber band).
+ * FlowCanvas installs it once, after bindFlowStore; the returned function removes it.
+ */
+export function installSelectionBoxRule(): () => void {
+  let last = canvasIndex.current().keys.selectedKey;
+  correctSelectionBox();
+  return canvasIndex.subscribe(() => {
+    const key = canvasIndex.current().keys.selectedKey;
+    if (key === last) return;
+    last = key;
+    correctSelectionBox();
+  });
 }
 
 /** capture-phase pointerdown on the window: remember the selection before the click (Shift-click toggling) */
 export function installPreSelection(): () => void {
   const onDown = () => {
-    preSelection = new Set(canvasStore.getState().nodes.filter((n) => n.selected).map((n) => n.id));
+    preSelection = new Set(canvasIndex.current().selectedIds);
   };
   window.addEventListener("pointerdown", onDown, true);
   return () => window.removeEventListener("pointerdown", onDown, true);
@@ -130,7 +151,7 @@ export function onPaneContextMenu(e: React.MouseEvent | MouseEvent): void {
 }
 
 export function onConnectStart(_e: unknown, params: { nodeId: string | null }): void {
-  const src = canvasStore.getState().nodes.find((n) => n.id === params.nodeId);
+  const src = params.nodeId ? canvasIndex.current().nodeById.get(params.nodeId) : undefined;
   connectFrom = src?.type === "text" ? params.nodeId ?? null : null;
   if (connectFrom) document.body.classList.add("noting");
 }
@@ -143,9 +164,11 @@ export function onConnectEnd(event: MouseEvent | TouchEvent): void {
   // forgiving notes: dropping anywhere ON a node attaches to it
   const el = (event.target as Element | null)?.closest?.(".react-flow__node");
   const tid = el?.getAttribute("data-id");
-  const already = canvasStore.getState().edges.some(
-    (x) => x.source === from && x.target === tid && (x.data as { kind?: string } | undefined)?.kind === "note",
-  );
+  const idx = canvasIndex.current();
+  const already = (idx.edgesByNode.get(from) ?? []).some((eid) => {
+    const x = idx.edgeById.get(eid);
+    return !!x && x.source === from && x.target === tid && (x.data as { kind?: string } | undefined)?.kind === "note";
+  });
   if (tid && tid !== from && !already) {
     void dispatch("canvas.connect", { source: from, sourceHandle: "note-out", target: tid, targetHandle: "note" });
   }
@@ -182,7 +205,7 @@ export function onNodeDragStop(e: unknown, node: Node): void {
   if (!start || start.id !== node.id) return;
   const x = me.clientX;
   const y = me.clientY;
-  const ids = node.selected ? canvasStore.getState().nodes.filter((n) => n.selected).map((n) => n.id) : [node.id];
+  const ids = node.selected ? [...canvasIndex.current().selectedIds] : [node.id];
   const restore = () => canvasStore.getState().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => (n.id === node.id ? { ...n, position: { x: start.x, y: start.y } } : n)) }), { snapshot: false });
   // 2026-09-18: the lanes' BOX decides (the dragged card itself sits under the pointer, so elementFromPoint never saw the lanes)
   const lanes = document.querySelector<HTMLElement>(".canvas-tl-open .tl-lanes");
@@ -196,7 +219,7 @@ export function onNodeDragStop(e: unknown, node: Node): void {
   if (hasCommand("seq.addTo")) {
     const hit = document.elementsFromPoint(x, y).map((el) => (el as HTMLElement).closest?.(".react-flow__node")).find((el) => el && !ids.includes((el as HTMLElement).dataset.id ?? "")) as HTMLElement | undefined;
     const targetId = hit?.dataset.id;
-    const target = targetId ? canvasStore.getState().nodes.find((n) => n.id === targetId) : undefined;
+    const target = targetId ? canvasIndex.current().nodeById.get(targetId) : undefined;
     if (target && typeof (target.data as { sequenceId?: unknown }).sequenceId === "string") {
       restore();
       void run("seq.addTo", { nodeIds: ids, sequenceNodeId: target.id });

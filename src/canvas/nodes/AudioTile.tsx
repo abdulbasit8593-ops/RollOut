@@ -12,7 +12,7 @@ import { drawWave } from "../../media/AudioView";
 import { handleOf } from "../../kernel/media/pool";
 import { usePlayhead } from "../../inspector/liveEdit";
 import { useApp } from "../../state/appStore";
-import { useCanvas } from "../../state/canvasStore";
+import { useNodeFacts } from "../../state/useCanvasIndex";
 import { clipDuration } from "../../media/editSchema";
 
 export function AudioTile({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
@@ -21,7 +21,7 @@ export function AudioTile({ nodeId, data }: { nodeId: string; data: Record<strin
   const duration = clipDuration(d) ?? 0;
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const selected = useCanvas((s) => !!s.nodes.find((n) => n.id === nodeId)?.selected);
+  const selected = useNodeFacts(nodeId).selected; // the graph index (rebuild step C2a): no scan of every card per store write
   const inspected = useApp((s) => s.inspectorOpen) && selected;
   const t = usePlayhead((s) => (inspected ? Math.round(s.t * 10) / 10 : 0)); // ten redraws a second at most
   useEffect(() => {

@@ -4,13 +4,12 @@
  * input on the left, an output on the right, Run, and the floating settings
  * pill underneath: [1x] [Model ⌄] [9:16 ⌄] | [copy] [delete].
  */
-import { memo, useEffect, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { NoteAnchor, NoteBadge } from "./noteBits";
 import { BookOpen, ChevronDown, Copy, Image as ImageIcon, ImagePlus, Trash2 } from "lucide-react";
-import type { Aspect, Batch, FlowEdgeData, GenNodeData, ModelId } from "../../types";
-import { useCanvas } from "../../state/canvasStore";
+import type { Aspect, Batch, GenNodeData, ModelId } from "../../types";
+import { useNodeFacts } from "../../state/useCanvasIndex";
 import { useApp } from "../../state/appStore";
 import { ASPECTS, cycleBatch, DEFAULT_ASPECT, DEFAULT_BATCH, modelById } from "../../plugins/gen-kit/catalog";
 import { hasCommand, run } from "../../commands/ui";
@@ -37,20 +36,10 @@ function ImageGenNodeInner({ id, data, selected }: NodeProps) {
     useApp.getState().setFocusPrompt(null);
   }, [focusPromptId, id]);
 
-  // Names of attached reference images, for the @ popup + the refs chip.
-  // useShallow: the selector builds a fresh array each call, so compare its
-  // CONTENTS — without this, React sees a "new snapshot" every check and
-  // re-renders forever (Maximum update depth exceeded).
-  const refNames = useCanvas(
-    useShallow((s) => {
-      const ids = s.edges
-        .filter((e) => e.target === id && (e.data as FlowEdgeData | undefined)?.kind === "ref")
-        .map((e) => e.source);
-      return s.nodes
-        .filter((n) => ids.includes(n.id))
-        .map((n) => String((n.data as { name?: string }).name ?? "image"));
-    }),
-  );
+  // Names of attached reference images, for the @ popup + the refs chip: the graph index's facts
+  // (rebuild step C2a), collected once per structure change — this card re-renders only when ITS refs change.
+  const { refs } = useNodeFacts(id);
+  const refNames = useMemo(() => refs.names.map((n) => n ?? "image"), [refs.names]);
 
   // Close dropdowns on any click outside this node.
   useEffect(() => {

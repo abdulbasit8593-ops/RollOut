@@ -7,13 +7,12 @@
  *     one image each); ingredients mode: ONE blue input taking many refs
  *     (images always; videos too when the model's capabilities allow them)
  */
-import { memo, useEffect, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import { NoteAnchor, NoteBadge } from "./noteBits";
 import { BookOpen, ChevronDown, Clapperboard, Copy, ImagePlus, Layers, Trash2 } from "lucide-react";
-import type { FlowEdgeData, GenNodeData, VideoMode, VideoModelId } from "../../types";
-import { useCanvas } from "../../state/canvasStore";
+import type { GenNodeData, VideoMode, VideoModelId } from "../../types";
+import { useNodeFacts } from "../../state/useCanvasIndex";
 import { useApp } from "../../state/appStore";
 import { ASPECTS, DEFAULT_ASPECT,
   clampDuration,
@@ -55,32 +54,11 @@ function VideoGenNodeInner({ id, data, selected }: NodeProps) {
     useApp.getState().setFocusPrompt(null);
   }, [focusPromptId, id]);
 
-  // Attached references (for the @ popup + the refs chip). useShallow: the
-  // selector builds a fresh array each call — compare contents, not identity.
-  const refNames = useCanvas(
-    useShallow((s) => {
-      const ids = s.edges
-        .filter((e) => e.target === id && (e.data as FlowEdgeData | undefined)?.kind === "ref")
-        .map((e) => e.source);
-      return s.nodes
-        .filter((n) => ids.includes(n.id))
-        .map((n) => String((n.data as { name?: string }).name ?? "media"));
-    }),
-  );
-  const ingredientCount = useCanvas((s) =>
-    s.edges.filter(
-      (e) =>
-        e.target === id &&
-        (e.data as FlowEdgeData | undefined)?.kind === "ref" &&
-        !(e.data as FlowEdgeData | undefined)?.slot,
-    ).length,
-  );
-  const firstFilled = useCanvas((s) =>
-    s.edges.some((e) => e.target === id && (e.data as FlowEdgeData | undefined)?.slot === "first"),
-  );
-  const lastFilled = useCanvas((s) =>
-    s.edges.some((e) => e.target === id && (e.data as FlowEdgeData | undefined)?.slot === "last"),
-  );
+  // Attached references (for the @ popup + the refs chip) and the frame slots: the graph index's facts
+  // (rebuild step C2a), collected once per structure change — this card re-renders only when ITS inputs change.
+  const { refs } = useNodeFacts(id);
+  const refNames = useMemo(() => refs.names.map((n) => n ?? "media"), [refs.names]);
+  const { ingredientCount, firstFilled, lastFilled } = refs;
 
   useEffect(() => {
     if (!menu && !mentionOpen) return;

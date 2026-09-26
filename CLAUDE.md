@@ -338,14 +338,27 @@
   `src/canvas/canvasMenus.ts` (pinned by tests/canvasMenus.test.ts); a card
   never takes focus (`nodesFocusable: false`), Space is the keymap's alone
   (`panActivationKeyCode: null`), and the dashed group box shows only around
-  MORE than one selected card (`correctSelectionBox`, also run a microtask
-  after `onSelectionEnd`); the Inspector's
+  MORE than one selected card (`correctSelectionBox`, re-run by the graph
+  index's subscription on every selected-ids change and a microtask after
+  `onSelectionEnd`); ONE GRAPH INDEX (`src/state/canvasIndex.ts`, the one
+  derived-facts subscription to canvasStore, bound first): a change is
+  classified geometry / selection / structure — a drag frame builds nothing
+  and wakes only the moved ids, a rebuild reuses every equal object; cards
+  read `useNodeFacts(id)` (notes, stack, refs, inPorts, handlesUsed, source,
+  plugin `ext` via `registerNodeFacts`, selected), edges `useEdgeFacts(id)`,
+  panels `useNodeContent` / `useNodeData` / `useCanvasKey` /
+  `useStructureDerived` / `useNavigatorModel` (`src/state/useCanvasIndex.ts`),
+  handlers `canvasIndex.current()` (nodeById, edgeById, edgesByNode,
+  selectedIds, keys) — never a whole-graph selector or a
+  `getState().nodes.find` per card; the index is the one
+  `studio.poolChanged` announcer (tests/canvasIndex.test.ts holds it to the
+  P02 oracles on 200 graphs); the Inspector's
   Library section shows the full form for every media card (a card not in
   the Library is filed on the first commit — `DraftMetaForm`); the Words
   section is retired (the transcript card shows its words; the toolbar has
   Transcribe / Copy SRT / Save .srt by `hasCommand`); PERF RULE: never
   subscribe a heavy component to `s.nodes` (a drag replaces the array every
-  frame) — select ids as a joined string, or the one card's `data`; NEVER
+  frame) — read the graph index (a key, or the one card's facts / data); NEVER
   give `document.body` a class that a component also uses for itself (the
   strip's `canvas-tl-open` on the body sized the app to 300 px — the body
   class is `has-canvas-timeline`); waveform peaks are cached PER MEDIA URL

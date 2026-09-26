@@ -7,7 +7,8 @@
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, getStraightPath, type EdgeProps } from "@xyflow/react";
 import { X } from "lucide-react";
 import type { FlowEdgeData } from "../../types";
-import { canvasStore, useCanvas } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
+import { useEdgeFacts } from "../../state/useCanvasIndex";
 import { run } from "../../commands/ui";
 import { cssToken } from "../../theme/cssToken";
 import { useThemeVersion } from "../../theme/useThemeVersion";
@@ -21,20 +22,16 @@ export function FlowEdge(props: EdgeProps) {
   const data = (props.data ?? {}) as FlowEdgeData;
   const tone = data.tone ?? "normal";
 
-  // Clicking a node highlights every connection touching it.
-  const neighborSelected = useCanvas((s) => {
-    for (const n of s.nodes) {
-      if ((n.id === source || n.id === target) && n.selected) return true;
-    }
-    return false;
-  });
+  // Clicking a node highlights every connection touching it (the graph index's edge facts, rebuild step C2a:
+  // this edge re-renders only when one of ITS two cards is selected or deselected).
+  const { neighborSelected } = useEdgeFacts(id);
 
   // Notes float: a straight line from the text card's border to the target's
   // border, wherever the two sit — no S-bends from fixed handle positions.
   const floating = (() => {
-    const ns = canvasStore.getState().nodes;
-    const a = ns.find((n) => n.id === source);
-    const b = ns.find((n) => n.id === target);
+    const byId = canvasIndex.current().nodeById; // current after every store write (a drag frame swaps the moved entries)
+    const a = byId.get(source);
+    const b = byId.get(target);
     if (!a || !b) return null;
     const rect = (n: typeof a) => ({
       x: n.position.x,

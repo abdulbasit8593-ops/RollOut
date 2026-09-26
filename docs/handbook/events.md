@@ -100,7 +100,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | A name in a core namespace that is not in `EVENT_NAMES` warns in DEV | typos surface; plugin namespaces stay free | a hard error (plugins add names) |
 | The catalog is drift-tested against `EVENT_NAMES` | docs currency (I14) | trusting hand edits |
 | The log bridge narrates every event once, at debug level, skipping `SKIPPED_EVENTS` | everything shows in the Terminal; the ring evicts non-errors first so chatter never evicts an error | bridging `*` at info level; ad-hoc logging per feature |
-| `studio.poolChanged` is emitted by the canvas store only, ids only | one source of truth for the pool; a plugin re-emitting it would loop | plugins emitting it; handles in the payload |
+| `studio.poolChanged` is emitted by the canvas store's graph index only (`src/state/canvasIndex.ts`, compared on structure changes), ids only | one source of truth for the pool; a plugin re-emitting it would loop | plugins emitting it; handles in the payload |
 | `run.progress` is flushed before `run.finished` | a trailing note must never land after the end (F12) | letting the timer fire late |
 | The `onEdgeCreated` listeners run before hub subscribers of `canvas.edgeCreated` | the slot logic (evictions) must settle inside the same snapshot as the new edge (pinned by `tests/canvasEvents.test.ts`) | one delivery path |
 | `worker.statusChanged` is the ONE hub summary of worker traffic | raw NDJSON traffic would flood the hub and the Terminal | bridging `worker://event` wholesale |
