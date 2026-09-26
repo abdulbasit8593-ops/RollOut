@@ -112,6 +112,38 @@ function firstAbove(off: Float64Array, y: number): number {
   return lo;
 }
 
+/** a scrolled-up view's anchor: the row its top edge is in and how far into that row */
+export interface TermAnchor {
+  id: number;
+  dy: number;
+}
+
+/** the anchor of a scroll position (null for an empty list) */
+export function anchorAt(rows: readonly TermEntry[], offsets: Float64Array, scrollTop: number): TermAnchor | null {
+  if (rows.length === 0) return null;
+  const i = Math.min(rows.length - 1, Math.max(0, firstAbove(offsets, scrollTop) - 1));
+  return { id: rows[i].id, dy: scrollTop - offsets[i] };
+}
+
+/**
+ * Where a scrolled-up view must be after the rows changed (older lines left
+ * the full ring, the width changed) so its anchor row stays put — the
+ * browser's own scroll anchoring cannot do it, the spacers move. The rows are
+ * in id order; null when the anchor row is gone.
+ */
+export function anchoredScrollTop(rows: readonly TermEntry[], offsets: Float64Array, anchor: TermAnchor): number | null {
+  let lo = 0;
+  let hi = rows.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const id = rows[mid].id;
+    if (id === anchor.id) return offsets[mid] + anchor.dy;
+    if (id < anchor.id) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return null;
+}
+
 /** the rows a scroll position shows, with `overscanPx` more on both sides, and the spacers (padTop + rows + padBottom = totalH) */
 export function windowAt(offsets: Float64Array, scrollTop: number, viewportH: number, overscanPx = 360): TermWindow {
   const n = offsets.length - 1;

@@ -38,7 +38,7 @@ import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ClipboardTextIcon } from "@phosphor-icons/react/dist/csr/ClipboardText";
 import { formatEntry, termLog, TOPICS, useTermChannels, useTermCounts, useTerminal, useTermVersion, visibleEntries, type TermEntry, type TermFilter } from "./store";
-import { detailLines, layoutRows, levelCol, tagCol, TERM_LINE_H, windowAt } from "./termWindow";
+import { anchorAt, anchoredScrollTop, detailLines, layoutRows, levelCol, tagCol, TERM_LINE_H, windowAt, type TermAnchor } from "./termWindow";
 import { engineBanner } from "../gen-kit/engine";
 import { useApp } from "../../state/appStore";
 import { ActionsPanel } from "./ActionsPanel";
@@ -195,12 +195,26 @@ function TermBody({ visible, empty }: { visible: readonly TermEntry[]; empty: st
     if (el && pinned) el.scrollTop = totalH;
   }, [pinned, totalH, box.h]);
 
+  // scrolled up: the line at the top of the view stays put when older lines leave the full ring
+  // (the body's overflow-anchor is off — the spacers would fight the browser's own anchoring)
+  const anchor = useRef<TermAnchor | null>(null);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || pinned || !anchor.current) return;
+    const want = anchoredScrollTop(visible, offsets, anchor.current);
+    if (want == null || Math.abs(el.scrollTop - want) < 0.5) return;
+    el.scrollTop = want;
+    setScrollTop(el.scrollTop);
+  }, [visible, offsets, pinned]);
+
   const onScroll = () => {
     const el = bodyRef.current;
     if (!el) return;
     const st = el.scrollTop;
     setScrollTop(st);
-    setPinned(st + box.h >= totalH - PIN_SLACK);
+    const atBottom = st + box.h >= totalH - PIN_SLACK;
+    setPinned(atBottom);
+    anchor.current = atBottom ? null : anchorAt(visible, offsets, st);
   };
 
   return (

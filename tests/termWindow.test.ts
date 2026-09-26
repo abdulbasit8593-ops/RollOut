@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { TermEntry } from "../src/plugins/terminal/log";
-import { DETAIL_INDENT, DETAIL_LINE_MAX_CHARS, DETAIL_MAX_LINES, detailLines, headText, layoutRows, PREFIX_COLS, rowLines, TERM_LINE_H, windowAt, wrapLines } from "../src/plugins/terminal/termWindow";
+import { anchorAt, anchoredScrollTop, DETAIL_INDENT, DETAIL_LINE_MAX_CHARS, DETAIL_MAX_LINES, detailLines, headText, layoutRows, PREFIX_COLS, rowLines, TERM_LINE_H, windowAt, wrapLines } from "../src/plugins/terminal/termWindow";
 
 const entry = (over: Partial<TermEntry> = {}): TermEntry => ({ id: 1, time: "12:34:56.789", level: "info", tag: "gen", topic: "generation", text: "", ...over });
 
@@ -75,6 +75,18 @@ describe("layout and the window", () => {
     expect(bottom.padBottom).toBe(0);
     const mid = windowAt(off, 1000, viewportH, 0);
     expect(mid.end - mid.start).toBeLessThanOrEqual(Math.ceil(viewportH / TERM_LINE_H) + 1); // only what fits on screen
+  });
+
+  it("a scrolled-up view keeps its top line when older lines leave the ring (the anchor survives the shift)", () => {
+    const st = off[40] + 7; // 7 px into row 40
+    const a = anchorAt(rows, off, st);
+    expect(a).toEqual({ id: rows[40].id, dy: 7 });
+    const after = rows.slice(3); // the three oldest lines were evicted
+    const offAfter = layoutRows(after, cols);
+    expect(anchoredScrollTop(after, offAfter, a!)).toBe(offAfter[37] + 7);
+    expect(anchoredScrollTop(after, offAfter, a!)).toBe(st - (off[3] - off[0])); // moved up by exactly what left
+    expect(anchoredScrollTop(rows.slice(41), layoutRows(rows.slice(41), cols), a!)).toBeNull(); // the anchor itself left
+    expect(anchorAt([], layoutRows([], cols), 0)).toBeNull();
   });
 
   it("an empty list is an empty window", () => {
