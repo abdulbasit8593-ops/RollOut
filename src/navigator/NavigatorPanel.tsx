@@ -43,6 +43,8 @@ import { log } from "../plugins/terminal/store";
 import { searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavRow } from "./selector";
 import { useNodeStatus } from "../canvas/status/useNodeStatus";
 import { nodeStatusPresentation } from "../canvas/status/presentation";
+import { highlightSegments } from "./highlight";
+import { ROW_H, WINDOW_THRESHOLD, scrollToRow, windowRows } from "./windower";
 
 /** A row's status dot: one node's run (per-node subscription) + the lastRun the row holds, through the one presentation. */
 const NavStatusDot = memo(function NavStatusDot({ row }: { row: NavRow }) {
@@ -51,8 +53,6 @@ const NavStatusDot = memo(function NavStatusDot({ row }: { row: NavRow }) {
   if (!s.show) return null;
   return <span className="navp-status" data-tone={s.tone} title={s.detail ? `${s.label} — ${s.detail}` : s.label} />;
 });
-import { highlightSegments } from "./highlight";
-import { ROW_H, WINDOW_THRESHOLD, scrollToRow, windowRows } from "./windower";
 
 const SEARCH_DEBOUNCE_MS = 60; // F10: never search at keystroke rate
 const BUDGET_MS = 2; // spec §4: the selector at 500 nodes
