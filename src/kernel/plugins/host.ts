@@ -13,7 +13,10 @@
  *   - `activate` is a state (`activating`): a deactivate that arrives while it
  *     is pending waits for it and then tears down;
  *   - `executeNode` runs a plugin node type's executor inside a kernel run that
- *     the kernel finishes whatever the executor does (done / failed / cancelled).
+ *     the kernel finishes whatever the executor does (done / failed / cancelled),
+ *     and SETTLES the card (settleNodeRun: its `lastRun`, on the canvas captured
+ *     at the start) before the run leaves the registry — so the card never shows
+ *     a gap between "running" and its outcome.
  */
 import { KernelError, toKernelError } from "../protocol/errors";
 import { assertEventName, type EventName } from "../protocol/events";
@@ -30,7 +33,8 @@ import { registerSettingsSection } from "../registry/settingsSections";
 import { registerInspectorPreview, registerInspectorSection } from "../registry/inspectorSections";
 import { openPluginDatabase } from "../services/pluginDb";
 import { activeTheme, registerTheme } from "../registry/themes";
-import type { Activate, BlobAccess, Deactivate, HostDeps, NodeLikeForExecutor, PluginContext, PluginStatus, PluginStatusKind, RunHandle, RunStartOpts } from "./context";
+import { settleNodeRun, type NodeOutcome } from "../runs/nodeOutcome";
+import type { Activate, BlobAccess, Deactivate, ExecuteNodeOpts, HostDeps, NodeLikeForExecutor, NodeRunResult, PluginContext, PluginStatus, PluginStatusKind, RunHandle, RunStartOpts } from "./context";
 
 export type { PluginStatus, PluginStatusKind } from "./context";
 
@@ -48,8 +52,12 @@ export interface PluginHost {
   unregister(id: string): Promise<void>;
   list(): PluginStatus[];
   contextOf(id: string): PluginContext | undefined;
-  /** Run a plugin node type's executor inside a kernel run under the owning plugin's id. */
-  executeNode(node: NodeLikeForExecutor): Promise<void>;
+  /**
+   * Run a plugin node type's executor inside a kernel run under the owning plugin's id, then settle
+   * the card (its `lastRun` on the canvas captured at the start). Resolves to the executor's result
+   * (undefined after a failure or a cancel, unless `rethrow`).
+   */
+  executeNode(node: NodeLikeForExecutor, opts?: ExecuteNodeOpts): Promise<NodeRunResult | undefined>;
   /** Tests only. */
   reset(): void;
 }
@@ -126,7 +134,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       assertLive();
       // the node standard: a card's run is captured on the canvas it was started on (never read at settle)
       const canvasId = opts?.canvasId ?? (opts?.nodeId ? (deps.openCanvasId?.() ?? undefined) : undefined);
-      const r = deps.runs.createRun({ kind, label, pluginId: id, nodeId: opts?.nodeId, canvasId, verb: opts?.verb, lane: opts?.lane, settles: opts?.settles });
+      const r = deps.runs.createRun({ kind, label, pluginId: id, nodeId: opts?.nodeId, canvasId, verb: opts?.verb, lane: opts?.lane, settles: opts?.settles, ...(opts?.commandId ? { commandId: opts.commandId } : {}) });
       const ac = new AbortController();
       let finished = false;
       const move = (to: "running" | "done" | "failed" | "cancelled", err?: unknown) => {
@@ -496,20 +504,52 @@ export function createPluginHost(deps: HostDeps): PluginHost {
 
     contextOf: (id) => entries.get(id)?.ctx,
 
-    async executeNode(node) {
+    async executeNode(node, opts = {}) {
       const ex = executorFor(node.type);
       if (!ex) throw new KernelError("NOT_FOUND", `No executor for node type "${node.type}".`, "Only node types registered by a plugin with an executor run through the host; core generators use the engine.");
       const e = entries.get(ex.pluginId);
       const ctx = e?.ctx;
       if (!e || !ctx || e.status !== "active") throw new KernelError("NOT_AVAILABLE", `Plugin "${ex.pluginId}" is not active.`, "Enable it in Settings → Plugins.");
-      // the executor's declared lane / verb (a worker-riding executor waits in `worker:<id>` — "Queued · N ahead")
-      const run = ctx.runs.start(`${ctx.namespace}.execute`, `${e.record.manifest.name}: ${node.id}`, { nodeId: node.id, lane: ex.runOpts?.lane, verb: ex.runOpts?.verb });
+      // the executor's declared lane / verb (a worker-riding executor waits in `worker:<id>` — "Queued · N ahead");
+      // the canvas is captured NOW (the caller's, else the open one) — the settle writes there, whatever is open then
+      const kind = `${ctx.namespace}.execute`;
+      const run = ctx.runs.start(kind, `${e.record.manifest.name}: ${node.id}`, {
+        nodeId: node.id,
+        lane: ex.runOpts?.lane,
+        verb: ex.runOpts?.verb,
+        ...(opts.canvasId ? { canvasId: opts.canvasId } : {}),
+        ...(opts.commandId ? { commandId: opts.commandId } : {}),
+      });
+      const settle = async (outcome: NodeOutcome, result?: NodeRunResult | void): Promise<void> => {
+        if (!run.canvasId) return; // a host without an open-canvas answer and no caller canvas: nothing to settle on
+        await settleNodeRun({
+          canvasId: run.canvasId,
+          nodeId: node.id,
+          outcome: { ...outcome, runId: run.runId, kind, ...(result?.note ? { note: result.note } : {}), ...(result?.resultNodeId ? { resultNodeId: result.resultNodeId } : {}) },
+          ...(result?.patch ? { patch: result.patch } : {}),
+        });
+      };
+      let result: NodeRunResult | void;
       try {
-        await ex.fn({ node, run, ctx });
-        run.done();
+        result = await ex.fn({ node, run, ctx });
       } catch (err) {
-        run.fail(err);
+        const ke = toKernelError(err);
+        const cancelled = run.signal.aborted || ke.code === "CANCELLED";
+        // the card first (its outcome replaces the live state without a gap), then the run
+        await settle(cancelled ? { status: "cancelled" } : { status: "failed", error: ke });
+        run.fail(err); // a no-op after a cancel (the run is cancelled already)
+        if (opts.rethrow) throw err;
+        return undefined;
       }
+      if (run.signal.aborted) {
+        // cancelled while the executor finished anyway: the run already reads cancelled — so does the card
+        await settle({ status: "cancelled" });
+        if (opts.rethrow) throw new KernelError("CANCELLED", "The run was cancelled.", `run ${run.runId}`);
+        return undefined;
+      }
+      await settle({ status: "done" }, result);
+      run.done();
+      return result ?? undefined;
     },
 
     reset() {

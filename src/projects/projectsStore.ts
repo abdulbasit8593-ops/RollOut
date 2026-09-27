@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
+import { onCanvasLane } from "../state/canvasLane";
 import { getStorage } from "../storage/storage";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
@@ -89,8 +90,11 @@ export const useProjects = create<ProjectsState>((set, get) => {
           // stamp every orphan canvas
           for (const meta of canvases) {
             if (meta.projectId) continue;
-            const doc = await getStorage().loadCanvas(meta.id);
-            if (doc && !doc.projectId) await getStorage().saveCanvas({ ...doc, projectId: project.id });
+            // C6: the canvas lane orders this load + save with every other canvas write
+            await onCanvasLane(async () => {
+              const doc = await getStorage().loadCanvas(meta.id);
+              if (doc && !doc.projectId) await getStorage().saveCanvas({ ...doc, projectId: project.id });
+            });
           }
           log("project", `migrated ${canvases.length} canvas(es) and ${docCount} document(s) into "My project"`);
         }

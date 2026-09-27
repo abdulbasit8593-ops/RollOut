@@ -521,6 +521,76 @@ describe("node types from plugins — executors run inside kernel runs (J13)", (
   });
 });
 
+describe("executeNode settles the card through the one terminal writer (C6)", () => {
+  const TOOL: PluginManifest = { id: "tool-gen", name: "Tool", version: "1.0.0", apiVersion: 1, namespace: "toolGen", contributes: {} };
+  const TOOL_NODE = {
+    id: "toolGen",
+    name: "Tool card",
+    category: "generators",
+    ports: [{ id: "out", dataType: "image", direction: "out", capacity: "many", label: "Out" }],
+    defaults: {},
+    agent: { description: "A card that runs." },
+    ui: { component: "ToolNode" },
+  } as const;
+
+  it("done carries the executor's note / resultNodeId / patch; a throw settles failed (message + code); a cancel settles cancelled; rethrow rethrows; the canvas is the one captured at start", async () => {
+    const { configureNodeOutcomeSink } = await import("../src/kernel/runs/nodeOutcome");
+    const h = harness();
+    const writes: { where: string; canvasId?: string; nodeId: string; set: Record<string, unknown>; del: string[]; liveAtWrite: boolean }[] = [];
+    configureNodeOutcomeSink({
+      openCanvasId: () => "c1",
+      applyOpen: (items) => {
+        for (const it of items) writes.push({ where: "open", nodeId: it.nodeId, set: it.set, del: it.del, liveAtWrite: !!h.runs.activeForNode(it.nodeId) });
+        return [];
+      },
+      applyClosed: async (canvasId, items) => {
+        for (const it of items) writes.push({ where: "closed", canvasId, nodeId: it.nodeId, set: it.set, del: it.del, liveAtWrite: !!h.runs.activeForNode(it.nodeId) });
+        return { where: "closed", missing: [] };
+      },
+    });
+    let mode: "ok" | "throw" | "wait" = "ok";
+    h.host.register(TOOL, (c) => {
+      c.nodeTypes.register(TOOL_NODE as never, { ToolNode: {} }, async ({ run, ctx }) => {
+        if (mode === "throw") ctx.settings.require("apiKey");
+        if (mode === "wait") await new Promise<void>((res) => run.onCancel(res));
+        return { note: "3 frames", resultNodeId: "res1", patch: { frames: 3, stale: undefined }, value: { frames: 3 } };
+      });
+    });
+    await h.host.activateAll();
+    try {
+      // done: the value comes back, the card's outcome is written BEFORE the run leaves the registry
+      expect(await h.host.executeNode({ id: "k1", type: "toolGen", data: {} })).toMatchObject({ value: { frames: 3 } });
+      expect(writes.at(-1)).toMatchObject({ where: "open", nodeId: "k1", set: { frames: 3, lastRun: { status: "done", kind: "toolGen.execute", note: "3 frames", resultNodeId: "res1", wrote: ["frames", "stale"] } }, del: ["stale"], liveAtWrite: true });
+      const runId = (writes.at(-1)!.set.lastRun as { runId: string }).runId;
+      expect(h.runs.getRun(runId)?.status).toBe("done");
+
+      // a caller-captured canvas that is not open → the closed-canvas write
+      await h.host.executeNode({ id: "k2", type: "toolGen", data: {} }, { canvasId: "c2" });
+      expect(writes.at(-1)).toMatchObject({ where: "closed", canvasId: "c2", nodeId: "k2", set: { lastRun: { status: "done" } } });
+
+      // a throw: failed with the KernelError's message and code; swallowed by default, rethrown on request
+      mode = "throw";
+      expect(await h.host.executeNode({ id: "k3", type: "toolGen", data: {} })).toBeUndefined();
+      expect(writes.at(-1)!.set.lastRun).toMatchObject({ status: "failed", code: "CONFIG_MISSING" });
+      expect(typeof (writes.at(-1)!.set.lastRun as { error: string }).error).toBe("string");
+      await expect(h.host.executeNode({ id: "k4", type: "toolGen", data: {} }, { rethrow: true })).rejects.toMatchObject({ code: "CONFIG_MISSING" });
+      expect(writes.at(-1)).toMatchObject({ nodeId: "k4", set: { lastRun: { status: "failed" } } });
+
+      // a cancel: the card reads cancelled (no error), whatever the executor returned after it
+      mode = "wait";
+      const p = h.host.executeNode({ id: "k5", type: "toolGen", data: {} }, { rethrow: true });
+      const live = h.runs.getRuns().active.find((r) => r.nodeId === "k5")!;
+      h.runs.cancelRun(live.runId);
+      await expect(p).rejects.toMatchObject({ code: "CANCELLED" });
+      expect(writes.at(-1)).toMatchObject({ nodeId: "k5", set: { lastRun: { status: "cancelled", runId: live.runId } } });
+      expect((writes.at(-1)!.set.lastRun as { error?: string }).error).toBeUndefined();
+      expect(writes.at(-1)!.set).not.toHaveProperty("frames"); // a cancelled run writes no result
+    } finally {
+      configureNodeOutcomeSink(null);
+    }
+  });
+});
+
 describe("the core plugins (P7.5) on a fresh host", () => {
   it("processes registers its tab through the host; a disabled core plugin registers but never activates", async () => {
     const { registerCorePlugins, CORE_PLUGINS } = await import("../src/plugins/registerCore");

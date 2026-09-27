@@ -162,4 +162,35 @@ describe("the worker's started line moves a transcription from Queued to Running
     await done;
     expect(runs.activeForNode("t1")).toBeUndefined();
   });
+
+  it("a transcription started on canvas A that ends after a switch to B lands in A's stored document: the word card AND the transcriber's Done (C6)", async () => {
+    const { getStorage } = await import("../src/storage/storage");
+    const { armNodeOutcomeSink } = await import("../src/state/nodeOutcomeSink");
+    const { laneIdle } = await import("../src/state/canvasLane");
+    armNodeOutcomeSink();
+    const { runs, t } = await setup();
+    const storage = getStorage();
+    await storage.saveCanvas(canvasStore.getState().serialize()); // canvas A as it was saved when the user left it
+    const done = host!.executeNode({ id: "t1", type: "py.transcribe", data: {} }); // the card's Run: canvas A captured now
+    await vi.waitFor(() => expect(t.submitted).toHaveLength(1));
+    // the user switches to canvas B while the worker runs
+    canvasStore.getState().loadDoc({ ...doc(), id: "c-b", name: "b", nodes: [{ id: "b1", type: "text", position: { x: 0, y: 0 }, data: { text: "B" } }] });
+    t.emit({ type: "started", taskId: t.submitted[0].taskId });
+    t.emit({ type: "result", taskId: t.submitted[0].taskId, ok: true, value: words });
+    const out = await done;
+    await laneIdle();
+    expect(out?.value).toMatchObject({ words: 1, language: "en" });
+    expect(runs.activeForNode("t1")).toBeUndefined();
+    // B is untouched
+    expect(canvasStore.getState().id).toBe("c-b");
+    expect(canvasStore.getState().nodes.map((n) => n.id)).toEqual(["b1"]);
+    // A's stored document has the word card, its result edge and the transcriber's outcome
+    const a = (await storage.loadCanvas("c-q"))!;
+    const card = a.nodes.find((n) => n.type === "py.transcript")!;
+    expect(card).toBeDefined();
+    expect(card.data).toMatchObject({ transcriberId: "t1", sourceNodeId: "v", language: "en" });
+    expect(a.edges.some((e) => e.source === "t1" && e.target === card.id)).toBe(true);
+    const lastRun = (a.nodes.find((n) => n.id === "t1")!.data as { lastRun?: unknown }).lastRun;
+    expect(lastRun).toMatchObject({ status: "done", kind: "py.execute", note: "1 words · en", resultNodeId: card.id });
+  });
 });

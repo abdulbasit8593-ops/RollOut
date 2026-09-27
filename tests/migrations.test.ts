@@ -10,7 +10,7 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 11", () => expect(SCHEMA_VERSION).toBe(11)); // 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 12", () => expect(SCHEMA_VERSION).toBe(12)); // 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
@@ -323,5 +323,50 @@ describe("migrations: v11 transient React Flow state is never document data", ()
     const doc = migrateDoc(base(11, [{ id: "a", type: "asset", position: { x: 0, y: 0 }, data: { kind: "image", status: "ready" } }]));
     const again = migrateDoc(doc);
     expect(again.nodes[0]).toBe(doc.nodes[0]);
+  });
+});
+
+describe("migrations: v12 declares the status standard's fields (stamp-only)", () => {
+  const v11 = (): CanvasDoc => ({
+    schemaVersion: 11,
+    id: "c-v11",
+    name: "v11",
+    viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [
+      { id: "a1", type: "asset", position: { x: 0, y: 0 }, data: { path: "C:/a.mp4", name: "a.mp4", kind: "video", status: "ready" } },
+      { id: "g1", type: "genVideo", position: { x: 400, y: 0 }, data: { genId: "gen1", status: "failed", error: "boom", seq: 1 } },
+      { id: "t1", type: "py.transcribe", position: { x: 800, y: 0 }, data: { status: "done", progressNote: "12 words · en" } },
+    ],
+    edges: [],
+    updatedAt: 5,
+  });
+
+  it("a v11 doc gains no lastRun / needsProbe / unreadable — and keeps its old words (the rewrite is a later version)", () => {
+    const out = migrateDoc(v11());
+    expect(out.schemaVersion).toBe(12);
+    for (const n of out.nodes) {
+      const d = n.data as Record<string, unknown>;
+      expect(d).not.toHaveProperty("lastRun");
+      expect(d).not.toHaveProperty("needsProbe");
+      expect(d).not.toHaveProperty("unreadable");
+    }
+    expect(out.nodes.map((n) => (n.data as { status?: string }).status)).toEqual(["ready", "failed", "done"]);
+    expect((out.nodes[1].data as { error?: string }).error).toBe("boom");
+  });
+
+  it("a v12 lastRun (and the media facts) survive byte for byte", () => {
+    const lastRun = { status: "done", at: 1700000000000, runId: "run_1", kind: "py.execute", note: "812 words · en", resultNodeId: "tx1", wrote: ["words", "@box"] };
+    const doc: CanvasDoc = {
+      ...v11(),
+      schemaVersion: 12,
+      nodes: [
+        { id: "t1", type: "py.transcribe", position: { x: 0, y: 0 }, data: { lastRun } },
+        { id: "a1", type: "asset", position: { x: 400, y: 0 }, data: { path: "C:/b.mp4", name: "b.mp4", kind: "video", needsProbe: true } },
+        { id: "a2", type: "asset", position: { x: 800, y: 0 }, data: { path: "C:/c.mp4", name: "c.mp4", kind: "video", unreadable: true, lastRun: { status: "failed", at: 3, error: "bad file", code: "INTERNAL" } } },
+      ],
+    };
+    const out = migrateDoc(structuredClone(doc));
+    expect(out.nodes.map((n) => n.data)).toEqual(doc.nodes.map((n) => n.data));
+    expect(JSON.stringify((out.nodes[0].data as { lastRun: unknown }).lastRun)).toBe(JSON.stringify(lastRun));
   });
 });

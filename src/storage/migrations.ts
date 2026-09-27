@@ -45,7 +45,12 @@
  * the one list `serialize()` also strips). Unconditional and idempotent, like
  * the zIndex strip; nothing else of a node or edge changes. The selection no
  * longer survives a reload (it is session state), and `measured` / `handles`
- * are re-derived by React Flow (and, later, by the declared geometry).
+ * are re-derived by React Flow (and, later, by the declared geometry) ·
+ * 12 = the node status standard's fields DECLARED (rebuild step C6): any node may carry `lastRun`
+ * (how its last run ended — `{ status, at, runId?, kind?, error?, code?, note?, resultNodeId?, wrote? }`,
+ * written only by settleNodeRun), `needsProbe` and `unreadable` (media facts). Stamp-only like v5 / v7 /
+ * v8 / v9: nothing here invents a value, and a stored `lastRun` passes through byte for byte. The old
+ * status words stay until the rewriting migration moves them into `lastRun`.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { INTERRUPTED_ERROR } from "../kernel/protocol/status";

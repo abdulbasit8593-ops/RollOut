@@ -75,7 +75,26 @@ A card's **live** state (queued, running, progress, stalled, unresponsive, cance
 - **`node.statusChanged`.** The registry announces the live moves of every card a run names — `queued` at create, `running` at start — with `recorded:false` and ctx `{ canvasId, nodeId, runId }`; a terminal move only for a run created with `settles:false` (its outcome stays a toast — the Flow upload / download). A settling owner announces the outcome itself after it recorded `lastRun`.
 - **The vocabulary** (`src/kernel/protocol/status.ts`): `NODE_STATUSES` = `idle` + the six run statuses; `TERMINAL_RUN_STATUSES`; `LastRunSchema` (the terminal outcome a card keeps: `status, at, runId?, kind?, error?, code?, note?, resultNodeId?, wrote?`); `RUN_OWNED_KEYS` (`lastRun`, `needsProbe`, `unreadable`) and `RETIRED_NODE_KEYS` (the old card words' keys). `nodeRunView(nodeId, run, lastRun, { hasMedia, orphan? })` (`src/kernel/runs/nodeView.ts`, pure) turns a card's run and outcome into the one view every surface reads: a live run, else the `lastRun` (a malformed one reads `unknown`, I20), else `interrupted` for an orphaned result card with no media, else `idle`.
 
-Until the writers convert, the generation and probe cards still carry their legacy words (`generating`, `ready`, …) and emit them on `node.statusChanged` without `recorded`; the gen engine's run names only its first card, so `run.cancel {nodeId}` keeps its stamped-`runId` fallback for the other cards of a batch.
+### Settling a card: the one terminal writer
+
+How a card's run ENDED is `node.data.lastRun`, and it has one writer: `settleNodeRun` (`src/kernel/runs/nodeOutcome.ts`, kernel, DOM-free):
+
+```ts
+settleNodeRun({ canvasId, nodeId, outcome: { status, runId?, kind?, error?, note?, resultNodeId? }, patch?, box? }): Promise<"open" | "closed" | "missing">
+settleNodeRuns(canvasId, items)   // a xN batch: ONE store commit, or ONE load + save of a closed canvas
+patchNodeAnywhere({ canvasId, nodeId, patch })   // a non-terminal background fact for a card that may sit on a closed canvas
+```
+
+- `canvasId` is the one **captured when the run started** (`RunHandle.canvasId`), never the one open at settle time. The canvas is open → one store commit through the background patch queue, **no undo snapshot**; it is not → its stored document is loaded, migrated, patched and saved inside the **canvas lane**; the canvas or the card is gone → `"missing"`, a debug line (tag `run`), never a throw.
+- `lastRun = { status, at, runId?, kind?, error? (the KernelError's message), code? (failed), note?, resultNodeId?, wrote? }`; `wrote` lists the `patch` keys (`@box` = the node's width / height) — what undo carries. `patch` is written atomically with the outcome; a value `undefined` deletes the key.
+- After the write it emits `node.statusChanged { nodeId, status, runId, recorded: true }` with ctx `{ canvasId, nodeId, runId }`.
+- The app side is the sink `src/state/nodeOutcomeSink.ts` (`armNodeOutcomeSink()` in initApp — injected, like the agent transport). The same sink receives the patch queue's patches captured for a canvas that is no longer open and writes them into that canvas's stored document.
+- **Undo keeps the current outcome** (I5): undo / redo restore user edits only — a restored card keeps the CURRENT `lastRun`, and when a settle happened in between (a different `runId` / `at`) the keys it `wrote` too (`src/state/outcomeCarry.ts`). A card the undo removed while its run was live gets its outcome from the store's ledger (256 per canvas, cleared on a load) when redo brings it back.
+- **Executors settle through the host.** `host.executeNode(node, { canvasId?, commandId?, rethrow? })` (what `gen.run` calls for a plugin node type — it passes the open canvas as the captured one) awaits the executor and settles the card BEFORE the run leaves the registry, so the card never shows a gap: `done` with the executor's `NodeRunResult` (`{ note?, resultNodeId?, patch?, value? }` — the Transcribe card returns "812 words · en" and its word card), `failed` with the error's message and code, `cancelled` when the run was cancelled. It resolves to the result (`value` is for the caller; `rethrow` rethrows after the settle).
+
+**The canvas lane** (`src/state/canvasLane.ts`, `onCanvasLane(fn)`) is ONE promise chain every `storage.loadCanvas` / `saveCanvas` in the app runs on — the autosave, the canvas open (whose swap also writes whatever settled onto the LEAVING canvas since its last save), create / duplicate / import / delete, the Documents canvas builder, the projects adoption, the closed-canvas settle. So a settle and a switch onto (or away from) its canvas are totally ordered. A lane callback may never await another lane call (a deadlock); `tests/canvasLane.test.ts` lists every call site and checks each sits inside a lane callback.
+
+Until the writers convert, the generation and probe cards still carry their legacy words (`generating`, `ready`, …) and emit them on `node.statusChanged` without `recorded`; the gen engine's run names only its first card, so `run.cancel {nodeId}` keeps its stamped-`runId` fallback for the other cards of a batch. The executor runs are the first settling writers.
 
 ## Reading a card's status (one presentation, read per node)
 
@@ -139,6 +158,10 @@ The `processes` core plugin (`src/plugins/processes/`, a tab contribution — `v
 | One active run per card; a second is `BUSY` | two runs racing for one card's status cannot both be shown truthfully; the caller learns how to cancel or wait | queueing the second run; last-writer-wins |
 | Runs begin `queued`; the owner calls `started()` when work really begins (the SDK starts on the first progress) | a task waiting behind a busy worker must read "Queued · N ahead", not "Running" | running at creation |
 | A run with cards needs its `canvasId`, captured at start | the outcome must land on the canvas the card lives on even after a tab switch | reading the open canvas at settle time |
+| `settleNodeRun` is the ONE writer of `lastRun` (and of `needsProbe` / `unreadable`), injected with the app's sink | one place decides where an outcome lands (open store, stored document, nowhere) and announces it once; the kernel stays store-free | each owner patching the open canvas (lost after a switch) |
+| Every canvas load / save runs on ONE lane | a closed-canvas settle and an open of that canvas can never interleave; the open writes what settled onto the leaving canvas in the same step as the swap | per-canvas locks; retries on conflict |
+| Undo keeps the current `lastRun` and the keys it wrote | an outcome is not a user edit — undo must never bring back a "working" picture | snapshotting at settle; letting undo erase results |
+| The host settles an executor's card before the run leaves the registry | the card goes from live straight to its outcome, with no frame of the old status | finishing the run first |
 | `activeForNode` hands out a cached frozen view; progress notifies only on a change the card would show | 400 cards subscribe per node with O(1) notifies and zero re-renders for invisible changes | a whole-registry subscription per card |
 | `ahead` is derived within a lane, never stored | the position changes whenever an earlier run leaves; deriving it cannot drift | a stored queue index |
 | `unresponsive` is a stored FLAG the owner sets, never a status | the worker verdict must not add transitions; heartbeats resuming clear it | a seventh status |

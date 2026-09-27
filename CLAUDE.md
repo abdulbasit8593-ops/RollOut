@@ -617,6 +617,33 @@
   fallback until the types declare it). The stale ticker
   (`src/canvas/status/staleTicker.ts`, armed in hostWiring) exists only while
   runs do — an idle app holds no timer.
+  C6 (the one terminal writer; invariant S; SCHEMA_VERSION 12 stamp-only —
+  `lastRun` / `needsProbe` / `unreadable` DECLARED, `RunOutcomeFields` in
+  src/types.ts): how a card's run ENDED is `node.data.lastRun`, written ONLY
+  by `settleNodeRun` / `settleNodeRuns` (`src/kernel/runs/nodeOutcome.ts`,
+  kernel, store-free) on the canvas CAPTURED at run start — through the app
+  sink `src/state/nodeOutcomeSink.ts` (`armNodeOutcomeSink()` in initApp):
+  the open canvas in ONE store write via the patch queue, no snapshot; a
+  closed canvas's stored document (load → migrate → patch → save) inside the
+  canvas LANE; gone → "missing", never a throw; then `node.statusChanged
+  {recorded:true}`. `patchNodeAnywhere` is the non-terminal sibling (no
+  event); `placeOnCanvas` puts a run's result card on its start canvas; the
+  app patch queue forwards a patch captured for a closed canvas to its
+  stored document (never drops it). EVERY `storage.loadCanvas` /
+  `saveCanvas` runs inside `onCanvasLane` (src/state/canvasLane.ts — one
+  promise chain; a lane callback NEVER awaits another lane call, so never
+  call `saveNow` / `switchToCanvas` / a settle inside one;
+  tests/canvasLane.test.ts lists every call site). The autosave serializes
+  INSIDE the lane (`takeUnsaved`); an open swaps documents in one
+  synchronous step with taking the leaving canvas's unsaved content
+  (`takeLeaving`) and writes it after; a deleted canvas is never written
+  again. Undo / redo keep every restored card's CURRENT `lastRun` + the keys
+  a settle in between `wrote` (`carrySettled`, src/state/outcomeCarry.ts;
+  the store's outcome ledger for a card undone while its run was live — I5).
+  `host.executeNode(node, { canvasId?, commandId?, rethrow? })` settles the
+  card BEFORE the run leaves the registry and resolves to the executor's
+  `NodeRunResult` (`{ note?, resultNodeId?, patch?, value? }`); `gen.run`
+  passes the open canvas; an executor never writes status into node data.
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a
@@ -658,8 +685,9 @@
   `redo()`, `serialize()`, `loadDoc()`, `reset()` and its own
   `updateNodeData` / `mutate`; the save
   (`writeCanvas`) flushes before it compares `rev`. A patch whose canvas is not the open one
-  is DROPPED with a Terminal debug line (tag `canvas`) — never applied to
-  another canvas. `hydrateAsset` is a wrapper over the queue. User-intent
+  is never applied to another canvas: the app queue FORWARDS it to that
+  canvas's stored document (C6; a queue without the handler drops it with a
+  Terminal debug line, tag `canvas`). `hydrateAsset` is a wrapper over the queue. User-intent
   writes (typing, a command handler) stay synchronous `updateNodeData`.
 - The save scheduler (the canvas rebuild, step C5; I6): WHEN the open
   canvas is written is `src/state/saveScheduler.ts` (pure, deps injected;

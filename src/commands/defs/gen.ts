@@ -64,7 +64,12 @@ export function registerGenCommands(bus: CommandBus): void {
     async ({ genId }, ctx) => {
       const n = requireNode(genId);
       // Phase 7 (J13): a plugin node type with an executor runs through the host, inside a kernel run under the plugin's id
-      if (hasExecutor(n.type)) return runExecutor({ id: n.id, type: n.type as string, data: n.data as Record<string, unknown> });
+      // the node status standard: the card settles on the canvas it was started on (captured here), whatever is open when it ends
+      if (hasExecutor(n.type)) {
+        const canvasId = canvasStore.getState().id ?? undefined;
+        await runExecutor({ id: n.id, type: n.type as string, data: n.data as Record<string, unknown> }, { ...(canvasId ? { canvasId } : {}), commandId: ctx.commandId });
+        return;
+      }
       requireGenerator(genId);
       const runCtx = { ...ctx.ctx, commandId: ctx.commandId, nodeId: genId };
       if (n.type === "flow.imageGen") await generateImages(genId, { ctx: runCtx });

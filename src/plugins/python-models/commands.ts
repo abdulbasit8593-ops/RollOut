@@ -13,7 +13,8 @@
 import { z } from "zod";
 import type { Node } from "@xyflow/react";
 import type { PluginContext } from "../../kernel/plugins/context";
-import { KernelError } from "../../kernel/protocol/errors";
+import { KernelError, toKernelError } from "../../kernel/protocol/errors";
+import { settleNodeRun, type NodeOutcome } from "../../kernel/runs/nodeOutcome";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { canvasStore } from "../../state/canvasStore";
@@ -242,11 +243,16 @@ export function registerPyCommands(ctx: PluginContext): void {
     async ({ nodeId: id }) => {
       requireNode(id, NODE_TRANSCRIBE);
       const run = ctx.runs.start("py.transcribe", `Transcribe ${displayName(like(byId(id)!), (i) => byId(i)).text}`, { nodeId: id, ...TRANSCRIBE_RUN });
+      // the node status standard (C6): the card's outcome is settled on the canvas the run started on, before the run leaves the registry
+      const settle = (outcome: NodeOutcome) => (run.canvasId ? settleNodeRun({ canvasId: run.canvasId, nodeId: id, outcome: { ...outcome, runId: run.runId, kind: "py.transcribe" } }) : Promise.resolve());
       try {
         const out = await transcribeNode(id, run, ctx);
+        await settle({ status: "done", note: `${out.words} words · ${out.language}`, resultNodeId: out.transcriptNodeId });
         run.done();
         return out;
       } catch (e) {
+        const ke = toKernelError(e);
+        await settle(run.signal.aborted || ke.code === "CANCELLED" ? { status: "cancelled" } : { status: "failed", error: ke });
         run.fail(e);
         throw e;
       }

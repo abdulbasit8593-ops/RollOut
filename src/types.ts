@@ -18,7 +18,7 @@ import type { AdjustParams } from "./media/grade/schema";
  *      (stamp-only — a migration never invents them; absent = whole clip, 1×) ·
  *  8 = the colour grade DECLARED (FP1-3): media nodes may carry `adjust`
  *      (AdjustSchema; stamp-only; absent = identity). */
-export const SCHEMA_VERSION = 11; // 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
+export const SCHEMA_VERSION = 12; // 12 (the node status standard, stamp-only): any node may carry `lastRun` (its last run's outcome, written only by settleNodeRun), `needsProbe` / `unreadable` (media facts) — a migration never invents them (RunOutcomeFields); 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand" | "zoom"; // zoom = Figma's Z tool (2026-09-16)
@@ -75,8 +75,21 @@ export interface GenNodeData {
 /** Real job lifecycle of a generated result card. Owned by the kernel protocol
  *  (GEN_STATUSES in kernel/protocol/status.ts); "cancelled" (Phase 1) = the user
  *  stopped it; nothing produces it until Phase 4 wires run.cancel. */
-import type { GenStatus } from "./kernel/protocol/status";
+import type { GenStatus, LastRun } from "./kernel/protocol/status";
 export type { GenStatus };
+
+/**
+ * The fields the node status standard DECLARES on any node's data (SCHEMA_VERSION 12, stamp-only — absent on
+ * every older card; a migration never invents them). Written ONLY by settleNodeRun (src/kernel/runs/nodeOutcome.ts).
+ */
+export interface RunOutcomeFields {
+  /** how the card's last run ended (undo keeps the current one, I5) */
+  lastRun?: LastRun;
+  /** the media's metadata has not been read yet (stays true across a reload) */
+  needsProbe?: true;
+  /** the media could not be read */
+  unreadable?: true;
+}
 
 /** Data of an image produced by a generation node (the "image preview box"). */
 /**
@@ -97,7 +110,7 @@ export interface ProviderMediaRef {
   tileId?: string;
 }
 
-export interface GenImageData {
+export interface GenImageData extends RunOutcomeFields {
   status: GenStatus;
   /** human-readable failure reason when status === "failed" */
   error?: string;
@@ -133,7 +146,7 @@ export interface GenImageData {
 }
 
 /** Data of a video produced by a video generation node. */
-export interface GenVideoData {
+export interface GenVideoData extends RunOutcomeFields {
   status: GenStatus;
   /** human-readable failure reason when status === "failed" */
   error?: string;
@@ -190,7 +203,7 @@ export interface FlowEdgeData {
 }
 
 /** Data stored inside a dropped media (asset) node. */
-export interface AssetNodeData {
+export interface AssetNodeData extends RunOutcomeFields {
   /** Absolute file path in Tauri mode; a blob: URL in browser demo mode. */
   path: string;
   /** blob-store key when the bytes live in storage (e.g. prompt images) */

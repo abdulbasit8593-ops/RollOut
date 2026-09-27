@@ -15,6 +15,7 @@
  */
 import type { Node } from "@xyflow/react";
 import { getStorage } from "../storage/storage";
+import { onCanvasLane } from "../state/canvasLane";
 import { migrateDoc } from "../storage/migrations";
 import { SCHEMA_VERSION, type CanvasDoc, type VideoModelId } from "../types";
 import { newId } from "../utils/ids";
@@ -236,30 +237,38 @@ async function upsertCanvas(
   const meta = metas.find((m) => m.projectId === doc.projectId && m.name === name);
 
   // the target may be the canvas that's open right now — edit it live
-  const live = canvasStore.getState();
-  if (meta && live.id === meta.id) {
-    const r = reconcile(live.nodes);
+  const editLive = async (id: string) => {
+    const r = reconcile(canvasStore.getState().nodes);
     canvasStore.getState().mutate((d) => ({ nodes: r.nodes, edges: d.edges }));
     await saveNow();
-    return { id: meta.id, live: true, added: r.added, updated: r.updated, removed: r.removed };
-  }
+    return { id, live: true, added: r.added, updated: r.updated, removed: r.removed };
+  };
+  if (meta && canvasStore.getState().id === meta.id) return editLive(meta.id);
 
   // route stored canvases through the same funnel openCanvas uses, so a
-  // "Build canvases" re-save carries the current stamp + normalizations
-  const target: CanvasDoc = meta
-    ? migrateDoc((await storage.loadCanvas(meta.id))!)
-    : {
-        schemaVersion: SCHEMA_VERSION,
-        id: newId("canvas"),
-        name,
-        projectId: doc.projectId,
-        viewport: { x: 0, y: 0, zoom: 0.8 },
-        nodes: [],
-        edges: [],
-        updatedAt: Date.now(),
-      };
-  const r = reconcile(target.nodes as Node[]);
-  await storage.saveCanvas({ ...target, nodes: r.nodes, updatedAt: Date.now() });
+  // "Build canvases" re-save carries the current stamp + normalizations.
+  // C6: the load and the save run in the canvas lane (a settle for that canvas cannot land in between);
+  // a canvas that opened while the lane was busy is edited live instead (saveNow runs OUTSIDE the lane)
+  const stored = await onCanvasLane(async () => {
+    if (meta && canvasStore.getState().id === meta.id) return null;
+    const target: CanvasDoc = meta
+      ? migrateDoc((await storage.loadCanvas(meta.id))!)
+      : {
+          schemaVersion: SCHEMA_VERSION,
+          id: newId("canvas"),
+          name,
+          projectId: doc.projectId,
+          viewport: { x: 0, y: 0, zoom: 0.8 },
+          nodes: [],
+          edges: [],
+          updatedAt: Date.now(),
+        };
+    const r = reconcile(target.nodes as Node[]);
+    await storage.saveCanvas({ ...target, nodes: r.nodes, updatedAt: Date.now() });
+    return { target, r };
+  });
+  if (!stored) return editLive(meta!.id);
+  const { target, r } = stored;
   if (!meta) {
     const index = await storage.getIndex();
     await storage.setIndex({ ...index, order: [...index.order, target.id] });

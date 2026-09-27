@@ -34,6 +34,7 @@ import "../canvas/nodeManifests"; // the six core manifests register at module e
 import { capacityConflicts, defaultsFor, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
 import { createNode, normalizeNodes, rederiveChanged, stripDerived, withDataPatch } from "../canvas/createNode";
 import { bindAppPatchQueue, createPatchQueue, patchQueueOf } from "./patchQueue";
+import { carrySettled, OutcomeLedger, type LedgerEntry } from "./outcomeCarry";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -89,8 +90,14 @@ export interface CanvasState {
 
   // history
   snapshot: () => void;
+  /** undo / redo restore user edits only: a run outcome that settled since (`lastRun` + the keys it wrote) is carried across (I5, outcomeCarry.ts) */
   undo: () => void;
   redo: () => void;
+  /**
+   * The node status standard (C6): remember an outcome the open canvas received (the settle sink calls it) —
+   * undo / redo consult it for a card that was not on the canvas when its run settled. Cleared by loadDoc / reset.
+   */
+  recordOutcome: (nodeId: string, entry: LedgerEntry) => void;
 
   /**
    * Generic graph mutation used by feature code (gen/genFeature.ts).
@@ -200,6 +207,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
     // C4: this store's background patch queue; every forced flush below is `flushPatches()`
     const patches = createPatchQueue(api);
     const flushPatches = (): void => patches.flush();
+    // C6: the outcomes this canvas received, by node id (undo / redo carry them onto a card restored without its current twin)
+    const ledger = new OutcomeLedger();
     return {
     id: null,
     name: "Canvas 1",
@@ -306,7 +315,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         return {
           past: s.past.slice(0, -1),
           future: [...s.future, snap(s.nodes, s.edges)],
-          nodes: normalizeNodes(prev.nodes), // a snapshot taken before a node type changed its declared size re-derives (N2)
+          // C6 (I5): the current run outcomes survive the restore; N2: a snapshot taken before a node type changed its declared size re-derives
+          nodes: normalizeNodes(carrySettled(prev.nodes, s.nodes, ledger)),
           edges: prev.edges,
         };
       });
@@ -319,11 +329,13 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         return {
           future: s.future.slice(0, -1),
           past: [...s.past, snap(s.nodes, s.edges)],
-          nodes: normalizeNodes(next.nodes),
+          nodes: normalizeNodes(carrySettled(next.nodes, s.nodes, ledger)),
           edges: next.edges,
         };
       });
     },
+
+    recordOutcome: (nodeId, entry) => ledger.record(nodeId, entry),
 
     rename: (name) => set((s) => ({ name: name.trim() || s.name })),
 
@@ -453,6 +465,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     loadDoc: (doc) => {
       flushPatches(); // C4: what the OLD canvas's background work queued lands on the old canvas, before it goes
+      ledger.clear(); // C6: the outcome ledger belongs to the canvas that leaves
       // N2: the declared geometry is derived in memory at load (width / height / measured / handles) — still the
       // ONE write of an open, at rev 0; nothing is saved because of it (a saved size is only a cache)
       const t0 = performance.now();
@@ -490,18 +503,27 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     reset: () => {
       flushPatches(); // C4: the leaving canvas's queued patches land first (a patch captured for it arriving later is dropped)
+      ledger.clear();
       set({ id: null, name: "Canvas 1", projectId: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 });
     },
     };
   }));
 }
 
-/** `n` with a merged background patch — the SAME node when every value is already there (no write, no rev: C3's identity rule). */
+/**
+ * `n` with a merged background patch — the SAME node when every value is already there (no write, no rev: C3's
+ * identity rule). A value `undefined` DELETES the key (the settle's "this fact no longer holds", C6).
+ */
 function patchedNode(n: Node, p: NodePatchBody): Node {
   let data: Record<string, unknown> | null = null;
   if (p.data) {
     const cur = n.data as Record<string, unknown>;
-    for (const k in p.data) if (!Object.is(cur[k], p.data[k])) (data ??= { ...cur })[k] = p.data[k];
+    for (const k in p.data) {
+      const v = p.data[k];
+      if (v === undefined) {
+        if (k in cur) delete (data ??= { ...cur })[k];
+      } else if (!Object.is(cur[k], v)) (data ??= { ...cur })[k] = v;
+    }
   }
   const sized = !!p.size && (n.width !== p.size.width || n.height !== p.size.height);
   if (!data && !sized) return n;

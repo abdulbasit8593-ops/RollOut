@@ -83,7 +83,7 @@ export const pluginHost: PluginHost = createPluginHost({
 armStaleTicker({ registry: runRegistry, hub: eventHub });
 
 // gen.run hands a plugin node type with an executor to the host (J13) — the registry only knows this function
-configureExecutorRunner((node) => pluginHost.executeNode(node));
+configureExecutorRunner((node, opts) => pluginHost.executeNode(node, opts));
 
 /** Settings → Plugins can switch CORE plugins off too (FP1-1 smoke fix); the choice persists in `kernel.disabledCorePlugins`. */
 export const corePluginSwitch = createCorePluginSwitch({ host: pluginHost, settings: settingsService });

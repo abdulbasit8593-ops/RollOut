@@ -19,6 +19,8 @@ import { createRun, safeTransition } from "../kernel/runs/runRegistry";
 import { canvasStore, sameViewport, type CanvasState } from "./canvasStore";
 import { commitContent, contentDiff, type Committed } from "./contentRev";
 import { flushNodePatches } from "./patchQueue";
+import { onCanvasLane } from "./canvasLane";
+import { armNodeOutcomeSink } from "./nodeOutcomeSink";
 import { createSaveScheduler, type SaveScheduler } from "./saveScheduler";
 import { isGestureActive } from "../canvas/useGestures";
 import { getStorage } from "../storage/storage";
@@ -55,6 +57,8 @@ let lastSaved: { id: string; rev: number; viewport: Viewport } | null = null;
 let savedContent: Committed | null = null;
 /** when this session last wrote each canvas (workspace.list reads it; the tab strip is not re-rendered for it) */
 const savedAt = new Map<string, number>();
+/** canvases deleted this session: never written again, whatever is still in the store while the next one opens (C6) */
+const deletedCanvases = new Set<string>();
 
 /** The last time this session saved the canvas (epoch ms), if it did. */
 export function lastSavedAt(canvasId: string): number | undefined {
@@ -67,33 +71,48 @@ function markLoaded(s: CanvasState): void {
   savedContent = s.id ? commitContent(s) : null;
 }
 
-async function writeCanvas(): Promise<void> {
+/** the open canvas's content that the last save did not write, serialized — the state it was taken from rides along */
+interface Unsaved {
+  doc: CanvasDoc;
+  state: CanvasState;
+}
+
+/**
+ * SYNCHRONOUS (C6): this frame's background patches land, then the open canvas's unsaved content is taken
+ * as a document — null when the last save (or the open) already holds it. Called inside the canvas lane,
+ * with no await between it and the write it feeds (a settle cannot slip in between).
+ */
+function takeUnsaved(): Unsaved | null {
   flushNodePatches(); // C4: the rev compared below already counts this frame's background patches
   const s = canvasStore.getState();
-  if (!s.id) return;
-  if (lastSaved && lastSaved.id === s.id && lastSaved.rev === s.rev && sameViewport(s.viewport, lastSaved.viewport)) return; // C3: rev counts content only; a view is compared by value
+  if (!s.id || deletedCanvases.has(s.id)) return null;
+  if (lastSaved && lastSaved.id === s.id && lastSaved.rev === s.rev && sameViewport(s.viewport, lastSaved.viewport)) return null; // C3: rev counts content only; a view is compared by value
   const tSer = performance.now();
   const doc = s.serialize();
   perf.span("canvas.serialize", performance.now() - tSer);
   if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
+  return { doc, state: s };
+}
+
+/** the IndexedDB put of a taken document (inside the lane); returns its duration */
+async function putDoc(doc: CanvasDoc): Promise<number> {
   const t0 = performance.now();
   await getStorage().saveCanvas(doc);
   const ms = performance.now() - t0;
   perf.span("canvas.save (idb)", ms);
   perf.count("saves");
-  const cur = canvasStore.getState();
-  if (cur.id !== doc.id) return; // another canvas opened while the put ran: its baseline is already set
-  // the nodes this save carries: added or changed since the last save (or the open)
-  savedContent ??= commitContent({ nodes: [], edges: [], name: "" });
-  const diff = contentDiff(savedContent, s);
-  lastSaved = { id: doc.id, rev: s.rev, viewport: s.viewport };
   savedAt.set(doc.id, doc.updatedAt);
-  // announced only AFTER the IndexedDB put — a listener may rely on the bytes being there
+  return ms;
+}
+
+/** canvas.saved — announced only AFTER the IndexedDB put (a listener may rely on the bytes being there) */
+function announceSaved(u: Unsaved, ms: number, diff: { dirtyNodeIds: string[]; removedNodeIds: string[] }): void {
+  const doc = u.doc;
   eventHub.emit<CanvasSavedPayload>(
     "canvas.saved",
     {
       canvasId: doc.id,
-      rev: s.rev,
+      rev: u.state.rev,
       nodes: doc.nodes.length,
       edges: doc.edges.length,
       ms: Math.round(ms),
@@ -110,6 +129,45 @@ async function writeCanvas(): Promise<void> {
       app.activeId,
     );
   }
+}
+
+/** the nodes a taken document carries: added or changed since the last save (or the open) — advances the baseline */
+function diffSinceSaved(u: Unsaved): { dirtyNodeIds: string[]; removedNodeIds: string[] } {
+  savedContent ??= commitContent({ nodes: [], edges: [], name: "" });
+  return contentDiff(savedContent, u.state);
+}
+
+/** The scheduler's save: the open canvas's unsaved content, serialized and written INSIDE the canvas lane (C6). */
+async function writeCanvas(): Promise<void> {
+  await onCanvasLane(async () => {
+    const u = takeUnsaved();
+    if (!u) return;
+    const ms = await putDoc(u.doc);
+    if (canvasStore.getState().id !== u.doc.id) return; // another canvas was loaded while the put ran: its baseline is already set
+    const diff = diffSinceSaved(u);
+    lastSaved = { id: u.doc.id, rev: u.state.rev, viewport: u.state.viewport };
+    announceSaved(u, ms, diff);
+  });
+}
+
+/**
+ * Inside the lane, right before the store swaps documents (an open, leaving the project): the leaving
+ * canvas's content that no save wrote yet — a run that settled onto it after the last save — is taken
+ * SYNCHRONOUSLY with the swap and written after it. The caller has no await between `takeLeaving()` and
+ * its swap. Returns the write to await (it never rejects: a failure is logged).
+ */
+function takeLeaving(): (() => Promise<void>) | null {
+  const u = takeUnsaved();
+  if (!u) return null;
+  const diff = diffSinceSaved(u);
+  return async () => {
+    try {
+      const ms = await putDoc(u.doc);
+      announceSaved(u, ms, diff);
+    } catch (err) {
+      term.error("storage", `the leaving canvas "${u.doc.name}" could not be saved: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
+    }
+  };
 }
 
 /** a drag / pan / zoom, or a canvas opening, is in flight — a save waits for it */
@@ -239,6 +297,7 @@ export async function initApp(): Promise<void> {
   await bootStep("settings", () => settingsService.load());
   armUiScale(); // 2026-09-20: the interface scale (kernel.uiScale) — before anything is drawn large or small
   armSaveFlushes(); // C5: the open canvas is saved when the page hides or goes and when the window closes
+  armNodeOutcomeSink(); // C6: settleNodeRun writes through the app (open canvas: the store; closed: its stored document, in the lane)
   if (!settingsService.isSecure() && settingsService.describe().some((d) => Object.values(d.secretsSet).some(Boolean))) {
     term.warn("boot", "secrets are stored UNENCRYPTED (no OS keychain in this build) — dev mode", "Every secret field in Settings shows the same warning. The Tauri build stores secrets in Windows Credential Manager.");
   }
@@ -272,7 +331,7 @@ export async function enterProject(projectId: string): Promise<void> {
 
   if (!target) {
     const doc = emptyDoc("Canvas 1", projectId);
-    await storage.saveCanvas(doc);
+    await onCanvasLane(() => storage.saveCanvas(doc));
     await storage.setIndex({ order: [...index.order, doc.id], activeId: doc.id });
     target = doc.id;
   }
@@ -296,7 +355,11 @@ export async function refreshTabs(): Promise<void> {
 /** Back to the gate (autosaving first). */
 export async function leaveProject(): Promise<void> {
   await saveNow();
-  canvasStore.getState().reset(); // the gate must not sit over a live, autosaving canvas (C3)
+  await onCanvasLane(async () => {
+    const leaving = takeLeaving(); // C6: a run that settled onto it since the save above is kept
+    canvasStore.getState().reset(); // the gate must not sit over a live, autosaving canvas (C3)
+    await leaving?.();
+  });
   useProjects.getState().closeProject();
 }
 
@@ -323,13 +386,25 @@ async function openCanvas(id: string): Promise<void> {
 
 async function openCanvasInner(id: string): Promise<void> {
   const storage = getStorage();
-  const raw = await storage.loadCanvas(id);
-  const doc = raw ? migrateDoc(raw) : emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
-  // defensive adoption for anything that slipped through unstamped
-  if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
-  const tLoad = performance.now();
-  canvasStore.getState().loadDoc(doc);
-  perf.span("canvas.loadDoc", performance.now() - tLoad);
+  // C6: the load and the swap run in the canvas lane - a settle for a closed canvas is written before or
+  // after, never across; the leaving canvas's unsaved content (a run that settled onto it after the last
+  // save) is taken in the same synchronous step as the swap and written right after it
+  const doc = await onCanvasLane(async () => {
+    const raw = await storage.loadCanvas(id);
+    const reopen = canvasStore.getState().id === id;
+    const leaving = reopen ? null : takeLeaving();
+    // re-opening the open canvas: its newest content wins over the stored copy (and is saved)
+    const again = reopen ? takeUnsaved() : null;
+    const d = again ? again.doc : raw ? migrateDoc(raw) : emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
+    // defensive adoption for anything that slipped through unstamped
+    if (!d.projectId) d.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
+    const tLoad = performance.now();
+    canvasStore.getState().loadDoc(d);
+    perf.span("canvas.loadDoc", performance.now() - tLoad);
+    await leaving?.();
+    if (again) await putDoc(again.doc);
+    return d;
+  });
   getRf()?.setViewport(doc.viewport); // restore where the user left off
   const index = await storage.getIndex();
   await storage.setIndex({ ...index, activeId: doc.id });
@@ -354,7 +429,7 @@ export async function createCanvas(): Promise<void> {
   const storage = getStorage();
   const n = useApp.getState().canvases.length + 1;
   const doc = emptyDoc(`Canvas ${n}`, useProjects.getState().activeId ?? undefined);
-  await storage.saveCanvas(doc);
+  await onCanvasLane(() => storage.saveCanvas(doc));
   const index = await storage.getIndex();
   await storage.setIndex({ order: [...index.order, doc.id], activeId: doc.id });
   await openCanvas(doc.id);
@@ -364,9 +439,14 @@ export async function duplicateActiveCanvas(): Promise<void> {
   await saveNow();
   const s = canvasStore.getState();
   if (!s.id) return;
-  const copy: CanvasDoc = { ...s.serialize(), id: newId("canvas"), name: `${s.name} copy`, updatedAt: Date.now() };
   const storage = getStorage();
-  await storage.saveCanvas(copy);
+  // serialized inside the lane: the copy carries every outcome that settled up to the put
+  const copy = await onCanvasLane(async () => {
+    const cur = canvasStore.getState();
+    const c: CanvasDoc = { ...cur.serialize(), id: newId("canvas"), name: `${cur.name} copy`, updatedAt: Date.now() };
+    await storage.saveCanvas(c);
+    return c;
+  });
   const index = await storage.getIndex();
   const at = index.order.indexOf(s.id);
   const order = [...index.order];
@@ -381,7 +461,7 @@ export async function importCanvasDoc(doc: CanvasDoc): Promise<string> {
   const storage = getStorage();
   const projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
   const fresh: CanvasDoc = migrateDoc({ ...doc, id: newId("canvas"), projectId, updatedAt: Date.now() });
-  await storage.saveCanvas(fresh);
+  await onCanvasLane(() => storage.saveCanvas(fresh));
   const index = await storage.getIndex();
   const current = canvasStore.getState().id;
   const at = current ? index.order.indexOf(current) : -1;
@@ -409,39 +489,47 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   const pos = ordered.indexOf(id);
   const siblings = ordered.filter((x) => x !== id);
   const useLibrary = libraryAccess().store; // FP1-6: the Library plugin, through the seam (an empty store while it is off)
-  if (mode === "safe" && siblings.length > 0) {
-    // move every node/edge onto the surviving canvas, offset clear of it
-    const targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0];
-    const target = await storage.loadCanvas(targetId);
-    const cur = canvasStore.getState();
-    if (target) {
-      if (cur.nodes.length > 0) {
-        const tRight = target.nodes.length ? Math.max(...target.nodes.map((n: { position: { x: number }; width?: unknown }) => n.position.x + (typeof n.width === "number" ? n.width : 300))) : 0;
-        const mLeft = Math.min(...cur.nodes.map((n) => n.position.x));
-        const dx = tRight + 140 - mLeft;
-        target.nodes = [...target.nodes, ...cur.nodes.map((n) => ({ ...n, selected: false, position: { x: n.position.x + dx, y: n.position.y } }))];
-        target.edges = [...target.edges, ...cur.edges];
-        await storage.saveCanvas(target);
-        mergedInto = targetId;
+  // C6: the merge, the delete and the fallback canvas run in the canvas lane - a settle for either canvas
+  // is written before or after, never across; the deleted canvas is never written again (a settle that
+  // lands on the store before the next canvas opens goes with it)
+  const { order, remaining } = await onCanvasLane(async () => {
+    flushNodePatches();
+    if (mode === "safe" && siblings.length > 0) {
+      // move every node/edge onto the surviving canvas, offset clear of it
+      const targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0];
+      const target = await storage.loadCanvas(targetId);
+      const cur = canvasStore.getState();
+      if (target) {
+        if (cur.nodes.length > 0) {
+          const tRight = target.nodes.length ? Math.max(...target.nodes.map((n: { position: { x: number }; width?: unknown }) => n.position.x + (typeof n.width === "number" ? n.width : 300))) : 0;
+          const mLeft = Math.min(...cur.nodes.map((n) => n.position.x));
+          const dx = tRight + 140 - mLeft;
+          target.nodes = [...target.nodes, ...cur.nodes.map((n) => ({ ...n, selected: false, position: { x: n.position.x + dx, y: n.position.y } }))];
+          target.edges = [...target.edges, ...cur.edges];
+          await storage.saveCanvas(target);
+          mergedInto = targetId;
+        }
+        // the Library clips filed under this canvas move to the survivor even when the canvas itself was empty (no dangling root)
+        useLibrary.getState().retargetCanvasRoot(id, targetId, target.name);
+      } else {
+        useLibrary.getState().purgeCanvasRoot(id);
       }
-      // the Library clips filed under this canvas move to the survivor even when the canvas itself was empty (no dangling root)
-      useLibrary.getState().retargetCanvasRoot(id, targetId, target.name);
     } else {
       useLibrary.getState().purgeCanvasRoot(id);
     }
-  } else {
-    useLibrary.getState().purgeCanvasRoot(id);
-  }
-  await storage.deleteCanvas(id);
-  const index = await storage.getIndex();
-  const order = index.order.filter((x) => x !== id);
-  const remaining = order.filter((x) => mine.has(x));
-  if (remaining.length === 0) {
-    const doc = emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
-    await storage.saveCanvas(doc);
-    order.push(doc.id);
-    remaining.push(doc.id);
-  }
+    deletedCanvases.add(id);
+    await storage.deleteCanvas(id);
+    const index = await storage.getIndex();
+    const order = index.order.filter((x) => x !== id);
+    const remaining = order.filter((x) => mine.has(x));
+    if (remaining.length === 0) {
+      const doc = emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
+      await storage.saveCanvas(doc);
+      order.push(doc.id);
+      remaining.push(doc.id);
+    }
+    return { order, remaining };
+  });
   const nextId = remaining[Math.max(0, pos - 1)] ?? remaining[0];
   await storage.setIndex({ order, activeId: nextId });
   await openCanvas(nextId);

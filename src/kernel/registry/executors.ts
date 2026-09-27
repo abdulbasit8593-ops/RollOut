@@ -5,7 +5,7 @@
  * run under the owning plugin's id (host.executeNode). Core generators keep
  * their engine path — no core node registers an executor.
  */
-import type { ExecutorRunOpts, NodeExecutor } from "../plugins/context";
+import type { ExecuteNodeOpts, ExecutorRunOpts, NodeExecutor, NodeRunResult } from "../plugins/context";
 
 export interface ExecutorEntry {
   fn: NodeExecutor;
@@ -28,7 +28,7 @@ export function executorFor(typeId: string | undefined): ExecutorEntry | undefin
   return typeId === undefined ? undefined : executors.get(typeId);
 }
 
-type Runner = (node: { id: string; type: string; data: Record<string, unknown> }) => Promise<void>;
+type Runner = (node: { id: string; type: string; data: Record<string, unknown> }, opts?: ExecuteNodeOpts) => Promise<NodeRunResult | undefined>;
 let runner: Runner | null = null;
 
 /** The host installs how a node with an executor is run (host.executeNode); app code never imports the host for it. */
@@ -41,10 +41,14 @@ export function hasExecutor(typeId: string | undefined): boolean {
   return executorFor(typeId) !== undefined;
 }
 
-/** Run a plugin node through its executor inside a kernel run (throws NOT_AVAILABLE when no host runner is installed). */
-export async function runExecutor(node: { id: string; type: string; data: Record<string, unknown> }): Promise<void> {
+/**
+ * Run a plugin node through its executor inside a kernel run; the host settles the card (its `lastRun`)
+ * on `opts.canvasId` (default: the canvas open now) and resolves to the executor's result. Throws when
+ * no host runner is installed; the executor's own error only with `rethrow`.
+ */
+export async function runExecutor(node: { id: string; type: string; data: Record<string, unknown> }, opts?: ExecuteNodeOpts): Promise<NodeRunResult | undefined> {
   if (!runner) throw new Error("no plugin host is wired (configureExecutorRunner)");
-  await runner(node);
+  return runner(node, opts);
 }
 
 /** Tests only. */

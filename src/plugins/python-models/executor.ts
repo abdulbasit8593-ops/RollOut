@@ -20,7 +20,7 @@
  * sentence the Processes tab shows for that worker.
  */
 import type { Node } from "@xyflow/react";
-import type { ExecutorRunOpts, NodeExecutor, PluginContext, RunHandle } from "../../kernel/plugins/context";
+import type { ExecutorRunOpts, NodeExecutor, NodeRunResult, PluginContext, RunHandle } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { PYTHON_WORKER_ID } from "../../kernel/protocol/worker";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
@@ -31,7 +31,8 @@ import { getWorkerClient } from "../../worker/wiring";
 import { workerRows } from "../../worker/workersStore";
 import { resultEdge } from "../../canvas/edgeRules";
 import { displayName } from "../../canvas/displayName";
-import { createNode } from "../../canvas/createNode";
+import { createNode, stripDerived } from "../../canvas/createNode";
+import { placeOnCanvas } from "../../state/nodeOutcomeSink";
 import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
 import { mirrorMedia, type TranscriptResult } from "./transcript";
 
@@ -87,15 +88,12 @@ export function pythonUnavailableReason(): string | null {
   return row?.reason || `The Python worker is ${row?.state ?? client.state(PYTHON_WORKER_ID)} — see Processes → Workers.`;
 }
 
-/** insert the word-timeline card right of the transcriber, joined by a result edge — one undo step */
-export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult): string {
-  const cs = canvasStore.getState();
-  const gen = byId(transcriberId);
-  if (!gen) throw new KernelError("NOT_FOUND", "The transcriber left the canvas while the model ran.", "");
+/** the word-timeline card for a transcriber (`gen`) on a canvas whose nodes `lookup` reads */
+function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup: (id: string) => Node | undefined): Node {
   const gw = (gen.measured?.width as number | undefined) ?? (typeof gen.width === "number" ? gen.width : 280);
-  const name = `${displayName(like(video), (x) => byId(x)).text} · words`;
+  const name = `${displayName(like(video), (x) => lookup(x)).text} · words`;
   // the node factory: the manifest's box (320 wide, the picture's height from the video's ratio, the word strip under it)
-  const node: Node = createNode(
+  return createNode(
     NODE_TRANSCRIPT,
     { x: gen.position.x + gw + 60, y: gen.position.y },
     {
@@ -103,7 +101,7 @@ export function placeTranscript(transcriberId: string, video: Node, result: Tran
       name,
       status: "ready",
       sourceNodeId: video.id,
-      transcriberId,
+      transcriberId: gen.id,
       language: result.language,
       languageProb: result.languageProb,
       model: result.model,
@@ -114,13 +112,45 @@ export function placeTranscript(transcriberId: string, video: Node, result: Tran
       transcribedAt: Date.now(),
     },
   );
+}
+
+/** insert the word-timeline card right of the transcriber, joined by a result edge — one undo step */
+export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult): string {
+  const cs = canvasStore.getState();
+  const gen = byId(transcriberId);
+  if (!gen) throw new KernelError("NOT_FOUND", "The transcriber left the canvas while the model ran.", "");
+  const node = transcriptCard(gen, video, result, byId);
   cs.snapshot();
   cs.mutate((d) => ({ nodes: [...d.nodes, node], edges: [...d.edges, resultEdge(transcriberId, node.id)] }), { snapshot: false });
   return node.id;
 }
 
-export const transcribeExecutor: NodeExecutor = async ({ node, run, ctx }) => {
-  await transcribeNode(node.id, run, ctx);
+/**
+ * The word card on the canvas the run STARTED on (the node status standard, C6): the open canvas as
+ * above; a canvas the user switched away from gets the card in its stored document (the canvas lane),
+ * so returning to it shows the words and the transcriber's Done.
+ */
+async function placeTranscriptOn(canvasId: string | undefined, transcriberId: string, video: Node, result: TranscriptResult): Promise<string> {
+  if (!canvasId || canvasStore.getState().id === canvasId) return placeTranscript(transcriberId, video, result);
+  const placed = await placeOnCanvas(
+    canvasId,
+    () => placeTranscript(transcriberId, video, result),
+    (doc) => {
+      const find = (id: string) => (doc.nodes as Node[]).find((n) => n.id === id);
+      const gen = find(transcriberId);
+      if (!gen) return null;
+      const node = stripDerived(transcriptCard(gen, video, result, find));
+      return { doc: { ...doc, nodes: [...doc.nodes, node], edges: [...doc.edges, resultEdge(transcriberId, node.id)] }, value: node.id };
+    },
+  );
+  if (!placed) throw new KernelError("NOT_FOUND", "The transcriber left its canvas while the model ran.", `canvas ${canvasId}`);
+  return placed;
+}
+
+/** the card's outcome: "Done · 812 words · en", the word card it made, and the command's result as `value` */
+export const transcribeExecutor: NodeExecutor = async ({ node, run, ctx }): Promise<NodeRunResult> => {
+  const out = await transcribeNode(node.id, run, ctx);
+  return { note: `${out.words} words · ${out.language}`, resultNodeId: out.transcriptNodeId, value: out };
 };
 
 export async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext): Promise<{ transcriptNodeId: string; words: number; language: string }> {
@@ -175,7 +205,7 @@ export async function transcribeNode(nodeId: string, run: RunHandle, ctx: Plugin
     });
     if (pendingPatch) clearTimeout(pendingPatch);
     if (!result || !Array.isArray(result.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(result).slice(0, 400));
-    const transcriptNodeId = placeTranscript(nodeId, src.video, result);
+    const transcriptNodeId = await placeTranscriptOn(run.canvasId, nodeId, src.video, result);
     patch(nodeId, { status: "done", progressPct: 100, progressNote: `${result.words.length} words · ${result.language}`, lastResultNodeId: transcriptNodeId, lastRunAt: Date.now() });
     ctx.log.info(`transcribed ${result.words.length} words (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})`);
     ctx.ui.toast(`Transcribed ${result.words.length} words`);

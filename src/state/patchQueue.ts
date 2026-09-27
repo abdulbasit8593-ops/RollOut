@@ -6,7 +6,9 @@
  * declared geometry re-derived, `node.statusChanged` per real change).
  *
  * - A patch carries the canvas it was captured for. A patch whose canvas is not the open one when the
- *   queue flushes is DROPPED and logged (Terminal debug, tag `canvas`) — never applied to another canvas.
+ *   queue flushes is never applied to another canvas: the app's queue FORWARDS it to that canvas's stored
+ *   document (the settle sink's closed-canvas write, src/state/nodeOutcomeSink.ts — rebuild step C6); a
+ *   queue without a drop handler drops it with a Terminal debug line (tag `canvas`).
  * - Flush timing: the next animation frame; `setTimeout(16)` while the page is hidden (a hidden view runs
  *   no frames — and a page that hides with a frame pending flushes at once); synchronous where there is
  *   no `requestAnimationFrame` at all (Node / vitest), so a read right after a write still sees it.
@@ -44,6 +46,8 @@ export interface PatchQueue {
   /** patches waiting (merged per canvas + node) */
   pending(): number;
   configure(s: PatchScheduler): void;
+  /** who receives the patches captured for another canvas than the open one (C6: the app forwards them to the stored document) */
+  setDropHandler(fn: DropReporter): void;
 }
 
 /** a flush found patches captured for another canvas than the open one */
@@ -51,7 +55,7 @@ export type DropReporter = (dropped: readonly NodePatch[], openId: string | null
 
 const queues = new WeakMap<StoreApi<CanvasState>, PatchQueue>();
 
-function logDropped(dropped: readonly NodePatch[], openId: string | null): void {
+export function logDropped(dropped: readonly NodePatch[], openId: string | null): void {
   const canvases = [...new Set(dropped.map((p) => p.canvasId ?? "(none)"))].join(", ");
   term.debug(
     "canvas",
@@ -66,7 +70,7 @@ export function createPatchQueue(store: StoreApi<CanvasState>, opts: { onDrop?: 
   let scheduler: PatchScheduler = "auto";
   let scheduled = false;
   let hideArmed = false;
-  const onDrop = opts.onDrop ?? logDropped;
+  let onDrop = opts.onDrop ?? logDropped;
 
   const flush = (): void => {
     scheduled = false;
@@ -125,6 +129,9 @@ export function createPatchQueue(store: StoreApi<CanvasState>, opts: { onDrop?: 
     pending: () => pending.size,
     configure: (s) => {
       scheduler = s;
+    },
+    setDropHandler: (fn) => {
+      onDrop = fn;
     },
   };
   queues.set(store, q);

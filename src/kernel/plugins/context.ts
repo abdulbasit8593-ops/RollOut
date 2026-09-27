@@ -101,6 +101,8 @@ export interface RunStartOpts {
   verb?: string;
   lane?: string;
   settles?: boolean;
+  /** the command that started the work (the host fills it for executeNode) */
+  commandId?: string;
 }
 
 export interface TabContributionInput {
@@ -122,8 +124,33 @@ export interface NodeLikeForExecutor {
   data: Record<string, unknown>;
 }
 
-/** Runs a node of a plugin-contributed type inside a kernel run; throw to fail it. */
-export type NodeExecutor = (args: { node: NodeLikeForExecutor; run: RunHandle; ctx: PluginContext }) => Promise<void> | void;
+/**
+ * What an executor hands back (the node status standard): the host writes it into the card's outcome
+ * (`lastRun.note` / `lastRun.resultNodeId`, `patch` atomically with it through settleNodeRun) and returns
+ * `value` to the caller that asked for the run (`py.transcribe` returns it as its command result).
+ * An executor never writes status, progress or lastRun into node data itself.
+ */
+export interface NodeRunResult {
+  /** one-line summary shown with "Done", e.g. "812 words · en" */
+  note?: string;
+  /** the card this run produced */
+  resultNodeId?: string;
+  /** node-data facts written WITH the outcome (a value `undefined` deletes the key) */
+  patch?: Record<string, unknown>;
+  /** anything the caller wants back (not stored) */
+  value?: unknown;
+}
+
+/** Runs a node of a plugin-contributed type inside a kernel run; throw to fail it (the host settles the card either way). */
+export type NodeExecutor = (args: { node: NodeLikeForExecutor; run: RunHandle; ctx: PluginContext }) => Promise<NodeRunResult | void> | NodeRunResult | void;
+
+/** How `executeNode` runs a card: on the canvas captured NOW (default: the open one), for a command, rethrowing the executor's error when asked. */
+export interface ExecuteNodeOpts {
+  canvasId?: string;
+  commandId?: string;
+  /** rethrow the executor's error after the card is settled (a command reports it); default: swallowed (the run and the card show it) */
+  rethrow?: boolean;
+}
 
 /** How the host opens an executor's run: the queue it waits in (`worker:<workerId>` for a worker-riding executor — "Queued · N ahead") and the running word its card shows. */
 export interface ExecutorRunOpts {
