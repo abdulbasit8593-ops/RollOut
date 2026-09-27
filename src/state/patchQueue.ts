@@ -11,7 +11,8 @@
  *   no frames — and a page that hides with a frame pending flushes at once); synchronous where there is
  *   no `requestAnimationFrame` at all (Node / vitest), so a read right after a write still sees it.
  * - The store forces a flush before `snapshot()` (an undo step never loses a status; a drag start is a
- *   snapshot), `serialize()`, `loadDoc()`, `reset()`, and before its own direct data writes
+ *   snapshot), `undo()` / `redo()` (the present they push carries the frame's patches), `serialize()`,
+ *   `loadDoc()`, `reset()`, and before its own direct data writes
  *   (`updateNodeData`, `mutate`) so the order of writes to one key is kept. `saveNow` flushes first too.
  *
  * User-intent writes (typing, like / pick, command handlers) stay synchronous `updateNodeData` — only

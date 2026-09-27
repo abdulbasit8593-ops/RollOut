@@ -139,6 +139,35 @@ describe("flush ordering", () => {
     expect((f.node("a").data as { note?: string }).note).toBe("mutate");
   });
 
+  it("undo() / redo() flush first: a status that arrived in the frame of an undo survives the redo (and back)", () => {
+    const f = framed([text("a")]);
+    f.st().rename("step"); // not a snapshot by itself
+    f.st().mutate((d) => ({ edges: d.edges, nodes: d.nodes.map((n) => ({ ...n, data: { ...n.data, note: "edit" } })) })); // one undo step
+    f.q.queue({ canvasId: "c-a", nodeId: "a", data: { status: "ready" } }); // arrives in the frame of the undo
+    f.st().undo();
+    expect(f.q.pending()).toBe(0);
+    expect((f.node("a").data as { note?: string }).note).toBeUndefined();
+    f.st().redo();
+    expect(f.node("a").data).toMatchObject({ note: "edit", status: "ready" }); // the future snapshot carried the patch
+    f.q.queue({ canvasId: "c-a", nodeId: "a", data: { progress: 1 } });
+    f.st().undo();
+    f.st().redo();
+    expect(f.node("a").data).toMatchObject({ status: "ready", progress: 1 });
+  });
+
+  it("updateNodeData writes one node (the others keep identity) and an unknown id writes nothing", () => {
+    const f = framed([text("a"), text("b", 300)]);
+    const b = f.node("b");
+    f.st().updateNodeData("a", { v: 1 });
+    expect(f.sets()).toBe(1);
+    expect(f.node("b")).toBe(b);
+    expect((f.node("a").data as { v?: number }).v).toBe(1);
+    const nodes = f.st().nodes;
+    f.st().updateNodeData("nope", { v: 2 });
+    expect(f.sets()).toBe(1);
+    expect(f.st().nodes).toBe(nodes);
+  });
+
   it("flush is idempotent: a stale frame after a forced flush does nothing", () => {
     const f = framed([text("a")]);
     f.q.queue({ canvasId: "c-a", nodeId: "a", data: { v: 1 } });
@@ -279,9 +308,9 @@ describe("the background writers use the queue", () => {
     expect(src.indexOf("const canvasId = canvasStore.getState().id")).toBeLessThan(src.indexOf("await mediaService.url"));
   });
 
-  it("the store flushes before snapshot, serialize, loadDoc and reset; saveNow flushes before comparing rev", () => {
+  it("the store flushes before snapshot, undo, redo, serialize, loadDoc and reset; saveNow flushes before comparing rev", () => {
     const store = code("src/state/canvasStore.ts");
-    for (const action of ["snapshot: () => {", "serialize: () => {", "loadDoc: (doc) => {", "reset: () => {"]) {
+    for (const action of ["snapshot: () => {", "undo: () => {", "redo: () => {", "serialize: () => {", "loadDoc: (doc) => {", "reset: () => {"]) {
       const at = store.indexOf(action);
       expect(at, action).toBeGreaterThan(-1);
       expect(store.slice(at, at + 400), action).toMatch(/flushPatches\(\)/);

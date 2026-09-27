@@ -655,8 +655,9 @@
   once per real change, after the write); it flushes on the next animation
   frame, on `setTimeout(16)` while the page is hidden (and at once as it
   hides), synchronously where there is no rAF (Node / vitest). The store
-  forces a flush before `snapshot()` (so before a drag start), `serialize()`,
-  `loadDoc()`, `reset()` and its own `updateNodeData` / `mutate`; `saveNow`
+  forces a flush before `snapshot()` (so before a drag start), `undo()` /
+  `redo()`, `serialize()`, `loadDoc()`, `reset()` and its own
+  `updateNodeData` / `mutate`; `saveNow`
   flushes before it compares `rev`. A patch whose canvas is not the open one
   is DROPPED with a Terminal debug line (tag `canvas`) — never applied to
   another canvas. `hydrateAsset` is a wrapper over the queue. User-intent

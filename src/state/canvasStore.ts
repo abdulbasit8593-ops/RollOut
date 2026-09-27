@@ -254,10 +254,16 @@ export function createCanvasStore(): StoreApi<CanvasState> {
     },
     updateNodeData: (nodeId, patch) => {
       flushPatches(); // a queued background patch lands BEFORE this write (the order of writes to one key is kept)
-      set((s) => ({
+      set((s) => {
+        // C4 (data plane R3): one lookup + one array copy (no per-node closure map); an unknown id writes nothing
+        const i = s.nodes.findIndex((n) => n.id === nodeId);
+        if (i < 0) return s;
+        const nodes = s.nodes.slice();
+        const n = s.nodes[i];
         // N2: a patch that touches a size field (a probe's pixel size, an aspect) re-derives the declared box
-        nodes: s.nodes.map((n) => (n.id === nodeId ? withDataPatch(n, patch) : n)),
-      }));
+        nodes[i] = withDataPatch(n, patch);
+        return { nodes };
+      });
     },
 
     applyNodePatches: (patchMap) => {
@@ -292,7 +298,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         future: [],
       }));
     },
-    undo: () =>
+    undo: () => {
+      flushPatches(); // C4: the present goes onto `future` WITH this frame's background patches (a redo must not lose a status)
       set((s) => {
         const prev = s.past[s.past.length - 1];
         if (!prev) return s;
@@ -302,8 +309,10 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           nodes: normalizeNodes(prev.nodes), // a snapshot taken before a node type changed its declared size re-derives (N2)
           edges: prev.edges,
         };
-      }),
-    redo: () =>
+      });
+    },
+    redo: () => {
+      flushPatches(); // C4: the present goes onto `past` WITH this frame's background patches (an undo must not lose a status)
       set((s) => {
         const next = s.future[s.future.length - 1];
         if (!next) return s;
@@ -313,7 +322,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           nodes: normalizeNodes(next.nodes),
           edges: next.edges,
         };
-      }),
+      });
+    },
 
     rename: (name) => set((s) => ({ name: name.trim() || s.name })),
 
