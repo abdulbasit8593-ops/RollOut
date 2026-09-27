@@ -186,7 +186,6 @@ function insertBatch(genId: string, created: Node[]): void {
     nodes: [...draft.nodes, ...stamped],
     edges: [...draft.edges, ...newEdges],
   }));
-  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
   workPending(created.length, "gen", { nodeId: genId });
 }
 

@@ -24,7 +24,16 @@
  * selected (≤ LIVE_SELECT_MAX), hovered with intent, edited, dragged or has a
  * popover open; otherwise its STILL body — or no body at all (the picture
  * alone, or the header alone). The level of detail is a class on the React
- * Flow root (lod.ts) and CSS; the shell never re-renders for it.
+ * Flow root (lod.ts) and CSS; a mounted card never re-renders for it.
+ *
+ * The TILE (rebuild step R): React Flow mounts a card when it scrolls into
+ * view. A card that mounts while the canvas is at its low level of detail
+ * (`canvasLod()`: zoomed out below 0.25, where CSS shows every card as its
+ * colour) renders only what that level shows — the box, the colour, the
+ * ring (CSS) and its ports (React Flow re-measures a mounting card and must
+ * find every handle an edge uses) — and becomes the full card, ONCE, when
+ * the level goes back to full. Panning a zoomed-out canvas therefore mounts
+ * bare tiles, never headers, pictures or bodies nobody can see.
  *
  * A node whose type is NOT registered (I20) takes the placeholder path: its
  * stored box (or UNKNOWN_BOX), a bar header with the type id, ports from the
@@ -32,7 +41,7 @@
  * body (`UnknownStill` / `UnknownLive` when registered, else the generic
  * placeholder still). Its size and data are never touched.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, type ComponentType } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { NodeProps } from "@xyflow/react";
 import type { NodeTypeManifest } from "../../kernel/protocol/manifests";
 import { bodyRect, HEADER_BAR_H, portLayout, portLayoutForHandles, sizeFor, UNKNOWN_BOX, type Box, type Rect } from "../../kernel/registry/nodeGeometry";
@@ -59,6 +68,7 @@ import { PlaceholderStill, stillComponent } from "./stillBodies";
 import { PLACEHOLDER_NODE_ICON } from "./icons";
 import { commitAutoHeight, isAutoSized } from "./autoHeight";
 import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL, type BodyProps, type LiveBodyProps } from "./types";
+import { canvasLod, onCanvasLod } from "./lod";
 
 export { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "./types";
 
@@ -99,19 +109,13 @@ function LiveHost({ Live, props, enteredBy }: { Live: ComponentType<LiveBodyProp
 }
 
 function NodeShellInner(p: NodeProps) {
-  const { id, selected, dragging, width, height } = p;
-  const type = storedTypeOf(id, p.type);
-  const data = p.data as Data;
-  const m = useManifest(type);
-  const onShell = rendersOnShell(m);
-  const manifest = onShell ? m : undefined; // a type that stopped declaring its card renders as a placeholder until the table re-routes it
-  const facts = useNodeFacts(id);
+  const { id, selected, dragging } = p;
+  // a type that stopped declaring its card renders as a placeholder until the table re-routes it
+  const { type, data, manifest, facts, box, places } = useShellFrame(p);
   const liveOn = manifest?.ui.liveOn ?? DEFAULT_LIVE_ON;
   const live = useLive(id, selected, dragging, liveOn);
 
-  const box = useMemo(() => shellBox(manifest, data, width, height), [manifest, data, width, height]);
   const body: Rect = useMemo(() => (manifest ? bodyRect(manifest, box, data) : { x: 0, y: HEADER_BAR_H, w: box.w, h: Math.max(0, box.h - HEADER_BAR_H) }), [manifest, box, data]);
-  const places = useMemo(() => (manifest ? portLayout(manifest, data, box) : portLayoutForHandles(facts.handlesUsed, box)), [manifest, data, box, facts.handlesUsed]);
 
   const sUi = statusUiFor(manifest ? type : undefined);
   const legacy = useMemo(() => readLegacyStatus(data), [data]);
@@ -248,6 +252,56 @@ function NodeShellInner(p: NodeProps) {
   );
 }
 
+/** The card's box, its ports and the manifest they come from (a placeholder: its stored box, the handles its edges name). */
+function useShellFrame(p: NodeProps) {
+  const type = storedTypeOf(p.id, p.type);
+  const data = p.data as Data;
+  const m = useManifest(type);
+  const manifest = rendersOnShell(m) ? m : undefined;
+  const facts = useNodeFacts(p.id);
+  const box = useMemo(() => shellBox(manifest, data, p.width, p.height), [manifest, data, p.width, p.height]);
+  const places = useMemo(() => (manifest ? portLayout(manifest, data, box) : portLayoutForHandles(facts.handlesUsed, box)), [manifest, data, box, facts.handlesUsed]);
+  return { type, data, manifest, facts, box, places };
+}
+
+/**
+ * The bare TILE a card is while it mounted at the low level of detail: what `lod-low` shows (the box, the colour,
+ * the ring) plus the ports, and nothing that level hides — no header, picture, body, badges or status.
+ */
+function ShellTile(p: NodeProps) {
+  const { data, manifest, facts, box, places } = useShellFrame(p);
+  const variant = manifest ? (manifest.ui.header?.variant ?? "none") : "bar";
+  const headTone = manifest?.ui.header?.tone;
+  const tone = headTone && headTone !== "default" ? headTone : undefined;
+  const avg = typeof data.avgColor === "string" && data.avgColor ? data.avgColor : "var(--card-fallback)";
+  return (
+    <div className={`ns ns-h-${variant} is-tile${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}`} style={manifest ? undefined : { width: box.w, height: box.h }}>
+      <div className="ns-card" style={{ ["--avg" as string]: avg }} data-tone={tone} />
+      <Ports nodeId={p.id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} live={false} />
+    </div>
+  );
+}
+
+/** true while this card MOUNTED at the low level and the level has not gone back to full (then false, for good) */
+function useMountedAsTile(): boolean {
+  const [tile, setTile] = useState(() => canvasLod() === "low");
+  useEffect(() => {
+    if (!tile) return;
+    if (canvasLod() === "full") {
+      setTile(false);
+      return;
+    }
+    return onCanvasLod((lod) => {
+      if (lod === "full") setTile(false);
+    });
+  }, [tile]);
+  return tile;
+}
+
+function NodeShellRoute(p: NodeProps) {
+  return useMountedAsTile() ? <ShellTile {...p} /> : <NodeShellInner {...p} />;
+}
+
 const warned = new Set<string>();
 function warnOverflow(type: string, detail: string): void {
   if (warned.has(type)) return;
@@ -256,4 +310,4 @@ function warnOverflow(type: string, detail: string): void {
 }
 
 /** The one node component of every card on the shell (React Flow's nodeTypes route to it). */
-export const NodeShell = memo(NodeShellInner);
+export const NodeShell = memo(NodeShellRoute);

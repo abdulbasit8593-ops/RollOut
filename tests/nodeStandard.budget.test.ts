@@ -12,7 +12,7 @@
  * ui.size + ui.header.
  *
  * It also pins the shell's markup rules: ports inline from portLayout with the
- * two port classes; ghosts not mounted, a system port only while connected;
+ * two port classes; a ghost or a system port mounted only while an edge uses it;
  * the ring is CSS (no selection class); a still card renders no live body;
  * a placeholder (I20) takes its ports from its stored edges.
  */
@@ -33,6 +33,7 @@ import { mountedPorts, portColor } from "../src/canvas/shell/Ports";
 import { chipsOf, chipText } from "../src/canvas/shell/Header";
 import { popoverPlacement } from "../src/canvas/shell/NodePopover";
 import { legacyFramed } from "../src/canvas/shell/LegacyFrame";
+import { armCanvasRoot, canvasLod } from "../src/canvas/shell/lod";
 import { canvasStore } from "../src/state/canvasStore";
 import { canvasIndex } from "../src/state/canvasIndex";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
@@ -259,7 +260,7 @@ describe("the shell's markup", () => {
     const html = renderCard(NodeShell, tool, { selected: true });
     expect(html).toContain("<textarea");
     expect(html).toContain("ns ns-h-bar is-live");
-    expect(html).not.toMatch(/class="[^"]*(selected|rf-selected)/);
+    expect(html).not.toMatch(/class="[^"]*\b(selected|rf-selected)\b/);
   });
 
   it("a placeholder (its type is not registered, I20): the stored box inline, ports from its stored edges, the placeholder still", () => {
@@ -324,5 +325,48 @@ describe("the shell's pure helpers", () => {
   it("popoverPlacement: under the anchor, in the host's coordinates, clamped inside it", () => {
     expect(popoverPlacement({ left: 150, bottom: 220 }, { left: 100, top: 50, width: 800 })).toEqual({ left: 50, top: 174 });
     expect(popoverPlacement({ left: 20, bottom: 60 }, { left: 100, top: 50, width: 800 }).left).toBe(0);
+  });
+});
+
+describe("culling (rebuild step R): every handle an edge uses is in the DOM, and a card mounting zoomed out is a bare tile", () => {
+  it("a ghost an edge still uses mounts as an invisible, never-connectable anchor (React Flow re-measures a mounting card and keeps only the handles it finds)", () => {
+    const { nodes, edges } = worstCase();
+    canvasStore.getState().loadDoc(doc(nodes, [...edges, { id: "g1", source: "mediaB", sourceHandle: "out", target: "gen1", targetHandle: "ref", data: { kind: "ref" } }]));
+    const gen = canvasStore.getState().nodes.find((x) => x.id === "gen1")!;
+    const html = renderCard(NodeShell, gen);
+    const ref = /<div[^>]*data-handleid="ref"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(ref, html).toMatch(/class="[^"]*\bport-ghost\b/);
+    expect(ref).not.toMatch(/\bconnectable\b/);
+    expect(ref).not.toMatch(/is-clickable/);
+    const places = portLayout(GEN, gen.data, { w: 440, h: 212 });
+    const at = places.find((p) => p.id === "ref")!;
+    expect(ref).toContain(`left:${at.x}px;top:${at.y}px`); // the declared anchor, so the measured handle is the declared one
+    expect(mountedPorts(places, canvasIndex.current().factsById.get("gen1")!.handlesUsed).map((p) => p.id)).toContain("ref");
+  });
+
+  it("while the canvas is low, a mounting card renders its box, colour and ports only; the level going full is published", () => {
+    const { nodes, edges } = worstCase();
+    canvasStore.getState().loadDoc(doc(nodes, edges));
+    const classes = new Set<string>();
+    const root = { classList: { toggle: (c: string, on?: boolean) => (on ? classes.add(c) : classes.delete(c), !!on) } } as unknown as HTMLElement;
+    canvasStore.getState().setViewport({ x: 0, y: 0, zoom: 0.1 });
+    const off = armCanvasRoot(() => root);
+    try {
+      expect(canvasLod()).toBe("low");
+      expect(classes.has("lod-low")).toBe(true);
+      const media = canvasStore.getState().nodes.find((x) => x.id === "mediaA")!;
+      const tile = renderCard(NodeShell, media);
+      expect(tile).toContain("is-tile");
+      expect(tile).not.toMatch(/card-media|ns-head|ns-badges|ns-content|<img|<textarea/);
+      expect(tile).toMatch(/data-handleid="out"/); // its ports stay: they anchor its edges
+      expect(elements(tile)).toBeLessThanOrEqual(4);
+      canvasStore.getState().setViewport({ x: 0, y: 0, zoom: 0.5 });
+      expect(canvasLod()).toBe("full");
+      expect(renderCard(NodeShell, media)).not.toContain("is-tile"); // a card mounting at full is the whole card
+    } finally {
+      off();
+      canvasStore.getState().setViewport({ x: 0, y: 0, zoom: 1 });
+    }
+    expect(canvasLod()).toBe("full"); // no armed canvas: full
   });
 });

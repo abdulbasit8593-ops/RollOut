@@ -43,7 +43,7 @@ The second built-in theme is **Forest** (green-black, below). A remembered theme
 | states | `--danger` `--danger-soft` `--danger-2` `--danger-3` `--salmon` `--ok` `--warn` `--info` (the Terminal's INFO level and the RUNNING chip) |
 | overlays | `--overlay-72` `--overlay-50` |
 | the canvas | `--edge` `--edge-default` `--edge-dim` `--edge-dim-lit` `--grid-dot` `--minimap-bg` `--minimap-mask` `--selection-outline` `--timeline-shade` `--wave` `--wave-dim` `--slot` (the empty frame-slot handle on a video generator) |
-| shape | `--radius-sm` (4 px) `--radius-card` (3 px — the one radius of `.react-flow__node` / `.asset-card` / `.asset-lod`) `--radius` (6 px) `--radius-lg` (8 px) `--radius-pill` (999 px) `--shadow` |
+| shape | `--radius-sm` (4 px) `--radius-card` (3 px — the one radius of `.react-flow__node`, the node shell's `.ns-card` and its selection ring) `--radius` (6 px) `--radius-lg` (8 px) `--radius-pill` (999 px) `--shadow` |
 | type | `--font-ui` (Inter) `--font-head` (Poppins) `--font-mono` |
 | the Terminal and the HUD | `--term-bg` (the Terminal's black) `--hud-bg` `--hud-ok` `--hud-warn` (the debug overlay's traffic lights) |
 | the node shell | `--port-default` `--port-image` `--port-video` `--port-media` `--port-asset` `--port-audio` `--port-sound` `--port-annotation` `--port-transcript` `--port-sequence` (the colour of a port by its resolved data type; the media ones follow `--media`, the note one `--note`) `--ring-gap` (between a card and its selection ring) `--card-fallback` (a card with no average colour) |

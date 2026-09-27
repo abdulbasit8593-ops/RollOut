@@ -17,7 +17,7 @@ import type { Activate } from "../../kernel/plugins/context";
 import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
 import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
-import { canvasStore } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
 import { manifest, NODE_SEQUENCE } from "./manifest";
 import { registerSeqCommands } from "./commands";
 import { registerChipsFn, unregisterChipsFn } from "../../kernel/registry/nodeTypes";
@@ -82,7 +82,7 @@ export const activate: Activate = (ctx) => {
       if (media.length === 0) return [];
       const n = media.length > 1 ? ` (${media.length})` : "";
       // 2026-09-18: ONE row, "Edit in sequence ▸", whose flyout lists a new sequence and every sequence card of this canvas (● = the current one)
-      const all = canvasStore.getState().nodes;
+      const all = canvasIndex.current().nodes;
       const cur = currentSequenceNode(all as never, useSequenceNodes.getState().currentId, NODE_SEQUENCE);
       const cards = all.filter((c) => c.type === NODE_SEQUENCE);
       return [
@@ -103,8 +103,7 @@ export const activate: Activate = (ctx) => {
   ctx.events.on("canvas.edgeCreated", (e) => {
     const p = e.payload as { edgeId: string; source: string; target: string; kind?: string };
     if (p.kind !== "ref") return;
-    const cs = canvasStore.getState();
-    const dst = cs.nodes.find((n) => n.id === p.target);
+    const dst = canvasIndex.current().nodeById.get(p.target);
     if (!dst || dst.type !== NODE_SEQUENCE) return;
     void ctx.commands.dispatch("seq.addTo", { nodeIds: [p.source], sequenceNodeId: dst.id });
   });

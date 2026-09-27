@@ -13,11 +13,16 @@
  * - The colour is the port's RESOLVED data type: a core type's `--port-<type>`
  *   token, else the data type manifest's colour, else `--port-default`.
  * - A GHOST port (`ui.ports[id].activeWhen` false) is declared (`node.handles`
- *   keeps its anchor, so an edge keeps drawing) but NOT mounted: nothing can
- *   connect to it, and a still card stays within its DOM budget. A SYSTEM
- *   port (result edges, kernel-owned) mounts only while an edge uses it, and
- *   is never connectable. A placeholder's ports (an unknown type, I20: the
- *   handles its stored edges name) only anchor those edges — never connectable.
+ *   keeps its anchor) and mounts only while an edge USES it — an invisible,
+ *   never-connectable anchor (`port-ghost`); an unused ghost is not mounted, so
+ *   a still card stays within its DOM budget. A SYSTEM port (result edges,
+ *   kernel-owned) likewise mounts only while an edge uses it, never
+ *   connectable. Why every used handle must be in the DOM: React Flow's
+ *   ResizeObserver re-measures a card each time it MOUNTS (with culling, each
+ *   time it scrolls into view) and replaces the declared handle bounds with
+ *   the DOM's — an edge whose handle is not in the DOM then vanishes. A
+ *   placeholder's ports (an unknown type, I20: the handles its stored edges
+ *   name) only anchor those edges — never connectable.
  * - A port with `ui.ports[id].click` dispatches that command on click (I18),
  *   with the node id in `nodeParam`; its caption shows on live cards only.
  */
@@ -43,11 +48,11 @@ export function portColor(dataType: string): string {
 const used = (facts: readonly HandleUse[], p: PortPlace) => facts.some((h) => h.id === p.id && h.direction === p.direction);
 
 /**
- * Which places are mounted in the DOM: every active user port; a SYSTEM port only while an edge uses it (the
- * dot where a result arrow attaches — never connectable); a ghost never (declared only, its anchor kept).
+ * Which places are mounted in the DOM: every active user port; a SYSTEM port or a GHOST only while an edge uses
+ * it (an anchor React Flow's re-measure must find — never connectable); an unused ghost never.
  */
 export function mountedPorts(places: readonly PortPlace[], handlesUsed: readonly HandleUse[] = []): PortPlace[] {
-  return places.filter((p) => p.active && (!p.system || used(handlesUsed, p)));
+  return places.filter((p) => (p.active && !p.system) || used(handlesUsed, p));
 }
 
 export interface PortsProps {
@@ -72,7 +77,8 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
           p.direction === "in" ? "port-in" : "port-out",
           used(handlesUsed, p) ? "is-connected" : "",
           pu?.showFilled && p.direction === "in" && inPorts.has(p.id) ? "is-filled" : "",
-          click ? "is-clickable" : "",
+          click && p.active ? "is-clickable" : "",
+          p.active ? "" : "port-ghost",
         ]
           .filter(Boolean)
           .join(" ");
@@ -83,11 +89,11 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
             type={p.direction === "in" ? "target" : "source"}
             position={SIDE[p.side]}
             className={cls}
-            isConnectable={!p.system && !!manifest /* a placeholder's ports only anchor its stored edges: nothing connects to an unknown type (I20) */}
+            isConnectable={!p.system && p.active && !!manifest /* a placeholder's ports only anchor its stored edges: nothing connects to an unknown type (I20), nor to a ghost */}
             style={{ left: p.x, top: p.y, ["--port-c" as string]: portColor(p.dataType) }}
             title={labels.get(`${p.direction}:${p.id}`)}
             // only a click port replaces React Flow's own click (click-to-connect stays on every other port)
-            {...(click
+            {...(click && p.active
               ? {
                   onClick: (e: React.MouseEvent) => {
                     e.stopPropagation();
@@ -96,7 +102,7 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
                 }
               : {})}
           >
-            {live && pu?.caption ? <span className="port-cap">{pu.caption}</span> : null}
+            {live && p.active && pu?.caption ? <span className="port-cap">{pu.caption}</span> : null}
           </Handle>
         );
       })}

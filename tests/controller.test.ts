@@ -121,7 +121,7 @@ describe("autosave reads content-only rev (C3)", () => {
       st().onNodesChange([{ type: "select", id: "n1", selected: true }]);
       st().onNodesChange([{ type: "dimensions", id: "n1", dimensions: { width: 220, height: 80 } }]);
       st().onNodesChange([{ type: "position", id: "n1", position: { x: 5, y: 5 }, dragging: true }]);
-      st().refreshEdges();
+      canvasStore.setState((s) => ({ edges: s.edges.map((e) => ({ ...e })) })); // an edge remap (content-equal)
       st().setViewport({ ...st().viewport }); // React Flow's onMoveEnd after an open: the same view, a new object
       await vi.advanceTimersByTimeAsync(20_000);
       expect(save).not.toHaveBeenCalled();

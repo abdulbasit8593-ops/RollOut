@@ -9,12 +9,13 @@
  *   - useUpdateNodeInternals (declared handles never need a re-measure);
  *   - a `pointerdown` listener (NodePopover owns outside presses).
  *
- * The ratchet TIGHTENS ITSELF — no hand-kept list. A file is exempt only
- * while every node type whose component (or still) it exports lacks
- * `ui.size`, and a helper only while no checked file imports it. So the
- * moment a family's manifest declares its size, its component files and
- * everything they import fall under the rules, and they never leave again.
- * The shell folder is always checked.
+ * NO EXEMPTIONS (rebuild step R): every bundled type is on the shell, so the
+ * checked set is derived, never hand-kept — the shell folder, every file that
+ * exports a registered type's live or still body, and everything those files
+ * import. A file of the scanned folders that no card reaches is OUTSIDE the
+ * rules because it is not card code (the sequence plugin's commands, its
+ * video-picker dialog, its store); every file of the card folders
+ * (src/canvas/nodes, src/canvas/shell, src/plugins/<id>/nodes) is checked.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { armBundledNodeTypes, type ArmedBundle } from "./fixtures/bundledNodeTypes";
@@ -48,8 +49,6 @@ export const RULES: readonly Rule[] = [
 
 export interface TypeLite {
   id: string;
-  /** the manifest declares ui.size */
-  sized: boolean;
   /** ui.component and ui.still */
   names: readonly string[];
 }
@@ -91,13 +90,17 @@ function importsOf(path: string, src: string, files: ReadonlySet<string>): strin
 
 export interface RatchetResult {
   checked: string[];
-  exempt: string[];
+  /** scanned files no card reaches: not card code, so not under the card rules */
+  outside: string[];
   violations: string[];
-  /** a sized type's component name that no scanned file exports (the ratchet could not find its file) */
+  /** a type's body name that no scanned file exports (the ratchet could not find its file) */
   unlocated: string[];
 }
 
-/** The ratchet, pure over (sources, types): which files are checked, which are exempt, what breaks a rule. */
+/** The card folders: every file in them is card code, so every one must be checked. */
+export const CARD_DIRS: readonly RegExp[] = [/^\/src\/canvas\/nodes\//, /^\/src\/canvas\/shell\//, /^\/src\/plugins\/[^/]+\/nodes\//];
+
+/** The ratchet, pure over (sources, types): which files are checked, which are outside, what breaks a rule. */
 export function ratchet(sources: Record<string, string>, types: readonly TypeLite[], rules: readonly Rule[] = RULES): RatchetResult {
   const files = new Set(Object.keys(sources));
   const clean = new Map([...files].map((f) => [f, code(sources[f])]));
@@ -106,7 +109,6 @@ export function ratchet(sources: Record<string, string>, types: readonly TypeLit
   const roots = new Set<string>([...files].filter((f) => f.startsWith(SHELL_DIR)));
   const unlocated: string[] = [];
   for (const t of types) {
-    if (!t.sized) continue;
     for (const name of t.names) {
       const at = exporters.get(name);
       if (!at) unlocated.push(`${t.id}: ${name}`);
@@ -126,7 +128,7 @@ export function ratchet(sources: Record<string, string>, types: readonly TypeLit
     const src = clean.get(f)!;
     for (const r of rules) if (!r.allow?.includes(f) && r.re.test(src)) violations.push(`${f}: ${r.id} — ${r.why}`);
   }
-  return { checked: [...checked].sort(), exempt: [...files].filter((f) => !checked.has(f)).sort(), violations, unlocated };
+  return { checked: [...checked].sort(), outside: [...files].filter((f) => !checked.has(f)).sort(), violations, unlocated };
 }
 
 let bundle: ArmedBundle;
@@ -138,29 +140,25 @@ afterAll(async () => {
 });
 
 /** the I20 placeholder's bodies are always on the shell (they have no manifest, so no type names them) */
-const PLACEHOLDER: TypeLite = { id: "(I20 placeholder)", sized: true, names: [PLACEHOLDER_STILL, PLACEHOLDER_LIVE] };
-const liteOf = (b: ArmedBundle): TypeLite[] => [...b.manifests.map((m) => ({ id: m.id, sized: !!m.ui.size, names: [m.ui.component, ...(m.ui.still ? [m.ui.still] : [])] })), PLACEHOLDER];
+const PLACEHOLDER: TypeLite = { id: "(I20 placeholder)", names: [PLACEHOLDER_STILL, PLACEHOLDER_LIVE] };
+const liteOf = (b: ArmedBundle): TypeLite[] => [...b.manifests.map((m) => ({ id: m.id, names: [m.ui.component, ...(m.ui.still ? [m.ui.still] : [])] })), PLACEHOLDER];
 
 describe("the node standard's grep ratchet (real sources)", () => {
-  it("every checked card file keeps the rules; the shell folder is always checked", () => {
+  it("every checked card file keeps the rules; every file of the card folders is checked", () => {
     const r = ratchet(RAW, liteOf(bundle));
-    expect(r.unlocated, "a sized type's body must be exported under its manifest name by a card file").toEqual([]);
+    expect(r.unlocated, "a type's body must be exported under its manifest name by a card file").toEqual([]);
     expect(r.violations).toEqual([]);
-    for (const f of Object.keys(RAW).filter((x) => x.startsWith(SHELL_DIR))) expect(r.checked).toContain(f);
-    // F1: the text note and the I20 placeholder are on the shell, so their files left the exempt list for good
-    for (const f of ["TextNode.tsx", "NoteStill.tsx", "UnknownNode.tsx", "UnknownStill.tsx"]) expect(r.checked).toContain(`/src/canvas/nodes/${f}`);
+    for (const f of Object.keys(RAW).filter((x) => CARD_DIRS.some((d) => d.test(x)))) expect(r.checked, `${f} is card code`).toContain(f);
+    for (const f of ["TextNode.tsx", "NoteStill.tsx", "UnknownNode.tsx", "UnknownStill.tsx", "AssetNode.tsx", "ResultLive.tsx", "GeneratorLive.tsx", "GeneratorStill.tsx"]) expect(r.checked).toContain(`/src/canvas/nodes/${f}`);
+    for (const f of ["SequenceLive.tsx", "SequenceStill.tsx", "deck.ts", "summary.ts"]) expect(r.checked).toContain(`/src/plugins/sequence-node/${f}`);
   });
 
-  it("EVERY bundled type's body is found in the scanned card folders, so the ratchet grips it the moment its manifest declares ui.size", () => {
-    const allSized = liteOf(bundle).map((t) => ({ ...t, sized: true }));
-    expect(ratchet(RAW, allSized).unlocated).toEqual([]);
-    // today's state, derived (never a hand list): the files only unsized types reach are the exempt ones
+  it("no exemption is left: every bundled type is on the shell, and a scanned file outside the rules is one no card reaches", () => {
+    for (const m of bundle.manifests) expect(!!m.ui.size && !!m.ui.header && !!m.ui.status, `${m.id} is on the shell`).toBe(true);
     const r = ratchet(RAW, liteOf(bundle));
-    expect(r.exempt.some((f) => f.startsWith(SHELL_DIR))).toBe(false);
-    for (const m of bundle.manifests.filter((x) => !x.ui.size)) {
-      const file = Object.keys(RAW).find((f) => new RegExp(`export\\s+(?:const|function)\\s+${m.ui.component}\\b`).test(RAW[f]))!;
-      expect(r.checked.includes(file) || r.exempt.includes(file), `${m.id} → ${file}`).toBe(true);
-    }
+    expect(r.outside.some((f) => CARD_DIRS.some((d) => d.test(f))), "a card folder file is outside the rules").toBe(false);
+    // what is outside is the sequence plugin's non-card code (derived: no card file imports it)
+    for (const f of r.outside) expect(f.startsWith("/src/plugins/sequence-node/"), f).toBe(true);
   });
 });
 
@@ -174,16 +172,16 @@ describe("the ratchet is armed (synthetic sources)", () => {
     "/src/canvas/shell/NodePopover.tsx": `document.addEventListener("pointerdown", f, true);`,
   };
 
-  it("a component whose type lacks ui.size is exempt, and so is the helper only it imports", () => {
-    const r = ratchet(sources, [{ id: "demo", sized: false, names: ["DemoNode"] }]);
-    expect(r.violations).toEqual([]);
-    expect(r.exempt).toEqual([helper, card].sort());
+  it("a registered body's file AND what it imports fall under the rules", () => {
+    const r = ratchet(sources, [{ id: "demo", names: ["DemoNode"] }]);
+    expect(r.violations).toEqual([`${card}: handle — ${RULES[0].why}`, `${helper}: media — ${RULES[4].why}`]);
+    expect(r.outside).toEqual([]);
   });
 
-  it("the moment the type declares ui.size, its file AND what it imports fall under the rules", () => {
-    const r = ratchet(sources, [{ id: "demo", sized: true, names: ["DemoNode"] }]);
-    expect(r.violations).toEqual([`${card}: handle — ${RULES[0].why}`, `${helper}: media — ${RULES[4].why}`]);
-    expect(r.exempt).toEqual([]);
+  it("a scanned file no card reaches is outside the rules (not card code)", () => {
+    const r = ratchet(sources, []);
+    expect(r.violations).toEqual([]);
+    expect(r.outside).toEqual([helper, card].sort());
   });
 
   it("the allowances: Ports.tsx renders the handles, NodePopover listens for outside presses; a comment is not code", () => {
@@ -193,7 +191,7 @@ describe("the ratchet is armed (synthetic sources)", () => {
     expect(bad.violations).toHaveLength(1);
   });
 
-  it("a sized type whose body no card file exports is reported (the ratchet cannot be dodged by a rename)", () => {
-    expect(ratchet(sources, [{ id: "demo", sized: true, names: ["Nowhere"] }]).unlocated).toEqual(["demo: Nowhere"]);
+  it("a type whose body no card file exports is reported (the ratchet cannot be dodged by a rename)", () => {
+    expect(ratchet(sources, [{ id: "demo", names: ["Nowhere"] }]).unlocated).toEqual(["demo: Nowhere"]);
   });
 });

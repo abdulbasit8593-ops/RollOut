@@ -9,14 +9,14 @@ import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { usePosterUrl } from "../../media/posterUrls";
 import { formatDuration } from "../../utils/format";
 import { displayName } from "../../canvas/displayName";
-import { canvasStore } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
 import type { SeqNodeLike } from "./store";
 
 function Tile({ n, on, order, toggle }: { n: SeqNodeLike; on: boolean; order: number; toggle: () => void }) {
   const d = n.data as { posterKey?: string; durationSec?: number; mediaDurationSec?: number; kind?: string };
   const url = usePosterUrl(d.posterKey);
   const audio = d.kind === "audio";
-  const name = displayName(n, (i) => canvasStore.getState().nodes.find((x) => x.id === i)).text;
+  const name = displayName(n, (i) => canvasIndex.current().nodeById.get(i)).text;
   const dur = d.mediaDurationSec ?? d.durationSec;
   return (
     <button className={`vp-tile${on ? " on" : ""}`} onClick={toggle} title={name}>

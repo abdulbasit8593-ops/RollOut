@@ -55,7 +55,6 @@ describe("rev never moves for session state", () => {
       st().onNodesChange([{ type: "position", id: "a", position: { x: 0, y: 0 }, dragging: false }]);
     }],
     ["a viewport move", (st) => st().setViewport({ x: 10, y: 20, zoom: 0.5 })],
-    ["an edge remap (refreshEdges)", (st) => st().refreshEdges()],
     ["an edge remap through mutate", (st) => st().mutate((d) => ({ nodes: d.nodes, edges: d.edges.map((e) => ({ ...e })) }), { snapshot: false })],
     ["selectAll / clearSelection", (st) => {
       st().selectAll();

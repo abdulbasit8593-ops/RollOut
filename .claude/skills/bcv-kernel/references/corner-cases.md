@@ -19,8 +19,11 @@ silently "fix".
 rev, selectAll doesn't (04 §5.5e).
 **C7 Boot ordering** — `initApp` awaits slice inits before plugin activation and
 project side-effects (fixed Phase 5.4); keep the boot trace.
-**C8 RF v12** — same-tick node+edge insert needs rAF `refreshEdges()`; `zIndex` stays
-0 (edges inherit and vanish); piles order by array position.
+**C8 RF v12** — a node inserted in the same tick as its edges draws them on frame 1
+only because its box and `handles` are DECLARED (createNode.ts; step R retired the
+rAF `refreshEdges()` / `updateNodeInternals` re-measure — never bring it back, it would
+re-measure culled cards); `zIndex` stays 0 (edges inherit and vanish); piles order by
+array position.
 **C9 Event storms** — `onNodesChange` fires per pointer move; canvas subscribers
 throttle ~10/s; terminal never logs per-change events.
 **C10 Physical pixels** — Tauri drop coords ÷ `devicePixelRatio` (platform.ts:83-85).

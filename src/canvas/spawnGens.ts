@@ -35,7 +35,6 @@ export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void
     },
     { snapshot: false },
   );
-  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
   useApp.getState().toast(`${imgs.length} video generator(s) created (${slot} frame)`);
 }
 
@@ -61,6 +60,5 @@ export function spawnIngredientGens(imageIds: string[], kind: "flow.videoGen" | 
     },
     { snapshot: false },
   );
-  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
   useApp.getState().toast("Generator(s) created with ingredients");
 }

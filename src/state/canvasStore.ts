@@ -110,9 +110,6 @@ export interface CanvasState {
   hydrateAsset: (nodeId: string, patch: Partial<AssetNodeData>) => void;
   commitPrompt: (nodeId: string, prompt: string) => void;
   deleteSelected: () => void;
-  /** shallow-remap edges so React Flow revalidates them (v12 drops edges
-      added in the same tick as their nodes and never retries) */
-  refreshEdges: () => void;
   /** A drag ended: any node React Flow left with `dragging: true` (a pointer lost mid-drag) is released, so its
    *  new position becomes content. A no-op when React Flow already sent `dragging: false`. */
   commitDrag: () => void;
@@ -341,10 +338,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, prompt } } : n)),
       }));
     },
-
-    // C3: an edge remap is content-equal, so this bumps no rev and owes no save (it stays until the renderer switch, R)
-    refreshEdges: () =>
-      set((st) => ({ edges: st.edges.map((e) => ({ ...e })) })),
 
     commitDrag: () => {
       if (!get().nodes.some((n) => n.dragging)) return;

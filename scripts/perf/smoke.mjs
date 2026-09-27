@@ -29,6 +29,7 @@
  *   node scripts/perf/smoke.mjs              exit 0 = every required check passed
  *   node scripts/perf/smoke.mjs --headed     watch it (an off-screen window)
  *   node scripts/perf/smoke.mjs --only ring,drag
+ *   node scripts/perf/smoke.mjs --only ring --shots   keep every card's selected picture (out/shots/smoke-selected-<type>.png)
  *
  * Own port 5198, own Vite cache (scripts/perf/.vite-cache-smoke), a throwaway Edge
  * profile; everything it starts, it stops. Results: out/smoke.json (git-ignored);
@@ -52,7 +53,7 @@ const EXPECTED_FAIL = {
 /* ------------------------------------------------------------------ args */
 
 const argv = process.argv.slice(2);
-const opt = { headed: argv.includes("--headed"), only: null, keepProfileDir: argv.includes("--keep-profile-dir") };
+const opt = { headed: argv.includes("--headed"), only: null, keepProfileDir: argv.includes("--keep-profile-dir"), shots: argv.includes("--shots") };
 {
   const i = argv.indexOf("--only");
   if (i >= 0) opt.only = argv[i + 1].split(",");
@@ -347,7 +348,7 @@ async function checkRing(subjects) {
     if (!pass) {
       savePng(`ring-${subject}-before`, r.a);
       savePng(`ring-${subject}-after`, r.b);
-    }
+    } else if (opt.shots) savePng(`selected-${subject}`, r.b); // --shots: the selected card as a person sees it (ring, ports, header)
     record("ring", subject, pass, `selected ${selected}/${inStore} (clicked ${lastClicked}); ring sides ${JSON.stringify(r.sides)} (need >= ${RING_MIN} each)`);
   }
 }

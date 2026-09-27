@@ -62,7 +62,6 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
     },
     { snapshot: false },
   );
-  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
   log("frames", `${slot === "first" ? "start" : "end"} frame → ${gens.length} video gen(s), one duplicate each`);
 }
 
@@ -117,6 +116,5 @@ export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "i
     },
     { snapshot: false },
   );
-  if (typeof requestAnimationFrame !== "undefined") requestAnimationFrame(() => canvasStore.getState().refreshEdges());
   log("frames", `${slot === "ingredient" ? "ingredient" : slot === "first" ? "start frame" : "end frame"} → ${gens.length} gen(s)`);
 }

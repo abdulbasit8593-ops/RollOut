@@ -22,6 +22,13 @@
  *
  * `createLodWriter` is pure over its deps (tests drive it with a fake root);
  * `armCanvasRoot` is the app's wiring, called once by FlowCanvas.
+ *
+ * The armed writer also PUBLISHES the level (`canvasLod` / `onCanvasLod`) for
+ * one reader: a card that MOUNTS while the canvas is low (culling mounts cards
+ * as they scroll into view) renders as a bare tile — its box, its colour, its
+ * ports — and upgrades once when the level goes back to full. A flip down
+ * renders nothing; a flip up renders only the tiles mounted while low, and
+ * never remounts a picture (a card that had one keeps it, hidden by CSS).
  */
 import { isLowZoom } from "../../media/tiers";
 import { settledView } from "../settledZoom";
@@ -58,19 +65,22 @@ export interface LodWriter {
   dispose(): void;
 }
 
-export function createLodWriter(d: LodWriterDeps): LodWriter {
+export function createLodWriter(d: LodWriterDeps & { onChange?(lod: Lod): void }): LodWriter {
   let lod: Lod = "full";
   let written: RootLike | null = null;
   const apply = () => {
     const next = nextLod(lod, d.zoom());
     const root = d.root();
     if (next === lod && root === written) return;
+    const moved = next !== lod;
     lod = next;
-    if (!root) return;
-    const t0 = d.now?.() ?? 0;
-    root.classList.toggle(LOD_CLASS, lod === "low");
-    written = root;
-    d.span?.(lod === "low" ? "lod class: cards -> colour tiles" : "lod class: colour tiles -> cards", (d.now?.() ?? 0) - t0);
+    if (root) {
+      const t0 = d.now?.() ?? 0;
+      root.classList.toggle(LOD_CLASS, lod === "low");
+      written = root;
+      d.span?.(lod === "low" ? "lod class: cards -> colour tiles" : "lod class: colour tiles -> cards", (d.now?.() ?? 0) - t0);
+    }
+    if (moved) d.onChange?.(lod); // after the class: a tile that upgrades renders under the level it is told
   };
   const off = d.subscribe(apply);
   apply();
@@ -82,6 +92,27 @@ export function createLodWriter(d: LodWriterDeps): LodWriter {
 }
 
 let rootOf: (() => HTMLElement | null) | null = null;
+
+/** the level the armed canvas shows now ("full" when no canvas is armed) */
+let published: Lod = "full";
+const lodListeners = new Set<(lod: Lod) => void>();
+
+function publish(lod: Lod): void {
+  if (lod === published) return;
+  published = lod;
+  for (const cb of [...lodListeners]) cb(lod);
+}
+
+/** The canvas's level of detail now (read at a card's mount: a card mounting while low renders as a bare tile). */
+export function canvasLod(): Lod {
+  return published;
+}
+
+/** Called with the new level whenever it changes; returns the unsubscribe. */
+export function onCanvasLod(cb: (lod: Lod) => void): () => void {
+  lodListeners.add(cb);
+  return () => void lodListeners.delete(cb);
+}
 
 /**
  * FlowCanvas arms the root once per mount (React Flow's `domNode`); the
@@ -97,13 +128,17 @@ export function armCanvasRoot(root: () => HTMLElement | null): () => void {
     subscribe: (cb) => view.subscribe(cb),
     span: (label, ms) => perf.span(label, ms),
     now,
+    onChange: publish,
   });
   // React Flow sets its domNode during its own mount: write the class on the next frame if it was not there yet
   const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => writer.apply()) : 0;
   return () => {
     if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
     writer.dispose();
-    if (rootOf === root) rootOf = null;
+    if (rootOf === root) {
+      rootOf = null;
+      publish("full"); // no canvas: a card mounting next (another canvas) starts full until its writer says otherwise
+    }
   };
 }
 

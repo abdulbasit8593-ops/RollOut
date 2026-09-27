@@ -10,7 +10,7 @@
  * 2. Stability: a position-only / measured-only / dragging change builds no
  *    index, keeps every facts and content object, and notifies only the moved
  *    ids; a selection click keeps untouched cards' facts; an edge remap
- *    (refreshEdges) is nothing at all; typing in a note notifies the note and
+ *    with equal content is nothing at all; typing in a note notifies the note and
  *    the cards it points at — nobody else.
  * 3. The facts the oracles do not cover (inPorts, handlesUsed, source, plugin
  *    ext through registerNodeFacts) are pinned by hand-made graphs.
@@ -185,26 +185,6 @@ describe("stability: what each change class costs", () => {
     expect(global).toBe(0);
   });
 
-  it("measuredCount (C2b): a first measure moves it and wakes only subscribeMeasured; a re-measure or a drag does not; a removal counts down", () => {
-    let measured = 0;
-    unsubs.push(svc.subscribeMeasured(() => measured++));
-    const count = () => store.getState().nodes.filter((n) => n.measured).length;
-    expect(svc.current().measuredCount).toBe(count());
-    const b0 = builds();
-    const base = svc.current().measuredCount;
-    store.setState({ nodes: store.getState().nodes.map((n) => (n.id === "a1" || n.id === "a2" ? { ...n, measured: { width: 200, height: 150 } } : n)) });
-    expect(svc.current().measuredCount).toBe(base + 2);
-    expect(measured).toBe(1); // one store write = one signal
-    expect(global).toBe(0); // geometry never reaches the global listeners
-    store.setState({ nodes: store.getState().nodes.map((n) => (n.id === "a1" ? { ...n, measured: { width: 210, height: 150 }, position: { x: 5, y: 5 } } : n)) });
-    expect(measured).toBe(1); // a re-measure of a measured card: the count stays
-    expect(builds()).toBe(b0);
-    store.setState({ nodes: store.getState().nodes.filter((n) => n.id !== "a2") }); // structure: the rebuild recounts
-    expect(svc.current().measuredCount).toBe(count());
-    expect(svc.current().measuredCount).toBe(base + 1);
-    expect(measured).toBe(2);
-  });
-
   it("a selection click: untouched cards keep their facts objects; the clicked card, its edges and the keys move", () => {
     const before = svc.current();
     const facts = new Map(before.factsById);
@@ -229,7 +209,7 @@ describe("stability: what each change class costs", () => {
     expect(global).toBe(1);
   });
 
-  it("an edge remap with equal content (refreshEdges) is nothing: no build, no notification", () => {
+  it("an edge remap with equal content is nothing: no build, no notification", () => {
     const b0 = builds();
     const before = svc.current();
     const remapped = store.getState().edges.map((e) => ({ ...e }));

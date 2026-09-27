@@ -7,19 +7,21 @@
  * `nodeTypesTable()` is what React Flow's `nodeTypes` prop reads — a stable
  * reference until a manifest or a component changes (useSyncExternalStore).
  *
- * The node standard (S3 part 2): a type whose manifest declares `ui.size` AND
- * `ui.header` (`rendersOnShell`) is routed to the ONE node shell
- * (src/canvas/shell/NodeShell.tsx) — its `ui.component` / `ui.still` names are
- * then its LIVE / STILL bodies, resolved by the shell through this same
- * registry. Every other type keeps its own component (the bundled families
- * move onto the shell one step at a time; the legacy route goes at R, when
- * installed apiVersion-1 node plugins take LegacyFrame).
+ * The node standard (rebuild step R: every bundled type is on it): a type whose
+ * manifest declares `ui.size` AND `ui.header` (`rendersOnShell`) is routed to
+ * the ONE node shell (src/canvas/shell/NodeShell.tsx) — its `ui.component` /
+ * `ui.still` names are its LIVE / STILL bodies, resolved by the shell through
+ * this same registry. A type that does not (an INSTALLED apiVersion-1 node
+ * plugin) renders its own component inside the legacy frame
+ * (shell/LegacyFrame.tsx: the stored box, the one ring, its manifest's ports).
+ * There is no other route: no card draws its own frame, ring or handles.
  */
 import { useSyncExternalStore, type ComponentType } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { listNodeTypes, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
 import { rendersOnShell } from "./createNode";
 import { NodeShell } from "./shell/NodeShell";
+import { legacyFramed } from "./shell/LegacyFrame";
 import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "./shell/types";
 import { log } from "../plugins/terminal/store";
 import { AssetLive } from "./nodes/AssetNode";
@@ -92,9 +94,10 @@ export function nodeTypesTable(): Record<string, NodeComponent> {
         next[m.id] = NodeShell as NodeComponent;
         continue;
       }
+      // an installed apiVersion-1 type (no ui.size / ui.header): its own component inside the legacy frame
       const comp = components.get(m.ui.component);
-      if (!comp) log("canvas", `node type "${m.id}" names an unknown component "${m.ui.component}" — it renders as a plain box`);
-      else next[m.id] = comp;
+      if (!comp) log("canvas", `node type "${m.id}" names an unknown component "${m.ui.component}" — it renders as a placeholder`);
+      else next[m.id] = legacyFramed(comp);
     }
     table = next;
     tableVersion = version;

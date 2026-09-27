@@ -26,6 +26,7 @@ import { isGestureActive } from "./useGestures";
 import { getRf, setRf } from "./rfInstance";
 import { edgeMenu, nodeMenu, paneMenu, selectionMenu } from "./canvasMenus";
 import { setCanvasRootFlag } from "./shell/lod";
+import { cardAt } from "./cardAt";
 import type { DroppedFile } from "../types";
 
 /* ------------------------------------------------------------------ module gesture state */
@@ -219,11 +220,11 @@ export function onNodeDragStop(e: unknown, node: Node): void {
     (lanes.closest(".canvas-tl-open") ?? lanes).dispatchEvent(new CustomEvent("bcv:card-drop", { detail: { nodeIds: ids, x, y }, bubbles: true }));
     return;
   }
-  // a card dropped ON a sequence card joins that sequence (duck-typed on data.sequenceId; the plugin's command by name)
-  if (hasCommand("seq.addTo")) {
-    const hit = document.elementsFromPoint(x, y).map((el) => (el as HTMLElement).closest?.(".react-flow__node")).find((el) => el && !ids.includes((el as HTMLElement).dataset.id ?? "")) as HTMLElement | undefined;
-    const targetId = hit?.dataset.id;
-    const target = targetId ? canvasIndex.current().nodeById.get(targetId) : undefined;
+  // a card dropped ON a sequence card joins that sequence (duck-typed on data.sequenceId; the plugin's command by name). The hit test
+  // reads the STORE's declared boxes (cardAt), never the DOM: with culling a card's element exists only while it is in view
+  const flowPoint = hasCommand("seq.addTo") ? getRf()?.screenToFlowPosition({ x, y }) : undefined;
+  if (flowPoint) {
+    const target = cardAt(canvasIndex.current().nodes, flowPoint, new Set(ids));
     if (target && typeof (target.data as { sequenceId?: unknown }).sequenceId === "string") {
       restore();
       void run("seq.addTo", { nodeIds: ids, sequenceNodeId: target.id });

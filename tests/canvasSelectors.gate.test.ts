@@ -22,7 +22,8 @@
  *    `useCanvas()` always takes a selector.
  * 3. Only src/state/ subscribes to the store (`canvasStore.subscribe(` /
  *    `useCanvas.subscribe(`): the index is the one derived-facts subscription.
- * 4. A card or an edge component never reads `getState().nodes` / `.edges`
+ * 4. A card or an edge component — and everything in the node shell and the
+ *    sequence card's plugin — never reads `getState().nodes` / `.edges`
  *    (a handler reads `canvasIndex.current()`).
  */
 import { describe, expect, it } from "vitest";
@@ -138,7 +139,10 @@ describe("the selector gate (rebuild step C2b): nobody selects over the whole gr
   });
 
   it("no card or edge component reads getState().nodes / .edges", () => {
-    const inComponents = (file: string) => file.startsWith("/src/canvas/nodes/") || file.startsWith("/src/canvas/edges/") || /^\/src\/plugins\/[^/]+\/nodes\//.test(file);
+    // step R: no exemption left — the node shell, and the sequence card's plugin (its bodies live at the plugin's root, beside the
+    // commands, menu rows and listeners that used to scan the store once per call) are held to it too
+    const inComponents = (file: string) =>
+      file.startsWith("/src/canvas/nodes/") || file.startsWith("/src/canvas/edges/") || file.startsWith("/src/canvas/shell/") || file.startsWith("/src/plugins/sequence-node/") || /^\/src\/plugins\/[^/]+\/nodes\//.test(file);
     const offenders = Object.entries(SOURCES)
       .filter(([file, src]) => inComponents(file) && /getState\(\)\s*\.\s*(nodes|edges)\b/.test(src))
       .map(([file]) => file);

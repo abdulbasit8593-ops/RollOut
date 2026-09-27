@@ -71,6 +71,7 @@ machine: no parallel builds, tests or other benches.
 | `--seed 1` | the first bench's canvases (media cards, generators, result edges; no notes, references, piles, extras band or thumbnails): reproduces `out/baseline.json` (mode suffix `-seed1`) |
 | `--skip-grid` / `--no-backfill` / `--no-profile` | skip the wide-grid scenarios / j_backfill / the CPU-profile + trace pass |
 | `--save-trace` | keep the raw traces (`out/*.trace.json`, open in DevTools → Performance) |
+| `--profile-scenarios a,b` / `--trace-scenarios a,b` | run those scenarios (`b_zoom`, `b3_zoom_sweep`, `g_pan_z03`, `g_pan_fit`) under a CPU profile / a kept trace (`out/<tag>-<mode>-n<N>-<scenario>.*`); their numbers are then slightly pessimistic |
 | `--remake-media` | re-record the clips / images in `out/media/` |
 
 The mode name (`meta.mode`) says how a run was made: `prod-headless-dpr1`, `prod-headless-dpr2`,
@@ -172,7 +173,8 @@ that fixes it. They print `EXPECTED-FAIL` and do not fail the run. A listed chec
 the run (`UNEXPECTED-PASS`): the step that fixed it deletes its row, so the check becomes required.
 A row that matches no check on a run is STALE and fails the run too (a renamed or retired subject
 must not drop out of the ratchet silently).
-Results go to `out/smoke.json`; on a failure, the pictures to `out/shots/smoke-*.png`.
+Results go to `out/smoke.json`; on a failure, the pictures to `out/shots/smoke-*.png`. With `--shots` the ring
+check also keeps every selected card's picture (`out/shots/smoke-selected-<type>.png`: the ring, the ports, the header).
 
 ## Caveats (read before trusting a number)
 

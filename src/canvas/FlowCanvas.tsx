@@ -7,22 +7,27 @@
  *    object or array literal reaches <ReactFlow> (tests/flowCanvas.props.test.ts)
  *  - the right-click menus are canvasMenus.ts; OS file drops dispatch
  *    canvas.ingestFiles / workspace.importCanvasJson (every user action is a command)
+ *  - the renderer (rebuild step R): React Flow mounts only the cards in view
+ *    (`onlyRenderVisibleElements`, RF_STATIC), each one the node shell with
+ *    a declared box and declared `handles` (createNode.ts), so an edge draws
+ *    on the first frame whether its cards are mounted or culled and nothing
+ *    here measures, re-measures or remaps anything. The level of detail is a
+ *    class on the React Flow root (shell/lod.ts), never a React context.
  */
-import { useRef, useEffect, useMemo, useSyncExternalStore } from "react";
-import { useStoreApi, ReactFlow, useUpdateNodeInternals } from "@xyflow/react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useStoreApi, ReactFlow } from "@xyflow/react";
 import { useApp } from "../state/appStore";
 import { useCanvasGestures } from "./useGestures";
 import { ZoomToolOverlay } from "./ZoomToolOverlay";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { listenForOsFileDrops } from "../platform/platform";
 import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
-import { LodProvider } from "./LodContext";
 import { EmptyHint } from "./EmptyHint";
 import { clearRf, getRf } from "./rfInstance";
 import { RF_STATIC, toolProps, zoomToolActive } from "./flowProps";
 import { bindFlowStore, installPreSelection, installSelectionBoxRule, onOsFileDrop } from "./flowHandlers";
-import { canvasIndex, KEY_SEP } from "../state/canvasIndex";
-import { useCanvasKey, useMeasuredCount } from "../state/useCanvasIndex";
+import { canvasIndex } from "../state/canvasIndex";
+import { useCanvasKey } from "../state/useCanvasIndex";
 import { CanvasBackground } from "./CanvasBackground";
 import { ZoomControls } from "./ZoomControls";
 import { PromptAppendModal } from "./PromptAppendModal";
@@ -59,37 +64,15 @@ export function FlowCanvas() {
     };
   }, [rfStore]);
 
-  // RF v12 drops edges created in the same tick as their nodes and never
-  // retries — so whenever a node finishes measuring, remap the edges array
-  // to force revalidation. This is what "arrows only after Rearrange" was.
-  const measuredCount = useMeasuredCount(); // the graph index counts measured cards: no O(N) filter per store write
+  // culling keeps most cards out of the DOM: the root carries how many the canvas holds (read-only, for the perf bench's "mounted")
+  const nodeCount = useCanvasKey("nodeCount");
   useEffect(() => {
-    if (measuredCount > 0) canvasStore.getState().refreshEdges();
-  }, [measuredCount]);
-  // 2026-09-17: the ONE rule for arrows — every node that APPEARS gets its handles re-measured by React Flow
-  // (updateNodeInternals) on the next frames and the edges are remapped after it, so an edge created in the
-  // same tick as its card (an Audio card, a sequence card, a transcriber) is never dropped for a missing handle
-  const updateNodeInternals = useUpdateNodeInternals();
-  const idsKey = useCanvasKey("idsKey"); // the graph index's key: no O(N) join per store write
-  const knownIds = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const ids = idsKey ? idsKey.split(KEY_SEP) : [];
-    const fresh = ids.filter((id) => !knownIds.current.has(id));
-    knownIds.current = new Set(ids);
-    if (fresh.length === 0) return;
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      updateNodeInternals(fresh);
-      raf2 = requestAnimationFrame(() => {
-        updateNodeInternals(fresh);
-        canvasStore.getState().refreshEdges();
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
-    };
-  }, [idsKey, updateNodeInternals]);
+    const write = () => rfStore.getState().domNode?.setAttribute("data-node-count", String(nodeCount));
+    write();
+    const raf = requestAnimationFrame(write); // React Flow sets its domNode during its own mount
+    return () => cancelAnimationFrame(raf);
+  }, [nodeCount, rfStore]);
+
   const canvasId = useCanvas((s) => s.id);
   const pendingFocus = useApp((s) => s.pendingFocus);
   useEffect(() => {
@@ -127,7 +110,7 @@ export function FlowCanvas() {
   useEffect(() => listenForOsFileDrops(onOsFileDrop), []);
 
   return (
-    <LodProvider>
+    <>
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} {...RF_STATIC} {...rf}>
         <CanvasBackground />
         {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one) */}
@@ -136,6 +119,6 @@ export function FlowCanvas() {
       </ReactFlow>
       <PromptAppendModal />
       <EmptyHint />
-    </LodProvider>
+    </>
   );
 }

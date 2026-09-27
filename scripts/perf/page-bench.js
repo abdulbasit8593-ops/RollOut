@@ -21,6 +21,10 @@
  *
  * Plain ES2020, no imports. Keep it framework-agnostic: it reads the DOM that
  * React Flow renders (.react-flow__node[data-id], .react-flow__viewport).
+ * Since the renderer switch (step R) React Flow mounts only the cards in
+ * view: every probe reads MOUNTED cards only (the pickers choose among the
+ * cards inside the pane; a card that scrolled out is "gone"), and the
+ * canvas's size is the root's `data-node-count`, never a DOM count.
  */
 (() => {
   if (window.__bench) return;
@@ -267,8 +271,7 @@
       if (!inView(rect, box)) continue;
       visible++;
       const imgs = n.querySelectorAll("img");
-      const lod = n.querySelector(".asset-lod");
-      const hasMedia = n.querySelector(".asset-card, .genimg, .asset-lod, .still-media, .card-media");
+      const hasMedia = n.querySelector(".card-media");
       if (!hasMedia) {
         painted++; // generators / notes: mounted = painted
         continue;
@@ -278,15 +281,12 @@
         painted++;
         continue;
       }
-      if (imgs.length === 0) {
-        if (lod) painted++;
-        continue;
-      }
+      if (imgs.length === 0) continue;
       let ok = true;
       for (const img of imgs) if (!(img.complete && img.naturalWidth > 0)) ok = false;
       if (ok) painted++;
     }
-    // with culling most cards are not in the DOM — a wrapper may carry the store's node count
+    // culling (step R) keeps most cards out of the DOM: the React Flow root carries the store's node count
     const storeCount = Number(el.getAttribute("data-node-count") || 0);
     return { nodes: Math.max(nodes.length, storeCount), domNodes: nodes.length, visible, painted, pending: visible - painted };
   }
@@ -371,7 +371,7 @@
       const id = n.getAttribute("data-id");
       if (skipIds.includes(id)) continue;
       const isGen = n.classList.contains("react-flow__node-genVideo");
-      const isAssetVideo = n.classList.contains("react-flow__node-asset") && n.querySelector(".asset-video .asset-card:not(.pending):not(.broken), .still-root[data-kind=video], .card-media[data-kind=video]");
+      const isAssetVideo = n.classList.contains("react-flow__node-asset") && n.querySelector(".card-media[data-kind=video]");
       if (kind === "generated" ? !isGen : !isAssetVideo) continue;
       if (!n.querySelector("img")) continue;
       const r = n.getBoundingClientRect();
@@ -404,7 +404,6 @@
     if (n.querySelector(".card-pic[data-tier=color]")) return { s: "flat-colour", el: n }; // the shell's colour tier hides a kept picture
     if (imgOk) return { s: "poster", el: n };
     if (img) return { s: "img-not-decoded(blank)", el: n };
-    if (n.querySelector(".asset-lod")) return { s: "flat-colour", el: n };
     return { s: "empty(blank)", el: n };
   }
 

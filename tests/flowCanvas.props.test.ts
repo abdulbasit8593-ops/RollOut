@@ -8,7 +8,10 @@
  * nodeTypes change, and only when they really do.
  *
  * Also pinned here: the three behaviour fixes of the step (a card never takes
- * focus, Space has one owner, the dashed group box only around more than one card).
+ * focus, Space has one owner, the dashed group box only around more than one card),
+ * and the renderer switch (step R): only the cards in view are mounted, and
+ * nothing measures, re-measures or remaps — declared boxes and handles draw
+ * every edge on the first frame.
  */
 import { readFileSync } from "node:fs";
 import type { Node } from "@xyflow/react";
@@ -145,5 +148,37 @@ describe("the dashed group box: only around more than one selected card", () => 
     await Promise.resolve();
     expect(active).toBe(true);
     off();
+  });
+});
+
+describe("the renderer switch (step R): culled cards, nothing measured", () => {
+  const SRC = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+  it("React Flow mounts only the cards and arrows in view (a module constant, never an attribute)", () => {
+    expect(RF_STATIC.onlyRenderVisibleElements).toBe(true);
+    expect(reactFlowElement(FLOW)).not.toContain("onlyRenderVisibleElements");
+  });
+
+  it("FlowCanvas neither re-measures cards nor remaps edges (the ARROWS rule is retired), and the LOD is no React context", () => {
+    const flow = code(FLOW);
+    expect(flow).not.toMatch(/refreshEdges\(|measuredCount|useMeasuredCount|updateNodeInternals|LodProvider|LodContext/);
+  });
+
+  it("no source re-measures a card or remaps the edges; the retired modules are gone", () => {
+    for (const [file, src] of Object.entries(SRC)) {
+      const c = code(src);
+      expect(c, file).not.toMatch(/\buseUpdateNodeInternals\b|\bupdateNodeInternals\(|\brefreshEdges\b|\bsubscribeMeasured\b|\buseMeasuredCount\b/);
+    }
+    for (const f of ["/src/canvas/LodContext.tsx", "/src/canvas/stackInfo.ts", "/src/canvas/nodes/noteBits.tsx"]) expect(Object.keys(SRC), f).not.toContain(f);
+    expect(Object.keys(SRC)).toContain("/src/canvas/FlowCanvas.tsx"); // the glob sees the tree
+  });
+
+  it("the selection ring is the shell's ::after alone: no outline ring on React Flow's node", () => {
+    const css = readFileSync("src/styles.css", "utf8"); // vite empties a CSS ?raw import under vitest: read the file
+    expect(css).not.toMatch(/\.react-flow__node\.selected[^{]*\{[^}]*outline/);
+    expect(css).toMatch(/\.react-flow__node\.selected > \.ns::after \{/);
+    expect(css).not.toMatch(/\.react-flow__viewport[^{]*\{[^}]*will-change/);
+    expect(css).toMatch(/\.react-flow\.lod-low \.react-flow__background \{ display: none; \}/);
   });
 });

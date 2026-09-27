@@ -74,7 +74,7 @@ describe("canvas.changed is a content signal (C3)", () => {
     st().onEdgesChange([{ type: "select", id: "e", selected: true }]);
     st().onNodesChange([{ type: "dimensions", id: "b", dimensions: { width: 220, height: 140 } }]);
     st().onNodesChange([{ type: "position", id: "a", position: { x: 5, y: 5 }, dragging: true }]);
-    st().refreshEdges();
+    canvasStore.setState((s) => ({ edges: s.edges.map((e) => ({ ...e })) })); // an edge remap (content-equal)
     st().setViewport({ x: 9, y: 9, zoom: 2 });
     st().clearSelection();
     st().selectAll();

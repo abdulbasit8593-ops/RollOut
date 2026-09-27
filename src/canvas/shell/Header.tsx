@@ -104,10 +104,11 @@ export function Header({ manifest, node, variant, icon, status, ext }: HeaderPro
   const title = headerTitle(manifest, node);
   const chips = manifest ? chipsOf(manifest, node, ext) : [];
   const tone = manifest?.ui.header?.tone ?? "default";
-  // a bar whose card declares corner badges leaves them room (a static per-type rule: no render follows a badge)
-  const room = variant === "bar" && (manifest?.ui.badges?.length ?? 0) > 0;
+  // a bar whose card declares corner badges leaves them room — one 24 px slot per DECLARED badge (a static per-type rule: no
+  // render follows a badge; the Word-timeline card's note + fullscreen pair used to cover its chip)
+  const badges = variant === "bar" ? Math.min(5, manifest?.ui.badges?.length ?? 0) : 0;
   return (
-    <div className={`ns-head ns-head-${variant}${room ? " has-badges" : ""}`} data-tone={tone}>
+    <div className={`ns-head ns-head-${variant}${badges > 0 ? " has-badges" : ""}`} data-tone={tone} data-badges={badges > 1 ? badges : undefined}>
       {Icon && <Icon className="ns-head-icon" size={13} aria-hidden />}
       <span className={`ns-title${title.derived ? " is-derived" : ""}`}>{title.text}</span>
       {chips.map((c) => (

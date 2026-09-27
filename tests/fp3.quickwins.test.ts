@@ -45,7 +45,7 @@ describe("proven posters (generated videos)", () => {
       expect(src, f).not.toContain("PosterImg");
       expect(src.match(/<img className="poster"/g) ?? [], f).toEqual([]);
     }
-    for (const [f, src] of Object.entries(CARD_SOURCES)) if (f !== "/src/media/card/CardPicture.tsx") expect(src, f).not.toMatch(/<CardPicture/);
+    for (const [f, src] of Object.entries(CARD_SOURCES)) if (f !== "/src/media/card/CardPicture.tsx") expect(src, f).not.toMatch(/<CardPicture\b/);
   });
 });
 
@@ -96,8 +96,10 @@ describe("the canvas tab strip and the card radius", () => {
     expect(DEFAULT_TOKENS["--radius-card"]).toBe("3px"); // 2026-09-13: even squarer (the user)
     const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8"); // vite empties a CSS ?raw import under vitest — read the file
     expect(css).toContain("--radius-card: 3px;");
-    expect(css).toMatch(/\.asset-card \{[^}]*border-radius: var\(--radius-card\)/);
-    expect(css).toMatch(/\.asset-lod \{[^}]*border-radius: var\(--radius-card\)/);
+    // step R: every card is the node shell, so the shell's card and its ring carry the radius (the old .asset-card / .asset-lod are gone)
+    expect(css).toMatch(/\.ns-card \{[^}]*border-radius: var\(--radius-card\)/);
+    expect(css).toMatch(/\.react-flow__node\.selected > \.ns::after \{[^}]*border-radius: calc\(var\(--radius-card\)/);
+    expect(css).not.toMatch(/\.asset-card \{|\.asset-lod \{/);
     expect(css).toMatch(/\.react-flow__node \{ border-radius: var\(--radius-card\); \}/);
   });
 });

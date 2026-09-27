@@ -1,6 +1,6 @@
 /**
- * The legacy frame (the node standard, S3 part 2): how a node type from an
- * INSTALLED apiVersion-1 plugin renders once the canvas has only the shell.
+ * The legacy frame (the node standard): how a node type from an INSTALLED
+ * apiVersion-1 plugin renders now that the canvas has only the shell.
  * Such a manifest declares no `ui.size` / `ui.header`, and a bundle cannot
  * draw React Flow handles at all (the SDK global never exposed @xyflow), so
  * the frame gives its component what the shell gives every card:
@@ -11,9 +11,10 @@
  * - the PORTS: the manifest's, from the same `portLayout` rule (Ports.tsx).
  * A deprecation line tells the Terminal once per type.
  *
- * Not routed yet: every bundled type keeps its own component until its family
- * moves onto the shell; the table switches installed apiVersion-1 types to
- * `legacyFramed(component)` when the legacy component route is removed.
+ * `nodeTypesTable` (nodeComponents.ts) routes every registered type that does
+ * not render on the shell here (rebuild step R removed the legacy component
+ * route). Such a node carries no declared `handles`, so React Flow renders it
+ * once to measure it (its forceInitialRender) before culling it like any card.
  */
 import { memo, useMemo, type ComponentType } from "react";
 import type { NodeProps } from "@xyflow/react";

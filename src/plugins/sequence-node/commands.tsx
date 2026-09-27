@@ -14,6 +14,7 @@ import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
 import { canvasStore, cascadeFrom } from "../../state/canvasStore";
+import { canvasIndex } from "../../state/canvasIndex";
 import { getRf } from "../../canvas/rfInstance";
 import { createNode } from "../../canvas/createNode";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
@@ -32,8 +33,9 @@ const GAP = 60;
 /** the card's declared box (its manifest's ui.size — the one place a sequence card's size lives) */
 const cardBox = () => sizeFor(getNodeType(NODE_SEQUENCE)!, {})!;
 
-const nodes = () => canvasStore.getState().nodes;
-const byId = (id: string) => nodes().find((n) => n.id === id);
+// a handler reads the graph index (canvasIndex.current()), never a scan of the store's node array
+const nodes = () => canvasIndex.current().nodes as Node[];
+const byId = (id: string) => canvasIndex.current().nodeById.get(id);
 const like = (n: Node) => ({ id: n.id, type: n.type, data: n.data as Record<string, unknown> });
 const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : fallback);
 
@@ -48,7 +50,7 @@ async function ensureCardDoc(node: Node): Promise<TimelineDoc> {
   if (have) return have;
   await initStudio();
   const cs = canvasStore.getState();
-  const name = ((node.data as { name?: string }).name ?? "").trim() || nextSequenceNodeName(cs.nodes.filter((n) => n.type === NODE_SEQUENCE).map((n) => ((n.data as { name?: string }).name ?? "")));
+  const name = ((node.data as { name?: string }).name ?? "").trim() || nextSequenceNodeName(nodes().filter((n) => n.type === NODE_SEQUENCE).map((n) => ((n.data as { name?: string }).name ?? "")));
   let doc = buildCanvasSequence({ projectId: studioProjectId(), canvasId: cs.id ?? "", name });
   doc = { ...doc, origin: { canvasId: cs.id ?? "", nodeId: node.id } };
   await insertSequenceDoc(doc);
@@ -68,7 +70,7 @@ async function makeSequenceNode(ctx: PluginContext, media: Node[], pos: { x: num
   await initStudio();
   const cs = canvasStore.getState();
   const nodeId = newId("seq");
-  const label = name?.trim() || nextSequenceNodeName(cs.nodes.filter((n) => n.type === NODE_SEQUENCE).map((n) => ((n.data as { name?: string }).name ?? "")));
+  const label = name?.trim() || nextSequenceNodeName(nodes().filter((n) => n.type === NODE_SEQUENCE).map((n) => ((n.data as { name?: string }).name ?? "")));
   let doc = buildCanvasSequence({ projectId: studioProjectId(), canvasId: cs.id ?? "", name: label });
   doc = { ...doc, origin: { canvasId: cs.id ?? "", nodeId } };
   const main = mainTrack(doc)!;

@@ -33,6 +33,11 @@ export const RF_STATIC: Readonly<Partial<ReactFlowProps<Node, Edge>>> = Object.f
   multiSelectionKeyCode: "Shift",
   // a card never takes focus: a focused card's `:focus { outline: none }` hid the selection ring
   nodesFocusable: false,
+  // the renderer (rebuild step R): only the cards and arrows in view are mounted. Every card has a declared box and
+  // declared handles (createNode.ts), so a culled card still anchors its edges, box selection and fitView read the
+  // stored geometry, and a card that was never measured (an I20 placeholder, a legacy frame) is rendered once by
+  // React Flow itself (its forceInitialRender) before it is culled
+  onlyRenderVisibleElements: true,
   // 2026-09-16: wheels and pinches are the gesture engine's (useCanvasGestures — scroll pans, Ctrl + wheel / pinch zooms,
   // the mouse mode's wheel zooms, all smoothed by the clock); React Flow keeps only touch-screen pinches (d3's touch path).
   // Double-click zoom stays off: node double-click opens the Inspector.

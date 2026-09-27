@@ -57,7 +57,7 @@ function parseFlags(s) {
 }
 
 function parseArgs(argv) {
-  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "last", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
+  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "last", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, profileScenarios: [], traceScenarios: [], seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => argv[++i];
@@ -84,6 +84,8 @@ function parseArgs(argv) {
       a.flagsRaw = v();
       a.flags = parseFlags(a.flagsRaw);
     } else if (k === "--skip-grid") a.skipGrid = true;
+    else if (k === "--profile-scenarios") a.profileScenarios = v().split(",").filter(Boolean);
+    else if (k === "--trace-scenarios") a.traceScenarios = v().split(",").filter(Boolean);
     else if (k === "--seed") a.seedVersion = Number(v());
     else if (k === "--help" || k === "-h") {
       console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]);
@@ -390,6 +392,24 @@ async function profiled(name, body) {
   const file = join(OUT, `${args.tag}-${modeName()}-${name}.cpuprofile`);
   writeFileSync(file, JSON.stringify(profile));
   return { file: file.replace(ROOT + "\\", "").replaceAll("\\", "/"), result, ...topSelf(profile) };
+}
+
+/** `--trace-scenarios a,b`: that scenario runs under a trace (kept); `--profile-scenarios a,b`: under a CPU profile (its file and top self-time functions are printed; the numbers are then slightly pessimistic) */
+async function maybeProfiled(name, scenario, body) {
+  if (args.traceScenarios.includes(scenario)) {
+    const keep = args.saveTrace;
+    args.saveTrace = true; // --trace-scenarios: that scenario's trace is always kept (out/<tag>-<mode>-<name>.trace.json)
+    const t = await traced(name, body);
+    args.saveTrace = keep;
+    log(`   trace ${scenario}: ${t.events} events`);
+    for (const [th, v] of Object.entries(t.threads ?? {})) log(`      ${th}: ${JSON.stringify(v).slice(0, 300)}`);
+    return t.result;
+  }
+  if (!args.profileScenarios.includes(scenario)) return body();
+  const p = await profiled(name, body);
+  log(`   CPU profile ${scenario}: ${p.file}`);
+  for (const t of p.top ?? []) log(`        ${String(t.selfMs).padStart(7)} ms  ${String(t.pct).padStart(5)} %  ${t.fn}  ${t.src}`);
+  return p.result;
 }
 
 /* -------- trace: where the main thread / compositor / raster / GPU time goes, by event name */
@@ -809,7 +829,7 @@ async function runSize(n, canvas, gridCanvas, types) {
   {
     const centre = await bench("canvasCentre()");
     await H.mouseMove(centre);
-    S.b_zoom = await measured("zoom", () => zoomGesture(centre));
+    S.b_zoom = await maybeProfiled(`n${n}-b_zoom`, "b_zoom", () => measured("zoom", () => zoomGesture(centre)));
     S.b_zoom.viewAfter = await bench("viewport()");
     log(`   zoom ${S.b_zoom.fps} fps p95 ${S.b_zoom.p95FrameMs} ms (zoom ${S.b_zoom.motion.zoomMin}–${S.b_zoom.motion.zoomMax}) lag ${S.b_zoom.lagAfterInputMs} ms`);
   }
@@ -828,7 +848,7 @@ async function runSize(n, canvas, gridCanvas, types) {
   {
     const centre = await bench("canvasCentre()");
     await H.mouseMove(centre);
-    S.b3_zoom_sweep = await measured("zoom sweep x2", () => zoomSweep(centre));
+    S.b3_zoom_sweep = await maybeProfiled(`n${n}-b3_zoom_sweep`, "b3_zoom_sweep", () => measured("zoom sweep x2", () => zoomSweep(centre)));
     log(`   zoom sweep ${S.b3_zoom_sweep.fps} fps p95 ${S.b3_zoom_sweep.p95FrameMs} ms max ${S.b3_zoom_sweep.maxFrameMs} (zoom ${S.b3_zoom_sweep.motion.zoomMin}–${S.b3_zoom_sweep.motion.zoomMax}) long tasks ${S.b3_zoom_sweep.longTasks}`);
   }
   await restoreViewport(START_VIEW);
@@ -885,7 +905,7 @@ async function runSize(n, canvas, gridCanvas, types) {
       await sleep(2500); // the settle-time LOD, the pictures decode
       const before = await bench("paintState()");
       await snap(`n${n}-${key}`);
-      S[key] = await pan(`${key}`);
+      S[key] = await maybeProfiled(`n${n}-${key}`, key, () => pan(`${key}`));
       S[key].view = view;
       S[key].before = before;
       S[key].dom = await bench("state()");

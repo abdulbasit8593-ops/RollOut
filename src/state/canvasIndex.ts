@@ -29,9 +29,8 @@
  * `getState().nodes.find`). Plugins add their own per-node facts with
  * `registerNodeFacts` (they land in `facts.ext[providerId]`).
  *
- * Geometry has one signal of its own: `measuredCount` (how many cards React
- * Flow has measured), heard through `subscribeMeasured` — FlowCanvas re-maps
- * the edges when it moves; the global `subscribe` never fires for it.
+ * Geometry has no global signal: a card's box and handles are declared
+ * (createNode.ts), so nothing waits for React Flow to measure a card.
  *
  * The index is also the ONE place `studio.poolChanged` is announced (when the
  * ready-media id set changes; it used to be an O(N) poolIds scan on every drag
@@ -156,8 +155,6 @@ export interface CanvasIndex {
   readonly structureVersion: number;
   /** bumps when a node's or an edge's `selected` flag changed */
   readonly selectionVersion: number;
-  /** how many nodes React Flow has measured (`node.measured` set) — a GEOMETRY count, heard through `subscribeMeasured`, never through `subscribe` */
-  readonly measuredCount: number;
 }
 
 export type ChangeClass = "none" | "geometry" | "selection" | "structure";
@@ -631,9 +628,6 @@ export function buildCanvasIndex(canvasId: string | null, nodes: readonly Node[]
     edgeFactsById.set(e.id, lit ? EDGE_LIT : EDGE_DIM);
   }
 
-  let measuredCount = 0;
-  for (const n of nodes) if (n.measured) measuredCount++;
-
   const pool = poolIds(nodes as Node[]);
   const selectedKey = selectedIds.join(KEY_SEP);
   const keys = reuseKeys(prev?.keys, {
@@ -662,7 +656,6 @@ export function buildCanvasIndex(canvasId: string | null, nodes: readonly Node[]
     keys,
     structureVersion: (prev?.structureVersion ?? 0) + 1,
     selectionVersion: (prev?.selectionVersion ?? 0) + (prev && prev.keys.selectedKey !== selectedKey ? 1 : 0),
-    measuredCount,
   };
 }
 
@@ -682,7 +675,6 @@ export const EMPTY_INDEX: CanvasIndex = Object.freeze({
   keys: EMPTY_KEYS,
   structureVersion: 0,
   selectionVersion: 0,
-  measuredCount: 0,
 });
 
 /* ------------------------------------------------------------------ the live service */
@@ -707,8 +699,6 @@ export interface CanvasIndexService {
   subscribeId(id: string, cb: () => void): () => void;
   /** fires when this edge id's facts changed */
   subscribeEdge(id: string, cb: () => void): () => void;
-  /** fires when `measuredCount` changed (React Flow measured a card that was not measured) — a geometry signal the global `subscribe` never carries */
-  subscribeMeasured(cb: () => void): () => void;
   /** bind a store (one at a time); `announcePool` makes this the studio.poolChanged announcer. Returns the unbind. */
   bind(store: IndexSource, opts?: { announcePool?: boolean }): () => void;
 }
@@ -721,8 +711,6 @@ export function createCanvasIndexService(): CanvasIndexService {
   const globalListeners = new Set<() => void>();
   const idListeners = new Map<string, Set<() => void>>();
   const edgeListeners = new Map<string, Set<() => void>>();
-  const measuredListeners = new Set<() => void>();
-  let pendingMeasured = false;
   // what the next flush notifies (a lazy sync inside current() queues; the store subscription flushes)
   const pendingIds = new Set<string>();
   const pendingEdges = new Set<string>();
@@ -759,10 +747,6 @@ export function createCanvasIndexService(): CanvasIndexService {
       pendingGlobal = false;
       for (const cb of [...globalListeners]) cb();
     }
-    if (pendingMeasured) {
-      pendingMeasured = false;
-      for (const cb of [...measuredListeners]) cb();
-    }
   }
 
   function rebuild(s: IndexedState): void {
@@ -779,7 +763,6 @@ export function createCanvasIndexService(): CanvasIndexService {
     for (const [id, f] of next.edgeFactsById) if (prev.edgeFactsById.get(id) !== f) pendingEdges.add(id);
     for (const id of prev.edgeFactsById.keys()) if (!next.edgeFactsById.has(id)) pendingEdges.add(id);
     pendingGlobal = true;
-    if (next.measuredCount !== prev.measuredCount) pendingMeasured = true;
   }
 
   /** geometry / selection / none: swap the moved entries in place, recompute only what selection touches */
@@ -788,15 +771,12 @@ export function createCanvasIndexService(): CanvasIndexService {
     const edgeById = idx.edgeById as Map<string, Edge>;
     const factsById = idx.factsById as Map<string, NodeFacts>;
     const edgeFactsById = idx.edgeFactsById as Map<string, EdgeFacts>;
-    let measuredCount = idx.measuredCount;
     for (const i of d.movedNodes) {
       const n = s.nodes[i];
       const was = idx.nodes[i];
       if (nodeById.get(n.id) === was) nodeById.set(n.id, n); // a duplicate id keeps the first one
-      if (!!n.measured !== !!was.measured) measuredCount += n.measured ? 1 : -1;
       pendingIds.add(n.id);
     }
-    if (measuredCount !== idx.measuredCount) pendingMeasured = true;
     for (const i of d.movedEdges) {
       const e = s.edges[i];
       if (edgeById.get(e.id) === idx.edges[i]) edgeById.set(e.id, e);
@@ -834,7 +814,6 @@ export function createCanvasIndexService(): CanvasIndexService {
       selectedIds,
       keys,
       selectionVersion: idx.selectionVersion + (selectionMoved ? 1 : 0),
-      measuredCount,
     };
     if (selectionMoved) pendingGlobal = true;
   }
@@ -878,10 +857,6 @@ export function createCanvasIndexService(): CanvasIndexService {
     },
     subscribeId: (id, cb) => addTo(idListeners, id, cb),
     subscribeEdge: (id, cb) => addTo(edgeListeners, id, cb),
-    subscribeMeasured(cb) {
-      measuredListeners.add(cb);
-      return () => void measuredListeners.delete(cb);
-    },
     bind(store, opts) {
       source = store;
       liveServices.add(self);

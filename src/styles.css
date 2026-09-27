@@ -260,22 +260,8 @@ kbd {
 /* Generation node cards (the ElevenLabs-style shells)                 */
 /* ------------------------------------------------------------------ */
 
-/* 2026-09-17: ONE selection highlight for every card — drawn on React Flow's node element, so every node type (media, generators, the
-   Audio card, the transcriber, the sequence card, notes) shows the same ring; the per-type rings below it are gone */
-.react-flow__node.selected { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-card); }
+/* the selection ring of every card is the node shell's ::after (the "Node shell" section below) — never an outline on React Flow's node */
 
-/* ------------------------------------------------------------------ */
-/* Asset node cards                                                    */
-/* ------------------------------------------------------------------ */
-.asset-card {
-  width: 100%; height: 100%; background: var(--panel); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card); overflow: hidden; position: relative; /* FP3-0: cards are squarer than the chrome */
-}
-.asset-card .poster { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* hover-preview videos MUST size like the poster — a bare <video> renders at
-   natural pixels (2160px wide!) and looks insanely zoomed */
-.asset-card video.poster { position: absolute; inset: 0; }
-.asset-lod { width: 100%; height: 100%; border-radius: var(--radius-card); }
 /* the card media layer (src/media/card/): ONE persistent picture over the card colour, the hover video above it
    at opacity 0 until its first decoded frame, the colour tier hiding the same <img> (never unmounting it) */
 .card-media { position: relative; width: 100%; height: 100%; overflow: hidden; }
@@ -2947,14 +2933,18 @@ body.has-canvas-timeline .dock { display: none; }
 .ns-legacy > .ns-card { border: 0; }
 .ns-legacy > .ns-card > * { margin: 0; }
 .ns-legacy > .react-flow__handle.port-in, .ns-legacy > .react-flow__handle.port-out { opacity: 1; } /* a legacy card has no live tier: its ports always show */
-/* the one selection ring: a gap, then a 2 px line; no focus or outline rule can cancel it (nodesFocusable is off) */
+/* the one selection ring of EVERY card (the shell, the placeholder, a legacy frame): a gap, then a 2 px line; no focus or outline
+   rule can cancel it (nodesFocusable is off) */
 .react-flow__node.selected > .ns::after { content: ""; position: absolute; inset: calc(-1 * (var(--ring-gap) + 2px)); border: 2px solid var(--accent); border-radius: calc(var(--radius-card) + var(--ring-gap) + 2px); pointer-events: none; }
-.react-flow__node.selected:has(> .ns) { outline: none; } /* the legacy outline ring stays for legacy cards until every family is on the shell */
 /* the header: a 28 px bar at the top, or the title over the bottom of the picture */
 .ns-head { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 11.5px; line-height: 16px; }
 .ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); }
 .ns-head-bar[data-tone="note"] { color: var(--note); }
 .ns-head-bar.has-badges { padding-right: 34px; } /* a bar card with corner badges keeps its chips clear of them */
+.ns-head-bar.has-badges[data-badges="2"] { padding-right: 58px; } /* one 24 px slot (a 20 px badge + its gap) per declared badge */
+.ns-head-bar.has-badges[data-badges="3"] { padding-right: 82px; }
+.ns-head-bar.has-badges[data-badges="4"] { padding-right: 106px; }
+.ns-head-bar.has-badges[data-badges="5"] { padding-right: 130px; }
 .ns-h-bar > .ns-badges { top: 4px; } /* on a bar card the badges sit in the header row, centred */
 .ns-head-overlay { position: absolute; left: 0; right: 0; top: calc(var(--body-y, 0px) + var(--body-h, 100%) - 36px); height: 36px; z-index: 2; padding: 12px 8px 0; background: linear-gradient(to top, var(--overlay-72), transparent); color: var(--text-bright); pointer-events: none; }
 .ns-head-overlay .status-pill { pointer-events: auto; }
@@ -3060,6 +3050,8 @@ button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55
 .react-flow__handle.port-in.is-clickable, .react-flow__handle.port-out.is-clickable { pointer-events: all; cursor: pointer; }
 /* shown: connected, on a live card, or while an arrow is dragged (never .connectionindicator: it is on every connectable handle at rest) */
 .react-flow__handle.port-in.is-connected, .react-flow__handle.port-out.is-connected, .ns.is-live .port-in, .ns.is-live .port-out, .react-flow.connecting .port-in { opacity: 1; }
+/* a ghost port an edge still uses: mounted only as the anchor React Flow's re-measure must find — never seen, never pressed */
+.react-flow__handle.port-in.port-ghost, .react-flow__handle.port-out.port-ghost { opacity: 0; pointer-events: none; }
 .port-cap { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .port-out > .port-cap { left: auto; right: 16px; }
 /* the text note (nodes/TextNode.tsx live, nodes/NoteStill.tsx still): ONE type metric for both tiers (NOTE_LINE_PX / NOTE_PAD_Y), a note-tinted card */
@@ -3082,3 +3074,5 @@ button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55
 .react-flow.lod-low .ns-head, .react-flow.lod-low .ns-badges, .react-flow.lod-low .ns-tags, .react-flow.lod-low .ns-content, .react-flow.lod-low .ns-plate, .react-flow.lod-low .ns-card > .status-pill, .react-flow.lod-low .port-in, .react-flow.lod-low .port-out { visibility: hidden; }
 /* the picture layer paints only the colour the card already has at this zoom: out of the render (still mounted, the <img> comes back on zoom-in) — it cost the fit-all pan ~20 % at 400 cards */
 .react-flow.lod-low .ns-card > .card-media { display: none; }
+/* the dot grid is out of the render too: at this zoom its pattern is a haze of sub-pixel dots the pan repaints every frame */
+.react-flow.lod-low .react-flow__background { display: none; }

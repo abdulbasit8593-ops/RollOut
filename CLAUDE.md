@@ -332,11 +332,16 @@
   `readFile` for a disk file and logs failures under the `waveform` tag; a
   flat or empty result draws as a dotted line (`isFlatPeaks`, compared as
   a float32);
-  ARROWS: FlowCanvas calls `updateNodeInternals` for every node that appears
-  (two frames) then `refreshEdges()` — the one rule; `gen.rearrange`, the
+  ARROWS draw from DECLARED geometry (step R retired the old rule): a card's
+  box and `handles` come from createNode.ts, so React Flow draws every edge
+  on the first frame, its cards mounted or culled — never re-measure a card
+  (`updateNodeInternals`) or remap the edges (`refreshEdges`, deleted);
+  `gen.rearrange`, the
   Rearrange button (CanvasActions) and the settle-time auto-layout are GONE
-  (never re-add a layout pass after a generation); ONE selection ring:
-  `.react-flow__node.selected` outline (no per-type rings); STABLE REACT
+  (never re-add a layout pass after a generation); ONE selection ring: the
+  node shell's `.react-flow__node.selected > .ns::after` for every card (a
+  legacy frame included) — no outline on `.react-flow__node`, no per-type
+  rings; STABLE REACT
   FLOW PROPS: `<ReactFlow>` gets nodes / edges / nodeTypes, `{...RF_STATIC}`
   (`src/canvas/flowProps.ts`: module constants + the module handlers of
   `src/canvas/flowHandlers.ts`, which read the stores at call time) and one
@@ -364,12 +369,12 @@
   selector names `nodes` / `edges` except FlowCanvas's React Flow binding
   (`(s) => s.nodes`, `(s) => s.edges`), `useCanvas` always takes a scalar
   selector under its own name, only src/state/ subscribes to canvasStore,
-  and no card / edge component reads `getState().nodes` / `.edges`; a
+  and no card / edge component, node-shell file or sequence-node plugin
+  file reads `getState().nodes` / `.edges` (no exemption left); a
   panel's own fold is `useStructureDerived(fn, deps)` returning a PRIMITIVE
   (the Studio's sequence cards = `seqCardFold`, the strip's captions =
-  `wordsOwnerOf` + that card's data); FlowCanvas's edge revalidation hears
-  `useMeasuredCount()` (the index's one geometry signal, `subscribeMeasured`
-  — the global `subscribe` never fires for geometry); the Inspector's
+  `wordsOwnerOf` + that card's data); geometry has no signal of its own
+  (nothing waits for React Flow to measure a card); the Inspector's
   Library section shows the full form for every media card (a card not in
   the Library is filed on the first commit — `DraftMetaForm`); the Words
   section is retired (the transcript card shows its words; the toolbar has
@@ -643,15 +648,15 @@
   `measured` mirrors the declared box (React Flow then measures nothing on
   mount); `handles` only when the type renders on the shell (`ui.size` +
   `ui.header`, `rendersOnShell`); `serialize()` saves neither
-  (`stripDerived`). A type without `ui.size` and an unknown type (I20) are
-  never touched. Until a family declares its size, its creators keep their
-  literals; never add a new size literal for a declared type.
+  (`stripDerived`). A type without `ui.size` (an installed apiVersion-1
+  plugin) and an unknown type (I20) are never touched. Every bundled type
+  declares its size; never add a size literal to a creator.
 - The node shell (the canvas rebuild, step N3): `src/canvas/shell/` draws
   every card whose manifest declares `ui.size` AND `ui.header`
-  (`nodeTypesTable` routes by `rendersOnShell`; each family step moves one
-  and removes its row from LEGACY_UNTIL_FAMILY in
-  tests/nodeStandard.manifest.test.ts — EMPTY since F5: every bundled type
-  is on it, plus the I20 placeholder, which is `default`). The generators (F3, `flow.imageGen` / `flow.videoGen` from
+  (`nodeTypesTable` routes by `rendersOnShell`; every bundled type is on it,
+  plus the I20 placeholder, which is `default` — `ui.size`, `ui.header` and
+  `ui.status` are REQUIRED of a bundled manifest,
+  tests/nodeStandard.manifest.test.ts). The generators (F3, `flow.imageGen` / `flow.videoGen` from
   the gen-kit factory) are ONE fixed 440x212 card with the settings pill
   INSIDE it, drawn by the core `GeneratorStill` / `GeneratorLive` (the kind
   is the manifest's out port); no status pill — a generator is never a run's
@@ -702,17 +707,33 @@
   elements (tests/nodeStandard.budget.test.ts). A card is live while dragged,
   with a popover, edited, selected (≤ LIVE_SELECT_MAX = 8) or hovered through
   the ONE hover intent (`cardHover`), and lingers 300 ms (shell/nodeLive.ts).
-  Only shell/Ports.tsx renders `<Handle>` (inline from `portLayout`; ghosts
-  never mounted, a system port only while connected); badges, header chips,
+  Only shell/Ports.tsx renders `<Handle>` (inline from `portLayout`; a
+  ghost or a system port mounts only while an edge uses it — a ghost as an
+  invisible, never-connectable anchor, because React Flow re-measures a
+  card each time it mounts and keeps only the handles in the DOM);
+  badges, header chips,
   the status pill and the media layer are the shell's; floating card chrome
   goes through NodePopover (a portal into `.canvas-stage-main`, closed by a
-  gesture or an outside press). tests/nodeStandard.grep.test.ts ratchets the
-  card folders by manifest: a file is exempt only while every type naming it
-  lacks `ui.size`. `lod-low` (and `connecting`) on the React Flow root is
-  written by shell/lod.ts from the SETTLED zoom through `isLowZoom` — no
-  React render. Installed apiVersion-1 node types get `legacyFramed`
-  (shell/LegacyFrame.tsx: the stored box, the ring, the manifest's ports)
-  when step R removes the legacy route.
+  gesture or an outside press). tests/nodeStandard.grep.test.ts checks the
+  card folders with NO exemption (every file of src/canvas/nodes,
+  src/canvas/shell, src/plugins/<id>/nodes, plus every file exporting a
+  registered body and what it imports). `lod-low` (and `connecting`) on the
+  React Flow root is written by shell/lod.ts from the SETTLED zoom through
+  `isLowZoom` — a mounted card never re-renders for a flip; under it the
+  cards are colour tiles and the dot grid hides, and a card that MOUNTS
+  while low (`canvasLod()`) is a bare tile (box, colour, ports) until the
+  level goes full, then the whole card once. THE RENDERER (the canvas rebuild, step R): React Flow
+  mounts only the cards and arrows in view (`onlyRenderVisibleElements` in
+  RF_STATIC — never an attribute on the element), each card the shell's
+  still unless live; nothing may assume a card is in the DOM — read the
+  graph index, hit-test through the store (`src/canvas/cardAt.ts`, the drop
+  on a sequence card), and the React Flow root's `data-node-count` says how
+  many cards the canvas holds (the perf bench's "mounted"). There is no
+  legacy component route and no LodContext: a registered type that does not
+  render on the shell (an installed apiVersion-1 node plugin) takes
+  `legacyFramed` (shell/LegacyFrame.tsx: the stored box, the ring, the
+  manifest's ports); React Flow renders a card without declared handles
+  (a legacy frame, an I20 placeholder) once to measure it, then culls it.
 - One key owner per event (the canvas rebuild, step L6): every key event
   has ONE owner, and the owner depends on where the user is, never on who
   registered first. A key declared `route: "pointer"` (only plain Space, the
