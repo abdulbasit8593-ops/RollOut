@@ -50,7 +50,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, six 
       "description": "A dropped or imported media file (image or video) — the raw material. Feeds generators as a reference or a frame; assets are created by canvas.ingestFiles, never by hand.",
       "id": "asset",
       "name": "Media card",
-      "paramsHint": "data.kind is image|video|audio; data.path (disk) or data.blobKey (stored bytes). Readiness is a fact, not a word: graph.get gives mediaReady (bytes named, metadata read, not unreadable) and the derived status (running while it is read, failed with lastRun.error when unreadable).",
+      "paramsHint": "data.kind is image|video|audio; data.path (disk) or data.blobKey (stored bytes). Readiness is a fact, not a word: graph.get gives mediaReady (bytes named, metadata read, not unreadable; false until the file has been read) and the derived status (failed with lastRun.error when the file cannot be read).",
       "ports": [
         {
           "capacity": "many",

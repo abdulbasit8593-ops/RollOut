@@ -60,7 +60,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     defaults: {},
     agent: {
       description: "A dropped or imported media file (image or video) — the raw material. Feeds generators as a reference or a frame; assets are created by canvas.ingestFiles, never by hand.",
-      paramsHint: "data.kind is image|video|audio; data.path (disk) or data.blobKey (stored bytes). Readiness is a fact, not a word: graph.get gives mediaReady (bytes named, metadata read, not unreadable) and the derived status (running while it is read, failed with lastRun.error when unreadable).",
+      paramsHint: "data.kind is image|video|audio; data.path (disk) or data.blobKey (stored bytes). Readiness is a fact, not a word: graph.get gives mediaReady (bytes named, metadata read, not unreadable; false until the file has been read) and the derived status (failed with lastRun.error when the file cannot be read).",
     },
     ui: {
       // the node standard (F2a): on the shell. Everything the card shows is the shell's — the picture / hover
