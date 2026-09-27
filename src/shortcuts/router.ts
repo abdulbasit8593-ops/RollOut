@@ -66,7 +66,7 @@ export interface ShownLike {
  * the active surface; this keeps a surface on the hidden canvas (the canvas,
  * the strip under it) from counting as live if something activates it while
  * another tab shows (content-visibility: hidden hides it from the default
- * check as well, but that rule is the bench's to drop).
+ * check as well, but this check must not lean on one CSS declaration).
  */
 export function rootShown(el: ShownLike): boolean {
   if (typeof el.checkVisibility === "function") return el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });

@@ -606,10 +606,16 @@
   `useApp.view`, never element visibility; the key router's `rootShown`
   counts the visibility property (a laid-out hidden surface root is never
   live); `has-canvas-timeline` follows the
-  strip's `open` alone. The hidden rule also carries `content-visibility:
-  hidden` (the hidden canvas takes no style / layout / paint work while a
-  background patch lands; the C8 bench re-measured 0 cards on the return
-  with it — drop it if `g_tab_return` ever re-measures).
+  strip's `open` alone. The hidden rule's `content-visibility: hidden` is
+  LOAD-BEARING, never optional: React Flow writes an inline `visibility:
+  visible` on every measured card and gives cards / ports `pointer-events:
+  all`, so without it the cards paint over, and take clicks from, every tab
+  without positioned panes (Documents, Library, Settings...; the smoke's
+  `tabs:no-paint-through` sweeps every tab). It also skips style / layout /
+  paint in the hidden canvas while a background patch lands, and the C8
+  bench re-measured 0 cards on the return with it. If `g_tab_return` ever
+  re-measures, replace it with another guard that passes that smoke row —
+  never just drop it.
 - The node status standard, S1 (the canvas rebuild, step L4): runs BEGIN
   QUEUED — `createRun` and `ctx.runs.start` never start themselves; the owner
   calls `started()` when the work really begins (the SDK also starts on the

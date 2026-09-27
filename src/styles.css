@@ -114,8 +114,10 @@ kbd {
 /* the tab bodies: the canvas view (its tab strip + the canvas) and the one plugin tab showing */
 .view-host { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .canvas-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* another tab shows: the canvas keeps its box (never display:none), so React Flow re-measures nothing on the way back;
-   content-visibility skips its style / layout / paint while hidden (the tab-return bench re-measured 0 cards with it) */
+/* another tab shows: the canvas keeps its box (never display:none), so React Flow re-measures nothing on the way back.
+   content-visibility is LOAD-BEARING: React Flow's cards carry an inline visibility:visible and pointer-events:all, so
+   without it they paint over (and take clicks from) the tab showing; it also skips the hidden canvas's style / layout /
+   paint (the tab-return bench re-measured 0 cards with it; the smoke's tabs:no-paint-through sweeps every tab) */
 .canvas-view.is-hidden { position: absolute; inset: 0; visibility: hidden; pointer-events: none; contain: strict; content-visibility: hidden; }
 .canvas-wrap { flex: 1; position: relative; min-height: 0; }
 /* the boot splash (FP2-0) — index.html carries the same rules inline with the

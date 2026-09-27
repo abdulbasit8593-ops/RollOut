@@ -58,7 +58,8 @@ describe("the hidden canvas tab keeps its size", () => {
     expect(hidden).toMatch(/contain:\s*strict/);
     expect(hidden).toMatch(/position:\s*absolute/);
     expect(hidden).toMatch(/inset:\s*0/);
-    // kept only while the tab-return bench re-measures 0 cards with it (C8 measured 0)
+    // load-bearing: React Flow's cards carry an inline visibility:visible + pointer-events:all, so without it they
+    // paint over and take clicks from the tab showing (the smoke's tabs:no-paint-through); C8 measured 0 re-measures
     expect(hidden).toMatch(/content-visibility:\s*hidden/);
     expect(hidden).not.toMatch(/display:\s*none/);
     const host = ruleOf(".view-host");

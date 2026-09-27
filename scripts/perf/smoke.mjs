@@ -25,7 +25,9 @@
  *  11 save       the save scheduler (C5): a content change made just before a 12 s continuous pan is not saved while
  *                the pan runs (past the quiet period AND the 10 s bound) and is in storage within 3 s after it ends
  *  12 tabs       Canvas -> Studio -> Canvas (C8): the hidden canvas keeps its size (visibility, never display:none), the
- *                Inspector yields its video, the Studio tab's keys never reach the canvas, the return re-measures nothing
+ *                Inspector yields its video, the Studio tab's keys never reach the canvas, on every other tab no card
+ *                of the hidden canvas paints through or takes a click and the tab fills .view-host, the return
+ *                re-measures nothing
  *
  * Checks HEAD fails today are listed in EXPECTED_FAIL with the reason and the plan
  * step that fixes them: they print EXPECTED-FAIL and do not fail the run. A listed
@@ -630,6 +632,30 @@ async function checkTabs(videoId) {
   await sleep(300);
   const n1 = (await S("nodes()")).length;
   record("tabs", "keys-on-studio", surface !== "canvas" && n1 === n0, `the active key surface on the Studio tab is "${surface}"; Delete there: canvas nodes ${n0} -> ${n1}`);
+  // every other tab: React Flow writes an inline visibility:visible on each measured card and gives cards / ports
+  // pointer-events:all, and the absolute canvas view paints after a tab's in-flow box - so visibility / pointer-events
+  // on the hidden view alone let the cards paint over, and take clicks from, a tab without positioned panes (Documents,
+  // Library, Settings...; the Studio's positioned panes hide it). content-visibility:hidden is what stops it: a grid of
+  // hit tests over the window must never land inside the hidden canvas, and each tab fills the view host.
+  const labels = await H.evaluate(`[...document.querySelectorAll(".topbar .view-switch button")].map((b) => b.textContent.trim() || b.title)`);
+  const sweep = [];
+  for (const label of labels.filter((l) => l && l !== "Canvas")) {
+    if ((await H.bench(`viewTab(${JSON.stringify(label)})`)) !== true) continue;
+    await sleep(400);
+    sweep.push({ label, ...(await H.evaluate(`(() => {
+      let hits = 0;
+      for (let x = 5; x < innerWidth; x += 20) for (let y = 5; y < innerHeight; y += 20) if (document.elementFromPoint(x, y)?.closest(".canvas-view")) hits++;
+      const host = document.querySelector(".view-host"), tab = host?.lastElementChild;
+      const h = host?.getBoundingClientRect(), t = tab?.getBoundingClientRect();
+      const fills = !!h && !!t && tab !== document.querySelector(".canvas-view") && Math.abs(h.width - t.width) <= 1 && Math.abs(h.height - t.height) <= 1;
+      return { hits, fills };
+    })()`)) });
+  }
+  const leaks = sweep.filter((t) => t.hits > 0);
+  record("tabs", "no-paint-through", sweep.length >= 2 && leaks.length === 0, `hit tests landing inside the hidden canvas per tab: ${sweep.map((t) => `${t.label} ${t.hits}`).join(", ")}`);
+  const short = sweep.filter((t) => !t.fills);
+  record("tabs", "tab-fills-host", sweep.length >= 2 && short.length === 0, short.length ? `tabs that do not fill .view-host: ${short.map((t) => t.label).join(", ")}` : `${sweep.length} tabs fill .view-host`);
+  if ((await H.bench(`viewTab("Studio")`)) === true) await sleep(300);
   const c0 = await H.counters();
   await H.bench(`viewTab("Canvas")`);
   await sleep(600);
