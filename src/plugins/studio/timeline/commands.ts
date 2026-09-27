@@ -1020,7 +1020,9 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       if (r === 0) throw new KernelError("BAD_PARAMS", "rate 0 is a pause — use studio.pausePreview.", "");
       const cur = livePlayhead(); // already playing: from where the clock is, never the last commit
       const at = fromIn ? (doc.inSec ?? 0) : cur >= docDuration(doc) && r > 0 ? 0 : cur;
+      const wasPlaying = s.transport.playing;
       s.setTransport({ playing: true, rate: r, playheadSec: at, ...(loop !== undefined ? { loop } : {}) });
+      if (wasPlaying) seekTo(at); // Shift+Enter mid-play to an In point equal to the last commit: the store saw no change, the clock still moves
     },
   );
 

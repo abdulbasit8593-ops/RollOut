@@ -680,6 +680,24 @@ describe("the transport clock (the media standard S9, rebuild step M9)", () => {
     await done();
   }, 20000);
 
+  it("a seek to the value of the last commit while the transport plays still moves the clock (play from 0, then Home)", async () => {
+    const { clocks } = await import("../src/kernel/media/playClock");
+    const { bus, tl, doc, done } = await harness();
+    const lease = tl.driveTransport("preview:test", doc.id);
+    await bus.dispatch("studio.togglePlay", {}); // plays from the commit 0
+    for (let i = 0; i < 30; i++) tl.tickTransport(0.1);
+    expect(clocks.transport.get().t).toBeCloseTo(3, 6);
+    expect(await bus.dispatch("studio.seek", { to: "start" })).toMatchObject({ ok: true, value: { playheadSec: 0 } });
+    expect(clocks.transport.get()).toMatchObject({ t: 0, playing: true });
+    expect(tl.livePlayhead()).toBe(0);
+    for (let i = 0; i < 20; i++) tl.tickTransport(0.1);
+    // Shift+Enter mid-play: the In point (0) equals the last commit too
+    expect((await bus.dispatch("studio.playPreview", { fromIn: true })).ok).toBe(true);
+    expect(clocks.transport.get()).toMatchObject({ t: 0, playing: true });
+    lease.release();
+    await done();
+  }, 20000);
+
   it("a paused Preview requests no frames: one frame per invalidation, frames run on only while it drives a playing transport", async () => {
     const { armPreviewLoop } = await import("../src/plugins/studio/timeline/previewLoop");
     const { tl, doc, done } = await harness();

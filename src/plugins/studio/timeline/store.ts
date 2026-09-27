@@ -314,6 +314,10 @@ export function seekTo(sec: number, docId?: string): number {
   const max = doc ? docDuration(doc) : Number.MAX_SAFE_INTEGER; // 2026-09-18: an unknown document never pins the playhead at 0
   const at = round(Math.max(0, Math.min(max, sec)));
   s.setTransport({ playheadSec: at });
+  // a seek to the value of the LAST commit changes nothing in the store (play from 0, then Home while it plays), so the
+  // lease sees no change: the playing clock is moved here
+  const l = activeLease();
+  if (l && l.docId === useTimeline.getState().activeId && Math.abs(clocks.transport.get().t - at) > 0.0005) l.driver.seeked(at, "transport");
   return at;
 }
 
