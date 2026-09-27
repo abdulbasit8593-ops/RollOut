@@ -45,16 +45,27 @@ describe("correlation ids travel from the command to the queue narration", () =>
     off();
   });
 
-  it("an asset probe failure announces node.statusChanged error (hydrateAsset, gated on the live store)", async () => {
+  it("an asset probe failure settles through the one writer: node.statusChanged failed (recorded), the card unreadable with its lastRun", async () => {
     const { ingestFiles } = await import("../src/state/controller");
+    const { armNodeOutcomeSink } = await import("../src/state/nodeOutcomeSink");
+    const { configureNodeOutcomeSink } = await import("../src/kernel/runs/nodeOutcome");
     const { useApp } = await import("../src/state/appStore");
     const { vi } = await import("vitest");
-    const statuses: string[] = [];
-    const off = eventHub.on("node.statusChanged", (e) => statuses.push((e.payload as { status: string }).status));
-    ingestFiles([{ path: "/x.png", name: "x.png", ephemeral: false }], { x: 0, y: 0 });
-    await vi.waitFor(() => expect(useApp.getState().queuePending).toBe(0), { timeout: 5000 });
-    await Promise.resolve();
-    expect(statuses).toContain("error"); // the Node probe fails — the card flips processing → error
-    off();
+    armNodeOutcomeSink();
+    const statuses: { status: string; recorded?: boolean }[] = [];
+    const off = eventHub.on("node.statusChanged", (e) => statuses.push(e.payload as { status: string; recorded?: boolean }));
+    try {
+      ingestFiles([{ path: "/x.png", name: "x.png", ephemeral: false }], { x: 0, y: 0 });
+      await vi.waitFor(() => expect(useApp.getState().queuePending).toBe(0), { timeout: 5000 });
+      await Promise.resolve();
+      expect(statuses).toContainEqual(expect.objectContaining({ status: "failed", recorded: true })); // the Node probe fails
+      const d = canvasStore.getState().nodes[0].data as Record<string, unknown>;
+      expect(d).toMatchObject({ unreadable: true, lastRun: { status: "failed", kind: "ingest.probe" } });
+      expect(d).not.toHaveProperty("needsProbe");
+      expect(d).not.toHaveProperty("status");
+    } finally {
+      off();
+      configureNodeOutcomeSink(null);
+    }
   });
 });

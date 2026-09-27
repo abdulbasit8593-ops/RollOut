@@ -28,6 +28,7 @@ import { perf } from "../debug/perf";
 import { bindCanvasIndex } from "./canvasIndex";
 import { commitContent, contentDiff, persistedEdge, type Committed, type ContentState } from "./contentRev";
 import { newId } from "../utils/ids";
+import { kindFromName } from "../utils/format";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
@@ -128,9 +129,6 @@ export interface CanvasState {
     origin: XYPosition,
     positions?: XYPosition[],
   ) => { nodeId: string; file: DroppedFile }[];
-  /** Patch a media card's data as its probe learns the file (kind, pixel size, poster); the box follows from the manifest (a size field re-derives it).
-   *  A wrapper over the store's patch queue (C4): captured for the canvas open NOW, committed with the frame's other patches. */
-  hydrateAsset: (nodeId: string, patch: Partial<AssetNodeData>) => void;
   commitPrompt: (nodeId: string, prompt: string) => void;
   deleteSelected: () => void;
   /** A drag ended: any node React Flow left with `dragging: true` (a pointer lost mid-drag) is released, so its
@@ -370,11 +368,13 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       );
       const created: { nodeId: string; file: DroppedFile }[] = [];
       const nodes: Node[] = files.map((f, i) => {
+        // S5 (the status standard): the kind from the file name and the media FACT that the metadata is not read
+        // yet — no status word; the ingest probe's settle (settleNodeRun) deletes needsProbe or sets unreadable
         const data: AssetNodeData = {
           path: f.path,
           name: f.name,
-          kind: "video", // corrected below; placeholder until kind known
-          status: "processing",
+          kind: kindFromName(f.name) ?? "video",
+          needsProbe: true,
           ephemeral: f.ephemeral,
           origin: "uploaded",
           dup: existingPaths.has(f.path) || undefined,
@@ -388,10 +388,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       set((s) => ({ nodes: [...s.nodes, ...nodes] }));
       return created;
     },
-
-    // the box is the manifest's: a patch that touches a size field (kind, width, height) re-derives it (F2a) — in applyNodePatches;
-    // node.statusChanged fires there, once per real change
-    hydrateAsset: (nodeId, patch) => patches.queue({ canvasId: get().id, nodeId, data: patch as Record<string, unknown> }),
 
     commitPrompt: (nodeId, prompt) => {
       const node = get().nodes.find((n) => n.id === nodeId);

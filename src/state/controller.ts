@@ -5,9 +5,11 @@
  * Life of a file drop (also traced in docs/CODE_TOUR.md):
  *   platform.listenForOsFileDrops  ->  controller.ingestFiles
  *   -> canvasStore.addAssetPlaceholders (cards appear instantly)
+ *      (each card born with its kind + `needsProbe`, an `ingest.probe` run of the card)
  *   -> IngestQueue runs probeAndPoster per file (2 at a time)
- *   -> poster saved to storage + primed as an object URL
- *   -> canvasStore.hydrateAsset flips the card to "ready"
+ *   -> poster + thumbnail through the picture writer (storePicture)
+ *   -> settleNodeRun (the one terminal writer; a frame's settles in one write) deletes
+ *      `needsProbe` and writes the facts + the box, or sets `unreadable` + a failed lastRun
  */
 import type { Viewport, XYPosition } from "@xyflow/react";
 import { libraryAccess } from "./libraryAccess";
@@ -15,10 +17,13 @@ import { useApp } from "./appStore";
 import { eventHub } from "../kernel/events/hub";
 import type { CanvasSavedPayload } from "../kernel/protocol/events";
 import { workPending } from "../kernel/events/work";
-import { createRun, safeTransition } from "../kernel/runs/runRegistry";
+import { createRun, runRegistry, safeTransition } from "../kernel/runs/runRegistry";
+import { settleNodeRuns } from "../kernel/runs/nodeOutcome";
+import { KernelError } from "../kernel/protocol/errors";
 import { canvasStore, sameViewport, type CanvasState } from "./canvasStore";
 import { commitContent, contentDiff, type Committed } from "./contentRev";
 import { flushNodePatches } from "./patchQueue";
+import { createSettleBatch, type SettleItem } from "./settleBatch";
 import { onCanvasLane } from "./canvasLane";
 import { armNodeOutcomeSink } from "./nodeOutcomeSink";
 import { createSaveScheduler, type SaveScheduler } from "./saveScheduler";
@@ -26,7 +31,9 @@ import { isGestureActive } from "../canvas/useGestures";
 import { getStorage, type WorkspaceIndex } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
-import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
+import { getPosterUrl } from "../media/posterUrls";
+import { storePicture } from "../media/pictures";
+import { withGeometry } from "../canvas/createNode";
 import type { ProbeResult } from "../media/probe";
 import { filterMedia, onAppCloseRequested, pickMediaFiles, statFile, toMediaSrc } from "../platform/platform";
 import { contentPosterKey, probeCache, probeCacheKey } from "../kernel/media/probeCache";
@@ -83,6 +90,7 @@ interface Unsaved {
  * with no await between it and the write it feeds (a settle cannot slip in between).
  */
 function takeUnsaved(): Unsaved | null {
+  ingestSettles.flush(); // S5: a probe that settled this frame is part of the content (its open-canvas write is synchronous)
   flushNodePatches(); // C4: the rev compared below already counts this frame's background patches
   const s = canvasStore.getState();
   if (!s.id || deletedCanvases.has(s.id)) return null;
@@ -401,10 +409,12 @@ async function openCanvas(id: string): Promise<void> {
  * 6. React Flow shows the saved view;
  * 7. the index remembers the active canvas — fire-and-forget (a failure is logged, the open does not wait);
  * 8. the tab strip is built from the metas already read;
- * 9. `canvas.opened`.
+ * 9. `canvas.opened`;
+ * 10. a card saved before its file was read is read again (`sweepUnprobed`, S5).
  */
 async function openCanvasInner(id: string): Promise<void> {
   const storage = getStorage();
+  ingestSettles.flush(); // 1: this frame's probe settles land on the canvas that leaves (S5)
   flushNodePatches(); // 1
   const { doc, index, metas } = await onCanvasLane(async () => {
     const [raw, index, metas] = await Promise.all([storage.loadCanvas(id), storage.getIndex(), storage.listCanvases()]); // 2
@@ -435,6 +445,7 @@ async function openCanvasInner(id: string): Promise<void> {
     { canvasId: doc.id, name: doc.name, nodes: doc.nodes.length },
     { canvasId: doc.id, ...(doc.projectId ? { projectId: doc.projectId } : {}) },
   ); // 9
+  if (canvasStore.getState().id === doc.id) sweepUnprobed(doc.id); // 10
 }
 
 export async function switchToCanvas(id: string): Promise<void> {
@@ -608,35 +619,70 @@ async function identify(file: DroppedFile): Promise<{ size: number; mtime: numbe
 /** Probes in flight by cache key — two nodes of one file dropped together share ONE decode and one poster. */
 const probing = new Map<string, Promise<{ result: ProbeResult; posterKey: string }>>();
 
+/** every probe settle of a frame in ONE settleNodeRuns per canvas (fifty cache hits = one store commit, S5) */
+const ingestSettles = createSettleBatch({ settle: settleNodeRuns });
+
+/** the declared box of a media card of `kind` whose pixel size is known (the asset manifest's size rule — createNode's, never a literal) */
+function probedBox(nodeId: string, kind: string, width: number, height: number): { width: number; height: number } | undefined {
+  const g = withGeometry({ id: nodeId, type: "asset", position: { x: 0, y: 0 }, data: { kind, width, height } });
+  return typeof g.width === "number" && typeof g.height === "number" ? { width: g.width, height: g.height } : undefined;
+}
+
+/** the facts a probe read — only the ones it knows (an image has no duration) — plus `needsProbe` deleted */
+function probedFacts(m: { durationSec?: number; width?: number; height?: number; avgColor?: string }, posterKey: string): Record<string, unknown> {
+  const facts: Record<string, unknown> = { posterKey, needsProbe: undefined };
+  if (m.width !== undefined) facts.width = m.width;
+  if (m.height !== undefined) facts.height = m.height;
+  if (m.avgColor !== undefined) facts.avgColor = m.avgColor;
+  if (m.durationSec !== undefined) facts.durationSec = m.durationSec;
+  return facts;
+}
+
 /**
- * Queue probe+poster jobs for freshly created placeholder nodes. Exported so
- * the image-gen feature (reference uploads) reuses the exact same pipeline.
- * Callers announce work.pendingChanged(+n) beforehand; each job announces -1
- * as it finishes (Phase 3 — the counter lives behind the event hub now).
- * Phase 5: the probe cache is consulted FIRST — a hit hydrates the card from
- * `{meta, posterKey}` without creating a <video> (after checking the shared
- * poster still exists); posters of dropped files are content-keyed
- * (`poster:h:<hash>`) and shared by every node of that file; two nodes of one
- * file probed together share one in-flight decode.
+ * Queue probe+poster jobs for freshly created media cards (born with `needsProbe`). Exported so the
+ * generators' reference uploads reuse the exact same pipeline; the open sweep re-probes a card a reload
+ * found unread. Callers announce work.pendingChanged(+n) beforehand; each job announces -1 as it finishes.
+ *
+ * Each card is an `ingest.probe` RUN of the card (`nodeIds`, the canvas CAPTURED now, lane `ingest`, verb
+ * Reading — its pill says Queued / Reading; not cancellable), and the run ends in the ONE terminal writer
+ * (the node status standard S5): success settles `done` with the media facts (pixel size, duration,
+ * poster, colour; `needsProbe` deleted) and the declared box; a failure settles `failed` with
+ * `unreadable`. The settle lands on the captured canvas even when another one is open by then, and the
+ * settles of one frame are ONE write (`ingestSettles`). The run leaves the registry after its settle.
+ *
+ * Phase 5: the probe cache is consulted FIRST — a hit fills the card from `{meta, posterKey}` without
+ * creating a <video> (after checking the shared poster still exists); posters of dropped files are
+ * content-keyed (`poster:h:<hash>`) and shared by every node of that file; two nodes of one file probed
+ * together share one in-flight decode. The poster and its thumbnail go through THE picture writer
+ * (`storePicture`); a hit asks it for the thumbnail only when the index lacks it.
  */
-export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): void {
+export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[], opts: { canvasId?: string } = {}): void {
+  const canvasId = opts.canvasId ?? canvasStore.getState().id;
+  if (!canvasId) {
+    // no canvas to settle on (a pristine store): nothing can show these cards
+    term.warn("ingest", `${created.length} probe(s) not started: no canvas is open`);
+    if (created.length) workPending(-created.length, "ingest");
+    return;
+  }
+  const projectId = useProjects.getState().activeId ?? undefined; // Phase 12: history scopes per project
   for (const { nodeId, file } of created) {
     const kind = kindFromName(file.name) ?? "video";
-    // Correct the placeholder's kind immediately (grid was built kind-blind).
-    canvasStore.getState().hydrateAsset(nodeId, { kind });
-    // each probe is a kernel run — visible in Processes, NOT cancellable (no cancel attached; Phase 4)
-    const run = createRun({
-      kind: "ingest.probe",
-      label: `probe ${file.name}`,
-      nodeId,
-      canvasId: canvasStore.getState().id ?? undefined,
-      projectId: useProjects.getState().activeId ?? undefined, // Phase 12: history scopes per project
-    });
+    let runId: string;
+    try {
+      runId = createRun({ kind: "ingest.probe", label: `probe ${file.name}`, nodeIds: [nodeId], canvasId, lane: "ingest", verb: "Reading", projectId }).runId;
+    } catch (err) {
+      // BUSY: this card is being read already — that run settles it
+      term.debug("ingest", `${file.name}: not probed again — ${err instanceof Error ? err.message : String(err)}`, undefined, { nodeId });
+      workPending(-1, "ingest", { nodeId });
+      continue;
+    }
+    const settle = (item: Omit<SettleItem, "nodeId">) => ingestSettles.add(canvasId, { nodeId, ...item });
+    const done = { status: "done" as const, runId, kind: "ingest.probe" };
     queue.enqueue({
       run: async () => {
         const t0 = performance.now();
-        safeTransition(run.runId, "running");
-        const ctx = { nodeId, runId: run.runId };
+        runRegistry.started(runId); // a queue slot opened: Queued → Reading (R4)
+        const ctx = { nodeId, runId };
         try {
           const ident = await identify(file);
           const cacheKey = ident ? probeCacheKeyOf(file.path, ident) : null;
@@ -644,13 +690,12 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
           // a hit counts only while its shared poster still exists (a partial reset can wipe posters but not the cache)
           if (hit && (await getPosterUrl(hit.posterKey))) {
             const m = hit.meta;
-            canvasStore.getState().hydrateAsset(
-              nodeId,
-              { status: "ready", durationSec: m.durationSec, width: m.width, height: m.height, posterKey: hit.posterKey, avgColor: m.avgColor },
-            ); // the card's box follows from width / height (the asset manifest's size rule)
+            // the thumbnail: made by the scheduler only when the index lacks it (no bytes written, nothing primed again)
+            storePicture({ sourceKey: hit.posterKey }).catch((err) => term.debug("ingest", `thumbnail check for ${file.name} failed: ${err instanceof Error ? err.message : String(err)}`, undefined, ctx));
+            await settle({ outcome: done, patch: probedFacts(m, hit.posterKey), box: m.width && m.height ? probedBox(nodeId, kind, m.width, m.height) : undefined });
             term.debug("ingest", `cache hit ${file.name} — no decoder touched`, undefined, ctx);
             eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: true }, ctx);
-            safeTransition(run.runId, "done");
+            safeTransition(runId, "done");
             return;
           }
           if (hit) await probeCache.forget(hit.cacheKey); // a stale record (its poster is gone): probe again and re-remember
@@ -661,8 +706,8 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
               const src = toMediaSrc(file.path, file.ephemeral);
               const result = await probeDeps.probe(src, kind);
               const posterKey = cacheKey ? contentPosterKey(cacheKey) : `poster:${nodeId}`;
-              await getStorage().setPoster(posterKey, result.poster);
-              primePosterUrl(posterKey, result.poster);
+              // THE picture writer: the poster once, its 480 px thumbnail from the probe's own halving chain, both primed + indexed
+              await storePicture({ sourceKey: posterKey, bytes: result.poster, ...(result.thumb ? { thumb: result.thumb } : {}) });
               if (ident && cacheKey) {
                 await probeCache.remember(file.path, ident.size, ident.mtime, {
                   meta: { kind, durationSec: result.durationSec, width: result.width, height: result.height, avgColor: result.avgColor, posterKey },
@@ -681,23 +726,51 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
             }
           }
           const { result, posterKey } = await job;
-          canvasStore.getState().hydrateAsset(
-            nodeId,
-            { status: "ready", durationSec: result.durationSec, width: result.width, height: result.height, posterKey, avgColor: result.avgColor },
-          );
+          await settle({ outcome: done, patch: probedFacts(result, posterKey), box: probedBox(nodeId, kind, result.width, result.height) });
           if (joined) term.debug("ingest", `${file.name} shared an in-flight probe`, undefined, ctx);
           eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: false }, ctx);
-          safeTransition(run.runId, "done");
+          safeTransition(runId, "done");
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          canvasStore.getState().hydrateAsset(nodeId, { status: "error", error: message });
+          await settle({ outcome: { status: "failed", runId, kind: "ingest.probe", error: err }, patch: { needsProbe: undefined, unreadable: true } });
           eventHub.emit("ingest.probed", { nodeId, ok: false, ms: Math.round(performance.now() - t0), error: message }, ctx);
-          safeTransition(run.runId, "failed", err);
+          safeTransition(runId, "failed", err);
         } finally {
           workPending(-1, "ingest", { nodeId });
         }
       },
     });
+  }
+}
+
+/** what the open sweep settles on a session file's card that a reload found unread */
+export const SESSION_FILE_GONE = "This session's file is gone — drop it again.";
+
+/**
+ * After an open (S5): a card saved with `needsProbe` and no run reading it is read again — a disk file is
+ * re-probed (the probe cache answers without a decoder when the file is unchanged); a session file (the
+ * blob URL of an earlier session) settles failed + `unreadable` with SESSION_FILE_GONE. A card whose probe
+ * is still running (a switch back mid-ingest) is left to that run.
+ */
+function sweepUnprobed(canvasId: string): void {
+  const reprobe: { nodeId: string; file: DroppedFile }[] = [];
+  const gone: SettleItem[] = [];
+  for (const n of canvasStore.getState().nodes) {
+    const d = n.data as { needsProbe?: unknown; path?: unknown; name?: unknown; ephemeral?: unknown };
+    if (d.needsProbe !== true || runRegistry.activeForNode(n.id)) continue;
+    const path = typeof d.path === "string" ? d.path : "";
+    if (d.ephemeral === true || !path) {
+      gone.push({ nodeId: n.id, outcome: { status: "failed", kind: "ingest.probe", error: new KernelError("NOT_FOUND", SESSION_FILE_GONE) }, patch: { needsProbe: undefined, unreadable: true } });
+      continue;
+    }
+    const name = typeof d.name === "string" && d.name ? d.name : (path.split(/[\\/]/).pop() ?? path);
+    reprobe.push({ nodeId: n.id, file: { path, name, ephemeral: false } });
+  }
+  if (gone.length) void settleNodeRuns(canvasId, gone);
+  if (reprobe.length) {
+    term.info("ingest", `${reprobe.length} card(s) saved before their file was read — reading again`, reprobe.map((r) => r.file.path).join("\n"));
+    workPending(reprobe.length, "ingest");
+    enqueueProbe(reprobe, { canvasId });
   }
 }
 

@@ -210,7 +210,8 @@ export interface AssetNodeData extends RunOutcomeFields {
   blobKey?: string;
   name: string;
   kind: AssetKind;
-  status: AssetStatus;
+  /** LEGACY (read until the S8 migration): a card saved before the ingest settled through the one writer; a new card carries `needsProbe` / `unreadable` instead */
+  status?: AssetStatus;
   /**
    * true when the file came from browser drag-and-drop (blob URL). Those
    * assets only live for the session — the badge in the UI says "session".

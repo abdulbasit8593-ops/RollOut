@@ -694,8 +694,25 @@
   `mediaReady` (`compactGraph(..., runs)` takes the run registry injected).
   tests/nodeStatus.characterization.test.ts is the grep gate: a LEGACY
   allowlist names each still-unconverted writer with the step that converts
-  it (S5 ingest, S6 gen-kit, S7 python-models + the constant "ready" writers,
-  S8 the legacy readers); a stale entry fails, so the list only shrinks.
+  it (S6 gen-kit, S7 python-models + the constant "ready" writers, S8 the
+  legacy readers); a stale entry fails, so the list only shrinks.
+  S5 (the ingest settles through the one writer): a dropped file's card is
+  born with `kind` (from its name) + `needsProbe: true` — never a status
+  word; `hydrateAsset` is GONE. `enqueueProbe(created, { canvasId? })` makes
+  each card an `ingest.probe` run (`nodeIds`, the canvas captured NOW, lane
+  `ingest`, verb Reading; `started()` when its IngestQueue slot opens) that
+  ends in `settleNodeRuns`: done = the facts (width / height / duration /
+  posterKey / avgColor, `needsProbe` deleted) + the box derived by
+  `withGeometry`; failed = `unreadable: true` + lastRun failed — on the
+  captured canvas, open or closed. A frame's probe settles are ONE writer
+  call per canvas (`src/state/settleBatch.ts`; `takeUnsaved` and the open
+  flush it first). The poster + the probe's thumbnail go through
+  `storePicture`; a cache hit asks it for a missing thumbnail. After every
+  open, `sweepUnprobed` re-reads a `needsProbe` card no run is reading: a
+  disk file is re-probed (the probe cache answers, no decoder), a session
+  file settles failed "This session's file is gone — drop it again."
+  (`SESSION_FILE_GONE`) + `unreadable`. A legacy `status: "processing"`
+  card waits for the S8 migration (it maps to `needsProbe`).
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a
@@ -739,7 +756,7 @@
   (`writeCanvas`) flushes before it compares `rev`. A patch whose canvas is not the open one
   is never applied to another canvas: the app queue FORWARDS it to that
   canvas's stored document (C6; a queue without the handler drops it with a
-  Terminal debug line, tag `canvas`). `hydrateAsset` is a wrapper over the queue. User-intent
+  Terminal debug line, tag `canvas`). User-intent
   writes (typing, a command handler) stay synchronous `updateNodeData`.
 - The save scheduler (the canvas rebuild, step C5; I6): WHEN the open
   canvas is written is `src/state/saveScheduler.ts` (pure, deps injected;
@@ -771,7 +788,7 @@
   `withGeometry` / `normalizeNodes` to re-derive; tests/nodeStandard.sizes
   greps that no other src file writes `measured` or `handles`). The store
   calls it on `loadDoc` (one write, rev 0), on an `updateNodeData` /
-  `hydrateAsset` patch touching `sizeDeps`, after `mutate`, on duplicate, on
+  background patch touching `sizeDeps`, after `mutate`, on duplicate, on
   undo / redo, and on `onNodeTypesChanged` (a background patch, no snapshot;
   a node whose type stops declaring its size drops its in-memory `handles` +
   `measured`, which React Flow would otherwise re-read on every change). In memory
@@ -802,8 +819,8 @@
   (F2a, `asset`) keeps ONE manifest for video / image / sound (size `switch`
   on `kind`: today's buckets 272x189 / 172x330, 170x236 until probed, sound
   300x150); every asset creator goes through `createNode("asset", …)` and
-  `hydrateAsset` takes no size (never re-add `cardSizeFor` or a per-creator
-  literal); its media is CardMedia's (poster / thumb tier, the hover clip
+  the probe's settle derives its box through `withGeometry` (never re-add
+  `cardSizeFor` or a per-creator literal); its media is CardMedia's (poster / thumb tier, the hover clip
   revealed on its first frame, the grade, the waveform, the repair) and its
   like button is the shell's `like` badge. The text note (F1) is the ONE
   measured type (`auto` {220, 72..480}; its live body's root sizes to its

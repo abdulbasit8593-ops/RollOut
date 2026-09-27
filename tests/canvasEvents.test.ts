@@ -95,7 +95,7 @@ describe("canvas.edgeCreated", () => {
     canvasStore.getState().loadDoc(doc("c-edge"));
     const s = canvasStore.getState();
     const created = s.addAssetPlaceholders([{ path: "/a.png", name: "a.png", ephemeral: false }], { x: 0, y: 0 });
-    s.hydrateAsset(created[0].nodeId, { kind: "image", status: "ready" });
+    s.updateNodeData(created[0].nodeId, { needsProbe: undefined }); // the probe read it (the kind came from the name)
     const gen = s.addGenNode("imageGen", { x: 300, y: 0 });
     const seq: string[] = [];
     onEdgeCreated(() => seq.push("onEdgeCreated"));

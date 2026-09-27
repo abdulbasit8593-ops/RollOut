@@ -32,8 +32,8 @@ function seedAssets() {
     ],
     { x: 0, y: 0 },
   );
-  canvasStore.getState().hydrateAsset(created[0].nodeId, { kind: "image", status: "ready" });
-  canvasStore.getState().hydrateAsset(created[1].nodeId, { kind: "video", status: "ready" });
+  // the kinds came from the names (S5); the probes read both files
+  for (const c of created) canvasStore.getState().updateNodeData(c.nodeId, { needsProbe: undefined });
   return { imageId: created[0].nodeId, videoId: created[1].nodeId };
 }
 
@@ -103,7 +103,7 @@ describe("video connection rules", () => {
       [{ path: "/pic2.png", name: "pic2.png", ephemeral: false }],
       { x: 0, y: 400 },
     );
-    canvasStore.getState().hydrateAsset(second[0].nodeId, { kind: "image", status: "ready" });
+    canvasStore.getState().updateNodeData(second[0].nodeId, { needsProbe: undefined });
 
     canvasStore.getState().onConnect({ source: imageId, target: genId, sourceHandle: "out", targetHandle: "frameFirst" });
     await Promise.resolve(); // flush the edge-created microtask

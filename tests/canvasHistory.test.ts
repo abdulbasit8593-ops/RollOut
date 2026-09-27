@@ -44,7 +44,7 @@ describe("canvas history", () => {
     const s = () => store.getState();
     // a ready image feeding an image generator's ref input — a legal edge
     const created = s().addAssetPlaceholders([{ path: "/a.png", name: "a.png", ephemeral: false }], { x: 0, y: 0 });
-    s().hydrateAsset(created[0].nodeId, { kind: "image", status: "ready" });
+    s().updateNodeData(created[0].nodeId, { needsProbe: undefined }); // the probe read it (the kind came from the name)
     s().addGenNode("imageGen", { x: 300, y: 0 });
     const [img, vid] = s().nodes.map((n) => n.id);
 
@@ -71,7 +71,7 @@ describe("canvas history", () => {
     const s = () => store.getState();
     // a ready image feeding a video generator's ref input — a LEGAL edge (the old imageGen → videoGen @in pair never was)
     const created = s().addAssetPlaceholders([{ path: "/a.png", name: "a.png", ephemeral: false }], { x: 0, y: 0 });
-    s().hydrateAsset(created[0].nodeId, { kind: "image", status: "ready" });
+    s().updateNodeData(created[0].nodeId, { needsProbe: undefined }); // the probe read it (the kind came from the name)
     s().addGenNode("videoGen", { x: 300, y: 0 });
     const [img, vid] = s().nodes.map((n) => n.id);
     s().onConnect({ source: img, target: vid, sourceHandle: "out", targetHandle: "ref" });

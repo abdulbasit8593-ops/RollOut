@@ -421,3 +421,188 @@ describe("the Studio on canvas.opened (C7): sequences follow the project, the st
     expect(handler).not.toMatch(/refreshPool|loadSequences\(|cleanupStaleCardSequences\(/);
   });
 });
+
+describe("the ingest settles through the one writer (the node status standard S5)", () => {
+  const JPEG = () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" });
+  const asset = (id: string, data: Record<string, unknown>) => ({ id, type: "asset", position: { x: 0, y: 0 }, data: { name: `${id}.mp4`, kind: "video", origin: "uploaded", ...data } });
+
+  async function withIngest(tag: string, nodes: CanvasDoc["nodes"] = []) {
+    await import("../src/canvas/nodeManifests");
+    const { armNodeOutcomeSink } = await import("../src/state/nodeOutcomeSink");
+    const { configureProbe, probeDeps } = await import("../src/state/controller");
+    const { runRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { probeCache } = await import("../src/kernel/media/probeCache");
+    armNodeOutcomeSink();
+    runRegistry.reset();
+    probeCache.reset();
+    const p = useProjects.getState();
+    const a = (await p.createProject(tag, "Ai UGC"))!;
+    p.openProject(a);
+    const storage = getStorage();
+    await storage.saveCanvas(doc(`${tag}0`, a));
+    await storage.saveCanvas(doc(`${tag}1`, a, nodes));
+    await storage.setIndex({ order: [`${tag}0`, `${tag}1`], activeId: `${tag}0` });
+    useApp.getState().setCanvases((await storage.listCanvases()).filter((m) => m.projectId === a), `${tag}0`);
+    canvasStore.getState().loadDoc((await storage.loadCanvas(`${tag}0`))!);
+    const before = { ...probeDeps };
+    const done = () => {
+      configureProbe(before);
+      runRegistry.reset();
+      canvasStore.getState().reset();
+      p.closeProject();
+    };
+    return { storage, runRegistry, probeCache, configureProbe, done };
+  }
+
+  it("a dropped file's card is born with its kind and needsProbe (no status word); the probe run names the card, the canvas, lane ingest, verb Reading; its settle deletes needsProbe, writes the facts, the box and lastRun done", async () => {
+    const { ingestFiles } = await import("../src/state/controller");
+    const { isMediaReady } = await import("../src/kernel/media/pool");
+    const { storage, runRegistry, configureProbe, done } = await withIngest("sI");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    configureProbe({
+      probe: vi.fn(async () => {
+        await gate;
+        return { durationSec: 4, width: 1080, height: 1920, poster: JPEG(), thumb: JPEG(), avgColor: "rgb(4, 5, 6)" };
+      }),
+      stat: vi.fn(async () => null),
+    });
+    const setPoster = vi.spyOn(storage, "setPoster");
+    try {
+      ingestFiles([{ path: "C:/in/tall.mp4", name: "tall.mp4", ephemeral: false, size: 7, lastModified: 1 }], { x: 0, y: 0 });
+      const [card] = canvasStore.getState().nodes;
+      expect(card.data).toMatchObject({ kind: "video", needsProbe: true });
+      expect(card.data).not.toHaveProperty("status");
+      expect([card.width, card.height]).toEqual([170, 236]); // the pending box
+      expect(isMediaReady(card as never)).toBe(false);
+      const run = runRegistry.activeForNode(card.id)!;
+      expect(run).toMatchObject({ kind: "ingest.probe", nodeIds: [card.id], canvasId: "sI0", lane: "ingest", verb: "Reading" });
+      release();
+      await vi.waitFor(() => expect(runRegistry.activeForNode(card.id)).toBeUndefined(), { timeout: 5000 });
+      const n = canvasStore.getState().nodes[0];
+      expect(n.data).not.toHaveProperty("needsProbe");
+      expect(n.data).toMatchObject({ durationSec: 4, width: 1080, height: 1920, avgColor: "rgb(4, 5, 6)", lastRun: { status: "done", kind: "ingest.probe", runId: run.runId } });
+      expect([n.width, n.height]).toEqual([172, 330]); // the portrait box, derived by the size rule
+      expect(isMediaReady(n as never)).toBe(true);
+      const posterKey = (n.data as { posterKey: string }).posterKey;
+      expect(setPoster.mock.calls.map((c) => c[0])).toEqual([posterKey, `thumb:${posterKey}`]); // THE picture writer: poster + the probe's thumbnail
+      expect(canvasStore.getState().past).toHaveLength(1); // the drop's snapshot only: the settle is background data
+    } finally {
+      setPoster.mockRestore();
+      done();
+    }
+  });
+
+  it("a failed probe settles unreadable + lastRun failed (needsProbe gone, no status word)", async () => {
+    const { ingestFiles } = await import("../src/state/controller");
+    const { isMediaReady } = await import("../src/kernel/media/pool");
+    const { runRegistry, configureProbe, done } = await withIngest("sF");
+    configureProbe({ probe: vi.fn(async () => Promise.reject(new Error("video failed to load"))), stat: vi.fn(async () => null) });
+    try {
+      ingestFiles([{ path: "C:/in/bad.mp4", name: "bad.mp4", ephemeral: false }], { x: 0, y: 0 });
+      const id = canvasStore.getState().nodes[0].id;
+      await vi.waitFor(() => expect(runRegistry.activeForNode(id)).toBeUndefined(), { timeout: 5000 });
+      const d = canvasStore.getState().nodes[0].data as Record<string, unknown>;
+      expect(d).toMatchObject({ unreadable: true, lastRun: { status: "failed", kind: "ingest.probe", error: "video failed to load" } });
+      expect(d).not.toHaveProperty("needsProbe");
+      expect(d).not.toHaveProperty("status");
+      expect(d).not.toHaveProperty("error");
+      expect(isMediaReady(canvasStore.getState().nodes[0] as never)).toBe(false);
+      expect(runRegistry.getRuns().recent.find((r) => r.nodeIds?.includes(id))?.status).toBe("failed");
+    } finally {
+      done();
+    }
+  });
+
+  it("an open re-reads a card saved unread: a disk file is probed exactly ONCE through the cache (no decoder), a session file settles failed + unreadable; a second open probes nothing", async () => {
+    const { switchToCanvas, SESSION_FILE_GONE } = await import("../src/state/controller");
+    const { isMediaReady } = await import("../src/kernel/media/pool");
+    const { contentPosterKey, probeCacheKey } = await import("../src/kernel/media/probeCache");
+    const nodes = [asset("disk", { path: "C:/in/saved.mp4", needsProbe: true }), asset("sess", { path: "blob:old-session", ephemeral: true, needsProbe: true }), asset("ok", { path: "C:/in/ok.mp4", posterKey: "poster:ok", width: 10, height: 10 })];
+    const { storage, runRegistry, probeCache, configureProbe, done } = await withIngest("sR", nodes);
+    const posterKey = contentPosterKey(probeCacheKey("C:/in/saved.mp4", 99, 5));
+    await storage.setPoster(posterKey, JPEG());
+    await probeCache.remember("C:/in/saved.mp4", 99, 5, { meta: { kind: "video", durationSec: 2, width: 1920, height: 1080, avgColor: "rgb(1, 1, 1)", posterKey }, posterKey });
+    const probe = vi.fn();
+    const stat = vi.fn(async () => ({ size: 99, lastModified: 5 }));
+    configureProbe({ probe, stat });
+    const created = vi.spyOn(runRegistry, "createRun");
+    try {
+      await switchToCanvas("sR1");
+      const byId = (id: string) => canvasStore.getState().nodes.find((n) => n.id === id)!;
+      await vi.waitFor(() => expect(isMediaReady(byId("disk") as never)).toBe(true), { timeout: 5000 });
+      expect(probe).not.toHaveBeenCalled(); // the cache answered: no decoder
+      expect(stat).toHaveBeenCalledTimes(1);
+      expect(created.mock.calls.map((c) => c[0].nodeIds)).toEqual([["disk"]]); // exactly one probe run, for the disk card only
+      expect(byId("disk").data).toMatchObject({ posterKey, width: 1920, height: 1080, lastRun: { status: "done" } });
+      expect([byId("disk").width, byId("disk").height]).toEqual([272, 189]);
+      await vi.waitFor(() => expect(byId("sess").data).toMatchObject({ unreadable: true, lastRun: { status: "failed", error: SESSION_FILE_GONE, code: "NOT_FOUND" } }));
+      expect(byId("sess").data).not.toHaveProperty("needsProbe");
+      expect(byId("ok").data).not.toHaveProperty("lastRun"); // a read card is left alone
+      await switchToCanvas("sR0");
+      await switchToCanvas("sR1");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(created).toHaveBeenCalledTimes(1); // nothing is unread any more
+    } finally {
+      created.mockRestore();
+      done();
+    }
+  });
+
+  it("a canvas switch mid-ingest lands the probe's facts in the closed document (the canvas captured at the drop)", async () => {
+    const { ingestFiles, switchToCanvas } = await import("../src/state/controller");
+    const { storage, runRegistry, configureProbe, done } = await withIngest("sM");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    configureProbe({
+      probe: vi.fn(async () => {
+        await gate;
+        return { durationSec: 1, width: 1920, height: 1080, poster: JPEG(), avgColor: "rgb(9, 9, 9)" };
+      }),
+      stat: vi.fn(async () => null),
+    });
+    try {
+      ingestFiles([{ path: "C:/in/mid.mp4", name: "mid.mp4", ephemeral: false, size: 3, lastModified: 3 }], { x: 0, y: 0 });
+      const id = canvasStore.getState().nodes[0].id;
+      await switchToCanvas("sM1");
+      expect(canvasStore.getState().id).toBe("sM1");
+      release();
+      await vi.waitFor(() => expect(runRegistry.activeForNode(id)).toBeUndefined(), { timeout: 5000 });
+      await vi.waitFor(async () => {
+        const stored = (await storage.loadCanvas("sM0"))!.nodes.find((n) => n.id === id)!;
+        expect(stored.data).toMatchObject({ width: 1920, height: 1080, lastRun: { status: "done", kind: "ingest.probe" } });
+        expect(stored.data).not.toHaveProperty("needsProbe");
+        expect([stored.width, stored.height]).toEqual([272, 189]); // the box rides the settle
+      });
+      expect(canvasStore.getState().nodes).toHaveLength(0); // never applied to the open canvas
+    } finally {
+      done();
+    }
+  });
+});
+
+describe("the ingest settle batch: one writer call per canvas per frame", () => {
+  it("fifty settles in one frame are ONE settleNodeRuns per canvas; each add resolves with its own result; the next frame batches anew", async () => {
+    const { createSettleBatch } = await import("../src/state/settleBatch");
+    const frames: (() => void)[] = [];
+    const settle = vi.fn(async (_c: string, items: { nodeId: string }[]) => items.map((i) => (i.nodeId === "gone" ? ("missing" as const) : ("open" as const))));
+    const batch = createSettleBatch({ settle, request: (fn) => void frames.push(fn) });
+    const outcome = { status: "done" as const };
+    const adds = Array.from({ length: 50 }, (_, i) => batch.add("cA", { nodeId: `n${i}`, outcome }));
+    const other = batch.add("cB", { nodeId: "gone", outcome });
+    expect(frames).toHaveLength(1); // one frame requested for all of them
+    expect(batch.pending()).toBe(51);
+    expect(settle).not.toHaveBeenCalled();
+    frames.splice(0).forEach((f) => f());
+    expect(settle).toHaveBeenCalledTimes(2);
+    expect(settle.mock.calls[0][0]).toBe("cA");
+    expect(settle.mock.calls[0][1]).toHaveLength(50);
+    expect(await Promise.all(adds)).toEqual(Array(50).fill("open"));
+    expect(await other).toBe("missing");
+    void batch.add("cA", { nodeId: "late", outcome });
+    expect(frames).toHaveLength(1);
+    batch.flush(); // a forced flush (a save, an open) hands it over at once
+    expect(settle).toHaveBeenCalledTimes(3);
+    expect(batch.pending()).toBe(0);
+  });
+});

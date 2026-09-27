@@ -227,12 +227,12 @@ describe("node.statusChanged", () => {
     expect(got).toEqual([{ nodeId: "v", status: "ready", stored: "ready" }]);
   });
 
-  it("hydrateAsset goes through the queue and announces a real change once", async () => {
+  it("two patches of one card in a frame are one commit and announce a real change once", async () => {
     const f = framed([asset("v")]);
     const got: string[] = [];
     const off = eventHub.on("node.statusChanged", (e) => got.push((e.payload as { status: string }).status));
-    f.st().hydrateAsset("v", { kind: "video" });
-    f.st().hydrateAsset("v", { status: "ready", width: 1280, height: 720 });
+    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { kind: "video" } });
+    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { status: "ready", width: 1280, height: 720 } });
     expect(f.sets()).toBe(0);
     f.runFrame();
     await Promise.resolve(); // the hub delivers in a microtask

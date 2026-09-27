@@ -10,8 +10,8 @@
  *   dup tags; the React Flow table routes it to the shell.
  * - EVERY path that makes or brings back a media card ends with width /
  *   height / measured from the size rule and handles from its port layout:
- *   a drop (addAssetPlaceholders) and its probe (hydrateAsset, no caller
- *   size), a card placed beside its source (media.screenshot, a provider
+ *   a drop (addAssetPlaceholders) and its probe (the settle's box comes from
+ *   the size rule, never a literal), a card placed beside its source (media.screenshot, a provider
  *   download), a frame slot's clone, the Documents builder's clip cards, the
  *   Library's "Add to canvas" and screenshot, the Prompts image, duplicate,
  *   copy / paste, the canvas JSON file, a legacy load, undo / redo.
@@ -44,6 +44,9 @@ import { canvasStore } from "../src/state/canvasStore";
 import { configureProbe, ingestFiles, probeDeps } from "../src/state/controller";
 import { probeCache } from "../src/kernel/media/probeCache";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
+import { isMediaReady } from "../src/kernel/media/pool";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 import { migrateDoc } from "../src/storage/migrations";
 import { generateImages, generateVideos } from "../src/plugins/gen-kit/genFeature";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
@@ -123,6 +126,7 @@ describe("every media card creator derives the card's geometry", () => {
       avgColor: "rgb(1, 2, 3)",
     }));
     configureProbe({ probe, stat: vi.fn(async () => null) });
+    armNodeOutcomeSink(); // the probe settles through the one writer (initApp arms it in the app)
     try {
       const past = st().past.length;
       const files = ["wide.mp4", "tall.mp4", "pic.png"].map((name, i) => ({ path: `C:/in/${name}`, name, ephemeral: false, size: 10 + i, lastModified: 1_700_000_000_000 }));
@@ -131,14 +135,15 @@ describe("every media card creator derives the card's geometry", () => {
       const placed = assets();
       expect(placed).toHaveLength(3); // a drop takes videos and images (a sound file comes in through the Library)
       for (const n of placed) expectDerived(n);
-      expect(placed.map((n) => (n.data as { kind: string }).kind)).toEqual(["video", "video", "image"]); // the kind is corrected at once
+      expect(placed.map((n) => (n.data as { kind: string }).kind)).toEqual(["video", "video", "image"]); // the kind comes from the name at birth
       expect(placed.map(box)).toEqual([[170, 236], [170, 236], [170, 236]]);
-      await vi.waitFor(() => expect(assets().filter((n) => (n.data as { status: string }).status === "ready")).toHaveLength(3), { timeout: 5000 });
+      await vi.waitFor(() => expect(assets().filter(isMediaReady)).toHaveLength(3), { timeout: 5000 });
       for (const n of assets()) expectDerived(n);
       expect(assets().map(box)).toEqual([[272, 189], [172, 330], [272, 189]]);
-      expect(st().past.length).toBe(past + 1); // the probe is a background patch
+      expect(st().past.length).toBe(past + 1); // the probe's settle is background data, no snapshot
     } finally {
       configureProbe(before);
+      configureNodeOutcomeSink(null);
     }
   });
 
@@ -148,7 +153,8 @@ describe("every media card creator derives the card's geometry", () => {
     const n = byId(made[0].nodeId);
     expectDerived(n);
     expect(n.position).toEqual({ x: 40, y: 50 });
-    expect(n.data).toMatchObject({ dup: true, ephemeral: true, origin: "uploaded", status: "processing" });
+    expect(n.data).toMatchObject({ dup: true, ephemeral: true, origin: "uploaded", kind: "video", needsProbe: true });
+    expect(n.data).not.toHaveProperty("status"); // S5: a fact, never a word
   });
 
   it("placeAssetBeside (a screenshot, a provider download): derived, right of its source, selected, one undo step", () => {
@@ -256,8 +262,11 @@ describe("grep: the retired size writers", () => {
       expect(c, f).toMatch(/createNode\(\s*"asset"/);
       expect(c, f).not.toMatch(/type:\s*"asset"/); // a hand-built asset node
     }
-    // the probe passes no size: the box follows from width / height through the manifest
-    expect(code(readFileSync("src/state/controller.ts", "utf8"))).not.toMatch(/hydrateAsset\([^;]*\{\s*width:\s*\d/);
+    // the probe's settle writes no box literal: it derives the box through the manifest (withGeometry)
+    const ctl = code(readFileSync("src/state/controller.ts", "utf8"));
+    expect(ctl).not.toMatch(/box:\s*\{\s*width:\s*\d/);
+    expect(ctl).toMatch(/withGeometry\(/);
+    expect(ctl).not.toMatch(/hydrateAsset/);
   });
 });
 

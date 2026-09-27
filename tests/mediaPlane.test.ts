@@ -4,7 +4,7 @@
  * completeness, boot.
  */
 import "fake-indexeddb/auto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_DATABASES, closeAllDatabases, deleteAllDatabases, registeredDbClosers } from "../src/kernel/services/databases";
 import { closeKernelDb, KERNEL_DB_NAME, KERNEL_DB_VERSION, KERNEL_STORES, openKernelDb, upgradeKernelDb } from "../src/kernel/services/kernelDb";
 import { IdbStorage } from "../src/storage/storage";
@@ -17,7 +17,9 @@ import { configureProbe, ingestFiles, initApp, probeDeps } from "../src/state/co
 import { useTerminal, termLog } from "../src/plugins/terminal/store";
 import { useApp } from "../src/state/appStore";
 import { completenessIndex, completenessOf, markComplete, parseIndex, serializeIndex } from "../src/docs/completeness";
-import { handleOf, isReadyVideo, poolIds, readyVideoPool } from "../src/kernel/media/pool";
+import { handleOf, isMediaReady, isReadyVideo, poolIds, readyVideoPool } from "../src/kernel/media/pool";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 import { canvasStore } from "../src/state/canvasStore";
 import { eventHub } from "../src/kernel/events/hub";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
@@ -192,6 +194,10 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
 });
 
 describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", () => {
+  // a probe settles through the one terminal writer (S5); initApp arms its app sink in the app
+  beforeEach(() => armNodeOutcomeSink());
+  afterEach(() => configureNodeOutcomeSink(null));
+
   it("keys: one spelling per file (slashes, drive letter); size or mtime changes the key; the hash is stable", () => {
     expect(canonicalPath("C:\\Clips\\a.mp4")).toBe("c:/Clips/a.mp4");
     expect(canonicalPath("/home/x/a.mp4")).toBe("/home/x/a.mp4");
@@ -240,7 +246,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     expect(await fresh.meta({ src: "file", path: "c:/a.mp4" })).toBeNull();
   });
 
-  it("end to end: the first drop probes N files; dropping the same files again probes NOTHING, shares the content-keyed posters, and every card is ready", async () => {
+  it("end to end: the first drop probes N files; dropping the same files again probes NOTHING, shares the content-keyed posters, and every card is ready (isMediaReady: needsProbe deleted by the settle)", async () => {
     const doc: CanvasDoc = { schemaVersion: SCHEMA_VERSION, id: "c-probe", name: "p", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
     canvasStore.getState().loadDoc(doc);
     runRegistry.reset();
@@ -254,7 +260,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     try {
       const files = [1, 2, 3].map((i) => ({ path: `C:/clips/v${i}.mp4`, name: `v${i}.mp4`, ephemeral: false, size: 1000 + i, lastModified: 1_700_000_000_000 }));
       ingestFiles(files, { x: 0, y: 0 });
-      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
+      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && isMediaReady(n));
       await vi.waitFor(() => expect(ready()).toHaveLength(3), { timeout: 5000 });
       expect(probe).toHaveBeenCalledTimes(3);
       expect(stat).not.toHaveBeenCalled(); // the drop already knew size + mtime
@@ -298,7 +304,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     const before = { ...probeDeps };
     configureProbe({ probe, stat });
     try {
-      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
+      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && isMediaReady(n));
       ingestFiles([{ path: "C:/clips/tauri.mp4", name: "tauri.mp4", ephemeral: false }], { x: 0, y: 0 });
       await vi.waitFor(() => expect(ready()).toHaveLength(1), { timeout: 5000 });
       expect(stat).toHaveBeenCalledTimes(1);
@@ -332,7 +338,7 @@ describe("the probe cache (P5.2, G3/G4) — a re-drop never touches a decoder", 
     try {
       const dup = [1, 2].map(() => ({ path: "C:/clips/same.mp4", name: "same.mp4", ephemeral: false, size: 9, lastModified: 1 }));
       ingestFiles(dup, { x: 0, y: 0 });
-      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && (n.data as { status?: string }).status === "ready");
+      const ready = () => canvasStore.getState().nodes.filter((n) => n.type === "asset" && isMediaReady(n));
       await vi.waitFor(() => expect(ready()).toHaveLength(2), { timeout: 5000 });
       const [k1, k2] = ready().map((n) => (n.data as { posterKey: string }).posterKey);
       expect(k1).toBe(k2);

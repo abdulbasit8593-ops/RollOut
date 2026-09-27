@@ -127,12 +127,12 @@ describe("the store re-derives on every path", () => {
     expect(byId("g").measured).toBeUndefined();
   });
 
-  it("hydrateAsset: the probe's pixel size re-derives a declared box; an undeclared type keeps its size (F2a: the caller passes no size)", () => {
+  it("a probe's background patch: the pixel size re-derives a declared box; an undeclared type keeps its size (F2a: the patch carries no size)", () => {
     const { st, byId } = store([createNode("geo.pic", { x: 0, y: 0 }, {}, { id: "p" }), { ...at("q", "geo.plain", {}), width: 170, height: 236 }]);
-    st().hydrateAsset("p", { width: 1920, height: 1080 } as never);
+    st().applyNodePatches(new Map([["p", { data: { width: 1920, height: 1080 } }]]));
     expectDerived(byId("p"));
     expect(byId("p").width).toBe(272);
-    st().hydrateAsset("q", { width: 1920, height: 1080 } as never);
+    st().applyNodePatches(new Map([["q", { data: { width: 1920, height: 1080 } }]]));
     expect([byId("q").width, byId("q").height]).toEqual([170, 236]);
   });
 

@@ -6,7 +6,7 @@
  * no `needsProbe`, not `unreadable`), and no card draws status itself.
  *
  * THE LEGACY ALLOWLIST. The writers that still speak the old words convert
- * step by step: S5 the asset ingest (controller / canvasStore), S6 gen-kit,
+ * step by step: S5 the asset ingest (controller / canvasStore — done), S6 gen-kit,
  * S7 python-models and the constant "ready" writers, S8 the v11 migration
  * that deletes the legacy readers (the branch in `isMediaSettled`, the read
  * adapter in useNodeStatus). Each LEGACY entry names the step that removes
@@ -76,9 +76,6 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
   it("(b) no status word is written into node data outside the LEGACY writers (run records, wire types and outcomes are not node data)", () => {
     const re = /\bstatus\s*:\s*["'](idle|queued|generating|running|processing|ready|done|error|failed|cancelled)["']/;
     expectAllowlisted("(b)", offenders(re), {
-      // S5: the asset ingest (placeholders + hydrateAsset)
-      "/src/state/canvasStore.ts": { legacy: "S5" },
-      "/src/state/controller.ts": { legacy: "S5" },
       // S6: gen-kit's cards and their mid-run / settle writes
       "/src/plugins/gen-kit/genFeature.ts": { legacy: "S6" },
       // S7: python-models and the constant "ready" writers
@@ -97,6 +94,7 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
       "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" },
       // not node data
       "/src/kernel/plugins/host.ts": { why: "the executor host's settle OUTCOMES ({ status: 'done' | 'failed' | 'cancelled' } for settleNodeRun), the run's terminal status" },
+      "/src/state/controller.ts": { why: "the ingest probe's settle OUTCOMES ({ status: 'done' | 'failed' } for settleNodeRun(s)), the run's terminal status - the card is born with needsProbe, never a word" },
       "/src/kernel/runs/nodeView.ts": { why: "the NodeRunView it returns (idle), a derived view" },
       "/src/kernel/runs/runRegistry.ts": { why: "a RunRecord born queued (R4)" },
       "/src/plugins/google-flow-nodes/client.ts": { why: "the FlowPilot wire's job-status type" },
@@ -117,6 +115,8 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
       "/src/kernel/runs/nodeOutcome.ts": { why: "settleNodeRun / settleNodeRuns — the one terminal writer (R2)" },
       "/src/state/nodeOutcomeSink.ts": { why: "the app sink of the one writer (the store's outcome ledger)" },
       "/src/state/outcomeCarry.ts": { why: "carrySettled: undo / redo keep the current outcome (R8)" },
+      "/src/state/canvasStore.ts": { why: "addAssetPlaceholders writes needsProbe: true (spec rule d): a dropped file's card is born with its metadata unread" },
+      "/src/state/controller.ts": { why: "the ingest probe's settle PATCHES handed to settleNodeRun(s) (needsProbe deleted, unreadable set) - the one writer writes them" },
       "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" }, // the legacy read adapter's LegacyRead objects
       "/src/commands/schemas.ts": { why: "the compact graph's schema (graph.get exposes the outcome, derived)" },
       "/src/navigator/selector.ts": { why: "a NavRow CARRIES the node's lastRun to its status dot (a read, never a write)" },
