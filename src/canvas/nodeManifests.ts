@@ -1,16 +1,16 @@
 /**
- * The four CORE node types as manifests (the text note and the media card
- * declare their cards — size, header, status, media, badges, tags — and
- * render on the node shell; the result cards follow in their family step) (Phase 6, P6.3/H4/H6/H7; FP1-1 moved
+ * The four CORE node types as manifests (each declares its card — size,
+ * header, status, media, badges, tags — and renders on the node shell) (Phase 6, P6.3/H4/H6/H7; FP1-1 moved
  * the two GENERATORS out — they are built by the gen-kit factory from the
  * provider's catalog and registered by `google-flow-nodes/nodes.ts` as
  * `flow.imageGen`/`flow.videoGen`, with the old ids as one-version aliases).
  * Registered at module evaluation, transcribing chapter 05 §5.6.
  */
 import "./dataTypes";
-import { registerNodeType } from "../kernel/registry/nodeTypes";
+import { registerChipsFn, registerNodeType } from "../kernel/registry/nodeTypes";
 import type { NodeTypeManifest } from "../kernel/protocol/manifests";
-import { NOTE_IN, type SimpleSize } from "../kernel/protocol/nodeUi";
+import { NOTE_IN, type ChipSpec, type SimpleSize, type StatusUi } from "../kernel/protocol/nodeUi";
+import { MODEL_CHIP_ID, modelChips } from "../plugins/gen-kit/modelChip";
 
 const AVG = { fromData: "avgColor", fallback: "#4a4a4a" } as const;
 
@@ -24,6 +24,28 @@ const PICTURE_BOX: SimpleSize = {
   ],
   pending: { w: 170, h: 236 },
 };
+
+/**
+ * a generated result's box (genImage / genVideo): today's table by the REQUESTED aspect (owner answer 2 — it never
+ * moves when the bytes arrive): 16:9 276x155, 4:3 248x186, 1:1 220x220, 3:4 186x248, 9:16 176x313; no aspect = 9:16
+ */
+const RESULT_BOX: SimpleSize = {
+  mode: "buckets",
+  ratio: { aspectField: "aspect", fallback: 9 / 16 },
+  buckets: [
+    { minRatio: 0, w: 176, h: 313 },
+    { minRatio: 0.66, w: 186, h: 248 },
+    { minRatio: 0.9, w: 220, h: 220 },
+    { minRatio: 1.15, w: 248, h: 186 },
+    { minRatio: 1.5, w: 276, h: 155 },
+  ],
+};
+
+/** a result is born FOR a run: queued / running / failed / cancelled cover its picture with the plate (Cancel on a live card); empty with no run = interrupted */
+const RESULT_STATUS: StatusUi = { pill: "problems", orphan: "interrupted", plate: true };
+
+/** the "generated" tag, once the take has its bytes */
+const GENERATED_TAG: ChipSpec = { id: "generated", label: "generated", when: { field: "blobKey", truthy: true } };
 
 export const CORE_NODE_TYPES: NodeTypeManifest[] = [
   {
@@ -82,7 +104,18 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       description: "One result of an image generator's Run. Its `in` port is kernel-owned (the result edge); its output can feed another generator.",
       paramsHint: "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
     },
-    ui: { component: "GenImageNode", minimapColor: AVG },
+    ui: {
+      // the node standard (F2b): on the shell — the picture and the grade (CardMedia), the overlay title, the model
+      // chip while it has no bytes, the plate while it is not ready, the note / like / pick / fullscreen / stack badges
+      component: "ResultLive",
+      size: RESULT_BOX,
+      header: { variant: "overlay", title: "displayName", chipsFn: MODEL_CHIP_ID },
+      status: RESULT_STATUS,
+      media: { picture: "self", hover: "none", grade: true },
+      badges: ["note", "like", "pick", "fullscreen", "stack"],
+      tags: [GENERATED_TAG],
+      minimapColor: AVG,
+    },
   },
   {
     id: "genVideo",
@@ -98,7 +131,22 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       description: "One result of a video generator's Run. Its `in` port is kernel-owned (the result edge); its clip can feed a video generator as an ingredient when that generator's model accepts video references.",
       paramsHint: "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
     },
-    ui: { component: "GenVideoNode", minimapColor: AVG },
+    ui: {
+      // as the generated image, plus the clip on hover intent over its kept poster and the duration chip
+      component: "ResultLive",
+      size: RESULT_BOX,
+      header: {
+        variant: "overlay",
+        title: "displayName",
+        chips: [{ id: "duration", fromData: "durationSec", format: "duration" }],
+        chipsFn: MODEL_CHIP_ID,
+      },
+      status: RESULT_STATUS,
+      media: { picture: "poster", hover: "video", grade: true },
+      badges: ["note", "like", "pick", "fullscreen", "stack"],
+      tags: [GENERATED_TAG],
+      minimapColor: AVG,
+    },
   },
   {
     id: "text",
@@ -128,4 +176,6 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
 // FP1-1: the `videoRefsAllowed` predicate is registered by the gen-kit factory
 // (catalog-driven — the selected model's capabilities decide), not here.
 
+// the result cards' model chip (the label from the ACTIVE provider's catalog — I15) is named by their manifests, so it registers first
+registerChipsFn(MODEL_CHIP_ID, modelChips);
 for (const m of CORE_NODE_TYPES) registerNodeType(m);

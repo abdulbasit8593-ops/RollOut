@@ -1,6 +1,6 @@
 /**
  * The media card on the node shell (the node standard S5 for assets — rebuild
- * step F2a).
+ * step F2a), and the generated results (S5 for results — F2b).
  *
  * - The asset declares its card: size `switch` on `kind` (video / image =
  *   today's buckets — landscape 272x189, portrait 172x330, 170x236 while the
@@ -17,6 +17,12 @@
  *   copy / paste, the canvas JSON file, a legacy load, undo / redo.
  * - The retired size writers are gone from src/ (cardSizeFor, the per-creator
  *   literals) and every asset creator goes through createNode.
+ * - The result cards (genImage / genVideo) declare today's table by the
+ *   REQUESTED aspect (the retired ASPECT_CARD, as buckets: it never moves when
+ *   the bytes arrive), an overlay header with the model chip, a run status with
+ *   the orphan rule and the plate, the media layer, five badges and the
+ *   generated tag; a Run's cards, a frame slot's clone of a result, duplicate /
+ *   paste and a legacy load all end with the derived box.
  */
 import "fake-indexeddb/auto";
 import { readFileSync } from "node:fs";
@@ -39,6 +45,7 @@ import { configureProbe, ingestFiles, probeDeps } from "../src/state/controller"
 import { probeCache } from "../src/kernel/media/probeCache";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
 import { migrateDoc } from "../src/storage/migrations";
+import { generateImages, generateVideos } from "../src/plugins/gen-kit/genFeature";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import type { LibraryItem } from "../src/plugins/library/types";
 
@@ -251,5 +258,107 @@ describe("grep: the retired size writers", () => {
     }
     // the probe passes no size: the box follows from width / height through the manifest
     expect(code(readFileSync("src/state/controller.ts", "utf8"))).not.toMatch(/hydrateAsset\([^;]*\{\s*width:\s*\d/);
+  });
+});
+
+/* ------------------------------------------------------------------ the generated results (F2b) */
+
+const results = () => st().nodes.filter((n) => n.type === "genImage" || n.type === "genVideo");
+/** the retired catalog table (gen-kit ASPECT_CARD), pinned: owner answer 2 keeps today's sizes */
+const TODAY_RESULT: Record<string, [number, number]> = { "16:9": [276, 155], "4:3": [248, 186], "1:1": [220, 220], "3:4": [186, 248], "9:16": [176, 313] };
+
+describe("the result cards declare their card", () => {
+  it("size: today's table by the requested aspect (no aspect = 9:16); the bytes' own pixel size never moves the card", () => {
+    for (const type of ["genImage", "genVideo"]) {
+      const m = getNodeType(type)!;
+      for (const [aspect, [w, h]] of Object.entries(TODAY_RESULT)) expect(sizeFor(m, { aspect }), `${type} ${aspect}`).toEqual({ w, h });
+      expect(sizeFor(m, {})).toEqual({ w: 176, h: 313 });
+      expect(sizeFor(m, { aspect: "16:9", width: 720, height: 1280 })).toEqual({ w: 276, h: 155 });
+    }
+  });
+
+  it("an overlay header (the model chip while it has no bytes; a video's duration), a run status with the orphan rule and the plate, the media layer, five badges, the generated tag; the table routes both to the shell", () => {
+    for (const type of ["genImage", "genVideo"]) {
+      const m = getNodeType(type)!;
+      expect(m.ui.component).toBe("ResultLive");
+      expect(m.ui.still).toBeUndefined(); // a still result is its picture alone
+      expect(m.ui.header).toMatchObject({ variant: "overlay", title: "displayName", chipsFn: "gen.modelChip" });
+      expect(m.ui.status).toEqual({ pill: "problems", orphan: "interrupted", plate: true });
+      expect(m.ui.badges).toEqual(["note", "like", "pick", "fullscreen", "stack"]);
+      expect(m.ui.tags).toEqual([{ id: "generated", label: "generated", when: { field: "blobKey", truthy: true } }]);
+      expect(nodeTypesTable()[type]).toBe(NodeShell);
+    }
+    expect(getNodeType("genImage")!.ui.media).toEqual({ picture: "self", hover: "none", grade: true });
+    expect(getNodeType("genVideo")!.ui.media).toEqual({ picture: "poster", hover: "video", grade: true });
+    expect(getNodeType("genVideo")!.ui.header?.chips).toEqual([{ id: "duration", fromData: "durationSec", format: "duration" }]);
+  });
+
+  it("three ports on the box: the note on the top centre, the result port (kernel-owned) left and the output right, in the body's middle", () => {
+    const n = createNode("genImage", { x: 0, y: 0 }, { aspect: "1:1" }, { id: "r" });
+    expect(n.handles).toEqual([
+      expect.objectContaining({ id: "note", type: "target", position: "top", x: 220 / 2 - 6, y: -6 }),
+      expect.objectContaining({ id: "in", type: "target", position: "left", x: -6, y: 220 / 2 - 6 }),
+      expect.objectContaining({ id: "out", type: "source", position: "right", x: 220 - 6, y: 220 / 2 - 6 }),
+    ]);
+  });
+});
+
+describe("every result card creator derives the card's geometry", () => {
+  it("a Run: every card of an image batch and of a video batch, queued and settled, one undo step for the insert", async () => {
+    const gi = createNode("flow.imageGen", { x: 0, y: 0 }, { aspect: "16:9", batch: 2, prompt: "sizes" }, { id: "gi" });
+    const gv = createNode("flow.videoGen", { x: 0, y: 600 }, { aspect: "9:16", batch: 2, prompt: "sizes" }, { id: "gv" });
+    st().loadDoc(doc([gi, gv]));
+    const past = st().past.length;
+    await generateImages("gi", { instant: true });
+    await generateVideos("gv", { instant: true });
+    expect(st().past.length).toBe(past + 2);
+    expect(results()).toHaveLength(4);
+    for (const n of results()) expectDerived(n);
+    expect(results().map(box)).toEqual([[276, 155], [276, 155], [176, 313], [176, 313]]);
+    for (const n of results()) expect((n.data as { status: string }).status).toBe("ready"); // the settle (bytes, pixel size) moved nothing
+  });
+
+  it("a frame slot's clone of a generated image: derived from its aspect, never the source's stored size", () => {
+    const gen = { ...createNode("flow.videoGen", { x: 600, y: 0 }, {}, { id: "g" }), selected: true };
+    const take = { ...createNode("genImage", { x: 0, y: 0 }, { status: "ready", genId: "x", batchId: "b", aspect: "4:3", blobKey: "genimg:t" }, { id: "take" }), width: 999, height: 999 };
+    st().loadDoc(doc([take, gen]));
+    assignFrame("take", "first");
+    const clone = results().find((n) => n.id !== "take")!;
+    expectDerived(clone);
+    expect(box(clone)).toEqual([248, 186]);
+  });
+
+  it("duplicate, copy / paste and a legacy load (the old stored sizes) end with the derived box; data is untouched", () => {
+    const legacy = (id: string, type: string, data: Record<string, unknown>, size?: { width: number; height: number }): Node => ({ id, type, position: { x: 0, y: 0 }, data, ...(size ?? {}) });
+    const nodes = [
+      legacy("a", "genImage", { status: "ready", genId: "g", batchId: "b", aspect: "16:9", blobKey: "genimg:a" }, { width: 200, height: 300 }),
+      legacy("b", "genVideo", { status: "ready", genId: "g", batchId: "b", blobKey: "genvid:b", posterKey: "poster:genvid:b" }, { width: 176, height: 313 }),
+      legacy("c", "genImage", { status: "failed", genId: "g", batchId: "b", aspect: "3:4", error: "no" }),
+    ];
+    st().loadDoc(migrateDoc(doc(nodes)));
+    for (const n of results()) expectDerived(n);
+    expect(results().map(box)).toEqual([[276, 155], [176, 313], [186, 248]]);
+    for (const n of nodes) expect(byId(n.id).data).toMatchObject(n.data);
+    st().loadDoc(doc([{ ...byId("a"), selected: true }]));
+    st().duplicateSelected();
+    copySelection("nodes");
+    pasteGraph("selection", { x: 500, y: 500 });
+    expect(results().length).toBeGreaterThanOrEqual(2);
+    for (const n of results()) expectDerived(n);
+  });
+});
+
+describe("grep: the retired result size writers", () => {
+  const SRC = import.meta.glob("../src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+  it("ASPECT_CARD / VIDEO_CARD are gone and genFeature creates results through createNode, writing no box of its own", () => {
+    const hits = Object.entries(SRC).filter(([, t]) => /\bASPECT_CARD\b|\bVIDEO_CARD\b/.test(code(t))).map(([p]) => p);
+    expect(hits).toEqual([]);
+    const gen = code(SRC["../src/plugins/gen-kit/genFeature.ts"]);
+    expect(gen).toMatch(/createNode\(\s*"genImage"/);
+    expect(gen).toMatch(/createNode\(\s*"genVideo"/);
+    expect(gen).not.toMatch(/type:\s*"gen(Image|Video)",/); // a hand-built result node
+    expect(code(SRC["../src/canvas/frameAssign.ts"])).not.toMatch(/\b176\b|\b313\b/);
   });
 });

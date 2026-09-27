@@ -12,8 +12,8 @@ import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import type { Edge, Node } from "@xyflow/react";
 import { refEdge } from "./edgeRules";
-import { capacityConflicts, getNodeType } from "../kernel/registry/nodeTypes";
-import { createNode, declaresGeometry } from "./createNode";
+import { capacityConflicts } from "../kernel/registry/nodeTypes";
+import { createNode } from "./createNode";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
 
@@ -45,17 +45,13 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
       let nodes = [...d.nodes];
       let edges = [...d.edges];
       for (const gen of gens) {
-        // a per-generator duplicate, wired into the slot; its box is its manifest's (createNode — F2a)
-        const born = createNode(
+        // a per-generator duplicate, wired into the slot; its box is its manifest's (createNode — never the source's size)
+        const clone = createNode(
           source.type ?? "asset",
           { x: gen.position.x - 216, y: gen.position.y + (slot === "first" ? -4 : 156) },
           { ...source.data, selected: false, stacked: false, dimmed: false, genId: undefined, frameClone: true },
           { id: newId(source.type === "genImage" ? "genimg" : "asset") },
         );
-        // a type that does not declare its box yet (the result cards until their family step) keeps its source's size
-        const clone: Node = declaresGeometry(getNodeType(born.type))
-          ? born
-          : { ...born, width: typeof source.width === "number" ? source.width : 176, height: typeof source.height === "number" ? source.height : 313 };
         const next = refEdge(clone.id, gen.id, slot);
         // out with the old assignment (and its dock-made duplicate), then in with the new
         ({ nodes, edges } = evictSlot(next, gen, nodes, edges));

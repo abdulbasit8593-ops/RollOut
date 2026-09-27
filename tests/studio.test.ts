@@ -478,7 +478,7 @@ describe("view.revealNode (L4)", () => {
 // Task 2 — the fullscreen slot extension + the GenVideoNode fix (source-pinned)
 // ---------------------------------------------------------------------------
 
-const RAW = import.meta.glob("/src/{canvas/nodes/GenVideoNode.tsx,media/Fullscreen.tsx,media/useMediaUrl.ts,media/MediaView.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const RAW = import.meta.glob("/src/{canvas/shell/Badges.tsx,media/Fullscreen.tsx,media/useMediaUrl.ts,media/MediaView.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 describe("the fullscreen slot (P9.2, L6/L7)", () => {
   it("appStore.fullscreen accepts loop + onEnded and old callers are untouched", async () => {
@@ -499,10 +499,10 @@ describe("the fullscreen slot (P9.2, L6/L7)", () => {
     const overlay = RAW["/src/media/Fullscreen.tsx"];
     expect(overlay).toContain("loop={fs.loop ?? true}");
     expect(overlay).toContain("onEnded={fs.onEnded}");
-    const node = RAW["/src/canvas/nodes/GenVideoNode.tsx"];
+    const node = RAW["/src/canvas/shell/Badges.tsx"]; // F2b: a result card's fullscreen button is the node shell's badge
     expect(node).not.toContain("d as { src?: string }"); // the never-written field is not consulted any more
     // FP1-2: the card dispatches the node form; MediaView owns the L7 guarantee — the <video> plays the media-plane URL, the poster is only its poster
-    expect(node).toContain('run("media.fullscreen", { nodeId: id })');
+    expect(node).toContain('press("media.fullscreen", nodeId)');
     const view = RAW["/src/media/MediaView.tsx"];
     expect(view).toMatch(/<video\b[^>]*src=\{url\}/s); // the <video> plays the media-plane URL…
     expect(view).toMatch(/<video\b[^>]*poster=\{posterUrl \?\? undefined\}/s); // …and the poster JPEG is only its poster

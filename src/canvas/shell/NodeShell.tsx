@@ -12,7 +12,9 @@
  *       .card-media        the picture / hover video / waveform (CardMedia — a SHELL layer:
  *                          a still ↔ live swap never remounts the picture)
  *       .ns-content        the STILL body (pure) or the LIVE body (interactive)
- *       .ns-plate          a media card whose media is not ready: the status over the body
+ *       .ns-plate          a card born for a run whose media is not there: the status over the body
+ *                          (glyph, label, a failure's reason; Cancel on a live card) — the header's
+ *                          pill steps aside while the plate speaks
  *       .ns-head (overlay) title + chips over the picture's bottom
  *       .ns-tags           the manifest's tags over the picture's top-left
  *     .ns-badges           note / stack / like / pick / fullscreen (Badges.tsx)
@@ -41,7 +43,7 @@ import { canvasIndex } from "../../state/canvasIndex";
 import { CardMedia } from "../../media/card/CardMedia";
 import { cardMediaOf } from "../../media/card/cardMediaOf";
 import { cardHover } from "../../media/card/cardHover";
-import { StatusPill, StatusGlyphIcon } from "../status/StatusPill";
+import { CancelRunButton, StatusPill, StatusGlyphIcon } from "../status/StatusPill";
 import { nodeStatusPresentation } from "../status/presentation";
 import { statusUiFor } from "../status/statusUi";
 import { readLegacyStatus, useNodeStatus } from "../status/useNodeStatus";
@@ -176,10 +178,13 @@ function NodeShellInner(p: NodeProps) {
     return () => cancelAnimationFrame(raf);
   }, [live.live, auto, type]);
 
-  const pill = sUi.pill !== "none" && manifest ? (
+  const plate = manifest?.ui.status?.plate && !hasMedia ? nodeStatusPresentation(status, "problems") : null;
+  const plated = plate?.show === true;
+  // one place speaks for the status: the plate while it covers the body, else the header's pill
+  const pill = sUi.pill !== "none" && manifest && !plated ? (
     <StatusPill nodeId={id} variant="card" mode={sUi.pill} lastRun={data.lastRun} hasMedia={hasMedia} {...(sUi.orphan ? { orphan: sUi.orphan } : {})} {...(legacy ? { legacy } : {})} />
   ) : null;
-  const plate = manifest?.ui.status?.plate && !hasMedia ? nodeStatusPresentation(status, "problems") : null;
+  const stacked = data.stacked === true;
   const tags = manifest?.ui.tags ? specChips(manifest.ui.tags, data) : [];
   const cardStyle = {
     ["--avg" as string]: typeof data.avgColor === "string" && data.avgColor ? data.avgColor : "var(--card-fallback)",
@@ -204,10 +209,12 @@ function NodeShellInner(p: NodeProps) {
             {Live ? <LiveHost Live={Live} props={bodyProps} enteredBy={live.cause} /> : Still ? <Still {...bodyProps} /> : null}
           </div>
         )}
-        {plate?.show && (
+        {plated && plate && (
           <div className="ns-plate" data-tone={plate.tone} title={plate.detail}>
             <StatusGlyphIcon glyph={plate.glyph} size={14} />
-            {plate.label}
+            <span className="ns-plate-label">{plate.label}</span>
+            {plate.detail && (plate.tone === "danger" || plate.tone === "warn") && <span className="ns-plate-detail">{plate.detail}</span>}
+            {plate.showCancel && live.live && !stacked && <CancelRunButton nodeId={id} runId={status.runId} className="ns-plate-cancel" size={11} label="Cancel" />}
           </div>
         )}
         {variant === "overlay" && <Header manifest={manifest} node={node} variant="overlay" status={pill} />}
@@ -229,8 +236,8 @@ function NodeShellInner(p: NodeProps) {
         stack={facts.stack}
         liked={data.liked === true}
         picked={data.picked === true}
-        stacked={data.stacked === true}
-        live={live.live}
+        stacked={stacked}
+        live={live.live && !plated /* like / pick / fullscreen act on media: not while the plate says it is not there */}
       />
       <Ports nodeId={id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} live={live.live} />
     </div>

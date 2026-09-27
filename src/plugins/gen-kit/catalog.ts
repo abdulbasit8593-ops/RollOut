@@ -15,14 +15,7 @@ import { generatorTypeId } from "./nodeTypes";
 
 export const ASPECTS: Aspect[] = ["16:9", "4:3", "1:1", "3:4", "9:16"];
 
-/** Card size (canvas px) of a generated-image node per aspect. */
-export const ASPECT_CARD: Record<Aspect, { w: number; h: number }> = {
-  "16:9": { w: 276, h: 155 },
-  "4:3": { w: 248, h: 186 },
-  "1:1": { w: 220, h: 220 },
-  "3:4": { w: 186, h: 248 },
-  "9:16": { w: 176, h: 313 },
-};
+// a result card's box is its manifest's size rule (src/canvas/nodeManifests.ts RESULT_BOX — createNode derives it), never a table here
 
 /** Pixel size of the (placeholder) render per aspect. */
 export const ASPECT_RENDER: Record<Aspect, { w: number; h: number }> = {
@@ -41,10 +34,6 @@ export const DEFAULT_DURATION = 8;
 export function cycleBatch(b: Batch): Batch {
   return (b >= 4 ? 1 : b + 1) as Batch;
 }
-
-/** Card size for generated-video previews (vertical, like the ad format). */
-export const VIDEO_CARD = ASPECT_CARD["9:16"];
-export const VIDEO_RENDER = ASPECT_RENDER["9:16"];
 
 /* --------------------- catalog-driven model questions --------------------- */
 

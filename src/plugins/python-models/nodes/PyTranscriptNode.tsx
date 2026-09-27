@@ -9,10 +9,10 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { ArrowsOutIcon } from "@phosphor-icons/react/dist/csr/ArrowsOut";
 import { ClosedCaptioningIcon } from "@phosphor-icons/react/dist/csr/ClosedCaptioning";
 import { NoteAnchor, NoteBadge } from "../../../canvas/nodes/noteBits";
-import { PosterImg } from "../../../canvas/nodes/PosterImg";
 import { LodContext } from "../../../canvas/LodContext";
 import { useApp } from "../../../state/appStore";
-import { usePosterUrl } from "../../../media/posterUrls";
+import { CardPicture } from "../../../media/card/CardPicture";
+import { cardMediaOf } from "../../../media/card/cardMediaOf";
 import { useMediaUrl } from "../../../media/useMediaUrl";
 import { useVideoSlot } from "../../../media/useVideoSlot";
 import { handleOf } from "../../../kernel/media/pool";
@@ -35,10 +35,11 @@ interface Data {
   vocalsSeparated?: boolean;
 }
 
-function PyTranscriptNodeInner({ id, data, selected }: NodeProps) {
+function PyTranscriptNodeInner({ id, type, data, selected, width, height }: NodeProps) {
   const d = data as Data;
   const lowDetail = useContext(LodContext);
-  const posterUrl = usePosterUrl(d.posterKey ?? d.blobKey);
+  // the picture through the card media layer (the poster at the card's tier, decoded before it shows, the colour on error)
+  const media = cardMediaOf({ id, type, data: data as Record<string, unknown> });
   const handle = handleOf(d);
   const hovered = useApp((s) => s.hover?.nodeId === id);
   const clipUrl = useMediaUrl(hovered ? handle : null);
@@ -102,7 +103,11 @@ function PyTranscriptNodeInner({ id, data, selected }: NodeProps) {
           </button>
         </div>
         <div className="py-transcript-pic">
-          {hovered && clipUrl ? <video ref={videoRef} className="poster" src={clipUrl} muted autoPlay loop playsInline /> : posterUrl ? <PosterImg src={posterUrl} fallback={d.avgColor} /> : <div className="asset-lod" style={{ background: d.avgColor ?? "#3a3a3a" }} />}
+          {hovered && clipUrl ? (
+            <video ref={videoRef} className="poster" src={clipUrl} muted autoPlay loop playsInline />
+          ) : (
+            <CardPicture owner={id} sourceKey={media.pictureKey} avgColor={media.avgColor} cssLongEdge={Math.max(width ?? 0, height ?? 0) || 320} zoomAware repair={media.repair} fit="contain" />
+          )}
         </div>
         <WordTimeline words={words} durationSec={d.mediaDurationSec ?? d.durationSec ?? 0} t={t} />
       </div>

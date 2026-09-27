@@ -296,7 +296,9 @@ describe("the Flow media doors: upload, download options, download at a quality"
     expect(v.filename).toBe("hero-4k.png");
     const created = canvasStore.getState().nodes.find((n) => n.id === v.newNodeId)!;
     expect(created.type).toBe("asset");
-    expect(created.position.x).toBeGreaterThanOrEqual(100 + 200 + 28); // right of the source, same band
+    const source = canvasStore.getState().nodes.find((n) => n.id === "made")!;
+    expect(source.width).toBe(176); // F2b: a result's box is its manifest's (no aspect = 9:16), never the 200 it was stored with
+    expect(created.position.x).toBeGreaterThanOrEqual(100 + 176 + 28); // right of the source, same band
     expect(created.position.y).toBe(50);
     expect(created.data).toMatchObject({ kind: "image", status: "ready", name: "hero · 4K Upscaled", provider: { id: "google-flow", mediaId: "m-001" } });
     expect(String(created.data.blobKey)).toMatch(/^flowdl:made:4k:/);

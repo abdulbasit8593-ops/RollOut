@@ -6,7 +6,7 @@
  *   project.create / project.enter   the commands the project gate runs
  *   getStorage().setPoster(key, b)   the blob store (posters, thumbnails AND clip bytes)
  *   getStorage().saveCanvas(doc)     a canvas document, exactly the saved shape
- *   defaultGenData / resultEdge / refEdge / GRID_COLS+CELL_W/H / ASPECT_CARD / newId
+ *   defaultGenData / resultEdge / refEdge / GRID_COLS+CELL_W/H / newId
  *   the Studio's own document helpers for a sequence card's timeline
  *
  * SEED v2 (every node type): media cards (generated results in batches beside
@@ -392,7 +392,7 @@
 
     const videoType = m.genNodeTypes.generatorTypeId("video");
     const imageType = m.genNodeTypes.generatorTypeId("image");
-    const card916 = m.catalog.ASPECT_CARD["9:16"];
+    const card916 = { w: 176, h: 313 }; // a 9:16 result card (the genImage / genVideo manifests' RESULT_BOX; the load re-derives it anyway)
     const assetCard = { width: 272, height: 189 }; // controller.cardSizeFor(1280, 720)
     const made = [];
     const counts = {};

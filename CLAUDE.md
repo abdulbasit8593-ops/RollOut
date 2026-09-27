@@ -213,9 +213,8 @@
   After FP3-0: a generated video's poster is PROVEN before it is stored
   (`src/media/ensurePoster.ts` — decode the provider's thumbnail, else decode
   the clip's first frame locally) and every card picture renders through
-  the card media layer's CardPicture (a card on the node shell) or
-  `PosterImg` (a card not on it yet) — onError → the average colour; never a
-  broken-image glyph;
+  the card media layer's CardPicture (PosterImg is retired) — onError → the
+  average colour; never a broken-image glyph;
   `--radius-card` is the one radius for `.react-flow__node` / `.asset-card` /
   `.asset-lod`; `view.focusWorkflow` (Ctrl+Space, a KEY_ACTION on the canvas
   surface; the Space hold matches plain Space only) closes every panel and fits the graph;
@@ -549,8 +548,8 @@
   dock knows nothing about the pool / preview / timeline); the default
   preset is CapCut's. Posters: `src/media/repairPoster.ts` sweeps every ready
   video card on `canvas.opened` (armed by the app shell) and a failed card
-  picture (CardPicture's repair need, `PosterImg`'s `onFail`) asks for the
-  same repair — a poster is never left empty.
+  picture (CardPicture's repair need) asks for the same repair — a poster
+  is never left empty.
 - The node status standard, S1 (the canvas rebuild, step L4): runs BEGIN
   QUEUED — `createRun` and `ctx.runs.start` never start themselves; the owner
   calls `started()` when the work really begins (the SDK also starts on the

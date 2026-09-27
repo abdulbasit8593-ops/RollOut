@@ -224,3 +224,19 @@ describe("references live on EDGES (the kit reads the graph, never hidden state)
   });
 });
 
+
+describe("result cards are made by the node factory (the node standard S5 for results, F2b)", () => {
+  it("every card of a Run carries its manifest's box, the measured mirror and the declared handles, before and after the settle", async () => {
+    const genId = await addGenerator("imageGen");
+    await ok("canvas.setNodeParams", { nodeIds: [genId], patch: { batch: 2, aspect: "4:3" } });
+    await ok("gen.run", { genId }); // the placeholder transport: the cards exist (queued / generating) when this resolves
+    const queued = cardsOf("genImage");
+    expect(queued).toHaveLength(2);
+    for (const n of queued) {
+      expect([n.width, n.height, n.measured?.width, n.measured?.height]).toEqual([248, 186, 248, 186]);
+      expect(n.handles?.map((h) => h.id)).toEqual(["note", "in", "out"]);
+    }
+    await seams.generateImages(genId, { instant: true });
+    for (const n of cardsOf("genImage")) expect([n.width, n.height]).toEqual([248, 186]); // the bytes arriving never move a card
+  });
+});

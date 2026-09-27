@@ -68,18 +68,25 @@ export function StatusPill(p: StatusPillProps) {
           <i style={{ width: `${s.progressPct}%` }} />
         </span>
       )}
-      {s.showCancel && (
-        <button
-          className="status-pill-cancel"
-          title="Cancel this run"
-          onClick={(e) => {
-            e.stopPropagation();
-            void run("run.cancel", view.runId ? { runId: view.runId } : { nodeId: p.nodeId });
-          }}
-        >
-          <XIcon size={10} weight="bold" />
-        </button>
-      )}
+      {s.showCancel && <CancelRunButton nodeId={p.nodeId} runId={view.runId} className="status-pill-cancel" size={10} />}
     </span>
+  );
+}
+
+/** Cancel a node's live run (`run.cancel` — I18): by the run's id when the view knows it, else by the node. The pill and the card's status plate share it. */
+export function CancelRunButton({ nodeId, runId, className, size = 10, label }: { nodeId: string; runId?: string; className: string; size?: number; label?: string }) {
+  return (
+    <button
+      className={`${className} nodrag`}
+      title="Cancel this run"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        void run("run.cancel", runId ? { runId } : { nodeId });
+      }}
+    >
+      <XIcon size={size} weight="bold" />
+      {label}
+    </button>
   );
 }

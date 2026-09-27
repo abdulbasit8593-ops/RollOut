@@ -170,9 +170,9 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     expect(fileUrl).toHaveBeenCalledWith("C:/x.mp4");
   });
 
-  it("rule 6 in the source: the six live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead; FP1-6: the editor is gone)", () => {
-    // F2a: the media card's hover <video> is CardMedia's (the card media layer every card on the shell shows its media through)
-    const files = ["/src/media/card/CardMedia.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/plugins/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // six sites in six files (FP1-2 added MediaView; FP1-6 deleted the Library editor — its preview pane IS MediaView)
+  it("rule 6 in the source: the five live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead; FP1-6: the editor is gone)", () => {
+    // F2a / F2b: the media card's and the result cards' hover <video> is CardMedia's (the card media layer every card on the shell shows its media through)
+    const files = ["/src/media/card/CardMedia.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/plugins/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // five sites in five files (FP1-2 added MediaView; FP1-6 deleted the Library editor — its preview pane IS MediaView)
     for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
     expect(SOURCES["/src/plugins/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(1); // the hover card only
     expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain("<MediaView"); // the pane shows media through the one preview box, never its own <video>

@@ -97,7 +97,8 @@ function transport(): FlowTransport {
  * `runId` into the correlation ctx so every queue line reads `run=…`.
  */
 function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined, extras?: { runKey?: string; onRun?: (runId: string) => void }) {
-  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, projectId: ctx?.projectId, commandId: ctx?.commandId, pluginId: ctx?.pluginId, runKey: extras?.runKey });
+  // the verb the result cards' status plate reads while it runs ("Generating", as the cards said before the node shell)
+  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, projectId: ctx?.projectId, commandId: ctx?.commandId, pluginId: ctx?.pluginId, runKey: extras?.runKey, verb: "Generating" });
   const ctrl = new AbortController();
   attachCancel(run.runId, () => ctrl.abort());
   // Phase 12 provenance: the ONLY moment the runId can reach the card — cards

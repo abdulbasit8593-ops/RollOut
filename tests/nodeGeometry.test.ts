@@ -22,7 +22,15 @@ import {
   sizeFor,
   sizeOfPolicy,
 } from "../src/kernel/registry/nodeGeometry";
-import { ASPECT_CARD } from "../src/plugins/gen-kit/catalog";
+
+/** the generated-result table as it was (gen-kit catalog.ts ASPECT_CARD, retired at F2b — the result manifests declare it as buckets now) */
+const ASPECT_CARD: Record<string, { w: number; h: number }> = {
+  "16:9": { w: 276, h: 155 },
+  "4:3": { w: 248, h: 186 },
+  "1:1": { w: 220, h: 220 },
+  "3:4": { w: 186, h: 248 },
+  "9:16": { w: 176, h: 313 },
+};
 
 /** The equal-area rule the node standard names (area 56000, long <= 330, short >= 120). */
 const MEDIA: SizePolicy = { mode: "media", area: 56000, maxLong: 330, minShort: 120, ratio: { fromData: ["width", "height"], aspectField: "aspect", fallback: 0.5625 } };

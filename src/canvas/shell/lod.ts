@@ -11,8 +11,10 @@
  *   a second pair of constants here.
  * - The node shell's CSS does the rest under `.react-flow.lod-low`: headers,
  *   badges, tags, bodies and ports hide; the card keeps its box, its ring
- *   and its average colour (the picture layer turns to its colour tier by
- *   itself — the same `<img>` stays mounted).
+ *   and its average colour. The picture layer (CardMedia) is taken out of
+ *   the render (`display: none`) — it would only paint the same colour a
+ *   second time, and that layer cost the fit-all pan about 20 % at 400
+ *   cards — but it stays MOUNTED: the same `<img>` comes back on zoom-in.
  *
  * The same armed root carries `connecting` while an arrow is being dragged
  * (`setCanvasRootFlag`), so the shell's in-ports show during a connection

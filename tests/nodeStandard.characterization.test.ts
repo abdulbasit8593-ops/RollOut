@@ -95,8 +95,8 @@ interface TypeRow {
 /** extra = the port's system / slot / predicate / resolveType flags, space-separated */
 const TYPES: Record<string, TypeRow> = {
   asset: { category: "media", component: "AssetLive", ports: [["note", "in", "annotation", "many"], ["out", "out", "asset", "many", "resolveType=kind"]] },
-  genImage: { category: "results", component: "GenImageNode", ports: [["note", "in", "annotation", "many"], ["in", "in", "image", 1, "system"], ["out", "out", "image", "many"]] },
-  genVideo: { category: "results", component: "GenVideoNode", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1, "system"], ["out", "out", "video", "many"]] },
+  genImage: { category: "results", component: "ResultLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "image", 1, "system"], ["out", "out", "image", "many"]] },
+  genVideo: { category: "results", component: "ResultLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1, "system"], ["out", "out", "video", "many"]] },
   text: { category: "notes", component: "TextNode", ports: [["note-out", "out", "annotation", "many"]] },
   "flow.imageGen": { category: "generators", component: "ImageGenNode", ports: [["note", "in", "annotation", "many"], ["ref", "in", "image", "many"], ["out", "out", "image", "many", "system"]] },
   "flow.videoGen": {

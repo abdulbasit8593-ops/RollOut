@@ -1,7 +1,7 @@
 /**
  * The card media characterization (the card media standard R2 on the node
- * shell — rebuild step F2a, for the media card `asset`; F2b / F4 / F5 add
- * their families here).
+ * shell — rebuild step F2a, for the media card `asset`; F2b, the generated
+ * results `genImage` / `genVideo`; F4 / F5 add their families here).
  *
  * What a media card shows is decided by `cardMediaOf` (data + manifest) and
  * drawn ONLY by CardMedia, a layer of the node shell:
@@ -17,6 +17,14 @@
  * The rest of the card is the shell's: the overlay title + duration chip, the
  * tags, the badges (a liked still card keeps its heart), the status pill (a
  * probe in flight, a file that could not be read), the ports.
+ *
+ * A generated result (F2b) is the same card with a run behind it: its picture
+ * (an image's own bytes, a video's poster with the clip on hover), the grade,
+ * the "generated" tag once it has bytes, the model chip while it has none, and
+ * the status PLATE over the picture — queued / generating / failed (with the
+ * reason) / cancelled / interrupted — a static glyph and words, never a spinner
+ * or a shine; Cancel (run.cancel) on a live card's plate; like / pick /
+ * fullscreen only on a live card with media.
  */
 import "fake-indexeddb/auto";
 import { readFileSync } from "node:fs";
@@ -30,10 +38,12 @@ import { assetTooltip } from "../src/canvas/nodes/AssetNode";
 import { cardMediaOf } from "../src/media/card/cardMediaOf";
 import { defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 import { canvasStore } from "../src/state/canvasStore";
-import { createRun, runRegistry } from "../src/kernel/runs/runRegistry";
+import { attachCancel, createRun, runRegistry } from "../src/kernel/runs/runRegistry";
+import { resultTooltip } from "../src/canvas/nodes/ResultLive";
+import { modelById, videoModelById } from "../src/plugins/gen-kit/catalog";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 
-const SRC = import.meta.glob(["/src/media/card/*.{ts,tsx}", "/src/canvas/nodes/AssetNode.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SRC = import.meta.glob(["/src/media/card/*.{ts,tsx}", "/src/canvas/nodes/AssetNode.tsx", "/src/canvas/nodes/ResultLive.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 const doc = (nodes: Node[]): CanvasDoc => ({ schemaVersion: SCHEMA_VERSION, id: "c-cm", name: "CM", projectId: "p", viewport: { x: 0, y: 0, zoom: 1 }, nodes, edges: [], updatedAt: 0 });
@@ -166,8 +176,119 @@ describe("the card media layer in the source (the pins F2b / F4 / F5 keep)", () 
     expect(body).not.toMatch(/<img\b|<video\b|usePosterUrl|useGradedPoster|useMediaUrl|useVideoSlot|<Handle\b|onMouseEnter|setHover|PosterImg/);
   });
 
-  it("the legacy .asset-card rules the result cards still draw with stay until their shell step (F2b deletes them with the cards)", () => {
+  it("the result card's own file draws no media, no status and no button: only its tooltip", () => {
+    const body = code(SRC["/src/canvas/nodes/ResultLive.tsx"]);
+    expect(body).not.toMatch(/<img\b|<video\b|usePosterUrl|useGradedPoster|useMediaUrl|useVideoSlot|<Handle\b|onMouseEnter|setHover|PosterImg|<button\b|run\(|status/);
+  });
+
+  it("the legacy result-card rules are gone with the cards (F2b): no caption, badge, cancel or generating state, no shine sweep", () => {
     const css = readFileSync("src/styles.css", "utf8"); // vite empties a CSS ?raw import under vitest: read the file
-    for (const cls of ["small-name", "name", "dur", "flag"]) expect(css.includes(`.asset-card .${cls} {`), cls).toBe(true);
+    for (const cls of ["small-name", "name", "dur", "flag"]) expect(css.includes(`.asset-card .${cls} {`), cls).toBe(false);
+    expect(css).not.toMatch(/\.genimg|shine-sweep|\.gen-cancel-btn|\.like-btn|\.select-btn|\.fs-btn|\.card-badges|(^|\s)\.stack-count/);
+  });
+});
+
+/* ------------------------------------------------------------------ the generated results (F2b) */
+
+const result = (id: string, type: "genImage" | "genVideo", data: Record<string, unknown>) => createNode(type, { x: 0, y: 0 }, { genId: "g", batchId: "b", prompt: `the prompt of ${id}`, name: `${id} take`, picked: false, ...data }, { id });
+const IMG = { status: "ready", aspect: "16:9", blobKey: "genimg:ri", width: 768, height: 432, avgColor: "rgb(40, 50, 60)" };
+const VID = { status: "ready", aspect: "9:16", blobKey: "genvid:rv", posterKey: "poster:genvid:rv", durationSec: 8, width: 720, height: 1280, avgColor: "rgb(70, 80, 90)" };
+
+describe("the generated results through the shell", () => {
+  beforeEach(() => {
+    runRegistry.reset();
+    st().loadDoc(
+      doc([
+        result("ri", "genImage", IMG),
+        result("rv", "genVideo", VID),
+        result("rq", "genImage", { status: "queued", aspect: "1:1" }),
+        result("rr", "genVideo", { status: "generating", aspect: "9:16", durationSec: 8 }),
+        result("rf", "genVideo", { status: "failed", aspect: "9:16", error: "the provider refused this prompt" }),
+        result("rc", "genImage", { status: "cancelled", aspect: "3:4" }),
+        result("rs", "genImage", { ...IMG, blobKey: "genimg:rs", stacked: true, liked: true }),
+        result("rd", "genImage", { ...IMG, blobKey: "genimg:rd", dimmed: true }),
+      ]),
+    );
+  });
+
+  it("a ready image: its own bytes as the ONE picture (no <video>), the overlay title, the generated tag; no model chip, no plate, no pill", () => {
+    const html = render("ri");
+    expect(html).toMatch(/class="card-media" data-kind="image"/);
+    expect(html.match(/<img\b/g)).toHaveLength(1);
+    expect(html).not.toContain("<video");
+    expect(html).toContain("background:rgb(40, 50, 60)");
+    expect(html).toMatch(/class="ns-head ns-head-overlay"[^>]*>.*ri take/);
+    expect(html).toMatch(/<span class="ns-tag" data-tone="default"[^>]*>generated<\/span>/);
+    expect(html).not.toMatch(/ns-chip|ns-plate|status-pill/);
+    expect(html).toMatch(/data-handleid="note"/);
+    expect(html).toMatch(/data-handleid="out"[^>]*class="[^"]*\bport-out\b/);
+    expect(html).not.toMatch(/data-handleid="in"/); // the kernel-owned result port shows only while its edge exists
+    expect(html).not.toContain("ns-content"); // a still result is its picture alone
+  });
+
+  it("a ready video: its poster (no <video> while still), the duration chip, the generated tag", () => {
+    const html = render("rv");
+    expect(html).toMatch(/class="card-media" data-kind="video"/);
+    expect(html).not.toContain("<video");
+    expect(html).toMatch(/<span class="ns-chip" data-tone="default"[^>]*>0:08<\/span>/);
+    expect(html).toMatch(/>generated<\/span>/);
+  });
+
+  it("a live ready card: the like / pick / fullscreen buttons and the prompt as its tooltip", () => {
+    const html = render("ri", { selected: true });
+    expect(html.match(/class="ns-badge ns-badge-btn nodrag[^"]*"/g)).toHaveLength(3);
+    expect(html).toMatch(/title="Fullscreen"/);
+    expect(html).toMatch(/class="result-live" title="the prompt of ri"/);
+    expect(resultTooltip({ name: "n" })).toBe("n");
+  });
+
+  it("a card in a collapsed pile offers no buttons (its heart stays a mark) and plays no hover; an unpicked take is dimmed", () => {
+    const html = render("rs", { selected: true });
+    expect(html).not.toMatch(/ns-badge-btn/);
+    expect(html).toMatch(/class="ns-badges" data-liked=""/);
+    expect(cardMediaOf(byId("rs")).hover).toBe("none");
+    expect(render("rd")).toMatch(/class="ns ns-h-overlay is-dimmed"/);
+  });
+
+  it("the plate: a legacy live word with no run is Interrupted (the app closed), a queued run says Queued, a running one Generating with Cancel on a live card only", () => {
+    const orphan = render("rq");
+    expect(orphan).toMatch(/class="ns-plate" data-tone="warn"[^>]*>.*Interrupted.*class="ns-plate-detail">The app closed before this finished\./);
+    const runId = createRun({ kind: "gen.image", label: "gen", nodeId: "rq", canvasId: "c-cm", verb: "Generating" }).runId;
+    attachCancel(runId, () => {});
+    expect(render("rq")).toMatch(/class="ns-plate" data-tone="muted"[^>]*>.*Queued/);
+    runRegistry.started(runId);
+    const still = render("rq");
+    expect(still).toMatch(/class="ns-plate" data-tone="busy"[^>]*>.*Generating/);
+    expect(still).not.toContain("ns-plate-cancel"); // a still card offers no button
+    const live = render("rq", { selected: true });
+    expect(live).toMatch(/<button class="ns-plate-cancel nodrag" title="Cancel this run"/);
+    expect(live).not.toMatch(/ns-badge-btn/); // no like / pick / fullscreen on a card without media
+    expect(live).not.toContain("status-pill"); // the plate speaks; the header's pill steps aside
+  });
+
+  it("a failed take: Failed with the provider's reason; a cancelled one: Cancelled, no reason; both keep the model chip (from the ACTIVE provider's catalog) while they have no bytes", () => {
+    const failed = render("rf");
+    expect(failed).toMatch(/class="ns-plate" data-tone="danger"[^>]*>.*Failed.*class="ns-plate-detail">the provider refused this prompt/);
+    const vModel = videoModelById(undefined).name;
+    expect(vModel).toBeTruthy();
+    expect(failed).toContain(`>${vModel}</span>`);
+    const cancelled = render("rc");
+    expect(cancelled).toMatch(/class="ns-plate" data-tone="muted"[^>]*>.*Cancelled/);
+    expect(cancelled).not.toContain("ns-plate-detail");
+    expect(cancelled).toContain(`>${modelById(undefined).name}</span>`);
+    expect(render("ri")).not.toContain(`>${modelById(undefined).name}</span>`); // a finished take is its picture and its name
+  });
+
+  it("nothing on a result card animates: no spinner class, no shine, a static glyph", () => {
+    const runId = createRun({ kind: "gen.video", label: "gen", nodeId: "rr", canvasId: "c-cm", verb: "Generating" }).runId;
+    runRegistry.started(runId);
+    for (const id of ["ri", "rv", "rq", "rr", "rf", "rc", "rs", "rd"]) for (const selected of [false, true]) expect(render(id, { selected }), id).not.toMatch(/\bspin\b|ico-spin|shine|generating/);
+  });
+
+  it("what a result shows (cardMediaOf on the declared manifests): an image its own bytes, a video its poster + the clip on hover + a poster repair; nothing before the bytes; the grade", () => {
+    expect(cardMediaOf(byId("ri"))).toMatchObject({ kind: "image", picture: "self", pictureKey: "genimg:ri", clip: null, hover: "none" });
+    expect(cardMediaOf(byId("rv"))).toMatchObject({ kind: "video", picture: "poster", pictureKey: "poster:genvid:rv", clip: { src: "blob", key: "genvid:rv" }, hover: "video", repair: { blobKey: "genvid:rv", posterKey: "poster:genvid:rv" } });
+    expect(cardMediaOf(byId("rr"))).toMatchObject({ ready: false, pictureKey: null, clip: null, hover: "none" });
+    expect(cardMediaOf({ id: "gg", type: "genImage", data: { ...IMG, adjust: graded } }).adjust).toEqual(graded);
   });
 });

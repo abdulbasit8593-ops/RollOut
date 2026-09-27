@@ -7,31 +7,28 @@
  * A card falls back to its plain picture while the render is in flight, when
  * WebGL2 is missing, or when the picture is a foreign origin without CORS.
  *
- * Two doors share the one LRU:
- * - the `graded` job of the media scheduler (src/media/jobs/gradedJob.ts —
- *   the card media standard): the TIER's picture rendered at the tier's edge
- *   (`GRADE_EDGE` — 480 for a thumbnail, 1280 for a poster), one render per
- *   frame on the gpu lane, never started while a gesture or playback is busy;
- *   its LRU key is the job key, and an eviction tells the scheduler
- *   (`onGradedEvicted`) so a later need renders again instead of reading a
- *   revoked URL;
- * - `renderGradedPoster` — the cards that still grade their 1280 poster
- *   themselves (`useGradedPoster`), until the node shell moves them onto the
- *   job.
+ * ONE door fills the LRU: the `graded` job of the media scheduler
+ * (src/media/jobs/gradedJob.ts — the card media standard): the TIER's
+ * picture rendered at the tier's edge (`GRADE_EDGE` — 480 for a thumbnail,
+ * 1280 for a poster), one render per frame on the gpu lane, never started
+ * while a gesture or playback is busy. Its LRU key is the job key, a card
+ * showing a graded picture pins it (usePicture), and an eviction tells the
+ * scheduler (`onGradedEvicted`) so a later need renders again instead of
+ * reading a revoked URL.
  *
  * `createThumbCache` is the pure LRU (unit-tested); the module singleton
  * below binds it to the renderer and the URL cache.
  */
 import { urlCache } from "../../kernel/media/urlCache";
 import { crossOriginFor, fitSize, getGradeRenderer } from "./renderer";
-import { adjustHash, type AdjustParams } from "./schema";
+import type { AdjustParams } from "./schema";
 import { setGradedPosters } from "./gradeStats";
 
 export const THUMB_MAX = 200;
 /**
  * The longest edge a graded picture is rendered at, per tier: a card's
  * thumbnail tier is graded at the thumbnail's own 480 px (tiers.ts
- * THUMB_EDGE), the poster tier (deep zoom, the legacy card path) at the
+ * THUMB_EDGE), the poster tier (deep zoom) at the
  * poster's 1280 px (probe.ts POSTER_MAX) — a graded copy is never larger
  * than the picture it grades, and never the smaller of the two.
  */
@@ -122,17 +119,12 @@ const thumbs = createThumbCache(THUMB_MAX, (url, key) => {
   if (thumbs.has(key)) return; // a re-put of the same key: nothing left
   for (const cb of [...evictListeners]) cb(key);
 });
-const inflight = new Map<string, Promise<string | null>>();
-
-/** the legacy card key (useGradedPoster): the grade's hash + the poster URL */
-export const thumbKey = (posterUrl: string, a: AdjustParams): string => `${adjustHash(a)} ${posterUrl}`;
 
 /** the graded picture's URL if it is already rendered (touches recency) */
 export function peekGradedPoster(key: string): string | null {
   return thumbs.peek(key);
 }
 
-export const subscribeGradedPosters = (cb: () => void): (() => void) => thumbs.subscribe(cb);
 export const gradedPosterCount = (): number => thumbs.size();
 /** a mounted card holds its key for as long as it shows it; returns the unpin */
 export function pinGradedPoster(key: string): () => void {
@@ -195,23 +187,6 @@ export async function renderGradedUrl(srcUrl: string, a: AdjustParams, edge: num
 /** give back a rendered URL that was never kept (its need went away mid-render) */
 export function releaseGraded(url: string): void {
   urlCache.releaseForeign(SCOPE, url);
-}
-
-/** the legacy card path: render (or fetch from the LRU) the 1280 poster through the grade; null = show the plain poster */
-export function renderGradedPoster(posterUrl: string, a: AdjustParams): Promise<string | null> {
-  const key = thumbKey(posterUrl, a);
-  const hit = thumbs.peek(key);
-  if (hit) return Promise.resolve(hit);
-  const pending = inflight.get(key);
-  if (pending) return pending;
-  const job = (async (): Promise<string | null> => {
-    const out = await renderGradedUrl(posterUrl, a, GRADE_EDGE.poster);
-    if (!out) return null;
-    putGraded(key, out.url, out.bytes);
-    return out.url;
-  })().finally(() => inflight.delete(key));
-  inflight.set(key, job);
-  return job;
 }
 
 /** tests only */

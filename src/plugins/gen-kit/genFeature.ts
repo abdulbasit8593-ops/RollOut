@@ -32,7 +32,9 @@ import {
   type Sized,
 } from "../../canvas/autoLayout";
 import { refEdge, resultEdge } from "../../canvas/edgeRules";
-import { capacityConflicts } from "../../kernel/registry/nodeTypes";
+import { capacityConflicts, getNodeType } from "../../kernel/registry/nodeTypes";
+import { sizeFor, UNKNOWN_BOX, type Box } from "../../kernel/registry/nodeGeometry";
+import { createNode } from "../../canvas/createNode";
 import { generateImageBatch, generateVideoBatch, getEngineMode } from "./engine";
 import { handleOf } from "../../kernel/media/pool";
 import { mediaService } from "../../kernel/media/mediaService";
@@ -43,7 +45,6 @@ import { dispatch } from "../../kernel/commands/bus";
 import { errorParts, isCancellation, type GenBatchOutcome, type GenImageResult, type GenRef, type GenVideoResult, type JobPhase } from "./transport";
 import { term } from "../terminal/store";
 import {
-  ASPECT_CARD,
   DEFAULT_ASPECT,
   DEFAULT_BATCH,
   DEFAULT_DURATION,
@@ -192,7 +193,13 @@ function announceStatus(canvasId: string | null | undefined, nodeId: string, sta
   eventHub.emit("node.statusChanged", { nodeId, status, genId, batchId }, { canvasId, nodeId });
 }
 
-function batchPositions(gen: Node, count: number, card: { w: number; h: number }) {
+/** a result card's box for a requested aspect — its manifest's size rule (the one geometry, createNode), never a table here */
+function resultBox(type: "genImage" | "genVideo", aspect: Aspect): Box {
+  const m = getNodeType(type);
+  return (m && sizeFor(m, { aspect })) ?? { w: UNKNOWN_BOX.w, h: UNKNOWN_BOX.h };
+}
+
+function batchPositions(gen: Node, count: number, card: Box) {
   const geo = genGeometry(gen);
   const batchIndex = batchesOf(gen.id).length;
   const colX = batchColumnX(geo.right, batchIndex, card.w);
@@ -250,8 +257,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
   const batch: Batch = gd.batch ?? DEFAULT_BATCH;
   const prompt = gd.prompt ?? "";
 
-  const card = ASPECT_CARD[aspect];
-  const positions = batchPositions(gen, batch, card);
+  const positions = batchPositions(gen, batch, resultBox("genImage", aspect));
   const batchId = newId("batch");
   // Phase 12 "honest caching": ONE fingerprint per Run click; the check is
   // fire-and-forget (a hint toast) so card insertion stays synchronous.
@@ -269,7 +275,7 @@ export async function generateImages(genId: string, opts?: { instant?: boolean; 
       name: resultName(gen, prompt, "image", i),
       picked: false,
     };
-    return { id: newId("genimg"), type: "genImage", position: pos, data, width: card.w, height: card.h };
+    return createNode("genImage", pos, data as unknown as Record<string, unknown>, { id: newId("genimg") }); // the box, measured mirror and handles from the manifest
   });
   insertBatch(genId, created);
   const runCanvasId = opts?.ctx?.canvasId ?? canvasStore.getState().id;
@@ -410,8 +416,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
 
   const aspect = ((gen.data as GenNodeData).aspect ?? "9:16") as Aspect;
   const vmode = gd.mode ?? DEFAULT_VIDEO_MODE;
-  const card = ASPECT_CARD[aspect];
-  const positions = batchPositions(gen, batch, card);
+  const positions = batchPositions(gen, batch, resultBox("genVideo", aspect));
   const batchId = newId("batch");
   // frame-slot refs are NOT in refNodesOf (it lists ingredients only) — two
   // frames-mode runs with different first/last images must hash differently,
@@ -438,7 +443,7 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
       name: resultName(gen, prompt, "video", i),
       picked: false,
     };
-    return { id: newId("genvid"), type: "genVideo", position: pos, data, width: card.w, height: card.h };
+    return createNode("genVideo", pos, data as unknown as Record<string, unknown>, { id: newId("genvid") });
   });
   insertBatch(genId, created);
   const runCanvasId = opts?.ctx?.canvasId ?? canvasStore.getState().id;

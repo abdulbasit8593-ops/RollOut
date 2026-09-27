@@ -2,8 +2,10 @@
  * FP1-3 — graded thumbnails (I16): the pure LRU (200, least recently used
  * out, every leaver released = revoked), the cache key carries the grade's
  * hash, the headless render path answers null and caches nothing, the CORS
- * decision for foreign origins, and the source contract — the three cards
- * show `graded ?? poster`, and the thumbnail module never touches storage.
+ * decision for foreign origins, and the source contract — every card grades
+ * through the scheduler's `graded` job (the node shell's CardMedia; F2b
+ * retired the cards' own useGradedPoster), and the thumbnail module never
+ * touches storage.
  *
  * M4 (the card media standard S5): the `graded` scheduler job — the tier's
  * picture at the tier's edge (GRADE_EDGE), on the gpu lane, NEVER started
@@ -11,7 +13,7 @@
  * in the same LRU under the job key; an eviction tells the scheduler.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GRADE_EDGE, THUMB_MAX, clearGradedPosters, createThumbCache, gradedPosterCount, onGradedEvicted, peekGradedPoster, putGraded, renderGradedPoster, renderGradedUrl, thumbKey } from "../src/media/grade/thumbs";
+import { GRADE_EDGE, THUMB_MAX, clearGradedPosters, createThumbCache, gradedPosterCount, onGradedEvicted, peekGradedPoster, putGraded, renderGradedUrl } from "../src/media/grade/thumbs";
 import { createMediaScheduler, PRIORITY, type JobCtx, type JobHandler, type SchedulerDeps } from "../src/kernel/media/scheduler";
 import { GRADED_KIND, gradedHandler, gradedJob, gradedJobKey, gradedJobPrefix, type GradedJobDeps } from "../src/media/jobs/gradedJob";
 import { PICTURE_KIND, pictureJobKey } from "../src/media/jobs/pictureJobs";
@@ -19,7 +21,7 @@ import { crossOriginFor } from "../src/media/grade/renderer";
 import { adjustHash, defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 import { gradeStats } from "../src/media/grade/gradeStats";
 
-const SOURCES = import.meta.glob("/src/{canvas/nodes/GenImageNode.tsx,canvas/nodes/GenVideoNode.tsx,media/grade/thumbs.ts,media/grade/useGradedPoster.ts,media/MediaView.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob(["/src/media/MediaView.tsx", "/src/media/card/*.{ts,tsx}", "/src/canvas/nodes/*.tsx", "/src/canvas/shell/*.tsx", "/src/media/grade/*.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 afterEach(() => clearGradedPosters());
 
@@ -78,16 +80,16 @@ describe("the LRU", () => {
     expect(c.size()).toBe(3);
   });
 
-  it("the key carries the grade hash, so a different grade on the same poster is a different thumbnail", () => {
+  it("the key carries the grade hash, so a different grade on the same picture is a different thumbnail", () => {
     const a = mergeAdjust(defaultAdjust(), { color: { temp: 10 } });
     const b = mergeAdjust(defaultAdjust(), { color: { temp: 20 } });
-    expect(thumbKey("blob:x", a)).toBe(`${adjustHash(a)} blob:x`);
-    expect(thumbKey("blob:x", a)).not.toBe(thumbKey("blob:x", b));
-    expect(thumbKey("blob:x", a)).not.toBe(thumbKey("blob:y", a));
+    expect(gradedJobKey("blob:x", "poster", a)).toContain(adjustHash(a));
+    expect(gradedJobKey("blob:x", "poster", a)).not.toBe(gradedJobKey("blob:x", "poster", b));
+    expect(gradedJobKey("blob:x", "poster", a)).not.toBe(gradedJobKey("blob:y", "poster", a));
   });
 
   it("headless (no renderer): a render answers null, caches nothing, counts nothing", async () => {
-    expect(await renderGradedPoster("blob:nothing", mergeAdjust(defaultAdjust(), { color: { temp: 10 } }))).toBeNull();
+    expect(await renderGradedUrl("blob:nothing", mergeAdjust(defaultAdjust(), { color: { temp: 10 } }), GRADE_EDGE.poster)).toBeNull();
     expect(gradedPosterCount()).toBe(0);
     expect(gradeStats().posters).toBe(0);
   });
@@ -112,22 +114,17 @@ describe("crossOriginFor", () => {
 });
 
 describe("the cards and the module in the source", () => {
-  it("the result cards show graded ?? poster through useGradedPoster; MediaView asks CORS for foreign media; thumbs.ts never imports storage (I16)", () => {
-    // F2a: the media card's grade is CardMedia's graded picture tier (tests/cardMedia.characterization.test.ts)
-    for (const f of ["/src/canvas/nodes/GenImageNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx"]) {
-      expect(SOURCES[f], f).toContain("useGradedPoster(");
-      expect(SOURCES[f], f).toMatch(/src=\{graded( \?\? |\})/); // FP3-0: through PosterImg (onError → the average colour)
-    }
-    expect(SOURCES["/src/canvas/nodes/GenVideoNode.tsx"]).toMatch(/<video className="poster" src=\{clipUrl\}/); // the hover preview stays the raw clip
+  it("no card grades its own poster any more (F2b retired useGradedPoster: the graded job is the one door); MediaView asks CORS for foreign media; thumbs.ts never imports storage (I16)", () => {
+    expect(Object.keys(SOURCES).some((f) => f.endsWith("/useGradedPoster.ts"))).toBe(false);
+    for (const [f, src] of Object.entries(SOURCES)) expect(src, f).not.toMatch(/useGradedPoster\(|renderGradedPoster\(/);
     expect(SOURCES["/src/media/MediaView.tsx"]).toContain("crossOrigin={crossOriginFor(url)}");
     const thumbs = SOURCES["/src/media/grade/thumbs.ts"];
     expect(thumbs).not.toMatch(/storage|getStorage|putPoster|indexedDB/i);
     expect(thumbs).toContain("registerForeign(");
     expect(thumbs).toContain("releaseForeign(");
-    const hook = SOURCES["/src/media/grade/useGradedPoster.ts"];
-    expect(hook).not.toMatch(/import[^\n]*liveEdit/); // cards re-render on a COMMIT, never per slider input — the hook never reads the live override
-    expect(hook).toContain("pinGradedPoster(key)"); // a mounted card pins its key (review R2)
-    expect(hook).toContain("return unpin;");
+    const pic = SOURCES["/src/media/card/usePicture.ts"];
+    expect(pic).not.toMatch(/import[^\n]*liveEdit/); // cards re-render on a COMMIT, never per slider input — the card's picture never reads the live override
+    expect(pic).toContain("pinGradedPoster(gradedKey)"); // a mounted card pins the graded picture it shows (review R2)
     const view = SOURCES["/src/media/MediaView.tsx"];
     expect(view).toContain("(showImage && !p.yieldSlot)"); // a yielding box gives up the lease too (review R4)
     expect(view).toContain('controls={nativeControls}'); // the native bar cannot draw above the graded canvas (review R3)

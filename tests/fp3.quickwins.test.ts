@@ -13,7 +13,8 @@ import { KEY_ACTIONS } from "../src/shortcuts/keymap";
 import { DEFAULT_TOKENS } from "../src/theme/themes";
 import { readFileSync } from "node:fs";
 
-const SOURCES = import.meta.glob("/src/{canvas/TabsBar.tsx,canvas/nodes/GenVideoNode.tsx,canvas/nodes/GenImageNode.tsx,canvas/ToolsRail.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/{canvas/TabsBar.tsx,canvas/ToolsRail.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const CARD_SOURCES = import.meta.glob(["/src/canvas/nodes/*.tsx", "/src/plugins/*/nodes/*.tsx", "/src/media/card/CardPicture.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 function bus() {
   const b = createCommandBus();
@@ -35,12 +36,16 @@ describe("proven posters (generated videos)", () => {
     expect(none.source).toBe("empty");
     expect(none.poster.size).toBe(0);
   });
-  it("every card picture goes through PosterImg (an onError fallback to the average colour — never the broken-image glyph)", () => {
-    // F2a: the media card shows its picture through CardMedia's CardPicture (the colour on error, a repair for a video) — tests/cardMedia.characterization.test.ts
-    for (const f of ["/src/canvas/nodes/GenVideoNode.tsx", "/src/canvas/nodes/GenImageNode.tsx"]) {
-      expect(SOURCES[f], f).toContain("<PosterImg");
-      expect(SOURCES[f].match(/<img className="poster" src=\{(graded|posterUrl|url)/g) ?? [], f).toEqual([]);
+  it("every card picture goes through the card media layer's CardPicture (an onError fallback to the average colour — never the broken-image glyph)", () => {
+    // F2a / F2b: the media card and the result cards show their picture through the node shell's CardMedia (tests/cardMedia.characterization.test.ts);
+    // PosterImg is retired — the one card still drawing its own frame (the transcript card, until F4) renders CardPicture itself
+    expect(CARD_SOURCES["/src/media/card/CardPicture.tsx"]).toContain("onError={model.onImgError}");
+    expect(Object.keys(CARD_SOURCES).some((f) => f.endsWith("/PosterImg.tsx"))).toBe(false);
+    for (const [f, src] of Object.entries(CARD_SOURCES)) {
+      expect(src, f).not.toContain("PosterImg");
+      expect(src.match(/<img className="poster"/g) ?? [], f).toEqual([]);
     }
+    expect(CARD_SOURCES["/src/plugins/python-models/nodes/PyTranscriptNode.tsx"]).toContain("<CardPicture ");
   });
 });
 
