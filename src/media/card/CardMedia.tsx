@@ -42,6 +42,8 @@ export interface CardMediaProps {
   /** read the settled canvas zoom for the tier (default true — false off the canvas) */
   zoomAware?: boolean;
   priority?: NeedPriority;
+  /** feed the app hover intent from this layer (default true); the node shell feeds it for the whole card and passes false */
+  feedHover?: boolean;
   children?: ReactNode;
   className?: string;
 }
@@ -115,7 +117,7 @@ function CardMediaPicture(p: CardMediaProps & { surface: CardVideoSurface }) {
   useVideoSlot(p.surface, mounted); // rule 6: the one hovered card's <video>
 
   // the hover intent sees every real pointer move over the card (clientX / clientY — a card sliding under a still pointer is not a move)
-  const intent = canHover ? cardHover() : null;
+  const intent = canHover && p.feedHover !== false ? cardHover() : null;
   const handlers = intent
     ? {
         onPointerEnter: (e: React.PointerEvent) => intent.enter(p.nodeId, e.clientX, e.clientY),

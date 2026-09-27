@@ -83,6 +83,19 @@
   --hud-bg: rgba(0, 0, 0, 0.82);
   --hud-ok: #7ee787;
   --hud-warn: #e3b341;
+  /* the node shell: port colours by resolved data type, the selection ring's gap, a card with no average colour */
+  --port-default: var(--text-muted);
+  --port-image: var(--media);
+  --port-video: var(--media);
+  --port-media: var(--media);
+  --port-asset: var(--media);
+  --port-audio: #7dd3a0;
+  --port-sound: #7dd3a0;
+  --port-annotation: var(--note);
+  --port-transcript: #d8b45a;
+  --port-sequence: #c9a8ff;
+  --ring-gap: 3px;
+  --card-fallback: #3a3a3a;
   font-family: var(--font-ui);
   font-size: 13px;
 }
@@ -3271,3 +3284,79 @@ body.has-canvas-timeline .dock { display: none; }
 .term-drawer .term-actions .term-copy { height: 18px; }
 .term-drawer .term-probe-line { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; contain: none; overflow: visible; }
 .term-drawer .term-probe-line .term-row { white-space: pre; }
+
+/* ================================================================== */
+/* Node shell (the node standard): the ONE stylesheet of every card on */
+/* the shell (src/canvas/shell/). The React Flow box IS the card:      */
+/* nothing here sets a card's width or height (createNode declares     */
+/* it). Tokens only, no infinite animation; the ring, the badges and   */
+/* the ports are SIBLINGS of the clipped card, so contain never clips  */
+/* them. The level of detail is .react-flow.lod-low (shell/lod.ts).    */
+/* ================================================================== */
+.ns { position: relative; width: 100%; height: 100%; }
+.ns-card { position: relative; width: 100%; height: 100%; overflow: hidden; contain: strict; border-radius: var(--radius-card); background: var(--avg, var(--card-fallback)); }
+.ns-card::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid var(--border-strong); border-radius: inherit; pointer-events: none; }
+.ns.is-placeholder .ns-card::after { border-style: dashed; }
+.ns.is-dimmed .ns-card { filter: grayscale(0.9); opacity: 0.55; }
+.ns-legacy > .ns-card { background: transparent; }
+.ns-legacy > .ns-card::after { content: none; }
+.ns-legacy > .react-flow__handle.port-in, .ns-legacy > .react-flow__handle.port-out { opacity: 1; } /* a legacy card has no live tier: its ports always show */
+/* the one selection ring: a gap, then a 2 px line; no focus or outline rule can cancel it (nodesFocusable is off) */
+.react-flow__node.selected > .ns::after { content: ""; position: absolute; inset: calc(-1 * (var(--ring-gap) + 2px)); border: 2px solid var(--accent); border-radius: calc(var(--radius-card) + var(--ring-gap) + 2px); pointer-events: none; }
+.react-flow__node.selected:has(> .ns) { outline: none; } /* the legacy outline ring stays for legacy cards until every family is on the shell */
+/* the header: a 28 px bar at the top, or the title over the bottom of the picture */
+.ns-head { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 11.5px; line-height: 16px; }
+.ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); }
+.ns-head-bar[data-tone="note"] { color: var(--note); }
+.ns-head-overlay { position: absolute; left: 0; right: 0; top: calc(var(--body-y, 0px) + var(--body-h, 100%) - 36px); height: 36px; z-index: 2; padding: 12px 8px 0; background: linear-gradient(to top, var(--overlay-72), transparent); color: var(--text-bright); pointer-events: none; }
+.ns-head-overlay .status-pill { pointer-events: auto; }
+.ns-head-icon { flex: none; color: var(--text-dim); }
+.ns-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.ns-title.is-derived { color: var(--text-muted); font-weight: 500; }
+.ns-chip { flex: none; padding: 0 6px; border-radius: var(--radius-pill); background: var(--panel-3); color: var(--text-dim); font-size: 10.5px; }
+.ns-chip[data-tone="muted"] { color: var(--text-faint); }
+.ns-chip[data-tone="accent"] { color: var(--accent); }
+.ns-chip[data-tone="note"] { color: var(--note); }
+.ns-chip[data-tone="danger"] { color: var(--danger); }
+.ns-card > .status-pill { position: absolute; top: 6px; left: 6px; z-index: 2; }
+/* the picture layer (CardMedia) covers the body rect; the body sits from the top of the body to the bottom of the box */
+.ns-card > .card-media { position: absolute; left: 0; right: 0; top: var(--body-y, 0px); height: var(--body-h, 100%); width: auto; }
+.ns-content { position: absolute; left: 0; right: 0; top: var(--body-y, 0px); bottom: 0; z-index: 1; min-width: 0; }
+.ns-plate { position: absolute; left: 0; right: 0; top: var(--body-y, 0px); height: var(--body-h, 100%); z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; background: var(--overlay-50); color: var(--text); font-size: 12px; text-align: center; }
+.ns-plate[data-tone="busy"] { color: var(--info); }
+.ns-plate[data-tone="warn"] { color: var(--warn); }
+.ns-plate[data-tone="danger"] { color: var(--danger); }
+.ns-plate[data-tone="muted"] { color: var(--text-muted); }
+.ns-tags { position: absolute; left: 6px; top: calc(var(--body-y, 0px) + 6px); z-index: 2; display: flex; gap: 4px; pointer-events: none; }
+.ns-tag { padding: 1px 6px; border-radius: var(--radius-pill); background: var(--badge-bg); color: var(--text-soft); font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.ns-tag[data-tone="accent"] { color: var(--accent); }
+.ns-tag[data-tone="muted"] { color: var(--text-faint); }
+/* still pieces (stillBodies.tsx) */
+.ns-still-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--text); }
+.ns-still-text.is-muted { color: var(--text-muted); }
+.ns-still-rows { overflow: hidden; white-space: pre; padding: 8px 10px; font-size: 11.5px; line-height: 1.6; color: var(--text-soft); }
+/* badges: inside the top-right corner of the box */
+.ns-badges { position: absolute; top: 6px; right: 6px; z-index: 4; display: flex; gap: 4px; }
+.ns-badge { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 20px; height: 20px; padding: 0 5px; border: 0; border-radius: var(--radius-pill); background: var(--badge-bg); color: var(--text); font-size: 10px; font-weight: 800; line-height: 1; }
+.ns-badge-btn { cursor: pointer; }
+.ns-badge-btn:hover { color: var(--text-bright); }
+.ns-badge-btn.is-on { color: var(--pink); }
+.ns-badge-note { background: var(--note); color: var(--bg); cursor: help; }
+/* glyphs are masks (no element): the note badge, and a still card's liked / picked marks as pseudo-elements of the badge row */
+.ns-badge-note::before, .ns-badges[data-liked]::before, .ns-badges[data-picked]::after { content: ""; flex: none; width: 10px; height: 10px; background: currentColor; -webkit-mask: var(--ns-glyph, none) center / contain no-repeat; mask: var(--ns-glyph, none) center / contain no-repeat; }
+.ns-badge-note { --ns-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H156.69A15.92,15.92,0,0,0,168,219.31L219.31,168A15.92,15.92,0,0,0,224,156.69V48A16,16,0,0,0,208,32ZM96,88h64a8,8,0,0,1,0,16H96a8,8,0,0,1,0-16Zm32,80H96a8,8,0,0,1,0-16h32a8,8,0,0,1,0,16ZM96,136a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm64,68.69V160h44.7Z'/%3E%3C/svg%3E"); }
+.ns-badges[data-liked]::before { width: 20px; height: 20px; -webkit-mask-size: 10px; mask-size: 10px; background: var(--pink); --ns-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M240,102c0,70-103.79,126.66-108.21,129a8,8,0,0,1-7.58,0C119.79,228.66,16,172,16,102A62.07,62.07,0,0,1,78,40c20.65,0,38.73,8.88,50,23.89C139.27,48.88,157.35,40,178,40A62.07,62.07,0,0,1,240,102Z'/%3E%3C/svg%3E"); }
+.ns-badges[data-picked]::after { width: 20px; height: 20px; -webkit-mask-size: 11px; mask-size: 11px; background: var(--ok); --ns-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z'/%3E%3C/svg%3E"); }
+/* ports: the only handles (Ports.tsx); inline left / top from portLayout, so no offset, transform or min size here moves them */
+.react-flow__handle.port-in, .react-flow__handle.port-out { box-sizing: border-box; width: 12px; height: 12px; min-width: 0; min-height: 0; right: auto; bottom: auto; transform: none; border-radius: 50%; background: var(--port-c, var(--port-default)); border: 2px solid var(--bg-sunken); opacity: 0; transition: opacity 0.12s; }
+.react-flow__handle.port-in::before, .react-flow__handle.port-out::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; } /* the 24 px hit area */
+.react-flow__handle.port-in.is-slot:not(.is-filled) { background: var(--slot); }
+.react-flow__handle.port-in.is-clickable, .react-flow__handle.port-out.is-clickable { pointer-events: all; cursor: pointer; }
+/* shown: connected, on a live card, or while an arrow is dragged (never .connectionindicator: it is on every connectable handle at rest) */
+.react-flow__handle.port-in.is-connected, .react-flow__handle.port-out.is-connected, .ns.is-live .port-in, .ns.is-live .port-out, .react-flow.connecting .port-in { opacity: 1; }
+.port-cap { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--text-dim); white-space: nowrap; pointer-events: none; }
+.port-out > .port-cap { left: auto; right: 16px; }
+/* the card popover (NodePopover.tsx): a portal into .canvas-stage-main */
+.ns-popover { position: absolute; z-index: 30; min-width: 160px; max-width: 320px; padding: 4px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); }
+/* the level of detail: below the settled 0.25 zoom a card is its box, its ring and its colour (the picture turns to its colour tier by itself) */
+.react-flow.lod-low .ns-head, .react-flow.lod-low .ns-badges, .react-flow.lod-low .ns-tags, .react-flow.lod-low .ns-content, .react-flow.lod-low .ns-plate, .react-flow.lod-low .ns-card > .status-pill, .react-flow.lod-low .port-in, .react-flow.lod-low .port-out { visibility: hidden; }

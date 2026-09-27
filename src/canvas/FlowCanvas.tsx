@@ -26,6 +26,7 @@ import { useCanvasKey, useMeasuredCount } from "../state/useCanvasIndex";
 import { CanvasBackground } from "./CanvasBackground";
 import { ZoomControls } from "./ZoomControls";
 import { PromptAppendModal } from "./PromptAppendModal";
+import { armCanvasRoot } from "./shell/lod";
 
 /** the handlers keep module state, so only one canvas may be mounted at a time */
 let mountedCanvases = 0;
@@ -48,8 +49,10 @@ export function FlowCanvas() {
     const unbind = bindFlowStore(rfStore);
     const unBox = installSelectionBoxRule(); // the dashed group box only around more than one card, re-asserted on every selection change
     const unPre = installPreSelection(); // Shift-click toggling reads the selection from BEFORE the click
+    const unRoot = armCanvasRoot(() => rfStore.getState().domNode); // the node shell's lod-low / connecting classes on the React Flow root (no React render)
     return () => {
       mountedCanvases--;
+      unRoot();
       unBox();
       unbind();
       unPre();

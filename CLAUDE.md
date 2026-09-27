@@ -627,6 +627,29 @@
   (`stripDerived`). A type without `ui.size` and an unknown type (I20) are
   never touched. Until a family declares its size, its creators keep their
   literals; never add a new size literal for a declared type.
+- The node shell (the canvas rebuild, step N3): `src/canvas/shell/` draws
+  every card whose manifest declares `ui.size` AND `ui.header`
+  (`nodeTypesTable` routes by `rendersOnShell`; no bundled type yet — each
+  family step moves one and removes its row from LEGACY_UNTIL_FAMILY in
+  tests/nodeStandard.manifest.test.ts). Its `ui.component` / `ui.still` are
+  the LIVE / STILL bodies (`BodyProps` / `LiveBodyProps`, shell/types.ts). A
+  still is PURE and lives in a still-only file (`*Still.tsx`; no store
+  import, no hook but useMemo, no input or player —
+  tests/nodeStandard.still.test.ts); a whole still card is at most 16
+  elements (tests/nodeStandard.budget.test.ts). A card is live while dragged,
+  with a popover, edited, selected (≤ LIVE_SELECT_MAX = 8) or hovered through
+  the ONE hover intent (`cardHover`), and lingers 300 ms (shell/nodeLive.ts).
+  Only shell/Ports.tsx renders `<Handle>` (inline from `portLayout`; ghosts
+  never mounted, a system port only while connected); badges, header chips,
+  the status pill and the media layer are the shell's; floating card chrome
+  goes through NodePopover (a portal into `.canvas-stage-main`, closed by a
+  gesture or an outside press). tests/nodeStandard.grep.test.ts ratchets the
+  card folders by manifest: a file is exempt only while every type naming it
+  lacks `ui.size`. `lod-low` (and `connecting`) on the React Flow root is
+  written by shell/lod.ts from the SETTLED zoom through `isLowZoom` — no
+  React render. Installed apiVersion-1 node types get `legacyFramed`
+  (shell/LegacyFrame.tsx: the stored box, the ring, the manifest's ports)
+  when step R removes the legacy route.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

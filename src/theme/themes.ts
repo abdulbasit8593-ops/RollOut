@@ -93,6 +93,19 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--hud-bg": "rgba(0, 0, 0, 0.82)",
   "--hud-ok": "#7ee787",
   "--hud-warn": "#e3b341",
+  // the node shell: port colours by resolved data type, the selection ring's gap, a card with no average colour
+  "--port-default": "var(--text-muted)",
+  "--port-image": "var(--media)",
+  "--port-video": "var(--media)",
+  "--port-media": "var(--media)",
+  "--port-asset": "var(--media)",
+  "--port-audio": "#7dd3a0",
+  "--port-sound": "#7dd3a0",
+  "--port-annotation": "var(--note)",
+  "--port-transcript": "#d8b45a",
+  "--port-sequence": "#c9a8ff",
+  "--ring-gap": "3px",
+  "--card-fallback": "#3a3a3a",
 };
 
 /**

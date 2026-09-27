@@ -25,6 +25,7 @@ import { isValidConnection as edgeRuleValid } from "./edgeRules";
 import { isGestureActive } from "./useGestures";
 import { getRf, setRf } from "./rfInstance";
 import { edgeMenu, nodeMenu, paneMenu, selectionMenu } from "./canvasMenus";
+import { setCanvasRootFlag } from "./shell/lod";
 import type { DroppedFile } from "../types";
 
 /* ------------------------------------------------------------------ module gesture state */
@@ -154,10 +155,12 @@ export function onConnectStart(_e: unknown, params: { nodeId: string | null }): 
   const src = params.nodeId ? canvasIndex.current().nodeById.get(params.nodeId) : undefined;
   connectFrom = src?.type === "text" ? params.nodeId ?? null : null;
   if (connectFrom) document.body.classList.add("noting");
+  setCanvasRootFlag("connecting", true); // the node shell shows its in-ports while an arrow is dragged
 }
 
 export function onConnectEnd(event: MouseEvent | TouchEvent): void {
   document.body.classList.remove("noting");
+  setCanvasRootFlag("connecting", false);
   const from = connectFrom;
   connectFrom = null;
   if (!from) return;

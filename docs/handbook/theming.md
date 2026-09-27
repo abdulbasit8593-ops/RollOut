@@ -32,7 +32,7 @@ The second built-in theme is **Forest** (green-black, below). A remembered theme
 
 ## The tokens (`src/styles.css` `:root`, mirrored by `DEFAULT_TOKENS` in `src/theme/themes.ts`)
 
-71 tokens:
+83 tokens:
 
 | Group | Tokens |
 | --- | --- |
@@ -46,10 +46,11 @@ The second built-in theme is **Forest** (green-black, below). A remembered theme
 | shape | `--radius-sm` (4 px) `--radius-card` (3 px — the one radius of `.react-flow__node` / `.asset-card` / `.asset-lod`) `--radius` (6 px) `--radius-lg` (8 px) `--radius-pill` (999 px) `--shadow` |
 | type | `--font-ui` (Inter) `--font-head` (Poppins) `--font-mono` |
 | the Terminal and the HUD | `--term-bg` (the Terminal's black) `--hud-bg` `--hud-ok` `--hud-warn` (the debug overlay's traffic lights) |
+| the node shell | `--port-default` `--port-image` `--port-video` `--port-media` `--port-asset` `--port-audio` `--port-sound` `--port-annotation` `--port-transcript` `--port-sequence` (the colour of a port by its resolved data type; the media ones follow `--media`, the note one `--note`) `--ring-gap` (between a card and its selection ring) `--card-fallback` (a card with no average colour) |
 
 The five `--accent-*` tints are plain `rgba()` tokens, NOT derived from `--accent` — a theme that changes the accent must set them too (Forest does). The hover and active washes (`.rail-btn.on`, `.panel-btn.accent:hover`, the document flash, …) use `color-mix(in srgb, var(--accent) N%, transparent)` and follow the accent for free.
 
-`scripts/check-theme-tokens.mjs` runs inside `npm run check` and fails when `:root` and `DEFAULT_TOKENS` drift (names or values), when a NEW literal colour appears below `:root`, when a `var()` without a fallback names a token `:root` does not define (an unresolvable `var()` silently voids the whole declaration), or when a raw `ui-monospace` font stack comes back. It prints the live counts: `theme-token gate OK: 71 tokens, 90 one-off literals pinned`.
+`scripts/check-theme-tokens.mjs` runs inside `npm run check` and fails when `:root` and `DEFAULT_TOKENS` drift (names or values), when a NEW literal colour appears below `:root`, when a `var()` without a fallback names a token `:root` does not define (an unresolvable `var()` silently voids the whole declaration), or when a raw `ui-monospace` font stack comes back. It prints the live counts: `theme-token gate OK: 83 tokens, 90 one-off literals pinned`.
 
 ## The one-off literals that stay
 

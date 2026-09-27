@@ -6,10 +6,20 @@
  * `ctx.nodeTypes.register(manifest, components)` and they vanish on deactivate.
  * `nodeTypesTable()` is what React Flow's `nodeTypes` prop reads — a stable
  * reference until a manifest or a component changes (useSyncExternalStore).
+ *
+ * The node standard (S3 part 2): a type whose manifest declares `ui.size` AND
+ * `ui.header` (`rendersOnShell`) is routed to the ONE node shell
+ * (src/canvas/shell/NodeShell.tsx) — its `ui.component` / `ui.still` names are
+ * then its LIVE / STILL bodies, resolved by the shell through this same
+ * registry. Every other type keeps its own component (the bundled families
+ * move onto the shell one step at a time; the legacy route goes at R, when
+ * installed apiVersion-1 node plugins take LegacyFrame).
  */
-import type { ComponentType } from "react";
+import { useSyncExternalStore, type ComponentType } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { listNodeTypes, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
+import { rendersOnShell } from "./createNode";
+import { NodeShell } from "./shell/NodeShell";
 import { log } from "../plugins/terminal/store";
 import { AssetNode } from "./nodes/AssetNode";
 import { UnknownNode } from "./nodes/UnknownNode";
@@ -49,6 +59,16 @@ export function nodeComponent(name: string): NodeComponent | undefined {
   return components.get(name);
 }
 
+/** the registry's version: moves whenever a component or a node type (un)registers */
+export function nodeComponentsVersion(): number {
+  return version;
+}
+
+/** Re-render when a component or a node type (un)registers (the node shell re-reads its manifest and bodies). */
+export function useNodeComponentsVersion(): number {
+  return useSyncExternalStore(subscribeNodeComponents, nodeComponentsVersion, nodeComponentsVersion);
+}
+
 /** Tell React Flow's table that a manifest changed without a component change (a plugin registered a type over a known component). */
 export function invalidateNodeTypesTable(): void {
   bump();
@@ -62,6 +82,12 @@ export function nodeTypesTable(): Record<string, NodeComponent> {
     // placeholder instead of crashing or vanishing.
     const next: Record<string, NodeComponent> = { default: UnknownNode as NodeComponent };
     for (const m of listNodeTypes()) {
+      if (rendersOnShell(m)) {
+        // the node standard: the shell draws the card; ui.component is its LIVE body (a still-only card may have none yet)
+        if (!components.has(m.ui.component)) log("canvas", `node type "${m.id}" names an unknown live body "${m.ui.component}" — its card stays still`);
+        next[m.id] = NodeShell as NodeComponent;
+        continue;
+      }
       const comp = components.get(m.ui.component);
       if (!comp) log("canvas", `node type "${m.id}" names an unknown component "${m.ui.component}" — it renders as a plain box`);
       else next[m.id] = comp;

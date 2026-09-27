@@ -1,0 +1,235 @@
+/**
+ * THE node shell (the node standard, S3 part 2): one component draws every
+ * card whose manifest declares `ui.size` AND `ui.header`
+ * (`rendersOnShell`, src/canvas/createNode.ts — the same test that decides
+ * whether a node carries declared `handles`, so the DOM ports and React
+ * Flow's handles always come from one `portLayout`).
+ *
+ *   .ns                    the React Flow box IS the card (100 % of it); the ring is its ::after
+ *     .ns-card             clips, `contain: strict`, the average colour behind everything
+ *       .ns-head (bar)     icon, title, chips, status pill (Header.tsx)
+ *       .card-media        the picture / hover video / waveform (CardMedia — a SHELL layer:
+ *                          a still ↔ live swap never remounts the picture)
+ *       .ns-content        the STILL body (pure) or the LIVE body (interactive)
+ *       .ns-plate          a media card whose media is not ready: the status over the body
+ *       .ns-head (overlay) title + chips over the picture's bottom
+ *       .ns-tags           the manifest's tags over the picture's top-left
+ *     .ns-badges           note / stack / like / pick / fullscreen (Badges.tsx)
+ *     ports                the only <Handle>s (Ports.tsx), siblings of the card so it never clips them
+ *
+ * Tiers (nodeLive.ts): a card renders its LIVE body only while it is
+ * selected (≤ LIVE_SELECT_MAX), hovered with intent, edited, dragged or has a
+ * popover open; otherwise its STILL body — or no body at all (the picture
+ * alone, or the header alone). The level of detail is a class on the React
+ * Flow root (lod.ts) and CSS; the shell never re-renders for it.
+ *
+ * A node whose type is NOT registered (I20) takes the placeholder path: its
+ * stored box (or UNKNOWN_BOX), a bar header with the type id, ports from the
+ * handles its stored edges name (`facts.handlesUsed`), and the placeholder
+ * body (`UnknownStill` / `UnknownLive` when registered, else the generic
+ * placeholder still). Its size and data are never touched.
+ */
+import { memo, useCallback, useEffect, useMemo, useRef, type ComponentType } from "react";
+import type { NodeProps } from "@xyflow/react";
+import type { NodeTypeManifest } from "../../kernel/protocol/manifests";
+import { bodyRect, HEADER_BAR_H, portLayout, portLayoutForHandles, sizeFor, UNKNOWN_BOX, type Box, type Rect } from "../../kernel/registry/nodeGeometry";
+import { getNodeType } from "../../kernel/registry/nodeTypes";
+import { handleOf } from "../../kernel/media/pool";
+import { useNodeFacts } from "../../state/useCanvasIndex";
+import { CardMedia } from "../../media/card/CardMedia";
+import { cardMediaOf } from "../../media/card/cardMediaOf";
+import { cardHover } from "../../media/card/cardHover";
+import { StatusPill, StatusGlyphIcon } from "../status/StatusPill";
+import { nodeStatusPresentation } from "../status/presentation";
+import { statusUiFor } from "../status/statusUi";
+import { readLegacyStatus, useNodeStatus } from "../status/useNodeStatus";
+import { log } from "../../plugins/terminal/store";
+import { nodeComponent, useNodeComponentsVersion } from "../nodeComponents";
+import { rendersOnShell } from "../createNode";
+import { Header, specChips } from "./Header";
+import { Ports } from "./Ports";
+import { Badges } from "./Badges";
+import { NodePopoverPortal, useNodePopover } from "./NodePopover";
+import { DEFAULT_LIVE_ON, setNodeEditing, useLive, type LiveCause } from "./nodeLive";
+import { PlaceholderStill, stillComponent } from "./stillBodies";
+import { PLACEHOLDER_NODE_ICON } from "./icons";
+import { commitAutoHeight, isAutoSized } from "./autoHeight";
+import type { BodyProps, LiveBodyProps } from "./types";
+
+/** the component names a placeholder card's bodies register under (F1 provides them) */
+export const PLACEHOLDER_STILL = "UnknownStill";
+export const PLACEHOLDER_LIVE = "UnknownLive";
+
+type Data = Record<string, unknown>;
+
+const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/** The card's box: React Flow's dimensions (the declared box mirrored into `measured`), else the manifest's, else UNKNOWN_BOX (pure). */
+export function shellBox(m: NodeTypeManifest | undefined, data: Data, width: unknown, height: unknown): Box {
+  if (positive(width) && positive(height)) return { w: width, h: height };
+  return (m && sizeFor(m, data)) ?? { w: UNKNOWN_BOX.w, h: UNKNOWN_BOX.h };
+}
+
+/** The manifest this card renders from, re-read when a plugin (un)registers a type or a component. */
+function useManifest(type: string | undefined): NodeTypeManifest | undefined {
+  const version = useNodeComponentsVersion(); // the registry's change signal
+  return useMemo(() => (version >= 0 ? getNodeType(type) : undefined), [type, version]);
+}
+
+function LiveHost({ Live, props, enteredBy }: { Live: ComponentType<LiveBodyProps>; props: BodyProps; enteredBy: LiveCause | null }) {
+  const popover = useNodePopover(props.id);
+  const setEditing = useCallback((on: boolean) => setNodeEditing(props.id, on), [props.id]);
+  return (
+    <>
+      <Live {...props} popover={popover} setEditing={setEditing} enteredBy={enteredBy} />
+      <NodePopoverPortal nodeId={props.id} />
+    </>
+  );
+}
+
+function NodeShellInner(p: NodeProps) {
+  const { id, type, selected, dragging, width, height } = p;
+  const data = p.data as Data;
+  const m = useManifest(type);
+  const onShell = rendersOnShell(m);
+  const manifest = onShell ? m : undefined; // a type that stopped declaring its card renders as a placeholder until the table re-routes it
+  const facts = useNodeFacts(id);
+  const liveOn = manifest?.ui.liveOn ?? DEFAULT_LIVE_ON;
+  const live = useLive(id, selected, dragging, liveOn);
+
+  const box = useMemo(() => shellBox(manifest, data, width, height), [manifest, data, width, height]);
+  const body: Rect = useMemo(() => (manifest ? bodyRect(manifest, box, data) : { x: 0, y: HEADER_BAR_H, w: box.w, h: Math.max(0, box.h - HEADER_BAR_H) }), [manifest, box, data]);
+  const places = useMemo(() => (manifest ? portLayout(manifest, data, box) : portLayoutForHandles(facts.handlesUsed, box)), [manifest, data, box, facts.handlesUsed]);
+
+  const sUi = statusUiFor(manifest ? type : undefined);
+  const legacy = useMemo(() => readLegacyStatus(data), [data]);
+  const hasMedia = handleOf(data as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null;
+  const status = useNodeStatus(id, data.lastRun, { hasMedia, ...(sUi.orphan ? { orphan: sUi.orphan } : {}), ...(legacy ? { legacy } : {}) });
+
+  const node = useMemo(() => ({ id, type, data }), [id, type, data]);
+  const media = manifest?.ui.media;
+  const source = media && (media.picture !== "none" || media.wave) ? cardMediaOf(node) : null;
+  const variant = manifest ? (manifest.ui.header?.variant ?? "none") : "bar";
+
+  const bodyProps: BodyProps = useMemo(
+    () => ({ id, type: type ?? "", data, manifest, box, body, facts, status, selected }),
+    [id, type, data, manifest, box, body, facts, status, selected],
+  );
+  const Live = live.live ? (nodeComponent(manifest ? manifest.ui.component : PLACEHOLDER_LIVE) as ComponentType<LiveBodyProps> | undefined) : undefined;
+  const Still = !Live ? (manifest ? (manifest.ui.still ? stillComponent(nodeComponent(manifest.ui.still)) : undefined) : stillComponent(nodeComponent(PLACEHOLDER_STILL) ?? PlaceholderStill)) : undefined;
+
+  // hover intent: the ONE app instance (cardHover) — it also starts the hover video; the shell feeds it for the whole card
+  const feedsHover = liveOn.includes("hover") || media?.hover === "video";
+  const intent = feedsHover ? cardHover() : null;
+  const hoverHandlers = intent
+    ? {
+        onPointerEnter: (e: React.PointerEvent) => intent.enter(id, e.clientX, e.clientY),
+        onPointerMove: (e: React.PointerEvent) => intent.move(id, e.clientX, e.clientY),
+        onPointerLeave: () => intent.leave(id),
+      }
+    : {};
+  useEffect(() => (intent ? () => intent.leave(id) : undefined), [intent, id]);
+
+  // the one measured size: an `auto` card's live body reports its content height (never while still)
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const auto = !!manifest && isAutoSized(type, data);
+  useEffect(() => {
+    if (!live.live || !auto || typeof ResizeObserver === "undefined") return;
+    const el = contentRef.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!el) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      commitAutoHeight(id, body.y + el.scrollHeight);
+    };
+    const ro = new ResizeObserver(() => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [live.live, auto, id, body.y]);
+
+  // dev only: a card whose content overflows its declared box is narrated once (the box is the card)
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!import.meta.env.DEV || !live.live) return;
+    const raf = requestAnimationFrame(() => {
+      const el = cardRef.current;
+      if (!el) return;
+      const wide = el.scrollWidth > el.clientWidth + 1;
+      const tall = !auto && el.scrollHeight > el.clientHeight + 1;
+      if (wide || tall) warnOverflow(type ?? "unknown", `${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [live.live, auto, type]);
+
+  const pill = sUi.pill !== "none" && manifest ? (
+    <StatusPill nodeId={id} variant="card" mode={sUi.pill} lastRun={data.lastRun} hasMedia={hasMedia} {...(sUi.orphan ? { orphan: sUi.orphan } : {})} {...(legacy ? { legacy } : {})} />
+  ) : null;
+  const plate = manifest?.ui.status?.plate && !hasMedia ? nodeStatusPresentation(status, "problems") : null;
+  const tags = manifest?.ui.tags ? specChips(manifest.ui.tags, data) : [];
+  const cardStyle = {
+    ["--avg" as string]: typeof data.avgColor === "string" && data.avgColor ? data.avgColor : "var(--card-fallback)",
+    ["--body-y" as string]: `${body.y}px`,
+    ["--body-h" as string]: `${body.h}px`,
+  };
+  const placeholderIcon = manifest ? undefined : PLACEHOLDER_NODE_ICON;
+
+  return (
+    <div
+      className={`ns ns-h-${variant}${live.live ? " is-live" : ""}${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}`}
+      style={manifest ? undefined : { width: box.w, height: box.h }}
+    >
+      <div className="ns-card" ref={cardRef} style={cardStyle} {...hoverHandlers}>
+        {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} />}
+        {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} />}
+        {(Live || Still) && (
+          <div className="ns-content" ref={contentRef}>
+            {Live ? <LiveHost Live={Live} props={bodyProps} enteredBy={live.cause} /> : Still ? <Still {...bodyProps} /> : null}
+          </div>
+        )}
+        {plate?.show && (
+          <div className="ns-plate" data-tone={plate.tone} title={plate.detail}>
+            <StatusGlyphIcon glyph={plate.glyph} size={14} />
+            {plate.label}
+          </div>
+        )}
+        {variant === "overlay" && <Header manifest={manifest} node={node} variant="overlay" status={pill} />}
+        {variant === "none" && pill}
+        {tags.length > 0 && (
+          <div className="ns-tags">
+            {tags.map((t) => (
+              <span key={t.id} className="ns-tag" data-tone={t.tone ?? "default"} title={t.title}>
+                {t.label}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <Badges
+        nodeId={id}
+        badges={manifest?.ui.badges}
+        notes={facts.notes}
+        stack={facts.stack}
+        liked={data.liked === true}
+        picked={data.picked === true}
+        stacked={data.stacked === true}
+        live={live.live}
+      />
+      <Ports nodeId={id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} live={live.live} />
+    </div>
+  );
+}
+
+const warned = new Set<string>();
+function warnOverflow(type: string, detail: string): void {
+  if (warned.has(type)) return;
+  warned.add(type);
+  log("canvas", `${type} overflows its box (${detail}) — a card draws inside its declared size`);
+}
+
+/** The one node component of every card on the shell (React Flow's nodeTypes route to it). */
+export const NodeShell = memo(NodeShellInner);
