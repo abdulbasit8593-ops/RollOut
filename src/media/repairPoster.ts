@@ -29,6 +29,7 @@ import { mediaService } from "../kernel/media/mediaService";
 import { eventHub } from "../kernel/events/hub";
 import { PRIORITY, type MediaScheduler } from "../kernel/media/scheduler";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
+import { isMediaReady } from "../kernel/media/pool";
 import { posterRepairJob, type PosterRepairParams } from "./jobs/repairJob";
 import { probeAndPoster, type ProbeResult } from "./probe";
 import { storePicture, type PictureWrite } from "./pictures";
@@ -269,8 +270,8 @@ function appCards(): PosterCard[] {
   const vis = cardVisibility();
   const out: (PosterCard & { rank: number })[] = [];
   for (const n of canvasStore.getState().nodes) {
-    const d = n.data as { status?: string; blobKey?: string; posterKey?: string };
-    if (!d.blobKey || !d.posterKey || (d.status !== undefined && d.status !== "ready")) continue;
+    const d = n.data as { blobKey?: string; posterKey?: string };
+    if (!d.blobKey || !d.posterKey || !isMediaReady(n)) continue; // usable media (R5), never a status word
     if (mediaTypeOf({ id: n.id, type: n.type, data: n.data as Record<string, unknown> }) !== "video") continue;
     out.push({ nodeId: n.id, blobKey: d.blobKey, posterKey: d.posterKey, rank: VIS_RANK[vis.get(n.id) ?? "background"] });
   }

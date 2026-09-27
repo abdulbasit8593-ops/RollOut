@@ -10,7 +10,7 @@
  * rows come from the nodeMenus registry, never a type literal here.
  */
 import type { Edge, Node, XYPosition } from "@xyflow/react";
-import { isReadyAudio, isReadyVideo } from "../kernel/media/pool";
+import { isReadyAudio, isReadyImage, isReadyVideo } from "../kernel/media/pool";
 import { planDuration, planModel, planQuantity } from "../plugins/gen-kit/batchOps";
 import { dispatch } from "../kernel/commands/bus";
 import { commandTitle, hasCommand, run } from "../commands/ui";
@@ -129,10 +129,7 @@ export function batchItems(selNodes: Node[]): CtxMenuItem[] {
     const images = canvasStore
       .getState()
       .nodes.filter(
-        (n) =>
-          ((n.type === "genImage" && (n.data as { status?: string }).status === "ready") ||
-            (n.type === "asset" && (n.data as { kind?: string }).kind === "image")) &&
-          !(n.data as { frameClone?: boolean }).frameClone,
+        (n) => isReadyImage(n) && !(n.data as { frameClone?: boolean }).frameClone, // usable image media (R5), never a status word
       )
       .sort((a, b) => Number(!!(b.data as { liked?: boolean }).liked) - Number(!!(a.data as { liked?: boolean }).liked))
       .slice(0, 10);
@@ -180,8 +177,8 @@ export function nodeMenu(node: Node, at: XYPosition): CtxMenuItem[] {
   // uploaded to it; a card it made can be re-downloaded at another quality.
   // The labels are the commands' titles — core never spells a provider name.
   {
-    const md = node.data as { kind?: string; status?: string; provider?: { id?: string; mediaId?: string } };
-    const readyImage = md.status === "ready" && ((node.type === "asset" && md.kind === "image") || node.type === "genImage");
+    const md = node.data as { provider?: { id?: string; mediaId?: string } };
+    const readyImage = isReadyImage(node);
     if (readyImage && !md.provider?.mediaId && hasCommand("flow.uploadMedia")) {
       items.push({ label: commandTitle("flow.uploadMedia"), run: () => void run("flow.uploadMedia", { nodeId: node.id }) });
     }

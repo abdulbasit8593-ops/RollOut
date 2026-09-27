@@ -25,6 +25,8 @@ import * as library from "../src/plugins/library";
 import { useLibrary } from "../src/plugins/library/libraryStore";
 import { LIBRARY_COLORS, type LibraryItem } from "../src/kernel/protocol/libraryTypes";
 import "../src/canvas/nodeManifests";
+import { canvasStore } from "../src/state/canvasStore";
+import { SCHEMA_VERSION } from "../src/types";
 
 const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -158,5 +160,37 @@ describe("the grep gate: core never imports the plugin", () => {
     expect(SOURCES["/src/inspector/register.ts"]).not.toContain("library-meta");
     expect(SOURCES["/src/sidebar/register.ts"]).not.toContain("LibraryPanel");
     expect(SOURCES["/src/plugins/hostWiring.ts"]).not.toContain('id: "library"');
+  });
+});
+
+describe("library.sendNodeToLibrary reads readiness as a FACT (the status standard R5, rebuild step S4b)", () => {
+  it("a card whose media is not usable — a probe pending, unreadable, a legacy in-flight word, no bytes named — is NOT_READY; a card with no media is UNSUPPORTED_NODE", async () => {
+    const { bus, host } = makeHost();
+    host.register(library.manifest, library.activate, { trust: "core", origin: "bundled" });
+    await host.activateAll();
+    const at = { x: 0, y: 0 };
+    canvasStore.getState().loadDoc({
+      schemaVersion: SCHEMA_VERSION,
+      id: "c-lib-ready",
+      name: "ready",
+      projectId: "p",
+      viewport: { x: 0, y: 0, zoom: 1 },
+      updatedAt: 0,
+      edges: [],
+      nodes: [
+        { id: "probe", type: "asset", position: at, data: { kind: "video", name: "p.mp4", path: "C:/p.mp4", needsProbe: true } },
+        { id: "broken", type: "asset", position: at, data: { kind: "image", name: "b.png", path: "C:/b.png", unreadable: true } },
+        { id: "reading", type: "asset", position: at, data: { kind: "video", name: "r.mp4", path: "C:/r.mp4", status: "processing" } },
+        { id: "nobytes", type: "genVideo", position: at, data: { status: "ready", genId: "g", batchId: "b" } },
+        { id: "note", type: "text", position: at, data: { text: "hi" } },
+      ],
+    } as never);
+    for (const nodeId of ["probe", "broken", "reading", "nobytes"]) {
+      const r = await bus.dispatch("library.sendNodeToLibrary", { nodeId });
+      expect(r.ok, nodeId).toBe(false);
+      if (!r.ok) expect(r.error.code, nodeId).toBe("NOT_READY");
+    }
+    const note = await bus.dispatch("library.sendNodeToLibrary", { nodeId: "note" });
+    expect(!note.ok && note.error.code).toBe("UNSUPPORTED_NODE");
   });
 });

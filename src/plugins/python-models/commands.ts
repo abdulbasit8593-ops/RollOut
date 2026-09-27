@@ -16,6 +16,7 @@ import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError, toKernelError } from "../../kernel/protocol/errors";
 import { settleNodeRun, type NodeOutcome } from "../../kernel/runs/nodeOutcome";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
+import { isMediaReady } from "../../kernel/media/pool";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { canvasStore } from "../../state/canvasStore";
 import { isTauri } from "../../platform/platform";
@@ -55,9 +56,9 @@ const GAP = 60;
 const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : fallback);
 const refEdgeOf = (source: string, target: string): { id: string; type: string; source: string; sourceHandle: string; target: string; targetHandle: string; data: FlowEdgeData } => ({ id: newId("edge"), type: "flow", source, sourceHandle: "out", target, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } });
 
-/** the ready video cards among some ids (a batch keeps its order; other nodes are skipped, not refused) */
+/** the video cards with usable media among some ids (isMediaReady, R5 — a batch keeps its order; other nodes are skipped, not refused) */
 function readyVideos(ids: string[]): Node[] {
-  return ids.map((i) => byId(i)).filter((n): n is Node => !!n && isVideoSource(n) && (n.data as { status?: string }).status === "ready");
+  return ids.map((i) => byId(i)).filter((n): n is Node => !!n && isVideoSource(n) && isMediaReady(n));
 }
 
 /**

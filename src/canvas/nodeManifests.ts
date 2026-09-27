@@ -60,7 +60,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     defaults: {},
     agent: {
       description: "A dropped or imported media file (image or video) — the raw material. Feeds generators as a reference or a frame; assets are created by canvas.ingestFiles, never by hand.",
-      paramsHint: "data.kind is image|video, data.status processing|ready|error; data.path (disk) or data.blobKey (stored bytes).",
+      paramsHint: "data.kind is image|video|audio; data.path (disk) or data.blobKey (stored bytes). Readiness is a fact, not a word: graph.get gives mediaReady (bytes named, metadata read, not unreadable) and the derived status (running while it is read, failed with lastRun.error when unreadable).",
     },
     ui: {
       // the node standard (F2a): on the shell. Everything the card shows is the shell's — the picture / hover
@@ -102,7 +102,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     defaults: {},
     agent: {
       description: "One result of an image generator's Run. Its `in` port is kernel-owned (the result edge); its output can feed another generator.",
-      paramsHint: "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
+      paramsHint: "Created by gen.run; data.picked marks the chosen take. graph.get gives the DERIVED status (queued|running while the run is live, then done|failed|cancelled|interrupted with lastRun) and mediaReady once the bytes landed.",
     },
     ui: {
       // the node standard (F2b): on the shell — the picture and the grade (CardMedia), the overlay title, the model
@@ -129,7 +129,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     defaults: {},
     agent: {
       description: "One result of a video generator's Run. Its `in` port is kernel-owned (the result edge); its clip can feed a video generator as an ingredient when that generator's model accepts video references.",
-      paramsHint: "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
+      paramsHint: "Created by gen.run; data.picked marks the chosen take. graph.get gives the DERIVED status (queued|running while the run is live, then done|failed|cancelled|interrupted with lastRun) and mediaReady once the bytes landed.",
     },
     ui: {
       // as the generated image, plus the clip on hover intent over its kept poster and the duration chip

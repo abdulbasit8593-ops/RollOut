@@ -512,7 +512,7 @@ describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events
       { id: "a5", type: "asset", data: { status: "processing", kind: "video", path: "C:/x.mp4" } },
       { id: "a6", type: "asset", data: { status: "ready", kind: "video" } },
     ];
-    expect(nodes.filter(isReadyVideo).map((n) => n.id)).toEqual(["v1", "a1", "a2", "a3", "a6"]);
+    expect(nodes.filter(isReadyVideo).map((n) => n.id)).toEqual(["v1", "a1", "a2", "a3"]); // a6 names no bytes: not ready (isMediaReady — a handle, metadata read, not broken; the status word alone never was)
     const pool = readyVideoPool(nodes);
     expect(pool.map((e) => e.nodeId)).toEqual(["v1", "a1", "a2", "a3", "a4"]); // a6 names no source; a4 (an image) rides the pool since 2026-09-18
     expect(pool[4].meta.kind).toBe("image");

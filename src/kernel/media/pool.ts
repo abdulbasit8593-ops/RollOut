@@ -3,7 +3,20 @@
  * MediaHandle + facts, computed by ONE kernel selector that FlowCanvas's
  * context menu, the `library.sendNodeToLibrary` guard and (Phase 9) the
  * Studio all share. Piled cards are included — a pile is a layout fact, not a
- * media fact. `status === "ready"` is the literal for both node types.
+ * media fact.
+ *
+ * MEDIA READINESS IS A FACT, NOT A WORD (the node status standard R5):
+ * `isMediaReady(node)` = the card names its bytes (`handleOf`), its metadata
+ * has been read (no `needsProbe`) and it is not broken (no `unreadable`).
+ * Every "can this card's media be used?" question in the app asks it (or the
+ * isReady* predicates built on it) — nobody compares a status word.
+ *
+ * THE LEGACY BRANCH (until the v11 migration of step S8 deletes it): cards
+ * saved or written by writers that have not converted yet still carry a
+ * `data.status` word. A word other than the old ready word vetoes readiness
+ * (a "processing" asset, a "generating" result); the ready word defers to the
+ * facts, so a card that says ready but names no bytes is NOT ready — the
+ * same answer the facts give once the words are gone.
  *
  * Handle resolution: `blobKey` → blob (generated clips, blob-backed assets
  * with `path: ""`), `ephemeral` → the session URL, else the disk path.
@@ -27,7 +40,6 @@ export interface PoolEntry {
 }
 
 interface VideoData {
-  status?: string;
   kind?: string;
   name?: string;
   blobKey?: string;
@@ -43,27 +55,55 @@ interface VideoData {
   categories?: string[];
 }
 
-/** A video card (generated or dropped) that has finished — the one predicate everybody uses. */
+/** The media facts a card carries (data about the bytes — never a lifecycle word). */
+export interface MediaFacts {
+  blobKey?: string;
+  path?: string;
+  ephemeral?: boolean;
+  /** the metadata has not been read yet (written at ingest, deleted by a successful probe settle) */
+  needsProbe?: true;
+  /** a probe failed: the bytes cannot be read */
+  unreadable?: true;
+}
+
+/**
+ * The card's media facts are settled: its metadata has been read and the
+ * bytes are not broken. The handle is NOT checked here (a mirrored sound card
+ * may draw its source's bytes) — `isMediaReady` adds it.
+ */
+export function isMediaSettled(data: Record<string, unknown> | null | undefined): boolean {
+  const d = data ?? {};
+  // LEGACY (S4–S7; S8's v11 migration removes the words and this branch): an old status word other than ready vetoes
+  if (typeof d.status === "string" && d.status !== "ready") return false;
+  return d.needsProbe !== true && d.unreadable !== true;
+}
+
+/** Usable media: a handle, metadata read, not broken. NOT a status. */
+export function isMediaReady(n: PoolNode): boolean {
+  const d = (n.data ?? {}) as MediaFacts & Record<string, unknown>;
+  return handleOf(d) !== null && isMediaSettled(d);
+}
+
+/** A video card (generated or dropped) with usable media — the one predicate everybody uses. */
 export function isReadyVideo(n: PoolNode): boolean {
+  if (!isMediaReady(n)) return false;
   const d = n.data as VideoData;
-  if (d.status !== "ready") return false;
   return n.type === "genVideo" || (n.type === "asset" && d.kind === "video");
 }
 
-/** Where the bytes are, as a handle — null when the card names no source. */
 /** 2026-09-17: a READY audio card — a card that says `kind: "audio"` (the python-models Audio card mirrors its video's bytes; an audio asset from the Library) */
 export function isReadyAudio(n: PoolNode): boolean {
-  const d = n.data as VideoData;
-  return d.status === "ready" && d.kind === "audio" && !!(d.blobKey || d.path);
+  return isMediaReady(n) && (n.data as VideoData).kind === "audio";
 }
 
 /** 2026-09-18: a READY image card — a generated image or an image asset (the timelines take image clips; the Media pane lists them) */
 export function isReadyImage(n: PoolNode): boolean {
+  if (!isMediaReady(n)) return false;
   const d = n.data as VideoData;
-  if (d.status !== "ready") return false;
   return n.type === "genImage" || (n.type === "asset" && d.kind === "image");
 }
 
+/** Where the bytes are, as a handle — null when the card names no source. */
 export function handleOf(d: { blobKey?: string; path?: string; ephemeral?: boolean }): MediaHandle | null {
   if (d.blobKey) return { src: "blob", key: d.blobKey };
   if (!d.path) return null;

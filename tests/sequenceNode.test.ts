@@ -20,6 +20,7 @@ import { nodeMenuItems, resetUi } from "../src/kernel/registry/ui";
 import { mediaTypeOf, previewFor, resetInspectorSections } from "../src/kernel/registry/inspectorSections";
 import { getNodeType } from "../src/kernel/registry/nodeTypes";
 import { isDisplayable } from "../src/preview/displayable";
+import { isMediaReady } from "../src/kernel/media/pool";
 import { canvasStore } from "../src/state/canvasStore";
 import { useProjects } from "../src/projects/projectsStore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
@@ -141,6 +142,10 @@ describe("the commands", () => {
     expect(mediaTypeOf({ id: card.id, type: card.type, data: card.data as Record<string, unknown> })).toBeNull();
     expect(isDisplayable(card)).toBe(false);
     expect(isDisplayable({ id: "s", type: NODE_SEQUENCE, data: {} })).toBe(false);
+    // S4b: readiness is a fact, not a word — the card's constant word neither makes it media nor, once S7 drops it, changes the answer
+    expect(isMediaReady(card)).toBe(false); // it names no bytes of its own
+    expect(isDisplayable({ ...card, data: { ...(card.data as Record<string, unknown>), status: undefined } })).toBe(false);
+    expect(previewFor({ id: card.id, type: card.type, data: card.data as Record<string, unknown> })).not.toBeNull(); // its player is a registered preview, which still does not make it displayable media
     // the cards it is made of stay displayable
     expect(isDisplayable(canvasStore.getState().nodes.find((n) => n.id === "v1")!)).toBe(true);
   });

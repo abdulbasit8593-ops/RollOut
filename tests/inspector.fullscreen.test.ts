@@ -10,8 +10,9 @@ import { KEY_ACTIONS, keyOf, matchesKey } from "../src/shortcuts/keymap";
 import "../src/canvas/nodeManifests"; // isDisplayable is manifest-driven since the review round — the ring needs the core manifests, as the app always has them
 
 const at = { x: 0, y: 0 };
-const card = (id: string, batchId: string, seq: number, status = "ready"): Node => ({ id, type: "genImage", position: at, data: { status, genId: "g", batchId, seq, name: id } });
-const asset = (id: string, status = "ready"): Node => ({ id, type: "asset", position: at, data: { kind: "video", status, name: id } });
+// displayable = usable media (isMediaReady, the status standard R5): a card names its bytes — a status word alone never made a card showable
+const card = (id: string, batchId: string, seq: number, status = "ready"): Node => ({ id, type: "genImage", position: at, data: { status, genId: "g", batchId, seq, name: id, blobKey: `genimg:${id}` } });
+const asset = (id: string, status = "ready"): Node => ({ id, type: "asset", position: at, data: { kind: "video", status, name: id, path: `C:/${id}.mp4` } });
 const gen: Node = { id: "gen", type: "flow.imageGen", position: at, data: { prompt: "p" } };
 
 describe("fullscreenRing / stepFullscreen", () => {

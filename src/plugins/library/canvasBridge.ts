@@ -20,6 +20,7 @@ import { fingerprintBlob, fingerprintPath } from "./libraryFs";
 import { isTauri, statFile, toMediaSrc } from "../../platform/platform";
 import type { AssetNodeData, GenVideoData } from "../../types";
 import { clipDuration } from "../../media/editSchema";
+import { isMediaReady } from "../../kernel/media/pool";
 
 type Entry = Parameters<ReturnType<typeof useLibrary.getState>["ingestExternal"]>[0];
 
@@ -32,12 +33,12 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
 
   try {
     let entry: Entry;
-    const nd = node.data as { blobKey?: string; path?: string; status?: string; kind?: string };
+    const nd = node.data as { blobKey?: string; path?: string; kind?: string };
+    if (!isMediaReady(node)) return; // usable media (R5): a handle, metadata read, not broken — never a status word
     // 2026-09-17: decided by the card's DATA, not its type — blob-backed (generated clips, the transcript card mirroring one)
     // or path-backed (uploads, audio assets, a transcript card mirroring an upload)
     if (nd.blobKey) {
-      const d = node.data as GenVideoData;
-      if (d.status !== "ready" || !d.blobKey) return;
+      const d = node.data as GenVideoData & { blobKey: string };
       const blob = await getStorage().getPoster(d.blobKey); // one record read for the fingerprint — a user click, never a tab switch
       if (!blob) throw new Error("clip bytes missing");
       const hash = await fingerprintBlob(blob);
@@ -54,7 +55,6 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
       };
     } else if (nd.path) {
       const d = node.data as AssetNodeData;
-      if (d.status !== "ready") return;
       if (isTauri && !d.ephemeral) {
         const info = await statFile(d.path);
         if (!info) throw new Error("could not read the file");

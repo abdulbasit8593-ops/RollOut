@@ -50,7 +50,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, six 
       "description": "A dropped or imported media file (image or video) — the raw material. Feeds generators as a reference or a frame; assets are created by canvas.ingestFiles, never by hand.",
       "id": "asset",
       "name": "Media card",
-      "paramsHint": "data.kind is image|video, data.status processing|ready|error; data.path (disk) or data.blobKey (stored bytes).",
+      "paramsHint": "data.kind is image|video|audio; data.path (disk) or data.blobKey (stored bytes). Readiness is a fact, not a word: graph.get gives mediaReady (bytes named, metadata read, not unreadable) and the derived status (running while it is read, failed with lastRun.error when unreadable).",
       "ports": [
         {
           "capacity": "many",
@@ -265,7 +265,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, six 
       "description": "One result of an image generator's Run. Its \`in\` port is kernel-owned (the result edge); its output can feed another generator.",
       "id": "genImage",
       "name": "Generated image",
-      "paramsHint": "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
+      "paramsHint": "Created by gen.run; data.picked marks the chosen take. graph.get gives the DERIVED status (queued|running while the run is live, then done|failed|cancelled|interrupted with lastRun) and mediaReady once the bytes landed.",
       "ports": [
         {
           "capacity": "many",
@@ -289,7 +289,7 @@ exports[`nodes.describe — the teaching card > unfiltered: six node types, six 
       "description": "One result of a video generator's Run. Its \`in\` port is kernel-owned (the result edge); its clip can feed a video generator as an ingredient when that generator's model accepts video references.",
       "id": "genVideo",
       "name": "Generated video",
-      "paramsHint": "data.status queued|generating|ready|failed|cancelled; data.picked marks the chosen take; created by gen.run.",
+      "paramsHint": "Created by gen.run; data.picked marks the chosen take. graph.get gives the DERIVED status (queued|running while the run is live, then done|failed|cancelled|interrupted with lastRun) and mediaReady once the bytes landed.",
       "ports": [
         {
           "capacity": "many",

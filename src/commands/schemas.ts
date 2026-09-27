@@ -3,7 +3,7 @@
  * read those strings through describeCommand / commands.list.
  */
 import { z } from "zod";
-import { RunStatusSchema } from "../kernel/protocol/status";
+import { LastRunSchema, NODE_STATUSES, RunStatusSchema } from "../kernel/protocol/status";
 import { KernelErrorSchema } from "../kernel/protocol/errors";
 import { CommandDescriptorSchema } from "../kernel/protocol/commands";
 
@@ -62,6 +62,12 @@ export const CompactNodeSchema = z
     height: z.number().optional().describe("measured or declared height"),
     selected: z.boolean().optional().describe("true when selected"),
     displayName: z.string().describe("the ONE derived name (FP1-2 displayName(): data.name if set, else prompt / parent generator · n / filename / first text line) — what the Inspector, fullscreen and Navigator show"),
+    status: z
+      .enum([...NODE_STATUSES, "unknown"])
+      .optional()
+      .describe("the node's DERIVED status (never a stored word): its active run's (queued / running), else its last outcome's (done / failed / cancelled / interrupted), else idle; unknown = an unreadable outcome. Present on nodes that show a status or ran"),
+    lastRun: LastRunSchema.optional().describe("the node's last recorded run outcome (status, when, error text for a failure, note, resultNodeId)"),
+    mediaReady: z.boolean().optional().describe("media cards only: the media is usable (it names its bytes, its metadata is read, it is not broken) — wait on this, not on a status word"),
     data: z.record(z.string().describe("field"), z.unknown().describe("value")).describe("whitelisted data fields for the node type"),
   })
   .describe("one node, compact");

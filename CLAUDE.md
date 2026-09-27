@@ -679,6 +679,23 @@
   card BEFORE the run leaves the registry and resolves to the executor's
   `NodeRunResult` (`{ note?, resultNodeId?, patch?, value? }`); `gen.run`
   passes the open canvas; an executor never writes status into node data.
+  S4b (readiness is a fact, R5): "can this card's media be used?" is
+  `isMediaReady(node)` (src/kernel/media/pool.ts — a handle + no
+  `needsProbe` + not `unreadable`; `isMediaSettled(data)` = the facts
+  without the handle, what `cardMediaOf.ready` reads so a mirrored sound
+  card can still draw its source); `isReadyVideo / Audio / Image` =
+  isMediaReady + their kind — never compare a status word (the ONE legacy
+  branch, in `isMediaSettled`, lets an old word other than ready veto until
+  S8; a card that says ready but names no bytes is NOT ready).
+  `isDisplayable` = media type + (isMediaReady or a registered preview).
+  graph.get / the snapshot never show the raw `data.status` / `error`: each
+  node carries the DERIVED `status` (resolveNodeStatus, the pill's own read;
+  on types that show a status or that ran), `lastRun` and, on media cards,
+  `mediaReady` (`compactGraph(..., runs)` takes the run registry injected).
+  tests/nodeStatus.characterization.test.ts is the grep gate: a LEGACY
+  allowlist names each still-unconverted writer with the step that converts
+  it (S5 ingest, S6 gen-kit, S7 python-models + the constant "ready" writers,
+  S8 the legacy readers); a stale entry fails, so the list only shrinks.
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a

@@ -1,23 +1,69 @@
 /**
  * graph.get: the COMPACT agent view of a canvas — whitelisted data fields per
  * node type, no React Flow internals, ids for edges. Pure: nodes/edges in,
- * plain JSON out (assertPayloadSerializable passes on it).
+ * plain JSON out (assertPayloadSerializable passes on it); the live runs are
+ * INJECTED (`GraphRuns` — the run registry in the app, none in a test).
+ *
+ * Status is DERIVED, never the raw `data.status` word (the node status
+ * standard): every node that can show a status (its manifest's `ui.status`,
+ * `statusUiFor`) or that has a run or an outcome carries `status` — a
+ * NodeStatus (idle · queued · running · done · failed · cancelled ·
+ * interrupted, or "unknown" for a malformed outcome) resolved exactly as the
+ * card's pill resolves it (`resolveNodeStatus`: the active run, else the
+ * stored `lastRun`, else the legacy read of an old word, else the orphan rule,
+ * else idle); `lastRun` is the recorded outcome (with the failure text); a
+ * media card carries `mediaReady` (`isMediaReady` — a handle, metadata read,
+ * not broken). So "generating" reads running, and the old "ready" is
+ * `mediaReady: true` (a finished run reads done).
  */
 import type { Edge, Node, Viewport } from "@xyflow/react";
 import type { CompactGraph } from "./schemas";
 import { displayName } from "../canvas/displayName";
+import { handleOf, isMediaReady } from "../kernel/media/pool";
+import { mediaTypeOf } from "../kernel/registry/inspectorSections";
+import { LastRunSchema, type LastRun } from "../kernel/protocol/status";
+import type { RunView } from "../kernel/runs/runRegistry";
+import { statusUiFor } from "../canvas/status/statusUi";
+import { readLegacyStatus, resolveNodeStatus } from "../canvas/status/useNodeStatus";
 
-// FP1-2: `name` (the override), `trim`/`speed`/`mediaDurationSec` (video edits) joined the whitelists; FP1-3: `adjust` (the grade) on media nodes
+/** The live runs graph.get folds in (the app passes the run registry; omitted = no run is live). */
+export interface GraphRuns {
+  activeForNode(nodeId: string): RunView | undefined;
+  getRun(runId: string): RunView | undefined;
+}
+
+// FP1-2: `name` (the override), `trim`/`speed`/`mediaDurationSec` (video edits) joined the whitelists; FP1-3: `adjust` (the grade) on media nodes.
+// The status standard (S4b): the raw `status` / `error` words left the whitelists — `status`, `lastRun` and `mediaReady` are derived per node.
 const WHITELIST: Record<string, readonly string[]> = {
-  asset: ["kind", "name", "status", "durationSec", "mediaDurationSec", "trim", "speed", "adjust", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked", "error"],
+  asset: ["kind", "name", "durationSec", "mediaDurationSec", "trim", "speed", "adjust", "width", "height", "libraryItemId", "origin", "ephemeral", "frameClone", "liked"],
   // v6 (FP1-1): the generator types renamed — the whitelist keys are CANONICAL
   // ids (a pre-migration doc is rewritten at load, so old ids never reach here)
   "flow.imageGen": ["name", "prompt", "model", "aspect", "batch", "refsCollapsed", "lineId", "markId", "label"],
   "flow.videoGen": ["name", "prompt", "videoModel", "mode", "durationSec", "batch", "refsCollapsed", "lineId", "markId", "label"],
-  genImage: ["status", "error", "genId", "batchId", "runId", "prompt", "model", "aspect", "name", "adjust", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
-  genVideo: ["status", "error", "genId", "batchId", "runId", "prompt", "videoModel", "durationSec", "mediaDurationSec", "trim", "speed", "adjust", "aspect", "mode", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
+  genImage: ["genId", "batchId", "runId", "prompt", "model", "aspect", "name", "adjust", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "width", "height"],
+  genVideo: ["genId", "batchId", "runId", "prompt", "videoModel", "durationSec", "mediaDurationSec", "trim", "speed", "adjust", "aspect", "mode", "name", "picked", "liked", "stacked", "dimmed", "seq", "blobKey", "posterKey", "width", "height"],
   text: ["name", "text"],
 };
+
+const NO_RUNS: GraphRuns = { activeForNode: () => undefined, getRun: () => undefined };
+
+/** the derived status fields of one node (empty for a node that shows no status and never ran) */
+function statusFields(n: Node, src: Record<string, unknown>, runs: GraphRuns): { status?: CompactGraph["nodes"][number]["status"]; lastRun?: LastRun; mediaReady?: boolean } {
+  const like = { id: n.id, type: n.type, data: src };
+  const out: { status?: CompactGraph["nodes"][number]["status"]; lastRun?: LastRun; mediaReady?: boolean } = {};
+  if (mediaTypeOf(like) !== null) out.mediaReady = isMediaReady(like);
+  const ui = statusUiFor(n.type);
+  const legacy = readLegacyStatus(src);
+  const run = runs.activeForNode(n.id);
+  const hasMedia = handleOf(src as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null; // the card's own rule (NodeShell) for the orphan read
+  const view = resolveNodeStatus(n.id, run, src.lastRun, { hasMedia, ...(ui.orphan ? { orphan: ui.orphan } : {}), ...(legacy ? { legacy } : {}) }, (id) => runs.getRun(id));
+  const stored = src.lastRun !== undefined ? LastRunSchema.safeParse(src.lastRun) : undefined;
+  const lastRun = stored?.success ? stored.data : !view.live && src.lastRun === undefined ? legacy?.lastRun : undefined;
+  if (ui.pill === "none" && view.status === "idle" && !lastRun) return out;
+  out.status = view.status;
+  if (lastRun) out.lastRun = lastRun;
+  return out;
+}
 
 // one id → node map per call (a result card's display name looks up its parent; 500 cards must not mean 500 scans)
 const indexCache = new WeakMap<Node[], Map<string, Node>>();
@@ -34,6 +80,7 @@ export function compactGraph(
   nodes: Node[],
   edges: Edge[],
   meta: { canvasId: string | null; name: string; rev: number; viewport?: Viewport },
+  runs: GraphRuns = NO_RUNS,
 ): CompactGraph {
   return {
     canvasId: meta.canvasId,
@@ -56,6 +103,7 @@ export function compactGraph(
         ...(height !== undefined ? { height } : {}),
         ...(n.selected ? { selected: true } : {}),
         displayName: displayName({ id: n.id, type: n.type, data: src }, (id) => byId.get(id)).text,
+        ...statusFields(n, src, runs),
         data,
       };
     }),

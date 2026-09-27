@@ -24,7 +24,7 @@
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { handleOf } from "../../kernel/media/pool";
+import { handleOf, isMediaSettled } from "../../kernel/media/pool";
 import { canvasStore } from "../../state/canvasStore";
 import { useApp, type CtxMenuItem } from "../../state/appStore";
 import { getStorage } from "../../storage/storage";
@@ -105,9 +105,10 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
     },
     async ({ nodeId }) => {
       const n = requireNode(nodeId);
-      const d = n.data as { kind?: string; status?: string; name?: string; blobKey?: string; path?: string; ephemeral?: boolean };
+      const d = n.data as { kind?: string; name?: string; blobKey?: string; path?: string; ephemeral?: boolean };
       const isImage = (n.type === "asset" && d.kind === "image") || n.type === "genImage";
-      if (!isImage || d.status !== "ready") throw new KernelError("UNSUPPORTED_NODE", "Only a ready image card can be uploaded to Google Flow.", "");
+      // readiness is the media's facts (R5) — settled here, the handle just below (together: isMediaReady)
+      if (!isImage || !isMediaSettled(n.data as Record<string, unknown>)) throw new KernelError("UNSUPPORTED_NODE", "Only a ready image card can be uploaded to Google Flow.", "");
       const handle = handleOf(d);
       if (!handle) throw new KernelError("NOT_READY", "This card has no bytes to upload.", "");
       const { baseUrl, projectId } = requireConfig();

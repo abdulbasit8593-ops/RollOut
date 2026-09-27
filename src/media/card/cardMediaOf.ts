@@ -17,7 +17,7 @@
 import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { pictureSourceKey, type PictureFrom } from "../../kernel/media/pictureKeys";
-import { handleOf } from "../../kernel/media/pool";
+import { handleOf, isMediaSettled } from "../../kernel/media/pool";
 import type { MediaHandle } from "../../kernel/protocol/media";
 import { adjustOf, isEffective, type AdjustParams } from "../grade/schema";
 import { clipDuration } from "../editSchema";
@@ -48,7 +48,7 @@ export interface CardMediaSource {
   aspect: number | null;
   /** the stored grade when it changes pixels (and the manifest does not opt out); null = draw the plain picture */
   adjust: AdjustParams | null;
-  /** the media is ready to show (no status, or "ready") */
+  /** the media facts are settled (`isMediaSettled`: metadata read, not broken — never a status word); the handle is `clip` / `sound` */
   ready: boolean;
   /** an inline video on hover intent; "none" for a stacked card */
   hover: "video" | "none";
@@ -80,8 +80,7 @@ function derive(node: CardMediaNode): CardMediaSource {
   const wave = ui?.wave ?? kind === "audio";
   // a sound card draws its waveform, never a picture (one manifest serves an asset's every kind)
   const picture = wave && kind === "audio" ? "none" : (ui?.picture ?? defaultPicture(kind));
-  const status = d.status;
-  const ready = status === undefined || status === "ready";
+  const ready = isMediaSettled(d);
   const pictureKey = ready ? pictureSourceKey(d, picture) : null;
   const handle = ready ? handleOf(d as { blobKey?: string; path?: string; ephemeral?: boolean }) : null;
   const clip = kind === "video" ? handle : null;

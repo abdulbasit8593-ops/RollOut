@@ -156,7 +156,7 @@ MediaView holds the single video slot for its surface (`canvas.inspector`, `canv
 | `editor.screenshot` defaults to Shift+S | plain F is "fit everything" (a fixed-table entry that cannot move) | a contextual F |
 | The fullscreen toggle key defaults to Shift+F | plain F is fit-all and the screenshot's home | overloading F by context |
 | In fullscreen plain Left/Right step siblings; the same-key frame-step defaults yield there | stepping through a batch is the viewer's job; users can rebind the frame steps | Alt+arrows for siblings |
-| `isDisplayable` is manifest-driven (media + `status === "ready"` when a status exists) | a plugin's media node gets fullscreen like the built-in cards | a list of showable type ids |
+| `isDisplayable` is manifest-driven (media + `isMediaReady`, or a registered preview) | a plugin's media node gets fullscreen like the built-in cards | a list of showable type ids |
 | `displayName(node)` is the ONE derived name | the header, the viewer, the Navigator and `graph.get` must agree | a `data.name ?? …` chain per caller |
 | Tags and categories live in node data (`tags[]`, `categories[]`) through `node.setTags`, mirrored to the Library twin | a card need not be filed to be tagged; the Library's facets stay the search index | Library-only tags |
 | The Library section shows the full form for EVERY media card; the first commit on an unfiled card files it | the user never meets a "Send to Library" hurdle before describing a clip | a predicate on `libraryItemId`; a separate Send button |

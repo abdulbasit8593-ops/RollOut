@@ -54,7 +54,7 @@ Call `get_state` first — it is the only tool that works with no project open; 
 | Tool | Params | What it returns |
 | --- | --- | --- |
 | `get_state` | — | The kernel snapshot (project, canvas summary, active runs, queue, media stats) + the last 3 failed actions. Never guarded. |
-| `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes), edges with ids. |
+| `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes) plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady` (never the raw `data.status` word), edges with ids. |
 | `list_commands` | — | Every agent-visible command with its JSON-Schema params. |
 | `describe_command` | `name` | One command's full descriptor (title, description, params schema, result schema, availability). |
 | `dispatch` | `name` `params?` | Runs a command — the same path the UI uses. Non-agent-visible commands are `FORBIDDEN`. |

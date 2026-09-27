@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import "../src/canvas/nodeManifests";
-import { isReadyAudio, isReadyVideo, readyVideoPool } from "../src/kernel/media/pool";
+import { isMediaReady, isMediaSettled, isReadyAudio, isReadyImage, isReadyVideo, readyVideoPool } from "../src/kernel/media/pool";
 import { mediaTypeOf, sectionApplies } from "../src/kernel/registry/inspectorSections";
 import { AUDIO_EXTS, isMediaFile, mediaKindOf } from "../src/plugins/library/libraryCore";
 import { buildCanvasSequence, clipInputOfCard, compoundInputOf, linksTo, refreshLinkedCompounds } from "../src/plugins/studio/canvasSequences";
@@ -17,6 +17,40 @@ import { mainTrack } from "../src/plugins/studio/timeline/model";
 
 const audioCard = { id: "a1", type: "py.audio", data: { name: "Clip · audio", kind: "audio", status: "ready", blobKey: "genvid:v1", sourceNodeId: "v1", durationSec: 8, volume: 0.5, muted: true } };
 const video = { id: "v1", type: "genVideo", data: { status: "ready", blobKey: "genvid:v1", durationSec: 8, posterKey: "p:v1" } };
+
+describe("media readiness is a fact, not a word (the status standard R5, rebuild step S4b)", () => {
+  const card = (type: string, data: Record<string, unknown>) => ({ id: "n", type, data });
+  it("isMediaReady = a handle + no needsProbe + not unreadable; the legacy branch lets an old in-flight word veto until S8", () => {
+    // the facts (no status word at all — how S5-S7 writers leave a card)
+    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4" }))).toBe(true);
+    expect(isMediaReady(card("genImage", { blobKey: "genimg:x" }))).toBe(true);
+    expect(isMediaReady(card("asset", { kind: "video", path: "blob:s", ephemeral: true }))).toBe(true);
+    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", needsProbe: true }))).toBe(false);
+    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", unreadable: true }))).toBe(false);
+    expect(isMediaReady(card("asset", { kind: "video" }))).toBe(false); // names no bytes
+    expect(isMediaReady(card("asset", { kind: "video", path: "" }))).toBe(false);
+    // the legacy words (until S8): only the ready word lets the facts decide
+    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", status: "ready" }))).toBe(true);
+    for (const w of ["processing", "error", "queued", "generating", "failed", "cancelled", "idle", "some-plugin-word"]) {
+      expect(isMediaReady(card("genVideo", { blobKey: "genvid:x", status: w })), w).toBe(false);
+    }
+    expect(isMediaReady(card("genVideo", { status: "ready" }))).toBe(false); // the word alone never made media usable
+    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", status: "ready", unreadable: true }))).toBe(false);
+    // settled = the facts without the handle (a mirrored sound card may draw its source's bytes)
+    expect(isMediaSettled({ kind: "audio" })).toBe(true);
+    expect(isMediaSettled({ needsProbe: true })).toBe(false);
+    expect(isMediaSettled(undefined)).toBe(true);
+  });
+  it("isReadyVideo / isReadyAudio / isReadyImage are isMediaReady plus their kind; the Audio card without its video's bytes is not ready", () => {
+    expect(isReadyVideo(card("genVideo", { blobKey: "genvid:x" }))).toBe(true);
+    expect(isReadyVideo(card("asset", { kind: "video", path: "C:/a.mp4", needsProbe: true }))).toBe(false);
+    expect(isReadyImage(card("asset", { kind: "image", path: "C:/a.png" }))).toBe(true);
+    expect(isReadyImage(card("asset", { kind: "image", path: "C:/a.png", unreadable: true }))).toBe(false);
+    expect(isReadyAudio(card("py.audio", { kind: "audio", blobKey: "genvid:v1" }))).toBe(true); // no word needed
+    expect(isReadyAudio(card("py.audio", { kind: "audio", status: "ready" }))).toBe(false); // mirrors nothing yet
+    expect(isReadyAudio(card("asset", { kind: "audio", path: "C:/s.wav", needsProbe: true }))).toBe(false);
+  });
+});
 
 describe("the pool", () => {
   it("a ready audio card is audio (never a video) and rides the pool with kind audio", () => {
