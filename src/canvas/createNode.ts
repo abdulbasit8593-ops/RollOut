@@ -31,7 +31,9 @@
  *   the shell, an installed apiVersion-1 plugin) is returned by IDENTITY: its
  *   stored size and React Flow's measurement stay as they are.
  * - A node whose type is not registered (I20) is returned by identity, byte for
- *   byte.
+ *   byte. The one exception is in memory only: a node that still carries the
+ *   declared `handles` of a type that stopped declaring its geometry while the
+ *   canvas was open loses `handles` + `measured`, so React Flow measures it again.
  * - `node.data` is never touched: not copied, not added to, not rewritten.
  * - Everything is pure and idempotent: normalize(normalize(x)) is normalize(x).
  */
@@ -92,6 +94,18 @@ function sameHandles(a: readonly NodeHandle[] | undefined, b: readonly NodeHandl
 const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 
 /**
+ * A node whose type STOPPED declaring its geometry while the canvas was open (its plugin switched off, or
+ * re-registered without `ui.size`) still carries the declared `handles` and `measured` mirror. React Flow 12.11
+ * re-reads `node.handles` on every change of the node (`parseHandles`), so they would pin its edges to the old
+ * shell ports forever; dropping both makes React Flow measure the placeholder / legacy component once. Only
+ * this file writes `handles`, and a saved node never has them, so this never touches a loaded node (I20).
+ */
+function dropShellCache(node: Node): Node {
+  const { handles: _h, measured: _m, ...rest } = node;
+  return rest as Node;
+}
+
+/**
  * Re-derive one node's geometry from its manifest and data. The SAME object
  * comes back when the type declares no `ui.size`, is not registered, or the
  * derived box and handles already match. An `auto` card's height is its
@@ -100,7 +114,7 @@ const positive = (v: unknown): v is number => typeof v === "number" && Number.is
  */
 export function withGeometry(node: Node, content?: { h: number }): Node {
   const m = getNodeType(node.type);
-  if (!declaresGeometry(m)) return node;
+  if (!declaresGeometry(m)) return node.handles ? dropShellCache(node) : node;
   const data = node.data as Data;
   const auto = resolveSize(m.ui.size, data).mode === "auto";
   const c = content ?? (auto && positive(node.height) ? { h: node.height } : undefined);

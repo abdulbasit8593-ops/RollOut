@@ -617,8 +617,10 @@
   `withGeometry` / `normalizeNodes` to re-derive; tests/nodeStandard.sizes
   greps that no other src file writes `measured` or `handles`). The store
   calls it on `loadDoc` (one write, rev 0), on an `updateNodeData` /
-  `hydrateAsset` patch touching `sizeDeps`, after `mutate`, on duplicate, and
-  on `onNodeTypesChanged` (a background patch, no snapshot). In memory
+  `hydrateAsset` patch touching `sizeDeps`, after `mutate`, on duplicate, on
+  undo / redo, and on `onNodeTypesChanged` (a background patch, no snapshot;
+  a node whose type stops declaring its size drops its in-memory `handles` +
+  `measured`, which React Flow would otherwise re-read on every change). In memory
   `measured` mirrors the declared box (React Flow then measures nothing on
   mount); `handles` only when the type renders on the shell (`ui.size` +
   `ui.header`, `rendersOnShell`); `serialize()` saves neither

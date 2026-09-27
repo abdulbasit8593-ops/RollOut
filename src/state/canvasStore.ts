@@ -253,7 +253,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         return {
           past: s.past.slice(0, -1),
           future: [...s.future, snap(s.nodes, s.edges)],
-          nodes: prev.nodes,
+          nodes: normalizeNodes(prev.nodes), // a snapshot taken before a node type changed its declared size re-derives (N2)
           edges: prev.edges,
         };
       }),
@@ -264,7 +264,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         return {
           future: s.future.slice(0, -1),
           past: [...s.past, snap(s.nodes, s.edges)],
-          nodes: next.nodes,
+          nodes: normalizeNodes(next.nodes),
           edges: next.edges,
         };
       }),

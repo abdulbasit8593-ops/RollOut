@@ -10,7 +10,7 @@
 import type { Node } from "@xyflow/react";
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createNode, handlesFor, rederiveChanged, rendersOnShell, withDataPatch } from "../src/canvas/createNode";
+import { createNode, handlesFor, rederiveChanged, rendersOnShell, withDataPatch, withGeometry } from "../src/canvas/createNode";
 import { getNodeType, registerNodeType, unregisterNodeType } from "../src/kernel/registry/nodeTypes";
 import { PORT, portLayout, sizeFor } from "../src/kernel/registry/nodeGeometry";
 import { armGeometryRenormalize, createCanvasStore } from "../src/state/canvasStore";
@@ -187,6 +187,38 @@ describe("a type (re)registered while the canvas is open re-derives as a backgro
     const after = byId("late");
     unregisterNodeType("geo.late");
     expect(byId("late")).toBe(after);
+  });
+
+  it("a SHELL type switched off: its nodes drop the declared handles + measured (React Flow re-reads node.handles on every change), keep data and box, no snapshot", () => {
+    registerNodeType({ ...GEO_CARD, id: "geo.late" });
+    const { s, st, byId } = store([createNode("geo.late", { x: 0, y: 0 }, { prompt: "p" }, { id: "late" })]);
+    dispose = armGeometryRenormalize(s);
+    const before = byId("late");
+    expect(before.handles).toBeDefined();
+    const past = st().past.length;
+    unregisterNodeType("geo.late");
+    const after = byId("late");
+    expect("handles" in after).toBe(false);
+    expect("measured" in after).toBe(false);
+    expect(after.data).toBe(before.data);
+    expect([after.width, after.height]).toEqual([before.width, before.height]);
+    expect(st().past.length).toBe(past);
+    // idempotent: nothing left to drop
+    expect(withGeometry(after)).toBe(after);
+  });
+
+  it("undo / redo re-derive a snapshot taken before a type declared its size", () => {
+    const { st, byId } = store([{ ...at("late", "geo.late", { width: 1920, height: 1080 }), width: 50, height: 50 }]);
+    st().mutate((d) => {
+      d.nodes = d.nodes.map((n) => ({ ...n, position: { x: 99, y: 99 } }));
+    });
+    registerNodeType({ ...GEO_PIC, id: "geo.late" });
+    st().undo();
+    expectDerived(byId("late"));
+    expect(byId("late").position).toEqual({ x: 10, y: 20 });
+    st().redo();
+    expectDerived(byId("late"));
+    expect(byId("late").position).toEqual({ x: 99, y: 99 });
   });
 
   it("nothing moved → no write", () => {
