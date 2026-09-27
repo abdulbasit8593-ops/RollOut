@@ -1,7 +1,7 @@
 /**
- * The four CORE node types as manifests (the text note declares its card —
- * size, header, status — and renders on the node shell; the others follow in
- * their own family steps) (Phase 6, P6.3/H4/H6/H7; FP1-1 moved
+ * The four CORE node types as manifests (the text note and the media card
+ * declare their cards — size, header, status, media, badges, tags — and
+ * render on the node shell; the result cards follow in their family step) (Phase 6, P6.3/H4/H6/H7; FP1-1 moved
  * the two GENERATORS out — they are built by the gen-kit factory from the
  * provider's catalog and registered by `google-flow-nodes/nodes.ts` as
  * `flow.imageGen`/`flow.videoGen`, with the old ids as one-version aliases).
@@ -10,9 +10,20 @@
 import "./dataTypes";
 import { registerNodeType } from "../kernel/registry/nodeTypes";
 import type { NodeTypeManifest } from "../kernel/protocol/manifests";
-import { NOTE_IN } from "../kernel/protocol/nodeUi";
+import { NOTE_IN, type SimpleSize } from "../kernel/protocol/nodeUi";
 
 const AVG = { fromData: "avgColor", fallback: "#4a4a4a" } as const;
+
+/** a picture card's box (the asset's video / image kinds): today's buckets by the media's width / height, the pending box while it is read */
+const PICTURE_BOX: SimpleSize = {
+  mode: "buckets",
+  ratio: { fromData: ["width", "height"], fallback: 0.5625 },
+  buckets: [
+    { minRatio: 0, w: 172, h: 330 },
+    { minRatio: 1, w: 272, h: 189 },
+  ],
+  pending: { w: 170, h: 236 },
+};
 
 export const CORE_NODE_TYPES: NodeTypeManifest[] = [
   {
@@ -29,8 +40,33 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       description: "A dropped or imported media file (image or video) — the raw material. Feeds generators as a reference or a frame; assets are created by canvas.ingestFiles, never by hand.",
       paramsHint: "data.kind is image|video, data.status processing|ready|error; data.path (disk) or data.blobKey (stored bytes).",
     },
-    // FP1-5: the Import button of the dock (files also drop straight onto the canvas)
-    ui: { component: "AssetNode", minimapColor: AVG, dock: { icon: "Upload", label: "Import", group: "import", order: 90, command: "canvas.importViaPicker" } },
+    ui: {
+      // the node standard (F2a): on the shell. Everything the card shows is the shell's — the picture / hover
+      // video / waveform (CardMedia), the overlay title + duration, the tags, the note / like / stack badges;
+      // AssetLive is its live body (the card's tooltip). No still body: a still card is its picture alone.
+      component: "AssetLive",
+      // today's sizes (owner answer 2): landscape 272x189 / portrait 172x330 by the media's ratio, a card still
+      // being read 170x236; a sound card 300x150
+      size: { mode: "switch", field: "kind", cases: { video: PICTURE_BOX, image: PICTURE_BOX, audio: { mode: "fixed", w: 300, h: 150 } }, default: PICTURE_BOX },
+      header: {
+        variant: "overlay",
+        title: "displayName",
+        chips: [{ id: "duration", fromData: "durationSec", format: "duration", when: { field: "kind", oneOf: ["video", "audio"] } }],
+      },
+      // problems only (a probe that is running, a file that could not be read); the old words through the legacy adapter
+      status: { pill: "problems" },
+      // a video's poster (an image's own bytes when it has no poster) at the card's tier, the clip on hover intent, the grade
+      media: { picture: "poster", hover: "video", grade: true },
+      badges: ["note", "like", "stack"],
+      tags: [
+        { id: "uploaded", label: "uploaded", when: { field: "origin", equals: "uploaded" } },
+        { id: "session", label: "session", when: { field: "ephemeral", truthy: true }, title: "A session file: it is gone when the app restarts" },
+        { id: "dup", label: "dup", tone: "note", when: { field: "dup", truthy: true }, title: "This file is on the canvas already" },
+      ],
+      minimapColor: AVG,
+      // FP1-5: the Import button of the dock (files also drop straight onto the canvas)
+      dock: { icon: "Upload", label: "Import", group: "import", order: 90, command: "canvas.importViaPicker" },
+    },
   },
   {
     id: "genImage",

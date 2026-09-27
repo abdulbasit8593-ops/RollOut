@@ -22,7 +22,7 @@ import { rendersOnShell } from "./createNode";
 import { NodeShell } from "./shell/NodeShell";
 import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "./shell/types";
 import { log } from "../plugins/terminal/store";
-import { AssetNode } from "./nodes/AssetNode";
+import { AssetLive } from "./nodes/AssetNode";
 import { UnknownLive } from "./nodes/UnknownNode";
 import { UnknownStill } from "./nodes/UnknownStill";
 import { GenImageNode } from "./nodes/GenImageNode";
@@ -118,7 +118,7 @@ onNodeTypesChanged(bump);
 
 // the core components, under the names the core manifests use (a card on the
 // shell registers its LIVE body under ui.component and its STILL under ui.still)
-registerNodeComponent("AssetNode", AssetNode);
+registerNodeComponent("AssetLive", AssetLive);
 registerNodeComponent("ImageGenNode", ImageGenNode);
 registerNodeComponent("VideoGenNode", VideoGenNode);
 registerNodeComponent("GenImageNode", GenImageNode);

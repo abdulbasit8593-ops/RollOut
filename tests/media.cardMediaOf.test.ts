@@ -40,12 +40,14 @@ describe("cardMediaOf — every bundled type", () => {
   });
 
   it("asset image: its probed poster, else its own bytes, else colour (a disk original never shows); no hover", () => {
-    expect(of("asset", { kind: "image", status: "ready", path: "c:/a.png", posterKey: "poster:h:i" })).toMatchObject({ kind: "image", picture: "self", pictureKey: "poster:h:i", hover: "none", clip: null });
+    // F2a: the asset manifest declares picture "poster" for every kind — an image's poster, else its own bytes
+    expect(getNodeType("asset")!.ui.media).toEqual({ picture: "poster", hover: "video", grade: true });
+    expect(of("asset", { kind: "image", status: "ready", path: "c:/a.png", posterKey: "poster:h:i" })).toMatchObject({ kind: "image", picture: "poster", pictureKey: "poster:h:i", hover: "none", clip: null });
     expect(of("asset", { kind: "image", status: "ready", path: "blob:y", blobKey: "prompt:img:1" }).pictureKey).toBe("prompt:img:1");
     expect(of("asset", { kind: "image", status: "ready", path: "c:/a.png" }).pictureKey).toBeNull();
   });
 
-  it("asset audio: no picture, the waveform of its sound, no hover", () => {
+  it("asset audio: no picture (a sound card draws its waveform, whatever the manifest's picture says), the waveform of its sound, no hover", () => {
     const a = of("asset", { kind: "audio", status: "ready", path: "c:/a.wav", durationSec: 30, trim: { inSec: 2, outSec: 10 } });
     expect(a).toMatchObject({ kind: "audio", picture: "none", pictureKey: null, wave: true, sound: { src: "file", path: "c:/a.wav" }, clip: null, hover: "none", trim: { inSec: 2, outSec: 10 } });
   });

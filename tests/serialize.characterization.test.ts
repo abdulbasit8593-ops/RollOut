@@ -41,7 +41,8 @@ const NODES = (): Node[] => [
     height: 189,
     measured: { width: 272, height: 189 },
     handles: [{ id: "out", type: "source", position: "right" as never, x: 270, y: 90, width: 6, height: 6 }],
-    data: { name: "clip.mp4", kind: "video", status: "ready", path: "C:/clip.mp4", nested: { keep: [1, "two"] } },
+    // the probed pixel size: the media card's declared box (F2a) is 272x189 for a landscape clip, so the stored box round-trips
+    data: { name: "clip.mp4", kind: "video", status: "ready", path: "C:/clip.mp4", width: 1920, height: 1080, nested: { keep: [1, "two"] } },
   },
   { id: "w1", type: "weather.card", position: { x: 0, y: 500 }, width: 300, height: 200, data: { anything: true } },
 ];

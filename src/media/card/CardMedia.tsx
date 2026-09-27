@@ -17,6 +17,10 @@
  *   card's word strip reads it).
  * The clip URL is resolved only while the card is live (`useMediaUrl` of a
  * handle is allowed here and nowhere else on a card).
+ *
+ * The root carries `data-kind` (video / image / audio — the media the card
+ * shows), so CSS, the smoke and the bench tell the kinds apart without a
+ * node type.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { useApp } from "../../state/appStore";
@@ -87,7 +91,7 @@ export function CardMedia(p: CardMediaProps) {
   const surface = p.surface ?? "canvas.hover";
   if (s.wave && s.kind === "audio") {
     return (
-      <div className={`card-media${p.className ? ` ${p.className}` : ""}`}>
+      <div className={`card-media${p.className ? ` ${p.className}` : ""}`} data-kind="audio">
         <CardWave nodeId={p.nodeId} handle={s.sound} durationSec={s.durationSec ?? 0} trim={s.trim ?? undefined} />
         {p.children}
       </div>
@@ -128,7 +132,7 @@ function CardMediaPicture(p: CardMediaProps & { surface: CardVideoSurface }) {
   useEffect(() => (intent ? () => intent.leave(p.nodeId) : undefined), [intent, p.nodeId]);
 
   return (
-    <div className={`card-media${p.className ? ` ${p.className}` : ""}`} {...handlers}>
+    <div className={`card-media${p.className ? ` ${p.className}` : ""}`} data-kind={s.kind ?? undefined} {...handlers}>
       <CardPictureView model={pic} avgColor={s.avgColor} fit={s.fit} />
       {mounted && clipUrl && <LiveVideo nodeId={p.nodeId} src={clipUrl} poster={pic.shown} surface={p.surface} />}
       {p.children}

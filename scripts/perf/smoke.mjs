@@ -53,13 +53,9 @@ const EXPECTED_FAIL = {
   "ring:flow.videoGen": { step: "F3", reason: BADGE },
   "ring:py.transcript": { step: "F4", reason: BADGE },
   "hover:genVideo": { step: "F2b", reason: "the hover <video> replaces the poster before its first frame is decoded: about 5 blank frames (the shell keeps the picture until requestVideoFrameCallback)" },
-  "hover:asset.video": { step: "F2a", reason: "the hover <video> replaces the poster before its first frame is decoded: about 5 blank frames (CardMedia reveals the video on its first frame)" },
   "box-fit:flow.imageGen": { step: "F3", reason: BADGE },
   "box-fit:flow.videoGen": { step: "F3", reason: BADGE },
   "box-fit:py.transcript": { step: "F4", reason: BADGE },
-  "ports:asset.audio": { step: "F2a", reason: PORT_OFF },
-  "ports:asset.image": { step: "F2a", reason: PORT_OFF },
-  "ports:asset.video": { step: "F2a", reason: PORT_OFF },
   "ports:genImage": { step: "F2b", reason: PORT_OFF },
   "ports:genVideo": { step: "F2b", reason: PORT_OFF },
   "ports:flow.imageGen": { step: "F3", reason: PORT_OFF },
@@ -499,11 +495,18 @@ async function checkHover(subject, id) {
   const target = { x: Math.round((cb.node.l + cb.node.r) / 2), y: Math.round(cb.node.t + (cb.node.b - cb.node.t) * 0.45) };
   const watch = H.bench(`watchNode(${JSON.stringify(id)}, 1500)`);
   await sleep(60);
+  // a person's pointer: onto the card, then a small move (the hover intent ignores the first move after a gesture —
+  // placing the view above is one — so a single synthetic move would never hover a card on the node shell)
   await H.mouseMove(target);
+  await sleep(30);
+  await H.mouseMove({ x: target.x + 3, y: target.y + 2 });
   const states = await watch;
   await neutral();
   const runs = states.runs.map((r) => `${r.state}@${r.fromMs}`).join(" > ");
   record("hover", subject, states.blankFrames === 0, `blank frames ${states.blankFrames}; ${runs}`);
+  // and the hover really plays: a check that never saw the video could not have seen a blank frame either
+  const played = states.runs.find((r) => r.state === "video-frame");
+  record("hover-plays", subject, !!played, played ? `the clip's first frame at ${played.fromMs} ms` : `no video frame within 1.5 s; ${runs}`);
   await sleep(300);
 }
 

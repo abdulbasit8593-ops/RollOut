@@ -213,7 +213,9 @@
   After FP3-0: a generated video's poster is PROVEN before it is stored
   (`src/media/ensurePoster.ts` — decode the provider's thumbnail, else decode
   the clip's first frame locally) and every card picture renders through
-  `PosterImg` (onError → the average colour; never a broken-image glyph);
+  the card media layer's CardPicture (a card on the node shell) or
+  `PosterImg` (a card not on it yet) — onError → the average colour; never a
+  broken-image glyph;
   `--radius-card` is the one radius for `.react-flow__node` / `.asset-card` /
   `.asset-lod`; `view.focusWorkflow` (Ctrl+Space, a KEY_ACTION on the canvas
   surface; the Space hold matches plain Space only) closes every panel and fits the graph;
@@ -546,8 +548,9 @@
   setLayout / setSplit / swapPanes); pane bodies come from StudioView (the
   dock knows nothing about the pool / preview / timeline); the default
   preset is CapCut's. Posters: `src/media/repairPoster.ts` sweeps every ready
-  video card on `canvas.opened` (armed by the app shell) and `PosterImg`'s
-  `onFail` asks for the same repair — a poster is never left empty.
+  video card on `canvas.opened` (armed by the app shell) and a failed card
+  picture (CardPicture's repair need, `PosterImg`'s `onFail`) asks for the
+  same repair — a poster is never left empty.
 - The node status standard, S1 (the canvas rebuild, step L4): runs BEGIN
   QUEUED — `createRun` and `ctx.runs.start` never start themselves; the owner
   calls `started()` when the work really begins (the SDK also starts on the
@@ -631,8 +634,15 @@
   every card whose manifest declares `ui.size` AND `ui.header`
   (`nodeTypesTable` routes by `rendersOnShell`; each family step moves one
   and removes its row from LEGACY_UNTIL_FAMILY in
-  tests/nodeStandard.manifest.test.ts — on it so far: the text note and the
-  I20 placeholder, which is `default`). The text note (F1) is the ONE
+  tests/nodeStandard.manifest.test.ts — on it so far: the text note, the
+  media card and the I20 placeholder, which is `default`). The media card
+  (F2a, `asset`) keeps ONE manifest for video / image / sound (size `switch`
+  on `kind`: today's buckets 272x189 / 172x330, 170x236 until probed, sound
+  300x150); every asset creator goes through `createNode("asset", …)` and
+  `hydrateAsset` takes no size (never re-add `cardSizeFor` or a per-creator
+  literal); its media is CardMedia's (poster / thumb tier, the hover clip
+  revealed on its first frame, the grade, the waveform, the repair) and its
+  like button is the shell's `like` badge. The text note (F1) is the ONE
   measured type (`auto` {220, 72..480}; its live body's root sizes to its
   content) and its text commits `canvas.setNodeParams { text }` once per
   typing pause / blur through `useDraft` (src/ui/useDraft.ts) — one pause =

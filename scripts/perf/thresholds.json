@@ -50,7 +50,7 @@
    ]
   },
   "F2a": {
-   "about": "F2a (asset cards on the shell), prod N=400: hovering an imported video shows no blank frame; its first video frame within the hover intent + 150 ms (the pointer enters 60 ms after the watch starts).",
+   "about": "F2a (asset cards on the shell), prod N=400: hovering an imported video shows no blank frame; its first video frame within the hover intent + 150 ms (the pointer enters 60 ms after the watch starts and moves on by 3 px at once, as a hand does: the hover intent counts from that move).",
    "rules": [
     { "id": "hover-asset", "modes": ["prod-headless-dpr1"], "sizes": [400], "scenarios": ["f_hover_asset"], "metric": "blankFrames", "max": 0 },
     { "id": "hover-asset-first-frame", "modes": ["prod-headless-dpr1"], "sizes": [400], "scenarios": ["f_hover_asset"], "metric": "firstVideoFrameMs", "max": 360 }

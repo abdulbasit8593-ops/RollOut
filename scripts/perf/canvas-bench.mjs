@@ -513,7 +513,10 @@ async function hoverProbe(n, kind, skip) {
   await bench(`start("hover ${kind}")`);
   const watch = bench(`watchNode(${JSON.stringify(pick.id)}, 1600)`);
   await sleep(60);
+  // a person's pointer: onto the card, then at once a small move — the hover intent ignores the first move over a card after a
+  // gesture (the view reset before every scenario is one), so one synthetic move would never hover a card on the node shell
   await H.mouseMove(target);
+  await H.mouseMove({ x: target.x + 3, y: target.y + 2 });
   const states = await watch;
   const frames = await bench("stop()");
   const { frameDeltas, ...frameStats } = frames;
@@ -541,6 +544,7 @@ async function hoverProbe(n, kind, skip) {
     await sleep(60);
     const tMove = Date.now();
     await H.mouseMove(tgt);
+    await H.mouseMove({ x: tgt.x + 3, y: tgt.y + 2 });
     await sleep(1300);
     await page.send("Page.stopScreencast");
     off();
@@ -618,7 +622,7 @@ async function dragCard() {
   await restoreViewport(START_VIEW);
   await goNeutral();
   await sleep(500);
-  let pick = await bench(`pickCard(${JSON.stringify({ types: ["asset"], margin: 140, has: ".asset-image" })})`);
+  let pick = await bench(`pickCard(${JSON.stringify({ types: ["asset"], margin: 140, has: ".asset-image, .card-media[data-kind=image]" })})`);
   if (!pick) pick = await bench(`pickCard(${JSON.stringify({ types: ["asset", "genImage"], margin: 140 })})`);
   if (!pick) return { skipped: "no card with room around it" };
   const at = await bench(`safePoint(${JSON.stringify(pick.id)})`);

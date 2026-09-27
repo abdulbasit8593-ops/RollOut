@@ -106,7 +106,8 @@ export interface CanvasState {
     origin: XYPosition,
     positions?: XYPosition[],
   ) => { nodeId: string; file: DroppedFile }[];
-  hydrateAsset: (nodeId: string, patch: Partial<AssetNodeData>, size?: { width: number; height: number }) => void;
+  /** Patch a media card's data as its probe learns the file (kind, pixel size, poster); the box follows from the manifest (a size field re-derives it). */
+  hydrateAsset: (nodeId: string, patch: Partial<AssetNodeData>) => void;
   commitPrompt: (nodeId: string, prompt: string) => void;
   deleteSelected: () => void;
   /** shallow-remap edges so React Flow revalidates them (v12 drops edges
@@ -309,8 +310,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       );
       const created: { nodeId: string; file: DroppedFile }[] = [];
       const nodes: Node[] = files.map((f, i) => {
-        const id = newId("asset");
-        created.push({ nodeId: id, file: f });
         const data: AssetNodeData = {
           path: f.path,
           name: f.name,
@@ -321,24 +320,23 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           dup: existingPaths.has(f.path) || undefined,
         };
         existingPaths.add(f.path);
-        return withGeometry({ id, type: "asset", position: spots[i], data, width: 170, height: 236 }); // the box is the manifest's once asset declares ui.size (F2a)
+        // F2a: the box is the manifest's (the pending box until the probe knows the pixel size), the ports its port layout
+        const node = createNode("asset", spots[i], data as unknown as Record<string, unknown>);
+        created.push({ nodeId: node.id, file: f });
+        return node;
       });
       set((s) => ({ nodes: [...s.nodes, ...nodes] }));
       return created;
     },
 
-    hydrateAsset: (nodeId, patch, size) => {
+    hydrateAsset: (nodeId, patch) => {
       if (patch.status !== undefined && get().id) {
         const cur = (get().nodes.find((n) => n.id === nodeId)?.data as { status?: string } | undefined)?.status;
         if (cur !== patch.status) eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
       }
       set((s) => ({
-        nodes: s.nodes.map((n) => {
-          if (n.id !== nodeId) return n;
-          // a caller's size stands only for a type that declares none; a declared type re-derives (N2)
-          const next = withDataPatch(size ? { ...n, width: size.width, height: size.height } : n, patch);
-          return size ? withGeometry(next) : next;
-        }),
+        // the box is the manifest's: a patch that touches a size field (kind, width, height) re-derives it (F2a)
+        nodes: s.nodes.map((n) => (n.id === nodeId ? withDataPatch(n, patch) : n)),
       }));
     },
 

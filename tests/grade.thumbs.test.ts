@@ -19,7 +19,7 @@ import { crossOriginFor } from "../src/media/grade/renderer";
 import { adjustHash, defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 import { gradeStats } from "../src/media/grade/gradeStats";
 
-const SOURCES = import.meta.glob("/src/{canvas/nodes/GenImageNode.tsx,canvas/nodes/GenVideoNode.tsx,canvas/nodes/AssetNode.tsx,media/grade/thumbs.ts,media/grade/useGradedPoster.ts,media/MediaView.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/{canvas/nodes/GenImageNode.tsx,canvas/nodes/GenVideoNode.tsx,media/grade/thumbs.ts,media/grade/useGradedPoster.ts,media/MediaView.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 afterEach(() => clearGradedPosters());
 
@@ -112,8 +112,9 @@ describe("crossOriginFor", () => {
 });
 
 describe("the cards and the module in the source", () => {
-  it("the three cards show graded ?? poster through useGradedPoster; MediaView asks CORS for foreign media; thumbs.ts never imports storage (I16)", () => {
-    for (const f of ["/src/canvas/nodes/GenImageNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx", "/src/canvas/nodes/AssetNode.tsx"]) {
+  it("the result cards show graded ?? poster through useGradedPoster; MediaView asks CORS for foreign media; thumbs.ts never imports storage (I16)", () => {
+    // F2a: the media card's grade is CardMedia's graded picture tier (tests/cardMedia.characterization.test.ts)
+    for (const f of ["/src/canvas/nodes/GenImageNode.tsx", "/src/canvas/nodes/GenVideoNode.tsx"]) {
       expect(SOURCES[f], f).toContain("useGradedPoster(");
       expect(SOURCES[f], f).toMatch(/src=\{graded( \?\? |\})/); // FP3-0: through PosterImg (onError → the average colour)
     }

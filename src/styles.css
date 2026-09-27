@@ -290,13 +290,6 @@ kbd {
   background: var(--overlay-72); color: var(--text-dim);
   padding: 1px 6px; border-radius: 5px; text-transform: uppercase;
 }
-.asset-card .flag.dup { left: auto; right: 6px; color: var(--note); }
-.asset-card.pending, .asset-card.broken {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 8px; color: var(--text-dim); padding: 10px; text-align: center;
-}
-.asset-card.broken { color: var(--danger); border-color: rgba(229, 99, 110, 0.6); }
-.asset-card .small-name { font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
 .asset-lod { width: 100%; height: 100%; border-radius: var(--radius-card); }
 /* the card media layer (src/media/card/): ONE persistent picture over the card colour, the hover video above it
    at opacity 0 until its first decoded frame, the colour tier hiding the same <img> (never unmounting it) */
@@ -617,9 +610,6 @@ html, body { touch-action: pan-x pan-y; }
 .ctx-menu button:hover { background: var(--panel-3); color: var(--text-bright); }
 .ctx-menu button.danger { color: #ff9c95; }
 .ctx-menu button.danger:hover { background: #2a1c1c; color: var(--danger-2); }
-
-/* stacked flags don't collide */
-.asset-card .flag.session { top: 26px; }
 
 /* wider connection-in-progress line to match the edges */
 .react-flow__connection-path { stroke: var(--image); stroke-width: 2.4; }
@@ -3050,11 +3040,6 @@ body.has-canvas-timeline .dock { display: none; }
 .py-audio-vol { font-family: var(--font-mono); color: var(--text-dim); }
 .py-audio.gone { opacity: 0.7; }
 .py-chip.muted { color: var(--danger); border-color: var(--danger); }
-/* an audio asset (a sound file from the Library) */
-.audio-tile { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, var(--panel-2) 0%, var(--bg-deep) 75%); }
-.audio-tile-wave { position: absolute; left: 0; right: 0; top: 22%; height: 56%; width: 100%; color: var(--wave); }
-.audio-tile-mark { position: absolute; left: 10px; top: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; color: var(--text-faint); }
-.asset-audio .asset-card { background: var(--bg-deep); }
 /* the Library's sound tile */
 .lib-audio-tile { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, var(--panel-2) 0%, var(--bg-deep) 75%); color: var(--text-dim); }
 .lib-audio-bars { position: absolute; left: 10%; right: 10%; top: 25%; height: 50%; display: flex; align-items: center; gap: 2px; }
@@ -3308,6 +3293,11 @@ body.has-canvas-timeline .dock { display: none; }
 .ns-tag { padding: 1px 6px; border-radius: var(--radius-pill); background: var(--badge-bg); color: var(--text-soft); font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .ns-tag[data-tone="accent"] { color: var(--accent); }
 .ns-tag[data-tone="muted"] { color: var(--text-faint); }
+.ns-tag[data-tone="note"] { color: var(--note); }
+.ns-tag[data-tone="danger"] { color: var(--danger); }
+/* the media card (F2a): its live body is only its tooltip; a sound card's overlay header names it, so the wave's AUDIO mark gives its corner to the tags */
+.asset-live { position: absolute; inset: 0; }
+.ns-h-overlay .card-wave-mark { display: none; }
 /* still pieces (stillBodies.tsx) */
 .ns-still-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--text); }
 .ns-still-text.is-muted { color: var(--text-muted); }

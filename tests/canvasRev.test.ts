@@ -103,7 +103,7 @@ describe("rev moves exactly once per content write", () => {
       st().mutate((d) => ({ nodes: d.nodes.map((n) => (n.id === "a" ? { ...n, selected: true, data: { text: "x" } } : { ...n, selected: false })), edges: d.edges }), { snapshot: false })],
     ["a resize (dimensions with setAttributes writes width / height)", (st) =>
       st().onNodesChange([{ type: "dimensions", id: "c", dimensions: { width: 300, height: 200 }, setAttributes: true }])],
-    ["a hydration (status + size)", (st) => st().hydrateAsset("c", { status: "ready" } as never, { width: 272, height: 189 })],
+    ["a hydration (status + pixel size: the box re-derives)", (st) => st().hydrateAsset("c", { status: "ready", width: 1920, height: 1080 } as never)],
     ["a prompt commit", (st) => st().commitPrompt("a", "a new prompt")],
     ["a rename", (st) => st().rename("Renamed")],
     ["an edge removal", (st) => st().onEdgesChange([{ type: "remove", id: "e2" }])],

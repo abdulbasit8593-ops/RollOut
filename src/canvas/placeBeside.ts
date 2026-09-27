@@ -5,7 +5,7 @@
  * freeze frame beside its clip. One undo step.
  */
 import { canvasStore } from "../state/canvasStore";
-import { newId } from "../utils/ids";
+import { createNode } from "./createNode";
 import type { AssetKind, ProviderMediaRef } from "../types";
 
 export interface BesideSpec {
@@ -27,14 +27,32 @@ export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec): string
   const cs = canvasStore.getState();
   const src = cs.nodes.find((n) => n.id === sourceNodeId);
   if (!src) return null;
+  // the new card's box is its manifest's (createNode — F2a); only the placement below reads sizes
+  const card = createNode(
+    "asset",
+    { x: 0, y: 0 },
+    {
+      kind: spec.kind,
+      status: "ready",
+      name: spec.name,
+      path: "",
+      blobKey: spec.blobKey,
+      ...(spec.posterKey ? { posterKey: spec.posterKey } : {}),
+      ...(spec.width ? { width: spec.width } : {}),
+      ...(spec.height ? { height: spec.height } : {}),
+      ...(spec.durationSec !== undefined ? { durationSec: spec.durationSec } : {}),
+      ...(spec.avgColor ? { avgColor: spec.avgColor } : {}),
+      ...(spec.provider ? { provider: spec.provider } : {}),
+      ...(spec.origin ? { origin: spec.origin } : {}),
+    },
+    { selected: true },
+  );
   const size = (n: typeof src, key: "width" | "height", fb: number) => (n.measured?.[key] as number | undefined) ?? (typeof n[key] === "number" ? (n[key] as number) : fb);
   const sw = size(src, "width", 200);
-  const sh = size(src, "height", 300);
-  const ar = spec.width && spec.height ? spec.width / spec.height : sw / sh;
-  const nh = sh;
-  const nw = Math.min(720, Math.max(110, Math.round(nh * ar)));
+  const nw = size(card, "width", 200);
+  const nh = size(card, "height", 300);
   const bandTop = src.position.y - 40;
-  const bandBottom = src.position.y + nh + 40;
+  const bandBottom = src.position.y + Math.max(nh, size(src, "height", 300)) + 40;
   let x = src.position.x + sw + 28;
   for (const n of cs.nodes) {
     if (n.id === src.id) continue;
@@ -44,38 +62,13 @@ export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec): string
     const right = n.position.x + w;
     if (right > x - 24 && n.position.x < x + nw + 4000) x = Math.max(x, right + 24);
   }
-  const id = newId("asset");
   cs.snapshot();
   cs.mutate(
     (d) => ({
       edges: d.edges,
-      nodes: [
-        ...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
-        {
-          id,
-          type: "asset",
-          position: { x, y: src.position.y },
-          width: nw,
-          height: nh,
-          selected: true,
-          data: {
-            kind: spec.kind,
-            status: "ready",
-            name: spec.name,
-            path: "",
-            blobKey: spec.blobKey,
-            ...(spec.posterKey ? { posterKey: spec.posterKey } : {}),
-            ...(spec.width ? { width: spec.width } : {}),
-            ...(spec.height ? { height: spec.height } : {}),
-            ...(spec.durationSec !== undefined ? { durationSec: spec.durationSec } : {}),
-            ...(spec.avgColor ? { avgColor: spec.avgColor } : {}),
-            ...(spec.provider ? { provider: spec.provider } : {}),
-            ...(spec.origin ? { origin: spec.origin } : {}),
-          },
-        },
-      ],
+      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { ...card, position: { x, y: src.position.y } }],
     }),
     { snapshot: false },
   );
-  return id;
+  return card.id;
 }

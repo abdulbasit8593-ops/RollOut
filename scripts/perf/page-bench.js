@@ -268,9 +268,14 @@
       visible++;
       const imgs = n.querySelectorAll("img");
       const lod = n.querySelector(".asset-lod");
-      const hasMedia = n.querySelector(".asset-card, .genimg, .asset-lod, .still-media");
+      const hasMedia = n.querySelector(".asset-card, .genimg, .asset-lod, .still-media, .card-media");
       if (!hasMedia) {
         painted++; // generators / notes: mounted = painted
+        continue;
+      }
+      // the node shell's media layer: a waveform and the colour tier (far zoom) are what the card means to show
+      if (n.querySelector(".card-wave, .card-pic[data-tier=color]")) {
+        painted++;
         continue;
       }
       if (imgs.length === 0) {
@@ -366,7 +371,7 @@
       const id = n.getAttribute("data-id");
       if (skipIds.includes(id)) continue;
       const isGen = n.classList.contains("react-flow__node-genVideo");
-      const isAssetVideo = n.classList.contains("react-flow__node-asset") && n.querySelector(".asset-video .asset-card:not(.pending):not(.broken), .still-root[data-kind=video]");
+      const isAssetVideo = n.classList.contains("react-flow__node-asset") && n.querySelector(".asset-video .asset-card:not(.pending):not(.broken), .still-root[data-kind=video], .card-media[data-kind=video]");
       if (kind === "generated" ? !isGen : !isAssetVideo) continue;
       if (!n.querySelector("img")) continue;
       const r = n.getBoundingClientRect();
@@ -391,9 +396,12 @@
     const img = n.querySelector("img");
     const imgOk = !!(img && img.complete && img.naturalWidth > 0);
     if (v) {
-      if (v.readyState >= 2) return { s: "video-frame", el: n };
+      // the node shell's hover video (CardMedia's .card-live) shows only once revealed on its first decoded frame
+      const revealed = !v.classList.contains("card-live") || v.hasAttribute("data-shown");
+      if (v.readyState >= 2 && revealed) return { s: "video-frame", el: n };
       return { s: imgOk ? "video-loading+poster" : "video-no-frame(blank)", el: n };
     }
+    if (n.querySelector(".card-pic[data-tier=color]")) return { s: "flat-colour", el: n }; // the shell's colour tier hides a kept picture
     if (imgOk) return { s: "poster", el: n };
     if (img) return { s: "img-not-decoded(blank)", el: n };
     if (n.querySelector(".asset-lod")) return { s: "flat-colour", el: n };

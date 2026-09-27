@@ -29,11 +29,11 @@ import { armBundledNodeTypes, type ArmedBundle } from "./fixtures/bundledNodeTyp
 
 /**
  * The bundled types whose family step has not moved them onto the shell yet
- * (F2a asset, F2b genImage / genVideo, F3 the generators, F4 the
- * python-models cards, F5 the sequence card; F1 moved the text note). Remove
+ * (F2b genImage / genVideo, F3 the generators, F4 the python-models
+ * cards, F5 the sequence card; F1 moved the text note, F2a the media card). Remove
  * a row in the commit that declares the type's ui.size + ui.header + ui.status.
  */
-const LEGACY_UNTIL_FAMILY = ["asset", "genImage", "genVideo", "flow.imageGen", "flow.videoGen", "py.audio", "py.transcribe", "py.transcript", "seq.sequence"];
+const LEGACY_UNTIL_FAMILY = ["genImage", "genVideo", "flow.imageGen", "flow.videoGen", "py.audio", "py.transcribe", "py.transcript", "seq.sequence"];
 
 let bundle: ArmedBundle;
 beforeAll(async () => {

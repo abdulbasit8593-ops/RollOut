@@ -405,9 +405,6 @@ export function configureProbe(patch: Partial<typeof probeDeps>): void {
 /** The cache key of a file — also the tail of its shared poster key. */
 const probeCacheKeyOf = (path: string, ident: { size: number; mtime: number }) => probeCacheKey(path, ident.size, ident.mtime);
 
-/** Card size from the media shape (the placeholder grid is shape-blind). */
-const cardSizeFor = (width: number, height: number) => (width >= height ? { width: 272, height: 189 } : { width: 172, height: 330 });
-
 /** size + mtime for the cache key: the browser File already knows them; a disk path is stat-ed once; session blobs never cache. */
 async function identify(file: DroppedFile): Promise<{ size: number; mtime: number } | null> {
   if (file.ephemeral) return null; // FIRST: a session blob URL is new every session and every re-drop — a cache row could never hit (review M1)
@@ -458,8 +455,7 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
             canvasStore.getState().hydrateAsset(
               nodeId,
               { status: "ready", durationSec: m.durationSec, width: m.width, height: m.height, posterKey: hit.posterKey, avgColor: m.avgColor },
-              cardSizeFor(m.width ?? 1, m.height ?? 1),
-            );
+            ); // the card's box follows from width / height (the asset manifest's size rule)
             term.debug("ingest", `cache hit ${file.name} — no decoder touched`, undefined, ctx);
             eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: true }, ctx);
             safeTransition(run.runId, "done");
@@ -496,7 +492,6 @@ export function enqueueProbe(created: { nodeId: string; file: DroppedFile }[]): 
           canvasStore.getState().hydrateAsset(
             nodeId,
             { status: "ready", durationSec: result.durationSec, width: result.width, height: result.height, posterKey, avgColor: result.avgColor },
-            cardSizeFor(result.width, result.height),
           );
           if (joined) term.debug("ingest", `${file.name} shared an in-flight probe`, undefined, ctx);
           eventHub.emit("ingest.probed", { nodeId, ok: true, ms: Math.round(performance.now() - t0), cached: false }, ctx);

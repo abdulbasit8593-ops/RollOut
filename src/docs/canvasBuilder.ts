@@ -19,6 +19,7 @@ import { migrateDoc } from "../storage/migrations";
 import { SCHEMA_VERSION, type CanvasDoc, type VideoModelId } from "../types";
 import { newId } from "../utils/ids";
 import { canvasStore } from "../state/canvasStore";
+import { createNode } from "../canvas/createNode";
 import { refreshTabs, saveNow } from "../state/controller";
 import { libraryAccess } from "../state/libraryAccess"; // FP1-6: the Library is a plugin — Documents reads it through the seam
 import type { LibraryItem, LibraryRoot } from "../kernel/protocol/libraryTypes";
@@ -161,7 +162,8 @@ function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; adde
   return { nodes: next, added, updated, removed };
 }
 
-function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; added: number; updated: number; removed: number } {
+/** Reconcile the B-Rolls canvas with the document's clip specs (exported for the node-standard sizes test). */
+export function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; added: number; updated: number; removed: number } {
   const byStamp = new Map<string, Node>();
   for (const n of existing) {
     const st = (n.data as { markId?: string }).markId;
@@ -210,13 +212,9 @@ function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; 
         data: { prompt: sp.prompt, model: defaultImageModelId(), aspect: "9:16", batch: 1, markId: sp.markId },
       } as Node);
     } else {
-      flat.push({
-        id: newId("asset"),
-        type: "asset",
-        position,
-        width: 176,
-        height: 313,
-        data: {
+      // a media card whose box is its manifest's (createNode — F2a)
+      flat.push(
+        createNode("asset", position, {
           kind: sp.mediaKind ?? "video",
           name: sp.name,
           path: sp.path,
@@ -227,8 +225,8 @@ function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: Node[]; 
           width: sp.width,
           height: sp.height,
           markId: sp.markId,
-        },
-      } as Node);
+        }),
+      );
     }
   });
   return { nodes: flat, added, updated, removed: removed + flippedRemovals };

@@ -10,7 +10,7 @@ import { useLibrary } from "./libraryStore";
 import { absolutePath } from "./libraryCore";
 import type { LibraryItem } from "./types";
 import type { FrameSpec } from "../../canvas/frameAssign";
-import { newId } from "../../utils/ids";
+import { createNode } from "../../canvas/createNode";
 import { getRf } from "../../canvas/rfInstance";
 
 /** A Library item as a FrameSpec: the absolute path is found by walking its locations against the roots. */
@@ -37,45 +37,36 @@ export function addItemToCanvas(item: LibraryItem): string {
   const spec = specOfItem(item);
   const isImage = (item.mediaKind ?? "video") === "image";
   const isAudio = item.mediaKind === "audio";
-  const h = isAudio ? 150 : 300;
-  const ar = item.width && item.height ? item.width / item.height : 9 / 16;
-  const w = isAudio ? 300 : Math.min(560, Math.max(110, Math.round(h * ar)));
   const rf = getRf();
   const center = rf ? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) : { x: 200, y: 200 };
   const store = canvasStore.getState();
-  const pos = cascadeFrom(center, store.nodes);
-  const id = newId("asset");
+  // the card's box is the media card manifest's (createNode — the node standard)
+  const node = createNode(
+    "asset",
+    cascadeFrom(center, store.nodes),
+    {
+      kind: isAudio ? "audio" : isImage ? "image" : "video",
+      status: "ready",
+      libraryItemId: item.id,
+      name: item.name,
+      path: spec.path,
+      blobKey: item.mediaBlobKey,
+      posterKey: item.posterKey,
+      width: item.width,
+      height: item.height,
+      durationSec: item.durationSec,
+    },
+    { selected: true },
+  );
   store.snapshot();
   store.mutate(
     (d) => ({
-      nodes: [
-        ...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
-        {
-          id,
-          type: "asset",
-          position: pos,
-          width: w,
-          height: h,
-          selected: true,
-          data: {
-            kind: isAudio ? "audio" : isImage ? "image" : "video",
-            status: "ready",
-            libraryItemId: item.id,
-            name: item.name,
-            path: spec.path,
-            blobKey: item.mediaBlobKey,
-            posterKey: item.posterKey,
-            width: item.width,
-            height: item.height,
-            durationSec: item.durationSec,
-          },
-        } as never,
-      ],
+      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node],
       edges: d.edges,
     }),
     { snapshot: false },
   );
-  return id;
+  return node.id;
 }
 
 export interface ScreenshotPlacement {
@@ -92,18 +83,29 @@ export interface ScreenshotPlacement {
  * The node-insert half of takeScreenshot: an image asset in a ROW to the
  * right of the source video node (next free slot, never a stack). Returns
  * the node id, or null when the source video is not on the open canvas.
- * Phase 2: the id comes from newId (C18).
+ * Phase 2: the id comes from newId (C18) — through createNode, which also gives the card its declared box.
  */
 export function placeScreenshotNode(p: ScreenshotPlacement): string | null {
   const cs = canvasStore.getState();
   const srcNode = cs.nodes.find((n) => (n.data as { libraryItemId?: string }).libraryItemId === p.sourceItemId);
   if (!srcNode) return null;
+  // the shot's box is the media card manifest's (createNode — the node standard); only the placement reads sizes
+  const node = createNode("asset", { x: 0, y: 0 }, {
+    kind: "image",
+    status: "ready",
+    name: p.name,
+    path: "",
+    blobKey: `libmedia:${p.itemId}`,
+    width: p.width,
+    height: p.height,
+    libraryItemId: p.itemId,
+  });
   const w = srcNode.measured?.width ?? (typeof srcNode.width === "number" ? srcNode.width : 200);
-  const ar = p.width / p.height;
-  const nh = (srcNode.measured?.height as number | undefined) ?? (typeof srcNode.height === "number" ? srcNode.height : 300);
-  const nw = Math.min(720, Math.max(110, Math.round(nh * ar)));
+  const nw = typeof node.width === "number" ? node.width : 200;
+  const nh = typeof node.height === "number" ? node.height : 300;
+  const sh = (srcNode.measured?.height as number | undefined) ?? (typeof srcNode.height === "number" ? srcNode.height : 300);
   const bandTop = srcNode.position.y - 40;
-  const bandBottom = srcNode.position.y + nh + 40;
+  const bandBottom = srcNode.position.y + Math.max(nh, sh) + 40;
   let x = srcNode.position.x + w + 28;
   for (const n of cs.nodes) {
     if (n.id === srcNode.id) continue;
@@ -112,33 +114,13 @@ export function placeScreenshotNode(p: ScreenshotPlacement): string | null {
     const right = n.position.x + ((n.measured?.width as number) ?? (typeof n.width === "number" ? n.width : 200));
     if (right > x - 24 && n.position.x < x + nw + 4000) x = Math.max(x, right + 24);
   }
-  const id = newId("asset");
   cs.snapshot();
   cs.mutate(
     (d) => ({
-      nodes: [
-        ...d.nodes,
-        {
-          id,
-          type: "asset",
-          position: { x, y: srcNode.position.y },
-          width: nw,
-          height: nh,
-          data: {
-            kind: "image",
-            status: "ready",
-            name: p.name,
-            path: "",
-            blobKey: `libmedia:${p.itemId}`,
-            width: p.width,
-            height: p.height,
-            libraryItemId: p.itemId,
-          },
-        } as never,
-      ],
+      nodes: [...d.nodes, { ...node, position: { x, y: srcNode.position.y } }],
       edges: d.edges,
     }),
     { snapshot: false },
   );
-  return id;
+  return node.id;
 }

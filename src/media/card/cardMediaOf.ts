@@ -77,7 +77,9 @@ function derive(node: CardMediaNode): CardMediaSource {
   const d = node.data ?? {};
   const ui = getNodeType(node.type)?.ui.media;
   const kind = mediaTypeOf({ id: node.id, type: node.type, data: d });
-  const picture = ui?.picture ?? defaultPicture(kind);
+  const wave = ui?.wave ?? kind === "audio";
+  // a sound card draws its waveform, never a picture (one manifest serves an asset's every kind)
+  const picture = wave && kind === "audio" ? "none" : (ui?.picture ?? defaultPicture(kind));
   const status = d.status;
   const ready = status === undefined || status === "ready";
   const pictureKey = ready ? pictureSourceKey(d, picture) : null;
@@ -105,7 +107,7 @@ function derive(node: CardMediaNode): CardMediaSource {
     adjust: graded && isEffective(graded) ? graded : null,
     ready,
     hover: d.stacked === true || !clip ? "none" : hoverWanted,
-    wave: ui?.wave ?? kind === "audio",
+    wave,
     fit: ui?.fit ?? "cover",
     repair: kind === "video" && blobKey && posterKey ? { blobKey, posterKey } : null,
   };

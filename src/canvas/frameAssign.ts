@@ -12,7 +12,8 @@ import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import type { Edge, Node } from "@xyflow/react";
 import { refEdge } from "./edgeRules";
-import { capacityConflicts } from "../kernel/registry/nodeTypes";
+import { capacityConflicts, getNodeType } from "../kernel/registry/nodeTypes";
+import { createNode, declaresGeometry } from "./createNode";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
 
@@ -44,15 +45,17 @@ export function assignFrame(sourceId: string, slot: "first" | "last") {
       let nodes = [...d.nodes];
       let edges = [...d.edges];
       for (const gen of gens) {
-        // a per-generator duplicate, wired into the slot
-        const clone: Node = {
-          id: newId(source.type === "genImage" ? "genimg" : "asset"),
-          type: source.type,
-          position: { x: gen.position.x - 216, y: gen.position.y + (slot === "first" ? -4 : 156) },
-          width: typeof source.width === "number" ? source.width : 176,
-          height: typeof source.height === "number" ? source.height : 313,
-          data: { ...source.data, selected: false, stacked: false, dimmed: false, genId: undefined, frameClone: true },
-        } as Node;
+        // a per-generator duplicate, wired into the slot; its box is its manifest's (createNode — F2a)
+        const born = createNode(
+          source.type ?? "asset",
+          { x: gen.position.x - 216, y: gen.position.y + (slot === "first" ? -4 : 156) },
+          { ...source.data, selected: false, stacked: false, dimmed: false, genId: undefined, frameClone: true },
+          { id: newId(source.type === "genImage" ? "genimg" : "asset") },
+        );
+        // a type that does not declare its box yet (the result cards until their family step) keeps its source's size
+        const clone: Node = declaresGeometry(getNodeType(born.type))
+          ? born
+          : { ...born, width: typeof source.width === "number" ? source.width : 176, height: typeof source.height === "number" ? source.height : 313 };
         const next = refEdge(clone.id, gen.id, slot);
         // out with the old assignment (and its dock-made duplicate), then in with the new
         ({ nodes, edges } = evictSlot(next, gen, nodes, edges));
@@ -92,16 +95,11 @@ export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "i
       let nodes = [...d.nodes];
       let edges = [...d.edges];
       for (const gen of gens) {
-        const clone: Node = {
-          id: newId("asset"),
-          type: "asset",
-          position: {
-            x: gen.position.x - 216,
-            y: gen.position.y + (slot === "first" ? -4 : slot === "last" ? 156 : 316),
-          },
-          width: spec.width && spec.height ? Math.min(360, Math.max(100, Math.round((176 * spec.width) / spec.height))) : 176,
-          height: 176,
-          data: {
+        // an image card whose box is the manifest's (createNode — F2a)
+        const clone = createNode(
+          "asset",
+          { x: gen.position.x - 216, y: gen.position.y + (slot === "first" ? -4 : slot === "last" ? 156 : 316) },
+          {
             kind: "image",
             status: "ready",
             name: spec.name,
@@ -112,7 +110,7 @@ export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "i
             height: spec.height,
             frameClone: true,
           },
-        } as Node;
+        );
         const next = slot === "ingredient" ? refEdge(clone.id, gen.id) : refEdge(clone.id, gen.id, slot);
         // a frame slot holds one edge: the previous occupant (and its clone) leaves; an ingredient just joins
         if (slot !== "ingredient") ({ nodes, edges } = evictSlot(next, gen, nodes, edges));

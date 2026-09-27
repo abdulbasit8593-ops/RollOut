@@ -127,12 +127,13 @@ describe("the store re-derives on every path", () => {
     expect(byId("g").measured).toBeUndefined();
   });
 
-  it("hydrateAsset: a caller's size stands only for a type that declares none", () => {
+  it("hydrateAsset: the probe's pixel size re-derives a declared box; an undeclared type keeps its size (F2a: the caller passes no size)", () => {
     const { st, byId } = store([createNode("geo.pic", { x: 0, y: 0 }, {}, { id: "p" }), { ...at("q", "geo.plain", {}), width: 170, height: 236 }]);
-    st().hydrateAsset("p", { width: 1920, height: 1080 } as never, { width: 1, height: 1 });
+    st().hydrateAsset("p", { width: 1920, height: 1080 } as never);
     expectDerived(byId("p"));
-    st().hydrateAsset("q", {}, { width: 272, height: 189 });
-    expect([byId("q").width, byId("q").height]).toEqual([272, 189]);
+    expect(byId("p").width).toBe(272);
+    st().hydrateAsset("q", { width: 1920, height: 1080 } as never);
+    expect([byId("q").width, byId("q").height]).toEqual([170, 236]);
   });
 
   it("duplicateSelected: clones carry the derived geometry", () => {
@@ -155,7 +156,7 @@ describe("the store re-derives on every path", () => {
     expect(rederiveChanged(prev, next)).toBe(next);
   });
 
-  it("the bundled creators of undeclared families are untouched; the text note (F1) is derived", () => {
+  it("the bundled creators of undeclared families are untouched; the text note (F1) and the media card (F2a) are derived", () => {
     const { st, byId } = store();
     const g = st().addGenNode("flow.imageGen", { x: 0, y: 0 });
     expect(byId(g).width).toBe(380);
@@ -164,7 +165,8 @@ describe("the store re-derives on every path", () => {
     expectDerived(byId(t)); // every text creator: tests/nodeStandard.sizes.text.test.ts
     expect([byId(t).width, byId(t).height]).toEqual([220, 72]);
     const [{ nodeId }] = st().addAssetPlaceholders([{ path: "C:/a.mp4", name: "a.mp4" } as never], { x: 0, y: 400 });
-    expect([byId(nodeId).width, byId(nodeId).height, byId(nodeId).measured]).toEqual([170, 236, undefined]);
+    expectDerived(byId(nodeId)); // every media card creator: tests/nodeStandard.sizes.media.test.ts
+    expect([byId(nodeId).width, byId(nodeId).height]).toEqual([170, 236]);
   });
 });
 

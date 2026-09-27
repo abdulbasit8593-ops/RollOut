@@ -13,7 +13,7 @@ import { KEY_ACTIONS } from "../src/shortcuts/keymap";
 import { DEFAULT_TOKENS } from "../src/theme/themes";
 import { readFileSync } from "node:fs";
 
-const SOURCES = import.meta.glob("/src/{canvas/TabsBar.tsx,canvas/nodes/GenVideoNode.tsx,canvas/nodes/GenImageNode.tsx,canvas/nodes/AssetNode.tsx,canvas/ToolsRail.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/{canvas/TabsBar.tsx,canvas/nodes/GenVideoNode.tsx,canvas/nodes/GenImageNode.tsx,canvas/ToolsRail.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 function bus() {
   const b = createCommandBus();
@@ -36,7 +36,8 @@ describe("proven posters (generated videos)", () => {
     expect(none.poster.size).toBe(0);
   });
   it("every card picture goes through PosterImg (an onError fallback to the average colour — never the broken-image glyph)", () => {
-    for (const f of ["/src/canvas/nodes/GenVideoNode.tsx", "/src/canvas/nodes/GenImageNode.tsx", "/src/canvas/nodes/AssetNode.tsx"]) {
+    // F2a: the media card shows its picture through CardMedia's CardPicture (the colour on error, a repair for a video) — tests/cardMedia.characterization.test.ts
+    for (const f of ["/src/canvas/nodes/GenVideoNode.tsx", "/src/canvas/nodes/GenImageNode.tsx"]) {
       expect(SOURCES[f], f).toContain("<PosterImg");
       expect(SOURCES[f].match(/<img className="poster" src=\{(graded|posterUrl|url)/g) ?? [], f).toEqual([]);
     }
