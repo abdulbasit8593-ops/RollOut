@@ -9,9 +9,14 @@
  * MOVE RULE: when FP1-1 relocates src/gen/* into src/plugins/gen-kit/, the
  * ONLY edit this file may receive is repointing the `seams` import block.
  * Every assertion must stay green, unmodified, through the whole split.
+ * (The node status standard S6 changed the contract on purpose: a result
+ * card is born status-free, its live state is its run's and its outcome is
+ * `lastRun` — the status assertions below read those.)
  */
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { runRegistry } from "../src/kernel/runs/runRegistry";
@@ -48,7 +53,9 @@ beforeEach(() => {
   runRegistry.reset();
   useProjects.setState({ activeId: "p-char" }); // availableWhen: canvasOpen = project + loaded doc
   canvasStore.getState().loadDoc(doc());
+  armNodeOutcomeSink(); // the one terminal writer's app sink (initApp arms it in the app)
 });
+afterEach(() => configureNodeOutcomeSink(null));
 
 describe("batches create result cards (the kit contract)", () => {
   it("a batch of 3 yields 3 ready genImage cards, each on a non-deletable result edge, laid out right of the generator", async () => {
@@ -62,7 +69,8 @@ describe("batches create result cards (the kit contract)", () => {
     const gen = nodes().find((n) => n.id === genId)!;
     for (const card of cards) {
       const d = card.data as GenImageData;
-      expect(d.status).toBe("ready");
+      expect(d).not.toHaveProperty("status");
+      expect(d.lastRun).toMatchObject({ status: "done", kind: "gen.image" });
       expect(d.blobKey).toBeTruthy();
       const e = edges().find((x) => x.source === genId && x.target === card.id)!;
       expect((e.data as FlowEdgeData).kind).toBe("result");
@@ -91,7 +99,8 @@ describe("batches create result cards (the kit contract)", () => {
     expect(vids).toHaveLength(2);
     for (const v of vids) {
       const d = v.data as GenVideoData;
-      expect(d.status).toBe("ready");
+      expect(d).not.toHaveProperty("status");
+      expect(d.lastRun).toMatchObject({ status: "done", kind: "gen.video" });
       expect(d.durationSec).toBe(6);
       expect(d.blobKey).toBeTruthy();
       expect(d.posterKey).toBeTruthy();
@@ -103,7 +112,7 @@ describe("batches create result cards (the kit contract)", () => {
 });
 
 describe("gen.run over the bus (placeholder transport, no instant flag)", () => {
-  it("resolves once the cards EXIST (queued/generating), and run.cancel {nodeId} cancels a card", async () => {
+  it("resolves once the cards EXIST (their run live, or already settled), and run.cancel {nodeId} cancels a card", async () => {
     const genId = await addGenerator("imageGen");
     await ok("canvas.setNodeParams", { nodeIds: [genId], patch: { batch: 2 } });
     await ok("canvas.commitPrompt", { nodeId: genId, prompt: "bus lane" });
@@ -112,7 +121,8 @@ describe("gen.run over the bus (placeholder transport, no instant flag)", () => 
     const cards = cardsOf("genImage");
     expect(cards).toHaveLength(2); // the cards are the immediate, observable contract
     for (const c of cards) {
-      expect(["queued", "generating", "ready"]).toContain((c.data as GenImageData).status);
+      expect(c.data).not.toHaveProperty("status"); // born status-free: the run says queued / running, lastRun says how it ended
+      expect(runRegistry.activeForNode(c.id) !== undefined || (c.data as GenImageData).lastRun !== undefined).toBe(true);
       expect(edges().some((e) => e.source === genId && e.target === c.id)).toBe(true);
     }
     // Phase 4 contract: the X on a generating card is run.cancel by nodeId
@@ -229,7 +239,7 @@ describe("result cards are made by the node factory (the node standard S5 for re
   it("every card of a Run carries its manifest's box, the measured mirror and the declared handles, before and after the settle", async () => {
     const genId = await addGenerator("imageGen");
     await ok("canvas.setNodeParams", { nodeIds: [genId], patch: { batch: 2, aspect: "4:3" } });
-    await ok("gen.run", { genId }); // the placeholder transport: the cards exist (queued / generating) when this resolves
+    await ok("gen.run", { genId }); // the placeholder transport: the cards exist (their run queued / running) when this resolves
     const queued = cardsOf("genImage");
     expect(queued).toHaveLength(2);
     for (const n of queued) {

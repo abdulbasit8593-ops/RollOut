@@ -6,9 +6,9 @@
  * idle and it shows no status pill. The count comes from the run registry
  * instead:
  *
- * - `noteGeneratorRun(runId, genId)` — the kit's Run records which generator a
- *   run belongs to at the one moment it learns the run id (genFeature's
- *   `onRun`); nothing is guessed from the canvas.
+ * - `noteGeneratorRun(runId, genId)` — the engine records which generator a
+ *   run belongs to the moment it creates the run (the request's
+ *   `target.generatorId`); nothing is guessed from the canvas.
  * - The registry's batch listener re-counts (queued / running per generator)
  *   and names only the generators whose count changed; a finished run leaves
  *   the table.
@@ -66,7 +66,7 @@ function recount(): void {
   if (changed.length) for (const l of [...listeners]) l(changed);
 }
 
-/** The Run learned its run id: this run works for `genId` (genFeature's onRun). */
+/** A run was created for `genId` (the engine's openRun, from the request's target). */
 export function noteGeneratorRun(runId: string, genId: string): void {
   owner.set(runId, genId);
   recount();

@@ -3,7 +3,11 @@
  * click is ONE generation on Flow, never four): one job per Run click with
  * `quantity: "x<N>"`, references on the wire, the provider ref stamped on
  * result cards, and the two media doors — upload to Flow, download at a
- * quality (the file lands as a NEW card right of the source).
+ * quality (the file lands as a NEW card right of the source). The batch
+ * settles through the one terminal writer (the node status standard S6):
+ * each card's slot becomes its `lastRun` (done / failed with the provider's
+ * own reason) in ONE settle, the ref cards learn their Flow id through
+ * `patchNodeAnywhere`.
  */
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +27,8 @@ import { createRunRegistry } from "../src/kernel/runs/runRegistry";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { createSettingsService } from "../src/kernel/services/settings";
 import { SCHEMA_VERSION, type CanvasDoc, type FlowEdgeData, type GenImageData, type GenVideoData } from "../src/types";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 
 function emptyDoc(): CanvasDoc {
   return { schemaVersion: SCHEMA_VERSION, id: "c-flow-batch", name: "flow-batch", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
@@ -77,16 +83,18 @@ beforeEach(() => {
   useTerminal.getState().clear();
   setEngineMode("flow");
   setFlowConfig({ pollIntervalMs: 5 });
+  armNodeOutcomeSink(); // the batch settles through the one terminal writer (initApp arms its sink in the app)
 });
 
 afterEach(() => {
+  configureNodeOutcomeSink(null);
   vi.unstubAllGlobals();
   setEngineMode("placeholder");
   setFlowConfig({ baseUrl: "http://127.0.0.1:8001", projectId: "", testMode: true, concurrency: 2, pollIntervalMs: 2500 });
 });
 
 describe("one Run click = ONE FlowPilot job", () => {
-  it("a ×3 image run is ONE generate-and-return with quantity x3 (+ clientRequestId, waitForSlot); the three clips become three ready cards carrying the provider ref", async () => {
+  it("a ×3 image run is ONE generate-and-return with quantity x3 (+ clientRequestId, waitForSlot); the three clips become three done cards carrying the provider ref", async () => {
     const fn = mockWire({
       submit: { success: true, accepted: true, jobId: "J-batch" },
       polls: [{ success: true, job: { jobId: "J-batch", status: "generating", phase: "waiting for tiles" } }, completeJob("J-batch", { expectedCount: 3, completedCount: 3, failedCount: 0, missingCount: 0, errors: [], clips: [clip(1), clip(2), clip(3)] })],
@@ -104,7 +112,8 @@ describe("one Run click = ONE FlowPilot job", () => {
 
     const cards = results("genImage").map((n) => n.data as GenImageData);
     expect(cards).toHaveLength(3);
-    expect(cards.every((c) => c.status === "ready" && !!c.blobKey)).toBe(true);
+    expect(cards.every((c) => c.lastRun?.status === "done" && !!c.blobKey && c.status === undefined)).toBe(true);
+    expect(new Set(cards.map((c) => c.lastRun?.runId)).size).toBe(1); // ONE run for the three cards
     expect(cards.map((c) => c.provider?.mediaId).sort()).toEqual(["m-001", "m-002", "m-003"]);
     expect(cards[0].provider).toMatchObject({ id: "google-flow", projectId: "p1" });
     expect(new Set(cards.map((c) => c.batchId)).size).toBe(1);
@@ -112,7 +121,7 @@ describe("one Run click = ONE FlowPilot job", () => {
     expect(callsTo(fn, "/api/clip?name=m-00")).toHaveLength(3);
   });
 
-  it("a partial row: 2 clips + Google's refusal of the third → two ready cards and ONE failed card carrying Google's message; the run stays one request", async () => {
+  it("a partial row: 2 clips + Google's refusal of the third → two done cards and ONE failed card carrying Google's message; the run stays one request", async () => {
     const fn = mockWire({
       submit: { success: true, accepted: true, jobId: "J-part" },
       polls: [completeJob("J-part", { expectedCount: 3, completedCount: 2, failedCount: 1, missingCount: 0, errors: [{ tileId: "t3", message: "Prohibited content in tile 3" }], clips: [clip(1), clip(2)] })],
@@ -122,10 +131,11 @@ describe("one Run click = ONE FlowPilot job", () => {
     await generateImages(genId, { instant: true });
     expect(callsTo(fn, "/api/generate-and-return")).toHaveLength(1);
     const cards = results("genImage").map((n) => n.data as GenImageData);
-    expect(cards.filter((c) => c.status === "ready")).toHaveLength(2);
-    const failed = cards.filter((c) => c.status === "failed");
+    expect(cards.filter((c) => c.lastRun?.status === "done")).toHaveLength(2);
+    const failed = cards.filter((c) => c.lastRun?.status === "failed");
     expect(failed).toHaveLength(1);
-    expect(failed[0].error).toContain("Prohibited content in tile 3");
+    expect(failed[0].lastRun).toMatchObject({ error: expect.stringContaining("Prohibited content in tile 3"), code: "JOB_FAILED" });
+    expect(failed[0].blobKey).toBeUndefined();
   });
 
   it("a short row with no reason: the missing slot fails with the honest 'fewer items than requested' message", async () => {
@@ -137,8 +147,8 @@ describe("one Run click = ONE FlowPilot job", () => {
     canvasStore.getState().updateNodeData(genId, { prompt: "x", batch: 2 });
     await generateImages(genId, { instant: true });
     const cards = results("genImage").map((n) => n.data as GenImageData);
-    expect(cards.map((c) => c.status).sort()).toEqual(["failed", "ready"]);
-    expect(cards.find((c) => c.status === "failed")!.error).toContain("fewer items than requested");
+    expect(cards.map((c) => c.lastRun?.status).sort()).toEqual(["done", "failed"]);
+    expect(cards.find((c) => c.lastRun?.status === "failed")!.lastRun?.error).toContain("fewer items than requested");
   });
 
   it("a ×2 video run is ONE job; each clip's thumbnail becomes its poster", async () => {
@@ -153,7 +163,7 @@ describe("one Run click = ONE FlowPilot job", () => {
     expect((bodyOf(fn, "/api/generate-and-return").settings as Record<string, string>).quantity).toBe("x2");
     const cards = results("genVideo").map((n) => n.data as GenVideoData);
     expect(cards).toHaveLength(2);
-    expect(cards.every((c) => c.status === "ready" && !!c.posterKey && c.provider?.mediaId)).toBe(true);
+    expect(cards.every((c) => c.lastRun?.status === "done" && !!c.posterKey && c.provider?.mediaId)).toBe(true);
     expect(callsTo(fn, "thumbnail=true")).toHaveLength(2);
   });
 });
@@ -176,8 +186,8 @@ describe("references on the wire", () => {
     expect(refs[0].role).toBe("add");
     expect(refs[0].filename).toBe("ref-1.png");
     expect(refs[0].fileData).toBe(`data:image/png;base64,${btoa("ref-png-bytes")}`);
-    expect(results("genImage")[0].data.status).toBe("ready");
-    // the ref card now carries FlowPilot's media id — the next run sends { mediaName } only
+    expect((results("genImage")[0].data as GenImageData).lastRun?.status).toBe("done");
+    // the ref card now carries FlowPilot's media id (patchNodeAnywhere — a background fact, no outcome) — the next run sends { mediaName } only
     expect((canvasStore.getState().nodes.find((n) => n.id === "img1")!.data as { provider?: { mediaId?: string } }).provider).toMatchObject({ id: "google-flow", mediaId: "up-77", projectId: "p1" });
     // and no reference bytes reached the Terminal
     expect(termLog.entries().some((e) => (e.detail ?? "").includes("base64,"))).toBe(false);
@@ -200,7 +210,7 @@ describe("references on the wire", () => {
     expect(refs[0]).toEqual({ mediaName: "known-1", role: "start" });
     expect(refs[1]).toMatchObject({ role: "end", filename: "ref-2.png" });
     expect(refs[1].fileData).toMatch(/^data:image\/png;base64,/);
-    expect(results("genVideo")[0].data.status).toBe("ready");
+    expect((results("genVideo")[0].data as GenVideoData).lastRun?.status).toBe("done");
   });
 });
 

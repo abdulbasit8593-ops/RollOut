@@ -313,7 +313,7 @@ describe("recipes.* commands", () => {
     const deadline = Date.now() + 15000;
     for (;;) {
       const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
-      const settled = cards.length >= 2 && cards.every((c) => ["ready", "failed", "cancelled"].includes((c.data as { status: string }).status));
+      const settled = cards.length >= 2 && cards.every((c) => runRegistry.activeForNode(c.id) === undefined); // the batch run ended (the node status standard: live state is the registry's)
       if (settled) break;
       if (Date.now() > deadline) throw new Error("placeholder jobs never settled");
       await new Promise((res) => setTimeout(res, 50));

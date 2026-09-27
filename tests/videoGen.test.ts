@@ -2,7 +2,9 @@
  * Video generation graph logic + the video-specific connection rules.
  */
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 import { canvasStore } from "../src/state/canvasStore";
 import { generateVideos, slotEdgeOf } from "../src/plugins/gen-kit/genFeature";
 import { isValidConnection } from "../src/canvas/edgeRules";
@@ -39,10 +41,12 @@ function seedAssets() {
 
 beforeEach(() => {
   canvasStore.getState().loadDoc(emptyDoc());
+  armNodeOutcomeSink(); // generation settles through the one terminal writer (initApp arms its sink in the app)
 });
+afterEach(() => configureNodeOutcomeSink(null));
 
 describe("generateVideos", () => {
-  it("creates <batch> preview nodes carrying the model + duration, then ready", async () => {
+  it("creates <batch> preview nodes carrying the model + duration, then settles them done with clip + poster", async () => {
     const genId = canvasStore.getState().addGenNode("videoGen", { x: 0, y: 0 });
     canvasStore.getState().updateNodeData(genId, { batch: 2, durationSec: 6, prompt: "castor pack demo" });
 
@@ -52,7 +56,8 @@ describe("generateVideos", () => {
     expect(vids).toHaveLength(2);
     for (const v of vids) {
       const d = v.data as GenVideoData;
-      expect(d.status).toBe("ready");
+      expect(d).not.toHaveProperty("status");
+      expect(d.lastRun).toMatchObject({ status: "done", kind: "gen.video" });
       expect(d.durationSec).toBe(6);
       expect(d.blobKey).toBeTruthy();
       expect(d.posterKey).toBeTruthy();

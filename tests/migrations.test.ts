@@ -128,7 +128,7 @@ describe("migrations: schema stamping", () => {
       const d = out.nodes.find((n) => n.id === id)!.data as GenImageData;
       expect(d.status).toBe("failed");
       expect(d.error).toBe(INTERRUPTED_ERROR);
-      expect(runStatusFromCard(d.status, d.error)).toBe("interrupted");
+      expect(runStatusFromCard(d.status!, d.error)).toBe("interrupted");
     }
   });
 

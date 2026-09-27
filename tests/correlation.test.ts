@@ -26,23 +26,32 @@ describe("correlation ids travel from the command to the queue narration", () =>
     }
   });
 
-  it("gen.run passes its own command id; node.statusChanged fires queued → generating → ready per card", async () => {
+  it("gen.run passes its own command id; node.statusChanged fires queued → running (the run) → done (recorded by the settle) per card", async () => {
+    const { armNodeOutcomeSink } = await import("../src/state/nodeOutcomeSink");
+    const { configureNodeOutcomeSink } = await import("../src/kernel/runs/nodeOutcome");
+    armNodeOutcomeSink();
     const bus = createCommandBus();
     registerCoreCommands(bus);
     bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
     const genId = canvasStore.getState().addGenNode("imageGen", { x: 0, y: 0 });
-    const statuses: string[] = [];
-    const off = eventHub.on("node.statusChanged", (e) => statuses.push((e.payload as { status: string }).status));
-    const r = await bus.dispatch("gen.run", { genId });
-    expect(r.ok).toBe(true);
-    const { vi } = await import("vitest");
-    await vi.waitFor(() => expect(statuses.at(-1)).toBe("ready"), { timeout: 5000 }); // the placeholder job settles
-    await Promise.resolve();
-    expect(statuses[0]).toBe("queued");
-    expect(statuses).toContain("generating");
-    const queueLine = termLog.entries().find((e) => e.tag === "queue");
-    expect(queueLine?.ctx?.commandId).toBe(r.id);
-    off();
+    const statuses: { nodeId: string; status: string; runId?: string; recorded?: boolean }[] = [];
+    const off = eventHub.on("node.statusChanged", (e) => statuses.push(e.payload as { nodeId: string; status: string; runId?: string; recorded?: boolean }));
+    try {
+      const r = await bus.dispatch("gen.run", { genId });
+      expect(r.ok).toBe(true);
+      const { vi } = await import("vitest");
+      await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("done"), { timeout: 5000 }); // the placeholder job settles
+      await Promise.resolve();
+      const card = canvasStore.getState().nodes.find((n) => n.type === "genImage")!.id;
+      const mine = statuses.filter((s) => s.nodeId === card);
+      expect(mine.map((s) => [s.status, s.recorded])).toEqual([["queued", false], ["running", false], ["done", true]]);
+      expect(new Set(mine.map((s) => s.runId)).size).toBe(1); // one run, named on every move
+      const queueLine = termLog.entries().find((e) => e.tag === "queue");
+      expect(queueLine?.ctx?.commandId).toBe(r.id);
+    } finally {
+      off();
+      configureNodeOutcomeSink(null);
+    }
   });
 
   it("an asset probe failure settles through the one writer: node.statusChanged failed (recorded), the card unreadable with its lastRun", async () => {

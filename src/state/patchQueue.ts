@@ -41,6 +41,9 @@ export type PatchScheduler = { request(fn: () => void): unknown } | "sync" | "au
 
 export interface PatchQueue {
   queue(p: NodePatch): void;
+  /** several patches that arrived together (a batch settle): merged like `queue`, ONE flush request — so even the
+   *  synchronous Node rule commits them in one store write */
+  queueMany(ps: readonly NodePatch[]): void;
   /** apply everything pending now — synchronous, idempotent (an empty queue is a no-op) */
   flush(): void;
   /** patches waiting (merged per canvas + node) */
@@ -111,19 +114,30 @@ export function createPatchQueue(store: StoreApi<CanvasState>, opts: { onDrop?: 
     requestAnimationFrame(flush);
   };
 
+  const merge = (p: NodePatch): void => {
+    const key = `${p.canvasId ?? ""}\u0000${p.nodeId}`;
+    const cur = pending.get(key);
+    if (cur) {
+      if (p.data) cur.data = { ...cur.data, ...p.data };
+      if (p.size) cur.size = p.size;
+    } else {
+      pending.set(key, { canvasId: p.canvasId, nodeId: p.nodeId, data: p.data ? { ...p.data } : undefined, size: p.size });
+    }
+  };
+  const schedule = (): void => {
+    if (scheduled || pending.size === 0) return;
+    scheduled = true;
+    request();
+  };
+
   const q: PatchQueue = {
     queue: (p) => {
-      const key = `${p.canvasId ?? ""}\u0000${p.nodeId}`;
-      const cur = pending.get(key);
-      if (cur) {
-        if (p.data) cur.data = { ...cur.data, ...p.data };
-        if (p.size) cur.size = p.size;
-      } else {
-        pending.set(key, { canvasId: p.canvasId, nodeId: p.nodeId, data: p.data ? { ...p.data } : undefined, size: p.size });
-      }
-      if (scheduled) return;
-      scheduled = true;
-      request();
+      merge(p);
+      schedule();
+    },
+    queueMany: (ps) => {
+      for (const p of ps) merge(p);
+      schedule();
     },
     flush,
     pending: () => pending.size,

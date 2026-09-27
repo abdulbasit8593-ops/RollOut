@@ -29,7 +29,6 @@ import { readLegacyStatus, resolveNodeStatus } from "../canvas/status/useNodeSta
 /** The live runs graph.get folds in (the app passes the run registry; omitted = no run is live). */
 export interface GraphRuns {
   activeForNode(nodeId: string): RunView | undefined;
-  getRun(runId: string): RunView | undefined;
 }
 
 // FP1-2: `name` (the override), `trim`/`speed`/`mediaDurationSec` (video edits) joined the whitelists; FP1-3: `adjust` (the grade) on media nodes.
@@ -45,7 +44,7 @@ const WHITELIST: Record<string, readonly string[]> = {
   text: ["name", "text"],
 };
 
-const NO_RUNS: GraphRuns = { activeForNode: () => undefined, getRun: () => undefined };
+const NO_RUNS: GraphRuns = { activeForNode: () => undefined };
 
 /** the derived status fields of one node (empty for a node that shows no status and never ran) */
 function statusFields(n: Node, src: Record<string, unknown>, runs: GraphRuns): { status?: CompactGraph["nodes"][number]["status"]; lastRun?: LastRun; mediaReady?: boolean } {
@@ -56,7 +55,7 @@ function statusFields(n: Node, src: Record<string, unknown>, runs: GraphRuns): {
   const legacy = readLegacyStatus(src);
   const run = runs.activeForNode(n.id);
   const hasMedia = handleOf(src as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null; // the card's own rule (NodeShell) for the orphan read
-  const view = resolveNodeStatus(n.id, run, src.lastRun, { hasMedia, ...(ui.orphan ? { orphan: ui.orphan } : {}), ...(legacy ? { legacy } : {}) }, (id) => runs.getRun(id));
+  const view = resolveNodeStatus(n.id, run, src.lastRun, { hasMedia, ...(ui.orphan ? { orphan: ui.orphan } : {}), ...(legacy ? { legacy } : {}) });
   const stored = src.lastRun !== undefined ? LastRunSchema.safeParse(src.lastRun) : undefined;
   const lastRun = stored?.success ? stored.data : !view.live && src.lastRun === undefined ? legacy?.lastRun : undefined;
   if (ui.pill === "none" && view.status === "idle" && !lastRun) return out;

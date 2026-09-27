@@ -19,11 +19,9 @@
  *   processing / ready / idle      → nothing (readiness is the media's business, not a status)
  *   any other word                 → nothing (I20: data preserved, never guessed)
  *
- * So a stale "running" saved by a closed app reads Interrupted. A LIVE word
- * of this session is honest, though: a generation batch names only its first
- * card in the registry until S6, so the other cards carry the batch's
- * `runId` stamp — the interrupted guess yields to that run while the
- * registry still knows it (`yieldsTo`), and a run always wins over a guess.
+ * So a stale "running" saved by a closed app reads Interrupted — no writer
+ * of this session speaks a live word any more (a generation batch names
+ * every card it fills since S6), and a run always wins over a guess.
  */
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { LastRun } from "../../kernel/protocol/status";
@@ -34,8 +32,6 @@ import { runRegistry, type RunView } from "../../kernel/runs/runRegistry";
 export interface LegacyRead {
   /** the outcome the word means (the S8 migration table) */
   lastRun?: LastRun;
-  /** a live word's guess yields to this run while the registry still knows it (the batch stamp) */
-  yieldsTo?: string;
 }
 
 /** the v2 migration's sentinel (the words "Interrupted —" at the start of a failed card's error) */
@@ -54,10 +50,7 @@ export function readLegacyStatus(data: Record<string, unknown> | null | undefine
   const word = data.status;
   const at = typeof data.lastRunAt === "number" && Number.isFinite(data.lastRunAt) ? data.lastRunAt : 0;
   const error = str(data.error);
-  if (LIVE_WORDS.has(word)) {
-    const stamp = str(data.runId);
-    return { lastRun: { status: "interrupted", at, error: ORPHAN_ERROR }, ...(stamp ? { yieldsTo: stamp } : {}) };
-  }
+  if (LIVE_WORDS.has(word)) return { lastRun: { status: "interrupted", at, error: ORPHAN_ERROR } };
   if (word === "failed" || word === "error") {
     if (error?.startsWith(V2_INTERRUPTED_PREFIX)) return { lastRun: { status: "interrupted", at, error } };
     return { lastRun: { status: "failed", at, error: error ?? "failed" } };
@@ -82,19 +75,14 @@ export interface NodeStatusOpts {
 
 /**
  * PURE resolution (the hook's body, testable without React): the node's
- * active run, else a stamped run a legacy live word yields to, else the
- * lastRun the caller holds, else the legacy outcome, else orphan / idle.
+ * active run, else the lastRun the caller holds, else the legacy outcome,
+ * else orphan / idle.
  */
-export function resolveNodeStatus(nodeId: string, run: RunView | undefined, lastRun: unknown, o: NodeStatusOpts = {}, getRun: (runId: string) => RunView | undefined = (id) => runRegistry.getRun(id)): NodeRunView {
+export function resolveNodeStatus(nodeId: string, run: RunView | undefined, lastRun: unknown, o: NodeStatusOpts = {}): NodeRunView {
   const base = { hasMedia: o.hasMedia ?? false, ...(o.orphan ? { orphan: o.orphan } : {}) };
   if (run) return nodeRunView(nodeId, run, undefined, base);
   if (lastRun !== undefined && lastRun !== null) return nodeRunView(nodeId, undefined, lastRun, base);
-  const legacy = o.legacy;
-  if (legacy?.yieldsTo) {
-    const stamped = getRun(legacy.yieldsTo);
-    if (stamped) return nodeRunView(nodeId, stamped, undefined, base);
-  }
-  return nodeRunView(nodeId, undefined, legacy?.lastRun, base);
+  return nodeRunView(nodeId, undefined, o.legacy?.lastRun, base);
 }
 
 /**

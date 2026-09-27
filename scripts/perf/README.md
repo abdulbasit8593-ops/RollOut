@@ -11,7 +11,7 @@ rebuild, and they are its gate:
   no sound card reads its file at mount and that the Inspector makes a waveform once (`waves`), then clicks,
   drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
   Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
-  sequence card and goes Canvas → Studio → Canvas, checking what a person would notice. Every rebuild step runs it.
+  sequence card, goes Canvas → Studio → Canvas and runs a generator (placeholder engine), checking what a person would notice. Every rebuild step runs it.
 
 Nothing here touches your real data. The browser gets a **throwaway profile** in the OS temp
 folder (deleted afterwards). The app is served by the scripts' **own Vite servers** (the bench on
@@ -168,6 +168,7 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 | `status:*` | the node status standard, read per node: a legacy `failed` word on a result card shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot (danger), neither animated; a live run on the card reads "Queued" then "{verb} 42%" with its bar, the status bar's chip "1 queued" then "1 running", and the chip leaves when the run ends |
 | `drop:strip` / `drop:sequence` | a card dragged onto the strip's lanes fires one `bcv:card-drop`, a card dragged onto a sequence card runs `seq.addTo`; either way the card stays where it was |
 | `save:none-mid-gesture` / `save:after-gesture` | the save scheduler (C5): a content change made just before a 12 s continuous two-finger pan is not saved while the pan runs (the `saves` counter), and is in storage within 3 s after the pan ends |
+| `gen:*` | a Run on the image generator with the placeholder engine (status S6): the result cards are born with no `status`, `lastRun` or `runId` (`born-status-free`); ONE run names every card (`nodeIds` = the made cards, the open canvas, lane `gen`, verb Generating — `one-run-names-every-card`); exactly ONE store write touches the cards between the Run and the settle, made while the run is still live, and it carries every card's bytes + `runId` + `lastRun` done, the plate gone (`one-settle-write`); `run.cancel` on card 3 of a x4 answers the batch's one run and all four cards settle cancelled (no error, the plate reads Cancelled on the mounted ones) in one write (`cancel-card-3`). The engine mode and the canvas are restored after |
 
 `EXPECTED_FAIL` in `smoke.mjs` lists the checks HEAD fails, each with its reason and the plan step
 that fixes it. They print `EXPECTED-FAIL` and do not fail the run. A listed check that PASSES fails

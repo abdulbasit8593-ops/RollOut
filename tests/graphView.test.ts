@@ -77,7 +77,7 @@ describe("graph.get compact view", () => {
       { id: "note", type: "text", position: at, data: { text: "x", status: "ready" } },
     ];
     const liveRun = { runId: "run_live", kind: "gen.video", status: "running", progress: { pct: 40 } } as unknown as RunView;
-    const runs: GraphRuns = { activeForNode: (id) => (id === "live" ? liveRun : undefined), getRun: () => undefined };
+    const runs: GraphRuns = { activeForNode: (id) => (id === "live" ? liveRun : undefined) };
     const g = compactGraph(nodes as never, [], { canvasId: "c", name: "s", rev: 1 }, runs);
     expect(CompactGraphSchema.safeParse(g).success).toBe(true);
     expect(() => assertPayloadSerializable(g)).not.toThrow();

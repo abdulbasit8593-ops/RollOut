@@ -89,11 +89,9 @@ export type EventCtx = z.infer<typeof EventCtxSchema>;
  */
 export const NodeStatusChangedPayloadSchema = z.object({
   nodeId: z.string().describe("the card whose status moved"),
-  status: z.string().describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted); legacy emitters still send generating / ready / error"),
+  status: z.string().describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted); a legacy node-data writer (until S7) still sends its own word"),
   runId: z.string().optional().describe("the run behind the move"),
   recorded: z.boolean().optional().describe("true = lastRun is already written; false = a live registry transition; absent on legacy emitters"),
-  genId: z.string().optional().describe("legacy gen-kit: the generator"),
-  batchId: z.string().optional().describe("legacy gen-kit: the batch"),
 });
 export type NodeStatusChangedPayload = z.infer<typeof NodeStatusChangedPayloadSchema>;
 

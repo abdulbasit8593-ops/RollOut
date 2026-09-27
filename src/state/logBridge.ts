@@ -72,7 +72,7 @@ export function narrateEvent(env: Pick<EventEnvelope, "name" | "payload">): Narr
     case "canvas.edgeCreated":
       return { level: "debug", tag: "canvas", text: `edge ${str(p.source)} → ${str(p.target)} (${str(p.kind, "edge")}${p.slot ? ` ${str(p.slot)}` : ""})` };
     case "node.statusChanged":
-      return { level: "debug", tag: "node", text: `${str(p.nodeId)} → ${str(p.status)}${p.runId ? ` (${str(p.runId)}${p.recorded ? ", recorded" : ""})` : ""}${p.batchId ? ` · batch ${str(p.batchId)}` : ""}` };
+      return { level: "debug", tag: "node", text: `${str(p.nodeId)} → ${str(p.status)}${p.runId ? ` (${str(p.runId)}${p.recorded ? ", recorded" : ""})` : ""}` };
     case "ingest.dropped":
       return { level: "info", tag: "ingest", text: `${str(p.count, "?")} file(s) dropped on the canvas` };
     case "ingest.probed":

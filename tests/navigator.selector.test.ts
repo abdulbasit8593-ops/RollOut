@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { buildNavigator, searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavEdge, type NavNode } from "../src/navigator/selector";
 import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
 import "../src/canvas/nodeManifests";
+import { ORPHAN_ERROR } from "../src/kernel/runs/nodeView";
 
 const IMG = generatorTypeId("image")!; // armed by tests/setup.ts
 const node = (id: string, type: string, data: Record<string, unknown>): NavNode => ({ id, type, data });
@@ -153,7 +154,7 @@ describe("the status dot (the node status standard, S4)", () => {
     expect(m.byId.get("w")).toMatchObject({ lastRun: outcome });
     expect(m.byId.get("w")!.legacy).toBeUndefined(); // a lastRun exists: the old word is never read
     expect(m.byId.get("f")!.legacy).toEqual({ lastRun: { status: "failed", at: 0, error: "quota" } });
-    expect(m.byId.get("l")!.legacy).toMatchObject({ lastRun: { status: "interrupted" }, yieldsTo: "run_x" }); // a stamped live word yields to its run
+    expect(m.byId.get("l")!.legacy).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR } }); // a stale live word reads Interrupted, its stamp or not
     expect(m.byId.get("f")!.hasMedia).toBe(false);
   });
 

@@ -28,6 +28,9 @@
  *                Inspector yields its video, the Studio tab's keys never reach the canvas, on every other tab no card
  *                of the hidden canvas paints through or takes a click and the tab fills .view-host, the return
  *                re-measures nothing
+ *  13 gen        a Run with the placeholder engine (status S6): the result cards are born status-free, ONE run names
+ *                them all, nothing writes them until ONE settle write (made while the run is live), the plate leaves;
+ *                run.cancel on card 3 of a x4 cancels the batch's one run and every card settles cancelled
  *
  * Checks HEAD fails today are listed in EXPECTED_FAIL with the reason and the plan
  * step that fixes them: they print EXPECTED-FAIL and do not fail the run. A listed
@@ -1057,6 +1060,94 @@ async function checkSave(textId) {
   record("save", "after-gesture", saved, saved ? `in storage ${Date.now() - ended} ms after the pan's last wheel event` : "not in storage 3 s after the pan ended");
 }
 
+/**
+ * Generation settles through the one writer (status S6), in the real page with the placeholder engine: a Run's
+ * result cards are born status-free, the ONE batch run names them all (lane gen, verb Generating), nothing writes
+ * those cards until the settle, and the settle is ONE store write carrying every card's bytes + lastRun, made while
+ * the run is still live (so no card ever reads Interrupted); the plate leaves once the picture is there. Then
+ * run.cancel on card 3 of a x4 batch cancels the batch's one run and every card settles cancelled in one write.
+ * The engine mode is restored and the made cards are removed afterwards (one undo of the Run's insert each).
+ */
+async function checkGen(genId) {
+  const J = JSON.stringify(genId);
+  await clearSelection();
+  await placeNode(genId, 120, 120, 0.6);
+  const runBatch = (batch, cancelThird) =>
+    H.evaluate(
+      `(async () => {
+        const [eng, runs] = await Promise.all([import("/src/plugins/gen-kit/engine.ts"), import("/src/kernel/runs/runRegistry.ts")]);
+        const st = window.__smoke.store;
+        const prevMode = eng.getEngineMode();
+        eng.setEngineMode("placeholder");
+        try {
+          await window.__smoke.run("canvas.setNodeParams", { nodeIds: [${J}], patch: { batch: ${batch} } });
+          const before = new Set(st.getState().nodes.map((n) => n.id));
+          const canvasId = st.getState().id;
+          let ids = [];
+          let cardWrites = 0;
+          let liveAtFirstWrite = null;
+          let prev = null;
+          const off = st.subscribe((s) => {
+            if (!ids.length) return;
+            const now = ids.map((id) => s.nodes.find((n) => n.id === id));
+            if (prev && now.some((n, i) => n !== prev[i])) {
+              cardWrites++;
+              if (liveAtFirstWrite === null) liveAtFirstWrite = ids.every((id) => runs.runRegistry.activeForNode(id) !== undefined);
+            }
+            prev = now;
+          });
+          const r = await window.__smoke.run("gen.run", { genId: ${J} });
+          const made = st.getState().nodes.filter((n) => !before.has(n.id) && n.type === "genImage");
+          ids = made.map((n) => n.id);
+          prev = ids.map((id) => st.getState().nodes.find((n) => n.id === id));
+          const born = made.map((n) => ({ status: n.data.status ?? null, lastRun: n.data.lastRun ?? null, runId: n.data.runId ?? null }));
+          const run = ids.length ? runs.runRegistry.activeForNode(ids[0]) : undefined;
+          const runView = run ? { nodeIds: run.nodeIds, canvasId: run.canvasId, lane: run.lane, verb: run.verb, status: run.status } : null;
+          const everyCardReadsTheRun = ids.every((id) => runs.runRegistry.activeForNode(id)?.runId === run?.runId);
+          let cancel = null;
+          if (${cancelThird ? "true" : "false"} && ids[2]) cancel = await window.__smoke.run("run.cancel", { nodeId: ids[2] });
+          const t0 = performance.now();
+          while (performance.now() - t0 < 20000 && !ids.every((id) => st.getState().nodes.find((n) => n.id === id)?.data?.lastRun)) await new Promise((res) => setTimeout(res, 50));
+          const settleMs = Math.round(performance.now() - t0);
+          await new Promise((res) => setTimeout(res, 50));
+          off();
+          await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+          await new Promise((res) => setTimeout(res, 400));
+          const after = ids.map((id) => {
+            const d = st.getState().nodes.find((n) => n.id === id)?.data ?? {};
+            const el = document.querySelector('.react-flow__node[data-id="' + id + '"]');
+            const plate = el?.querySelector(".ns-plate-label");
+            return { status: d.status ?? null, lastRun: d.lastRun ? { status: d.lastRun.status, runId: d.lastRun.runId ?? null, error: d.lastRun.error ?? null } : null, blobKey: d.blobKey ?? null, runId: d.runId ?? null, mounted: !!el, plate: plate ? plate.textContent.trim() : null };
+          });
+          const stillLive = ids.filter((id) => runs.runRegistry.activeForNode(id) !== undefined).length;
+          const runEnd = run ? runs.runRegistry.getRun(run.runId)?.status ?? null : null;
+          return { ok: r.ok, ids, canvasId, born, runView, everyCardReadsTheRun, cancel: cancel && cancel.ok ? cancel.value : cancel, runId: run?.runId ?? null, cardWrites, liveAtFirstWrite, settleMs, after, stillLive, runEnd };
+        } finally {
+          eng.setEngineMode(prevMode);
+        }
+      })()`,
+      30000,
+    );
+
+  const pastBefore = await H.evaluate("window.__smoke.store.getState().past.length");
+  const a = await runBatch(2, false);
+  const bornClean = a.born.length === 2 && a.born.every((b) => b.status === null && b.lastRun === null && b.runId === null);
+  record("gen", "born-status-free", a.ok && bornClean, `gen.run ok ${a.ok}; ${a.born.length} card(s) born ${JSON.stringify(a.born)}`);
+  const rv = a.runView;
+  record("gen", "one-run-names-every-card", !!rv && JSON.stringify(rv.nodeIds) === JSON.stringify(a.ids) && rv.canvasId === a.canvasId && rv.lane === "gen" && rv.verb === "Generating" && a.everyCardReadsTheRun, `run ${JSON.stringify(rv)}; cards ${JSON.stringify(a.ids)}; every card reads it ${a.everyCardReadsTheRun}`);
+  const doneAll = a.after.length === 2 && a.after.some((x) => x.mounted) && a.after.every((x) => x.status === null && x.lastRun?.status === "done" && x.lastRun.runId === a.runId && x.runId === a.runId && !!x.blobKey && x.plate === null);
+  record("gen", "one-settle-write", a.cardWrites === 1 && a.liveAtFirstWrite === true && doneAll && a.stillLive === 0 && a.runEnd === "done", `${a.cardWrites} write(s) touching the cards between the Run and the settle (live at it: ${a.liveAtFirstWrite}); settled in ${a.settleMs} ms; after ${JSON.stringify(a.after)}; run ${a.runEnd}`);
+
+  const c = await runBatch(4, true);
+  // a card outside the view is culled (no element): its plate is checked on the cards that are mounted
+  const cancelledAll = c.after.length === 4 && c.after.some((x) => x.mounted) && c.after.every((x) => x.lastRun?.status === "cancelled" && x.lastRun.error === null && x.lastRun.runId === c.runId && !x.blobKey && (!x.mounted || x.plate === "Cancelled"));
+  record("gen", "cancel-card-3", JSON.stringify(c.cancel) === JSON.stringify({ cancelled: 1, runIds: [c.runId] }) && cancelledAll && c.cardWrites === 1 && c.runEnd === "cancelled", `run.cancel {card 3} -> ${JSON.stringify(c.cancel)}; ${c.cardWrites} write(s) touching the cards; after ${JSON.stringify(c.after)}; run ${c.runEnd}`);
+
+  // leave the seed as it was: undo the batch params and the two Runs' inserts (one undo step each)
+  await H.evaluate(`(async () => { for (let k = 0; k < 8 && window.__smoke.store.getState().past.length > ${pastBefore}; k++) await window.__smoke.run("canvas.undo", {}); })()`);
+  await clearSelection();
+}
+
 async function main() {
   let failed = false;
   try {
@@ -1128,6 +1219,7 @@ async function main() {
     }
     if (want("status")) await checkStatus(ns.find((n) => n.type === "genImage").id);
     if (want("save")) await checkSave(ns.find((n) => n.type === "text").id);
+    if (want("gen")) await checkGen(imageGen.id);
   } catch (e) {
     failed = true;
     console.error(e);

@@ -164,9 +164,9 @@ describe("protocol/status — the node status vocabulary (node standard S1)", ()
     for (const k of RUN_OWNED_KEYS) expect(RETIRED_NODE_KEYS as readonly string[]).not.toContain(k);
   });
 
-  it("node.statusChanged: nodeId + status, runId / recorded for the standard, genId / batchId for the legacy writers", () => {
+  it("node.statusChanged: nodeId + status, runId / recorded for the standard (gen-kit's genId / batchId are gone since S6)", () => {
     expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: "queued", runId: "run_1", recorded: false }).success).toBe(true);
-    expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: "generating", genId: "g", batchId: "b" }).success).toBe(true);
+    expect(NodeStatusChangedPayloadSchema.parse({ nodeId: "n", status: "running", genId: "g", batchId: "b" })).toEqual({ nodeId: "n", status: "running" });
     expect(NodeStatusChangedPayloadSchema.safeParse({ status: "queued" }).success).toBe(false);
     expect(() => assertPayloadSerializable({ nodeId: "n", status: "done", runId: "run_1", recorded: true })).not.toThrow();
   });

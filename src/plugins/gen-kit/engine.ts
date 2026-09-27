@@ -11,8 +11,12 @@
  * Callers receive real lifecycle phases through `onStatus`
  * (queued → generating → ready/failed/cancelled) and a rejection carries a
  * card-ready message; the queue has already error-logged the full detail.
- * Since Phase 4 every job is also a kernel RunRecord (src/kernel/runs) with a
- * working `cancel` — see openRun() below.
+ * Every job is also a kernel RunRecord (src/kernel/runs) with a working
+ * `cancel` — see openRun() below. A batch run names EVERY card it fills
+ * (`target.nodeIds`) and the canvas they live on (captured at the Run click),
+ * waits in the "gen" lane and reads "Generating" while it works; the caller's
+ * `settle` writes the cards' outcome BEFORE the run leaves the registry, so a
+ * card always has a live run or its lastRun (the node status standard S6).
  * While the provider's test mode is on, everything sent over the wire is forced
  * to its cheap tier at low priority (the provider's config decides).
  */
@@ -24,7 +28,8 @@ import { getProviderTransport, listGenerationProviders } from "./registry";
 import { GenApiError, cancelledError, errorParts, isCancellation, type GenBatchOutcome, type GenBatchRequest, type GenRef, type GenTransport as FlowTransport, type JobPhase, type JobPriority, type TransportCtx } from "./transport";
 import { term } from "../terminal/store";
 import type { EventCtx } from "../../kernel/protocol/events";
-import { attachCancel, createRun, progress as runProgress, safeTransition } from "../../kernel/runs/runRegistry";
+import { attachCancel, createRun, progress as runProgress, runRegistry, safeTransition } from "../../kernel/runs/runRegistry";
+import { noteGeneratorRun } from "./genRuns";
 import { eventHub } from "../../kernel/events/hub";
 
 export type EngineMode = "placeholder" | "flow";
@@ -90,41 +95,80 @@ function transport(): FlowTransport {
   return t;
 }
 
+/** How a run ended, handed to the caller's `settle` before the run leaves the registry. */
+export type GenRunEnd<T> = { runId: string; ok: true; value: T } | { runId: string; ok: false; error: unknown; cancelled: boolean };
+
+/** Who a run works for (the node status standard S6): the cards it fills and where they live. */
+export interface GenRunTarget {
+  /** EVERY card whose live status this run is (a xN batch = its N fresh result cards; never the generator) */
+  nodeIds?: readonly string[];
+  /** the canvas the cards live on, captured at the Run click (required with nodeIds) */
+  canvasId?: string;
+  /** the queue the run waits in ("N ahead" on a queued card); default "gen" */
+  lane?: string;
+  /** the running word the cards show; default "Generating" */
+  verb?: string;
+  /** the generator the run works for — its "2 running" chip (genRuns.ts) counts it */
+  generatorId?: string;
+}
+
+/** a settle never sinks the run: its failure is a Terminal line and the run still ends */
+async function settleQuietly<T>(settle: ((end: GenRunEnd<T>) => Promise<void>) | undefined, end: GenRunEnd<T>, ctx: EventCtx): Promise<void> {
+  if (!settle) return;
+  try {
+    await settle(end);
+  } catch (err) {
+    term.warn("gen", `the run's cards could not be settled: ${errorParts(err).message}`, undefined, ctx);
+  }
+}
+
 /**
- * Phase 4: every job is a RunRecord the kernel tracks. The engine owns the
+ * Every job is a RunRecord the kernel tracks. The engine owns the
  * AbortController (the queue only observes its signal — F1), attaches
- * `cancel` to the record, moves it running/done/failed/cancelled, and stamps
- * `runId` into the correlation ctx so every queue line reads `run=…`.
+ * `cancel` to the record, starts it when the queue gives it a slot, and
+ * stamps `runId` into the correlation ctx so every queue line reads `run=…`.
+ * The terminal move waits for the caller's `settle`: the cards' lastRun is
+ * written first (the executor host's order).
  */
-function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined, extras?: { runKey?: string; onRun?: (runId: string) => void }) {
-  // the verb the result cards' status plate reads while it runs ("Generating", as the cards said before the node shell)
-  const run = createRun({ kind, label, nodeId: ctx?.nodeId, canvasId: ctx?.canvasId, projectId: ctx?.projectId, commandId: ctx?.commandId, pluginId: ctx?.pluginId, runKey: extras?.runKey, verb: "Generating" });
+function openRun(kind: "gen.image" | "gen.video", label: string, ctx: EventCtx | undefined, extras: GenRunTarget & { runKey?: string }) {
+  const nodeIds = extras.nodeIds ?? [];
+  const run = createRun({
+    kind,
+    label,
+    nodeIds,
+    ...(nodeIds.length ? { nodeId: nodeIds[0] } : {}),
+    canvasId: extras.canvasId ?? ctx?.canvasId,
+    projectId: ctx?.projectId,
+    commandId: ctx?.commandId,
+    pluginId: ctx?.pluginId,
+    runKey: extras.runKey,
+    lane: extras.lane ?? "gen",
+    verb: extras.verb ?? "Generating",
+  });
   const ctrl = new AbortController();
   attachCancel(run.runId, () => ctrl.abort());
-  // Phase 12 provenance: the ONLY moment the runId can reach the card — cards
-  // are inserted before any run exists, so the caller stamps it via this hook.
-  try {
-    extras?.onRun?.(run.runId);
-  } catch {
-    /* a stamping failure must never sink the generation */
-  }
+  if (extras.generatorId) noteGeneratorRun(run.runId, extras.generatorId); // the generator's "2 running" chip (a generator is never the run's node)
   const runCtx: EventCtx = { ...ctx, runId: run.runId };
-  // only the "generating" phase moves the run here; the settle transitions (done/failed/cancelled) live in track()
+  // only the "generating" phase starts the run here (its queue slot opened); the terminal moves live in track()
   const onPhase = (onStatus: ((p: JobPhase) => void) | undefined) => (phase: JobPhase) => {
-    if (phase === "generating") safeTransition(run.runId, "running");
+    if (phase === "generating") runRegistry.started(run.runId);
     onStatus?.(phase);
   };
-  const track = async <T>(job: Promise<T>): Promise<T> => {
+  const track = async <T>(job: Promise<T>, settle?: (end: GenRunEnd<T>) => Promise<void>): Promise<T> => {
+    let value: T;
     try {
-      const result = await job;
-      safeTransition(run.runId, "done");
-      return result;
+      value = await job;
     } catch (err) {
       // the queue already folded "aborted" into the rejection, so the card, the terminal and the run agree on ONE predicate
-      if (isCancellation(err)) safeTransition(run.runId, "cancelled");
+      const cancelled = isCancellation(err);
+      await settleQuietly(settle, { runId: run.runId, ok: false, error: err, cancelled }, runCtx);
+      if (cancelled) safeTransition(run.runId, "cancelled");
       else safeTransition(run.runId, "failed", err);
       throw err;
     }
+    await settleQuietly(settle, { runId: run.runId, ok: true, value }, runCtx);
+    safeTransition(run.runId, "done");
+    return value;
   };
   return { runId: run.runId, signal: ctrl.signal, runCtx, onPhase, track, onProgress: (pct?: number, note?: string) => runProgress(run.runId, pct, note) };
 }
@@ -144,8 +188,8 @@ export interface GenerateRequest {
   ctx?: EventCtx;
   /** Phase 12: the duplicate-request fingerprint, stored on the RunRecord */
   runKey?: string;
-  /** Phase 12: called with the fresh runId so the caller can stamp its card */
-  onRun?: (runId: string) => void;
+  /** the cards the run fills and their canvas (absent = a run about no card) */
+  target?: GenRunTarget;
 }
 
 export interface GenerateResult {
@@ -158,7 +202,7 @@ export interface GenerateResult {
 export async function generateImage(req: GenerateRequest): Promise<GenerateResult> {
   const { w, h } = ASPECT_RENDER[req.aspect];
   const label = req.label ?? `image "${req.prompt.slice(0, 32)}"`;
-  const r = openRun("gen.image", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
+  const r = openRun("gen.image", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
   return r.track(submitJob<GenerateResult>({
     label,
@@ -192,8 +236,8 @@ export interface GenerateVideoRequest {
   ctx?: EventCtx;
   /** Phase 12: the duplicate-request fingerprint, stored on the RunRecord */
   runKey?: string;
-  /** Phase 12: called with the fresh runId so the caller can stamp its card */
-  onRun?: (runId: string) => void;
+  /** the cards the run fills and their canvas (absent = a run about no card) */
+  target?: GenRunTarget;
 }
 
 export interface GenerateVideoResult {
@@ -209,7 +253,7 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
   const aspect = req.aspect ?? "9:16";
   const { w, h } = ASPECT_RENDER[aspect];
   const label = req.label ?? `video "${req.prompt.slice(0, 32)}"`;
-  const r = openRun("gen.video", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
+  const r = openRun("gen.video", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
   return r.track(submitJob<GenerateVideoResult>({
     label,
@@ -241,6 +285,8 @@ export interface GenerateBatchRequest extends GenerateRequest {
   refs?: GenRef[];
   /** the Run click's id — the provider's idempotency key */
   batchId?: string;
+  /** writes the cards' outcome (media + lastRun) — awaited BEFORE the run's terminal move */
+  settle?: (end: GenRunEnd<GenBatchOutcome>) => Promise<void>;
 }
 
 export interface GenerateVideoBatchRequest extends GenerateVideoRequest {
@@ -248,6 +294,8 @@ export interface GenerateVideoBatchRequest extends GenerateVideoRequest {
   refs?: GenRef[];
   frames?: { first?: GenRef; last?: GenRef };
   batchId?: string;
+  /** writes the cards' outcome (media + lastRun) — awaited BEFORE the run's terminal move */
+  settle?: (end: GenRunEnd<GenBatchOutcome>) => Promise<void>;
 }
 
 async function batchVia(t: FlowTransport, breq: GenBatchRequest, tctx: TransportCtx): Promise<GenBatchOutcome> {
@@ -263,7 +311,7 @@ async function batchVia(t: FlowTransport, breq: GenBatchRequest, tctx: Transport
 export async function generateImageBatch(req: GenerateBatchRequest): Promise<GenBatchOutcome> {
   const { w, h } = ASPECT_RENDER[req.aspect];
   const label = req.label ?? `image ×${req.count} "${req.prompt.slice(0, 32)}"`;
-  const r = openRun("gen.image", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
+  const r = openRun("gen.image", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider (one request)" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
   return r.track(
     submitJob<GenBatchOutcome>({
@@ -280,6 +328,7 @@ export async function generateImageBatch(req: GenerateBatchRequest): Promise<Gen
           { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
         ),
     }),
+    req.settle,
   );
 }
 
@@ -287,7 +336,7 @@ export async function generateVideoBatch(req: GenerateVideoBatchRequest): Promis
   const aspect = req.aspect ?? "9:16";
   const { w, h } = ASPECT_RENDER[aspect];
   const label = req.label ?? `video ×${req.count} "${req.prompt.slice(0, 32)}"`;
-  const r = openRun("gen.video", label, req.ctx, { runKey: req.runKey, onRun: req.onRun });
+  const r = openRun("gen.video", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider (one request)" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
   return r.track(
     submitJob<GenBatchOutcome>({
@@ -308,5 +357,6 @@ export async function generateVideoBatch(req: GenerateVideoBatchRequest): Promis
           { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx },
         ),
     }),
+    req.settle,
   );
 }

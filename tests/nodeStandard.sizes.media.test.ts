@@ -318,13 +318,18 @@ describe("every result card creator derives the card's geometry", () => {
     const gv = createNode("flow.videoGen", { x: 0, y: 600 }, { aspect: "9:16", batch: 2, prompt: "sizes" }, { id: "gv" });
     st().loadDoc(doc([gi, gv]));
     const past = st().past.length;
-    await generateImages("gi", { instant: true });
-    await generateVideos("gv", { instant: true });
+    armNodeOutcomeSink(); // the batch settles through the one writer (initApp arms it in the app)
+    try {
+      await generateImages("gi", { instant: true });
+      await generateVideos("gv", { instant: true });
+    } finally {
+      configureNodeOutcomeSink(null);
+    }
     expect(st().past.length).toBe(past + 2);
     expect(results()).toHaveLength(4);
     for (const n of results()) expectDerived(n);
     expect(results().map(box)).toEqual([[276, 155], [276, 155], [176, 313], [176, 313]]);
-    for (const n of results()) expect((n.data as { status: string }).status).toBe("ready"); // the settle (bytes, pixel size) moved nothing
+    for (const n of results()) expect((n.data as { lastRun?: { status: string } }).lastRun?.status).toBe("done"); // the settle (bytes, pixel size) moved nothing
   });
 
   it("a frame slot's clone of a generated image: derived from its aspect, never the source's stored size", () => {

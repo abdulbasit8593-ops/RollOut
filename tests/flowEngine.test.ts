@@ -23,6 +23,8 @@ import { migrateDoc } from "../src/storage/migrations";
 import "../src/plugins/google-flow-nodes/client"; // FP1-1: registers the provider + transport (module evaluation) — flow mode resolves from the kit registry now
 import { formatEntry, log, unseenErrors, useTerminal, termLog } from "../src/plugins/terminal/store";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData, type GenVideoData } from "../src/types";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 
 function emptyDoc(): CanvasDoc {
   return {
@@ -42,10 +44,12 @@ const errorEntries = () => termLog.entries().filter((e) => e.level === "error");
 beforeEach(() => {
   canvasStore.getState().loadDoc(emptyDoc());
   useTerminal.getState().clear();
+  armNodeOutcomeSink(); // a generation settles through the one terminal writer (initApp arms its sink in the app)
 });
 
 afterEach(() => {
   // undo anything a test flipped — other suites assume the defaults
+  configureNodeOutcomeSink(null);
   vi.unstubAllGlobals();
   setEngineMode("placeholder");
   setFlowConfig({
@@ -179,7 +183,7 @@ describe("engine (placeholder mode)", () => {
 });
 
 describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
-  it("happy path: submit → poll → download, card ready, test override + wire shape pinned", async () => {
+  it("happy path: submit → poll → download, card done, test override + wire shape pinned", async () => {
     setEngineMode("flow");
     setFlowConfig({ pollIntervalMs: 5 });
     const fn = mockFlowPilot({
@@ -213,9 +217,10 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     await generateImages(genId, { instant: true });
 
     const d = genImages()[0].data as GenImageData;
-    expect(d.status).toBe("ready");
+    expect(d.lastRun).toMatchObject({ status: "done", kind: "gen.image" });
+    expect(d.lastRun).not.toHaveProperty("error");
     expect(d.blobKey).toBeTruthy();
-    expect(d.error).toBeUndefined();
+    expect(d).not.toHaveProperty("status");
 
     // The wire request obeys docs.html + the test-mode discipline:
     const body = submittedBody(fn);
@@ -255,7 +260,7 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     await generateVideos(genId, { instant: true });
 
     const d = canvasStore.getState().nodes.find((n) => n.type === "genVideo")!.data as GenVideoData;
-    expect(d.status).toBe("ready");
+    expect(d.lastRun).toMatchObject({ status: "done", kind: "gen.video" });
     expect(d.blobKey).toBeTruthy();
     expect(d.posterKey).toBeTruthy();
 
@@ -278,9 +283,8 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     await generateImages(genId, { instant: true });
 
     const d = genImages()[0].data as GenImageData;
-    expect(d.status).toBe("failed");
-    expect(d.error).toContain("JOB_FAILED");
-    expect(d.error).toContain("refused");
+    expect(d.lastRun).toMatchObject({ status: "failed", code: "JOB_FAILED" }); // the code is its own field — the message never repeats it
+    expect(d.lastRun?.error).toContain("refused");
     const err = errorEntries().at(-1)!;
     expect(err.detail).toContain("modelName: Unknown model 'Bad'");
   });
@@ -301,8 +305,8 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     await generateImages(genId, { instant: true });
 
     const d = genImages()[0].data as GenImageData;
-    expect(d.status).toBe("failed");
-    expect(d.error).toContain("Policy: prohibited content detected");
+    expect(d.lastRun?.status).toBe("failed");
+    expect(d.lastRun?.error).toContain("Policy: prohibited content detected");
     expect(useApp.getState().queuePending).toBe(0);
   });
 
@@ -320,9 +324,8 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     expect(images).toHaveLength(2);
     for (const img of images) {
       const d = img.data as GenImageData;
-      expect(d.status).toBe("failed");
-      expect(d.error).toContain("NETWORK");
-      expect(d.error).toContain("Could not reach FlowPilot");
+      expect(d.lastRun).toMatchObject({ status: "failed", code: "NETWORK" });
+      expect(d.lastRun?.error).toContain("Could not reach FlowPilot");
     }
     expect(errorEntries().length).toBeGreaterThanOrEqual(1); // ONE job per Run click since 2026-09-08 — one failure line, not one per card
     expect(errorEntries().at(-1)!.detail).toContain("run.py");
@@ -340,8 +343,7 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     await generateImages(genId, { instant: true });
 
     const d = genImages()[0].data as GenImageData;
-    expect(d.status).toBe("failed");
-    expect(d.error).toContain("NOT_CONFIGURED");
+    expect(d.lastRun).toMatchObject({ status: "failed", code: "NOT_CONFIGURED" });
     expect(fn).not.toHaveBeenCalled();
   });
 });

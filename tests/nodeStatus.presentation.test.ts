@@ -124,7 +124,7 @@ describe("runStatusPresentation (the Processes table) agrees with the node table
 describe("the legacy read adapter (deleted with the S8 migration)", () => {
   it("maps the old words through the migration's table", () => {
     expect(readLegacyStatus({ status: "queued" })).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR } });
-    expect(readLegacyStatus({ status: "generating", runId: "run_1" })).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR }, yieldsTo: "run_1" });
+    expect(readLegacyStatus({ status: "generating", runId: "run_1" })).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR } }); // a stamp is provenance, never a live run (every card of a batch is in its run's nodeIds since S6)
     expect(readLegacyStatus({ status: "running", lastRunAt: 99 })?.lastRun).toMatchObject({ status: "interrupted", at: 99 });
     expect(readLegacyStatus({ status: "failed", error: "quota" })).toEqual({ lastRun: { status: "failed", at: 0, error: "quota" } });
     expect(readLegacyStatus({ status: "error" })).toEqual({ lastRun: { status: "failed", at: 0, error: "failed" } });
@@ -137,28 +137,23 @@ describe("the legacy read adapter (deleted with the S8 migration)", () => {
     expect(readLegacyStatus(undefined)).toBeUndefined();
   });
 
-  it("a stale 'running' reads Interrupted; a stamped live word yields to the run the registry still knows; a run always wins", () => {
+  it("a stale 'running' reads Interrupted; a stale stamped word too (a stamp is provenance, never a live run); a run always wins", () => {
     const reg = createRunRegistry({ hub: createEventHub() });
-    const getRun = (id: string) => reg.getRun(id);
     // the transcriber saved mid-run by a closed app: no run, no lastRun → Interrupted
-    const stale = resolveNodeStatus("t", undefined, undefined, { legacy: readLegacyStatus({ status: "running" }) }, getRun);
+    const stale = resolveNodeStatus("t", undefined, undefined, { legacy: readLegacyStatus({ status: "running" }) });
     expect(stale).toMatchObject({ status: "interrupted", live: false, error: ORPHAN_ERROR });
     expect(nodeStatusPresentation(stale, "always").blocksRun).toBe(false); // Run is enabled again
-    // card 2 of a live batch: the batch run names card 1 only, card 2 carries the stamp
-    const batch = reg.createRun({ kind: "gen.image", label: "x2", nodeId: "c1", canvasId: "cv" });
-    reg.transition(batch.runId, "running");
-    const card2 = resolveNodeStatus("c2", undefined, undefined, { legacy: readLegacyStatus({ status: "generating", runId: batch.runId }) }, getRun);
-    expect(card2).toMatchObject({ status: "running", live: true, runId: batch.runId });
-    // the run finished but the owner has not written the card yet: the run's own outcome, never a false Interrupted
-    reg.transition(batch.runId, "done");
-    expect(resolveNodeStatus("c2", undefined, undefined, { legacy: readLegacyStatus({ status: "generating", runId: batch.runId }) }, getRun).status).toBe("done");
-    // a stamp the registry never heard of (a reload) → Interrupted
-    expect(resolveNodeStatus("c3", undefined, undefined, { legacy: readLegacyStatus({ status: "queued", runId: "run_gone" }) }, getRun).status).toBe("interrupted");
+    // a batch card saved with the old live word and its run's stamp: the registry is asked by node id only, so it reads Interrupted
+    expect(resolveNodeStatus("c3", undefined, undefined, { legacy: readLegacyStatus({ status: "queued", runId: "run_gone" }) }).status).toBe("interrupted");
+    // every card of a live batch is in its run's nodeIds (S6): card 2 reads the run itself
+    const batch = reg.createRun({ kind: "gen.image", label: "x2", nodeIds: ["c1", "c2"], canvasId: "cv" });
+    reg.started(batch.runId);
+    expect(resolveNodeStatus("c2", reg.activeForNode("c2"), undefined, {})).toMatchObject({ status: "running", live: true, runId: batch.runId });
     // the node's own active run beats every other source
     const own = reg.createRun({ kind: "py.transcribe", label: "t", nodeId: "t2", canvasId: "cv" });
-    expect(resolveNodeStatus("t2", reg.activeForNode("t2"), { status: "failed", at: 1 }, { legacy: readLegacyStatus({ status: "failed" }) }, getRun)).toMatchObject({ status: "queued", live: true, runId: own.runId });
+    expect(resolveNodeStatus("t2", reg.activeForNode("t2"), { status: "failed", at: 1 }, { legacy: readLegacyStatus({ status: "failed" }) })).toMatchObject({ status: "queued", live: true, runId: own.runId });
     // a stored lastRun beats the legacy read (and the word is never read then anyway)
-    expect(resolveNodeStatus("x", undefined, { status: "cancelled", at: 1 }, {}, getRun).status).toBe("cancelled");
+    expect(resolveNodeStatus("x", undefined, { status: "cancelled", at: 1 }, {}).status).toBe("cancelled");
   });
 
   it("the orphan rule: a card born for a run with no media, no run and no outcome reads interrupted", () => {

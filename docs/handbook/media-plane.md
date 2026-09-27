@@ -88,7 +88,8 @@ Colour grading adds **no decoder and no second GL context**: the ONE WebGL2 canv
 ## The life of one video (what does NOT happen at each arrow)
 
 ```text
-generated on the canvas        bytes → `genvid:<id>` once, poster → `poster:genvid:<id>` once (genFeature; the poster is PROVEN before it is stored)
+generated on the canvas        bytes → `genvid:<id>` once, poster → `poster:genvid:<id>` once through storePicture (genFeature; the poster is PROVEN before it is stored);
+        │                      the waveform is made once from the bytes in hand (a background `peaks.bytes(<id>)` need) and persisted
         │  no second write; the card's <video> resolves `genvid:<id>` through the URL cache (one mint)
         ▼
 visible in the Studio          the kernel pool: readyVideoPool(nodes) → { handle: {src:"blob", key:"genvid:<id>"}, meta }

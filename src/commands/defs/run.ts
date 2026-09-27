@@ -1,11 +1,12 @@
 /**
  * Runs — stop work the kernel is tracking (Phase 4). A cancel is a calm state,
  * not a failure: the queue drops a waiting job or aborts a running one, the
- * card turns "cancelled" with no error text, nothing is snapshotted, and the
- * terminal narrates at info. The provider may still finish a job server-side; we
- * only stop listening (the honesty line in the terminal says so).
+ * card's lastRun reads "cancelled" with no error text, nothing is snapshotted,
+ * and the terminal narrates at info. The provider may still finish a job
+ * server-side; we only stop listening (the honesty line in the terminal says so).
+ * A card reaches its run through the registry alone (`cancelByNode` over the
+ * run's `nodeIds`) — never through node data.
  */
-import { canvasStore } from "../../state/canvasStore";
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
@@ -50,13 +51,10 @@ export function registerRunCommands(bus: CommandBus): void {
         }
         return { cancelled: 1, runIds: [runId] };
       }
+      // cancelByNode matches every card a run names (nodeIds — card 3 of a x4 batch reaches the batch's one run);
       // a card whose run just finished is a harmless race (the ✕ was clicked as the job settled) — not an error
       const hit = runRegistry.cancelByNode(nodeId!);
-      if (hit) return { cancelled: 1, runIds: [hit.runId] };
-      // cancelByNode matches every card a run names (nodeIds); a gen batch still names only its first card
-      // until gen-kit passes all of them — the others reach the job through the runId stamped on them
-      const stamped = (canvasStore.getState().nodes.find((n) => n.id === nodeId)?.data as { runId?: string } | undefined)?.runId;
-      return stamped && runRegistry.cancelRun(stamped) ? { cancelled: 1, runIds: [stamped] } : { cancelled: 0, runIds: [] };
+      return hit ? { cancelled: 1, runIds: [hit.runId] } : { cancelled: 0, runIds: [] };
     },
   );
 

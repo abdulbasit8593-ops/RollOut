@@ -111,15 +111,16 @@ export interface ProviderMediaRef {
 }
 
 export interface GenImageData extends RunOutcomeFields {
-  status: GenStatus;
-  /** human-readable failure reason when status === "failed" */
+  /** LEGACY (read until the S8 migration): a card saved before generation settled through the one writer; a new card is born without it — its live state is its run's, its outcome `lastRun` */
+  status?: GenStatus;
+  /** LEGACY (read until the S8 migration): the old failure text beside `status`; a new card's failure is `lastRun.error` */
   error?: string;
   /** id of the imageGen node that produced it + which Run click (batch) */
   genId: string;
   batchId: string;
   /** the provider's identity of this media (quality downloads, reference reuse) — absent on older cards */
   provider?: ProviderMediaRef;
-  /** the kernel run that produced this card (Phase 12 provenance; older cards lack it) */
+  /** the kernel run that produced this card (Phase 12 provenance, written by the settle; older cards lack it) */
   runId?: string;
   /** blob key in storage (posters store) once ready */
   blobKey?: string;
@@ -147,14 +148,15 @@ export interface GenImageData extends RunOutcomeFields {
 
 /** Data of a video produced by a video generation node. */
 export interface GenVideoData extends RunOutcomeFields {
-  status: GenStatus;
-  /** human-readable failure reason when status === "failed" */
+  /** LEGACY (read until the S8 migration): a card saved before generation settled through the one writer; a new card is born without it — its live state is its run's, its outcome `lastRun` */
+  status?: GenStatus;
+  /** LEGACY (read until the S8 migration): the old failure text beside `status`; a new card's failure is `lastRun.error` */
   error?: string;
   genId: string;
   batchId: string;
   /** the provider's identity of this media (quality downloads, reference reuse) — absent on older cards */
   provider?: ProviderMediaRef;
-  /** the kernel run that produced this card (Phase 12 provenance; older cards lack it) */
+  /** the kernel run that produced this card (Phase 12 provenance, written by the settle; older cards lack it) */
   runId?: string;
   /** webm blob key once ready + a jpeg poster key for the card */
   blobKey?: string;

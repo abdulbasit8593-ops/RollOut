@@ -63,6 +63,7 @@ export function createNodeOutcomeSink(deps: OutcomeSinkDeps): AppOutcomeSink {
     const q = patchQueueOf(deps.store);
     const present = new Set(st.nodes.map((n) => n.id));
     const missing: string[] = [];
+    const patches: NodePatch[] = [];
     for (const it of items) {
       const lr = LastRunSchema.safeParse(it.set.lastRun);
       if (lr.success) st.recordOutcome(it.nodeId, { lastRun: lr.data, set: it.set, del: it.del, ...(it.box ? { box: it.box } : {}) });
@@ -70,10 +71,12 @@ export function createNodeOutcomeSink(deps: OutcomeSinkDeps): AppOutcomeSink {
         missing.push(it.nodeId);
         continue;
       }
-      if (q) q.queue({ canvasId: st.id, nodeId: it.nodeId, data: patchData(it), ...(it.box ? { size: it.box } : {}) });
-      else st.applyNodePatches(new Map([[it.nodeId, { data: patchData(it), ...(it.box ? { size: it.box } : {}) }]]));
+      patches.push({ canvasId: st.id, nodeId: it.nodeId, data: patchData(it), ...(it.box ? { size: it.box } : {}) });
     }
-    q?.flush(); // ONE commit for the whole settle (with whatever else this frame queued)
+    if (q) {
+      q.queueMany(patches); // one arrival: never a commit per card, even under the synchronous (Node) rule
+      q.flush(); // ONE commit for the whole settle (with whatever else this frame queued)
+    } else if (patches.length) st.applyNodePatches(new Map(patches.map((p) => [p.nodeId, { data: p.data, ...(p.size ? { size: p.size } : {}) }])));
     return missing;
   };
 

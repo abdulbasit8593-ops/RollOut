@@ -23,11 +23,19 @@ import { registerCoreCommands } from "../src/commands/registerCore";
 import { assertPayloadSerializable } from "../src/kernel/protocol/events";
 import { kernel } from "../src/commands/kernelWiring";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 
 function emptyDoc(id = "c-runs"): CanvasDoc {
   return { schemaVersion: SCHEMA_VERSION, id, name: "runs", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 };
 }
-const cardStatus = (id: string) => (canvasStore.getState().nodes.find((n) => n.id === id)?.data as { status?: string; error?: string } | undefined);
+/** a card's status as its pill reads it (the node status standard): its live run, else its recorded lastRun — never a node-data word */
+const cardStatus = (id: string): { status: string; error?: string } | undefined => {
+  const run = runRegistry.activeForNode(id);
+  if (run) return { status: run.status };
+  const lr = (canvasStore.getState().nodes.find((n) => n.id === id)?.data as { lastRun?: { status: string; error?: string } } | undefined)?.lastRun;
+  return lr ? { status: lr.status, ...(lr.error ? { error: lr.error } : {}) } : undefined;
+};
 
 /** A job that holds a queue slot until released — the afterEach releases leftovers, because a leaked slot would wedge the module-level queue for every later test. */
 const releasers: (() => void)[] = [];
@@ -41,12 +49,14 @@ function hog(label = "hog"): () => void {
 const offs: (() => void)[] = [];
 beforeEach(() => {
   expect(queueStats(), "a previous test leaked a queue slot").toEqual({ running: 0, queued: 0 });
+  armNodeOutcomeSink(); // cards settle through the one terminal writer (initApp arms its sink in the app)
 });
 afterEach(async () => {
   for (const r of releasers.splice(0)) r();
   for (const off of offs.splice(0)) off();
   await new Promise((r) => setTimeout(r, 0)); // released hogs settle before the next leak check
   eventHub.flushThrottled();
+  configureNodeOutcomeSink(null);
 });
 
 
@@ -759,7 +769,7 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     await vi.waitFor(() => expect(cardStatus(cards[1].id)?.status).toBe("cancelled"));
     expect(cardStatus(cards[0].id)?.status).toBe("queued");
     release();
-    await vi.waitFor(() => expect(cardStatus(cards[0].id)?.status).toBe("ready"));
+    await vi.waitFor(() => expect(cardStatus(cards[0].id)?.status).toBe("done"));
     expect(errorEntries()).toEqual([]);
     const recent = runRegistry.getRuns().recent.filter((r) => r.kind === "gen.image");
     expect(recent.map((r) => r.status).sort()).toEqual(["cancelled", "done"]);

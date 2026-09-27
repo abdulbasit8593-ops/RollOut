@@ -106,13 +106,21 @@ describe("the duplicate toast (through the injected seam)", () => {
 
   it("the gen runs carry the runKey (the history service indexes it on done)", async () => {
     const genId = makeGen();
-    await generateImages(genId, { instant: true, ctx: { projectId: "p1" } });
+    const { armNodeOutcomeSink } = await import("../src/state/nodeOutcomeSink");
+    const { configureNodeOutcomeSink } = await import("../src/kernel/runs/nodeOutcome");
+    armNodeOutcomeSink(); // the settle writes each card's runId (initApp arms the sink in the app)
+    try {
+      await generateImages(genId, { instant: true, ctx: { projectId: "p1" } });
+    } finally {
+      configureNodeOutcomeSink(null);
+    }
     const recent = runRegistry.getRuns().recent.filter((r) => r.kind === "gen.image");
     expect(recent.length).toBeGreaterThan(0);
     for (const r of recent) expect(typeof r.runKey).toBe("string");
-    // provenance rode along too: every result card knows its run
+    // provenance rode along too: every result card knows its run (written by the settle, with its lastRun)
     const cards = canvasStore.getState().nodes.filter((n) => n.type === "genImage");
     for (const c of cards) expect((c.data as { runId?: string }).runId).toMatch(/^run_/);
+    for (const c of cards) expect((c.data as { lastRun?: { runId?: string } }).lastRun?.runId).toBe((c.data as { runId?: string }).runId);
   });
 
   it("an actionable toast lives 6s, a plain one 2.6s", () => {

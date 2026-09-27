@@ -631,11 +631,11 @@
   a terminal move only for `settles:false` runs). The words live in
   `src/kernel/protocol/status.ts` (`NODE_STATUSES`, `LastRunSchema`,
   `RUN_OWNED_KEYS`, `RETIRED_NODE_KEYS`); `nodeRunView` (src/kernel/runs/
-  nodeView.ts) is the one pure reader. Until their writers convert, the gen
-  cards, the asset probe and the Transcribe card still write their legacy
-  words into node data, and the gen engine's run names only its batch's
-  first card (`run.cancel` keeps its stamped-`runId` fallback for the rest)
-  — never ADD a new node-data status write.
+  nodeView.ts) is the one pure reader. Until S7 converts it, the Transcribe
+  card still writes its legacy words into node data — never ADD a new
+  node-data status write; `run.cancel {nodeId}` reaches a card's run through
+  the registry alone (`cancelByNode` over `nodeIds` — no stamped-`runId`
+  fallback).
   S4a (reading): every surface reads a card's status through ONE presentation
   (`src/canvas/status/presentation.ts` — `nodeStatusPresentation` /
   `runStatusPresentation`, tokens not CSS, exhaustive over NODE_STATUSES +
@@ -643,8 +643,8 @@
   subscribeNode + activeForNode + nodeRunView; `BCV.useNodeStatus` for
   installed plugins) — never a `s.nodes` scan, never a raw status word on a
   row. The old words are read ONLY by `readLegacyStatus` (useNodeStatus.ts;
-  the S8 migration's table: a stale live word reads Interrupted, a stamped
-  batch card yields to its run) — deleted with S8. The surfaces are the
+  the S8 migration's table: a stale live word reads Interrupted, whatever
+  `runId` it carries) — deleted with S8. The surfaces are the
   Navigator dot (tone, static; `nav-pulse` is gone — no infinite animation on
   Navigator rows), the Inspector header's inline `StatusPill` ("always"), the
   Processes table and the status bar's "N running" chip; which types show a
@@ -694,8 +694,8 @@
   `mediaReady` (`compactGraph(..., runs)` takes the run registry injected).
   tests/nodeStatus.characterization.test.ts is the grep gate: a LEGACY
   allowlist names each still-unconverted writer with the step that converts
-  it (S6 gen-kit, S7 python-models + the constant "ready" writers, S8 the
-  legacy readers); a stale entry fails, so the list only shrinks.
+  it (S7 python-models + the constant "ready" writers, S8 the legacy
+  readers); a stale entry fails, so the list only shrinks.
   S5 (the ingest settles through the one writer): a dropped file's card is
   born with `kind` (from its name) + `needsProbe: true` — never a status
   word; `hydrateAsset` is GONE. `enqueueProbe(created, { canvasId? })` makes
@@ -713,6 +713,24 @@
   file settles failed "This session's file is gone — drop it again."
   (`SESSION_FILE_GONE`) + `unreadable`. A legacy `status: "processing"`
   card waits for the S8 migration (it maps to `needsProbe`).
+  S6 (generation settles through the one writer): a generator's result
+  cards are born with NO status; the ONE batch run names them all
+  (`target.nodeIds` into `generateImageBatch` / `generateVideoBatch`, the
+  canvas captured at the click, lane `gen`, verb Generating, the
+  generator in `target.generatorId` for its "2 running" chip — the engine's
+  `onRun` hook is gone) and NOTHING writes the canvas store between
+  `insertBatch` and the settle. The engine awaits the caller's `settle`
+  BEFORE the run's terminal move; genFeature's settle stores each slot's
+  bytes (an image and a clip's proven poster through `storePicture`, the
+  clip's bytes once + a background `peaks` need from the bytes in hand,
+  owner `gen:<nodeId>`) and writes every card in ONE `settleNodeRuns`
+  (media + `runId` + lastRun; a slot's refusal = failed `JOB_FAILED` with
+  the provider's words; a cancel = cancelled on every card) on the
+  captured canvas, open or closed; the provider's ref uploads land through
+  `patchNodeAnywhere`. `curateBatch` keeps a card whose run is live
+  (`activeForNode`), never a word. The sink's `applyOpen` hands a settle to
+  the patch queue as ONE arrival (`queueMany`), so it is one store commit
+  even under the synchronous Node rule.
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a
@@ -809,7 +827,7 @@
   INSIDE it, drawn by the core `GeneratorStill` / `GeneratorLive` (the kind
   is the manifest's out port); no status pill — a generator is never a run's
   node — its header's "2 running" is the plugin fact `gen.runs` (genRuns.ts,
-  `noteGeneratorRun` at the Run's onRun) read by the `gen.modelChip` chips
+  `noteGeneratorRun` when the engine creates the run) read by the `gen.modelChip` chips
   function (a chips function gets the card's `facts.ext`); every menu opens
   in NodePopover; the other mode's ports are ghosts (a mode toggle moves no
   anchor); every generator creator goes through `createNode` (never a width

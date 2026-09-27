@@ -31,16 +31,15 @@ const WRITER = "src/media/pictures.ts";
 /** may call primePosterUrl( — and why */
 const PRIME_WHITELIST: Record<string, string> = {
   "src/media/posterUrls.ts": "the definition (the thin shim over urlCache.prime)",
-  "src/plugins/gen-kit/genFeature.ts": "a generated clip's bytes (not a picture); its image bytes and proven poster move to storePicture in status S6",
+  "src/plugins/gen-kit/genFeature.ts": "a generated clip's bytes (not a picture); a generated image's bytes and a clip's proven poster go through storePicture",
   "src/plugins/google-flow-nodes/media.ts": "a downloaded CLIP's bytes (an image download goes through storePicture)",
   "src/plugins/library/libraryStore.ts": "the Library's copy of a session clip (mediaBlob — clip bytes)",
   "src/plugins/library/librarify.ts": "a clip's bytes read back to warm its URL (an image's bytes go through storePicture)",
 };
 
-/** still write a POSTER key themselves (setPoster / primePosterUrl) — each names the step that moves it */
-const PENDING_POSTER_WRITERS: Record<string, string> = {
-  "src/plugins/gen-kit/genFeature.ts": "status S6 (generation settles through the one writer)",
-};
+/** still write a POSTER key themselves (setPoster / primePosterUrl) — each names the step that moves it; empty since
+ *  status S6 moved the last one (gen-kit's proven poster) onto storePicture */
+const PENDING_POSTER_WRITERS: Record<string, string> = {};
 
 /** a call whose first argument names a poster key, e.g. `primePosterUrl(posterKey, …)` / `setPoster(d.posterKey, …)` */
 const POSTER_PRIME = /primePosterUrl\(\s*[\w.]*poster\w*\s*,/i;
@@ -66,7 +65,7 @@ describe("the picture writers", () => {
   });
 
   it("the moved writers store through storePicture(", () => {
-    const moved = ["src/state/controller.ts", "src/media/repairPoster.ts", "src/media/screenshot.ts", "src/plugins/google-flow-nodes/media.ts", "src/plugins/library/librarify.ts", "src/plugins/library/libraryStore.ts", "src/plugins/prompts/store.ts"];
+    const moved = ["src/state/controller.ts", "src/media/repairPoster.ts", "src/media/screenshot.ts", "src/plugins/gen-kit/genFeature.ts", "src/plugins/google-flow-nodes/media.ts", "src/plugins/library/librarify.ts", "src/plugins/library/libraryStore.ts", "src/plugins/prompts/store.ts"];
     const callers = new Set(withText(/storePicture\(/));
     expect(moved.filter((p) => !callers.has(p))).toEqual([]);
   });

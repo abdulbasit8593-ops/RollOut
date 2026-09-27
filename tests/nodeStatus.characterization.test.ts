@@ -6,8 +6,8 @@
  * no `needsProbe`, not `unreadable`), and no card draws status itself.
  *
  * THE LEGACY ALLOWLIST. The writers that still speak the old words convert
- * step by step: S5 the asset ingest (controller / canvasStore — done), S6 gen-kit,
- * S7 python-models and the constant "ready" writers, S8 the v11 migration
+ * step by step: S5 the asset ingest (controller / canvasStore — done), S6 gen-kit
+ * (done), S7 python-models and the constant "ready" writers, S8 the v11 migration
  * that deletes the legacy readers (the branch in `isMediaSettled`, the read
  * adapter in useNodeStatus). Each LEGACY entry names the step that removes
  * it, and an entry whose file no longer offends FAILS the test — the list
@@ -75,9 +75,8 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
 
   it("(b) no status word is written into node data outside the LEGACY writers (run records, wire types and outcomes are not node data)", () => {
     const re = /\bstatus\s*:\s*["'](idle|queued|generating|running|processing|ready|done|error|failed|cancelled)["']/;
-    expectAllowlisted("(b)", offenders(re), {
-      // S6: gen-kit's cards and their mid-run / settle writes
-      "/src/plugins/gen-kit/genFeature.ts": { legacy: "S6" },
+    const found = offenders(re);
+    expectAllowlisted("(b)", found, {
       // S7: python-models and the constant "ready" writers
       "/src/plugins/python-models/executor.ts": { legacy: "S7" },
       "/src/plugins/python-models/commands.ts": { legacy: "S7" },
@@ -95,10 +94,15 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
       // not node data
       "/src/kernel/plugins/host.ts": { why: "the executor host's settle OUTCOMES ({ status: 'done' | 'failed' | 'cancelled' } for settleNodeRun), the run's terminal status" },
       "/src/state/controller.ts": { why: "the ingest probe's settle OUTCOMES ({ status: 'done' | 'failed' } for settleNodeRun(s)), the run's terminal status - the card is born with needsProbe, never a word" },
+      "/src/plugins/gen-kit/genFeature.ts": { why: "the generation batch's settle OUTCOMES ({ status: 'done' | 'failed' | 'cancelled' } for settleNodeRuns), the run's terminal status - a result card is born status-free (S6)" },
       "/src/kernel/runs/nodeView.ts": { why: "the NodeRunView it returns (idle), a derived view" },
       "/src/kernel/runs/runRegistry.ts": { why: "a RunRecord born queued (R4)" },
       "/src/plugins/google-flow-nodes/client.ts": { why: "the FlowPilot wire's job-status type" },
     });
+    // S6: every word gen-kit still spells sits inside a settle OUTCOME (never a card's data)
+    const gen = found["/src/plugins/gen-kit/genFeature.ts"] ?? [];
+    expect(gen.length).toBeGreaterThan(0);
+    expect(gen.filter((l) => !/\boutcome\s*:/.test(l))).toEqual([]);
   });
 
   it("(c) no code compares a status word with the old ready word — readiness is isMediaReady (R5); the one legacy branch sits in pool.ts until S8", () => {
