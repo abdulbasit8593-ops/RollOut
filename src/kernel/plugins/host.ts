@@ -25,6 +25,7 @@ import { registerNodeType, unregisterNodeType } from "../registry/nodeTypes";
 import { registerExecutor, executorFor } from "../registry/executors";
 import { registerNodeMenu, registerOverlay, registerPanel, registerSidebarPanel, registerTab } from "../registry/ui";
 import { registerKeyActions } from "../registry/keyActions";
+import { addBindings as addSurfaceBindings, pushModal as pushSurfaceModal, registerSurface, tabSurfaceId, type Binding } from "../registry/surfaces";
 import { registerSettingsSection } from "../registry/settingsSections";
 import { registerInspectorPreview, registerInspectorSection } from "../registry/inspectorSections";
 import { openPluginDatabase } from "../services/pluginDb";
@@ -111,6 +112,15 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       return track(make());
     };
     const namespaced = (name: string) => (name.includes(".") ? name : `${ns}.${name}`);
+    const ownId = (what: string, value: string) => {
+      if (!value.startsWith(`${ns}.`)) throw new KernelError("BAD_MANIFEST", `${what} "${value}" must start with "${ns}.".`, `Plugin "${id}" owns the ${ns}.* namespace.`);
+    };
+    const ownBindings = (bindings: Binding[]) => {
+      for (const b of bindings) ownId("Key binding", b.id);
+    };
+    // the modals a plugin has open right now: popped on deactivate, forgotten when they close (a picker opened a hundred times keeps no disposer)
+    const openModals = new Set<() => void>();
+    let modalsTracked = false;
 
     const startRun = (kind: string, label: string, opts?: RunStartOpts): RunHandle => {
       assertLive();
@@ -200,7 +210,13 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         },
       },
       runs: { start: startRun },
-      tabs: { add: (t) => void guarded(() => registerTab({ ...t, pluginId: id })) },
+      tabs: {
+        add: (t) => {
+          guarded(() => registerTab({ ...t, pluginId: id }));
+          // the tab's key root: the chain of every surface on the tab walks it (bindings arrive through ctx.surfaces.addBindings)
+          guarded(() => registerSurface({ id: tabSurfaceId(t.id), label: `${t.title} tab`, bindings: [], pluginId: id }));
+        },
+      },
       ui: {
         toast: (msg, level) => deps.toast(msg, level),
         overlay: (oid, component) => void guarded(() => registerOverlay({ id: oid, component, pluginId: id })),
@@ -264,6 +280,48 @@ export function createPluginHost(deps: HostDeps): PluginHost {
             if (!a.id.startsWith(`${ns}.`)) throw new KernelError("BAD_MANIFEST", `Key action "${a.id}" must start with "${ns}.".`, `Plugin "${id}" owns the ${ns}.* namespace.`);
           }
           void guarded(() => registerKeyActions(actions.map((a) => ({ ...a, pluginId: id }))));
+        },
+      },
+      // the key router (L7a): surfaces, rows on other surfaces, modals — namespaced, and all of them leave with the plugin
+      surfaces: {
+        register: (spec) => {
+          ownId("Key surface", spec.id);
+          ownBindings(spec.bindings);
+          return guarded(() => registerSurface({ ...spec, pluginId: id }));
+        },
+        addBindings: (surfaceId, bindings) => {
+          ownBindings(bindings);
+          return guarded(() => addSurfaceBindings(surfaceId, bindings, id));
+        },
+        pushModal: (spec) => {
+          assertLive();
+          const modalId = namespaced(spec.id);
+          ownId("Modal", modalId);
+          ownBindings(spec.bindings);
+          const off = pushSurfaceModal({
+            id: modalId,
+            block: spec.block,
+            get bindings() {
+              return spec.bindings; // read live: a spec whose table follows its component's render keeps doing so
+            },
+          });
+          const close = () => {
+            openModals.delete(close);
+            off();
+          };
+          openModals.add(close);
+          if (!modalsTracked) {
+            modalsTracked = true;
+            track(() => {
+              for (const c of [...openModals]) c();
+            });
+          }
+          return close;
+        },
+        activate: (surfaceId) => {
+          assertLive();
+          ownId("Key surface", surfaceId);
+          deps.surfaces?.activate(surfaceId);
         },
       },
       project: {

@@ -7,11 +7,17 @@
  * host draws the frame — a close ×, Escape, and a click outside all close it;
  * an action's `run` may return false to keep the dialog open (a form that
  * failed). `promptDialog` / `confirmDialog` are the two shorthands. Plugins
- * reach it through `ctx.ui.dialog / prompt / confirm`.
+ * reach it through `ctx.ui.dialog / prompt / confirm`. Each open dialog is a
+ * blocking MODAL of the key router (`dialog:<id>`, pushed in stack order, so
+ * the top dialog owns the keys — over the fullscreen viewer too): Escape
+ * closes it, even from its field; Enter outside a field or a button runs the
+ * primary action.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { useModal } from "../shortcuts/useSurface";
+import type { Binding } from "../kernel/registry/surfaces";
 
 export interface DialogAction {
   label: string;
@@ -162,7 +168,15 @@ function PromptBody({ label, value, placeholder, onChange, onSubmit }: { label?:
   );
 }
 
-function DialogBox({ d, top }: { d: Open; top: boolean }) {
+/** a dialog's key table: Escape closes it (even from its field); Enter outside a textarea / field / button runs the primary action (null = the key stays the widget's) */
+export function dialogBindings(close: () => void, primary: (() => void) | null): Binding[] {
+  return [
+    { id: "dialog.close", label: "Close the dialog", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close the dialog", run: close }) },
+    { id: "dialog.primary", label: "Run the dialog's main action", match: { combo: "Enter" }, repeat: "ignore", run: (k) => (k.target.inTextarea || k.target.inFormControl || !primary ? null : { local: "the dialog's main action", run: primary }) },
+  ];
+}
+
+function DialogBox({ d }: { d: Open }) {
   const close = () => useDialogs.getState().close(d.id);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -178,25 +192,8 @@ function DialogBox({ d, top }: { d: Open; top: boolean }) {
       setBusy(false);
     }
   };
-  useEffect(() => {
-    if (!top) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      } else if (e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement) && !(e.target as HTMLElement)?.closest?.("input, select, button")) {
-        const primary = d.actions?.find((a) => a.primary);
-        if (primary) {
-          e.preventDefault();
-          void act(primary);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [top, d.id]);
+  const primary = d.actions?.find((a) => a.primary);
+  useModal({ id: `dialog:${d.id}`, block: true, bindings: dialogBindings(close, primary ? () => void act(primary) : null) });
   useEffect(() => {
     // focus the first field, else the box itself, so Escape / Enter land here
     const box = boxRef.current;
@@ -238,8 +235,8 @@ export function DialogHost() {
   if (stack.length === 0) return null;
   return (
     <>
-      {stack.map((d, i) => (
-        <DialogBox key={d.id} d={d} top={i === stack.length - 1} />
+      {stack.map((d) => (
+        <DialogBox key={d.id} d={d} />
       ))}
     </>
   );

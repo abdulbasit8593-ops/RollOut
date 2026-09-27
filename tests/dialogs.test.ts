@@ -5,7 +5,8 @@
  * the resolution rules, no rendering.
  */
 import { describe, expect, it } from "vitest";
-import { confirmDialog, openDialog, promptDialog, useDialogs } from "../src/ui/dialogs";
+import { confirmDialog, dialogBindings, openDialog, promptDialog, useDialogs } from "../src/ui/dialogs";
+import type { KeyInfo, TargetInfo } from "../src/kernel/registry/surfaces";
 
 const top = () => useDialogs.getState().stack[useDialogs.getState().stack.length - 1];
 
@@ -45,5 +46,22 @@ describe("the dialog stack", () => {
     useDialogs.getState().close();
     expect(await p2).toBe(null);
     expect(useDialogs.getState().stack).toEqual([]);
+  });
+  it("each dialog is a key-router modal: Escape closes it even from its field; Enter runs the primary action only outside fields and buttons", () => {
+    const target = (o: Partial<TargetInfo> = {}): TargetInfo => ({ editable: false, owns: "none", inTextarea: false, inFormControl: false, ...o });
+    const key = (k: string, t: TargetInfo): KeyInfo => ({ key: k, code: k, ctrl: false, shift: false, alt: false, repeat: false, composing: false, target: t });
+    let closed = 0;
+    let acted = 0;
+    const [esc, enter] = dialogBindings(() => void closed++, () => void acted++);
+    expect(esc.inEditable).toBe(true);
+    const r = esc.run!(key("Escape", target({ editable: true })), { owner: "dialog:1", surface: "dialog:1" });
+    if (r && "run" in r) r.run();
+    expect(closed).toBe(1);
+    expect(enter.run!(key("Enter", target({ inFormControl: true })), { owner: "d", surface: "d" })).toBeNull();
+    expect(enter.run!(key("Enter", target({ inTextarea: true })), { owner: "d", surface: "d" })).toBeNull();
+    const go = enter.run!(key("Enter", target()), { owner: "d", surface: "d" });
+    if (go && "run" in go) go.run();
+    expect(acted).toBe(1);
+    expect(dialogBindings(() => {}, null)[1].run!(key("Enter", target()), { owner: "d", surface: "d" })).toBeNull();
   });
 });

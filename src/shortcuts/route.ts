@@ -10,8 +10,10 @@
  *   C1 the target owns every key (data-keys="all", the Settings recorder) → native
  *   C2 the browser zoom chords (Ctrl + = + - _ 0) are prevented by the router (router.ts; the key still routes)
  *   C3 the chrome surface: F8, Ctrl+K — on every tab, the gate, even inside a text field
- *   C4 no project open → native
- *   C5 the top modal: its binding runs; unbound + block → native "modal-block" (nothing below runs)
+ *   C4 the top modal: its binding runs; unbound + block → native "modal-block" (nothing below runs).
+ *      Before the project gate: a modal that is open owns its keys wherever it
+ *      shows (the command palette on the project gate closes on Escape)
+ *   C5 no project open → native
  *   C6 a text field → null (the input keeps its keys; bubble says "editable")
  *   C7 pointer-routed bindings (plain Space) of the surface UNDER THE POINTER and its chain
  * BUBBLE (window keydown, bubble phase — only if no element stopped the event):
@@ -87,13 +89,13 @@ export function routeCapture(k: KeyInfo, env: RouteEnv): Decision | null {
     const d = walk(chrome.bindings, k, env, { phase: "capture", owner: CHROME_SURFACE, surface: CHROME_SURFACE, route: "any" });
     if (d) return d;
   }
-  if (!env.projectOpen) return native("no-project"); // C4
-  const modal = topModal(); // C5
+  const modal = topModal(); // C4
   if (modal) {
     const d = walk(modal.bindings, k, env, { phase: "capture", owner: modal.id, surface: modal.id, route: "any" });
     if (d) return d;
     if (modal.block) return native("modal-block");
   }
+  if (!env.projectOpen) return native("no-project"); // C5
   if (k.target.editable) return null; // C6
   const pointer = env.pointer(); // C7
   if (pointer) {

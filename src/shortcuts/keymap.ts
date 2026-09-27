@@ -105,7 +105,6 @@ export const SHORTCUTS: ShortcutEntry[] = [
   { id: "tab.canvas.cheatsheet", keys: "?", label: "Show this cheatsheet", group: "Help", surface: "tab:canvas", repeat: "ignore", match: (e) => e.key === "?", command: cmd("help.toggleCheatsheet") },
   // chrome: before every other rule, on every tab and the gate, even inside a text field (D6)
   { id: "chrome.palette", keys: "Ctrl + K", label: "Command palette (every tab)", group: "Help", surface: "chrome", repeat: "ignore", inEditable: true, match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k", command: cmd("help.togglePalette") },
-  { id: "chrome.closeOverlay", keys: "Esc", label: "Close the command palette / this cheatsheet", group: "Help", surface: "chrome", repeat: "ignore", match: (e) => e.key === "Escape" },
 ];
 
 /** a KeyInfo as the row predicates read it */

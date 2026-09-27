@@ -15,6 +15,7 @@ import type { PluginManifest, SettingSpec } from "../src/kernel/protocol/manifes
 import { createPluginHost, type PluginHost } from "../src/kernel/plugins/host";
 import type { HostDeps, PluginContext, RunHandle, SettingsAccess } from "../src/kernel/plugins/context";
 import { listOverlays, listPanels, listTabs, resetUi } from "../src/kernel/registry/ui";
+import { chainOf, getSurface, registerSurface, resetSurfaces, tabSurfaceId, topModal, type Binding } from "../src/kernel/registry/surfaces";
 import { listSettingsSections, resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { executorFor, resetExecutors } from "../src/kernel/registry/executors";
 import { getNodeType } from "../src/kernel/registry/nodeTypes";
@@ -71,6 +72,8 @@ interface Harness {
   components: Map<string, unknown>;
   settings: ReturnType<typeof fakeSettings>;
   blobs: Map<string, Blob>;
+  /** the surfaces ctx.surfaces.activate asked the (app's) key router for */
+  activated: string[];
 }
 
 function harness(opts: { now?: () => number; openCanvasId?: (() => string | null) | null } = {}): Harness {
@@ -83,6 +86,7 @@ function harness(opts: { now?: () => number; openCanvasId?: (() => string | null
   const components = new Map<string, unknown>();
   const settings = fakeSettings();
   const blobs = new Map<string, Blob>();
+  const activated: string[] = [];
   hub.on("*", (e) => events.push(e));
   bus.setHooks({ emit: (name, payload, ctx) => void hub.emit(name, payload, ctx) }); // what installBusHooks does in the app
   const deps: HostDeps = {
@@ -103,12 +107,14 @@ function harness(opts: { now?: () => number; openCanvasId?: (() => string | null
         return () => void components.delete(name);
       },
     },
+    surfaces: { activate: (id) => void activated.push(id) },
   };
-  return { host: createPluginHost(deps), hub, runs, bus, logs, toasts, events, components, settings, blobs };
+  return { host: createPluginHost(deps), hub, runs, bus, logs, toasts, events, components, settings, blobs, activated };
 }
 
 beforeEach(() => {
   resetUi();
+  resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
   resetSettingsSections();
   resetExecutors();
   resetThemes();
@@ -529,9 +535,73 @@ describe("the core plugins (P7.5) on a fresh host", () => {
 
     const h2 = harness();
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     registerCorePlugins(h2.host, CORE_PLUGINS, new Set(["processes"]));
     await h2.host.activateAll();
     expect(h2.host.list().find((p) => p.manifest.id === "processes")?.status).toBe("disabled");
     expect(listTabs().map((t) => t.id)).not.toContain("processes");
   }, 20000); // the dynamic import pulls all five core plugins (docs-hub bundles the handbook) — slow under full-suite parallel load
+});
+
+describe("ctx.surfaces — the key router's plugin SDK (L7a)", () => {
+  const KEYS: PluginManifest = { id: "keys-demo", namespace: "keysDemo", name: "Keys", version: "1.0.0", apiVersion: 1, contributes: {} };
+  const row = (id: string): Binding => ({ id, label: id, match: { combo: "Q" }, repeat: "ignore", run: () => null });
+
+  it("a tab gets its key root (tab:<id>, extending app) and loses it with the plugin", async () => {
+    const h = harness();
+    h.host.register(KEYS, (ctx) => ctx.tabs.add({ id: "keys-demo", title: "Keys", component: null }));
+    await h.host.activate("keys-demo");
+    expect(getSurface(tabSurfaceId("keys-demo"))).toMatchObject({ pluginId: "keys-demo", bindings: [] });
+    expect(chainOf(tabSurfaceId("keys-demo"), "keys-demo").map((x) => x.id)).toEqual(["tab:keys-demo"]); // app is not registered in this test
+    await h.host.deactivate("keys-demo");
+    expect(getSurface(tabSurfaceId("keys-demo"))).toBeUndefined();
+  });
+
+  it("surfaces, bindings and modals are namespaced; a foreign id is refused", async () => {
+    const h = harness();
+    const errors: string[] = [];
+    h.host.register(KEYS, (ctx) => {
+      const tryIt = (fn: () => unknown) => {
+        try {
+          fn();
+        } catch (e) {
+          errors.push((e as Error).message);
+        }
+      };
+      tryIt(() => ctx.surfaces.register({ id: "studio.strip", label: "x", bindings: [] }));
+      tryIt(() => ctx.surfaces.register({ id: "keysDemo.pane", label: "x", bindings: [row("canvas.steal")] }));
+      tryIt(() => ctx.surfaces.addBindings("tab:canvas", [row("canvas.steal")]));
+      tryIt(() => ctx.surfaces.pushModal({ id: "studio.modal", block: true, bindings: [] }));
+      tryIt(() => ctx.surfaces.activate("canvas"));
+      ctx.surfaces.register({ id: "keysDemo.pane", label: "Pane", bindings: [row("keysDemo.q")] });
+      ctx.surfaces.addBindings("tab:canvas", [row("keysDemo.r")]);
+    });
+    registerSurface({ id: "tab:canvas", label: "Canvas tab", bindings: [] });
+    await h.host.activate("keys-demo");
+    expect(errors).toHaveLength(5);
+    expect(errors.every((m) => m.includes('"keysDemo."'))).toBe(true);
+    expect(getSurface("keysDemo.pane")?.pluginId).toBe("keys-demo");
+    expect(getSurface("tab:canvas")?.bindings.map((x) => x.id)).toEqual(["keysDemo.r"]);
+    await h.host.deactivate("keys-demo");
+    expect(getSurface("keysDemo.pane")).toBeUndefined();
+    expect(getSurface("tab:canvas")?.bindings).toEqual([]); // the core surface stays, the plugin's rows leave
+  });
+
+  it("a bare modal id is namespaced; its close pops it; an open modal leaves with the plugin; activate reaches the app's router", async () => {
+    const h = harness();
+    let ctxRef: import("../src/kernel/plugins/context").PluginContext | null = null;
+    h.host.register(KEYS, (ctx) => void (ctxRef = ctx));
+    await h.host.activate("keys-demo");
+    const ctx = ctxRef!;
+    const close = ctx.surfaces.pushModal({ id: "picker", block: true, bindings: [row("keysDemo.close")] });
+    expect(topModal()?.id).toBe("keysDemo.picker");
+    close();
+    expect(topModal()).toBeNull();
+    ctx.surfaces.pushModal({ id: "picker", block: true, bindings: [] });
+    ctx.surfaces.activate("keysDemo.pane");
+    expect(h.activated).toEqual(["keysDemo.pane"]);
+    await h.host.deactivate("keys-demo");
+    expect(topModal()).toBeNull();
+    expect(() => ctx.surfaces.register({ id: "keysDemo.late", label: "x", bindings: [] })).toThrow(/not active/);
+  });
 });

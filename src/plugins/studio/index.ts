@@ -12,13 +12,16 @@ import { manifest } from "./manifest";
 import { registerStudioCommands } from "./commands";
 import { registerTimelineCommands } from "./timeline/commands";
 import { registerLayoutCommands } from "./layout/commands";
-import { TIMELINE_KEYS } from "./timeline/keys";
+import { CANVAS_TIMELINE_KEY, TIMELINE_KEYS } from "./timeline/keys";
 import { perf } from "../../debug/perf";
 import { armLinkedCompoundSync, armSubCompositionSync, armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
 import { armTimelineSurfaces } from "./timeline/surfaces";
 import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
 import { cleanupStaleCardSequences, configureStudio, initStudio, loadSequences, useStudio } from "./store";
+
+/** the canvas tab: the core's own view id (the strip lives on it; its Ctrl+R row goes on that tab's key root) */
+const CANVAS_TAB = "canvas";
 
 export const activate: Activate = (ctx) => {
   configureStudio(ctx);
@@ -28,9 +31,9 @@ export const activate: Activate = (ctx) => {
   registerStudioCommands(ctx);
   registerTimelineCommands(ctx);
   registerLayoutCommands(ctx); // the dock layout: presets, splits, swaps (2026-09-13)
-  ctx.keys.register(TIMELINE_KEYS.map(({ id, label, def }) => ({ id, label, def })));
+  ctx.keys.register([...TIMELINE_KEYS, CANVAS_TIMELINE_KEY].map(({ id, label, def }) => ({ id, label, def })));
   const disarmHistory = armTimelineHistory();
-  const disarmSurfaces = armTimelineSurfaces(tab.id); // the key router: Ctrl+Z after a click in the strip / the Studio undoes the timeline
+  const disarmSurfaces = armTimelineSurfaces(ctx.surfaces, tab.id, CANVAS_TAB); // the key router: the timeline keys where the user clicked last, Ctrl+Z undoes the timeline, Ctrl+R on the canvas tab
   const disarmLinks = armLinkedCompoundSync(); // 2026-09-17: compounds made from canvas sequences follow them
   const disarmSubs = armSubCompositionSync(); // 2026-09-20: an opened compound clip writes back into its clip
   useStudio.getState().refreshPool();
@@ -42,7 +45,7 @@ export const activate: Activate = (ctx) => {
     void loadSequences().then(() => cleanupStaleCardSequences()).then((n) => n && ctx.log.info(`swept ${n} stale card sequence(s)`)); // a project switch lands here too (openCanvas) — the sequence list follows the project; 2026-09-18: junk goes
   });
   void initStudio().catch((e) => ctx.log.warn("could not read broll-studio — sequences will load on the next open", e instanceof Error ? e.message : String(e)));
-  ctx.log.debug(`Studio tab, ${manifest.contributes.commands!.length} commands, ${TIMELINE_KEYS.length} keys, pool feed subscribed`);
+  ctx.log.debug(`Studio tab, ${manifest.contributes.commands!.length} commands, ${TIMELINE_KEYS.length + 1} keys, pool feed subscribed`);
   return () => {
     disarmHistory();
     disarmSurfaces();

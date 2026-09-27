@@ -158,6 +158,7 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 | `delete:*` | Delete removes the selected card; Ctrl+Z restores it |
 | `hover:<type>` | hovering a video card shows no blank frame (the bench's per-frame probe) |
 | `space:*` | Space + drag on an empty spot pans the viewport, without and with the timeline strip open (the strip clicked first) |
+| `keys:*` | the key router's plugin surfaces and modals: with a card selected and the strip clicked, Backspace / Delete / Escape (no clip selected) leave the cards alone and the card selected; Escape closes the palette; with a dialog over the fullscreen viewer the first Escape closes the dialog only and the second the viewer |
 | `box-fit:<type>` / `ports:<type>` | no visible part of the card leaves its React Flow box (ports excluded, clipping respected); every output port's centre is on the box's right edge (±2 px) |
 | `playback:*` | a selected video playing in the Inspector for 2 s makes at most 2 store writes |
 | `shift:*` | Shift-click (the key held, as a person does) adds a second card to the selection; a second Shift-click on the first takes it out |

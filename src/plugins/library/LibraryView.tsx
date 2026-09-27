@@ -60,8 +60,14 @@ import {
 
 export const LibraryEmbedCtx = createContext<LibraryEmbed | null>(null);
 
-/** the search input, reachable by the type-anywhere listener */
+/** the search input, reachable by the type-anywhere key (keys.ts typeaheadBinding) */
 let searchEl: HTMLInputElement | null = null;
+
+/** the Library tab's type-anywhere search: a typed character lands in the search box, which takes the focus */
+export function typeIntoSearch(ch: string): void {
+  useLibrary.getState().setFilters({ query: useLibrary.getState().filters.query + ch });
+  searchEl?.focus();
+}
 
 /* --------------------------------- sidebar --------------------------------- */
 
@@ -879,7 +885,6 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const editingId = useLibrary((s) => s.editingId);
   const items = useFilteredItems();
   useEffect(() => {
     // posters are probed when the tab mounts, never at boot (Phase 5, G9); FP2-0: an init another caller already saw fail is retried here, so the mount can still reach probeMissing
@@ -888,24 +893,6 @@ export function LibraryView({ embed }: { embed?: LibraryEmbed } = {}) {
       .then(go)
       .catch(() => useLibrary.getState().init().then(go).catch(() => {}));
   }, [init]);
-
-  // Type anywhere in the grid → it lands in the search box.
-  useEffect(() => {
-    if (editingId) return; // the editor owns the keyboard while open
-    const onKey = (e: KeyboardEvent) => {
-      // type-anywhere search belongs to the Library TAB only — never steal
-      // keys from the canvas or docs (their embeds have the search box)
-      if (useApp.getState().view !== "library") return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
-      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
-      e.preventDefault();
-      useLibrary.getState().setFilters({ query: useLibrary.getState().filters.query + e.key });
-      searchEl?.focus();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [editingId]);
 
   return (
     <LibraryEmbedCtx.Provider value={embed ?? null}>

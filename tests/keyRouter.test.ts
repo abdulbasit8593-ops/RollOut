@@ -1,10 +1,11 @@
 /**
  * The key router (src/shortcuts/route.ts pure decision + src/shortcuts/router.ts
  * handlers): ONE owner per key event, chosen by where the user is. The core
- * surfaces are the real ones (coreSurfaces); the Studio strip, the modals and
- * the Library preview are STUBS shaped like the tables their plugins register
- * (the strip's keys still ride its own listener until the plugin SDK moves
- * them) — so every routing rule is pinned here, in Node.
+ * surfaces are the real ones (coreSurfaces); the Studio strip is the REAL
+ * table the plugin registers (timeline/surfaces.ts, armed through a
+ * ctx.surfaces stand-in over the registry), and the modals are the real key
+ * tables of the palette, the cheatsheet, dialogs and the fullscreen viewer —
+ * so every routing rule is pinned here, in Node.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addBindings, pushModal, registerSurface, resetSurfaces, type Binding, type KeyInfo, type TargetInfo } from "../src/kernel/registry/surfaces";
@@ -15,6 +16,18 @@ import { keyInfoOf, targetInfoOf } from "../src/shortcuts/keyInfo";
 import { activateSurface, activeSurface, lastDecisions, routerForTests } from "../src/shortcuts/router";
 import { useApp } from "../src/state/appStore";
 import { useProjects } from "../src/projects/projectsStore";
+import { registerKeyActions, resetKeyActions } from "../src/kernel/registry/keyActions";
+import { CANVAS_TIMELINE_KEY, TIMELINE_KEYS } from "../src/plugins/studio/timeline/keys";
+import { armTimelineSurfaces } from "../src/plugins/studio/timeline/surfaces";
+import { useTimeline } from "../src/plugins/studio/timeline/store";
+import { DEFAULT_SETTINGS, type TimelineDoc } from "../src/plugins/studio/timeline/model";
+import { PALETTE_MODAL } from "../src/commands/CommandPalette";
+import { CHEATSHEET_MODAL } from "../src/shortcuts/Cheatsheet";
+import { dialogBindings } from "../src/ui/dialogs";
+import { nodeFullscreenBindings, srcFullscreenBindings } from "../src/media/Fullscreen";
+import { PREVIEW_SURFACE, previewBindings, typeaheadBinding } from "../src/plugins/library/keys";
+import { setPreviewHandle } from "../src/plugins/library/previewHandle";
+import { useLibrary } from "../src/plugins/library/libraryStore";
 
 const BODY: TargetInfo = { editable: false, owns: "none", inTextarea: false, inFormControl: false };
 const INPUT: TargetInfo = { editable: true, owns: "none", inTextarea: false, inFormControl: true };
@@ -26,26 +39,23 @@ function k(key: string, o: Partial<Omit<KeyInfo, "key">> = {}): KeyInfo {
   return { key, code, ctrl: false, shift: false, alt: false, repeat: false, composing: false, target: BODY, ...o };
 }
 
-/** the stub strip: the rows the Studio's table has, in the shape its plugin registers them */
-let stripSelection: string[] = [];
-const cmd = (name: string, params?: unknown) => ({ command: name, ...(params === undefined ? {} : { params }) });
-const STRIP_BINDINGS: Binding[] = [
-  { id: "studio.key.playPause", label: "play", match: { combo: "Space" }, repeat: "ignore", route: "pointer", run: () => cmd("studio.togglePlay") },
-  { id: "studio.key.escape", label: "deselect", match: { combo: "Escape" }, repeat: "ignore", run: () => cmd("studio.deselect") },
-  { id: "studio.key.backspace", label: "remove", match: { combo: "Backspace" }, repeat: "ignore", run: () => (stripSelection.length ? cmd("studio.removeClips") : null) },
-  { id: "studio.key.delete", label: "delete", match: { combo: "Delete" }, repeat: "ignore", run: () => (stripSelection.length ? cmd("studio.removeClips") : null) },
-  { id: "studio.key.prevFrame", label: "prev", match: { combo: "ArrowLeft" }, repeat: "allow", run: () => cmd("studio.seek", { deltaFrames: -1 }) },
-  { id: "studio.key.copy", label: "copy", match: { combo: "Ctrl+C" }, repeat: "ignore", run: () => (stripSelection.length ? cmd("studio.copyClips") : null) },
-  { id: "studio.key.duplicate", label: "dup", match: { combo: "Ctrl+D" }, repeat: "ignore", run: () => (stripSelection.length ? cmd("studio.duplicateClips") : null) },
-  { id: "studio.key.toggleEnabled", label: "enable", match: { combo: "V" }, repeat: "ignore", run: () => (stripSelection.length ? cmd("studio.setClipsEnabled", { enabled: false }) : null) },
-  { id: "studio.key.split", label: "split", match: { combo: "Ctrl+B" }, repeat: "ignore", run: () => cmd("studio.splitClips") },
-];
+/** the strip's selection, in the timeline store the real bindings read at press time */
+function setStrip(selection: string[]): void {
+  useTimeline.setState({ docs: [{ id: "t1", tracks: [], settings: DEFAULT_SETTINGS } as unknown as TimelineDoc], activeId: "t1", selection });
+}
+
+/** ctx.surfaces as the host builds it, straight over the registry (the host's namespace checks are pinned in surfaces.registry.test) */
+const surfacesApi = {
+  register: (spec: Parameters<typeof registerSurface>[0]) => registerSurface({ ...spec, pluginId: "studio" }),
+  addBindings: (id: string, b: Binding[]) => addBindings(id, b, "studio"),
+  pushModal,
+  activate: () => {},
+};
 
 function armAll(): void {
   for (const s of coreSurfaceSpecs()) registerSurface(s);
-  registerSurface({ id: "studio.strip", label: "strip", history: "studio", bindings: STRIP_BINDINGS });
-  // the plugin's Ctrl+R row on tab:canvas (the core row returns null: no studio command registered in this test)
-  addBindings("tab:canvas", [{ id: "studio.key.canvasTimelineStub", label: "strip", match: { combo: "Ctrl+R" }, repeat: "ignore", run: () => cmd("studio.toggleCanvasTimeline") }]);
+  registerKeyActions([...TIMELINE_KEYS, CANVAS_TIMELINE_KEY].map(({ id, label, def }) => ({ id, label, def, pluginId: "studio" })));
+  armTimelineSurfaces(surfacesApi, "studio", "canvas");
 }
 
 function env(o: Partial<Omit<RouteEnv, "pointer">> & { pointer?: string | null } = {}): RouteEnv {
@@ -62,11 +72,16 @@ const nameOf = (d: Decision) => commandOf(d)?.name ?? (d.kind === "run" ? `local
 
 beforeEach(() => {
   resetSurfaces();
+  resetKeyActions();
   armAll();
-  stripSelection = [];
+  setStrip([]);
   useApp.setState({ view: "canvas", libOpen: { canvas: false, docs: false }, paletteOpen: false, cheatsheetOpen: false, spaceHeld: false });
 });
-afterEach(() => resetSurfaces());
+afterEach(() => {
+  resetSurfaces();
+  resetKeyActions();
+  useTimeline.setState({ docs: [], activeId: null, selection: [] });
+});
 
 describe("Space: routed by the pointer", () => {
   it("over the canvas it is the canvas's pan HOLD — even when the strip was clicked last (the #1 bug)", () => {
@@ -90,14 +105,15 @@ describe("Space: routed by the pointer", () => {
 
 describe("one owner: Backspace, Escape and the rest never reach two surfaces", () => {
   it("Backspace in the strip removes clips only; with nothing selected it is not consumed; the canvas's delete is NEVER produced", () => {
-    stripSelection = ["c1"];
+    setStrip(["c1"]);
     expect(nameOf(route(k("Backspace"), env({ active: "studio.strip" })))).toBe("studio.removeClips");
-    stripSelection = [];
+    setStrip([]);
     expect(route(k("Backspace"), env({ active: "studio.strip" }))).toEqual({ kind: "native", reason: "unbound" });
     expect(nameOf(route(k("Backspace"), env({ active: "canvas" })))).toBe("canvas.deleteSelection");
   });
 
   it("Escape: the strip deselects only; the canvas clears its selection, or closes the Library panel first", () => {
+    setStrip(["c1"]);
     expect(nameOf(route(k("Escape"), env({ active: "studio.strip" })))).toBe("studio.deselect");
     expect(nameOf(route(k("Escape"), env({ active: "canvas" })))).toBe("canvas.clearSelection");
     useApp.setState({ libOpen: { canvas: true, docs: false } });
@@ -105,7 +121,7 @@ describe("one owner: Backspace, Escape and the rest never reach two surfaces", (
   });
 
   it("Delete / arrows / Ctrl+C / Ctrl+D / V go to the panel clicked last", () => {
-    stripSelection = ["c1"];
+    setStrip(["c1"]);
     const canvas = env({ active: "canvas", pointer: "studio.strip" }); // the pointer does not steer them
     const strip = env({ active: "studio.strip", pointer: "canvas" });
     expect([k("Delete"), k("ArrowLeft"), k("c", { ctrl: true }), k("d", { ctrl: true }), k("v")].map((x) => nameOf(route(x, canvas)))).toEqual([
@@ -148,6 +164,45 @@ describe("one owner: Backspace, Escape and the rest never reach two surfaces", (
   });
 });
 
+describe("the Studio's real table (studio.strip / studio.timeline)", () => {
+  it("a null binding is not consumed: Escape / Backspace / Delete / Ctrl+C with nothing selected walk on and end unbound", () => {
+    for (const key of [k("Escape"), k("Backspace"), k("Delete"), k("c", { ctrl: true })]) expect(route(key, env({ active: "studio.strip" })), key.key).toEqual({ kind: "native", reason: "unbound" });
+  });
+
+  it("Backspace in the strip removes clips and NEVER deletes cards; Escape deselects the strip only", () => {
+    setStrip(["c1"]);
+    const seen = [k("Backspace"), k("Delete"), k("Escape")].map((x) => nameOf(route(x, env({ active: "studio.strip", pointer: "canvas" }))));
+    expect(seen).toEqual(["studio.removeClips", "studio.removeClips", "studio.deselect"]);
+    expect(seen).not.toContain("canvas.deleteSelection");
+    expect(seen).not.toContain("canvas.clearSelection");
+  });
+
+  it("repeat policies: a held seek repeats, a held split / delete fires once", () => {
+    setStrip(["c1"]);
+    const strip = env({ active: "studio.strip" });
+    expect(nameOf(route(k("ArrowRight", { repeat: true }), strip))).toBe("studio.seek");
+    expect(route(k("b", { ctrl: true, repeat: true }), strip)).toMatchObject({ kind: "swallow", binding: "studio.key.split" });
+    expect(route(k("Delete", { repeat: true }), strip)).toMatchObject({ kind: "swallow", binding: "studio.key.delete" });
+    expect(nameOf(route(k("=", { ctrl: true, repeat: true }), strip))).toBe("studio.zoom"); // the router's zoom prevent still routes to the timeline's zoom
+  });
+
+  it("Space follows the pointer; with no timeline open it is nobody's", () => {
+    expect(nameOf(routeCapture(k(" "), env({ active: "canvas", pointer: "studio.strip" }))!)).toBe("studio.togglePlay");
+    useTimeline.setState({ docs: [], activeId: null });
+    expect(routeCapture(k(" "), env({ active: "canvas", pointer: "studio.strip" }))).toBeNull();
+  });
+
+  it("the Studio tab carries the same table; Ctrl+R is the canvas tab's (the Studio tab no longer toggles the strip)", () => {
+    setStrip(["c1"]);
+    const studio = env({ view: "studio", active: "studio.timeline", pointer: "studio.timeline" });
+    expect(nameOf(route(k("b", { ctrl: true }), studio))).toBe("studio.splitClips");
+    expect(nameOf(routeCapture(k(" "), studio)!)).toBe("studio.togglePlay");
+    expect(route(k("r", { ctrl: true }), studio)).toEqual({ kind: "native", reason: "unbound" });
+    expect(nameOf(route(k("r", { ctrl: true }), env({ active: "canvas" })))).toBe("studio.toggleCanvasTimeline");
+    expect(commandOf(route(k("z", { ctrl: true }), studio))).toEqual({ name: "history.undo", params: { surface: "studio.timeline" } });
+  });
+});
+
 describe("text fields, widgets and the chrome", () => {
   it("a slider keeps its arrows, but Ctrl+Z after a slider drag still undoes (FP1-2)", () => {
     expect(route(k("ArrowLeft", { target: SLIDER }), env())).toEqual({ kind: "native", reason: "owned" });
@@ -172,12 +227,22 @@ describe("text fields, widgets and the chrome", () => {
     expect(route(k("Process"), env())).toEqual({ kind: "native", reason: "composing" });
   });
 
-  it("Escape closes the palette / cheatsheet first (chrome), outside a text field", () => {
-    useApp.setState({ cheatsheetOpen: true });
+  it("the palette and the cheatsheet are modals: Escape closes them (the palette even from its input), every other key stays theirs", () => {
+    const pop = pushModal(CHEATSHEET_MODAL);
     expect(commandOf(route(k("Escape"), env()))).toEqual({ name: "help.toggleCheatsheet", params: { open: false } });
-    useApp.setState({ cheatsheetOpen: false, paletteOpen: true });
-    expect(commandOf(route(k("Escape"), env({ active: "studio.strip" })))).toEqual({ name: "help.togglePalette", params: { open: false } });
-    expect(routeCapture(k("Escape", { target: INPUT }), env())).toBeNull(); // the palette's own input closes itself
+    expect(commandOf(route(k("?", { shift: true }), env()))).toEqual({ name: "help.toggleCheatsheet", params: { open: false } });
+    expect(route(k("Delete"), env())).toEqual({ kind: "native", reason: "modal-block" });
+    pop();
+    pushModal(PALETTE_MODAL);
+    expect(commandOf(route(k("Escape", { target: INPUT }), env({ active: "studio.strip" })))).toEqual({ name: "help.togglePalette", params: { open: false } });
+    expect(routeCapture(k("ArrowDown", { target: INPUT }), env())).toEqual({ kind: "native", reason: "modal-block" }); // the input's own list keys
+    expect(nameOf(route(k("k", { ctrl: true, target: INPUT }), env()))).toBe("help.togglePalette"); // the chrome's toggle closes it
+  });
+
+  it("a modal owns its keys even on the project gate (the palette there closes on Escape)", () => {
+    pushModal(PALETTE_MODAL);
+    expect(commandOf(route(k("Escape", { target: INPUT }), env({ projectOpen: false })))).toEqual({ name: "help.togglePalette", params: { open: false } });
+    expect(route(k("v"), env({ projectOpen: false }))).toEqual({ kind: "native", reason: "modal-block" });
   });
 
   it("with no project open only the chrome runs; an unbound key is left alone", () => {
@@ -197,31 +262,54 @@ describe("text fields, widgets and the chrome", () => {
 });
 
 describe("modals pre-empt everything below", () => {
-  const fs: Binding[] = [
-    { id: "fs.close", label: "close", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close fullscreen", run: () => {} }) },
-    { id: "fs.next", label: "next", match: { combo: "ArrowRight" }, repeat: "allow", run: () => ({ local: "next", run: () => {} }) },
-  ];
+  const video = { current: null };
+  const fs = () => nodeFullscreenBindings("n1", video, () => {});
 
-  it("a blocking modal: its keys run, everything else goes nowhere (bubble included); Escape even from an input under it", () => {
-    pushModal({ id: "fullscreen", block: true, bindings: fs });
+  it("a blocking modal (the fullscreen viewer): its keys run, everything else goes nowhere (bubble included); Escape even from an input under it", () => {
+    pushModal({ id: "fullscreen", block: true, bindings: fs() });
     expect(route(k("Delete"), env())).toEqual({ kind: "native", reason: "modal-block" });
-    expect(nameOf(route(k("ArrowRight"), env()))).toBe("local:next");
+    expect(nameOf(route(k("ArrowRight"), env()))).toBe("local:next sibling");
     expect(nameOf(route(k("Escape", { target: INPUT }), env()))).toBe("local:close fullscreen");
+    expect(route(k("ArrowRight", { target: INPUT }), env())).toEqual({ kind: "native", reason: "modal-block" }); // a field's caret keeps its arrows
     expect(routeCapture(k(" "), env())).toEqual({ kind: "native", reason: "modal-block" }); // no pan under the viewer
+    expect(route(k("S", { shift: true }), env())).toEqual({ kind: "native", reason: "modal-block" }); // no video yet: no screenshot
+  });
+
+  it("the legacy src viewer: Space closes an image, not a video; a video has the frame steps", () => {
+    pushModal({ id: "fullscreen", block: true, bindings: srcFullscreenBindings({ kind: "image" }, video) });
+    expect(nameOf(route(k(" "), env()))).toBe("local:close fullscreen");
+    resetSurfaces();
+    const v = { current: {} as HTMLVideoElement };
+    pushModal({ id: "fullscreen", block: true, bindings: srcFullscreenBindings({ kind: "video" }, v) });
+    expect(route(k(" "), env())).toEqual({ kind: "native", reason: "modal-block" });
+    expect(nameOf(route(k("ArrowRight"), env()))).toBe("local:forward 3 frames");
   });
 
   it("a non-blocking modal (the eyedropper) takes Escape and lets the rest through", () => {
-    pushModal({ id: "inspector.eyedropper", block: false, bindings: [{ id: "eye.disarm", label: "disarm", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "disarm", run: () => {} }) }] });
+    pushModal({ id: "inspector.eyedropper", block: false, bindings: [{ id: "eyedropper.disarm", label: "disarm", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "disarm", run: () => {} }) }] });
     expect(nameOf(route(k("Escape"), env()))).toBe("local:disarm");
     expect(nameOf(route(k("v"), env()))).toBe("tool.set");
   });
 
-  it("a dialog over the fullscreen viewer owns Escape (the stack order)", () => {
-    pushModal({ id: "fullscreen", block: true, bindings: fs });
-    const pop = pushModal({ id: "dialog:1", block: true, bindings: [{ id: "dialog.close", label: "close", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close dialog", run: () => {} }) }] });
-    expect(nameOf(route(k("Escape"), env()))).toBe("local:close dialog");
+  it("the dialog stack owns Escape: a dialog over the fullscreen viewer closes first, then the viewer", () => {
+    pushModal({ id: "fullscreen", block: true, bindings: fs() });
+    const pop = pushModal({ id: "dialog:1", block: true, bindings: dialogBindings(() => {}, null) });
+    const pop2 = pushModal({ id: "dialog:2", block: true, bindings: dialogBindings(() => {}, () => {}) });
+    expect(route(k("Escape"), env())).toMatchObject({ kind: "run", owner: "dialog:2", binding: "dialog.close" });
+    pop2();
+    expect(route(k("Escape"), env())).toMatchObject({ kind: "run", owner: "dialog:1", binding: "dialog.close" });
     pop();
     expect(nameOf(route(k("Escape"), env()))).toBe("local:close fullscreen");
+  });
+
+  it("a dialog's Enter runs its primary action outside its fields and buttons; in a field it stays the field's", () => {
+    pushModal({ id: "dialog:1", block: true, bindings: dialogBindings(() => {}, () => {}) });
+    expect(nameOf(route(k("Enter"), env()))).toBe("local:the dialog's main action");
+    expect(route(k("Enter", { target: INPUT }), env())).toEqual({ kind: "native", reason: "modal-block" }); // the prompt field submits itself
+    expect(route(k("Enter", { target: { ...BODY, inFormControl: true } }), env())).toEqual({ kind: "native", reason: "modal-block" }); // a focused button clicks
+    resetSurfaces();
+    pushModal({ id: "dialog:2", block: true, bindings: dialogBindings(() => {}, null) });
+    expect(route(k("Enter"), env())).toEqual({ kind: "native", reason: "modal-block" }); // no primary action
   });
 });
 
@@ -313,14 +401,44 @@ describe("the router's handlers: active surface, holds, keyups", () => {
     expect(activeSurface()).toBe("canvas");
   });
 
-  it("a surface opened by a gesture claims the keys while the pointer is elsewhere", () => {
-    registerSurface({ id: "library.preview", label: "preview", bindings: [{ id: "library.preview.close", label: "close", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close preview", run: () => {} }) }] });
-    live.add("library.preview");
-    activateSurface("library.preview");
+  it("the Library preview, opened by a gesture, claims the keys while the pointer is elsewhere; without a pane its keys are nobody's", () => {
+    registerSurface({ id: PREVIEW_SURFACE, label: "preview", bindings: previewBindings() });
+    const nudges: string[] = [];
+    let closed = 0;
+    const off = setPreviewHandle({ itemId: "i1", video: () => null, inSec: () => 0, nudge: (w, d) => void nudges.push(`${w}${d}`), copyImage: () => false, screenshot: () => {}, close: () => void closed++ });
+    live.add(PREVIEW_SURFACE);
+    activateSurface(PREVIEW_SURFACE);
     pointer = "canvas";
     routerForTests.keydown(ev("Escape"));
-    const last = lastDecisions().at(-1)!;
-    expect(last.decision).toMatchObject({ kind: "run", owner: "library.preview", binding: "library.preview.close" });
+    expect(lastDecisions().at(-1)!.decision).toMatchObject({ kind: "run", owner: PREVIEW_SURFACE, binding: "library.preview.escape" });
+    expect(closed).toBe(1);
+    routerForTests.keydown(ev("a", { ctrlKey: true, code: "KeyA" }));
+    routerForTests.keydown(ev("A", { ctrlKey: true, shiftKey: true, code: "KeyA", repeat: true })); // a held nudge repeats
+    routerForTests.keydown(ev("d", { ctrlKey: true, code: "KeyD" }));
+    expect(nudges).toEqual(["in1", "in-1", "out-1"]);
+    routerForTests.keydown(ev(" ", { ctrlKey: true, code: "Space" })); // play / pause with no video: not the pane's, and not the canvas's either
+    expect(lastDecisions().at(-1)!.decision).toMatchObject({ kind: "native", reason: "unbound" });
+    off();
+    routerForTests.keydown(ev("Escape"));
+    expect(lastDecisions().at(-1)!.decision).toMatchObject({ kind: "native", reason: "unbound" });
+    expect(closed).toBe(1);
+  });
+
+  it("the Library tab types anywhere into its search, but not while a preview is open", () => {
+    const typed: string[] = [];
+    registerSurface({ id: "tab:library", label: "Library tab", bindings: [] });
+    addBindings("tab:library", [typeaheadBinding((ch) => void typed.push(ch))]);
+    useApp.setState({ view: "library" });
+    live.clear();
+    routerForTests.keydown(ev("c", { code: "KeyC" }));
+    routerForTests.keydown(ev("c", { ctrlKey: true, code: "KeyC" })); // a chord is not typing
+    expect(typed).toEqual(["c"]);
+    useLibrary.setState({ editingId: "i1" });
+    routerForTests.keydown(ev("x", { code: "KeyX" }));
+    expect(typed).toEqual(["c"]);
+    expect(lastDecisions().at(-1)!.decision).toMatchObject({ kind: "native", reason: "unbound" });
+    useLibrary.setState({ editingId: null });
+    useApp.setState({ view: "canvas" });
   });
 
   it("the bubble half leaves a key an element already handled; the router's own zoom prevent still routes", () => {

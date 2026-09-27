@@ -716,7 +716,8 @@
   mounts, so its capture listener runs first; tests/keyRouter.gate.test.ts
   greps it, with an allowlist that only SHRINKS, each row naming its reason
   and the step that moves it); the decision is the pure
-  `src/shortcuts/route.ts` (capture C0-C7, bubble B1-B4;
+  `src/shortcuts/route.ts` (capture C0-C7 - the top MODAL comes before the
+  project gate, so an open modal owns its keys even there - bubble B1-B4;
   tests/keyRouter.test.ts); the core surfaces (chrome, app, tab:canvas,
   canvas = `.canvas-stage-main`, inspector, navigator, tab:docs) are
   `src/shortcuts/coreSurfaces.ts`, bound FROM the SHORTCUTS rows in keymap.ts
@@ -732,8 +733,25 @@
   named provider that is absent answers null, never another surface's) and
   falls back to the view's provider; the Studio's `studio.strip` /
   `studio.timeline` name "studio". Never add a key listener: bind the key on
-  a surface (`useModal` for a modal); the Settings recorder is
-  `data-keys="all"`. `useShortcuts` is gone.
+  a surface; the Settings recorder is `data-keys="all"`. `useShortcuts` is
+  gone. PLUGINS reach the router through `ctx.surfaces` (register /
+  addBindings / pushModal / activate - surface, modal and binding ids start
+  with the plugin's namespace, a bare modal id is namespaced for it, all of
+  it leaves with the plugin; the host registers `tab:<id>` for every plugin
+  tab): the Studio's `studio.timeline` / `studio.strip` carry ONE table built
+  from TIMELINE_KEYS (each row declares `repeat`; Space is pointer-routed;
+  Esc / Backspace / Delete answer null with nothing selected - a null run is
+  never consumed) and it adds Ctrl+R to `tab:canvas` (the Studio tab has no
+  Ctrl+R); the Library's `library.preview` (the pane claims the keys on open;
+  its bindings act on `previewHandle.ts`) and the type-anywhere row on its
+  tab root. EVERY MODAL pushes a key table instead of listening - `useModal`
+  (src/shortcuts/useSurface.ts; its bindings are read live from the latest
+  render; push order = the stack, so a dialog over the fullscreen viewer owns
+  Escape) for the palette, the cheatsheet, each dialog (`dialog:<id>`), both
+  fullscreen forms (`fullscreen`), consent (`settings.consent`), the append
+  box (`canvas.promptAppend`) and the eyedropper (`inspector.eyedropper`,
+  block:false); the prompt picker through `ctx.surfaces.pushModal`
+  (`prompts.picker`). stopImmediatePropagation lives in router.ts only.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

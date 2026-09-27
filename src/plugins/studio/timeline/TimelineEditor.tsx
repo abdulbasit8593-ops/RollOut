@@ -4,7 +4,8 @@
  * in ONE command: a clip drag or a trim keeps its live offset in local state
  * (I19) and dispatches studio.moveClipTo / studio.trimClip on release; clicks
  * select through studio.select; the split tool dispatches studio.splitClips;
- * the keyboard walks TIMELINE_KEYS with `matchesKey` (rebindable). Snapping
+ * the keyboard is the key router's (the studio.timeline / studio.strip
+ * surfaces, timeline/surfaces.ts — built from TIMELINE_KEYS). Snapping
  * pulls a dragged edge to the other clips' edges, the markers and the
  * playhead (studio.setSettings toggles it). The ruler's wheel zooms with Ctrl
  * and scrolls without.
@@ -44,8 +45,7 @@ import { startPointerDrag } from "../pointerDrag";
 import { kindFits, TRACK_MAX_H, TRACK_MIN_H } from "./ops";
 import { useApp, type CtxMenuItem } from "../../../state/appStore";
 import { fmtTime } from "../../../inspector/format";
-import { isEditableTarget, matchesKey } from "../../../shortcuts/keymap";
-import { TIMELINE_KEYS } from "./keys";
+import { STRIP_SURFACE, TIMELINE_SURFACE } from "./surfaces";
 import { manifest } from "../manifest";
 import { clipDuration, clipEnd, cutPoints, docDuration, snapTo, type Clip, type TimelineDoc, type Track } from "./model";
 import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, seekTo, useTimeline } from "./store";
@@ -85,7 +85,8 @@ export interface TimelineEditorProps {
 const CAPTIONS_H = 30;
 
 export function TimelineEditor({ doc, variant = "studio", onNewSequence, captions }: TimelineEditorProps) {
-  const myTab = variant === "canvas" ? "canvas" : TAB_ID; // the tab this editor belongs to — its keys and its drop sink live only while that tab shows
+  const myTab = variant === "canvas" ? "canvas" : TAB_ID; // the tab this editor belongs to — its drop sink lives only while that tab shows
+  const keySurface = variant === "canvas" ? STRIP_SURFACE : TIMELINE_SURFACE; // the toolbar's Undo / Redo undo THIS timeline's history, whatever was clicked last
   const visible = useApp((s) => s.view === myTab);
   const view = useTimeline((s) => s.view);
   const selection = useTimeline((s) => s.selection);
@@ -296,39 +297,6 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pxPerSec, captions, doc.id]);
-
-  // the keyboard: every CapCut key, rebindable, one capture listener while the Studio tab shows
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (useApp.getState().view !== myTab) return;
-      if (isEditableTarget(e)) return;
-      if (useApp.getState().paletteOpen || useApp.getState().fullscreen) return;
-      if (e.key === "Escape") {
-        void run("studio.deselect");
-        return;
-      }
-      if (e.key === "Backspace" && !(e.ctrlKey || e.metaKey)) {
-        if (useTimeline.getState().selection.length) void run("studio.removeClips");
-        e.preventDefault();
-        return;
-      }
-      const s = useTimeline.getState();
-      const d = s.activeId ? s.docs.find((x) => x.id === s.activeId) : undefined;
-      if (!d) return;
-      const sel = s.selection;
-      const enabled = sel.length ? sel.every((id) => d.tracks.some((t) => t.clips.some((c) => c.id === id && c.enabled))) : null;
-      for (const k of TIMELINE_KEYS) {
-        if (!matchesKey(e, k.id)) continue;
-        const cmd = k.run({ selection: sel, magnet: d.settings.magnet, snapping: d.settings.snapping, linkage: d.settings.linkage, previewAxis: d.settings.previewAxis, enabledOfSelection: enabled });
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (cmd) void run(cmd.name, cmd.params);
-        return;
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [myTab]);
 
   /* ------------------------------------------------------------ pointer gestures */
 
@@ -541,10 +509,10 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
             <span className="tl-sep" />
           </>
         )}
-        <ToolButton title="Undo (Ctrl+Z)" onClick={() => void run("history.undo")} key={`u${undoDepth}`}>
+        <ToolButton title="Undo (Ctrl+Z)" onClick={() => void run("history.undo", { surface: keySurface })} key={`u${undoDepth}`}>
           <ArrowUUpLeft size={15} />
         </ToolButton>
-        <ToolButton title="Redo (Ctrl+Shift+Z)" onClick={() => void run("history.redo")}>
+        <ToolButton title="Redo (Ctrl+Shift+Z)" onClick={() => void run("history.redo", { surface: keySurface })}>
           <ArrowUUpRight size={15} />
         </ToolButton>
         <span className="tl-sep" />

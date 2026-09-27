@@ -8,13 +8,17 @@
  * snapping speed slider, Take screenshot / Fullscreen / Copy image, then the
  * ref-02 metadata form. Trim + speed commit through `library.setItemEdit`
  * (the live values ride `useLiveEdit` under the item id — I19's contract,
- * even though the Library keeps no undo history). Keys kept from the editor:
- * Esc closes, Ctrl+C copies an image, the `editor.*` transport keys, Ctrl+A/D
+ * even though the Library keeps no undo history). Keys kept from the editor
+ * (the key router's `library.preview` surface, keys.ts — the pane claims the
+ * keys when it opens and hands its handle to them, previewHandle.ts): Esc
+ * closes, Ctrl+C copies an image, the `editor.*` transport keys, Ctrl+A/D
  * (+Shift) nudge In/Out.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Camera, Copy, Maximize, Maximize2, RotateCcw, X, ZoomIn, ZoomOut, Volume2, VolumeX } from "lucide-react";
-import { useLibrary } from "./libraryStore";
+import { getLibraryCtx, useLibrary } from "./libraryStore";
+import { setPreviewHandle } from "./previewHandle";
+import { PREVIEW_SURFACE } from "./keys";
 import { useItemSrc } from "./useItemSrc";
 import { copyItemImage, takeScreenshot } from "./LibraryView";
 import { ItemMetaForm } from "./ItemMetaForm";
@@ -30,7 +34,6 @@ import { itemHandle } from "./libraryFs";
 import { MIN_TRIM_SPAN, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from "../../media/editSchema";
 import { useApp } from "../../state/appStore";
 import { run } from "../../commands/ui";
-import { matchesKey } from "../../shortcuts/keymap";
 
 const NUDGE = 0.05;
 const zoomLabel = (z: number) => (z >= 10 ? `${Math.round(z)}×` : `${Number(z.toFixed(1))}×`);
@@ -119,67 +122,32 @@ export function ItemPreview() {
     }, 350);
   };
 
-  // the pane's keyboard (window capture, as the editor's was): Esc, Ctrl+C, the editor.* transport, Ctrl+A/D nudges
+  const nudgeRef = useRef(nudge);
+  nudgeRef.current = nudge;
+  // the pane's keys are the key router's library.preview surface (keys.ts): it hands them its handle and claims the keys on open
   useEffect(() => {
     if (!editingId) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if (e.key === "Escape") {
-        if (useApp.getState().paletteOpen || useApp.getState().fullscreen) return; // they own Esc while up
-        if (typing) el?.blur();
-        else useLibrary.getState().openEditor(null);
-        e.stopImmediatePropagation();
-        e.preventDefault();
-        return;
-      }
-      if (typing) return;
-      const it = useLibrary.getState().items[editingId];
-      if (!it) return;
-      const k = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && k === "c" && (it.mediaKind ?? "video") === "image") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
+    const itemNow = () => useLibrary.getState().items[editingId];
+    const off = setPreviewHandle({
+      itemId: editingId,
+      video: () => videoRef.current,
+      inSec: () => editRef.current.inSec,
+      nudge: (which, dir) => nudgeRef.current(which, dir),
+      copyImage: () => {
+        const it = itemNow();
+        if (!it || (it.mediaKind ?? "video") !== "image") return false;
         void copyItemImage(it, useLibrary.getState().roots);
-        return;
-      }
-      const v = videoRef.current;
-      if (matchesKey(e, "editor.restart")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (v) {
-          v.currentTime = editRef.current.inSec;
-          void v.play();
-        }
-      } else if (matchesKey(e, "editor.playPause")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (v) void (v.paused ? v.play() : v.pause());
-      } else if (matchesKey(e, "editor.screenshot")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        setTimeout(() => void takeScreenshot(it, v), 0);
-      } else if (matchesKey(e, "editor.seekBack5s") || matchesKey(e, "editor.seekFwd5s")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (v) v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + (matchesKey(e, "editor.seekFwd5s") ? 5 : -5)));
-      } else if (matchesKey(e, "editor.seekBackFrames") || matchesKey(e, "editor.seekFwdFrames")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const step = 3 / 30;
-        if (v) v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + (matchesKey(e, "editor.seekFwdFrames") ? step : -step)));
-      } else if ((e.ctrlKey || e.metaKey) && k === "a") {
-        e.preventDefault();
-        nudge("in", e.shiftKey ? -1 : 1);
-      } else if ((e.ctrlKey || e.metaKey) && k === "d") {
-        e.preventDefault();
-        nudge("out", e.shiftKey ? 1 : -1);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingId, duration]);
+        return true;
+      },
+      screenshot: () => {
+        const it = itemNow();
+        if (it) setTimeout(() => void takeScreenshot(it, videoRef.current), 0);
+      },
+      close: () => useLibrary.getState().openEditor(null),
+    });
+    getLibraryCtx()?.surfaces.activate(PREVIEW_SURFACE); // opened by a double-click: the pane takes the keys
+    return off;
+  }, [editingId]);
 
   const nodeLike = useMemo(() => (item ? nodeLikeOf(item, src, isVideo) : null), [item, src, isVideo]);
   if (!item || !nodeLike) return null;
@@ -191,7 +159,7 @@ export function ItemPreview() {
   const fullscreen = () => src && useApp.getState().setFullscreen({ kind: isVideo ? "video" : "image", src, name: item.name, libraryItemId: item.id });
 
   return (
-    <aside className="side-panel lib-details" style={{ width: panelW }}>
+    <aside className="side-panel lib-details" data-surface="library.preview" style={{ width: panelW }}>
       <div
         className="panel-resize"
         title="Drag to resize"

@@ -6,7 +6,8 @@
  * schema's HSL_PARAMS. The eyedropper arms a one-shot capture-phase click
  * on the document: a click on the Inspector's preview samples the pixel
  * (2D readback), picks the nearest range and disarms; a click anywhere else
- * or Escape just disarms.
+ * or Escape just disarms (a NON-blocking modal of the key router: it takes
+ * Escape and lets every other key through).
  */
 import { useEffect, useState } from "react";
 import { Pipette, RotateCcw } from "lucide-react";
@@ -18,6 +19,8 @@ import { hueOf, nearestRange, samplePixel } from "./eyedropper";
 import { hslPatch, rangeTouched, withPatch } from "./gradeEdit";
 import { useGrade } from "./useGrade";
 import { gradeParamMenu } from "./paramMenu";
+import { useModal } from "../../shortcuts/useSurface";
+import type { Binding } from "../../kernel/registry/surfaces";
 
 const whole = (v: number) => String(Math.round(v));
 const PICKING_CLASS = "grade-picking";
@@ -27,6 +30,8 @@ export function HslTab({ nodeId }: { nodeId: string }) {
   const [range, setRange] = useState<RangeName>("red");
   const [picking, setPicking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const disarm: Binding = { id: "eyedropper.disarm", label: "Cancel the eyedropper", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "disarm the eyedropper", run: () => setPicking(false) }) };
+  useModal(picking ? { id: "inspector.eyedropper", block: false, bindings: [disarm] } : null);
 
   useEffect(() => {
     if (!picking) return;
@@ -52,15 +57,10 @@ export function HslTab({ nodeId }: { nodeId: string }) {
         setNote(null);
       }
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPicking(false);
-    };
     document.addEventListener("click", onClick, true);
-    document.addEventListener("keydown", onKey, true);
     document.body.classList.add(PICKING_CLASS);
     return () => {
       document.removeEventListener("click", onClick, true);
-      document.removeEventListener("keydown", onKey, true);
       document.body.classList.remove(PICKING_CLASS);
     };
   }, [picking]);

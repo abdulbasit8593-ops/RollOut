@@ -2,7 +2,9 @@
  * The prompt picker generators open from their toolbar. Text AND look side
  * by side: each row shows the prompt's example images at true 9:16
  * proportions next to its versions — click a version to drop its text into
- * the generator's prompt box.
+ * the generator's prompt box. While open it is a blocking MODAL of the key
+ * router ("prompts.picker", pushed through ctx.surfaces by armPickerModal):
+ * Escape closes it, even from its search field; nothing below it acts.
  */
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
@@ -12,6 +14,32 @@ import { usePosterUrl } from "../../media/posterUrls";
 import { notify, usePrompts } from "./store";
 import { coverImages, searchPrompts } from "./core";
 import type { PromptEntry, PromptKind } from "./types";
+import type { PluginContext } from "../../kernel/plugins/context";
+
+/** the picker's key table while it is open, pushed through ctx.surfaces (the modal leaves with the plugin); returns the disarm */
+export function armPickerModal(surfaces: PluginContext["surfaces"]): () => void {
+  let pop: (() => void) | null = null;
+  const sync = (open: boolean) => {
+    if (open && !pop) {
+      pop = surfaces.pushModal({
+        id: "picker",
+        block: true,
+        bindings: [{ id: "prompts.picker.close", label: "Close the prompt picker", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close the prompt picker", run: () => usePrompts.getState().closePicker() }) }],
+      });
+    } else if (!open && pop) {
+      pop();
+      pop = null;
+    }
+  };
+  sync(usePrompts.getState().picker !== null);
+  const off = usePrompts.subscribe((st, prev) => {
+    if ((st.picker !== null) !== (prev.picker !== null)) sync(st.picker !== null);
+  });
+  return () => {
+    off();
+    sync(false);
+  };
+}
 
 function Cover({ blobKey }: { blobKey: string }) {
   const url = usePosterUrl(blobKey);
@@ -109,7 +137,6 @@ export function PromptPicker() {
             placeholder="Search prompts…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && close()}
           />
           {(["all", "image", "video"] as const).map((k) => (
             <button key={k} className={`facet-chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>

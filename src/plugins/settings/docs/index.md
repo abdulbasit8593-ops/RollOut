@@ -42,7 +42,7 @@ For every registered plugin: name, version, trust (`core` / `trusted`), origin (
 
 ## The consent screen
 
-An installed plugin's current version runs only after the user says yes on the consent screen (`plugins.consent`): it names the plugin, its version and what it will add. Only the "Not now" button records a decline; both the accepted and the declined version are remembered, so a new version asks again and a declined one is never nagged. "Review & enable" on the card reopens it.
+An installed plugin's current version runs only after the user says yes on the consent screen (`plugins.consent`): it names the plugin, its version and what it will add. Only the "Not now" button records a decline; both the accepted and the declined version are remembered, so a new version asks again and a declined one is never nagged. "Review & enable" on the card reopens it. Escape or a click outside only closes it until the next start; while it shows it is a blocking key modal (`settings.consent`), so no canvas key fires under it.
 
 ## Factory reset
 

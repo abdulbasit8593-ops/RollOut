@@ -22,7 +22,7 @@ import { createMediaService } from "../src/kernel/media/mediaService";
 import { createSettingsService } from "../src/kernel/services/settings";
 import type { PluginManifest } from "../src/kernel/protocol/manifests";
 
-const SOURCES = import.meta.glob("/src/{shortcuts/keymap.ts,agent/tools.ts,shortcuts/coreSurfaces.ts,commands/hooks.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/{shortcuts/keymap.ts,agent/tools.ts,shortcuts/coreSurfaces.ts,commands/hooks.ts,plugins/studio/timeline/TimelineEditor.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 afterEach(() => {
   resetKeyActions();
@@ -71,6 +71,14 @@ describe("history.undo / history.redo", () => {
     expect(SOURCES["/src/shortcuts/keymap.ts"]).toMatch(/id: "app\.undo"[^\n]*surface: "app"/);
     expect(SOURCES["/src/agent/tools.ts"]).toContain('deps.dispatch("history.undo"');
     expect(SOURCES["/src/commands/hooks.ts"]).toContain("configureHistoryFocus({ view: () => useApp.getState().view, surface: activeSurface })");
+  });
+
+  it("the timeline toolbar's Undo / Redo name their own surface (the strip's undo the strip, whatever was clicked last)", () => {
+    const ed = SOURCES["/src/plugins/studio/timeline/TimelineEditor.tsx"];
+    expect(ed).toContain('run("history.undo", { surface: keySurface })');
+    expect(ed).toContain('run("history.redo", { surface: keySurface })');
+    expect(ed).toContain('const keySurface = variant === "canvas" ? STRIP_SURFACE : TIMELINE_SURFACE;');
+    expect(ed).not.toMatch(/run\("history\.(undo|redo)"\)/);
   });
 
   it("undo follows the active SURFACE: its chain names the provider; a named provider that is absent answers null, never another's; no surface = the view's", async () => {

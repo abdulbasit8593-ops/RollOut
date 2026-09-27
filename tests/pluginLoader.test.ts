@@ -19,6 +19,7 @@ import type { PluginContext, SettingsAccess } from "../src/kernel/plugins/contex
 import { zipSync, strToU8 } from "fflate";
 import { createInstalledPluginsService, docsEligible, extractPluginZip, INSTALL_CAPS, type PluginFs } from "../src/kernel/plugins/installed";
 import { listTabs, resetUi } from "../src/kernel/registry/ui";
+import { resetSurfaces } from "../src/kernel/registry/surfaces";
 import { resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { resetExecutors } from "../src/kernel/registry/executors";
 import { activeTheme, applyTheme, getTheme, listThemes, resetThemes } from "../src/kernel/registry/themes";
@@ -237,6 +238,7 @@ const text = (fs: { files: Map<string, string | Uint8Array> }, p: string): strin
 describe("installed-plugins service — discovery, consent, enable/disable, reload (P8.1/P8.2, K1-K4)", () => {
   beforeEach(() => {
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     resetSettingsSections();
     resetExecutors();
     resetThemes();
@@ -322,6 +324,7 @@ describe("installed-plugins service — discovery, consent, enable/disable, relo
     expect(h.state.map.get("good-plugin")).toMatchObject({ enabled: false, declinedVersion: "1.0.0" });
     expect(listTabs()).toEqual([]);
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     const h2 = loaderHarness(goodFiles(), { records: [...h.state.map.values()] });
     await h2.svc.discover();
     expect(h2.svc.list()[0]).toMatchObject({ needsConsent: false, declined: true });
@@ -334,6 +337,7 @@ describe("installed-plugins service — discovery, consent, enable/disable, relo
     await h.svc.discover();
     await h.svc.consent("good-plugin", true);
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     const h2 = loaderHarness(goodFiles("1.1.0"), { records: [...h.state.map.values()] });
     await h2.svc.discover();
     expect(h2.svc.list()[0]).toMatchObject({ needsConsent: true, record: { version: "1.1.0", consentedVersion: "1.0.0" } });
@@ -356,6 +360,7 @@ describe("installed-plugins service — discovery, consent, enable/disable, relo
     await new Promise((r) => setTimeout(r, 0));
     expect(h.events.some((e) => e.name === "plugin.disabled")).toBe(true);
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     const h2 = loaderHarness(goodFiles(), { records: [...h.state.map.values()] });
     await h2.svc.discover();
     expect(h2.host.list()[0].status).toBe("disabled");
@@ -411,6 +416,7 @@ describe("installed-plugins service — discovery, consent, enable/disable, relo
 describe("install and uninstall (P8.2, K7/K8)", () => {
   beforeEach(() => {
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     resetSettingsSections();
     resetExecutors();
     resetThemes();
@@ -511,6 +517,7 @@ describe("install and uninstall (P8.2, K7/K8)", () => {
     expect(h.logs.some((l) => l.level === "warn" && l.text.includes("delete it by hand"))).toBe(true);
     expect(h.cleared).toEqual([["good-plugin", { secrets: true }]]);
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     const h2 = loaderHarness({ ...goodFiles(), "/src/fresh/plugin.json": JSON.stringify(GOOD), "/src/fresh/ui/bundle.js": "MOD:good" }, { records: [...h.state.map.values()] });
     await h2.svc.discover();
     expect(h2.svc.list()).toEqual([]); // still tombstoned
@@ -546,6 +553,7 @@ describe("install and uninstall (P8.2, K7/K8)", () => {
     await h.svc.discover();
     await h.svc.consent("good-plugin", true);
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     const h2 = loaderHarness(goodFiles("1.0.0"), { records: [...h.state.map.values()] });
     await h2.svc.discover();
     expect(h2.svc.list()[0]).toMatchObject({ needsConsent: true, record: { version: "1.0.0", consentedVersion: "1.1.0" } });
@@ -582,6 +590,7 @@ describe("install and uninstall (P8.2, K7/K8)", () => {
     await h.svc.consent("good-plugin", true);
     expect(docsEligible(h.svc.list()[0])).toBe(true);
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     const h2 = loaderHarness(goodFiles("1.1.0"), { records: [...h.state.map.values()] });
     await h2.svc.discover();
     expect(h2.svc.list()[0].record?.enabled).toBe(true); // still flagged on from 1.0.0…
@@ -598,6 +607,7 @@ const STORM = import.meta.glob("/examples/plugins/storm-theme/**", { query: "?ra
 describe("the storm-theme example installs end-to-end (P8.2 gate)", () => {
   beforeEach(() => {
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     resetSettingsSections();
     resetExecutors();
     resetThemes();

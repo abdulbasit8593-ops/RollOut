@@ -34,6 +34,7 @@ import type { InspectorAppliesTo, InspectorSectionInput } from "../registry/insp
 import type { NodeMenuContribution } from "../registry/ui";
 import type { MediaHandle } from "../protocol/media";
 import type { PluginDatabase, PluginDbSchema } from "../services/pluginDb";
+import type { Binding, ModalSpec, SurfaceSpec } from "../registry/surfaces";
 
 export type ToastLevel = "info" | "warn" | "error";
 
@@ -219,6 +220,24 @@ export interface PluginContext {
   sidebarPanels: { add(s: { id: string; title: string; icon?: string; order?: number; component: unknown }): void };
   /** FP2-4: rebindable key actions (Settings → Shortcuts lists them; `matchesKey(e, id)` resolves them); ids must be `<namespace>.*`; removed on deactivate */
   keys: { register(actions: { id: string; label: string; def: string }[]): void };
+  /**
+   * The key router's surfaces (src/kernel/registry/surfaces.ts): a region with
+   * its own key table, a row added to a surface the plugin does not own, a
+   * modal key table, and "this surface takes the keys now". Surface, modal
+   * and binding ids must start with `<namespace>.` (a bare modal id is
+   * namespaced for you); every registration leaves with the plugin, and a
+   * hold its surface started is released then.
+   */
+  surfaces: {
+    /** a surface whose DOM root carries `data-surface="<id>"`; returns its disposer */
+    register(spec: Omit<SurfaceSpec, "pluginId">): () => void;
+    /** rows on another surface (a core one such as tab:canvas, or a tab root tab:<id>); returns their disposer */
+    addBindings(surfaceId: string, bindings: Binding[]): () => void;
+    /** a modal key table on top of every surface while it is open; returns the close (pop) */
+    pushModal(spec: ModalSpec): () => void;
+    /** a surface opened BY a gesture claims the keys (the Library preview on mount) */
+    activate(id: string): void;
+  };
   /** FP1-6 sugar over the two contribution points above */
   inspector: {
     registerSection(s: Omit<InspectorSectionInput, "pluginId">): void;
@@ -264,4 +283,6 @@ export interface HostDeps {
   openCanvasId?(): string | null;
   /** the host-side node component registry (src/canvas/nodeComponents.ts); `invalidate` re-derives React Flow's table after a manifest-only change */
   nodeComponents: { register(name: string, component: unknown): () => void; invalidate?(): void };
+  /** the key router's "this surface takes the keys now" (src/shortcuts/router.ts activateSurface); a host without it ignores ctx.surfaces.activate */
+  surfaces?: { activate(id: string): void };
 }

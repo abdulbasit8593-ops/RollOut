@@ -5,8 +5,10 @@
  * reason it is still here and the step that moves it onto a surface; the list
  * only shrinks (a row whose file no longer listens fails: delete the row). No
  * `onkeydown =` property, no React Flow useKeyPress, and
- * stopImmediatePropagation in a key path only in the router (plus the
- * allowlisted listeners, until they move). React Flow keeps no Space of its
+ * stopImmediatePropagation only in the router. The modals (the palette, the
+ * cheatsheet, dialogs, both fullscreen forms, consent, the eyedropper, the
+ * append box, the prompt picker) push key tables instead of listening, and the
+ * Studio / Library tables are plugin surfaces. React Flow keeps no Space of its
  * own (panActivationKeyCode null). The router is installed at module load of
  * the app shell, BEFORE React mounts, so its capture listener runs first.
  */
@@ -19,20 +21,10 @@ const ROUTER = "/src/shortcuts/router.ts";
 
 /** the listeners still their own key owners: file → why it is still here (and the step that moves it) */
 const ALLOWLIST: Record<string, string> = {
-  "/src/plugins/studio/timeline/TimelineEditor.tsx": "the Studio timeline / strip keymap (TIMELINE_KEYS) — its rows move onto studio.timeline / studio.strip with ctx.surfaces (L7a)",
-  "/src/media/Fullscreen.tsx": "both fullscreen forms (the node viewer and the legacy src form) — become the 'fullscreen' modal (L7a)",
-  "/src/plugins/library/ItemPreview.tsx": "the Library preview's Esc / Ctrl+C / transport / In-Out nudges — become the library.preview surface (L7a)",
-  "/src/plugins/library/LibraryView.tsx": "the Library tab's type-anywhere search — becomes a tab:library binding (L7a)",
-  "/src/ui/dialogs.tsx": "a dialog's Esc / Enter — becomes the dialog:<id> modal (L7a)",
-  "/src/inspector/grade/HslTab.tsx": "Esc disarms the eyedropper — becomes a non-blocking modal (L7a)",
   "/src/navigator/NavigatorPanel.tsx": "'/' focuses the node search — becomes a tab:canvas binding with a focus handle (L7b)",
   "/src/canvas/ZoomToolOverlay.tsx": "Alt shows the zoom-out cursor — becomes useHeldModifier('alt') (L7b)",
-  "/src/plugins/settings/ConsentOverlay.tsx": "Esc snoozes the consent screen — becomes the settings.consent modal (L7a)",
   "/src/canvas/useGestures.ts": "installZoomGuard's keydown half — the router's step C2 already prevents the zoom chords; the line goes (L7b)",
 };
-
-/** stopImmediatePropagation outside the router: the allowlisted key listeners above (until they move) */
-const STOP_IMMEDIATE_OK = new Set(["/src/plugins/studio/timeline/TimelineEditor.tsx", "/src/media/Fullscreen.tsx", "/src/plugins/library/ItemPreview.tsx"]);
 
 describe("one key owner per event", () => {
   it("only the router (and the allowlisted, shrinking rows) add keydown / keyup listeners", () => {
@@ -51,10 +43,9 @@ describe("one key owner per event", () => {
     }
   });
 
-  it("stopImmediatePropagation lives in the router (and in the allowlisted listeners until they move)", () => {
+  it("stopImmediatePropagation lives in the router only (K2: no surface stops another surface's key)", () => {
     const users = Object.keys(SOURCES).filter((f) => SOURCES[f].includes("stopImmediatePropagation"));
-    expect(users.filter((f) => f !== ROUTER && !STOP_IMMEDIATE_OK.has(f))).toEqual([]);
-    for (const f of STOP_IMMEDIATE_OK) expect(users, `${f} no longer stops keys — delete it from STOP_IMMEDIATE_OK`).toContain(f);
+    expect(users).toEqual([ROUTER]);
   });
 
   it("the router installs every key listener it needs, in capture AND bubble, plus keyup / blur / visibility / pointerdown / focusin", () => {
@@ -87,6 +78,31 @@ describe("one key owner per event", () => {
   it("the Studio's strip and timeline roots are key surfaces (Ctrl+Z after a strip click undoes the strip)", () => {
     expect(SOURCES["/src/plugins/studio/CanvasTimelinePanel.tsx"].match(/data-surface="studio\.strip"/g)?.length).toBe(2); // open and collapsed
     expect(SOURCES["/src/plugins/studio/StudioView.tsx"]).toContain('data-surface="studio.timeline"');
-    expect(SOURCES["/src/plugins/studio/index.ts"]).toContain("armTimelineSurfaces(tab.id)");
+    expect(SOURCES["/src/plugins/studio/index.ts"]).toContain("armTimelineSurfaces(ctx.surfaces, tab.id, CANVAS_TAB)");
+  });
+
+  it("the plugins' key tables ride ctx.surfaces (namespaced, disposed with the plugin); the core no longer carries the strip's Ctrl+R", () => {
+    expect(SOURCES["/src/plugins/library/index.ts"]).toContain("armLibraryKeys(ctx.surfaces, tab.id, typeIntoSearch)");
+    expect(SOURCES["/src/plugins/prompts/index.ts"]).toContain("armPickerModal(ctx.surfaces)");
+    expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain('data-surface="library.preview"');
+    expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain("surfaces.activate(PREVIEW_SURFACE)");
+    expect(SOURCES["/src/shortcuts/coreSurfaces.ts"]).not.toContain("studio.");
+    expect(SOURCES["/src/shortcuts/coreSurfaces.ts"]).not.toContain("closeOverlay");
+    for (const f of ["/src/plugins/studio/timeline/surfaces.ts", "/src/plugins/library/keys.ts"]) expect(SOURCES[f], f).not.toMatch(/import \{[^}]*registerSurface/);
+  });
+
+  it("every modal pushes a key table (useModal / ctx.surfaces.pushModal) instead of listening", () => {
+    const modal: Record<string, string> = {
+      "/src/commands/CommandPalette.tsx": "useModal(open ? PALETTE_MODAL : null)",
+      "/src/shortcuts/Cheatsheet.tsx": "useModal(open ? CHEATSHEET_MODAL : null)",
+      "/src/ui/dialogs.tsx": "useModal({ id: `dialog:${d.id}`",
+      "/src/media/Fullscreen.tsx": 'useModal({ id: "fullscreen"',
+      "/src/plugins/settings/ConsentOverlay.tsx": 'useModal(current ? { id: "settings.consent"',
+      "/src/inspector/grade/HslTab.tsx": 'useModal(picking ? { id: "inspector.eyedropper", block: false',
+      "/src/canvas/PromptAppendModal.tsx": 'useModal(target ? { id: "canvas.promptAppend"',
+      "/src/plugins/prompts/PromptPicker.tsx": "surfaces.pushModal(",
+    };
+    for (const [f, needle] of Object.entries(modal)) expect(SOURCES[f], f).toContain(needle);
+    expect(SOURCES["/src/media/Fullscreen.tsx"].match(/useModal\(/g)?.length).toBe(2); // the node form and the src form
   });
 });

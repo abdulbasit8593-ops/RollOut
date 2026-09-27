@@ -15,6 +15,7 @@ import { createPluginHost } from "../src/kernel/plugins/host";
 import { KernelError } from "../src/kernel/protocol/errors";
 import { listSettingsSections, registerSettingsSection, resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { listOverlays, resetUi } from "../src/kernel/registry/ui";
+import { resetSurfaces } from "../src/kernel/registry/surfaces";
 import { settingsService } from "../src/kernel/services/settings";
 import { allDatabases, registerAppDatabase, registeredDbClosers } from "../src/kernel/services/databases";
 import { createIdbFallbackSecretStore, createIdbSettingsPersistence } from "../src/kernel/services/settingsIdb";
@@ -44,6 +45,7 @@ function boot() {
 
 beforeEach(() => {
   resetUi();
+  resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
   resetSettingsSections();
 });
 

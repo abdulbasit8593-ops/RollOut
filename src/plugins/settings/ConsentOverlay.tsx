@@ -9,10 +9,13 @@
  * Clicking outside or pressing Escape merely SNOOZES the screen for this
  * session — an accidental click must never burn the one-time ask (review
  * round, A1/C2); the disclosure line under the buttons says all of this.
+ * While shown it is a blocking MODAL of the key router ("settings.consent"):
+ * Escape snoozes, and no key reaches the canvas under it.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { on } from "../../kernel/events/hub";
 import { run } from "../../commands/ui";
+import { useModal } from "../../shortcuts/useSurface";
 
 interface ConsentRow {
   id: string;
@@ -77,14 +80,7 @@ export function ConsentOverlay() {
     bump();
   }, [current]);
 
-  useEffect(() => {
-    if (!current) return;
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") snooze();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [current, snooze]);
+  useModal(current ? { id: "settings.consent", block: true, bindings: [{ id: "settings.consent.snooze", label: "Close until the next start", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "snooze the consent screen", run: snooze }) }] } : null);
 
   if (!current) return null;
 

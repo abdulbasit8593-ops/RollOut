@@ -13,6 +13,7 @@ import { createMediaService } from "../src/kernel/media/mediaService";
 import { createPluginHost } from "../src/kernel/plugins/host";
 import { createSettingsService } from "../src/kernel/services/settings";
 import { listOverlays, listTabs, resetUi } from "../src/kernel/registry/ui";
+import { resetSurfaces } from "../src/kernel/registry/surfaces";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { registerCorePlugins } from "../src/plugins/registerCore";
 import * as prompts from "../src/plugins/prompts";
@@ -45,6 +46,7 @@ function boot(disabled: Set<string>) {
 
 beforeEach(() => {
   resetUi();
+  resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
   usePrompts.setState({ picker: null });
   canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c1", name: "c", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
 });

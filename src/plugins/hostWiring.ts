@@ -27,6 +27,7 @@ import { canvasStore } from "../state/canvasStore";
 import { getStorage } from "../storage/storage";
 import { registerNodeComponent, invalidateNodeTypesTable } from "../canvas/nodeComponents";
 import { kernel } from "../commands/kernelWiring";
+import { activateSurface } from "../shortcuts/router";
 import { createCorePluginSwitch } from "./corePluginSwitch";
 import { DocsView } from "../docs/DocsView";
 // the unconverted slices register their Settings sections through the kernel service (Phase 7)
@@ -73,6 +74,8 @@ export const pluginHost: PluginHost = createPluginHost({
     },
     invalidate: invalidateNodeTypesTable,
   },
+  // the key router: a plugin surface opened by a gesture claims the keys (ctx.surfaces.activate — the Library preview)
+  surfaces: { activate: activateSurface },
 });
 
 // the node status standard: "stalled" is derived at read time — the app refreshes it every 15 s, and only while

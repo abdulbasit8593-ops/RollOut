@@ -15,6 +15,7 @@ import type { EventEnvelope } from "../src/kernel/protocol/events";
 import { createPluginHost } from "../src/kernel/plugins/host";
 import type { SettingsAccess } from "../src/kernel/plugins/context";
 import { listTabs, resetUi } from "../src/kernel/registry/ui";
+import { resetSurfaces } from "../src/kernel/registry/surfaces";
 import { resetSettingsSections } from "../src/kernel/registry/settingsSections";
 import { resetExecutors } from "../src/kernel/registry/executors";
 import { resetThemes } from "../src/kernel/registry/themes";
@@ -61,6 +62,7 @@ function harness() {
 describe("the Docs Hub plugin", () => {
   beforeEach(() => {
     resetUi();
+    resetSurfaces(); // the host registers each plugin tab's key root (tab:<id>)
     resetSettingsSections();
     resetExecutors();
     resetThemes();

@@ -3,6 +3,9 @@
  * humans discover what agents will see, and the list is daily proof that
  * the registry is complete. Enter runs a parameter-less command; commands
  * that need parameters are listed (grayed badge) but not runnable here.
+ * While open it is a blocking MODAL of the key router (the "palette" table):
+ * Escape closes it, Ctrl+K (the chrome's toggle) closes it, the arrows and
+ * Enter are the input's own, and no key reaches the canvas under it.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
@@ -11,6 +14,15 @@ import { commandBus } from "../kernel/commands/bus";
 import { run } from "./ui";
 import { useApp } from "../state/appStore";
 import { fuzzyScore, paramsLess } from "./fuzzy";
+import { useModal } from "../shortcuts/useSurface";
+import type { ModalSpec } from "../kernel/registry/surfaces";
+
+/** the palette's key table: Escape closes it, even from its input */
+export const PALETTE_MODAL: ModalSpec = {
+  id: "palette",
+  block: true,
+  bindings: [{ id: "palette.close", label: "Close the command palette", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ command: "help.togglePalette", params: { open: false } }) }],
+};
 
 interface Row {
   name: string;
@@ -36,6 +48,7 @@ export function CommandPalette() {
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const all = useMemo(() => (open ? rows() : []), [open]);
+  useModal(open ? PALETTE_MODAL : null);
 
   useEffect(() => {
     if (!open) return;
@@ -75,10 +88,7 @@ export function CommandPalette() {
               setCursor(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
-                e.preventDefault();
-                close();
-              } else if (e.key === "ArrowDown") {
+              if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setCursor((c) => Math.min(c + 1, list.length - 1));
               } else if (e.key === "ArrowUp") {

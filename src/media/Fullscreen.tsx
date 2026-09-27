@@ -9,19 +9,70 @@
  *     player hand over (`loop` / `onEnded` — their contract). Images: wheel
  *     zooms (toward the cursor, 1–6×), drag pans while zoomed, double-click
  *     resets. Exit with Esc, Space, or a click anywhere off the media.
+ * Both forms are the key router's blocking "fullscreen" MODAL: their keys
+ * (fullscreenBindings) run, every other key goes nowhere — nothing under the
+ * viewer (the canvas, the Inspector's fields) acts while it is up, and a
+ * dialog opened over it owns its keys.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import { useApp } from "../state/appStore";
-import { dispatch } from "../kernel/commands/bus";
 import { canvasIndex } from "../state/canvasIndex";
 import { useNodeContent } from "../state/useCanvasIndex";
-import { isEditableTarget, matchesKey } from "../shortcuts/keymap";
+import { useModal } from "../shortcuts/useSurface";
+import type { Binding, KeyResult } from "../kernel/registry/surfaces";
 import { displayName } from "../canvas/displayName";
 import { useVideoSlot } from "./useVideoSlot";
 import { MediaView } from "./MediaView";
 import { stepFullscreen } from "./fullscreenNav";
 import { libraryAccess } from "../state/libraryAccess";
+
+const plainArrow = (key: string) => ({ test: (k: { key: string; ctrl: boolean; shift: boolean; alt: boolean }) => k.key === key && !k.ctrl && !k.shift && !k.alt, display: key === "ArrowLeft" ? "←" : "→" });
+const FRAME_STEP = 3 / 30;
+
+/** the video transport both forms share (the rebindable editor.* keys); null while there is no video (the key goes nowhere — the viewer blocks) */
+function transportBindings(videoRef: RefObject<HTMLVideoElement | null>, restartAt: () => number, frames: boolean): Binding[] {
+  const on = (label: string, fn: (v: HTMLVideoElement) => void) => (): KeyResult => {
+    const v = videoRef.current;
+    return v ? { local: label, run: () => fn(v) } : null;
+  };
+  const seek = (v: HTMLVideoElement, d: number) => (v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + d)));
+  const rows: Binding[] = [
+    { id: "fs.restart", label: "Video · restart", match: { action: "editor.restart" }, repeat: "ignore", run: on("restart", (v) => ((v.currentTime = restartAt()), void v.play())) },
+    { id: "fs.playPause", label: "Video · play / pause", match: { action: "editor.playPause" }, repeat: "ignore", run: on("play / pause", (v) => void (v.paused ? v.play() : v.pause())) },
+    { id: "fs.back5s", label: "Video · back 5 seconds", match: { action: "editor.seekBack5s" }, repeat: "allow", run: on("back 5 s", (v) => seek(v, -5)) },
+    { id: "fs.fwd5s", label: "Video · forward 5 seconds", match: { action: "editor.seekFwd5s" }, repeat: "allow", run: on("forward 5 s", (v) => seek(v, 5)) },
+  ];
+  if (frames) {
+    rows.push(
+      { id: "fs.backFrames", label: "Video · back 3 frames", match: { action: "editor.seekBackFrames" }, repeat: "allow", run: on("back 3 frames", (v) => seek(v, -FRAME_STEP)) },
+      { id: "fs.fwdFrames", label: "Video · forward 3 frames", match: { action: "editor.seekFwdFrames" }, repeat: "allow", run: on("forward 3 frames", (v) => seek(v, FRAME_STEP)) },
+    );
+  }
+  return rows;
+}
+
+/**
+ * The node form's key table: Escape (even from a field under the viewer) and
+ * the fullscreen toggle close it; PLAIN ← / → walk the siblings (the frame-step
+ * editor.* defaults on the same keys yield here); Shift+S is the screenshot of
+ * this frame; the rest is the video transport.
+ */
+export function nodeFullscreenBindings(nodeId: string, videoRef: RefObject<HTMLVideoElement | null>, close: () => void): Binding[] {
+  const step = (dir: 1 | -1) => (): KeyResult => {
+    const next = stepFullscreen(canvasIndex.current().nodes, nodeId, dir);
+    return { local: dir === 1 ? "next sibling" : "previous sibling", run: () => next && useApp.getState().setFullscreen({ nodeId: next }) };
+  };
+  return [
+    { id: "fs.close", label: "Close the viewer", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close fullscreen", run: close }) },
+    { id: "fs.toggle", label: "Close the viewer", match: { action: "media.fullscreen" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close fullscreen", run: close }) },
+    { id: "fs.prev", label: "Previous card", match: plainArrow("ArrowLeft"), repeat: "allow", run: step(-1) },
+    { id: "fs.next", label: "Next card", match: plainArrow("ArrowRight"), repeat: "allow", run: step(1) },
+    // FP3-1: the frame this viewer shows, as a card beside the clip
+    { id: "fs.screenshot", label: "Screenshot this frame", match: { action: "editor.screenshot" }, repeat: "ignore", run: () => (videoRef.current ? { command: "media.screenshot", params: { nodeId } } : null) },
+    ...transportBindings(videoRef, () => 0, false), // restart: 0 — MediaView pulls it back to the trim's In point
+  ];
+}
 
 /** The node form: one canvas node through MediaView, siblings on the arrow keys. */
 function NodeFullscreen({ nodeId }: { nodeId: string }) {
@@ -33,50 +84,7 @@ function NodeFullscreen({ nodeId }: { nodeId: string }) {
     if (!node) close(); // deleted (or the canvas switched) while open
   }, [node]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || matchesKey(e, "media.fullscreen")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close();
-        return;
-      }
-      if (isEditableTarget(e)) return; // the Inspector's inputs stay mounted behind the overlay — their caret keeps the arrows (review M2)
-      // PLAIN Left/Right walk the siblings (the frame-step editor.* defaults on the same keys yield here — decision 4);
-      // a modified arrow (Ctrl+← = seek 5 s) falls through to the transport below
-      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const next = stepFullscreen(canvasIndex.current().nodes, nodeId, e.key === "ArrowRight" ? 1 : -1);
-        if (next) useApp.getState().setFullscreen({ nodeId: next });
-        return;
-      }
-      const v = videoRef.current;
-      if (!v) return;
-      if (matchesKey(e, "editor.screenshot")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        void dispatch("media.screenshot", { nodeId }, { source: "keyboard" }); // FP3-1: the frame this viewer shows, as a card beside the clip
-        return;
-      }
-      if (matchesKey(e, "editor.playPause")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        void (v.paused ? v.play() : v.pause());
-      } else if (matchesKey(e, "editor.restart")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        v.currentTime = 0; // MediaView pulls it back to the trim's In point
-        void v.play();
-      } else if (matchesKey(e, "editor.seekBack5s") || matchesKey(e, "editor.seekFwd5s")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + (matchesKey(e, "editor.seekFwd5s") ? 5 : -5)));
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [nodeId]);
+  useModal({ id: "fullscreen", block: true, bindings: nodeFullscreenBindings(nodeId, videoRef, close) });
 
   if (!node) return null;
   const name = displayName({ id: node.id, type: node.type, data: node.data }, (id) => canvasIndex.current().nodeById.get(id)).text;
@@ -92,6 +100,40 @@ function NodeFullscreen({ nodeId }: { nodeId: string }) {
   );
 }
 
+type SrcTarget = { kind: "video" | "image"; libraryItemId?: string };
+
+/** the legacy src form's key table: Escape (and Space on an image) close it; a video gets the whole transport, frame steps and the Library screenshot included */
+export function srcFullscreenBindings(fs: SrcTarget, videoRef: RefObject<HTMLVideoElement | null>): Binding[] {
+  const close = () => useApp.getState().setFullscreen(null);
+  const rows: Binding[] = [
+    { id: "fs.close", label: "Close the viewer", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close fullscreen", run: close }) },
+    { id: "fs.closeImage", label: "Close the image", match: { combo: "Space" }, repeat: "ignore", run: () => (fs.kind === "image" ? { local: "close fullscreen", run: close } : null) },
+  ];
+  if (fs.kind !== "video") return rows;
+  return [
+    ...rows,
+    ...transportBindings(videoRef, () => 0, true),
+    {
+      id: "fs.screenshot",
+      label: "Screenshot this frame",
+      match: { action: "editor.screenshot" },
+      repeat: "ignore",
+      run: () => {
+        const v = videoRef.current;
+        const libId = fs.libraryItemId;
+        if (!v || !libId) return null;
+        return {
+          local: "library screenshot",
+          run: () => {
+            const lib = libraryAccess(); // FP1-6: the Library is a plugin — core reaches it through the seam
+            void lib.takeScreenshot(lib.store.getState().items[libId] ?? null, v);
+          },
+        };
+      },
+    },
+  ];
+}
+
 export function FullscreenOverlay() {
   const target = useApp((s) => s.fullscreen);
   const fs = target && "src" in target ? target : null;
@@ -104,48 +146,8 @@ export function FullscreenOverlay() {
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-    if (!fs) return;
-    const onKey = (e: KeyboardEvent) => {
-      const v = vidRef.current;
-      if (e.key === "Escape" || (e.key === " " && fs.kind === "image" && !e.ctrlKey && !e.metaKey)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        useApp.getState().setFullscreen(null);
-        return;
-      }
-      if (fs.kind !== "video" || !v) return;
-      // the full video transport works here too
-      if (matchesKey(e, "editor.restart")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        v.currentTime = 0;
-        void v.play();
-      } else if (matchesKey(e, "editor.playPause")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        void (v.paused ? v.play() : v.pause());
-      } else if (matchesKey(e, "editor.screenshot")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const libId = fs.libraryItemId;
-        if (libId) {
-          const lib = libraryAccess(); // FP1-6: the Library is a plugin — core reaches it through the seam
-          void lib.takeScreenshot(lib.store.getState().items[libId] ?? null, v);
-        }
-      } else if (matchesKey(e, "editor.seekBack5s") || matchesKey(e, "editor.seekFwd5s")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + (matchesKey(e, "editor.seekFwd5s") ? 5 : -5)));
-      } else if (matchesKey(e, "editor.seekBackFrames") || matchesKey(e, "editor.seekFwdFrames")) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const step = 3 / 30;
-        v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + (matchesKey(e, "editor.seekFwdFrames") ? step : -step)));
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
   }, [fs]);
+  useModal(fs ? { id: "fullscreen", block: true, bindings: srcFullscreenBindings(fs, vidRef) } : null);
 
   if (!target) return null;
   if (!fs) return <NodeFullscreen nodeId={(target as { nodeId: string }).nodeId} />;

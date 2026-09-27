@@ -11,7 +11,7 @@ The Prompts tab is a library of reusable prompts. Each prompt has named *version
 
 We want prompts to be written once and reused anywhere, with pictures beside them, and we want the feature to be a plain plugin: switch it off and the tab, the picker, the commands and every 📖 button disappear together, with nothing else breaking.
 
-We achieve this with one global tab, ONE picker overlay mounted at the app shell, four `prompts.*` commands registered through the plugin context, a store with its own database (`broll-prompts`, global — prompts are not per project), and feature detection: the places that offer a prompt render their button only when `prompts.openPicker` is registered.
+We achieve this with one global tab, ONE picker overlay mounted at the app shell (while it is open it is a blocking key MODAL, `prompts.picker`, pushed through `ctx.surfaces`: Esc closes it, even from its search box, and no canvas key fires under it), four `prompts.*` commands registered through the plugin context, a store with its own database (`broll-prompts`, global — prompts are not per project), and feature detection: the places that offer a prompt render their button only when `prompts.openPicker` is registered.
 
 **In one sentence:** a library of reusable prompts (each with named *versions* and example images), a picker that drops a version into a generator's prompt box or a document's master prompt, and a plain plugin.
 

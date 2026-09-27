@@ -1,10 +1,12 @@
 /**
  * The core's key surfaces (the key router, src/shortcuts/router.ts):
- *  - chrome     F8 (the HUD), Ctrl+K (the palette), Esc closing the palette /
- *               cheatsheet — before every other rule, on every tab and the gate
+ *  - chrome     F8 (the HUD), Ctrl+K (the palette) — before every other rule,
+ *               on every tab and the gate (the palette and the cheatsheet close
+ *               on Escape as MODALS: their own tables, src/shortcuts/useSurface.ts)
  *  - app        Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y → history.* { surface: the owner }
  *  - tab:canvas the canvas tab's keys: canvases (Ctrl+T, Ctrl+Tab, Ctrl+1…9),
- *               the left dock (Ctrl+B), the cheatsheet (?), the strip (Ctrl+R)
+ *               the left dock (Ctrl+B), the cheatsheet (?); the Studio plugin
+ *               adds the strip's Ctrl+R here (ctx.surfaces.addBindings)
  *  - canvas     `.canvas-stage-main`: the tools, the view, the selection, and
  *               the Space HOLD — pointer-routed, so Space over the canvas pans
  *               even when another panel was clicked last
@@ -21,7 +23,6 @@ import { useApp } from "../state/appStore";
 import { canvasIndex } from "../state/canvasIndex";
 import { pasteAt } from "../canvas/clipboard";
 import { lastMouse } from "../canvas/mouseTracker";
-import { hasCommand } from "../commands/ui";
 
 /** the core's Documents tab (registered in src/plugins/hostWiring.ts) */
 const DOCS_TAB = "docs";
@@ -70,14 +71,6 @@ const ROW_RUNS: Record<string, Pick<Binding, "run" | "hold">> = {
   "app.undo": { run: (_k, at) => ({ command: "history.undo", params: { surface: at.owner } }) },
   "app.redo": { run: (_k, at) => ({ command: "history.redo", params: { surface: at.owner } }) },
   "tab.canvas.jump": { run: (k) => ({ command: "workspace.jumpToCanvas", params: { index: Number(k.key) } }) },
-  "chrome.closeOverlay": {
-    run: () => {
-      const app = useApp.getState();
-      if (app.paletteOpen) return { command: "help.togglePalette", params: { open: false } };
-      if (app.cheatsheetOpen) return { command: "help.toggleCheatsheet", params: { open: false } };
-      return null;
-    },
-  },
 };
 
 /** a SHORTCUTS row as a binding of its surface */
@@ -107,8 +100,6 @@ const ACTION_BINDINGS: Record<ShortcutSurface, Binding[]> = {
   app: [],
   "tab:canvas": [
     { id: "sidebar.toggle", label: "Collapse / expand the left dock", match: { action: "sidebar.toggle" }, repeat: "ignore", run: () => ({ command: "sidebar.toggle", params: {} }) },
-    // the strip under the canvas (a plugin command; the key reaches here from the strip too, through its chain)
-    { id: "studio.key.canvasTimeline", label: "Show / hide the timeline under the canvas", match: { action: "studio.key.canvasTimeline" }, repeat: "ignore", run: () => (hasCommand("studio.toggleCanvasTimeline") ? { command: "studio.toggleCanvasTimeline" } : null) },
   ],
   canvas: [
     { id: "canvas.copySelection", label: "Copy the selection", match: { action: "canvas.copySelection" }, repeat: "ignore", run: () => ({ command: "canvas.copySelection" }) },

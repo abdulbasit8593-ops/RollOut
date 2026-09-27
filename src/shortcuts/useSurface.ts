@@ -4,22 +4,33 @@
  * viewer, the palette): it pre-empts every surface below it. `surfaceAttr`
  * marks a surface's root element so the router can find it.
  */
-import { useEffect } from "react";
-import { pushModal, type ModalSpec } from "../kernel/registry/surfaces";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { pushModal, type Binding, type ModalSpec } from "../kernel/registry/surfaces";
 
 /**
- * Push `spec` while mounted and non-null. The spec is read when its id or
- * block flag changes; bindings read live state at press time (getState), so
- * they need no re-push. StrictMode's double mount pushes and pops its own
- * entry (tokened), leaving the stack right.
+ * Push `spec` while mounted and non-null. It is pushed again only when its id
+ * or block flag changes; its BINDINGS are read live — the table of the latest
+ * render answers every press, so a binding may close over the component's
+ * state and props. StrictMode's double mount pushes and pops its own entry
+ * (tokened), leaving the stack right; push order = mount order, so a dialog
+ * opened over the fullscreen viewer is on top of it.
  */
 export function useModal(spec: ModalSpec | null): void {
+  const latest = useRef<Binding[]>(spec?.bindings ?? []);
+  useLayoutEffect(() => {
+    latest.current = spec?.bindings ?? [];
+  });
   const id = spec?.id ?? null;
   const block = spec?.block ?? false;
   useEffect(() => {
-    if (!spec) return;
-    return pushModal(spec);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (id === null) return;
+    return pushModal({
+      id,
+      block,
+      get bindings() {
+        return latest.current;
+      },
+    });
   }, [id, block]);
 }
 

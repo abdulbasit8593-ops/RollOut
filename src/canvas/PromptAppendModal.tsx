@@ -1,21 +1,25 @@
 /**
  * The "Append to prompts…" modal: one textarea, applied to every selected
  * generator with a clean single-space join (canvas.appendPrompts). Opened by the
- * batch menu (canvasMenus.ts) through appStore.promptAppend.
+ * batch menu (canvasMenus.ts) through appStore.promptAppend. A blocking MODAL
+ * of the key router while open: Escape closes it (even from its textarea) and
+ * no canvas key fires under it; Ctrl+Enter is the textarea's own.
  */
 import { useState } from "react";
 import { useApp } from "../state/appStore";
 import { run } from "../commands/ui";
 import { log } from "../plugins/terminal/store";
+import { useModal } from "../shortcuts/useSurface";
 
 export function PromptAppendModal() {
   const target = useApp((s) => s.promptAppend);
   const [text, setText] = useState("");
-  if (!target) return null;
   const close = () => {
     useApp.getState().setPromptAppend(null);
     setText("");
   };
+  useModal(target ? { id: "canvas.promptAppend", block: true, bindings: [{ id: "promptAppend.close", label: "Cancel", match: { combo: "Escape" }, repeat: "ignore", inEditable: true, run: () => ({ local: "close the append box", run: close }) }] } : null);
+  if (!target) return null;
   const apply = () => {
     const add = text.trim();
     if (add) {
@@ -38,7 +42,6 @@ export function PromptAppendModal() {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) apply();
-            if (e.key === "Escape") close();
           }}
         />
         <div className="se-foot">

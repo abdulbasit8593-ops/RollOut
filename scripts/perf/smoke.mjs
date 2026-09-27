@@ -534,6 +534,59 @@ async function checkSpacePan(anchorId) {
   await sleep(400);
 }
 
+/**
+ * The key router's plugin surfaces and modals, as a person meets them: with a card selected, a click into the strip
+ * hands it the keys — Backspace / Delete / Escape with no clip selected are not the strip's, and they must NOT reach
+ * the cards (never a sibling surface); Escape closes the palette; a dialog over the fullscreen viewer owns Escape.
+ */
+async function checkKeys(cardId) {
+  await clearSelection();
+  await placeNode(cardId, 260, 160, 1);
+  await clickSelect(cardId);
+  const n0 = (await S("nodes()")).length;
+  const opened = await H.evaluate(`window.__smoke.run("studio.toggleCanvasTimeline", { open: true }).then((r) => r.ok)`);
+  await sleep(900);
+  const spot = await S("laneBox()");
+  if (!opened || !spot) {
+    record("keys", "strip-keeps-cards", false, `the strip did not open (command ok ${opened}, lanes ${!!spot})`);
+  } else {
+    await H.click(spot); // a click on the empty lanes: the strip takes the keys (and clears its clip selection)
+    await sleep(250);
+    for (const k of ["Backspace", "Delete", "Escape"]) {
+      await H.key(k);
+      await sleep(200);
+    }
+    const after = await S("nodes()");
+    const still = after.find((n) => n.id === cardId);
+    record("keys", "strip-keeps-cards", after.length === n0 && !!still && still.selected, `after a strip click, Backspace / Delete / Escape: nodes ${n0} -> ${after.length}, the card still selected ${!!still && still.selected}`);
+  }
+  await H.evaluate(`window.__smoke.run("studio.toggleCanvasTimeline", { open: false })`);
+  await sleep(400);
+  // the palette is a modal: Escape closes it
+  await H.key("k", { modifiers: MOD_CTRL });
+  await sleep(250);
+  const palOpen = await H.evaluate(`import("/src/state/appStore.ts").then((m) => m.useApp.getState().paletteOpen)`);
+  await H.key("Escape");
+  await sleep(250);
+  const palClosed = await H.evaluate(`import("/src/state/appStore.ts").then((m) => !m.useApp.getState().paletteOpen)`);
+  record("keys", "palette-escape", palOpen && palClosed, `Ctrl+K opened the palette ${palOpen}; Escape closed it ${palClosed}`);
+  // a dialog over the fullscreen viewer: the first Escape closes the dialog only, the second the viewer
+  await H.evaluate(`window.__smoke.run("media.fullscreen", { nodeId: ${JSON.stringify(cardId)} })`);
+  await sleep(500);
+  await H.evaluate(`import("/src/ui/dialogs.tsx").then((m) => void m.openDialog({ title: "smoke" }))`);
+  await sleep(400);
+  const state = () => H.evaluate(`Promise.all([import("/src/state/appStore.ts"), import("/src/ui/dialogs.tsx")]).then(([a, d]) => ({ fs: a.useApp.getState().fullscreen !== null, dialogs: d.useDialogs.getState().stack.length }))`);
+  const s0 = await state();
+  await H.key("Escape");
+  await sleep(300);
+  const s1 = await state();
+  await H.key("Escape");
+  await sleep(300);
+  const s2 = await state();
+  record("keys", "dialog-over-fullscreen", s0.fs && s0.dialogs === 1 && s1.fs && s1.dialogs === 0 && !s2.fs, `open ${JSON.stringify(s0)} -> Esc ${JSON.stringify(s1)} -> Esc ${JSON.stringify(s2)}`);
+  await neutral();
+}
+
 async function checkBoxFit(subjects) {
   for (const [subject, id] of subjects) {
     await clearSelection();
@@ -855,6 +908,7 @@ async function main() {
       await checkHover("asset.video", assetVideo.id);
     }
     if (want("space")) await checkSpacePan(freeImage.id);
+    if (want("keys")) await checkKeys(freeImage.id);
     if (want("box-fit")) await checkBoxFit(subjects);
     if (want("playback")) await checkPlayback(videoGens[1]?.id ?? videoGens[0].id);
     if (want("binding")) {

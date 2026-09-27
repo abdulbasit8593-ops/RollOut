@@ -7,9 +7,10 @@
  * it right). Then the roster rules over the core's own surfaces: every
  * binding declares its repeat policy and exactly one of run / hold, ids are
  * namespaced, no two default combos collide inside one surface, and the one
- * pointer-routed key is plain Space.
+ * pointer-routed key is plain Space — then the same rules over the plugin
+ * tables (the Studio timeline, the Library preview) and the modal tables.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   APP_SURFACE,
   addBindings,
@@ -29,6 +30,14 @@ import {
 } from "../src/kernel/registry/surfaces";
 import { coreSurfaceSpecs } from "../src/shortcuts/coreSurfaces";
 import { comboMatches, displayOf, keyLikeOf } from "../src/shortcuts/keymap";
+import { registerKeyActions, resetKeyActions } from "../src/kernel/registry/keyActions";
+import { CANVAS_TIMELINE_KEY, TIMELINE_KEYS } from "../src/plugins/studio/timeline/keys";
+import { canvasTimelineBinding, timelineBindings } from "../src/plugins/studio/timeline/surfaces";
+import { previewBindings, typeaheadBinding } from "../src/plugins/library/keys";
+import { PALETTE_MODAL } from "../src/commands/CommandPalette";
+import { CHEATSHEET_MODAL } from "../src/shortcuts/Cheatsheet";
+import { dialogBindings } from "../src/ui/dialogs";
+import { nodeFullscreenBindings, srcFullscreenBindings } from "../src/media/Fullscreen";
 
 afterEach(() => resetSurfaces());
 
@@ -177,5 +186,47 @@ describe("the core's roster", () => {
     expect(historyOf("canvas", "canvas")).toBe("canvas");
     expect(ids("canvas", "navigator")).toEqual(["navigator", "canvas", "tab:canvas", "app"]);
     expect(ids("docs", "tab:docs")).toEqual(["tab:docs", "app"]);
+  });
+});
+
+describe("the plugin and modal roster", () => {
+  const video = { current: null };
+  const tables = (): [string, Binding[]][] => [
+    ["studio.timeline / studio.strip", timelineBindings()],
+    ["tab:canvas (studio row)", [canvasTimelineBinding()]],
+    ["library.preview", previewBindings()],
+    ["tab:library", [typeaheadBinding(() => {})]],
+    ["palette", PALETTE_MODAL.bindings],
+    ["cheatsheet", CHEATSHEET_MODAL.bindings],
+    ["dialog", dialogBindings(() => {}, () => {})],
+    ["fullscreen (node)", nodeFullscreenBindings("n", video, () => {})],
+    ["fullscreen (image)", srcFullscreenBindings({ kind: "image" }, video)],
+    ["fullscreen (video)", srcFullscreenBindings({ kind: "video" }, video)],
+  ];
+
+  beforeEach(() => void registerKeyActions([...TIMELINE_KEYS, CANVAS_TIMELINE_KEY].map(({ id, label, def }) => ({ id, label, def, pluginId: "studio" }))));
+  afterEach(() => resetKeyActions());
+
+  it("every binding declares repeat and exactly one of run / hold; ids are namespaced; no default combo collides inside one table", () => {
+    for (const [where, bindings] of tables()) {
+      const seen = new Map<string, string>();
+      for (const x of bindings) {
+        expect(["ignore", "allow"], `${where}/${x.id}`).toContain(x.repeat);
+        expect(!!x.run !== !!x.hold, `${where}/${x.id}`).toBe(true);
+        expect(x.id, where).toMatch(/^[a-zA-Z][\w-]*\.[\w.-]+$/);
+        const d = displayOf(x.match);
+        expect(seen.has(d), `${where}: ${x.id} and ${seen.get(d)} both on ${d}`).toBe(false);
+        seen.set(d, x.id);
+      }
+    }
+  });
+
+  it("the Studio's only pointer-routed row is plain Space (play / pause); the seek, frame, marker and zoom rows repeat, the rest fire once", () => {
+    const rows = timelineBindings();
+    expect(rows.filter((x) => x.route === "pointer").map((x) => [x.id, displayOf(x.match)])).toEqual([["studio.key.playPause", "Space"]]);
+    const allow = rows.filter((x) => x.repeat === "allow").map((x) => x.id);
+    expect(allow).toEqual(["studio.key.prevFrame", "studio.key.nextFrame", "studio.key.back10", "studio.key.fwd10", "studio.key.toStart", "studio.key.toEnd", "studio.key.prevCut", "studio.key.nextCut", "studio.key.zoomIn", "studio.key.zoomOut", "studio.key.nextMarker", "studio.key.prevMarker"]);
+    expect(rows.map((x) => x.id)).not.toContain(CANVAS_TIMELINE_KEY.id); // Ctrl+R is the canvas tab's row
+    for (const [, bindings] of tables()) expect(bindings.filter((x) => x.route === "pointer" && x.id !== "studio.key.playPause")).toEqual([]);
   });
 });
