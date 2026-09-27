@@ -247,14 +247,14 @@ export function CanvasTimelinePanel() {
   const newSequence = () => (hasCommand("seq.new") ? void run("seq.new", {}) : void run("studio.createCanvasSequence", {}));
   if (!open)
     return (
-      <div className="canvas-tl canvas-tl-collapsed">
+      <div className="canvas-tl canvas-tl-collapsed" data-surface="studio.strip">
         <button className="canvas-tl-reopen" title={`Show the timeline (${key})`} onClick={() => void run("studio.toggleCanvasTimeline", { open: true })}>
           <CaretUpIcon size={12} /> Timeline
         </button>
       </div>
     );
   return (
-    <div className="canvas-tl canvas-tl-open" ref={lanesRef}>
+    <div className="canvas-tl canvas-tl-open" ref={lanesRef} data-surface="studio.strip">
       <div className="canvas-tl-tabs">
         <div className="seq-tabs canvas-seq-tabs">
           {mine.map((d) => (

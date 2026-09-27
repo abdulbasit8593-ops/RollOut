@@ -10,7 +10,8 @@ import { BOOT_STEPS, BootSplash, bootLabel } from "./BootSplash";
 import { initApp } from "./state/controller";
 import { registerCoreCommands } from "./commands/registerCore";
 import { setStorage, type StorageAdapter } from "./storage/storage";
-import { useShortcuts } from "./shortcuts/useShortcuts";
+import { installKeyRouter } from "./shortcuts/router";
+import { armCoreSurfaces } from "./shortcuts/coreSurfaces";
 import { TopBar } from "./canvas/TopBar";
 import { TabsBar } from "./canvas/TabsBar";
 import { FlowCanvas } from "./canvas/FlowCanvas";
@@ -52,6 +53,10 @@ export interface BrollCanvasAppProps {
 
 // FP3-2: everything that happens lands in the Terminal — commands, events, runs, plugins, settings, window errors
 installLogBridge();
+// the key router: ONE owner per key event, chosen by where the user is. Installed here, before React mounts, so its capture
+// listener runs before any a component adds (Space over the canvas pans even while the strip under it has its own listener)
+armCoreSurfaces();
+installKeyRouter();
 installZoomGuard(); // 2026-09-16: the WebView's zoom hotkeys are on (touchpad pinches need it on Windows) — the UI itself must never zoom
 armPosterRepair(); // every canvas open: a ready video card whose poster is missing or empty gets its first frame decoded (2026-09-13)
 armMediaJobs(); // the media scheduler's picture jobs + the idle thumbnail back-fill on every canvas open (media standard S3)
@@ -60,8 +65,6 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
   const ready = useApp((s) => s.ready);
   const view = useApp((s) => s.view);
   const projectOpen = useProjects((s) => s.activeId !== null);
-  useShortcuts();
-
   const booted = useRef(false);
   useEffect(() => {
     if (booted.current) return; // React StrictMode double-invokes effects in dev
@@ -118,7 +121,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <ErrorBoundary name="canvas">
           <LeftDock /> {/* FP1-4: the icon strip + one panel from the sidebarPanels registry (Navigator, Lines, Library, plugins') */}
           <div className="canvas-stage">
-          <div className="canvas-stage-main">
+          <div className="canvas-stage-main" data-surface="canvas">
           <FlowCanvas />
           <CanvasVeil /> {/* 2026-09-20: the loading screen while a canvas opens */}
           {/* FP1-2: the Library editor no longer mounts on the canvas — the Inspector panel (canvas-right) shows the selection; the Library tab and the Documents embed still mount their own Editor */}

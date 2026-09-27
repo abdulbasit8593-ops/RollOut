@@ -342,8 +342,8 @@
   tool-props object memoised on [tool, spaceHeld] — never an inline arrow,
   object or array (tests/flowCanvas.props.test.ts); the right-click rows are
   `src/canvas/canvasMenus.ts` (pinned by tests/canvasMenus.test.ts); a card
-  never takes focus (`nodesFocusable: false`), Space is the keymap's alone
-  (`panActivationKeyCode: null`), and the dashed group box shows only around
+  never takes focus (`nodesFocusable: false`), Space is the key router's alone
+  (`panActivationKeyCode: null`; the canvas surface's pointer-routed hold), and the dashed group box shows only around
   MORE than one selected card (`correctSelectionBox`, re-run by the graph
   index's subscription on every selected-ids change and a microtask after
   `onSelectionEnd`); ONE GRAPH INDEX (`src/state/canvasIndex.ts`, the one
@@ -650,6 +650,41 @@
   React render. Installed apiVersion-1 node types get `legacyFramed`
   (shell/LegacyFrame.tsx: the stored box, the ring, the manifest's ports)
   when step R removes the legacy route.
+- One key owner per event (the canvas rebuild, step L6): every key event
+  has ONE owner, and the owner depends on where the user is, never on who
+  registered first. A key declared `route: "pointer"` (only plain Space, the
+  canvas's pan hold) belongs to the surface UNDER THE POINTER; every other key
+  belongs to the ACTIVE surface - the `[data-surface]` root of the last
+  pointerdown / focusin (chrome with no surface leaves it unchanged; a tab
+  change resets it to the tab's default surface; a root that is gone or
+  hidden falls back to that default). Surfaces live in the kernel registry
+  `src/kernel/registry/surfaces.ts` (pure: registerSurface / addBindings /
+  chainOf / historyOf / defaultSurfaceFor / pushModal); a key walks the owner,
+  its DECLARED `extends`, the tab root, then `app` - never a sibling - and the
+  first binding whose run returns non-null runs; only then is the key
+  consumed. `src/shortcuts/router.ts` is the ONLY file that adds keydown /
+  keyup listeners (installed at module load of BrollCanvasApp, before React
+  mounts, so its capture listener runs first; tests/keyRouter.gate.test.ts
+  greps it, with an allowlist that only SHRINKS, each row naming its reason
+  and the step that moves it); the decision is the pure
+  `src/shortcuts/route.ts` (capture C0-C7, bubble B1-B4;
+  tests/keyRouter.test.ts); the core surfaces (chrome, app, tab:canvas,
+  canvas = `.canvas-stage-main`, inspector, navigator, tab:docs) are
+  `src/shortcuts/coreSurfaces.ts`, bound FROM the SHORTCUTS rows in keymap.ts
+  (the cheatsheet's source; a row names its surface and binding id) plus
+  KEY_ACTIONS (`{ action }`). Every binding declares `repeat` ("ignore" for
+  toggles, holds, deletes and opens) and exactly one of run / hold; a hold is
+  released on keyup, window blur, the page hidden or its surface
+  unregistering; a `{ local }` result is view state only. A widget that
+  handles a key calls preventDefault / stopPropagation and the router leaves
+  it alone (a slider keeps its arrows; Ctrl+Z after a drag still undoes).
+  Undo follows the active surface: `history.undo` / `history.redo` take
+  `{ surface? }`, `focusedHistory` resolves `historyOf(surface)` first (a
+  named provider that is absent answers null, never another surface's) and
+  falls back to the view's provider; the Studio's `studio.strip` /
+  `studio.timeline` name "studio". Never add a key listener: bind the key on
+  a surface (`useModal` for a modal); the Settings recorder is
+  `data-keys="all"`. `useShortcuts` is gone.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

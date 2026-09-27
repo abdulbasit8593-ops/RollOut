@@ -12,10 +12,12 @@ import { useApp } from "../state/appStore";
 import { configureHistoryFocus, registerHistoryProvider } from "../kernel/registry/history";
 import { useProjects } from "../projects/projectsStore";
 import { term } from "../plugins/terminal/store";
+import { activeSurface } from "../shortcuts/router";
 
 export function installBusHooks(bus: CommandBus): void {
-  // FP2-4: the canvas is one undo provider among others; history.undo asks the provider of the focused view
-  configureHistoryFocus(() => useApp.getState().view);
+  // FP2-4: the canvas is one undo provider among others; history.undo asks the provider of the ACTIVE key surface
+  // (the panel clicked last: the canvas, the strip, the Studio), else the provider of the focused view
+  configureHistoryFocus({ view: () => useApp.getState().view, surface: activeSurface });
   registerHistoryProvider({
     id: "canvas",
     views: ["canvas"],

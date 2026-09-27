@@ -2,9 +2,10 @@
  * The timeline's keyboard (FP2-4): CapCut's defaults, every one a rebindable
  * key action (`ctx.keys.register`, Settings → Shortcuts) that dispatches a
  * studio.* command. The Studio tab installs ONE capture-phase listener
- * (TimelineView) that walks this table with `matchesKey`; the app's canvas
- * shortcuts never run on the Studio tab (useShortcuts returns early), except
- * Ctrl+Z / Ctrl+Shift+Z, which reach the timeline through history.*.
+ * (TimelineEditor) that walks this table with `matchesKey`; the canvas's keys
+ * never run on the Studio tab (the key router walks only the active surface's
+ * chain: studio.timeline → the tab root → app), and Ctrl+Z / Ctrl+Shift+Z reach
+ * the timeline through history.* (the surfaces name the "studio" history).
  */
 export interface TimelineKey {
   id: string;

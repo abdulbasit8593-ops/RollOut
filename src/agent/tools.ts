@@ -256,7 +256,7 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     },
     {
       name: "undo",
-      description: "Undo the last step of the focused surface — the canvas on the canvas tab, the Studio timeline on the Studio tab (dispatches history.undo).",
+      description: "Undo the last step of the active surface — the panel the user clicked last (the canvas, the strip under it, the Studio timeline), else the focused tab (dispatches history.undo).",
       inputSchema: NO_PARAMS,
       guarded: true,
       run: async () => await deps.dispatch("history.undo", {}, { source: "agent" }),

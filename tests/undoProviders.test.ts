@@ -1,15 +1,18 @@
 /**
  * FP2-4 — undo providers + plugin key actions: history.undo / redo reach the
- * provider of the FOCUSED view (the canvas registers itself in the bus hooks;
- * a second provider owns another view), the keymap and the agent tool route
- * through them, and a plugin's ctx.keys.register lands in the rebindable key
- * table — namespaced, and gone with the plugin.
+ * provider of the ACTIVE key surface (its declared chain names a history), else
+ * the provider of the FOCUSED view (the canvas registers itself in the bus
+ * hooks; a second provider owns another view); the key router's undo rows and
+ * the agent tool route through them, and a plugin's ctx.keys.register lands in
+ * the rebindable key table — namespaced, and gone with the plugin.
  */
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCommandBus } from "../src/kernel/commands/bus";
 import { registerCoreCommands } from "../src/commands/registerCore";
 import { configureHistoryFocus, focusedHistory, listHistoryProviders, registerHistoryProvider } from "../src/kernel/registry/history";
+import { registerSurface, resetSurfaces } from "../src/kernel/registry/surfaces";
+import { coreSurfaceSpecs } from "../src/shortcuts/coreSurfaces";
 import { listRegisteredKeyActions, registerKeyActions, resetKeyActions } from "../src/kernel/registry/keyActions";
 import { keyOf, listKeyActions, matchesKey } from "../src/shortcuts/keymap";
 import { createPluginHost } from "../src/kernel/plugins/host";
@@ -19,9 +22,12 @@ import { createMediaService } from "../src/kernel/media/mediaService";
 import { createSettingsService } from "../src/kernel/services/settings";
 import type { PluginManifest } from "../src/kernel/protocol/manifests";
 
-const SOURCES = import.meta.glob("/src/{shortcuts/keymap.ts,agent/tools.ts,shortcuts/useShortcuts.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/{shortcuts/keymap.ts,agent/tools.ts,shortcuts/coreSurfaces.ts,commands/hooks.ts}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-afterEach(() => resetKeyActions());
+afterEach(() => {
+  resetKeyActions();
+  resetSurfaces();
+});
 
 describe("history.undo / history.redo", () => {
   it("ask the provider of the focused view; the canvas is registered by the bus hooks; another view's provider answers on its tab", async () => {
@@ -57,12 +63,50 @@ describe("history.undo / history.redo", () => {
     expect(r.ok && r.value).toEqual({ applied: false, provider: null });
   });
 
-  it("the keymap's Ctrl+Z / Ctrl+Shift+Z, the agent's undo tool and the off-canvas router all go through history.*", () => {
-    expect(SOURCES["/src/shortcuts/keymap.ts"]).toContain('key("history.undo")');
-    expect(SOURCES["/src/shortcuts/keymap.ts"]).toContain('key("history.redo")');
-    expect(SOURCES["/src/shortcuts/keymap.ts"]).not.toContain('key("canvas.undo")');
+  it("the key router's Ctrl+Z / Ctrl+Shift+Z (the app surface, every tab) and the agent's undo tool all go through history.*", () => {
+    const core = SOURCES["/src/shortcuts/coreSurfaces.ts"];
+    expect(core).toContain('command: "history.undo", params: { surface: at.owner }');
+    expect(core).toContain('command: "history.redo", params: { surface: at.owner }');
+    expect(core).not.toContain("canvas.undo");
+    expect(SOURCES["/src/shortcuts/keymap.ts"]).toMatch(/id: "app\.undo"[^\n]*surface: "app"/);
     expect(SOURCES["/src/agent/tools.ts"]).toContain('deps.dispatch("history.undo"');
-    expect(SOURCES["/src/shortcuts/useShortcuts.ts"]).toContain('"history.redo" : "history.undo"');
+    expect(SOURCES["/src/commands/hooks.ts"]).toContain("configureHistoryFocus({ view: () => useApp.getState().view, surface: activeSurface })");
+  });
+
+  it("undo follows the active SURFACE: its chain names the provider; a named provider that is absent answers null, never another's; no surface = the view's", async () => {
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ canvasOpen: true, projectOpen: true }) });
+    for (const spec of coreSurfaceSpecs()) registerSurface(spec);
+    registerSurface({ id: "studio.strip", label: "strip", history: "studio", bindings: [] });
+    registerSurface({ id: "terminal.drawer", label: "drawer", bindings: [] });
+    let active: string | null = "canvas";
+    configureHistoryFocus({ view: () => "canvas", surface: () => active });
+    expect(focusedHistory()?.id).toBe("canvas"); // canvas → tab:canvas (history canvas)
+    expect(focusedHistory("inspector")?.id).toBe("canvas"); // inspector extends canvas
+    expect(focusedHistory("terminal.drawer")?.id).toBe("canvas"); // no history on its chain → the view's
+    expect(focusedHistory("studio.strip")).toBeNull(); // names "studio", which is not registered → null, NOT the canvas
+    const past: number[] = [1];
+    const off = registerHistoryProvider({ id: "studio", views: ["studio"], canUndo: () => past.length > 0, canRedo: () => false, undo: () => past.pop() !== undefined, redo: () => false });
+    expect(focusedHistory("studio.strip")?.id).toBe("studio"); // on the CANVAS tab
+    let r = await bus.dispatch("history.undo", { surface: "studio.strip" });
+    expect(r.ok && r.value).toEqual({ applied: true, provider: "studio" });
+    active = "studio.strip";
+    r = await bus.dispatch("history.undo", {}); // an agent's bare undo follows the active surface
+    expect(r.ok && r.value).toEqual({ applied: false, provider: "studio" });
+    active = null;
+    r = await bus.dispatch("history.redo", {});
+    expect(r.ok && r.value).toMatchObject({ provider: "canvas" }); // nothing active: the tab's provider (the old rule)
+    off();
+  });
+
+  it("a recipe's history.undo {} (broll-kernel v4) still validates: the new surface param is optional", () => {
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    const spec = bus.getSpec("history.undo")!;
+    expect(spec.params.safeParse({}).success).toBe(true);
+    expect(spec.params.safeParse({ surface: "studio.strip" }).success).toBe(true);
+    expect(spec.params.safeParse({ surface: 3 }).success).toBe(false);
   });
 });
 

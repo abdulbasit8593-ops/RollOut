@@ -101,7 +101,7 @@ describe("sidebar.setPanel / sidebar.toggle", () => {
   it("Ctrl+B is the rebindable sidebar.toggle key and the shortcuts hook dispatches it on the canvas; `/` is the rebindable Navigator search key (F12)", () => {
     expect(KEY_ACTIONS.find((a) => a.id === "sidebar.toggle")?.def).toBe("Ctrl+B");
     expect(KEY_ACTIONS.find((a) => a.id === "nav.focusSearch")?.def).toBe("/");
-    expect(SOURCES["/src/shortcuts/useShortcuts.ts"]).toContain('matchesKey(e, "sidebar.toggle")');
+    expect(SOURCES["/src/shortcuts/coreSurfaces.ts"]).toContain('match: { action: "sidebar.toggle" }'); // a tab:canvas binding of the key router
   });
 
   it("a remembered panel that is no longer registered counts as collapsed: toggle opens the FIRST registered panel at once (review R5)", async () => {
@@ -179,6 +179,6 @@ describe("the shell in the source", () => {
     expect(SOURCES["/src/plugins/hostWiring.ts"]).toContain('import "../sidebar/register"');
     expect(SOURCES["/src/sidebar/LeftDock.tsx"]).toContain('run("sidebar.toggle"'); // every click a command (I18)
     expect(SOURCES["/src/sidebar/LeftDock.tsx"]).toContain("listSidebarPanels"); // never a literal panel list
-    expect(SOURCES["/src/shortcuts/useShortcuts.ts"]).toContain("app.libOpen.canvas"); // the Escape shortcut reads the derived flag (FP1-6 dropped the Inspector's editor clause)
+    expect(SOURCES["/src/shortcuts/coreSurfaces.ts"]).toContain("useApp.getState().libOpen.canvas"); // the canvas surface's Escape reads the derived flag (FP1-6 dropped the Inspector's editor clause)
   });
 });

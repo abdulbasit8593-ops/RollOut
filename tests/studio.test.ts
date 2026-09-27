@@ -63,8 +63,10 @@ describe("the Studio plugin", () => {
     const studio = await import("../src/plugins/studio");
     const st = await import("../src/plugins/studio/store");
     const { useProjects } = await import("../src/projects/projectsStore");
+    const { resetSurfaces } = await import("../src/kernel/registry/surfaces");
     resetUi();
     resetSettingsSections();
+    resetSurfaces(); // the harness activates the plugin again without deactivating: its key surfaces would be taken ids
     st.resetStudioForTests();
     useProjects.setState({ activeId: "p9" });
     const bus = createCommandBus();
@@ -247,8 +249,10 @@ describe("sequence playback", () => {
     const st = await import("../src/plugins/studio/store");
     const { useProjects } = await import("../src/projects/projectsStore");
     const { useApp } = await import("../src/state/appStore");
+    const { resetSurfaces } = await import("../src/kernel/registry/surfaces");
     resetUi();
     resetSettingsSections();
+    resetSurfaces(); // the harness activates the plugin again without deactivating: its key surfaces would be taken ids
     st.resetStudioForTests();
     useApp.getState().setFullscreen(null);
     useProjects.setState({ activeId: "p-play" });

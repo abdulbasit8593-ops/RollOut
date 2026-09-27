@@ -201,12 +201,12 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 
 ## `history.*`
 
-Undo for the FOCUSED surface: the canvas on the canvas tab, the Studio timeline on the Studio tab (the undo-provider registry, `src/kernel/registry/history.ts`). Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y and the agent's `undo` tool route here; `canvas.undo` / `canvas.redo` stay as the canvas's own doors.
+Undo for the ACTIVE surface: the panel the user clicked last (the canvas, the strip under it, the Studio timeline), whose key surface names an undo provider (`historyOf`, `src/kernel/registry/surfaces.ts`); with no surface or none named, the focused tab's provider (the undo-provider registry, `src/kernel/registry/history.ts`). The key router passes the surface that owned Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y as `surface`; the agent's `undo` tool sends `{}`. `canvas.undo` / `canvas.redo` stay as the canvas's own doors.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `history.undo` | — | none | projectOpen | yes | Undo the last step of the focused surface; the result names the provider that answered (canvas, studio …) or null when the focused view keeps no history. |
-| `history.redo` | — | none | projectOpen | yes | Redo the last undone step of the focused surface. |
+| `history.undo` | `surface?` | none | projectOpen | yes | Undo the last step of the active surface (or the named one); the result names the provider that answered (canvas, studio …) or null when the surface or view keeps no history. A surface that names a provider that is not registered answers null, never another surface's history. |
+| `history.redo` | `surface?` | none | projectOpen | yes | Redo the last undone step of the active surface (or the named one). |
 
 ## `docs.*`
 

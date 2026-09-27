@@ -25,8 +25,8 @@ export const RF_STATIC: Readonly<Partial<ReactFlowProps<Node, Edge>>> = Object.f
   selectionMode: SelectionMode.Partial,
   snapToGrid: true,
   snapGrid: SNAP_GRID,
-  // keyboard: every key is the app's (useShortcuts). Delete goes through the keymap (a clean undo history);
-  // Space has ONE owner (the keymap's hold-to-pan sets spaceHeld, which toolProps turns into panOnDrag)
+  // keyboard: every key is the app's (the key router, src/shortcuts/router.ts). Delete goes through the canvas surface (a clean
+  // undo history); Space has ONE owner (the canvas surface's pointer-routed hold sets spaceHeld, which toolProps turns into panOnDrag)
   disableKeyboardA11y: true,
   deleteKeyCode: null,
   panActivationKeyCode: null,

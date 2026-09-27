@@ -101,7 +101,7 @@ export function StudioView() {
   };
 
   return (
-    <div className="studio-view tl-layout">
+    <div className="studio-view tl-layout" data-surface="studio.timeline">
       <DockLayout root={root} panes={{ body }} />
     </div>
   );

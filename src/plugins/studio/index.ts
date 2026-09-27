@@ -16,6 +16,7 @@ import { TIMELINE_KEYS } from "./timeline/keys";
 import { perf } from "../../debug/perf";
 import { armLinkedCompoundSync, armSubCompositionSync, armTimelineHistory, useTimeline } from "./timeline/store";
 import { StudioView } from "./StudioView";
+import { armTimelineSurfaces } from "./timeline/surfaces";
 import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
 import { cleanupStaleCardSequences, configureStudio, initStudio, loadSequences, useStudio } from "./store";
 
@@ -29,6 +30,7 @@ export const activate: Activate = (ctx) => {
   registerLayoutCommands(ctx); // the dock layout: presets, splits, swaps (2026-09-13)
   ctx.keys.register(TIMELINE_KEYS.map(({ id, label, def }) => ({ id, label, def })));
   const disarmHistory = armTimelineHistory();
+  const disarmSurfaces = armTimelineSurfaces(tab.id); // the key router: Ctrl+Z after a click in the strip / the Studio undoes the timeline
   const disarmLinks = armLinkedCompoundSync(); // 2026-09-17: compounds made from canvas sequences follow them
   const disarmSubs = armSubCompositionSync(); // 2026-09-20: an opened compound clip writes back into its clip
   useStudio.getState().refreshPool();
@@ -43,6 +45,7 @@ export const activate: Activate = (ctx) => {
   ctx.log.debug(`Studio tab, ${manifest.contributes.commands!.length} commands, ${TIMELINE_KEYS.length} keys, pool feed subscribed`);
   return () => {
     disarmHistory();
+    disarmSurfaces();
     disarmLinks();
     disarmSubs();
     useTimeline.getState().setTransport({ playing: false, rate: 0 });

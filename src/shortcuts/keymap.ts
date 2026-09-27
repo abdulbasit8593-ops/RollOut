@@ -1,281 +1,123 @@
 /**
- * Every keyboard shortcut in the app lives in THIS list. The `?` cheatsheet
- * renders from it, so the list is also the documentation — add an entry here
- * and it ships with its own help text.
+ * Every FIXED keyboard shortcut in the app lives in THIS list. The `?`
+ * cheatsheet renders from it, and the key router's core surfaces
+ * (src/shortcuts/coreSurfaces.ts) BIND from it: each row names its surface
+ * and its binding id, so a row the cheat sheet shows is a key that works, and
+ * a fixed key that works is a row the cheat sheet shows (tests/keymap.test.ts).
+ * The rebindable keys are the second layer below (KEY_ACTIONS, Settings →
+ * Shortcuts).
  *
- * Phase 2: every action DISPATCHES A COMMAND BY NAME (source "keyboard");
- * the bodies live behind the bus (src/commands/). This file therefore imports
- * only the DOM-free kernel bus and the app store (read-only, for the Esc
- * cascade) — never the registration module or anything that touches
- * `window` at import time — so tests/keymap.test.ts runs in Node.
+ * A row is DATA: the display text, the surface, the repeat policy, a
+ * predicate over the key, and the command a press dispatches (source
+ * "keyboard"). Rows whose press needs more than a fixed command (the digit of
+ * Ctrl+1…9, the arrow of a nudge, the owner of an undo, the Space hold) get
+ * their run in coreSurfaces. This file imports only the DOM-free kernel
+ * registries, so tests/keymap.test.ts runs in Node.
  *
  * Deliberately unbound: Ctrl+W (browsers/OS windows own it) — close canvases
  * from the tab strip instead.
  */
-import { useApp } from "../state/appStore";
-import { dispatch } from "../kernel/commands/bus";
+import type { KeyInfo, KeyMatch, RepeatPolicy } from "../kernel/registry/surfaces";
+export { isEditableTarget } from "./keyInfo";
+
+/** the key fields a row predicate reads (a KeyboardEvent fits, and so does keyLikeOf(KeyInfo)) */
+export interface KeyLike {
+  key: string;
+  code?: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+/** the core surfaces a fixed row binds to (null = display only: a gesture the cheat sheet teaches) */
+export type ShortcutSurface = "chrome" | "app" | "tab:canvas" | "canvas";
 
 export interface ShortcutEntry {
+  /** the binding id inside its surface */
+  id: string;
   keys: string; // display text, e.g. "Ctrl+Z"
   label: string;
   group: "Tools" | "View" | "Edit" | "Canvases" | "Help";
-  match: (e: KeyboardEvent) => boolean;
-  action: () => void;
+  surface: ShortcutSurface | null;
+  repeat: RepeatPolicy;
+  match: (e: KeyLike) => boolean;
+  /** the command a press dispatches; absent = coreSurfaces supplies the run (or the hold) */
+  command?: { name: string; params?: unknown };
+  route?: "pointer";
+  inEditable?: boolean;
 }
 
 /** ctrl on Windows/Linux, cmd on macOS — treated the same everywhere. */
-function ctrl(e: KeyboardEvent): boolean {
+function ctrl(e: KeyLike): boolean {
   return e.ctrlKey || e.metaKey;
 }
-function plain(e: KeyboardEvent, key: string): boolean {
+function plain(e: KeyLike, key: string): boolean {
   return !ctrl(e) && !e.altKey && e.key.toLowerCase() === key;
 }
 /** Shift + a digit: the produced character differs per layout ("!" on US), so the physical key (`code`) counts too */
-function shiftDigit(e: KeyboardEvent, digit: string, produced: string): boolean {
+function shiftDigit(e: KeyLike, digit: string, produced: string): boolean {
   return e.shiftKey && !ctrl(e) && !e.altKey && (e.code === `Digit${digit}` || e.key === digit || e.key === produced);
 }
+const cmd = (name: string, params?: unknown) => (params === undefined ? { name } : { name, params });
+const never = () => false;
 
-/** A row action: dispatch one command as the keyboard. Failures are values (a toast is the UI's job). */
-const key = (name: string, params?: unknown) => () => {
-  void dispatch(name, params, { source: "keyboard" });
-};
+/** the arrows' direction (a nudge: Figma's 1 px, Shift 10 px) */
+export const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export const SHORTCUTS: ShortcutEntry[] = [
   // Tools -------------------------------------------------------------
-  {
-    keys: "V",
-    label: "Select tool",
-    group: "Tools",
-    match: (e) => plain(e, "v"),
-    action: key("tool.set", { tool: "select" }),
-  },
-  {
-    keys: "H",
-    label: "Hand tool (pan)",
-    group: "Tools",
-    match: (e) => plain(e, "h"),
-    action: key("tool.set", { tool: "hand" }),
-  },
-  {
-    keys: "Space (hold)",
-    label: "Temporary hand tool",
-    group: "Tools",
-    match: () => false, // handled specially in useShortcuts (keydown+keyup)
-    action: () => undefined,
-  },
+  { id: "canvas.tool.select", keys: "V", label: "Select tool", group: "Tools", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "v"), command: cmd("tool.set", { tool: "select" }) },
+  { id: "canvas.tool.hand", keys: "H", label: "Hand tool (pan)", group: "Tools", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "h"), command: cmd("tool.set", { tool: "hand" }) },
+  // the one pointer-routed key: Space belongs to the surface UNDER THE POINTER (over the canvas it pans, even with the strip open)
+  { id: "canvas.panHold", keys: "Space (hold)", label: "Temporary hand tool (pointer over the canvas)", group: "Tools", surface: "canvas", repeat: "ignore", route: "pointer", match: (e) => e.key === " " && !ctrl(e) && !e.shiftKey && !e.altKey },
 
   // View ---------------------------------------------------------------
-  {
-    keys: "F",
-    label: "Fit everything in view",
-    group: "View",
-    match: (e) => plain(e, "f"),
-    action: key("view.fitAll"),
-  },
-  {
-    keys: "Z",
-    label: "Zoom tool (click = in, Alt + click = out, drag = zoom to the box)",
-    group: "Tools",
-    match: (e) => plain(e, "z") && !e.shiftKey,
-    action: key("tool.set", { tool: "zoom" }),
-  },
-  {
-    keys: "Shift + 1",
-    label: "Zoom to fit",
-    group: "View",
-    match: (e) => shiftDigit(e, "1", "!"),
-    action: key("view.fitAll"),
-  },
-  {
-    keys: "Shift + 2",
-    label: "Zoom to selection",
-    group: "View",
-    match: (e) => shiftDigit(e, "2", "@"),
-    action: key("view.zoomToSelection"),
-  },
-  {
-    keys: "Shift + 0",
-    label: "Zoom to 100%",
-    group: "View",
-    match: (e) => shiftDigit(e, "0", ")"),
-    action: key("view.zoomTo", { zoom: 1 }),
-  },
-  {
-    keys: "+ / Ctrl + =",
-    label: "Zoom in",
-    group: "View",
-    match: (e) => !e.altKey && (e.key === "=" || e.key === "+"),
-    action: key("view.zoomIn"),
-  },
-  {
-    keys: "- / Ctrl + -",
-    label: "Zoom out",
-    group: "View",
-    match: (e) => !e.altKey && (e.key === "-" || e.key === "_"),
-    action: key("view.zoomOut"),
-  },
-  {
-    keys: "Ctrl + 0",
-    label: "Zoom to 100%",
-    group: "View",
-    match: (e) => ctrl(e) && e.key === "0",
-    action: key("view.zoomTo", { zoom: 1 }),
-  },
-  {
-    keys: "Ctrl + wheel / pinch",
-    label: "Zoom about the cursor (scroll pans; Shift + scroll pans sideways)",
-    group: "View",
-    match: () => false, // the gesture engine (src/canvas/useGestures.ts) — listed so the cheatsheet teaches it
-    action: () => undefined,
-  },
-  {
-    keys: "Arrows",
-    label: "Nudge the selection 1 px (Shift: 10 px)",
-    group: "Edit",
-    match: () => false, // needs the arrow — handled in dispatchShortcut
-    action: () => undefined,
-  },
+  { id: "canvas.fit", keys: "F", label: "Fit everything in view", group: "View", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "f"), command: cmd("view.fitAll") },
+  { id: "canvas.tool.zoom", keys: "Z", label: "Zoom tool (click = in, Alt + click = out, drag = zoom to the box)", group: "Tools", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "z") && !e.shiftKey, command: cmd("tool.set", { tool: "zoom" }) },
+  { id: "canvas.fitShift", keys: "Shift + 1", label: "Zoom to fit", group: "View", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "1", "!"), command: cmd("view.fitAll") },
+  { id: "canvas.zoomSelection", keys: "Shift + 2", label: "Zoom to selection", group: "View", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "2", "@"), command: cmd("view.zoomToSelection") },
+  { id: "canvas.zoom100Shift", keys: "Shift + 0", label: "Zoom to 100%", group: "View", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "0", ")"), command: cmd("view.zoomTo", { zoom: 1 }) },
+  { id: "canvas.zoomIn", keys: "+ / Ctrl + =", label: "Zoom in", group: "View", surface: "canvas", repeat: "allow", match: (e) => !e.altKey && (e.key === "=" || e.key === "+"), command: cmd("view.zoomIn") },
+  { id: "canvas.zoomOut", keys: "- / Ctrl + -", label: "Zoom out", group: "View", surface: "canvas", repeat: "allow", match: (e) => !e.altKey && (e.key === "-" || e.key === "_"), command: cmd("view.zoomOut") },
+  { id: "canvas.zoom100", keys: "Ctrl + 0", label: "Zoom to 100%", group: "View", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key === "0", command: cmd("view.zoomTo", { zoom: 1 }) },
+  // the gesture engine (src/canvas/useGestures.ts) — listed so the cheatsheet teaches it
+  { id: "canvas.wheelZoom", keys: "Ctrl + wheel / pinch", label: "Zoom about the cursor (scroll pans; Shift + scroll pans sideways)", group: "View", surface: null, repeat: "allow", match: never },
+  { id: "canvas.nudge", keys: "Arrows", label: "Nudge the selection 1 px (Shift: 10 px)", group: "Edit", surface: "canvas", repeat: "allow", match: (e) => e.key in ARROWS && !ctrl(e) && !e.altKey },
 
   // Edit ---------------------------------------------------------------
-  {
-    keys: "Delete",
-    label: "Delete selection",
-    group: "Edit",
-    match: (e) => !ctrl(e) && (e.key === "Delete" || e.key === "Backspace"),
-    action: key("canvas.deleteSelection"),
-  },
-  {
-    keys: "Ctrl + A",
-    label: "Select all",
-    group: "Edit",
-    match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "a",
-    action: key("canvas.selectAll"),
-  },
-  {
-    keys: "Ctrl + D",
-    label: "Duplicate selection",
-    group: "Edit",
-    match: (e) => ctrl(e) && e.key.toLowerCase() === "d",
-    action: key("canvas.duplicateSelection"),
-  },
-  {
-    keys: "Ctrl + Z",
-    label: "Undo",
-    group: "Edit",
-    match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z",
-    action: key("history.undo"), // FP2-4: the focused surface's history (the canvas here; the timeline on the Studio tab)
-  },
-  {
-    keys: "Ctrl + Shift + Z",
-    label: "Redo",
-    group: "Edit",
-    match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y"),
-    action: key("history.redo"),
-  },
-  {
-    keys: "Esc",
-    label: "Clear selection / close overlay",
-    group: "Edit",
-    match: (e) => e.key === "Escape",
-    action: () => {
-      const app = useApp.getState();
-      if (app.cheatsheetOpen) return key("help.toggleCheatsheet", { open: false })();
-      if (app.paletteOpen) return key("help.togglePalette", { open: false })();
-      key("canvas.clearSelection")();
-    },
-  },
+  { id: "canvas.delete", keys: "Delete", label: "Delete selection", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => !ctrl(e) && (e.key === "Delete" || e.key === "Backspace"), command: cmd("canvas.deleteSelection") },
+  { id: "canvas.selectAll", keys: "Ctrl + A", label: "Select all", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "a", command: cmd("canvas.selectAll") },
+  { id: "canvas.duplicate", keys: "Ctrl + D", label: "Duplicate selection", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key.toLowerCase() === "d", command: cmd("canvas.duplicateSelection") },
+  { id: "canvas.rename", keys: "F2", label: "Rename the selected card", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => e.key === "F2" && !ctrl(e) && !e.altKey },
+  // undo / redo follow the ACTIVE surface on every tab: the router passes the owner to history.* (coreSurfaces)
+  { id: "app.undo", keys: "Ctrl + Z", label: "Undo (the panel you clicked last)", group: "Edit", surface: "app", repeat: "allow", match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z" },
+  { id: "app.redo", keys: "Ctrl + Shift + Z", label: "Redo", group: "Edit", surface: "app", repeat: "allow", match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y") },
+  { id: "canvas.escape", keys: "Esc", label: "Clear selection / close the Library panel", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => e.key === "Escape" },
 
   // Canvases -----------------------------------------------------------
-  {
-    keys: "Ctrl + T",
-    label: "New canvas",
-    group: "Canvases",
-    match: (e) => ctrl(e) && e.key.toLowerCase() === "t",
-    action: key("workspace.createCanvas"),
-  },
-  {
-    keys: "Ctrl + Tab",
-    label: "Next canvas",
-    group: "Canvases",
-    match: (e) => ctrl(e) && !e.shiftKey && e.key === "Tab",
-    action: key("workspace.cycleCanvas", { dir: 1 }),
-  },
-  {
-    keys: "Ctrl + Shift + Tab",
-    label: "Previous canvas",
-    group: "Canvases",
-    match: (e) => ctrl(e) && e.shiftKey && e.key === "Tab",
-    action: key("workspace.cycleCanvas", { dir: -1 }),
-  },
-  {
-    keys: "Ctrl + 1…9",
-    label: "Jump to canvas 1…9",
-    group: "Canvases",
-    match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9",
-    action: () => undefined, // needs the digit — handled in dispatchShortcut
-  },
+  { id: "tab.canvas.new", keys: "Ctrl + T", label: "New canvas", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key.toLowerCase() === "t", command: cmd("workspace.createCanvas") },
+  { id: "tab.canvas.next", keys: "Ctrl + Tab", label: "Next canvas", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && e.key === "Tab", command: cmd("workspace.cycleCanvas", { dir: 1 }) },
+  { id: "tab.canvas.prev", keys: "Ctrl + Shift + Tab", label: "Previous canvas", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && e.shiftKey && e.key === "Tab", command: cmd("workspace.cycleCanvas", { dir: -1 }) },
+  { id: "tab.canvas.jump", keys: "Ctrl + 1…9", label: "Jump to canvas 1…9", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.length === 1 && e.key >= "1" && e.key <= "9" },
 
   // Help ---------------------------------------------------------------
-  {
-    keys: "?",
-    label: "Show this cheatsheet",
-    group: "Help",
-    match: (e) => e.key === "?",
-    action: key("help.toggleCheatsheet"),
-  },
-  {
-    keys: "Ctrl + K",
-    label: "Command palette (every tab)",
-    group: "Help",
-    match: () => false, // handled in useShortcuts BEFORE the canvas-only gate, like Esc
-    action: () => undefined,
-  },
+  { id: "tab.canvas.cheatsheet", keys: "?", label: "Show this cheatsheet", group: "Help", surface: "tab:canvas", repeat: "ignore", match: (e) => e.key === "?", command: cmd("help.toggleCheatsheet") },
+  // chrome: before every other rule, on every tab and the gate, even inside a text field (D6)
+  { id: "chrome.palette", keys: "Ctrl + K", label: "Command palette (every tab)", group: "Help", surface: "chrome", repeat: "ignore", inEditable: true, match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k", command: cmd("help.togglePalette") },
+  { id: "chrome.closeOverlay", keys: "Esc", label: "Close the command palette / this cheatsheet", group: "Help", surface: "chrome", repeat: "ignore", match: (e) => e.key === "Escape" },
 ];
 
-/** input types that take no typing — a slider, a checkbox, a button keep the keyboard shortcuts (Ctrl+Z after a drag, FP1-2 fix) */
-const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"]);
-
-/** true when the event target is a place people TYPE. (Duck-typed so it's testable outside a browser.) */
-export function isEditableTarget(e: Event): boolean {
-  const t = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
-  if (!t || typeof t.tagName !== "string") return false;
-  const tag = t.tagName;
-  if (tag === "INPUT") return !(typeof t.type === "string" && NON_TEXT_INPUTS.has(t.type.toLowerCase()));
-  return tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable === true;
-}
-
-/**
- * Run the first matching shortcut. Returns true when one handled the event.
- * (Pure enough to unit-test with fake event objects.)
- */
-const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-
-export function dispatchShortcut(e: KeyboardEvent): boolean {
-  // Ctrl+1..9 needs the digit, so it's special-cased before the table.
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "9") {
-    void dispatch("workspace.jumpToCanvas", { index: Number(e.key) }, { source: "keyboard" });
-    return true;
-  }
-  // the arrows nudge the selection (Figma: 1 px, Shift 10 px) — the direction needs the key
-  const nudge = ARROWS[e.key];
-  if (nudge && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const step = e.shiftKey ? 10 : 1;
-    void dispatch("canvas.nudgeSelection", { dx: nudge[0] * step, dy: nudge[1] * step }, { source: "keyboard" });
-    return true;
-  }
-  for (const entry of SHORTCUTS) {
-    if (entry.match(e)) {
-      entry.action();
-      return true;
-    }
-  }
-  return false;
+/** a KeyInfo as the row predicates read it */
+export function keyLikeOf(k: KeyInfo): KeyLike {
+  return { key: k.key, code: k.code, ctrlKey: k.ctrl, metaKey: false, shiftKey: k.shift, altKey: k.alt };
 }
 
 /* ===================== rebindable actions (Settings-editable) =====================
  * A second, user-editable layer on top of the fixed table above. Every
- * action has a default combo; overrides persist; consumers call
- * matchesKey(e, id) at event time. The canvas.* ids ARE the command names
+ * action has a default combo; overrides persist; a binding that names one
+ * ({ action: id }) resolves it at press time (keyMatches), and the few
+ * remaining listeners call matchesKey(e, id). The canvas.* ids ARE the command names
  * they trigger (Phase 2, D4); the editor.* ids are local video-transport
  * keys handled inside the Library editor and the fullscreen overlay. */
 import { create } from "zustand";
@@ -381,12 +223,8 @@ export function comboFromEvent(e: { key: string; ctrlKey: boolean; metaKey: bool
   return parts.join("+");
 }
 
-/** Does the event match the (possibly overridden) combo for the action? */
-export function matchesKey(
-  e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
-  actionId: string,
-): boolean {
-  const combo = keyOf(actionId);
+/** Does a key match a combo in the KEY_ACTIONS grammar ("Ctrl+Shift+Z", "Space", "ArrowLeft")? Exact modifiers; Cmd counts as Ctrl. */
+export function comboMatches(e: KeyLike, combo: string): boolean {
   if (!combo) return false;
   const parts = combo.split("+");
   const key = parts[parts.length - 1];
@@ -394,4 +232,23 @@ export function matchesKey(
   if (e.shiftKey !== parts.includes("Shift")) return false;
   if (e.altKey !== parts.includes("Alt")) return false;
   return normalizeKeyName(e.key) === key;
+}
+
+/** Does the event match the (possibly overridden) combo for the action? */
+export function matchesKey(e: KeyLike, actionId: string): boolean {
+  return comboMatches(e, keyOf(actionId));
+}
+
+/** the key router's matcher: a binding's KeyMatch against a KeyInfo (an action resolves through the user's overrides at press time) */
+export function keyMatches(k: KeyInfo, m: KeyMatch): boolean {
+  if ("action" in m) return comboMatches(keyLikeOf(k), keyOf(m.action));
+  if ("combo" in m) return comboMatches(keyLikeOf(k), m.combo);
+  return m.test(k);
+}
+
+/** what a cheat sheet or Settings prints for a binding's key */
+export function displayOf(m: KeyMatch): string {
+  if ("action" in m) return keyOf(m.action);
+  if ("combo" in m) return m.combo;
+  return m.display;
 }

@@ -4,6 +4,7 @@ import { registerSettingsSection } from "../kernel/registry/settingsSections";
 import { onKeyActionsChanged } from "../kernel/registry/keyActions";
 import { comboFromEvent, listKeyActions, useKeymap } from "./keymap";
 
+/** data-keys="all": the key router leaves EVERY key to the recorder (F8, Ctrl+K and Space can be recorded) */
 function KeyRow({ id, label, def }: { id: string; label: string; def: string }) {
   const combo = useKeymap((s) => s.overrides[id] ?? def);
   return (
@@ -13,6 +14,7 @@ function KeyRow({ id, label, def }: { id: string; label: string; def: string }) 
         className="meta-input key-input"
         value={combo}
         readOnly
+        data-keys="all"
         onKeyDown={(e) => {
           e.preventDefault();
           if (e.key === "Backspace") {

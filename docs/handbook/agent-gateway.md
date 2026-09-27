@@ -63,7 +63,7 @@ Call `get_state` first — it is the only tool that works with no project open; 
 | `cancel_run` | `runId` | Cancels one run (dispatches `run.cancel`). |
 | `get_terminal` | `level?` `limit?` `pluginId?` | Recent log lines, filterable (`pluginId: "core"` = the kernel); default 100 lines, at most 600. |
 | `get_action_log` | `limit?` | The action log — every dispatched command with source and outcome; default 100 entries, at most 200. |
-| `undo` | — | Undoes the last step of the focused surface — the canvas on the Canvas tab, the Studio timeline on the Studio tab (dispatches `history.undo`, which routes to the surface's own provider — `canvas.undo` for the canvas). |
+| `undo` | — | Undoes the last step of the active surface — the panel the user clicked last (the canvas, the strip under it, the Studio timeline), else the focused tab (dispatches `history.undo {}`, which routes to the surface's own provider — `canvas.undo` for the canvas). |
 | `docs_list` | — | Every indexed document (this handbook + enabled plugin docs), without bodies. |
 | `docs_get` | `id` | One document's full markdown. |
 | `docs_search` | `query` `limit?` | Scored search over the docs index (default 20 hits). |

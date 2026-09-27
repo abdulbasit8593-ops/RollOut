@@ -8,7 +8,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { MAX_ZOOM, MIN_ZOOM, ViewportSmoother, ZOOM_STEP, describeIntent, flowPointAt, looksLikeNotch, normalizeDelta, panBy, parseZoomSpeed, smoothStep, wheelIntent, zoomAround, zoomFactorForWheel } from "../src/canvas/gestures";
-import { SHORTCUTS, dispatchShortcut } from "../src/shortcuts/keymap";
+import { SHORTCUTS } from "../src/shortcuts/keymap";
+import { rowBinding } from "../src/shortcuts/coreSurfaces";
+import { keyInfoOf } from "../src/shortcuts/keyInfo";
 import { wheelMode } from "../src/canvas/canvasInput";
 
 const px = (deltaX: number, deltaY: number, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({ deltaMode: 0, deltaX, deltaY, ctrlKey: false, ...mods });
@@ -100,7 +102,7 @@ describe("Figma's keys", () => {
   const ev = (p: Partial<KeyboardEvent>) => ({ key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...p }) as KeyboardEvent;
   const find = (keys: string) => SHORTCUTS.find((s) => s.keys === keys)!;
   it("Z is the zoom tool, Shift + 0 / 1 / 2 by physical key or produced character, plain + and - zoom", () => {
-    expect(find("Z").action).toBeDefined();
+    expect(find("Z").command).toEqual({ name: "tool.set", params: { tool: "zoom" } });
     expect(find("Z").group).toBe("Tools");
     expect(find("Z").match(ev({ key: "z" }))).toBe(true);
     expect(find("Z").match(ev({ key: "Z", shiftKey: true }))).toBe(false);
@@ -114,10 +116,15 @@ describe("Figma's keys", () => {
     expect(find("- / Ctrl + -").match(ev({ key: "-" }))).toBe(true);
     expect(find("Ctrl + 0").match(ev({ key: "0", ctrlKey: true }))).toBe(true);
   });
-  it("the arrows nudge (1 px, Shift 10 px) through dispatchShortcut; Ctrl + arrows are not a nudge", () => {
-    expect(dispatchShortcut(ev({ key: "ArrowLeft" }))).toBe(true);
-    expect(dispatchShortcut(ev({ key: "ArrowDown", shiftKey: true }))).toBe(true);
-    expect(dispatchShortcut(ev({ key: "ArrowLeft", ctrlKey: true }))).toBe(false);
+  it("the arrows nudge (1 px, Shift 10 px) through the canvas surface's nudge row; Ctrl + arrows are not a nudge", () => {
+    const nudge = find("Arrows");
+    expect(nudge.surface).toBe("canvas");
+    expect(nudge.repeat).toBe("allow"); // a held arrow keeps nudging
+    const b = rowBinding(nudge);
+    const at = { owner: "canvas", surface: "canvas" };
+    expect(b.run!(keyInfoOf(ev({ key: "ArrowLeft" })), at)).toEqual({ command: "canvas.nudgeSelection", params: { dx: -1, dy: 0 } });
+    expect(b.run!(keyInfoOf(ev({ key: "ArrowDown", shiftKey: true })), at)).toEqual({ command: "canvas.nudgeSelection", params: { dx: 0, dy: 10 } });
+    expect(nudge.match(ev({ key: "ArrowLeft", ctrlKey: true }))).toBe(false);
   });
 });
 

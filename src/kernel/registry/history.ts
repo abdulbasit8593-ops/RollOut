@@ -2,13 +2,18 @@
  * Undo providers (FP2-4): Ctrl+Z used to be hard-wired to the canvas's
  * history. A PROVIDER is a surface that keeps its own past / future — the
  * canvas, the Studio timeline — and says which views it owns. `history.undo`
- * asks the provider of the focused view (the app injects "which view is
- * focused" — the kernel never reads a store). Pure registry: no React, no DOM.
+ * asks the provider of the ACTIVE KEY SURFACE (the one last clicked or
+ * focused; src/kernel/registry/surfaces.ts `historyOf` walks its declared
+ * chain), and falls back to the provider of the focused view when no surface
+ * names one (an agent or the palette with nothing active). The app injects
+ * both answers — the kernel never reads a store. Pure registry: no React, no DOM.
  */
+import { historyOf } from "./surfaces";
+
 export interface HistoryProvider {
   /** e.g. "canvas", "studio" */
   id: string;
-  /** the app views (tab ids) this provider owns */
+  /** the app views (tab ids) this provider owns: the fallback when no key surface names a history */
   views: string[];
   canUndo(): boolean;
   canRedo(): boolean;
@@ -17,8 +22,15 @@ export interface HistoryProvider {
   redo(): boolean;
 }
 
+/** how the registry learns where the user is: the focused view, and (optionally) the active key surface */
+export interface HistoryFocus {
+  view: () => string;
+  surface?: () => string | null;
+}
+
 const providers = new Map<string, HistoryProvider>();
-let focusedView: () => string = () => "canvas";
+const DEFAULT_FOCUS: HistoryFocus = { view: () => "canvas" };
+let focus: HistoryFocus = DEFAULT_FOCUS;
 
 export function registerHistoryProvider(p: HistoryProvider): () => void {
   providers.set(p.id, p);
@@ -27,22 +39,34 @@ export function registerHistoryProvider(p: HistoryProvider): () => void {
   };
 }
 
-/** the app tells the registry how to learn the focused view (a plain function, so tests can stub it) */
-export function configureHistoryFocus(fn: () => string): void {
-  focusedView = fn;
+/** the app tells the registry how to learn the focused view (a plain function, the old form) or the view AND the active surface */
+export function configureHistoryFocus(f: (() => string) | HistoryFocus): void {
+  focus = typeof f === "function" ? { view: f } : f;
 }
 
 export function listHistoryProviders(): HistoryProvider[] {
   return [...providers.values()];
 }
 
-/** the provider owning the focused view; null when none claims it */
-export function focusedHistory(): HistoryProvider | null {
-  const view = focusedView();
+function byView(view: string): HistoryProvider | null {
   return [...providers.values()].find((p) => p.views.includes(view)) ?? null;
+}
+
+/**
+ * The provider that answers Ctrl+Z. `surfaceId` = whose history (the key
+ * router passes the surface that owned the key); omitted = the active surface.
+ * A surface whose chain NAMES a provider gets that one or nothing — never
+ * another surface's history. No surface or no name: the focused view's provider.
+ */
+export function focusedHistory(surfaceId?: string): HistoryProvider | null {
+  const view = focus.view();
+  const sid = surfaceId ?? focus.surface?.() ?? null;
+  const pid = sid ? historyOf(sid, view) : null;
+  if (pid) return providers.get(pid) ?? null;
+  return byView(view);
 }
 
 export function resetHistoryProviders(): void {
   providers.clear();
-  focusedView = () => "canvas";
+  focus = DEFAULT_FOCUS;
 }

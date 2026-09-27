@@ -32,3 +32,9 @@ drive it all through MCP.
 
 ---
 
+
+## 2. Invariants added by the canvas rebuild
+
+| # | Invariant | Check |
+|---|---|---|
+| K | **One key owner per event:** every key event has ONE owner, and the owner depends on where the user is, never on who registered first. A key declared `route: "pointer"` (only plain Space, the canvas's pan hold) belongs to the surface under the pointer; every other key belongs to the active surface (the `[data-surface]` root of the last pointerdown or focusin; a tab change resets it to the tab's default). The walk is owner, its declared `extends`, the tab root, `app`; never a sibling. Only `src/shortcuts/router.ts` adds keydown / keyup listeners (the remaining ones are an allowlist that only shrinks). Undo follows the active surface (`history.undo { surface? }`, `historyOf`). | `tests/keyRouter.gate.test.ts` (the listener grep), `tests/keyRouter.test.ts` (the routing cases), `tests/surfaces.registry.test.ts`, `tests/undoProviders.test.ts` |

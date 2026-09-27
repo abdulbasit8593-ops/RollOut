@@ -54,7 +54,6 @@ const EXPECTED_FAIL = {
   "ring:py.transcript": { step: "F4", reason: BADGE },
   "hover:genVideo": { step: "F2b", reason: "the hover <video> replaces the poster before its first frame is decoded: about 5 blank frames (the shell keeps the picture until requestVideoFrameCallback)" },
   "hover:asset.video": { step: "F2a", reason: "the hover <video> replaces the poster before its first frame is decoded: about 5 blank frames (CardMedia reveals the video on its first frame)" },
-  "space:pan-with-strip": { step: "L6", reason: "once the strip under the canvas was clicked, its own key listener takes Space (play / pause) even over the canvas; the key router gives Space to the panel under the pointer" },
   "box-fit:flow.imageGen": { step: "F3", reason: BADGE },
   "box-fit:flow.videoGen": { step: "F3", reason: BADGE },
   "box-fit:py.transcript": { step: "F4", reason: BADGE },
