@@ -116,8 +116,12 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
       <div className="app-shell">
         <DebugHud /> {/* 2026-09-18: the performance overlay (F8) */}
         <TopBar />
-        {view === "canvas" && <TabsBar />}
-        <div className="canvas-wrap" style={view === "canvas" ? undefined : { display: "none" }} onContextMenu={(e) => e.preventDefault()}>
+        <div className="view-host">
+        {/* the canvas stays mounted under every tab and keeps its size: hidden = visibility, never display:none (a display
+            flip sized every card 0 → real and React Flow re-measured them all on the way back) */}
+        <div className={view === "canvas" ? "canvas-view" : "canvas-view is-hidden"}>
+        <TabsBar />
+        <div className="canvas-wrap" onContextMenu={(e) => e.preventDefault()}>
           <ErrorBoundary name="canvas">
           <LeftDock /> {/* FP1-4: the icon strip + one panel from the sidebarPanels registry (Navigator, Lines, Library, plugins') */}
           <div className="canvas-stage">
@@ -135,9 +139,11 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           <ToolsRail host="canvas" />
           </ErrorBoundary>
         </div>
+        </div>
         <ErrorBoundary name="tab">
           <PluginTabs /> {/* every non-canvas tab, from the registry (Phase 7) */}
         </ErrorBoundary>
+        </div>
         <PluginOverlays /> {/* the prompt picker and every other overlay, mounted once (Phase 7) */}
         <FullscreenOverlay />
         <PluginPanels slot="shell-bottom" /> {/* FP3-2: the Terminal drawer — on every tab, above the shell bar */}

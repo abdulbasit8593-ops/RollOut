@@ -49,10 +49,30 @@ const browserDom: RouterDom = {
   isLive: (id) => {
     if (typeof document === "undefined") return false;
     const el = document.querySelector<HTMLElement>(`[data-surface="${id.replace(/["\\]/g, "\\$&")}"]`);
-    if (!el) return false;
-    return typeof el.checkVisibility === "function" ? el.checkVisibility() : el.offsetParent !== null;
+    return !!el && rootShown(el);
   },
 };
+
+/** the part of an element `rootShown` reads (tests pass a plain object) */
+export interface ShownLike {
+  checkVisibility?: (options?: { checkVisibilityCSS?: boolean; visibilityProperty?: boolean }) => boolean;
+  offsetParent: unknown;
+}
+
+/**
+ * Is a surface root on screen? The canvas hides under another tab with
+ * `visibility: hidden` and keeps its layout (C8), so "laid out" is not
+ * enough: the visibility property counts too. A tab change already resets
+ * the active surface; this keeps a surface on the hidden canvas (the canvas,
+ * the strip under it) from counting as live if something activates it while
+ * another tab shows (content-visibility: hidden hides it from the default
+ * check as well, but that rule is the bench's to drop).
+ */
+export function rootShown(el: ShownLike): boolean {
+  if (typeof el.checkVisibility === "function") return el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
+  if (el.offsetParent === null) return false;
+  return typeof getComputedStyle !== "function" || getComputedStyle(el as unknown as Element).visibility !== "hidden";
+}
 let dom: RouterDom = browserDom;
 
 /* ------------------------------------------------------------------ state */

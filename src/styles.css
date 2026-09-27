@@ -111,6 +111,12 @@ kbd {
 }
 
 .app-shell { display: flex; flex-direction: column; height: 100%; }
+/* the tab bodies: the canvas view (its tab strip + the canvas) and the one plugin tab showing */
+.view-host { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.canvas-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* another tab shows: the canvas keeps its box (never display:none), so React Flow re-measures nothing on the way back;
+   content-visibility skips its style / layout / paint while hidden (the tab-return bench re-measured 0 cards with it) */
+.canvas-view.is-hidden { position: absolute; inset: 0; visibility: hidden; pointer-events: none; contain: strict; content-visibility: hidden; }
 .canvas-wrap { flex: 1; position: relative; min-height: 0; }
 /* the boot splash (FP2-0) — index.html carries the same rules inline with the
    default colours written out, so the static splash and this live one look identical */

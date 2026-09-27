@@ -24,6 +24,8 @@
  *                sequence card lands there and stays where it was
  *  11 save       the save scheduler (C5): a content change made just before a 12 s continuous pan is not saved while
  *                the pan runs (past the quiet period AND the 10 s bound) and is in storage within 3 s after it ends
+ *  12 tabs       Canvas -> Studio -> Canvas (C8): the hidden canvas keeps its size (visibility, never display:none), the
+ *                Inspector yields its video, the Studio tab's keys never reach the canvas, the return re-measures nothing
  *
  * Checks HEAD fails today are listed in EXPECTED_FAIL with the reason and the plan
  * step that fixes them: they print EXPECTED-FAIL and do not fail the run. A listed
@@ -591,6 +593,55 @@ async function checkKeys(cardId) {
   await neutral();
 }
 
+/**
+ * The hidden canvas tab (C8): Canvas -> Studio -> Canvas. On the Studio tab the canvas stays laid out at its size but
+ * is invisible and unhit (visibility, never display:none), the Inspector yields its video, and the canvas's keys stay
+ * off (the key router does not keep the hidden canvas surface: Delete on the Studio tab never deletes the selected
+ * card). Back on the canvas React Flow re-measures nothing, the pane has its size, and the Inspector plays again.
+ */
+async function checkTabs(videoId) {
+  const playingSoon = async () => {
+    for (let i = 0; i < 40; i++) {
+      const p = await H.bench("playingOutside()");
+      if (p.count > 0) return p;
+      await sleep(200);
+    }
+    return null;
+  };
+  await clearSelection();
+  await placeNode(videoId, 90, 70, 0.6);
+  await clickSelect(videoId); // the canvas surface is the last one clicked; the Inspector plays the card
+  const before = await playingSoon();
+  const pane0 = await S("paneBox()");
+  const n0 = (await S("nodes()")).length;
+  const away = await H.bench(`viewTab("Studio")`);
+  if (away !== true) return record("tabs", "studio-canvas", false, `no Studio tab (tabs: ${away})`);
+  await sleep(800);
+  const hidden = await H.evaluate(`(() => {
+    const v = document.querySelector(".canvas-view");
+    const r = document.querySelector(".react-flow")?.getBoundingClientRect();
+    const playing = [...document.querySelectorAll(".canvas-view video")].filter((x) => !x.paused).length;
+    return { cls: v ? v.className : null, vis: v ? getComputedStyle(v).visibility : null, w: Math.round(r ? r.width : 0), h: Math.round(r ? r.height : 0), playing };
+  })()`);
+  record("tabs", "canvas-laid-out-hidden", (hidden.cls ?? "").split(" ").includes("is-hidden") && hidden.vis === "hidden" && Math.abs(hidden.w - Math.round(pane0.w)) <= 1 && Math.abs(hidden.h - Math.round(pane0.h)) <= 1, `on the Studio tab the canvas view is "${hidden.cls}" (visibility ${hidden.vis}), the pane ${hidden.w}x${hidden.h} (on the canvas ${Math.round(pane0.w)}x${Math.round(pane0.h)})`);
+  record("tabs", "inspector-yields", !!before && hidden.playing === 0, `the Inspector played on the canvas ${!!before}; videos playing inside the hidden canvas on the Studio tab: ${hidden.playing}`);
+  const surface = await H.evaluate(`import("/src/shortcuts/router.ts").then((m) => m.activeSurface())`);
+  await H.key("Delete");
+  await sleep(300);
+  const n1 = (await S("nodes()")).length;
+  record("tabs", "keys-on-studio", surface !== "canvas" && n1 === n0, `the active key surface on the Studio tab is "${surface}"; Delete there: canvas nodes ${n0} -> ${n1}`);
+  const c0 = await H.counters();
+  await H.bench(`viewTab("Canvas")`);
+  await sleep(600);
+  const c1 = await H.counters();
+  const pane1 = await S("paneBox()");
+  const remeasured = c0 && c1 ? c1.totals.rfDimensionChanges - c0.totals.rfDimensionChanges : null;
+  record("tabs", "return-no-remeasure", remeasured === 0 && Math.abs(pane1.w - pane0.w) <= 1 && Math.abs(pane1.h - pane0.h) <= 1, `back on the canvas: React Flow re-measured ${remeasured} nodes; the pane ${Math.round(pane1.w)}x${Math.round(pane1.h)}`);
+  const again = await playingSoon();
+  record("tabs", "inspector-plays-again", !!again, `the Inspector plays the selected card again after the return: ${!!again}`);
+  await clearSelection();
+}
+
 async function checkBoxFit(subjects) {
   for (const [subject, id] of subjects) {
     await clearSelection();
@@ -1041,6 +1092,7 @@ async function main() {
       await checkPlayback(videoGens[1]?.id ?? videoGens[0].id);
       await checkTransport(ns.find((n) => n.type === "seq.sequence").id);
     }
+    if (want("tabs")) await checkTabs(assetVideo.id);
     if (want("binding")) {
       const text = ns.find((n) => n.type === "text");
       const other = imageAssets.find((n) => n.id !== freeImage.id) ?? assetVideo;

@@ -595,6 +595,21 @@
   stale card sequences once per canvas per session, when idle
   (`src/plugins/studio/openFeed.ts`); it never refreshes the pool on
   `canvas.opened` (`studio.poolChanged` covers a switch).
+- The hidden canvas tab (the canvas rebuild, step C8): `.view-host` wraps
+  the tab bodies; the canvas view (its tab strip, ALWAYS mounted, +
+  `.canvas-wrap`) hides under another tab with the class `is-hidden`
+  (`position:absolute; inset:0; visibility:hidden; pointer-events:none;
+  contain:strict`) — NEVER `display:none` (tests/canvasHidden.test.ts
+  greps), so the pane keeps its size and a return re-measures nothing. A
+  canvas component that goes away off the canvas keeps its BOX (the strip
+  renders an empty placeholder of its height); "am I on the canvas" is
+  `useApp.view`, never element visibility; the key router's `rootShown`
+  counts the visibility property (a laid-out hidden surface root is never
+  live); `has-canvas-timeline` follows the
+  strip's `open` alone. The hidden rule also carries `content-visibility:
+  hidden` (the hidden canvas takes no style / layout / paint work while a
+  background patch lands; the C8 bench re-measured 0 cards on the return
+  with it — drop it if `g_tab_return` ever re-measures).
 - The node status standard, S1 (the canvas rebuild, step L4): runs BEGIN
   QUEUED — `createRun` and `ctx.runs.start` never start themselves; the owner
   calls `started()` when the work really begins (the SDK also starts on the

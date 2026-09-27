@@ -11,7 +11,7 @@ rebuild, and they are its gate:
   no sound card reads its file at mount and that the Inspector makes a waveform once (`waves`), then clicks,
   drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
   Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
-  sequence card, checking what a person would notice. Every rebuild step runs it.
+  sequence card and goes Canvas → Studio → Canvas, checking what a person would notice. Every rebuild step runs it.
 
 Nothing here touches your real data. The browser gets a **throwaway profile** in the OS temp
 folder (deleted afterwards). The app is served by the scripts' **own Vite servers** (the bench on

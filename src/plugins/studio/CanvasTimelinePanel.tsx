@@ -247,11 +247,14 @@ export function CanvasTimelinePanel() {
   const captions = wordsOwner && ownerWords?.length ? ownerWords : NO_WORDS;
   // the dock toolbar makes room while the strip shows (a body class — cheaper than a :has() selector)
   useEffect(() => {
-    document.body.classList.toggle("has-canvas-timeline", open && onCanvas); // never the strip's own class: `.canvas-tl-open { height: 300px }` would size the BODY
+    // `open` alone: the hidden canvas keeps its layout under another tab (C8), so its dock must not come back behind it
+    document.body.classList.toggle("has-canvas-timeline", open); // never the strip's own class: `.canvas-tl-open { height: 300px }` would size the BODY
     return () => document.body.classList.remove("has-canvas-timeline");
-  }, [open, onCanvas]);
+  }, [open]);
 
-  if (!onCanvas) return null;
+  // another tab shows: the canvas stays laid out behind it (visibility, not display), so the strip keeps its BOX and
+  // nothing else — no editor, no preview, no surface; the pane above it keeps its size and re-measures nothing on return
+  if (!onCanvas) return <div className={`canvas-tl ${open ? "canvas-tl-open" : "canvas-tl-collapsed"}`} aria-hidden="true" />;
   const key = keyOf("studio.key.canvasTimeline") || "Ctrl+R";
   const newSequence = () => (hasCommand("seq.new") ? void run("seq.new", {}) : void run("studio.createCanvasSequence", {}));
   if (!open)
