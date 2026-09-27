@@ -290,6 +290,8 @@ kbd {
   background: var(--overlay-72); color: var(--text-dim);
   padding: 1px 6px; border-radius: 5px; text-transform: uppercase;
 }
+/* the result cards' one-line captions (the model name while generating, "stopped by you", a failure's reason) */
+.asset-card .small-name { font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
 .asset-lod { width: 100%; height: 100%; border-radius: var(--radius-card); }
 /* the card media layer (src/media/card/): ONE persistent picture over the card colour, the hover video above it
    at opacity 0 until its first decoded frame, the colour tier hiding the same <img> (never unmounting it) */

@@ -19,6 +19,7 @@
  * probe in flight, a file that could not be read), the ports.
  */
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ReactFlowProvider, type Node, type NodeProps } from "@xyflow/react";
@@ -163,5 +164,10 @@ describe("the card media layer in the source (the pins F2b / F4 / F5 keep)", () 
   it("the media card's own file draws no media: no <img>, <video>, poster or URL hook, no handle, no hover handlers", () => {
     const body = code(SRC["/src/canvas/nodes/AssetNode.tsx"]);
     expect(body).not.toMatch(/<img\b|<video\b|usePosterUrl|useGradedPoster|useMediaUrl|useVideoSlot|<Handle\b|onMouseEnter|setHover|PosterImg/);
+  });
+
+  it("the legacy .asset-card rules the result cards still draw with stay until their shell step (F2b deletes them with the cards)", () => {
+    const css = readFileSync("src/styles.css", "utf8"); // vite empties a CSS ?raw import under vitest: read the file
+    for (const cls of ["small-name", "name", "dur", "flag"]) expect(css.includes(`.asset-card .${cls} {`), cls).toBe(true);
   });
 });
