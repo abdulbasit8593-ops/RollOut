@@ -645,8 +645,9 @@
   undo / redo, and on `onNodeTypesChanged` (a background patch, no snapshot;
   a node whose type stops declaring its size drops its in-memory `handles` +
   `measured`, which React Flow would otherwise re-read on every change). In memory
-  `measured` mirrors the declared box (React Flow then measures nothing on
-  mount); `handles` only when the type renders on the shell (`ui.size` +
+  `measured` mirrors the declared box (React Flow needs no measure to draw
+  an edge; its ResizeObserver still re-reads a card as it MOUNTS and keeps
+  the DOM's handles, so every handle an edge uses is mounted); `handles` only when the type renders on the shell (`ui.size` +
   `ui.header`, `rendersOnShell`); `serialize()` saves neither
   (`stripDerived`). A type without `ui.size` (an installed apiVersion-1
   plugin) and an unknown type (I20) are never touched. Every bundled type
