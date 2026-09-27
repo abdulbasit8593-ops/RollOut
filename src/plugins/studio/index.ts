@@ -14,7 +14,7 @@ import { registerTimelineCommands } from "./timeline/commands";
 import { registerLayoutCommands } from "./layout/commands";
 import { CANVAS_TIMELINE_KEY, TIMELINE_KEYS } from "./timeline/keys";
 import { perf } from "../../debug/perf";
-import { armLinkedCompoundSync, armSubCompositionSync, armTimelineHistory, useTimeline } from "./timeline/store";
+import { armLinkedCompoundSync, armSubCompositionSync, armTimelineHistory, pauseTransport } from "./timeline/store";
 import { StudioView } from "./StudioView";
 import { armTimelineSurfaces } from "./timeline/surfaces";
 import { CanvasTimelinePanel } from "./CanvasTimelinePanel";
@@ -51,7 +51,7 @@ export const activate: Activate = (ctx) => {
     disarmSurfaces();
     disarmLinks();
     disarmSubs();
-    useTimeline.getState().setTransport({ playing: false, rate: 0 });
+    pauseTransport();
     configureStudio(null);
   };
 };

@@ -17,6 +17,7 @@ import { buildSubComposition, openCompoundClipIds, orphanSubCompositions, refres
 import { useProjects } from "../../../projects/projectsStore";
 import { getStudioDb } from "../db";
 import { perf } from "../../../debug/perf";
+import { clocks, type ClockDriver } from "../../../kernel/media/playClock";
 import { TIMELINE_SCHEMA_VERSION, clipDuration, docDuration, findClip, round, type TimelineDoc } from "./model";
 import { TimelineOpError, migrateV1, type ClipboardClip } from "./ops";
 
@@ -75,7 +76,8 @@ export const useTimeline = create<TimelineState>((set) => ({
   setActive: (activeId) =>
     set((s) => {
       if (s.activeId === activeId) return s;
-      const playheads = s.activeId ? { ...s.playheads, [s.activeId]: s.transport.playheadSec } : s.playheads;
+      // the leaving document keeps where its playhead IS — the clock's time while it plays (S9), never a stale commit
+      const playheads = s.activeId ? { ...s.playheads, [s.activeId]: livePlayheadOf(s) } : s.playheads;
       // one transport for the app: a switch STOPS playback (the old document's player is a still now) and restores the new one's playhead
       return { activeId, selection: [], playheads, transport: { playing: false, rate: 0, playheadSec: (activeId && playheads[activeId]) || 0, hoverSec: null, loop: s.transport.loop } };
     }),
@@ -287,45 +289,157 @@ export function setLivePlayheadSource(src: LivePlayheadSource): () => void {
   };
 }
 
-/** the playhead now: the live source's time for the active document while it has one, else the committed playhead */
-export function livePlayhead(): number {
-  const s = useTimeline.getState();
+/** the playhead now, over one state (pure over the module's live sources): the live source's time for the active
+ *  document while it has one, else the transport clock's time while it PLAYS the active document, else the commit */
+function livePlayheadOf(s: Pick<TimelineState, "activeId" | "transport">): number {
   if (liveSource && liveSource.docId === s.activeId) {
     const t = liveSource.read();
     if (t !== null && Number.isFinite(t)) return round(t);
   }
+  const f = clocks.transport.get();
+  if (s.activeId !== null && f.playing && f.sourceId === s.activeId && Number.isFinite(f.t)) return round(f.t);
   return s.transport.playheadSec;
 }
 
-export function seekTo(sec: number, docId?: string): void {
+/** the playhead now: what a command, a gesture or studio.getState reads — never `transport.playheadSec`, which is the COMMIT */
+export function livePlayhead(): number {
+  return livePlayheadOf(useTimeline.getState());
+}
+
+/** move the committed playhead (clamped to the document); answers the committed value */
+export function seekTo(sec: number, docId?: string): number {
   const s = useTimeline.getState();
   const id = docId ?? s.activeId;
   const doc = id ? s.docs.find((d) => d.id === id) : undefined;
   const max = doc ? docDuration(doc) : Number.MAX_SAFE_INTEGER; // 2026-09-18: an unknown document never pins the playhead at 0
-  s.setTransport({ playheadSec: round(Math.max(0, Math.min(max, sec))) });
+  const at = round(Math.max(0, Math.min(max, sec)));
+  s.setTransport({ playheadSec: at });
+  return at;
 }
 
-/** advance the playhead by wall-clock seconds at the current rate; stops at the ends (or loops) */
+/* ------------------------------------------------------------------ the transport clock (the media standard S9) */
+
+/**
+ * THE TRANSPORT IS A CLOCK. `transport.playheadSec` is the COMMITTED playhead: it is written on a pause, a stop, a
+ * seek, the end of the timeline and `setActive` — never per frame. While the transport plays, the playhead is
+ * `clocks.transport` (timeline seconds of the active document), published by the ONE Preview that drives it.
+ *
+ * A Preview drives through a lease: `driveTransport(driverId, docId)` takes `clocks.transport` (the NEWEST lease
+ * wins — the previous Preview's driver reads `active === false`) and keeps the clock in step with the store's
+ * discrete changes: a committed playhead that differs from the clock is a seek, `playing` / `rate` flips become the
+ * clock's play / pause / rate. `release()` gives the clock up; a lease released while its document still plays
+ * commits the clock's time first, so the next Preview to drive picks it up where it was.
+ */
+export interface TransportLease {
+  readonly docId: string;
+  readonly driver: ClockDriver;
+  /** the clock is this lease's (no newer Preview took it) */
+  readonly active: boolean;
+  release(): void;
+}
+
+let lease: TransportLease | null = null;
+
+/** the lease whose driver holds `clocks.transport`, if any */
+function activeLease(): TransportLease | null {
+  return lease && lease.driver.active ? lease : null;
+}
+
+export function driveTransport(driverId: string, docId: string): TransportLease {
+  const clock = clocks.transport;
+  const was = clock.get();
+  const carried = was.sourceId === docId ? was.t : null; // a newer Preview takes over a running clock where it is
+  const driver = clock.drive(driverId, docId);
+  const s0 = useTimeline.getState();
+  driver.publish(carried ?? (s0.activeId === docId ? s0.transport.playheadSec : (s0.playheads[docId] ?? 0)));
+  if (s0.activeId === docId && s0.transport.playing) {
+    driver.setRate(s0.transport.rate || 1);
+    driver.play();
+  }
+  const unsub = useTimeline.subscribe((s, prev) => {
+    if (!driver.active) return;
+    if (s.activeId !== docId) {
+      if (clock.get().playing) driver.pause(); // another document is being edited: this one stops (setActive saved its playhead)
+      return;
+    }
+    const t = s.transport;
+    const p = prev.transport;
+    if ((t.playheadSec !== p.playheadSec || s.activeId !== prev.activeId) && Math.abs(t.playheadSec - clock.get().t) > 0.0005) driver.seeked(t.playheadSec, "transport");
+    if (t.rate !== p.rate && t.rate !== 0) driver.setRate(t.rate);
+    if (t.playing && !clock.get().playing) driver.play();
+    else if (!t.playing && clock.get().playing) driver.pause();
+  });
+  const me: TransportLease = {
+    docId,
+    driver,
+    get active() {
+      return driver.active;
+    },
+    release() {
+      unsub();
+      if (lease === me) lease = null;
+      if (!driver.active) return;
+      const s = useTimeline.getState();
+      const f = clock.get();
+      if (s.activeId === docId && f.playing && Math.abs(f.t - s.transport.playheadSec) > 0.0005) s.setTransport({ playheadSec: round(f.t) });
+      driver.release();
+    },
+  };
+  lease = me;
+  return me;
+}
+
+/** stop playback where it is: the live playhead becomes the commit (K, Space, the pause button, an agent) */
+export function pauseTransport(): void {
+  const s = useTimeline.getState();
+  const at = livePlayhead();
+  if (!s.transport.playing && s.transport.rate === 0 && at === s.transport.playheadSec) return;
+  s.setTransport({ playing: false, rate: 0, playheadSec: at });
+}
+
+/** the end of the timeline (or of the reverse shuttle): the clock ends there and the store commits once */
+function endTransport(l: TransportLease, at: number): void {
+  l.driver.publish(at);
+  l.driver.ended();
+  useTimeline.getState().setTransport({ playheadSec: at, playing: false, rate: 0 });
+}
+
+/**
+ * Advance the playhead by wall-clock seconds at the current rate through the driving lease — a clock publish, never
+ * a store write — and stop at the ends (the one commit) or loop. Nothing happens without a driving lease on the
+ * active document. The clock keeps full precision (a per-frame millisecond rounding ran the wall clock 2 % fast at
+ * 60 fps); a COMMIT rounds.
+ */
 export function tickTransport(dtSec: number): void {
   const s = useTimeline.getState();
-  if (!s.transport.playing) return;
-  const doc = s.activeId ? s.docs.find((d) => d.id === s.activeId) : undefined;
+  const l = activeLease();
+  if (!s.transport.playing || !l || l.docId !== s.activeId) return;
+  const doc = s.docs.find((d) => d.id === s.activeId);
   const end = doc ? docDuration(doc) : 0;
   const lo = doc?.inSec ?? 0;
   const hi = doc?.outSec ?? end;
-  let t = s.transport.playheadSec + dtSec * s.transport.rate;
+  let t = clocks.transport.get().t + dtSec * s.transport.rate;
   if (s.transport.rate > 0 && t >= hi) {
     if (s.transport.loop) t = lo;
-    else {
-      s.setTransport({ playheadSec: round(hi), playing: false, rate: 0 });
-      return;
-    }
+    else return endTransport(l, round(hi));
   }
-  if (s.transport.rate < 0 && t <= lo) {
-    s.setTransport({ playheadSec: round(lo), playing: false, rate: 0 });
-    return;
+  if (s.transport.rate < 0 && t <= lo) return endTransport(l, round(lo));
+  l.driver.publish(t);
+}
+
+/** the playing video read back as the playhead (the Preview's "the video is the clock"): a clock publish — bounded by
+ *  the play range like the wall clock (an Out point inside a clip ends or loops there) */
+export function publishTransport(sec: number): void {
+  const l = activeLease();
+  const s = useTimeline.getState();
+  if (!l || l.docId !== s.activeId || !s.transport.playing) return;
+  const doc = s.docs.find((d) => d.id === s.activeId);
+  const hi = doc ? (doc.outSec ?? docDuration(doc)) : Number.POSITIVE_INFINITY;
+  if (s.transport.rate > 0 && sec >= hi) {
+    if (s.transport.loop) return l.driver.publish(doc?.inSec ?? 0);
+    return endTransport(l, round(hi));
   }
-  s.setTransport({ playheadSec: round(t) });
+  l.driver.publish(sec);
 }
 
 /** the clip under the playhead on the main track, else the first clip under it on any track */
@@ -439,6 +553,8 @@ export function armSubCompositionSync(): () => void {
 
 /** Tests only. */
 export function resetTimelineForTests(): void {
+  lease?.release();
+  lease = null;
   subSynced.clear();
   histories.clear();
   inited = null;

@@ -15,7 +15,9 @@
  *   6 hover      hovering a video card never shows a blank frame (the bench's per-frame probe)
  *   7 space      with the timeline strip open, holding Space and dragging on the canvas pans the viewport
  *   8 box-fit    no card's content leaves its React Flow box, and every output port sits on the card's right edge (±2 px)
- *   9 playback   a selected video playing in the Inspector for 2 s writes no store per frame
+ *   9 playback   a selected video playing in the Inspector for 2 s writes no store per frame; a sequence card's player
+ *                (the transport clock, M9) asks for no frame while paused, plays by the clock without a store write
+ *                per frame, and a pause commits the playhead once, equal to the clock
  *  10 binding    what React Flow's handlers own (C1 moved them to module functions): Shift-click adds and removes a
  *                card, a rubber band over several cards keeps the dashed group box (box:group-rect-several), each right-click menu opens with its rows (a card, a card in a selection, an arrow, the pane), a
  *                note dragged onto a card's body attaches, a card dropped on the strip under the canvas or on a
@@ -668,6 +670,97 @@ async function checkPlayback(id) {
   await clearSelection();
 }
 
+/**
+ * The transport clock (M9): the sequence card's player in the Inspector drives clocks.transport. Paused, its draw loop
+ * asks for no frame; playing, the clock moves and the store is not written per frame; a pause commits once = the clock.
+ * The page counts requestAnimationFrame calls made from the Preview's loop (the dev server keeps file names in stacks).
+ */
+async function checkTransport(seqNodeId) {
+  await clearSelection();
+  const seqDoc = await H.evaluate(`window.__smoke.store.getState().nodes.find((n) => n.id === ${JSON.stringify(seqNodeId)})?.data?.sequenceId ?? null`);
+  if (!seqDoc) return record("playback", "transport-drives", false, "the seeded sequence card has no sequenceId");
+  await H.evaluate(`(async () => {
+    const st = await import("/src/plugins/studio/timeline/store.ts");
+    await st.initTimelines();
+    st.useTimeline.getState().setActive(${JSON.stringify(seqDoc)});
+    if (!window.__m9raf) {
+      window.__m9raf = { n: 0 };
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => {
+        const stack = new Error().stack ?? "";
+        if (/previewLoop|drawLoop/.test(stack)) window.__m9raf.n++;
+        return raf(cb);
+      };
+    }
+  })()`);
+  await placeNode(seqNodeId, 90, 70, 0.6);
+  await clickSelect(seqNodeId);
+  const clockOf = `import("/src/kernel/media/playClock.ts").then((m) => { const f = m.clocks.transport.get(); return { t: f.t, playing: f.playing, sourceId: f.sourceId }; })`;
+  let f = null;
+  for (let i = 0; i < 30; i++) {
+    f = await H.evaluate(clockOf);
+    if (f.sourceId === seqDoc) break;
+    await sleep(200);
+  }
+  record("playback", "transport-drives", f?.sourceId === seqDoc, `the sequence card's player drives clocks.transport (sourceId ${f?.sourceId ?? "none"}, want ${seqDoc})`);
+  if (f?.sourceId !== seqDoc) return clearSelection();
+  await sleep(600);
+  const rafIdle0 = await H.evaluate("window.__m9raf.n");
+  await sleep(1500);
+  const rafIdle = (await H.evaluate("window.__m9raf.n")) - rafIdle0;
+  record("playback", "transport-paused-no-frames", rafIdle === 0, `1.5 s paused: the Preview's loop asked for ${rafIdle} frame(s) (want 0)`);
+  await H.evaluate(`window.__smoke.run("studio.seek", { sec: 0 }).then(() => window.__smoke.run("studio.togglePlay", {}))`);
+  await sleep(400);
+  const a = await H.counters();
+  const r0 = await H.evaluate("window.__m9raf.n");
+  const c0 = await H.evaluate(clockOf);
+  await sleep(2000);
+  const b = await H.counters();
+  const r1 = await H.evaluate("window.__m9raf.n");
+  const c1 = await H.evaluate(clockOf);
+  const writes = b.totals.storeUpdates - a.totals.storeUpdates;
+  const moved = c1.playing && c1.t > c0.t + 0.5;
+  record("playback", "transport-store-writes", moved && writes <= 2 && r1 - r0 >= 30, `2 s of sequence playback: the clock ${c0.t.toFixed(2)} -> ${c1.t.toFixed(2)} (playing ${c1.playing}), ${r1 - r0} Preview frames, ${writes} store writes (per-frame writing would be ~120; allowed <= 2)`);
+  const paused = await H.evaluate(`window.__smoke.run("studio.togglePlay", {}).then(async () => {
+    const st = await import("/src/plugins/studio/timeline/store.ts");
+    const pc = await import("/src/kernel/media/playClock.ts");
+    const f = pc.clocks.transport.get();
+    return { committed: st.useTimeline.getState().transport.playheadSec, clock: f.t, playing: f.playing };
+  })`);
+  record("playback", "transport-pause-commits", !paused.playing && Math.abs(paused.committed - paused.clock) < 0.001 && paused.committed > 0, `pause: committed ${paused.committed} vs clock ${paused.clock.toFixed(4)} (playing ${paused.playing})`);
+  await sleep(500);
+  const p0 = await H.evaluate("window.__m9raf.n");
+  await sleep(1500);
+  const p1 = (await H.evaluate("window.__m9raf.n")) - p0;
+  record("playback", "transport-paused-after-play", p1 === 0, `1.5 s after the pause: the Preview's loop asked for ${p1} frame(s) (want 0)`);
+  // a cut boundary holds: played across the first cut of the main track, the clock never stops or steps back
+  const cut = await H.evaluate(`import("/src/plugins/studio/timeline/store.ts").then((st) => {
+    const d = st.useTimeline.getState().docs.find((x) => x.id === ${JSON.stringify(seqDoc)});
+    const main = d?.tracks.find((t) => t.main);
+    const c = main && main.clips.length > 1 ? main.clips[0] : null;
+    return c ? c.startSec + (c.outSec - c.inSec) / c.speed : null;
+  })`);
+  if (cut === null) record("playback", "transport-cut", false, "the seeded sequence has fewer than two clips on its main track");
+  else {
+    await H.evaluate(`window.__smoke.run("studio.seek", { sec: ${Math.max(0, cut - 0.6)} }).then(() => window.__smoke.run("studio.togglePlay", {}))`);
+    const ts = [];
+    for (let i = 0; i < 16; i++) {
+      await sleep(100);
+      ts.push((await H.evaluate(clockOf)).t);
+    }
+    await H.evaluate(`window.__smoke.run("studio.pausePreview", {})`);
+    const back = ts.some((t, i) => i > 0 && t < ts[i - 1] - 0.001);
+    let stall = 0;
+    for (let i = 1, run = 0; i < ts.length; i++) {
+      run = ts[i] - ts[i - 1] < 0.001 ? run + 100 : 0;
+      stall = Math.max(stall, run);
+    }
+    const crossed = ts.at(-1) > cut + 0.4;
+    record("playback", "transport-cut", crossed && !back && stall <= 300, `across the cut at ${cut.toFixed(2)} s: the clock ${ts[0].toFixed(2)} -> ${ts.at(-1).toFixed(2)}, longest stall ${stall} ms, stepped back ${back}`);
+  }
+  await clearSelection();
+}
+
 /** a right-click (press + release of the right button): the browser fires contextmenu */
 async function rightClick(p) {
   await H.mouseMove(p);
@@ -910,7 +1003,10 @@ async function main() {
     if (want("space")) await checkSpacePan(freeImage.id);
     if (want("keys")) await checkKeys(freeImage.id);
     if (want("box-fit")) await checkBoxFit(subjects);
-    if (want("playback")) await checkPlayback(videoGens[1]?.id ?? videoGens[0].id);
+    if (want("playback")) {
+      await checkPlayback(videoGens[1]?.id ?? videoGens[0].id);
+      await checkTransport(ns.find((n) => n.type === "seq.sequence").id);
+    }
     if (want("binding")) {
       const text = ns.find((n) => n.type === "text");
       const other = imageAssets.find((n) => n.id !== freeImage.id) ?? assetVideo;

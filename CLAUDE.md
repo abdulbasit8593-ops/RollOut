@@ -466,17 +466,26 @@
   how anything else moves them, and the canvas strip syncs by EVENTS
   (src/plugins/studio/inspectorSync.ts: the Inspector's pause / seek /
   ended commit the transport once each, the line reads `mapClock`, a strip
-  seek asks back, no echo flag; `livePlayhead()` is "the playhead now"
-  while the Inspector plays the strip's card); `kernel.inspectorPlayback`
+  seek asks back, no echo flag); `kernel.inspectorPlayback`
   (play = select plays and loops, the default; still = the poster until a
-  click); playback pauses while the document is hidden; ONE DRIVER:
-  `Preview` takes `active` and only the active Preview that claimed the
-  module token ticks the transport / plays elements (the Studio's on the
-  Studio tab, the sequence card's on the canvas) — every other mounted
-  Preview is a still; the playing video is the clock; the next two seconds'
-  clips are pre-made and parked on their first frame (LOOKAHEAD_SEC), at
-  most MAX_SLOTS elements live; `setActive` stops playback and keeps
-  `playheads[docId]`; a viewed
+  click); playback pauses while the document is hidden; THE TRANSPORT IS
+  A CLOCK: `transport.playheadSec` is the COMMIT (written on pause, stop,
+  seek, the end and `setActive` — never per frame; pauses go through
+  `pauseTransport()`), `livePlayhead()` is "the playhead now" (the strip's
+  Inspector source, else `clocks.transport` while it plays the active
+  document, else the commit) and every command / gesture reads it; ONE
+  DRIVER: `Preview` takes `active` and the active one drives
+  `clocks.transport` through a lease (`driveTransport` — the NEWEST lease
+  wins; the Studio's on the Studio tab, the sequence card's on the canvas;
+  a lease released while its document plays commits the clock's time) —
+  `tickTransport` / `publishTransport` publish through it; every other
+  mounted Preview is a still; the Preview draws through `armPreviewLoop`
+  (`createDrawLoop`: every frame only while it drives a playing transport,
+  else ONE frame per invalidation — never a perpetual rAF, never a React
+  render per media event); the playing video is the clock; the next two
+  seconds' clips are pre-made and parked on their first frame
+  (LOOKAHEAD_SEC), at most MAX_SLOTS elements live; `setActive` stops
+  playback and keeps `playheads[docId]` = the live playhead; a viewed
   clip's sequence is TRANSIENT (`origin.preview`, never persisted —
   `persist()` skips it, `dropTransientDocs` replaces it, `listedCanvasSequences`
   / `stripSequences` exclude it; `cleanupStaleCardSequences` sweeps the old

@@ -3,46 +3,54 @@
  * the hovered time when the preview axis is on). One <canvas> the size of the
  * timeline's frame; per visible track (bottom to top) the active clip's media
  * element is drawn with its transform, opacity, crop and incoming transition;
- * text clips are drawn as text. Playback: a requestAnimationFrame loop
- * advances the transport (`tickTransport`) and keeps each <video> element in
- * step with its source time (seek when it drifts, playbackRate = clip speed ×
- * |rate|); backwards shuttling seeks frame by frame. Media elements are made
- * on demand per clip and dropped when the clip leaves the document; each one
- * reports a decoder slot (rule 6 — the timeline may hold two during a
- * transition, the FP2-4 amendment to I17). The elements' own audio IS the
- * mix: volume from the clip (keyframed), muted while scrubbing.
+ * text clips are drawn as text. Media elements are made on demand per clip
+ * and dropped when the clip leaves the document; each one reports a decoder
+ * slot (rule 6 — the timeline may hold two during a transition, the FP2-4
+ * amendment to I17). The elements' own audio IS the mix: volume from the
+ * clip (keyframed), muted while scrubbing.
  *
- * THE PLAYBACK MODEL (2026-09-18, rewritten after the double-play and the
- * cut-boundary stalls):
- *   1. ONE DRIVER. The transport is one object for the whole app, and exactly
- *      one mounted Preview drives it: the one whose `active` prop is true
- *      (its tab is the visible one) and that claimed the driver token first.
- *      Every other Preview is a still: it pauses and mutes its elements,
- *      never ticks, and only repaints when the playhead moves. The Studio's
- *      player is active on the Studio tab, the sequence card's player on the
- *      canvas — never both.
+ * THE PLAYBACK MODEL:
+ *   1. ONE DRIVER. The playhead of a playing transport is `clocks.transport`
+ *      (the media standard S9), and the Preview whose `active` prop is true
+ *      drives it through a lease (`driveTransport` — the NEWEST lease wins;
+ *      the Studio's player is active on the Studio tab, the sequence card's
+ *      on the canvas). Every other Preview is a still: it pauses and mutes
+ *      its elements, never ticks, and repaints on the transport's discrete
+ *      changes. `transport.playheadSec` in the store is the COMMIT — written
+ *      on pause, stop, seek, end and setActive, never per frame.
  *   2. THE VIDEO IS THE CLOCK. While a video plays, the playhead is read back
- *      from its currentTime; the wall clock runs only across gaps, images and
- *      text, and waits (up to 1.5 s) for a clip that is still buffering.
+ *      from its currentTime and published (`publishTransport`); the wall
+ *      clock (`tickTransport`) runs only across gaps, images and text, and
+ *      waits (up to 1.5 s) for a clip that is still buffering.
  *   3. LOOK-AHEAD. The clips that start within the next two seconds get their
  *      element made and seeked to their first frame while the current clip
  *      still plays, so a cut boundary is a frame, not a stall. Elements far
  *      from the playhead are released (at most eight live).
+ *   4. FRAMES ON DEMAND. The picture is drawn by `armPreviewLoop`: every
+ *      display frame only while this Preview drives a playing transport;
+ *      otherwise ONE frame per invalidation (a document change, a transport
+ *      change or clock event, an element's loadeddata / seeked, a resolved
+ *      URL, the resize, a grade-lease change, visibilitychange). React never
+ *      re-renders for the picture; the time readout is written by the frame
+ *      that draws it, and the bar re-renders at most four times a second.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
 import { SkipBackIcon } from "@phosphor-icons/react/dist/csr/SkipBack";
 import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { run } from "../../../commands/ui";
 import { acquireVideoSlot } from "../../../kernel/media/videoSlots";
+import { clocks } from "../../../kernel/media/playClock";
 import { handleId, type MediaHandle } from "../../../kernel/protocol/media";
 import { fmtTime } from "../../../inspector/format";
+import { useClockEvery } from "../../../media/useClock";
 import { getStudioCtx } from "../store";
 import { allClipsDeep, clipDuration, docDuration, resolveAt, type TimelineDoc } from "./model";
 import { drawActive, type DrawSource } from "./draw";
 import { getGradeRenderer } from "../../../media/grade/renderer";
-import { tickTransport, useTimeline } from "./store";
+import { armPreviewLoop, type PreviewLoop } from "./previewLoop";
+import { driveTransport, publishTransport, tickTransport, useTimeline, type TransportLease } from "./store";
 
 interface Slot extends DrawSource {
   kind: "video" | "image" | "audio";
@@ -54,22 +62,24 @@ const PLAY_DRIFT_SEC = 0.35;
 const LOOKAHEAD_SEC = 2;
 const MAX_SLOTS = 8;
 
-/** the one Preview that drives the transport (module-wide) */
-let driver: symbol | null = null;
+/** each mounted Preview's driver id (the clock names who drives it) */
+let previewSeq = 0;
 
 export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const me = useRef(Symbol("preview")).current;
+  const idRef = useRef<string | null>(null);
+  idRef.current ??= `preview:${++previewSeq}`;
   const activeRef = useRef(active);
   activeRef.current = active;
-  useEffect(() => {
-    if (!active) return;
-    if (driver === null) driver = me;
-    return () => {
-      if (driver === me) driver = null;
-    };
-  }, [active, me]);
+  const leaseRef = useRef<TransportLease | null>(null);
+  const loopRef = useRef<PreviewLoop | null>(null);
+  const invalidate = () => loopRef.current?.invalidate();
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const backing = useRef<{ w: number; h: number } | null>(null);
+  const slots = useRef(new Map<string, Slot>());
+  const urls = useRef(new Map<string, string | null>());
+  const docRef = useRef(doc);
+  docRef.current = doc;
   // 2026-09-13: the whole frame, always — the canvas gets the largest box of the DOCUMENT's ratio that fits the frame,
   // measured (CSS alone let the frame's box crop it); the observer's state lands on the next frame (no RO loop errors)
   useEffect(() => {
@@ -92,6 +102,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
       // 1080×1920 to show 300×530 cost every frame for nothing; the export keeps the document's full size
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       backing.current = { w: Math.min(d.width, Math.round(cssW * dpr)), h: Math.min(d.height, Math.round(cssH * dpr)) };
+      invalidate(); // a new backing store is a blank one: draw into it
     };
     const ro = new ResizeObserver(() => {
       if (!raf) raf = requestAnimationFrame(fit);
@@ -102,60 +113,42 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
       ro.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.width, doc.height]);
-  const backing = useRef<{ w: number; h: number } | null>(null);
-  const slots = useRef(new Map<string, Slot>());
-  const urls = useRef(new Map<string, string | null>());
-  const docRef = useRef(doc);
-  docRef.current = doc;
-  const [, bump] = useState(0);
-  // 2026-09-18 (fps): the frame loop reads the store directly; React re-renders this component at most FOUR times a second
-  // (a coarse playhead for the "what is under it" line) — the time readout is written by hand every frame
-  const playhead = useTimeline((s) => Math.round(s.transport.playheadSec * 4) / 4);
+  // the bar: React re-renders it at most FOUR times a second (the clock's quarter-second sample while it plays this
+  // document, the committed playhead otherwise); the time readout is written by the frame that draws the picture
+  const sample = useClockEvery(clocks.transport, 0.25);
+  const committed = useTimeline((s) => Math.floor(s.transport.playheadSec * 4) / 4);
   const hoverSec = useTimeline((s) => (s.transport.hoverSec === null ? null : Math.round(s.transport.hoverSec * 4) / 4));
   const playing = useTimeline((s) => s.transport.playing);
   const rate = useTimeline((s) => s.transport.rate);
+  const playhead = sample.playing && sample.sourceId === doc.id ? sample.t : committed;
   const shown = doc.settings.previewAxis && hoverSec !== null ? hoverSec : playhead;
   const timeRef = useRef<HTMLSpanElement | null>(null);
-  useEffect(
-    () =>
-      useTimeline.subscribe((s) => {
-        const el = timeRef.current;
-        if (!el) return;
-        const t = docRef.current.settings.previewAxis && s.transport.hoverSec !== null ? s.transport.hoverSec : s.transport.playheadSec;
-        const text = fmtTime(t);
-        if (el.textContent !== text) el.textContent = text;
-      }),
-    [],
-  );
 
-  // the render + transport loop — the app's one WebGL renderer is leased to the compositor while it is mounted (the clips' grades, 2026-09-17)
+  // the frame loop — the app's one WebGL renderer is leased to the compositor while it is mounted (the clips' grades, 2026-09-17)
   useEffect(() => {
     const grader = getGradeRenderer();
-    const lease = "studio.preview";
-    grader?.claim(lease);
-    let raf = 0;
-    let last = performance.now();
+    const gradeLease = "studio.preview";
+    grader?.claim(gradeLease);
     let lastDrawKey = "";
     // 2026-09-18: while a video plays, THAT VIDEO IS THE CLOCK — the playhead is read back from its currentTime, so it never drifts
     // from it and never needs a mid-play seek (the seeks were the jerks). The wall clock only runs across gaps, images and text,
     // and while a video is still buffering the clock waits for it (up to 1.5 s).
     let master: { el: HTMLVideoElement; at: number; sourceSec: number; speed: number; endTl: number } | null = null;
     let waitSince = 0;
-    const loop = (now: number) => {
-      raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.25, (now - last) / 1000);
-      last = now;
+    const driving = () => activeRef.current && !!leaseRef.current?.active;
+    const draw = (now: number, dt: number) => {
       const s = useTimeline.getState();
-      const driving = activeRef.current && driver === me;
-      if (driving && s.transport.playing) {
+      const drives = driving();
+      if (drives && s.transport.playing) {
         const v = master?.el;
         if (master && v && s.transport.rate > 0 && !v.paused) {
           if (!v.seeking && v.readyState >= 2) {
             waitSince = 0;
             const tl = master.at + (v.currentTime - master.sourceSec) / master.speed;
             if (tl >= master.endTl - 0.001 || tl < master.at - 0.5) tickTransport(dt); // the clip ran out: the transport steps on to what is next
-            else if (Math.abs(tl - s.transport.playheadSec) > 0.0005) s.setTransport({ playheadSec: Math.round(tl * 1000) / 1000 });
+            else if (Math.abs(tl - clocks.transport.get().t) > 0.0005) publishTransport(tl);
           } else {
             if (!waitSince) waitSince = now;
             if (now - waitSince > 1500) tickTransport(dt); // a clip that never gets ready must not freeze the sequence
@@ -163,9 +156,17 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
         } else tickTransport(dt);
       } else waitSince = 0;
       const t = useTimeline.getState().transport;
-      const playing = driving && t.playing; // a still Preview never plays its elements
+      const playing = drives && t.playing; // a still Preview never plays its elements
       const d = docRef.current;
-      const at = d.settings.previewAxis && t.hoverSec !== null ? t.hoverSec : t.playheadSec;
+      const f = clocks.transport.get();
+      // the driving Preview reads its clock; a still one the clock while it plays this document, else the commit
+      const head = drives || (f.playing && f.sourceId === d.id) ? f.t : t.playheadSec;
+      const at = d.settings.previewAxis && t.hoverSec !== null ? t.hoverSec : head;
+      const readout = timeRef.current;
+      if (readout) {
+        const text = fmtTime(at);
+        if (readout.textContent !== text) readout.textContent = text;
+      }
       const actives = resolveAt(d, at);
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -181,7 +182,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
       for (const a of actives) {
         if (a.clip.kind === "text" || a.clip.kind === "compound" || !a.clip.handle) continue;
         liveIds.add(a.clip.id);
-        const slot = ensureSlot(a.clip.id, a.clip.handle, a.clip.kind, a.clip.posterKey);
+        const slot = ensureSlot(a.clip.id, a.clip.handle, a.clip.kind);
         if (!slot) {
           readyAll = false;
           continue;
@@ -199,7 +200,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
             if (v.paused) void v.play().catch(() => {});
           } else {
             if (!v.paused) v.pause();
-            if (Math.abs(v.currentTime - want) > 1 / Math.max(1, d.fps)) v.currentTime = want;
+            if (Math.abs(v.currentTime - want) > 1 / Math.max(1, d.fps)) v.currentTime = want; // its `seeked` asks for the frame that shows it
           }
         }
       }
@@ -218,7 +219,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
         for (const a of resolveAt(d, at + LOOKAHEAD_SEC)) {
           if (liveIds.has(a.clip.id) || a.clip.kind === "text" || a.clip.kind === "compound" || !a.clip.handle) continue;
           soonIds.add(a.clip.id);
-          const slot = ensureSlot(a.clip.id, a.clip.handle, a.clip.kind, a.clip.posterKey);
+          const slot = ensureSlot(a.clip.id, a.clip.handle, a.clip.kind);
           if (slot && slot.el instanceof HTMLVideoElement && slot.ready && slot.el.paused && !slot.el.seeking) {
             const first = a.clip.startSec > at ? a.clip.inSec : a.sourceSec;
             if (Math.abs(slot.el.currentTime - first) > 0.3) slot.el.currentTime = first;
@@ -242,7 +243,8 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
           if (slots.current.size <= MAX_SLOTS) break;
         }
       }
-      const key = `${at.toFixed(3)}|${d.updatedAt}|${actives.map((a) => a.clip.id).join(",")}|${readyAll}|${bw}x${bh}`;
+      const graded = grader && grader.owner === gradeLease ? grader : null;
+      const key = `${at.toFixed(3)}|${d.updatedAt}|${actives.map((a) => a.clip.id).join(",")}|${readyAll}|${bw}x${bh}|${graded ? 1 : 0}`;
       if (!playing && key === lastDrawKey && readyAll) return;
       lastDrawKey = key;
       const ctx = canvas.getContext("2d");
@@ -251,10 +253,11 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       for (const a of actives) {
         if (a.track.kind === "audio" || a.clip.kind === "audio") continue; // an audio clip on a video track: black picture, sound only (2026-09-13)
-        drawActive(ctx, a, a.clip.handle ? (slots.current.get(a.clip.id) ?? null) : null, canvas.width, canvas.height, grader && grader.owner === lease ? grader : null);
+        drawActive(ctx, a, a.clip.handle ? (slots.current.get(a.clip.id) ?? null) : null, canvas.width, canvas.height, graded);
       }
     };
-    const ensureSlot = (clipId: string, handle: MediaHandle, kind: "video" | "image" | "audio", _posterKey?: string): Slot | null => {
+    // an element's news is an invalidation — never a React render
+    const ensureSlot = (clipId: string, handle: MediaHandle, kind: "video" | "image" | "audio"): Slot | null => {
       const have = slots.current.get(clipId);
       if (have) return have;
       const hid = handleId(handle);
@@ -265,7 +268,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
           .url(handle)
           .then((u) => {
             urls.current.set(hid, u);
-            bump((n) => n + 1);
+            invalidate();
           })
           .catch(() => {});
         return null;
@@ -280,7 +283,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
         slot = { el: img, kind, url, release, ready: false };
         img.onload = () => {
           slot.ready = true;
-          bump((n) => n + 1);
+          invalidate();
         };
         img.src = url;
       } else {
@@ -291,19 +294,26 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
         slot = { el: v, kind, url, release, ready: false };
         v.onloadeddata = () => {
           slot.ready = true;
-          bump((n) => n + 1);
+          invalidate();
         };
-        v.onseeked = () => bump((n) => n + 1);
+        v.onseeked = invalidate;
         v.src = url;
       }
       slots.current.set(clipId, slot);
       return slot;
     };
-    raf = requestAnimationFrame(loop);
+    const loop = armPreviewLoop({ raf: (cb) => requestAnimationFrame(cb), caf: (h) => cancelAnimationFrame(h), driving, draw });
+    loopRef.current = loop;
+    const offGrade = grader?.subscribe(invalidate); // the lease moved: draw graded or plain
+    const onVisible = () => invalidate(); // the safety net: a tab that comes back draws once
+    document.addEventListener("visibilitychange", onVisible);
     const current = slots.current;
     return () => {
-      cancelAnimationFrame(raf);
-      grader?.release(lease);
+      document.removeEventListener("visibilitychange", onVisible);
+      offGrade?.();
+      loop.dispose();
+      if (loopRef.current === loop) loopRef.current = null;
+      grader?.release(gradeLease);
       for (const slot of current.values()) {
         if (slot.el instanceof HTMLVideoElement) {
           slot.el.pause();
@@ -314,10 +324,26 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
       }
       current.clear();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // clips that left the document drop their elements
+  // ONE DRIVER: this Preview drives the transport clock while it is active (its tab shows) — the newest lease wins
   useEffect(() => {
+    if (!active) return;
+    const l = driveTransport(idRef.current!, doc.id);
+    leaseRef.current = l;
+    invalidate();
+    return () => {
+      l.release();
+      if (leaseRef.current === l) leaseRef.current = null;
+      invalidate();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, doc.id]);
+
+  // a document change is a new picture; clips that left the document drop their elements
+  useEffect(() => {
+    invalidate();
     const ids = new Set(allClipsDeep(doc).map((c) => c.id)); // nested (compound) clips keep their elements too
     for (const [id, slot] of slots.current) {
       if (ids.has(id)) continue;
@@ -329,6 +355,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
       slot.release();
       slots.current.delete(id);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);
 
   const total = docDuration(doc);
@@ -349,7 +376,7 @@ export function Preview({ doc, active = true }: { doc: TimelineDoc; active?: boo
         <button className="icon-btn" title="To the end (End)" onClick={() => void run("studio.seek", { to: "end" })}>
           <SkipForwardIcon size={12} />
         </button>
-        <span className="mono" ref={timeRef}>{fmtTime(shown)}</span>
+        <span className="mono" ref={timeRef} />
         <em>/ {fmtTime(total)}</em>
         {playing && <span className="tl-rate">{rate === 1 ? "▶" : `${rate < 0 ? "◀" : "▶"} ${Math.abs(rate)}×`}</span>}
         {doc.settings.previewAxis && hoverSec !== null && <span className="tl-axis">preview axis</span>}

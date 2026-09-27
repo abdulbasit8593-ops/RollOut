@@ -1,6 +1,14 @@
 /**
- * The playback characterization, the INSPECTOR half (the media standard S8,
- * rebuild step M8): the Inspector's playhead is a clock, never a store.
+ * The playback characterization (the media standard S8 + S9, rebuild steps
+ * M8 and M9): a playhead is a clock, never a store written per frame.
+ *
+ * The TRANSPORT half (S9): `transport.playheadSec` is the commit; the
+ * Studio Preview drives `clocks.transport` through a lease and draws through
+ * the invalidation-driven loop (no perpetual rAF, no React render per media
+ * event); tickTransport publishes and commits only at the end; the commands
+ * read `livePlayhead()`; the timeline's line reads the transport clock.
+ *
+ * The INSPECTOR half (S8):
  *
  * - Source pins: `usePlayhead` is gone from the app; MediaView and AudioView
  *   run the one loop (`attachPlaybackLoop`) with no bare rAF; AudioView sets
@@ -20,7 +28,7 @@ import { describe, expect, it } from "vitest";
 import { createPlayClock, type ClockEvent } from "../src/kernel/media/playClock";
 import { attachPlaybackLoop, pauseWhileHidden, type DocLike, type MediaLike } from "../src/media/playbackLoop";
 import { askInspectorSeek, followInspector, stripLineClock, stripMapping, SYNC_EPS } from "../src/plugins/studio/inspectorSync";
-import { livePlayhead, setLivePlayheadSource, useTimeline } from "../src/plugins/studio/timeline/store";
+import { driveTransport, livePlayhead, setLivePlayheadSource, useTimeline } from "../src/plugins/studio/timeline/store";
 import { INSPECTOR_PLAYBACK_KEY, inspectorAutoPlay, parseInspectorPlayback } from "../src/media/inspectorPlayback";
 
 const src = (p: string) => readFileSync(p, "utf8"); // vitest runs from the repo root
@@ -155,6 +163,45 @@ describe("the Inspector playhead is a clock (source pins)", () => {
   });
 });
 
+describe("the transport clock (source pins, S9)", () => {
+  it("Preview: the lease and the invalidation-driven loop — no module driver token, no store write per frame, no React render per media event", () => {
+    const c = code("src/plugins/studio/timeline/Preview.tsx");
+    expect(c).toContain("armPreviewLoop(");
+    expect(c).toContain("driveTransport(");
+    expect(c).toContain("useClockEvery(clocks.transport, 0.25)");
+    expect(c).not.toMatch(/let driver\b|driver === me/);
+    expect(c).not.toMatch(/setTransport\(/);
+    expect(c).not.toMatch(/\bbump\(|useState\(/);
+    expect(c).not.toMatch(/requestAnimationFrame\(loop\)|useTimeline\.subscribe/);
+    expect(c).toContain("v.onseeked = invalidate");
+    expect(c).toContain("grader?.subscribe(invalidate)");
+    const loop = code("src/plugins/studio/timeline/previewLoop.ts");
+    expect(loop).toContain("createDrawLoop(");
+    expect(loop).toMatch(/continuing \? "again" : "done"/);
+  });
+
+  it("store: livePlayhead is exported; tickTransport publishes and never writes the store — the end is the one commit", () => {
+    const c = code("src/plugins/studio/timeline/store.ts");
+    expect(c).toMatch(/export function livePlayhead\(/);
+    const tick = c.slice(c.indexOf("export function tickTransport("), c.indexOf("export function publishTransport("));
+    expect(tick).toContain("l.driver.publish(");
+    expect(tick).not.toMatch(/setTransport\(/);
+    const end = c.slice(c.indexOf("function endTransport("), c.indexOf("export function tickTransport("));
+    expect((end.match(/setTransport\(/g) ?? []).length).toBe(1);
+    expect(c).toMatch(/\[s\.activeId\]: livePlayheadOf\(s\)/); // setActive saves the live playhead
+  });
+
+  it("commands read livePlayhead() and pause through pauseTransport (the commit); the timeline's line reads the transport clock", () => {
+    const c = code("src/plugins/studio/timeline/commands.ts");
+    expect(c).not.toMatch(/transport\.playheadSec/);
+    expect(c).not.toMatch(/setTransport\(\{ playing: false/);
+    expect((c.match(/pauseTransport\(\)/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(code("src/plugins/studio/index.ts")).toContain("pauseTransport()");
+    const ed = code("src/plugins/studio/timeline/TimelineEditor.tsx");
+    expect(ed).toContain("clocks.transport.subscribe(");
+  });
+});
+
 describe("the strip follows the Inspector by events", () => {
   const map = stripMapping({ startSec: 10, inSec: 2, speed: 2 });
 
@@ -228,6 +275,15 @@ describe("the strip follows the Inspector by events", () => {
     useTimeline.setState({ activeId: "doc-a" });
     off();
     expect(livePlayhead()).toBe(1.5);
+    // S9: the transport clock while it PLAYS the active document; paused, the commit is the truth
+    useTimeline.setState((s) => ({ transport: { ...s.transport, playing: false } }));
+    const lease = driveTransport("preview:char", "doc-a");
+    expect(livePlayhead()).toBe(1.5);
+    useTimeline.setState((s) => ({ transport: { ...s.transport, playing: true, rate: 1 } }));
+    lease.driver.publish(4.1234);
+    expect(livePlayhead()).toBe(4.123);
+    lease.release();
+    useTimeline.setState((s) => ({ activeId: null, transport: { ...s.transport, playing: false, rate: 0, playheadSec: 0 } }));
   });
 });
 

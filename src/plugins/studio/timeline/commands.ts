@@ -38,7 +38,7 @@ import {
   type TimelineDoc,
 } from "./model";
 import * as ops from "./ops";
-import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, livePlayhead, resolveDoc, seekTo, useTimeline, openSubComposition, closeSubComposition } from "./store";
+import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, livePlayhead, pauseTransport, resolveDoc, seekTo, useTimeline, openSubComposition, closeSubComposition } from "./store";
 import { captureFrame } from "./capture";
 import { AdjustPatchSchema } from "../../../media/grade/schema";
 import { allPropsOf, applicablePatch, mergePatches, usePropClipboard, type CopiedProp } from "./propClipboard";
@@ -999,8 +999,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
         else if (to === "prevCut" || to === "prevMarker") next = [...pts].reverse().find((p) => p < cur - eps) ?? (to === "prevCut" ? 0 : cur);
         else next = pts.find((p) => p > cur + eps) ?? (to === "nextCut" ? docDuration(doc) : cur);
       }
-      seekTo(next);
-      return { playheadSec: useTimeline.getState().transport.playheadSec };
+      return { playheadSec: seekTo(next) }; // the committed playhead the seek wrote (a playing transport's clock follows it at once)
     },
   );
 
@@ -1019,7 +1018,8 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       if (!doc) throw new KernelError("NOT_FOUND", "No sequence is open in the Studio.", "studio.openSequence first.");
       const r = rate ?? 1;
       if (r === 0) throw new KernelError("BAD_PARAMS", "rate 0 is a pause — use studio.pausePreview.", "");
-      const at = fromIn ? (doc.inSec ?? 0) : s.transport.playheadSec >= docDuration(doc) && r > 0 ? 0 : s.transport.playheadSec;
+      const cur = livePlayhead(); // already playing: from where the clock is, never the last commit
+      const at = fromIn ? (doc.inSec ?? 0) : cur >= docDuration(doc) && r > 0 ? 0 : cur;
       s.setTransport({ playing: true, rate: r, playheadSec: at, ...(loop !== undefined ? { loop } : {}) });
     },
   );
@@ -1032,7 +1032,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       params: z.object({}),
       ...viewing,
     },
-    async () => useTimeline.getState().setTransport({ playing: false, rate: 0 }),
+    async () => pauseTransport(), // the clock's time becomes the committed playhead (S9)
   );
 
   ctx.commands.register(
@@ -1047,12 +1047,13 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     async () => {
       const s = useTimeline.getState();
       if (s.transport.playing) {
-        s.setTransport({ playing: false, rate: 0 });
+        pauseTransport();
         return { playing: false };
       }
       const doc = s.activeId ? s.docs.find((d) => d.id === s.activeId) : undefined;
       if (!doc) throw new KernelError("NOT_FOUND", "No sequence is open in the Studio.", "studio.openSequence first.");
-      const at = s.transport.playheadSec >= docDuration(doc) ? 0 : s.transport.playheadSec;
+      const cur = livePlayhead();
+      const at = cur >= docDuration(doc) ? 0 : cur;
       s.setTransport({ playing: true, rate: 1, playheadSec: at });
       return { playing: true };
     },
@@ -1070,7 +1071,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     async ({ dir }) => {
       const s = useTimeline.getState();
       if (dir === "stop") {
-        s.setTransport({ playing: false, rate: 0 });
+        pauseTransport();
         return { rate: 0 };
       }
       const cur = s.transport.playing ? s.transport.rate : 0;

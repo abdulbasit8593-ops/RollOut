@@ -8,6 +8,7 @@
  */
 import "fake-indexeddb/auto";
 import { useTimeline } from "../src/plugins/studio/timeline/store";
+import { round } from "../src/plugins/studio/timeline/model";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMediaService, emptySchedulerStats } from "../src/kernel/media/mediaService";
 import { readyVideoPool, type PoolNode } from "../src/kernel/media/pool";
@@ -515,4 +516,215 @@ describe("the fullscreen slot (P9.2, L6/L7)", () => {
     expect(hook).toContain('on("media.urlReplaced"');
     expect(hook).toContain("urlCache.peek");
   });
+});
+
+describe("the transport clock (the media standard S9, rebuild step M9)", () => {
+  const PID = "p-s9";
+  async function mkDoc(id: string, seconds: number) {
+    const { createDoc, addClip } = await import("../src/plugins/studio/timeline/ops");
+    const base = createDoc({ id, projectId: PID, name: id, now: 1 });
+    const main = base.tracks.find((t) => t.main)!;
+    return addClip(base, main.id, { kind: "video", name: `${id}.mp4`, handle: { src: "blob", key: `genvid:${id}` }, sourceDurationSec: seconds, outSec: seconds }, 0).doc;
+  }
+  async function harness() {
+    const { createCommandBus } = await import("../src/kernel/commands/bus");
+    const { registerCoreCommands } = await import("../src/commands/registerCore");
+    const { createEventHub } = await import("../src/kernel/events/hub");
+    const { createRunRegistry } = await import("../src/kernel/runs/runRegistry");
+    const { createPluginHost } = await import("../src/kernel/plugins/host");
+    const { KernelError } = await import("../src/kernel/protocol/errors");
+    const { resetUi } = await import("../src/kernel/registry/ui");
+    const { resetSettingsSections } = await import("../src/kernel/registry/settingsSections");
+    const { resetSurfaces } = await import("../src/kernel/registry/surfaces");
+    const { registerCorePlugins } = await import("../src/plugins/registerCore");
+    const studio = await import("../src/plugins/studio");
+    const st = await import("../src/plugins/studio/store");
+    const tl = await import("../src/plugins/studio/timeline/store");
+    const { useProjects } = await import("../src/projects/projectsStore");
+    resetUi();
+    resetSettingsSections();
+    resetSurfaces();
+    st.resetStudioForTests();
+    tl.resetTimelineForTests();
+    useProjects.setState({ activeId: PID });
+    const bus = createCommandBus();
+    registerCoreCommands(bus);
+    bus.setHooks({ availability: () => ({ projectOpen: true, canvasOpen: true }) });
+    const hub = createEventHub({ guardPayloads: true });
+    const runs = createRunRegistry({ hub });
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs,
+      media: createMediaService({ poolNodes: () => [] }),
+      settings: {
+        registerSettings: () => {},
+        get: () => undefined,
+        set: async () => {},
+        require: () => {
+          throw new KernelError("CONFIG_MISSING", "not set");
+        },
+        onChange: () => () => {},
+      },
+      kernel: { getRuns: (o) => runs.getRuns(o), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    registerCorePlugins(host, [studio], new Set());
+    await host.activateAll();
+    const doc = await mkDoc("s9-a", 8);
+    await tl.insertDoc(doc); // persisted for the project, and the active document
+    await tl.initTimelines();
+    const done = async () => {
+      await host.deactivate("studio");
+      await st.deleteSequencesForProject(PID);
+      useProjects.setState({ activeId: null });
+      tl.resetTimelineForTests();
+    };
+    return { bus, tl, doc, done };
+  }
+
+  it("frames publish the clock and never the store; a pause commits playheadSec ONCE, equal to the clock; getTransport reads the live playhead; the end commits once", async () => {
+    const { clocks } = await import("../src/kernel/media/playClock");
+    const { bus, tl, doc, done } = await harness();
+    expect(useTimeline.getState().activeId).toBe(doc.id);
+    const lease = tl.driveTransport("preview:test", doc.id);
+    let commits = 0;
+    const off = useTimeline.subscribe((s, p) => void (s.transport.playheadSec !== p.transport.playheadSec && commits++));
+    expect((await bus.dispatch("studio.togglePlay", {})).ok).toBe(true);
+    expect(clocks.transport.get()).toMatchObject({ playing: true, sourceId: doc.id, t: 0 });
+    for (let i = 0; i < 90; i++) tl.tickTransport(1 / 60); // a second and a half of frames
+    expect(commits).toBe(0); // the store never moved
+    expect(useTimeline.getState().transport.playheadSec).toBe(0);
+    expect(clocks.transport.get().t).toBeCloseTo(1.5, 2);
+    const live = await bus.dispatch("studio.getTransport", {});
+    const now = round(clocks.transport.get().t); // the clock keeps full precision; a read or a commit rounds to the millisecond
+    expect(live.ok && (live.value as { playheadSec: number; playing: boolean })).toMatchObject({ playheadSec: now, playing: true });
+    expect(tl.livePlayhead()).toBe(now);
+    expect((await bus.dispatch("studio.togglePlay", {})).ok).toBe(true); // pause
+    expect(commits).toBe(1);
+    expect(useTimeline.getState().transport).toMatchObject({ playing: false, rate: 0, playheadSec: now });
+    expect(Math.abs(clocks.transport.get().t - now)).toBeLessThan(0.0005);
+    expect(clocks.transport.get().playing).toBe(false);
+    tl.tickTransport(1); // paused: nothing moves
+    expect(commits).toBe(1);
+    // a seek commits once and the clock follows it at once; playing on to the end commits once more (and stops)
+    expect(await bus.dispatch("studio.seek", { sec: 7.9 })).toMatchObject({ ok: true, value: { playheadSec: 7.9 } });
+    expect(commits).toBe(2);
+    expect(clocks.transport.get().t).toBe(7.9);
+    await bus.dispatch("studio.togglePlay", {});
+    tl.tickTransport(0.05);
+    expect(commits).toBe(2);
+    tl.tickTransport(0.25);
+    expect(commits).toBe(3);
+    expect(useTimeline.getState().transport).toMatchObject({ playing: false, playheadSec: 8 });
+    expect(clocks.transport.get()).toMatchObject({ playing: false, t: 8 });
+    // the video read back as the clock is bounded by the range too: publishing past the end ends there, once
+    await bus.dispatch("studio.seek", { sec: 7.5 });
+    await bus.dispatch("studio.togglePlay", {});
+    const before = commits;
+    tl.publishTransport(7.7);
+    expect(commits).toBe(before);
+    expect(tl.livePlayhead()).toBe(7.7);
+    tl.publishTransport(8.2);
+    expect(commits).toBe(before + 1);
+    expect(useTimeline.getState().transport).toMatchObject({ playing: false, playheadSec: 8 });
+    off();
+    lease.release();
+    await done();
+  }, 20000);
+
+  it("setActive saves the leaving document's playhead from livePlayhead() (the clock while it plays), and stops the transport", async () => {
+    const { clocks } = await import("../src/kernel/media/playClock");
+    const { tl, doc, done } = await harness();
+    const other = await mkDoc("s9-b", 4);
+    await tl.insertDoc(other);
+    useTimeline.getState().setActive(doc.id);
+    const lease = tl.driveTransport("preview:test", doc.id);
+    useTimeline.getState().setTransport({ playing: true, rate: 1 });
+    for (let i = 0; i < 30; i++) tl.tickTransport(0.1);
+    expect(useTimeline.getState().transport.playheadSec).toBe(0); // the commit is still where play started
+    useTimeline.getState().setActive(other.id);
+    expect(useTimeline.getState().playheads[doc.id]).toBe(3);
+    expect(useTimeline.getState().transport).toMatchObject({ playing: false, playheadSec: 0 });
+    expect(clocks.transport.get().playing).toBe(false); // the lease's document is not the active one: its clock stopped
+    lease.release();
+    await done();
+  }, 20000);
+
+  it("the newest lease wins; a lease released while its document plays commits the clock's time, and the next lease carries on from it", async () => {
+    const { clocks } = await import("../src/kernel/media/playClock");
+    const { tl, doc, done } = await harness();
+    const studioPlayer = tl.driveTransport("preview:studio", doc.id);
+    useTimeline.getState().setTransport({ playing: true, rate: 1 });
+    for (let i = 0; i < 20; i++) tl.tickTransport(0.1);
+    const cardPlayer = tl.driveTransport("preview:card", doc.id); // newest wins: the old driver goes quiet
+    expect(studioPlayer.active).toBe(false);
+    expect(cardPlayer.active).toBe(true);
+    expect(clocks.transport.get()).toMatchObject({ playing: true, sourceId: doc.id });
+    expect(clocks.transport.get().t).toBeCloseTo(2, 9); // the newer Preview takes the clock where it is
+    studioPlayer.release(); // a lease that lost the clock commits nothing and takes nothing down
+    expect(useTimeline.getState().transport.playheadSec).toBe(0);
+    expect(clocks.transport.get().playing).toBe(true);
+    tl.tickTransport(0.5);
+    cardPlayer.release(); // its tab hid while the document plays: the clock's time is committed, the transport still plays
+    expect(useTimeline.getState().transport).toMatchObject({ playing: true, playheadSec: 2.5 });
+    expect(clocks.transport.get()).toMatchObject({ playing: false, sourceId: null });
+    const next = tl.driveTransport("preview:studio-2", doc.id);
+    expect(clocks.transport.get()).toMatchObject({ t: 2.5, playing: true, sourceId: doc.id }); // from the commit
+    tl.tickTransport(0.5);
+    expect(tl.livePlayhead()).toBe(3);
+    next.release();
+    await done();
+  }, 20000);
+
+  it("a paused Preview requests no frames: one frame per invalidation, frames run on only while it drives a playing transport", async () => {
+    const { armPreviewLoop } = await import("../src/plugins/studio/timeline/previewLoop");
+    const { tl, doc, done } = await harness();
+    const pending = new Map<number, (now: number) => void>();
+    let requested = 0;
+    let next = 1;
+    let now = 1000;
+    const raf = (cb: (n: number) => void) => {
+      requested++;
+      pending.set(next, cb);
+      return next++;
+    };
+    const caf = (h: number) => void pending.delete(h);
+    const runFrames = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        now += 16;
+        const cbs = [...pending.values()];
+        pending.clear();
+        for (const cb of cbs) cb(now);
+      }
+    };
+    const lease = tl.driveTransport("preview:loop", doc.id);
+    const dts: number[] = [];
+    const loop = armPreviewLoop({ raf, caf, driving: () => lease.active, draw: (_n, dt) => void dts.push(dt) });
+    runFrames(1); // the first picture
+    expect(dts).toEqual([0]);
+    runFrames(600); // ten seconds paused
+    expect(requested).toBe(1);
+    expect(loop.running()).toBe(false);
+    useTimeline.getState().setTransport({ hoverSec: 2 }); // an invalidation: exactly one more frame
+    runFrames(60);
+    expect(requested).toBe(2);
+    useTimeline.getState().setTransport({ playing: true, rate: 1 }); // playing: every frame, the first step 0 (no jump after sleeping)
+    runFrames(30);
+    expect(dts.length).toBe(2 + 30);
+    expect(dts[2]).toBe(0);
+    expect(dts[3]).toBeCloseTo(0.016, 5);
+    tl.pauseTransport();
+    runFrames(1); // the frame that sees the pause draws once more, then the loop sleeps
+    const after = requested;
+    runFrames(600);
+    expect(requested).toBe(after);
+    expect(loop.running()).toBe(false);
+    loop.dispose();
+    lease.release();
+    await done();
+  }, 20000);
 });
