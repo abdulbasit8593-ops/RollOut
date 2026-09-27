@@ -11,13 +11,15 @@ import { getNodeType, registerChipsFn, registerNodeType } from "../src/kernel/re
 import { AUDIO_CHIPS_ID, audioChips, TRANSCRIPT_CHIPS_ID, transcriptChips } from "../src/plugins/python-models/chips";
 import { PY_DATA_TYPES, PY_NODE_TYPES } from "../src/plugins/python-models/nodeTypes";
 import { SEQ_DATA_TYPES, SEQ_NODE_TYPES } from "../src/plugins/sequence-node";
+import { SEQ_CHIPS_ID, seqChips } from "../src/plugins/sequence-node/summary";
 import { CARD_FALLBACK_COLOR, cardMediaOf, withSourceFallback } from "../src/media/card/cardMediaOf";
 import { defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 
 for (const t of [...PY_DATA_TYPES, ...SEQ_DATA_TYPES]) registerDataType(t);
-// the python manifests name their header chips functions (the plugin registers them in activate, before the types)
+// the python and sequence manifests name their header chips functions (the plugins register them in activate, before the types)
 registerChipsFn(AUDIO_CHIPS_ID, audioChips);
 registerChipsFn(TRANSCRIPT_CHIPS_ID, transcriptChips);
+registerChipsFn(SEQ_CHIPS_ID, seqChips);
 for (const m of [...PY_NODE_TYPES, ...SEQ_NODE_TYPES]) registerNodeType(m);
 // a neutral test type that DECLARES its card media (the manifest wins over the out-port default)
 registerNodeType({

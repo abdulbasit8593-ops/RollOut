@@ -16,7 +16,9 @@ We achieve this with ONE timeline engine: the card's document IS a Studio docume
 
 ## What it is
 
-A **sequence card** is a timeline on the canvas. It has tracks, clips, the grade, keyframes — everything the Studio's timeline has — because its document *is* a Studio document. The card is portrait (a 9:16 deck, 264 × 420): it shows its clips' posters fanned like a deck (up to five), its name, its length, clip and track counts, a bar per track, and a **current** badge when the strip under the canvas shows it. A card whose document is gone shows **Rebuild the timeline**: a click gives it an empty document again (the same card, a new sequence id).
+A **sequence card** is a timeline on the canvas. It has tracks, clips, the grade, keyframes — everything the Studio's timeline has — because its document *is* a Studio document. The card is portrait (280 × 360): its header shows its name and a **current** chip when the strip under the canvas shows it; under it, its clips' posters fanned like a deck (up to five, at the sequence's own shape — a 16:9 sequence fans landscape cards), a bar per track, and its length, clip and track counts. The deck is laid out from the card's size, so it is never cut. An empty sequence shows **Add videos**; a card whose document is gone shows **Rebuild the timeline**: a click gives it an empty document again (the same card, a new sequence id).
+
+The card is drawn by the canvas's node shell (the node standard): the plugin declares the box, the header, the note badge and the ports in its manifest, and draws only the deck, the lanes and the facts line (`SequenceStill` while the card rests, `SequenceLive` while it is selected or hovered — the same picture, plus the buttons and the double-click). What the card shows comes from one **plugin fact**, `seq.summary`: a single subscription to the Studio's documents and one to the current card serve every sequence card on the canvas, so an edit in the Studio re-renders only the card it changed, and the Studio's playhead moving re-renders none.
 
 ## Making one
 
@@ -54,8 +56,10 @@ Media › **Subprojects** lists every sequence made on a canvas as a compound en
 | The FIRST edit inside an opened compound CUTS the link; opening and closing unchanged keeps it | Once the clips inside are edited in the Studio, the compound and the canvas sequence become two different things | Detaching on open; merging both sides |
 | The Inspector plays the sequence (the Studio's `Preview`, active only on the canvas and only for the active document); the strip has no player | One driver app-wide; the Inspector IS the video player | Two players |
 | A card whose document is gone shows "Rebuild the timeline" and gets an EMPTY document again (the same card, a new id) — never a dead card | Closing a Studio tab must not kill the card; a card must always be usable | Deleting the card with its document |
-| The card is portrait (264 × 420) with the posters fanned as a deck | A 9:16 deck reads as "a stack of clips" at a glance and matches the app's b-roll format | A landscape card |
-| The card's name and the sequence's name are one | Two names for one thing would drift | A separate card label |
+| The card is a fixed portrait 280 × 360 on the node shell, and the deck is laid out from the box (`deck.ts` `deckLayout`) at the sequence's own ratio | A deck reads as "a stack of clips" at a glance; a layout from the box is never cut, whatever size an older card was saved at | Fixed poster widths (they cut the deck on older 320 × 196 cards); a landscape card |
+| What the card shows is the plugin fact `seq.summary` (`facts.ts`: one subscription to the Studio's documents, compared by identity, and one to the current card) | The Studio's transport writes the same store every frame while it plays; a selector per card re-ran on every write | A `useTimeline` selector per card |
+| "Current" is a header chip (`seq.chips`) | One ring per card is the selection's; a word says it plainly | A second glow ring |
+| The card's name and the sequence's name are one: renaming the sequence renames the card (a background patch, the rename's undo step is the Studio's) | Two names for one thing would drift | A separate card label; the card reading the document's name behind the header's back |
 | The Add videos popup is the app's dialog (`ctx.ui.dialog`) with tiles, checkboxes and the tick order | Every prompt in the app's own style, closable by ×, Escape and a click outside; the order matters for a timeline | A browser prompt; an unordered multi-select |
 | `seq.setCurrent` selects the card, opens the strip on its document and reveals the Inspector's preview without the subpanel | One gesture puts the timeline and the player in front of the user | Opening the Studio tab |
 
@@ -63,5 +67,5 @@ Media › **Subprojects** lists every sequence made on a canvas as a compound en
 
 - Deleting the card leaves its timeline in `broll-studio` until the canvas is next opened (Media › Subprojects shows it as *CARD GONE* meanwhile); the sweep on canvas open (`cleanupStaleCardSequences`) removes orphans.
 - A card cannot be dropped into its own timeline.
-- The card's name and the sequence's name are one (rename the sequence: the tab under the canvas, or `studio.renameSequence`).
+- The card's name and the sequence's name are one when you rename the SEQUENCE (the tab under the canvas, or `studio.renameSequence`): the card follows. Renaming the card itself (the Navigator, `node.rename`) does not rename its sequence.
 

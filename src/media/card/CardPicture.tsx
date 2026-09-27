@@ -20,8 +20,11 @@
  *
  * `useCardPicture` is the logic, shared with CardMedia (whose hover video
  * takes the shown picture as its `poster=`); `CardPictureView` is the markup.
+ * `CardPictureImg` is the same picture as ONE `<img>` with no wrapper — the
+ * caller places, sizes and turns it (a sequence card's fanned deck, where a
+ * still card's DOM budget counts every element).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { PRIORITY, type NeedPriority } from "../../kernel/media/scheduler";
 import { pictureTier, pixelScale, type PictureTier } from "../tiers";
 import { useUiScale } from "../../shell/uiScale";
@@ -47,6 +50,8 @@ export interface CardPictureProps {
   repair?: CardMediaSource["repair"];
   /** default: the card's own priority (selected / hovered / visible / near / background) */
   priority?: NeedPriority;
+  /** the canvas node whose priority the need takes when `owner` is not a node id (a sequence card's deck poster, owned `seq:<nodeId>:<clipId>`); default `owner` */
+  priorityFrom?: string;
   fit?: "cover" | "contain";
   className?: string;
 }
@@ -60,12 +65,25 @@ export interface CardPictureModel {
   onImgError(): void;
 }
 
-/** the decoder the swap waits for: a detached image's decode() */
+/** the URLs whose decode() resolved this session (the newest DECODED_MAX): a remounted picture starts on one at once */
+const decoded = new Set<string>();
+const DECODED_MAX = 1024;
+
+/** this URL decoded before (in this session) — a remount may show it without waiting */
+export function wasDecoded(url: string | null | undefined): url is string {
+  return !!url && decoded.has(url);
+}
+
+/** the decoder the swap waits for: a detached image's decode() (a success is remembered for remounts) */
 export function decodeUrl(url: string): Promise<unknown> {
   const img = new Image();
   img.decoding = "async";
   img.src = url;
-  return img.decode();
+  return img.decode().then(() => {
+    decoded.delete(url);
+    decoded.add(url);
+    if (decoded.size > DECODED_MAX) decoded.delete(decoded.values().next().value!);
+  });
 }
 
 /**
@@ -94,7 +112,7 @@ export function useCardPicture(p: CardPictureProps): CardPictureModel {
   const lastStored = useRef<StoredTier | null>(null);
   const tier = pictureTier({ cssLongEdge: p.cssLongEdge, zoom, pixelScale: pixelScale(devicePixelRatioNow(), ui), prev: prevTier.current });
   const stored = readTier(tier, lastStored.current);
-  const ownPriority = useCardPriority(p.owner);
+  const ownPriority = useCardPriority(p.priorityFrom ?? p.owner);
   const pic = usePicture(stored ? p.sourceKey : null, { tier: stored ?? "color", owner: p.owner, priority: p.priority ?? ownPriority, adjust: p.adjust ?? null });
   useLayoutEffect(() => {
     prevTier.current = tier;
@@ -104,8 +122,9 @@ export function useCardPicture(p: CardPictureProps): CardPictureModel {
   // decode before swap: the <img> only ever changes to a picture that is ready to paint
   // never disposed: StrictMode re-runs effects on the same instance, and a disposed swap would ignore every later set();
   // a decode that resolves after the unmount only notifies subscribers that are gone
-  const swap = useMemo(() => createSwap(decodeUrl), []);
   const target = swapTarget(pic, p.sourceKey);
+  // a picture that decoded before (a remount: a card body swapping still ↔ live) is shown at once, never after an empty frame
+  const swap = useMemo(() => createSwap(decodeUrl, wasDecoded(target) ? target : null), []); // created once per mount: the first target only
   useEffect(() => {
     if (target !== undefined) swap.set(target); // undefined: a pending picture keeps what is on screen
   }, [swap, target]);
@@ -133,4 +152,26 @@ export function CardPictureView({ model, avgColor, fit, className }: { model: Ca
 export function CardPicture(p: CardPictureProps) {
   const model = useCardPicture(p);
   return <CardPictureView model={model} avgColor={p.avgColor} fit={p.fit} className={p.className} />;
+}
+
+/**
+ * The picture as ONE `<img>` (no wrapper): the caller's `style` places, sizes and turns it; the card's colour is the
+ * image's own background until (and whenever) the picture cannot be shown. The same swap, tiers and needs as CardPicture.
+ */
+export function CardPictureImg(p: CardPictureProps & { style?: CSSProperties }) {
+  const model = useCardPicture(p);
+  return (
+    <img
+      className={`card-pic-img${p.className ? ` ${p.className}` : ""}`}
+      alt=""
+      decoding="async"
+      draggable={false}
+      src={model.shown ?? undefined}
+      data-tier={model.tier}
+      data-fit={p.fit ?? "cover"}
+      data-empty={model.shown ? undefined : ""}
+      onError={model.onImgError}
+      style={{ ...p.style, background: p.avgColor }}
+    />
+  );
 }

@@ -636,9 +636,8 @@
   every card whose manifest declares `ui.size` AND `ui.header`
   (`nodeTypesTable` routes by `rendersOnShell`; each family step moves one
   and removes its row from LEGACY_UNTIL_FAMILY in
-  tests/nodeStandard.manifest.test.ts — on it so far: the text note, the
-  media card, the results, the generators and the I20 placeholder, which is
-  `default`). The generators (F3, `flow.imageGen` / `flow.videoGen` from
+  tests/nodeStandard.manifest.test.ts — EMPTY since F5: every bundled type
+  is on it, plus the I20 placeholder, which is `default`). The generators (F3, `flow.imageGen` / `flow.videoGen` from
   the gen-kit factory) are ONE fixed 440x212 card with the settings pill
   INSIDE it, drawn by the core `GeneratorStill` / `GeneratorLive` (the kind
   is the manifest's out port); no status pill — a generator is never a run's
@@ -667,7 +666,19 @@
   the `width` size rule (today's 320 x picture + 64 box) with its word strip
   a cached bitmap in ONE `<canvas>` (never a span per word) whose lit word
   follows `clocks.hover` imperatively (never setState per frame); every py
-  creator goes through `createNode` (SIZES is gone). A placeholder's ports
+  creator goes through `createNode` (SIZES is gone). The sequence card (F5,
+  `seq.sequence`) is a fixed 280x360 card (SEQ_SIZE is gone; old 264x420 /
+  320x196 cards load as the declared box): `SequenceStill` / `SequenceLive`
+  lay the fanned posters out with `deckLayout(n, stage, ar)` from the BOX
+  (sequence-node/deck.ts — never a fixed poster width; the deck is never
+  cut), each poster ONE `<img>` through `CardPictureImg` (owner
+  `seq:<nodeId>:<clipId>`, `priorityFrom` the card), the lanes and the facts
+  row ONE foot element; what it shows is the plugin fact `seq.summary`
+  (sequence-node/facts.ts: ONE `useTimeline` subscription comparing `docs`
+  by identity + one on the current card, for every card — never a store
+  selector per card); "current" is the `seq.chips` header chip (no glow
+  ring); a renamed sequence renames its card as a background patch; a deck
+  (`ui.media.picture: "deck"`) gets no shell media layer. A placeholder's ports
   are the handles its stored edges name, never connectable. Its `ui.component` / `ui.still` are
   the LIVE / STILL bodies (`BodyProps` / `LiveBodyProps`, shell/types.ts). A
   still is PURE and lives in a still-only file (`*Still.tsx`; no store

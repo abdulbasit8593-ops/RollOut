@@ -100,6 +100,7 @@ describe("the commands", () => {
     expect(card.type).toBe(NODE_SEQUENCE);
     expect(card.position.x).toBeGreaterThan(200); // right of v1
     expect(card.data).toMatchObject({ sequenceId, name: "Sequence 01", status: "ready" });
+    expect([card.width, card.height]).toEqual([280, 360]); // F5: the declared box (createNode), never a literal
     const d = useTimeline.getState().docs.find((x) => x.id === sequenceId)!;
     expect(d.origin).toEqual({ canvasId: "c-seq", nodeId });
     expect(mainTrack(d)!.clips.map((c) => c.nodeId)).toEqual(["v1", "v2"]);

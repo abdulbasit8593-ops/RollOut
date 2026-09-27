@@ -502,9 +502,9 @@
         const videoAssets = assetNodes.filter((a) => a.data.kind === "video");
         const src = videoAssets[0];
         seqId = m.ids.newId("seq");
-        const SEQ = m.seqCommands.SEQ_SIZE;
         seqClips = videoAssets.slice(0, 3);
-        add({ id: seqId, type: m.seqManifest.NODE_SEQUENCE, position: { x: 0, y: ey }, width: SEQ.w, height: SEQ.h, data: { name: "Sequence 01", sequenceId: "", status: "ready" } });
+        // the box an older save holds (the retired SEQ_SIZE, 264 x 420); loadDoc derives the declared 280 x 360, as for the py cards below
+        add({ id: seqId, type: m.seqManifest.NODE_SEQUENCE, position: { x: 0, y: ey }, width: 264, height: 420, data: { name: "Sequence 01", sequenceId: "", status: "ready" } });
         const audioId = m.ids.newId("audio");
         add({ id: audioId, type: m.pyTypes.NODE_AUDIO, position: { x: 360, y: ey }, width: 300, height: 150, data: m.pyCommands.audioCardData(src, `${src.data.name} · audio`) });
         edges.push(inEdge(m, src.id, audioId));

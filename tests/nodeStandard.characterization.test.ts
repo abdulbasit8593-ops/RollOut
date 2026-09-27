@@ -115,7 +115,7 @@ const TYPES: Record<string, TypeRow> = {
   "py.audio": { category: "media", component: "AudioLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1], ["out", "out", "audio", "many"]] },
   "py.transcribe": { category: "generators", component: "TranscribeLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "sound", 1], ["out", "out", "transcript", "many", "system"]] },
   "py.transcript": { category: "results", component: "TranscriptLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "transcript", 1, "system"], ["out", "out", "video", "many"]] },
-  "seq.sequence": { category: "media", component: "SequenceNode", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", "many"], ["out", "out", "sequence", "many"]] },
+  "seq.sequence": { category: "media", component: "SequenceLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", "many"], ["out", "out", "sequence", "many"]] },
 };
 
 function rowOf(id: string): TypeRow {

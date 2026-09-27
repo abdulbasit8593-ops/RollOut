@@ -9,6 +9,10 @@
  * previous picture and reports the url in `failed` (the card's onError path:
  * the colour stays, a repair may be declared).
  *
+ * `initialShown` starts the swap ON a picture that decoded before (a card
+ * body that remounts — a sequence card's deck poster on a still ↔ live swap
+ * — shows it at once instead of one empty frame while it decodes again).
+ *
  * Pure: the decoder is injected.
  */
 
@@ -28,8 +32,8 @@ export interface Swap {
   dispose(): void;
 }
 
-export function createSwap(decode: (url: string) => Promise<unknown>): Swap {
-  let state: SwapState = { shown: null, target: null, failed: null };
+export function createSwap(decode: (url: string) => Promise<unknown>, initialShown: string | null = null): Swap {
+  let state: SwapState = { shown: initialShown, target: null, failed: null };
   const subs = new Set<() => void>();
   let token = 0;
   let disposed = false;

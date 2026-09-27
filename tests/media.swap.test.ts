@@ -41,6 +41,19 @@ describe("createSwap", () => {
     expect(notes).toBe(4);
   });
 
+  it("a remount starts ON a picture that decoded before: no decode, no empty frame; the next target decodes as usual", async () => {
+    const d = decoder();
+    const s = createSwap(d.decode, "blob:thumb");
+    expect(s.get()).toEqual({ shown: "blob:thumb", target: null, failed: null });
+    s.set("blob:thumb"); // the same picture: nothing to decode
+    expect(d.calls.size).toBe(0);
+    s.set("blob:poster");
+    expect(s.get().shown).toBe("blob:thumb");
+    d.calls.get("blob:poster")!.resolve();
+    await flush();
+    expect(s.get().shown).toBe("blob:poster");
+  });
+
   it("a newer target makes the older decode stale", async () => {
     const d = decoder();
     const s = createSwap(d.decode);

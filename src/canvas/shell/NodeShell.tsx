@@ -120,7 +120,8 @@ function NodeShellInner(p: NodeProps) {
 
   const node = useMemo(() => ({ id, type, data }), [id, type, data]);
   const media = manifest?.ui.media;
-  const own = media && (media.picture !== "none" || media.wave) ? cardMediaOf(node) : null;
+  // a deck (a sequence card's clip posters) is drawn by the type's bodies: the media layer draws a picture or a waveform only
+  const own = media && ((media.picture !== "none" && media.picture !== "deck") || media.wave) ? cardMediaOf(node) : null;
   // a mirrored sound card with no bytes of its own draws its source card's (ui.media.sourceFallback — the Audio card)
   const fallback = media?.sourceFallback ? facts.source : null;
   const source = useMemo(() => (own && fallback ? withSourceFallback(own, fallback) : own), [own, fallback]);

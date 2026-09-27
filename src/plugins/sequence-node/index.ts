@@ -4,7 +4,14 @@
  * Inspector preview (the Studio's player for a sequence card), the rows in
  * a card's right-click menu, and one automatic gesture: a video wired into a
  * sequence card's left port joins its timeline. Everything through ctx, so
- * the host removes it all on deactivate.
+ * the host removes it all on deactivate — the header's chips function and
+ * the cards' plugin facts (facts.ts) through the returned disposer.
+ *
+ * The card is drawn by the node shell (the node standard S8): a fixed
+ * 280 x 360 box, a bar header (the Stack icon, the card's name, the
+ * "current" chip), the note badge and the ports; its bodies (SequenceStill /
+ * SequenceLive) draw the fanned deck, the lanes and the facts row from the
+ * box and the card's plugin facts.
  */
 import type { Activate } from "../../kernel/plugins/context";
 import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
@@ -13,8 +20,12 @@ import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/poo
 import { canvasStore } from "../../state/canvasStore";
 import { manifest, NODE_SEQUENCE } from "./manifest";
 import { registerSeqCommands } from "./commands";
-import { SequenceNode } from "./SequenceNode";
+import { registerChipsFn, unregisterChipsFn } from "../../kernel/registry/nodeTypes";
+import { SequenceLive } from "./SequenceLive";
+import { SequenceStill } from "./SequenceStill";
 import { SequencePreview } from "./SequencePreview";
+import { armSeqFacts } from "./facts";
+import { SEQ_CHIPS_ID, seqChips } from "./summary";
 import { currentSequenceNode, useSequenceNodes } from "./store";
 
 export const SEQ_DATA_TYPES: DataTypeManifest[] = [{ id: "sequence", name: "Sequence", color: "#c9a8ff", description: "a multi-track timeline made on the canvas (a sequence card)" }];
@@ -31,13 +42,28 @@ export const SEQ_NODE_TYPES: NodeTypeManifest[] = [
       description: "A sequence card: a multi-track timeline of the videos around it (data.sequenceId names the Studio document; every studio.* command edits it). seq.create makes one from videos, seq.addTo appends, seq.setCurrent opens it under the canvas.",
       paramsHint: "data.sequenceId (the Studio document), data.name — read-only; edit the timeline with studio.* on that sequenceId.",
     },
-    ui: { component: "SequenceNode", minimapColor: "#c9a8ff" },
+    ui: {
+      component: "SequenceLive",
+      still: "SequenceStill",
+      // a portrait card whose deck is laid out from the box (deck.ts), so it is never cut
+      size: { mode: "fixed", w: 280, h: 360 },
+      header: { variant: "bar", icon: "Stack", title: "displayName", chipsFn: SEQ_CHIPS_ID },
+      status: { pill: "none" },
+      // the posters of its clips, drawn by its bodies (the shell's media layer draws no picture for a deck)
+      media: { picture: "deck", hover: "none" },
+      badges: ["note"],
+      minimapColor: "#c9a8ff",
+    },
   },
 ];
 
 export const activate: Activate = (ctx) => {
   for (const t of SEQ_DATA_TYPES) ctx.dataTypes.register(t);
-  for (const m of SEQ_NODE_TYPES) ctx.nodeTypes.register(m, { SequenceNode });
+  // the header's chips function the manifest names — registered BEFORE the node type (registerNodeType checks the reference)
+  registerChipsFn(SEQ_CHIPS_ID, seqChips);
+  for (const m of SEQ_NODE_TYPES) ctx.nodeTypes.register(m, { SequenceLive, SequenceStill });
+  // every card's summary (facts.ext["seq.summary"]): one subscription to the Studio's documents for all cards
+  const disarmFacts = armSeqFacts();
   registerSeqCommands(ctx);
   ctx.inspector.registerPreview({ id: "sequence-player", appliesTo: { nodeTypes: [NODE_SEQUENCE] }, component: SequencePreview, order: 10 });
   // the rows in a card's right-click menu: for media cards, "Edit in a new sequence" (+ "Add to the current sequence" when one exists); for a sequence card, its own
@@ -83,7 +109,11 @@ export const activate: Activate = (ctx) => {
     void ctx.commands.dispatch("seq.addTo", { nodeIds: [p.source], sequenceNodeId: dst.id });
   });
   ctx.log.debug(`sequence-node: ${SEQ_NODE_TYPES.length} node type, ${manifest.contributes.commands!.length} commands`);
-  return () => useSequenceNodes.getState().setCurrent(null);
+  return () => {
+    disarmFacts();
+    unregisterChipsFn(SEQ_CHIPS_ID);
+    useSequenceNodes.getState().setCurrent(null);
+  };
 };
 
 export { manifest };

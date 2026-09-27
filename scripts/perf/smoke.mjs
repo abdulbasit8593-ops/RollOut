@@ -46,9 +46,7 @@ const N = 32; // the smallest seed that holds every node type (the 4th batch is 
  * The checks HEAD fails, keyed "<check>:<subject>", with the reason and the step that fixes them.
  * A step that fixes one DELETES its row here (the smoke then requires it).
  */
-const PORT_OFF = "the output port's dot is centred about 7 px right of the box (the handle CSS); the shell's Ports draw it ON the edge";
 const EXPECTED_FAIL = {
-  "ports:seq.sequence": { step: "F5", reason: PORT_OFF },
   "playback:inspector-store-writes": { step: "M8", reason: "MediaView's rAF writes usePlayhead.setT every frame while the Inspector plays (about 150 store writes a second); the Inspector clock writes none" },
 };
 

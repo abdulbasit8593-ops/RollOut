@@ -317,7 +317,7 @@ describe("the source contract", () => {
     }
     // every node component (core and plugin): a waveform need, if any, says allowInPageDecode: false LITERALLY (never true, never computed)
     for (const [f, t] of Object.entries(ALL)) {
-      if (!/^\/src\/(canvas\/nodes|plugins\/[^/]+\/nodes)\//.test(f) && f !== "/src/plugins/sequence-node/SequenceNode.tsx") continue;
+      if (!/^\/src\/(canvas\/nodes|plugins\/[^/]+\/nodes|plugins\/sequence-node)\//.test(f)) continue;
       const c = code(t);
       expect(c, f).not.toMatch(/allowInPageDecode:(?!\s*false\b)/);
       expect(c, f).not.toMatch(/\bpeaksJob\(/); // a card declares through usePeaks / CardWave, never a hand-built spec

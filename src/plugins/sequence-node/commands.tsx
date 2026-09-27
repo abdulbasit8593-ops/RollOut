@@ -15,6 +15,9 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
 import { canvasStore, cascadeFrom } from "../../state/canvasStore";
 import { getRf } from "../../canvas/rfInstance";
+import { createNode } from "../../canvas/createNode";
+import { getNodeType } from "../../kernel/registry/nodeTypes";
+import { sizeFor } from "../../kernel/registry/nodeGeometry";
 import { newId } from "../../utils/ids";
 import { useTimeline } from "../studio/timeline/store";
 import { buildCanvasSequence, clipInputOfCard, useCanvasTimeline } from "../studio/canvasSequences";
@@ -25,8 +28,9 @@ import { NODE_SEQUENCE } from "./manifest";
 import { currentSequenceNode, docOfNode, nextSequenceNodeName, useSequenceNodes } from "./store";
 import { VideoPicker } from "./VideoPicker";
 
-export const SEQ_SIZE = { w: 264, h: 420 }; // 2026-09-18: a portrait card — the deck reads at 9:16
 const GAP = 60;
+/** the card's declared box (its manifest's ui.size — the one place a sequence card's size lives) */
+const cardBox = () => sizeFor(getNodeType(NODE_SEQUENCE)!, {})!;
 
 const nodes = () => canvasStore.getState().nodes;
 const byId = (id: string) => nodes().find((n) => n.id === id);
@@ -83,7 +87,7 @@ async function makeSequenceNode(ctx: PluginContext, media: Node[], pos: { x: num
   cs.mutate(
     (d) => ({
       edges: d.edges,
-      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { id: nodeId, type: NODE_SEQUENCE, position: cascadeFrom(pos, d.nodes), width: SEQ_SIZE.w, height: SEQ_SIZE.h, selected: true, data: { name: label, sequenceId: doc.id, status: "ready" } } as Node],
+      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), createNode(NODE_SEQUENCE, cascadeFrom(pos, d.nodes), { name: label, sequenceId: doc.id, status: "ready" }, { id: nodeId, selected: true })],
     }),
     { snapshot: false },
   );
@@ -128,7 +132,8 @@ export function registerSeqCommands(ctx: PluginContext): void {
     },
     async ({ pos, name, pick }) => {
       const rf = getRf();
-      const at = pos ?? (rf ? rf.screenToFlowPosition({ x: window.innerWidth / 2 - SEQ_SIZE.w / 2, y: window.innerHeight / 2 - SEQ_SIZE.h }) : { x: 200, y: 200 });
+      const box = cardBox();
+      const at = pos ?? (rf ? rf.screenToFlowPosition({ x: window.innerWidth / 2 - box.w / 2, y: window.innerHeight / 2 - box.h }) : { x: 200, y: 200 });
       const out = await makeSequenceNode(ctx, [], at, name);
       if (pick) void ctx.commands.dispatch("seq.pickVideos", { sequenceNodeId: out.nodeId });
       return out;

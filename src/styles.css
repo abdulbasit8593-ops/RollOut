@@ -624,16 +624,6 @@ html, body { touch-action: pan-x pan-y; }
 
 /* floating action button(s) top-center of the canvas */
 
-/* the draggable OUTPUT dot on media cards (generated + uploaded) — a clear
-   blue dot at the right edge center; the + button sits above it now */
-.react-flow__handle.media-out-handle {
-  width: 14px; height: 14px; border-radius: 50%; right: -7px;
-  background: var(--media); border: 2px solid var(--bg-sunken);
-  opacity: 0; transition: opacity 0.12s; cursor: crosshair;
-}
-.react-flow__node:hover .media-out-handle,
-.react-flow__handle.media-out-handle.connectionindicator { opacity: 1; }
-
 /* + moved up so it no longer covers the output dot */
 .plus-wrap { top: 32%; }
 
@@ -1542,26 +1532,6 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
   margin: -18px 0 0 -18px !important;
   border-radius: 12px;
 }
-
-/* the note anchor every node carries (subtle until targeted) */
-.note-anchor {
-  width: 12px !important; height: 12px !important; top: -6px !important;
-  background: var(--border-strong) !important; border: 2px solid var(--bg) !important;
-  opacity: 0; transition: opacity 0.12s;
-}
-body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
-.react-flow__node:hover .note-anchor,
-.react-flow .connecting .note-anchor,
-.react-flow__node .note-anchor.connectionindicator { opacity: 1; }
-
-/* the badge on nodes carrying note text */
-.note-badge {
-  position: absolute; top: -9px; right: -9px; z-index: 6;
-  display: inline-flex; align-items: center; gap: 3px;
-  background: var(--note); color: #241d0e; border-radius: var(--radius-pill); padding: 3px 5px;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4); cursor: help;
-}
-.note-badge em { font-style: normal; font-size: 9px; font-weight: 800; }
 
 /* context-menu flyouts */
 .ctx-sub { position: relative; display: flex; }
@@ -2790,29 +2760,6 @@ body.has-canvas-timeline .dock { display: none; }
 .tl-clip.audio .tl-wave { top: 2px; height: calc(100% - 16px); opacity: 1; color: var(--accent); }
 .tl-clip-link { position: absolute; right: 6px; top: 3px; font-size: 11px; color: var(--accent); pointer-events: none; }
 
-/* ---- the sequence card (the sequence-node plugin) ---- */
-.seq-node { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(160deg, var(--panel) 0%, var(--bg-deep) 100%); border: 1px solid var(--border-strong); border-radius: var(--radius-card); }
-.seq-node.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-55), 0 0 22px var(--accent-12); }
-.seq-node.gone { opacity: 0.7; }
-.seq-node-head { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--text); }
-.seq-node-head .grow, .seq-node-foot .grow { flex: 1; }
-.seq-node-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--accent); color: var(--text-on-accent); }
-.seq-node-current { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
-.seq-node-stage { position: relative; flex: 1 1 auto; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-.seq-node-deck { position: relative; display: grid; place-items: center; width: 100%; height: 100%; color: var(--text-faint); }
-.seq-card-poster { position: absolute; width: 58px; aspect-ratio: 9 / 16; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-strong); background: var(--bg-well); box-shadow: 0 6px 16px var(--overlay-50); transition: transform 0.2s ease; }
-.seq-card-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.seq-card-poster-empty { width: 100%; height: 100%; background: var(--panel-3); }
-.seq-node-add { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); background: transparent; color: var(--text-dim); font: inherit; font-size: 11.5px; cursor: pointer; }
-.seq-node-add:hover { color: var(--text-bright); border-color: var(--accent-55); }
-.seq-node-lanes { position: absolute; left: 10px; right: 10px; bottom: 6px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
-.seq-node-lanes i { display: block; height: 3px; border-radius: 2px; background: var(--video); }
-.seq-node-lanes i.audio { background: var(--accent); }
-.seq-node-lanes i.text { background: var(--note); }
-.seq-node-foot { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-top: 1px solid var(--border); font-size: 10.5px; color: var(--text-dim); }
-.seq-node-fact { font-variant-numeric: tabular-nums; }
-.seq-node-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--text-faint); }
-.seq-node-kind { font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--text-faint); }
 .seq-preview { display: flex; flex-direction: column; min-height: 0; }
 /* the Studio's sequence entries (Media › Subprojects): the deck frame, the ribbon */
 .seq-thumb { overflow: visible; }
@@ -2925,10 +2872,6 @@ body.has-canvas-timeline .dock { display: none; }
 .tl-clip::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: var(--overlay-72); z-index: 1; pointer-events: none; }
 .tl-clip.on::before { border-right-color: var(--accent); }
 .tl-clip-label { left: 10px; padding: 1px 5px; border-radius: 3px; background: var(--overlay-50); width: max-content; max-width: calc(100% - 20px); }
-
-/* the sequence card, portrait (2026-09-18) */
-.seq-card-poster { width: 118px; border-radius: 8px; }
-.seq-node-stage { padding: 12px 0 18px; }
 
 /* the sequence tab's x / tick — ONE rule (2026-09-18): a flex child after the name, a fixed 18 px box with no UA padding, the glyph
    centred by flex; the tab centres the box with the text */
@@ -3082,6 +3025,18 @@ body.has-canvas-timeline .dock { display: none; }
 .py-strip-cursor { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--accent); }
 .py-strip-srt { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer; }
 .py-strip-srt:hover { background: var(--panel-3); color: var(--text); }
+/* the sequence card (sequence-node, S8: SequenceStill / SequenceLive): the deck and the foot (the lanes over the facts row, one
+   element whose layered background is inline) laid out from the box (deck.ts); each poster is ONE <img> through the card media
+   pipeline (CardPictureImg), its box / turn inline */
+.seq-live { position: absolute; inset: 0; }
+.seq-deck-card { position: absolute; box-sizing: border-box; display: block; margin: 0; object-fit: cover; border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 6px 16px var(--overlay-50); }
+.seq-deck-card[data-tier="color"] { visibility: hidden; }
+.seq-deck-card.is-blank { background: var(--panel-3); }
+.seq-call { position: absolute; left: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; height: 30px; box-sizing: border-box; margin: 0; padding: 0 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); background: transparent; color: var(--text-dim); font: inherit; font-size: 11.5px; white-space: nowrap; }
+button.seq-call { cursor: pointer; }
+button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55); }
+.seq-foot { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; padding: 0 10px; font-size: 10.5px; line-height: 25px; color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.seq-foot::after { content: "SEQUENCE"; float: right; font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--text-faint); }
 /* still pieces (stillBodies.tsx) */
 .ns-still-text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--text); }
 .ns-still-text.is-muted { color: var(--text-muted); }
