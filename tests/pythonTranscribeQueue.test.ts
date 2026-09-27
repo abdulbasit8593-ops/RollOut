@@ -170,7 +170,9 @@ describe("the worker's started line moves a transcription from Queued to Running
     armNodeOutcomeSink();
     const { runs, t } = await setup();
     const storage = getStorage();
-    await storage.saveCanvas(canvasStore.getState().serialize()); // canvas A as it was saved when the user left it
+    // canvas A as it was saved when the user left it (an older save: the transcriber without its box cache)
+    const saved = canvasStore.getState().serialize();
+    await storage.saveCanvas({ ...saved, nodes: saved.nodes.map((n) => (n.id === "t1" ? { ...n, width: undefined, height: undefined } : n)) });
     const done = host!.executeNode({ id: "t1", type: "py.transcribe", data: {} }); // the card's Run: canvas A captured now
     await vi.waitFor(() => expect(t.submitted).toHaveLength(1));
     // the user switches to canvas B while the worker runs
@@ -190,6 +192,9 @@ describe("the worker's started line moves a transcription from Queued to Running
     expect(card).toBeDefined();
     expect(card.data).toMatchObject({ transcriberId: "t1", sourceNodeId: "v", language: "en" });
     expect(a.edges.some((e) => e.source === "t1" && e.target === card.id)).toBe(true);
+    // placed where the open canvas would put it: right of the transcriber's DECLARED box (300 wide), not a fallback width
+    const tx = a.nodes.find((n) => n.id === "t1")!;
+    expect(card.position).toEqual({ x: tx.position.x + 300 + 60, y: tx.position.y });
     const lastRun = (a.nodes.find((n) => n.id === "t1")!.data as { lastRun?: unknown }).lastRun;
     expect(lastRun).toMatchObject({ status: "done", kind: "py.execute", note: "1 words · en", resultNodeId: card.id });
   });

@@ -31,7 +31,7 @@ import { getWorkerClient } from "../../worker/wiring";
 import { workerRows } from "../../worker/workersStore";
 import { resultEdge } from "../../canvas/edgeRules";
 import { displayName } from "../../canvas/displayName";
-import { createNode, stripDerived } from "../../canvas/createNode";
+import { createNode, stripDerived, withGeometry } from "../../canvas/createNode";
 import { placeOnCanvas } from "../../state/nodeOutcomeSink";
 import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
 import { mirrorMedia, type TranscriptResult } from "./transcript";
@@ -139,7 +139,8 @@ async function placeTranscriptOn(canvasId: string | undefined, transcriberId: st
       const find = (id: string) => (doc.nodes as Node[]).find((n) => n.id === id);
       const gen = find(transcriberId);
       if (!gen) return null;
-      const node = stripDerived(transcriptCard(gen, video, result, find));
+      // a stored node carries no derived box: re-derive it, so the card lands where the open canvas would put it
+      const node = stripDerived(transcriptCard(withGeometry(gen), video, result, find));
       return { doc: { ...doc, nodes: [...doc.nodes, node], edges: [...doc.edges, resultEdge(transcriberId, node.id)] }, value: node.id };
     },
   );
