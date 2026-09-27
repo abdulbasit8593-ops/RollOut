@@ -97,6 +97,22 @@ export const NodeStatusChangedPayloadSchema = z.object({
 });
 export type NodeStatusChangedPayload = z.infer<typeof NodeStatusChangedPayloadSchema>;
 
+/**
+ * `canvas.saved` — the open canvas was written, announced AFTER the IndexedDB put (ctx `{ canvasId,
+ * projectId }`). The save scheduler (rebuild step C5) decides when; `dirtyNodes` / `removedNodes` name
+ * what changed since the previous save of this canvas (or its open). A view-only save carries empty lists.
+ */
+export const CanvasSavedPayloadSchema = z.object({
+  canvasId: z.string().describe("the canvas written"),
+  rev: z.number().describe("the content revision written"),
+  nodes: z.number().describe("node count of the saved document"),
+  edges: z.number().describe("edge count of the saved document"),
+  ms: z.number().describe("how long the IndexedDB put took"),
+  dirtyNodes: z.array(z.string()).optional().describe("ids of the nodes added or changed since the previous save"),
+  removedNodes: z.array(z.string()).optional().describe("ids of the nodes removed since the previous save"),
+});
+export type CanvasSavedPayload = z.infer<typeof CanvasSavedPayloadSchema>;
+
 export const EventEnvelopeSchema = z.object({
   id: z.string().describe("evt_… id"),
   name: z.string().regex(EVENT_NAME_RE, "namespace.nounPastTense").describe("event name"),

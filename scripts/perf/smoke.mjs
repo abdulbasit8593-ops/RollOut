@@ -22,6 +22,8 @@
  *                card, a rubber band over several cards keeps the dashed group box (box:group-rect-several), each right-click menu opens with its rows (a card, a card in a selection, an arrow, the pane), a
  *                note dragged onto a card's body attaches, a card dropped on the strip under the canvas or on a
  *                sequence card lands there and stays where it was
+ *  11 save       the save scheduler (C5): a content change made just before a 12 s continuous pan is not saved while
+ *                the pan runs (past the quiet period AND the 10 s bound) and is in storage within 3 s after it ends
  *
  * Checks HEAD fails today are listed in EXPECTED_FAIL with the reason and the plan
  * step that fixes them: they print EXPECTED-FAIL and do not fail the run. A listed
@@ -946,6 +948,38 @@ async function checkStatus(id) {
   await clearSelection();
 }
 
+/**
+ * The save scheduler (C5): a content change made right before a 12 s continuous two-finger pan waits for the pan
+ * (QUIET_MS and MAX_WAIT_MS both pass mid-gesture: still no save), then lands in storage soon after it ends
+ * (the gesture's 160 ms end + BUSY_RETRY_MS + an idle slice). The probe key is a harmless extra data key.
+ */
+async function checkSave(textId) {
+  await clearSelection();
+  await placeNode(textId, 200, 160, 0.6);
+  await sleep(2500); // anything owed from the checks before lands first
+  const stamp = Date.now();
+  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${JSON.stringify(textId)}, { smokeSaveProbe: ${stamp} })`);
+  const a = await H.counters();
+  const pane = await S("paneBox()");
+  const at = { x: Math.round(pane.left + pane.w / 2), y: Math.round(pane.top + pane.h / 2) };
+  const t0 = Date.now();
+  for (let k = 0; Date.now() - t0 < 12000; k++) {
+    await H.page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: k % 60 < 30 ? 6 : -6, deltaY: 0 });
+    await sleep(30);
+  }
+  const b = await H.counters();
+  const during = b.totals.saves - a.totals.saves;
+  record("save", "none-mid-gesture", during === 0, `${during} saves during a ${Math.round((Date.now() - t0) / 1000)} s continuous pan (a content change was owed from its start)`);
+  const probe = `import("/src/storage/storage.ts").then((m) => m.getStorage().loadCanvas(window.__smoke.store.getState().id)).then((d) => d?.nodes.find((n) => n.id === ${JSON.stringify(textId)})?.data?.smokeSaveProbe === ${stamp})`;
+  const ended = Date.now();
+  let saved = false;
+  while (!saved && Date.now() - ended < 3000) {
+    await sleep(100);
+    saved = await H.evaluate(probe);
+  }
+  record("save", "after-gesture", saved, saved ? `in storage ${Date.now() - ended} ms after the pan's last wheel event` : "not in storage 3 s after the pan ended");
+}
+
 async function main() {
   let failed = false;
   try {
@@ -1015,6 +1049,7 @@ async function main() {
       await checkBinding({ a: freeImage.id, b: other.id, textId: text.id, noteTarget: noteTarget.id, videoId: assetVideo.id, seqId: seq.id });
     }
     if (want("status")) await checkStatus(ns.find((n) => n.type === "genImage").id);
+    if (want("save")) await checkSave(ns.find((n) => n.type === "text").id);
   } catch (e) {
     failed = true;
     console.error(e);

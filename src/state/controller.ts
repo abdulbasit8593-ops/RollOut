@@ -13,16 +13,20 @@ import type { Viewport, XYPosition } from "@xyflow/react";
 import { libraryAccess } from "./libraryAccess";
 import { useApp } from "./appStore";
 import { eventHub } from "../kernel/events/hub";
+import type { CanvasSavedPayload } from "../kernel/protocol/events";
 import { workPending } from "../kernel/events/work";
 import { createRun, safeTransition } from "../kernel/runs/runRegistry";
-import { canvasStore, sameViewport } from "./canvasStore";
+import { canvasStore, sameViewport, type CanvasState } from "./canvasStore";
+import { commitContent, contentDiff, type Committed } from "./contentRev";
 import { flushNodePatches } from "./patchQueue";
+import { createSaveScheduler, type SaveScheduler } from "./saveScheduler";
+import { isGestureActive } from "../canvas/useGestures";
 import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
 import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
 import type { ProbeResult } from "../media/probe";
-import { filterMedia, pickMediaFiles, statFile, toMediaSrc } from "../platform/platform";
+import { filterMedia, onAppCloseRequested, pickMediaFiles, statFile, toMediaSrc } from "../platform/platform";
 import { contentPosterKey, probeCache, probeCacheKey } from "../kernel/media/probeCache";
 import { kindFromName } from "../utils/format";
 import { newId } from "../utils/ids";
@@ -38,74 +42,151 @@ import { settingsService } from "./settingsWiring";
 
 /* ------------------------------ autosave ------------------------------ */
 
-const AUTOSAVE_MS = 1500;
-/** a pan / zoom alone is saved on a slow timer — it never adds up to a save burst while the user moves around (2026-09-18) */
-const VIEWPORT_SAVE_MS = 8000;
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
-/** what the armed timer is for: a content save is never pushed back by a view move */
-let savePending: "content" | "viewport" | null = null;
-let lastSavedRev = 0;
-let lastSavedViewport: Viewport | null = null;
-
-function scheduleSave(ms = AUTOSAVE_MS): void {
-  if (saveTimer) clearTimeout(saveTimer);
-  savePending = "content";
-  saveTimer = setTimeout(() => void saveNow(), ms);
-}
-
 /**
- * A view-only save (C3): VIEWPORT_SAVE_MS after the LAST view move, and never while a pan / zoom / drag is
- * running (`useApp.interacting`) — a timer that comes due mid-gesture waits another VIEWPORT_SAVE_MS (the
- * gesture's own end moves the view and re-arms it anyway). Never replaces an armed content save.
+ * WHEN the open canvas is written is the save scheduler's job (rebuild step C5, src/state/saveScheduler.ts):
+ * content QUIET_MS after the last change and never later than MAX_WAIT_MS, a view-only move VIEWPORT_MS
+ * after, never mid-gesture, inside an idle slice, one save at a time; `saveNow()` is its flush (a canvas
+ * switch, leaving, the page hiding, the window closing). WHAT is written is `writeCanvas()` below.
  */
-function scheduleViewportSave(): void {
-  if (saveTimer && savePending === "content") return;
-  if (saveTimer) clearTimeout(saveTimer);
-  savePending = "viewport";
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    if (useApp.getState().interacting) scheduleViewportSave();
-    else void saveNow();
-  }, VIEWPORT_SAVE_MS);
+
+/** what the last save (or the open) put in storage — a save that matches it writes nothing */
+let lastSaved: { id: string; rev: number; viewport: Viewport } | null = null;
+/** the content as last saved, per node — `contentDiff` against it names the nodes a save carries (`dirtyNodes`) */
+let savedContent: Committed | null = null;
+/** when this session last wrote each canvas (workspace.list reads it; the tab strip is not re-rendered for it) */
+const savedAt = new Map<string, number>();
+
+/** The last time this session saved the canvas (epoch ms), if it did. */
+export function lastSavedAt(canvasId: string): number | undefined {
+  return savedAt.get(canvasId);
 }
 
-export async function saveNow(): Promise<void> {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  savePending = null;
+/** a baseline for the open canvas: what was just loaded counts as saved */
+function markLoaded(s: CanvasState): void {
+  lastSaved = s.id ? { id: s.id, rev: s.rev, viewport: s.viewport } : null;
+  savedContent = s.id ? commitContent(s) : null;
+}
+
+async function writeCanvas(): Promise<void> {
   flushNodePatches(); // C4: the rev compared below already counts this frame's background patches
   const s = canvasStore.getState();
-  if (!s.id || (s.rev === lastSavedRev && sameViewport(s.viewport, lastSavedViewport))) return; // C3: rev counts content only; a view is compared by value
+  if (!s.id) return;
+  if (lastSaved && lastSaved.id === s.id && lastSaved.rev === s.rev && sameViewport(s.viewport, lastSaved.viewport)) return; // C3: rev counts content only; a view is compared by value
+  const tSer = performance.now();
   const doc = s.serialize();
+  perf.span("canvas.serialize", performance.now() - tSer);
   if (!doc.projectId) doc.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
   const t0 = performance.now();
   await getStorage().saveCanvas(doc);
-  lastSavedRev = s.rev;
-  lastSavedViewport = s.viewport;
+  const ms = performance.now() - t0;
+  perf.span("canvas.save (idb)", ms);
   perf.count("saves");
+  const cur = canvasStore.getState();
+  if (cur.id !== doc.id) return; // another canvas opened while the put ran: its baseline is already set
+  // the nodes this save carries: added or changed since the last save (or the open)
+  savedContent ??= commitContent({ nodes: [], edges: [], name: "" });
+  const diff = contentDiff(savedContent, s);
+  lastSaved = { id: doc.id, rev: s.rev, viewport: s.viewport };
+  savedAt.set(doc.id, doc.updatedAt);
   // announced only AFTER the IndexedDB put — a listener may rely on the bytes being there
-  eventHub.emit(
+  eventHub.emit<CanvasSavedPayload>(
     "canvas.saved",
-    { canvasId: doc.id, rev: s.rev, nodes: doc.nodes.length, edges: doc.edges.length, ms: Math.round(performance.now() - t0) },
+    {
+      canvasId: doc.id,
+      rev: s.rev,
+      nodes: doc.nodes.length,
+      edges: doc.edges.length,
+      ms: Math.round(ms),
+      dirtyNodes: diff.dirtyNodeIds,
+      removedNodes: diff.removedNodeIds,
+    },
     { canvasId: doc.id, ...(doc.projectId ? { projectId: doc.projectId } : {}) },
   );
-  // Refresh the tab strip's updatedAt/name.
+  // the tab strip shows only the name — it re-renders on a rename, never on a plain save
   const app = useApp.getState();
-  app.setCanvases(
-    app.canvases.map((c) => (c.id === doc.id ? { ...c, name: doc.name, updatedAt: doc.updatedAt } : c)),
-    app.activeId,
-  );
+  if (app.canvases.some((c) => c.id === doc.id && c.name !== doc.name)) {
+    app.setCanvases(
+      app.canvases.map((c) => (c.id === doc.id ? { ...c, name: doc.name, updatedAt: doc.updatedAt } : c)),
+      app.activeId,
+    );
+  }
 }
 
-// One subscription drives autosave for the whole app: content changes soon (rev counts content only, C3),
-// a viewport move much later and never mid-gesture.
-canvasStore.subscribe((s, prev) => {
-  if (!s.id) return;
-  if (s.rev !== prev.rev) scheduleSave();
-  else if (!sameViewport(s.viewport, prev.viewport)) scheduleViewportSave();
+/** a drag / pan / zoom, or a canvas opening, is in flight — a save waits for it */
+function saveBusy(): boolean {
+  const a = useApp.getState();
+  return a.interacting || isGestureActive() || a.canvasOpening !== null;
+}
+
+function browserRequestIdle(fn: () => void, timeoutMs: number): unknown {
+  const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  return typeof ric === "function" ? { ric: ric(() => fn(), { timeout: timeoutMs }) } : { timer: setTimeout(fn, 0) };
+}
+
+function browserCancelIdle(h: unknown): void {
+  const x = h as { ric?: number; timer?: ReturnType<typeof setTimeout> };
+  const cic = (globalThis as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+  if (x.ric !== undefined && typeof cic === "function") cic(x.ric);
+  if (x.timer !== undefined) clearTimeout(x.timer);
+}
+
+const saves: SaveScheduler = createSaveScheduler({
+  now: () => Date.now(),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  requestIdle: browserRequestIdle,
+  cancelIdle: browserCancelIdle,
+  isBusy: saveBusy,
+  onBusyEnd: (fn) =>
+    useApp.subscribe((s, prev) => {
+      if ((prev.interacting && !s.interacting) || (prev.canvasOpening !== null && s.canvasOpening === null)) fn();
+    }),
+  save: writeCanvas,
+  onError: (err) => term.error("storage", `autosave failed — retrying: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined),
 });
+
+/** What the save scheduler owes right now (tests, the bench probe). */
+export function savePending(): ReturnType<SaveScheduler["pending"]> {
+  return saves.pending();
+}
+
+/** Save the open canvas NOW (busy or not), after any save in flight; nothing is written when nothing changed. */
+export function saveNow(): Promise<void> {
+  return saves.flush();
+}
+
+// One subscription feeds the scheduler for the whole app: a new document (an open, a reset) owes nothing,
+// content (rev counts content only, C3) is saved soon, a view move much later — and never mid-gesture.
+canvasStore.subscribe((s, prev) => {
+  if (s.id !== prev.id || s.rev < prev.rev) {
+    saves.reset();
+    markLoaded(s);
+    return;
+  }
+  if (!s.id) return;
+  if (s.rev > prev.rev) saves.contentChanged();
+  else if (!sameViewport(s.viewport, prev.viewport)) saves.viewportChanged();
+});
+
+let flushArmed = false;
+/**
+ * The flushes that are not a canvas switch (C5): the page hiding (`visibilitychange` → hidden), the page
+ * going away (`pagehide`), and the Tauri window closing (the close handshake, `onAppCloseRequested`).
+ * Armed once by initApp.
+ */
+export function armSaveFlushes(): void {
+  if (flushArmed) return;
+  flushArmed = true;
+  const flush = (why: string): Promise<void> =>
+    saveNow().catch((err) => term.error("storage", `save on ${why} failed: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined));
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") void flush("hide");
+    });
+  }
+  if (typeof window !== "undefined") window.addEventListener("pagehide", () => void flush("pagehide"));
+  onAppCloseRequested(() => flush("close"));
+}
 
 /* --------------------------- canvas lifecycle -------------------------- */
 
@@ -157,6 +238,7 @@ export async function initApp(): Promise<void> {
   // Phase 7: settings first — every plugin's values must be in memory before the first job
   await bootStep("settings", () => settingsService.load());
   armUiScale(); // 2026-09-20: the interface scale (kernel.uiScale) — before anything is drawn large or small
+  armSaveFlushes(); // C5: the open canvas is saved when the page hides or goes and when the window closes
   if (!settingsService.isSecure() && settingsService.describe().some((d) => Object.values(d.secretsSet).some(Boolean))) {
     term.warn("boot", "secrets are stored UNENCRYPTED (no OS keychain in this build) — dev mode", "Every secret field in Settings shows the same warning. The Tauri build stores secrets in Windows Credential Manager.");
   }
@@ -248,8 +330,6 @@ async function openCanvasInner(id: string): Promise<void> {
   const tLoad = performance.now();
   canvasStore.getState().loadDoc(doc);
   perf.span("canvas.loadDoc", performance.now() - tLoad);
-  lastSavedRev = 0;
-  lastSavedViewport = canvasStore.getState().viewport; // the just-loaded view is "saved" — a viewport-only save is owed only after a move
   getRf()?.setViewport(doc.viewport); // restore where the user left off
   const index = await storage.getIndex();
   await storage.setIndex({ ...index, activeId: doc.id });

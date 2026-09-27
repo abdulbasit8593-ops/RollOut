@@ -161,25 +161,38 @@ Three module-level subscriptions hang off the live instance: `perf.count("storeU
 
 `src/state/controller.ts`. Components never call storage; they dispatch commands whose bodies call these functions.
 
-**Autosave.** One subscription drives it for the whole app:
+**Autosave.** WHEN the open canvas is written is the save scheduler's job (`src/state/saveScheduler.ts`, pure, its clock / timers / idle slice / busy signal / write injected). One subscription feeds it for the whole app:
 
 ```text
 canvasStore.subscribe((s, prev) => {
-  if (!s.id) return;                                                 // the gate: no canvas, no save
-  if (s.rev !== prev.rev) scheduleSave();                            // content: AUTOSAVE_MS = 1500
-  else if (s.viewport !== prev.viewport && !saveTimer) scheduleSave(VIEWPORT_SAVE_MS);   // 8000
+  if (s.id !== prev.id || s.rev < prev.rev) { saves.reset(); markLoaded(s); return; }  // a new document owes nothing
+  if (!s.id) return;                                                                    // the gate: no canvas, no save
+  if (s.rev > prev.rev) saves.contentChanged();                                        // content
+  else if (!sameViewport(s.viewport, prev.viewport)) saves.viewportChanged();          // a view move
 });
 ```
 
-`scheduleSave` restarts the timer (a *debounce*: the save happens once the changes stop). `saveNow()` cancels the timer, returns when `!s.id` or when both `rev` and `viewport` equal what was last saved, otherwise serializes, stamps a missing `projectId` (the active project, else the oldest), writes with `getStorage().saveCanvas`, counts `perf.count("saves")`, emits `canvas.saved` only once the IndexedDB write has finished (a listener may rely on the bytes being there), and refreshes the tab strip's `name` / `updatedAt`.
+The scheduler's rules:
+
+| Rule | Value |
+| --- | --- |
+| content is saved after the LAST change | `QUIET_MS` = 1500 |
+| ... but never later than the FIRST unsaved change + | `MAX_WAIT_MS` = 10 000 |
+| a view-only move is saved after the LAST move (a content save carries the view; navigating in short gestures never saves) | `VIEWPORT_MS` = 8000 |
+| never mid-gesture: a due save waits for `useApp.interacting`, `isGestureActive()` and `useApp.canvasOpening` to end, then | `BUSY_RETRY_MS` = 250 |
+| the write runs inside `requestIdleCallback` (it checks busy again) with a timeout of | `IDLE_TIMEOUT_MS` = 500 |
+
+One save runs at a time; a change made during a save re-arms after it; a failed save is logged (tag `storage`) and retried `QUIET_MS` later. With nothing changed nothing is scheduled at all. `saveNow()` is the scheduler's FLUSH: it saves at once, busy or not, after any save in flight — a canvas switch / create / duplicate / import / delete, leaving the project, a rename, and `armSaveFlushes()` (armed by `initApp`): the page hiding (`visibilitychange` → hidden), `pagehide`, and the Tauri close handshake (`onAppCloseRequested` in `src/platform/platform.ts`; `src-tauri/src/closing.rs` holds the main window's close, emits `app://close-requested`, and destroys the window when the webview answers `app_close_ready` or after a 4 s grace).
+
+The write (`writeCanvas`) flushes the patch queue, returns when `!s.id` or when the id, `rev` and `viewport` equal what was last saved (or loaded), otherwise serializes, stamps a missing `projectId` (the active project, else the oldest), writes with `getStorage().saveCanvas`, counts `perf.count("saves")` and the spans `canvas.serialize` / `canvas.save (idb)`, and emits `canvas.saved` only once the IndexedDB write has finished (a listener may rely on the bytes being there), with `dirtyNodes` / `removedNodes` from `contentDiff` against the content as last saved. The tab strip's `setCanvases` runs only when the saved name differs from the tab's; `workspace.list` reads `lastSavedAt(id)` for `updatedAt`.
 
 **Life of one edit → autosave.** The user drags a card.
 
-1. `FlowCanvas`'s drag-start handler calls `canvasStore.getState().snapshot()` — one undo step per drag.
-2. React Flow streams `onNodesChange` position changes; each bumps `rev`, none snapshots.
-3. Each bump restarts the 1.5 s timer.
-4. The user lets go; 1.5 s of quiet; `saveNow()` writes the whole `CanvasDoc` as one record and emits `canvas.saved`.
-5. A pan alone changes only `viewport`: the 8 s timer starts once and is not restarted by further pans (`!saveTimer`), so the save lands 8 s after the first move and the Terminal sees one line, not a burst.
+1. `FlowCanvas`'s drag-start handler calls `canvasStore.getState().snapshot()` — one undo step per drag — and sets `useApp.interacting`.
+2. React Flow streams `onNodesChange` position changes with `dragging: true`; none bumps `rev` (a drag frame is not content), none snapshots.
+3. The user lets go: `interacting` clears and `commitDrag()` makes the new position content — `rev` moves once and the scheduler arms for 1.5 s later.
+4. 1.5 s of quiet, in an idle slice: `writeCanvas()` writes the whole `CanvasDoc` as one record and emits `canvas.saved` naming the moved card.
+5. A pan alone changes only `viewport`: the save lands 8 s after the last move (never while the pan runs) and the Terminal sees one line, not a burst.
 
 **Opening a canvas.** `openCanvas(id)` sets `canvasOpening` to the canvas name (the veil shows), runs `openCanvasInner`, and in a `finally` clears the veil two frames later (`afterFrames(2)`) and records `perf.span("canvas.open (wall)")`. Opening a populated canvas is one long main-thread task — reading the document, mounting every card, measuring them for the arrows — and the veil is the loading screen instead of a frozen picture.
 

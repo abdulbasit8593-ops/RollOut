@@ -1,10 +1,12 @@
 // B-Roll Canvas — the Rust side is deliberately minimal. Everything (probing,
 // thumbnails, storage) happens in the webview; Rust only provides the window,
 // the asset protocol for local file playback, the file-open dialog, the OS
-// keychain for plugin secrets (Phase 7) and the localhost MCP agent gateway
-// (Phase 10, `gateway.rs`).
+// keychain for plugin secrets (Phase 7), the localhost MCP agent gateway
+// (Phase 10, `gateway.rs`), the OS-worker supervisor (`supervisor.rs`) and
+// the close handshake that lets the last canvas save land (`closing.rs`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod closing;
 mod gateway;
 mod supervisor;
 
@@ -68,7 +70,10 @@ fn main() {
             supervisor::start(app);
             Ok(())
         })
+        // the close handshake: the webview's last canvas save lands before the window goes (closing.rs)
+        .on_window_event(closing::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            closing::app_close_ready,
             secret_set,
             secret_get,
             secret_has,

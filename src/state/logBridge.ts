@@ -68,7 +68,7 @@ export function narrateEvent(env: Pick<EventEnvelope, "name" | "payload">): Narr
     case "canvas.opened":
       return { level: "info", tag: "canvas", text: `opened "${str(p.name, "")}" (${str(p.nodes, "?")} nodes) · ${str(p.canvasId)}` };
     case "canvas.saved":
-      return { level: "debug", tag: "storage", text: `autosaved ${str(p.canvasId)} rev ${str(p.rev)} — ${str(p.nodes, "?")} nodes / ${str(p.edges, "?")} edges in ${str(p.ms, "?")} ms` };
+      return { level: "debug", tag: "storage", text: `autosaved ${str(p.canvasId)} rev ${str(p.rev)} — ${str(p.nodes, "?")} nodes / ${str(p.edges, "?")} edges in ${str(p.ms, "?")} ms${Array.isArray(p.dirtyNodes) ? ` · ${p.dirtyNodes.length} changed${Array.isArray(p.removedNodes) && p.removedNodes.length ? `, ${p.removedNodes.length} removed` : ""}` : ""}` };
     case "canvas.edgeCreated":
       return { level: "debug", tag: "canvas", text: `edge ${str(p.source)} → ${str(p.target)} (${str(p.kind, "edge")}${p.slot ? ` ${str(p.slot)}` : ""})` };
     case "node.statusChanged":

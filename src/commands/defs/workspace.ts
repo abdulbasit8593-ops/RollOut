@@ -13,7 +13,7 @@ import { reg } from "../define";
 import { WorkspaceListSchema } from "../schemas";
 import { isTauri } from "../../platform/platform";
 import { canvasJsonFileName, packCanvasJson, parseCanvasJson } from "../../canvas/canvasJson";
-import { importCanvasDoc } from "../../state/controller";
+import { importCanvasDoc, lastSavedAt } from "../../state/controller";
 
 const canvasIdResult = z.object({ canvasId: z.string().nullable().describe("the canvas now open") });
 
@@ -199,7 +199,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
       return {
         projectId: useProjects.getState().activeId,
         activeId: app.activeId,
-        canvases: app.canvases.map((c) => ({ id: c.id, name: c.name, updatedAt: c.updatedAt })),
+        canvases: app.canvases.map((c) => ({ id: c.id, name: c.name, updatedAt: Math.max(c.updatedAt, lastSavedAt(c.id) ?? 0) })), // a plain save does not re-render the tab strip (C5): this session's saves are read here
       };
     },
   );

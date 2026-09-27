@@ -184,7 +184,7 @@ Mode-gating (which video-generator handles glow in Frames vs Ingredients) is a U
    k = clamp(vp.zoom × factor);  x' = at.x − (at.x − vp.x) × k / vp.zoom
 ```
 
-The viewport is `{ x, y, zoom }`. Writing it to the store (`setViewport`) does NOT bump `rev`: a pan is not a content change, so it triggers no `canvas.changed`, no autosave burst; the controller saves the viewport on its own slow timer (`VIEWPORT_SAVE_MS`, 8 s). `view.zoomAt` and `view.zoomToRect` are the zoom tool's two gestures as commands; `view.fitAll`, `view.zoomToSelection`, `view.zoomIn / Out / To` are the pill's and the keys'.
+The viewport is `{ x, y, zoom }`. Writing it to the store (`setViewport`) does NOT bump `rev`: a pan is not a content change, so it triggers no `canvas.changed`, no autosave burst; the save scheduler saves the viewport on its own slow rule (`VIEWPORT_MS`, 8 s after the last move, never mid-gesture). `view.zoomAt` and `view.zoomToRect` are the zoom tool's two gestures as commands; `view.fitAll`, `view.zoomToSelection`, `view.zoomIn / Out / To` are the pill's and the keys'.
 
 ### The gesture engine
 

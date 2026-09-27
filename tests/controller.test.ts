@@ -142,3 +142,123 @@ describe("autosave reads content-only rev (C3)", () => {
     }
   });
 });
+
+describe("the save scheduler in the app (C5)", () => {
+  async function openFresh(tag: string, nodes: CanvasDoc["nodes"] = []) {
+    const { switchToCanvas } = await import("../src/state/controller");
+    const p = useProjects.getState();
+    const a = (await p.createProject(tag, "Ai UGC"))!;
+    p.openProject(a);
+    const storage = getStorage();
+    await storage.saveCanvas(doc(`${tag}0`, a));
+    await storage.saveCanvas(doc(`${tag}1`, a, nodes));
+    await storage.setIndex({ order: [`${tag}0`, `${tag}1`], activeId: `${tag}0` });
+    useApp.getState().setCanvases((await storage.listCanvases()).filter((m) => m.projectId === a), `${tag}0`);
+    canvasStore.getState().loadDoc((await storage.loadCanvas(`${tag}0`))!);
+    await switchToCanvas(`${tag}1`);
+    return { p, storage };
+  }
+
+  it("nothing is scheduled after an open or a session-only change; a content change is due QUIET_MS later", async () => {
+    const { savePending } = await import("../src/state/controller");
+    const { p, storage } = await openFresh("cS", [{ id: "n1", type: "text", position: { x: 0, y: 0 }, data: { text: "x" } }]);
+    const save = vi.spyOn(storage, "saveCanvas");
+    vi.useFakeTimers();
+    try {
+      expect(savePending()).toMatchObject({ dueAt: null, firstDirtyAt: null, waitingForBusy: false });
+      const st = () => canvasStore.getState();
+      st().onNodesChange([{ type: "select", id: "n1", selected: true }]);
+      st().onNodesChange([{ type: "dimensions", id: "n1", dimensions: { width: 220, height: 80 } }]);
+      expect(savePending().dueAt).toBeNull();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(save).not.toHaveBeenCalled();
+
+      const t0 = Date.now();
+      st().addTextNode({ x: 300, y: 0 });
+      expect(savePending().dueAt).toBe(t0 + 1500);
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(save).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(savePending().dueAt).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      save.mockRestore();
+      canvasStore.getState().reset();
+      p.closeProject();
+    }
+  });
+
+  it("a content change made before a 12 s gesture is saved after the gesture ends, never during it", async () => {
+    const { p, storage } = await openFresh("cG");
+    const save = vi.spyOn(storage, "saveCanvas");
+    vi.useFakeTimers();
+    try {
+      canvasStore.getState().addTextNode({ x: 0, y: 0 });
+      useApp.getState().setInteracting(true); // a continuous pan
+      for (let i = 0; i < 12; i++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        canvasStore.getState().setViewport({ x: i * 10, y: 0, zoom: 1 }); // the view moves (the engine writes it at the end; a drag stream here)
+      }
+      expect(save).not.toHaveBeenCalled(); // past QUIET_MS and MAX_WAIT_MS: still nothing mid-gesture
+      useApp.getState().setInteracting(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(save).not.toHaveBeenCalled(); // BUSY_RETRY_MS after the end
+      await vi.advanceTimersByTimeAsync(100);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0][0].nodes).toHaveLength(1);
+      expect(save.mock.calls[0][0].viewport).toEqual({ x: 110, y: 0, zoom: 1 }); // the view rode along
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(save).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      save.mockRestore();
+      canvasStore.getState().reset();
+      p.closeProject();
+    }
+  });
+
+  it("canvas.saved names the changed and removed nodes; the tab strip is re-rendered only on a rename", async () => {
+    const { saveNow } = await import("../src/state/controller");
+    const { eventHub } = await import("../src/kernel/events/hub");
+    const { p } = await openFresh("cD", [
+      { id: "n1", type: "text", position: { x: 0, y: 0 }, data: { text: "x" } },
+      { id: "n2", type: "text", position: { x: 300, y: 0 }, data: { text: "y" } },
+      { id: "n3", type: "text", position: { x: 600, y: 0 }, data: { text: "z" } },
+    ]);
+    const saved: Record<string, unknown>[] = [];
+    const off = eventHub.on("canvas.saved", (e) => saved.push(e.payload as Record<string, unknown>));
+    let tabRenders = 0;
+    const offTabs = useApp.subscribe((s, prev) => {
+      if (s.canvases !== prev.canvases) tabRenders++;
+    });
+    try {
+      const st = () => canvasStore.getState();
+      st().onNodesChange([{ type: "select", id: "n3", selected: true }]); // session state: not in dirtyNodes
+      st().updateNodeData("n1", { text: "changed" });
+      st().mutate((d) => ({ nodes: d.nodes.filter((n) => n.id !== "n2"), edges: d.edges }));
+      const added = st().addTextNode({ x: 900, y: 0 });
+      await saveNow();
+      expect(saved).toHaveLength(1);
+      expect([...(saved[0].dirtyNodes as string[])].sort()).toEqual(["n1", added].sort());
+      expect(saved[0].removedNodes).toEqual(["n2"]);
+      expect(tabRenders).toBe(0);
+
+      st().updateNodeData("n3", { text: "again" });
+      await saveNow();
+      expect(saved[1].dirtyNodes).toEqual(["n3"]); // only what changed since the previous save
+      expect(saved[1].removedNodes).toEqual([]);
+      expect(tabRenders).toBe(0);
+
+      st().rename("Renamed");
+      await saveNow();
+      expect(tabRenders).toBe(1);
+      expect(useApp.getState().canvases.find((c) => c.id === "cD1")?.name).toBe("Renamed");
+    } finally {
+      off();
+      offTabs();
+      canvasStore.getState().reset();
+      p.closeProject();
+    }
+  });
+});

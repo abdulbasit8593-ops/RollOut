@@ -19,6 +19,33 @@ import { urlCache } from "../kernel/media/urlCache";
 export const isTauri: boolean =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/**
+ * The window is closing (Tauri): Rust holds the close (`src-tauri/src/closing.rs`), emits
+ * `app://close-requested`, and destroys the window once the webview answers `app_close_ready` — or after
+ * its own grace. `beforeClose` runs first (the canvas flush); its failure never keeps the window open.
+ * A no-op in the browser (`pagehide` covers it there). Returns the unsubscribe.
+ */
+export function onAppCloseRequested(beforeClose: () => Promise<void>): () => void {
+  if (!isTauri) return () => {};
+  let unlisten: (() => void) | null = null;
+  let disposed = false;
+  void (async () => {
+    const { listen } = await import("@tauri-apps/api/event");
+    const { invoke } = await import("@tauri-apps/api/core");
+    const un = await listen("app://close-requested", () => {
+      void beforeClose()
+        .catch(() => undefined)
+        .finally(() => void invoke("app_close_ready").catch(() => undefined));
+    });
+    if (disposed) un();
+    else unlisten = un;
+  })();
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
+}
+
 /** Size + mtime of a disk file (one plugin-fs IPC; `fs:allow-stat **` is granted). null in the browser or on failure. */
 export async function statFile(path: string): Promise<{ size: number; lastModified: number } | null> {
   if (!isTauri) return null;

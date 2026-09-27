@@ -316,7 +316,9 @@ describe("the background writers use the queue", () => {
       expect(store.slice(at, at + 400), action).toMatch(/flushPatches\(\)/);
     }
     const ctl = code("src/state/controller.ts");
-    const save = ctl.slice(ctl.indexOf("export async function saveNow"));
-    expect(save.indexOf("flushNodePatches()")).toBeLessThan(save.indexOf("s.rev === lastSavedRev"));
+    // C5: saveNow is the save scheduler's flush; the write it runs is writeCanvas
+    const save = ctl.slice(ctl.indexOf("async function writeCanvas"));
+    expect(save.indexOf("flushNodePatches()")).toBeGreaterThan(-1);
+    expect(save.indexOf("flushNodePatches()")).toBeLessThan(save.indexOf("lastSaved.rev === s.rev"));
   });
 });

@@ -167,6 +167,7 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 | `note:attach` | a note's arrow dragged from its `note-out` port and dropped on a card's BODY (not a port) attaches one note edge (Ctrl+Z removes it) |
 | `status:*` | the node status standard, read per node: a legacy `failed` word on a result card shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot (danger), neither animated; a live run on the card reads "Queued" then "{verb} 42%" with its bar, the status bar's chip "1 queued" then "1 running", and the chip leaves when the run ends |
 | `drop:strip` / `drop:sequence` | a card dragged onto the strip's lanes fires one `bcv:card-drop`, a card dragged onto a sequence card runs `seq.addTo`; either way the card stays where it was |
+| `save:none-mid-gesture` / `save:after-gesture` | the save scheduler (C5): a content change made just before a 12 s continuous two-finger pan is not saved while the pan runs (the `saves` counter), and is in storage within 3 s after the pan ends |
 
 `EXPECTED_FAIL` in `smoke.mjs` lists the checks HEAD fails, each with its reason and the plan step
 that fixes it. They print `EXPECTED-FAIL` and do not fail the run. A listed check that PASSES fails

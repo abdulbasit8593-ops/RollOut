@@ -21,6 +21,7 @@ import {
   runStatusFromCard,
 } from "../src/kernel/protocol/status";
 import {
+  CanvasSavedPayloadSchema,
   EVENT_NAMES,
   EventEnvelopeSchema,
   NodeStatusChangedPayloadSchema,
@@ -168,6 +169,14 @@ describe("protocol/status — the node status vocabulary (node standard S1)", ()
     expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: "generating", genId: "g", batchId: "b" }).success).toBe(true);
     expect(NodeStatusChangedPayloadSchema.safeParse({ status: "queued" }).success).toBe(false);
     expect(() => assertPayloadSerializable({ nodeId: "n", status: "done", runId: "run_1", recorded: true })).not.toThrow();
+  });
+
+  it("canvas.saved: the counts plus the ids a save carries (C5); the id lists are optional", () => {
+    const p = { canvasId: "c1", rev: 4, nodes: 3, edges: 1, ms: 2, dirtyNodes: ["n1"], removedNodes: [] };
+    expect(CanvasSavedPayloadSchema.parse(p)).toEqual(p);
+    expect(CanvasSavedPayloadSchema.safeParse({ canvasId: "c1", rev: 4, nodes: 3, edges: 1, ms: 2 }).success).toBe(true);
+    expect(CanvasSavedPayloadSchema.safeParse({ canvasId: "c1", rev: 4, nodes: 3, edges: 1, ms: 2, dirtyNodes: [1] }).success).toBe(false);
+    expect(() => assertPayloadSerializable(p)).not.toThrow();
   });
 });
 
@@ -375,6 +384,7 @@ describe("protocol schemas: every field is described (agents read the strings)",
       // the node status standard
       LastRunSchema,
       NodeStatusChangedPayloadSchema,
+      CanvasSavedPayloadSchema,
       // Phase 11: the OS-worker protocol + what the webview receives
       WorkerMessageSchema: barrel.WorkerMessageSchema,
       SupervisorEventSchema: barrel.SupervisorEventSchema,

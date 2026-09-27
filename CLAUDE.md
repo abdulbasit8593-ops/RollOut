@@ -448,7 +448,7 @@
   it, and that step deletes the row (an unexpected pass fails the smoke);
   a viewport move
   does NOT bump `rev` (`setViewport` writes only the viewport; the
-  controller saves it on `VIEWPORT_SAVE_MS`); a canvas exports / imports as
+  save scheduler saves it `VIEWPORT_MS` later); a canvas exports / imports as
   ONE JSON file (`src/canvas/canvasJson.ts` pack / parse,
   `workspace.exportCanvasJson` / `importCanvasJson`, a dropped `.json` on
   the canvas imports, `importCanvasDoc` gives it a NEW id); PLAYBACK RULE:
@@ -641,9 +641,8 @@
   `serialize()` writes `persistedNode` / `persistedEdge` and `migrateDoc`
   strips them on every load. A drag's end calls `commitDrag()` (a pointer
   lost mid-drag still saves). An equal view (same x / y / zoom, a new
-  object) is no store write (`sameViewport`); a view-only autosave comes
-  `VIEWPORT_SAVE_MS` after the LAST view move and never while
-  `useApp.interacting` (a timer due mid-gesture waits another period).
+  object) is no store write (`sameViewport`); when a view-only move is
+  saved is the save scheduler's rule (below).
 - Background patches (the canvas rebuild, step C4): a BACKGROUND writer
   (a probe hydrating a card, the poster repair, a preview stamping
   `mediaDurationSec`) never writes the canvas store per card — it calls
@@ -657,11 +656,35 @@
   hides), synchronously where there is no rAF (Node / vitest). The store
   forces a flush before `snapshot()` (so before a drag start), `undo()` /
   `redo()`, `serialize()`, `loadDoc()`, `reset()` and its own
-  `updateNodeData` / `mutate`; `saveNow`
-  flushes before it compares `rev`. A patch whose canvas is not the open one
+  `updateNodeData` / `mutate`; the save
+  (`writeCanvas`) flushes before it compares `rev`. A patch whose canvas is not the open one
   is DROPPED with a Terminal debug line (tag `canvas`) — never applied to
   another canvas. `hydrateAsset` is a wrapper over the queue. User-intent
   writes (typing, a command handler) stay synchronous `updateNodeData`.
+- The save scheduler (the canvas rebuild, step C5; I6): WHEN the open
+  canvas is written is `src/state/saveScheduler.ts` (pure, deps injected;
+  the controller wires it): content `QUIET_MS` (1.5 s) after the LAST
+  change and never later than `MAX_WAIT_MS` (10 s) after the first unsaved
+  one; a view-only move `VIEWPORT_MS` (8 s) after the LAST move (a content
+  save carries the view; navigating in short gestures never saves); NEVER mid-gesture (`isBusy` =
+  `useApp.interacting || isGestureActive() || useApp.canvasOpening`; a due
+  save waits for the busy end + `BUSY_RETRY_MS` 250 ms — the 10 s bound
+  never overrides a gesture); the write runs inside `requestIdleCallback`
+  (which checks busy again); one save at a time (a change during a save
+  re-arms after it); a failed save is logged and retried `QUIET_MS` later.
+  Nothing changed = nothing scheduled (no timer, no idle callback, no busy
+  listener). `saveNow()` is the scheduler's FLUSH (busy or not, after any
+  save in flight): a canvas switch / create / duplicate / import / delete,
+  leaving the project, a rename, the page hiding (`visibilitychange` →
+  hidden), `pagehide`, and the Tauri close handshake (`armSaveFlushes()` in
+  initApp; `onAppCloseRequested` in src/platform; Rust
+  `src-tauri/src/closing.rs` holds the main window's close, emits
+  `app://close-requested` and destroys the window on `app_close_ready` or
+  after a 4 s grace). A new document (an id change or a lower `rev`) owes
+  nothing (`reset()`). `canvas.saved` carries `dirtyNodes` / `removedNodes`
+  (`contentDiff` against the content as last saved, CanvasSavedPayloadSchema)
+  and the tab strip's `setCanvases` runs only when the saved name differs
+  (workspace.list reads `lastSavedAt(id)` for `updatedAt`).
 - Declared geometry (the canvas rebuild, step N2): `src/canvas/createNode.ts`
   is the ONE writer of `width` / `height` / `measured` / `handles` for a
   node whose type declares `ui.size` (`createNode` for a new card,
