@@ -429,6 +429,7 @@ describe("the ingest settles through the one writer (the node status standard S5
   async function withIngest(tag: string, nodes: CanvasDoc["nodes"] = []) {
     await import("../src/canvas/nodeManifests");
     const { armNodeOutcomeSink } = await import("../src/state/nodeOutcomeSink");
+    const { configureNodeOutcomeSink } = await import("../src/kernel/runs/nodeOutcome");
     const { configureProbe, probeDeps } = await import("../src/state/controller");
     const { runRegistry } = await import("../src/kernel/runs/runRegistry");
     const { probeCache } = await import("../src/kernel/media/probeCache");
@@ -450,6 +451,7 @@ describe("the ingest settles through the one writer (the node status standard S5
       runRegistry.reset();
       canvasStore.getState().reset();
       p.closeProject();
+      configureNodeOutcomeSink(null); // disarmed like the other probe tests (initApp arms it in the app)
     };
     return { storage, runRegistry, probeCache, configureProbe, done };
   }
