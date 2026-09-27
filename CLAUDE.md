@@ -611,6 +611,20 @@
   object) is no store write (`sameViewport`); a view-only autosave comes
   `VIEWPORT_SAVE_MS` after the LAST view move and never while
   `useApp.interacting` (a timer due mid-gesture waits another period).
+- Declared geometry (the canvas rebuild, step N2): `src/canvas/createNode.ts`
+  is the ONE writer of `width` / `height` / `measured` / `handles` for a
+  node whose type declares `ui.size` (`createNode` for a new card,
+  `withGeometry` / `normalizeNodes` to re-derive; tests/nodeStandard.sizes
+  greps that no other src file writes `measured` or `handles`). The store
+  calls it on `loadDoc` (one write, rev 0), on an `updateNodeData` /
+  `hydrateAsset` patch touching `sizeDeps`, after `mutate`, on duplicate, and
+  on `onNodeTypesChanged` (a background patch, no snapshot). In memory
+  `measured` mirrors the declared box (React Flow then measures nothing on
+  mount); `handles` only when the type renders on the shell (`ui.size` +
+  `ui.header`, `rendersOnShell`); `serialize()` saves neither
+  (`stripDerived`). A type without `ui.size` and an unknown type (I20) are
+  never touched. Until a family declares its size, its creators keep their
+  literals; never add a new size literal for a declared type.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

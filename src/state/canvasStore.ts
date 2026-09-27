@@ -26,12 +26,13 @@ import { noteSnapshot } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { perf } from "../debug/perf";
 import { bindCanvasIndex } from "./canvasIndex";
-import { commitContent, contentDiff, persistedEdge, persistedNode, type Committed, type ContentState } from "./contentRev";
+import { commitContent, contentDiff, persistedEdge, type Committed, type ContentState } from "./contentRev";
 import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
-import { capacityConflicts, defaultsFor, resolveNodeTypeId } from "../kernel/registry/nodeTypes";
+import { capacityConflicts, defaultsFor, onNodeTypesChanged, resolveNodeTypeId } from "../kernel/registry/nodeTypes";
+import { normalizeNodes, rederiveChanged, stripDerived, withDataPatch, withGeometry } from "../canvas/createNode";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -226,13 +227,16 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     mutate: (fn, opts) => {
       if (opts?.snapshot !== false) get().snapshot();
-      const draft = { nodes: [...get().nodes], edges: [...get().edges] };
+      const before = get().nodes;
+      const draft = { nodes: [...before], edges: [...get().edges] };
       const out = fn(draft) ?? draft;
-      set({ nodes: out.nodes, edges: out.edges });
+      // N2: an added or changed node of a DECLARED type gets its geometry from createNode's rules (never the caller's)
+      set({ nodes: rederiveChanged(before, out.nodes), edges: out.edges });
     },
     updateNodeData: (nodeId, patch) =>
       set((s) => ({
-        nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n)),
+        // N2: a patch that touches a size field (a probe's pixel size, an aspect) re-derives the declared box
+        nodes: s.nodes.map((n) => (n.id === nodeId ? withDataPatch(n, patch) : n)),
       })),
 
     snapshot: () => {
@@ -278,9 +282,9 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         position: cascadeFrom(pos, get().nodes),
         // both generators carry their settings from birth
         data: defaultGenData(type as GenKind),
-        width: 380,
+        width: 380, // until the generators declare ui.size (F3); withGeometry below then decides
       };
-      set((s) => ({ nodes: [...s.nodes, node] }));
+      set((s) => ({ nodes: [...s.nodes, withGeometry(node)] }));
       return node.id;
     },
 
@@ -294,7 +298,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         selected: true,
       };
       set((s) => ({
-        nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node],
+        nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), withGeometry(node)],
       }));
       return node.id;
     },
@@ -322,7 +326,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           dup: existingPaths.has(f.path) || undefined,
         };
         existingPaths.add(f.path);
-        return { id, type: "asset", position: spots[i], data, width: 170, height: 236 };
+        return withGeometry({ id, type: "asset", position: spots[i], data, width: 170, height: 236 }); // the box is the manifest's once asset declares ui.size (F2a)
       });
       set((s) => ({ nodes: [...s.nodes, ...nodes] }));
       return created;
@@ -334,15 +338,12 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         if (cur !== patch.status) eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
       }
       set((s) => ({
-        nodes: s.nodes.map((n) =>
-          n.id === nodeId
-            ? {
-                ...n,
-                ...(size ? { width: size.width, height: size.height } : null),
-                data: { ...n.data, ...patch },
-              }
-            : n,
-        ),
+        nodes: s.nodes.map((n) => {
+          if (n.id !== nodeId) return n;
+          // a caller's size stands only for a type that declares none; a declared type re-derives (N2)
+          const next = withDataPatch(size ? { ...n, width: size.width, height: size.height } : n, patch);
+          return size ? withGeometry(next) : next;
+        }),
       }));
     },
 
@@ -404,7 +405,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           selected: false,
         }));
       set((s) => ({
-        nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...clones],
+        nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...normalizeNodes(clones)],
         edges: [...s.edges, ...edgeClones],
       }));
     },
@@ -420,29 +421,36 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         edges: s.edges.map((e) => (e.selected ? { ...e, selected: false } : e)),
       })),
 
-    loadDoc: (doc) =>
+    loadDoc: (doc) => {
+      // N2: the declared geometry is derived in memory at load (width / height / measured / handles) — still the
+      // ONE write of an open, at rev 0; nothing is saved because of it (a saved size is only a cache)
+      const t0 = performance.now();
+      const nodes = normalizeNodes(doc.nodes);
+      perf.span("canvas.normalize", performance.now() - t0);
       set({
         id: doc.id,
         name: doc.name,
         projectId: doc.projectId,
-        nodes: doc.nodes,
+        nodes,
         edges: doc.edges,
         viewport: doc.viewport,
         past: [],
         future: [],
         rev: 0,
-      }),
+      });
+    },
 
     serialize: () => {
       const s = get();
-      // C3 (SCHEMA_VERSION 11): React Flow's transient keys are session state, never document data
+      // C3 (SCHEMA_VERSION 11): React Flow's transient keys are session state, never document data; N2: the
+      // declared geometry's cache (measured, handles) is derived at every load, never saved (stripDerived)
       return {
         projectId: get().projectId,
         schemaVersion: SCHEMA_VERSION,
         id: s.id ?? newId("canvas"),
         name: s.name,
         viewport: s.viewport,
-        nodes: s.nodes.map(persistedNode),
+        nodes: s.nodes.map(stripDerived),
         edges: s.edges.map(persistedEdge),
         updatedAt: Date.now(),
       };
@@ -473,6 +481,21 @@ export const canvasStore = createCanvasStore();
 // reads a current `canvasIndex.current()`. It is also the one studio.poolChanged announcer (the ready-media
 // id set, compared on structure changes only — never a poolIds scan per drag frame).
 bindCanvasIndex(canvasStore);
+
+/**
+ * Node standard S3 (rebuild step N2): when a node type is registered, replaced or removed (a plugin switched on
+ * or off), the open canvas's nodes of a DECLARED type re-derive their geometry — a background patch: no undo
+ * snapshot. A node whose type is not registered is left as it is (I20); nothing is written when nothing moved.
+ * Returns the disposer (tests arm their own store).
+ */
+export function armGeometryRenormalize(store: StoreApi<CanvasState>): () => void {
+  return onNodeTypesChanged(() => {
+    const nodes = store.getState().nodes;
+    const next = normalizeNodes(nodes);
+    if (next !== nodes) store.setState({ nodes: next });
+  });
+}
+armGeometryRenormalize(canvasStore);
 
 // Phase 3: the ONE canvas the app shows announces "its content changed" —
 // throttled (a stream of hydration writes, C9), gated on a stable id (loadDoc
