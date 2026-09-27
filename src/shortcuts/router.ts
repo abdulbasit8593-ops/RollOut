@@ -17,8 +17,8 @@
  *
  * installKeyRouter() is called ONCE by the app shell at module load, before
  * React mounts, so its capture listener runs before any listener a mounted
- * component adds (that is how Space over the canvas reaches the pan hold even
- * while the strip under the canvas keeps its own capture listener).
+ * component adds (the few listeners still allowlisted in
+ * tests/keyRouter.gate.test.ts never see a key the router consumed).
  */
 import { useSyncExternalStore } from "react";
 import { defaultSurfaceFor, getSurface, isModalOpen, onSurfacesChanged, type KeyInfo } from "../kernel/registry/surfaces";
