@@ -315,6 +315,13 @@ describe("the source contract", () => {
       if (!f.startsWith("/src/media/card/")) continue;
       expect(code(t), f).not.toMatch(/\bfetch\(|allowInPageDecode: true/);
     }
+    // every node component (core and plugin): a waveform need, if any, says allowInPageDecode: false LITERALLY (never true, never computed)
+    for (const [f, t] of Object.entries(ALL)) {
+      if (!/^\/src\/(canvas\/nodes|plugins\/[^/]+\/nodes)\//.test(f) && f !== "/src/plugins/sequence-node/SequenceNode.tsx") continue;
+      const c = code(t);
+      expect(c, f).not.toMatch(/allowInPageDecode:(?!\s*false\b)/);
+      expect(c, f).not.toMatch(/\bpeaksJob\(/); // a card declares through usePeaks / CardWave, never a hand-built spec
+    }
     const cards = ["/src/media/card/CardWave.tsx", "/src/canvas/nodes/AudioTile.tsx", "/src/plugins/python-models/nodes/PyAudioNode.tsx"];
     for (const f of cards) {
       const c = code(ALL[f]);
