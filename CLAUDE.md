@@ -568,6 +568,22 @@
   words into node data, and the gen engine's run names only its batch's
   first card (`run.cancel` keeps its stamped-`runId` fallback for the rest)
   — never ADD a new node-data status write.
+  S4a (reading): every surface reads a card's status through ONE presentation
+  (`src/canvas/status/presentation.ts` — `nodeStatusPresentation` /
+  `runStatusPresentation`, tokens not CSS, exhaustive over NODE_STATUSES +
+  unknown, static glyphs) and ONE per-node read (`useNodeStatus` =
+  subscribeNode + activeForNode + nodeRunView; `BCV.useNodeStatus` for
+  installed plugins) — never a `s.nodes` scan, never a raw status word on a
+  row. The old words are read ONLY by `readLegacyStatus` (useNodeStatus.ts;
+  the S8 migration's table: a stale live word reads Interrupted, a stamped
+  batch card yields to its run) — deleted with S8. The surfaces are the
+  Navigator dot (tone, static; `nav-pulse` is gone — no infinite animation on
+  Navigator rows), the Inspector header's inline `StatusPill` ("always"), the
+  Processes table and the status bar's "N running" chip; which types show a
+  status is `statusUiFor(type)` (the manifest's `ui.status`, a category
+  fallback until the types declare it). The stale ticker
+  (`src/canvas/status/staleTicker.ts`, armed in hostWiring) exists only while
+  runs do — an idle app holds no timer.
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a

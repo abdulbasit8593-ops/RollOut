@@ -21,13 +21,18 @@
  * opens the Inspector alone, double click opens it with the subpanel
  * (`inspector.reveal`, dispatched by the canvas).
  *
+ * The header wears the node's STATUS as an inline pill (the node status
+ * standard: the one presentation, mode "always" — idle and done show too)
+ * for every type whose manifest shows a status; the pill subscribes to that
+ * one node's run, never to the canvas store.
+ *
  * THE SCROLL RULE (write it into every scrollable panel): the panel is a flex
  * column with `min-height: 0` on every link of the chain and the body is
  * `flex: 1 1 auto; min-height: 0; overflow-y: auto` — without `min-height: 0`
  * a flex child refuses to shrink below its content and the panel grows off
  * screen instead of scrolling.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { X } from "lucide-react";
 import { SlidersIcon } from "@phosphor-icons/react/dist/csr/Sliders";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
@@ -48,12 +53,34 @@ import { MediaView } from "../media/MediaView";
 import { listInspectorSections, mediaTypeOf, previewFor, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
 import { usePlayhead } from "./liveEdit";
 import { keyOf } from "../shortcuts/keymap";
+import { StatusPill } from "../canvas/status/StatusPill";
+import { statusUiFor } from "../canvas/status/statusUi";
+import { readLegacyStatus } from "../canvas/status/useNodeStatus";
+import { handleOf } from "../kernel/media/pool";
 
 const asComponent = (c: unknown): ComponentType<{ nodeId: string }> | null => (typeof c === "function" ? (c as ComponentType<{ nodeId: string }>) : null);
 /** FP3-1: a new width key — the old "inspector" entry held 380s that would have kept the panel small */
 const WIDTH_KEY = "inspector-v2";
 const DEFAULT_W = 560;
 const ADJUST_W = 320;
+
+/** The header's status: the one pill, inline, in "always" mode — only for a type whose manifest shows a status. */
+function InspectorStatus({ nodeId, type, data }: { nodeId: string; type: string | undefined; data: Record<string, unknown> }) {
+  const sui = statusUiFor(type);
+  const legacy = useMemo(() => readLegacyStatus(data), [data]); // the legacy read adapter (until the S8 migration)
+  if (sui.pill === "none") return null;
+  return (
+    <StatusPill
+      nodeId={nodeId}
+      lastRun={data.lastRun}
+      {...(legacy ? { legacy } : {})}
+      hasMedia={handleOf(data as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null}
+      mode="always"
+      {...(sui.orphan ? { orphan: sui.orphan } : {})}
+      variant="inline"
+    />
+  );
+}
 
 /** The header name: shows the display name, edits in place, commits on Enter/blur (only when it really changed). */
 function InlineName({ nodeId, text, derived }: { nodeId: string; text: string; derived: boolean }) {
@@ -184,6 +211,7 @@ export function InspectorPanel() {
         />
         <div className="insp-head">
           {like && name ? <InlineName nodeId={like.id} text={name.text} derived={name.derived} /> : <span className="insp-name derived">Inspector</span>}
+          {like && <InspectorStatus key={like.id} nodeId={like.id} type={like.type} data={like.data} />}
           <button className="icon-btn" title="Hide the Inspector (the rail button brings it back)" onClick={() => void run("inspector.toggle", { open: false })}>
             <X size={14} />
           </button>

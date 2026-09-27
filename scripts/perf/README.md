@@ -163,6 +163,7 @@ profile that checks nothing fails too. Profiles: `R` (the renderer switch and re
 | `shift:*` | Shift-click (the key held, as a person does) adds a second card to the selection; a second Shift-click on the first takes it out |
 | `menu:*` | a right-click opens its menu: a card (last row "Delete"), a card inside a two-card selection ("Delete 2 node(s)"; the dashed box lets clicks through), an arrow ("Delete connection"), the empty pane ("Add text note") |
 | `note:attach` | a note's arrow dragged from its `note-out` port and dropped on a card's BODY (not a port) attaches one note edge (Ctrl+Z removes it) |
+| `status:*` | the node status standard, read per node: a legacy `failed` word on a result card shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot (danger), neither animated; a live run on the card reads "Queued" then "{verb} 42%" with its bar, the status bar's chip "1 queued" then "1 running", and the chip leaves when the run ends |
 | `drop:strip` / `drop:sequence` | a card dragged onto the strip's lanes fires one `bcv:card-drop`, a card dragged onto a sequence card runs `seq.addTo`; either way the card stays where it was |
 
 `EXPECTED_FAIL` in `smoke.mjs` lists the checks HEAD fails, each with its reason and the plan step

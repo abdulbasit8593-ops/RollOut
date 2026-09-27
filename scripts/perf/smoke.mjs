@@ -768,6 +768,53 @@ async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
 
 /* ------------------------------------------------------------------ main */
 
+/**
+ * The node status standard (S4a): a card's status is read per node through ONE presentation. A legacy "failed"
+ * word on a result card shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot
+ * (danger, never animated); a live run on the card moves the pill Queued -> "{verb} 42%" with its bar and the
+ * status bar's chip "1 queued" -> "1 running", and the chip leaves when the run ends. Restores the card's data.
+ */
+async function checkStatus(id) {
+  const J = JSON.stringify(id);
+  await clearSelection();
+  await placeNode(id, 160, 90, 1);
+  const before = await H.evaluate(`(() => { const d = window.__smoke.store.getState().nodes.find((n) => n.id === ${J}).data; return { status: d.status ?? null, error: d.error ?? null }; })()`);
+  await H.evaluate(`window.__smoke.run("sidebar.setPanel", { id: "navigator" })`);
+  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, { status: "failed", error: "smoke: the provider said no" })`);
+  await clickSelect(id);
+  await sleep(400);
+  const read = () =>
+    H.evaluate(`(() => {
+      const pill = document.querySelector(".insp-head .status-pill");
+      const dot = document.querySelector(".navp-tree-row.on .navp-status");
+      const chip = document.querySelector(".statusbar .status-runs");
+      return {
+        pill: pill ? { tone: pill.getAttribute("data-tone"), text: pill.textContent.trim(), bar: !!pill.querySelector(".status-pill-bar"), anim: getComputedStyle(pill).animationName } : null,
+        dot: dot ? { tone: dot.getAttribute("data-tone"), anim: getComputedStyle(dot).animationName } : null,
+        chip: chip ? chip.textContent.trim() : null,
+      };
+    })()`);
+  const failed = await read();
+  record("status", "inspector-pill", failed.pill?.tone === "danger" && failed.pill.text.includes("Failed") && failed.pill.anim === "none", `pill ${JSON.stringify(failed.pill)}`);
+  record("status", "navigator-dot", failed.dot?.tone === "danger" && failed.dot.anim === "none", `dot ${JSON.stringify(failed.dot)}`);
+  const runId = await H.evaluate(`import("/src/kernel/runs/runRegistry.ts").then((m) => m.runRegistry.createRun({ kind: "smoke", label: "smoke run", nodeId: ${J}, canvasId: window.__smoke.store.getState().id, verb: "Smoking" }).runId)`);
+  await sleep(300);
+  const queued = await read();
+  await H.evaluate(`import("/src/kernel/runs/runRegistry.ts").then((m) => { m.runRegistry.started(${JSON.stringify(runId)}); m.runRegistry.progress(${JSON.stringify(runId)}, 42, "halfway"); })`);
+  await sleep(300);
+  const running = await read();
+  await H.evaluate(`import("/src/kernel/runs/runRegistry.ts").then((m) => m.runRegistry.transition(${JSON.stringify(runId)}, "done"))`);
+  await sleep(300);
+  const after = await read();
+  const ok =
+    queued.pill?.text === "Queued" && queued.chip === "1 queued" &&
+    running.pill?.text === "Smoking 42%" && running.pill.bar && running.pill.tone === "busy" && running.dot?.tone === "busy" && running.dot.anim === "none" && running.chip === "1 running" &&
+    after.chip === null;
+  record("status", "live-run", ok, `queued ${JSON.stringify(queued)} | running ${JSON.stringify(running)} | after ${JSON.stringify(after)}`);
+  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, ${JSON.stringify({ status: before.status ?? undefined, error: before.error ?? undefined })})`);
+  await clearSelection();
+}
+
 async function main() {
   let failed = false;
   try {
@@ -832,6 +879,7 @@ async function main() {
       const seq = ns.find((n) => n.type === "seq.sequence");
       await checkBinding({ a: freeImage.id, b: other.id, textId: text.id, noteTarget: noteTarget.id, videoId: assetVideo.id, seqId: seq.id });
     }
+    if (want("status")) await checkStatus(ns.find((n) => n.type === "genImage").id);
   } catch (e) {
     failed = true;
     console.error(e);

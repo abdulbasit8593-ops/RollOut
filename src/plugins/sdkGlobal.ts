@@ -10,11 +10,17 @@
  *
  * FP1-6 adds `useMediaUrl` (the media URL hook — the same function
  * `ctx.media.useUrl` hands core plugins), so a bundle's React code can show
- * media through the media plane. A theme-only plugin needs none of this. The
- * object is frozen — a plugin cannot swap the host's React from under the app.
+ * media through the media plane. The node status standard adds
+ * `useNodeStatus(nodeId, lastRun?, { hasMedia?, orphan? })` — one card's
+ * status view (its live run from the kernel registry, else its `lastRun`),
+ * re-rendering only when THAT node's run changes; draw it from the view's
+ * `status` / `live` / `progress` / `error`. A theme-only plugin needs none of
+ * this. The object is frozen — a plugin cannot swap the host's React from
+ * under the app.
  */
 import * as React from "react";
 import { useMediaUrl } from "../media/useMediaUrl";
+import { useNodeStatus } from "../canvas/status/useNodeStatus";
 
 export interface BcvSdk {
   apiVersion: 1;
@@ -22,6 +28,7 @@ export interface BcvSdk {
   h: typeof React.createElement;
   Fragment: typeof React.Fragment;
   useMediaUrl: typeof useMediaUrl;
+  useNodeStatus: typeof useNodeStatus;
 }
 
 declare global {
@@ -31,5 +38,5 @@ declare global {
 
 export function installSdkGlobal(): void {
   if (globalThis.BCV) return;
-  globalThis.BCV = Object.freeze({ apiVersion: 1 as const, React, h: React.createElement, Fragment: React.Fragment, useMediaUrl });
+  globalThis.BCV = Object.freeze({ apiVersion: 1 as const, React, h: React.createElement, Fragment: React.Fragment, useMediaUrl, useNodeStatus });
 }

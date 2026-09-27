@@ -1,8 +1,9 @@
 /**
  * The Processes tab (Phase 4, P4.6): what the kernel is doing right now.
- *   • active runs — label · kind · card link · status (stalled = yellow, not a
- *     status; a queued run in a lane adds "· N ahead") · waited · elapsed ·
- *     progress note · Cancel
+ *   • active runs — label · kind · card link · status (the one presentation
+ *     table, src/canvas/status/presentation.ts: stalled / not responding =
+ *     yellow, not a status; a queued run in a lane adds "· N ahead"; a
+ *     running one says its verb) · waited · elapsed · progress note · Cancel
  *   • recently finished runs (the registry's ring)
  *   • pressure: queue slots, ingest depth, the busy counter, terminal lines
  *   • the ONE shared engine chip, and the tail of the action log
@@ -15,16 +16,11 @@
  * deactivate) — the proof that contributions work.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { Icon } from "@phosphor-icons/react/dist/lib/types";
-import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
-import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
-import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
-import { PlugsIcon } from "@phosphor-icons/react/dist/csr/Plugs";
 import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
-import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
+import { runStatusPresentation } from "../../canvas/status/presentation";
+import { StatusGlyphIcon } from "../../canvas/status/StatusPill";
 import { runRegistry, type RunView } from "../../kernel/runs/runRegistry";
 import { commandBus } from "../../kernel/commands/bus";
 import { queueStats } from "../gen-kit/jobQueue";
@@ -111,40 +107,17 @@ function HeaderRow() {
   );
 }
 
-/** the glyph a status pill wears (FP2-1b): the running ring spins, the terminal states are filled */
-const STATUS_GLYPH: Record<string, Icon> = {
-  queued: ClockIcon,
-  running: CircleNotchIcon,
-  done: CheckCircleIcon,
-  failed: WarningCircleIcon,
-  cancelled: ProhibitIcon,
-  interrupted: PlugsIcon,
-  stalled: WarningIcon,
-};
-
-function StatusGlyph({ status }: { status: string }) {
-  const Glyph = STATUS_GLYPH[status];
-  if (!Glyph) return null;
-  return <Glyph size={11} weight={status === "done" || status === "failed" || status === "stalled" ? "fill" : "regular"} className={status === "running" ? "ico-spin" : undefined} />;
-}
-
-/** the status pill's words: a flag wins over the status; a queued run in a lane says how many runs wait before it ("queued · 1 ahead") */
-export function runStatusText(r: Pick<RunView, "status" | "stalled" | "unresponsive" | "ahead">): string {
-  if (r.unresponsive) return "unresponsive";
-  if (r.stalled) return "stalled";
-  if (r.status === "queued" && r.ahead) return `queued · ${r.ahead} ahead`;
-  return r.status;
-}
-
 function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: boolean }) {
   const waited = r.startedAt !== undefined ? r.startedAt - r.createdAt : now - r.createdAt;
   const elapsed = r.startedAt !== undefined ? (r.endedAt ?? now) - r.startedAt : 0;
-  // unresponsive (the worker supervisor's heartbeat verdict, a stored flag)
-  // wears the stalled badge — same meaning, a different witness
-  const statusClass = r.stalled || r.unresponsive ? "stalled" : r.status;
+  // the ONE status table every surface reads (src/canvas/status/presentation.ts): a flag (the worker's
+  // unresponsive verdict, the read-time stall) speaks before the status; a queued run in a lane says how many
+  // runs wait before it ("Queued · 1 ahead"), a running one its verb ("Transcribing")
+  const s = runStatusPresentation(r);
+  const flagged = s.glyph === "stall";
   const progress = r.progress?.pct !== undefined ? `${Math.round(r.progress.pct)}% ${r.progress.note ?? ""}` : (r.progress?.note ?? "");
   return (
-    <div className={`proc-row ${statusClass}${highlight ? " reveal" : ""}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
+    <div className={`proc-row${flagged ? " stalled" : ""}${highlight ? " reveal" : ""}`} title={r.error ? `${r.error.code}: ${r.error.message}` : r.runId}>
       <span className="proc-label ell">{r.label}</span>
       <span className="proc-kind" title={r.pluginId ? `plugin ${r.pluginId}` : "core"}>{r.kind}</span>
       {r.nodeId ? (
@@ -154,9 +127,10 @@ function RunRow({ r, now, highlight }: { r: RunView; now: number; highlight?: bo
       ) : (
         <span />
       )}
-      <span className={`proc-status ${statusClass}`}>
-        <StatusGlyph status={statusClass} />
-        {runStatusText(r)}
+      <span className="proc-status" data-tone={s.tone} title={s.detail ?? s.label}>
+        {/* the Processes tab is off the canvas: its running ring is the one sanctioned spinning status glyph (R7) */}
+        <StatusGlyphIcon glyph={s.glyph} spin />
+        {s.label}
       </span>
       <span className="proc-ms" title="waited for a slot">{secs(waited)}</span>
       <span className="proc-ms" title="running time">{r.startedAt !== undefined ? secs(elapsed) : "—"}</span>
@@ -332,7 +306,7 @@ export function ProcessesView() {
         <div className="proc-card">
           <div className="proc-card-title">Busy counter</div>
           <div className="proc-big">{pending}</div>
-          <div className="proc-sub">generations + ingests still in flight (the status bar shows this)</div>
+          <div className="proc-sub">generations + ingests still in flight (the shell bar shows this)</div>
         </div>
         <div className="proc-card" title="The media plane (Phase 5): one object URL per clip per session — this number must not move when you switch tabs">
           <div className="proc-card-title">Media</div>
@@ -352,8 +326,8 @@ export function ProcessesView() {
           <span className="proc-title">Active runs</span>
           <em>{active.length > ACTIVE_CAP ? `${ACTIVE_CAP} of ${active.length}` : active.length}</em>
           {stalled > 0 && (
-            <span className="proc-status stalled">
-              <WarningIcon size={11} weight="fill" />
+            <span className="proc-status" data-tone="warn">
+              <StatusGlyphIcon glyph="stall" />
               {stalled} stalled — no signal for 2 min
             </span>
           )}

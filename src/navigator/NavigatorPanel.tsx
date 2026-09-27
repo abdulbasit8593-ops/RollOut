@@ -5,7 +5,10 @@
  * the open canvas as a tree from the pure selector (`buildNavigator`): result
  * cards nested under their generator, a type icon + the manifest's minimap
  * colour, the display name (matches highlighted), a status dot, empty
- * generators muted.
+ * generators muted. The dot is the node status standard's: a row whose type
+ * shows a status (`hasStatus`, from the manifest) subscribes to its ONE
+ * node's run (useNodeStatus) and draws the presentation's tone — static,
+ * never animated; a healthy row draws no dot at all.
  *
  * Selection mirrors the canvas BOTH ways through the store: rows draw
  * `node.selected`; a click is `nav.focusNode` (select + glide), Ctrl-click
@@ -38,6 +41,16 @@ import { minimapColorFor } from "../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { log } from "../plugins/terminal/store";
 import { searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavRow } from "./selector";
+import { useNodeStatus } from "../canvas/status/useNodeStatus";
+import { nodeStatusPresentation } from "../canvas/status/presentation";
+
+/** A row's status dot: one node's run (per-node subscription) + the lastRun the row holds, through the one presentation. */
+const NavStatusDot = memo(function NavStatusDot({ row }: { row: NavRow }) {
+  const view = useNodeStatus(row.id, row.lastRun, { hasMedia: row.hasMedia, ...(row.orphan ? { orphan: row.orphan } : {}), ...(row.legacy ? { legacy: row.legacy } : {}) });
+  const s = nodeStatusPresentation(view, row.statusMode ?? "problems");
+  if (!s.show) return null;
+  return <span className="navp-status" data-tone={s.tone} title={s.detail ? `${s.label} — ${s.detail}` : s.label} />;
+});
 import { highlightSegments } from "./highlight";
 import { ROW_H, WINDOW_THRESHOLD, scrollToRow, windowRows } from "./windower";
 
@@ -249,7 +262,7 @@ const Row = memo(function Row(p: RowProps) {
           {highlightSegments(row.name, p.tokens).map((s, k) => (s.hit ? <mark key={k}>{s.text}</mark> : <span key={k}>{s.text}</span>))}
         </span>
       )}
-      {row.status && <span className={`navp-status ${row.status}`} title={row.status} />}
+      {row.hasStatus && <NavStatusDot row={row} />}
     </div>
   );
 });

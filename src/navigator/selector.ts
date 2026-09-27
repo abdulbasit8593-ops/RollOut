@@ -12,13 +12,22 @@
  * made them (the `result` edge, else `data.genId`); everything else is flat,
  * in canvas array order (stable — no sorting this phase). Names come from
  * the one `displayName(node)`; an EMPTY generator is flagged so the panel
- * draws it muted; a result card's `status` feeds the status dot.
+ * draws it muted. The status dot (the node status standard) is NOT decided
+ * here: a row carries what the dot needs — whether the type shows a status
+ * at all (`hasStatus`, from the manifest), the node's `lastRun`, and what the
+ * legacy read adapter read from an old status word — and the row's dot
+ * subscribes to that ONE node's run (useNodeStatus). A row never carries the
+ * raw status word.
  *
  * Budget (spec §4): ≤ 2 ms for 500 nodes — `model.ms` says what it cost;
  * the panel logs a debug line when it is over.
  */
 import { displayName } from "../canvas/displayName";
 import { getNodeType } from "../kernel/registry/nodeTypes";
+import { handleOf } from "../kernel/media/pool";
+import { statusUiFor } from "../canvas/status/statusUi";
+import { readLegacyStatus, type LegacyRead } from "../canvas/status/useNodeStatus";
+import type { StatusMode } from "../canvas/status/presentation";
 
 export interface NavNode {
   id: string;
@@ -47,8 +56,18 @@ export interface NavRow {
   derived: boolean;
   /** an empty generator — drawn muted */
   empty: boolean;
-  /** a result card's run status (queued / running / ready / failed / cancelled), else undefined */
-  status?: string;
+  /** the type can show a status (its manifest's ui.status) — only then does the row's dot subscribe to the node's run */
+  hasStatus: boolean;
+  /** the manifest's pill mode for the dot (hasStatus rows only) */
+  statusMode?: StatusMode;
+  /** the manifest's orphan rule (a card born FOR a run) */
+  orphan?: "interrupted";
+  /** the node shows usable media (the orphan rule only fires without it) */
+  hasMedia: boolean;
+  /** the node's data.lastRun, as stored (validated where it is read) */
+  lastRun?: unknown;
+  /** what the legacy read adapter read from an old status word (until the S8 migration) */
+  legacy?: LegacyRead;
   /** lowercase: name + prompt + type + file name — the search runs over this, never over React */
   haystack: string;
 }
@@ -100,6 +119,9 @@ function build(nodes: readonly NavNode[], edges: readonly NavEdge[]): NavModel {
     const prompt = typeof d.prompt === "string" ? d.prompt : "";
     const file = baseName(d.path) || (typeof d.name === "string" ? d.name : "");
     const text = typeof d.text === "string" ? d.text : "";
+    const sui = statusUiFor(type);
+    const hasStatus = sui.pill !== "none";
+    const legacy = hasStatus ? readLegacyStatus(d) : undefined;
     const row: NavRow = {
       id: n.id,
       type,
@@ -110,7 +132,12 @@ function build(nodes: readonly NavNode[], edges: readonly NavEdge[]): NavModel {
       name: dn.text,
       derived: dn.derived,
       empty: kind === "generator" && dn.derived && !prompt.trim(),
-      status: kind === "result" && typeof d.status === "string" ? d.status : undefined,
+      hasStatus,
+      ...(sui.pill !== "none" ? { statusMode: sui.pill } : {}),
+      ...(sui.orphan ? { orphan: sui.orphan } : {}),
+      hasMedia: handleOf(d as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null,
+      ...(d.lastRun !== undefined ? { lastRun: d.lastRun } : {}),
+      ...(legacy ? { legacy } : {}),
       haystack: `${dn.text} ${prompt} ${type} ${file} ${text}`.toLowerCase(),
     };
     byId.set(n.id, row);

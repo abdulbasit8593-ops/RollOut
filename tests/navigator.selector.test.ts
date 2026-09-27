@@ -1,10 +1,12 @@
 /**
  * FP1-4 — the Navigator's derived view: names from displayName, result
  * cards nested under their generator (edge or genId), canvas order kept,
- * empty generators flagged, the status dot, tokenized all-terms search over
+ * empty generators flagged, what the status dot reads (hasStatus from the
+ * manifest, lastRun, the legacy read — never the raw word), tokenized all-terms search over
  * precomputed haystacks with ancestor expansion, visible rows, memoization
  * on array identity, and the §4 budget (≤ 2 ms at 500 nodes — logged).
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildNavigator, searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavEdge, type NavNode } from "../src/navigator/selector";
 import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
@@ -38,8 +40,14 @@ describe("buildNavigator", () => {
     expect(c1.depth).toBe(1);
     expect(c1.kind).toBe("result");
     expect(c1.name.startsWith(g1.name)).toBe(true); // parent · n
-    expect(c1.status).toBe("ready");
-    expect(m.byId.get("c2")!.status).toBe("queued");
+    // the status dot (the node status standard): the row carries what the dot reads, never the raw word
+    expect(c1).toMatchObject({ hasStatus: true, statusMode: "problems" });
+    expect(c1.legacy).toBeUndefined(); // "ready" means nothing to the status (readiness is the media's)
+    expect(m.byId.get("c2")!.legacy?.lastRun).toMatchObject({ status: "interrupted" }); // a live word nobody runs reads Interrupted
+    for (const r of m.rows) expect(r).not.toHaveProperty("status");
+    expect(g1.hasStatus).toBe(false); // a generator's runs name its result cards, never itself
+    expect(m.byId.get("t")!.hasStatus).toBe(false);
+    expect(m.byId.get("a")).toMatchObject({ hasStatus: true, hasMedia: true });
     expect(m.byId.get("g2")).toMatchObject({ empty: true, derived: true, name: "Untitled image generator", depth: 0 });
     expect(m.byId.get("a")).toMatchObject({ kind: "media", name: "Beach Day.png", depth: 0 });
     expect(m.byId.get("t")).toMatchObject({ kind: "note", name: "remember the drone shot" });
@@ -132,5 +140,28 @@ describe("the §4 budget", () => {
     const s = searchNavigator(m, "drone water 42");
     expect(performance.now() - t1).toBeLessThan(50);
     expect([...s.matches]).toEqual(["g42"]);
+  });
+});
+
+describe("the status dot (the node status standard, S4)", () => {
+  it("a row carries the node's lastRun as stored and the legacy read of an old word; a stored lastRun wins over any word", () => {
+    const outcome = { status: "failed", at: 5, error: "boom" };
+    const withRun = node("w", "genImage", { status: "generating", lastRun: outcome, genId: "g1", batchId: "b", seq: 3, prompt: "p", model: "m", aspect: "1:1", name: "w" });
+    const failed = node("f", "genImage", { status: "failed", error: "quota", genId: "g1", batchId: "b", seq: 4, prompt: "p", model: "m", aspect: "1:1", name: "f" });
+    const live = node("l", "genImage", { status: "generating", runId: "run_x", genId: "g1", batchId: "b", seq: 5, prompt: "p", model: "m", aspect: "1:1", name: "l" });
+    const m = buildNavigator([G1, withRun, failed, live], []);
+    expect(m.byId.get("w")).toMatchObject({ lastRun: outcome });
+    expect(m.byId.get("w")!.legacy).toBeUndefined(); // a lastRun exists: the old word is never read
+    expect(m.byId.get("f")!.legacy).toEqual({ lastRun: { status: "failed", at: 0, error: "quota" } });
+    expect(m.byId.get("l")!.legacy).toMatchObject({ lastRun: { status: "interrupted" }, yieldsTo: "run_x" }); // a stamped live word yields to its run
+    expect(m.byId.get("f")!.hasMedia).toBe(false);
+  });
+
+  it("no infinite animation on Navigator rows (R7: status never animates on a repeated row; nav-pulse is gone)", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).not.toContain("nav-pulse");
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    const animated = rules.filter(([, , body]) => /animation\s*:[^;]*infinite/.test(body)).map(([, sel]) => sel.trim());
+    expect(animated.filter((sel) => /\.navp-|\.nav-row|\.navp/.test(sel))).toEqual([]);
   });
 });

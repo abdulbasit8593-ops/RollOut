@@ -29,7 +29,7 @@ import { canvasStore } from "../src/state/canvasStore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { manifest, activate } from "../src/plugins/python-models";
 import { TRANSCRIBE_RUN } from "../src/plugins/python-models/executor";
-import { runStatusText } from "../src/plugins/processes/ProcessesView";
+import { runStatusPresentation } from "../src/canvas/status/presentation";
 import "../src/canvas/nodeManifests";
 
 const doc = (): CanvasDoc => ({ schemaVersion: SCHEMA_VERSION, id: "c-q", name: "q", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
@@ -115,11 +115,12 @@ describe("the worker's started line moves a transcription from Queued to Running
     const r2 = runs.activeForNode("t2")!;
     expect(r1).toMatchObject({ status: "queued", lane: "worker:python-worker", verb: "Transcribing" });
     expect(r2).toMatchObject({ status: "queued", lane: "worker:python-worker", ahead: 1 });
-    expect(runStatusText(r2)).toBe("queued · 1 ahead");
-    expect(runStatusText(r1)).toBe("queued"); // first in the lane: nothing ahead
+    expect(runStatusPresentation(r2).label).toBe("Queued · 1 ahead");
+    expect(runStatusPresentation(r1).label).toBe("Queued"); // first in the lane: nothing ahead
     // the worker takes the first task: Running; the second still waits behind it
     t.emit({ type: "started", taskId: a.taskId });
     expect(runs.activeForNode("t1")?.status).toBe("running");
+    expect(runStatusPresentation(runs.activeForNode("t1")!).label).toBe("Transcribing"); // the run's verb, not "Running"
     expect(runs.activeForNode("t2")).toMatchObject({ status: "queued", ahead: 1 });
     t.emit({ type: "progress", taskId: a.taskId, pct: 40, note: "transcribing" });
     t.emit({ type: "result", taskId: a.taskId, ok: true, value: words });
@@ -128,7 +129,7 @@ describe("the worker's started line moves a transcription from Queued to Running
     // the first left the lane: the second is next — still QUEUED until its own started line
     expect(runs.activeForNode("t2")).toMatchObject({ status: "queued" });
     expect(runs.activeForNode("t2")?.ahead ?? 0).toBe(0);
-    expect(runStatusText(runs.activeForNode("t2")!)).toBe("queued");
+    expect(runStatusPresentation(runs.activeForNode("t2")!).label).toBe("Queued");
     t.emit({ type: "started", taskId: b.taskId });
     t.emit({ type: "started", taskId: b.taskId }); // a repeated line is harmless
     expect(runs.activeForNode("t2")?.status).toBe("running");

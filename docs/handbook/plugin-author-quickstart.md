@@ -72,13 +72,13 @@ The host exposes its own React instance (components must use the SAME React the 
 
 ```js
 export function activate(ctx) {
-  const { h } = globalThis.BCV; // { apiVersion, React, h: createElement, Fragment, useMediaUrl }
+  const { h } = globalThis.BCV; // { apiVersion, React, h: createElement, Fragment, useMediaUrl, useNodeStatus }
   const HelloTab = () => h("div", { style: { padding: 16 } }, "Hello from a plugin tab");
   ctx.tabs.add({ id: "hello", title: "Hello", order: 35, scope: "global", component: HelloTab });
 }
 ```
 
-Declare the tab in `contributes.tabs` too — the manifest is the promise, `activate` keeps it. `icon` is a lucide icon NAME from the host's set (e.g. `Puzzle`). `BCV.useMediaUrl(handle)` is the app's media URL hook (the same function `ctx.media.useUrl` hands core plugins), so a tab can show a clip's picture through the media plane without touching bytes. The `BCV` object is frozen — a plugin cannot swap the host's React from under the app.
+Declare the tab in `contributes.tabs` too — the manifest is the promise, `activate` keeps it. `icon` is a lucide icon NAME from the host's set (e.g. `Puzzle`). `BCV.useMediaUrl(handle)` is the app's media URL hook (the same function `ctx.media.useUrl` hands core plugins), so a tab can show a clip's picture through the media plane without touching bytes. `BCV.useNodeStatus(nodeId, lastRun?)` is one card's status view (its live run from the kernel registry, else its `lastRun`), re-rendering only when that card's run changes. The `BCV` object is frozen — a plugin cannot swap the host's React from under the app.
 
 ## What ctx offers
 

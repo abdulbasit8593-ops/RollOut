@@ -2,7 +2,7 @@
  * The pending-work stream. Ingest probes and generation jobs announce
  * `work.pendingChanged { delta, reason }` here; ONE adapter (appStore.ts,
  * installed at module evaluation) folds the deltas into the `queuePending`
- * counter the StatusBar and EmptyHint read. Delivery is SYNCHRONOUS on
+ * counter the shell bar and EmptyHint read. Delivery is SYNCHRONOUS on
  * purpose: the counter it replaced (`bumpQueue`) was synchronous, and tests
  * read `queuePending` right after an await (flowEngine.test.ts).
  */

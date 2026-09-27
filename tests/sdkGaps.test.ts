@@ -127,5 +127,6 @@ describe("ctx.media.useUrl + the sugar registrations + the SDK global", () => {
     expect(ctx2!.media.useUrl({ src: "blob", key: "poster:x" })).toBeNull();
     installSdkGlobal();
     expect(typeof globalThis.BCV?.useMediaUrl).toBe("function");
+    expect(typeof globalThis.BCV?.useNodeStatus).toBe("function"); // the node status standard: one card's status, read per node
   });
 });

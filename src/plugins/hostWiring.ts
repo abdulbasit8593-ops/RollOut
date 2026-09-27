@@ -2,13 +2,15 @@
  * App-side wiring of the plugin host (Phase 7, J15): the kernel host gets its
  * adapters here — the bus, the hub, the run registry, the media service, the
  * settings service, the Terminal as the log sink, `useApp.toast`, the blob
- * store, the node component registry and the KernelApi picks. The two
+ * store, the node component registry and the KernelApi picks — and it arms
+ * the stale ticker (a 15 s refreshStale that exists only while runs do). The two
  * unconverted core tabs (Documents, Canvas) are registered here as
  * `core` contributions so the TopBar renders every tab from one list.
  */
 import { commandBus } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
 import { runRegistry } from "../kernel/runs/runRegistry";
+import { armStaleTicker } from "../canvas/status/staleTicker";
 import { mediaService } from "../kernel/media/mediaService";
 import { useMediaUrl } from "../media/useMediaUrl";
 import { createPluginHost, type PluginHost } from "../kernel/plugins/host";
@@ -72,6 +74,10 @@ export const pluginHost: PluginHost = createPluginHost({
     invalidate: invalidateNodeTypesTable,
   },
 });
+
+// the node status standard: "stalled" is derived at read time — the app refreshes it every 15 s, and only while
+// the registry has an active run (an empty registry holds no timer)
+armStaleTicker({ registry: runRegistry, hub: eventHub });
 
 // gen.run hands a plugin node type with an executor to the host (J13) — the registry only knows this function
 configureExecutorRunner((node) => pluginHost.executeNode(node));

@@ -307,7 +307,7 @@ export const useApp = create<AppState>((set) => ({
 }));
 
 // The one adapter between the kernel's work stream and the UI counter
-// (StatusBar "processing N…", EmptyHint). Installed HERE, at module
+// (the shell bar's "processing N…", EmptyHint). Installed HERE, at module
 // evaluation, because every test that generates or ingests imports this
 // store — there is no kernel bootstrap in vitest (Phase 3). Clamped at 0 (C27).
 eventHub.on("work.pendingChanged", (e) => {
