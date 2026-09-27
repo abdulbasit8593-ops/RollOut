@@ -1025,7 +1025,8 @@ async function checkStatus(id) {
     running.pill?.text === "Smoking 42%" && running.pill.bar && running.pill.tone === "busy" && running.dot?.tone === "busy" && running.dot.anim === "none" && running.chip === "1 running" &&
     after.chip === null;
   record("status", "live-run", ok, `queued ${JSON.stringify(queued)} | running ${JSON.stringify(running)} | after ${JSON.stringify(after)}`);
-  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, ${JSON.stringify({ lastRun: before.lastRun ?? undefined })})`);
+  // JSON drops an undefined value: spell it, so a card that had no lastRun loses the injected one
+  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, { lastRun: ${before.lastRun ? JSON.stringify(before.lastRun) : "undefined"} })`);
   await clearSelection();
 }
 

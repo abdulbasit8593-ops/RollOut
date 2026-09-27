@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { ID_PREFIXES, newId } from "./ids";
 import { KernelError } from "./errors";
+import { NodeStatusSchema } from "./status";
 
 export const EVENT_NAMES = [
   "command.dispatched",
@@ -89,7 +90,7 @@ export type EventCtx = z.infer<typeof EventCtxSchema>;
  */
 export const NodeStatusChangedPayloadSchema = z.object({
   nodeId: z.string().describe("the card whose status moved"),
-  status: z.string().describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted)"),
+  status: NodeStatusSchema.describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted) - never an old card word (SCHEMA_VERSION 13 retired them)"),
   runId: z.string().optional().describe("the run behind the move"),
   recorded: z.boolean().optional().describe("true = lastRun is already written (the settle); false = a live registry transition"),
 });

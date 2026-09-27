@@ -158,6 +158,9 @@ describe("protocol/status — the node status vocabulary (node standard S1)", ()
     expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: "queued", runId: "run_1", recorded: false }).success).toBe(true);
     expect(NodeStatusChangedPayloadSchema.parse({ nodeId: "n", status: "running", genId: "g", batchId: "b" })).toEqual({ nodeId: "n", status: "running" });
     expect(NodeStatusChangedPayloadSchema.safeParse({ status: "queued" }).success).toBe(false);
+    // the status is a NodeStatus: an old card word (generating, ready, error, processing) is refused since S8
+    for (const word of ["generating", "ready", "error", "processing"]) expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: word }).success, word).toBe(false);
+    for (const s of NODE_STATUSES) expect(NodeStatusChangedPayloadSchema.safeParse({ nodeId: "n", status: s }).success, s).toBe(true);
     expect(() => assertPayloadSerializable({ nodeId: "n", status: "done", runId: "run_1", recorded: true })).not.toThrow();
   });
 
