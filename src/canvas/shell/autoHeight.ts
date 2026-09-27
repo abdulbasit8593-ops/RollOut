@@ -57,6 +57,11 @@ function flush(): void {
 /** Commit a live auto card's measured content height (whole card, canvas px) — deferred while a gesture runs. */
 export function commitAutoHeight(id: string, contentH: number): void {
   pending.set(id, contentH);
+  schedule();
+}
+
+/** flush now, else wait for the gesture to end — and wait again if one is still running then (a height is never dropped) */
+function schedule(): void {
   if (!busy()) {
     flush();
     return;
@@ -66,7 +71,7 @@ export function commitAutoHeight(id: string, contentH: number): void {
     if (s.interacting) return;
     off();
     waiting = null;
-    flush();
+    if (pending.size > 0) schedule();
   });
   waiting = off;
 }

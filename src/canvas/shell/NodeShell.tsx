@@ -182,8 +182,9 @@ function NodeShellInner(p: NodeProps) {
     <div
       className={`ns ns-h-${variant}${live.live ? " is-live" : ""}${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}`}
       style={manifest ? undefined : { width: box.w, height: box.h }}
+      {...hoverHandlers /* on the ROOT: the badges and ports are siblings of .ns-card, and reaching for one must not end the hover that shows it */}
     >
-      <div className="ns-card" ref={cardRef} style={cardStyle} {...hoverHandlers}>
+      <div className="ns-card" ref={cardRef} style={cardStyle}>
         {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} />}
         {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} />}
         {(Live || Still) && (
