@@ -155,7 +155,7 @@ Read top to bottom; the first "no" wins.
 8. The port must exist, must not be `system`, must accept the source type (`compatible(portType, sourceType)`: equal, or the port's union lists it), and its `predicate` (if any) must be registered and say yes.
 9. Kind `ref`; `slot` is the port's `slot` from the manifest.
 
-`isValidConnection(conn, nodes)` returns `verdict.valid`; `verdictFor(conn, nodes)` returns the whole verdict (`canvas.connect` throws its `reason` as `REJECTED`); `buildEdgeForConnection(conn, nodes)` turns a valid verdict into the edge (`{ kind: "note" }` or `{ kind: "ref", slot, deletable: true, tone: "normal" }` — `tone` is the wire's colour state: normal, accent for a picked result, dim for an unpicked one). `resultEdge` / `refEdge` build the two edge shapes for code paths. **Mode-gating** (which handles glow right now in Frames vs Ingredients mode) is a UI affordance in `VideoGenNode`, not a rule here — programmatic wiring stays mode-agnostic.
+`isValidConnection(conn, nodes)` returns `verdict.valid`; `verdictFor(conn, nodes)` returns the whole verdict (`canvas.connect` throws its `reason` as `REJECTED`); `buildEdgeForConnection(conn, nodes)` turns a valid verdict into the edge (`{ kind: "note" }` or `{ kind: "ref", slot, deletable: true, tone: "normal" }` — `tone` is the wire's colour state: normal, accent for a picked result, dim for an unpicked one). `resultEdge` / `refEdge` build the two edge shapes for code paths. **Mode-gating** (which ports are connectable right now in Frames vs Ingredients mode) is a UI affordance of the video generator's manifest (`ui.ports.*.activeWhen` ghosts), not a rule here — programmatic wiring stays mode-agnostic.
 
 ## Legal connections (from the manifests)
 
