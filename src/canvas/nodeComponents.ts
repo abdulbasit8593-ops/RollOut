@@ -20,13 +20,16 @@ import type { NodeProps } from "@xyflow/react";
 import { listNodeTypes, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
 import { rendersOnShell } from "./createNode";
 import { NodeShell } from "./shell/NodeShell";
+import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "./shell/types";
 import { log } from "../plugins/terminal/store";
 import { AssetNode } from "./nodes/AssetNode";
-import { UnknownNode } from "./nodes/UnknownNode";
+import { UnknownLive } from "./nodes/UnknownNode";
+import { UnknownStill } from "./nodes/UnknownStill";
 import { GenImageNode } from "./nodes/GenImageNode";
 import { GenVideoNode } from "./nodes/GenVideoNode";
 import { ImageGenNode } from "./nodes/ImageGenNode";
 import { TextNode } from "./nodes/TextNode";
+import { NoteStill } from "./nodes/NoteStill";
 import { VideoGenNode } from "./nodes/VideoGenNode";
 
 type NodeComponent = ComponentType<NodeProps>;
@@ -79,8 +82,10 @@ export function nodeTypesTable(): Record<string, NodeComponent> {
   if (tableVersion !== version) {
     // I20 (FP1-1): React Flow uses `default` for any type absent from this
     // table — a node whose plugin is disabled renders the data-preserving
-    // placeholder instead of crashing or vanishing.
-    const next: Record<string, NodeComponent> = { default: UnknownNode as NodeComponent };
+    // placeholder instead of crashing or vanishing. Since F1 that is the node
+    // shell's placeholder path (the stored box, ports from its stored edges,
+    // the UnknownStill / UnknownLive bodies).
+    const next: Record<string, NodeComponent> = { default: NodeShell as NodeComponent };
     for (const m of listNodeTypes()) {
       if (rendersOnShell(m)) {
         // the node standard: the shell draws the card; ui.component is its LIVE body (a still-only card may have none yet)
@@ -111,10 +116,15 @@ export function subscribeNodeComponents(cb: () => void): () => void {
 // render as I20 placeholders while Settings says "active".
 onNodeTypesChanged(bump);
 
-// the six core components, under the names the core manifests use
+// the core components, under the names the core manifests use (a card on the
+// shell registers its LIVE body under ui.component and its STILL under ui.still)
 registerNodeComponent("AssetNode", AssetNode);
 registerNodeComponent("ImageGenNode", ImageGenNode);
 registerNodeComponent("VideoGenNode", VideoGenNode);
 registerNodeComponent("GenImageNode", GenImageNode);
 registerNodeComponent("GenVideoNode", GenVideoNode);
 registerNodeComponent("TextNode", TextNode);
+registerNodeComponent("NoteStill", NoteStill);
+// the I20 placeholder's bodies (the shell draws a node whose type is not registered)
+registerNodeComponent(PLACEHOLDER_STILL, UnknownStill);
+registerNodeComponent(PLACEHOLDER_LIVE, UnknownLive);

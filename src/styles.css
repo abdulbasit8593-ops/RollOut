@@ -263,7 +263,6 @@ kbd {
 /* 2026-09-17: ONE selection highlight for every card — drawn on React Flow's node element, so every node type (media, generators, the
    Audio card, the transcriber, the sequence card, notes) shows the same ring; the per-type rings below it are gone */
 .react-flow__node.selected { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-card); }
-.react-flow__node.selected.react-flow__node-text { border-radius: var(--radius); }
 
 /* ------------------------------------------------------------------ */
 /* Asset node cards                                                    */
@@ -1636,12 +1635,6 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
 
 /* per-type selection colors — image family = violet, video family = teal
    (generators, their results, and uploaded assets of each kind) */
-/* I20 (FP1-1): the missing-plugin placeholder — data preserved, honestly plain */
-.unknown-card { min-width: 180px; max-width: 320px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 8px; background: var(--panel); color: var(--text-dim); }
-.unknown-type { font-family: var(--font-mono); font-size: 12px; color: var(--text); margin-bottom: 6px; }
-.unknown-hint { font-size: 11px; color: var(--text-faint); line-height: 1.4; }
-.unknown-open { display: inline; padding: 0; border: none; background: none; color: var(--accent); font-size: 11px; cursor: pointer; text-decoration: underline; }
-.unknown-card .unknown-handle { opacity: 0; pointer-events: none; } /* edges keep drawing; the ports are not offered */
 
 /* v6 (FP1-1): React Flow writes the raw dotted type into the class, so the
    generator selectors are dot-escaped (.react-flow__node-flow\.imageGen) */
@@ -1665,27 +1658,6 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
   padding: 18px !important;
   margin: -18px 0 0 -18px !important;
   border-radius: 12px;
-}
-
-/* text note node */
-.text-node {
-  width: 220px; border-radius: 11px; overflow: visible; position: relative;
-  background: #241d0e; border: 1px solid #7a6428;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-}
-.text-node-head {
-  display: flex; align-items: center; gap: 6px; padding: 6px 9px 2px;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--note);
-}
-.text-node-body {
-  display: block; width: 100%; border: 0; outline: none; background: transparent; resize: none;
-  color: #f5e9c8; font-size: 12.5px; line-height: 1.55; padding: 4px 10px 10px; min-height: 44px;
-  overflow: hidden;
-}
-.text-node-handle {
-  width: 10px !important; height: 10px !important; background: var(--note) !important;
-  border: 2px solid #241d0e !important; right: -6px !important;
 }
 
 /* the note anchor every node carries (subtle until targeted) */
@@ -3294,12 +3266,17 @@ body.has-canvas-timeline .dock { display: none; }
 /* them. The level of detail is .react-flow.lod-low (shell/lod.ts).    */
 /* ================================================================== */
 .ns { position: relative; width: 100%; height: 100%; }
-.ns-card { position: relative; width: 100%; height: 100%; overflow: hidden; contain: strict; border-radius: var(--radius-card); background: var(--avg, var(--card-fallback)); }
-.ns-card::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid var(--border-strong); border-radius: inherit; pointer-events: none; }
-.ns.is-placeholder .ns-card::after { border-style: dashed; }
+/* the card's hairline is its own BORDER, painted before its layers so none can cover it (a z-indexed ::after over every card cost
+   the pan / zoom frames about 10 % at 400 cards: one more out-of-order paint layer per card). The layers keep the BOX's
+   coordinates (the body rect, the header bar): each is pulled out by the border's width, and the padding-box clip hides that
+   outer pixel under the hairline, exactly where the old overlay border covered it */
+.ns-card { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; contain: strict; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--avg, var(--card-fallback)); }
+.ns-card > * { margin: -1px; }
+.ns.is-placeholder .ns-card { border-style: dashed; }
 .ns.is-dimmed .ns-card { filter: grayscale(0.9); opacity: 0.55; }
 .ns-legacy > .ns-card { background: transparent; }
-.ns-legacy > .ns-card::after { content: none; }
+.ns-legacy > .ns-card { border: 0; }
+.ns-legacy > .ns-card > * { margin: 0; }
 .ns-legacy > .react-flow__handle.port-in, .ns-legacy > .react-flow__handle.port-out { opacity: 1; } /* a legacy card has no live tier: its ports always show */
 /* the one selection ring: a gap, then a 2 px line; no focus or outline rule can cancel it (nodesFocusable is off) */
 .react-flow__node.selected > .ns::after { content: ""; position: absolute; inset: calc(-1 * (var(--ring-gap) + 2px)); border: 2px solid var(--accent); border-radius: calc(var(--radius-card) + var(--ring-gap) + 2px); pointer-events: none; }
@@ -3356,6 +3333,20 @@ body.has-canvas-timeline .dock { display: none; }
 .react-flow__handle.port-in.is-connected, .react-flow__handle.port-out.is-connected, .ns.is-live .port-in, .ns.is-live .port-out, .react-flow.connecting .port-in { opacity: 1; }
 .port-cap { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .port-out > .port-cap { left: auto; right: 16px; }
+/* the text note (nodes/TextNode.tsx live, nodes/NoteStill.tsx still): ONE type metric for both tiers (NOTE_LINE_PX / NOTE_PAD_Y), a note-tinted card */
+.ns-card[data-tone="note"] { background: color-mix(in srgb, var(--note) 8%, var(--panel)); border-color: color-mix(in srgb, var(--note) 45%, transparent); }
+.ns-card[data-tone="note"] > .ns-head-bar { background: color-mix(in srgb, var(--note) 14%, var(--panel)); border-bottom-color: color-mix(in srgb, var(--note) 30%, transparent); }
+.ns-head-bar[data-tone="note"] .ns-head-icon { color: inherit; }
+.note-text, .ns-still-text.note-text { padding: 4px 10px; font-size: 12.5px; line-height: 18px; color: var(--text); }
+.ns-still-text.note-text.is-muted, .note-input::placeholder { color: var(--text-faint); }
+.note-live { display: block; }
+.note-input { display: block; width: 100%; box-sizing: border-box; margin: 0; border: 0; outline: none; background: transparent; resize: none; font-family: inherit; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the I20 placeholder rides React Flow's `default` lane, whose built-in default-node look (10 px padding, 150 px width, border, shadows) is not ours: the shell's box is the card */
+.react-flow .react-flow__node.react-flow__node-default { padding: 0; width: auto; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; text-align: inherit; }
+.react-flow .react-flow__node.react-flow__node-default.selectable:hover, .react-flow .react-flow__node.react-flow__node-default.selectable.selected, .react-flow .react-flow__node.react-flow__node-default.selectable:focus-visible { box-shadow: none; }
+/* the I20 placeholder's body (nodes/UnknownStill.tsx, nodes/UnknownNode.tsx): data preserved, honestly plain */
+.unknown-body { padding: 8px 10px; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
+.unknown-open { display: inline; padding: 0; border: none; background: none; color: var(--accent); font-size: 11.5px; cursor: pointer; text-decoration: underline; }
 /* the card popover (NodePopover.tsx): a portal into .canvas-stage-main */
 .ns-popover { position: absolute; z-index: 30; min-width: 160px; max-width: 320px; padding: 4px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); }
 /* the level of detail: below the settled 0.25 zoom a card is its box, its ring and its colour (the picture turns to its colour tier by itself) */

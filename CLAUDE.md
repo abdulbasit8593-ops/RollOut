@@ -87,7 +87,7 @@
   flow.imageGen/flow.videoGen (SCHEMA_VERSION 6 — the first REWRITING
   migration; the old ids are one-version registry ALIASES and the zod enums
   accept both, so old recipes replay; new code uses canonical ids only, F1);
-  the node-types table serves `default` → UnknownNode (I20); a provider's
+  the node-types table serves `default` → the node shell's placeholder path (I20); a provider's
   settings live under ITS plugin id (legacy kernel.flow* carried over
   copy-if-absent via settingsService.rawStored — a legacy testMode=false is
   never carried); plugin registrations live in activate() via arm functions
@@ -629,9 +629,15 @@
   literals; never add a new size literal for a declared type.
 - The node shell (the canvas rebuild, step N3): `src/canvas/shell/` draws
   every card whose manifest declares `ui.size` AND `ui.header`
-  (`nodeTypesTable` routes by `rendersOnShell`; no bundled type yet — each
-  family step moves one and removes its row from LEGACY_UNTIL_FAMILY in
-  tests/nodeStandard.manifest.test.ts). Its `ui.component` / `ui.still` are
+  (`nodeTypesTable` routes by `rendersOnShell`; each family step moves one
+  and removes its row from LEGACY_UNTIL_FAMILY in
+  tests/nodeStandard.manifest.test.ts — on it so far: the text note and the
+  I20 placeholder, which is `default`). The text note (F1) is the ONE
+  measured type (`auto` {220, 72..480}; its live body's root sizes to its
+  content) and its text commits `canvas.setNodeParams { text }` once per
+  typing pause / blur through `useDraft` (src/ui/useDraft.ts) — one pause =
+  one undo step; never a store write per keystroke. A placeholder's ports
+  are the handles its stored edges name, never connectable. Its `ui.component` / `ui.still` are
   the LIVE / STILL bodies (`BodyProps` / `LiveBodyProps`, shell/types.ts). A
   still is PURE and lives in a still-only file (`*Still.tsx`; no store
   import, no hook but useMemo, no input or player —

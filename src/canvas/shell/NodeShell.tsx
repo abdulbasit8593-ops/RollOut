@@ -6,7 +6,8 @@
  * Flow's handles always come from one `portLayout`).
  *
  *   .ns                    the React Flow box IS the card (100 % of it); the ring is its ::after
- *     .ns-card             clips, `contain: strict`, the average colour behind everything
+ *     .ns-card             clips, `contain: strict`, the average colour behind everything; its hairline is its
+ *                          own 1 px border (its layers keep the box's coordinates; the clip hides their outer pixel)
  *       .ns-head (bar)     icon, title, chips, status pill (Header.tsx)
  *       .card-media        the picture / hover video / waveform (CardMedia — a SHELL layer:
  *                          a still ↔ live swap never remounts the picture)
@@ -36,6 +37,7 @@ import { bodyRect, HEADER_BAR_H, portLayout, portLayoutForHandles, sizeFor, UNKN
 import { getNodeType } from "../../kernel/registry/nodeTypes";
 import { handleOf } from "../../kernel/media/pool";
 import { useNodeFacts } from "../../state/useCanvasIndex";
+import { canvasIndex } from "../../state/canvasIndex";
 import { CardMedia } from "../../media/card/CardMedia";
 import { cardMediaOf } from "../../media/card/cardMediaOf";
 import { cardHover } from "../../media/card/cardHover";
@@ -54,11 +56,9 @@ import { DEFAULT_LIVE_ON, setNodeEditing, useLive, type LiveCause } from "./node
 import { PlaceholderStill, stillComponent } from "./stillBodies";
 import { PLACEHOLDER_NODE_ICON } from "./icons";
 import { commitAutoHeight, isAutoSized } from "./autoHeight";
-import type { BodyProps, LiveBodyProps } from "./types";
+import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL, type BodyProps, type LiveBodyProps } from "./types";
 
-/** the component names a placeholder card's bodies register under (F1 provides them) */
-export const PLACEHOLDER_STILL = "UnknownStill";
-export const PLACEHOLDER_LIVE = "UnknownLive";
+export { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "./types";
 
 type Data = Record<string, unknown>;
 
@@ -68,6 +68,15 @@ const positive = (v: unknown): v is number => typeof v === "number" && Number.is
 export function shellBox(m: NodeTypeManifest | undefined, data: Data, width: unknown, height: unknown): Box {
   if (positive(width) && positive(height)) return { w: width, h: height };
   return (m && sizeFor(m, data)) ?? { w: UNKNOWN_BOX.w, h: UNKNOWN_BOX.h };
+}
+
+/**
+ * The node's STORED type. React Flow renders a type absent from its table through the `default` lane and passes
+ * `type: "default"`, so the I20 placeholder reads the real id from the graph index (read, not subscribed: a
+ * node's type never changes under its id) — its header names the missing type, never "default".
+ */
+export function storedTypeOf(id: string, type: string | undefined): string | undefined {
+  return type === "default" ? (canvasIndex.current().nodeById.get(id)?.type ?? type) : type;
 }
 
 /** The manifest this card renders from, re-read when a plugin (un)registers a type or a component. */
@@ -88,7 +97,8 @@ function LiveHost({ Live, props, enteredBy }: { Live: ComponentType<LiveBodyProp
 }
 
 function NodeShellInner(p: NodeProps) {
-  const { id, type, selected, dragging, width, height } = p;
+  const { id, selected, dragging, width, height } = p;
+  const type = storedTypeOf(id, p.type);
   const data = p.data as Data;
   const m = useManifest(type);
   const onShell = rendersOnShell(m);
@@ -132,6 +142,7 @@ function NodeShellInner(p: NodeProps) {
 
   // the one measured size: an `auto` card's live body reports its content height (never while still)
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const auto = !!manifest && isAutoSized(type, data);
   useEffect(() => {
     if (!live.live || !auto || typeof ResizeObserver === "undefined") return;
@@ -153,7 +164,6 @@ function NodeShellInner(p: NodeProps) {
   }, [live.live, auto, id, body.y]);
 
   // dev only: a card whose content overflows its declared box is narrated once (the box is the card)
-  const cardRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!import.meta.env.DEV || !live.live) return;
     const raf = requestAnimationFrame(() => {
@@ -177,6 +187,8 @@ function NodeShellInner(p: NodeProps) {
     ["--body-h" as string]: `${body.h}px`,
   };
   const placeholderIcon = manifest ? undefined : PLACEHOLDER_NODE_ICON;
+  const headTone = manifest?.ui.header?.tone;
+  const tone = headTone && headTone !== "default" ? headTone : undefined; // a note-toned header tints the whole card (styles.css)
 
   return (
     <div
@@ -184,7 +196,7 @@ function NodeShellInner(p: NodeProps) {
       style={manifest ? undefined : { width: box.w, height: box.h }}
       {...hoverHandlers /* on the ROOT: the badges and ports are siblings of .ns-card, and reaching for one must not end the hover that shows it */}
     >
-      <div className="ns-card" ref={cardRef} style={cardStyle}>
+      <div className="ns-card" ref={cardRef} style={cardStyle} data-tone={tone}>
         {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} />}
         {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} />}
         {(Live || Still) && (

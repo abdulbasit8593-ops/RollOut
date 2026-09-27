@@ -32,7 +32,7 @@ import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
 import { capacityConflicts, defaultsFor, onNodeTypesChanged, resolveNodeTypeId } from "../kernel/registry/nodeTypes";
-import { normalizeNodes, rederiveChanged, stripDerived, withDataPatch, withGeometry } from "../canvas/createNode";
+import { createNode, normalizeNodes, rederiveChanged, stripDerived, withDataPatch, withGeometry } from "../canvas/createNode";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -290,15 +290,10 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     addTextNode: (pos) => {
       get().snapshot();
-      const node: Node = {
-        id: newId("text"),
-        type: "text",
-        position: cascadeFrom(pos, get().nodes),
-        data: { text: "" },
-        selected: true,
-      };
+      // F1: the note's box, ports and defaults ({ text: "" }) come from its manifest (auto height: minH until the shell measures it)
+      const node = createNode("text", cascadeFrom(pos, get().nodes), {}, { selected: true });
       set((s) => ({
-        nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), withGeometry(node)],
+        nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node],
       }));
       return node.id;
     },

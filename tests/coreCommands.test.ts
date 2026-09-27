@@ -179,7 +179,7 @@ describe("core commands behave (live canvasStore, probes forced open)", () => {
     expect((await open.dispatch("canvas.setNodeParams", { nodeIds: [nodeId], patch: { batch: 3 } })).ok).toBe(true);
     const n = () => canvasStore.getState().nodes.find((x) => x.id === nodeId)!.data as { prompt: string; batch: number };
     expect(n()).toMatchObject({ prompt: "hello", batch: 3 });
-    const u = await open.dispatch("canvas.undo"); // undoes the prompt commit (setNodeParams never snapshots — today's behaviour)
+    const u = await open.dispatch("canvas.undo"); // undoes the prompt commit (a settings patch never snapshots; only a changed note text does)
     expect(u).toMatchObject({ ok: true, value: { applied: true } });
     expect(n().prompt).toBe("");
     const bad = await open.dispatch("canvas.setNodeParams", { nodeIds: [nodeId], patch: { status: "ready" } });

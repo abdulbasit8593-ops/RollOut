@@ -18,6 +18,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { armBundledNodeTypes, type ArmedBundle } from "./fixtures/bundledNodeTypes";
+import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "../src/canvas/shell/types";
 
 const RAW = import.meta.glob(["/src/canvas/nodes/**/*.{ts,tsx}", "/src/canvas/shell/**/*.{ts,tsx}", "/src/plugins/*/nodes/**/*.{ts,tsx}", "/src/plugins/sequence-node/**/*.{ts,tsx}"], {
   query: "?raw",
@@ -136,7 +137,9 @@ afterAll(async () => {
   await bundle.disarm();
 });
 
-const liteOf = (b: ArmedBundle): TypeLite[] => b.manifests.map((m) => ({ id: m.id, sized: !!m.ui.size, names: [m.ui.component, ...(m.ui.still ? [m.ui.still] : [])] }));
+/** the I20 placeholder's bodies are always on the shell (they have no manifest, so no type names them) */
+const PLACEHOLDER: TypeLite = { id: "(I20 placeholder)", sized: true, names: [PLACEHOLDER_STILL, PLACEHOLDER_LIVE] };
+const liteOf = (b: ArmedBundle): TypeLite[] => [...b.manifests.map((m) => ({ id: m.id, sized: !!m.ui.size, names: [m.ui.component, ...(m.ui.still ? [m.ui.still] : [])] })), PLACEHOLDER];
 
 describe("the node standard's grep ratchet (real sources)", () => {
   it("every checked card file keeps the rules; the shell folder is always checked", () => {
@@ -144,6 +147,8 @@ describe("the node standard's grep ratchet (real sources)", () => {
     expect(r.unlocated, "a sized type's body must be exported under its manifest name by a card file").toEqual([]);
     expect(r.violations).toEqual([]);
     for (const f of Object.keys(RAW).filter((x) => x.startsWith(SHELL_DIR))) expect(r.checked).toContain(f);
+    // F1: the text note and the I20 placeholder are on the shell, so their files left the exempt list for good
+    for (const f of ["TextNode.tsx", "NoteStill.tsx", "UnknownNode.tsx", "UnknownStill.tsx"]) expect(r.checked).toContain(`/src/canvas/nodes/${f}`);
   });
 
   it("EVERY bundled type's body is found in the scanned card folders, so the ratchet grips it the moment its manifest declares ui.size", () => {

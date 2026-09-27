@@ -16,7 +16,8 @@
  *   keeps its anchor, so an edge keeps drawing) but NOT mounted: nothing can
  *   connect to it, and a still card stays within its DOM budget. A SYSTEM
  *   port (result edges, kernel-owned) mounts only while an edge uses it, and
- *   is never connectable.
+ *   is never connectable. A placeholder's ports (an unknown type, I20: the
+ *   handles its stored edges name) only anchor those edges — never connectable.
  * - A port with `ui.ports[id].click` dispatches that command on click (I18),
  *   with the node id in `nodeParam`; its caption shows on live cards only.
  */
@@ -82,7 +83,7 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
             type={p.direction === "in" ? "target" : "source"}
             position={SIDE[p.side]}
             className={cls}
-            isConnectable={!p.system}
+            isConnectable={!p.system && !!manifest /* a placeholder's ports only anchor its stored edges: nothing connects to an unknown type (I20) */}
             style={{ left: p.x, top: p.y, ["--port-c" as string]: portColor(p.dataType) }}
             title={labels.get(`${p.direction}:${p.id}`)}
             // only a click port replaces React Flow's own click (click-to-connect stays on every other port)

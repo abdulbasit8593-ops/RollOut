@@ -20,6 +20,10 @@ import type { NodeRunView } from "../../kernel/runs/nodeView";
 import type { NodeFacts } from "../../state/canvasIndex";
 import type { LiveCause } from "./nodeLive";
 
+/** the component names a placeholder card's bodies register under (a node whose type is not registered, I20; src/canvas/nodes/UnknownStill.tsx / UnknownNode.tsx) */
+export const PLACEHOLDER_STILL = "UnknownStill";
+export const PLACEHOLDER_LIVE = "UnknownLive";
+
 export interface BodyProps<D = Record<string, unknown>> {
   id: string;
   type: string;

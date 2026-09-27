@@ -1,5 +1,7 @@
 /**
- * The four CORE node types as manifests (Phase 6, P6.3/H4/H6/H7; FP1-1 moved
+ * The four CORE node types as manifests (the text note declares its card —
+ * size, header, status — and renders on the node shell; the others follow in
+ * their own family steps) (Phase 6, P6.3/H4/H6/H7; FP1-1 moved
  * the two GENERATORS out — they are built by the gen-kit factory from the
  * provider's catalog and registered by `google-flow-nodes/nodes.ts` as
  * `flow.imageGen`/`flow.videoGen`, with the old ids as one-version aliases).
@@ -72,8 +74,18 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       description: "A sticky note. Drag from its edge onto any other node to attach it; it never changes what that node does.",
       paramsHint: "data.text (string); created by canvas.addTextNote.",
     },
-    // FP1-5: the Note button of the dock
-    ui: { component: "TextNode", minimapColor: "#2dd4bf", dock: { icon: "StickyNote", label: "Note", group: "tools", order: 0, command: "canvas.addTextNote" } },
+    ui: {
+      // the node standard (F1): on the shell. TextNode is the LIVE body (the textarea), NoteStill the pure still.
+      component: "TextNode",
+      still: "NoteStill",
+      // the ONE measured type: a fixed width, the height follows the text (measured by the shell while live, clamped)
+      size: { mode: "auto", w: 220, minH: 72, maxH: 480 },
+      header: { variant: "bar", icon: "Note", title: "typeName", tone: "note" },
+      status: { pill: "none" },
+      minimapColor: "#2dd4bf",
+      // FP1-5: the Note button of the dock
+      dock: { icon: "StickyNote", label: "Note", group: "tools", order: 0, command: "canvas.addTextNote" },
+    },
   },
 ];
 

@@ -155,13 +155,14 @@ describe("the store re-derives on every path", () => {
     expect(rederiveChanged(prev, next)).toBe(next);
   });
 
-  it("today's bundled creators are untouched (no bundled type declares ui.size yet)", () => {
+  it("the bundled creators of undeclared families are untouched; the text note (F1) is derived", () => {
     const { st, byId } = store();
     const g = st().addGenNode("flow.imageGen", { x: 0, y: 0 });
     expect(byId(g).width).toBe(380);
     expect(byId(g).measured).toBeUndefined();
     const t = st().addTextNode({ x: 400, y: 0 });
-    expect([byId(t).width, byId(t).height, byId(t).measured]).toEqual([undefined, undefined, undefined]);
+    expectDerived(byId(t)); // every text creator: tests/nodeStandard.sizes.text.test.ts
+    expect([byId(t).width, byId(t).height]).toEqual([220, 72]);
     const [{ nodeId }] = st().addAssetPlaceholders([{ path: "C:/a.mp4", name: "a.mp4" } as never], { x: 0, y: 400 });
     expect([byId(nodeId).width, byId(nodeId).height, byId(nodeId).measured]).toEqual([170, 236, undefined]);
   });

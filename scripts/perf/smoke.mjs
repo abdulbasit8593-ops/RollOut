@@ -67,7 +67,6 @@ const EXPECTED_FAIL = {
   "ports:py.audio": { step: "F4", reason: PORT_OFF },
   "ports:py.transcript": { step: "F4", reason: PORT_OFF },
   "ports:seq.sequence": { step: "F5", reason: PORT_OFF },
-  "ports:text": { step: "F1", reason: PORT_OFF },
   "playback:inspector-store-writes": { step: "M8", reason: "MediaView's rAF writes usePlayhead.setT every frame while the Inspector plays (about 150 store writes a second); the Inspector clock writes none" },
 };
 

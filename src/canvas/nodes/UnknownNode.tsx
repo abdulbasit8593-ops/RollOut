@@ -1,37 +1,27 @@
 /**
- * The I20 placeholder (FP1-1, 1.5): what a node renders when its TYPE has no
- * registered manifest — its plugin is disabled or uninstalled. The node's
- * data, position, size and edges are preserved byte for byte (this component
- * only READS); it stays selectable, movable and deletable like any node, and
+ * The I20 placeholder's LIVE body (FP1-1, 1.5; on the node shell since F1):
+ * what a node shows, while hovered or selected, when its TYPE has no
+ * registered manifest — its plugin is disabled or uninstalled. The shell
+ * draws the rest: the node's stored box byte for byte (else 240 x 132), a bar
+ * header with the type id, and ports from the handles its stored edges name
+ * (`facts.handlesUsed`) so its arrows keep drawing — never connectable, since
+ * nothing may connect to an unknown type. The node's data, position, size and
+ * edges are only READ; it stays selectable, movable and deletable, and
  * re-enabling the plugin restores the real card on the next table rebuild.
- * A canvas must never crash or lose work because a plugin is missing.
+ * The resting card is UnknownStill.tsx.
  */
-import { memo } from "react";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { run } from "../../commands/ui";
-import { NoteAnchor } from "./noteBits";
+import type { LiveBodyProps } from "../shell/types";
+import { UNKNOWN_HINT } from "./UnknownStill";
 
-export const UnknownNode = memo(function UnknownNode({ type, selected }: NodeProps) {
+export function UnknownLive(_p: LiveBodyProps) {
   return (
-    <div className={`unknown-card${selected ? " rf-selected" : ""}`}>
-      <div className="unknown-type">{type ?? "(untyped)"}</div>
-      <div className="unknown-hint">
-        This node&apos;s plugin is not enabled. Its data and connections are preserved.{" "}
-        {/* the spec's LINK to Settings → Plugins (a command, per I18) */}
-        <button className="unknown-open" onClick={() => void run("view.set", { view: "settings" })}>
-          Open Settings → Plugins
-        </button>
-      </div>
-      <NoteAnchor />
-      {/* generic handles so a placeholder-ed node's stored edges keep DRAWING
-          (review S3: a hidden generator's result edges named sourceHandle "out"
-          and vanished without one) — connectable stays governed by the rules,
-          which refuse unknown types for NEW connections */}
-      <Handle type="source" position={Position.Right} id="out" className="unknown-handle" />
-      <Handle type="target" position={Position.Left} id="ref" className="unknown-handle" />
-      <Handle type="target" position={Position.Left} id="in" className="unknown-handle" />
-      <Handle type="target" position={Position.Left} id="frameFirst" className="unknown-handle" />
-      <Handle type="target" position={Position.Left} id="frameLast" className="unknown-handle" />
+    <div className="unknown-body">
+      {UNKNOWN_HINT}{" "}
+      {/* the spec's LINK to Settings → Plugins (a command, per I18) */}
+      <button className="unknown-open nodrag" onClick={() => void run("view.set", { view: "settings" })}>
+        Open Settings → Plugins
+      </button>
     </div>
   );
-});
+}

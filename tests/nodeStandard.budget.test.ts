@@ -4,11 +4,12 @@
  * STILL card must stay small: at most STILL_BUDGET elements per card
  * (renderToStaticMarkup of the whole shell), whatever its manifest declares.
  *
- * No bundled type is on the shell yet, so the budget is proven on three test
- * manifests shaped like the families that move next (a media card with every
- * badge and a tag, a tool card with a still body and chips, a generator with
- * ghost frame slots and a chips function) — and it automatically covers every
- * bundled type the moment its manifest declares ui.size + ui.header.
+ * The budget is proven on three test manifests shaped like the families that
+ * move next (a media card with every badge and a tag, a tool card with a
+ * still body and chips, a generator with ghost frame slots and a chips
+ * function), on the bundled text note with its arrows out, and it
+ * automatically covers every bundled type the moment its manifest declares
+ * ui.size + ui.header.
  *
  * It also pins the shell's markup rules: ports inline from portLayout with the
  * two port classes; ghosts not mounted, a system port only while connected;
@@ -186,7 +187,7 @@ describe("the still tier's DOM budget", () => {
     const { nodes, edges } = worstCase();
     canvasStore.getState().loadDoc(doc(nodes, edges));
     expect(canvasIndex.current().factsById.get("mediaA")?.notes).toEqual(["remember the rain"]);
-    for (const id of ["gen1", "tool1", "mediaA", "mediaB"]) {
+    for (const id of ["note1", "gen1", "tool1", "mediaA", "mediaB"]) {
       const n = canvasStore.getState().nodes.find((x) => x.id === id)!;
       const html = renderCard(NodeShell, n);
       const count = elements(html);

@@ -15,7 +15,7 @@
  *   list silently (step R empties it and makes the three fields required);
  * - the React Flow table routes a type to the ONE NodeShell exactly when
  *   `rendersOnShell` (ui.size + ui.header); every other type keeps its
- *   component; `default` stays the I20 placeholder.
+ *   component; `default` is the shell too (its I20 placeholder path).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { NodeTypeManifest } from "../src/kernel/protocol/manifests";
@@ -25,16 +25,15 @@ import { nodeComponent, nodeTypesTable, registerNodeComponent } from "../src/can
 import { rendersOnShell } from "../src/canvas/createNode";
 import { NodeShell } from "../src/canvas/shell/NodeShell";
 import { hasNodeIcon, nodeIcon, FALLBACK_NODE_ICON, NODE_ICONS } from "../src/canvas/shell/icons";
-import { UnknownNode } from "../src/canvas/nodes/UnknownNode";
 import { armBundledNodeTypes, type ArmedBundle } from "./fixtures/bundledNodeTypes";
 
 /**
  * The bundled types whose family step has not moved them onto the shell yet
- * (F1 text, F2a asset, F2b genImage / genVideo, F3 the generators, F4 the
- * python-models cards, F5 the sequence card). Remove a row in the commit that
- * declares the type's ui.size + ui.header + ui.status.
+ * (F2a asset, F2b genImage / genVideo, F3 the generators, F4 the
+ * python-models cards, F5 the sequence card; F1 moved the text note). Remove
+ * a row in the commit that declares the type's ui.size + ui.header + ui.status.
  */
-const LEGACY_UNTIL_FAMILY = ["text", "asset", "genImage", "genVideo", "flow.imageGen", "flow.videoGen", "py.audio", "py.transcribe", "py.transcript", "seq.sequence"];
+const LEGACY_UNTIL_FAMILY = ["asset", "genImage", "genVideo", "flow.imageGen", "flow.videoGen", "py.audio", "py.transcribe", "py.transcript", "seq.sequence"];
 
 let bundle: ArmedBundle;
 beforeAll(async () => {
@@ -103,17 +102,20 @@ describe("the React Flow table routes by the manifest", () => {
     for (const off of offs) off();
   });
 
-  it("ui.size + ui.header → the one NodeShell; size alone or neither → the type's own component; default → the I20 placeholder", () => {
+  it("ui.size + ui.header → the one NodeShell; size alone or neither → the type's own component; default → the shell's I20 placeholder path", () => {
     const t = nodeTypesTable();
     expect(rendersOnShell(shellType)).toBe(true);
     expect(t["routetest.shell"]).toBe(NodeShell);
     expect(t["routetest.sized"]).toBe(RouteLegacy);
     expect(t["routetest.legacy"]).toBe(RouteLegacy);
-    expect(t.default).toBe(UnknownNode);
+    expect(t.default).toBe(NodeShell);
+    expect(nodeComponent("UnknownStill"), "the placeholder's still body").toBeDefined();
+    expect(nodeComponent("UnknownLive"), "the placeholder's live body").toBeDefined();
   });
 
-  it("no bundled type reaches the shell yet (the families move one step at a time)", () => {
+  it("the families move one step at a time: a listed type keeps its own component, a moved one (the text note) reaches the shell", () => {
     const t = nodeTypesTable();
     for (const id of LEGACY_UNTIL_FAMILY) expect(t[id], id).not.toBe(NodeShell);
+    expect(t.text).toBe(NodeShell);
   });
 });

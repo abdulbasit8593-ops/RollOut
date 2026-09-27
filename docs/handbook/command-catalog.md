@@ -35,7 +35,7 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
 | `canvas.renameNode` | `nodeId` `name` | internal | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. The same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override. |
 | `canvas.selectAll` | — | none | canvasOpen | yes | Select every node and edge. |
-| `canvas.setNodeParams` | `nodeIds` `patch` | none | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. Not undoable — matches the settings pills. |
+| `canvas.setNodeParams` | `nodeIds` `patch` | internal | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. A changed note text is ONE undo step (the note commits once per typing pause); the settings are not undoable — matches the settings pills. |
 | `canvas.undo` | — | none | canvasOpen | yes | Undo the most recent snapshot on this canvas (last-in-first-out). |
 
 ## `gen.*`

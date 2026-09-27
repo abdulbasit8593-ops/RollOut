@@ -342,14 +342,18 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.setNodeParams",
       title: "Set node settings",
-      description: "Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. Not undoable — matches the settings pills.",
+      description: "Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. A changed note text is ONE undo step (the note commits once per typing pause); the settings are not undoable — matches the settings pills.",
       params: z.object({ nodeIds: NodeIdsSchema, patch: GenParamsPatchSchema }),
-      undo: "none",
+      undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ nodeIds, patch }) => {
       requireNodes(nodeIds);
+      // a note's text is content (F1): one snapshot when it actually changes on some node; the settings pills never snapshot
+      if (patch.text !== undefined && nodeIds.some((id) => (nodes().find((n) => n.id === id)?.data as { text?: unknown } | undefined)?.text !== patch.text)) {
+        canvasStore.getState().snapshot();
+      }
       for (const id of nodeIds) {
         let p: Record<string, unknown> = patch;
         // the UI pills clamp the clip length to what the model allows; the command must too (the wire sends it verbatim)
