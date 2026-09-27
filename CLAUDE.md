@@ -215,8 +215,8 @@
   the clip's first frame locally) and every card picture renders through
   `PosterImg` (onError → the average colour; never a broken-image glyph);
   `--radius-card` is the one radius for `.react-flow__node` / `.asset-card` /
-  `.asset-lod`; `view.focusWorkflow` (Ctrl+Space, a KEY_ACTION handled BEFORE
-  the hold-to-pan Space branch) closes every panel and fits the graph;
+  `.asset-lod`; `view.focusWorkflow` (Ctrl+Space, a KEY_ACTION on the canvas
+  surface; the Space hold matches plain Space only) closes every panel and fits the graph;
   `inspector.toggle` is the Inspector's door (never `setInspectorOpen` from a
   control); the canvas tab strip holds tabs + "+" only — Rename / Duplicate /
   Delete… live in the tab's right-click menu. After FP3-1: the Inspector is
