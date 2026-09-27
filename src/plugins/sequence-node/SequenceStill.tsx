@@ -52,18 +52,19 @@ export function SequenceFace({ id, facts, body, call }: Pick<BodyProps, "id" | "
   const cards = useMemo(() => (s && (kind === "deck" || kind === "blank") ? deckLayout(kind === "deck" ? s.posters.length : 1, deckStage(body), s.ar) : []), [s, kind, body]);
   return (
     <>
+      {/* a deck with no room at all (a body smaller than the padding) lays out no cards: nothing to fan, never a crash */}
       {kind === "deck" &&
-        s!.posters.map((p, i) => (
+        cards.map((c, i) => (
           <CardPictureImg
-            key={p.clipId}
-            owner={`seq:${id}:${p.clipId}`}
+            key={s!.posters[i].clipId}
+            owner={`seq:${id}:${s!.posters[i].clipId}`}
             priorityFrom={id}
-            sourceKey={p.posterKey}
+            sourceKey={s!.posters[i].posterKey}
             avgColor={POSTER_BACK}
-            cssLongEdge={Math.max(cards[i].w, cards[i].h)}
+            cssLongEdge={Math.max(c.w, c.h)}
             zoomAware
             className="seq-deck-card"
-            style={cardStyle(cards[i], i)}
+            style={cardStyle(c, i)}
           />
         ))}
       {kind === "blank" && cards[0] && <i className="seq-deck-card is-blank" style={cardStyle(cards[0], 0)} />}

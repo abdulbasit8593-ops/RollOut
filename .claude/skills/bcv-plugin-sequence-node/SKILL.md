@@ -67,5 +67,5 @@ Media › **Subprojects** lists every sequence made on a canvas as a compound en
 
 - Deleting the card leaves its timeline in `broll-studio` until the canvas is next opened (Media › Subprojects shows it as *CARD GONE* meanwhile); the sweep on canvas open (`cleanupStaleCardSequences`) removes orphans.
 - A card cannot be dropped into its own timeline.
-- The card's name and the sequence's name are one when you rename the SEQUENCE (the tab under the canvas, or `studio.renameSequence`): the card follows. Renaming the card itself (the Navigator, `node.rename`) does not rename its sequence.
+- The card's name and the sequence's name are one when you rename the SEQUENCE (the tab under the canvas, or `studio.renameSequence`): the card follows. Renaming the card itself (the Navigator, `node.rename`) does not rename its sequence, and the card takes its sequence's name back the next time that document changes or the canvas opens.
 

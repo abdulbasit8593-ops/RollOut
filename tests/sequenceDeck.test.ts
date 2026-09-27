@@ -15,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 import { deckLayout, deckRotStep, deckStage, rotatedBox, DECK_FACTS_H, DECK_LANES_H, DECK_MAX, DECK_PAD } from "../src/plugins/sequence-node/deck";
 import { factsLine, footBackground, readSeqSummary, seqChips, seqSummary, SEQ_FACTS } from "../src/plugins/sequence-node/summary";
-import { changedDocIds, renamedDocs } from "../src/plugins/sequence-node/facts";
+import { changedDocIds, staleCardNames } from "../src/plugins/sequence-node/facts";
 import { stageKind } from "../src/plugins/sequence-node/SequenceStill";
 import { bodyRect } from "../src/kernel/registry/nodeGeometry";
 import type { NodeTypeManifest } from "../src/kernel/protocol/manifests";
@@ -172,11 +172,22 @@ describe("the provider's pure helpers", () => {
     expect(changedDocIds([a], [a]).size).toBe(0);
   });
 
-  it("renamedDocs: only a document present on both sides whose name changed to a non-empty one", () => {
-    const a = timeline("a", []);
-    const b = timeline("b", []);
-    expect(renamedDocs([a, b], [{ ...a, name: "Intro" }, { ...b, updatedAt: 3 }])).toEqual(new Map([["a", "Intro"]]));
-    expect(renamedDocs([a], [{ ...a, name: "  " }]).size).toBe(0);
-    expect(renamedDocs([], [a]).size).toBe(0);
+  it("staleCardNames: a card whose name is not its document's takes the document's; a blank or missing document leaves it", () => {
+    const a = { ...timeline("a", []), name: "Intro" };
+    const b = { ...timeline("b", []), name: "  " };
+    const cards = [
+      { id: "n1", name: "Sequence 01", sequenceId: "a" }, // stale (renamed while another canvas was open)
+      { id: "n2", name: "Intro", sequenceId: "a" }, // in step
+      { id: "n3", name: "Sequence 03", sequenceId: "b" }, // a blank document name
+      { id: "n4", name: "Sequence 04", sequenceId: "gone" }, // no document
+      { id: "n5", name: undefined, sequenceId: "a" }, // no name saved
+    ];
+    expect(staleCardNames(cards, [a, b])).toEqual(
+      new Map([
+        ["n1", "Intro"],
+        ["n5", "Intro"],
+      ]),
+    );
+    expect(staleCardNames([], [a]).size).toBe(0);
   });
 });

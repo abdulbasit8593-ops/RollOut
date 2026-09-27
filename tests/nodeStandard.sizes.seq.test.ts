@@ -209,6 +209,20 @@ describe("the card's summary is a plugin fact", () => {
     expect(st().past.length).toBe(past);
     expect(renderCard(byId(a.nodeId))).toContain(">Opening<");
   });
+
+  it("a card saved with an older name takes its sequence's name when the documents reload (every canvas open does)", async () => {
+    const a = await create(["v1"]);
+    // the sequence renamed while this canvas was closed: the saved card still says "Sequence 01"
+    setDocs((docs) => docs.map((d) => (d.id === a.sequenceId ? { ...d, name: "Closing" } : d)));
+    await tick();
+    st().loadDoc(doc(st().serialize().nodes.map((n) => (n.id === a.nodeId ? { ...n, data: { ...n.data, name: "Sequence 01" } } : n)), st().serialize().edges));
+    expect(byId(a.nodeId).data).toMatchObject({ name: "Sequence 01" });
+    const past = st().past.length;
+    setDocs((docs) => docs.map((d) => ({ ...d }))); // the reload: fresh objects, same names
+    await tick();
+    expect(byId(a.nodeId).data).toMatchObject({ name: "Closing" });
+    expect(st().past.length).toBe(past);
+  });
 });
 
 describe("the tiers", () => {

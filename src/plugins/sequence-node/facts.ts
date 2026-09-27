@@ -14,6 +14,9 @@
  * `studio.renameSequence`, an undo there), its card's `data.name` follows as a
  * background patch (no snapshot) — the header's title is `displayName(node)`,
  * which reads `data.name` (the old card read the document's name itself).
+ * Every changed document is checked, not only a renamed one: each canvas open
+ * reloads the documents, so a card saved with an older name (renamed while a
+ * different canvas was open, or before the card read `data.name`) catches up.
  *
  * `armSeqFacts()` returns the disposer (activate() returns it on deactivate).
  */
@@ -37,13 +40,16 @@ export function changedDocIds(prev: readonly TimelineDoc[], next: readonly Timel
   return out;
 }
 
-/** the documents whose NAME changed between two lists (both present), id → the new name (pure) */
-export function renamedDocs(prev: readonly TimelineDoc[], next: readonly TimelineDoc[]): Map<string, string> {
-  const before = new Map(prev.map((d) => [d.id, d]));
+/**
+ * The cards whose name is not their document's (card id → the document's name) (pure). A document with a blank
+ * name, or none, leaves its card alone.
+ */
+export function staleCardNames(cards: readonly { id: string; name: unknown; sequenceId: string }[], docs: readonly TimelineDoc[]): Map<string, string> {
+  const byId = new Map(docs.map((d) => [d.id, d]));
   const out = new Map<string, string>();
-  for (const d of next) {
-    const was = before.get(d.id);
-    if (was && was !== d && was.name !== d.name && d.name.trim()) out.set(d.id, d.name);
+  for (const c of cards) {
+    const name = byId.get(c.sequenceId)?.name;
+    if (name && name.trim() && c.name !== name) out.set(c.id, name);
   }
   return out;
 }
@@ -82,16 +88,14 @@ export function armSeqFacts(): () => void {
     },
     get: (node) => seqSummary(docOfNode(node, useTimeline.getState().docs), useSequenceNodes.getState().currentId === node.id),
   });
-  // a renamed sequence renames its card (a background patch: the rename's own history step is the Studio's)
+  // a card takes its sequence's name whenever that document changes — a rename, and the reload every canvas open
+  // does (so a card saved with an older name catches up) — as a background patch: a rename's own history step is the Studio's
   const offNames = useTimeline.subscribe((s, prev) => {
     if (s.docs === prev.docs) return;
-    const renamed = renamedDocs(prev.docs, s.docs);
-    if (renamed.size === 0) return;
+    const stale = staleCardNames(cardsOf(changedDocIds(prev.docs, s.docs)), s.docs);
+    if (stale.size === 0) return;
     const cs = canvasStore.getState();
-    for (const c of cardsOf(new Set(renamed.keys()))) {
-      const name = renamed.get(c.sequenceId)!;
-      if (c.name !== name) cs.updateNodeData(c.id, { name });
-    }
+    for (const [id, name] of stale) cs.updateNodeData(id, { name });
   });
   return () => {
     offNames();

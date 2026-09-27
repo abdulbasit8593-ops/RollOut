@@ -677,7 +677,8 @@
   (sequence-node/facts.ts: ONE `useTimeline` subscription comparing `docs`
   by identity + one on the current card, for every card — never a store
   selector per card); "current" is the `seq.chips` header chip (no glow
-  ring); a renamed sequence renames its card as a background patch; a deck
+  ring); a card takes its sequence's name as a background patch whenever that
+  document changes (a rename, the reload every canvas open does); a deck
   (`ui.media.picture: "deck"`) gets no shell media layer. A placeholder's ports
   are the handles its stored edges name, never connectable. Its `ui.component` / `ui.still` are
   the LIVE / STILL bodies (`BodyProps` / `LiveBodyProps`, shell/types.ts). A
