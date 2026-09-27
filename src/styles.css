@@ -328,8 +328,8 @@ kbd {
 html, body { touch-action: pan-x pan-y; }
 .react-flow__node { border-radius: var(--radius-card); }
 .react-flow__node { contain: layout style; } /* 2026-09-20 (perf): a card's layout never leaks out; its handles still draw outside (no paint containment) */
-/* 2026-09-20 (perf): the viewport is its own compositor layer — a pan moves a texture instead of re-rasterising twenty posters */
-.react-flow__viewport { will-change: transform; }
+/* the viewport carries NO will-change: a permanent compositor layer there made Chrome composite every card overlapping it
+   (an "Overlap" squashing chain that grew to 57 layers after a zoom) and main-thread Layerize dominated every pan */
 .react-flow__handle {
   width: 9px; height: 9px; background: var(--accent);
   border: 2px solid var(--bg);

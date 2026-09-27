@@ -478,8 +478,11 @@
   sequence); `refreshLinkedCompounds` skips a clip that is open
   (`openCompoundClipIds`); PERF RULES for a populated canvas: NO
   `backdrop-filter` on anything a card repeats (twenty of them re-blurred
-  the canvas every pan frame), `.react-flow__viewport` is `will-change:
-  transform`, a card resolves its clip's blob URL only while HOVERED
+  the canvas every pan frame), NO permanent `will-change` on
+  `.react-flow__viewport` (its layer made Chrome composite every card
+  overlapping it - an Overlap squashing chain whose Layerize cost every
+  pan after a zoom; removing it measured faster on every bench scenario,
+  GPU and no-GPU), a card resolves its clip's blob URL only while HOVERED
   (`useMediaUrl(hovered ? handle : null)`), and the HUD's `busy` cell
   (heartbeat lateness, `PerfSampler.late`) tells JS-bound from GPU-bound —
   read it BEFORE guessing at a lag. After the 2026-09-20 debug pass: the

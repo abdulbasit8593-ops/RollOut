@@ -434,7 +434,7 @@ One file, read top to bottom. Banner comments name each section; this is the ord
 base — box-sizing, html/body/#root, button/input/kbd resets, .app-shell, the boot splash
 chrome — top bar + tab strip · the bottom dock pill + its drag ghost · status bar, toasts, empty hint
 cards — generation cards · asset cards · the cheatsheet backdrop · React Flow overrides (.react-flow__node radius,
-        the ONE selection ring, .react-flow__viewport { will-change: transform })
+        the ONE selection ring, no will-change on .react-flow__viewport)
 features — the image-generation module · side panels · media handles + edge tags · the Library tab, editor,
            search, scrollbars · hearts / bucket / mute · the Prompts tab · the type scale · the Documents tab
            and its editors · the project gate · batch / notes / selection colours · the unknown-node placeholder
@@ -453,7 +453,7 @@ Rules the stylesheet keeps:
 - **`--radius-card` (3 px)** is the one radius for `.react-flow__node`, `.asset-card` and `.asset-lod` (and the drag ghost, dock panes, the python and sequence cards). `--radius` (6 px) is for chrome. The three card rules must match or the drag ghost and the LOD square off differently.
 - **One selection ring.** `.react-flow__node.selected { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-card) }` — no per-type rings; a text note keeps `--radius`.
 - **The body-class rule.** A class on `document.body` is a *state flag* (`body.has-canvas-timeline .dock { display: none }`, set by [CanvasTimelinePanel.tsx](../../src/plugins/studio/CanvasTimelinePanel.tsx)). Never give the body a class a component also uses for itself: `.canvas-tl-open { height: 300px }` on the body would size the whole app to 300 px.
-- **Performance.** `.react-flow__viewport` is `will-change: transform`; nothing a card repeats carries a `backdrop-filter` (twenty blurred cards re-blur the canvas every pan frame). The few `backdrop-filter`s left belong to one-off overlays.
+- **Performance.** `.react-flow__viewport` carries no permanent `will-change` (its layer made Chrome composite every overlapping card); nothing a card repeats carries a `backdrop-filter` (twenty blurred cards re-blur the canvas every pan frame). The few `backdrop-filter`s left belong to one-off overlays.
 - **The type scale** is a short section (`--font-head` for titles, `--font-ui` for labels); font sizes stay literal — a theme changes colours, not layout.
 - **Motion.** `.ico-btn` lifts its glyph a hair on hover; `@media (prefers-reduced-motion: reduce)` turns every icon transition and the spinner off. GSAP animates only three things: the context menu's pop, the prompt picker and the Prompts tab.
 - **The terminal and the HUD** have their own tokens: `--term-bg` (black; the drawer's head, filters and body), `--hud-bg`, `--hud-ok`, `--hud-warn` (a value is coloured by threshold — green / amber / red via `--danger-2` — never a coloured background).
@@ -561,7 +561,7 @@ src/theme/useThemeVersion.ts                     ← re-render on a theme change
 | `--radius-card` is the one radius for the node wrapper, the card and the LOD rectangle; `--radius` stays for chrome | The three must match or the ghost and the LOD square off differently | Changing `--radius` globally |
 | One selection ring: `.react-flow__node.selected` | One look on every card; per-type rings drift apart | Per-type rings |
 | The body carries only state-flag classes (`has-canvas-timeline`) | A body class a component also uses for itself sizes the whole app to that component's height (`.canvas-tl-open` is 300 px) | Reusing the strip's own class |
-| No `backdrop-filter` on anything a card repeats; `.react-flow__viewport` is `will-change: transform` | Twenty blurred cards re-blur the canvas every pan frame | Glass cards |
+| No `backdrop-filter` on anything a card repeats; no permanent `will-change` on `.react-flow__viewport` | Twenty blurred cards re-blur the canvas every pan frame; a viewport layer made Chrome composite every overlapping card and a pan after a zoom paid its Layerize | Glass cards; a `will-change: transform` viewport |
 | The static splash in `index.html` mirrors the live `.boot` rules with the colours written out | The hand-off from the static to the live splash must be invisible; the window opens dark and maximized | A white first frame |
 | Phosphor for the chrome, lucide for the long tail; Phosphor imported per icon path only | Two libraries cover every glyph; the barrel costs Vitest seconds per importing file | react-icons (no duotone); heroicons-animated (needs `motion`); the barrel with an alias |
 | Icons are named as strings in manifests and resolved by one curated map with a cube fallback | The whole icon namespace would drag every icon into the bundle; an unknown name must not crash | An icon-URL manifest field (a fetch and a CSP question per glyph) |
