@@ -6,8 +6,9 @@
  *   2. a generator: the first 8 words of its prompt (an ellipsis when longer);
  *   3. a result card: its parent generator's display name + ` · n` (its seq);
  *   4. an asset: its file name; a text note: its first line;
- *   5. an EMPTY generator: "Untitled image/video generator", flagged `derived`
- *      so the header can render it muted.
+ *   5. an EMPTY generator: "Untitled image/video generator" (by its out port's
+ *      data type), flagged `derived` so the header can render it muted; a
+ *      generator that puts out anything else (a transcriber) names its type.
  * Kind decisions come from the node-type MANIFEST (category + out-port data
  * type), never from a type literal — a plugin's generator gets the same
  * treatment as the built-in ones.
@@ -38,8 +39,9 @@ export function displayName(node: NodeLike, lookup?: (id: string) => NodeLike | 
     case "generators": {
       const prompt = typeof d.prompt === "string" ? d.prompt.trim() : "";
       if (prompt) return { text: firstWords(prompt, PROMPT_WORDS), derived: true };
-      const out = m!.ports.find((p) => p.direction === "out");
-      return { text: `Untitled ${out?.dataType === "video" ? "video" : "image"} generator`, derived: true };
+      const out = m!.ports.find((p) => p.direction === "out")?.dataType;
+      if (out === "video" || out === "image") return { text: `Untitled ${out} generator`, derived: true };
+      return { text: m!.name, derived: true };
     }
     case "results": {
       // one hop up, never further: a corrupt genId chain (a card naming a card) must not recurse

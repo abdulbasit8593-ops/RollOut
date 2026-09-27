@@ -48,6 +48,8 @@ export interface CardMediaProps {
   priority?: NeedPriority;
   /** feed the app hover intent from this layer (default true); the node shell feeds it for the whole card and passes false */
   feedHover?: boolean;
+  /** a sound card's "AUDIO" corner mark (default true); the node shell passes false — its header names the card */
+  waveMark?: boolean;
   children?: ReactNode;
   className?: string;
 }
@@ -92,7 +94,7 @@ export function CardMedia(p: CardMediaProps) {
   if (s.wave && s.kind === "audio") {
     return (
       <div className={`card-media${p.className ? ` ${p.className}` : ""}`} data-kind="audio">
-        <CardWave nodeId={p.nodeId} handle={s.sound} durationSec={s.durationSec ?? 0} trim={s.trim ?? undefined} />
+        <CardWave nodeId={p.nodeId} handle={s.sound} durationSec={s.durationSec ?? 0} trim={s.trim ?? undefined} mark={p.waveMark !== false} />
         {p.children}
       </div>
     );

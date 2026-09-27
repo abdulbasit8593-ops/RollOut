@@ -125,3 +125,13 @@ export function cardMediaOf(node: CardMediaNode): CardMediaSource {
   memo.set(data, { type: node.type, id: node.id, manifest, out });
   return out;
 }
+
+/**
+ * A mirrored sound card (`ui.media.sourceFallback` — the Audio card) that carries no bytes of its own draws its
+ * SOURCE card's (`facts.source`, the card `data.sourceNodeId` names): an Audio card made before its bytes were
+ * mirrored onto it. The same object back when nothing falls back (pure).
+ */
+export function withSourceFallback(src: CardMediaSource, fallback: { handle: MediaHandle | null; durationSec?: number } | null | undefined): CardMediaSource {
+  if (src.kind !== "audio" || src.sound || !src.ready || !fallback?.handle) return src;
+  return { ...src, sound: fallback.handle, durationSec: src.durationSec ?? fallback.durationSec ?? null };
+}

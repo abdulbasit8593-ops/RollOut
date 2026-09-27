@@ -4,7 +4,7 @@
  * it is drawn, so the canvas shell, the geometry, the status pill and the
  * media layer all read the same JSON:
  *
- * - `size`    — how big the React Flow box is (fixed | media | buckets | auto | switch);
+ * - `size`    — how big the React Flow box is (fixed | media | buckets | width | auto | switch);
  *               the pure maths is `src/kernel/registry/nodeGeometry.ts` (`sizeFor`)
  * - `header`  — bar | overlay | none, an icon NAME, static chips and a chips function id
  * - `status`  — which status pill the shell draws (problems | always | none), the orphan
@@ -137,6 +137,15 @@ const BucketsSizeSchema = z
   })
   .describe("the picture sized from a table of boxes by ratio; chrome rows and a bar header are ADDED");
 
+const WidthSizeSchema = z
+  .strictObject({
+    mode: z.literal("width").describe("a fixed width; the box height follows the media's ratio (today's word-timeline card)"),
+    w: px("box width, canvas px"),
+    ratio: RatioSourceSchema.describe("the media's ratio: box height = w / ratio (clamped) + chrome rows"),
+    chrome: ChromeSchema.optional(),
+  })
+  .describe("a fixed-width card whose height follows the media's ratio; a bar header is INSIDE the ratio height (taken from the picture), chrome rows are ADDED");
+
 const AutoSizeSchema = z
   .strictObject({
     mode: z.literal("auto").describe("fixed width; the height follows the content, measured ONLY by the shell while the card is live"),
@@ -150,8 +159,8 @@ const AutoSizeSchema = z
   .describe("a content-sized box (the text note)");
 
 export const SimpleSizeSchema = z
-  .discriminatedUnion("mode", [FixedSizeSchema, MediaSizeSchema, BucketsSizeSchema, AutoSizeSchema], {
-    error: 'size.mode must be "fixed", "media", "buckets", "auto" or "switch"',
+  .discriminatedUnion("mode", [FixedSizeSchema, MediaSizeSchema, BucketsSizeSchema, WidthSizeSchema, AutoSizeSchema], {
+    error: 'size.mode must be "fixed", "media", "buckets", "width", "auto" or "switch"',
   })
   .describe("one size rule");
 export type SimpleSize = z.infer<typeof SimpleSizeSchema>;
@@ -166,8 +175,8 @@ const SwitchSizeSchema = z
   .describe("a size rule chosen by a data field (an asset: video / image / audio)");
 
 export const SizePolicySchema = z
-  .discriminatedUnion("mode", [FixedSizeSchema, MediaSizeSchema, BucketsSizeSchema, AutoSizeSchema, SwitchSizeSchema], {
-    error: 'size.mode must be "fixed", "media", "buckets", "auto" or "switch"',
+  .discriminatedUnion("mode", [FixedSizeSchema, MediaSizeSchema, BucketsSizeSchema, WidthSizeSchema, AutoSizeSchema, SwitchSizeSchema], {
+    error: 'size.mode must be "fixed", "media", "buckets", "width", "auto" or "switch"',
   })
   .describe("how big the card's React Flow box is — the box IS the visual card");
 export type SizePolicy = z.infer<typeof SizePolicySchema>;
@@ -242,6 +251,10 @@ export const MediaUiSchema = z
     wave: z.boolean().optional().describe("draw the persisted waveform (sound cards)"),
     fit: z.enum(["cover", "contain"]).optional().describe("how the picture fills the body (default cover)"),
     grade: z.boolean().optional().describe("data.adjust draws a graded picture (I16: in-memory only)"),
+    sourceFallback: z
+      .boolean()
+      .optional()
+      .describe("a card that mirrors another card's media (an Audio card) falls back to the bytes of the card data.sourceNodeId names while it carries none of its own"),
   })
   .describe("what media the card shows — drawn only by the card media layer");
 export type MediaUi = z.infer<typeof MediaUiSchema>;

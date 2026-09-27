@@ -1,7 +1,9 @@
 /**
  * Activation of the python-models plugin (PY-3): the three data types, the
- * three node types with their cards and the Transcribe executor, the eight
- * commands, the Inspector's Words section — every one through ctx, so the
+ * two header chips functions, the three node types with their card bodies
+ * (drawn on the node shell) and the Transcribe executor, the eleven commands,
+ * the Inspector's Audio section — every one through ctx (the chips functions
+ * through the returned disposer), so the
  * host removes them all on deactivate — and the one automatic gesture: a
  * video connected to a Transcribe card gets its Audio card inserted
  * (`canvas.edgeCreated` → py.insertAudioNode).
@@ -13,14 +15,23 @@ import { manifest } from "./manifest";
 import { NODE_AUDIO, NODE_TRANSCRIBE, PY_DATA_TYPES, PY_NODE_TYPES } from "./nodeTypes";
 import { registerPyCommands } from "./commands";
 import { TRANSCRIBE_RUN, transcribeExecutor } from "./executor";
-import { PyAudioNode } from "./nodes/PyAudioNode";
-import { PyTranscribeNode } from "./nodes/PyTranscribeNode";
-import { PyTranscriptNode } from "./nodes/PyTranscriptNode";
+import { registerChipsFn, unregisterChipsFn } from "../../kernel/registry/nodeTypes";
+import { AUDIO_CHIPS_ID, audioChips, TRANSCRIPT_CHIPS_ID, transcriptChips } from "./chips";
+import { AudioLive } from "./nodes/AudioLive";
+import { AudioStill } from "./nodes/AudioStill";
+import { TranscribeLive } from "./nodes/TranscribeLive";
+import { TranscribeStill } from "./nodes/TranscribeStill";
+import { TranscriptLive } from "./nodes/TranscriptLive";
+import { TranscriptStill } from "./nodes/TranscriptStill";
 import { AudioSection } from "./AudioSection";
 
 export const activate: Activate = (ctx) => {
   for (const t of PY_DATA_TYPES) ctx.dataTypes.register(t);
-  const components = { PyAudioNode, PyTranscribeNode, PyTranscriptNode };
+  // the header chips functions the manifests name — registered BEFORE the node types (registerNodeType checks the reference)
+  registerChipsFn(AUDIO_CHIPS_ID, audioChips);
+  registerChipsFn(TRANSCRIPT_CHIPS_ID, transcriptChips);
+  // the node shell draws each card; these are its bodies — a pure STILL and an interactive LIVE one per type
+  const components = { AudioLive, AudioStill, TranscribeLive, TranscribeStill, TranscriptLive, TranscriptStill };
   for (const m of PY_NODE_TYPES) ctx.nodeTypes.register(m, components, m.id === NODE_TRANSCRIBE ? transcribeExecutor : undefined, m.id === NODE_TRANSCRIBE ? TRANSCRIBE_RUN : undefined);
   registerPyCommands(ctx);
   const [audio] = manifest.contributes.inspectorSections!;
@@ -37,6 +48,10 @@ export const activate: Activate = (ctx) => {
     void ctx.commands.dispatch("py.insertAudioNode", { edgeId: p.edgeId });
   });
   ctx.log.debug(`python-models: ${PY_DATA_TYPES.length} data types, ${PY_NODE_TYPES.length} node types, ${manifest.contributes.commands!.length} commands`);
+  return () => {
+    unregisterChipsFn(AUDIO_CHIPS_ID);
+    unregisterChipsFn(TRANSCRIPT_CHIPS_ID);
+  };
 };
 
 export { manifest };

@@ -9,9 +9,16 @@
  *   py.transcript  transcript (kernel-owned) → video   the word-timeline card:
  *                  a VIDEO card that mirrors its source's media and carries
  *                  every word's start and end
+ *
+ * Each one declares its card for the node shell (the node standard, S7):
+ * the box, the bar header, the status pill, the media layer, the badges —
+ * the bodies (a pure STILL and an interactive LIVE one per type) draw only
+ * what is their own. The chips functions (chips.ts) register in activate()
+ * before these manifests.
  */
 import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
 import { NOTE_IN } from "../../kernel/protocol/nodeUi";
+import { AUDIO_CHIPS_ID, TRANSCRIPT_CHIPS_ID } from "./chips";
 
 export const NODE_AUDIO = "py.audio";
 export const NODE_TRANSCRIBE = "py.transcribe";
@@ -21,6 +28,10 @@ export const PY_DATA_TYPES: DataTypeManifest[] = [
   { id: "sound", name: "Sound", color: "#7dd3a0", accepts: ["audio", "video"], description: "audio OR video — what a transcriber takes; a video connected here gets an Audio card inserted automatically" },
   { id: "transcript", name: "Transcript", color: "#d8b45a", description: "words with their start and end times (the Transcribe card's result)" },
 ];
+
+/** the Word-timeline card's width and its word strip's height, canvas px (the manifest's box; the strip draws from them) */
+export const TRANSCRIPT_W = 320;
+export const WORD_STRIP_H = 64;
 
 export const WHISPER_MODELS = ["auto", "large-v3", "large-v3-turbo", "medium", "small", "base"] as const;
 export const LANGUAGES = ["auto", "en", "ur", "hi", "ar", "es", "fr", "de", "it", "pt", "tr", "ru", "ja", "ko", "zh"] as const;
@@ -38,7 +49,18 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
       description: "The audio of the video connected to `in` (drawn as a waveform; its bytes are the video's, mirrored). Feeds a Transcribe card, joins the Studio pool and a sequence's audio track, plays in the Inspector (double-click). Inserted automatically when a video is connected to a transcriber; py.addNode makes one by hand.",
       paramsHint: "data.sourceNodeId is the video card it stands for; data.trim / data.speed (trim.set / speed.set), data.volume / data.muted (py.setAudioProps).",
     },
-    ui: { component: "PyAudioNode", minimapColor: "#7dd3a0" },
+    ui: {
+      component: "AudioLive",
+      still: "AudioStill",
+      // today's box (the old SIZES table): the waveform stage under a bar header
+      size: { mode: "fixed", w: 300, h: 150 },
+      header: { variant: "bar", icon: "Waveform", title: "displayName", chipsFn: AUDIO_CHIPS_ID },
+      status: { pill: "none" },
+      // its persisted waveform (CardWave: never a decode of the file on the card); an older card without mirrored bytes draws its video's
+      media: { picture: "none", hover: "none", wave: true, sourceFallback: true },
+      badges: ["note"],
+      minimapColor: "#7dd3a0",
+    },
   },
   {
     id: NODE_TRANSCRIBE,
@@ -52,7 +74,13 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
       paramsHint: `data.model (${WHISPER_MODELS.join("|")}), data.language (${LANGUAGES.join("|")}), data.separateVocals (${VOCALS.join("|")}) — set with py.setParams.`,
     },
     ui: {
-      component: "PyTranscribeNode",
+      component: "TranscribeLive",
+      still: "TranscribeStill",
+      size: { mode: "fixed", w: 300, h: 220 },
+      header: { variant: "bar", icon: "Microphone", title: "displayName" },
+      // a tool card: its status always shows (Idle / Queued · 1 ahead / Transcribing 42% / Done · 812 words · en / Failed)
+      status: { pill: "always", verb: "Transcribing" },
+      badges: ["note"],
       minimapColor: "#d8b45a",
       dock: { icon: "Microphone", label: "Transcribe", group: "generate", order: 30, command: "py.addNode", params: { type: NODE_TRANSCRIBE }, draggable: true },
     },
@@ -67,6 +95,18 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
       description: "A video card with its transcription: every word's start and end (data.words), the language, the segments. It mirrors its source video's media, so it plays, goes fullscreen and joins the Studio pool like any video. py.getTranscript reads the words; py.transcriptSrt renders subtitles.",
       paramsHint: "read-only: data.words[{text,start,end,prob}], data.segments, data.language, data.sourceNodeId.",
     },
-    ui: { component: "PyTranscriptNode", minimapColor: { fromData: "avgColor", fallback: "#4a4a4a" } },
+    ui: {
+      component: "TranscriptLive",
+      still: "TranscriptStill",
+      // today's box (owner answer 2 — nothing moves): 320 wide, the picture at most 1.2x its width (16:9 when unknown),
+      // the 64 px word strip under it; the bar header is taken from the picture, as the old head row was
+      size: { mode: "width", w: TRANSCRIPT_W, ratio: { fromData: ["width", "height"], fallback: 16 / 9, clamp: [1 / 1.2, 4] }, chrome: { bottom: WORD_STRIP_H } },
+      header: { variant: "bar", icon: "ClosedCaptioning", title: "displayName", chipsFn: TRANSCRIPT_CHIPS_ID },
+      status: { pill: "none" },
+      // a video card: the mirrored poster (contain), the clip on hover intent — the lit word follows it (clocks.hover)
+      media: { picture: "poster", hover: "video", fit: "contain" },
+      badges: ["note", "fullscreen"],
+      minimapColor: { fromData: "avgColor", fallback: "#4a4a4a" },
+    },
   },
 ];

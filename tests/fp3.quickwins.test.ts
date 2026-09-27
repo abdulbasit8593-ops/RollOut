@@ -38,14 +38,14 @@ describe("proven posters (generated videos)", () => {
   });
   it("every card picture goes through the card media layer's CardPicture (an onError fallback to the average colour — never the broken-image glyph)", () => {
     // F2a / F2b: the media card and the result cards show their picture through the node shell's CardMedia (tests/cardMedia.characterization.test.ts);
-    // PosterImg is retired — the one card still drawing its own frame (the transcript card, until F4) renders CardPicture itself
+    // PosterImg is retired; F4 moved the transcript card onto the shell too, so no card component draws a picture itself
     expect(CARD_SOURCES["/src/media/card/CardPicture.tsx"]).toContain("onError={model.onImgError}");
     expect(Object.keys(CARD_SOURCES).some((f) => f.endsWith("/PosterImg.tsx"))).toBe(false);
     for (const [f, src] of Object.entries(CARD_SOURCES)) {
       expect(src, f).not.toContain("PosterImg");
       expect(src.match(/<img className="poster"/g) ?? [], f).toEqual([]);
     }
-    expect(CARD_SOURCES["/src/plugins/python-models/nodes/PyTranscriptNode.tsx"]).toContain("<CardPicture ");
+    for (const [f, src] of Object.entries(CARD_SOURCES)) if (f !== "/src/media/card/CardPicture.tsx") expect(src, f).not.toMatch(/<CardPicture/);
   });
 });
 

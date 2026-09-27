@@ -20,6 +20,7 @@ import { canvasStore } from "../../state/canvasStore";
 import { isTauri } from "../../platform/platform";
 import { getWorkerClient } from "../../worker/wiring";
 import { displayName } from "../../canvas/displayName";
+import { createNode } from "../../canvas/createNode";
 import { newId } from "../../utils/ids";
 import type { FlowEdgeData } from "../../types";
 import { LANGUAGES, NODE_AUDIO, NODE_TRANSCRIBE, NODE_TRANSCRIPT, VOCALS, WHISPER_MODELS } from "./nodeTypes";
@@ -48,7 +49,6 @@ function requireNode(id: string, type?: string): Node {
 /** a video-family source for the transcriber: a video card, or the plugin's own transcript card (it mirrors a video) */
 const isVideoSource = (n: Node) => mediaTypeOf(like(n)) === "video";
 
-const SIZES: Record<string, { w: number; h: number }> = { [NODE_TRANSCRIBE]: { w: 290, h: 214 }, [NODE_AUDIO]: { w: 300, h: 150 } };
 const GAP = 60;
 
 const nodeWidth = (n: Node, fallback: number) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : fallback);
@@ -70,18 +70,18 @@ function chainFromVideos(videos: Node[], withTranscriber: boolean): { audioIds: 
   const transcriberIds: string[] = [];
   const newNodes: Node[] = [];
   const newEdges: ReturnType<typeof refEdgeOf>[] = [];
-  const tm = getNodeType(NODE_TRANSCRIBE);
   for (const v of videos) {
     const x0 = v.position.x + nodeWidth(v, 200) + GAP;
-    const audioId = newId("audio");
-    audioIds.push(audioId);
-    newNodes.push({ id: audioId, type: NODE_AUDIO, position: { x: x0, y: v.position.y }, width: SIZES[NODE_AUDIO].w, height: SIZES[NODE_AUDIO].h, data: audioCardData(v, `${displayName(like(v), (i) => byId(i)).text} · audio`) } as Node);
-    newEdges.push(refEdgeOf(v.id, audioId));
+    // the node factory: the manifest's defaults and the declared box (fixed 300x150 / 300x220)
+    const audio = createNode(NODE_AUDIO, { x: x0, y: v.position.y }, audioCardData(v, `${displayName(like(v), (i) => byId(i)).text} · audio`));
+    audioIds.push(audio.id);
+    newNodes.push(audio);
+    newEdges.push(refEdgeOf(v.id, audio.id));
     if (withTranscriber) {
-      const tId = newId("transcribe");
-      transcriberIds.push(tId);
-      newNodes.push({ id: tId, type: NODE_TRANSCRIBE, position: { x: x0 + SIZES[NODE_AUDIO].w + GAP, y: v.position.y }, width: SIZES[NODE_TRANSCRIBE].w, height: SIZES[NODE_TRANSCRIBE].h, data: { ...(tm?.defaults ?? {}) } } as Node);
-      newEdges.push(refEdgeOf(audioId, tId));
+      const tr = createNode(NODE_TRANSCRIBE, { x: x0 + (audio.width ?? 0) + GAP, y: v.position.y });
+      transcriberIds.push(tr.id);
+      newNodes.push(tr);
+      newEdges.push(refEdgeOf(audio.id, tr.id));
     }
   }
   cs.snapshot();
@@ -102,15 +102,13 @@ export function registerPyCommands(ctx: PluginContext): void {
       agentVisible: true,
     },
     ({ type, pos }) => {
-      const m = getNodeType(type);
-      if (!m) throw new KernelError("NOT_FOUND", `The node type ${type} is not registered.`, "");
+      if (!getNodeType(type)) throw new KernelError("NOT_FOUND", `The node type ${type} is not registered.`, "");
       const cs = canvasStore.getState();
       const at = pos ?? { x: Math.min(0, ...cs.nodes.map((n) => n.position.x)) - 340, y: Math.min(0, ...cs.nodes.map((n) => n.position.y)) };
-      const id = newId(type.split(".").pop() ?? "node");
-      const size = SIZES[type] ?? { w: 260, h: 120 };
+      const node = createNode(type, at, {}, { selected: true }); // the manifest's defaults and its declared box
       cs.snapshot();
-      cs.mutate((d) => ({ nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { id, type, position: at, width: size.w, height: size.h, selected: true, data: { ...m.defaults } } as Node], edges: d.edges }), { snapshot: false });
-      return { nodeId: id };
+      cs.mutate((d) => ({ nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node], edges: d.edges }), { snapshot: false });
+      return { nodeId: node.id };
     },
   );
 
@@ -150,15 +148,15 @@ export function registerPyCommands(ctx: PluginContext): void {
       if (src.type === NODE_AUDIO) throw new KernelError("REJECTED", "That connection already goes through an Audio card.", "");
       if (!isVideoSource(src)) throw new KernelError("UNSUPPORTED_NODE", "Only a video card gets an Audio card inserted.", "");
       const sw = (src.measured?.width as number | undefined) ?? (typeof src.width === "number" ? src.width : 200);
-      const size = SIZES[NODE_AUDIO];
-      const x = Math.round((src.position.x + sw + dst.position.x) / 2 - size.w / 2);
-      const audioId = newId("audio");
       const name = `${displayName(like(src), (i) => byId(i)).text} · audio`;
+      const made = createNode(NODE_AUDIO, { x: 0, y: src.position.y }, audioCardData(src, name));
+      const audio = { ...made, position: { x: Math.round((src.position.x + sw + dst.position.x) / 2 - (made.width ?? 0) / 2), y: src.position.y } };
+      const audioId = audio.id;
       const ref = (source: string, target: string): { id: string; type: string; source: string; sourceHandle: string; target: string; targetHandle: string; data: FlowEdgeData } => ({ id: newId("edge"), type: "flow", source, sourceHandle: "out", target, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } });
       cs.snapshot();
       cs.mutate(
         (d) => ({
-          nodes: [...d.nodes, { id: audioId, type: NODE_AUDIO, position: { x, y: src.position.y }, width: size.w, height: size.h, data: audioCardData(src, name) } as Node],
+          nodes: [...d.nodes, audio],
           edges: [...d.edges.filter((e) => e.id !== edgeId), ref(src.id, audioId), ref(audioId, dst.id)],
         }),
         { snapshot: false },

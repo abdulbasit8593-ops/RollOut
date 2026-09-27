@@ -657,7 +657,14 @@
   measured type (`auto` {220, 72..480}; its live body's root sizes to its
   content) and its text commits `canvas.setNodeParams { text }` once per
   typing pause / blur through `useDraft` (src/ui/useDraft.ts) — one pause =
-  one undo step; never a store write per keystroke. A placeholder's ports
+  one undo step; never a store write per keystroke. The python cards (F4)
+  are on the shell too: py.audio 300x150 (CardWave via `ui.media.wave` +
+  `sourceFallback`), py.transcribe 300x220 (pill "always", Run / Cancel from
+  `status.live` — never the old `data.status` word), py.transcript through
+  the `width` size rule (today's 320 x picture + 64 box) with its word strip
+  a cached bitmap in ONE `<canvas>` (never a span per word) whose lit word
+  follows `clocks.hover` imperatively (never setState per frame); every py
+  creator goes through `createNode` (SIZES is gone). A placeholder's ports
   are the handles its stored edges name, never connectable. Its `ui.component` / `ui.still` are
   the LIVE / STILL bodies (`BodyProps` / `LiveBodyProps`, shell/types.ts). A
   still is PURE and lives in a still-only file (`*Still.tsx`; no store

@@ -7,13 +7,17 @@
 import { describe, expect, it } from "vitest";
 import "../src/canvas/nodeManifests";
 import { registerDataType } from "../src/kernel/registry/dataTypes";
-import { getNodeType, registerNodeType } from "../src/kernel/registry/nodeTypes";
+import { getNodeType, registerChipsFn, registerNodeType } from "../src/kernel/registry/nodeTypes";
+import { AUDIO_CHIPS_ID, audioChips, TRANSCRIPT_CHIPS_ID, transcriptChips } from "../src/plugins/python-models/chips";
 import { PY_DATA_TYPES, PY_NODE_TYPES } from "../src/plugins/python-models/nodeTypes";
 import { SEQ_DATA_TYPES, SEQ_NODE_TYPES } from "../src/plugins/sequence-node";
-import { CARD_FALLBACK_COLOR, cardMediaOf } from "../src/media/card/cardMediaOf";
+import { CARD_FALLBACK_COLOR, cardMediaOf, withSourceFallback } from "../src/media/card/cardMediaOf";
 import { defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 
 for (const t of [...PY_DATA_TYPES, ...SEQ_DATA_TYPES]) registerDataType(t);
+// the python manifests name their header chips functions (the plugin registers them in activate, before the types)
+registerChipsFn(AUDIO_CHIPS_ID, audioChips);
+registerChipsFn(TRANSCRIPT_CHIPS_ID, transcriptChips);
 for (const m of [...PY_NODE_TYPES, ...SEQ_NODE_TYPES]) registerNodeType(m);
 // a neutral test type that DECLARES its card media (the manifest wins over the out-port default)
 registerNodeType({
@@ -68,6 +72,21 @@ describe("cardMediaOf — every bundled type", () => {
     expect(of("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3", words: [] })).toMatchObject({ kind: "video", pictureKey: "poster:h:src", hover: "video" });
     expect(of("py.audio", { kind: "audio", status: "ready", sourceNodeId: "v", blobKey: "genvid:3" })).toMatchObject({ kind: "audio", wave: true, pictureKey: null, sound: { src: "blob", key: "genvid:3" } });
     expect(of("py.transcribe", { status: "idle" })).toMatchObject({ kind: null, picture: "none", pictureKey: null, wave: false, hover: "none" });
+    expect(of("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3" }).fit).toBe("contain"); // F4: the manifest declares it
+  });
+
+  it("withSourceFallback: an Audio card without bytes of its own draws its source video's (ui.media.sourceFallback, F4)", () => {
+    expect(getNodeType("py.audio")!.ui.media).toEqual({ picture: "none", hover: "none", wave: true, sourceFallback: true });
+    const bare = of("py.audio", { kind: "audio", status: "ready", sourceNodeId: "v" });
+    expect(bare.sound).toBeNull();
+    const src = { handle: { src: "file", path: "C:/v.mp4" } as const, durationSec: 9 };
+    expect(withSourceFallback(bare, src)).toMatchObject({ sound: { src: "file", path: "C:/v.mp4" }, durationSec: 9 });
+    const own = of("py.audio", { kind: "audio", status: "ready", sourceNodeId: "v", blobKey: "genvid:3", durationSec: 4 });
+    expect(withSourceFallback(own, src)).toBe(own); // its own bytes win
+    expect(withSourceFallback(bare, null)).toBe(bare);
+    expect(withSourceFallback(bare, { handle: null })).toBe(bare);
+    const video = of("asset", { kind: "video", status: "ready", path: "C:/a.mp4" });
+    expect(withSourceFallback(video, src)).toBe(video); // only a sound card falls back
   });
 
   it("the generators (canonical ids and one-version aliases), text and the sequence card carry no card media here", () => {

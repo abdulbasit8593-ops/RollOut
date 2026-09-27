@@ -26,6 +26,8 @@ export interface CardWaveProps {
   trim?: { inSec: number; outSec: number };
   /** the scheduler owner (default `<nodeId>#wave`) — a surface off the canvas names its own, so two mounts never release each other's need */
   owner?: string;
+  /** draw the "AUDIO" mark in the corner (default true); a card on the node shell names itself in its header */
+  mark?: boolean;
 }
 
 /** the "no waveform yet" line: a dotted centre line in the wave colour */
@@ -45,7 +47,7 @@ export function drawDotted(c: HTMLCanvasElement, color: string): void {
   ctx.globalAlpha = 1;
 }
 
-export function CardWave({ nodeId, handle, durationSec, trim, owner }: CardWaveProps) {
+export function CardWave({ nodeId, handle, durationSec, trim, owner, mark = true }: CardWaveProps) {
   const peaks = usePeaks(handle, { owner: owner ?? `${nodeId}#wave`, durationSec, allowInPageDecode: false });
   const ref = useRef<HTMLCanvasElement | null>(null);
   const trimRef = useRef(trim);
@@ -96,9 +98,11 @@ export function CardWave({ nodeId, handle, durationSec, trim, owner }: CardWaveP
   return (
     <div className="card-wave">
       <canvas ref={ref} className="card-wave-canvas" />
-      <span className="card-wave-mark">
-        <WaveformIcon size={12} weight="bold" /> AUDIO
-      </span>
+      {mark && (
+        <span className="card-wave-mark">
+          <WaveformIcon size={12} weight="bold" /> AUDIO
+        </span>
+      )}
     </div>
   );
 }

@@ -13,6 +13,10 @@
  * The rules, exactly:
  * - `fixed` / `auto` size the WHOLE box (a bar header is inside it); `media` /
  *   `buckets` size the PICTURE, and chrome rows plus a bar header are ADDED.
+ * - `width`: a fixed width w; the height is w / r (the clamped ratio, rounded)
+ *   with the chrome rows ADDED and a bar header INSIDE the ratio height (it is
+ *   taken from the picture — today's word-timeline card: 320 wide, the
+ *   picture at most 1.2 x its width, a 64 px word strip under it).
  * - `media` (equal area): r = the clamped ratio; w = sqrt(area*r), h = area/w;
  *   a long edge over maxLong scales both down; a short edge under minShort
  *   scales both up (then the long edge is re-capped). The width rounds to
@@ -153,6 +157,11 @@ export function sizeOfPolicy(policy: SizePolicy, data: Data, opts: { headerBar?:
       const want = opts.content && Number.isFinite(opts.content.h) ? opts.content.h : s.minH;
       return { w: s.w, h: Math.round(Math.min(s.maxH, Math.max(s.minH, want))) };
     }
+    case "width": {
+      const r = clampRatio(s.ratio, ratioOf(s.ratio, data) ?? s.ratio.fallback);
+      const extra = (s.chrome?.top ?? 0) + (s.chrome?.bottom ?? 0);
+      return { w: s.w, h: Math.max(1, Math.round(s.w / r)) + extra };
+    }
     case "media":
     case "buckets": {
       const pic = pictureBox(s, data);
@@ -177,7 +186,7 @@ export function sizeFor(m: NodeTypeManifest, data: Data, content?: { h: number }
 /** The body: the box minus a bar header (top) and the size rule's chrome rows. */
 export function bodyRect(m: NodeTypeManifest, box: Box, data: Data = {}): Rect {
   const s = m.ui.size ? resolveSize(m.ui.size, data) : undefined;
-  const chrome = s && (s.mode === "media" || s.mode === "buckets") ? s.chrome : undefined;
+  const chrome = s && (s.mode === "media" || s.mode === "buckets" || s.mode === "width") ? s.chrome : undefined;
   const top = (hasBar(m) ? HEADER_BAR_H : 0) + (chrome?.top ?? 0);
   const bottom = chrome?.bottom ?? 0;
   return { x: 0, y: top, w: box.w, h: Math.max(0, box.h - top - bottom) };
@@ -254,7 +263,7 @@ export function portLayoutForHandles(handles: readonly { id: string; direction: 
 const depsCache = new WeakMap<NodeTypeManifest, readonly string[]>();
 
 function simpleDeps(s: SimpleSize, into: Set<string>): void {
-  if (s.mode !== "media" && s.mode !== "buckets") return;
+  if (s.mode !== "media" && s.mode !== "buckets" && s.mode !== "width") return;
   if (s.ratio.fromData) for (const f of s.ratio.fromData) into.add(f);
   if (s.ratio.aspectField) into.add(s.ratio.aspectField);
 }

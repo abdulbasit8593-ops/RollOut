@@ -31,7 +31,7 @@ import { getWorkerClient } from "../../worker/wiring";
 import { workerRows } from "../../worker/workersStore";
 import { resultEdge } from "../../canvas/edgeRules";
 import { displayName } from "../../canvas/displayName";
-import { newId } from "../../utils/ids";
+import { createNode } from "../../canvas/createNode";
 import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
 import { mirrorMedia, type TranscriptResult } from "./transcript";
 
@@ -92,20 +92,13 @@ export function placeTranscript(transcriberId: string, video: Node, result: Tran
   const cs = canvasStore.getState();
   const gen = byId(transcriberId);
   if (!gen) throw new KernelError("NOT_FOUND", "The transcriber left the canvas while the model ran.", "");
-  const vd = video.data as { width?: number; height?: number };
-  const w = 320;
-  const ratio = vd.width && vd.height ? vd.height / vd.width : 16 / 9;
-  const h = Math.round(w * Math.min(ratio, 1.2)) + 64;
   const gw = (gen.measured?.width as number | undefined) ?? (typeof gen.width === "number" ? gen.width : 280);
-  const id = newId("transcript");
   const name = `${displayName(like(video), (x) => byId(x)).text} · words`;
-  const node: Node = {
-    id,
-    type: NODE_TRANSCRIPT,
-    position: { x: gen.position.x + gw + 60, y: gen.position.y },
-    width: w,
-    height: h,
-    data: {
+  // the node factory: the manifest's box (320 wide, the picture's height from the video's ratio, the word strip under it)
+  const node: Node = createNode(
+    NODE_TRANSCRIPT,
+    { x: gen.position.x + gw + 60, y: gen.position.y },
+    {
       ...mirrorMedia(video.data as Record<string, unknown>),
       name,
       status: "ready",
@@ -120,10 +113,10 @@ export function placeTranscript(transcriberId: string, video: Node, result: Tran
       segments: result.segments,
       transcribedAt: Date.now(),
     },
-  };
+  );
   cs.snapshot();
-  cs.mutate((d) => ({ nodes: [...d.nodes, node], edges: [...d.edges, resultEdge(transcriberId, id)] }), { snapshot: false });
-  return id;
+  cs.mutate((d) => ({ nodes: [...d.nodes, node], edges: [...d.edges, resultEdge(transcriberId, node.id)] }), { snapshot: false });
+  return node.id;
 }
 
 export const transcribeExecutor: NodeExecutor = async ({ node, run, ctx }) => {

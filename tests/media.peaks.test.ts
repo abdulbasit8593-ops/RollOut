@@ -322,7 +322,7 @@ describe("the source contract", () => {
       expect(c, f).not.toMatch(/allowInPageDecode:(?!\s*false\b)/);
       expect(c, f).not.toMatch(/\bpeaksJob\(/); // a card declares through usePeaks / CardWave, never a hand-built spec
     }
-    const cards = ["/src/media/card/CardWave.tsx", "/src/plugins/python-models/nodes/PyAudioNode.tsx"]; // F2a: the media card's waveform IS CardWave (AudioTile is gone)
+    const cards = ["/src/media/card/CardWave.tsx"]; // F2a / F4: every sound card's waveform IS CardWave (AudioTile and PyAudioNode's own canvas are gone)
     for (const f of cards) {
       const c = code(ALL[f]);
       expect(c, f).toContain("allowInPageDecode: false");

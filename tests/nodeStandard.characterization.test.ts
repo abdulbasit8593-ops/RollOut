@@ -112,9 +112,9 @@ const TYPES: Record<string, TypeRow> = {
       ["out", "out", "video", "many", "system"],
     ],
   },
-  "py.audio": { category: "media", component: "PyAudioNode", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1], ["out", "out", "audio", "many"]] },
-  "py.transcribe": { category: "generators", component: "PyTranscribeNode", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "sound", 1], ["out", "out", "transcript", "many", "system"]] },
-  "py.transcript": { category: "results", component: "PyTranscriptNode", ports: [["note", "in", "annotation", "many"], ["in", "in", "transcript", 1, "system"], ["out", "out", "video", "many"]] },
+  "py.audio": { category: "media", component: "AudioLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1], ["out", "out", "audio", "many"]] },
+  "py.transcribe": { category: "generators", component: "TranscribeLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "sound", 1], ["out", "out", "transcript", "many", "system"]] },
+  "py.transcript": { category: "results", component: "TranscriptLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "transcript", 1, "system"], ["out", "out", "video", "many"]] },
   "seq.sequence": { category: "media", component: "SequenceNode", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", "many"], ["out", "out", "sequence", "many"]] },
 };
 
@@ -265,7 +265,7 @@ const NAMES: Record<string, [string, string]> = {
   a2: ["~Media card", "~Media card"],
   a3: ["~Media card", "~Media card"],
   p1: ["~Audio", "~Audio"],
-  p2: ["~Untitled image generator", "~Untitled image generator"], // a generator whose out port is not video reads "image" (recorded, not endorsed)
+  p2: ["~Transcribe (Whisper)", "~Transcribe (Whisper)"], // a generator that puts out neither image nor video names its type (F4)
   p3: ["~Result", "~Result"],
   p4: ["Words", "Words"],
   s1: ["Sequence 01", "Sequence 01"],

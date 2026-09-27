@@ -29,11 +29,11 @@ import { armBundledNodeTypes, type ArmedBundle } from "./fixtures/bundledNodeTyp
 
 /**
  * The bundled types whose family step has not moved them onto the shell yet
- * (F4 the python-models cards, F5 the sequence card; F1 moved the text note,
- * F2a the media card, F2b the results, F3 the generators). Remove
+ * (F5 the sequence card; F1 moved the text note, F2a the media card, F2b the
+ * results, F3 the generators, F4 the python-models cards). Remove
  * a row in the commit that declares the type's ui.size + ui.header + ui.status.
  */
-const LEGACY_UNTIL_FAMILY = ["py.audio", "py.transcribe", "py.transcript", "seq.sequence"];
+const LEGACY_UNTIL_FAMILY = ["seq.sequence"];
 
 let bundle: ArmedBundle;
 beforeAll(async () => {
@@ -113,9 +113,9 @@ describe("the React Flow table routes by the manifest", () => {
     expect(nodeComponent("UnknownLive"), "the placeholder's live body").toBeDefined();
   });
 
-  it("the families move one step at a time: a listed type keeps its own component, a moved one (the text note, the media card, the results, the generators) reaches the shell", () => {
+  it("the families move one step at a time: a listed type keeps its own component, a moved one (the text note, the media card, the results, the generators, the python cards) reaches the shell", () => {
     const t = nodeTypesTable();
     for (const id of LEGACY_UNTIL_FAMILY) expect(t[id], id).not.toBe(NodeShell);
-    for (const id of ["text", "asset", "genImage", "genVideo", "flow.imageGen", "flow.videoGen"]) expect(t[id], id).toBe(NodeShell);
+    for (const id of ["text", "asset", "genImage", "genVideo", "flow.imageGen", "flow.videoGen", "py.audio", "py.transcribe", "py.transcript"]) expect(t[id], id).toBe(NodeShell);
   });
 });

@@ -41,7 +41,7 @@ import { handleOf } from "../../kernel/media/pool";
 import { useNodeFacts } from "../../state/useCanvasIndex";
 import { canvasIndex } from "../../state/canvasIndex";
 import { CardMedia } from "../../media/card/CardMedia";
-import { cardMediaOf } from "../../media/card/cardMediaOf";
+import { cardMediaOf, withSourceFallback } from "../../media/card/cardMediaOf";
 import { cardHover } from "../../media/card/cardHover";
 import { CancelRunButton, StatusPill, StatusGlyphIcon } from "../status/StatusPill";
 import { nodeStatusPresentation } from "../status/presentation";
@@ -120,7 +120,10 @@ function NodeShellInner(p: NodeProps) {
 
   const node = useMemo(() => ({ id, type, data }), [id, type, data]);
   const media = manifest?.ui.media;
-  const source = media && (media.picture !== "none" || media.wave) ? cardMediaOf(node) : null;
+  const own = media && (media.picture !== "none" || media.wave) ? cardMediaOf(node) : null;
+  // a mirrored sound card with no bytes of its own draws its source card's (ui.media.sourceFallback — the Audio card)
+  const fallback = media?.sourceFallback ? facts.source : null;
+  const source = useMemo(() => (own && fallback ? withSourceFallback(own, fallback) : own), [own, fallback]);
   const variant = manifest ? (manifest.ui.header?.variant ?? "none") : "bar";
 
   const bodyProps: BodyProps = useMemo(
@@ -203,7 +206,7 @@ function NodeShellInner(p: NodeProps) {
     >
       <div className="ns-card" ref={cardRef} style={cardStyle} data-tone={tone}>
         {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} ext={facts.ext} />}
-        {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} />}
+        {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} waveMark={false} />}
         {(Live || Still) && (
           <div className="ns-content" ref={contentRef}>
             {Live ? <LiveHost Live={Live} props={bodyProps} enteredBy={live.cause} /> : Still ? <Still {...bodyProps} /> : null}

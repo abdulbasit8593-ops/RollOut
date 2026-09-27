@@ -177,7 +177,7 @@ describe("the plugin through the host", () => {
     const id = placeTranscript("t", video, { language: "en", languageProb: 0.98, durationSec: 8, model: "large-v3", device: "cpu", vocalsSeparated: true, words: WORDS, segments: [] });
     const card = canvasStore.getState().nodes.find((n) => n.id === id)!;
     expect(card.type).toBe("py.transcript");
-    expect(card.position).toEqual({ x: 400 + 280 + 60, y: 10 });
+    expect(card.position).toEqual({ x: 400 + 300 + 60, y: 10 }); // the transcriber's declared 300 px box (the store re-derived the stored 280)
     expect(card.data).toMatchObject({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920, name: "clip · words", status: "ready", sourceNodeId: "v", language: "en", vocalsSeparated: true });
     expect((card.data as { words: Word[] }).words).toHaveLength(3);
     expect(canvasStore.getState().edges.find((e) => e.target === id)).toMatchObject({ source: "t", sourceHandle: "out", targetHandle: "in", data: { kind: "result", deletable: false } });
