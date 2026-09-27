@@ -21,6 +21,8 @@ import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
 import { listInspectorSections } from "../src/kernel/registry/inspectorSections";
 import { canvasStore } from "../src/state/canvasStore";
+import { isReadyAudio } from "../src/kernel/media/pool";
+import { audioCardData } from "../src/plugins/python-models/commands";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { manifest, activate } from "../src/plugins/python-models";
 import { CORE_PLUGINS } from "../src/plugins/registerCore";
@@ -92,6 +94,16 @@ describe("the pure helpers", () => {
     expect(toSrt({ words: WORDS })).toContain("1\n00:00:00,100 --> 00:00:00,900\nHello there\n");
     expect(toSrt({ words: WORDS, segments: [{ start: 0, end: 3, text: "Hello there friend" }] })).toBe("1\n00:00:00,000 --> 00:00:03,000\nHello there friend\n");
     expect(mirrorMedia({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920, name: "x", words: [] })).toEqual({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920 });
+  });
+
+  it("S7: the Audio card's data carries no status word; it is ready exactly when its video's mirrored bytes are (isReadyAudio)", () => {
+    const withBytes = audioCardData({ id: "v", type: "genVideo", position: { x: 0, y: 0 }, data: { blobKey: "genvid:v", posterKey: "poster:genvid:v", durationSec: 4 } }, "clip · audio");
+    expect(withBytes).not.toHaveProperty("status");
+    expect(isReadyAudio({ id: "a", type: "py.audio", data: withBytes })).toBe(true);
+    // a generated clip whose bytes have not landed yet: the Audio card is honestly not ready (the old constant word said it was)
+    const noBytes = audioCardData({ id: "v2", type: "genVideo", position: { x: 0, y: 0 }, data: {} }, "pending · audio");
+    expect(noBytes).not.toHaveProperty("status");
+    expect(isReadyAudio({ id: "a2", type: "py.audio", data: noBytes })).toBe(false);
   });
 });
 
