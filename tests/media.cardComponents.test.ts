@@ -175,19 +175,17 @@ describe("results stay honest; the poster repair", () => {
     expect(staleOnUrlReplaced("poster:genvid:1")).toEqual(["picture.poster(poster:genvid:1)", "graded(poster:genvid:1)"]);
     expect(staleOnUrlReplaced("thumb:poster:genvid:1")).toEqual(["picture.thumb(poster:genvid:1)", "graded(poster:genvid:1)"]);
   });
-  it("posterRepair: decode lane, held while busy, keyed by the poster; success remakes the derived pictures, a failure is UNREPAIRABLE", async () => {
-    const repair = vi.fn(async (_n: string, b: string) => b === "genvid:ok");
-    const refresh = vi.fn(async () => {});
-    const h = posterRepairHandler({ repair, refresh });
+  it("posterRepair: decode lane, held while busy, keyed by the poster; the body gets the whole need, a failure is UNREPAIRABLE", async () => {
+    const repair = vi.fn(async (p: { blobKey: string }) => p.blobKey === "genvid:ok");
+    const h = posterRepairHandler({ repair });
     expect(h.lane).toBe("decode");
     expect(h.holdWhileBusy).toBe(true);
     const spec = posterRepairJob({ nodeId: "n", blobKey: "genvid:ok", posterKey: "poster:genvid:ok" });
     expect(spec.key).toBe(posterRepairJobKey("poster:genvid:ok"));
     const ctx = { signal: new AbortController().signal, priority: PRIORITY.near, need: vi.fn() };
     expect(await h.run(spec.params, ctx)).toBe(true);
-    expect(refresh).toHaveBeenCalledWith("poster:genvid:ok");
+    expect(repair).toHaveBeenCalledWith({ nodeId: "n", blobKey: "genvid:ok", posterKey: "poster:genvid:ok" });
     await expect(h.run({ nodeId: "n", blobKey: "genvid:bad", posterKey: "poster:x" }, ctx)).rejects.toMatchObject({ code: "UNREPAIRABLE" });
-    expect(refresh).toHaveBeenCalledTimes(1);
   });
   it("a card's waveform need and an inspector's are different jobs (a deferred card answer never blocks the inspect decode)", () => {
     const h = { src: "blob" as const, key: "genvid:1" };

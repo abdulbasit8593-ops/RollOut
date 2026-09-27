@@ -165,4 +165,14 @@ describe("the commands", () => {
     const d = useTimeline.getState().docs.find((x) => x.id === first.sequenceId)!;
     expect(mainTrack(d)!.clips.map((c) => c.nodeId)).toEqual(["v1", "v2"]);
   });
+
+  it("a card saved with an older name takes its sequence's name when its canvas opens (C7: the Studio no longer re-reads its documents on every open)", async () => {
+    const { bus } = await makeHost();
+    const r = await bus.dispatch("seq.create", { nodeIds: ["v1"] });
+    const { nodeId } = (r as { value: { nodeId: string } }).value;
+    canvasStore.getState().updateNodeData(nodeId, { name: "Old name" }); // as saved before a rename made while another canvas was open
+    eventHub.emit("canvas.opened", { canvasId: "c-seq", name: "seq", nodes: 4 }, { canvasId: "c-seq", projectId: "p-seq" });
+    await new Promise((res) => setTimeout(res, 0));
+    expect((canvasStore.getState().nodes.find((n) => n.id === nodeId)!.data as { name?: string }).name).toBe("Sequence 01");
+  });
 });

@@ -23,7 +23,7 @@ import { onCanvasLane } from "./canvasLane";
 import { armNodeOutcomeSink } from "./nodeOutcomeSink";
 import { createSaveScheduler, type SaveScheduler } from "./saveScheduler";
 import { isGestureActive } from "../canvas/useGestures";
-import { getStorage } from "../storage/storage";
+import { getStorage, type WorkspaceIndex } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
 import { getPosterUrl, primePosterUrl } from "../media/posterUrls";
@@ -32,7 +32,7 @@ import { filterMedia, onAppCloseRequested, pickMediaFiles, statFile, toMediaSrc 
 import { contentPosterKey, probeCache, probeCacheKey } from "../kernel/media/probeCache";
 import { kindFromName } from "../utils/format";
 import { newId } from "../utils/ids";
-import { SCHEMA_VERSION, type CanvasDoc, type DroppedFile } from "../types";
+import { SCHEMA_VERSION, type CanvasDoc, type CanvasMeta, type DroppedFile } from "../types";
 import { migrateDoc } from "../storage/migrations";
 import { getRf } from "../canvas/rfInstance";
 import { useProjects, oldestProjectId } from "../projects/projectsStore";
@@ -267,14 +267,20 @@ function inActiveProject(meta: { projectId?: string }): boolean {
   return !!active && meta.projectId === active;
 }
 
+/** the tab strip's rows from the metas (never a whole document) in the workspace index's order — pure */
+function tabListOf(metas: CanvasMeta[], index: WorkspaceIndex): CanvasMeta[] {
+  const byId = new Map(metas.map((m) => [m.id, m]));
+  const ordered = index.order.map((id) => byId.get(id)).filter((m) => m !== undefined);
+  const listed = new Set(index.order);
+  for (const m of metas) if (!listed.has(m.id)) ordered.push(m);
+  // the tab strip only shows the active project's canvases
+  return ordered.filter(inActiveProject);
+}
+
 async function refreshTabList(activeId: string | null): Promise<void> {
   const storage = getStorage();
   const [metas, index] = await Promise.all([storage.listCanvases(), storage.getIndex()]);
-  const byId = new Map(metas.map((m) => [m.id, m]));
-  const ordered = index.order.map((id) => byId.get(id)).filter((m) => m !== undefined);
-  for (const m of metas) if (!index.order.includes(m.id)) ordered.push(m);
-  // the tab strip only shows the active project's canvases
-  useApp.getState().setCanvases(ordered.filter(inActiveProject), activeId);
+  useApp.getState().setCanvases(tabListOf(metas, index), activeId);
 }
 
 /** One traced boot step: the Terminal shows what took how long. */
@@ -384,36 +390,51 @@ async function openCanvas(id: string): Promise<void> {
   }
 }
 
+/**
+ * The open path (the data plane R5, rebuild step C7) — in this order:
+ * 1. this frame's background patches land (on the canvas that leaves);
+ * 2. inside the canvas lane, the document, the workspace index and the tab metas are read IN PARALLEL;
+ * 3. the document is migrated (the declared geometry is derived inside loadDoc, in memory);
+ * 4. `loadDoc` — THE one canvasStore write of an open, at rev 0 (the leaving canvas's unsaved content is
+ *    taken in the same synchronous step and written right after it, C6);
+ * 5. the save scheduler owes nothing for the new document;
+ * 6. React Flow shows the saved view;
+ * 7. the index remembers the active canvas — fire-and-forget (a failure is logged, the open does not wait);
+ * 8. the tab strip is built from the metas already read;
+ * 9. `canvas.opened`.
+ */
 async function openCanvasInner(id: string): Promise<void> {
   const storage = getStorage();
-  // C6: the load and the swap run in the canvas lane - a settle for a closed canvas is written before or
-  // after, never across; the leaving canvas's unsaved content (a run that settled onto it after the last
-  // save) is taken in the same synchronous step as the swap and written right after it
-  const doc = await onCanvasLane(async () => {
-    const raw = await storage.loadCanvas(id);
+  flushNodePatches(); // 1
+  const { doc, index, metas } = await onCanvasLane(async () => {
+    const [raw, index, metas] = await Promise.all([storage.loadCanvas(id), storage.getIndex(), storage.listCanvases()]); // 2
     const reopen = canvasStore.getState().id === id;
     const leaving = reopen ? null : takeLeaving();
     // re-opening the open canvas: its newest content wins over the stored copy (and is saved)
     const again = reopen ? takeUnsaved() : null;
-    const d = again ? again.doc : raw ? migrateDoc(raw) : emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined);
+    const d = again ? again.doc : raw ? migrateDoc(raw) : emptyDoc("Canvas 1", useProjects.getState().activeId ?? undefined); // 3
     // defensive adoption for anything that slipped through unstamped
     if (!d.projectId) d.projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
     const tLoad = performance.now();
-    canvasStore.getState().loadDoc(d);
+    canvasStore.getState().loadDoc(d); // 4
     perf.span("canvas.loadDoc", performance.now() - tLoad);
+    // 5: the store subscription resets on a new id or a lower rev; a re-open at rev 0 is neither, so say it here
+    saves.reset();
+    markLoaded(canvasStore.getState());
     await leaving?.();
     if (again) await putDoc(again.doc);
-    return d;
+    return { doc: d, index, metas };
   });
-  getRf()?.setViewport(doc.viewport); // restore where the user left off
-  const index = await storage.getIndex();
-  await storage.setIndex({ ...index, activeId: doc.id });
-  await refreshTabList(doc.id);
+  getRf()?.setViewport(doc.viewport); // 6: restore where the user left off
+  const nextIndex: WorkspaceIndex = { ...index, activeId: doc.id };
+  void storage.setIndex(nextIndex).catch((err) => term.warn("storage", `could not remember the active canvas: ${err instanceof Error ? err.message : String(err)}`)); // 7
+  // 8: metas only — a canvas created / imported / duplicated just before this open was saved first, so it is listed
+  useApp.getState().setCanvases(tabListOf(metas, nextIndex), doc.id);
   eventHub.emit(
     "canvas.opened",
     { canvasId: doc.id, name: doc.name, nodes: doc.nodes.length },
     { canvasId: doc.id, ...(doc.projectId ? { projectId: doc.projectId } : {}) },
-  );
+  ); // 9
 }
 
 export async function switchToCanvas(id: string): Promise<void> {

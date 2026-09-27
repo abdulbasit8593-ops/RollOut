@@ -42,7 +42,7 @@ import { posterRepairHandler, type PosterRepairDeps } from "./jobs/repairJob";
 import { appPeaksJobDeps, peaksBytesHandler, peaksDecodeHandler, peaksHandler, peaksWorkerHandler, refreshPeaksOf, retryDeferredPeaks, deferredPeaks } from "./jobs/peaksJob";
 import { onGradedEvicted, peekGradedPoster, putGraded, releaseGraded, renderGradedUrl } from "./grade/thumbs";
 import { THUMB_PREFIX } from "../kernel/media/pictureKeys";
-import { storePicture, storeThumb } from "./pictures";
+import { storeThumb } from "./pictures";
 import { repairVideoPoster } from "./repairPoster";
 
 // readMany: ONE blob-store read for a batch; a host adapter without getMany reads key by key
@@ -195,10 +195,9 @@ export const appGradedJobDeps: GradedJobDeps = {
   release: releaseGraded,
 };
 
-/** the poster repair in the app: repairPoster's decode + store, then the one writer remakes what the old bytes made */
+/** the poster repair in the app: repairPoster.ts (keeps a poster that decodes; else the clip's first frame, through storePicture) */
 export const appPosterRepairDeps: PosterRepairDeps = {
-  repair: repairVideoPoster,
-  refresh: (posterKey) => storePicture({ sourceKey: posterKey, alreadyStored: true, replace: true }),
+  repair: (p) => repairVideoPoster(p),
 };
 
 /**

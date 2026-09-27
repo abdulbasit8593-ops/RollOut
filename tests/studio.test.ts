@@ -121,15 +121,20 @@ describe("the Studio plugin", () => {
     await new Promise((r2) => setTimeout(r2, 0));
     expect(st.useStudio.getState().pool.map((e) => e.nodeId)).toEqual(["v1"]);
     expect(st.useStudio.getState().selected).toEqual(["v1"]);
-    // review round B9: canvas.opened re-filters sequences to the ACTIVE project (a project switch lands there)
+    // review round B9: canvas.opened re-filters sequences to the ACTIVE project (a project switch lands there);
+    // C7: only when the opened canvas's project differs from the one loaded last (the event's ctx.projectId)
     useProjects.setState({ activeId: "p9-other" });
-    hub.emit("canvas.opened", { canvasId: "c2" }, { canvasId: "c2" });
+    hub.emit("canvas.opened", { canvasId: "c2" }, { canvasId: "c2", projectId: "p9-other" });
     await new Promise((r2) => setTimeout(r2, 0));
     expect(useTimeline.getState().docs).toEqual([]);
     useProjects.setState({ activeId: "p9" });
-    hub.emit("canvas.opened", { canvasId: "c3" }, { canvasId: "c3" });
+    hub.emit("canvas.opened", { canvasId: "c3" }, { canvasId: "c3", projectId: "p9" });
     await new Promise((r2) => setTimeout(r2, 0));
     expect(useTimeline.getState().docs.map((x) => x.name)).toEqual(["Bus cut"]);
+    useTimeline.setState({ docs: [] }); // a switch inside the same project reads nothing: what is in memory stays
+    hub.emit("canvas.opened", { canvasId: "c4" }, { canvasId: "c4", projectId: "p9" });
+    await new Promise((r2) => setTimeout(r2, 0));
+    expect(useTimeline.getState().docs).toEqual([]);
     await host.deactivate("studio");
     expect(listTabs()).toEqual([]);
     expect(bus.getSpec("studio.play")).toBeUndefined();

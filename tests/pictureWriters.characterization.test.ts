@@ -36,14 +36,12 @@ const PRIME_WHITELIST: Record<string, string> = {
   "src/plugins/library/libraryStore.ts": "the Library's copy of a session clip (mediaBlob — clip bytes)",
   "src/plugins/library/librarify.ts": "a clip's bytes read back to warm its URL (an image's bytes go through storePicture)",
   "src/state/controller.ts": "PENDING: the ingest poster moves to storePicture in status S5 (the back-fill makes its thumbnail until then)",
-  "src/media/repairPoster.ts": "PENDING: the poster repair becomes the posterRepair job (storePicture replace) in media S7 / M7",
 };
 
 /** still write a POSTER key themselves (setPoster / primePosterUrl) — each names the step that moves it */
 const PENDING_POSTER_WRITERS: Record<string, string> = {
   "src/state/controller.ts": "status S5 (ingest settles through the one writer)",
   "src/plugins/gen-kit/genFeature.ts": "status S6 (generation settles through the one writer)",
-  "src/media/repairPoster.ts": "media S7 / M7 (the posterRepair job)",
 };
 
 /** a call whose first argument names a poster key, e.g. `primePosterUrl(posterKey, …)` / `setPoster(d.posterKey, …)` */
@@ -70,7 +68,7 @@ describe("the picture writers", () => {
   });
 
   it("the moved writers store through storePicture(", () => {
-    const moved = ["src/media/screenshot.ts", "src/plugins/google-flow-nodes/media.ts", "src/plugins/library/librarify.ts", "src/plugins/library/libraryStore.ts", "src/plugins/prompts/store.ts"];
+    const moved = ["src/media/repairPoster.ts", "src/media/screenshot.ts", "src/plugins/google-flow-nodes/media.ts", "src/plugins/library/librarify.ts", "src/plugins/library/libraryStore.ts", "src/plugins/prompts/store.ts"];
     const callers = new Set(withText(/storePicture\(/));
     expect(moved.filter((p) => !callers.has(p))).toEqual([]);
   });

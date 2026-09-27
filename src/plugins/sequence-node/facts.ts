@@ -14,9 +14,12 @@
  * `studio.renameSequence`, an undo there), its card's `data.name` follows as a
  * background patch (no snapshot) — the header's title is `displayName(node)`,
  * which reads `data.name` (the old card read the document's name itself).
- * Every changed document is checked, not only a renamed one: each canvas open
- * reloads the documents, so a card saved with an older name (renamed while a
- * different canvas was open, or before the card read `data.name`) catches up.
+ * Every changed document is checked, not only a renamed one (a project's
+ * documents arriving on a project switch are all "changed"), and every canvas
+ * open checks its cards once (`catchUpCardNames` — the Studio re-reads its
+ * documents only when the project changes, C7), so a card saved with an older
+ * name (renamed while a different canvas was open, or before the card read
+ * `data.name`) catches up.
  *
  * `armSeqFacts()` returns the disposer (activate() returns it on deactivate).
  */
@@ -66,6 +69,15 @@ function cardsOf(docIds: ReadonlySet<string>): { id: string; name: unknown; sequ
   return out;
 }
 
+/** the sequence cards of the open canvas whose saved name is not their document's take its name (a canvas open); returns how many */
+export function catchUpCardNames(): number {
+  const docs = useTimeline.getState().docs;
+  const stale = staleCardNames(cardsOf(new Set(docs.map((d) => d.id))), docs);
+  const cs = canvasStore.getState();
+  for (const [id, name] of stale) cs.updateNodeData(id, { name });
+  return stale.size;
+}
+
 /** Arm the summary facts on `seq.sequence` cards and the name mirror; returns the disposer. */
 export function armSeqFacts(): () => void {
   const offFacts = registerNodeFacts({
@@ -88,8 +100,8 @@ export function armSeqFacts(): () => void {
     },
     get: (node) => seqSummary(docOfNode(node, useTimeline.getState().docs), useSequenceNodes.getState().currentId === node.id),
   });
-  // a card takes its sequence's name whenever that document changes — a rename, and the reload every canvas open
-  // does (so a card saved with an older name catches up) — as a background patch: a rename's own history step is the Studio's
+  // a card takes its sequence's name whenever that document changes — a rename, a project's documents arriving
+  // (a canvas open catches up through catchUpCardNames) — as a background patch: a rename's own history step is the Studio's
   const offNames = useTimeline.subscribe((s, prev) => {
     if (s.docs === prev.docs) return;
     const stale = staleCardNames(cardsOf(changedDocIds(prev.docs, s.docs)), s.docs);

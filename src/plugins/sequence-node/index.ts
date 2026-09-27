@@ -24,7 +24,7 @@ import { registerChipsFn, unregisterChipsFn } from "../../kernel/registry/nodeTy
 import { SequenceLive } from "./SequenceLive";
 import { SequenceStill } from "./SequenceStill";
 import { SequencePreview } from "./SequencePreview";
-import { armSeqFacts } from "./facts";
+import { armSeqFacts, catchUpCardNames } from "./facts";
 import { SEQ_CHIPS_ID, seqChips } from "./summary";
 import { currentSequenceNode, useSequenceNodes } from "./store";
 
@@ -99,6 +99,8 @@ export const activate: Activate = (ctx) => {
       ];
     },
   });
+  // a card saved with an older name takes its sequence's name when its canvas opens (the Studio re-reads documents only on a project change, C7)
+  ctx.events.on("canvas.opened", () => void catchUpCardNames());
   // a video wired into a sequence card joins it
   ctx.events.on("canvas.edgeCreated", (e) => {
     const p = e.payload as { edgeId: string; source: string; target: string; kind?: string };

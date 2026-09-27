@@ -262,3 +262,162 @@ describe("the save scheduler in the app (C5)", () => {
     }
   });
 });
+
+describe("the one-write open path (C7, the data plane R5)", () => {
+  async function twoCanvases(tag: string, nodes: CanvasDoc["nodes"] = []) {
+    const p = useProjects.getState();
+    const a = (await p.createProject(tag, "Ai UGC"))!;
+    p.openProject(a);
+    const storage = getStorage();
+    await storage.saveCanvas(doc(`${tag}0`, a));
+    await storage.saveCanvas(doc(`${tag}1`, a, nodes));
+    await storage.setIndex({ order: [`${tag}0`, `${tag}1`], activeId: `${tag}0` });
+    useApp.getState().setCanvases((await storage.listCanvases()).filter((m) => m.projectId === a), `${tag}0`);
+    canvasStore.getState().loadDoc((await storage.loadCanvas(`${tag}0`))!);
+    return { p, a, storage };
+  }
+
+  it("a switch is ONE canvasStore write at rev 0, one parallel read of the document / index / metas, the index remembered, the tabs from metas; nothing is saved in the 20 s after", async () => {
+    const { switchToCanvas } = await import("../src/state/controller");
+    const text = (id: string, x: number) => ({ id, type: "text", position: { x, y: 0 }, data: { text: id } });
+    const { p, storage } = await twoCanvases("cO", [text("n1", 0), text("n2", 300), text("n3", 600)]);
+    const reads = { load: vi.spyOn(storage, "loadCanvas"), index: vi.spyOn(storage, "getIndex"), metas: vi.spyOn(storage, "listCanvases"), setIndex: vi.spyOn(storage, "setIndex") };
+    let nodeWrites = 0;
+    let writes = 0;
+    const off = canvasStore.subscribe((s, prev) => {
+      writes++;
+      if (s.nodes !== prev.nodes) nodeWrites++;
+    });
+    try {
+      await switchToCanvas("cO1");
+      expect(nodeWrites).toBe(1);
+      expect(writes).toBe(1); // THE write of an open: nothing before or after it touches the store
+      expect(canvasStore.getState().id).toBe("cO1");
+      expect(canvasStore.getState().rev).toBe(0);
+      expect(reads.load).toHaveBeenCalledTimes(1);
+      expect(reads.index).toHaveBeenCalledTimes(1);
+      expect(reads.metas).toHaveBeenCalledTimes(1);
+      expect(reads.setIndex).toHaveBeenCalledWith({ order: ["cO0", "cO1"], activeId: "cO1" });
+      expect(useApp.getState().activeId).toBe("cO1");
+      expect(useApp.getState().canvases.map((c) => c.id)).toEqual(["cO0", "cO1"]);
+      await vi.waitFor(async () => expect((await storage.getIndex()).activeId).toBe("cO1")); // fire-and-forget, but it lands
+      const save = vi.spyOn(storage, "saveCanvas");
+      vi.useFakeTimers();
+      try {
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(save).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        save.mockRestore();
+      }
+    } finally {
+      off();
+      for (const s of Object.values(reads)) s.mockRestore();
+      canvasStore.getState().reset();
+      p.closeProject();
+    }
+  });
+
+  it("the poster sweep on canvas.opened reads keys only: zero getPoster for healthy posters, one key listing per session, no re-check on a switch back", async () => {
+    await import("../src/canvas/nodeManifests"); // the asset manifest: mediaTypeOf answers "video" for kind video
+    const { switchToCanvas } = await import("../src/state/controller");
+    const { armPosterRepair } = await import("../src/media/repairPoster");
+    const video = (id: string, x: number) => ({ id, type: "asset", position: { x, y: 0 }, data: { kind: "video", status: "ready", blobKey: `blob:${id}`, posterKey: `poster:${id}`, width: 1280, height: 720 } });
+    const { p, storage } = await twoCanvases("cP", [video("v1", 0), video("v2", 400)]);
+    for (const id of ["v1", "v2"]) await storage.setPoster(`poster:${id}`, new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
+    const getPoster = vi.spyOn(storage, "getPoster");
+    const listKeys = vi.spyOn(storage, "listPosterKeys");
+    const hasKeys = vi.spyOn(storage, "hasKeys");
+    const disarm = armPosterRepair();
+    try {
+      await switchToCanvas("cP1");
+      await vi.waitFor(() => expect(listKeys).toHaveBeenCalledTimes(1), { timeout: 2000 });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(hasKeys).not.toHaveBeenCalled(); // every key was in the listing
+      await switchToCanvas("cP0");
+      await switchToCanvas("cP1");
+      await new Promise((r) => setTimeout(r, 150)); // the idle slices of both opens
+      expect(listKeys).toHaveBeenCalledTimes(1);
+      expect(hasKeys).not.toHaveBeenCalled();
+      expect(getPoster).not.toHaveBeenCalled();
+    } finally {
+      disarm();
+      getPoster.mockRestore();
+      listKeys.mockRestore();
+      hasKeys.mockRestore();
+      canvasStore.getState().reset();
+      p.closeProject();
+    }
+  });
+});
+
+describe("the Studio on canvas.opened (C7): sequences follow the project, the stale sweep runs once per canvas", () => {
+  async function feedWith(openId: () => string | null) {
+    const { createSequenceFeed } = await import("../src/plugins/studio/openFeed");
+    const idles: (() => void)[] = [];
+    const deps = {
+      loadSequences: vi.fn(async () => {}),
+      cleanup: vi.fn(async () => 0),
+      openCanvasId: openId,
+      idle: (cb: () => void) => void idles.push(cb),
+      info: vi.fn(),
+      warn: vi.fn(),
+    };
+    const runIdles = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      while (idles.length) idles.shift()!();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    return { feed: createSequenceFeed(deps), deps, runIdles };
+  }
+
+  it("a switch inside a project reads no sequences; another project does; each canvas is swept once, when idle", async () => {
+    let open = "c1";
+    const { feed, deps, runIdles } = await feedWith(() => open);
+    feed.canvasOpened("c1", "p1");
+    await runIdles();
+    expect(deps.loadSequences).toHaveBeenCalledTimes(1);
+    expect(deps.cleanup).toHaveBeenCalledTimes(1);
+    open = "c2";
+    feed.canvasOpened("c2", "p1");
+    await runIdles();
+    expect(deps.loadSequences).toHaveBeenCalledTimes(1); // same project: nothing re-read
+    expect(deps.cleanup).toHaveBeenCalledTimes(2);
+    open = "c1";
+    feed.canvasOpened("c1", "p1");
+    await runIdles();
+    expect(deps.loadSequences).toHaveBeenCalledTimes(1);
+    expect(deps.cleanup).toHaveBeenCalledTimes(2); // c1 was swept this session
+    open = "c9";
+    feed.canvasOpened("c9", "p2");
+    await runIdles();
+    expect(deps.loadSequences).toHaveBeenCalledTimes(2); // a project switch
+    expect(deps.cleanup).toHaveBeenCalledTimes(3);
+  });
+
+  it("a canvas left before its idle slice is swept on its next open; a failed load is read again on the next open", async () => {
+    let open: string | null = "c1";
+    const { feed, deps, runIdles } = await feedWith(() => open);
+    deps.loadSequences.mockRejectedValueOnce(new Error("idb"));
+    feed.canvasOpened("c1", "p1");
+    open = "c2"; // switched before the idle slice
+    await runIdles();
+    expect(deps.cleanup).not.toHaveBeenCalled();
+    expect(deps.warn).toHaveBeenCalledTimes(1);
+    open = "c1";
+    feed.canvasOpened("c1", "p1");
+    await runIdles();
+    expect(deps.loadSequences).toHaveBeenCalledTimes(2); // the failed read is retried
+    expect(deps.cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("the plugin routes canvas.opened through the feed: no pool refresh and no unconditional loadSequences there", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/plugins/studio/index.ts", "utf8");
+    const at = src.indexOf('ctx.events.on("canvas.opened"');
+    expect(at).toBeGreaterThan(-1);
+    const handler = src.slice(at, src.indexOf("});", at));
+    expect(handler).toMatch(/feed\.canvasOpened\(/);
+    expect(handler).not.toMatch(/refreshPool|loadSequences\(|cleanupStaleCardSequences\(/);
+  });
+});

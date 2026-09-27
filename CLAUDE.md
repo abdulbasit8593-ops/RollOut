@@ -577,10 +577,24 @@
   title drags dispatching `studio.swapPanes`, commands.ts = getLayout /
   setLayout / setSplit / swapPanes); pane bodies come from StudioView (the
   dock knows nothing about the pool / preview / timeline); the default
-  preset is CapCut's. Posters: `src/media/repairPoster.ts` sweeps every ready
-  video card on `canvas.opened` (armed by the app shell) and a failed card
-  picture (CardPicture's repair need) asks for the same repair — a poster
-  is never left empty.
+  preset is CapCut's. Posters: `src/media/repairPoster.ts` sweeps the ready
+  video cards on `canvas.opened` by KEYS only (armed by the app shell; one
+  `listPosterKeys()` per session + `hasKeys`, each poster key checked once
+  per session — never a `getPoster` in the sweep) and declares a missing one
+  as a background `posterRepair` job; a failed card picture (CardPicture's
+  repair need) asks for the same job, which keeps a stored poster that
+  decodes and remakes only its derived pictures — the repair is keyed by
+  the poster key and writes through `storePicture` (replace); a poster is
+  never left empty. The OPEN PATH (C7): `openCanvasInner` flushes the patch
+  queue, reads the document + index + metas in parallel inside the lane,
+  migrates, `loadDoc` is the ONE canvasStore write (rev 0), resets the save
+  scheduler, sets the view, remembers the active canvas fire-and-forget,
+  builds the tabs from the metas already read, then emits `canvas.opened`
+  — add no second store write or awaited read to it. The Studio re-reads
+  its sequences only when the opened canvas's project changes and sweeps
+  stale card sequences once per canvas per session, when idle
+  (`src/plugins/studio/openFeed.ts`); it never refreshes the pool on
+  `canvas.opened` (`studio.poolChanged` covers a switch).
 - The node status standard, S1 (the canvas rebuild, step L4): runs BEGIN
   QUEUED — `createRun` and `ctx.runs.start` never start themselves; the owner
   calls `started()` when the work really begins (the SDK also starts on the

@@ -297,15 +297,18 @@ describe("scheduling", () => {
 
 describe("the background writers use the queue", () => {
   const code = (p: string) => readFileSync(p, "utf8");
-  it.each(["src/media/repairPoster.ts", "src/media/MediaView.tsx", "src/media/AudioView.tsx"])("%s queues its patch (never updateNodeData)", (p) => {
+  it.each(["src/media/MediaView.tsx", "src/media/AudioView.tsx"])("%s queues its patch (never updateNodeData)", (p) => {
     expect(code(p)).toMatch(/queueNodePatch\(\{ canvasId/);
     expect(code(p)).not.toMatch(/updateNodeData\(/);
   });
 
-  it("repairPoster captures the canvas BEFORE the decode (a canvas switched mid-decode drops the patch)", () => {
+  it("repairPoster queues its patch (never updateNodeData) with the canvas captured BEFORE the decode (C7: the sweep names it; a switched canvas gets the patch in its stored document)", () => {
     const src = code("src/media/repairPoster.ts");
-    expect(src.indexOf("const canvasId = canvasStore.getState().id")).toBeGreaterThan(-1);
-    expect(src.indexOf("const canvasId = canvasStore.getState().id")).toBeLessThan(src.indexOf("await mediaService.url"));
+    expect(src).toMatch(/patch: \(p\) => queueNodePatch\(p\)/);
+    expect(src).not.toMatch(/updateNodeData\(/);
+    const capture = src.indexOf("const canvasId = p.canvasId !== undefined ? p.canvasId : io.canvasId()");
+    expect(capture).toBeGreaterThan(-1);
+    expect(capture).toBeLessThan(src.indexOf("await io.clipUrl"));
   });
 
   it("the store flushes before snapshot, undo, redo, serialize, loadDoc and reset; saveNow flushes before comparing rev", () => {
