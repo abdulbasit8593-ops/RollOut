@@ -7,7 +7,9 @@
  * - `drag`    — it is the card under the pointer of a node drag (React Flow's
  *               per-node `dragging`; the other cards of a group drag stay still);
  * - `popover` — its NodePopover is open;
- * - `edit`    — a field inside its live body has focus (`setEditing`);
+ * - `edit`    — a field inside its live body has focus (`setEditing`), or a
+ *               prompt focus request names it (`useApp.focusPromptId`: the
+ *               "+" menu's new generator — its live body takes the focus);
  * - `select`  — it is selected AND at most LIVE_SELECT_MAX cards are
  *               (Ctrl+A over 400 cards never makes 400 live bodies);
  * - `hover`   — the ONE app hover intent chose it (src/media/card/cardHover.ts:
@@ -200,6 +202,15 @@ export function nodeLive(): LiveTracker {
     hovered = next;
     if (prev) t.update(prev, { hovered: false });
     if (next) t.update(next, { hovered: true });
+  });
+  // a prompt focus request (the "+" menu's new generator: useApp.focusPromptId) makes that card live as EDITED, so its
+  // live body mounts and takes the focus; the body's blur (or a focus that did not take) ends the edit
+  let focusReq = useApp.getState().focusPromptId;
+  if (focusReq) t.update(focusReq, { editing: true });
+  useApp.subscribe((s) => {
+    if (s.focusPromptId === focusReq) return;
+    focusReq = s.focusPromptId;
+    if (focusReq) t.update(focusReq, { editing: true });
   });
   t.setSelectedCount(canvasIndex.current().keys.selectedCount);
   canvasIndex.subscribe(() => t.setSelectedCount(canvasIndex.current().keys.selectedCount));

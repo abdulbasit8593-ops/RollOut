@@ -131,6 +131,19 @@ describe("migrations: schema stamping", () => {
       expect(runStatusFromCard(d.status, d.error)).toBe("interrupted");
     }
   });
+
+  it("never touches a card's size: the old generator widening (320 / 380 → 380 / 440) is gone — the manifest's declared box wins on load (tests/nodeStandard.sizes.gen.test.ts)", () => {
+    const out = migrateDoc(
+      base(9, [
+        { id: "i", type: "flow.imageGen", position: { x: 0, y: 0 }, width: 320, data: { prompt: "" } },
+        { id: "v", type: "flow.videoGen", position: { x: 0, y: 0 }, width: 380, height: 300, data: { prompt: "" } },
+      ]),
+    );
+    expect(out.nodes.map((n) => [n.width, n.height])).toEqual([
+      [320, undefined],
+      [380, 300],
+    ]);
+  });
 });
 
 describe("migrations: v4 edge-slot normalization", () => {

@@ -18,8 +18,9 @@
  *   a text note   → any node with a note anchor (never another note, itself, or nothing)
  * (image sources = uploaded image assets, generated images;
  *  video sources = uploaded video assets, generated videos)
- * Mode-gating (which handles are connectable right now) is a UI affordance in
- * VideoGenNode, not a rule here — programmatic wiring stays mode-agnostic.
+ * Mode-gating (which ports are connectable right now) is a UI affordance of the
+ * video generator's manifest (`ui.ports.*.activeWhen` ghosts), not a rule here —
+ * programmatic wiring stays mode-agnostic.
  */
 import type { Connection, Edge, Node } from "@xyflow/react";
 import type { FlowEdgeData } from "../types";

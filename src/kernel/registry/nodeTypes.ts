@@ -43,11 +43,13 @@ export type ConnectionPredicate = (ctx: PredicateCtx) => boolean;
 
 /**
  * A chips function (the node standard): the header chips JSON cannot express
- * (a generator's model label from its provider's catalog). Pure — it reads
- * the node and returns chips; the manifest names it by id in
+ * (a generator's model label from its provider's catalog, its "2 running").
+ * Pure — it reads the node and the card's PLUGIN FACTS (`ext`, keyed by the
+ * facts provider's id: what a plugin derives per card from the graph or the
+ * run registry) and returns chips; the manifest names it by id in
  * `ui.header.chipsFn`, and it is registered in code beside the manifest.
  */
-export type ChipsFn = (node: NodeLike) => readonly Chip[];
+export type ChipsFn = (node: NodeLike, ext?: Readonly<Record<string, unknown>>) => readonly Chip[];
 
 export interface Verdict {
   valid: boolean;

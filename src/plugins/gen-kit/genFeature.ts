@@ -40,6 +40,7 @@ import { handleOf } from "../../kernel/media/pool";
 import { mediaService } from "../../kernel/media/mediaService";
 import { proveVideoPoster } from "../../media/ensurePoster";
 import { providerRuntime } from "./runtime";
+import { noteGeneratorRun } from "./genRuns";
 import { computeRunKey, genHistory, refIdentity } from "./runKey";
 import { dispatch } from "../../kernel/commands/bus";
 import { errorParts, isCancellation, type GenBatchOutcome, type GenImageResult, type GenRef, type GenVideoResult, type JobPhase } from "./transport";
@@ -100,14 +101,18 @@ function w(n: Node, fallback: number): number {
 function h(n: Node, fallback: number): number {
   return n.measured?.height ?? (typeof n.height === "number" ? n.height : fallback);
 }
-const GEN_W = 380;
-const GEN_H = 240;
+/** a generator's box — its manifest's size rule (F3: the declared 440x212), never a literal here */
+function generatorBox(type: string | undefined): Box {
+  const m = getNodeType(type);
+  return (m && sizeFor(m, {})) ?? { w: UNKNOWN_BOX.w, h: UNKNOWN_BOX.h };
+}
 
 function genGeometry(gen: Node) {
+  const box = generatorBox(gen.type);
   return {
     left: gen.position.x,
-    right: gen.position.x + w(gen, GEN_W),
-    centerY: gen.position.y + h(gen, GEN_H) / 2,
+    right: gen.position.x + w(gen, box.w),
+    centerY: gen.position.y + h(gen, box.h) / 2,
   };
 }
 
@@ -357,7 +362,10 @@ function runBatchIntoCards(p: {
     try {
       const outcome = await p.run({
         ctx: { ...p.ctx, nodeId: created[0]?.id, canvasId: runCanvasId ?? undefined }, // a run on a card names its canvas (captured at start)
-        onRun: (runId) => created.forEach((n) => cs().updateNodeData(n.id, { runId })), // Phase 12 provenance — a background patch, never a snapshot (C5)
+        onRun: (runId) => {
+          created.forEach((n) => cs().updateNodeData(n.id, { runId })); // Phase 12 provenance — a background patch, never a snapshot (C5)
+          noteGeneratorRun(runId, genId); // the generator's "2 running" chip (a generator is never the run's node)
+        },
         onStatus: (phase) => {
           if (phase !== "generating") return;
           for (const n of created) {
@@ -905,9 +913,10 @@ function placeGenAfter(mediaNodeId: string, kind: "flow.imageGen" | "flow.videoG
   if (!media) return null;
   const mediaW = w(media, 200);
   const centerY = media.position.y + h(media, 300) / 2;
-  const pos = { x: media.position.x + mediaW + REF_GAP_X, y: centerY - GEN_H / 2 };
+  const box = generatorBox(kind);
+  const pos = { x: media.position.x + mediaW + REF_GAP_X, y: centerY - box.h / 2 };
   const genId = canvasStore.getState().addGenNode(kind, pos);
-  getRf()?.setCenter(pos.x + GEN_W / 2, pos.y + GEN_H / 2, {
+  getRf()?.setCenter(pos.x + box.w / 2, pos.y + box.h / 2, {
     zoom: Math.max(getRf()?.getZoom() ?? 1, 0.9),
     duration: 380,
   });

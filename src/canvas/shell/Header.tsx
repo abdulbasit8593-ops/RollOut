@@ -13,7 +13,9 @@
  *   data field in a `format` (text / duration / count / speed / upper), shown
  *   while `when` holds — an empty field shows the label, or nothing;
  * - the chips FUNCTION the manifest names (`chipsFn`, registered in code by
- *   the plugin — `registerChipsFn`), for anything a JSON rule cannot say.
+ *   the plugin — `registerChipsFn`), for anything a JSON rule cannot say; it
+ *   also reads the card's plugin facts (`facts.ext`), so a chip can follow the
+ *   run registry (a generator's "2 running").
  */
 import type { ReactNode } from "react";
 import type { NodeTypeManifest } from "../../kernel/protocol/manifests";
@@ -60,12 +62,12 @@ export function specChips(specs: readonly ChipSpec[] | undefined, data: Data): C
   return out;
 }
 
-/** Every header chip of a card: the declarative ones, then the chips function's (pure). */
-export function chipsOf(m: NodeTypeManifest, node: NodeLike): Chip[] {
+/** Every header chip of a card: the declarative ones, then the chips function's, which also reads the card's plugin facts (pure). */
+export function chipsOf(m: NodeTypeManifest, node: NodeLike, ext?: Readonly<Record<string, unknown>>): Chip[] {
   const data = (node.data ?? {}) as Data;
   const out = specChips(m.ui.header?.chips, data);
   const fn = getChipsFn(m.ui.header?.chipsFn);
-  if (fn) out.push(...fn(node));
+  if (fn) out.push(...fn(node, ext));
   return out;
 }
 
@@ -93,15 +95,19 @@ export interface HeaderProps {
   icon?: string;
   /** the status pill (StatusPill renders nothing for a healthy card) */
   status?: ReactNode;
+  /** the card's plugin facts (`facts.ext`) the chips function may read — a generator's running count */
+  ext?: Readonly<Record<string, unknown>>;
 }
 
-export function Header({ manifest, node, variant, icon, status }: HeaderProps) {
+export function Header({ manifest, node, variant, icon, status, ext }: HeaderProps) {
   const Icon = nodeIcon(icon ?? manifest?.ui.header?.icon);
   const title = headerTitle(manifest, node);
-  const chips = manifest ? chipsOf(manifest, node) : [];
+  const chips = manifest ? chipsOf(manifest, node, ext) : [];
   const tone = manifest?.ui.header?.tone ?? "default";
+  // a bar whose card declares corner badges leaves them room (a static per-type rule: no render follows a badge)
+  const room = variant === "bar" && (manifest?.ui.badges?.length ?? 0) > 0;
   return (
-    <div className={`ns-head ns-head-${variant}`} data-tone={tone}>
+    <div className={`ns-head ns-head-${variant}${room ? " has-badges" : ""}`} data-tone={tone}>
       {Icon && <Icon className="ns-head-icon" size={13} aria-hidden />}
       <span className={`ns-title${title.derived ? " is-derived" : ""}`}>{title.text}</span>
       {chips.map((c) => (

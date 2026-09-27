@@ -35,6 +35,7 @@ import { canvasStore } from "../src/state/canvasStore";
 import { useProjects } from "../src/projects/projectsStore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { displayName } from "../src/canvas/displayName";
+import { createNode } from "../src/canvas/createNode";
 import { refEdge, resultEdge } from "../src/canvas/edgeRules";
 import { migrateDoc } from "../src/storage/migrations";
 import * as studio from "../src/plugins/studio";
@@ -98,10 +99,10 @@ const TYPES: Record<string, TypeRow> = {
   genImage: { category: "results", component: "ResultLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "image", 1, "system"], ["out", "out", "image", "many"]] },
   genVideo: { category: "results", component: "ResultLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1, "system"], ["out", "out", "video", "many"]] },
   text: { category: "notes", component: "TextNode", ports: [["note-out", "out", "annotation", "many"]] },
-  "flow.imageGen": { category: "generators", component: "ImageGenNode", ports: [["note", "in", "annotation", "many"], ["ref", "in", "image", "many"], ["out", "out", "image", "many", "system"]] },
+  "flow.imageGen": { category: "generators", component: "GeneratorLive", ports: [["note", "in", "annotation", "many"], ["ref", "in", "image", "many"], ["out", "out", "image", "many", "system"]] },
   "flow.videoGen": {
     category: "generators",
-    component: "VideoGenNode",
+    component: "GeneratorLive",
     defaultInPort: "ref",
     ports: [
       ["note", "in", "annotation", "many"],
@@ -201,12 +202,12 @@ describe("B. the handles each legacy card draws are its manifest's ports", () =>
     expect(drawnHandles(src)).toEqual(["in:frameFirst", "in:frameLast", "in:in", "in:note", "in:ref", "out:out"]);
   });
 
-  it("the video generator keeps ALL its input handles mounted in both modes (the other mode's are ghosts), so an edge never loses its anchor on a mode toggle", () => {
-    const src = sourceOf("VideoGenNode");
-    if (!src?.includes("<Handle")) return;
-    expect(src.match(/isConnectable=\{mode === "ingredients"\}/g)).toHaveLength(1);
-    expect(src.match(/isConnectable=\{mode === "frames"\}/g)).toHaveLength(2);
-    expect(src).not.toMatch(/\{mode === "frames" && <Handle|\{mode === "ingredients" && <Handle/);
+  it("the video generator keeps ALL its input anchors in both modes (the other mode's are ghosts: declared in node.handles, never mounted), so an edge never loses its anchor on a mode toggle", () => {
+    // F3: the generator is on the shell — its anchors are its declared handles (createNode), identical in both modes
+    const frames = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "frames" });
+    const ingredients = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "ingredients" });
+    expect(frames.handles?.map((h) => h.id)).toEqual(["note", "ref", "frameFirst", "frameLast", "out"]);
+    expect(ingredients.handles).toEqual(frames.handles);
   });
 });
 

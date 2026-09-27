@@ -74,8 +74,6 @@ const F1_ALLOWED: Record<string, string> = {
   "/src/commands/defs/canvas.ts": "zod enum accepts the pre-v6 ids so old recipes replay (handlers normalize)",
   "/src/commands/defs/gen.ts": "zod enum accepts the pre-v6 ids so old recipes replay (handlers normalize)",
   "/src/state/canvasStore.ts": "comment documenting addGenNode's legacy-id normalization",
-  "/src/docs/canvasBuilder.ts": "newId('imageGen'/'videoGen') node-ID prefixes — cosmetic id strings, never a type",
-  "/src/canvas/spawnGens.ts": "newId('videoGen') node-ID prefix — cosmetic id string, never a type",
   "/src/plugins/gen-kit/nodeTypes.ts": "the factory's doc comment names the aliases it registers",
   "/src/kernel/registry/nodeTypes.ts": "the alias machinery's own doc comments",
 };

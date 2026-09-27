@@ -366,69 +366,67 @@ html, body { touch-action: pan-x pan-y; }
 }
 .react-flow__attribution { background: transparent; color: var(--text-faint); }
 
-/* ===================== image generation module ===================== */
+/* ===================== generator card (the node shell's GeneratorLive / GeneratorStill) ===================== */
 
-/* floating label above the generator card (like the reference UI) */
-.node-float-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  color: var(--text-dim); font-size: 11.5px; padding: 0 2px 6px;
+/* the body sits below the shell's bar header inside the declared 440x212 box; the left gutter holds the
+   reference ports' captions ("Refs", "1", "2" — drawn by the shell's Ports on a live card) */
+.gen-body {
+  box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 6px;
+  padding: 6px 8px 8px 36px; background: var(--panel);
 }
-.node-float-head > :first-child { margin-right: auto; }
-.node-float-head .float-model { margin-left: auto; color: var(--text-dim); }
-
-/* the generator card: prompt box + Run */
-.gen2-card {
-  width: 380px; background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius-lg);
-  padding: 10px; position: relative;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+.gen-prompt { font: inherit; font-size: 13px; line-height: 19px; color: var(--text); }
+.gen-input {
+  flex: 1 1 0; min-height: 0; width: 100%; box-sizing: border-box; resize: none; padding: 0;
+  background: transparent; border: 0; outline: 0; overflow-y: auto;
 }
-.gen2-prompt {
-  width: 100%; resize: none; background: transparent; border: 0; outline: 0;
-  color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; min-height: 76px;
+.gen-input::placeholder { color: var(--text-faint); }
+/* the still prompt fills the body (the panel behind the text, as the live body paints it); the settings line sits over it */
+.ns-still-text.gen-still-prompt { position: absolute; inset: 0; box-sizing: border-box; padding: 6px 8px 0 36px; font-size: 13px; line-height: 19px; background: var(--panel); }
+.ns-still-text.gen-still-prompt.is-muted { color: var(--text-faint); }
+.gen-still-line {
+  position: absolute; left: 36px; right: 8px; bottom: 8px; height: 28px; line-height: 28px;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--text-soft-2);
 }
-.gen2-prompt::placeholder { color: var(--text-faint); }
-.gen2-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.gen-actions { flex: none; height: 26px; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .run-btn {
   background: var(--text-bright); color: var(--panel); border: 0; border-radius: var(--radius-pill);
-  font-weight: 600; font-size: 12.5px; padding: 6px 16px; cursor: pointer;
+  font-weight: 600; font-size: 12.5px; padding: 5px 16px; cursor: pointer;
 }
+.gen-actions .run-btn { margin-left: 4px; }
 .run-btn:hover { background: var(--white); }
 .chip-btn, .chip-info {
   font-size: 11px; color: var(--text-soft-2); background: var(--panel-3); border: 1px solid var(--border-2);
-  border-radius: var(--radius-pill); padding: 3px 9px;
+  border-radius: var(--radius-pill); padding: 3px 9px; white-space: nowrap;
 }
 .chip-btn { cursor: pointer; }
 .chip-btn:hover { color: var(--text); border-color: var(--border-strong); }
 
-/* the floating settings pill under the card */
+/* the settings pill: the body's bottom row, INSIDE the box */
 .gen-pill {
-  margin-top: 10px; display: inline-flex; align-items: center; gap: 2px;
-  background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 12px;
-  padding: 5px 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  flex: none; height: 28px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; min-width: 0;
+  overflow: hidden; white-space: nowrap; background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 10px; padding: 0 3px;
 }
 .pill-btn {
   display: inline-flex; align-items: center; gap: 4px;
-  background: transparent; border: 0; border-radius: 8px; cursor: pointer;
-  color: var(--text-soft-2); font-size: 12px; font-weight: 500; padding: 5px 9px;
+  background: transparent; border: 0; border-radius: 7px; cursor: pointer;
+  color: var(--text-soft-2); font-size: 12px; font-weight: 500; padding: 4px 8px;
   white-space: nowrap; flex: 0 0 auto;
 }
-.gen-pill { white-space: nowrap; }
-.gen-pill *, .model-picker button, .prp-head .facet-chip { white-space: nowrap; }
+.model-picker button, .prp-head .facet-chip { white-space: nowrap; }
 .pill-btn:hover { background: var(--panel-3); color: var(--text-bright); }
 .pill-btn.strong { background: var(--border); font-weight: 600; color: var(--text); }
 .pill-btn.strong:hover { background: var(--border-strong); }
-.pill-btn.icon { padding: 5px 7px; }
+.pill-btn.icon { padding: 4px 6px; }
 .pill-btn.danger:hover { color: var(--danger-2); }
 .pill-sep { width: 1px; height: 16px; background: var(--border-2); margin: 0 3px; }
+.pill-btn.gen-model { flex: 0 1 auto; min-width: 0; }
+.gen-model-name { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 
-/* model picker dropdown */
-.model-picker {
-  position: absolute; top: calc(100% + 8px); left: 0; width: 340px; z-index: 40;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 10px;
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
-}
+/* the model picker, opened in the card's popover (NodePopover supplies the panel) */
+.ns-popover:has(> .model-picker) { max-width: none; }
+.model-picker { width: 320px; padding: 6px; }
 .mp-search {
-  width: 100%; background: var(--panel-3); border: 1px solid var(--border-2); border-radius: 9px;
+  width: 100%; box-sizing: border-box; background: var(--panel-3); border: 1px solid var(--border-2); border-radius: 9px;
   color: var(--text); font: inherit; font-size: 12.5px; padding: 7px 10px; outline: 0;
 }
 .mp-search:focus { border-color: var(--image); }
@@ -460,12 +458,8 @@ html, body { touch-action: pan-x pan-y; }
 .mp-desc { color: var(--text-dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-empty { color: var(--text-faint); font-size: 12px; text-align: center; padding: 14px 0; }
 
-/* aspect mini-menu */
-.mini-menu {
-  position: absolute; top: calc(100% + 8px); left: 130px; z-index: 40;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius); padding: 4px;
-  display: flex; flex-direction: column; box-shadow: 0 12px 34px var(--overlay-50);
-}
+/* the aspect / duration menus (in the card's popover) */
+.mini-menu { display: flex; flex-direction: column; }
 .mini-menu button {
   background: transparent; border: 0; color: var(--text-soft-2); cursor: pointer;
   font-size: 12px; border-radius: 7px; padding: 6px 18px; text-align: left;
@@ -473,34 +467,18 @@ html, body { touch-action: pan-x pan-y; }
 .mini-menu button:hover { background: var(--panel-3); color: var(--text-bright); }
 .mini-menu button.on { color: var(--image); font-weight: 600; }
 
-/* @-reference popup under the prompt */
-.mention-pop {
-  position: absolute; left: 10px; right: 10px; top: calc(100% + 6px); z-index: 41;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius); padding: 4px;
-  box-shadow: 0 12px 34px var(--overlay-50);
-}
-.mention-pop button {
+/* the @-reference list under the prompt (in the card's popover) */
+.mention-list { display: flex; flex-direction: column; min-width: 200px; }
+.mention-list button {
   display: flex; gap: 8px; align-items: center; width: 100%;
   background: transparent; border: 0; color: var(--text-soft-2); cursor: pointer;
   font-size: 12px; border-radius: 7px; padding: 6px 8px; text-align: left;
 }
-.mention-pop button:hover { background: var(--panel-3); color: var(--text-bright); }
-.mention-pop em { font-style: normal; color: var(--image); font-weight: 700; }
+.mention-list button:hover { background: var(--panel-3); color: var(--text-bright); }
+.mention-list em { font-style: normal; color: var(--image); font-weight: 700; }
 .mention-empty { color: var(--text-faint); font-size: 11.5px; padding: 7px 8px; }
 
-/* the blue reference input + output handles on the generator */
-.react-flow__handle.ref-handle {
-  width: 26px; height: 26px; border-radius: 50%;
-  background: var(--media); border: 2px solid var(--bg-sunken);
-  left: -13px; top: 72%;
-  display: flex; align-items: center; justify-content: center; color: var(--white);
-  cursor: pointer;
-}
-.react-flow__handle.ref-handle:hover { background: var(--blue); }
-.react-flow__handle.out-handle {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: var(--media); border: 2px solid var(--bg-sunken); right: -6px; top: 34px;
-}
+/* the python cards' system ports (until they move onto the node shell) */
 .react-flow__handle.tiny-handle {
   width: 9px; height: 9px; border-radius: 50%;
   background: var(--edge-default); border: 2px solid var(--bg-sunken); opacity: 0;
@@ -649,17 +627,6 @@ html, body { touch-action: pan-x pan-y; }
   font-size: 12px; padding: 6px 10px;
 }
 .panel-btn:hover { color: var(--text); border-color: var(--border-strong); }
-
-/* frame-slot handles on the video generator */
-.react-flow__handle.ref-handle.slot {
-  width: 22px; height: 22px; left: -11px; background: var(--slot);
-}
-.react-flow__handle.ref-handle.slot.filled { background: var(--media); }
-.react-flow__handle.ref-handle.slot:hover { background: var(--blue); }
-.slot-label { font-size: 10px; font-weight: 800; color: var(--white); pointer-events: none; }
-
-/* invisible anchor handles for the inactive video-reference mode */
-.react-flow__handle.ref-handle.ghost { opacity: 0; pointer-events: none; }
 
 /* ===================== rearrange, media handles, edge tags ===================== */
 
@@ -1881,9 +1848,6 @@ body.noting .note-anchor { opacity: 1; background: var(--note) !important; }
 /* append-to-prompts modal */
 .append-box { width: min(560px, 92vw); display: flex; flex-direction: column; gap: 10px; }
 .append-box .mp-text { min-height: 110px; }
-
-/* video generators run wider so the prompt box spans the full settings row */
-.react-flow__node-flow\.videoGen .gen2-card { width: 440px; }
 
 /* ===================== gallery + fullscreen + sliders ===================== */
 
@@ -3144,6 +3108,8 @@ body.has-canvas-timeline .dock { display: none; }
 .ns-head { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 11.5px; line-height: 16px; }
 .ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); }
 .ns-head-bar[data-tone="note"] { color: var(--note); }
+.ns-head-bar.has-badges { padding-right: 34px; } /* a bar card with corner badges keeps its chips clear of them */
+.ns-h-bar > .ns-badges { top: 4px; } /* on a bar card the badges sit in the header row, centred */
 .ns-head-overlay { position: absolute; left: 0; right: 0; top: calc(var(--body-y, 0px) + var(--body-h, 100%) - 36px); height: 36px; z-index: 2; padding: 12px 8px 0; background: linear-gradient(to top, var(--overlay-72), transparent); color: var(--text-bright); pointer-events: none; }
 .ns-head-overlay .status-pill { pointer-events: auto; }
 .ns-head-icon { flex: none; color: var(--text-dim); }

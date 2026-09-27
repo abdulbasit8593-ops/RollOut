@@ -49,14 +49,8 @@ const N = 32; // the smallest seed that holds every node type (the 4th batch is 
 const BADGE = "the attached note's badge (noteBits .note-badge) pokes 9 px outside the React Flow box, so no ring on the box surrounds it (the shell's badges sit inside)";
 const PORT_OFF = "the output port's dot is centred about 7 px right of the box (the handle CSS); the shell's Ports draw it ON the edge";
 const EXPECTED_FAIL = {
-  "ring:flow.imageGen": { step: "F3", reason: BADGE },
-  "ring:flow.videoGen": { step: "F3", reason: BADGE },
   "ring:py.transcript": { step: "F4", reason: BADGE },
-  "box-fit:flow.imageGen": { step: "F3", reason: BADGE },
-  "box-fit:flow.videoGen": { step: "F3", reason: BADGE },
   "box-fit:py.transcript": { step: "F4", reason: BADGE },
-  "ports:flow.imageGen": { step: "F3", reason: PORT_OFF },
-  "ports:flow.videoGen": { step: "F3", reason: PORT_OFF },
   "ports:py.audio": { step: "F4", reason: PORT_OFF },
   "ports:py.transcript": { step: "F4", reason: PORT_OFF },
   "ports:seq.sequence": { step: "F5", reason: PORT_OFF },

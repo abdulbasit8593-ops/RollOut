@@ -26,10 +26,10 @@ import { AssetLive } from "./nodes/AssetNode";
 import { UnknownLive } from "./nodes/UnknownNode";
 import { UnknownStill } from "./nodes/UnknownStill";
 import { ResultLive } from "./nodes/ResultLive";
-import { ImageGenNode } from "./nodes/ImageGenNode";
+import { GeneratorLive } from "./nodes/GeneratorLive";
+import { GeneratorStill } from "./nodes/GeneratorStill";
 import { TextNode } from "./nodes/TextNode";
 import { NoteStill } from "./nodes/NoteStill";
-import { VideoGenNode } from "./nodes/VideoGenNode";
 
 type NodeComponent = ComponentType<NodeProps>;
 
@@ -118,8 +118,9 @@ onNodeTypesChanged(bump);
 // the core components, under the names the core manifests use (a card on the
 // shell registers its LIVE body under ui.component and its STILL under ui.still)
 registerNodeComponent("AssetLive", AssetLive);
-registerNodeComponent("ImageGenNode", ImageGenNode);
-registerNodeComponent("VideoGenNode", VideoGenNode);
+// the provider generators' shared bodies (the gen-kit factory's manifests name them: a provider ships zero React)
+registerNodeComponent("GeneratorLive", GeneratorLive);
+registerNodeComponent("GeneratorStill", GeneratorStill);
 registerNodeComponent("ResultLive", ResultLive);
 registerNodeComponent("TextNode", TextNode);
 registerNodeComponent("NoteStill", NoteStill);

@@ -50,6 +50,12 @@ describe("createGeneratorNodeType — ports DERIVE from the catalog", () => {
     expect(image.ports.map((x) => x.id)).toEqual(["note", "out"]);
     expect(video.ports.map((x) => x.id)).toEqual(["note", "out"]);
     expect(video.defaultInPort).toBeUndefined(); // nothing for a handle-less connection to land on
+    // the node standard (F3): the same card, with no port presentation for ports that do not exist
+    for (const m of [image, video]) {
+      expect(m.ui.size).toEqual({ mode: "fixed", w: 440, h: 212 });
+      expect(m.ui.header?.chipsFn).toBe("gen.modelChip");
+      expect(m.ui.ports).toBeUndefined();
+    }
   });
 
   it("capable models grow the ports back: refs → ref port (+ video defaultInPort), frames → both frame slots, predicate NAMESPACED", () => {
@@ -64,6 +70,11 @@ describe("createGeneratorNodeType — ports DERIVE from the catalog", () => {
     // the manifests carry the agent-facing model cards (app ids, never wire ids)
     expect(video.models?.map((m) => m.id)).toEqual(["vid"]);
     expect(JSON.stringify(video.models)).not.toMatch(/wire-/);
+    // the ports' presentation follows the ports: a caption + a click on each, the video kind's mode ghosts
+    expect(Object.keys(image.ui.ports ?? {})).toEqual(["ref"]);
+    expect(Object.keys(video.ui.ports ?? {})).toEqual(["ref", "frameFirst", "frameLast"]);
+    expect(video.ui.ports?.ref.activeWhen).toEqual({ field: "mode", equals: "ingredients" });
+    expect(video.ui.ports?.frameLast).toMatchObject({ caption: "2", activeWhen: { field: "mode", equals: "frames" }, showFilled: true });
   });
 });
 

@@ -57,11 +57,11 @@ describe("createNode", () => {
     expect("selected" in createNode("geo.card", { x: 0, y: 0 })).toBe(false);
   });
 
-  it("an alias creates the canonical type; an undeclared type gets no geometry (React Flow measures it, as today)", () => {
+  it("an alias creates the canonical type (with its declared geometry); an undeclared type gets no geometry (React Flow measures it, as today)", () => {
     const g = createNode("imageGen", { x: 0, y: 0 });
     expect(g.type).toBe("flow.imageGen");
-    expect(g.width).toBeUndefined();
-    expect(g.measured).toBeUndefined();
+    expectDerived(g); // F3: the generators declare their 440x212 card
+    expect([g.width, g.height]).toEqual([440, 212]);
     const p = createNode("geo.plain", { x: 0, y: 0 });
     expect([p.width, p.height, p.handles]).toEqual([undefined, undefined, undefined]);
   });
@@ -156,11 +156,11 @@ describe("the store re-derives on every path", () => {
     expect(rederiveChanged(prev, next)).toBe(next);
   });
 
-  it("the bundled creators of undeclared families are untouched; the text note (F1) and the media card (F2a) are derived", () => {
+  it("the bundled creators are derived: the generator (F3), the text note (F1) and the media card (F2a)", () => {
     const { st, byId } = store();
     const g = st().addGenNode("flow.imageGen", { x: 0, y: 0 });
-    expect(byId(g).width).toBe(380);
-    expect(byId(g).measured).toBeUndefined();
+    expectDerived(byId(g)); // every generator creator: tests/nodeStandard.sizes.gen.test.ts
+    expect([byId(g).width, byId(g).height]).toEqual([440, 212]);
     const t = st().addTextNode({ x: 400, y: 0 });
     expectDerived(byId(t)); // every text creator: tests/nodeStandard.sizes.text.test.ts
     expect([byId(t).width, byId(t).height]).toEqual([220, 72]);

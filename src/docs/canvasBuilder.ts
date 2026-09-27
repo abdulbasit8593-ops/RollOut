@@ -123,7 +123,8 @@ function freeSpot(pos: { x: number; y: number }, nodes: Node[]): { x: number; y:
 
 /* ------------------------------ reconciliation ----------------------------- */
 
-function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; added: number; updated: number; removed: number } {
+/** Reconcile the UGC canvas with the document's line specs (exported for the node-standard sizes test). */
+export function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; added: number; updated: number; removed: number } {
   const byStamp = new Map<string, Node>();
   for (const n of existing) {
     const st = (n.data as { lineId?: string }).lineId;
@@ -150,14 +151,10 @@ function reconcileUgc(existing: Node[], specs: UgcSpec[]): { nodes: Node[]; adde
   specs.forEach((sp, i) => {
     if (byStamp.has(sp.lineId)) return;
     added++;
-    next.push({
-      id: newId("videoGen"),
-      type: videoGenType(),
-      // one column on the far left; every gen's result tree grows rightward
-      position: freeSpot({ x: 90, y: 90 + i * 360 }, next),
-      width: 380,
-      data: { prompt: sp.prompt, videoModel: sp.videoModel, mode: "frames", durationSec: sp.durationSec, batch: 1, lineId: sp.lineId, label: sp.label, lineText: sp.lineText },
-    } as Node);
+    // one column on the far left; every gen's result tree grows rightward (the box is the manifest's — createNode, F3)
+    next.push(
+      createNode(videoGenType(), freeSpot({ x: 90, y: 90 + i * 360 }, next), { prompt: sp.prompt, videoModel: sp.videoModel, mode: "frames", durationSec: sp.durationSec, batch: 1, lineId: sp.lineId, label: sp.label, lineText: sp.lineText }),
+    );
   });
   return { nodes: next, added, updated, removed };
 }
@@ -204,13 +201,7 @@ export function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: N
     added++;
     const position = freeSpot({ x: 90, y: 90 + i * 380 }, flat);
     if (sp.kind === "gen") {
-      flat.push({
-        id: newId("imageGen"),
-        type: imageGenType(),
-        position,
-        width: 380,
-        data: { prompt: sp.prompt, model: defaultImageModelId(), aspect: "9:16", batch: 1, markId: sp.markId },
-      } as Node);
+      flat.push(createNode(imageGenType(), position, { prompt: sp.prompt, model: defaultImageModelId(), aspect: "9:16", batch: 1, markId: sp.markId }));
     } else {
       // a media card whose box is its manifest's (createNode — F2a)
       flat.push(

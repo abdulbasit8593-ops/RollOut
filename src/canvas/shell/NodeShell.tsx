@@ -202,7 +202,7 @@ function NodeShellInner(p: NodeProps) {
       {...hoverHandlers /* on the ROOT: the badges and ports are siblings of .ns-card, and reaching for one must not end the hover that shows it */}
     >
       <div className="ns-card" ref={cardRef} style={cardStyle} data-tone={tone}>
-        {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} />}
+        {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} ext={facts.ext} />}
         {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} />}
         {(Live || Still) && (
           <div className="ns-content" ref={contentRef}>
@@ -217,7 +217,7 @@ function NodeShellInner(p: NodeProps) {
             {plate.showCancel && live.live && !stacked && <CancelRunButton nodeId={id} runId={status.runId} className="ns-plate-cancel" size={11} label="Cancel" />}
           </div>
         )}
-        {variant === "overlay" && <Header manifest={manifest} node={node} variant="overlay" status={pill} />}
+        {variant === "overlay" && <Header manifest={manifest} node={node} variant="overlay" status={pill} ext={facts.ext} />}
         {variant === "none" && pill}
         {tags.length > 0 && (
           <div className="ns-tags">

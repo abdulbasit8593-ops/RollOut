@@ -9,27 +9,35 @@
  *   bytes yet — queued, generating, failed, cancelled, interrupted — so a
  *   finished take is its picture and its name, as before; the model it came
  *   from is in the Inspector.
- * - No provider armed = no chip (never "(no provider)" on a card).
+ * - No provider armed = no model chip (never "(no provider)" on a card).
+ * - A GENERATOR also shows what it has in flight — "2 running", "1 queued" —
+ *   from its plugin fact `gen.runs` (genRuns.ts: the run registry's count;
+ *   a generator itself shows no status pill, it stays re-runnable).
  *
- * Pure: it reads the node and the registries, nothing else. The core result
- * manifests (src/canvas/nodeManifests.ts) register it under MODEL_CHIP_ID.
+ * Pure: it reads the node, the card's plugin facts and the registries,
+ * nothing else. The core result manifests (src/canvas/nodeManifests.ts)
+ * register it under MODEL_CHIP_ID; the generator factory names it too.
  */
 import type { Chip } from "../../kernel/protocol/nodeUi";
 import { getNodeType, type NodeLike } from "../../kernel/registry/nodeTypes";
 import { modelById, videoModelById } from "./catalog";
+import { GEN_RUNS_FACTS, runCountLabel, type GenRunCount } from "./genRuns";
 
 export const MODEL_CHIP_ID = "gen.modelChip";
 
 const NONE: readonly Chip[] = Object.freeze([]);
 
-export function modelChips(node: NodeLike): readonly Chip[] {
+export function modelChips(node: NodeLike, ext?: Readonly<Record<string, unknown>>): readonly Chip[] {
   const m = getNodeType(node.type);
   if (!m) return NONE;
   const d = (node.data ?? {}) as Record<string, unknown>;
   if (m.category === "results" && typeof d.blobKey === "string" && d.blobKey) return NONE;
+  const out: Chip[] = [];
   const video = m.ports.find((p) => p.direction === "out")?.dataType === "video";
   const raw = video ? d.videoModel : d.model;
   const view = video ? videoModelById(typeof raw === "string" ? raw : undefined) : modelById(typeof raw === "string" ? raw : undefined);
-  if (!view.id) return NONE;
-  return [{ id: "model", label: view.name, tone: "muted" }];
+  if (view.id) out.push({ id: "model", label: view.name, tone: "muted" });
+  const busy = runCountLabel(ext?.[GEN_RUNS_FACTS] as GenRunCount | undefined);
+  if (busy) out.push({ id: "runs", label: busy, tone: "accent" });
+  return out.length ? out : NONE;
 }

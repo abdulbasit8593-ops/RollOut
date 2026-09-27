@@ -2,8 +2,12 @@
  * Canvas documents carry a schemaVersion so shape changes can migrate old
  * saves instead of breaking them. Today: any doc whose version differs is
  * stamped to SCHEMA_VERSION, then the unconditional normalizations below run
- * (generator widths, zIndex reset, interrupted generations → failed, result
- * seq fill, edge defaults). Version-gated steps slot in at the marked line.
+ * (zIndex reset, interrupted generations → failed, result seq fill, edge
+ * defaults). Version-gated steps slot in at the marked line. A card's SIZE is
+ * never migrated here: a type that declares `ui.size` gets its box from its
+ * manifest on every load (`normalizeNodes` in canvasStore.loadDoc — the old
+ * generator widening, 320/380 → 380/440, is superseded: every generator loads
+ * as its declared 440x212).
  * SCHEMA_VERSION history: 1 = first shape · 2 = interrupted-card rule + seq
  * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite) ·
  * 4 = edge data.slot normalization (Phase 2 — spawnGens used to store the
@@ -72,13 +76,6 @@ export function repairTargetHandle(targetHandle: string | null | undefined, targ
   return targetHandle;
 }
 
-function widenGens(nodes: { type?: string; width?: number | string }[]): void {
-  for (const n of nodes) {
-    if (n.type === "flow.imageGen" && n.width === 320) n.width = 380;
-    if (n.type === "flow.videoGen" && (n.width === 320 || n.width === 380)) n.width = 440;
-  }
-}
-
 export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   let out = doc;
   // v6 (FP1-1): the generator rename — MUST run before the version stamp
@@ -104,7 +101,6 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   // React Flow v12 quirk makes edges inherit a node's zIndex and vanish.
   let seqFill = 1;
   const typeOf = new Map(out.nodes.map((n) => [n.id, n.type]));
-  widenGens(out.nodes as { type?: string; width?: number | string }[]);
   out = {
     ...out,
     nodes: out.nodes.map((raw) => {

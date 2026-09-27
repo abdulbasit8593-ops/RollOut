@@ -17,7 +17,7 @@ The contract between the kit and a provider is small on purpose: a provider impl
 
 ## The split
 
-- **The gen-kit** (`src/plugins/gen-kit/`) — provider-agnostic: batches, result cards, piles, curation, the run/queue plumbing, the media-plane writes, the `gen.*` commands, the provider contract, the registry, the poll loop, the catalog. The generator UI shells — ImageGenNode / VideoGenNode and the model picker — live in `src/canvas/`, are named by the manifests and resolved by the host; they read the catalog through the kit and are shared by every provider.
+- **The gen-kit** (`src/plugins/gen-kit/`) — provider-agnostic: batches, result cards, piles, curation, the run/queue plumbing, the media-plane writes, the `gen.*` commands, the provider contract, the registry, the poll loop, the catalog. The generator card's bodies — `GeneratorStill` / `GeneratorLive` (`src/canvas/nodes/`) and the model picker — live in `src/canvas/`, are named by the manifests the kit's factory builds (a fixed 440 × 212 card on the node shell, the `gen.modelChip` header chips) and resolved by the host; they read the catalog through the kit and are shared by every provider.
 - **A provider plugin** (`src/plugins/google-flow-nodes/` is the reference) — specific to one service: the wire client (`client.ts`), the `models.json` catalog, the settings (`settings.ts`), the Settings section (`GoogleFlowSection.tsx`), the media commands (`media.ts`), docs.
 
 The gen-kit is a library folder under `src/plugins/`, not a registered plugin of its own: the `gen.*` commands register with the core bus, and the generator node types register through the provider plugin using the kit's factory.

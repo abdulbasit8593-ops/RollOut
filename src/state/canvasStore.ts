@@ -31,8 +31,8 @@ import { newId } from "../utils/ids";
 import { gridPositions } from "../media/gridPlace";
 import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
-import { capacityConflicts, defaultsFor, onNodeTypesChanged, resolveNodeTypeId } from "../kernel/registry/nodeTypes";
-import { createNode, normalizeNodes, rederiveChanged, stripDerived, withDataPatch, withGeometry } from "../canvas/createNode";
+import { capacityConflicts, defaultsFor, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
+import { createNode, normalizeNodes, rederiveChanged, stripDerived, withDataPatch } from "../canvas/createNode";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -274,18 +274,11 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     addGenNode: (kind, pos) => {
       get().snapshot();
-      // v6 (FP1-1): a legacy id ("imageGen") normalizes to the canonical
-      // registered type; the id PREFIX stays namespace-free ("imageGen_…")
-      const type = resolveNodeTypeId(kind);
-      const node: Node = {
-        id: newId(type.split(".").pop() ?? type),
-        type,
-        position: cascadeFrom(pos, get().nodes),
-        // both generators carry their settings from birth
-        data: defaultGenData(type as GenKind),
-        width: 380, // until the generators declare ui.size (F3); withGeometry below then decides
-      };
-      set((s) => ({ nodes: [...s.nodes, withGeometry(node)] }));
+      // v6 (FP1-1): a legacy id ("imageGen") normalizes to the canonical registered type (createNode resolves the
+      // alias); the id PREFIX stays namespace-free ("imageGen_…"). F3: the box (440x212), the ports and the
+      // settings every generator carries from birth all come from its manifest.
+      const node = createNode(kind, cascadeFrom(pos, get().nodes));
+      set((s) => ({ nodes: [...s.nodes, node] }));
       return node.id;
     },
 

@@ -634,7 +634,19 @@
   (`nodeTypesTable` routes by `rendersOnShell`; each family step moves one
   and removes its row from LEGACY_UNTIL_FAMILY in
   tests/nodeStandard.manifest.test.ts — on it so far: the text note, the
-  media card and the I20 placeholder, which is `default`). The media card
+  media card, the results, the generators and the I20 placeholder, which is
+  `default`). The generators (F3, `flow.imageGen` / `flow.videoGen` from
+  the gen-kit factory) are ONE fixed 440x212 card with the settings pill
+  INSIDE it, drawn by the core `GeneratorStill` / `GeneratorLive` (the kind
+  is the manifest's out port); no status pill — a generator is never a run's
+  node — its header's "2 running" is the plugin fact `gen.runs` (genRuns.ts,
+  `noteGeneratorRun` at the Run's onRun) read by the `gen.modelChip` chips
+  function (a chips function gets the card's `facts.ext`); every menu opens
+  in NodePopover; the other mode's ports are ghosts (a mode toggle moves no
+  anchor); every generator creator goes through `createNode` (never a width
+  literal, GEN_W / GEN_H or the retired widenGens — the declared box wins on
+  load); a prompt focus request (`useApp.focusPromptId`) makes that card live
+  as edited. The media card
   (F2a, `asset`) keeps ONE manifest for video / image / sound (size `switch`
   on `kind`: today's buckets 272x189 / 172x330, 170x236 until probed, sound
   300x150); every asset creator goes through `createNode("asset", …)` and
