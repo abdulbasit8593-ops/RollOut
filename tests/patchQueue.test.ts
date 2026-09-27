@@ -2,7 +2,7 @@
  * The background patch queue (rebuild step C4, data plane R3): a frame's background patches commit in ONE
  * store write, merged last-write-wins per key; the store flushes before snapshot / serialize / loadDoc /
  * reset and before its own direct data writes; a patch captured for another canvas is dropped and logged;
- * node.statusChanged fires once per real change; without requestAnimationFrame (Node) the queue is
+ * a commit announces no status (S7); without requestAnimationFrame (Node) the queue is
  * synchronous. The async cases inject a frame scheduler — the Node fallback would hide ordering bugs.
  */
 import { readFileSync } from "node:fs";
@@ -209,36 +209,20 @@ describe("captured canvas", () => {
 });
 
 describe("node.statusChanged", () => {
-  it("fires once per REAL status change, after the write", async () => {
+  it("a patch commit announces NO status, whatever it writes (rebuild step S7: a card's status is its run's or its lastRun's — the registry and the settle announce it)", async () => {
     const f = framed([asset("v"), asset("w", 400)]);
-    const got: { nodeId: string; status: string; stored?: string }[] = [];
-    const off = eventHub.on("node.statusChanged", (e) => {
-      const p = e.payload as { nodeId: string; status: string };
-      got.push({ ...p, stored: (f.node(p.nodeId).data as { status?: string }).status });
-    });
-    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { status: "ready" } });
-    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { status: "ready" } });
-    f.q.queue({ canvasId: "c-a", nodeId: "w", data: { status: "processing", avgColor: "#000" } }); // not a change
-    f.runFrame();
-    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { status: "ready" } }); // already ready
-    f.runFrame();
-    await Promise.resolve(); // the hub delivers in a microtask
-    off();
-    expect(got).toEqual([{ nodeId: "v", status: "ready", stored: "ready" }]);
-  });
-
-  it("two patches of one card in a frame are one commit and announce a real change once", async () => {
-    const f = framed([asset("v")]);
-    const got: string[] = [];
-    const off = eventHub.on("node.statusChanged", (e) => got.push((e.payload as { status: string }).status));
+    const got: unknown[] = [];
+    const off = eventHub.on("node.statusChanged", (e) => got.push(e.payload));
     f.q.queue({ canvasId: "c-a", nodeId: "v", data: { kind: "video" } });
-    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { status: "ready", width: 1280, height: 720 } });
+    f.q.queue({ canvasId: "c-a", nodeId: "v", data: { status: "ready", width: 1280, height: 720 } }); // an old word in a patch is data, not an announcement
+    f.q.queue({ canvasId: "c-a", nodeId: "w", data: { avgColor: "#000" } });
     expect(f.sets()).toBe(0);
     f.runFrame();
     await Promise.resolve(); // the hub delivers in a microtask
     off();
-    expect(f.sets()).toBe(1);
-    expect(got).toEqual(["ready"]);
+    expect(f.sets()).toBe(1); // two cards, three patches: one commit
+    expect((f.node("v").data as { width?: number }).width).toBe(1280);
+    expect(got).toEqual([]);
   });
 });
 

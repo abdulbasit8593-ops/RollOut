@@ -89,7 +89,7 @@ async function makeSequenceNode(ctx: PluginContext, media: Node[], pos: { x: num
   cs.mutate(
     (d) => ({
       edges: d.edges,
-      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), createNode(NODE_SEQUENCE, cascadeFrom(pos, d.nodes), { name: label, sequenceId: doc.id, status: "ready" }, { id: nodeId, selected: true })],
+      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), createNode(NODE_SEQUENCE, cascadeFrom(pos, d.nodes), { name: label, sequenceId: doc.id }, { id: nodeId, selected: true })],
     }),
     { snapshot: false },
   );

@@ -24,7 +24,6 @@ export function sendPromptImageToCanvas(img: PromptImage, promptTitle: string): 
       posterKey: img.blobKey,
       name: promptTitle,
       kind: "image",
-      status: "ready",
       width: img.width,
       height: img.height,
       origin: "uploaded",

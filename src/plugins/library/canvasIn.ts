@@ -46,7 +46,6 @@ export function addItemToCanvas(item: LibraryItem): string {
     cascadeFrom(center, store.nodes),
     {
       kind: isAudio ? "audio" : isImage ? "image" : "video",
-      status: "ready",
       libraryItemId: item.id,
       name: item.name,
       path: spec.path,
@@ -92,7 +91,6 @@ export function placeScreenshotNode(p: ScreenshotPlacement): string | null {
   // the shot's box is the media card manifest's (createNode — the node standard); only the placement reads sizes
   const node = createNode("asset", { x: 0, y: 0 }, {
     kind: "image",
-    status: "ready",
     name: p.name,
     path: "",
     blobKey: `libmedia:${p.itemId}`,

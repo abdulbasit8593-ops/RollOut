@@ -44,7 +44,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     category: "media",
     ports: [NOTE_IN, { id: "in", dataType: "video", direction: "in", capacity: 1, label: "Video" }, { id: "out", dataType: "audio", direction: "out", capacity: "many", label: "Audio" }],
     defaultInPort: "in",
-    defaults: { name: "", sourceNodeId: "", kind: "audio", status: "ready" },
+    defaults: { name: "", sourceNodeId: "", kind: "audio" },
     agent: {
       description: "The audio of the video connected to `in` (drawn as a waveform; its bytes are the video's, mirrored). Feeds a Transcribe card, joins the Studio pool and a sequence's audio track, plays in the Inspector (double-click). Inserted automatically when a video is connected to a transcriber; py.addNode makes one by hand.",
       paramsHint: "data.sourceNodeId is the video card it stands for; data.trim / data.speed (trim.set / speed.set), data.volume / data.muted (py.setAudioProps).",
@@ -68,7 +68,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     category: "generators",
     ports: [NOTE_IN, { id: "in", dataType: "sound", direction: "in", capacity: 1, label: "Audio or video" }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Transcript", system: true }],
     defaultInPort: "in",
-    defaults: { model: "auto", language: "auto", separateVocals: "auto", status: "idle" },
+    defaults: { model: "auto", language: "auto", separateVocals: "auto" },
     agent: {
       description: "Transcribes the connected audio (or video) word by word on this computer through the Python worker: Whisper (faster-whisper, word timestamps) with Demucs vocal separation for songs. Run it with gen.run (or py.transcribe); the result is a py.transcript card to its right.",
       paramsHint: `data.model (${WHISPER_MODELS.join("|")}), data.language (${LANGUAGES.join("|")}), data.separateVocals (${VOCALS.join("|")}) — set with py.setParams.`,

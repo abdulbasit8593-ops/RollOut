@@ -314,8 +314,8 @@
   `refreshLinkedCompounds` armed by `armLinkedCompoundSync` — a background
   patch, no history; cycles skipped); `mediaTypeOf` answers `audio` and
   `dataTypes: ["media"]` still excludes it; the Audio card mirrors its
-  video's bytes with `kind: "audio"` / `status: "ready"` (`isReadyAudio`,
-  the pool's `meta.kind`), MediaView delegates sound to `AudioView`
+  video's bytes with `kind: "audio"` and no status word (`isReadyAudio` =
+  its mirrored handle, the pool's `meta.kind`), MediaView delegates sound to `AudioView`
   (`src/media/AudioView.tsx`, `drawWave`), the Library scans `AUDIO_EXTS`
   (`mediaKind: "audio"`, an `asset` card with `kind: "audio"`); ONE popup
   system (`src/ui/dialogs.tsx` — `openDialog` / `promptDialog` /
@@ -693,9 +693,10 @@
   on types that show a status or that ran), `lastRun` and, on media cards,
   `mediaReady` (`compactGraph(..., runs)` takes the run registry injected).
   tests/nodeStatus.characterization.test.ts is the grep gate: a LEGACY
-  allowlist names each still-unconverted writer with the step that converts
-  it (S7 python-models + the constant "ready" writers, S8 the legacy
-  readers); a stale entry fails, so the list only shrinks.
+  allowlist names each still-unconverted file with the step that converts
+  it (since S7 only the S8 legacy READERS remain: the adapter in
+  useNodeStatus, the branch in pool.ts); a stale entry fails, so the list
+  only shrinks.
   S5 (the ingest settles through the one writer): a dropped file's card is
   born with `kind` (from its name) + `needsProbe: true` — never a status
   word; `hydrateAsset` is GONE. `enqueueProbe(created, { canvasId? })` makes
@@ -731,6 +732,28 @@
   (`activeForNode`), never a word. The sink's `applyOpen` hands a settle to
   the patch queue as ONE arrival (`queueMany`), so it is one store commit
   even under the synchronous Node rule.
+  S7 (python + the constant writers): NO bundled code writes a status word,
+  progress or an outcome into node data. The Transcribe executor
+  (python-models/executor.ts) writes only the word card (placeTranscript,
+  one undo step, on the run's captured canvas); its progress is
+  `run.progress` (at most 5/s), `run.started()` rides the worker's
+  `started` line, and while it waits / runs it mirrors
+  `worker.statusChanged` for `python-worker` onto `run.setUnresponsive`
+  (disposed in `finally`); a missing worker is a thrown NOT_AVAILABLE the
+  host settles failed; it returns `{ note, resultNodeId, value }`.
+  `py.transcribe` goes through `runExecutor(node, { canvasId, commandId,
+  rethrow: true })` → the host's executeNode and returns `value` — ONE path
+  with the card's Run, so BUSY covers both. The constant `status: "ready"`
+  is gone from py.audio (defaults + audioCardData), py.transcript,
+  seq.sequence, the Library's canvasIn / ItemPreview, prompts' canvasOut,
+  frameAssign, placeBeside and the Documents builder, and py.transcribe's
+  `status: "idle"` default too — a card with a handle and no `needsProbe`
+  IS ready. `applyNodePatches` announces no status (only the registry's
+  live moves and the settle's `recorded:true` do).
+  tests/nodeStatus.lifecycle.test.ts drives a fake worker through queued →
+  started → progress → result with undo, a reload and a canvas switch and
+  checks, for every node, `live === (activeForNode !== undefined)` and no
+  RETIRED_NODE_KEYS in data.
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a

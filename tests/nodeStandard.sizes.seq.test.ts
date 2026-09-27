@@ -148,7 +148,8 @@ describe("the sequence card declares its card", () => {
     expectDerived(card);
     expect(box(card)).toEqual([280, 360]);
     expect(card.selected).toBe(true);
-    expect(card.data).toMatchObject({ name: "Sequence 01", sequenceId: a.sequenceId, status: "ready" });
+    expect(card.data).toMatchObject({ name: "Sequence 01", sequenceId: a.sequenceId });
+    expect(card.data).not.toHaveProperty("status"); // S7: no constant status word
     expect(card.position.x).toBe(byId("v1").width! + 60); // right of v1 (the first video), its declared width + the gap
     const r = await bus.dispatch("seq.new", { pos: { x: 900, y: 0 }, pick: false });
     expect(r.ok, JSON.stringify(r)).toBe(true);

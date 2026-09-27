@@ -109,14 +109,14 @@ export interface CanvasState {
     fn: (draft: { nodes: Node[]; edges: Edge[] }) => { nodes: Node[]; edges: Edge[] } | void,
     opts?: { snapshot?: boolean },
   ) => void;
-  /** Patch one node's data without an undo snapshot (status/progress). */
+  /** Patch one node's data without an undo snapshot (a user setting like py.setParams; background facts go through queueNodePatch). */
   updateNodeData: (nodeId: string, patch: Record<string, unknown>) => void;
   /**
    * The patch queue's ONE commit (rebuild step C4, src/state/patchQueue.ts): every patched node in ONE set —
    * keys whose value is already there are skipped (a patch that changes nothing writes nothing and moves no
-   * `rev`), a declared type's geometry re-derives, and `node.statusChanged` fires once per real status
-   * change (after the write). No undo snapshot: background data arriving. Background writers call
-   * `queueNodePatch`, never this.
+   * `rev`), a declared type's geometry re-derives. No undo snapshot: background data arriving. It announces
+   * no status: a card's status is its run's (the registry) or its lastRun's (the settle announces
+   * `node.statusChanged` after the one writer's write). Background writers call `queueNodePatch`, never this.
    */
   applyNodePatches: (patches: ReadonlyMap<string, NodePatchBody>) => void;
 
@@ -275,7 +275,6 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     applyNodePatches: (patchMap) => {
       if (patchMap.size === 0) return;
-      const statuses: { nodeId: string; status: string }[] = [];
       set((s) => {
         let out: Node[] | null = null;
         for (let i = 0; i < s.nodes.length; i++) {
@@ -285,16 +284,10 @@ export function createCanvasStore(): StoreApi<CanvasState> {
           const next = patchedNode(n, p);
           if (next === n) continue;
           (out ??= s.nodes.slice())[i] = next;
-          const before = (n.data as { status?: unknown }).status;
-          const after = (next.data as { status?: unknown }).status;
-          if (after !== before && typeof after === "string") statuses.push({ nodeId: n.id, status: after });
         }
         // N2: a changed size field or box re-derives a DECLARED type's geometry (createNode's rules, never the patch's)
         return out ? { nodes: rederiveChanged(s.nodes, out) } : s;
       });
-      const id = get().id;
-      if (!id) return; // factory stores (tests) stay silent, like canvas.changed
-      for (const c of statuses) eventHub.emit("node.statusChanged", c, { canvasId: id, nodeId: c.nodeId });
     },
 
     snapshot: () => {

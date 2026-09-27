@@ -96,7 +96,6 @@ export function assignFrameFromSpec(spec: FrameSpec, slot: "first" | "last" | "i
           { x: gen.position.x - 216, y: gen.position.y + (slot === "first" ? -4 : slot === "last" ? 156 : 316) },
           {
             kind: "image",
-            status: "ready",
             name: spec.name,
             path: spec.path ?? "",
             blobKey: spec.blobKey,

@@ -37,7 +37,7 @@ export const SEQ_NODE_TYPES: NodeTypeManifest[] = [
     category: "media",
     ports: [NOTE_IN, { id: "in", dataType: "video", direction: "in", capacity: "many", label: "Videos" }, { id: "out", dataType: "sequence", direction: "out", capacity: "many", label: "Sequence" }],
     defaultInPort: "in",
-    defaults: { name: "", sequenceId: "", status: "ready" },
+    defaults: { name: "", sequenceId: "" },
     agent: {
       description: "A sequence card: a multi-track timeline of the videos around it (data.sequenceId names the Studio document; every studio.* command edits it). seq.create makes one from videos, seq.addTo appends, seq.setCurrent opens it under the canvas.",
       paramsHint: "data.sequenceId (the Studio document), data.name — read-only; edit the timeline with studio.* on that sequenceId.",

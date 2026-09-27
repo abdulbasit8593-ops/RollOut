@@ -16,7 +16,9 @@ import { createMediaService } from "../src/kernel/media/mediaService";
 import { createSettingsService } from "../src/kernel/services/settings";
 import { getDataType } from "../src/kernel/registry/dataTypes";
 import { connectionVerdict, getNodeType } from "../src/kernel/registry/nodeTypes";
-import { executorFor } from "../src/kernel/registry/executors";
+import { configureExecutorRunner, executorFor } from "../src/kernel/registry/executors";
+import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
+import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
 import { listInspectorSections } from "../src/kernel/registry/inspectorSections";
 import { canvasStore } from "../src/state/canvasStore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
@@ -59,6 +61,7 @@ function makeHost() {
     openCanvasId: () => canvasStore.getState().id, // a run on a card captures the open canvas (the node status standard)
   });
   live = host;
+  configureExecutorRunner((node, opts) => host.executeNode(node, opts)); // what hostWiring installs in the app: py.transcribe runs the card through the host
   return { bus, host, runs };
 }
 
@@ -72,6 +75,8 @@ beforeEach(() => canvasStore.getState().loadDoc(doc()));
 afterEach(async () => {
   await live?.deactivate("python-models"); // the registries are global: a failed assertion must not leak the plugin into the next test
   live = null;
+  configureExecutorRunner(null);
+  configureNodeOutcomeSink(null); // disarmed like the other settle tests (initApp arms it in the app)
 });
 
 describe("the pure helpers", () => {
@@ -127,7 +132,8 @@ describe("the plugin through the host", () => {
     const add = await bus.dispatch("py.addNode", { type: "py.transcribe", pos: { x: 600, y: 0 } });
     expect(add.ok, JSON.stringify(add)).toBe(true);
     const trId = (add.ok ? (add.value as { nodeId: string }) : { nodeId: "" }).nodeId;
-    expect(canvasStore.getState().nodes.find((n) => n.id === trId)?.data).toMatchObject({ model: "auto", language: "auto", separateVocals: "auto", status: "idle" });
+    const born = canvasStore.getState().nodes.find((n) => n.id === trId)!.data as Record<string, unknown>;
+    expect(born).toEqual({ model: "auto", language: "auto", separateVocals: "auto" }); // S7: no status word in the defaults
     const pastBefore = canvasStore.getState().past.length;
     // the user draws the edge — the store emits canvas.edgeCreated and the plugin inserts the Audio card
     canvasStore.getState().mutate((d) => ({ nodes: d.nodes, edges: [...d.edges, { id: "e1", type: "flow", source: "v", sourceHandle: "out", target: trId, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } } as never] }), { snapshot: false });
@@ -136,15 +142,21 @@ describe("the plugin through the host", () => {
     const audioId = (ins.ok ? (ins.value as { audioNodeId: string }) : { audioNodeId: "" }).audioNodeId;
     const s = canvasStore.getState();
     expect(s.nodes.find((n) => n.id === audioId)).toMatchObject({ type: "py.audio", data: { sourceNodeId: "v", name: "clip · audio" } });
+    expect(s.nodes.find((n) => n.id === audioId)!.data).not.toHaveProperty("status"); // S7: its readiness is the mirrored handle (isReadyAudio), never a word
     expect(s.edges.some((e) => e.id === "e1")).toBe(false);
     expect(s.edges.map((e) => [e.source, e.target])).toEqual([["v", audioId], [audioId, trId]]);
     expect(s.past.length).toBe(pastBefore + 1);
     expect(sourceVideoOf(trId)).toMatchObject({ video: { id: "v" }, audio: { id: audioId } });
     expect((await bus.dispatch("py.insertAudioNode", { edgeId: s.edges[1].id })).ok).toBe(false); // already through an Audio card
-    // off the desktop the run refuses honestly, and the card says so
+    // off the desktop the run refuses honestly, and the card says so: the host settles its lastRun failed with the
+    // executor's sentence (S7 — the executor wrote nothing into the card's data)
+    armNodeOutcomeSink();
     const r = await bus.dispatch("py.transcribe", { nodeId: trId });
     expect(!r.ok && r.error.code).toBe("NOT_AVAILABLE");
-    expect(canvasStore.getState().nodes.find((n) => n.id === trId)?.data).toMatchObject({ status: "failed" });
+    const failed = canvasStore.getState().nodes.find((n) => n.id === trId)!.data as Record<string, unknown>;
+    expect(failed.lastRun).toMatchObject({ status: "failed", code: "NOT_AVAILABLE", kind: "py.execute", error: expect.stringContaining("desktop app") });
+    for (const k of ["status", "progressPct", "progressNote", "error"]) expect(failed, k).not.toHaveProperty(k);
+    expect(runs.activeForNode(trId)).toBeUndefined();
     // the node status standard: while the card has a live run, a second transcribe is refused with BUSY — the command and the card's Run (executeNode) alike
     const held = runs.createRun({ kind: "py.transcribe", label: "held", nodeId: trId, canvasId: canvasStore.getState().id! });
     const busy = await bus.dispatch("py.transcribe", { nodeId: trId });
@@ -178,7 +190,8 @@ describe("the plugin through the host", () => {
     const card = canvasStore.getState().nodes.find((n) => n.id === id)!;
     expect(card.type).toBe("py.transcript");
     expect(card.position).toEqual({ x: 400 + 300 + 60, y: 10 }); // the transcriber's declared 300 px box (the store re-derived the stored 280)
-    expect(card.data).toMatchObject({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920, name: "clip · words", status: "ready", sourceNodeId: "v", language: "en", vocalsSeparated: true });
+    expect(card.data).not.toHaveProperty("status"); // S7: the mirrored handle makes it ready, never a constant word
+    expect(card.data).toMatchObject({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920, name: "clip · words", sourceNodeId: "v", language: "en", vocalsSeparated: true });
     expect((card.data as { words: Word[] }).words).toHaveLength(3);
     expect(canvasStore.getState().edges.find((e) => e.target === id)).toMatchObject({ source: "t", sourceHandle: "out", targetHandle: "in", data: { kind: "result", deletable: false } });
     const got = await bus.dispatch("py.getTranscript", { nodeId: id });

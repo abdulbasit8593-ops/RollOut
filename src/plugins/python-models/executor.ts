@@ -6,18 +6,23 @@
  *      → the video card it stands for → a FILE the Python worker can open
  *      (an asset's path as is; a generated clip's bytes written once to
  *      $APPDATA/python-models/<nodeId>.<ext>);
- *   2. ask the Python worker for `transcribe` (its progress feeds the run and
- *      the card; a cancelled run cancels the task on the worker). The run
- *      waits QUEUED in the lane `worker:python-worker` until the worker's
- *      `started` line (onStarted) — a transcription behind a busy worker
- *      reads "Queued · 1 ahead"; a worker that never sends the line is
- *      started by its first progress (the SDK's fallback);
+ *   2. ask the Python worker for `transcribe` (its progress feeds the RUN —
+ *      the card's pill and status line read it from the run registry; a
+ *      cancelled run cancels the task on the worker). The run waits QUEUED in
+ *      the lane `worker:python-worker` until the worker's `started` line
+ *      (onStarted) — a transcription behind a busy worker reads "Queued · 1
+ *      ahead"; a worker that never sends the line is started by its first
+ *      progress (the SDK's fallback); the worker's heartbeat verdict
+ *      (`worker.statusChanged`) is mirrored onto the run's unresponsive flag;
  *   3. put the result on the canvas: a `py.transcript` card right of the
  *      transcriber, mirroring the video's media (a reference, I16) plus the
  *      words, joined by a result edge — one undo step.
  *
- * Off the desktop, or without the Python worker, it refuses with the
- * sentence the Processes tab shows for that worker.
+ * Off the desktop, or without the Python worker, it throws NOT_AVAILABLE with
+ * the sentence the Processes tab shows for that worker; the host settles the
+ * card failed with it. The executor never writes status, progress or an
+ * outcome into node data (the node status standard, S7) — `py.transcribe`
+ * and the card's Run both reach it through the host's executeNode.
  */
 import type { Node } from "@xyflow/react";
 import type { ExecutorRunOpts, NodeExecutor, NodeRunResult, PluginContext, RunHandle } from "../../kernel/plugins/context";
@@ -75,10 +80,6 @@ async function filePathFor(video: Node): Promise<string> {
   return path;
 }
 
-function patch(nodeId: string, p: Record<string, unknown>): void {
-  if (byId(nodeId)) canvasStore.getState().updateNodeData(nodeId, p); // a background patch — never a snapshot
-}
-
 /** the sentence behind a missing Python worker (the Processes tab shows the same one) */
 export function pythonUnavailableReason(): string | null {
   const client = getWorkerClient();
@@ -99,7 +100,6 @@ function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup
     {
       ...mirrorMedia(video.data as Record<string, unknown>),
       name,
-      status: "ready",
       sourceNodeId: video.id,
       transcriberId: gen.id,
       language: result.language,
@@ -148,73 +148,71 @@ async function placeTranscriptOn(canvasId: string | undefined, transcriberId: st
   return placed;
 }
 
-/** the card's outcome: "Done · 812 words · en", the word card it made, and the command's result as `value` */
+/**
+ * The card's outcome: "Done · 812 words · en", the word card it made, and the command's result as `value`.
+ * The node status standard (S7): the executor writes NOTHING into the card's data - its live state is the run
+ * (queued until the worker's `started` line, progress through `run.progress`, the worker's heartbeat verdict
+ * as the run's unresponsive flag) and its outcome is the host's settle (`lastRun`). The only canvas write is
+ * the word card itself (placeTranscript, one undo step).
+ */
 export const transcribeExecutor: NodeExecutor = async ({ node, run, ctx }): Promise<NodeRunResult> => {
   const out = await transcribeNode(node.id, run, ctx);
   return { note: `${out.words} words · ${out.language}`, resultNodeId: out.transcriptNodeId, value: out };
 };
 
-export async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext): Promise<{ transcriptNodeId: string; words: number; language: string }> {
+async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext): Promise<{ transcriptNodeId: string; words: number; language: string }> {
   const gen = byId(nodeId);
   if (!gen) throw new KernelError("NOT_FOUND", `No node "${nodeId}" on the open canvas.`, "");
   const src = sourceVideoOf(nodeId);
   if (!src) throw new KernelError("NOT_READY", "Connect a video (or an Audio card) to the transcriber first.", "");
-  // the card says why it cannot run (the docs promise it), the command refuses honestly
+  // no worker: the host settles the card failed with this sentence (its lastRun), the command refuses with it
   const why = isTauri ? pythonUnavailableReason() : "Transcription needs the desktop app — the Python worker runs there.";
-  if (why) {
-    patch(nodeId, { status: "failed", progressPct: null, progressNote: "", error: why });
-    throw new KernelError("NOT_AVAILABLE", why, "node scripts/setup-python.mjs makes the Python environment; the Processes tab lists the workers.");
-  }
+  if (why) throw new KernelError("NOT_AVAILABLE", why, "node scripts/setup-python.mjs makes the Python environment; the Processes tab lists the workers.");
   const client = getWorkerClient()!;
   const d = gen.data as { model?: string; language?: string; separateVocals?: string };
   const settingOr = (v: string | undefined, key: string) => (v && v !== "auto" ? v : (ctx.settings.get<string>(key) ?? "auto"));
   const params = { model: settingOr(d.model, "model"), language: d.language ?? "auto", separateVocals: settingOr(d.separateVocals, "separateVocals") };
-  // the run stays QUEUED until the worker takes the task (its `started` line below); the card keeps its legacy "running" word meanwhile
-  patch(nodeId, { status: "running", progressPct: 1, progressNote: "preparing the audio source", error: undefined });
+  // R9: while this run rides the worker, the supervisor's heartbeat verdict is the run's flag (never a status)
+  const offWorkerStatus = ctx.events.on("worker.statusChanged", (e) => {
+    const p = e.payload as { workerId?: string; state?: string };
+    if (p.workerId === PYTHON_WORKER_ID) run.setUnresponsive(p.state === "unresponsive");
+  });
+  // the worker may report many segments a second on a GPU: the run takes at most five a second (the last one always lands)
+  let lastProgress = 0;
+  let pendingProgress: ReturnType<typeof setTimeout> | null = null;
+  let latest: { pct?: number; note?: string } | null = null;
+  const flush = () => {
+    pendingProgress = null;
+    if (!latest) return;
+    lastProgress = Date.now();
+    run.progress(latest.pct, latest.note);
+    latest = null;
+  };
   try {
     const path = await filePathFor(src.video);
-    patch(nodeId, { progressNote: "waiting for the Python worker" });
     const ac = new AbortController();
     run.onCancel(() => ac.abort());
     ctx.log.info(`transcribing "${displayName(like(src.video), (x) => byId(x)).text}" — model ${params.model}, vocals ${params.separateVocals}`);
-    // the worker may report many segments a second on a GPU: the run and the card take at most five a second (the last one always lands)
-    let lastPatch = 0;
-    let pendingPatch: ReturnType<typeof setTimeout> | null = null;
-    let latest: { pct?: number; note?: string } | null = null;
-    const flush = () => {
-      pendingPatch = null;
-      if (!latest) return;
-      lastPatch = Date.now();
-      run.progress(latest.pct, latest.note);
-      patch(nodeId, { progressPct: latest.pct ?? null, progressNote: latest.note ?? "" });
-      latest = null;
-    };
+    // the run stays QUEUED in the lane worker:python-worker until the worker takes the task (its `started` line);
+    // a worker without the line is started by its first progress (the SDK's fallback)
     const result = await client.request<TranscriptResult>("transcribe", { path, ...params }, {
       timeoutMs: TRANSCRIBE_TIMEOUT_MS,
       signal: ac.signal,
-      // the worker took the task off its queue: Queued → Running (a worker without the line is started by its first progress)
-      onStarted: () => {
-        run.started();
-        patch(nodeId, { progressNote: "starting" });
-      },
+      onStarted: () => run.started(),
       onProgress: (p) => {
         latest = p;
-        const wait = PROGRESS_EVERY_MS - (Date.now() - lastPatch);
+        const wait = PROGRESS_EVERY_MS - (Date.now() - lastProgress);
         if (wait <= 0) flush();
-        else if (!pendingPatch) pendingPatch = setTimeout(flush, wait);
+        else if (!pendingProgress) pendingProgress = setTimeout(flush, wait);
       },
     });
-    if (pendingPatch) clearTimeout(pendingPatch);
     if (!result || !Array.isArray(result.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(result).slice(0, 400));
     const transcriptNodeId = await placeTranscriptOn(run.canvasId, nodeId, src.video, result);
-    patch(nodeId, { status: "done", progressPct: 100, progressNote: `${result.words.length} words · ${result.language}`, lastResultNodeId: transcriptNodeId, lastRunAt: Date.now() });
     ctx.log.info(`transcribed ${result.words.length} words (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})`);
     ctx.ui.toast(`Transcribed ${result.words.length} words`);
     return { transcriptNodeId, words: result.words.length, language: result.language };
-  } catch (e) {
-    const code = (e as { code?: string }).code;
-    const msg = e instanceof Error ? e.message : String(e);
-    patch(nodeId, { status: code === "CANCELLED" ? "idle" : "failed", progressPct: null, progressNote: code === "CANCELLED" ? "cancelled" : "", error: code === "CANCELLED" ? undefined : msg });
-    throw e;
+  } finally {
+    if (pendingProgress) clearTimeout(pendingProgress);
+    offWorkerStatus();
   }
 }

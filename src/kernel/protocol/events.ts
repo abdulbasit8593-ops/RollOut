@@ -84,14 +84,14 @@ export type EventCtx = z.infer<typeof EventCtxSchema>;
  * `{ canvasId, nodeId, runId }`). The run registry emits the LIVE moves
  * (queued, running — and a terminal one only for a run that does not settle)
  * with `recorded:false`; the settle emits `recorded:true` after `lastRun` is
- * written. Legacy card writers (gen-kit, the asset probe) still emit their
- * own words without `recorded` until they convert.
+ * written. Nothing else announces a card's status (no node-data writer
+ * speaks a status word since rebuild step S7).
  */
 export const NodeStatusChangedPayloadSchema = z.object({
   nodeId: z.string().describe("the card whose status moved"),
-  status: z.string().describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted); a legacy node-data writer (until S7) still sends its own word"),
+  status: z.string().describe("a NodeStatus (idle, queued, running, done, failed, cancelled, interrupted)"),
   runId: z.string().optional().describe("the run behind the move"),
-  recorded: z.boolean().optional().describe("true = lastRun is already written; false = a live registry transition; absent on legacy emitters"),
+  recorded: z.boolean().optional().describe("true = lastRun is already written (the settle); false = a live registry transition"),
 });
 export type NodeStatusChangedPayload = z.infer<typeof NodeStatusChangedPayloadSchema>;
 

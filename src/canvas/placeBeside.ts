@@ -33,7 +33,6 @@ export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec): string
     { x: 0, y: 0 },
     {
       kind: spec.kind,
-      status: "ready",
       name: spec.name,
       path: "",
       blobKey: spec.blobKey,

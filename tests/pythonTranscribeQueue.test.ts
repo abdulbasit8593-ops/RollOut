@@ -24,7 +24,7 @@ import { createEventHub, eventHub } from "../src/kernel/events/hub";
 import { createRunRegistry } from "../src/kernel/runs/runRegistry";
 import { createMediaService } from "../src/kernel/media/mediaService";
 import { createSettingsService } from "../src/kernel/services/settings";
-import { executorFor } from "../src/kernel/registry/executors";
+import { configureExecutorRunner, executorFor } from "../src/kernel/registry/executors";
 import { canvasStore } from "../src/state/canvasStore";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { manifest, activate } from "../src/plugins/python-models";
@@ -74,15 +74,17 @@ async function setup() {
   });
   host.register(manifest, activate, { trust: "core", origin: "bundled" });
   await host.activateAll();
+  const h = host;
+  configureExecutorRunner((node, opts) => h.executeNode(node, opts)); // what hostWiring installs: py.transcribe runs the card through the host
   const t = makeTransport();
   fake.client = createWorkerClient({ transport: t.transport });
   t.emit({ type: "hello", workerId: "python-worker", kinds: ["pyInfo", "probeAudio", "transcribe"], pid: 7, version: "0.1.0" });
   // one video on disk wired straight into three transcribers
-  const tr = (id: string, y: number) => ({ id, type: "py.transcribe", position: { x: 600, y }, width: 280, height: 200, data: { model: "auto", language: "auto", separateVocals: "auto", status: "idle" } });
+  const tr = (id: string, y: number) => ({ id, type: "py.transcribe", position: { x: 600, y }, width: 280, height: 200, data: { model: "auto", language: "auto", separateVocals: "auto" } });
   const edge = (id: string, target: string) => ({ id, type: "flow", source: "v", sourceHandle: "out", target, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } });
   canvasStore.getState().mutate(
     () => ({
-      nodes: [{ id: "v", type: "asset", position: { x: 0, y: 0 }, width: 200, height: 300, data: { kind: "video", status: "ready", name: "clip", path: "C:/clip.mp4" } }, tr("t1", 0), tr("t2", 300), tr("t3", 600)] as never,
+      nodes: [{ id: "v", type: "asset", position: { x: 0, y: 0 }, width: 200, height: 300, data: { kind: "video", name: "clip", path: "C:/clip.mp4" } }, tr("t1", 0), tr("t2", 300), tr("t3", 600)] as never,
       edges: [edge("e1", "t1"), edge("e2", "t2"), edge("e3", "t3")] as never,
     }),
     { snapshot: false },
@@ -99,6 +101,7 @@ beforeEach(() => canvasStore.getState().loadDoc(doc()));
 afterEach(async () => {
   await host?.deactivate("python-models");
   host = null;
+  configureExecutorRunner(null);
   fake.client?.stop();
   fake.client = null;
 });

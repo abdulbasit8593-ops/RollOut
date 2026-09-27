@@ -35,8 +35,8 @@ import { useCanvasTimeline } from "../src/plugins/studio/canvasSequences";
 import { mainTrack } from "../src/plugins/studio/timeline/model";
 import "../src/canvas/nodeManifests";
 
-const video = (id: string, x: number) => ({ id, type: "genVideo", position: { x, y: 0 }, width: 200, height: 300, data: { name: `Video ${id}`, status: "ready", blobKey: `genvid:${id}`, durationSec: 5, posterKey: `p:${id}` } });
-const audio = (id: string) => ({ id, type: "py.audio", position: { x: 0, y: 400 }, width: 300, height: 150, data: { name: `Audio ${id}`, kind: "audio", status: "ready", blobKey: "genvid:v1", sourceNodeId: "v1", durationSec: 5 } });
+const video = (id: string, x: number) => ({ id, type: "genVideo", position: { x, y: 0 }, width: 200, height: 300, data: { name: `Video ${id}`, blobKey: `genvid:${id}`, durationSec: 5, posterKey: `p:${id}` } });
+const audio = (id: string) => ({ id, type: "py.audio", position: { x: 0, y: 400 }, width: 300, height: 150, data: { name: `Audio ${id}`, kind: "audio", blobKey: "genvid:v1", sourceNodeId: "v1", durationSec: 5 } });
 const doc = (): CanvasDoc => ({ schemaVersion: SCHEMA_VERSION, id: "c-seq", name: "seq", nodes: [video("v1", 0), video("v2", 300), audio("a1")] as never, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
 
 let live: ReturnType<typeof createPluginHost> | null = null;
@@ -100,7 +100,8 @@ describe("the commands", () => {
     const card = canvasStore.getState().nodes.find((n) => n.id === nodeId)!;
     expect(card.type).toBe(NODE_SEQUENCE);
     expect(card.position.x).toBeGreaterThan(200); // right of v1
-    expect(card.data).toMatchObject({ sequenceId, name: "Sequence 01", status: "ready" });
+    expect(card.data).toMatchObject({ sequenceId, name: "Sequence 01" });
+    expect(card.data).not.toHaveProperty("status"); // S7: no constant status word (the manifest's defaults carry none either)
     expect([card.width, card.height]).toEqual([280, 360]); // F5: the declared box (createNode), never a literal
     const d = useTimeline.getState().docs.find((x) => x.id === sequenceId)!;
     expect(d.origin).toEqual({ canvasId: "c-seq", nodeId });
@@ -138,11 +139,11 @@ describe("the commands", () => {
     const r = await bus.dispatch("seq.create", { nodeIds: ["v1"] });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     const card = canvasStore.getState().nodes.find((n) => n.id === (r as { value: { nodeId: string } }).value.nodeId)!;
-    expect((card.data as { status?: string }).status).toBe("ready");
+    expect(card.data).not.toHaveProperty("status"); // S7: the constant word is gone — the answer below did not ride it
     expect(mediaTypeOf({ id: card.id, type: card.type, data: card.data as Record<string, unknown> })).toBeNull();
     expect(isDisplayable(card)).toBe(false);
     expect(isDisplayable({ id: "s", type: NODE_SEQUENCE, data: {} })).toBe(false);
-    // S4b: readiness is a fact, not a word — the card's constant word neither makes it media nor, once S7 drops it, changes the answer
+    // S4b / S7: readiness is a fact, not a word — dropping the card's old constant word changed no answer
     expect(isMediaReady(card)).toBe(false); // it names no bytes of its own
     expect(isDisplayable({ ...card, data: { ...(card.data as Record<string, unknown>), status: undefined } })).toBe(false);
     expect(previewFor({ id: card.id, type: card.type, data: card.data as Record<string, unknown> })).not.toBeNull(); // its player is a registered preview, which still does not make it displayable media

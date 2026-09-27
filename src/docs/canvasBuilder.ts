@@ -212,7 +212,6 @@ export function reconcileBroll(existing: Node[], specs: BrollSpec[]): { nodes: N
           path: sp.path,
           blobKey: sp.blobKey,
           posterKey: sp.posterKey,
-          status: "ready",
           durationSec: sp.durationSec,
           width: sp.width,
           height: sp.height,

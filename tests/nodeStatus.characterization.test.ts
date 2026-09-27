@@ -7,8 +7,8 @@
  *
  * THE LEGACY ALLOWLIST. The writers that still speak the old words convert
  * step by step: S5 the asset ingest (controller / canvasStore — done), S6 gen-kit
- * (done), S7 python-models and the constant "ready" writers, S8 the v11 migration
- * that deletes the legacy readers (the branch in `isMediaSettled`, the read
+ * (done), S7 python-models and the constant "ready" writers (done — no WRITER is
+ * left on the list), S8 the v11 migration that deletes the legacy readers (the branch in `isMediaSettled`, the read
  * adapter in useNodeStatus). Each LEGACY entry names the step that removes
  * it, and an entry whose file no longer offends FAILS the test — the list
  * can only shrink, so S8 finds no stragglers. The PERMANENT entries are not
@@ -25,7 +25,7 @@ const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])
 /** the saved-shape rewrite is the one place the old words may be spoken freely */
 const MIGRATIONS = "/src/storage/migrations.ts";
 
-type Step = "S5" | "S6" | "S7" | "S8";
+type Step = "S8";
 interface Allow {
   /** LEGACY: the step that converts the file (the entry must still match — stale entries fail) */
   legacy?: Step;
@@ -65,7 +65,6 @@ function expectAllowlisted(rule: string, found: Record<string, string[]>, allow:
 describe("the node status characterization (grep gate, armed in S4b)", () => {
   it("(a) the retired progress / outcome keys (progressPct, progressNote, lastResultNodeId, lastRunAt) appear only where allowlisted", () => {
     expectAllowlisted("(a)", offenders(/\b(progressPct|progressNote|lastResultNodeId|lastRunAt)\b/), {
-      "/src/plugins/python-models/executor.ts": { legacy: "S7" },
       "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" }, // the legacy read adapter reads the old keys
       "/src/kernel/protocol/status.ts": { why: "RETIRED_NODE_KEYS declares them (and LastRunSchema's migration note names lastRunAt)" },
       "/src/canvas/status/presentation.ts": { why: "StatusPresentation.progressPct is the pill's own field (a LIVE run's percent from the registry), never node data" },
@@ -77,18 +76,6 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
     const re = /\bstatus\s*:\s*["'](idle|queued|generating|running|processing|ready|done|error|failed|cancelled)["']/;
     const found = offenders(re);
     expectAllowlisted("(b)", found, {
-      // S7: python-models and the constant "ready" writers
-      "/src/plugins/python-models/executor.ts": { legacy: "S7" },
-      "/src/plugins/python-models/commands.ts": { legacy: "S7" },
-      "/src/plugins/python-models/nodeTypes.ts": { legacy: "S7" },
-      "/src/plugins/sequence-node/commands.tsx": { legacy: "S7" },
-      "/src/plugins/sequence-node/index.ts": { legacy: "S7" },
-      "/src/plugins/library/canvasIn.ts": { legacy: "S7" },
-      "/src/plugins/library/ItemPreview.tsx": { legacy: "S7" },
-      "/src/plugins/prompts/canvasOut.ts": { legacy: "S7" },
-      "/src/canvas/frameAssign.ts": { legacy: "S7" },
-      "/src/canvas/placeBeside.ts": { legacy: "S7" },
-      "/src/docs/canvasBuilder.ts": { legacy: "S7" },
       // S8: the legacy read adapter BUILDS LastRun objects from the old words (never writes node data)
       "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" },
       // not node data

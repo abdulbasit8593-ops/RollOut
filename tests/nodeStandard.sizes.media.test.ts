@@ -202,7 +202,8 @@ describe("every media card creator derives the card's geometry", () => {
     const id = addItemToCanvas(item);
     expectDerived(byId(id));
     expect(box(byId(id))).toEqual([272, 189]); // no longer the Library's own 533x300
-    expect(byId(id).data).toMatchObject({ libraryItemId: "li1", kind: "video", status: "ready" });
+    expect(byId(id).data).toMatchObject({ libraryItemId: "li1", kind: "video" });
+    expect(byId(id).data).not.toHaveProperty("status"); // S7: no constant status word
     const shot = placeScreenshotNode({ itemId: "li2", sourceItemId: "li1", name: "shot.png", width: 1080, height: 1920 })!;
     expectDerived(byId(shot));
     expect(byId(shot).position.x).toBeGreaterThanOrEqual(byId(id).position.x + 272 + 28);
@@ -214,6 +215,28 @@ describe("every media card creator derives the card's geometry", () => {
     expectDerived(n);
     expect(box(n)).toEqual([272, 189]);
     expect(n.selected).toBe(true);
+  });
+
+  it("S7: the creators that once stamped a constant ready word write none — each card is ready by its facts (a handle, no needsProbe)", () => {
+    // the Documents builder, the Library (Add to canvas + a screenshot), the prompts' image, a card placed beside, a frame clone
+    const built = reconcileBroll([], [{ kind: "clip", markId: "m1", mediaKind: "video", name: "a.mp4", path: "C:/a.mp4", width: 1080, height: 1920, durationSec: 5 }]).nodes.filter((n) => n.type === "asset");
+    const gen = { ...createNode("flow.videoGen", { x: 600, y: 0 }, {}, { id: "g" }), selected: true };
+    st().loadDoc(doc([video("src", {}, { x: 100, y: 100 }), gen]));
+    assignFrameFromSpec({ name: "wide.png", blobKey: "b:1", width: 1600, height: 900 }, "ingredient"); // first: it wires into the SELECTED generator (the creators below move the selection)
+    const clone = assets().find((n) => n.id !== "src")!.id;
+    const lib = addItemToCanvas({ id: "li1", name: "l.mp4", mediaKind: "video", width: 1920, height: 1080, durationSec: 7, locations: [], mediaBlobKey: "libmedia:li1", posterKey: "poster:h:l" } as unknown as LibraryItem);
+    st().mutate((d) => ({ nodes: d.nodes.map((n) => (n.id === "src" ? { ...n, data: { ...(n.data as object), libraryItemId: "li-src" } } : n)), edges: d.edges }), { snapshot: false });
+    const shot = placeScreenshotNode({ itemId: "li2", sourceItemId: "li-src", name: "shot.png", width: 1080, height: 1920 })!;
+    const beside = placeAssetBeside("src", { kind: "image", name: "b.png", blobKey: "libmedia:b", width: 1080, height: 1920 })!;
+    const before = new Set(st().nodes.map((n) => n.id));
+    sendPromptImageToCanvas({ blobKey: "promptimg:1", width: 1024, height: 1024 } as never, "A prompt");
+    const prompt = st().nodes.find((n) => !before.has(n.id))!.id;
+    const cards = [...built, ...[lib, shot, beside, prompt, clone].map(byId)];
+    expect(cards).toHaveLength(6);
+    for (const n of cards) {
+      expect(n.data, n.id).not.toHaveProperty("status");
+      expect(isMediaReady(n), `${n.id} is ready by its facts`).toBe(true);
+    }
   });
 
   it("duplicate, copy / paste and the canvas JSON file carry the derived box; measured / handles never travel", () => {

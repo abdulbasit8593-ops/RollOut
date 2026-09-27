@@ -3,7 +3,7 @@
  * dropped file, the poster repair, a preview learning a clip's real length) never write the canvas store
  * one card at a time. They queue a patch; the queue merges every patch of a frame (last write wins per
  * key per node) and commits them in ONE store write (`applyNodePatches`: one set, one `rev` bump, the
- * declared geometry re-derived, `node.statusChanged` per real change).
+ * declared geometry re-derived; no status event — a card's status is its run's or its lastRun's).
  *
  * - A patch carries the canvas it was captured for. A patch whose canvas is not the open one when the
  *   queue flushes is never applied to another canvas: the app's queue FORWARDS it to that canvas's stored

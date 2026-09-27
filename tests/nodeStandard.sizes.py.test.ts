@@ -192,7 +192,7 @@ describe("every py creator ends with the derived box", () => {
     const tr = byId((a as { value: { nodeId: string } }).value.nodeId);
     expectDerived(tr);
     expect(box(tr)).toEqual([300, 220]);
-    expect(tr.data).toEqual({ model: "auto", language: "auto", separateVocals: "auto", status: "idle" });
+    expect(tr.data).toEqual({ model: "auto", language: "auto", separateVocals: "auto" }); // S7: no status word in the defaults
     const au = byId((b as { value: { nodeId: string } }).value.nodeId);
     expectDerived(au);
     expect(box(au)).toEqual([300, 150]);
@@ -209,7 +209,8 @@ describe("every py creator ends with the derived box", () => {
     const v2 = byId("v2");
     expect(byId(audioNodeIds[0]).position).toEqual({ x: v2.position.x + (v2.width ?? 0) + 60, y: v2.position.y });
     expect(byId(transcriberIds[0]).position).toEqual({ x: byId(audioNodeIds[0]).position.x + 300 + 60, y: v2.position.y });
-    expect(byId(audioNodeIds[0]).data).toMatchObject({ kind: "audio", status: "ready", sourceNodeId: "v2", path: "C:/v2.mp4" });
+    expect(byId(audioNodeIds[0]).data).toMatchObject({ kind: "audio", sourceNodeId: "v2", path: "C:/v2.mp4" });
+    expect(byId(audioNodeIds[0]).data).not.toHaveProperty("status"); // S7: ready = the mirrored handle
   });
 
   it("py.insertAudioNode (the automatic Audio card) and placeTranscript (the Word-timeline card) end with the derived box", async () => {
