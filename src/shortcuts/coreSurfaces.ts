@@ -5,13 +5,15 @@
  *               on Escape as MODALS: their own tables, src/shortcuts/useSurface.ts)
  *  - app        Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y → history.* { surface: the owner }
  *  - tab:canvas the canvas tab's keys: canvases (Ctrl+T, Ctrl+Tab, Ctrl+1…9),
- *               the left dock (Ctrl+B), the cheatsheet (?); the Studio plugin
- *               adds the strip's Ctrl+R here (ctx.surfaces.addBindings)
+ *               the left dock (Ctrl+B), the cheatsheet (?), the Navigator's
+ *               search (/, while the panel is open); the Studio plugin adds
+ *               the strip's Ctrl+R here (ctx.surfaces.addBindings)
  *  - canvas     `.canvas-stage-main`: the tools, the view, the selection, and
  *               the Space HOLD — pointer-routed, so Space over the canvas pans
  *               even when another panel was clicked last
- *  - inspector / navigator: extend the canvas (their roots come with the
- *               panels); they add no keys of their own
+ *  - inspector / navigator: extend the canvas (roots `.insp-group` and
+ *               `.nav-panel`); they add no keys of their own — Delete after a
+ *               click in either still deletes the selection, once
  *  - tab:docs   Esc closes the Documents tab's Library panel
  * The fixed rows come FROM the SHORTCUTS table in keymap.ts (the cheatsheet's
  * source), the rebindable ones from KEY_ACTIONS ({ action }); a row whose press
@@ -23,6 +25,7 @@ import { useApp } from "../state/appStore";
 import { canvasIndex } from "../state/canvasIndex";
 import { pasteAt } from "../canvas/clipboard";
 import { lastMouse } from "../canvas/mouseTracker";
+import { focusNavigatorSearch, hasNavigatorSearch } from "../navigator/searchHandle";
 
 /** the core's Documents tab (registered in src/plugins/hostWiring.ts) */
 const DOCS_TAB = "docs";
@@ -100,6 +103,8 @@ const ACTION_BINDINGS: Record<ShortcutSurface, Binding[]> = {
   app: [],
   "tab:canvas": [
     { id: "sidebar.toggle", label: "Collapse / expand the left dock", match: { action: "sidebar.toggle" }, repeat: "ignore", run: () => ({ command: "sidebar.toggle", params: {} }) },
+    // F12: focus the Navigator's node search — "mine" only while the panel is mounted (never inside a text field: the router's rule)
+    { id: "nav.focusSearch", label: "Focus the Navigator's node search", match: { action: "nav.focusSearch" }, repeat: "ignore", run: () => (hasNavigatorSearch() ? { local: "focus the node search", run: () => void focusNavigatorSearch() } : null) },
   ],
   canvas: [
     { id: "canvas.copySelection", label: "Copy the selection", match: { action: "canvas.copySelection" }, repeat: "ignore", run: () => ({ command: "canvas.copySelection" }) },

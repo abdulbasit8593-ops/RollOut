@@ -16,6 +16,7 @@ import { TopBar } from "./canvas/TopBar";
 import { TabsBar } from "./canvas/TabsBar";
 import { FlowCanvas } from "./canvas/FlowCanvas";
 import { DockBar } from "./canvas/DockBar";
+import { ZoomControls } from "./canvas/ZoomControls";
 import { StatusBar } from "./canvas/StatusBar";
 import { PluginOverlays, PluginPanels, PluginTabs } from "./canvas/PluginSurfaces";
 import { activatePlugins, applyStoredTheme, pluginHost } from "./plugins/hostWiring";
@@ -131,6 +132,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
           {/* FP1-2: the Library editor no longer mounts on the canvas — the Inspector panel (canvas-right) shows the selection; the Library tab and the Documents embed still mount their own Editor */}
           <RenameBar />
           <DockBar />
+          <ZoomControls /> {/* the zoom pill with the cursor tools (select · hand · zoom): canvas chrome nothing hides */}
           <StatusBar />
           </div>
           <PluginPanels slot="canvas-bottom" /> {/* 2026-09-16: the clip timeline (and any plugin's strip under the canvas) — the dock stays above it */}

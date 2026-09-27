@@ -132,10 +132,12 @@
   snapshots; the tree windows in-house past 200 rows (no react-window); copy
   scopes (src/canvas/copyScopes.ts) walk ref/link/result edges backwards and
   never note edges (F11); Ctrl+B = sidebar.toggle; `/` focuses the Navigator
-  search only outside editables (F12). After FP1-5: the bottom dock renders
+  search only outside editables (F12; a tab:canvas binding acting on
+  src/navigator/searchHandle.ts). After FP1-5: the bottom dock renders
   ONLY node-type manifests' ui.dock declarations (src/canvas/dockItems.ts +
-  DockBar.tsx keeps just the Select/Hand tools — never add a node entry there;
-  the characterization test greps it); a provider's generators get their
+  DockBar.tsx holds no entry of its own — never add a node entry or a tool
+  there; the cursor tools Select / Hand / Zoom are src/canvas/CursorTools.tsx
+  in the zoom pill; the characterization test greps both); a provider's generators get their
   buttons from the gen-kit factory; the user layout is kernel.dockItems
   (Settings → Dock items, written via settings.set). After FP1-6: the Library
   is a CORE PLUGIN (src/plugins/library/, id + namespace `library`; its data
@@ -567,9 +569,11 @@
   `kernel.canvasInput = mouse` makes a plain wheel zoom — the FP2-3 device
   guess is a label, never the wheel's meaning; the zoom eases by the CLOCK, `kernel.smoothZoom` / `kernel.zoomSpeed`);
   `zoomHotkeysEnabled` is ON in tauri.conf.json (WebView2 swallows touchpad
-  pinches otherwise) and `installZoomGuard()` prevents every browser zoom —
+  pinches otherwise) and `installZoomGuard()` (the wheel) plus the key
+  router's step C2 (Ctrl + = + - _ 0) prevent every browser zoom —
   never turn either off alone; Z = the zoom tool (`ZoomToolOverlay`,
-  `view.zoomAt` / `view.zoomToRect`), arrows = `canvas.nudgeSelection`.
+  `view.zoomAt` / `view.zoomToRect`; its Alt cursor is the router's
+  `useHeldModifier("alt")`), arrows = `canvas.nudgeSelection`.
   After the Studio dock (2026-09-13): the Studio tab is
   a DOCK — `src/plugins/studio/layout/` (model.ts = the pure layout tree +
   presets + ops, store.ts = the per-user tree in localStorage, DockLayout.tsx
@@ -956,12 +960,15 @@
   consumed. `src/shortcuts/router.ts` is the ONLY file that adds keydown /
   keyup listeners (installed at module load of BrollCanvasApp, before React
   mounts, so its capture listener runs first; tests/keyRouter.gate.test.ts
-  greps it, with an allowlist that only SHRINKS, each row naming its reason
-  and the step that moves it); the decision is the pure
+  greps it with NO allowlist - a component that needs a held modifier reads
+  `useHeldModifier`, never a key listener of its own); the decision is the pure
   `src/shortcuts/route.ts` (capture C0-C7 - the top MODAL comes before the
-  project gate, so an open modal owns its keys even there - bubble B1-B4;
+  project gate, so an open modal owns its keys even there; a pointer-routed
+  key walks the pointer surface's OWN table only, so Space over the Inspector
+  or the Navigator is not the canvas's pan - bubble B1-B4;
   tests/keyRouter.test.ts); the core surfaces (chrome, app, tab:canvas,
-  canvas = `.canvas-stage-main`, inspector, navigator, tab:docs) are
+  canvas = `.canvas-stage-main`, inspector = `.insp-group`, navigator =
+  `.nav-panel`, tab:docs) are
   `src/shortcuts/coreSurfaces.ts`, bound FROM the SHORTCUTS rows in keymap.ts
   (the cheatsheet's source; a row names its surface and binding id) plus
   KEY_ACTIONS (`{ action }`). Every binding declares `repeat` ("ignore" for
@@ -993,7 +1000,16 @@
   fullscreen forms (`fullscreen`), consent (`settings.consent`), the append
   box (`canvas.promptAppend`) and the eyedropper (`inspector.eyedropper`,
   block:false); the prompt picker through `ctx.surfaces.pushModal`
-  (`prompts.picker`). stopImmediatePropagation lives in router.ts only.
+  (`prompts.picker`). stopImmediatePropagation lives in router.ts only. The
+  Terminal drawer is the `terminal.drawer` surface (no keys, extends the tab
+  root: Delete after a click in the log never deletes cards). The cursor
+  tools are canvas chrome in the zoom pill (`ZoomControls` in
+  `.canvas-stage-main`, not a <ReactFlow> child) and nothing hides them - no
+  `has-canvas-timeline` rule may reach `.zoom-ctl` / `.cursor-tools` (K9).
+  The `?` cheatsheet and Settings -> Shortcuts are grouped BY SURFACE from the
+  registered tables (`src/shortcuts/shortcutGroups.ts`: cheatsheetGroups /
+  settingsGroups), with a warning for two keys on one combo inside ONE
+  surface (the same key on two surfaces is legal).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

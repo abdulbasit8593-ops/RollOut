@@ -1,39 +1,67 @@
 /**
  * The key router's gate (characterization, over the raw sources): ONE key
- * owner per event means ONE file listens to keys — src/shortcuts/router.ts.
- * The listeners that are still their own owners are ALLOWLISTED, each with the
- * reason it is still here and the step that moves it onto a surface; the list
- * only shrinks (a row whose file no longer listens fails: delete the row). No
- * `onkeydown =` property, no React Flow useKeyPress, and
+ * owner per event means ONE file listens to keys — src/shortcuts/router.ts —
+ * with NO allowlist (K1, for good: a component that needs a held modifier
+ * reads useHeldModifier; '/' is a tab:canvas binding; the zoom chords are the
+ * router's step C2). No `onkeydown =` property, no React Flow useKeyPress, and
  * stopImmediatePropagation only in the router. The modals (the palette, the
  * cheatsheet, dialogs, both fullscreen forms, consent, the eyedropper, the
  * append box, the prompt picker) push key tables instead of listening, and the
  * Studio / Library tables are plugin surfaces. React Flow keeps no Space of its
  * own (panActivationKeyCode null). The router is installed at module load of
- * the app shell, BEFORE React mounts, so its capture listener runs first.
+ * the app shell, BEFORE React mounts, so its capture listener runs first. The
+ * cursor tools are canvas chrome in the zoom pill, which nothing hides (K9).
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const CSS = readFileSync("src/styles.css", "utf8"); // vite empties a CSS ?raw import under vitest: read the file
 
 const KEY_LISTENER = /addEventListener\(\s*["'](keydown|keyup|keypress)["']/;
 const ROUTER = "/src/shortcuts/router.ts";
 
-/** the listeners still their own key owners: file → why it is still here (and the step that moves it) */
-const ALLOWLIST: Record<string, string> = {
-  "/src/navigator/NavigatorPanel.tsx": "'/' focuses the node search — becomes a tab:canvas binding with a focus handle (L7b)",
-  "/src/canvas/ZoomToolOverlay.tsx": "Alt shows the zoom-out cursor — becomes useHeldModifier('alt') (L7b)",
-  "/src/canvas/useGestures.ts": "installZoomGuard's keydown half — the router's step C2 already prevents the zoom chords; the line goes (L7b)",
-};
-
 describe("one key owner per event", () => {
-  it("only the router (and the allowlisted, shrinking rows) add keydown / keyup listeners", () => {
+  it("only the router adds keydown / keyup listeners — no allowlist", () => {
     const listeners = Object.keys(SOURCES).filter((f) => KEY_LISTENER.test(SOURCES[f]));
-    expect(listeners).toContain(ROUTER);
-    const rogue = listeners.filter((f) => f !== ROUTER && !(f in ALLOWLIST));
-    expect(rogue, "a new key listener: bind the key on a surface (src/shortcuts/coreSurfaces.ts, or the plugin's surface) instead").toEqual([]);
-    const stale = Object.keys(ALLOWLIST).filter((f) => !listeners.includes(f));
-    expect(stale, "this file no longer listens to keys — delete its ALLOWLIST row").toEqual([]);
+    expect(listeners, "a new key listener: bind the key on a surface (src/shortcuts/coreSurfaces.ts, or the plugin's ctx.surfaces) instead; a held modifier is useHeldModifier").toEqual([ROUTER]);
+  });
+
+  it("the leftovers are surfaces and bindings: '/' is tab:canvas's nav.focusSearch, the zoom tool's Alt is the router's, the zoom guard is the wheel only", () => {
+    expect(SOURCES["/src/shortcuts/coreSurfaces.ts"]).toContain('match: { action: "nav.focusSearch" }');
+    expect(SOURCES["/src/navigator/NavigatorPanel.tsx"]).toContain("setNavigatorSearch(el)");
+    expect(SOURCES["/src/canvas/ZoomToolOverlay.tsx"]).toContain('useHeldModifier("alt")');
+    expect(SOURCES["/src/canvas/ZoomToolOverlay.tsx"]).not.toMatch(/addEventListener/);
+    const guard = SOURCES["/src/canvas/useGestures.ts"];
+    const body = guard.slice(guard.indexOf("export function installZoomGuard"));
+    expect(body).toContain('addEventListener("wheel"');
+    expect(body).not.toMatch(/keydown|keyup/);
+  });
+
+  it("the Inspector, the Navigator and the Terminal drawer are key surfaces (their roots carry data-surface; the Terminal registers its own)", () => {
+    expect(SOURCES["/src/inspector/InspectorPanel.tsx"]).toContain('<div className="insp-group" data-surface="inspector">');
+    expect(SOURCES["/src/navigator/NavigatorPanel.tsx"]).toContain('<div className="nav-panel" data-surface="navigator">');
+    expect(SOURCES["/src/plugins/terminal/TerminalPanel.tsx"]).toContain('data-surface="terminal.drawer"');
+    expect(SOURCES["/src/plugins/terminal/index.ts"]).toContain("ctx.surfaces.register({ id: DRAWER_SURFACE");
+  });
+
+  it("the cursor tools are CursorTools' (all three a tool.set command) inside the zoom pill, which the app shell mounts in the canvas stage; the dock has none", () => {
+    const tools = SOURCES["/src/canvas/CursorTools.tsx"];
+    for (const t of ["select", "hand", "zoom"]) expect(tools, t).toContain(`run("tool.set", { tool: "${t}" })`);
+    expect(SOURCES["/src/canvas/DockBar.tsx"]).not.toContain("tool.set");
+    expect(SOURCES["/src/canvas/ZoomControls.tsx"]).toContain("<CursorTools />");
+    expect(SOURCES["/src/canvas/FlowCanvas.tsx"]).not.toContain("<ZoomControls");
+    const shell = SOURCES["/src/BrollCanvasApp.tsx"];
+    const stage = shell.slice(shell.indexOf('<div className="canvas-stage-main" data-surface="canvas">'));
+    expect(stage.indexOf("<ZoomControls />")).toBeGreaterThan(-1);
+    expect(stage.indexOf("<ZoomControls />")).toBeLessThan(stage.indexOf("</div>"));
+  });
+
+  it("no .has-canvas-timeline rule hides the zoom pill or the cursor tools (K9)", () => {
+    const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = css.split("}").map((r) => r.split("{")[0]).filter((sel) => sel.includes("has-canvas-timeline"));
+    expect(rules.length).toBeGreaterThan(0); // the dock still makes room for the strip
+    for (const sel of rules) expect(sel, sel).not.toMatch(/zoom-ctl|cursor-tools/);
   });
 
   it("no onkeydown / onkeyup properties, no React Flow useKeyPress", () => {

@@ -17,8 +17,9 @@
  *
  * installKeyRouter() is called ONCE by the app shell at module load, before
  * React mounts, so its capture listener runs before any listener a mounted
- * component adds (the few listeners still allowlisted in
- * tests/keyRouter.gate.test.ts never see a key the router consumed).
+ * component adds. No other file listens to keys (tests/keyRouter.gate.test.ts:
+ * no allowlist); a component that needs a held modifier reads
+ * useHeldModifier, never a keydown / keyup of its own.
  */
 import { useSyncExternalStore } from "react";
 import { defaultSurfaceFor, getSurface, isModalOpen, onSurfacesChanged, type KeyInfo } from "../kernel/registry/surfaces";
@@ -111,6 +112,11 @@ export function activeSurface(): string {
 
 export function pointerSurface(): string | null {
   return dom.pointerSurface();
+}
+
+/** does the surface have a mounted, visible root right now? (the cheatsheet lists the surfaces on screen) */
+export function isSurfaceLive(id: string): boolean {
+  return dom.isLive(id);
 }
 
 function notifyActive(): void {
@@ -350,6 +356,8 @@ export const routerForTests = {
     dom = d ?? browserDom;
   },
   held: (): string[] => [...held.keys()],
+  /** the modifiers useHeldModifier reads */
+  modifiers: (): { alt: boolean; shift: boolean; ctrl: boolean } => ({ ...mods }),
   reset(): void {
     active = null;
     held.clear();

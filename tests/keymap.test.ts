@@ -40,9 +40,9 @@ describe("keymap matching", () => {
     expect(find("Ctrl + D").match(ev({ key: "d", metaKey: true }))).toBe(true);
   });
 
-  it("every entry has a group the cheatsheet renders", () => {
-    const groups = new Set(SHORTCUTS.map((s) => s.group));
-    expect([...groups].sort()).toEqual(["Canvases", "Edit", "Help", "Tools", "View"]);
+  it("every row has a surface (or is a display-only canvas gesture), and its id is unique", () => {
+    for (const s of SHORTCUTS) expect([null, "chrome", "app", "tab:canvas", "canvas"], s.id).toContain(s.surface);
+    expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
   });
 });
 
@@ -102,9 +102,8 @@ describe("the fixed table and the core surfaces are one source", () => {
     for (const a of KEY_ACTIONS) expect(a.id).toMatch(COMMAND_NAME_RE);
   });
 
-  it("the palette row is chrome: every tab, even inside a text field, and lives in Help", () => {
+  it("the palette row is chrome: every tab, even inside a text field", () => {
     const k = find("Ctrl + K");
-    expect(k.group).toBe("Help");
     expect(k.surface).toBe("chrome");
     expect(k.inEditable).toBe(true);
     expect(k.match(ev({ key: "k", ctrlKey: true }))).toBe(true);

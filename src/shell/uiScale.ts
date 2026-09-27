@@ -4,8 +4,9 @@
  * Tauri app it is the WebView's own zoom (`Webview.setZoom`, the same thing
  * Ctrl + plus does in a browser — text, icons and the canvas all scale, the
  * canvas's own zoom stays what it was); in a plain browser the root element's
- * CSS zoom. The zoom guard (`installZoomGuard`) still keeps the user's wheel
- * and keys from zooming the page — the setting is the one door.
+ * CSS zoom. The zoom guard (`installZoomGuard`, the wheel) and the key
+ * router's step C2 (Ctrl + = + - _ 0) still keep the user from zooming the
+ * page — the setting is the one door.
  */
 import { create } from "zustand";
 import { on } from "../kernel/events/hub";

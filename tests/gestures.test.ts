@@ -103,7 +103,7 @@ describe("Figma's keys", () => {
   const find = (keys: string) => SHORTCUTS.find((s) => s.keys === keys)!;
   it("Z is the zoom tool, Shift + 0 / 1 / 2 by physical key or produced character, plain + and - zoom", () => {
     expect(find("Z").command).toEqual({ name: "tool.set", params: { tool: "zoom" } });
-    expect(find("Z").group).toBe("Tools");
+    expect(find("Z").surface).toBe("canvas"); // the cheatsheet groups it under the Canvas surface
     expect(find("Z").match(ev({ key: "z" }))).toBe(true);
     expect(find("Z").match(ev({ key: "Z", shiftKey: true }))).toBe(false);
     expect(find("Shift + 1").match(ev({ key: "!", code: "Digit1", shiftKey: true }))).toBe(true);

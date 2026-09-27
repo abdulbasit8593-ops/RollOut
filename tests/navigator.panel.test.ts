@@ -10,7 +10,7 @@ import { highlightSegments } from "../src/navigator/highlight";
 const SOURCES = import.meta.glob("/src/navigator/NavigatorPanel.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 describe("the panel in the source (I18, F10, F12, decision 6)", () => {
-  it("every change is a command, the index's navigator model is the only model, search is debounced 60 ms, `/` respects editables, the tree windows past the threshold, no type literals", () => {
+  it("every change is a command, the index's navigator model is the only model, search is debounced 60 ms, `/` is a key binding on the mounted field, the tree windows past the threshold, no type literals", () => {
     const src = SOURCES["/src/navigator/NavigatorPanel.tsx"];
     for (const call of ['run("nav.focusNode"', 'run("nav.select"', 'run("node.rename"', 'run("workspace.switchCanvas"', 'run("workspace.createCanvas"', 'run("workspace.renameCanvas"', 'run("workspace.duplicateCanvas"', 'run("workspace.deleteCanvas"', 'run("project.enter"', 'run("project.leave"', 'run("canvas.pasteGraph"', 'run("canvas.deleteSelection"']) {
       expect(src, call).toContain(call);
@@ -22,9 +22,13 @@ describe("the panel in the source (I18, F10, F12, decision 6)", () => {
     expect(src).not.toMatch(/\buseCanvas\s*\(/); // never a whole-graph selector (tests/canvasSelectors.gate.test.ts)
     expect(src).toContain("searchNavigator(");
     expect(src).toContain("const SEARCH_DEBOUNCE_MS = 60");
-    expect(src).toContain("isEditableTarget(e)");
-    expect(src).toContain('matchesKey(e, "nav.focusSearch")'); // F12: the search key is rebindable, never a hard-coded "/"
-    expect(src).toContain('matchesKey(e, "canvas.deleteSelection")'); // and so is delete
+    // F12: `/` is the canvas tab's rebindable nav.focusSearch binding acting on the mounted field (the router keeps it out of
+    // text fields); the tree has no Delete branch of its own — Delete reaches canvas.deleteSelection through the navigator
+    // surface's chain, once (the key router, L7b)
+    expect(src).toContain("setNavigatorSearch(el)");
+    expect(src).toContain('data-surface="navigator"');
+    expect(src).not.toMatch(/addEventListener\(\s*["']key/);
+    expect(src).not.toMatch(/e\.key === "Delete"|e\.key === "Backspace"/);
     expect(src).toContain("selectionSyncPlan("); // the sync runs on selection changes only (review S1)
     expect(src).toMatch(/\}, \[selectedJoined\]\);/);
     expect(src).toContain("list.length > WINDOW_THRESHOLD");

@@ -28,6 +28,7 @@ import { nodeFullscreenBindings, srcFullscreenBindings } from "../src/media/Full
 import { PREVIEW_SURFACE, previewBindings, typeaheadBinding } from "../src/plugins/library/keys";
 import { setPreviewHandle } from "../src/plugins/library/previewHandle";
 import { useLibrary } from "../src/plugins/library/libraryStore";
+import { setNavigatorSearch } from "../src/navigator/searchHandle";
 
 const BODY: TargetInfo = { editable: false, owns: "none", inTextarea: false, inFormControl: false };
 const INPUT: TargetInfo = { editable: true, owns: "none", inTextarea: false, inFormControl: true };
@@ -97,7 +98,7 @@ describe("Space: routed by the pointer", () => {
     expect(routeCapture(k(" ", { repeat: true }), env({ active: "canvas", pointer: "studio.strip" }))).toMatchObject({ kind: "swallow", binding: "studio.key.playPause" });
   });
 
-  it("over no surface (the Inspector, the dock) nothing holds; Ctrl+Space is the canvas's focusWorkflow, never the hold", () => {
+  it("over no surface (the dock, the top bar) nothing holds; Ctrl+Space is the canvas's focusWorkflow, never the hold", () => {
     expect(routeCapture(k(" "), env({ pointer: null }))).toBeNull();
     expect(nameOf(route(k(" ", { ctrl: true }), env()))).toBe("view.focusWorkflow");
   });
@@ -161,6 +162,42 @@ describe("one owner: Backspace, Escape and the rest never reach two surfaces", (
     expect(route(k("F2"), env())).toEqual({ kind: "native", reason: "unbound" });
     expect(nameOf(route(k("F", { shift: true }), env()))).toBe("view.fitAll");
     expect(route(k("S", { shift: true }), env())).toEqual({ kind: "native", reason: "unbound" });
+  });
+});
+
+describe("the leftovers on surfaces: the Navigator, the Inspector, the Terminal (L7b)", () => {
+  beforeEach(() => void registerSurface({ id: "terminal.drawer", label: "Terminal", bindings: [], pluginId: "terminal" }));
+  afterEach(() => setNavigatorSearch(null));
+
+  it("Space belongs to the surface under the pointer ALONE: over the Inspector, the Navigator or the Terminal it is not the canvas's pan", () => {
+    for (const pointer of ["inspector", "navigator", "terminal.drawer"]) expect(routeCapture(k(" "), env({ pointer })), pointer).toBeNull();
+    expect(route(k(" "), env({ active: "inspector", pointer: "inspector" }))).toEqual({ kind: "native", reason: "unbound" });
+    expect(routeCapture(k(" "), env({ active: "inspector", pointer: "canvas" }))).toMatchObject({ kind: "hold", binding: "canvas.panHold" });
+  });
+
+  it("'/' focuses the Navigator's search from any canvas-tab surface while the panel is open; with no panel, in a field or off the canvas tab it is not consumed", () => {
+    expect(route(k("/"), env())).toEqual({ kind: "native", reason: "unbound" });
+    let focused = 0;
+    let selected = 0;
+    setNavigatorSearch({ focus: () => void focused++, select: () => void selected++, isConnected: true });
+    for (const active of ["canvas", "inspector", "navigator", "studio.strip"]) {
+      const d = route(k("/"), env({ active }));
+      expect(d, active).toMatchObject({ kind: "run", surface: "tab:canvas", binding: "nav.focusSearch" });
+      if (d.kind === "run" && "run" in d.result) d.result.run();
+    }
+    expect([focused, selected]).toEqual([4, 4]);
+    expect(route(k("/", { target: INPUT }), env())).toEqual({ kind: "native", reason: "editable" });
+    expect(route(k("/"), env({ view: "docs", active: "tab:docs", pointer: null }))).toEqual({ kind: "native", reason: "unbound" });
+    setNavigatorSearch(null);
+    expect(route(k("/"), env())).toEqual({ kind: "native", reason: "unbound" });
+  });
+
+  it("Delete after a click in the Navigator or the Inspector deletes the selection ONCE (they extend the canvas); after a click in the Terminal it deletes nothing", () => {
+    for (const active of ["navigator", "inspector"]) expect(route(k("Delete"), env({ active })), active).toMatchObject({ kind: "run", owner: active, surface: "canvas", binding: "canvas.delete" });
+    expect(route(k("Delete"), env({ active: "terminal.drawer" }))).toEqual({ kind: "native", reason: "unbound" });
+    expect(route(k("f"), env({ active: "terminal.drawer" }))).toEqual({ kind: "native", reason: "unbound" }); // the canvas's F is not the Terminal's
+    expect(nameOf(route(k("t", { ctrl: true }), env({ active: "terminal.drawer" })))).toBe("workspace.createCanvas"); // the tab's keys still work
+    expect(commandOf(route(k("z", { ctrl: true }), env({ active: "terminal.drawer" })))).toEqual({ name: "history.undo", params: { surface: "terminal.drawer" } });
   });
 });
 
@@ -451,6 +488,16 @@ describe("the router's handlers: active surface, holds, keyups", () => {
     routerForTests.keydown(zoom);
     expect(zoom.defaultPrevented).toBe(true);
     expect(lastDecisions().at(-1)!.decision).toMatchObject({ kind: "run", binding: "canvas.zoomIn" });
+  });
+
+  it("the held modifiers (the zoom tool's Alt cursor, useHeldModifier) follow the router's own key events and clear on blur", () => {
+    routerForTests.keydown(ev("Alt", { altKey: true, code: "AltLeft" }));
+    expect(routerForTests.modifiers()).toEqual({ alt: true, shift: false, ctrl: false });
+    routerForTests.keyup(ev("Alt", { code: "AltLeft" }));
+    expect(routerForTests.modifiers().alt).toBe(false);
+    routerForTests.keydown(ev("Alt", { altKey: true, code: "AltLeft" }));
+    routerForTests.blur(); // Alt+Tab away: the key-up never arrives
+    expect(routerForTests.modifiers().alt).toBe(false);
   });
 
   it("keyInfoOf / targetInfoOf read the DOM duck-typed: data-keys, sliders, text fields", () => {

@@ -174,7 +174,7 @@ export function InspectorPanel() {
   const detailsCount = like ? sectionsFor(like, "details").length + (hasEdit ? sectionsFor(like, "edit").length : 0) : 0;
 
   return (
-    <div className="insp-group">
+    <div className="insp-group" data-surface="inspector">
       {adjustOpen && like && media && !adjustInline && (
         <aside className="inspector insp-side insp-adjust" style={{ width: ADJUST_W }}>
           <div className="insp-head">

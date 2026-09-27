@@ -62,12 +62,12 @@ The dock panel is a flex column: `.dock-panel` → `.dock-panel-body` (`flex: 1 
 
 ## The bottom dock: dock items
 
-The bar at the bottom of the canvas is the **node-type palette** (`src/canvas/DockBar.tsx`, the rule in `src/canvas/dockItems.ts`). It renders ONLY what node-type manifests declare in `ui.dock` ([node-types.md](node-types.md) has the field): the provider plugin's generators ("Image Gen", "Video Gen" — draggable onto the canvas), the core "Note" and "Import" manifests, a plugin's own card (the python-models "Transcribe"). The two cursor tools (Select, Hand) are the dock's own — they are not node types. Buttons sit in **groups** (`tools` · `generate` · `import`) between dividers, in declared `order`.
+The bar at the bottom of the canvas is the **node-type palette** (`src/canvas/DockBar.tsx`, the rule in `src/canvas/dockItems.ts`). It renders ONLY what node-type manifests declare in `ui.dock` ([node-types.md](node-types.md) has the field): the provider plugin's generators ("Image Gen", "Video Gen" — draggable onto the canvas), the core "Note" and "Import" manifests, a plugin's own card (the python-models "Transcribe"). The cursor tools (Select, Hand, Zoom) are not node types and not the dock's: they are the left group of the zoom pill at the canvas's bottom-right (`src/canvas/CursorTools.tsx` inside `ZoomControls`), canvas chrome that nothing hides — while the strip under the canvas shows, the dock (node buttons only) makes room and the tools stay. Buttons sit in **groups** (`tools` · `generate` · `import`) between dividers, in declared `order`.
 
 - A click dispatches the item's `command` with its `params`; a drag drops where you release and adds `pos` to the same command (`src/canvas/dockDrag.ts` — pointer events, not HTML5 drag, because Tauri's file-drop handler swallows those inside the WebView and the app needs it for real file paths).
 - **Settings → Dock items** (`src/canvas/dockSettings.tsx`) lists every declared button with a Show checkbox and up / down arrows. The layout is one setting, `kernel.dockItems` (JSON `{ hidden: [...], order: [...] }` of node type ids), written through `settings.set` — an agent can lay the dock out the same way. "Reset to the declared layout" clears it. A hand-edited setting that is not JSON is ignored, never a broken dock.
 - Switching a plugin off takes its buttons away at once and switching it on brings them back — the dock subscribes to the node-type registry (`onNodeTypesChanged`) and to `settings.changed`.
-- `tests/dock.characterization.test.ts` pins the dock the registry yields (Note | Image Gen · Video Gen | Import, with their commands) and greps that `DockBar.tsx` / `dockDrag.ts` hold no node entry or type literal.
+- `tests/dock.characterization.test.ts` pins the dock the registry yields (Note | Image Gen · Video Gen | Import, with their commands) and greps that `DockBar.tsx` / `dockDrag.ts` hold no node entry, tool or type literal (every cursor tool is `CursorTools.tsx`'s, a `tool.set` command; `tests/keyRouter.gate.test.ts` checks no `has-canvas-timeline` rule reaches the zoom pill).
 
 ## Decisions
 
@@ -86,7 +86,7 @@ The bar at the bottom of the canvas is the **node-type palette** (`src/canvas/Do
 | A remembered panel that is not registered counts as collapsed; `sidebar.toggle` falls back to the first registered panel | a disabled plugin's panel must not leave the dock in a state nothing can leave | throwing NOT_FOUND from the toggle |
 | The width is clamped at render between 220 px and 60 % of the window | a width stored on a larger window must not swallow a smaller one | trusting the stored value |
 | Icons are names the host resolves through one curated map (Phosphor glyphs imported per path) | manifests, recipes and tests carry stable names; the barrel would drag 1500 icons through every transform; an unknown name draws a cube | importing the icon barrel; a component in the manifest |
-| The bottom dock renders ONLY manifests' `ui.dock` declarations; Select and Hand stay hard-coded in `DockBar.tsx` | zero node entries in the dock; the two cursor tools are not node types | tool manifests (a contribution point for two buttons); a node entry in the dock |
+| The bottom dock renders ONLY manifests' `ui.dock` declarations; the cursor tools are `CursorTools` in the zoom pill | zero node entries in the dock; the cursor tools are not node types, and the strip under the canvas hides the dock but never the tools | tool manifests (a contribution point for three buttons); a node entry in the dock; the tools inside the dock (hidden with it) |
 | A provider's generators get their dock buttons from the gen-kit factory | a second provider's generators appear with zero dock edits | a dock button per provider |
 | The user layout is ONE kernel setting (`kernel.dockItems`, JSON) edited through `settings.set` | the Settings tab and an agent share the door; no new command; garbage is ignored | `dock.configure` (a command that would only wrap `settings.set`); per-item settings |
 | Dock dragging is pointer events + a ghost element, not HTML5 drag-and-drop | Tauri's OS file-drop handler swallows HTML5 drag events inside the WebView, and the app needs that handler for real file paths | HTML5 drag |
@@ -106,4 +106,5 @@ The bar at the bottom of the canvas is the **node-type palette** (`src/canvas/Do
 | `src/state/appStore.ts` | `sidebarPanel`, `sidebarLast`, `sidebarW`, the derived `libOpen.canvas` |
 | `src/plugins/library/index.ts` | the Library panel registration |
 | `src/canvas/dockItems.ts`, `DockBar.tsx`, `dockDrag.ts`, `dockSettings.tsx` | the bottom dock |
+| `src/canvas/ZoomControls.tsx`, `CursorTools.tsx` | the zoom pill and its cursor tools (canvas chrome, never hidden) |
 | `tests/sidebar.test.ts`, `tests/dock.characterization.test.ts` | the pins |

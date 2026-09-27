@@ -2,7 +2,7 @@
  * FP1-5 — the bottom dock. Characterization FIRST: with the core manifests
  * and the provider armed, the registry yields exactly the buttons the old
  * hand-written dock had, in its order, with its commands (Note · Image Gen ·
- * Video Gen · Import — the Select / Hand tools are the dock's own). Then the
+ * Video Gen · Import — the cursor tools live in the zoom pill). Then the
  * contribution: the manifest shape, the user's layout (hide / reorder,
  * garbage tolerated), a plugin's node type adding and removing its button
  * LIVE, and the grep gate: the dock and the drag hold no node entry or type
@@ -23,7 +23,7 @@ import type { PluginManifest } from "../src/kernel/protocol/manifests";
 import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
 import "../src/canvas/nodeManifests";
 
-const SOURCES = import.meta.glob("/src/canvas/{DockBar.tsx,dockDrag.ts,dockItems.ts,dockSettings.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob("/src/canvas/{DockBar.tsx,CursorTools.tsx,dockDrag.ts,dockItems.ts,dockSettings.tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const NONE = { hidden: [], order: [] };
 const flat = (groups: ReturnType<typeof dockItemsFrom>) => groups.flatMap((g) => g.map((i) => `${i.group}:${i.label}:${i.command}`));
 
@@ -149,8 +149,10 @@ describe("the contribution", () => {
     const bar = SOURCES["/src/canvas/DockBar.tsx"];
     expect(bar).toContain("useDockGroups()");
     expect(bar).not.toMatch(/flow\.|imageGen|videoGen|addTextNote|importViaPicker|addGenerator/); // nothing hand-written
-    expect(bar).toContain('run("tool.set"'); // the two cursor tools are the dock's own
+    expect(bar).not.toContain("tool.set"); // the cursor tools are CursorTools' (the zoom pill), never the dock's — the strip hides the dock, never them
     expect(bar).toContain("run(item.command, item.params)");
+    const tools = SOURCES["/src/canvas/CursorTools.tsx"];
+    for (const t of ["select", "hand", "zoom"]) expect(tools, t).toContain(`run("tool.set", { tool: "${t}" })`); // every cursor tool is a command (I18)
     const drag = SOURCES["/src/canvas/dockDrag.ts"];
     expect(drag).not.toMatch(/flow\.|imageGen|videoGen|Image Gen|Video Gen/);
     expect(drag).toContain("dispatch(item.command, { ...item.params, pos:");

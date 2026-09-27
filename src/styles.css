@@ -342,6 +342,9 @@ html, body { touch-action: pan-x pan-y; }
 .zoom-ctl-pct { min-width: 52px; height: 28px; border: 0; border-radius: var(--radius-pill); background: var(--bg-well); color: var(--text-bright); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
 .zoom-ctl-pct:hover { background: var(--panel-3); }
 .zoom-ctl-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+/* the cursor tools (CursorTools.tsx): the pill's left group, lit like the dock's buttons were; the pill is never hidden */
+.cursor-tools { display: flex; align-items: center; gap: 2px; }
+.zoom-ctl-btn.on { background: var(--accent-soft); color: var(--accent); }
 .react-flow__selection {
   background: var(--accent-07); border: 1px solid var(--accent-55);
   border-radius: var(--radius-sm);
@@ -2088,6 +2091,11 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .key-label { flex: 1; font-size: 12.5px; color: var(--text-dim); }
 .key-input { width: 150px; text-align: center; font-weight: 600; cursor: pointer; }
 .key-input:focus { border-color: var(--accent); color: var(--accent); }
+/* Settings → Shortcuts and the cheatsheet: one group per key surface; a clash (two keys on one combo inside a surface) warns */
+.keys-group { margin-top: 14px; }
+.keys-group-title { margin-bottom: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.keys-clash { margin: 0 0 8px; font-size: 12px; color: var(--warn); }
+.key-fixed { width: 150px; text-align: center; font-size: 12px; color: var(--text-dim); }
 
 /* locations fold into a one-line dropdown */
 .loc-details summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
@@ -2446,7 +2454,7 @@ body.grade-picking .inspector .media-view { cursor: crosshair; }
 .ico-btn svg { transition: transform 0.18s ease, opacity 0.18s ease; }
 .ico-btn:hover svg { transform: translateY(-1px) scale(1.08); }
 .ico-btn:active svg { transform: scale(0.94); }
-.view-switch button.on svg, .rail-btn.on svg, .dock-btn.active svg, .settings-nav-item.on svg { filter: drop-shadow(0 0 6px var(--accent-55)); }
+.view-switch button.on svg, .rail-btn.on svg, .dock-btn.active svg, .zoom-ctl-btn.on svg, .settings-nav-item.on svg { filter: drop-shadow(0 0 6px var(--accent-55)); }
 .gate-row > svg { flex: 0 0 auto; transition: transform 0.18s ease; }
 .gate-row:hover > svg { transform: translateY(-1px) scale(1.08); }
 .with-glyph { display: inline-flex; align-items: center; gap: 7px; }
@@ -2693,7 +2701,8 @@ body.dock-resizing-y, body.dock-resizing-y * { cursor: ns-resize !important; use
 .canvas-seq-tab.seq-card { color: var(--text); }
 .canvas-seq-tab.seq-card.on { border-top: 2px solid var(--accent); }
 .canvas-tl-empty { padding: 20px; }
-/* while the strip shows, the floating dock toolbar makes room (a body class, not :has — style invalidation on every node move was costly) */
+/* while the strip shows, the floating dock (node buttons only) makes room (a body class, not :has — style invalidation on every
+   node move was costly); the zoom pill with the cursor tools stays (K9: no has-canvas-timeline rule may reach .zoom-ctl / .cursor-tools) */
 body.has-canvas-timeline .dock { display: none; }
 /* the captions lane (a card's words) */
 .tl-lane.captions { background: var(--bg-well); }

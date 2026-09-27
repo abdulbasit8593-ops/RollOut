@@ -1,9 +1,9 @@
 /**
- * Every FIXED keyboard shortcut in the app lives in THIS list. The `?`
- * cheatsheet renders from it, and the key router's core surfaces
- * (src/shortcuts/coreSurfaces.ts) BIND from it: each row names its surface
- * and its binding id, so a row the cheat sheet shows is a key that works, and
- * a fixed key that works is a row the cheat sheet shows (tests/keymap.test.ts).
+ * Every FIXED keyboard shortcut of the core lives in THIS list. The key
+ * router's core surfaces (src/shortcuts/coreSurfaces.ts) BIND from it: each
+ * row names its surface and its binding id, so a fixed key that works is a
+ * row, and the `?` cheatsheet — which renders the SURFACES, grouped
+ * (src/shortcuts/shortcutGroups.ts) — shows every row (tests/keymap.test.ts).
  * The rebindable keys are the second layer below (KEY_ACTIONS, Settings →
  * Shortcuts).
  *
@@ -38,7 +38,7 @@ export interface ShortcutEntry {
   id: string;
   keys: string; // display text, e.g. "Ctrl+Z"
   label: string;
-  group: "Tools" | "View" | "Edit" | "Canvases" | "Help";
+  /** the surface that binds it; null = display only (a canvas gesture the cheat sheet teaches under the Canvas group) */
   surface: ShortcutSurface | null;
   repeat: RepeatPolicy;
   match: (e: KeyLike) => boolean;
@@ -67,44 +67,44 @@ export const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], Ar
 
 export const SHORTCUTS: ShortcutEntry[] = [
   // Tools -------------------------------------------------------------
-  { id: "canvas.tool.select", keys: "V", label: "Select tool", group: "Tools", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "v"), command: cmd("tool.set", { tool: "select" }) },
-  { id: "canvas.tool.hand", keys: "H", label: "Hand tool (pan)", group: "Tools", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "h"), command: cmd("tool.set", { tool: "hand" }) },
+  { id: "canvas.tool.select", keys: "V", label: "Select tool", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "v"), command: cmd("tool.set", { tool: "select" }) },
+  { id: "canvas.tool.hand", keys: "H", label: "Hand tool (pan)", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "h"), command: cmd("tool.set", { tool: "hand" }) },
   // the one pointer-routed key: Space belongs to the surface UNDER THE POINTER (over the canvas it pans, even with the strip open)
-  { id: "canvas.panHold", keys: "Space (hold)", label: "Temporary hand tool (pointer over the canvas)", group: "Tools", surface: "canvas", repeat: "ignore", route: "pointer", match: (e) => e.key === " " && !ctrl(e) && !e.shiftKey && !e.altKey },
+  { id: "canvas.panHold", keys: "Space (hold)", label: "Temporary hand tool (pointer over the canvas)", surface: "canvas", repeat: "ignore", route: "pointer", match: (e) => e.key === " " && !ctrl(e) && !e.shiftKey && !e.altKey },
 
   // View ---------------------------------------------------------------
-  { id: "canvas.fit", keys: "F", label: "Fit everything in view", group: "View", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "f"), command: cmd("view.fitAll") },
-  { id: "canvas.tool.zoom", keys: "Z", label: "Zoom tool (click = in, Alt + click = out, drag = zoom to the box)", group: "Tools", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "z") && !e.shiftKey, command: cmd("tool.set", { tool: "zoom" }) },
-  { id: "canvas.fitShift", keys: "Shift + 1", label: "Zoom to fit", group: "View", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "1", "!"), command: cmd("view.fitAll") },
-  { id: "canvas.zoomSelection", keys: "Shift + 2", label: "Zoom to selection", group: "View", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "2", "@"), command: cmd("view.zoomToSelection") },
-  { id: "canvas.zoom100Shift", keys: "Shift + 0", label: "Zoom to 100%", group: "View", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "0", ")"), command: cmd("view.zoomTo", { zoom: 1 }) },
-  { id: "canvas.zoomIn", keys: "+ / Ctrl + =", label: "Zoom in", group: "View", surface: "canvas", repeat: "allow", match: (e) => !e.altKey && (e.key === "=" || e.key === "+"), command: cmd("view.zoomIn") },
-  { id: "canvas.zoomOut", keys: "- / Ctrl + -", label: "Zoom out", group: "View", surface: "canvas", repeat: "allow", match: (e) => !e.altKey && (e.key === "-" || e.key === "_"), command: cmd("view.zoomOut") },
-  { id: "canvas.zoom100", keys: "Ctrl + 0", label: "Zoom to 100%", group: "View", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key === "0", command: cmd("view.zoomTo", { zoom: 1 }) },
+  { id: "canvas.fit", keys: "F", label: "Fit everything in view", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "f"), command: cmd("view.fitAll") },
+  { id: "canvas.tool.zoom", keys: "Z", label: "Zoom tool (click = in, Alt + click = out, drag = zoom to the box)", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "z") && !e.shiftKey, command: cmd("tool.set", { tool: "zoom" }) },
+  { id: "canvas.fitShift", keys: "Shift + 1", label: "Zoom to fit", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "1", "!"), command: cmd("view.fitAll") },
+  { id: "canvas.zoomSelection", keys: "Shift + 2", label: "Zoom to selection", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "2", "@"), command: cmd("view.zoomToSelection") },
+  { id: "canvas.zoom100Shift", keys: "Shift + 0", label: "Zoom to 100%", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "0", ")"), command: cmd("view.zoomTo", { zoom: 1 }) },
+  { id: "canvas.zoomIn", keys: "+ / Ctrl + =", label: "Zoom in", surface: "canvas", repeat: "allow", match: (e) => !e.altKey && (e.key === "=" || e.key === "+"), command: cmd("view.zoomIn") },
+  { id: "canvas.zoomOut", keys: "- / Ctrl + -", label: "Zoom out", surface: "canvas", repeat: "allow", match: (e) => !e.altKey && (e.key === "-" || e.key === "_"), command: cmd("view.zoomOut") },
+  { id: "canvas.zoom100", keys: "Ctrl + 0", label: "Zoom to 100%", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key === "0", command: cmd("view.zoomTo", { zoom: 1 }) },
   // the gesture engine (src/canvas/useGestures.ts) — listed so the cheatsheet teaches it
-  { id: "canvas.wheelZoom", keys: "Ctrl + wheel / pinch", label: "Zoom about the cursor (scroll pans; Shift + scroll pans sideways)", group: "View", surface: null, repeat: "allow", match: never },
-  { id: "canvas.nudge", keys: "Arrows", label: "Nudge the selection 1 px (Shift: 10 px)", group: "Edit", surface: "canvas", repeat: "allow", match: (e) => e.key in ARROWS && !ctrl(e) && !e.altKey },
+  { id: "canvas.wheelZoom", keys: "Ctrl + wheel / pinch", label: "Zoom about the cursor (scroll pans; Shift + scroll pans sideways)", surface: null, repeat: "allow", match: never },
+  { id: "canvas.nudge", keys: "Arrows", label: "Nudge the selection 1 px (Shift: 10 px)", surface: "canvas", repeat: "allow", match: (e) => e.key in ARROWS && !ctrl(e) && !e.altKey },
 
   // Edit ---------------------------------------------------------------
-  { id: "canvas.delete", keys: "Delete", label: "Delete selection", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => !ctrl(e) && (e.key === "Delete" || e.key === "Backspace"), command: cmd("canvas.deleteSelection") },
-  { id: "canvas.selectAll", keys: "Ctrl + A", label: "Select all", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "a", command: cmd("canvas.selectAll") },
-  { id: "canvas.duplicate", keys: "Ctrl + D", label: "Duplicate selection", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key.toLowerCase() === "d", command: cmd("canvas.duplicateSelection") },
-  { id: "canvas.rename", keys: "F2", label: "Rename the selected card", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => e.key === "F2" && !ctrl(e) && !e.altKey },
+  { id: "canvas.delete", keys: "Delete", label: "Delete selection", surface: "canvas", repeat: "ignore", match: (e) => !ctrl(e) && (e.key === "Delete" || e.key === "Backspace"), command: cmd("canvas.deleteSelection") },
+  { id: "canvas.selectAll", keys: "Ctrl + A", label: "Select all", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "a", command: cmd("canvas.selectAll") },
+  { id: "canvas.duplicate", keys: "Ctrl + D", label: "Duplicate selection", surface: "canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key.toLowerCase() === "d", command: cmd("canvas.duplicateSelection") },
+  { id: "canvas.rename", keys: "F2", label: "Rename the selected card", surface: "canvas", repeat: "ignore", match: (e) => e.key === "F2" && !ctrl(e) && !e.altKey },
   // undo / redo follow the ACTIVE surface on every tab: the router passes the owner to history.* (coreSurfaces)
-  { id: "app.undo", keys: "Ctrl + Z", label: "Undo (the panel you clicked last)", group: "Edit", surface: "app", repeat: "allow", match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z" },
-  { id: "app.redo", keys: "Ctrl + Shift + Z", label: "Redo", group: "Edit", surface: "app", repeat: "allow", match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y") },
-  { id: "canvas.escape", keys: "Esc", label: "Clear selection / close the Library panel", group: "Edit", surface: "canvas", repeat: "ignore", match: (e) => e.key === "Escape" },
+  { id: "app.undo", keys: "Ctrl + Z", label: "Undo (the panel you clicked last)", surface: "app", repeat: "allow", match: (e) => ctrl(e) && !e.shiftKey && e.key.toLowerCase() === "z" },
+  { id: "app.redo", keys: "Ctrl + Shift + Z", label: "Redo", surface: "app", repeat: "allow", match: (e) => (ctrl(e) && e.shiftKey && e.key.toLowerCase() === "z") || (ctrl(e) && e.key.toLowerCase() === "y") },
+  { id: "canvas.escape", keys: "Esc", label: "Clear selection / close the Library panel", surface: "canvas", repeat: "ignore", match: (e) => e.key === "Escape" },
 
   // Canvases -----------------------------------------------------------
-  { id: "tab.canvas.new", keys: "Ctrl + T", label: "New canvas", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key.toLowerCase() === "t", command: cmd("workspace.createCanvas") },
-  { id: "tab.canvas.next", keys: "Ctrl + Tab", label: "Next canvas", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && e.key === "Tab", command: cmd("workspace.cycleCanvas", { dir: 1 }) },
-  { id: "tab.canvas.prev", keys: "Ctrl + Shift + Tab", label: "Previous canvas", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && e.shiftKey && e.key === "Tab", command: cmd("workspace.cycleCanvas", { dir: -1 }) },
-  { id: "tab.canvas.jump", keys: "Ctrl + 1…9", label: "Jump to canvas 1…9", group: "Canvases", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.length === 1 && e.key >= "1" && e.key <= "9" },
+  { id: "tab.canvas.new", keys: "Ctrl + T", label: "New canvas", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && e.key.toLowerCase() === "t", command: cmd("workspace.createCanvas") },
+  { id: "tab.canvas.next", keys: "Ctrl + Tab", label: "Next canvas", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && e.key === "Tab", command: cmd("workspace.cycleCanvas", { dir: 1 }) },
+  { id: "tab.canvas.prev", keys: "Ctrl + Shift + Tab", label: "Previous canvas", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && e.shiftKey && e.key === "Tab", command: cmd("workspace.cycleCanvas", { dir: -1 }) },
+  { id: "tab.canvas.jump", keys: "Ctrl + 1…9", label: "Jump to canvas 1…9", surface: "tab:canvas", repeat: "ignore", match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.length === 1 && e.key >= "1" && e.key <= "9" },
 
   // Help ---------------------------------------------------------------
-  { id: "tab.canvas.cheatsheet", keys: "?", label: "Show this cheatsheet", group: "Help", surface: "tab:canvas", repeat: "ignore", match: (e) => e.key === "?", command: cmd("help.toggleCheatsheet") },
+  { id: "tab.canvas.cheatsheet", keys: "?", label: "Show this cheatsheet", surface: "tab:canvas", repeat: "ignore", match: (e) => e.key === "?", command: cmd("help.toggleCheatsheet") },
   // chrome: before every other rule, on every tab and the gate, even inside a text field (D6)
-  { id: "chrome.palette", keys: "Ctrl + K", label: "Command palette (every tab)", group: "Help", surface: "chrome", repeat: "ignore", inEditable: true, match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k", command: cmd("help.togglePalette") },
+  { id: "chrome.palette", keys: "Ctrl + K", label: "Command palette (every tab)", surface: "chrome", repeat: "ignore", inEditable: true, match: (e) => ctrl(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k", command: cmd("help.togglePalette") },
 ];
 
 /** a KeyInfo as the row predicates read it */
@@ -115,8 +115,8 @@ export function keyLikeOf(k: KeyInfo): KeyLike {
 /* ===================== rebindable actions (Settings-editable) =====================
  * A second, user-editable layer on top of the fixed table above. Every
  * action has a default combo; overrides persist; a binding that names one
- * ({ action: id }) resolves it at press time (keyMatches), and the few
- * remaining listeners call matchesKey(e, id). The canvas.* ids ARE the command names
+ * ({ action: id }) resolves it at press time (keyMatches); matchesKey(e, id)
+ * stays for a widget that must test a rebindable key inside its own onKeyDown. The canvas.* ids ARE the command names
  * they trigger (Phase 2, D4); the editor.* ids are local video-transport
  * keys handled inside the Library editor and the fullscreen overlay. */
 import { create } from "zustand";
@@ -145,9 +145,9 @@ export const KEY_ACTIONS: KeyAction[] = [
   // FP1-4: the left dock — Ctrl+B was free in the fixed table (A/D/Z/Y/T, Tab, ±, 0 are taken)
   { id: "sidebar.toggle", label: "Sidebar · collapse / expand the left dock", def: "Ctrl+B" },
   { id: "debug.toggleHud", label: "Debug · show / hide the performance HUD", def: "F8" }, // 2026-09-20: Ctrl+Shift+D never reached the page — the WebView keeps the browser's own accelerator chords
-  // FP1-4 / F12: the Navigator's search focus is rebindable and cheat-sheet visible; it only fires outside editables
+  // FP1-4 / F12: the Navigator's search focus is rebindable; a tab:canvas binding (coreSurfaces) that answers only while the Navigator is open, never inside a text field
   { id: "nav.focusSearch", label: "Navigator · focus the node search", def: "/" },
-  // FP3-0: close every panel and see the whole workflow (Ctrl+Space; inside the fullscreen viewer and the Library preview the same chord is play / pause — their capture-phase listeners win while mounted)
+  // FP3-0: close every panel and see the whole workflow (Ctrl+Space; inside the fullscreen viewer and the Library preview the same chord is play / pause — the viewer's modal table and the preview's surface own it while they are open)
   { id: "view.focusWorkflow", label: "View · focus the workflow (close panels, fit everything)", def: "Ctrl+Space" },
 ];
 

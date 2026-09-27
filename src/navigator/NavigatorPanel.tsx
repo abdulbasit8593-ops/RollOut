@@ -13,11 +13,14 @@
  * Selection mirrors the canvas BOTH ways through the store: rows draw
  * `node.selected`; a click is `nav.focusNode` (select + glide), Ctrl-click
  * `nav.select toggle`, Shift-click a range (`nav.select add`), Up/Down move
- * the selection, Enter centres, Delete deletes — every change a command
+ * the selection, Enter centres — every change a command
  * (I18), never a store write from here. A selection made ELSEWHERE (the
  * canvas, an agent) scrolls the tree to it; one made here does not yank the
  * tree back to the first selected row. The rebindable "focus the node
- * search" key (default `/`) works while focus is not in an editable (F12);
+ * search" key (default `/`) is the canvas tab's key binding acting on the
+ * mounted field (searchHandle.ts; never inside a text field, F12); the
+ * root is the key router's `navigator` surface (it extends the canvas, so
+ * Delete in the tree deletes the selection through the canvas's binding);
  * the search is debounced 60 ms over precomputed haystacks (F10). Beyond 200
  * visible rows the tree is windowed (in-house, plan decision 6). The model
  * comes from the graph index (`useNavigatorModel`, rebuilt once per
@@ -36,7 +39,7 @@ import { canvasIndex, KEY_SEP } from "../state/canvasIndex";
 import { useCanvasKey, useNavigatorModel } from "../state/useCanvasIndex";
 import { useProjects } from "../projects/projectsStore";
 import { run } from "../commands/ui";
-import { isEditableTarget, matchesKey } from "../shortcuts/keymap";
+import { setNavigatorSearch } from "./searchHandle";
 import { minimapColorFor } from "../kernel/registry/nodeTypes";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { log } from "../plugins/terminal/store";
@@ -360,20 +363,12 @@ function Nodes() {
     }
   }, [indexOf]);
 
-  // the rebindable "focus the node search" key (default `/`) while focus is not in an editable and no overlay is up
-  // (F12); Esc in the search clears it
+  // the rebindable "focus the node search" key (default `/`) is the canvas tab's binding nav.focusSearch
+  // (coreSurfaces): it acts on this handle, so it answers only while the panel is mounted (F12); Esc in the search clears it
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!matchesKey(e, "nav.focusSearch")) return;
-      if (isEditableTarget(e)) return;
-      const app = useApp.getState();
-      if (app.view !== "canvas" || app.fullscreen || app.paletteOpen) return;
-      e.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    const el = searchRef.current;
+    setNavigatorSearch(el);
+    return () => setNavigatorSearch(null, el);
   }, []);
 
   const toggleCollapsed = useCallback(
@@ -440,13 +435,8 @@ function Nodes() {
 
   const onTreeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (renaming) return;
-    // the delete key is the app's: the fixed Delete / Backspace and the rebindable canvas.deleteSelection (F12)
-    if (e.key === "Delete" || e.key === "Backspace" || matchesKey(e, "canvas.deleteSelection")) {
-      if (selected.size) void run("canvas.deleteSelection", {});
-      e.preventDefault();
-      e.stopPropagation(); // once, here — never again on the window
-      return;
-    }
+    // Delete / Backspace (and the rebindable canvas.deleteSelection) are not the tree's: they reach the canvas's
+    // binding through the navigator surface's chain (navigator extends canvas) — once, from the key router
     const move = (to: number) => {
       const idx = Math.max(0, Math.min(list.length - 1, to));
       const row = list[idx];
@@ -566,7 +556,7 @@ function Nodes() {
 
 export function NavigatorPanel() {
   return (
-    <div className="nav-panel">
+    <div className="nav-panel" data-surface="navigator">
       <Header />
       <Canvases />
       <Nodes />

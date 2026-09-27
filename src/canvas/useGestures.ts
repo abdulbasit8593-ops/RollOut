@@ -14,8 +14,10 @@
  * `isGestureActive()` — setViewport fires those per call.
  *
  * `installZoomGuard()` (the app shell, once) keeps the WebView from zooming
- * the UI: Ctrl / Cmd + wheel anywhere else and Ctrl + / − / 0 are prevented,
- * because `zoomHotkeysEnabled` is ON in tauri.conf.json — on Windows that is
+ * the UI with the wheel: Ctrl / Cmd + wheel anywhere else is prevented (the
+ * keyboard half, Ctrl + = + - _ 0, is the key router's step C2 — it prevents
+ * the chord and still routes it to a zoom), because `zoomHotkeysEnabled` is
+ * ON in tauri.conf.json — on Windows that is
  * what lets a touchpad pinch reach the page at all (WebView2 swallows the
  * gesture when its pinch zoom is disabled).
  */
@@ -217,13 +219,11 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
 
 /* ------------------------------------------------------------ the app-wide guard */
 
-const ZOOM_KEYS = new Set(["=", "+", "-", "_", "0"]);
 let guardInstalled = false;
 
-/** the UI never zooms: Ctrl / Cmd + wheel outside the canvas and Ctrl + / − / 0 are the app's, not the WebView's */
+/** the UI never zooms: Ctrl / Cmd + wheel outside the canvas is the app's, not the WebView's (Ctrl + / − / 0: the key router's C2) */
 export function installZoomGuard(): void {
   if (guardInstalled || typeof window === "undefined") return;
   guardInstalled = true;
   window.addEventListener("wheel", (e) => void ((e.ctrlKey || e.metaKey) && !e.defaultPrevented && e.preventDefault()), { passive: false });
-  window.addEventListener("keydown", (e) => void ((e.ctrlKey || e.metaKey) && !e.altKey && ZOOM_KEYS.has(e.key) && e.preventDefault()), { capture: true });
 }

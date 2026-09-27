@@ -93,7 +93,7 @@ The tab renders the registered settings SECTIONS (`src/kernel/registry/settingsS
 | Order | Card | Registered by |
 | --- | --- | --- |
 | 10 / 20 | Left extra words / Right extra words | the Documents slice (`src/docs/settingsSections.tsx`) |
-| 30 | Shortcuts | the shortcuts slice — every core key and every plugin's `ctx.keys.register` action, rebindable |
+| 30 | Shortcuts | the shortcuts slice — every key grouped by the key SURFACE it works in (the canvas, the canvas tab, the Studio timeline and the strip under the canvas, the Library preview, every tab, everywhere; built from the registered tables, `src/shortcuts/shortcutGroups.ts`): a rebindable key (core or a plugin's `ctx.keys.register`) is an editable field, a fixed key is printed, and a group whose table puts two keys on one combo warns (only the first would run there) |
 | 34 | Interface | `src/shell/InterfaceSettings.tsx` (`kernel.uiScale`, `kernel.inspectorPlayback`) |
 | 35 | Dock items | `src/canvas/dockSettings.tsx` (`kernel.dockItems`) |
 | 36 | Canvas navigation | `src/canvas/navSettings.tsx` (`kernel.canvasInput`, `kernel.smoothZoom`, `kernel.zoomSpeed`) |
@@ -127,7 +127,7 @@ Two more settings sit under the same card:
 
 **A Windows limitation the card states.** On a precision touchpad, two-finger panning locks to one axis and a flick carries on for a moment before the other axis answers. The WebView's engine (Chromium) hands touchpad gestures to Windows DirectManipulation with axis rails and inertia hard-wired, so the page only ever receives one-axis wheel events; Chrome, Edge and the Figma desktop app behave the same on Windows. Space + drag and the middle button pan freely.
 
-The card also shows the **last gesture the canvas saw** (`pinch ×1.08 (dx 0, dy −7.3, ctrl; trackpad)`): when a laptop's pinch never appears there, the system never delivered it — the first thing to report. On Windows `zoomHotkeysEnabled` is ON in `tauri.conf.json` because WebView2 swallows touchpad pinches when its pinch zoom is off; `installZoomGuard()` (`src/canvas/useGestures.ts`) prevents every Ctrl + wheel and Ctrl + / − / 0 the canvas does not use, so the UI never zooms by accident.
+The card also shows the **last gesture the canvas saw** (`pinch ×1.08 (dx 0, dy −7.3, ctrl; trackpad)`): when a laptop's pinch never appears there, the system never delivered it — the first thing to report. On Windows `zoomHotkeysEnabled` is ON in `tauri.conf.json` because WebView2 swallows touchpad pinches when its pinch zoom is off; `installZoomGuard()` (`src/canvas/useGestures.ts`) prevents every Ctrl + wheel the canvas does not use, and the key router (`src/shortcuts/router.ts`, step C2) prevents Ctrl + = + - _ 0 while still routing them to the zoom they mean, so the UI never zooms by accident.
 
 ## Interface scale
 
@@ -137,7 +137,7 @@ Below it, **Inspector playback** is one radio row, `kernel.inspectorPlayback`: `
 
 ## Dock items
 
-The **Dock items** card lists every node-type button the bottom dock can show (the manifests declare them — [node-types.md](node-types.md), `ui.dock`): a Show checkbox and up / down arrows per button, and "Reset to the declared layout". It edits ONE setting, `kernel.dockItems` (JSON `{ hidden, order }` of node type ids), through `settings.set` — the same door an agent uses. A hand-edited value that is not JSON is ignored. The Select and Hand tools are not listed; they always stay.
+The **Dock items** card lists every node-type button the bottom dock can show (the manifests declare them — [node-types.md](node-types.md), `ui.dock`): a Show checkbox and up / down arrows per button, and "Reset to the declared layout". It edits ONE setting, `kernel.dockItems` (JSON `{ hidden, order }` of node type ids), through `settings.set` — the same door an agent uses. A hand-edited value that is not JSON is ignored. The cursor tools (Select, Hand, Zoom) are not listed: they live in the zoom pill, which always stays.
 
 ## The provider section (a money path)
 
@@ -165,7 +165,7 @@ Turning **test mode OFF** is dangerous: the warning names the credits, only the 
 | `kernel.canvasInput` defaults to `auto`, where scrolling pans on every device; only the explicit `mouse` choice makes a plain wheel zoom; the device guess is a label | A laptop must work without a setting; a wrong guess once turned every pan into a zoom | Making the guess decide; trackpad by default |
 | The zoom eases by the CLOCK (`kernel.smoothZoom`), with `kernel.zoomSpeed` for the step | The same curve on a 30 Hz laptop and a 120 Hz desktop; a slow computer can switch it off | Easing by frame count |
 | The Windows one-axis touchpad pan is documented, not worked around | DirectManipulation's rails are Windows' own; Chrome, Edge and Figma behave the same; the real fix is raw HID input in Rust (declined) | A raw-input reader |
-| `zoomHotkeysEnabled` stays ON and `installZoomGuard()` blocks browser zoom | WebView2 swallows touchpad pinches otherwise; the guard keeps Ctrl + wheel from zooming the UI | Turning either off alone |
+| `zoomHotkeysEnabled` stays ON; `installZoomGuard()` (the wheel) and the key router's step C2 (the keys) block browser zoom | WebView2 swallows touchpad pinches otherwise; the guard keeps Ctrl + wheel from zooming the UI, the router keeps Ctrl + = / − / 0 for the app's own zoom | Turning either off alone; a second key listener for the chords |
 | The interface scale is a setting (`kernel.uiScale`) applied as the WebView's own zoom | A 4K screen at 100 % is unreadable; the WebView zoom scales everything together while the canvas's own zoom stays | Per-panel font settings; CSS `zoom` on the root in Tauri |
 | The Inspector's autoplay is a setting (`kernel.inspectorPlayback`, default `play`) | The owner wants the Inspector to be the player (select = play and loop), and a playing Inspector costs one number per video frame; `still` is there for anyone who wants idle to mean idle | Removing autoplay; a per-card switch |
 | The dock layout is ONE kernel setting edited through `settings.set` | The Settings tab and an agent share the door; no new command | A `dock.configure` command; per-item settings |

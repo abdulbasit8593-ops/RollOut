@@ -15,7 +15,10 @@
  *      shows (the command palette on the project gate closes on Escape)
  *   C5 no project open → native
  *   C6 a text field → null (the input keeps its keys; bubble says "editable")
- *   C7 pointer-routed bindings (plain Space) of the surface UNDER THE POINTER and its chain
+ *   C7 pointer-routed bindings (plain Space) of the surface UNDER THE POINTER — its own table
+ *      only: a pointer key belongs to that surface, so over the Inspector or
+ *      the Navigator (which extend the canvas for every OTHER key) Space is
+ *      not the canvas's pan hold; with no binding there it stays native
  * BUBBLE (window keydown, bubble phase — only if no element stopped the event):
  *   B1 an element prevented it (not the router) → native "element" (the widget contract)
  *   B2 a text field, or a target that owns the key (a slider's arrows) → native
@@ -97,12 +100,11 @@ export function routeCapture(k: KeyInfo, env: RouteEnv): Decision | null {
   }
   if (!env.projectOpen) return native("no-project"); // C5
   if (k.target.editable) return null; // C6
-  const pointer = env.pointer(); // C7
-  if (pointer) {
-    for (const s of chainOf(pointer, env.view)) {
-      const d = walk(s.bindings, k, env, { phase: "capture", owner: pointer, surface: s.id, route: "pointer" });
-      if (d) return d;
-    }
+  const pointer = env.pointer(); // C7: the pointer surface's OWN table — never a parent's (Space over the Inspector is not the canvas's pan)
+  const under = pointer ? getSurface(pointer) : undefined;
+  if (under) {
+    const d = walk(under.bindings, k, env, { phase: "capture", owner: under.id, surface: under.id, route: "pointer" });
+    if (d) return d;
   }
   return null;
 }

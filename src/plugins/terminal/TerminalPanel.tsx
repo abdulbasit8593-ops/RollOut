@@ -278,7 +278,7 @@ function TerminalDrawer() {
   const narrowed = filter !== "all" || topic !== "all" || channel !== "all" || query !== "";
 
   return (
-    <section className="term-drawer" style={{ height: panelH }} aria-label="Terminal">
+    <section className="term-drawer" data-surface="terminal.drawer" style={{ height: panelH }} aria-label="Terminal">
       <div
         className="drawer-resize"
         title="Drag to resize"

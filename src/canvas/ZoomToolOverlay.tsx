@@ -3,31 +3,22 @@
  * ×2 about the point, Alt + click zooms out, and a drag draws a box the view
  * then fits. The overlay sits above the pane and the cards (the tool acts on
  * the whole canvas, cards included) and dispatches `view.zoomAt` /
- * `view.zoomToRect` — commands, so an agent has the same reach (I18).
+ * `view.zoomToRect` — commands, so an agent has the same reach (I18). The
+ * zoom-out cursor follows the held Alt through the key router
+ * (`useHeldModifier`); the click itself reads the event's own altKey.
  */
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { run } from "../commands/ui";
 import { getRf } from "./rfInstance";
+import { useHeldModifier } from "../shortcuts/router";
 
 const DRAG_PX = 4;
 
 export function ZoomToolOverlay() {
-  const [alt, setAlt] = useState(false);
+  const alt = useHeldModifier("alt"); // the key router's modifier state (it listens; this never does) — cleared on window blur
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => e.key === "Alt" && setAlt(true);
-    const up = (e: KeyboardEvent) => e.key === "Alt" && setAlt(false);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", () => setAlt(false));
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-    };
-  }, []);
 
   const local = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
@@ -42,7 +33,6 @@ export function ZoomToolOverlay() {
         if (e.button !== 0) return;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         start.current = local(e);
-        setAlt(e.altKey);
       }}
       onPointerMove={(e) => {
         if (!start.current) return;

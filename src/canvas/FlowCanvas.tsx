@@ -29,7 +29,6 @@ import { bindFlowStore, installPreSelection, installSelectionBoxRule, onOsFileDr
 import { canvasIndex } from "../state/canvasIndex";
 import { useCanvasKey } from "../state/useCanvasIndex";
 import { CanvasBackground } from "./CanvasBackground";
-import { ZoomControls } from "./ZoomControls";
 import { PromptAppendModal } from "./PromptAppendModal";
 import { armCanvasRoot } from "./shell/lod";
 
@@ -113,8 +112,8 @@ export function FlowCanvas() {
     <>
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} {...RF_STATIC} {...rf}>
         <CanvasBackground />
-        {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one) */}
-        <ZoomControls />
+        {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one);
+            the zoom pill + cursor tools are the app shell's canvas chrome (ZoomControls in .canvas-stage-main) */}
         {zoomActive && <ZoomToolOverlay />}
       </ReactFlow>
       <PromptAppendModal />

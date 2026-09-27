@@ -433,5 +433,8 @@ const KEYS = {
   y: { code: "KeyY", vk: 89, text: "y" },
   r: { code: "KeyR", vk: 82, text: "r" },
   b: { code: "KeyB", vk: 66, text: "b" },
+  h: { code: "KeyH", vk: 72, text: "h" },
+  v: { code: "KeyV", vk: 86, text: "v" },
+  "/": { code: "Slash", vk: 191, text: "/" },
   F8: { code: "F8", vk: 119 },
 };

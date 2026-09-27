@@ -599,6 +599,65 @@ async function checkKeys(cardId) {
 }
 
 /**
+ * The key router's leftovers and the cursor tools (L7b), with the strip under the canvas OPEN: the zoom pill and its
+ * cursor tools stay visible and clickable (the strip hides only the dock's node buttons), H / V / Z switch the tool
+ * after a click on the canvas, and `/` focuses the Navigator's node search (a canvas-tab binding, no listener of its own).
+ */
+async function checkTools() {
+  const app = (expr) => H.evaluate(`import("/src/state/appStore.ts").then((m) => { const s = m.useApp.getState(); return ${expr}; })`);
+  const panel0 = await app("s.sidebarPanel");
+  const opened = await H.evaluate(`window.__smoke.run("studio.toggleCanvasTimeline", { open: true }).then((r) => r.ok)`);
+  await sleep(900);
+  if (!opened) return record("tools", "strip-open", false, "the strip did not open");
+  const pill = await H.evaluate(`(() => {
+    const tools = document.querySelector(".canvas-stage-main .zoom-ctl .cursor-tools");
+    if (!tools) return null;
+    const btns = [...tools.querySelectorAll("button")].map((b) => { const r = b.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; return { x: Math.round(x), y: Math.round(y), w: r.width, hit: tools.contains(document.elementFromPoint(x, y)) }; });
+    const dock = document.querySelector(".dock");
+    return { btns, shown: tools.checkVisibility({ visibilityProperty: true }), dockHidden: !dock || getComputedStyle(dock).display === "none" };
+  })()`);
+  const visible = !!pill && pill.shown && pill.btns.length === 3 && pill.btns.every((b) => b.w > 0 && b.hit);
+  record("tools", "visible-with-strip", visible, `the pill's cursor tools ${JSON.stringify(pill)}`);
+  if (pill?.btns[1]?.hit) {
+    await H.click(pill.btns[1]); // the Hand button
+    await sleep(200);
+    const hand = await app("s.tool");
+    await H.click(pill.btns[0]); // back to Select
+    await sleep(200);
+    record("tools", "click-with-strip", hand === "hand" && (await app("s.tool")) === "select", `a click on the Hand button -> ${hand}; on Select -> ${await app("s.tool")}`);
+  }
+  // the canvas takes the keys again (a click on the empty pane), then H / Z / V
+  await clearSelection();
+  const emptyPane = () => H.evaluate(`(() => { const r = document.querySelector(".react-flow__pane").getBoundingClientRect(); for (let fy = 0.15; fy < 0.9; fy += 0.1) for (let fx = 0.1; fx < 0.9; fx += 0.1) { const x = r.left + r.width * fx, y = r.top + r.height * fy; if (window.__smoke.paneAt(x, y)) return { x: Math.round(x), y: Math.round(y) }; } return null; })()`);
+  const p = await emptyPane();
+  if (!p) return record("tools", "keys-with-strip", false, "no empty pane point to click");
+  await H.click(p);
+  await sleep(200);
+  const seen = [];
+  for (const k of ["h", "z", "v"]) {
+    await H.key(k);
+    await sleep(200);
+    seen.push(await app("s.tool"));
+  }
+  record("tools", "keys-with-strip", seen.join(",") === "hand,zoom,select", `H, Z, V with the strip open -> ${seen.join(", ")}`);
+  // '/' focuses the Navigator's search (the panel open), and Escape in it leaves the field
+  await H.evaluate(`window.__smoke.run("sidebar.setPanel", { id: "navigator" })`);
+  await sleep(400);
+  await H.click((await emptyPane()) ?? p);
+  await sleep(200);
+  await H.key("/");
+  await sleep(200);
+  const focused = await H.evaluate(`!!document.activeElement && document.activeElement.classList.contains("navp-search") && document.activeElement.value === ""`);
+  await H.key("Escape");
+  await sleep(150);
+  record("tools", "slash-focuses-search", focused, `'/' focused the Navigator search (empty, no slash typed): ${focused}`);
+  await H.evaluate(`import("/src/state/appStore.ts").then((m) => m.useApp.getState().setSidebarPanel(${JSON.stringify(panel0)}))`);
+  await H.evaluate(`window.__smoke.run("studio.toggleCanvasTimeline", { open: false })`);
+  await sleep(400);
+  await neutral();
+}
+
+/**
  * The hidden canvas tab (C8): Canvas -> Studio -> Canvas. On the Studio tab the canvas stays laid out at its size but
  * is invisible and unhit (visibility, never display:none), the Inspector yields its video, and the canvas's keys stay
  * off (the key router does not keep the hidden canvas surface: Delete on the Studio tab never deletes the selected
@@ -1206,6 +1265,7 @@ async function main() {
     }
     if (want("space")) await checkSpacePan(freeImage.id);
     if (want("keys")) await checkKeys(freeImage.id);
+    if (want("tools")) await checkTools();
     if (want("box-fit")) await checkBoxFit(subjects);
     if (want("playback")) {
       await checkPlayback(videoGens[1]?.id ?? videoGens[0].id);
