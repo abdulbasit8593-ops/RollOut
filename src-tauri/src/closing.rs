@@ -52,9 +52,14 @@ fn release(window: &Window) {
     let _ = window.destroy();
 }
 
-/// The webview's answer: its save is written, the window may go.
+/// The webview's answer: its save is written, the window may go. Only an
+/// answer to a close that was actually held counts — the command is not a
+/// way for page code to destroy the window at any other time.
 #[tauri::command]
 pub fn app_close_ready(window: Window) {
+    if window.label() != "main" || !CLOSE_ASKED.load(Ordering::SeqCst) {
+        return;
+    }
     release(&window);
 }
 

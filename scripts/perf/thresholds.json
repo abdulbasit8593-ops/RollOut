@@ -36,9 +36,9 @@
    ]
   },
   "C5": {
-   "about": "C5 (the save scheduler): no save during pans, zooms and drags.",
+   "about": "C5 (the save scheduler): no save during pans, zooms and drags, including a pan with the Inspector playing and a pan during live runs.",
    "rules": [
-    { "id": "no-save-in-gestures", "modes": ["prod-headless-dpr1"], "sizes": [400], "scenarios": ["a_pan_fresh", "a2_pan_repeat", "c_pan_after_idle", "d_pan_after_hidden", "b_zoom", "b2_pan_after_zoom", "b3_zoom_sweep", "b4_pan_after_sweep", "k_drag"], "metric": "saves", "max": 0 }
+    { "id": "no-save-in-gestures", "modes": ["prod-headless-dpr1"], "sizes": [400], "scenarios": ["a_pan_fresh", "a2_pan_repeat", "c_pan_after_idle", "d_pan_after_hidden", "b_zoom", "b2_pan_after_zoom", "b3_zoom_sweep", "b4_pan_after_sweep", "i_pan_inspector_playing", "l_pan_live", "k_drag"], "metric": "saves", "max": 0 }
    ]
   },
   "M3": {

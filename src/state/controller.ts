@@ -450,7 +450,8 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
 
 export function renameActiveCanvas(name: string): void {
   canvasStore.getState().rename(name);
-  void saveNow();
+  // a failed flush rejects (C5) and what it owed stays owed: log it here, never an unhandled rejection
+  saveNow().catch((err) => term.error("storage", `save after a rename failed: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined));
 }
 
 export async function jumpToCanvas(indexOneBased: number): Promise<void> {
