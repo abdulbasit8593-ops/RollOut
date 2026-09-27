@@ -2,7 +2,10 @@
  * Video generation graph logic + the video-specific connection rules.
  */
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mediaScheduler } from "../src/media/mediaWiring";
+import { PRIORITY } from "../src/kernel/media/scheduler";
+import { peaksBytesJobKey } from "../src/media/jobs/peaksJob";
 import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
 import { configureNodeOutcomeSink } from "../src/kernel/runs/nodeOutcome";
 import { canvasStore } from "../src/state/canvasStore";
@@ -64,6 +67,27 @@ describe("generateVideos", () => {
       const edge = canvasStore.getState().edges.find((e) => e.source === genId && e.target === v.id);
       expect((edge!.data as FlowEdgeData).kind).toBe("result");
       expect((edge!.data as FlowEdgeData).deletable).toBe(false);
+    }
+  });
+
+  it("each new clip declares ONE background peaks need from the bytes in hand (owner gen:<card>), keyed on its blob", async () => {
+    const declare = vi.spyOn(mediaScheduler, "declare");
+    try {
+      const genId = canvasStore.getState().addGenNode("videoGen", { x: 0, y: 0 });
+      canvasStore.getState().updateNodeData(genId, { batch: 2, durationSec: 6, prompt: "peaks" });
+      await generateVideos(genId, { instant: true });
+      const vids = genVideos();
+      expect(vids).toHaveLength(2);
+      for (const v of vids) {
+        const calls = declare.mock.calls.filter(([owner]) => owner === `gen:${v.id}`);
+        expect(calls).toHaveLength(1);
+        const [, specs, priority] = calls[0];
+        expect(priority).toBe(PRIORITY.background);
+        expect(specs.map((s) => s.key)).toEqual([peaksBytesJobKey({ src: "blob", key: `genvid:${v.id}` })]);
+        expect((specs[0].params as { bytes?: unknown }).bytes).toBeInstanceOf(Blob); // the clip's bytes ride the need (no file a worker could stream)
+      }
+    } finally {
+      declare.mockRestore();
     }
   });
 });

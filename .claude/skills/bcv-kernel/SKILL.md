@@ -72,7 +72,7 @@ Read before touching `src/kernel/**`, `src/state/**`, `src/storage/**`, `src/plu
 ## History + provenance (Phase 12)
 - Finished runs + the action log persist in `broll-kernel` v5 (`runHistory`/`actionHistory`, 2000 each, FIFO over sortable `${ts16}:${id}` keys; `runKeys` = the `${projectId}:${runKey}` duplicate index). The service (`kernel/services/history.ts`) is enqueue-serialized, error-swallowed, and debounces action-log writes 500 ms — dispatch NEVER waits on IDB; a log clear() discards its buffer (factory reset re-persists no ghosts).
 - `RunRecord.projectId` scopes history — stamp it at every NEW createRun site (the ctx already carries it); the kernel may not read the projects store.
-- Result cards carry `runId` (SCHEMA_VERSION 5, stamp-only): the engine `onRun` callback is the only moment the id can reach the card. Pasted cards KEEP it (historical truth). `gen.rerun` trusts the CARD, not the generator; `run.show` deep-links Processes.
+- Result cards carry `runId` (SCHEMA_VERSION 5, stamp-only): the batch's ONE settle writes it with the card's media + lastRun (status S6: the run names every card through `nodeIds`, nothing stamps a card mid-run; the engine's `onRun` hook is gone). Pasted cards KEEP it (historical truth). `gen.rerun` trusts the CARD, not the generator; `run.show` deep-links Processes.
 - The runKey hashes the APP model id + testMode + engineMode + sorted ref identities — never the wire model string (flowClient stays the only file that talks HTTP), and the duplicate toast is a HINT: generation always proceeds.
 
 ## OS workers (Phase 11)

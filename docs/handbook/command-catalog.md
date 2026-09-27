@@ -261,7 +261,7 @@ The Documents tab as commands (every one `undo: none` — the docs store keeps n
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `graph.get` | — | none | canvasOpen | yes | The compact view of the open canvas: nodes with whitelisted data (prompts, models, names) plus each node's DERIVED status (queued / running / done / failed / cancelled / interrupted / idle), its lastRun outcome and, on media cards, mediaReady, edges as ids with kind/slot, the camera and the revision. Call this before acting on node ids. The raw `data.status` word is never in the view: an old `generating` reads `running`, and the old `ready` is `mediaReady: true` (a finished run reads `done`) — wait on `mediaReady`, never on a word. |
+| `graph.get` | — | none | canvasOpen | yes | The compact view of the open canvas: nodes with whitelisted data (prompts, models, names) plus each node's DERIVED status (queued / running / done / failed / cancelled / interrupted / idle), its lastRun outcome and, on media cards, mediaReady, edges as ids with kind/slot, the camera and the revision. Call this before acting on node ids. The raw `data.status` word is never in the view: an old `generating` word never reads live (a card's live status is its run's; the word with no run reads `interrupted`), and the old `ready` is `mediaReady: true` (a finished run reads `done`) — wait on `mediaReady`, never on a word. |
 
 ## `nodes.*`
 
