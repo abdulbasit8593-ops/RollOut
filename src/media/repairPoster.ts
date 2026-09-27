@@ -11,6 +11,7 @@
  * One attempt per card per session; browser only (the probe needs a <video>).
  */
 import { canvasStore } from "../state/canvasStore";
+import { queueNodePatch } from "../state/patchQueue";
 import { getStorage } from "../storage/storage";
 import { mediaService } from "../kernel/media/mediaService";
 import { eventHub } from "../kernel/events/hub";
@@ -28,6 +29,7 @@ export function repairVideoPoster(nodeId: string, blobKey: string, posterKey: st
   if (running) return running;
   if (attempted.has(nodeId) || typeof document === "undefined") return Promise.resolve(false);
   attempted.add(nodeId);
+  const canvasId = canvasStore.getState().id; // C4: the patch lands on THIS canvas or nowhere (a canvas switched mid-decode drops it)
   const job = (async () => {
     const url = await mediaService.url({ src: "blob", key: blobKey });
     if (!url) return false;
@@ -35,7 +37,7 @@ export function repairVideoPoster(nodeId: string, blobKey: string, posterKey: st
       const p = await probeAndPoster(url, "video");
       await getStorage().setPoster(posterKey, p.poster);
       primePosterUrl(posterKey, p.poster, true);
-      canvasStore.getState().updateNodeData(nodeId, { avgColor: p.avgColor, ...(p.width ? { width: p.width, height: p.height } : {}) }); // a background patch — never a snapshot
+      queueNodePatch({ canvasId, nodeId, data: { avgColor: p.avgColor, ...(p.width ? { width: p.width, height: p.height } : {}) } }); // a background patch (C4: one commit per frame) — never a snapshot
       term.debug("media", `poster repaired for ${nodeId} — decoded the clip's first frame`, undefined, { nodeId });
       return true;
     } catch (e) {

@@ -32,6 +32,7 @@ import { useLiveEdit } from "../inspector/liveEdit";
 import { clipDuration, effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { fmtTime } from "../inspector/format";
 import { canvasStore } from "../state/canvasStore";
+import { queueNodePatch } from "../state/patchQueue";
 import { clocks, createPlayClock, type ClockFrame } from "../kernel/media/playClock";
 import { attachPlaybackLoop, browserFrames, pauseWhileHidden } from "./playbackLoop";
 import { useClockDom } from "./useClock";
@@ -202,7 +203,7 @@ export function AudioView(p: AudioViewProps) {
       if (!Number.isFinite(a.duration) || a.duration <= 0) return;
       const real = Math.round(a.duration * 1000) / 1000;
       if (p.stampDuration && (d.mediaDurationSec === undefined || Math.abs(d.mediaDurationSec - real) > 0.01)) {
-        canvasStore.getState().updateNodeData(p.node.id, { mediaDurationSec: real }); // a background patch — never a snapshot
+        queueNodePatch({ canvasId: canvasStore.getState().id, nodeId: p.node.id, data: { mediaDurationSec: real } }); // a background patch (C4: one commit per frame) — never a snapshot
       }
     },
     [speed, trim.inSec, p.stampDuration, p.node.id, d.mediaDurationSec],

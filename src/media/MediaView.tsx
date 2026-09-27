@@ -11,7 +11,7 @@
  * the Inspector) the owner passes `yieldSlot` and the box shows the poster —
  * `activeVideoSlots` stays ≤ 1 while previewing (I17). Unprobed clips report
  * their real length on loadedmetadata; with `stampDuration` it lands on the
- * node as `mediaDurationSec` through the no-snapshot patch path.
+ * node as `mediaDurationSec` through the background patch queue (C4).
  *
  * FP1-3: when the effective grade (the live override over `data.adjust`)
  * changes pixels, the ONE grade renderer's canvas is parked in the overlay
@@ -51,6 +51,7 @@ import { adjustOf, isEffective, type AdjustParams } from "./grade/schema";
 import { useGradeOverlay } from "./grade/useGradeOverlay";
 import { crossOriginFor } from "./grade/renderer";
 import { canvasStore } from "../state/canvasStore";
+import { queueNodePatch } from "../state/patchQueue";
 import { AudioView } from "./AudioView";
 
 export interface MediaViewProps {
@@ -170,7 +171,7 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
     if (!Number.isFinite(v.duration) || v.duration <= 0) return;
     const real = Math.round(v.duration * 1000) / 1000;
     if (p.stampDuration && (d.mediaDurationSec === undefined || Math.abs(d.mediaDurationSec - real) > 0.01)) {
-      canvasStore.getState().updateNodeData(p.node.id, { mediaDurationSec: real }); // a background patch — never a snapshot
+      queueNodePatch({ canvasId: canvasStore.getState().id, nodeId: p.node.id, data: { mediaDurationSec: real } }); // a background patch (C4: one commit per frame) — never a snapshot
     }
     p.onDuration?.(real);
   };

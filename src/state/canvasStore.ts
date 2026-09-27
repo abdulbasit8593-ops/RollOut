@@ -33,6 +33,7 @@ import { buildEdgeForConnection } from "../canvas/edgeRules";
 import "../canvas/nodeManifests"; // the six core manifests register at module evaluation
 import { capacityConflicts, defaultsFor, onNodeTypesChanged } from "../kernel/registry/nodeTypes";
 import { createNode, normalizeNodes, rederiveChanged, stripDerived, withDataPatch } from "../canvas/createNode";
+import { bindAppPatchQueue, createPatchQueue, patchQueueOf } from "./patchQueue";
 
 /**
  * Feature modules can subscribe to "a user just drew a connection" without
@@ -50,6 +51,12 @@ function notifyEdgeCreated(edge: Edge): void {
 const HISTORY_LIMIT = 50;
 /** How far duplicated / pasted nodes are offset from their originals. */
 export const DUPLICATE_OFFSET = 28;
+
+/** One node's merged background patch, as the patch queue hands it to `applyNodePatches` (rebuild step C4). */
+export interface NodePatchBody {
+  data?: Record<string, unknown>;
+  size?: { width: number; height: number };
+}
 
 interface Snap {
   nodes: Node[];
@@ -96,6 +103,14 @@ export interface CanvasState {
   ) => void;
   /** Patch one node's data without an undo snapshot (status/progress). */
   updateNodeData: (nodeId: string, patch: Record<string, unknown>) => void;
+  /**
+   * The patch queue's ONE commit (rebuild step C4, src/state/patchQueue.ts): every patched node in ONE set —
+   * keys whose value is already there are skipped (a patch that changes nothing writes nothing and moves no
+   * `rev`), a declared type's geometry re-derives, and `node.statusChanged` fires once per real status
+   * change (after the write). No undo snapshot: background data arriving. Background writers call
+   * `queueNodePatch`, never this.
+   */
+  applyNodePatches: (patches: ReadonlyMap<string, NodePatchBody>) => void;
 
   // mutations (each takes its own snapshot)
   rename: (name: string) => void;
@@ -106,7 +121,8 @@ export interface CanvasState {
     origin: XYPosition,
     positions?: XYPosition[],
   ) => { nodeId: string; file: DroppedFile }[];
-  /** Patch a media card's data as its probe learns the file (kind, pixel size, poster); the box follows from the manifest (a size field re-derives it). */
+  /** Patch a media card's data as its probe learns the file (kind, pixel size, poster); the box follows from the manifest (a size field re-derives it).
+   *  A wrapper over the store's patch queue (C4): captured for the canvas open NOW, committed with the frame's other patches. */
   hydrateAsset: (nodeId: string, patch: Partial<AssetNodeData>) => void;
   commitPrompt: (nodeId: string, prompt: string) => void;
   deleteSelected: () => void;
@@ -180,7 +196,11 @@ function withContentRev(creator: StateCreator<CanvasState>): StateCreator<Canvas
 }
 
 export function createCanvasStore(): StoreApi<CanvasState> {
-  return createStore<CanvasState>(withContentRev((set, get) => ({
+  return createStore<CanvasState>(withContentRev((set, get, api) => {
+    // C4: this store's background patch queue; every forced flush below is `flushPatches()`
+    const patches = createPatchQueue(api);
+    const flushPatches = (): void => patches.flush();
+    return {
     id: null,
     name: "Canvas 1",
     projectId: undefined,
@@ -225,20 +245,48 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     mutate: (fn, opts) => {
       if (opts?.snapshot !== false) get().snapshot();
+      else flushPatches(); // a queued background patch lands BEFORE this write (the order of writes to one key is kept)
       const before = get().nodes;
       const draft = { nodes: [...before], edges: [...get().edges] };
       const out = fn(draft) ?? draft;
       // N2: an added or changed node of a DECLARED type gets its geometry from createNode's rules (never the caller's)
       set({ nodes: rederiveChanged(before, out.nodes), edges: out.edges });
     },
-    updateNodeData: (nodeId, patch) =>
+    updateNodeData: (nodeId, patch) => {
+      flushPatches(); // a queued background patch lands BEFORE this write (the order of writes to one key is kept)
       set((s) => ({
         // N2: a patch that touches a size field (a probe's pixel size, an aspect) re-derives the declared box
         nodes: s.nodes.map((n) => (n.id === nodeId ? withDataPatch(n, patch) : n)),
-      })),
+      }));
+    },
+
+    applyNodePatches: (patchMap) => {
+      if (patchMap.size === 0) return;
+      const statuses: { nodeId: string; status: string }[] = [];
+      set((s) => {
+        let out: Node[] | null = null;
+        for (let i = 0; i < s.nodes.length; i++) {
+          const n = s.nodes[i];
+          const p = patchMap.get(n.id);
+          if (!p) continue;
+          const next = patchedNode(n, p);
+          if (next === n) continue;
+          (out ??= s.nodes.slice())[i] = next;
+          const before = (n.data as { status?: unknown }).status;
+          const after = (next.data as { status?: unknown }).status;
+          if (after !== before && typeof after === "string") statuses.push({ nodeId: n.id, status: after });
+        }
+        // N2: a changed size field or box re-derives a DECLARED type's geometry (createNode's rules, never the patch's)
+        return out ? { nodes: rederiveChanged(s.nodes, out) } : s;
+      });
+      const id = get().id;
+      if (!id) return; // factory stores (tests) stay silent, like canvas.changed
+      for (const c of statuses) eventHub.emit("node.statusChanged", c, { canvasId: id, nodeId: c.nodeId });
+    },
 
     snapshot: () => {
       noteSnapshot(); // Phase 2 double-snapshot guard (dev warning only)
+      flushPatches(); // C4: an undo step never loses a status that arrived this frame (a drag start is a snapshot too)
       set((s) => ({
         past: [...s.past.slice(-(HISTORY_LIMIT - 1)), snap(s.nodes, s.edges)],
         future: [],
@@ -319,16 +367,9 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       return created;
     },
 
-    hydrateAsset: (nodeId, patch) => {
-      if (patch.status !== undefined && get().id) {
-        const cur = (get().nodes.find((n) => n.id === nodeId)?.data as { status?: string } | undefined)?.status;
-        if (cur !== patch.status) eventHub.emit("node.statusChanged", { nodeId, status: patch.status }, { canvasId: get().id!, nodeId });
-      }
-      set((s) => ({
-        // the box is the manifest's: a patch that touches a size field (kind, width, height) re-derives it (F2a)
-        nodes: s.nodes.map((n) => (n.id === nodeId ? withDataPatch(n, patch) : n)),
-      }));
-    },
+    // the box is the manifest's: a patch that touches a size field (kind, width, height) re-derives it (F2a) — in applyNodePatches;
+    // node.statusChanged fires there, once per real change
+    hydrateAsset: (nodeId, patch) => patches.queue({ canvasId: get().id, nodeId, data: patch as Record<string, unknown> }),
 
     commitPrompt: (nodeId, prompt) => {
       const node = get().nodes.find((n) => n.id === nodeId);
@@ -401,6 +442,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       })),
 
     loadDoc: (doc) => {
+      flushPatches(); // C4: what the OLD canvas's background work queued lands on the old canvas, before it goes
       // N2: the declared geometry is derived in memory at load (width / height / measured / handles) — still the
       // ONE write of an open, at rev 0; nothing is saved because of it (a saved size is only a cache)
       const t0 = performance.now();
@@ -420,6 +462,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
     },
 
     serialize: () => {
+      flushPatches(); // C4: a save carries this frame's background patches
       const s = get();
       // C3 (SCHEMA_VERSION 11): React Flow's transient keys are session state, never document data; N2: the
       // declared geometry's cache (measured, handles) is derived at every load, never saved (stripDerived)
@@ -435,9 +478,24 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       };
     },
 
-    reset: () =>
-      set({ id: null, name: "Canvas 1", projectId: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 }),
-  })));
+    reset: () => {
+      flushPatches(); // C4: the leaving canvas's queued patches land first (a patch captured for it arriving later is dropped)
+      set({ id: null, name: "Canvas 1", projectId: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 });
+    },
+    };
+  }));
+}
+
+/** `n` with a merged background patch — the SAME node when every value is already there (no write, no rev: C3's identity rule). */
+function patchedNode(n: Node, p: NodePatchBody): Node {
+  let data: Record<string, unknown> | null = null;
+  if (p.data) {
+    const cur = n.data as Record<string, unknown>;
+    for (const k in p.data) if (!Object.is(cur[k], p.data[k])) (data ??= { ...cur })[k] = p.data[k];
+  }
+  const sized = !!p.size && (n.width !== p.size.width || n.height !== p.size.height);
+  if (!data && !sized) return n;
+  return { ...n, ...(data ? { data } : {}), ...(sized ? { width: p.size!.width, height: p.size!.height } : {}) };
 }
 
 /** The app's single live instance. Tests call createCanvasStore() themselves. */
@@ -455,6 +513,8 @@ export function cascadeFrom(pos: XYPosition, nodes: Node[]): XYPosition {
 }
 
 export const canvasStore = createCanvasStore();
+// C4: queueNodePatch / flushNodePatches act on this store's queue
+bindAppPatchQueue(patchQueueOf(canvasStore)!);
 
 // Rebuild step C2a: the graph index is the FIRST subscriber, so every later subscriber (and every handler)
 // reads a current `canvasIndex.current()`. It is also the one studio.poolChanged announcer (the ready-media

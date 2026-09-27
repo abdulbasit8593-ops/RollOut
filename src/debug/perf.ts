@@ -24,7 +24,7 @@ export const COUNTERS = [
   "saves",
   /** graph-index builds (src/state/canvasIndex.ts: one per structure change; a drag frame or a selection click builds none) */
   "indexBuilds",
-  /** background-patch queue flushes (wired when the patch queue lands) */
+  /** background-patch queue flushes that found work (src/state/patchQueue.ts: one per frame at most) */
   "patchFlushes",
   /** canvas `rev` bumps — the autosave's signal */
   "contentRevs",

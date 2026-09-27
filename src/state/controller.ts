@@ -16,6 +16,7 @@ import { eventHub } from "../kernel/events/hub";
 import { workPending } from "../kernel/events/work";
 import { createRun, safeTransition } from "../kernel/runs/runRegistry";
 import { canvasStore, sameViewport } from "./canvasStore";
+import { flushNodePatches } from "./patchQueue";
 import { getStorage } from "../storage/storage";
 import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
@@ -74,6 +75,7 @@ export async function saveNow(): Promise<void> {
     saveTimer = null;
   }
   savePending = null;
+  flushNodePatches(); // C4: the rev compared below already counts this frame's background patches
   const s = canvasStore.getState();
   if (!s.id || (s.rev === lastSavedRev && sameViewport(s.viewport, lastSavedViewport))) return; // C3: rev counts content only; a view is compared by value
   const doc = s.serialize();

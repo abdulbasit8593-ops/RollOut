@@ -644,6 +644,23 @@
   object) is no store write (`sameViewport`); a view-only autosave comes
   `VIEWPORT_SAVE_MS` after the LAST view move and never while
   `useApp.interacting` (a timer due mid-gesture waits another period).
+- Background patches (the canvas rebuild, step C4): a BACKGROUND writer
+  (a probe hydrating a card, the poster repair, a preview stamping
+  `mediaDurationSec`) never writes the canvas store per card — it calls
+  `queueNodePatch({ canvasId, nodeId, data?, size? })`
+  (src/state/patchQueue.ts), with `canvasId` captured when its work
+  STARTED. The queue merges a frame's patches (last write wins per key per
+  node) into ONE `applyNodePatches` set (one `rev` bump; a value already
+  there writes nothing; declared geometry re-derives; `node.statusChanged`
+  once per real change, after the write); it flushes on the next animation
+  frame, on `setTimeout(16)` while the page is hidden (and at once as it
+  hides), synchronously where there is no rAF (Node / vitest). The store
+  forces a flush before `snapshot()` (so before a drag start), `serialize()`,
+  `loadDoc()`, `reset()` and its own `updateNodeData` / `mutate`; `saveNow`
+  flushes before it compares `rev`. A patch whose canvas is not the open one
+  is DROPPED with a Terminal debug line (tag `canvas`) — never applied to
+  another canvas. `hydrateAsset` is a wrapper over the queue. User-intent
+  writes (typing, a command handler) stay synchronous `updateNodeData`.
 - Declared geometry (the canvas rebuild, step N2): `src/canvas/createNode.ts`
   is the ONE writer of `width` / `height` / `measured` / `handles` for a
   node whose type declares `ui.size` (`createNode` for a new card,
