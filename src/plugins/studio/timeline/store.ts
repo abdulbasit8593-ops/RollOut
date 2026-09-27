@@ -267,6 +267,36 @@ export async function deleteTimelinesForProject(projectId: string): Promise<numb
 
 /* ------------------------------------------------------------------ transport helpers (pure over the store) */
 
+/**
+ * A live playhead another clock provides for one document (the media standard S8): the canvas strip registers the
+ * Inspector clock in timeline seconds while the Inspector plays the card whose own sequence the strip shows. The
+ * committed `transport.playheadSec` changes only on pause / seek / ended then — `livePlayhead()` is what a command
+ * or a gesture reads for "where the playhead is NOW". `read` answers null when it has nothing live to say.
+ */
+export interface LivePlayheadSource {
+  docId: string;
+  read(): number | null;
+}
+let liveSource: LivePlayheadSource | null = null;
+
+/** register the live source (the newest wins); returns the disposer */
+export function setLivePlayheadSource(src: LivePlayheadSource): () => void {
+  liveSource = src;
+  return () => {
+    if (liveSource === src) liveSource = null;
+  };
+}
+
+/** the playhead now: the live source's time for the active document while it has one, else the committed playhead */
+export function livePlayhead(): number {
+  const s = useTimeline.getState();
+  if (liveSource && liveSource.docId === s.activeId) {
+    const t = liveSource.read();
+    if (t !== null && Number.isFinite(t)) return round(t);
+  }
+  return s.transport.playheadSec;
+}
+
 export function seekTo(sec: number, docId?: string): void {
   const s = useTimeline.getState();
   const id = docId ?? s.activeId;

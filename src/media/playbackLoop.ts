@@ -8,6 +8,16 @@
  * `driver.publish(t)`. A paused element requests no frame at all, and a
  * driver that lost its clock (a newer surface took it) pauses the element.
  *
+ * A window that runs to the media's own end cannot wrap on a tick (rVFC fires
+ * per presented frame, and the last frame sits a frame BEFORE the end), so
+ * the element's end is a wrap too: with `loop()` the `pause` the browser fires
+ * as the media ends is swallowed (`el.ended`), and `ended` jumps back to the
+ * window's start and plays on — the clock stays "playing" through the loop,
+ * so a looping clip never commits anything once per loop.
+ *
+ * `pauseWhileHidden` pauses a playing element while the document is hidden
+ * and resumes it when the document shows again (only if it paused it).
+ *
  * Pure over `MediaLike` with injected `raf` / `caf`, so tests drive it with
  * fakes; MediaView and AudioView attach it to their real element.
  */
@@ -15,8 +25,12 @@ import type { ClockDriver } from "../kernel/media/playClock";
 
 export interface MediaLike {
   readonly paused: boolean;
+  /** true once playback reached the media's end (HTMLMediaElement.ended) */
+  readonly ended?: boolean;
   currentTime: number;
   pause(): void;
+  /** resume (HTMLMediaElement.play) — the end-of-media wrap needs it */
+  play?(): unknown;
   addEventListener(t: "play" | "pause" | "ended" | "seeked", f: () => void): void;
   removeEventListener(t: "play" | "pause" | "ended" | "seeked", f: () => void): void;
   requestVideoFrameCallback?(cb: () => void): number;
@@ -34,6 +48,12 @@ export interface PlaybackLoopOptions {
   /** an extra per-tick consumer (imperative only) */
   onTick?(t: number): void;
 }
+
+/** the browser's frame scheduler for the rAF fallback (an element without rVFC — an <audio>); read lazily, so the module stays headless */
+export const browserFrames: Pick<PlaybackLoopOptions, "raf" | "caf"> = {
+  raf: (cb) => globalThis.requestAnimationFrame(() => cb()),
+  caf: (h) => globalThis.cancelAnimationFrame(h),
+};
 
 /** the tiny slack before outSec that counts as "reached the end" (a frame's timestamp rarely lands exactly on it) */
 const END_EPSILON = 1e-3;
@@ -88,12 +108,29 @@ export function attachPlaybackLoop(el: MediaLike, o: PlaybackLoopOptions): () =>
     o.driver?.play();
     schedule();
   };
+  /** the media's end inside a looping window: back to the start, playing on (true = wrapped) */
+  const wrapAtEnd = (): boolean => {
+    if (!o.loop() || typeof el.play !== "function" || (o.driver && !o.driver.active)) return false;
+    const w = o.window();
+    wrapping = true;
+    el.currentTime = w.inSec;
+    const refused = () => o.driver?.pause(); // the element stays paused: the clock must say so (the swallowed 'pause' never reached it)
+    try {
+      void Promise.resolve(el.play()).catch(refused);
+    } catch {
+      refused();
+    }
+    publish(w.inSec);
+    return true;
+  };
   const onPause = () => {
     cancel();
+    if (el.ended && o.loop() && typeof el.play === "function") return; // the end of the media: 'ended' wraps it, the clock keeps playing
     o.driver?.pause();
   };
   const onEnded = () => {
     cancel();
+    if (wrapAtEnd()) return;
     o.driver?.ended();
   };
   const onSeeked = () => {
@@ -121,4 +158,39 @@ export function attachPlaybackLoop(el: MediaLike, o: PlaybackLoopOptions): () =>
     el.removeEventListener("ended", onEnded);
     el.removeEventListener("seeked", onSeeked);
   };
+}
+
+/** what pauseWhileHidden needs of the document (the real one in the app, a fake in tests) */
+export interface DocLike {
+  readonly hidden: boolean;
+  addEventListener(t: "visibilitychange", f: () => void): void;
+  removeEventListener(t: "visibilitychange", f: () => void): void;
+}
+
+/**
+ * Pause a playing element while the document is hidden (a minimised window, another
+ * browser tab) and resume it when the document shows again — only when it was this
+ * helper that paused it (a user's own pause stays). Returns the disposer.
+ */
+export function pauseWhileHidden(el: MediaLike, doc: DocLike): () => void {
+  let pausedByUs = false;
+  const onVisibility = () => {
+    if (doc.hidden) {
+      if (!el.paused) {
+        pausedByUs = true;
+        el.pause();
+      }
+    } else if (pausedByUs) {
+      pausedByUs = false;
+      if (el.paused && typeof el.play === "function") {
+        try {
+          void Promise.resolve(el.play()).catch(() => undefined);
+        } catch {
+          /* the element stays paused; a click resumes it */
+        }
+      }
+    }
+  };
+  doc.addEventListener("visibilitychange", onVisibility);
+  return () => doc.removeEventListener("visibilitychange", onVisibility);
 }

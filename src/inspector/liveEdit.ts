@@ -8,11 +8,13 @@
  * value from BEFORE the gesture — a live store patch plus a snapshot at
  * commit would capture the post-drag state and undo would be a no-op.
  * One node at a time: a new gesture on another node replaces the override.
+ *
+ * The PLAYHEAD is not here: it is the Inspector clock (`clocks.inspector`,
+ * src/kernel/media/playClock.ts) — a signal, never a store written per frame.
  */
 import { create } from "zustand";
 import type { Trim } from "../media/editSchema";
 import type { AdjustParams } from "../media/grade/schema";
-import { perf } from "../debug/perf";
 
 export interface LiveEdit {
   nodeId: string;
@@ -43,26 +45,3 @@ export function liveEditOf(nodeId: string): LiveEdit | null {
   const l = useLiveEdit.getState().live;
   return l && l.nodeId === nodeId ? l : null;
 }
-
-/**
- * The Inspector's playhead: MediaView reports the current time every frame
- * (`setT`), the trim range draws it and asks to seek (`requestSeek` — a
- * sequence number so the same second can be requested twice).
- */
-interface PlayheadState {
-  t: number;
-  seek: { t: number; seq: number } | null;
-  setT: (t: number) => void;
-  requestSeek: (t: number) => void;
-  /** a new clip mounted: forget the old clip's time and any pending seek (review S5) */
-  reset: () => void;
-}
-
-export const usePlayhead = create<PlayheadState>((set) => ({
-  t: 0,
-  seek: null,
-  setT: (t) => set((s) => (Math.abs(s.t - t) < 0.005 ? s : { t })), // returning the SAME state skips the update entirely (zustand: Object.is)
-  requestSeek: (t) => set((s) => ({ seek: { t, seq: (s.seek?.seq ?? 0) + 1 } })),
-  reset: () => set({ t: 0, seek: null }),
-}));
-usePlayhead.subscribe(() => perf.count("storeUpdates")); // a playhead write is a store write (the HUD's store/s, the bench's Inspector-playing probe)

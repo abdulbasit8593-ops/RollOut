@@ -8,7 +8,8 @@ import { MIN_TRIM_SPAN, SPEED_MAX, SPEED_MIN, SpeedSchema, TrimSchema, clipDurat
 import { displayName } from "../src/canvas/displayName";
 import { mediaTypeOf } from "../src/kernel/registry/inspectorSections";
 import { fmtTime, formatBytes } from "../src/inspector/format";
-import { liveEditOf, useLiveEdit, usePlayhead } from "../src/inspector/liveEdit";
+import { liveEditOf, useLiveEdit } from "../src/inspector/liveEdit";
+import { createPlayClock, type ClockEvent } from "../src/kernel/media/playClock";
 import type { NodeLike } from "../src/kernel/registry/nodeTypes";
 
 describe("TrimSchema / SpeedSchema (schema first)", () => {
@@ -112,7 +113,7 @@ describe("the formatters and the live-edit stores", () => {
     expect(formatBytes(-1)).toBe("—");
   });
 
-  it("liveEditOf answers only the node in flight; usePlayhead skips sub-5ms jitter and numbers seek requests so the same second can be asked twice", () => {
+  it("liveEditOf answers only the node in flight; a seek request on the Inspector clock is an event (the same second can be asked twice) that never moves the playhead by itself", () => {
     useLiveEdit.getState().clearLive();
     expect(liveEditOf("v")).toBeNull();
     useLiveEdit.getState().setLive("v", { speed: 2 });
@@ -124,16 +125,13 @@ describe("the formatters and the live-edit stores", () => {
     expect(liveEditOf("v")).not.toBeNull();
     useLiveEdit.getState().clearLive("v");
     expect(liveEditOf("v")).toBeNull();
-    const ph = usePlayhead.getState();
-    ph.setT(1);
-    const t1 = usePlayhead.getState();
-    ph.setT(1.003);
-    expect(usePlayhead.getState()).toBe(t1); // jitter below 5 ms does not re-render anyone
-    ph.setT(1.2);
-    expect(usePlayhead.getState().t).toBe(1.2);
-    ph.requestSeek(3);
-    const seq1 = usePlayhead.getState().seek!.seq;
-    ph.requestSeek(3);
-    expect(usePlayhead.getState().seek).toEqual({ t: 3, seq: seq1 + 1 }); // the same second, a new request
+    const clock = createPlayClock("inspector");
+    clock.drive("mediaview:canvas.inspector", "v").publish(1.2);
+    const asks: ClockEvent[] = [];
+    clock.on((e) => void (e.type === "seekRequest" && asks.push(e)));
+    clock.requestSeek(3, "library");
+    clock.requestSeek(3, "library");
+    expect(asks).toHaveLength(2); // the same second, a new request
+    expect(clock.get().t).toBe(1.2); // only the driving video moves the playhead
   });
 });

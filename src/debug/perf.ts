@@ -16,7 +16,7 @@
 
 /** every counter a gate reads — the one list (the bench, the smoke, the HUD, debug.perf all iterate it) */
 export const COUNTERS = [
-  /** zustand store notifications: the canvas store, the Inspector playhead, the Studio timeline */
+  /** zustand store notifications: the canvas store, the Studio timeline (the Inspector playhead is a clock and writes no store) */
   "storeUpdates",
   /** event hub deliveries */
   "hubEvents",

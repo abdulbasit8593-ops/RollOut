@@ -7,12 +7,19 @@
  * played part lit, a playhead line, and a play / pause button. The `<audio>`
  * element underneath is a decoder like a `<video>` (the single video slot,
  * rule 6); it loops inside the trim window at the card's speed and volume,
- * and reports its time to the Inspector's playhead like a video does, so
- * the timeline strip under the canvas follows it. Click the stage to seek.
- * A view that reports its time also drives the Inspector play clock
- * (`clocks.inspector`), which the sound cards' lit waveform reads.
+ * and, with `clock="inspector"`, drives the Inspector clock like a video
+ * does, so the timeline strip under the canvas and the sound cards' lit
+ * waveform follow it. Click the stage to seek.
+ *
+ * No per-frame React (the media standard S8): the one loop is
+ * `attachPlaybackLoop` (rAF, only while the sound plays, the trim wrap
+ * inside); `playing` is React state set only by the play / pause / ended
+ * events; the time readout and the lit part of the waveform are drawn from
+ * the clock by `useClockDom`. A view without the Inspector clock (the
+ * fullscreen viewer) drives a private clock of its own for the same
+ * drawing. Playback pauses while the document is hidden.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
@@ -21,11 +28,14 @@ import { useVideoSlot } from "./useVideoSlot";
 import { handleOf } from "../kernel/media/pool";
 import { usePeaks } from "./card/usePicture";
 import { PRIORITY } from "../kernel/media/scheduler";
-import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
+import { useLiveEdit } from "../inspector/liveEdit";
 import { clipDuration, effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { fmtTime } from "../inspector/format";
 import { canvasStore } from "../state/canvasStore";
-import { clocks, type ClockDriver } from "../kernel/media/playClock";
+import { clocks, createPlayClock, type ClockFrame } from "../kernel/media/playClock";
+import { attachPlaybackLoop, browserFrames, pauseWhileHidden } from "./playbackLoop";
+import { useClockDom } from "./useClock";
+import { useThemeVersion } from "../theme/useThemeVersion";
 
 const EPS = 0.02;
 
@@ -36,8 +46,8 @@ export interface AudioViewProps {
   autoPlay?: boolean;
   loop?: boolean;
   stampDuration?: boolean;
-  followSeek?: boolean;
-  onTime?: (sec: number) => void;
+  /** drive the Inspector clock (and honour its seek requests); absent = a private clock (the fullscreen viewer) */
+  clock?: "inspector" | null;
   onDoubleClick?: () => void;
   className?: string;
 }
@@ -90,86 +100,46 @@ export function AudioView(p: AudioViewProps) {
   // the waveform: a need, never an effect of its own; the Inspector may decode in the page (once — the job persists it)
   const peaks = usePeaks(handleOf(d), { owner: `audioview:${p.surface}:${p.node.id}`, durationSec: duration, allowInPageDecode: true, priority: PRIORITY.interactive });
   const [playing, setPlaying] = useState(false);
-  const [t, setT] = useState(0);
   const loop = p.loop ?? true;
+  // the clock this view draws from: the Inspector's when it drives it, else a private one (nobody else reads it)
+  const own = useMemo(() => createPlayClock("inspector"), []);
+  const clock = p.clock === "inspector" ? clocks.inspector : own;
 
-  // the playhead loop (like MediaView's): wrap at the trim's Out, report the time
+  // THE loop (attachPlaybackLoop): wrap (or stop) at the trim's Out, publish the time — only while the sound plays.
+  // The window and the loop flag are read through refs (a trim drag never rebuilds it)
   const trimRef = useRef(trim);
   trimRef.current = trim;
-  const onTimeRef = useRef(p.onTime);
-  onTimeRef.current = p.onTime;
-  // the Inspector clock: a view that reports its time drives it (the newest one wins; a fullscreen viewer does not)
-  const drivesClock = mounted && !!p.onTime;
-  const clock = useRef<{ driver: ClockDriver; wrapping: boolean } | null>(null);
+  const loopRef = useRef(loop);
+  loopRef.current = loop;
   useEffect(() => {
     const el = audioRef.current;
-    if (!drivesClock || !el) return;
-    const c = { driver: clocks.inspector.drive(`audioview:${p.surface}`, p.node.id), wrapping: false };
-    clock.current = c;
-    const onPlay = () => c.driver.play();
-    const onPause = () => c.driver.pause();
-    const onEnded = () => c.driver.ended();
-    const onSeeked = () => {
-      if (c.wrapping) c.wrapping = false; // our own loop back to In: a publish, never a seek
-      else c.driver.seeked(el.currentTime);
-    };
-    el.addEventListener("play", onPlay);
-    el.addEventListener("pause", onPause);
-    el.addEventListener("ended", onEnded);
-    el.addEventListener("seeked", onSeeked);
-    if (!el.paused) c.driver.play();
+    if (!mounted || !el) return;
+    const driver = clock.drive(`audioview:${p.surface}`, p.node.id); // the newest view that drives the clock wins
+    const detach = attachPlaybackLoop(el, { ...browserFrames, window: () => trimRef.current, loop: () => loopRef.current, driver });
+    // `playing` follows the element's events — never a per-frame read
+    const sync = () => setPlaying(!el.paused);
+    el.addEventListener("play", sync);
+    el.addEventListener("pause", sync);
+    el.addEventListener("ended", sync);
+    sync();
+    // a seek asked for by the timeline strip / the Library's range: only the driving view acts on it
+    const offSeek = clock.on((e) => {
+      if (e.type !== "seekRequest" || !driver.active) return;
+      const w = trimRef.current;
+      el.currentTime = Math.min(Math.max(e.t, w.inSec), Number.isFinite(w.outSec) ? w.outSec : e.t);
+    });
+    const offHidden = typeof document !== "undefined" ? pauseWhileHidden(el, document) : null;
     return () => {
-      el.removeEventListener("play", onPlay);
-      el.removeEventListener("pause", onPause);
-      el.removeEventListener("ended", onEnded);
-      el.removeEventListener("seeked", onSeeked);
-      if (clock.current === c) clock.current = null;
-      c.driver.release();
+      offHidden?.();
+      offSeek();
+      el.removeEventListener("play", sync);
+      el.removeEventListener("pause", sync);
+      el.removeEventListener("ended", sync);
+      detach();
+      driver.release();
+      setPlaying(false);
     };
-  }, [drivesClock, p.surface, p.node.id, url]);
-  useEffect(() => {
-    if (!mounted) return;
-    let raf = 0;
-    let published = Number.NaN;
-    const tick = () => {
-      const a = audioRef.current;
-      if (a) {
-        const tr = trimRef.current;
-        if (!a.paused && Number.isFinite(tr.outSec) && a.currentTime >= tr.outSec - EPS) {
-          if (loop) {
-            if (clock.current) clock.current.wrapping = true;
-            a.currentTime = tr.inSec;
-          } else a.pause();
-        }
-        setT((prev) => (Math.abs(prev - a.currentTime) < 0.05 ? prev : a.currentTime)); // the stage redraws ~20× a second, not 60
-        setPlaying((prev) => (prev === !a.paused ? prev : !a.paused));
-        onTimeRef.current?.(a.currentTime);
-        if (clock.current && a.currentTime !== published) {
-          published = a.currentTime;
-          clock.current.driver.publish(published);
-        }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [mounted, loop]);
-
-  // a seek asked for by the timeline strip / the trim range
-  const seek = usePlayhead((s) => (p.followSeek ? s.seek : null));
-  const seen = useRef<number | null>(null);
-  useEffect(() => {
-    if (!p.followSeek) return;
-    usePlayhead.getState().reset();
-    seen.current = null;
-  }, [p.node.id, p.followSeek]);
-  useEffect(() => {
-    const a = audioRef.current;
-    if (!seek || !a || seek.seq === seen.current) return;
-    seen.current = seek.seq;
-    a.currentTime = Math.min(Math.max(seek.t, trim.inSec), Number.isFinite(trim.outSec) ? trim.outSec : seek.t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seek?.seq]);
+  }, [mounted, clock, p.surface, p.node.id, url]);
 
   useEffect(() => {
     const a = audioRef.current;
@@ -180,18 +150,49 @@ export function AudioView(p: AudioViewProps) {
     if (a.currentTime < trim.inSec - EPS || (Number.isFinite(trim.outSec) && a.currentTime > trim.outSec + EPS)) a.currentTime = trim.inSec;
   }, [speed, volume, muted, trim.inSec, trim.outSec, url]);
 
-  // the picture
+  // the picture: the waveform redrawn from the clock (the lit part), never through React state. The colours are read
+  // once per peaks / window / theme change, not per frame
   const total = duration || (audioRef.current?.duration ?? 0) || 1;
+  const nodeId = p.node.id;
+  const paint = useRef<{ colors: { base: string; lit: string; dim: string } | null; lastT: number }>({ colors: null, lastT: -1 });
+  const timeOf = (f: Readonly<ClockFrame>) => (f.sourceId === nodeId ? f.t : trimRef.current.inSec);
+  const drawAt = useCallback(
+    (c: HTMLCanvasElement, t: number) => {
+      let colors = paint.current.colors;
+      if (!colors) {
+        const cs = getComputedStyle(c);
+        colors = { base: cs.getPropertyValue("--wave").trim() || "#8a8a8a", lit: cs.getPropertyValue("--accent").trim() || "#ffffff", dim: cs.getPropertyValue("--border").trim() || "#333" };
+        paint.current.colors = colors;
+      }
+      const range = { a: trim.inSec / total, b: (Number.isFinite(trim.outSec) ? trim.outSec : total) / total };
+      drawWave(c, peaks, t / total, colors, range);
+    },
+    [peaks, total, trim.inSec, trim.outSec],
+  );
+  // a full redraw whenever what the waveform shows changes (peaks, window, length, the theme's colours)
+  const themeVersion = useThemeVersion();
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
-    const cs = getComputedStyle(c);
-    const base = cs.getPropertyValue("--wave").trim() || "#8a8a8a";
-    const lit = cs.getPropertyValue("--accent").trim() || "#ffffff";
-    const dim = cs.getPropertyValue("--border").trim() || "#333";
-    const range = { a: trim.inSec / total, b: (Number.isFinite(trim.outSec) ? trim.outSec : total) / total };
-    drawWave(c, peaks, t / total, { base, lit, dim }, range);
-  }, [peaks, t, total, trim.inSec, trim.outSec]);
+    paint.current.colors = null;
+    const t = timeOf(clock.get());
+    paint.current.lastT = t;
+    drawAt(c, t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawAt, clock, themeVersion]);
+  // the lit part per clock publish: a redraw only once the lit edge moved a pixel or more
+  useClockDom(clock, canvasRef, (c, f) => {
+    const t = timeOf(f);
+    if (Math.abs(t - paint.current.lastT) * (c.clientWidth || 300) < total) return;
+    paint.current.lastT = t;
+    drawAt(c, t);
+  });
+  // the time readout: a text write only when the shown text changes
+  const timeRef = useRef<HTMLSpanElement | null>(null);
+  useClockDom(clock, timeRef, (el, f) => {
+    const text = fmtTime(timeOf(f));
+    if (el.textContent !== text) el.textContent = text;
+  });
 
   const onLoaded = useCallback(
     (e: React.SyntheticEvent<HTMLAudioElement>) => {
@@ -236,7 +237,7 @@ export function AudioView(p: AudioViewProps) {
           </button>
         )}
         <div className="audio-time">
-          <span>{fmtTime(t)}</span>
+          <span ref={timeRef} />
           <span className="audio-time-total">/ {fmtTime(total)}</span>
           {speed !== 1 && <span className="audio-time-speed">{Number(speed.toFixed(2))}×</span>}
         </div>

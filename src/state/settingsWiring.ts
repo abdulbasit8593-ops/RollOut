@@ -74,6 +74,15 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     options: ["100", "125", "150", "175", "200"],
     default: "100",
   },
+  // the Inspector's playback (Settings → Interface): play = select plays and loops a video (today's behaviour), still = the poster until a click
+  {
+    key: "inspectorPlayback",
+    type: "enum",
+    label: "Inspector playback",
+    description: "play (default): selecting a video plays it in the Inspector and loops it inside its trim window. still: the poster shows until you click the preview. Either way the playback writes no store per frame, and it pauses while the window is hidden.",
+    options: ["play", "still"],
+    default: "play",
+  },
   {
     key: "disabledCorePlugins",
     type: "string",

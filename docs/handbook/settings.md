@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-settings
-description: Declarative settings and secrets in B-Roll Canvas — how a SettingSpec in a manifest becomes a form, storage in broll-kernel, the OS keychain versus the unencrypted fallback, require() and the CONFIG_MISSING error, dangerous settings with a confirm word (test mode), every kernel setting (theme, workerHash, dockItems, canvasInput, smoothZoom, zoomSpeed, uiScale, disabledCorePlugins), every plugin's settings, the Settings tab's cards, the reset, and the commands; use when adding a setting or secret to a plugin, reading one at run time, or explaining where a value lives.
+description: Declarative settings and secrets in B-Roll Canvas — how a SettingSpec in a manifest becomes a form, storage in broll-kernel, the OS keychain versus the unencrypted fallback, require() and the CONFIG_MISSING error, dangerous settings with a confirm word (test mode), every kernel setting (theme, workerHash, dockItems, canvasInput, smoothZoom, zoomSpeed, uiScale, inspectorPlayback, disabledCorePlugins), every plugin's settings, the Settings tab's cards, the reset, and the commands; use when adding a setting or secret to a plugin, reading one at run time, or explaining where a value lives.
 ---
 
 # Settings and secrets
@@ -69,6 +69,7 @@ Declared in `src/state/settingsWiring.ts` under the id `kernel`. Every one is se
 | `smoothZoom` | boolean | `true` | the view eases toward each zoom over about 200 ms, timed by the clock | Settings → Canvas navigation |
 | `zoomSpeed` | enum `slow` / `normal` / `fast` | `normal` | how much one wheel notch or pinch changes the zoom | Settings → Canvas navigation |
 | `uiScale` | enum `100` / `125` / `150` / `175` / `200` | `100` | the interface scale in percent | Settings → Interface |
+| `inspectorPlayback` | enum `play` / `still` | `play` | `play`: selecting a video plays it in the Inspector and loops it inside its trim; `still`: the poster until a click (a sound card always waits for its play button) | Settings → Interface |
 | `disabledCorePlugins` | string | `""` | comma-separated ids of bundled plugins switched off in Settings → Plugins; applied at boot before activation | the Switch off / Switch on buttons |
 
 ## Every plugin's settings
@@ -93,7 +94,7 @@ The tab renders the registered settings SECTIONS (`src/kernel/registry/settingsS
 | --- | --- | --- |
 | 10 / 20 | Left extra words / Right extra words | the Documents slice (`src/docs/settingsSections.tsx`) |
 | 30 | Shortcuts | the shortcuts slice — every core key and every plugin's `ctx.keys.register` action, rebindable |
-| 34 | Interface | `src/shell/InterfaceSettings.tsx` (`kernel.uiScale`) |
+| 34 | Interface | `src/shell/InterfaceSettings.tsx` (`kernel.uiScale`, `kernel.inspectorPlayback`) |
 | 35 | Dock items | `src/canvas/dockSettings.tsx` (`kernel.dockItems`) |
 | 36 | Canvas navigation | `src/canvas/navSettings.tsx` (`kernel.canvasInput`, `kernel.smoothZoom`, `kernel.zoomSpeed`) |
 | 40 | Library hygiene | the Library plugin |
@@ -132,6 +133,8 @@ The card also shows the **last gesture the canvas saw** (`pinch ×1.08 (dx 0, dy
 
 The **Interface** card has one radio row, `kernel.uiScale` (100 / 125 / 150 / 175 / 200 %): how large the whole app is drawn — text, icons, panels, the Terminal, the debug HUD. `src/shell/uiScale.ts` applies it as the WebView's own zoom in the Tauri app (`Webview.setZoom`, capability `core:webview:allow-set-webview-zoom`) and as CSS zoom in a browser; the canvas's own zoom is untouched, and the zoom guard still keeps the wheel from changing it. `armUiScale()` runs right after the settings load in `initApp`. A 4K screen wants 150 % or more.
 
+Below it, **Inspector playback** is one radio row, `kernel.inspectorPlayback`: `play` (the default — "the Inspector is the player": a selected video plays and loops inside its trim) or `still` (nothing starts by itself; the poster shows until a click on the preview). `src/media/inspectorPlayback.ts` reads it (`useInspectorPlayback`, re-rendering only on `settings.changed`); the Inspector hands MediaView `inspectorAutoPlay(mode)`. Either way playback costs no per-frame React render and no store write — the playhead is the Inspector clock — and it pauses while the window is hidden.
+
 ## Dock items
 
 The **Dock items** card lists every node-type button the bottom dock can show (the manifests declare them — [node-types.md](node-types.md), `ui.dock`): a Show checkbox and up / down arrows per button, and "Reset to the declared layout". It edits ONE setting, `kernel.dockItems` (JSON `{ hidden, order }` of node type ids), through `settings.set` — the same door an agent uses. A hand-edited value that is not JSON is ignored. The Select and Hand tools are not listed; they always stay.
@@ -164,6 +167,7 @@ Turning **test mode OFF** is dangerous: the warning names the credits, only the 
 | The Windows one-axis touchpad pan is documented, not worked around | DirectManipulation's rails are Windows' own; Chrome, Edge and Figma behave the same; the real fix is raw HID input in Rust (declined) | A raw-input reader |
 | `zoomHotkeysEnabled` stays ON and `installZoomGuard()` blocks browser zoom | WebView2 swallows touchpad pinches otherwise; the guard keeps Ctrl + wheel from zooming the UI | Turning either off alone |
 | The interface scale is a setting (`kernel.uiScale`) applied as the WebView's own zoom | A 4K screen at 100 % is unreadable; the WebView zoom scales everything together while the canvas's own zoom stays | Per-panel font settings; CSS `zoom` on the root in Tauri |
+| The Inspector's autoplay is a setting (`kernel.inspectorPlayback`, default `play`) | The owner wants the Inspector to be the player (select = play and loop), and a playing Inspector costs one number per video frame; `still` is there for anyone who wants idle to mean idle | Removing autoplay; a per-card switch |
 | The dock layout is ONE kernel setting edited through `settings.set` | The Settings tab and an agent share the door; no new command | A `dock.configure` command; per-item settings |
 | Switched-off core plugins persist in `kernel.disabledCorePlugins`, applied before activation | A switched-off plugin must not run a session; a stale id is ignored | A localStorage flag |
 | The Settings tab is a sticky section list + one card per section, the tab draws the titles, forms bounded to 560 px | One shared frame instead of a stack of mismatched blocks | A per-section restyle |

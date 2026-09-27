@@ -7,8 +7,15 @@
  * around the cursor, a plain wheel pans when zoomed, the playhead is kept in
  * view while it moves. Pure pointer math on the strip; the I19 contract as
  * SliderRow: `onInput` while a handle moves, `onCommit` on release.
+ *
+ * The playhead is a CLOCK (the media standard R4): the marker and the
+ * follow-scroll are written straight to the DOM on every publish of the
+ * clock while it names this clip (`useClockDom`) — the range never
+ * re-renders per frame.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
+import type { ReadClock } from "../kernel/media/playClock";
+import { useClockDom } from "../media/useClock";
 import { MIN_TRIM_SPAN } from "../media/editSchema";
 import { cssToken } from "../theme/cssToken";
 import { useThemeVersion } from "../theme/useThemeVersion";
@@ -18,7 +25,8 @@ export interface RangeDualProps {
   duration: number;
   inSec: number;
   outSec: number;
-  playhead?: number;
+  /** the playhead: a clock and the source id whose time it shows (the marker hides while the clock names another) */
+  playhead?: { clock: ReadClock; sourceId: string };
   /** waveform peaks (0…1 per bucket) — null/empty draws none */
   peaks?: Float32Array | null;
   /** 1 = the whole clip fits; up to MAX_ZOOM */
@@ -30,6 +38,10 @@ export interface RangeDualProps {
   onCommit: () => void;
   onScrub?: (t: number) => void;
 }
+
+/** no playhead: a clock that never publishes */
+const NO_FRAME = { t: 0, playing: false, rate: 1, sourceId: null, seq: 0 } as const;
+const NO_CLOCK: ReadClock = { get: () => NO_FRAME, subscribe: () => () => {}, subscribeEvery: () => () => {}, on: () => () => {} };
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 20;
@@ -119,15 +131,27 @@ export function RangeDual(p: RangeDualProps) {
     }
   }, [p.zoom]);
 
-  // keep the playhead in view
-  useEffect(() => {
-    const el = scrollRef.current;
-    const strip = stripRef.current;
-    if (!el || !strip || !p.follow || p.playhead === undefined || drag.current || p.zoom <= 1 || p.duration <= 0) return;
-    const px = (p.playhead / p.duration) * strip.clientWidth;
-    const next = followScrollLeft(el.scrollLeft, el.clientWidth, px);
-    if (next !== el.scrollLeft) el.scrollLeft = next;
-  }, [p.playhead, p.follow, p.zoom, p.duration]);
+  // the playhead marker and keeping it in view: written per clock publish, no React render
+  const markerRef = useRef<HTMLDivElement>(null);
+  const liveProps = useRef(p);
+  liveProps.current = p;
+  useClockDom(
+    p.playhead?.clock ?? NO_CLOCK,
+    markerRef,
+    (marker, f) => {
+      const q = liveProps.current;
+      const mine = !!q.playhead && f.sourceId === q.playhead.sourceId && q.duration > 0;
+      marker.style.display = mine ? "" : "none";
+      if (!mine) return;
+      marker.style.left = `${Math.min(100, Math.max(0, (f.t / q.duration) * 100))}%`;
+      const el = scrollRef.current;
+      const strip = stripRef.current;
+      if (!el || !strip || !q.follow || drag.current || q.zoom <= 1) return;
+      const next = followScrollLeft(el.scrollLeft, el.clientWidth, (f.t / q.duration) * strip.clientWidth);
+      if (next !== el.scrollLeft) el.scrollLeft = next;
+    },
+    [p.playhead?.sourceId, p.duration, p.zoom],
+  );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (p.duration <= 0) return;
@@ -179,7 +203,7 @@ export function RangeDual(p: RangeDualProps) {
         <div className="rd-shade" style={{ left: 0, width: pct(p.inSec) }} />
         <div className="rd-shade" style={{ left: pct(p.outSec), right: 0 }} />
         <div className="rd-fill" style={{ left: pct(p.inSec), width: pct(Math.max(0, p.outSec - p.inSec)) }} />
-        {p.playhead !== undefined && <div className="rd-playhead" style={{ left: pct(p.playhead) }} />}
+        {p.playhead !== undefined && <div className="rd-playhead" ref={markerRef} style={{ display: "none" }} />}
         <button className="rd-thumb in" data-which="in" style={{ left: pct(p.inSec) }} role="slider" aria-label="In point" aria-valuemin={0} aria-valuemax={p.duration} aria-valuenow={p.inSec} onKeyDown={onThumbKey("in")} onKeyUp={onThumbKeyUp} />
         <button className="rd-thumb out" data-which="out" style={{ left: pct(p.outSec) }} role="slider" aria-label="Out point" aria-valuemin={0} aria-valuemax={p.duration} aria-valuenow={p.outSec} onKeyDown={onThumbKey("out")} onKeyUp={onThumbKeyUp} />
       </div>

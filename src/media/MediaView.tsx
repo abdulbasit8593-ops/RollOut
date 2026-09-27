@@ -21,10 +21,18 @@
  *
  * The poster is a scheduler need like every card picture (`usePicture`,
  * the 1280 poster tier at interactive priority: the same URL, one read
- * path). A box that reports its time (`onTime`: the Inspector, the Library
- * pane) also drives the Inspector play clock (`clocks.inspector`): play,
- * pause, ended and a real seek as events, the time only when it moved. The
- * sound cards' lit waveform reads it.
+ * path).
+ *
+ * PLAYBACK (the media standard S8): the one loop is `attachPlaybackLoop` —
+ * paced by the video's own frames (rVFC), running only between play and
+ * pause, with the trim wrap inside; no per-frame React render and no store
+ * write. A box with `clock="inspector"` (the Inspector, the Library pane)
+ * drives the Inspector clock (`clocks.inspector`, newest driver wins): the
+ * sound cards' lit waveform, the Library's marker and the canvas strip's
+ * playhead read it, and a `seekRequest` on it (the strip's ruler, the
+ * Library's range) moves this video. A box without a clock (the fullscreen
+ * viewer) loops the same way and publishes nothing. Playback pauses while
+ * the document is hidden and resumes when it shows again.
  */
 import { registerPreviewVideo } from "./previewVideos";
 import { useCallback, useEffect, useRef, type CSSProperties, type MutableRefObject, type RefObject } from "react";
@@ -32,11 +40,12 @@ import type { Node } from "@xyflow/react";
 import { useMediaUrl } from "./useMediaUrl";
 import { usePicture } from "./card/usePicture";
 import { PRIORITY } from "../kernel/media/scheduler";
-import { clocks, type ClockDriver } from "../kernel/media/playClock";
+import { clocks } from "../kernel/media/playClock";
+import { attachPlaybackLoop, browserFrames, pauseWhileHidden } from "./playbackLoop";
 import { useVideoSlot } from "./useVideoSlot";
 import { handleOf } from "../kernel/media/pool";
 import { mediaTypeOf } from "../kernel/registry/inspectorSections";
-import { useLiveEdit, usePlayhead } from "../inspector/liveEdit";
+import { useLiveEdit } from "../inspector/liveEdit";
 import { effectiveSpeed, effectiveTrim, type ClipEditData } from "./editSchema";
 import { adjustOf, isEffective, type AdjustParams } from "./grade/schema";
 import { useGradeOverlay } from "./grade/useGradeOverlay";
@@ -62,14 +71,15 @@ export interface MediaViewProps {
   /** the owner's handle on the <video> (transport keys) */
   videoRef?: RefObject<HTMLVideoElement | null>;
   onDoubleClick?: () => void;
-  /** the playhead, every animation frame while a video is mounted */
-  onTime?: (sec: number) => void;
-  /** honour usePlayhead.requestSeek (the Inspector's trim range clicks) */
-  followSeek?: boolean;
+  /** drive this clock with the playhead (and honour its seek requests); null / absent = drive none (the fullscreen viewer) */
+  clock?: MediaClockName | null;
   className?: string;
 }
 
 const EPS = 0.02;
+
+/** the clocks a preview box may drive: only the Inspector's (the hover clock is the cards', the transport the Studio's) */
+export type MediaClockName = "inspector";
 
 type MediaData = ClipEditData & { posterKey?: string; width?: number; height?: number; blobKey?: string; path?: string; ephemeral?: boolean; adjust?: AdjustParams };
 
@@ -77,7 +87,7 @@ export function MediaView(p: MediaViewProps) {
   const d = p.node.data as Record<string, unknown> & MediaData;
   const kind = mediaTypeOf({ id: p.node.id, type: p.node.type, data: d });
   // 2026-09-17: SOUND has its own stage (the waveform, a play button) — same slot rules, same playhead
-  if (kind === "audio") return <AudioView node={{ id: p.node.id, type: p.node.type, data: d }} surface={p.surface} yieldSlot={p.yieldSlot} autoPlay={p.autoPlay} loop={p.loop} stampDuration={p.stampDuration} followSeek={p.followSeek} onTime={p.onTime} onDoubleClick={p.onDoubleClick} className={p.className} />;
+  if (kind === "audio") return <AudioView node={{ id: p.node.id, type: p.node.type, data: d }} surface={p.surface} yieldSlot={p.yieldSlot} autoPlay={p.autoPlay} loop={p.loop} stampDuration={p.stampDuration} clock={p.clock} onDoubleClick={p.onDoubleClick} className={p.className} />;
   return <MediaViewInner {...p} kind={kind} />;
 }
 
@@ -113,86 +123,37 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
   const overlayOn = graded && (showVideo || (showImage && !p.yieldSlot));
   const overlay = useGradeOverlay({ slot: slotRef, source: showVideo ? innerRef : imgRef, grade, active: overlayOn, sourceKey: overlayOn ? url : null });
 
-  // the playhead loop: wrap (or stop) at the trim's Out point, report the time. The loop stays mounted
-  // across a drag — trim and the reporter are read through refs, so sixty window changes a second do not
-  // tear it down and rebuild it (review N10)
+  // THE loop (attachPlaybackLoop): wrap (or stop) at the trim's Out point, publish the time to the clock — only while
+  // the video plays, one tick per video frame. It stays mounted across a drag: the window and the loop flag are read
+  // through refs, so sixty window changes a second do not tear it down and rebuild it (review N10)
   const loop = p.loop ?? true;
   const trimRef = useRef(trim);
   trimRef.current = trim;
-  const onTimeRef = useRef(p.onTime);
-  onTimeRef.current = p.onTime;
-  // the Inspector clock: a box that reports its time drives it (the newest one wins; a fullscreen viewer does not)
-  const drivesClock = showVideo && !!p.onTime;
-  const clock = useRef<{ driver: ClockDriver; wrapping: boolean } | null>(null);
+  const loopRef = useRef(loop);
+  loopRef.current = loop;
+  const drives = showVideo && p.clock === "inspector";
   useEffect(() => {
     const el = innerRef.current;
-    if (!drivesClock || !el) return;
-    const c = { driver: clocks.inspector.drive(`mediaview:${p.surface}`, p.node.id), wrapping: false };
-    clock.current = c;
-    const onPlay = () => c.driver.play();
-    const onPause = () => c.driver.pause();
-    const onEnded = () => c.driver.ended();
-    const onSeeked = () => {
-      if (c.wrapping) c.wrapping = false; // our own loop back to In: a publish, never a seek
-      else c.driver.seeked(el.currentTime);
-    };
-    el.addEventListener("play", onPlay);
-    el.addEventListener("pause", onPause);
-    el.addEventListener("ended", onEnded);
-    el.addEventListener("seeked", onSeeked);
-    if (!el.paused) c.driver.play();
+    if (!showVideo || !el) return;
+    // the Inspector clock: the newest box that drives it wins (a new mount takes over — no pending seek survives it)
+    const driver = drives ? clocks.inspector.drive(`mediaview:${p.surface}`, p.node.id) : null;
+    const detach = attachPlaybackLoop(el, { ...browserFrames, window: () => trimRef.current, loop: () => loopRef.current, driver });
+    // a seek asked for by someone else (the strip's ruler, the Library's range): only the driving box acts on it
+    const offSeek = driver
+      ? clocks.inspector.on((e) => {
+          if (e.type !== "seekRequest" || !driver.active) return;
+          const w = trimRef.current;
+          el.currentTime = Math.min(Math.max(e.t, w.inSec), Number.isFinite(w.outSec) ? w.outSec : e.t);
+        })
+      : null;
+    const offHidden = typeof document !== "undefined" ? pauseWhileHidden(el, document) : null;
     return () => {
-      el.removeEventListener("play", onPlay);
-      el.removeEventListener("pause", onPause);
-      el.removeEventListener("ended", onEnded);
-      el.removeEventListener("seeked", onSeeked);
-      if (clock.current === c) clock.current = null;
-      c.driver.release();
+      offHidden?.();
+      offSeek?.();
+      detach();
+      driver?.release();
     };
-  }, [drivesClock, p.surface, p.node.id, url]);
-  useEffect(() => {
-    if (!showVideo) return;
-    let raf = 0;
-    let published = Number.NaN;
-    const tick = () => {
-      const v = innerRef.current;
-      if (v) {
-        const t = trimRef.current;
-        if (!v.paused && Number.isFinite(t.outSec) && v.currentTime >= t.outSec - EPS) {
-          if (loop) {
-            if (clock.current) clock.current.wrapping = true;
-            v.currentTime = t.inSec;
-          } else v.pause();
-        }
-        onTimeRef.current?.(v.currentTime);
-        if (clock.current && v.currentTime !== published) {
-          published = v.currentTime;
-          clock.current.driver.publish(published);
-        }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [showVideo, loop]);
-
-  // a seek asked for by the trim range (click on the track). The request is global, so a clip that mounts
-  // later must not replay the previous clip's seek: the mount forgets whatever was pending, and only
-  // requests made AFTER the mount are honoured (review S5)
-  const seek = usePlayhead((s) => (p.followSeek ? s.seek : null));
-  const seenSeek = useRef<number | null>(null);
-  useEffect(() => {
-    if (!p.followSeek) return;
-    usePlayhead.getState().reset();
-    seenSeek.current = null;
-  }, [p.node.id, p.followSeek]);
-  useEffect(() => {
-    const v = innerRef.current;
-    if (!seek || !v || seek.seq === seenSeek.current) return;
-    seenSeek.current = seek.seq;
-    v.currentTime = Math.min(Math.max(seek.t, trim.inSec), Number.isFinite(trim.outSec) ? trim.outSec : seek.t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seek?.seq]);
+  }, [showVideo, drives, p.surface, p.node.id, url]);
 
   // speed and the window apply at once (a drag moves the thumb, the preview follows)
   useEffect(() => {

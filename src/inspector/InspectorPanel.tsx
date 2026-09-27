@@ -51,7 +51,7 @@ import { useCanvasKey, useNodeContent } from "../state/useCanvasIndex";
 import { displayName } from "../canvas/displayName";
 import { MediaView } from "../media/MediaView";
 import { listInspectorSections, mediaTypeOf, previewFor, sectionsFor, subscribeInspectorSections, type InspectorTab } from "../kernel/registry/inspectorSections";
-import { usePlayhead } from "./liveEdit";
+import { inspectorAutoPlay, useInspectorPlayback } from "../media/inspectorPlayback";
 import { keyOf } from "../shortcuts/keymap";
 import { StatusPill } from "../canvas/status/StatusPill";
 import { statusUiFor } from "../canvas/status/statusUi";
@@ -145,6 +145,7 @@ export function InspectorPanel() {
   const adjustOpen = useApp((s) => s.adjustOpen);
   const fullscreen = useApp((s) => s.fullscreen !== null);
   const onCanvas = useApp((s) => s.view === "canvas"); // the canvas stays mounted-hidden under every tab (I9): its Inspector must not keep decoding + driving the playhead behind the Library pane (review round)
+  const playback = useInspectorPlayback(); // kernel.inspectorPlayback: "play" = select plays a video (today), "still" = the poster until a click
   // YIELD POLICY (user smoke, 2026-09-05): the preview keeps playing under a card's hover preview — unmounting it
   // restarted the clip every time the mouse crossed a card. It yields only to a surface that REPLACES it: the
   // fullscreen viewer.
@@ -284,8 +285,8 @@ export function InspectorPanel() {
                     surface="canvas.inspector"
                     yieldSlot={fullscreen || !onCanvas}
                     stampDuration
-                    followSeek
-                    onTime={usePlayhead.getState().setT}
+                    clock="inspector"
+                    autoPlay={inspectorAutoPlay(playback)}
                     onDoubleClick={() => void run("media.fullscreen", { nodeId: node.id })}
                     className="insp-media"
                   />

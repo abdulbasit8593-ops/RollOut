@@ -46,7 +46,12 @@ export function useClockEvery(clock: ReadClock, stepSec: number): ClockSample {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-export function useClockDom<E extends Element>(clock: ReadClock, ref: RefObject<E | null>, write: (el: E, f: Readonly<ClockFrame>) => void): void {
+/**
+ * `deps`: what else re-runs the first write and the subscription — pass what decides whether the element is
+ * mounted (an element rendered conditionally mounts after the first effect ran) and what `write` reads that is
+ * not in the frame (the element is redrawn at once when it changes, not only at the next publish).
+ */
+export function useClockDom<E extends Element>(clock: ReadClock, ref: RefObject<E | null>, write: (el: E, f: Readonly<ClockFrame>) => void, deps: readonly unknown[] = []): void {
   const writeRef = useRef(write);
   writeRef.current = write;
   useEffect(() => {
@@ -54,5 +59,6 @@ export function useClockDom<E extends Element>(clock: ReadClock, ref: RefObject<
     if (!el) return;
     writeRef.current(el, clock.get());
     return clock.subscribe((f) => writeRef.current(el, f));
-  }, [clock, ref]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clock, ref, ...deps]);
 }

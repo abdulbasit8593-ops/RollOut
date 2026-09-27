@@ -6,12 +6,14 @@
  * `data.sequenceId`, so this file never names that plugin) — with the card's
  * captions as a lane and a row of tabs for this canvas's sequences. The
  * INSPECTOR is the player: while a card's own sequence shows, the strip's
- * playhead follows the Inspector's playback and a click on the ruler seeks
- * it. Ctrl+R shows / hides the strip; while it shows, the dock toolbar makes
+ * playhead line reads the Inspector clock (in timeline seconds), the
+ * Inspector's pause / seek / ended each commit the strip's transport once,
+ * and a seek on the strip asks the Inspector to seek (inspectorSync.ts).
+ * Ctrl+R shows / hides the strip; while it shows, the dock toolbar makes
  * room (CSS). It renders only on the Canvas tab, and it sets the Studio
  * store's active document while it shows.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
 import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
@@ -28,8 +30,9 @@ import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { displayName } from "../../canvas/displayName";
 import { formatDuration } from "../../utils/format";
 import { promptDialog } from "../../ui/dialogs";
-import { usePlayhead } from "../../inspector/liveEdit";
-import { dropTransientDocs, seekTo, useTimeline } from "./timeline/store";
+import { clocks } from "../../kernel/media/playClock";
+import { askInspectorSeek, followInspector, stripLineClock, stripMapping } from "./inspectorSync";
+import { dropTransientDocs, seekTo, setLivePlayheadSource, useTimeline } from "./timeline/store";
 import { docDuration, mainTrack, type Clip, type TimelineDoc } from "./timeline/model";
 import { TimelineEditor } from "./timeline/TimelineEditor";
 import { poolDropSink } from "./timeline/poolDrag";
@@ -174,32 +177,39 @@ export function CanvasTimelinePanel() {
     return () => el.removeEventListener("bcv:card-drop", onDrop);
   }, [open, active]);
 
-  // THE INSPECTOR IS THE PLAYER: a card's own sequence follows the Inspector's playhead (source seconds → timeline seconds
-  // through the card's clip), and a seek on the strip's ruler asks the Inspector to seek. A guard stops the echo.
-  const syncing = useRef(false);
+  // THE INSPECTOR IS THE PLAYER: a card's own sequence follows the Inspector clock (source seconds → timeline seconds
+  // through the card's clip). Events commit the transport once each; the line reads the clock; a strip seek asks back
+  const syncOn = open && onCanvas && !!ownCard && !!active && inspectorOpen;
+  const syncClip = syncOn && active && ownCard ? ownClip(active, ownCard) : null;
+  const clipKey = syncClip ? `${syncClip.startSec}|${syncClip.inSec}|${syncClip.speed}` : null;
+  const stripMap = useMemo(() => {
+    if (!clipKey) return null;
+    const [startSec, inSec, speed] = clipKey.split("|").map(Number);
+    return stripMapping({ startSec, inSec, speed });
+  }, [clipKey]);
+  const activeDocId = active?.id ?? null;
   useEffect(() => {
-    if (!open || !onCanvas || !ownCard || !active || !inspectorOpen) return;
-    const clip = ownClip(active, ownCard);
-    if (!clip) return;
-    const toTimeline = (src: number) => clip.startSec + Math.max(0, src - clip.inSec) / Math.max(0.01, clip.speed);
-    const toSource = (tl: number) => clip.inSec + Math.max(0, tl - clip.startSec) * clip.speed;
-    const un1 = usePlayhead.subscribe((s, prev) => {
-      if (s.t === prev.t) return;
-      const tl = toTimeline(s.t);
-      if (Math.abs(useTimeline.getState().transport.playheadSec - tl) < 0.03) return;
-      syncing.current = true;
-      seekTo(tl);
-      syncing.current = false;
+    if (!stripMap || !ownCard || !activeDocId) return;
+    return followInspector(clocks.inspector, ownCard, stripMap, (tl) => seekTo(tl, activeDocId));
+  }, [stripMap, ownCard, activeDocId]);
+  const lineClock = useMemo(() => (stripMap && ownCard ? stripLineClock(clocks.inspector, ownCard, stripMap) : null), [stripMap, ownCard]);
+  // while the Inspector plays the card, "the playhead now" (a split, a snap, studio.getState) is the clock's, not the last commit
+  useEffect(() => {
+    if (!lineClock || !activeDocId) return;
+    return setLivePlayheadSource({
+      docId: activeDocId,
+      read: () => {
+        const f = lineClock.clock.get();
+        return f.playing && f.sourceId === lineClock.sourceId ? f.t : null;
+      },
     });
-    const un2 = useTimeline.subscribe((s, prev) => {
-      if (syncing.current || s.transport.playheadSec === prev.transport.playheadSec || s.transport.playing) return;
-      usePlayhead.getState().requestSeek(toSource(s.transport.playheadSec));
-    });
-    return () => {
-      un1();
-      un2();
-    };
-  }, [open, onCanvas, ownCard, active, inspectorOpen]);
+  }, [lineClock, activeDocId]);
+  const onStripSeek = useCallback(
+    (tl: number) => {
+      if (stripMap && ownCard) askInspectorSeek(clocks.inspector, ownCard, stripMap, tl);
+    },
+    [stripMap, ownCard],
+  );
 
   // the words come back as the SAME array object the transcript card holds — a stable subscription (EMPTY when none)
   const originId = active?.origin?.nodeId ?? null;
@@ -224,7 +234,6 @@ export function CanvasTimelinePanel() {
 
   // which card holds the origin card's words: folded once per structure change (a primitive); the words themselves are
   // that card's own array, read through its data
-  const activeDocId = active?.id ?? null;
   const wordsOwner = useStructureDerived(
     (nodes) => {
       if (!originId || !activeDocId) return null;
@@ -271,7 +280,7 @@ export function CanvasTimelinePanel() {
       </div>
       {active ? (
         <div className="canvas-tl-body">
-          <TimelineEditor doc={active} variant="canvas" captions={captions} onNewSequence={newSequence} />
+          <TimelineEditor doc={active} variant="canvas" captions={captions} onNewSequence={newSequence} lineClock={lineClock} onSeek={lineClock ? onStripSeek : undefined} />
         </div>
       ) : (
         <div className="lib-note canvas-tl-empty">Click a video or audio card — its timeline appears here and the Inspector plays it. Right-click a video → Edit in a new sequence, or press + for an empty sequence card.</div>

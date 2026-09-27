@@ -447,10 +447,24 @@
   ONE JSON file (`src/canvas/canvasJson.ts` pack / parse,
   `workspace.exportCanvasJson` / `importCanvasJson`, a dropped `.json` on
   the canvas imports, `importCanvasDoc` gives it a NEW id); PLAYBACK RULE:
-  nothing subscribes React to `transport.playheadSec` per frame — the
+  a playhead is a CLOCK (`src/kernel/media/playClock.ts`: `clocks.inspector`
+  / `transport` / `hover`), never React state and never a store written per
+  frame; nothing subscribes React to `transport.playheadSec` per frame — the
   editor / the player write the playhead line, the lit caption, the
-  follow-scroll and the readout from `useTimeline.subscribe` (a coarse
-  quarter-second selector is the most a component may take); ONE DRIVER:
+  follow-scroll and the readout by hand (`useClockDom`, or a store
+  subscription that fires on seeks only; `useClockEvery(0.25)` / a coarse
+  quarter-second selector is the most a component may take); the ONE loop
+  over a playing element is `attachPlaybackLoop` (rVFC, only between play
+  and pause, the trim wrap inside — `usePlayhead` is GONE); the Inspector /
+  the Library pane drive `clocks.inspector` (MediaView / AudioView
+  `clock="inspector"`; the fullscreen viewer drives none), `requestSeek` is
+  how anything else moves them, and the canvas strip syncs by EVENTS
+  (src/plugins/studio/inspectorSync.ts: the Inspector's pause / seek /
+  ended commit the transport once each, the line reads `mapClock`, a strip
+  seek asks back, no echo flag; `livePlayhead()` is "the playhead now"
+  while the Inspector plays the strip's card); `kernel.inspectorPlayback`
+  (play = select plays and loops, the default; still = the poster until a
+  click); playback pauses while the document is hidden; ONE DRIVER:
   `Preview` takes `active` and only the active Preview that claimed the
   module token ticks the transport / plays elements (the Studio's on the
   Studio tab, the sequence card's on the canvas) — every other mounted

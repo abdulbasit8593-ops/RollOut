@@ -13,6 +13,12 @@
  * keys when it opens and hands its handle to them, previewHandle.ts): Esc
  * closes, Ctrl+C copies an image, the `editor.*` transport keys, Ctrl+A/D
  * (+Shift) nudge In/Out.
+ *
+ * The pane's video drives the Inspector clock (`clock="inspector"` — the
+ * newest driver wins, and the canvas Inspector yields while the Library
+ * shows); the time readout and the range's playhead marker are written
+ * from that clock straight to the DOM (no React render per frame), and a
+ * click on the range asks the video to seek (`requestSeek`, "library").
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Camera, Copy, Maximize, Maximize2, RotateCcw, X, ZoomIn, ZoomOut, Volume2, VolumeX } from "lucide-react";
@@ -24,7 +30,9 @@ import { copyItemImage, takeScreenshot } from "./LibraryView";
 import { ItemMetaForm } from "./ItemMetaForm";
 import type { ClipEdit, LibraryItem } from "./types";
 import { MediaView } from "../../media/MediaView";
-import { useLiveEdit, usePlayhead } from "../../inspector/liveEdit";
+import { useLiveEdit } from "../../inspector/liveEdit";
+import { clocks } from "../../kernel/media/playClock";
+import { useClockDom } from "../../media/useClock";
 import { MAX_ZOOM, MIN_ZOOM, RangeDual, ZOOM_STEP } from "../../inspector/RangeDual";
 import { SliderRow } from "../../inspector/SliderRow";
 import { fmtTime } from "../../inspector/format";
@@ -64,7 +72,6 @@ export function ItemPreview() {
   const roots = useLibrary((s) => s.roots);
   const src = useItemSrc(item, roots);
   const live = useLiveEdit((s) => (item && s.live?.nodeId === item.id ? s.live : null));
-  const t = usePlayhead((s) => s.t);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [wantWave, setWantWave] = useState(false);
@@ -149,6 +156,18 @@ export function ItemPreview() {
     return off;
   }, [editingId]);
 
+  // the time readout: written from the Inspector clock while it names this item (the element mounts with the transport row)
+  const timeRef = useRef<HTMLSpanElement | null>(null);
+  useClockDom(
+    clocks.inspector,
+    timeRef,
+    (el, f) => {
+      const text = fmtTime(f.sourceId === editingId ? f.t : 0);
+      if (el.textContent !== text) el.textContent = text;
+    },
+    [editingId, isVideo, !!src],
+  );
+
   const nodeLike = useMemo(() => (item ? nodeLikeOf(item, src, isVideo) : null), [item, src, isVideo]);
   if (!item || !nodeLike) return null;
 
@@ -193,8 +212,7 @@ export function ItemPreview() {
             yieldSlot={fsOpen}
             muted={muted}
             videoRef={videoRef}
-            followSeek
-            onTime={usePlayhead.getState().setT}
+            clock="inspector"
             onDuration={(sec) => {
               // an item whose probe never ran (or failed) learns its length from the decoder — a background patch, as the probe's is
               if (item.durationSec === undefined || Math.abs(item.durationSec - sec) > 0.05) useLibrary.getState().updateItem(item.id, { durationSec: sec });
@@ -209,7 +227,7 @@ export function ItemPreview() {
           <>
             <div className="edit-transport">
               <span className="edit-time">
-                {fmtTime(t)} <em>/ {fmtTime(duration)}</em>
+                <span ref={timeRef} /> <em>/ {fmtTime(duration)}</em>
               </span>
               <span className="edit-io">In {fmtTime(edit.inSec)}</span>
               <span className="edit-io">Out {fmtTime(edit.outSec)}</span>
@@ -241,14 +259,14 @@ export function ItemPreview() {
               duration={duration}
               inSec={edit.inSec}
               outSec={edit.outSec}
-              playhead={t}
+              playhead={{ clock: clocks.inspector, sourceId: item.id }}
               peaks={wantWave ? peaks : null}
               zoom={zoom}
               onZoomChange={setZoom}
               follow
               onInput={({ inSec, outSec }) => liveTrim(inSec, outSec)}
               onCommit={() => commit({ ...editRef.current, ...(useLiveEdit.getState().live?.nodeId === item.id ? { inSec: useLiveEdit.getState().live!.trim?.inSec ?? editRef.current.inSec, outSec: useLiveEdit.getState().live!.trim?.outSec ?? editRef.current.outSec } : {}) })}
-              onScrub={(sec) => usePlayhead.getState().requestSeek(sec)}
+              onScrub={(sec) => clocks.inspector.requestSeek(sec, "library")}
             />
             <SliderRow
               label="Speed"

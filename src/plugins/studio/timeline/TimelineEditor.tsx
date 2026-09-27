@@ -48,7 +48,8 @@ import { fmtTime } from "../../../inspector/format";
 import { STRIP_SURFACE, TIMELINE_SURFACE } from "./surfaces";
 import { manifest } from "../manifest";
 import { clipDuration, clipEnd, cutPoints, docDuration, snapTo, type Clip, type TimelineDoc, type Track } from "./model";
-import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, seekTo, useTimeline } from "./store";
+import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, livePlayhead, seekTo, useTimeline } from "./store";
+import type { ReadClock } from "../../../kernel/media/playClock";
 import { ExportButton, LayoutButton } from "../topActions";
 
 const HEADER_W = 148;
@@ -80,11 +81,16 @@ export interface TimelineEditorProps {
   onNewSequence?: () => void;
   /** 2026-09-17: the words of the sequence's card, drawn as a lane above the tracks (the spoken one lit; click seeks) */
   captions?: readonly { text: string; start: number; end: number }[];
+  /** the canvas strip: while this clock plays `sourceId`, the playhead line (the lit caption, the follow-scroll) reads it —
+   *  the Inspector clock in timeline seconds; the committed transport moves the line otherwise */
+  lineClock?: { clock: ReadClock; sourceId: string } | null;
+  /** every change of the committed playhead while the transport is not playing (a ruler click, a scrub, a key) — the strip asks the Inspector to follow */
+  onSeek?: (sec: number) => void;
 }
 
 const CAPTIONS_H = 30;
 
-export function TimelineEditor({ doc, variant = "studio", onNewSequence, captions }: TimelineEditorProps) {
+export function TimelineEditor({ doc, variant = "studio", onNewSequence, captions, lineClock, onSeek }: TimelineEditorProps) {
   const myTab = variant === "canvas" ? "canvas" : TAB_ID; // the tab this editor belongs to — its drop sink lives only while that tab shows
   const keySurface = variant === "canvas" ? STRIP_SURFACE : TIMELINE_SURFACE; // the toolbar's Undo / Redo undo THIS timeline's history, whatever was clicked last
   const visible = useApp((s) => s.view === myTab);
@@ -94,7 +100,7 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
   // re-render of the lanes each time is what dropped the Studio to a few frames a second. The line, the lit caption and the
   // follow-scroll are written by hand from a store subscription; handlers read the playhead at gesture time.
   const hoverSec = useTimeline((s) => s.transport.hoverSec);
-  const playheadNow = () => useTimeline.getState().transport.playheadSec;
+  const playheadNow = () => livePlayhead(); // the committed playhead, or the Inspector's live one while it plays the strip's card
   const lanesRef = useRef<HTMLDivElement | null>(null);
   const headsRef = useRef<HTMLDivElement | null>(null);
   const playheadRef = useRef<HTMLDivElement | null>(null);
@@ -256,11 +262,15 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
     return () => ro.disconnect();
   }, []);
 
-  // the playhead line, the lit caption word and the follow-scroll: one subscription, no React render
+  // the playhead line, the lit caption word and the follow-scroll: written by hand, no React render — from the committed
+  // transport (a store subscription: it changes on seeks, not per frame of the Inspector) and, on the canvas strip, from
+  // the Inspector clock while it plays the card (lineClock)
   const captionsRef = useRef<HTMLDivElement | null>(null);
   const litRef = useRef(-1);
+  const onSeekRef = useRef(onSeek);
+  onSeekRef.current = onSeek;
   useEffect(() => {
-    const apply = (sec: number) => {
+    const apply = (sec: number, playing = useTimeline.getState().transport.playing) => {
       const ph = playheadRef.current;
       if (ph) ph.style.left = `${sec * pxPerSec}px`;
       const lane = captionsRef.current;
@@ -285,18 +295,31 @@ export function TimelineEditor({ doc, variant = "studio", onNewSequence, caption
         }
       }
       const el = lanesRef.current;
-      if (el && useTimeline.getState().transport.playing) {
+      if (el && playing) {
         const x = sec * pxPerSec;
         if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = Math.max(0, x - 60);
       }
     };
     litRef.current = -1;
-    apply(playheadNow());
-    return useTimeline.subscribe((s, prev) => {
-      if (s.transport.playheadSec !== prev.transport.playheadSec) apply(s.transport.playheadSec);
+    const lc = lineClock ?? null;
+    const f0 = lc?.clock.get();
+    apply(f0 && f0.playing && f0.sourceId === lc!.sourceId ? f0.t : playheadNow());
+    const offStore = useTimeline.subscribe((s, prev) => {
+      if (s.transport.playheadSec === prev.transport.playheadSec) return;
+      apply(s.transport.playheadSec);
+      if (!s.transport.playing) onSeekRef.current?.(s.transport.playheadSec);
     });
+    const offClock = lc
+      ? lc.clock.subscribe((f) => {
+          if (f.playing && f.sourceId === lc.sourceId) apply(f.t, true);
+        })
+      : null;
+    return () => {
+      offStore();
+      offClock?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pxPerSec, captions, doc.id]);
+  }, [pxPerSec, captions, doc.id, lineClock]);
 
   /* ------------------------------------------------------------ pointer gestures */
 

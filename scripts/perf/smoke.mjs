@@ -47,7 +47,6 @@ const N = 32; // the smallest seed that holds every node type (the 4th batch is 
  * A step that fixes one DELETES its row here (the smoke then requires it).
  */
 const EXPECTED_FAIL = {
-  "playback:inspector-store-writes": { step: "M8", reason: "MediaView's rAF writes usePlayhead.setT every frame while the Inspector plays (about 150 store writes a second); the Inspector clock writes none" },
 };
 
 /* ------------------------------------------------------------------ args */

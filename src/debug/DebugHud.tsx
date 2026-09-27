@@ -144,7 +144,7 @@ export function DebugHud() {
         </button>
       </div>
       <div className="hud-row">
-        <Cell label="store/s" value={String(snap.storeUpdates)} t={tone(snap.storeUpdates, 80, 150)} title="store updates in the last second — the canvas store, the Inspector playhead and the Studio timeline (a drag makes ~60; more is a re-render storm)" />
+        <Cell label="store/s" value={String(snap.storeUpdates)} t={tone(snap.storeUpdates, 80, 150)} title="store updates in the last second — the canvas store and the Studio timeline; a playing Inspector adds none (its playhead is a clock) (a drag makes ~60; more is a re-render storm)" />
         <Cell label="events/s" value={String(snap.hubEvents)} t={tone(snap.hubEvents, 40, 80)} title="event hub deliveries in the last second" />
         <Cell label="saves" value={String(snap.saves)} t={tone(snap.saves, 1, 2)} title="autosaves in the last second" />
         <Cell label="heap" value={snap.heapMb ? `${Math.round(snap.heapMb)}MB` : "n/a"} t={tone(snap.heapMb, 800, 1500)} title="JS heap in use" />

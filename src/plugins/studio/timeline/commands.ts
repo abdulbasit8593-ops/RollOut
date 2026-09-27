@@ -38,7 +38,7 @@ import {
   type TimelineDoc,
 } from "./model";
 import * as ops from "./ops";
-import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, resolveDoc, seekTo, useTimeline, openSubComposition, closeSubComposition } from "./store";
+import { DEFAULT_PX_PER_SEC, MAX_PX_PER_SEC, MIN_PX_PER_SEC, applyEdit, clipUnderPlayhead, docOf, initTimelines, livePlayhead, resolveDoc, seekTo, useTimeline, openSubComposition, closeSubComposition } from "./store";
 import { captureFrame } from "./capture";
 import { AdjustPatchSchema } from "../../../media/grade/schema";
 import { allPropsOf, applicablePatch, mergePatches, usePropClipboard, type CopiedProp } from "./propClipboard";
@@ -74,7 +74,7 @@ function requireTrack(doc: TimelineDoc, id: string) {
   return t;
 }
 
-const playhead = () => useTimeline.getState().transport.playheadSec;
+const playhead = () => livePlayhead(); // the committed playhead, or the live one while another clock plays the document (the canvas strip)
 
 export function registerTimelineCommands(ctx: PluginContext): void {
   const edit = (id: string | undefined, op: (d: TimelineDoc) => TimelineDoc) => applyEdit(resolveDoc(id).id, op);
@@ -113,11 +113,11 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       const doc = s.activeId ? s.docs.find((d) => d.id === s.activeId) : undefined;
       return {
         sequenceId: doc?.id ?? null,
-        playheadSec: s.transport.playheadSec,
+        playheadSec: livePlayhead(),
         playing: s.transport.playing,
         rate: s.transport.rate,
         selection: s.selection,
-        underPlayhead: doc ? resolveAt(doc, s.transport.playheadSec).map((a) => ({ clipId: a.clip.id, trackId: a.track.id, sourceSec: round(a.sourceSec) })) : [],
+        underPlayhead: doc ? resolveAt(doc, livePlayhead()).map((a) => ({ clipId: a.clip.id, trackId: a.track.id, sourceSec: round(a.sourceSec) })) : [],
         tool: s.view.tool,
         pxPerSec: s.view.pxPerSec,
       };
@@ -985,7 +985,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       await initTimelines();
       const s = useTimeline.getState();
       const doc = s.activeId ? s.docs.find((d) => d.id === s.activeId) : undefined;
-      const cur = s.transport.playheadSec;
+      const cur = livePlayhead();
       let next = cur;
       if (at !== undefined) next = at;
       else if (deltaFrames !== undefined) next = cur + deltaFrames * frameStep(doc ?? { fps: 30 });
