@@ -16,9 +16,9 @@ import type { PluginMedia } from "../src/kernel/plugins/context";
 import type { MediaHandle } from "../src/kernel/protocol/media";
 
 const NODES: PoolNode[] = [
-  { id: "v1", type: "genVideo", data: { status: "ready", name: "Sunset take 3", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", durationSec: 8 } },
-  { id: "a1", type: "asset", data: { status: "ready", kind: "video", name: "beach.mp4", path: "C:/clips/beach.mp4", durationSec: 12.4 } },
-  { id: "x1", type: "genVideo", data: { status: "generating", blobKey: "genvid:x1" } },
+  { id: "v1", type: "genVideo", data: { name: "Sunset take 3", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", durationSec: 8 } },
+  { id: "a1", type: "asset", data: { kind: "video", name: "beach.mp4", path: "C:/clips/beach.mp4", durationSec: 12.4 } },
+  { id: "x1", type: "genVideo", data: {} }, // still generating: no bytes yet
 ];
 
 describe("the Studio feed (P9.1, L1/L9)", () => {
@@ -28,7 +28,7 @@ describe("the Studio feed (P9.1, L1/L9)", () => {
       ["v1", "genVideo", "Sunset take 3"],
       ["a1", "asset", "beach.mp4"],
     ]);
-    expect(readyVideoPool([{ id: "n9", type: "genVideo", data: { status: "ready", blobKey: "genvid:n9" } }])[0].name).toBe("n9");
+    expect(readyVideoPool([{ id: "n9", type: "genVideo", data: { blobKey: "genvid:n9" } }])[0].name).toBe("n9");
   });
 
   it("MediaService.pool(): [] when unwired; the live entries through the injected provider; configure() can wire it later", () => {
@@ -145,7 +145,7 @@ describe("the Studio plugin", () => {
   it("review round: range selection spans in pool order from the last click; a missing anchor falls back to single-select", async () => {
     const st = await import("../src/plugins/studio/store");
     st.resetStudioForTests();
-    const four: PoolNode[] = ["r1", "r2", "r3", "r4"].map((id) => ({ id, type: "genVideo", data: { status: "ready", blobKey: `genvid:${id}` } }));
+    const four: PoolNode[] = ["r1", "r2", "r3", "r4"].map((id) => ({ id, type: "genVideo", data: { blobKey: `genvid:${id}` } }));
     st.useStudio.setState({ pool: readyVideoPool(four) });
     const sel = () => st.useStudio.getState().selected;
     st.useStudio.getState().select("r2");
@@ -168,7 +168,7 @@ describe("the I11 gate — generate → Studio → canvas → Library → Studio
     const { createUrlCache } = await import("../src/kernel/media/urlCache");
     const { createEventHub } = await import("../src/kernel/events/hub");
     const N = 12;
-    const nodes: PoolNode[] = Array.from({ length: N }, (_, k) => ({ id: `g${k}`, type: "genVideo", data: { status: "ready", name: `clip ${k}`, blobKey: `genvid:g${k}`, posterKey: `poster:genvid:g${k}`, durationSec: 8 } }));
+    const nodes: PoolNode[] = Array.from({ length: N }, (_, k) => ({ id: `g${k}`, type: "genVideo", data: { name: `clip ${k}`, blobKey: `genvid:g${k}`, posterKey: `poster:genvid:g${k}`, durationSec: 8 } }));
     const reads: string[] = [];
     const cache = createUrlCache(
       {
@@ -224,7 +224,7 @@ describe("the I11 gate — generate → Studio → canvas → Library → Studio
 describe("sequence playback", () => {
   const PLAY_NODES: PoolNode[] = [
     ...NODES,
-    { id: "g1", type: "genVideo", data: { status: "ready", name: "gone clip", blobKey: "gone" } }, // bytes deleted — url resolves null
+    { id: "g1", type: "genVideo", data: { name: "gone clip", blobKey: "gone" } }, // bytes deleted — url resolves null
   ];
 
   afterEach(async () => {
@@ -466,7 +466,7 @@ describe("view.revealNode (L4)", () => {
     registerCoreCommands(bus);
     bus.setHooks({ availability: () => ({ projectOpen: true, canvasOpen: true }) });
     canvasStore.getState().loadDoc({ schemaVersion: SCHEMA_VERSION, id: "c-reveal", name: "r", nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 });
-    canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, { id: "rv1", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", blobKey: "genvid:rv1", name: "clip" } }] as typeof d.nodes, edges: d.edges }), { snapshot: false });
+    canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, { id: "rv1", type: "genVideo", position: { x: 0, y: 0 }, data: { blobKey: "genvid:rv1", name: "clip" } }] as typeof d.nodes, edges: d.edges }), { snapshot: false });
     expect(bus.getSpec("view.revealNode")).toMatchObject({ agentVisible: true, undo: "none", availableWhen: "canvasOpen" });
     const miss = await bus.dispatch("view.revealNode", { nodeId: "nope" });
     expect(miss).toMatchObject({ ok: false, error: { code: "NOT_FOUND", message: expect.stringContaining("nope") } });

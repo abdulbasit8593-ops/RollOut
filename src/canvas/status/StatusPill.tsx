@@ -22,7 +22,7 @@ import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle"
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { run } from "../../commands/ui";
 import { nodeStatusPresentation, type StatusGlyph, type StatusMode } from "./presentation";
-import { useNodeStatus, type LegacyRead } from "./useNodeStatus";
+import { useNodeStatus } from "./useNodeStatus";
 
 const GLYPHS: Record<Exclude<StatusGlyph, null>, Icon> = {
   clock: ClockIcon,
@@ -46,8 +46,6 @@ export interface StatusPillProps {
   nodeId: string;
   /** the node's `data.lastRun` as the caller already holds it */
   lastRun?: unknown;
-  /** what the legacy read adapter read from the node's old status word (until S8) */
-  legacy?: LegacyRead;
   hasMedia: boolean;
   mode: StatusMode;
   orphan?: "interrupted";
@@ -55,7 +53,7 @@ export interface StatusPillProps {
 }
 
 export function StatusPill(p: StatusPillProps) {
-  const view = useNodeStatus(p.nodeId, p.lastRun, { hasMedia: p.hasMedia, ...(p.orphan ? { orphan: p.orphan } : {}), ...(p.legacy ? { legacy: p.legacy } : {}) });
+  const view = useNodeStatus(p.nodeId, p.lastRun, { hasMedia: p.hasMedia, ...(p.orphan ? { orphan: p.orphan } : {}) });
   const s = nodeStatusPresentation(view, p.mode);
   if (!s.show) return null;
   const title = s.detail ? `${s.label} — ${s.detail}` : s.label;

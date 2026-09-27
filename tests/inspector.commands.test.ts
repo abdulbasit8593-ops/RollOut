@@ -278,9 +278,9 @@ describe("inspector.setTab / inspector.setAdjustTab / media.fullscreen / media.e
       canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, clip as never], edges: d.edges }), { snapshot: false });
       expect(sectionsFor({ id: "w", type: "weather.clip", data: clip.data }, "edit").map((s) => s.id)).toEqual(["trim-speed"]);
       expect((await bus.dispatch("trim.set", { nodeId: "w", inSec: 1, outSec: 3 })).ok).toBe(true); // video-only says yes
-      expect((await bus.dispatch("media.fullscreen", { nodeId: "w" })).ok).toBe(true); // no status field = showable once it has media
-      canvasStore.getState().updateNodeData("w", { status: "queued" });
-      expect((await fail("media.fullscreen", { nodeId: "w" })).code).toBe("UNSUPPORTED_NODE"); // a status it does declare is honoured
+      expect((await bus.dispatch("media.fullscreen", { nodeId: "w" })).ok).toBe(true); // usable media = showable
+      canvasStore.getState().updateNodeData("w", { unreadable: true });
+      expect((await fail("media.fullscreen", { nodeId: "w" })).code).toBe("UNSUPPORTED_NODE"); // its media facts are honoured
     } finally {
       unregisterNodeType("weather.clip");
     }

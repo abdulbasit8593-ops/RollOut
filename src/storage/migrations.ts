@@ -2,14 +2,13 @@
  * Canvas documents carry a schemaVersion so shape changes can migrate old
  * saves instead of breaking them. Today: any doc whose version differs is
  * stamped to SCHEMA_VERSION, then the unconditional normalizations below run
- * (zIndex reset, interrupted generations → failed, result seq fill, edge
- * defaults). Version-gated steps slot in at the marked line. A card's SIZE is
+ * (zIndex reset, result seq fill, edge defaults, transient keys). Version-gated steps slot in at the marked line. A card's SIZE is
  * never migrated here: a type that declares `ui.size` gets its box from its
  * manifest on every load (`normalizeNodes` in canvasStore.loadDoc — the old
  * generator widening, 320/380 → 380/440, is superseded: every generator loads
  * as its declared 440x212).
  * SCHEMA_VERSION history: 1 = first shape · 2 = interrupted-card rule + seq
- * fill · 3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no rewrite) ·
+ * fill · 3 = the card status word "cancelled" (Phase 1; stamp-only, no rewrite) ·
  * 4 = edge data.slot normalization (Phase 2 — spawnGens used to store the
  * HANDLE id, "frameFirst"/"frameLast"/"ref", where "first"/"last"/absent belongs) ·
  * 5 = provenance fields DECLARED (Phase 12: result cards may carry runId, video
@@ -49,11 +48,23 @@
  * 12 = the node status standard's fields DECLARED (rebuild step C6): any node may carry `lastRun`
  * (how its last run ended — `{ status, at, runId?, kind?, error?, code?, note?, resultNodeId?, wrote? }`,
  * written only by settleNodeRun), `needsProbe` and `unreadable` (media facts). Stamp-only like v5 / v7 /
- * v8 / v9: nothing here invents a value, and a stored `lastRun` passes through byte for byte. The old
- * status words stay until the rewriting migration moves them into `lastRun`.
+ * v8 / v9: nothing here invents a value, and a stored `lastRun` passes through byte for byte ·
+ * 13 = the status WORDS leave node data (rebuild step S8, the node status standard's rewriting
+ * migration — `rewriteStatusWords` below). TYPE-BLIND: driven by the word, never by a type id, so a
+ * switched-off plugin's cards migrate too; gated on the ORIGINAL version with the inverted gate v6 uses
+ * (docs saved by the builds between v10 and v12 are stamped 12 yet still carry old words). A word
+ * becomes a `lastRun` (queued / generating / running → interrupted; failed / error → failed with the
+ * error text MOVED — the v2 "Interrupted —" sentinel → interrupted; cancelled → cancelled; done → done
+ * with its note and result card), `needsProbe` (processing) or nothing (ready / idle — readiness is the
+ * handle's); the error word also marks the media `unreadable`. The five retired keys (status,
+ * progressPct, progressNote, lastRunAt, lastResultNodeId) leave with a recognised word, what they said
+ * moved into the lastRun. An UNKNOWN word leaves the node byte for byte (I20). A stored `lastRun` is
+ * never overwritten (its empty slots may take the moved text), so the rewrite is idempotent. The old
+ * v2 rule (in-flight cards → failed + the sentinel) is gone with it: the v13 rewrite reads those words.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
-import { INTERRUPTED_ERROR } from "../kernel/protocol/status";
+import { LastRunSchema, type LastRun, type TerminalRunStatus } from "../kernel/protocol/status";
+import { ORPHAN_ERROR } from "../kernel/runs/nodeView";
 import { getNodeType } from "../kernel/registry/nodeTypes";
 import { persistedEdge, persistedNode } from "../state/contentRev";
 
@@ -81,6 +92,83 @@ export function repairTargetHandle(targetHandle: string | null | undefined, targ
   return targetHandle;
 }
 
+/**
+ * v13: the old node status words and what each one becomes (the node status standard's migration
+ * table). PRIVATE: no other file may speak the old words — a card's live state is its run's, its
+ * outcome `lastRun`, its media's usability `needsProbe` / `unreadable`.
+ */
+type WordRule = { lastRun?: TerminalRunStatus; needsProbe?: true; unreadable?: true };
+const LEGACY_NODE_WORDS: ReadonlyMap<string, WordRule> = new Map<string, WordRule>([
+  ["queued", { lastRun: "interrupted" }],
+  ["generating", { lastRun: "interrupted" }],
+  ["running", { lastRun: "interrupted" }],
+  ["processing", { needsProbe: true }],
+  ["failed", { lastRun: "failed" }],
+  ["error", { lastRun: "failed", unreadable: true }],
+  ["cancelled", { lastRun: "cancelled" }],
+  ["done", { lastRun: "done" }],
+  ["ready", {}],
+  ["idle", {}],
+]);
+/** the v2 migration's sentinel (a failed card's error text that means the app closed mid-generation) — a private copy */
+const V2_INTERRUPTED_PREFIX = "Interrupted —";
+/** the node-data keys a recognised word takes with it (RETIRED_NODE_KEYS in the kernel's status.ts) */
+const RETIRED = ["status", "progressPct", "progressNote", "lastRunAt", "lastResultNodeId"] as const;
+
+const text = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
+
+/**
+ * One node's data with its old status word rewritten (v13). The SAME object when there is nothing to
+ * rewrite (no word, or a word this table does not know — I20). Pure and idempotent: its output carries
+ * no word, and a stored lastRun is never overwritten (only its empty slots take moved text, when it
+ * ended the way the word says).
+ */
+export function rewriteStatusWords(data: Record<string, unknown>, docAt: number): Record<string, unknown> {
+  const word = data.status;
+  if (typeof word !== "string") return data;
+  const rule = LEGACY_NODE_WORDS.get(word);
+  if (!rule) return data;
+  const out: Record<string, unknown> = { ...data };
+  for (const k of RETIRED) delete out[k];
+  if (rule.needsProbe) out.needsProbe = true;
+  if (rule.unreadable) out.unreadable = true;
+  if (!rule.lastRun) return out;
+
+  const at = typeof data.lastRunAt === "number" && Number.isFinite(data.lastRunAt) ? data.lastRunAt : Number.isFinite(docAt) ? docAt : 0;
+  const error = text(data.error);
+  let status: TerminalRunStatus = rule.lastRun;
+  // what the word's row moves out of the retired keys (and `error`) into the outcome
+  const moved: Partial<LastRun> = {};
+  let movesError = false;
+  if (status === "interrupted") moved.error = ORPHAN_ERROR;
+  if (status === "failed") {
+    if (error?.startsWith(V2_INTERRUPTED_PREFIX)) status = "interrupted";
+    moved.error = error ?? "failed";
+    movesError = error !== undefined;
+  }
+  if (status === "done") {
+    const note = text(data.progressNote);
+    const resultNodeId = text(data.lastResultNodeId);
+    if (note) moved.note = note;
+    if (resultNodeId) moved.resultNodeId = resultNodeId;
+  }
+
+  if (data.lastRun === undefined) {
+    out.lastRun = { status, at, ...moved };
+    if (movesError) delete out.error; // MOVED, never lost
+    return out;
+  }
+  // a stored outcome wins: never overwritten — its EMPTY slots take the moved text when it ended the same way
+  const stored = LastRunSchema.safeParse(data.lastRun);
+  if (stored.success && stored.data.status === status) {
+    const filled: LastRun = { ...stored.data };
+    for (const k of ["note", "resultNodeId", "error"] as const) if (filled[k] === undefined && moved[k] !== undefined) filled[k] = moved[k];
+    if (JSON.stringify(filled) !== JSON.stringify(stored.data)) out.lastRun = filled;
+    if (movesError && filled.error === error) delete out.error;
+  }
+  return out;
+}
+
 export function migrateDoc(doc: CanvasDoc): CanvasDoc {
   let out = doc;
   // v6 (FP1-1): the generator rename — MUST run before the version stamp
@@ -93,6 +181,19 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
     out = {
       ...out,
       nodes: out.nodes.map((n) => (n.type === "imageGen" || n.type === "videoGen" ? { ...n, type: `flow.${n.type}` } : n)),
+    };
+  }
+  // v13 (rebuild step S8): the status words leave node data — BEFORE the stamp, gated on the ORIGINAL
+  // version with the same inverted gate (a doc that does not positively declare v13+ is rewritten).
+  if (!(typeof out.schemaVersion === "number" && out.schemaVersion >= 13)) {
+    const docAt = typeof out.updatedAt === "number" ? out.updatedAt : 0;
+    out = {
+      ...out,
+      nodes: out.nodes.map((n) => {
+        if (!n.data || typeof n.data !== "object") return n;
+        const data = rewriteStatusWords(n.data as Record<string, unknown>, docAt);
+        return data === n.data ? n : { ...n, data };
+      }),
     };
   }
   // if (out.schemaVersion === 1) { out = migrateV1toV2(out); }
@@ -114,16 +215,6 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
       let next = n.zIndex ? { ...n, zIndex: 0 } : n;
       // results saved before stable ordering get seq by original array order
       const isResult = next.type === "genImage" || next.type === "genVideo";
-      // v2: "queued"/"generating" can only be true while the app is running.
-      // Finding one at load time means the app closed mid-generation — the
-      // job is gone, so the card loads as failed instead of spinning forever.
-      const st = (next.data as { status?: string } | undefined)?.status;
-      if (isResult && (st === "queued" || st === "generating")) {
-        next = {
-          ...next,
-          data: { ...next.data, status: "failed", error: INTERRUPTED_ERROR },
-        };
-      }
       const d = next.data as { seq?: number } | undefined;
       if (isResult && typeof d?.seq !== "number") {
         next = { ...next, data: { ...next.data, seq: seqFill } };

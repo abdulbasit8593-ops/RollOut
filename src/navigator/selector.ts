@@ -14,10 +14,9 @@
  * the one `displayName(node)`; an EMPTY generator is flagged so the panel
  * draws it muted. The status dot (the node status standard) is NOT decided
  * here: a row carries what the dot needs — whether the type shows a status
- * at all (`hasStatus`, from the manifest), the node's `lastRun`, and what the
- * legacy read adapter read from an old status word — and the row's dot
- * subscribes to that ONE node's run (useNodeStatus). A row never carries the
- * raw status word.
+ * at all (`hasStatus`, from the manifest) and the node's `lastRun` — and the
+ * row's dot subscribes to that ONE node's run (useNodeStatus). There is no
+ * status word in node data (SCHEMA_VERSION 13 moved the old ones).
  *
  * Budget (spec §4): ≤ 2 ms for 500 nodes — `model.ms` says what it cost;
  * the panel logs a debug line when it is over.
@@ -26,7 +25,6 @@ import { displayName } from "../canvas/displayName";
 import { getNodeType } from "../kernel/registry/nodeTypes";
 import { handleOf } from "../kernel/media/pool";
 import { statusUiFor } from "../canvas/status/statusUi";
-import { readLegacyStatus, type LegacyRead } from "../canvas/status/useNodeStatus";
 import type { StatusMode } from "../canvas/status/presentation";
 
 export interface NavNode {
@@ -66,8 +64,6 @@ export interface NavRow {
   hasMedia: boolean;
   /** the node's data.lastRun, as stored (validated where it is read) */
   lastRun?: unknown;
-  /** what the legacy read adapter read from an old status word (until the S8 migration) */
-  legacy?: LegacyRead;
   /** lowercase: name + prompt + type + file name — the search runs over this, never over React */
   haystack: string;
 }
@@ -121,7 +117,6 @@ function build(nodes: readonly NavNode[], edges: readonly NavEdge[]): NavModel {
     const text = typeof d.text === "string" ? d.text : "";
     const sui = statusUiFor(type);
     const hasStatus = sui.pill !== "none";
-    const legacy = hasStatus ? readLegacyStatus(d) : undefined;
     const row: NavRow = {
       id: n.id,
       type,
@@ -137,7 +132,6 @@ function build(nodes: readonly NavNode[], edges: readonly NavEdge[]): NavModel {
       ...(sui.orphan ? { orphan: sui.orphan } : {}),
       hasMedia: handleOf(d as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null,
       ...(d.lastRun !== undefined ? { lastRun: d.lastRun } : {}),
-      ...(legacy ? { legacy } : {}),
       haystack: `${dn.text} ${prompt} ${type} ${file} ${text}`.toLowerCase(),
     };
     byId.set(n.id, row);

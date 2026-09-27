@@ -32,7 +32,7 @@
  * a flex child refuses to shrink below its content and the panel grows off
  * screen instead of scrolling.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { X } from "lucide-react";
 import { SlidersIcon } from "@phosphor-icons/react/dist/csr/Sliders";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
@@ -55,7 +55,6 @@ import { inspectorAutoPlay, useInspectorPlayback } from "../media/inspectorPlayb
 import { keyOf } from "../shortcuts/keymap";
 import { StatusPill } from "../canvas/status/StatusPill";
 import { statusUiFor } from "../canvas/status/statusUi";
-import { readLegacyStatus } from "../canvas/status/useNodeStatus";
 import { handleOf } from "../kernel/media/pool";
 
 const asComponent = (c: unknown): ComponentType<{ nodeId: string }> | null => (typeof c === "function" ? (c as ComponentType<{ nodeId: string }>) : null);
@@ -67,13 +66,11 @@ const ADJUST_W = 320;
 /** The header's status: the one pill, inline, in "always" mode — only for a type whose manifest shows a status. */
 function InspectorStatus({ nodeId, type, data }: { nodeId: string; type: string | undefined; data: Record<string, unknown> }) {
   const sui = statusUiFor(type);
-  const legacy = useMemo(() => readLegacyStatus(data), [data]); // the legacy read adapter (until the S8 migration)
   if (sui.pill === "none") return null;
   return (
     <StatusPill
       nodeId={nodeId}
       lastRun={data.lastRun}
-      {...(legacy ? { legacy } : {})}
       hasMedia={handleOf(data as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null}
       mode="always"
       {...(sui.orphan ? { orphan: sui.orphan } : {})}

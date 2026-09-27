@@ -20,8 +20,8 @@ const video = { id: "v1", type: "genVideo", data: { status: "ready", blobKey: "g
 
 describe("media readiness is a fact, not a word (the status standard R5, rebuild step S4b)", () => {
   const card = (type: string, data: Record<string, unknown>) => ({ id: "n", type, data });
-  it("isMediaReady = a handle + no needsProbe + not unreadable; the legacy branch lets an old in-flight word veto until S8", () => {
-    // the facts (no status word at all — how S5-S7 writers leave a card)
+  it("isMediaReady = a handle + no needsProbe + not unreadable; a status word neither vetoes nor grants (the legacy branch is gone with SCHEMA_VERSION 13)", () => {
+    // the facts
     expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4" }))).toBe(true);
     expect(isMediaReady(card("genImage", { blobKey: "genimg:x" }))).toBe(true);
     expect(isMediaReady(card("asset", { kind: "video", path: "blob:s", ephemeral: true }))).toBe(true);
@@ -29,13 +29,11 @@ describe("media readiness is a fact, not a word (the status standard R5, rebuild
     expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", unreadable: true }))).toBe(false);
     expect(isMediaReady(card("asset", { kind: "video" }))).toBe(false); // names no bytes
     expect(isMediaReady(card("asset", { kind: "video", path: "" }))).toBe(false);
-    // the legacy words (until S8): only the ready word lets the facts decide
-    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", status: "ready" }))).toBe(true);
-    for (const w of ["processing", "error", "queued", "generating", "failed", "cancelled", "idle", "some-plugin-word"]) {
-      expect(isMediaReady(card("genVideo", { blobKey: "genvid:x", status: w })), w).toBe(false);
+    // a word (a plugin's own data now — the migration moved every old one) is not read at all: the facts decide
+    for (const w of ["processing", "error", "queued", "generating", "failed", "ready", "some-plugin-word"]) {
+      expect(isMediaReady(card("genVideo", { blobKey: "genvid:x", status: w })), w).toBe(true);
+      expect(isMediaReady(card("genVideo", { status: w })), `${w} without bytes`).toBe(false);
     }
-    expect(isMediaReady(card("genVideo", { status: "ready" }))).toBe(false); // the word alone never made media usable
-    expect(isMediaReady(card("asset", { kind: "video", path: "C:/a.mp4", status: "ready", unreadable: true }))).toBe(false);
     // settled = the facts without the handle (a mirrored sound card may draw its source's bytes)
     expect(isMediaSettled({ kind: "audio" })).toBe(true);
     expect(isMediaSettled({ needsProbe: true })).toBe(false);
@@ -47,7 +45,7 @@ describe("media readiness is a fact, not a word (the status standard R5, rebuild
     expect(isReadyImage(card("asset", { kind: "image", path: "C:/a.png" }))).toBe(true);
     expect(isReadyImage(card("asset", { kind: "image", path: "C:/a.png", unreadable: true }))).toBe(false);
     expect(isReadyAudio(card("py.audio", { kind: "audio", blobKey: "genvid:v1" }))).toBe(true); // no word needed
-    expect(isReadyAudio(card("py.audio", { kind: "audio", status: "ready" }))).toBe(false); // mirrors nothing yet
+    expect(isReadyAudio(card("py.audio", { kind: "audio" }))).toBe(false); // mirrors nothing yet
     expect(isReadyAudio(card("asset", { kind: "audio", path: "C:/s.wav", needsProbe: true }))).toBe(false);
   });
 });

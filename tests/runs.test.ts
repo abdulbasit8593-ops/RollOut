@@ -798,7 +798,7 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     expect(runRegistry.getRuns().recent.find((r) => r.kind === "gen.video")?.status).toBe("cancelled");
   });
 
-  it("a cancelled card survives reload unchanged — the stale-card rule only rewrites queued/generating", () => {
+  it("a cancelled card survives reload as a cancelled lastRun; a generating one a closed app left loads interrupted (the v13 rewrite)", () => {
     const doc = emptyDoc("c-mig");
     doc.schemaVersion = 3; // a v3 document (the gate names it) — the stamp-to-current branch runs too
     doc.nodes = [
@@ -807,11 +807,11 @@ describe("runs adopted end to end — engine, cards, probes (P4.4, F4/F8/F10)", 
     ] as CanvasDoc["nodes"];
     const out = migrateDoc(doc);
     expect(out.schemaVersion).toBe(SCHEMA_VERSION);
-    const byId = (id: string) => out.nodes.find((n) => n.id === id)!.data as { status: string; error?: string };
-    expect(byId("g1")).toMatchObject({ status: "cancelled" });
+    const byId = (id: string) => out.nodes.find((n) => n.id === id)!.data as { status?: string; error?: string; lastRun?: { status: string; error?: string } };
+    expect(byId("g1").lastRun).toMatchObject({ status: "cancelled" });
     expect(byId("g1").error).toBeUndefined();
-    expect(byId("g2").status).toBe("failed");
-    expect(byId("g2").error).toContain("Interrupted");
+    expect(byId("g2").lastRun).toMatchObject({ status: "interrupted", error: "The app closed before this finished." });
+    for (const id of ["g1", "g2"]) expect(byId(id), id).not.toHaveProperty("status");
   });
 
   it("every ingest probe is an ingest.probe run: not cancellable, finishes with the probe outcome; ingestStats reports the depth", async () => {

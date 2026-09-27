@@ -982,8 +982,9 @@ async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
 /* ------------------------------------------------------------------ main */
 
 /**
- * The node status standard (S4a): a card's status is read per node through ONE presentation. A legacy "failed"
- * word on a result card shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot
+ * The node status standard (S4a): a card's status is read per node through ONE presentation. A failed outcome
+ * (`lastRun`, what the one terminal writer or the SCHEMA_VERSION 13 migration writes — node data holds no status
+ * word since S8) on a result card shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot
  * (danger, never animated); a live run on the card moves the pill Queued -> "{verb} 42%" with its bar and the
  * status bar's chip "1 queued" -> "1 running", and the chip leaves when the run ends. Restores the card's data.
  */
@@ -991,9 +992,9 @@ async function checkStatus(id) {
   const J = JSON.stringify(id);
   await clearSelection();
   await placeNode(id, 160, 90, 1);
-  const before = await H.evaluate(`(() => { const d = window.__smoke.store.getState().nodes.find((n) => n.id === ${J}).data; return { status: d.status ?? null, error: d.error ?? null }; })()`);
+  const before = await H.evaluate(`(() => { const d = window.__smoke.store.getState().nodes.find((n) => n.id === ${J}).data; return { lastRun: d.lastRun ?? null }; })()`);
   await H.evaluate(`window.__smoke.run("sidebar.setPanel", { id: "navigator" })`);
-  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, { status: "failed", error: "smoke: the provider said no" })`);
+  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, { lastRun: { status: "failed", at: Date.now(), error: "smoke: the provider said no" } })`);
   await clickSelect(id);
   await sleep(400);
   const read = () =>
@@ -1024,7 +1025,7 @@ async function checkStatus(id) {
     running.pill?.text === "Smoking 42%" && running.pill.bar && running.pill.tone === "busy" && running.dot?.tone === "busy" && running.dot.anim === "none" && running.chip === "1 running" &&
     after.chip === null;
   record("status", "live-run", ok, `queued ${JSON.stringify(queued)} | running ${JSON.stringify(running)} | after ${JSON.stringify(after)}`);
-  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, ${JSON.stringify({ status: before.status ?? undefined, error: before.error ?? undefined })})`);
+  await H.evaluate(`window.__smoke.store.getState().updateNodeData(${J}, ${JSON.stringify({ lastRun: before.lastRun ?? undefined })})`);
   await clearSelection();
 }
 

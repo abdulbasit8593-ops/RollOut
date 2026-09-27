@@ -5,9 +5,9 @@
  * live fields' height, the same status line, the same foot.
  *
  * The status itself is the shell's: the header's pill (`ui.status.pill:
- * "always"`, verb "Transcribing") reads the run registry by node, and until
- * the status migration the old `data.status` words through the one legacy
- * adapter — a transcriber saved mid-run reads Interrupted, never a stale
+ * "always"`, verb "Transcribing") reads the run registry by node, else the
+ * card's `lastRun` — a transcriber saved mid-run by an old build was
+ * migrated to an interrupted lastRun (SCHEMA_VERSION 13), never a stale
  * "Running". The status line under the rows says the longer words: the
  * worker's progress note, the failure's reason, the done summary, or what to
  * do next.

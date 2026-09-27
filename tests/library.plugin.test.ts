@@ -164,7 +164,7 @@ describe("the grep gate: core never imports the plugin", () => {
 });
 
 describe("library.sendNodeToLibrary reads readiness as a FACT (the status standard R5, rebuild step S4b)", () => {
-  it("a card whose media is not usable — a probe pending, unreadable, a legacy in-flight word, no bytes named — is NOT_READY; a card with no media is UNSUPPORTED_NODE", async () => {
+  it("a card whose media is not usable — a probe pending, unreadable, no bytes named — is NOT_READY; a card with no media is UNSUPPORTED_NODE", async () => {
     const { bus, host } = makeHost();
     host.register(library.manifest, library.activate, { trust: "core", origin: "bundled" });
     await host.activateAll();
@@ -180,12 +180,11 @@ describe("library.sendNodeToLibrary reads readiness as a FACT (the status standa
       nodes: [
         { id: "probe", type: "asset", position: at, data: { kind: "video", name: "p.mp4", path: "C:/p.mp4", needsProbe: true } },
         { id: "broken", type: "asset", position: at, data: { kind: "image", name: "b.png", path: "C:/b.png", unreadable: true } },
-        { id: "reading", type: "asset", position: at, data: { kind: "video", name: "r.mp4", path: "C:/r.mp4", status: "processing" } },
-        { id: "nobytes", type: "genVideo", position: at, data: { status: "ready", genId: "g", batchId: "b" } },
+        { id: "nobytes", type: "genVideo", position: at, data: { genId: "g", batchId: "b" } },
         { id: "note", type: "text", position: at, data: { text: "hi" } },
       ],
     } as never);
-    for (const nodeId of ["probe", "broken", "reading", "nobytes"]) {
+    for (const nodeId of ["probe", "broken", "nobytes"]) {
       const r = await bus.dispatch("library.sendNodeToLibrary", { nodeId });
       expect(r.ok, nodeId).toBe(false);
       if (!r.ok) expect(r.error.code, nodeId).toBe("NOT_READY");

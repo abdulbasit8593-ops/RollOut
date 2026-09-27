@@ -50,7 +50,7 @@ The same file builds **the app media scheduler** (`mediaScheduler`, from the pur
 
 ### The pool (`pool.ts`)
 
-`readyVideoPool(nodes)` is the ONE selector that says what media the open canvas offers: every card whose media is ready (`isMediaReady` — it names its bytes, its metadata is read (no `needsProbe`), it is not `unreadable`; readiness is a fact, never a status word) that is a video (`isReadyVideo`), an image (`isReadyImage`) or an audio card (`isReadyAudio` — `kind: "audio"`). Until the v11 migration, a card that still carries an old status word other than ready is not ready either (the one legacy branch, in `isMediaSettled`). Piled cards are included — a pile is a layout fact, not a media fact. `handleOf(data)` resolves `blobKey` → blob, `ephemeral` → the session URL, else the disk path. `poolIds(nodes)` (the sorted ids) is what `studio.poolChanged` announces; the Studio, the sequence cards and the Library's send-to-library guard all read this pool — never their own scan.
+`readyVideoPool(nodes)` is the ONE selector that says what media the open canvas offers: every card whose media is ready (`isMediaReady` — it names its bytes, its metadata is read (no `needsProbe`), it is not `unreadable`; readiness is a fact, never a status word) that is a video (`isReadyVideo`), an image (`isReadyImage`) or an audio card (`isReadyAudio` — `kind: "audio"`). Piled cards are included — a pile is a layout fact, not a media fact. `handleOf(data)` resolves `blobKey` → blob, `ephemeral` → the session URL, else the disk path. `poolIds(nodes)` (the sorted ids) is what `studio.poolChanged` announces; the Studio, the sequence cards and the Library's send-to-library guard all read this pool — never their own scan.
 
 ### The URL cache (`urlCache.ts`)
 

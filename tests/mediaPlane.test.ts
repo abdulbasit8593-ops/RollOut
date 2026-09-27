@@ -366,7 +366,7 @@ describe("Library ← Canvas passes references; one identity for one clip (P5.4.
       id,
       type: "genVideo",
       position: { x: 0, y: 0 },
-      data: { status: "ready", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", name: "take", genId: "g", batchId: "b", prompt: "", picked: false, seq: 1, durationSec: 4, width: 720, height: 1280 },
+      data: { blobKey: "genvid:v1", posterKey: "poster:genvid:v1", name: "take", genId: "g", batchId: "b", prompt: "", picked: false, seq: 1, durationSec: 4, width: 720, height: 1280 },
     });
     const a = take("gv_a");
     const b = take("gv_b"); // a duplicate card of the same bytes
@@ -469,7 +469,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
 
 describe("documents completeness — a pure, rev-keyed index (P5.4.2, G10)", () => {
   const gen = (id: string, stamp: Record<string, string>, type = "flow.videoGen") => ({ id, type, data: { ...stamp } });
-  const take = (id: string, genId: string, flags: Record<string, boolean> = {}) => ({ id, type: "genVideo", data: { genId, status: "ready", ...flags } });
+  const take = (id: string, genId: string, flags: Record<string, boolean> = {}) => ({ id, type: "genVideo", data: { genId, ...flags } });
 
   it("done = a take of the stamped generator is picked; liked likewise; unstamped generators and their takes are ignored", () => {
     const nodes = [
@@ -480,7 +480,7 @@ describe("documents completeness — a pure, rev-keyed index (P5.4.2, G10)", () 
       take("t2", "g1", { picked: true }),
       take("t3", "g2", { liked: true }),
       take("t4", "g3", { picked: true }),
-      { id: "a1", type: "asset", data: { status: "ready" } },
+      { id: "a1", type: "asset", data: {} },
     ];
     const index = completenessIndex(nodes);
     expect([...index.entries()]).toEqual([
@@ -509,16 +509,16 @@ describe("documents completeness — a pure, rev-keyed index (P5.4.2, G10)", () 
 describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events", () => {
   it("readyVideoPool: ready genVideo + ready video assets (piled ones too); images, in-flight cards and sourceless cards are out; handles by source", () => {
     const nodes = [
-      { id: "v1", type: "genVideo", data: { status: "ready", blobKey: "genvid:v1", posterKey: "poster:genvid:v1", durationSec: 4, width: 720, height: 1280, avgColor: "#123" } },
-      { id: "v2", type: "genVideo", data: { status: "generating", blobKey: "genvid:v2" } },
-      { id: "a1", type: "asset", data: { status: "ready", kind: "video", path: "C:/clips/a.mp4", posterKey: "poster:h:x" } },
-      { id: "a2", type: "asset", data: { status: "ready", kind: "video", path: "blob:session-1", ephemeral: true, stacked: true } },
-      { id: "a3", type: "asset", data: { status: "ready", kind: "video", path: "", blobKey: "libmedia:br_1" } },
-      { id: "a4", type: "asset", data: { status: "ready", kind: "image", path: "C:/pic.png" } },
-      { id: "a5", type: "asset", data: { status: "processing", kind: "video", path: "C:/x.mp4" } },
-      { id: "a6", type: "asset", data: { status: "ready", kind: "video" } },
+      { id: "v1", type: "genVideo", data: { blobKey: "genvid:v1", posterKey: "poster:genvid:v1", durationSec: 4, width: 720, height: 1280, avgColor: "#123" } },
+      { id: "v2", type: "genVideo", data: {} }, // still generating: no bytes yet
+      { id: "a1", type: "asset", data: { kind: "video", path: "C:/clips/a.mp4", posterKey: "poster:h:x" } },
+      { id: "a2", type: "asset", data: { kind: "video", path: "blob:session-1", ephemeral: true, stacked: true } },
+      { id: "a3", type: "asset", data: { kind: "video", path: "", blobKey: "libmedia:br_1" } },
+      { id: "a4", type: "asset", data: { kind: "image", path: "C:/pic.png" } },
+      { id: "a5", type: "asset", data: { needsProbe: true, kind: "video", path: "C:/x.mp4" } },
+      { id: "a6", type: "asset", data: { kind: "video" } },
     ];
-    expect(nodes.filter(isReadyVideo).map((n) => n.id)).toEqual(["v1", "a1", "a2", "a3"]); // a6 names no bytes: not ready (isMediaReady — a handle, metadata read, not broken; the status word alone never was)
+    expect(nodes.filter(isReadyVideo).map((n) => n.id)).toEqual(["v1", "a1", "a2", "a3"]); // a6 names no bytes: not ready (isMediaReady — a handle, metadata read, not broken)
     const pool = readyVideoPool(nodes);
     expect(pool.map((e) => e.nodeId)).toEqual(["v1", "a1", "a2", "a3", "a4"]); // a6 names no source; a4 (an image) rides the pool since 2026-09-18
     expect(pool[4].meta.kind).toBe("image");
@@ -538,18 +538,18 @@ describe("the Studio pool (P5.4.3, G11) — one kernel selector, ids-only events
     eventHub.flushThrottled();
     await Promise.resolve();
     got.length = 0;
-    const v = { id: "pv1", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "ready", blobKey: "genvid:pv1", genId: "g", batchId: "b", prompt: "", picked: false, seq: 1 } };
+    const v = { id: "pv1", type: "genVideo", position: { x: 0, y: 0 }, data: { blobKey: "genvid:pv1", genId: "g", batchId: "b", prompt: "", picked: false, seq: 1 } };
     canvasStore.getState().mutate((d) => ({ nodes: [...d.nodes, v] as typeof d.nodes, edges: d.edges }), { snapshot: false });
     canvasStore.getState().updateNodeData("pv1", { picked: true }); // data change, same pool → coalesced, no second event
     eventHub.flushThrottled();
     await Promise.resolve();
     expect(got).toEqual([{ canvasId: "c-pool", nodeIds: ["pv1"] }]);
-    canvasStore.getState().updateNodeData("pv1", { status: "generating" }); // leaves the pool
+    canvasStore.getState().updateNodeData("pv1", { unreadable: true }); // leaves the pool
     eventHub.flushThrottled();
     await Promise.resolve();
     expect(got.at(-1)).toEqual({ canvasId: "c-pool", nodeIds: [] });
     // switching to a canvas whose pool is EMPTY still announces (a consumer must not keep the previous canvas's ids)
-    canvasStore.getState().updateNodeData("pv1", { status: "ready" });
+    canvasStore.getState().updateNodeData("pv1", { unreadable: false });
     eventHub.flushThrottled();
     await Promise.resolve();
     expect(got.at(-1)).toEqual({ canvasId: "c-pool", nodeIds: ["pv1"] });

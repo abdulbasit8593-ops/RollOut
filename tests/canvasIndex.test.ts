@@ -240,7 +240,7 @@ describe("stability: what each change class costs", () => {
     const before = svc.current();
     store.getState().updateNodeData("t2", { text: "changed" });
     expect(svc.current().keys).toBe(before.keys);
-    store.getState().updateNodeData("a2", { status: "processing" }); // leaves the pool
+    store.getState().updateNodeData("a2", { unreadable: true }); // leaves the pool (a failed probe's fact)
     const k = svc.current().keys;
     expect(k).not.toBe(before.keys);
     expect([...k.poolIds]).toEqual(["a1"]);

@@ -75,7 +75,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
         title: "displayName",
         chips: [{ id: "duration", fromData: "durationSec", format: "duration", when: { field: "kind", oneOf: ["video", "audio"] } }],
       },
-      // problems only (a probe that is running, a file that could not be read); the old words through the legacy adapter
+      // problems only (a probe that is running, a file that could not be read — its lastRun)
       status: { pill: "problems" },
       // a video's poster (an image's own bytes when it has no poster) at the card's tier, the clip on hover intent, the grade
       media: { picture: "poster", hover: "video", grade: true },

@@ -11,13 +11,14 @@ import "../src/canvas/nodeManifests"; // isDisplayable is manifest-driven since 
 
 const at = { x: 0, y: 0 };
 // displayable = usable media (isMediaReady, the status standard R5): a card names its bytes — a status word alone never made a card showable
-const card = (id: string, batchId: string, seq: number, status = "ready"): Node => ({ id, type: "genImage", position: at, data: { status, genId: "g", batchId, seq, name: id, blobKey: `genimg:${id}` } });
-const asset = (id: string, status = "ready"): Node => ({ id, type: "asset", position: at, data: { kind: "video", status, name: id, path: `C:/${id}.mp4` } });
+// a card still generating has no bytes yet; a file still being read carries needsProbe (the media facts, never a word)
+const card = (id: string, batchId: string, seq: number, pending = false): Node => ({ id, type: "genImage", position: at, data: { genId: "g", batchId, seq, name: id, ...(pending ? {} : { blobKey: `genimg:${id}` }) } });
+const asset = (id: string, reading = false): Node => ({ id, type: "asset", position: at, data: { kind: "video", name: id, path: `C:/${id}.mp4`, ...(reading ? { needsProbe: true } : {}) } });
 const gen: Node = { id: "gen", type: "flow.imageGen", position: at, data: { prompt: "p" } };
 
 describe("fullscreenRing / stepFullscreen", () => {
   it("a result card walks its BATCH by seq (a queued sibling is skipped), wrapping both ways", () => {
-    const nodes = [gen, card("c3", "b1", 3), card("c1", "b1", 1), card("q", "b1", 4, "queued"), card("c2", "b1", 2), card("other", "b2", 1), asset("a")];
+    const nodes = [gen, card("c3", "b1", 3), card("c1", "b1", 1), card("q", "b1", 4, true), card("c2", "b1", 2), card("other", "b2", 1), asset("a")];
     expect(fullscreenRing(nodes, "c2")).toEqual(["c1", "c2", "c3"]);
     expect(stepFullscreen(nodes, "c2", 1)).toBe("c3");
     expect(stepFullscreen(nodes, "c3", 1)).toBe("c1"); // wraps
@@ -25,9 +26,9 @@ describe("fullscreenRing / stepFullscreen", () => {
   });
 
   it("a lone card, an asset, a batch of one or a batch whose siblings are all still generating walks every displayable node in canvas order; nothing to step to answers null", () => {
-    const nodes = [gen, asset("a"), card("solo", "b9", 1), asset("b", "processing"), asset("c")];
+    const nodes = [gen, asset("a"), card("solo", "b9", 1), asset("b", true), asset("c")];
     expect(fullscreenRing(nodes, "solo")).toEqual(["a", "solo", "c"]); // the processing asset is not displayable
-    expect(fullscreenRing([card("c1", "b1", 1), card("c2", "b1", 2, "queued"), asset("z")], "c1")).toEqual(["c1", "z"]); // the batch collapsed to one displayable card → the global ring
+    expect(fullscreenRing([card("c1", "b1", 1), card("c2", "b1", 2, true), asset("z")], "c1")).toEqual(["c1", "z"]); // the batch collapsed to one displayable card → the global ring
     expect(stepFullscreen(nodes, "a", -1)).toBe("c");
     expect(stepFullscreen([gen, asset("only")], "only", 1)).toBeNull();
     expect(stepFullscreen(nodes, "ghost", 1)).toBeNull();

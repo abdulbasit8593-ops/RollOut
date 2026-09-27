@@ -11,6 +11,7 @@ import { z } from "zod";
 import { KernelError } from "./errors";
 import { COMMAND_NAME_RE } from "./commands";
 import { NodeUiSchema } from "./nodeUi";
+import { RETIRED_NODE_KEYS, RUN_OWNED_KEYS } from "./status";
 
 const KEBAB = /^[a-z][a-z0-9-]*$/;
 const CAMEL = /^[a-z][a-zA-Z0-9]*$/;
@@ -69,7 +70,20 @@ export const NodeTypeManifestSchema = z
     category: z.string().describe("palette group, e.g. generators, media, notes"),
     ports: z.array(PortSpecSchema).describe("all handles"),
     defaultInPort: z.string().optional().describe("the input port a handle-less connection lands on (the video generator's ref); absent = a handle is required"),
-    defaults: z.record(z.string(), z.unknown()).describe("initial node data — plain JSON only; never status or ids"),
+    defaults: z
+      .record(z.string(), z.unknown())
+      .superRefine((d, ctx) => {
+        // the node status standard: a card's run owns lastRun / needsProbe / unreadable (settleNodeRun writes them), and
+        // the old status words left node data with SCHEMA_VERSION 13 — a default may speak neither
+        for (const k of Object.keys(d)) {
+          if ((RUN_OWNED_KEYS as readonly string[]).includes(k)) {
+            ctx.addIssue({ code: "custom", path: [k], message: `defaults.${k} is run-owned: only the kernel's settleNodeRun writes it — remove it from defaults (a new card has no outcome yet)` });
+          } else if ((RETIRED_NODE_KEYS as readonly string[]).includes(k)) {
+            ctx.addIssue({ code: "custom", path: [k], message: `defaults.${k} is a retired status key: a card's live state is its run's (the run registry) and its outcome is lastRun — remove it from defaults` });
+          }
+        }
+      })
+      .describe("initial node data — plain JSON only; never status, run outcomes (lastRun / needsProbe / unreadable) or ids"),
     dataSchema: z.record(z.string(), z.unknown()).optional().describe("JSON Schema of node data (Phase 6/10)"),
     models: z
       .array(

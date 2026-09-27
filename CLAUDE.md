@@ -631,9 +631,8 @@
   a terminal move only for `settles:false` runs). The words live in
   `src/kernel/protocol/status.ts` (`NODE_STATUSES`, `LastRunSchema`,
   `RUN_OWNED_KEYS`, `RETIRED_NODE_KEYS`); `nodeRunView` (src/kernel/runs/
-  nodeView.ts) is the one pure reader. Until S7 converts it, the Transcribe
-  card still writes its legacy words into node data — never ADD a new
-  node-data status write; `run.cancel {nodeId}` reaches a card's run through
+  nodeView.ts) is the one pure reader. No node data carries a status word
+  (S8) — never ADD a node-data status write; `run.cancel {nodeId}` reaches a card's run through
   the registry alone (`cancelByNode` over `nodeIds` — no stamped-`runId`
   fallback).
   S4a (reading): every surface reads a card's status through ONE presentation
@@ -642,9 +641,8 @@
   unknown, static glyphs) and ONE per-node read (`useNodeStatus` =
   subscribeNode + activeForNode + nodeRunView; `BCV.useNodeStatus` for
   installed plugins) — never a `s.nodes` scan, never a raw status word on a
-  row. The old words are read ONLY by `readLegacyStatus` (useNodeStatus.ts;
-  the S8 migration's table: a stale live word reads Interrupted, whatever
-  `runId` it carries) — deleted with S8. The surfaces are the
+  row; a card reads its run, else `lastRun`, else the manifest's orphan
+  rule, else idle — there is no read adapter (S8). The surfaces are the
   Navigator dot (tone, static; `nav-pulse` is gone — no infinite animation on
   Navigator rows), the Inspector header's inline `StatusPill` ("always"), the
   Processes table and the status bar's "N running" chip; which types show a
@@ -684,19 +682,19 @@
   `needsProbe` + not `unreadable`; `isMediaSettled(data)` = the facts
   without the handle, what `cardMediaOf.ready` reads so a mirrored sound
   card can still draw its source); `isReadyVideo / Audio / Image` =
-  isMediaReady + their kind — never compare a status word (the ONE legacy
-  branch, in `isMediaSettled`, lets an old word other than ready veto until
-  S8; a card that says ready but names no bytes is NOT ready).
+  isMediaReady + their kind — never compare a status word (a word in a
+  card's data neither vetoes nor grants; a card that names no bytes is NOT
+  ready).
   `isDisplayable` = media type + (isMediaReady or a registered preview).
   graph.get / the snapshot never show the raw `data.status` / `error`: each
   node carries the DERIVED `status` (resolveNodeStatus, the pill's own read;
   on types that show a status or that ran), `lastRun` and, on media cards,
   `mediaReady` (`compactGraph(..., runs)` takes the run registry injected).
-  tests/nodeStatus.characterization.test.ts is the grep gate: a LEGACY
-  allowlist names each still-unconverted file with the step that converts
-  it (since S7 only the S8 legacy READERS remain: the adapter in
-  useNodeStatus, the branch in pool.ts); a stale entry fails, so the list
-  only shrinks.
+  tests/nodeStatus.characterization.test.ts is the grep gate, STRICT since
+  S8: no legacy allowlist; the old vocabulary (GenStatus, GEN_STATUSES,
+  runStatusFromCard, INTERRUPTED_*, a read adapter) exists nowhere in src
+  but migrations.ts; its few entries are not node data (a run record, a
+  settle outcome, a wire type), each with a reason.
   S5 (the ingest settles through the one writer): a dropped file's card is
   born with `kind` (from its name) + `needsProbe: true` — never a status
   word; `hydrateAsset` is GONE. `enqueueProbe(created, { canvasId? })` makes
@@ -712,8 +710,8 @@
   open, `sweepUnprobed` re-reads a `needsProbe` card no run is reading: a
   disk file is re-probed (the probe cache answers, no decoder), a session
   file settles failed "This session's file is gone — drop it again."
-  (`SESSION_FILE_GONE`) + `unreadable`. A legacy `status: "processing"`
-  card waits for the S8 migration (it maps to `needsProbe`).
+  (`SESSION_FILE_GONE`) + `unreadable`. An old `status: "processing"`
+  card loads as `needsProbe` (S8), so the sweep re-reads it too.
   S6 (generation settles through the one writer): a generator's result
   cards are born with NO status; the ONE batch run names them all
   (`target.nodeIds` into `generateImageBatch` / `generateVideoBatch`, the
@@ -754,6 +752,26 @@
   started → progress → result with undo, a reload and a canvas switch and
   checks, for every node, `live === (activeForNode !== undefined)` and no
   RETIRED_NODE_KEYS in data.
+  S8 (SCHEMA_VERSION 13, the ONE rewriting migration — owner-approved):
+  `rewriteStatusWords` (src/storage/migrations.ts) moves every saved status
+  word out of node data, TYPE-BLIND (by the word, never a type id) and
+  gated on the ORIGINAL version (the inverted v6 gate — docs stamped 12
+  still carried words): queued / generating / running → lastRun
+  interrupted ("The app closed before this finished."); processing →
+  `needsProbe`; failed / error → lastRun failed with the error text MOVED
+  (the v2 "Interrupted —" sentinel → interrupted; `error` also
+  `unreadable`); cancelled → lastRun cancelled; done → lastRun done with
+  its note / resultNodeId; ready / idle → nothing; an unknown word →
+  untouched (I20). A recognised word takes all five RETIRED_NODE_KEYS with
+  it; `at` = lastRunAt ?? doc.updatedAt; a stored lastRun is never
+  overwritten (only its empty slots take moved text when it ended the same
+  way; a differing error stays), so it is idempotent. The old v2 rule
+  (in-flight results → failed + sentinel) is folded into it. Deleted: the
+  read adapter (readLegacyStatus / LegacyRead / the `legacy` opts), the
+  branch in isMediaSettled, GenStatus / AssetStatus / GEN_STATUSES /
+  GEN_STATUS_TO_RUN_STATUS / runStatusFromCard / INTERRUPTED_*, and the
+  types' `status` fields. A manifest's `defaults` refuses RUN_OWNED_KEYS and
+  RETIRED_NODE_KEYS (BAD_MANIFEST naming the key).
 - Edge target handles (SCHEMA_VERSION 10): a stored edge's `targetHandle`
   names an in-port its target's MANIFEST declares. `migrateDoc` decides it on
   every load through `repairTargetHandle` (src/storage/migrations.ts): a

@@ -3,7 +3,7 @@
  * plain JSON, predicates/resolvers are code by id, and `connectionVerdict`
  * reproduces the rulebook's cells (the characterization is the full proof).
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../src/canvas/nodeManifests";
 import { CORE_NODE_TYPES } from "../src/canvas/nodeManifests";
 import { CORE_DATA_TYPES } from "../src/canvas/dataTypes";
@@ -13,6 +13,9 @@ import { isValidConnection } from "../src/canvas/edgeRules";
 import { NodeTypeManifestSchema, PortSpecSchema } from "../src/kernel/protocol/manifests";
 import { defaultGenData } from "../src/state/canvasStore";
 import { defaultVideoModelId } from "../src/plugins/gen-kit/catalog";
+import { RETIRED_NODE_KEYS, RUN_OWNED_KEYS } from "../src/kernel/protocol/status";
+import { hasExecutor } from "../src/kernel/registry/executors";
+import { armBundledNodeTypes, type ArmedBundle } from "./fixtures/bundledNodeTypes";
 
 const N = (id: string, type: string, data: Record<string, unknown> = {}) => ({ id, type, data });
 
@@ -302,5 +305,66 @@ describe("namespaced ids + aliases (FP1-1: the one-version rename bridge)", () =
       expect(NodeTypeManifestSchema.safeParse({ ...base, id: bad }).success, bad).toBe(false);
     }
     expect(NodeTypeManifestSchema.safeParse({ ...base, id: "flow.imageGen" }).success).toBe(true);
+  });
+});
+
+describe("manifest defaults never speak status (the node status standard, S8)", () => {
+  const manifest = (defaults: Record<string, unknown>) => ({
+    id: "s8.defaults",
+    name: "Defaults",
+    category: "test",
+    ports: [],
+    defaults,
+    agent: { description: "a type whose defaults are under test" },
+    ui: { component: "S8Defaults" },
+  });
+
+  it("a manifest whose defaults hold a run-owned key (lastRun / needsProbe / unreadable) or a retired key (status, progressPct, ...) is refused BAD_MANIFEST, naming the key and the fix", () => {
+    for (const key of [...RUN_OWNED_KEYS, ...RETIRED_NODE_KEYS]) {
+      const value = key === "lastRun" ? { status: "done", at: 1 } : key === "status" ? "ready" : true;
+      let err: unknown;
+      try {
+        registerNodeType(manifest({ prompt: "", [key]: value }) as never);
+      } catch (e) {
+        err = e;
+      }
+      expect(err, key).toMatchObject({ code: "BAD_MANIFEST" });
+      expect(String((err as { detail?: string }).detail), key).toContain(`defaults.${key}`);
+      expect(getNodeType("s8.defaults"), `${key}: nothing was registered`).toBeUndefined();
+    }
+    // the same manifest without them registers
+    registerNodeType(manifest({ prompt: "" }) as never);
+    expect(getNodeType("s8.defaults")).toBeDefined();
+    unregisterNodeType("s8.defaults");
+  });
+
+  it("the schema itself refuses them (an installed plugin's manifest is parsed by the same schema)", () => {
+    expect(NodeTypeManifestSchema.safeParse(manifest({ status: "idle" })).success).toBe(false);
+    expect(NodeTypeManifestSchema.safeParse(manifest({ needsProbe: true })).success).toBe(false);
+    expect(NodeTypeManifestSchema.safeParse(manifest({ statusText: "fine: not a retired key" })).success).toBe(true);
+  });
+});
+
+describe("every bundled node type that runs or ingests declares its status (S8)", () => {
+  let bundle: ArmedBundle;
+  beforeAll(async () => {
+    bundle = await armBundledNodeTypes();
+  });
+  afterAll(async () => {
+    await bundle.disarm();
+  });
+
+  it("a type with an executor, every result card (the generation batch) and the dropped-file card (the ingest probe) declares ui.status with a pill; no bundled default speaks status", () => {
+    // the cards a run NAMES without an executor: the dropped file (ingest.probe) and the generated results (the batch's nodeIds);
+    // a mirroring card (the Audio card, a word timeline, a sequence card) runs nothing, so its pill may be none
+    const RUN_NAMED = new Set(["asset", "genImage", "genVideo"]);
+    const runnable = bundle.manifests.filter((m) => hasExecutor(m.id) || RUN_NAMED.has(m.id));
+    expect(runnable.map((m) => m.id)).toEqual(expect.arrayContaining(["asset", "genImage", "genVideo", "py.transcribe"])); // the gate sees the real runners
+    for (const m of runnable) {
+      expect(m.ui.status, `${m.id}: ui.status`).toBeDefined();
+      expect(m.ui.status?.pill, `${m.id}: a runnable card shows its run`).not.toBe("none");
+    }
+    const forbidden = new Set<string>([...RUN_OWNED_KEYS, ...RETIRED_NODE_KEYS]);
+    for (const m of bundle.manifests) expect(Object.keys(m.defaults).filter((k) => forbidden.has(k)), m.id).toEqual([]);
   });
 });

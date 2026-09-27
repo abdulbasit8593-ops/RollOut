@@ -1,22 +1,23 @@
 /**
  * The node status standard, S4 — the ONE presentation every surface reads
  * (src/canvas/status/presentation.ts), the per-node read (useNodeStatus's
- * pure resolution) and its legacy read adapter:
+ * pure resolution):
  *   - every NodeStatus (+ "unknown") x the flags x both modes yields a
  *     presentation, and none of it throws (I20);
  *   - a malformed lastRun reads "unknown";
  *   - "problems" hides idle and done, "always" shows everything;
  *   - showCancel only when live && cancellable, blocksRun === live;
  *   - runStatusPresentation (Processes) agrees with the node table;
- *   - the legacy adapter maps the old words through the S8 migration table,
- *     a stale live word reads Interrupted, a stamped one yields to its run.
+ *   - a word a closed app left was migrated (SCHEMA_VERSION 13) into a
+ *     lastRun that reads Interrupted; a run always wins over the outcome.
  */
 import { describe, expect, it } from "vitest";
 import { NODE_STATUSES, RUN_STATUSES, type NodeStatus } from "../src/kernel/protocol/status";
 import { nodeRunView, ORPHAN_ERROR, type NodeRunView } from "../src/kernel/runs/nodeView";
 import { createRunRegistry, type RunView } from "../src/kernel/runs/runRegistry";
 import { nodeStatusPresentation, runStatusPresentation, STALLED_DETAIL, type StatusMode } from "../src/canvas/status/presentation";
-import { readLegacyStatus, resolveNodeStatus } from "../src/canvas/status/useNodeStatus";
+import { resolveNodeStatus } from "../src/canvas/status/useNodeStatus";
+import { rewriteStatusWords } from "../src/storage/migrations";
 import { createEventHub } from "../src/kernel/events/hub";
 
 const MODES: StatusMode[] = ["problems", "always"];
@@ -121,39 +122,24 @@ describe("runStatusPresentation (the Processes table) agrees with the node table
   });
 });
 
-describe("the legacy read adapter (deleted with the S8 migration)", () => {
-  it("maps the old words through the migration's table", () => {
-    expect(readLegacyStatus({ status: "queued" })).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR } });
-    expect(readLegacyStatus({ status: "generating", runId: "run_1" })).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR } }); // a stamp is provenance, never a live run (every card of a batch is in its run's nodeIds since S6)
-    expect(readLegacyStatus({ status: "running", lastRunAt: 99 })?.lastRun).toMatchObject({ status: "interrupted", at: 99 });
-    expect(readLegacyStatus({ status: "failed", error: "quota" })).toEqual({ lastRun: { status: "failed", at: 0, error: "quota" } });
-    expect(readLegacyStatus({ status: "error" })).toEqual({ lastRun: { status: "failed", at: 0, error: "failed" } });
-    expect(readLegacyStatus({ status: "failed", error: "Interrupted — the app closed while this was generating." })?.lastRun).toMatchObject({ status: "interrupted" });
-    expect(readLegacyStatus({ status: "cancelled" })).toEqual({ lastRun: { status: "cancelled", at: 0 } });
-    expect(readLegacyStatus({ status: "done", progressNote: "812 words · en", lastResultNodeId: "tr1", lastRunAt: 7 })).toEqual({ lastRun: { status: "done", at: 7, note: "812 words · en", resultNodeId: "tr1" } });
-    for (const quiet of ["ready", "idle", "processing", "some-plugin-word"]) expect(readLegacyStatus({ status: quiet }), quiet).toBeUndefined();
-    expect(readLegacyStatus({ status: "failed", lastRun: { status: "done", at: 1 } })).toBeUndefined(); // a lastRun wins: the word is never read
-    expect(readLegacyStatus({})).toBeUndefined();
-    expect(readLegacyStatus(undefined)).toBeUndefined();
-  });
-
-  it("a stale 'running' reads Interrupted; a stale stamped word too (a stamp is provenance, never a live run); a run always wins", () => {
+describe("resolving a node's status (the run, else lastRun, else the orphan rule — node data has no word since SCHEMA_VERSION 13)", () => {
+  it("a word a closed app left behind was migrated into a lastRun, and reads Interrupted; a run always wins", () => {
     const reg = createRunRegistry({ hub: createEventHub() });
-    // the transcriber saved mid-run by a closed app: no run, no lastRun → Interrupted
-    const stale = resolveNodeStatus("t", undefined, undefined, { legacy: readLegacyStatus({ status: "running" }) });
+    // the transcriber saved mid-run by a closed app: the v13 migration wrote an interrupted lastRun
+    const migrated = rewriteStatusWords({ status: "running", progressPct: 40 }, 5);
+    const stale = resolveNodeStatus("t", undefined, migrated.lastRun, {});
     expect(stale).toMatchObject({ status: "interrupted", live: false, error: ORPHAN_ERROR });
     expect(nodeStatusPresentation(stale, "always").blocksRun).toBe(false); // Run is enabled again
-    // a batch card saved with the old live word and its run's stamp: the registry is asked by node id only, so it reads Interrupted
-    expect(resolveNodeStatus("c3", undefined, undefined, { legacy: readLegacyStatus({ status: "queued", runId: "run_gone" }) }).status).toBe("interrupted");
     // every card of a live batch is in its run's nodeIds (S6): card 2 reads the run itself
     const batch = reg.createRun({ kind: "gen.image", label: "x2", nodeIds: ["c1", "c2"], canvasId: "cv" });
     reg.started(batch.runId);
     expect(resolveNodeStatus("c2", reg.activeForNode("c2"), undefined, {})).toMatchObject({ status: "running", live: true, runId: batch.runId });
-    // the node's own active run beats every other source
+    // the node's own active run beats its stored outcome
     const own = reg.createRun({ kind: "py.transcribe", label: "t", nodeId: "t2", canvasId: "cv" });
-    expect(resolveNodeStatus("t2", reg.activeForNode("t2"), { status: "failed", at: 1 }, { legacy: readLegacyStatus({ status: "failed" }) })).toMatchObject({ status: "queued", live: true, runId: own.runId });
-    // a stored lastRun beats the legacy read (and the word is never read then anyway)
+    expect(resolveNodeStatus("t2", reg.activeForNode("t2"), { status: "failed", at: 1 }, {})).toMatchObject({ status: "queued", live: true, runId: own.runId });
+    // a stored lastRun is read as it is; a status word in the data is never read (there is no adapter)
     expect(resolveNodeStatus("x", undefined, { status: "cancelled", at: 1 }, {}).status).toBe("cancelled");
+    expect(resolveNodeStatus("y", undefined, undefined, {}).status).toBe("idle");
   });
 
   it("the orphan rule: a card born for a run with no media, no run and no outcome reads interrupted", () => {

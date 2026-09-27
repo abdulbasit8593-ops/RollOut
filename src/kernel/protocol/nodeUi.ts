@@ -14,9 +14,8 @@
  *               filled slot); it never adds a port
  * - `badges`, `tags`, `liveOn`, `still`, and the older `component` / `minimapColor` / `dock`
  *
- * Legacy status words (`data.status: "processing"`) are NOT mapped here: the
- * status standard reads them once, in `useNodeStatus`, never through a
- * manifest map.
+ * No status word is mapped here: node data carries none (SCHEMA_VERSION 13
+ * moved the old words into `lastRun` / the media facts, in migrations.ts).
  *
  * Everything new is OPTIONAL in zod, so an installed apiVersion-1 plugin whose
  * manifest names only `component` keeps loading. Pure data (JSON only): the

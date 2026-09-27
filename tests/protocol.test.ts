@@ -3,10 +3,6 @@ import { z } from "zod";
 import { ID_PREFIXES, newId } from "../src/kernel/protocol/ids";
 import { KernelError, KernelErrorSchema, isKernelErrorLike, toKernelError } from "../src/kernel/protocol/errors";
 import {
-  GEN_STATUSES,
-  GEN_STATUS_TO_RUN_STATUS,
-  INTERRUPTED_ERROR,
-  INTERRUPTED_PREFIX,
   LEGAL_TRANSITIONS,
   LastRunSchema,
   NODE_STATUSES,
@@ -18,7 +14,6 @@ import {
   TERMINAL_RUN_STATUSES,
   assertTransition,
   isTerminal,
-  runStatusFromCard,
 } from "../src/kernel/protocol/status";
 import {
   CanvasSavedPayloadSchema,
@@ -130,14 +125,9 @@ describe("protocol/status", () => {
     expect(() => assertTransition("queued", "interrupted")).not.toThrow();
   });
 
-  it("owns the five card words and maps them; interrupted comes from the exact sentinel the migration writes", () => {
-    expect(GEN_STATUSES).toEqual(["queued", "generating", "ready", "failed", "cancelled"]);
-    expect(GEN_STATUS_TO_RUN_STATUS).toEqual({ queued: "queued", generating: "running", ready: "done", failed: "failed", cancelled: "cancelled" });
-    expect(INTERRUPTED_ERROR.startsWith(INTERRUPTED_PREFIX)).toBe(true);
-    expect(runStatusFromCard("failed", INTERRUPTED_ERROR)).toBe("interrupted");
-    expect(runStatusFromCard("failed", "Interrupted by user")).toBe("failed");
-    expect(runStatusFromCard("failed", "NETWORK: Could not reach FlowPilot.")).toBe("failed");
-    expect(runStatusFromCard("ready")).toBe("done");
+  it("speaks no card status words: the old vocabulary (GEN_STATUSES, runStatusFromCard, the interrupted sentinel) is gone — migrations.ts alone knows the words (SCHEMA_VERSION 13)", async () => {
+    const mod = (await import("../src/kernel/protocol/status")) as Record<string, unknown>;
+    for (const gone of ["GEN_STATUSES", "GEN_STATUS_TO_RUN_STATUS", "INTERRUPTED_ERROR", "INTERRUPTED_PREFIX", "runStatusFromCard"]) expect(mod[gone], gone).toBeUndefined();
   });
 });
 

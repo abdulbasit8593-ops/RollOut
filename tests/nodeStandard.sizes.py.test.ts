@@ -21,6 +21,7 @@
  *   duplicate / paste, a legacy load); SIZES is gone.
  */
 import "fake-indexeddb/auto";
+import { rewriteStatusWords } from "../src/storage/migrations";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ReactFlowProvider, type Node, type NodeProps } from "@xyflow/react";
@@ -112,7 +113,7 @@ const elements = (html: string) => (html.match(/<[a-zA-Z]/g) ?? []).length;
 /** tests/nodeStandard.budget.test.ts STILL_BUDGET (copied: importing a test file runs its tests) */
 const STILL_BUDGET = 16;
 
-const video = (id: string, data: Record<string, unknown> = {}, pos = { x: 0, y: 0 }): Node => createNode("asset", pos, { kind: "video", status: "ready", name: `${id}.mp4`, path: `C:/${id}.mp4`, width: 1920, height: 1080, durationSec: 12, ...data }, { id });
+const video = (id: string, data: Record<string, unknown> = {}, pos = { x: 0, y: 0 }): Node => createNode("asset", pos, { kind: "video", name: `${id}.mp4`, path: `C:/${id}.mp4`, width: 1920, height: 1080, durationSec: 12, ...data }, { id });
 const words = (n: number): Word[] => Array.from({ length: n }, (_, i) => ({ text: `w${i}`, start: i * 0.4, end: i * 0.4 + 0.3 }));
 
 describe("the python cards declare their card", () => {
@@ -232,8 +233,8 @@ describe("every py creator ends with the derived box", () => {
   it("duplicate, copy / paste and a legacy load (the old SIZES boxes, the old transcript formula, a stored measurement) end with the derived box; data untouched", () => {
     const legacy = (id: string, type: string, data: Record<string, unknown>, size: Partial<Node>): Node => ({ id, type, position: { x: 0, y: 0 }, data, ...size });
     const nodes = [
-      legacy("tr", "py.transcribe", { model: "auto", status: "idle" }, { width: 290, height: 214 }),
-      legacy("au", "py.audio", { name: "a · audio", sourceNodeId: "gone", kind: "audio", status: "ready" }, { width: 300, height: 150, measured: { width: 302, height: 151 } }),
+      legacy("tr", "py.transcribe", { model: "auto" }, { width: 290, height: 214 }),
+      legacy("au", "py.audio", { name: "a · audio", sourceNodeId: "gone", kind: "audio" }, { width: 300, height: 150, measured: { width: 302, height: 151 } }),
       legacy("tx", "py.transcript", { width: 1080, height: 1920, words: [] }, { width: 320, height: 448 }),
       legacy("tx2", "py.transcript", { words: [] }, {}),
     ];
@@ -255,8 +256,9 @@ describe("every py creator ends with the derived box", () => {
 describe("the tiers", () => {
   const connected = (tr: Node): CanvasDoc => doc([video("v"), createNode("py.audio", { x: 300, y: 0 }, { sourceNodeId: "v", path: "C:/v.mp4" }, { id: "a" }), tr], [{ id: "e", type: "flow", source: "a", sourceHandle: "out", target: tr.id, targetHandle: "in", data: { kind: "ref" } } as never]);
 
-  it("a transcriber saved mid-run (a stale 'running' word, no run) reads Interrupted — the pill and the status line — and Run is ENABLED", () => {
-    st().loadDoc(connected(createNode("py.transcribe", { x: 700, y: 0 }, { status: "running", progressPct: 40, progressNote: "segment 3" }, { id: "t" })));
+  it("a transcriber saved mid-run by an old build (its 'running' word migrated into an interrupted lastRun, no run) reads Interrupted — the pill and the status line — and Run is ENABLED", () => {
+    const saved = rewriteStatusWords({ status: "running", progressPct: 40, progressNote: "segment 3" }, 1); // what the v13 migration loads
+    st().loadDoc(connected(createNode("py.transcribe", { x: 700, y: 0 }, saved, { id: "t" })));
     const still = renderCard(byId("t"));
     expect(still).toContain("Interrupted");
     expect(still).not.toContain("Transcribing");
@@ -269,7 +271,7 @@ describe("the tiers", () => {
   });
 
   it("a LIVE run on the transcriber (the registry): the pill says Transcribing, Run is disabled, Cancel shows, the fields are locked", () => {
-    st().loadDoc(connected(createNode("py.transcribe", { x: 700, y: 0 }, { status: "running" }, { id: "t" })));
+    st().loadDoc(connected(createNode("py.transcribe", { x: 700, y: 0 }, {}, { id: "t" })));
     const r = runRegistry.createRun({ kind: "py.transcribe", label: "t", nodeId: "t", canvasId: st().id!, verb: "Transcribing" });
     runRegistry.attachCancel(r.runId, () => {});
     runRegistry.started(r.runId);

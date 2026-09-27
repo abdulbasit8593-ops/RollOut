@@ -8,9 +8,13 @@
  *     │           └──────▶ interrupted   (the app closed mid-run; derived on load)
  *     ├──────────────────▶ cancelled     (cancelled while waiting)
  *     ├──────────────────▶ failed        (rejected before it ever started)
- *     └──────────────────▶ interrupted   (the app closed while still queued — the
- *                                          load-time migration marks queued AND
- *                                          generating cards the same way)
+ *     └──────────────────▶ interrupted   (the app closed while still queued)
+ *
+ * A node never stores a status WORD: its live state is its active run's (the
+ * run registry), its outcome `lastRun` (written only by settleNodeRun). The
+ * old card words ("generating", "ready", …) were moved into `lastRun` / the
+ * media facts once, by SCHEMA_VERSION 13 (src/storage/migrations.ts — the
+ * only file that still knows them).
  *
  * Phase 11 made "unresponsive" LIVE without a new status: it is a stored FLAG
  * on an active run (RunRecord.unresponsive). The run's OWNER sets it — a
@@ -70,7 +74,7 @@ export type LastRun = z.infer<typeof LastRunSchema>;
 
 /** Node-data keys ONLY settleNodeRun may write (a manifest may not default them; the gate greps writers). */
 export const RUN_OWNED_KEYS = ["lastRun", "needsProbe", "unreadable"] as const;
-/** Keys that leave node data with the rewriting migration (the gate refuses them anywhere in src except migrations.ts, once it is armed). */
+/** Keys that left node data with the rewriting migration (SCHEMA_VERSION 13): the status gate refuses them anywhere in src except migrations.ts, and a manifest may not default them. */
 export const RETIRED_NODE_KEYS = ["status", "progressPct", "progressNote", "lastRunAt", "lastResultNodeId"] as const;
 
 /** Throws KernelError("BAD_TRANSITION") when `from → to` is not in the table. */
@@ -82,34 +86,4 @@ export function assertTransition(from: RunStatus, to: RunStatus): void {
       `Legal targets from "${from}": ${LEGAL_TRANSITIONS[from].join(", ") || "(none — terminal state)"}.`,
     );
   }
-}
-
-/**
- * The card words (data.status on genImage/genVideo nodes). The kernel owns
- * this vocabulary; src/types.ts re-exports the type for the app. Five words
- * since Phase 1 added "cancelled".
- */
-export const GEN_STATUSES = ["queued", "generating", "ready", "failed", "cancelled"] as const;
-export type GenStatus = (typeof GEN_STATUSES)[number];
-
-export const GEN_STATUS_TO_RUN_STATUS: Record<GenStatus, RunStatus> = {
-  queued: "queued",
-  generating: "running",
-  ready: "done",
-  failed: "failed",
-  cancelled: "cancelled",
-};
-
-/**
- * "interrupted" has no card word. The load-time migration writes this exact
- * error text on cards that were queued/generating when the app closed;
- * `runStatusFromCard` recognizes it by the `Interrupted —` sentinel prefix.
- * Both live here so storage/migrations.ts and the kernel cannot drift.
- */
-export const INTERRUPTED_PREFIX = "Interrupted —";
-export const INTERRUPTED_ERROR = `${INTERRUPTED_PREFIX} the app closed while this was generating.`;
-
-export function runStatusFromCard(status: GenStatus, error?: string): RunStatus {
-  if (status === "failed" && error?.startsWith(INTERRUPTED_PREFIX)) return "interrupted";
-  return GEN_STATUS_TO_RUN_STATUS[status];
 }

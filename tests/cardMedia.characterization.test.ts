@@ -53,7 +53,7 @@ const props = (n: Node, over: Partial<NodeProps> = {}): NodeProps =>
   ({ id: n.id, type: n.type, data: n.data, selected: false, dragging: false, draggable: true, selectable: true, deletable: true, isConnectable: true, zIndex: 0, positionAbsoluteX: 0, positionAbsoluteY: 0, width: n.width, height: n.height, ...over }) as NodeProps;
 const render = (id: string, over: Partial<NodeProps> = {}) => renderToStaticMarkup(createElement(ReactFlowProvider, null, createElement(NodeShell as never, props(byId(id), over) as never)));
 
-const asset = (id: string, data: Record<string, unknown>) => createNode("asset", { x: 0, y: 0 }, { status: "ready", name: `${id}.file`, ...data }, { id });
+const asset = (id: string, data: Record<string, unknown>) => createNode("asset", { x: 0, y: 0 }, { name: `${id}.file`, ...data }, { id });
 const VIDEO = { kind: "video", path: "C:/v.mp4", posterKey: "poster:h:v", width: 1920, height: 1080, durationSec: 65, avgColor: "rgb(10, 20, 30)" };
 const graded = mergeAdjust(defaultAdjust(), { color: { temp: 12 } });
 
@@ -66,8 +66,8 @@ beforeEach(() => {
       asset("disk", { kind: "image", path: "C:/raw.png", width: 900, height: 1200 }),
       asset("snd", { kind: "audio", path: "C:/s.wav", durationSec: 30, ephemeral: true }),
       asset("liked", { ...VIDEO, liked: true }),
-      asset("bad", { kind: "video", status: "error", path: "C:/bad.mp4", error: "This file could not be read." }),
-      asset("reading", { kind: "video", status: "processing", path: "C:/r.mp4" }),
+      asset("bad", { kind: "video", path: "C:/bad.mp4", unreadable: true, lastRun: { status: "failed", at: 1, error: "This file could not be read." } }),
+      asset("reading", { kind: "video", needsProbe: true, path: "C:/r.mp4" }),
     ]),
   );
 });
@@ -143,12 +143,12 @@ describe("what the media card shows (cardMediaOf on the declared manifest)", () 
   });
 
   it("the grade: an effective data.adjust is carried (the graded tier, in memory — I16); a neutral one is not", () => {
-    expect(cardMediaOf({ id: "g", type: "asset", data: { ...VIDEO, status: "ready", adjust: graded } }).adjust).toEqual(graded);
-    expect(cardMediaOf({ id: "g", type: "asset", data: { ...VIDEO, status: "ready", adjust: defaultAdjust() } }).adjust).toBeNull();
+    expect(cardMediaOf({ id: "g", type: "asset", data: { ...VIDEO, adjust: graded } }).adjust).toEqual(graded);
+    expect(cardMediaOf({ id: "g", type: "asset", data: { ...VIDEO, adjust: defaultAdjust() } }).adjust).toBeNull();
   });
 
   it("a video whose clip bytes are stored can repair a failed poster; a disk video cannot (its colour stays)", () => {
-    expect(cardMediaOf({ id: "r", type: "asset", data: { kind: "video", status: "ready", blobKey: "genvid:1", posterKey: "poster:genvid:1" } }).repair).toEqual({ blobKey: "genvid:1", posterKey: "poster:genvid:1" });
+    expect(cardMediaOf({ id: "r", type: "asset", data: { kind: "video", blobKey: "genvid:1", posterKey: "poster:genvid:1" } }).repair).toEqual({ blobKey: "genvid:1", posterKey: "poster:genvid:1" });
     expect(cardMediaOf(byId("vid")).repair).toBeNull();
   });
 
@@ -191,8 +191,8 @@ describe("the card media layer in the source (the pins F2b / F4 / F5 keep)", () 
 /* ------------------------------------------------------------------ the generated results (F2b) */
 
 const result = (id: string, type: "genImage" | "genVideo", data: Record<string, unknown>) => createNode(type, { x: 0, y: 0 }, { genId: "g", batchId: "b", prompt: `the prompt of ${id}`, name: `${id} take`, picked: false, ...data }, { id });
-const IMG = { status: "ready", aspect: "16:9", blobKey: "genimg:ri", width: 768, height: 432, avgColor: "rgb(40, 50, 60)" };
-const VID = { status: "ready", aspect: "9:16", blobKey: "genvid:rv", posterKey: "poster:genvid:rv", durationSec: 8, width: 720, height: 1280, avgColor: "rgb(70, 80, 90)" };
+const IMG = { aspect: "16:9", blobKey: "genimg:ri", width: 768, height: 432, avgColor: "rgb(40, 50, 60)" };
+const VID = { aspect: "9:16", blobKey: "genvid:rv", posterKey: "poster:genvid:rv", durationSec: 8, width: 720, height: 1280, avgColor: "rgb(70, 80, 90)" };
 
 describe("the generated results through the shell", () => {
   beforeEach(() => {
@@ -201,10 +201,10 @@ describe("the generated results through the shell", () => {
       doc([
         result("ri", "genImage", IMG),
         result("rv", "genVideo", VID),
-        result("rq", "genImage", { status: "queued", aspect: "1:1" }),
-        result("rr", "genVideo", { status: "generating", aspect: "9:16", durationSec: 8 }),
-        result("rf", "genVideo", { status: "failed", aspect: "9:16", error: "the provider refused this prompt" }),
-        result("rc", "genImage", { status: "cancelled", aspect: "3:4" }),
+        result("rq", "genImage", { aspect: "1:1" }),
+        result("rr", "genVideo", { aspect: "9:16", durationSec: 8 }),
+        result("rf", "genVideo", { aspect: "9:16", lastRun: { status: "failed", at: 1, error: "the provider refused this prompt" } }),
+        result("rc", "genImage", { aspect: "3:4", lastRun: { status: "cancelled", at: 1 } }),
         result("rs", "genImage", { ...IMG, blobKey: "genimg:rs", stacked: true, liked: true }),
         result("rd", "genImage", { ...IMG, blobKey: "genimg:rd", dimmed: true }),
       ]),
@@ -250,7 +250,7 @@ describe("the generated results through the shell", () => {
     expect(render("rd")).toMatch(/class="ns ns-h-overlay is-dimmed"/);
   });
 
-  it("the plate: a legacy live word with no run is Interrupted (the app closed), a queued run says Queued, a running one Generating with Cancel on a live card only", () => {
+  it("the plate: a result with no bytes, no run and no outcome is Interrupted (the orphan rule: the app closed), a queued run says Queued, a running one Generating with Cancel on a live card only", () => {
     const orphan = render("rq");
     expect(orphan).toMatch(/class="ns-plate" data-tone="warn"[^>]*>.*Interrupted.*class="ns-plate-detail">The app closed before this finished\./);
     const runId = createRun({ kind: "gen.image", label: "gen", nodeId: "rq", canvasId: "c-cm", verb: "Generating" }).runId;
@@ -288,7 +288,8 @@ describe("the generated results through the shell", () => {
   it("what a result shows (cardMediaOf on the declared manifests): an image its own bytes, a video its poster + the clip on hover + a poster repair; nothing before the bytes; the grade", () => {
     expect(cardMediaOf(byId("ri"))).toMatchObject({ kind: "image", picture: "self", pictureKey: "genimg:ri", clip: null, hover: "none" });
     expect(cardMediaOf(byId("rv"))).toMatchObject({ kind: "video", picture: "poster", pictureKey: "poster:genvid:rv", clip: { src: "blob", key: "genvid:rv" }, hover: "video", repair: { blobKey: "genvid:rv", posterKey: "poster:genvid:rv" } });
-    expect(cardMediaOf(byId("rr"))).toMatchObject({ ready: false, pictureKey: null, clip: null, hover: "none" });
+    // before the bytes: nothing to draw (no handle, no poster) — `ready` is the media FACTS (nothing left to read), never a word
+    expect(cardMediaOf(byId("rr"))).toMatchObject({ pictureKey: null, clip: null, hover: "none" });
     expect(cardMediaOf({ id: "gg", type: "genImage", data: { ...IMG, adjust: graded } }).adjust).toEqual(graded);
   });
 });

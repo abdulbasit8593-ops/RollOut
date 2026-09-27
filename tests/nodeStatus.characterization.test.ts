@@ -5,14 +5,12 @@
  * terminal writer), media readiness is a FACT (`isMediaReady` — a handle,
  * no `needsProbe`, not `unreadable`), and no card draws status itself.
  *
- * THE LEGACY ALLOWLIST. The writers that still speak the old words convert
- * step by step: S5 the asset ingest (controller / canvasStore — done), S6 gen-kit
- * (done), S7 python-models and the constant "ready" writers (done — no WRITER is
- * left on the list), S8 the v11 migration that deletes the legacy readers (the branch in `isMediaSettled`, the read
- * adapter in useNodeStatus). Each LEGACY entry names the step that removes
- * it, and an entry whose file no longer offends FAILS the test — the list
- * can only shrink, so S8 finds no stragglers. The PERMANENT entries are not
- * node data at all (a run record, a wire type, a schema) and say why.
+ * STRICT since rebuild step S8: there is no legacy allowlist. The old words
+ * live only in src/storage/migrations.ts (the SCHEMA_VERSION 13 rewrite that
+ * moved them out of every saved card); no reader and no writer anywhere else
+ * speaks them. The few entries below are NOT node data at all (a run record,
+ * a settle outcome, a wire type, a schema, a derived view) and each says why —
+ * an entry whose file stops matching fails, so the list cannot rot.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -25,12 +23,9 @@ const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])
 /** the saved-shape rewrite is the one place the old words may be spoken freely */
 const MIGRATIONS = "/src/storage/migrations.ts";
 
-type Step = "S8";
 interface Allow {
-  /** LEGACY: the step that converts the file (the entry must still match — stale entries fail) */
-  legacy?: Step;
-  /** PERMANENT: why this is not a node-data write */
-  why?: string;
+  /** why this match is not node data (a run record, a settle outcome, a wire type, a schema, a derived view) */
+  why: string;
 }
 
 /** files whose comment-stripped code matches `re` on some line (migrations.ts excepted) */
@@ -48,37 +43,31 @@ function offenders(re: RegExp, files: Record<string, string> = SRC): Record<stri
   return out;
 }
 
-/** every offender is allowlisted; every LEGACY entry still offends (the list shrinks as steps convert) */
+/** every match is a reasoned not-node-data entry, and every entry still matches (a stale entry fails) */
 function expectAllowlisted(rule: string, found: Record<string, string[]>, allow: Record<string, Allow>): void {
   const unexpected = Object.fromEntries(Object.entries(found).filter(([p]) => !allow[p]));
   expect(unexpected, `${rule}: offenders outside the allowlist`).toEqual({});
-  const stale = Object.entries(allow)
-    .filter(([p, a]) => a.legacy && !found[p])
-    .map(([p, a]) => `${p} (${a.legacy})`);
-  expect(stale, `${rule}: LEGACY entries that no longer offend — delete them from the allowlist`).toEqual([]);
+  const stale = Object.keys(allow).filter((p) => !found[p]);
+  expect(stale, `${rule}: entries that no longer match — delete them`).toEqual([]);
   for (const [p, a] of Object.entries(allow)) {
     expect(SRC[p] ?? CSS[p], `${rule}: allowlisted file ${p} exists`).toBeDefined();
-    expect(!!a.legacy !== !!a.why, `${rule}: ${p} is either LEGACY (a step) or PERMANENT (a reason)`).toBe(true);
+    expect(a.why.length, `${rule}: ${p} says why it is not node data`).toBeGreaterThan(10);
   }
 }
 
-describe("the node status characterization (grep gate, armed in S4b)", () => {
+describe("the node status characterization (grep gate, armed in S4b, strict since S8)", () => {
   it("(a) the retired progress / outcome keys (progressPct, progressNote, lastResultNodeId, lastRunAt) appear only where allowlisted", () => {
     expectAllowlisted("(a)", offenders(/\b(progressPct|progressNote|lastResultNodeId|lastRunAt)\b/), {
-      "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" }, // the legacy read adapter reads the old keys
       "/src/kernel/protocol/status.ts": { why: "RETIRED_NODE_KEYS declares them (and LastRunSchema's migration note names lastRunAt)" },
       "/src/canvas/status/presentation.ts": { why: "StatusPresentation.progressPct is the pill's own field (a LIVE run's percent from the registry), never node data" },
       "/src/canvas/status/StatusPill.tsx": { why: "draws StatusPresentation.progressPct (the registry's live percent), never node data" },
     });
   });
 
-  it("(b) no status word is written into node data outside the LEGACY writers (run records, wire types and outcomes are not node data)", () => {
+  it("(b) no status word is written into node data (run records, wire types and outcomes are not node data)", () => {
     const re = /\bstatus\s*:\s*["'](idle|queued|generating|running|processing|ready|done|error|failed|cancelled)["']/;
     const found = offenders(re);
     expectAllowlisted("(b)", found, {
-      // S8: the legacy read adapter BUILDS LastRun objects from the old words (never writes node data)
-      "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" },
-      // not node data
       "/src/kernel/plugins/host.ts": { why: "the executor host's settle OUTCOMES ({ status: 'done' | 'failed' | 'cancelled' } for settleNodeRun), the run's terminal status" },
       "/src/state/controller.ts": { why: "the ingest probe's settle OUTCOMES ({ status: 'done' | 'failed' } for settleNodeRun(s)), the run's terminal status - the card is born with needsProbe, never a word" },
       "/src/plugins/gen-kit/genFeature.ts": { why: "the generation batch's settle OUTCOMES ({ status: 'done' | 'failed' | 'cancelled' } for settleNodeRuns), the run's terminal status - a result card is born status-free (S6)" },
@@ -92,11 +81,17 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
     expect(gen.filter((l) => !/\boutcome\s*:/.test(l))).toEqual([]);
   });
 
-  it("(c) no code compares a status word with the old ready word — readiness is isMediaReady (R5); the one legacy branch sits in pool.ts until S8", () => {
+  it("(c) no code compares a status word with the old ready word — readiness is isMediaReady (R5), and isMediaSettled reads no status word", () => {
     const re = /\bstatus\s*[!=]==?\s*["']ready["']|["']ready["']\s*[!=]==?\s*[\w.?]*\bstatus\b/;
-    const found = offenders(re);
-    expectAllowlisted("(c)", found, { "/src/kernel/media/pool.ts": { legacy: "S8" } });
-    expect(found["/src/kernel/media/pool.ts"], "the legacy branch is the one line in isMediaSettled").toHaveLength(1);
+    expect(offenders(re)).toEqual({});
+    // the legacy branch in isMediaSettled is gone: a data.status word neither vetoes nor grants readiness
+    expect(code(SRC["/src/kernel/media/pool.ts"])).not.toMatch(/\bd\.status\b/);
+  });
+
+  it("(c2) the old card vocabulary is gone from src: no GenStatus / GEN_STATUSES / runStatusFromCard / the interrupted sentinel / the legacy read adapter — migrations.ts alone knows the words", () => {
+    expect(offenders(/\b(GenStatus|AssetStatus|GEN_STATUSES|GEN_STATUS_TO_RUN_STATUS|runStatusFromCard|INTERRUPTED_ERROR|INTERRUPTED_PREFIX|readLegacyStatus|LegacyRead|LEGACY_NODE_WORDS)\b/)).toEqual({});
+    // the private table really is in the migration (a regex that finds nothing proves nothing)
+    expect(code(SRC[MIGRATIONS])).toMatch(/\bLEGACY_NODE_WORDS\b/);
   });
 
   it("(d) lastRun / needsProbe / unreadable are written only by the one terminal writer, its sink, the undo carry and the migration", () => {
@@ -108,7 +103,6 @@ describe("the node status characterization (grep gate, armed in S4b)", () => {
       "/src/state/outcomeCarry.ts": { why: "carrySettled: undo / redo keep the current outcome (R8)" },
       "/src/state/canvasStore.ts": { why: "addAssetPlaceholders writes needsProbe: true (spec rule d): a dropped file's card is born with its metadata unread" },
       "/src/state/controller.ts": { why: "the ingest probe's settle PATCHES handed to settleNodeRun(s) (needsProbe deleted, unreadable set) - the one writer writes them" },
-      "/src/canvas/status/useNodeStatus.ts": { legacy: "S8" }, // the legacy read adapter's LegacyRead objects
       "/src/commands/schemas.ts": { why: "the compact graph's schema (graph.get exposes the outcome, derived)" },
       "/src/navigator/selector.ts": { why: "a NavRow CARRIES the node's lastRun to its status dot (a read, never a write)" },
     });

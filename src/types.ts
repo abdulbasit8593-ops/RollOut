@@ -7,7 +7,7 @@ import type { AdjustParams } from "./media/grade/schema";
 
 /** Bumped whenever the saved canvas JSON shape changes. See storage/migrations.ts
  *  History: 1 = first shape · 2 = interrupted-card rule + result seq fill ·
- *  3 = GenStatus gained "cancelled" (Phase 1; stamp-only, no data rewrite) ·
+ *  3 = the card status word "cancelled" (Phase 1; stamp-only, no data rewrite) ·
  *  4 = edge data.slot normalized: frameFirst→first, frameLast→last, ref→none (Phase 2) ·
  *  5 = provenance: result cards may carry `runId`, video cards record `aspect`/`mode`
  *      (Phase 12; stamp-only — old cards simply lack the fields) ·
@@ -18,7 +18,7 @@ import type { AdjustParams } from "./media/grade/schema";
  *      (stamp-only — a migration never invents them; absent = whole clip, 1×) ·
  *  8 = the colour grade DECLARED (FP1-3): media nodes may carry `adjust`
  *      (AdjustSchema; stamp-only; absent = identity). */
-export const SCHEMA_VERSION = 12; // 12 (the node status standard, stamp-only): any node may carry `lastRun` (its last run's outcome, written only by settleNodeRun), `needsProbe` / `unreadable` (media facts) — a migration never invents them (RunOutcomeFields); 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
+export const SCHEMA_VERSION = 13; // 13 (the status words leave node data, the rewriting migration): an old `status` word becomes a `lastRun` (interrupted / failed with its error text MOVED / cancelled / done with its note), `needsProbe` (processing) or nothing (ready / idle); progressPct / progressNote / lastRunAt / lastResultNodeId go with it; an unknown word stays (I20) — migrations.ts; 12 (the node status standard, stamp-only): any node may carry `lastRun` (its last run's outcome, written only by settleNodeRun), `needsProbe` / `unreadable` (media facts) — a migration never invents them (RunOutcomeFields); 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand" | "zoom"; // zoom = Figma's Z tool (2026-09-16)
@@ -43,7 +43,6 @@ export type Aspect = "16:9" | "4:3" | "1:1" | "3:4" | "9:16";
 export type Batch = 1 | 2 | 3 | 4;
 
 export type AssetKind = "video" | "image" | "audio";
-export type AssetStatus = "processing" | "ready" | "error";
 
 /** FP1-2: a clip's playable window in seconds of the ORIGINAL media (absent = the
  *  whole clip). Validated by `TrimSchema` (src/media/editSchema.ts); stored bytes
@@ -72,11 +71,9 @@ export interface GenNodeData {
   [key: string]: unknown;
 }
 
-/** Real job lifecycle of a generated result card. Owned by the kernel protocol
- *  (GEN_STATUSES in kernel/protocol/status.ts); "cancelled" (Phase 1) = the user
- *  stopped it; nothing produces it until Phase 4 wires run.cancel. */
-import type { GenStatus, LastRun } from "./kernel/protocol/status";
-export type { GenStatus };
+/** A card's status is never stored as a word: its live state is its run's (the kernel run registry), its outcome
+ *  `lastRun` (below). SCHEMA_VERSION 13 moved the old `status` words out of every saved card. */
+import type { LastRun } from "./kernel/protocol/status";
 
 /**
  * The fields the node status standard DECLARES on any node's data (SCHEMA_VERSION 12, stamp-only — absent on
@@ -111,10 +108,6 @@ export interface ProviderMediaRef {
 }
 
 export interface GenImageData extends RunOutcomeFields {
-  /** LEGACY (read until the S8 migration): a card saved before generation settled through the one writer; a new card is born without it — its live state is its run's, its outcome `lastRun` */
-  status?: GenStatus;
-  /** LEGACY (read until the S8 migration): the old failure text beside `status`; a new card's failure is `lastRun.error` */
-  error?: string;
   /** id of the imageGen node that produced it + which Run click (batch) */
   genId: string;
   batchId: string;
@@ -148,10 +141,6 @@ export interface GenImageData extends RunOutcomeFields {
 
 /** Data of a video produced by a video generation node. */
 export interface GenVideoData extends RunOutcomeFields {
-  /** LEGACY (read until the S8 migration): a card saved before generation settled through the one writer; a new card is born without it — its live state is its run's, its outcome `lastRun` */
-  status?: GenStatus;
-  /** LEGACY (read until the S8 migration): the old failure text beside `status`; a new card's failure is `lastRun.error` */
-  error?: string;
   genId: string;
   batchId: string;
   /** the provider's identity of this media (quality downloads, reference reuse) — absent on older cards */
@@ -212,8 +201,6 @@ export interface AssetNodeData extends RunOutcomeFields {
   blobKey?: string;
   name: string;
   kind: AssetKind;
-  /** LEGACY (read until the S8 migration): a card saved before the ingest settled through the one writer; a new card carries `needsProbe` / `unreadable` instead */
-  status?: AssetStatus;
   /**
    * true when the file came from browser drag-and-drop (blob URL). Those
    * assets only live for the session — the badge in the UI says "session".

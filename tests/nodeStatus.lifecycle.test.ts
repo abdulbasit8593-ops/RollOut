@@ -42,7 +42,7 @@ import { getStorage } from "../src/storage/storage";
 import { migrateDoc } from "../src/storage/migrations";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { manifest, activate } from "../src/plugins/python-models";
-import { readLegacyStatus, resolveNodeStatus } from "../src/canvas/status/useNodeStatus";
+import { resolveNodeStatus } from "../src/canvas/status/useNodeStatus";
 import { statusUiFor } from "../src/canvas/status/statusUi";
 import { nodeStatusPresentation } from "../src/canvas/status/presentation";
 import type { NodeRunView } from "../src/kernel/runs/nodeView";
@@ -112,12 +112,11 @@ async function setup() {
   return { bus, runs, t };
 }
 
-/** the view every surface reads (the node shell's own resolution: the run, else lastRun, else the legacy adapter) */
+/** the view every surface reads (the node shell's own resolution: the run, else lastRun, else the orphan rule) */
 function viewOf(n: Node, reg: RunRegistry): NodeRunView {
   const data = n.data as Record<string, unknown>;
   const ui = statusUiFor(n.type);
-  const legacy = readLegacyStatus(data);
-  return resolveNodeStatus(n.id, reg.activeForNode(n.id), data.lastRun, { hasMedia: isMediaReady(n), ...(ui.orphan ? { orphan: ui.orphan } : {}), ...(legacy ? { legacy } : {}) });
+  return resolveNodeStatus(n.id, reg.activeForNode(n.id), data.lastRun, { hasMedia: isMediaReady(n), ...(ui.orphan ? { orphan: ui.orphan } : {}) });
 }
 
 /** THE invariant, for every node of a canvas */

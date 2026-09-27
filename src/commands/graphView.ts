@@ -10,11 +10,11 @@
  * NodeStatus (idle · queued · running · done · failed · cancelled ·
  * interrupted, or "unknown" for a malformed outcome) resolved exactly as the
  * card's pill resolves it (`resolveNodeStatus`: the active run, else the
- * stored `lastRun`, else the legacy read of an old word, else the orphan rule,
- * else idle); `lastRun` is the recorded outcome (with the failure text); a
- * media card carries `mediaReady` (`isMediaReady` — a handle, metadata read,
- * not broken). So "generating" reads running, and the old "ready" is
- * `mediaReady: true` (a finished run reads done).
+ * stored `lastRun`, else the orphan rule, else idle); `lastRun` is the
+ * recorded outcome (with the failure text); a media card carries
+ * `mediaReady` (`isMediaReady` — a handle, metadata read, not broken). A
+ * generating card reads running, usable media is `mediaReady: true`, and a
+ * finished run reads done — node data holds no status word to leak.
  */
 import type { Edge, Node, Viewport } from "@xyflow/react";
 import type { CompactGraph } from "./schemas";
@@ -24,7 +24,7 @@ import { mediaTypeOf } from "../kernel/registry/inspectorSections";
 import { LastRunSchema, type LastRun } from "../kernel/protocol/status";
 import type { RunView } from "../kernel/runs/runRegistry";
 import { statusUiFor } from "../canvas/status/statusUi";
-import { readLegacyStatus, resolveNodeStatus } from "../canvas/status/useNodeStatus";
+import { resolveNodeStatus } from "../canvas/status/useNodeStatus";
 
 /** The live runs graph.get folds in (the app passes the run registry; omitted = no run is live). */
 export interface GraphRuns {
@@ -52,12 +52,11 @@ function statusFields(n: Node, src: Record<string, unknown>, runs: GraphRuns): {
   const out: { status?: CompactGraph["nodes"][number]["status"]; lastRun?: LastRun; mediaReady?: boolean } = {};
   if (mediaTypeOf(like) !== null) out.mediaReady = isMediaReady(like);
   const ui = statusUiFor(n.type);
-  const legacy = readLegacyStatus(src);
   const run = runs.activeForNode(n.id);
   const hasMedia = handleOf(src as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null; // the card's own rule (NodeShell) for the orphan read
-  const view = resolveNodeStatus(n.id, run, src.lastRun, { hasMedia, ...(ui.orphan ? { orphan: ui.orphan } : {}), ...(legacy ? { legacy } : {}) });
+  const view = resolveNodeStatus(n.id, run, src.lastRun, { hasMedia, ...(ui.orphan ? { orphan: ui.orphan } : {}) });
   const stored = src.lastRun !== undefined ? LastRunSchema.safeParse(src.lastRun) : undefined;
-  const lastRun = stored?.success ? stored.data : !view.live && src.lastRun === undefined ? legacy?.lastRun : undefined;
+  const lastRun = stored?.success ? stored.data : undefined;
   if (ui.pill === "none" && view.status === "idle" && !lastRun) return out;
   out.status = view.status;
   if (lastRun) out.lastRun = lastRun;

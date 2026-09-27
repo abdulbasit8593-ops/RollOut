@@ -74,7 +74,7 @@ describe("kernel folder rule (§4)", () => {
   it("the checker sees static, side-effect, multi-line and dynamic imports and ignores type-only ones", () => {
     const sample = [
       'import { z } from "zod";',
-      'import type { GenStatus } from "../../types";',
+      'import type { CanvasDoc } from "../../types";',
       'export type { X } from "./x";',
       'export * from "./ids";',
       'import "./side";',

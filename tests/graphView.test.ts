@@ -54,24 +54,25 @@ describe("graph.get compact view", () => {
     expect(g).toMatchObject({ canvasId: "c", name: "one", rev: 3, viewport: { x: 0, y: 0, zoom: 1 } });
   });
 
-  it("status is DERIVED per node (the run, else lastRun, else the legacy word's meaning, else idle), mediaReady is the media's facts, and no raw data.status / error ever rides the view", () => {
+  it("status is DERIVED per node (the run, else lastRun, else the orphan rule, else idle), mediaReady is the media's facts, and no raw data.status / error ever rides the view", () => {
     const at = { x: 0, y: 0 };
     const nodes = [
       // a live run on the card: running with its progress, whatever the stale word says
       { id: "live", type: "genVideo", position: at, data: { status: "generating", genId: "g", batchId: "b", runId: "run_live" } },
-      // an old failed word with its text (no lastRun yet): failed, the text moves into lastRun.error
-      { id: "old-failed", type: "genImage", position: at, data: { status: "failed", error: "quota exceeded", genId: "g", batchId: "b" } },
-      // a stale generating word from a closed app, no run: interrupted
-      { id: "stale", type: "genImage", position: at, data: { status: "generating", genId: "g", batchId: "b" } },
+      // an old failed card as the v13 migration left it: failed, its text in lastRun.error
+      { id: "old-failed", type: "genImage", position: at, data: { lastRun: { status: "failed", at: 1, error: "quota exceeded" }, genId: "g", batchId: "b" } },
+      // a result with no bytes, no run and no outcome (a closed app): the orphan rule reads interrupted, and no outcome is invented
+      { id: "stale", type: "genImage", position: at, data: { genId: "g", batchId: "b" } },
+      // a stray word in data is nobody's status: the stored outcome is read, never the word
+      { id: "word", type: "genImage", position: at, data: { status: "generating", blobKey: "genimg:w", lastRun: { status: "cancelled", at: 2 }, genId: "g", batchId: "b" } },
       // a recorded outcome wins over any word
       { id: "settled", type: "genImage", position: at, data: { blobKey: "genimg:s", lastRun: { status: "done", at: 5, runId: "run_s", kind: "gen.image" }, genId: "g", batchId: "b" } },
       // a malformed outcome reads unknown (I20), never a throw
       { id: "bad", type: "genImage", position: at, data: { blobKey: "genimg:x", lastRun: { status: "exploded" } } },
-      // media facts: a probe pending, an unreadable file, a processing word, a card naming no bytes
+      // media facts: a probe pending, an unreadable file, a card naming no bytes
       { id: "probe", type: "asset", position: at, data: { kind: "video", path: "C:/p.mp4", needsProbe: true } },
       { id: "broken", type: "asset", position: at, data: { kind: "video", path: "C:/b.mp4", unreadable: true, lastRun: { status: "failed", at: 9, error: "This file could not be read." } } },
-      { id: "reading", type: "asset", position: at, data: { kind: "image", path: "C:/r.png", status: "processing" } },
-      { id: "nobytes", type: "genVideo", position: at, data: { status: "ready" } },
+      { id: "nobytes", type: "genVideo", position: at, data: {} },
       // a generator and a note show no status and carry no media flag
       { id: "gen", type: "flow.imageGen", position: at, data: { prompt: "p" } },
       { id: "note", type: "text", position: at, data: { text: "x", status: "ready" } },
@@ -85,13 +86,14 @@ describe("graph.get compact view", () => {
     expect(by("live")).toMatchObject({ status: "running", mediaReady: false });
     expect(by("live").lastRun).toBeUndefined();
     expect(by("old-failed")).toMatchObject({ status: "failed", lastRun: { status: "failed", error: "quota exceeded" }, mediaReady: false });
-    expect(by("stale")).toMatchObject({ status: "interrupted", lastRun: { status: "interrupted" } });
+    expect(by("stale")).toMatchObject({ status: "interrupted", mediaReady: false });
+    expect(by("stale").lastRun).toBeUndefined();
+    expect(by("word")).toMatchObject({ status: "cancelled", lastRun: { status: "cancelled", at: 2 }, mediaReady: true });
     expect(by("settled")).toMatchObject({ status: "done", lastRun: { status: "done", at: 5, runId: "run_s", kind: "gen.image" }, mediaReady: true });
     expect(by("bad").status).toBe("unknown");
     expect(by("bad").lastRun).toBeUndefined();
     expect(by("probe")).toMatchObject({ mediaReady: false });
     expect(by("broken")).toMatchObject({ status: "failed", mediaReady: false, lastRun: { error: "This file could not be read." } });
-    expect(by("reading").mediaReady).toBe(false);
     expect(by("nobytes").mediaReady).toBe(false);
     for (const id of ["gen", "note"]) {
       expect(by(id).status).toBeUndefined();

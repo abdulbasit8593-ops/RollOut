@@ -55,7 +55,7 @@ import { cardHover } from "../../media/card/cardHover";
 import { CancelRunButton, StatusPill, StatusGlyphIcon } from "../status/StatusPill";
 import { nodeStatusPresentation } from "../status/presentation";
 import { statusUiFor } from "../status/statusUi";
-import { readLegacyStatus, useNodeStatus } from "../status/useNodeStatus";
+import { useNodeStatus } from "../status/useNodeStatus";
 import { log } from "../../plugins/terminal/store";
 import { nodeComponent, useNodeComponentsVersion } from "../nodeComponents";
 import { rendersOnShell } from "../createNode";
@@ -118,9 +118,8 @@ function NodeShellInner(p: NodeProps) {
   const body: Rect = useMemo(() => (manifest ? bodyRect(manifest, box, data) : { x: 0, y: HEADER_BAR_H, w: box.w, h: Math.max(0, box.h - HEADER_BAR_H) }), [manifest, box, data]);
 
   const sUi = statusUiFor(manifest ? type : undefined);
-  const legacy = useMemo(() => readLegacyStatus(data), [data]);
   const hasMedia = handleOf(data as { blobKey?: string; path?: string; ephemeral?: boolean }) !== null;
-  const status = useNodeStatus(id, data.lastRun, { hasMedia, ...(sUi.orphan ? { orphan: sUi.orphan } : {}), ...(legacy ? { legacy } : {}) });
+  const status = useNodeStatus(id, data.lastRun, { hasMedia, ...(sUi.orphan ? { orphan: sUi.orphan } : {}) });
 
   const node = useMemo(() => ({ id, type, data }), [id, type, data]);
   const media = manifest?.ui.media;
@@ -190,7 +189,7 @@ function NodeShellInner(p: NodeProps) {
   const plated = plate?.show === true;
   // one place speaks for the status: the plate while it covers the body, else the header's pill
   const pill = sUi.pill !== "none" && manifest && !plated ? (
-    <StatusPill nodeId={id} variant="card" mode={sUi.pill} lastRun={data.lastRun} hasMedia={hasMedia} {...(sUi.orphan ? { orphan: sUi.orphan } : {})} {...(legacy ? { legacy } : {})} />
+    <StatusPill nodeId={id} variant="card" mode={sUi.pill} lastRun={data.lastRun} hasMedia={hasMedia} {...(sUi.orphan ? { orphan: sUi.orphan } : {})} />
   ) : null;
   const stacked = data.stacked === true;
   const tags = manifest?.ui.tags ? specChips(manifest.ui.tags, data) : [];

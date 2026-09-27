@@ -11,12 +11,9 @@
  * Every "can this card's media be used?" question in the app asks it (or the
  * isReady* predicates built on it) — nobody compares a status word.
  *
- * THE LEGACY BRANCH (until the v11 migration of step S8 deletes it): cards
- * saved or written by writers that have not converted yet still carry a
- * `data.status` word. A word other than the old ready word vetoes readiness
- * (a "processing" asset, a "generating" result); the ready word defers to the
- * facts, so a card that says ready but names no bytes is NOT ready — the
- * same answer the facts give once the words are gone.
+ * No status word is read: SCHEMA_VERSION 13's migration turned an old
+ * "processing" asset into `needsProbe`, a failed one into `unreadable`, and
+ * dropped the ready word (the handle says it).
  *
  * Handle resolution: `blobKey` → blob (generated clips, blob-backed assets
  * with `path: ""`), `ephemeral` → the session URL, else the disk path.
@@ -73,8 +70,6 @@ export interface MediaFacts {
  */
 export function isMediaSettled(data: Record<string, unknown> | null | undefined): boolean {
   const d = data ?? {};
-  // LEGACY (S4–S7; S8's v11 migration removes the words and this branch): an old status word other than ready vetoes
-  if (typeof d.status === "string" && d.status !== "ready") return false;
   return d.needsProbe !== true && d.unreadable !== true;
 }
 

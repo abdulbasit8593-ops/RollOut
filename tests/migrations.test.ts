@@ -1,16 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrateDoc, repairTargetHandle } from "../src/storage/migrations";
+import { migrateDoc, repairTargetHandle, rewriteStatusWords } from "../src/storage/migrations";
 import { registerNodeType, unregisterNodeType } from "../src/kernel/registry/nodeTypes";
 import "../src/canvas/nodeManifests";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData } from "../src/types";
-import { INTERRUPTED_ERROR, runStatusFromCard } from "../src/kernel/protocol/status";
+import { RETIRED_NODE_KEYS } from "../src/kernel/protocol/status";
+import { ORPHAN_ERROR } from "../src/kernel/runs/nodeView";
 import { AdjustSchema, defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 
 const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 12", () => expect(SCHEMA_VERSION).toBe(12)); // 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 13", () => expect(SCHEMA_VERSION).toBe(13)); // 13: the status words leave node data (the rewriting migration); 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
@@ -42,7 +43,7 @@ describe("migrations: schema stamping", () => {
   });
 
   it("v7 PRESERVES the Inspector fields a doc carries (trim / speed / mediaDurationSec / a generator's name override) byte for byte", () => {
-    const card = { status: "ready", genId: "g", batchId: "b", seq: 1, name: "clip", durationSec: 8, mediaDurationSec: 8.04, trim: { inSec: 1, outSec: 4 }, speed: 2 };
+    const card = { genId: "g", batchId: "b", seq: 1, name: "clip", durationSec: 8, mediaDurationSec: 8.04, trim: { inSec: 1, outSec: 4 }, speed: 2 };
     const out = migrateDoc(
       base(7, [
         { id: "v", type: "genVideo", position: { x: 0, y: 0 }, data: card },
@@ -53,7 +54,7 @@ describe("migrations: schema stamping", () => {
     expect(out.nodes[1].data).toEqual({ prompt: "p", name: "Sea" });
   });
 
-  it("a v2 doc with a cancelled card loads stamped with the current version, cards untouched", () => {
+  it("a v2 doc with a cancelled card loads stamped with the current version; its word became a cancelled lastRun (v13), a ready word nothing", () => {
     const out = migrateDoc(
       base(2, [
         { id: "a", type: "genImage", position: { x: 0, y: 0 }, data: { status: "cancelled", genId: "g", batchId: "b", seq: 1 } },
@@ -62,8 +63,8 @@ describe("migrations: schema stamping", () => {
     );
     expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const d = (id: string) => out.nodes.find((n) => n.id === id)!.data as GenImageData;
-    expect(d("a")).toEqual({ status: "cancelled", genId: "g", batchId: "b", seq: 1 });
-    expect(d("b")).toEqual({ status: "ready", genId: "g", batchId: "b", seq: 2 });
+    expect(d("a")).toEqual({ genId: "g", batchId: "b", seq: 1, lastRun: { status: "cancelled", at: 0 } });
+    expect(d("b")).toEqual({ genId: "g", batchId: "b", seq: 2 });
   });
 
   it("v1 and v99 docs load without throwing and come out stamped with the current version", () => {
@@ -117,7 +118,7 @@ describe("migrations: schema stamping", () => {
     }
   });
 
-  it("still turns interrupted in-flight cards into failed with the kernel's sentinel, which derives to run status interrupted", () => {
+  it("an in-flight card a closed app left (queued / generating) loads with an INTERRUPTED lastRun and no word — the old v2 rule (failed + a sentinel) is folded into v13", () => {
     const out = migrateDoc(
       base(3, [
         { id: "a", type: "genVideo", position: { x: 0, y: 0 }, data: { status: "generating", genId: "g", batchId: "b" } },
@@ -126,9 +127,8 @@ describe("migrations: schema stamping", () => {
     );
     for (const id of ["a", "q"]) {
       const d = out.nodes.find((n) => n.id === id)!.data as GenImageData;
-      expect(d.status).toBe("failed");
-      expect(d.error).toBe(INTERRUPTED_ERROR);
-      expect(runStatusFromCard(d.status!, d.error)).toBe("interrupted");
+      expect(d).not.toHaveProperty("status");
+      expect(d.lastRun).toEqual({ status: "interrupted", at: 0, error: ORPHAN_ERROR });
     }
   });
 
@@ -282,7 +282,7 @@ describe("migrations: v11 transient React Flow state is never document data", ()
           handles: [{ id: "note-out", type: "source", position: "right", x: 1, y: 2, width: 6, height: 6 }],
           data: { text: "keep me", nested: { deep: [1, "two"] } },
         },
-        { id: "a", type: "asset", position: { x: 400, y: 0 }, width: 272, height: 189, data: { kind: "video", status: "ready", name: "clip.mp4", path: "C:/clip.mp4" } },
+        { id: "a", type: "asset", position: { x: 400, y: 0 }, width: 272, height: 189, data: { kind: "video", name: "clip.mp4", path: "C:/clip.mp4" } },
         { id: "w", type: "weather.card", position: { x: 0, y: 500 }, selected: false, measured: { width: 1, height: 1 }, data: { anything: true } },
       ],
       edges: [
@@ -320,7 +320,7 @@ describe("migrations: v11 transient React Flow state is never document data", ()
   });
 
   it("a node without transient keys keeps its identity through the strip (no copy for nothing)", () => {
-    const doc = migrateDoc(base(11, [{ id: "a", type: "asset", position: { x: 0, y: 0 }, data: { kind: "image", status: "ready" } }]));
+    const doc = migrateDoc(base(11, [{ id: "a", type: "asset", position: { x: 0, y: 0 }, data: { kind: "image", path: "C:/a.png" } }]));
     const again = migrateDoc(doc);
     expect(again.nodes[0]).toBe(doc.nodes[0]);
   });
@@ -333,25 +333,25 @@ describe("migrations: v12 declares the status standard's fields (stamp-only)", (
     name: "v11",
     viewport: { x: 0, y: 0, zoom: 1 },
     nodes: [
-      { id: "a1", type: "asset", position: { x: 0, y: 0 }, data: { path: "C:/a.mp4", name: "a.mp4", kind: "video", status: "ready" } },
-      { id: "g1", type: "genVideo", position: { x: 400, y: 0 }, data: { genId: "gen1", status: "failed", error: "boom", seq: 1 } },
-      { id: "t1", type: "py.transcribe", position: { x: 800, y: 0 }, data: { status: "done", progressNote: "12 words · en" } },
+      { id: "a1", type: "asset", position: { x: 0, y: 0 }, data: { path: "C:/a.mp4", name: "a.mp4", kind: "video" } },
+      { id: "g1", type: "genVideo", position: { x: 400, y: 0 }, data: { genId: "gen1", seq: 1, blobKey: "k1" } },
+      { id: "t1", type: "py.transcribe", position: { x: 800, y: 0 }, data: { model: "small" } },
     ],
     edges: [],
     updatedAt: 5,
   });
 
-  it("a v11 doc gains no lastRun / needsProbe / unreadable — and keeps its old words (the rewrite is a later version)", () => {
-    const out = migrateDoc(v11());
-    expect(out.schemaVersion).toBe(12);
+  it("a v11 doc with no status word gains no lastRun / needsProbe / unreadable (v12 is stamp-only; only an old word makes v13 write one)", () => {
+    const input = v11();
+    const out = migrateDoc(structuredClone(input));
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     for (const n of out.nodes) {
       const d = n.data as Record<string, unknown>;
       expect(d).not.toHaveProperty("lastRun");
       expect(d).not.toHaveProperty("needsProbe");
       expect(d).not.toHaveProperty("unreadable");
     }
-    expect(out.nodes.map((n) => (n.data as { status?: string }).status)).toEqual(["ready", "failed", "done"]);
-    expect((out.nodes[1].data as { error?: string }).error).toBe("boom");
+    expect(out.nodes.map((n) => n.data)).toEqual(input.nodes.map((n) => n.data));
   });
 
   it("a v12 lastRun (and the media facts) survive byte for byte", () => {
@@ -368,5 +368,157 @@ describe("migrations: v12 declares the status standard's fields (stamp-only)", (
     const out = migrateDoc(structuredClone(doc));
     expect(out.nodes.map((n) => n.data)).toEqual(doc.nodes.map((n) => n.data));
     expect(JSON.stringify((out.nodes[0].data as { lastRun: unknown }).lastRun)).toBe(JSON.stringify(lastRun));
+  });
+});
+
+describe("migrations: v13 moves the status words out of node data (the rewriting migration, type-blind)", () => {
+  const AT = 1_700_000_000_000; // the doc's updatedAt: `at` when the card kept no lastRunAt
+  const n = (id: string, type: string, data: Record<string, unknown>) => ({ id, type, position: { x: 0, y: 0 }, data });
+  const doc12 = (nodes: unknown[], schemaVersion: unknown = 12): CanvasDoc =>
+    ({ schemaVersion, id: "c13", name: "c13", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: AT }) as unknown as CanvasDoc;
+  const gen = { genId: "g", batchId: "b", seq: 1, prompt: "p", model: "m", aspect: "1:1", name: "x" };
+  const FIXTURES = () => [
+    // generated results
+    n("gi-queued", "genImage", { ...gen, status: "queued" }),
+    n("gi-generating", "genImage", { ...gen, status: "generating", progressPct: 40 }),
+    n("gv-generating", "genVideo", { ...gen, status: "generating" }),
+    n("gi-failed", "genImage", { ...gen, status: "failed", error: "The quota is used up." }),
+    n("gi-v2", "genImage", { ...gen, status: "failed", error: "Interrupted — the app closed while this was generating." }),
+    n("gi-cancelled", "genImage", { ...gen, status: "cancelled" }),
+    n("gi-ready", "genImage", { ...gen, status: "ready", blobKey: "img1" }),
+    // dropped files
+    n("as-processing", "asset", { kind: "video", name: "a.mp4", path: "C:/a.mp4", status: "processing" }),
+    n("as-error", "asset", { kind: "video", name: "b.mp4", path: "C:/b.mp4", status: "error", error: "Could not read the file." }),
+    n("as-error-bare", "asset", { kind: "image", name: "c.png", path: "C:/c.png", status: "error" }),
+    n("as-ready", "asset", { kind: "image", name: "d.png", path: "C:/d.png", status: "ready", width: 10, height: 10 }),
+    n("as-ready-session", "asset", { kind: "video", name: "e.mp4", path: "blob:x", ephemeral: true, status: "ready" }),
+    // the transcriber (every shape the old executor wrote)
+    n("tr-idle", "py.transcribe", { model: "small", status: "idle", progressPct: null, progressNote: "cancelled" }),
+    n("tr-running", "py.transcribe", { model: "small", status: "running", progressPct: 12, progressNote: "separating vocals" }),
+    n("tr-done", "py.transcribe", { model: "small", status: "done", progressPct: 100, progressNote: "812 words · en", lastResultNodeId: "tx1", lastRunAt: 1234 }),
+    n("tr-failed", "py.transcribe", { model: "small", status: "failed", progressPct: null, progressNote: "", error: "Whisper ran out of memory." }),
+    // the constant-ready writers of old builds
+    n("audio", "py.audio", { sourceNodeId: "v", kind: "audio", status: "ready" }),
+    n("seq", "seq.sequence", { sequenceId: "s1", status: "ready" }),
+    n("transcript", "py.transcript", { sourceNodeId: "v", words: [], status: "ready" }),
+    n("lib", "asset", { kind: "video", name: "f.mp4", path: "C:/f.mp4", libraryItemId: "li1", status: "ready" }),
+    // a word this table does not know (a plugin's own vocabulary) — I20
+    n("unknown", "weather.card", { status: "raining", progressPct: 3, error: "keep me" }),
+  ];
+  const out = () => migrateDoc(doc12(FIXTURES()));
+  const data = (d: CanvasDoc, id: string) => d.nodes.find((x) => x.id === id)!.data as Record<string, unknown>;
+
+  it("maps every word exactly per the table, across types", () => {
+    const d = out();
+    const interrupted = { status: "interrupted", at: AT, error: ORPHAN_ERROR };
+    expect(data(d, "gi-queued")).toEqual({ ...gen, lastRun: interrupted });
+    expect(data(d, "gi-generating")).toEqual({ ...gen, lastRun: interrupted });
+    expect(data(d, "gv-generating")).toEqual({ ...gen, lastRun: interrupted });
+    expect(data(d, "gi-failed")).toEqual({ ...gen, lastRun: { status: "failed", at: AT, error: "The quota is used up." } });
+    expect(data(d, "gi-v2")).toEqual({ ...gen, lastRun: { status: "interrupted", at: AT, error: "Interrupted — the app closed while this was generating." } });
+    expect(data(d, "gi-cancelled")).toEqual({ ...gen, lastRun: { status: "cancelled", at: AT } });
+    expect(data(d, "gi-ready")).toEqual({ ...gen, blobKey: "img1" });
+    expect(data(d, "as-processing")).toEqual({ kind: "video", name: "a.mp4", path: "C:/a.mp4", needsProbe: true });
+    expect(data(d, "as-error")).toEqual({ kind: "video", name: "b.mp4", path: "C:/b.mp4", unreadable: true, lastRun: { status: "failed", at: AT, error: "Could not read the file." } });
+    expect(data(d, "as-error-bare")).toEqual({ kind: "image", name: "c.png", path: "C:/c.png", unreadable: true, lastRun: { status: "failed", at: AT, error: "failed" } });
+    expect(data(d, "as-ready")).toEqual({ kind: "image", name: "d.png", path: "C:/d.png", width: 10, height: 10 });
+    expect(data(d, "as-ready-session")).toEqual({ kind: "video", name: "e.mp4", path: "blob:x", ephemeral: true });
+    expect(data(d, "tr-idle")).toEqual({ model: "small" });
+    expect(data(d, "tr-running")).toEqual({ model: "small", lastRun: interrupted });
+    expect(data(d, "tr-done")).toEqual({ model: "small", lastRun: { status: "done", at: 1234, note: "812 words · en", resultNodeId: "tx1" } });
+    expect(data(d, "tr-failed")).toEqual({ model: "small", lastRun: { status: "failed", at: AT, error: "Whisper ran out of memory." } });
+    expect(data(d, "audio")).toEqual({ sourceNodeId: "v", kind: "audio" });
+    expect(data(d, "seq")).toEqual({ sequenceId: "s1" });
+    expect(data(d, "transcript")).toEqual({ sourceNodeId: "v", words: [] });
+    expect(data(d, "lib")).toEqual({ kind: "video", name: "f.mp4", path: "C:/f.mp4", libraryItemId: "li1" });
+  });
+
+  it("afterwards NO node carries a retired key — except the unknown word's node, which is byte for byte untouched (I20)", () => {
+    const input = FIXTURES();
+    const d = migrateDoc(doc12(structuredClone(input)));
+    for (const node of d.nodes) {
+      if (node.id === "unknown") continue;
+      for (const k of RETIRED_NODE_KEYS) expect(node.data, `${node.id} carries ${k}`).not.toHaveProperty(k);
+    }
+    const unknown = d.nodes.find((x) => x.id === "unknown")!;
+    expect(JSON.stringify(unknown)).toBe(JSON.stringify(input.find((x) => x.id === "unknown")));
+    // the same data object: an unknown word is never even copied
+    const raw = doc12([n("u", "weather.card", { status: "raining" })]);
+    expect(migrateDoc(raw).nodes[0].data).toBe(raw.nodes[0].data);
+  });
+
+  it("error text is MOVED into lastRun.error, never lost", () => {
+    const input = FIXTURES();
+    const d = out();
+    for (const src of input) {
+      const err = src.data.error;
+      if (typeof err !== "string" || src.id === "unknown") continue;
+      const after = data(d, src.id);
+      expect(after, `${src.id}: the text left data.error`).not.toHaveProperty("error");
+      expect((after.lastRun as { error?: string }).error, `${src.id}: the text is in lastRun.error`).toBe(err);
+    }
+  });
+
+  it("is idempotent: migrateDoc(migrateDoc(x)) deep-equals migrateDoc(x)", () => {
+    const once = out();
+    expect(migrateDoc(structuredClone(once))).toEqual(once);
+    // and the rewrite itself: its output carries no word, so it is returned as is
+    for (const node of once.nodes) if (node.id !== "unknown") expect(rewriteStatusWords(node.data as Record<string, unknown>, 1)).toBe(node.data);
+  });
+
+  it("a v13 doc is untouched byte for byte — even a word in it is a plugin's own data now", () => {
+    const input = doc12(
+      [
+        n("gi", "genImage", { ...gen, status: "failed", error: "x" }),
+        n("as", "asset", { kind: "image", name: "a.png", path: "C:/a.png", status: "processing" }),
+        n("tr", "py.transcribe", { model: "small", lastRun: { status: "done", at: 1, note: "3 words · en" } }),
+      ],
+      13,
+    );
+    const before = JSON.stringify(input);
+    const d = migrateDoc(input);
+    expect(JSON.stringify(d.nodes)).toBe(JSON.stringify(JSON.parse(before).nodes));
+    expect(d.schemaVersion).toBe(13);
+  });
+
+  it("the gate is the ORIGINAL version, inverted: a v12 doc (the builds between v10 and v12 still wrote words), an absent or a string schemaVersion all migrate", () => {
+    for (const v of [12, 10, undefined, "12", null]) {
+      const d = migrateDoc(doc12([n("gi", "genImage", { ...gen, status: "generating" })], v));
+      expect(data(d, "gi"), `schemaVersion=${String(v)}`).not.toHaveProperty("status");
+      expect((data(d, "gi").lastRun as { status: string }).status).toBe("interrupted");
+      expect(d.schemaVersion).toBe(SCHEMA_VERSION);
+    }
+  });
+
+  it("a stored lastRun is never overwritten: its empty slots take the moved text only when it ended the way the word says; a differing error stays in data", () => {
+    const settled = { status: "done", at: 50, runId: "run_1", kind: "py.execute" };
+    const d = migrateDoc(
+      doc12([
+        // an S3-S7 build: the host settled lastRun AND the executor wrote its words for the same run
+        n("same", "py.transcribe", { status: "done", progressPct: 100, progressNote: "9 words · en", lastResultNodeId: "tx9", lastRunAt: 49, lastRun: settled }),
+        // the word disagrees with the stored outcome: the outcome wins untouched, the retired keys go, the error text stays
+        n("disagree", "py.transcribe", { status: "failed", error: "old failure", progressNote: "", lastRun: settled }),
+        // the stored outcome already has the text: nothing is duplicated
+        n("dup", "genImage", { ...gen, status: "failed", error: "boom", lastRun: { status: "failed", at: 7, error: "boom" } }),
+        // a malformed stored lastRun (I20): never overwritten, never filled; the word still leaves
+        n("odd", "genImage", { ...gen, status: "failed", error: "why", lastRun: { status: "weird" } }),
+      ]),
+    );
+    expect(data(d, "same")).toEqual({ lastRun: { ...settled, note: "9 words · en", resultNodeId: "tx9" } });
+    expect(data(d, "disagree")).toEqual({ error: "old failure", lastRun: settled });
+    expect(data(d, "dup")).toEqual({ ...gen, lastRun: { status: "failed", at: 7, error: "boom" } });
+    expect(data(d, "odd")).toEqual({ ...gen, error: "why", lastRun: { status: "weird" } });
+  });
+
+  it("the at of an outcome is the card's own lastRunAt, else the doc's updatedAt, else 0", () => {
+    expect(rewriteStatusWords({ status: "cancelled", lastRunAt: 9 }, 5)).toEqual({ lastRun: { status: "cancelled", at: 9 } });
+    expect(rewriteStatusWords({ status: "cancelled", lastRunAt: "x" }, 5)).toEqual({ lastRun: { status: "cancelled", at: 5 } });
+    expect(rewriteStatusWords({ status: "cancelled" }, Number.NaN)).toEqual({ lastRun: { status: "cancelled", at: 0 } });
+  });
+
+  it("a node that carries no word keeps its very data object", () => {
+    const plain = n("t", "text", { text: "hello", status: undefined });
+    const d = migrateDoc(doc12([plain]));
+    expect(d.nodes[0].data).toBe(plain.data);
   });
 });

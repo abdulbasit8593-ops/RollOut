@@ -1,7 +1,7 @@
 /**
  * The Flow-era engine: local job queue (priority + concurrency), lifecycle
  * phases on the cards, the flow-mode failure path end to end, the
- * veo-3.1-lite/low test override, the stale-status migration, and the
+ * veo-3.1-lite/low test override, the stale-word migration (v13), and the
  * debug-first terminal store.
  */
 import "fake-indexeddb/auto";
@@ -367,7 +367,7 @@ describe("test-mode override (the cheap-tier discipline)", () => {
 });
 
 describe("migration: stale in-flight cards", () => {
-  it("loads queued/generating result cards as failed, leaves ready alone", () => {
+  it("loads queued/generating result cards with an interrupted lastRun (the v13 rewrite), a ready one with no word at all", () => {
     const doc = {
       ...emptyDoc(),
       schemaVersion: 1,
@@ -380,11 +380,11 @@ describe("migration: stale in-flight cards", () => {
 
     const out = migrateDoc(doc);
     const byId = (id: string) => out.nodes.find((n) => n.id === id)!.data as GenImageData;
-    expect(byId("a").status).toBe("failed");
-    expect(byId("a").error).toContain("Interrupted");
-    expect(byId("b").status).toBe("failed");
-    expect(byId("c").status).toBe("ready");
-    expect(byId("c").error).toBeUndefined();
+    expect(byId("a").lastRun).toMatchObject({ status: "interrupted", error: "The app closed before this finished." });
+    expect(byId("b").lastRun).toMatchObject({ status: "interrupted" });
+    for (const id of ["a", "b", "c"]) expect(byId(id), id).not.toHaveProperty("status");
+    expect(byId("c")).not.toHaveProperty("lastRun");
+    expect(byId("c")).not.toHaveProperty("error");
     expect(out.schemaVersion).toBe(SCHEMA_VERSION);
   });
 });

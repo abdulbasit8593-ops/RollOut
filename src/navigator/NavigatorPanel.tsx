@@ -48,7 +48,7 @@ import { ROW_H, WINDOW_THRESHOLD, scrollToRow, windowRows } from "./windower";
 
 /** A row's status dot: one node's run (per-node subscription) + the lastRun the row holds, through the one presentation. */
 const NavStatusDot = memo(function NavStatusDot({ row }: { row: NavRow }) {
-  const view = useNodeStatus(row.id, row.lastRun, { hasMedia: row.hasMedia, ...(row.orphan ? { orphan: row.orphan } : {}), ...(row.legacy ? { legacy: row.legacy } : {}) });
+  const view = useNodeStatus(row.id, row.lastRun, { hasMedia: row.hasMedia, ...(row.orphan ? { orphan: row.orphan } : {}) });
   const s = nodeStatusPresentation(view, row.statusMode ?? "problems");
   if (!s.show) return null;
   return <span className="navp-status" data-tone={s.tone} title={s.detail ? `${s.label} — ${s.detail}` : s.label} />;

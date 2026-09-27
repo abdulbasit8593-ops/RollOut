@@ -2,7 +2,7 @@
  * FP1-4 — the Navigator's derived view: names from displayName, result
  * cards nested under their generator (edge or genId), canvas order kept,
  * empty generators flagged, what the status dot reads (hasStatus from the
- * manifest, lastRun, the legacy read — never the raw word), tokenized all-terms search over
+ * manifest, lastRun — node data carries no status word), tokenized all-terms search over
  * precomputed haystacks with ancestor expansion, visible rows, memoization
  * on array identity, and the §4 budget (≤ 2 ms at 500 nodes — logged).
  */
@@ -11,17 +11,16 @@ import { describe, expect, it } from "vitest";
 import { buildNavigator, searchNavigator, selectionSyncPlan, tokenize, visibleRows, type NavEdge, type NavNode } from "../src/navigator/selector";
 import { generatorTypeId } from "../src/plugins/gen-kit/nodeTypes";
 import "../src/canvas/nodeManifests";
-import { ORPHAN_ERROR } from "../src/kernel/runs/nodeView";
 
 const IMG = generatorTypeId("image")!; // armed by tests/setup.ts
 const node = (id: string, type: string, data: Record<string, unknown>): NavNode => ({ id, type, data });
 const result = (source: string, target: string): NavEdge => ({ source, target, data: { kind: "result" } });
 
 const G1 = node("g1", IMG, { prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", batch: 2 });
-const A = node("a", "asset", { kind: "image", status: "ready", name: "Beach Day.png", path: "C:/clips/Beach Day.png" });
-const C1 = node("c1", "genImage", { status: "ready", genId: "g1", batchId: "b", seq: 1, prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", name: "" });
+const A = node("a", "asset", { kind: "image", name: "Beach Day.png", path: "C:/clips/Beach Day.png" });
+const C1 = node("c1", "genImage", { genId: "g1", batchId: "b", seq: 1, prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", name: "" });
 const T = node("t", "text", { text: "remember the drone shot" });
-const C2 = node("c2", "genImage", { status: "queued", genId: "g1", batchId: "b", seq: 2, prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", name: "" });
+const C2 = node("c2", "genImage", { lastRun: { status: "interrupted", at: 1 }, genId: "g1", batchId: "b", seq: 2, prompt: "sunset over the drone harbour at dusk", model: "m", aspect: "1:1", name: "" });
 const G2 = node("g2", IMG, { prompt: "", model: "m", aspect: "1:1", batch: 1 });
 const NODES = [G1, A, C1, T, C2, G2];
 const EDGES = [result("g1", "c1")]; // c2 nests through data.genId only
@@ -43,8 +42,8 @@ describe("buildNavigator", () => {
     expect(c1.name.startsWith(g1.name)).toBe(true); // parent · n
     // the status dot (the node status standard): the row carries what the dot reads, never the raw word
     expect(c1).toMatchObject({ hasStatus: true, statusMode: "problems" });
-    expect(c1.legacy).toBeUndefined(); // "ready" means nothing to the status (readiness is the media's)
-    expect(m.byId.get("c2")!.legacy?.lastRun).toMatchObject({ status: "interrupted" }); // a live word nobody runs reads Interrupted
+    expect(c1).not.toHaveProperty("lastRun"); // a finished result card's usability is its media's, not a status
+    expect(m.byId.get("c2")!.lastRun).toMatchObject({ status: "interrupted" }); // what the v13 migration wrote for a word the closed app left
     for (const r of m.rows) expect(r).not.toHaveProperty("status");
     expect(g1.hasStatus).toBe(false); // a generator's runs name its result cards, never itself
     expect(m.byId.get("t")!.hasStatus).toBe(false);
@@ -145,17 +144,15 @@ describe("the §4 budget", () => {
 });
 
 describe("the status dot (the node status standard, S4)", () => {
-  it("a row carries the node's lastRun as stored and the legacy read of an old word; a stored lastRun wins over any word", () => {
+  it("a row carries the node's lastRun as stored and never a status word (node data has none since SCHEMA_VERSION 13)", () => {
     const outcome = { status: "failed", at: 5, error: "boom" };
-    const withRun = node("w", "genImage", { status: "generating", lastRun: outcome, genId: "g1", batchId: "b", seq: 3, prompt: "p", model: "m", aspect: "1:1", name: "w" });
-    const failed = node("f", "genImage", { status: "failed", error: "quota", genId: "g1", batchId: "b", seq: 4, prompt: "p", model: "m", aspect: "1:1", name: "f" });
-    const live = node("l", "genImage", { status: "generating", runId: "run_x", genId: "g1", batchId: "b", seq: 5, prompt: "p", model: "m", aspect: "1:1", name: "l" });
-    const m = buildNavigator([G1, withRun, failed, live], []);
+    const withRun = node("w", "genImage", { lastRun: outcome, genId: "g1", batchId: "b", seq: 3, prompt: "p", model: "m", aspect: "1:1", name: "w" });
+    const plain = node("p", "genImage", { runId: "run_x", genId: "g1", batchId: "b", seq: 5, prompt: "p", model: "m", aspect: "1:1", name: "p" });
+    const m = buildNavigator([G1, withRun, plain], []);
     expect(m.byId.get("w")).toMatchObject({ lastRun: outcome });
-    expect(m.byId.get("w")!.legacy).toBeUndefined(); // a lastRun exists: the old word is never read
-    expect(m.byId.get("f")!.legacy).toEqual({ lastRun: { status: "failed", at: 0, error: "quota" } });
-    expect(m.byId.get("l")!.legacy).toEqual({ lastRun: { status: "interrupted", at: 0, error: ORPHAN_ERROR } }); // a stale live word reads Interrupted, its stamp or not
-    expect(m.byId.get("f")!.hasMedia).toBe(false);
+    expect(m.byId.get("p")).not.toHaveProperty("lastRun");
+    for (const r of m.rows) expect(Object.keys(r)).not.toContain("legacy");
+    expect(m.byId.get("w")!.hasMedia).toBe(false);
   });
 
   it("no infinite animation on Navigator rows (R7: status never animates on a repeated row; nav-pulse is gone)", () => {
