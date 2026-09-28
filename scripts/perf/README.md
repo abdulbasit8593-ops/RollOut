@@ -39,6 +39,7 @@ node scripts/perf/canvas-bench.mjs --prod --tag release
 node scripts/perf/canvas-bench.mjs --prod --dpr 2 --tag release --append
 node scripts/perf/canvas-bench.mjs --prod --dpr 2 --no-gpu --tag release --append
 node scripts/perf/canvas-bench.mjs --tag release --append
+node scripts/perf/canvas-bench.mjs --check scripts/perf/out/release.json --assert A   # the release verdict
 
 # a quick look: one size, a short idle, no profile pass
 node scripts/perf/canvas-bench.mjs --sizes 100 --idle 3000 --no-profile --tag quick
@@ -143,7 +144,8 @@ A profile is a list of rules: a metric of some scenarios, for some modes and siz
 absolute `min` / `max`, or a factor of another file (`ratioOf: "baseline-v2"`, same mode), of
 another scenario of the same run (`ratioOfScenario`), or of another metric of the same row
 (`ratioOfMetric`). A profile may `include` others. A scenario or metric the run lacks FAILS, and a
-profile that checks nothing fails too. Profiles: `R` (the renderer switch and release acceptance),
+profile that checks nothing fails too. Profiles: `A` (release acceptance: `R` plus the rows of `C7`, `M8` and `C8`, judged on
+`out/release.json`, the four modes at N = 100 and 400), `R` (the renderer switch),
 `C1`, `C2a`, `C2b`, `C3`, `C5`, `C7`, `C8`, `M3`, `M8`, `F2a`, `F2b`, `F3`, `L1`, and `no-regress`.
 `out/baseline-v2.json` is HEAD before the rebuild (seed v2, the four modes, N = 100 and 400).
 
@@ -201,4 +203,4 @@ check also keeps every selected card's picture (`out/shots/smoke-selected-<type>
 - `page-bench.js`: injected into every page (sampler, long tasks, LoAF, open / paint / hover probes, card pickers, the raw blob-store key helpers)
 - `seed-page.js`: the dev-only seeding through the app's own modules (seed v2)
 - `vite.perf.config.mjs`: the app's `vite.config.ts` + the port (`BCV_PERF_PORT`), its own cache dir (`BCV_PERF_CACHE`), no HMR / watcher
-- `out/<tag>.json`: results (kept: `baseline.json` is the first bench (seed 1, Edge 153); `baseline-v2.json` the rebuild's reference: HEAD before the rebuild, seed v2, the four modes, N = 100 and 400; `repro-seed1.json` the same harness on seed 1, proving it reproduces `baseline.json`); `out/media/`, `out/shots/` (hover crops as PNG, page pictures as JPEG: a full-page PNG at DPR 2 is big enough to close the DevTools socket), `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)
+- `out/<tag>.json`: results (kept: `baseline.json` is the first bench (seed 1, Edge 153); `baseline-v2.json` the rebuild's reference: HEAD before the rebuild, seed v2, the four modes, N = 100 and 400; `repro-seed1.json` the same harness on seed 1, proving it reproduces `baseline.json`; `release.json` the release acceptance run (step A): the four modes, N = 100 and 400, seed v2, judged by profile `A`); `out/media/`, `out/shots/` (hover crops as PNG, page pictures as JPEG: a full-page PNG at DPR 2 is big enough to close the DevTools socket), `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)

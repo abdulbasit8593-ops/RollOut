@@ -58,7 +58,7 @@ describe("the judge (assert.mjs)", () => {
 describe("thresholds.json against baseline-v2", () => {
   const names = Object.keys(thresholds.profiles);
   it("every profile resolves and every rule is well-formed", () => {
-    expect(names).toEqual(expect.arrayContaining(["R", "no-regress", "C1", "C2a", "C2b", "C3", "C5", "C7", "C8", "M3", "M8", "F2a", "F2b", "F3", "L1"]));
+    expect(names).toEqual(expect.arrayContaining(["A", "R", "no-regress", "C1", "C2a", "C2b", "C3", "C5", "C7", "C8", "M3", "M8", "F2a", "F2b", "F3", "L1"]));
     for (const name of names) {
       for (const rule of resolveProfile(thresholds, name).rules) {
         expect(rule.id, name).toBeTruthy();
@@ -91,5 +91,27 @@ describe("thresholds.json against baseline-v2", () => {
     const prod1 = baselineV2.runs.find((r) => r.meta.mode === "prod-headless-dpr1")!;
     expect(evaluateProfile(resolveProfile(thresholds, "R"), prod1, files).results.some((x) => !x.pass)).toBe(true);
     expect(evaluateProfile(resolveProfile(thresholds, "no-regress"), prod1, files).results.every((x) => x.pass)).toBe(true);
+  });
+});
+
+describe("release acceptance (profile A, out/release.json)", () => {
+  const release = read("out/release.json") as { runs: (BenchRun & { meta: { seed?: number } })[] };
+  it("profile A is R plus the rows of C7, M8 and C8", () => {
+    const ids = (name: string) => resolveProfile(thresholds, name).rules;
+    expect(resolveProfile(thresholds, "A").rules).toEqual([...ids("R"), ...ids("C7"), ...ids("M8"), ...ids("C8")]);
+  });
+  it("release.json holds the four gate modes at N = 100 and 400, seed v2", () => {
+    expect(release.runs.map((r) => r.meta.mode).sort()).toEqual(["dev-headless-dpr1", "prod-headless-dpr1", "prod-headless-dpr2", "prod-headless-dpr2-nogpu"]);
+    for (const r of release.runs) {
+      expect(r.meta.sizes).toEqual([100, 400]);
+      expect(r.meta.seed).toBe(2);
+    }
+  });
+  it("every rule of A applies to release.json and reads a number there (the verdict itself is the bench's --check --assert A)", () => {
+    for (const r of release.runs) {
+      const v = evaluateProfile(resolveProfile(thresholds, "A"), r, files);
+      expect(v.applied, r.meta.mode).toBeGreaterThan(0);
+      expect(v.results.filter((x) => x.skipped || x.note).map((x) => `${r.meta.mode} N=${x.n} ${x.scenario} ${x.metric}: ${x.note ?? "skipped"}`)).toEqual([]);
+    }
   });
 });

@@ -105,8 +105,13 @@
     { "id": "idle-term", "modes": ["prod-headless-dpr1"], "sizes": [400], "scenarios": ["c_idle_visible"], "metric": "termNotifiesPerSec", "max": 0 }
    ]
   },
+  "A": {
+   "about": "A (release acceptance): profile R plus the rows of C7 (the one-write open), M8 (the Inspector clock) and C8 (a hidden tab keeps its size), judged on one file holding the four modes (prod DPR 1, prod DPR 2, prod DPR 2 --no-gpu, dev DPR 1) at N = 100 and 400, seed v2: out/release.json.",
+   "include": ["R", "C7", "M8", "C8"],
+   "rules": []
+  },
   "R": {
-   "about": "R (the renderer switch) and A (release acceptance): the display ceiling everywhere, release build. Pans >= 150 fps (N=100: 155), p95 <= 7 ms, lag <= 20 ms, no long task; zoom and sweeps >= 145 fps with no frame over 25 ms; zoomed-out pans >= 145 fps; fit-all >= 135 fps p95 <= 13 ms; cold open <= 350 ms, warm <= 150 ms; no hover blank; drag p95 <= 8 ms; a live generator or a playing Inspector still >= 145 fps; software raster at DPR 2 >= 55 fps; dev fit-all >= 95 fps with no task over 100 ms.",
+   "about": "R (the renderer switch) and, through profile A, release acceptance:the display ceiling everywhere, release build. Pans >= 150 fps (N=100: 155), p95 <= 7 ms, lag <= 20 ms, no long task; zoom and sweeps >= 145 fps with no frame over 25 ms; zoomed-out pans >= 145 fps; fit-all >= 135 fps p95 <= 13 ms; cold open <= 350 ms, warm <= 150 ms; no hover blank; drag p95 <= 8 ms; a live generator or a playing Inspector still >= 145 fps; software raster at DPR 2 >= 55 fps; dev fit-all >= 95 fps with no task over 100 ms.",
    "rules": [
     { "id": "pans-fps", "modes": ["prod-headless-dpr1", "prod-headless-dpr2"], "sizes": [400], "scenarios": ["a_pan_fresh", "a2_pan_repeat", "c_pan_after_idle", "d_pan_after_hidden", "b2_pan_after_zoom", "b4_pan_after_sweep"], "metric": "fps", "min": 150 },
     { "id": "pans-fps-100", "modes": ["prod-headless-dpr1", "prod-headless-dpr2"], "sizes": [100], "scenarios": ["a_pan_fresh", "a2_pan_repeat", "c_pan_after_idle", "d_pan_after_hidden", "b2_pan_after_zoom", "b4_pan_after_sweep"], "metric": "fps", "min": 155 },
