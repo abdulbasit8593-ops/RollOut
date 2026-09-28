@@ -24,13 +24,13 @@ import { listenForOsFileDrops } from "../platform/platform";
 import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
 import { EmptyHint } from "./EmptyHint";
 import { clearRf, getRf } from "./rfInstance";
-import { RF_STATIC, toolProps, zoomToolActive } from "./flowProps";
+import { NO_EDGES, RF_STATIC, toolProps, zoomToolActive } from "./flowProps";
 import { bindFlowStore, installPreSelection, installSelectionBoxRule, onOsFileDrop } from "./flowHandlers";
 import { canvasIndex } from "../state/canvasIndex";
 import { useCanvasKey } from "../state/useCanvasIndex";
 import { CanvasBackground } from "./CanvasBackground";
 import { PromptAppendModal } from "./PromptAppendModal";
-import { armCanvasRoot } from "./shell/lod";
+import { armCanvasRoot, useCanvasLod } from "./shell/lod";
 
 /** the handlers keep module state, so only one canvas may be mounted at a time */
 let mountedCanvases = 0;
@@ -39,6 +39,9 @@ export function FlowCanvas() {
   // THE React Flow binding: the only whole-array selectors in the app (tests/canvasSelectors.gate.test.ts)
   const nodes = useCanvas((s) => s.nodes);
   const edges = useCanvas((s) => s.edges);
+  // below the LOD threshold the canvas is its colour tiles: React Flow gets no arrows (a flip re-renders FlowCanvas, never a card)
+  const lowLod = useCanvasLod() === "low";
+  const shownEdges = lowLod ? NO_EDGES : edges;
 
   const tool = useApp((s) => s.tool);
   const spaceHeld = useApp((s) => s.spaceHeld);
@@ -110,7 +113,7 @@ export function FlowCanvas() {
 
   return (
     <>
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} {...RF_STATIC} {...rf}>
+      <ReactFlow nodes={nodes} edges={shownEdges} nodeTypes={nodeTypes} {...RF_STATIC} {...rf}>
         <CanvasBackground />
         {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one);
             the zoom pill + cursor tools are the app shell's canvas chrome (ZoomControls in .canvas-stage-main) */}

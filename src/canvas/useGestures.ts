@@ -29,6 +29,7 @@ import { useApp } from "../state/appStore";
 import { canvasStore } from "../state/canvasStore";
 import { settingsService } from "../kernel/services/settings";
 import { on } from "../kernel/events/hub";
+import { viewportMoveEnded, viewportMoveStarted } from "./shell/lod";
 import { MAX_ZOOM, MIN_ZOOM, SMOOTH_ZOOM_KEY, ViewportSmoother, ZOOM_SPEED_KEY, describeIntent, parseZoomSpeed, wheelIntent, type ZoomSpeed } from "./gestures";
 
 /* ------------------------------------------------------------ settings + diagnostics, live */
@@ -113,6 +114,7 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
         active = true;
         smoother = new ViewportSmoother(rf.getViewport(), MIN_ZOOM, MAX_ZOOM);
         useApp.getState().setInteracting(true);
+        viewportMoveStarted(); // the viewport is one compositor layer until the gesture settles (shell/movingHint.ts)
       } else if (smoother && !raf && smoother.settled()) {
         smoother.reset(rf.getViewport()); // idle between events: a drag may have moved the view meanwhile
       }
@@ -130,6 +132,7 @@ export function useCanvasGestures(rfStore: { getState: () => { domNode: HTMLDivE
       active = false;
       if (smoother) canvasStore.getState().setViewport(smoother.viewport); // once, at the end
       useApp.getState().setInteracting(false);
+      viewportMoveEnded();
     };
 
     const frame = (now: number): void => {

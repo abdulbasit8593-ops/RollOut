@@ -30,10 +30,13 @@
  * view. A card that mounts while the canvas is at its low level of detail
  * (`canvasLod()`: zoomed out below 0.25, where CSS shows every card as its
  * colour) renders only what that level shows — the box, the colour, the
- * ring (CSS) and its ports (React Flow re-measures a mounting card and must
- * find every handle an edge uses) — and becomes the full card, ONCE, when
- * the level goes back to full. Panning a zoomed-out canvas therefore mounts
- * bare tiles, never headers, pictures or bodies nobody can see.
+ * ring (CSS) and its port ANCHORS (React Flow re-measures a mounting card and
+ * keeps the handles it finds; plain elements with the handle classes and
+ * data, `PortAnchors` — no `<Handle>`, so no React Flow store selector per
+ * port on every viewport frame) — and becomes the full card, ONCE, when the
+ * level goes back to full. Panning a zoomed-out canvas therefore mounts bare
+ * tiles, never headers, pictures, bodies or Handles nobody can see (and
+ * FlowCanvas hands React Flow no arrows at that level).
  *
  * A node whose type is NOT registered (I20) takes the placeholder path: its
  * stored box (or UNKNOWN_BOX), a bar header with the type id, ports from the
@@ -60,7 +63,7 @@ import { log } from "../../plugins/terminal/store";
 import { nodeComponent, useNodeComponentsVersion } from "../nodeComponents";
 import { rendersOnShell } from "../createNode";
 import { Header, specChips } from "./Header";
-import { Ports } from "./Ports";
+import { PortAnchors, Ports } from "./Ports";
 import { Badges } from "./Badges";
 import { NodePopoverPortal, useNodePopover } from "./NodePopover";
 import { DEFAULT_LIVE_ON, setNodeEditing, useLive, type LiveCause } from "./nodeLive";
@@ -265,7 +268,7 @@ function useShellFrame(p: NodeProps) {
 
 /**
  * The bare TILE a card is while it mounted at the low level of detail: what `lod-low` shows (the box, the colour,
- * the ring) plus the ports, and nothing that level hides — no header, picture, body, badges or status.
+ * the ring) plus the port anchors, and nothing that level hides — no header, picture, body, badges, status or Handle.
  */
 function ShellTile(p: NodeProps) {
   const { data, manifest, facts, box, places } = useShellFrame(p);
@@ -276,7 +279,7 @@ function ShellTile(p: NodeProps) {
   return (
     <div className={`ns ns-h-${variant} is-tile${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}`} style={manifest ? undefined : { width: box.w, height: box.h }}>
       <div className="ns-card" style={{ ["--avg" as string]: avg }} data-tone={tone} />
-      <Ports nodeId={p.id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} live={false} />
+      <PortAnchors nodeId={p.id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} />
     </div>
   );
 }

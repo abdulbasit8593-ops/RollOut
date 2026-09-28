@@ -17,6 +17,9 @@ export const SNAP_GRID: [number, number] = [16, 16];
 export const DEFAULT_EDGE_OPTIONS = { type: "flow" } as const;
 export const PRO_OPTIONS = { hideAttribution: false } as const;
 export const EDGE_TYPES = { flow: FlowEdge } as const;
+/** the arrows React Flow gets at the low level of detail: none (a zoomed-out canvas is its colour tiles; every mounted arrow
+ *  cost a component, a store selector per viewport frame and an SVG repaint per pan frame) */
+export const NO_EDGES: Edge[] = [];
 
 /** every behaviour flag and every handler; spread once: <ReactFlow {...RF_STATIC} … /> */
 export const RF_STATIC: Readonly<Partial<ReactFlowProps<Node, Edge>>> = Object.freeze({

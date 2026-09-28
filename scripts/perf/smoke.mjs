@@ -31,6 +31,10 @@
  *  13 gen        a Run with the placeholder engine (status S6): the result cards are born status-free, ONE run names
  *                them all, nothing writes them until ONE settle write (made while the run is live), the plate leaves;
  *                run.cancel on card 3 of a x4 cancels the batch's one run and every card settles cancelled
+ *  14 moving     the moving hint (R2): a two-finger pan puts is-moving on React Flow's root and it leaves after the
+ *                pan settles (never on a software-composited page); while it is on, everything inside the viewport is
+ *                ONE compositor layer (the DevTools layer tree); settled below the LOD threshold React Flow draws no
+ *                arrow, and back above it the arrows return
  *
  * Checks HEAD fails today are listed in EXPECTED_FAIL with the reason and the plan
  * step that fixes them: they print EXPECTED-FAIL and do not fail the run. A listed
@@ -1209,6 +1213,73 @@ async function checkGen(genId) {
   await clearSelection();
 }
 
+/**
+ * The moving hint (R2): the class follows a real pan; while it is on the viewport is one layer; the low level of detail
+ * hands React Flow no arrows (a tile's plain port anchors are tests/nodeStandard.budget.test.ts's).
+ */
+async function checkMoving(anchorId) {
+  await clearSelection();
+  await placeNode(anchorId, 200, 160, 0.6);
+  await sleep(600); // the placement's own hint (a programmatic move) has gone
+  const path = await H.evaluate(`import("/src/canvas/compositing.ts").then((m) => m.compositingPath())`);
+  const gpu = path === "gpu" || path === "no-webgpu";
+  // 1. a real two-finger pan: sample the root's class every frame, during and after
+  await H.evaluate(`(() => { const root = document.querySelector(".react-flow"); const s = (window.__movingSamples = []); const t0 = performance.now(); const tick = () => { s.push([Math.round(performance.now() - t0), root.classList.contains("is-moving")]); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; })()`);
+  const pane = await S("paneBox()");
+  const at = { x: Math.round(pane.left + pane.w * 0.5), y: Math.round(pane.top + pane.h * 0.5) };
+  await H.mouseMove(at);
+  for (let k = 0; k < 30; k++) {
+    await H.page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 6.5, deltaY: 3.5 });
+    await sleep(16);
+  }
+  await sleep(2100);
+  const samples = await H.evaluate("window.__movingSamples");
+  const onFrames = samples.filter(([, on]) => on).length;
+  const lastOn = samples.filter(([, on]) => on).map(([t]) => t).pop() ?? null;
+  const endsOff = samples.length > 0 && samples[samples.length - 1][1] === false;
+  record("moving", "class-while-panning", gpu ? onFrames > 10 && endsOff : onFrames === 0, `compositing ${path}; is-moving on ${onFrames} of ${samples.length} frames, last at ${lastOn} ms; off at the end ${endsOff}`);
+  // 2. while the hint is on, everything inside the viewport is ONE layer (the plate keeps every card and arrow in it)
+  if (gpu) {
+    await H.evaluate(`import("/src/canvas/shell/lod.ts").then((m) => (m.viewportMoveStarted(), true))`);
+    await sleep(400);
+    const page = H.page;
+    let layers = null;
+    const off = page.on("LayerTree.layerTreeDidChange", (p) => {
+      if (p.layers) layers = p.layers;
+    });
+    await page.send("DOM.enable");
+    await page.send("LayerTree.enable");
+    for (let i = 0; i < 20 && !layers; i++) {
+      await H.evaluate(`(() => { const s = document.body.style; s.outlineColor = s.outlineColor === "transparent" ? "" : "transparent"; return true; })()`);
+      await sleep(150);
+    }
+    if (typeof off === "function") off();
+    await page.send("LayerTree.disable");
+    const inside = [];
+    for (const l of layers ?? []) {
+      if (!l.backendNodeId) continue;
+      try {
+        const { object } = await page.send("DOM.resolveNode", { backendNodeId: l.backendNodeId });
+        const r = await page.send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: "function(){ const e = this.nodeType === 1 ? this : this.parentElement; const v = e && e.closest('.react-flow__viewport'); return v ? (e === v ? 'viewport' : e.tagName.toLowerCase() + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).split(' ')[0]) : null; }", returnByValue: true });
+        if (r.result.value) inside.push(r.result.value);
+      } catch {
+        /* the node went away */
+      }
+    }
+    await H.evaluate(`import("/src/canvas/shell/lod.ts").then((m) => (m.viewportMoveEnded(), true))`);
+    await sleep(400);
+    record("moving", "one-layer", layers !== null && inside.length === 1 && inside[0] === "viewport", layers === null ? "no layer tree" : `layers inside the viewport: ${inside.join(", ") || "none"}`);
+  }
+  // 3. below the LOD threshold (settled): no arrow; above it the arrows are back
+  await placeNode(anchorId, 200, 160, 0.15);
+  await sleep(700);
+  const low = await H.evaluate(`(() => { const root = document.querySelector(".react-flow"); return { lodLow: root.classList.contains("lod-low"), edges: root.querySelectorAll(".react-flow__edge").length }; })()`);
+  await placeNode(anchorId, 200, 160, 0.6);
+  await sleep(700);
+  const full = await H.evaluate(`(() => { const root = document.querySelector(".react-flow"); return { lodLow: root.classList.contains("lod-low"), edges: root.querySelectorAll(".react-flow__edge").length }; })()`);
+  record("moving", "no-arrows-when-low", low.lodLow && low.edges === 0 && !full.lodLow && full.edges > 0, `zoom 0.15: lod-low ${low.lodLow}, ${low.edges} arrows; zoom 0.6: lod-low ${full.lodLow}, ${full.edges} arrows`);
+}
+
 async function main() {
   let failed = false;
   try {
@@ -1282,6 +1353,7 @@ async function main() {
     if (want("status")) await checkStatus(ns.find((n) => n.type === "genImage").id);
     if (want("save")) await checkSave(ns.find((n) => n.type === "text").id);
     if (want("gen")) await checkGen(imageGen.id);
+    if (want("moving")) await checkMoving(freeImage.id);
   } catch (e) {
     failed = true;
     console.error(e);

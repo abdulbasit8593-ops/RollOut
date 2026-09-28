@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import type { Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
-import { PAN_BUTTONS, RF_STATIC, toolProps, zoomToolActive } from "../src/canvas/flowProps";
+import { NO_EDGES, PAN_BUTTONS, RF_STATIC, toolProps, zoomToolActive } from "../src/canvas/flowProps";
 import * as handlers from "../src/canvas/flowHandlers";
 import { canvasStore } from "../src/state/canvasStore";
 
@@ -155,6 +155,14 @@ describe("the renderer switch (step R): culled cards, nothing measured", () => {
   const SRC = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
+  it("below the LOD threshold React Flow gets no arrows (NO_EDGES, one module constant), read from the published level", () => {
+    expect(NO_EDGES).toEqual([]);
+    const flow = code(FLOW);
+    expect(flow).toMatch(/const lowLod = useCanvasLod\(\) === "low";/);
+    expect(flow).toMatch(/const shownEdges = lowLod \? NO_EDGES : edges;/);
+    expect(reactFlowElement(FLOW)).toContain("edges={shownEdges}");
+  });
+
   it("React Flow mounts only the cards and arrows in view (a module constant, never an attribute)", () => {
     expect(RF_STATIC.onlyRenderVisibleElements).toBe(true);
     expect(reactFlowElement(FLOW)).not.toContain("onlyRenderVisibleElements");
@@ -178,7 +186,9 @@ describe("the renderer switch (step R): culled cards, nothing measured", () => {
     const css = readFileSync("src/styles.css", "utf8"); // vite empties a CSS ?raw import under vitest: read the file
     expect(css).not.toMatch(/\.react-flow__node\.selected[^{]*\{[^}]*outline/);
     expect(css).toMatch(/\.react-flow__node\.selected > \.ns::after \{/);
-    expect(css).not.toMatch(/\.react-flow__viewport[^{]*\{[^}]*will-change/);
+    // no PERMANENT will-change on the viewport: only the moving hint's class carries one (tests/movingHint.test.ts)
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of plain.matchAll(/([^{}]*\.react-flow__viewport[^{]*)\{[^}]*will-change/g)) expect(m[1].trim()).toBe(".react-flow.is-moving .react-flow__viewport");
     expect(css).toMatch(/\.react-flow\.lod-low \.react-flow__background \{ display: none; \}/);
   });
 });

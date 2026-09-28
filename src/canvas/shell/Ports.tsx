@@ -25,6 +25,15 @@
  *   name) only anchor those edges — never connectable.
  * - A port with `ui.ports[id].click` dispatches that command on click (I18),
  *   with the node id in `nodeParam`; its caption shows on live cards only.
+ * - A TILE (a card mounted at the low level of detail, NodeShell.tsx) draws
+ *   `PortAnchors` instead: the same places, the same classes and the same
+ *   `data-handleid` / `data-handlepos` React Flow's mount-time re-measure reads
+ *   (`getHandleBounds` queries `.source` / `.target`), but plain elements —
+ *   no `<Handle>` and so no React Flow store subscription per port. At that
+ *   level every port is hidden (lod-low) and nothing connects; the anchors
+ *   only give the re-measure the bounds the edges need. Panning a zoomed-out
+ *   canvas mounts hundreds of tiles, and each Handle cost a component and a
+ *   store selector that re-ran on every viewport frame.
  */
 import { memo } from "react";
 import { Handle, Position } from "@xyflow/react";
@@ -46,6 +55,19 @@ export function portColor(dataType: string): string {
 }
 
 const used = (facts: readonly HandleUse[], p: PortPlace) => facts.some((h) => h.id === p.id && h.direction === p.direction);
+
+/** a port's own classes (the `<Handle>` and the tile's anchor share them) */
+function portClass(p: PortPlace, pu: PortUi | undefined, handlesUsed: readonly HandleUse[], inPorts: ReadonlySet<string>): string {
+  return [
+    p.direction === "in" ? "port-in" : "port-out",
+    used(handlesUsed, p) ? "is-connected" : "",
+    pu?.showFilled && p.direction === "in" && inPorts.has(p.id) ? "is-filled" : "",
+    pu?.click && p.active ? "is-clickable" : "",
+    p.active ? "" : "port-ghost",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /**
  * Which places are mounted in the DOM: every active user port; a SYSTEM port or a GHOST only while an edge uses
@@ -73,15 +95,7 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
       {mountedPorts(places, handlesUsed).map((p) => {
         const pu = ui[p.id];
         const click = pu?.click;
-        const cls = [
-          p.direction === "in" ? "port-in" : "port-out",
-          used(handlesUsed, p) ? "is-connected" : "",
-          pu?.showFilled && p.direction === "in" && inPorts.has(p.id) ? "is-filled" : "",
-          click && p.active ? "is-clickable" : "",
-          p.active ? "" : "port-ghost",
-        ]
-          .filter(Boolean)
-          .join(" ");
+        const cls = portClass(p, pu, handlesUsed, inPorts);
         return (
           <Handle
             key={`${p.direction}:${p.id}`}
@@ -111,3 +125,29 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
 }
 
 export const Ports = memo(PortsInner);
+
+export type PortAnchorsProps = Omit<PortsProps, "live">;
+
+/**
+ * A tile's ports: the places `Ports` would mount, as plain elements carrying what React Flow's re-measure reads
+ * (`.source` / `.target`, `data-handleid`, `data-handlepos`, the box from the same CSS and inline left / top).
+ */
+function PortAnchorsInner({ nodeId, places, manifest, handlesUsed, inPorts }: PortAnchorsProps) {
+  const ui: Record<string, PortUi> = manifest?.ui.ports ?? {};
+  return (
+    <>
+      {mountedPorts(places, handlesUsed).map((p) => (
+        <div
+          key={`${p.direction}:${p.id}`}
+          data-handleid={p.id}
+          data-nodeid={nodeId}
+          data-handlepos={SIDE[p.side]}
+          className={`react-flow__handle react-flow__handle-${SIDE[p.side]} nodrag nopan ${p.direction === "in" ? "target" : "source"} ${portClass(p, ui[p.id], handlesUsed, inPorts)}`}
+          style={{ left: p.x, top: p.y, ["--port-c" as string]: portColor(p.dataType) }}
+        />
+      ))}
+    </>
+  );
+}
+
+export const PortAnchors = memo(PortAnchorsInner);

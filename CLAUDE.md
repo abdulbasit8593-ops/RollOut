@@ -527,7 +527,15 @@
   `.react-flow__viewport` (its layer made Chrome composite every card
   overlapping it - an Overlap squashing chain whose Layerize cost every
   pan after a zoom; removing it measured faster on every bench scenario,
-  GPU and no-GPU), a card resolves its clip's blob URL only while HOVERED
+  GPU and no-GPU) - the viewport is ONE layer only WHILE it moves
+  (`is-moving` on the React Flow root, `src/canvas/shell/movingHint.ts`:
+  will-change plus the PLATE, a hairline box around the whole graph that
+  keeps every card and arrow in that one layer, dropped `MOVING_HOLD_MS`
+  150 ms after the move; only on a GPU - `src/canvas/compositing.ts` asks
+  WebGPU's adapter, software compositing keeps re-rastering; the smoke's
+  `moving:*` rows pin it), below the LOD threshold React Flow gets NO
+  arrows (`NO_EDGES`) and a tile's ports are plain anchors (`PortAnchors`,
+  never a `<Handle>`), a card resolves its clip's blob URL only while HOVERED
   (`useMediaUrl(hovered ? handle : null)`), and the HUD's `busy` cell
   (heartbeat lateness, `PerfSampler.late`) tells JS-bound from GPU-bound —
   read it BEFORE guessing at a lag. After the 2026-09-20 debug pass: the

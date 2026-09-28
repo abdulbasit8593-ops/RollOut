@@ -322,8 +322,9 @@ kbd {
 html, body { touch-action: pan-x pan-y; }
 .react-flow__node { border-radius: var(--radius-card); }
 .react-flow__node { contain: layout style; } /* 2026-09-20 (perf): a card's layout never leaks out; its handles still draw outside (no paint containment) */
-/* the viewport carries NO will-change: a permanent compositor layer there made Chrome composite every card overlapping it
-   (an "Overlap" squashing chain that grew to 57 layers after a zoom) and main-thread Layerize dominated every pan */
+/* the viewport carries NO permanent will-change: a permanent compositor layer there made Chrome composite every card overlapping it
+   (an "Overlap" squashing chain that grew to 57 layers after a zoom) and main-thread Layerize dominated every pan. It is one
+   layer only WHILE it moves (.react-flow.is-moving, the node shell section) */
 .react-flow__handle {
   width: 9px; height: 9px; background: var(--accent);
   border: 2px solid var(--bg);
@@ -3088,3 +3089,9 @@ button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55
 .react-flow.lod-low .ns-card > .card-media { display: none; }
 /* the dot grid is out of the render too: at this zoom its pattern is a haze of sub-pixel dots the pan repaints every frame */
 .react-flow.lod-low .react-flow__background { display: none; }
+/* the moving hint (shell/movingHint.ts): ONLY while the viewport moves (and on a GPU) it is one compositor layer the GPU
+   translates and scales; the plate, a hairline box around the whole graph painted first, keeps every card and arrow in that
+   one layer (Chrome leaves a chunk out of a layer it would make sparse: each became its own "Overlap" layer). The class goes
+   150 ms after the move; the permanent will-change stays retired */
+.react-flow.is-moving .react-flow__viewport { will-change: transform; }
+.react-flow.is-moving .react-flow__viewport::before { content: ""; position: absolute; left: var(--plate-x, -100000px); top: var(--plate-y, -100000px); width: var(--plate-w, 200000px); height: var(--plate-h, 200000px); box-sizing: border-box; border: 1px solid var(--bg); pointer-events: none; }

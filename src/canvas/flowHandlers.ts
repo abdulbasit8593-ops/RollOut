@@ -25,7 +25,7 @@ import { isValidConnection as edgeRuleValid } from "./edgeRules";
 import { isGestureActive } from "./useGestures";
 import { getRf, setRf } from "./rfInstance";
 import { edgeMenu, nodeMenu, paneMenu, selectionMenu } from "./canvasMenus";
-import { setCanvasRootFlag } from "./shell/lod";
+import { setCanvasRootFlag, viewportMoveEnded, viewportMoveStarted } from "./shell/lod";
 import { cardAt } from "./cardAt";
 import type { DroppedFile } from "../types";
 
@@ -184,12 +184,15 @@ export function onInit(rf: ReactFlowInstance): void {
 }
 
 export function onMoveStart(): void {
-  if (!isGestureActive()) useApp.getState().setInteracting(true); // the engine holds the flag itself; setViewport fires these per frame
+  if (isGestureActive()) return; // the engine holds the flag itself; setViewport fires these per frame
+  useApp.getState().setInteracting(true);
+  viewportMoveStarted(); // a drag-pan, a touch pinch, a fitView: the viewport is one layer while it moves (shell/movingHint.ts)
 }
 
 export function onMoveEnd(_e: unknown, viewport: Viewport): void {
   if (isGestureActive()) return;
   useApp.getState().setInteracting(false);
+  viewportMoveEnded();
   canvasStore.getState().setViewport(viewport);
 }
 

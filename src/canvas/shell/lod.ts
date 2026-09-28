@@ -29,10 +29,21 @@
  * ports — and upgrades once when the level goes back to full. A flip down
  * renders nothing; a flip up renders only the tiles mounted while low, and
  * never remounts a picture (a card that had one keeps it, hidden by CSS).
+ * FlowCanvas reads the same published level (`useCanvasLod`) to hand React
+ * Flow no arrows while low; it is the one React reader besides the tile.
+ *
+ * The same armed root carries the MOVING hint (`is-moving`, movingHint.ts):
+ * `viewportMoveStarted` / `viewportMoveEnded` are called by the gesture engine
+ * and React Flow's move handlers; the hint runs only when compositing.ts says
+ * a GPU composites the page.
  */
+import { useSyncExternalStore } from "react";
 import { isLowZoom } from "../../media/tiers";
 import { settledView } from "../settledZoom";
 import { perf } from "../../debug/perf";
+import { canvasIndex } from "../../state/canvasIndex";
+import { armCompositingProbe, compositingPath, hintAllowed } from "../compositing";
+import { createMovingHint, worldBox, type MovingHint, type MovingRoot } from "./movingHint";
 
 export type Lod = "full" | "low";
 export const LOD_CLASS = "lod-low";
@@ -114,6 +125,11 @@ export function onCanvasLod(cb: (lod: Lod) => void): () => void {
   return () => void lodListeners.delete(cb);
 }
 
+/** The published level as React state — for FlowCanvas alone (the arrows it hands React Flow); never a card (a flip re-renders no mounted card). */
+export function useCanvasLod(): Lod {
+  return useSyncExternalStore(onCanvasLod, canvasLod, canvasLod);
+}
+
 /**
  * FlowCanvas arms the root once per mount (React Flow's `domNode`); the
  * returned function disarms it. The class follows the settled zoom from now on.
@@ -132,9 +148,19 @@ export function armCanvasRoot(root: () => HTMLElement | null): () => void {
   });
   // React Flow sets its domNode during its own mount: write the class on the next frame if it was not there yet
   const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => writer.apply()) : 0;
+  armCompositingProbe();
+  moving?.dispose();
+  const hint = createMovingHint({
+    root: () => root() as MovingRoot | null,
+    allowed: () => hintAllowed(compositingPath()),
+    world: () => worldBox(canvasIndex.current().nodes),
+  });
+  moving = hint;
   return () => {
     if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
     writer.dispose();
+    hint.dispose();
+    if (moving === hint) moving = null;
     if (rootOf === root) {
       rootOf = null;
       publish("full"); // no canvas: a card mounting next (another canvas) starts full until its writer says otherwise
@@ -145,4 +171,18 @@ export function armCanvasRoot(root: () => HTMLElement | null): () => void {
 /** A class on the armed canvas root, toggled without React (e.g. `connecting` while an arrow is dragged). */
 export function setCanvasRootFlag(name: string, on: boolean): void {
   rootOf?.()?.classList.toggle(name, on);
+}
+
+/* ---------------------------------------------------------------- the moving hint (movingHint.ts) */
+
+let moving: MovingHint | null = null;
+
+/** A viewport move started (the gesture engine's first event, React Flow's onMoveStart): the viewport becomes one layer. */
+export function viewportMoveStarted(): void {
+  moving?.start();
+}
+
+/** The viewport move ended: the layer is released MOVING_HOLD_MS later. */
+export function viewportMoveEnded(): void {
+  moving?.end();
 }

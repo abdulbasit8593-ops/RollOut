@@ -359,6 +359,11 @@ describe("culling (rebuild step R): every handle an edge uses is in the DOM, and
       expect(tile).toContain("is-tile");
       expect(tile).not.toMatch(/card-media|ns-head|ns-badges|ns-content|<img|<textarea/);
       expect(tile).toMatch(/data-handleid="out"/); // its ports stay: they anchor its edges
+      // as plain anchors (PortAnchors): what React Flow's re-measure reads, never a <Handle> (no store selector per port)
+      const out = /<div[^>]*data-handleid="out"[^>]*>/.exec(tile)?.[0] ?? "";
+      expect(out).toMatch(/data-handlepos="right"/);
+      expect(out).toMatch(/class="react-flow__handle react-flow__handle-right nodrag nopan source port-out/);
+      expect(out).not.toMatch(/\bconnectable\b|connectionindicator|data-id=/);
       expect(elements(tile)).toBeLessThanOrEqual(4);
       canvasStore.getState().setViewport({ x: 0, y: 0, zoom: 0.5 });
       expect(canvasLod()).toBe("full");

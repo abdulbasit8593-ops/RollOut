@@ -30,6 +30,7 @@
  *   --keep-profile-dir   keep the throwaway browser profile (debugging)
  *   --remake-media       re-record the clips / images in scripts/perf/out/media
  *   --save-trace         keep the raw traces (out/*.trace.json; open them in DevTools > Performance)
+ *   --only a,b           run only these scenarios (the cold open always runs): an iteration aid; a gate judges a full run
  *
  * No dependencies: Node's global WebSocket + fetch, a tiny CDP client (cdp.mjs).
  * The browser gets a THROWAWAY --user-data-dir under the OS temp folder; the Vite
@@ -57,7 +58,7 @@ function parseFlags(s) {
 }
 
 function parseArgs(argv) {
-  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "last", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, profileScenarios: [], traceScenarios: [], seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
+  const a = { sizes: [100, 400], headed: false, dpr: 1, prod: false, noGpu: false, idle: 12000, browser: "edge", tag: "last", append: false, compare: null, profile: true, backfill: true, keepProfileDir: false, remakeMedia: false, saveTrace: false, injectCss: null, flags: {}, flagsRaw: null, skipGrid: false, profileScenarios: [], traceScenarios: [], only: null, seedVersion: 2, assert: null, check: null, baseline: join(OUT, "baseline-v2.json") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => argv[++i];
@@ -86,6 +87,7 @@ function parseArgs(argv) {
     } else if (k === "--skip-grid") a.skipGrid = true;
     else if (k === "--profile-scenarios") a.profileScenarios = v().split(",").filter(Boolean);
     else if (k === "--trace-scenarios") a.traceScenarios = v().split(",").filter(Boolean);
+    else if (k === "--only") a.only = v().split(",").filter(Boolean);
     else if (k === "--seed") a.seedVersion = Number(v());
     else if (k === "--help" || k === "-h") {
       console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]);
@@ -238,7 +240,7 @@ async function measured(label, body, { settle = true, tailMs = 0 } = {}) {
   const c1 = await H.counters();
   const m1 = await metrics();
   const { frameDeltas, ...rest } = frames;
-  return { ...rest, input, lagAfterInputMs, cdp: metricDelta(m0, m1), counters: counterDelta(c0, c1, ms), frameDeltasHead: frameDeltas.slice(0, 400) };
+  return { ...rest, input, lagAfterInputMs, cdp: metricDelta(m0, m1), counters: counterDelta(c0, c1, ms), frameDeltasHead: frameDeltas.slice(0, 2000) };
 }
 
 /** open a canvas tab (timed by the page probe), then keep reading the counters until `windowMs` after the click */
@@ -696,7 +698,7 @@ async function panFullPane() {
   await sleep(2500); // the settle-time LOD, the pictures decode
   const before = await bench("paintState()");
   await snap("g_pan_z035_full");
-  const r = await pan("pan at zoom 0.35, panels closed");
+  const r = await maybeProfiled("g_pan_z035_full", "g_pan_z035_full", () => pan("pan at zoom 0.35, panels closed"));
   r.view = view;
   r.before = before;
   r.dom = await bench("state()");
@@ -765,6 +767,8 @@ function row(n, name, s, notes = "", metrics = {}) {
 async function runSize(n, canvas, gridCanvas, types) {
   const res = { cards: n, canvas, scenarios: {} };
   const S = res.scenarios;
+  /** --only: a scenario block runs when it holds one of the named scenarios */
+  const want = (...keys) => !args.only || keys.some((k) => args.only.includes(k));
   log(`— N=${n}: fresh page load, cold open`);
   await freshLoad();
   await sleep(1500);
@@ -784,6 +788,7 @@ async function runSize(n, canvas, gridCanvas, types) {
   await snap(`n${n}-open`);
 
   // a) fresh pan, then the same pan again right away (from the same view)
+  if (want("a_pan_fresh", "a2_pan_repeat")) {
   S.a_pan_fresh = await pan("pan fresh");
   await restoreViewport(START_VIEW);
   await goNeutral();
@@ -792,8 +797,10 @@ async function runSize(n, canvas, gridCanvas, types) {
   log(`   pan fresh ${S.a_pan_fresh.fps} fps p95 ${S.a_pan_fresh.p95FrameMs} ms · repeat ${S.a2_pan_repeat.fps} fps p95 ${S.a2_pan_repeat.p95FrameMs} ms`);
   await goNeutral();
   await sleep(1000);
+  }
 
   // c) idle with the page visible and untouched, then pan (the user's case) — BEFORE any zoom
+  if (want("c_idle_visible", "c_pan_after_idle")) {
   await restoreViewport(START_VIEW);
   await goNeutral();
   await sleep(500);
@@ -802,8 +809,10 @@ async function runSize(n, canvas, gridCanvas, types) {
   log(`   idle ${args.idle / 1000}s visible (${S.c_idle_visible.longTasks} long tasks, store/s ${S.c_idle_visible.counters?.perSec.storeUpdates}) -> pan ${S.c_pan_after_idle.fps} fps p95 ${S.c_pan_after_idle.p95FrameMs} ms lag ${S.c_pan_after_idle.lagAfterInputMs} ms`);
   await goNeutral();
   await sleep(1000);
+  }
 
   // d) idle with the window hidden (minimised; headless: another tab in front), come back, pan at once
+  if (want("d_pan_after_hidden")) {
   await restoreViewport(START_VIEW);
   await goNeutral();
   await sleep(500);
@@ -821,8 +830,10 @@ async function runSize(n, canvas, gridCanvas, types) {
   }
   await goNeutral();
   await sleep(1000);
+  }
 
   // b) pinch zoom in / out across the LOD threshold, then b2) the same pan as a), from the same view
+  if (want("b_zoom", "b2_pan_after_zoom")) {
   await restoreViewport(START_VIEW);
   await goNeutral();
   await sleep(500);
@@ -840,8 +851,10 @@ async function runSize(n, canvas, gridCanvas, types) {
   log(`   pan after zoom ${S.b2_pan_after_zoom.fps} fps p95 ${S.b2_pan_after_zoom.p95FrameMs} ms lag ${S.b2_pan_after_zoom.lagAfterInputMs} ms`);
   await goNeutral();
   await sleep(1000);
+  }
 
   // b3) zoom sweep 0.6 -> 0.2 (hold) -> 0.6 (hold), twice — the level of detail flips down and up twice; b4) the pan after it
+  if (want("b3_zoom_sweep", "b4_pan_after_sweep")) {
   await restoreViewport(START_VIEW);
   await goNeutral();
   await sleep(500);
@@ -858,14 +871,18 @@ async function runSize(n, canvas, gridCanvas, types) {
   log(`   pan after sweep ${S.b4_pan_after_sweep.fps} fps p95 ${S.b4_pan_after_sweep.p95FrameMs} ms lag ${S.b4_pan_after_sweep.lagAfterInputMs} ms`);
   await goNeutral();
   await sleep(1000);
+  }
 
   // e) warm open: away to the empty canvas and back (pictures already have object URLs); counters for 10 s after the click
+  if (want("e_open_warm")) {
   await H.clickTab("bench-empty");
   await sleep(1000);
   S.e_open_warm = await openMeasured(`bench-${n}`, canvas.nodes, 20000); // 20 s: the "no save, no poster read after an open" window
   log(`   open warm: mounted ${S.e_open_warm.mountedMs} ms, all visible painted ${S.e_open_warm.allVisiblePaintedMs} ms; 20 s after: ${JSON.stringify(S.e_open_warm.counters.window?.delta ?? {})}`);
+  }
 
   // f) hover a generated video card and an imported video card
+  if (want("f_hover_generated", "f_hover_asset")) {
   await restoreViewport(START_VIEW);
   const skip = [];
   S.f_hover_generated = await hoverProbe(n, "generated", skip);
@@ -875,24 +892,33 @@ async function runSize(n, canvas, gridCanvas, types) {
     if (h.skipped) log(`   ${k}: ${h.skipped}`);
     else log(`   ${k}: first video frame ${h.firstVideoFrameMs} ms after watch start, blank frames ${h.states.blankFrames}, node remounts ${h.states.nodeRemounts}; runs ${h.states.runs.map((r) => `${r.state}@${r.fromMs}`).join(" > ")}`);
   }
+  }
 
   // i) the Inspector playing a selected video while panning; l) a live generator selected while panning
+  if (want("i_pan_inspector_playing")) {
   S.i_pan_inspector_playing = await panInspectorPlaying();
   log(`   pan, Inspector playing: ${S.i_pan_inspector_playing.skipped ?? `${S.i_pan_inspector_playing.fps} fps p95 ${S.i_pan_inspector_playing.p95FrameMs} ms, store writes ${S.i_pan_inspector_playing.counters?.perSec.storeUpdates}/s`}`);
+  }
+  if (want("l_pan_live")) {
   S.l_pan_live = await panLiveGenerator(types.generators);
   log(`   pan, live generator: ${S.l_pan_live.skipped ?? `${S.l_pan_live.fps} fps p95 ${S.l_pan_live.p95FrameMs} ms (selected ${S.l_pan_live.card.selected})`}`);
+  }
 
   // k) a card drag
+  if (want("k_drag")) {
   S.k_drag = await dragCard();
   log(`   drag: ${S.k_drag.skipped ?? `${S.k_drag.fps} fps p95 ${S.k_drag.p95FrameMs} ms, script ${S.k_drag.cdp.ScriptDurationMs} ms, store writes ${S.k_drag.counters?.delta.storeUpdates}, undo restored ${S.k_drag.restored}`}`);
+  }
 
   // g) away to the Studio and back
+  if (want("g_tab_return")) {
   S.g_tab_return = await tabReturn();
   log(`   tab return: ${S.g_tab_return.skipped ?? `back in ${S.g_tab_return.returnMs} ms, re-measured ${S.g_tab_return.returnCounters?.delta.rfDimensionChanges} nodes, first pan ${S.g_tab_return.fps} fps p95 ${S.g_tab_return.p95FrameMs} ms`}`);
+  }
   res.stateAtEnd = await bench("state()");
 
   // g) the same cards as a WIDE grid (bench-<n>g): zoomed out at 0.30, at the zoom that fits ALL, and at 0.35 with every panel closed
-  if (gridCanvas && !args.skipGrid) {
+  if (gridCanvas && !args.skipGrid && want("g_open_grid", "g_pan_z03", "g_pan_fit", "g_pan_z035_full")) {
     S.g_open = await bench(`openTab(${JSON.stringify(gridCanvas.name)}, ${gridCanvas.nodes})`, 180000);
     log(`   grid open: mounted ${S.g_open.mountedMs} ms, all visible painted ${S.g_open.allVisiblePaintedMs} ms`);
     await sleep(1500);
@@ -900,6 +926,7 @@ async function runSize(n, canvas, gridCanvas, types) {
       ["g_pan_z03", { x: 60, y: 60, zoom: 0.3 }],
       ["g_pan_fit", await fitView(gridCanvas.grid.worldW, gridCanvas.grid.worldH)],
     ]) {
+      if (!want(key)) continue;
       await restoreViewport(view);
       await goNeutral();
       await sleep(2500); // the settle-time LOD, the pictures decode
@@ -913,8 +940,10 @@ async function runSize(n, canvas, gridCanvas, types) {
       await goNeutral();
       await sleep(800);
     }
+    if (want("g_pan_z035_full")) {
     S.g_pan_z035_full = await panFullPane();
     log(`   g_pan_z035_full (panels closed, pane ${S.g_pan_z035_full.pane.w}x${S.g_pan_z035_full.pane.h}, ${S.g_pan_z035_full.before.visible} cards in view): ${S.g_pan_z035_full.fps} fps p95 ${S.g_pan_z035_full.p95FrameMs} ms lag ${S.g_pan_z035_full.lagAfterInputMs} ms`);
+    }
   }
 
   // leave on bench-empty so the next fresh load opens an empty canvas (the next cold open stays cold)
@@ -1015,20 +1044,22 @@ function summarize(runs) {
   for (const [n, r] of Object.entries(runs)) {
     const S = r.scenarios;
     const N = Number(n);
-    const skipped = (k) => (S[k]?.skipped ? rows.push(row(N, k, null, S[k].skipped)) || true : false);
+    const skipped = (k) => (!S[k] ? true : S[k].skipped ? rows.push(row(N, k, null, S[k].skipped)) || true : false);
+    const has = (k) => !!S[k];
     rows.push(row(N, "e_open_cold", S.e_open_cold.frames, `mounted ${S.e_open_cold.mountedMs} ms · painted ${S.e_open_cold.allVisiblePaintedMs} ms · ${S.e_open_cold.visibleCards} visible · 10 s after: posterReads ${S.e_open_cold.counters.window?.delta.posterReads ?? "-"} saves ${S.e_open_cold.counters.window?.delta.saves ?? "-"}`, openMetrics(S.e_open_cold)));
-    rows.push(row(N, "a_pan_fresh", S.a_pan_fresh, `lag ${S.a_pan_fresh.lagAfterInputMs} ms · stepCv ${S.a_pan_fresh.motion.stepCv} · wheels ${S.a_pan_fresh.wheel.received}/${S.a_pan_fresh.input.sent}`));
-    rows.push(row(N, "a2_pan_repeat", S.a2_pan_repeat, `lag ${S.a2_pan_repeat.lagAfterInputMs} ms · stepCv ${S.a2_pan_repeat.motion.stepCv}`));
-    rows.push(row(N, "c_idle_visible", S.c_idle_visible, `${args.idle / 1000} s untouched (the idle page itself) · store/s ${S.c_idle_visible.counters?.perSec.storeUpdates ?? "-"} · term/s ${S.c_idle_visible.counters?.perSec.termNotifies ?? "-"}`, {}));
-    rows.push(row(N, "c_pan_after_idle", S.c_pan_after_idle, `lag ${S.c_pan_after_idle.lagAfterInputMs} ms · stepCv ${S.c_pan_after_idle.motion.stepCv}`));
-    rows.push(row(N, "d_pan_after_hidden", S.d_pan_after_hidden, `lag ${S.d_pan_after_hidden.lagAfterInputMs} ms · ${S.d_pan_after_hidden.hide.method}, page ${S.d_pan_after_hidden.hide.visibilityWhileHidden}`));
-    rows.push(row(N, "b_zoom", S.b_zoom, `lag ${S.b_zoom.lagAfterInputMs} ms · zoom ${S.b_zoom.motion.zoomMin}–${S.b_zoom.motion.zoomMax}`));
-    rows.push(row(N, "b2_pan_after_zoom", S.b2_pan_after_zoom, `lag ${S.b2_pan_after_zoom.lagAfterInputMs} ms · stepCv ${S.b2_pan_after_zoom.motion.stepCv}`));
-    rows.push(row(N, "b3_zoom_sweep", S.b3_zoom_sweep, `lag ${S.b3_zoom_sweep.lagAfterInputMs} ms · zoom ${S.b3_zoom_sweep.motion.zoomMin}–${S.b3_zoom_sweep.motion.zoomMax} · 2 LOD round trips`));
-    rows.push(row(N, "b4_pan_after_sweep", S.b4_pan_after_sweep, `lag ${S.b4_pan_after_sweep.lagAfterInputMs} ms · stepCv ${S.b4_pan_after_sweep.motion.stepCv}`));
-    rows.push(row(N, "e_open_warm", S.e_open_warm.frames, `mounted ${S.e_open_warm.mountedMs} ms · painted ${S.e_open_warm.allVisiblePaintedMs} ms · 20 s after: posterReads ${S.e_open_warm.counters.window?.delta.posterReads ?? "-"} saves ${S.e_open_warm.counters.window?.delta.saves ?? "-"}`, openMetrics(S.e_open_warm)));
+    if (has("a_pan_fresh")) rows.push(row(N, "a_pan_fresh", S.a_pan_fresh, `lag ${S.a_pan_fresh.lagAfterInputMs} ms · stepCv ${S.a_pan_fresh.motion.stepCv} · wheels ${S.a_pan_fresh.wheel.received}/${S.a_pan_fresh.input.sent}`));
+    if (has("a2_pan_repeat")) rows.push(row(N, "a2_pan_repeat", S.a2_pan_repeat, `lag ${S.a2_pan_repeat.lagAfterInputMs} ms · stepCv ${S.a2_pan_repeat.motion.stepCv}`));
+    if (has("c_idle_visible")) rows.push(row(N, "c_idle_visible", S.c_idle_visible, `${args.idle / 1000} s untouched (the idle page itself) · store/s ${S.c_idle_visible.counters?.perSec.storeUpdates ?? "-"} · term/s ${S.c_idle_visible.counters?.perSec.termNotifies ?? "-"}`, {}));
+    if (has("c_pan_after_idle")) rows.push(row(N, "c_pan_after_idle", S.c_pan_after_idle, `lag ${S.c_pan_after_idle.lagAfterInputMs} ms · stepCv ${S.c_pan_after_idle.motion.stepCv}`));
+    if (has("d_pan_after_hidden")) rows.push(row(N, "d_pan_after_hidden", S.d_pan_after_hidden, `lag ${S.d_pan_after_hidden.lagAfterInputMs} ms · ${S.d_pan_after_hidden.hide.method}, page ${S.d_pan_after_hidden.hide.visibilityWhileHidden}`));
+    if (has("b_zoom")) rows.push(row(N, "b_zoom", S.b_zoom, `lag ${S.b_zoom.lagAfterInputMs} ms · zoom ${S.b_zoom.motion.zoomMin}–${S.b_zoom.motion.zoomMax}`));
+    if (has("b2_pan_after_zoom")) rows.push(row(N, "b2_pan_after_zoom", S.b2_pan_after_zoom, `lag ${S.b2_pan_after_zoom.lagAfterInputMs} ms · stepCv ${S.b2_pan_after_zoom.motion.stepCv}`));
+    if (has("b3_zoom_sweep")) rows.push(row(N, "b3_zoom_sweep", S.b3_zoom_sweep, `lag ${S.b3_zoom_sweep.lagAfterInputMs} ms · zoom ${S.b3_zoom_sweep.motion.zoomMin}–${S.b3_zoom_sweep.motion.zoomMax} · 2 LOD round trips`));
+    if (has("b4_pan_after_sweep")) rows.push(row(N, "b4_pan_after_sweep", S.b4_pan_after_sweep, `lag ${S.b4_pan_after_sweep.lagAfterInputMs} ms · stepCv ${S.b4_pan_after_sweep.motion.stepCv}`));
+    if (has("e_open_warm")) rows.push(row(N, "e_open_warm", S.e_open_warm.frames, `mounted ${S.e_open_warm.mountedMs} ms · painted ${S.e_open_warm.allVisiblePaintedMs} ms · 20 s after: posterReads ${S.e_open_warm.counters.window?.delta.posterReads ?? "-"} saves ${S.e_open_warm.counters.window?.delta.saves ?? "-"}`, openMetrics(S.e_open_warm)));
     for (const k of ["f_hover_generated", "f_hover_asset"]) {
       const h = S[k];
+      if (!h) continue;
       if (h.skipped) rows.push(row(N, k, null, h.skipped));
       else rows.push(row(N, k, h.frames, `1st video frame ${h.firstVideoFrameMs} ms · blank frames ${h.states.blankFrames}/${h.screenshotStates?.blankFrames ?? "-"} · remounts ${h.states.nodeRemounts}`, { blankFrames: Math.max(h.states.blankFrames, h.screenshotStates?.blankFrames ?? 0), firstVideoFrameMs: h.firstVideoFrameMs }));
     }
