@@ -37,17 +37,16 @@ import { TextT } from "@phosphor-icons/react/dist/csr/TextT";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { run } from "../../../commands/ui";
 import { promptDialog } from "../../../ui/dialogs";
-import { usePosterUrl } from "../../../media/posterUrls";
-import { useMediaUrl } from "../../../media/useMediaUrl";
 import { isFlatPeaks } from "../../../media/waveform";
-import { usePeaks } from "../../../media/card/usePicture";
+import { usePeaks, usePicture } from "../../../media/card/usePicture";
+import { PRIORITY } from "../../../kernel/media/scheduler";
 import { startPointerDrag } from "../pointerDrag";
 import { kindFits, TRACK_MAX_H, TRACK_MIN_H } from "./ops";
 import { useApp, type CtxMenuItem } from "../../../state/appStore";
 import { fmtTime } from "../../../inspector/format";
 import { STRIP_SURFACE, TIMELINE_SURFACE } from "./surfaces";
 import { manifest } from "../manifest";
-import { clipDuration, clipEnd, cutPoints, docDuration, snapTo, type Clip, type TimelineDoc, type Track } from "./model";
+import { clipDuration, clipEnd, clipPictureKey, cutPoints, docDuration, snapTo, type Clip, type TimelineDoc, type Track } from "./model";
 import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, livePlayhead, seekTo, useTimeline } from "./store";
 import { clocks, type ReadClock } from "../../../kernel/media/playClock";
 import { ExportButton, LayoutButton } from "../topActions";
@@ -980,11 +979,10 @@ function MovePreview({ clip, left, width }: { clip: Clip; left: number; width: n
   return <div className={`tl-clip preview ${clip.kind}`} style={{ left, width, backgroundImage: poster ? `url("${poster}")` : undefined }} />;
 }
 
-/** a clip's picture: its poster, or - an image clip without one (2026-09-18) - the image itself */
+/** a clip tile's picture at the THUMBNAIL tier (the card media standard: a scheduler need per mounted tile, never the 1280 poster) */
 function useClipPicture(clip: Clip): string | null {
-  const poster = usePosterUrl(clip.kind === "video" || clip.kind === "image" || clip.kind === "compound" ? clip.posterKey : undefined);
-  const self = useMediaUrl(clip.kind === "image" && !clip.posterKey ? (clip.handle ?? null) : null);
-  return poster ?? self;
+  const owner = `studio.clip:${clip.id}:${useId()}`; // the Studio and the strip may show the same clip: one owner per mount
+  return usePicture(clipPictureKey(clip), { tier: "thumb", owner, priority: PRIORITY.visible }).url;
 }
 
 function ClipBox({ clip, track, left, width, selected, dragging, ghostTrack, onPointerDown, onTrim, onContextMenu, onDoubleClick }: { clip: Clip; track: Track; left: number; width: number; selected: boolean; dragging: boolean; ghostTrack: string | null; onPointerDown: (e: ReactPointerEvent) => void; onTrim: (e: ReactPointerEvent, edge: "in" | "out") => void; onContextMenu: (e: React.MouseEvent) => void; onDoubleClick?: () => void }) {

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Film, Image as ImageIcon, Search, X } from "lucide-react";
 import { run } from "../../commands/ui";
-import { usePosterUrl } from "../../media/posterUrls";
+import { PromptThumb } from "./PromptThumb";
 import { notify, usePrompts } from "./store";
 import { coverImages, searchPrompts } from "./core";
 import type { PromptEntry, PromptKind } from "./types";
@@ -42,8 +42,7 @@ export function armPickerModal(surfaces: PluginContext["surfaces"]): () => void 
 }
 
 function Cover({ blobKey }: { blobKey: string }) {
-  const url = usePosterUrl(blobKey);
-  return url ? <img src={url} alt="" loading="lazy" /> : <span className="pr-thumb-empty" />;
+  return <PromptThumb blobKey={blobKey} />;
 }
 
 function Row({

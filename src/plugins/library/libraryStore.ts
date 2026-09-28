@@ -185,17 +185,20 @@ export const useLibrary = create<LibraryState>((set, get) => {
         set((s2) => ({ items: { ...s2.items, [item.id]: { ...s2.items[item.id], probeQueued: true } } }));
         probeQueue.enqueue({
           run: async () => {
-            const isrc = cold ?? (item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : null); // blob-backed: resolve lazily (no boot warm-up)
-            if (!isrc) return;
-            await new Promise<void>((resolve) => {
-              const img = new Image();
-              img.onload = () => {
-                get().updateItem(item.id, { width: img.naturalWidth, height: img.naturalHeight });
-                resolve();
-              };
-              img.onerror = () => resolve();
-              img.src = isrc;
-            });
+            try {
+              const isrc = cold ?? (item.mediaBlobKey ? await getPosterUrl(item.mediaBlobKey) : null); // blob-backed: resolve lazily (no boot warm-up)
+              if (!isrc) return;
+              // the card media standard: the image is decoded here anyway — keep its 1280 picture + 480 thumbnail, so the grid
+              // shows the thumbnail tier instead of decoding the whole file per tile
+              const result = await probeAndPoster(isrc, "image");
+              const posterKey = `libposter:${item.id}`;
+              await storePicture({ sourceKey: posterKey, bytes: result.poster, thumb: result.thumb, replace: true });
+              get().updateItem(item.id, { posterKey, width: result.width, height: result.height });
+            } catch (err) {
+              log("library", `no picture for "${item.name}": ${err instanceof Error ? err.message : String(err)}`);
+            } finally {
+              set((s) => (s.items[item.id] ? { items: { ...s.items, [item.id]: { ...s.items[item.id], probeQueued: false } } } : {}));
+            }
           },
         });
         continue;
@@ -363,10 +366,12 @@ export const useLibrary = create<LibraryState>((set, get) => {
     regenerateThumbnails: () => {
       const ids = new Set(
         Object.values(get().items)
-          .filter((i) => !i.missing && (i.mediaKind ?? "video") === "video")
+          .filter((i) => !i.missing && (i.mediaKind ?? "video") !== "audio")
           .map((i) => i.id),
       );
-      set((s) => ({ items: Object.fromEntries(Object.entries(s.items).map(([k, it]) => [k, ids.has(k) ? { ...it, posterKey: undefined, probeQueued: false } : it])) }));
+      // an image is probed again only while it has no size: clearing it makes the probe keep a picture of it too
+      const fresh = (it: LibraryItem): LibraryItem => ((it.mediaKind ?? "video") === "image" ? { ...it, posterKey: undefined, width: undefined, height: undefined, probeQueued: false } : { ...it, posterKey: undefined, probeQueued: false });
+      set((s) => ({ items: Object.fromEntries(Object.entries(s.items).map(([k, it]) => [k, ids.has(k) ? fresh(it) : it])) }));
       queueProbes();
       log("library", `making ${ids.size} thumbnail(s) again at ${POSTER_MAX} px`);
       return ids.size;

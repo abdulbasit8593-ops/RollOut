@@ -153,3 +153,9 @@ export function usePeaks(handle: MediaHandle | null, o: UsePeaksOptions): Float3
   };
   return useResults([key], read, sched);
 }
+
+/** the best URL the cache already holds for a picture — its thumbnail, else the 1280 picture (a drag ghost; a peek, never a read) */
+export function peekPictureUrl(sourceKey: string | null | undefined): string | null {
+  if (!sourceKey) return null;
+  return urlCache.peek(thumbKeyOf(sourceKey)) ?? urlCache.peek(sourceKey);
+}

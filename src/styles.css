@@ -807,17 +807,11 @@ button.lib-root-row { padding: 7px 8px; cursor: pointer; }
 ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
-/* hover video cross-fades over the poster — no blink, no border */
+/* the tiles off the canvas draw through the card media layer (CardMedia: the picture, the hover clip revealed on its
+   first frame over it — .card-live never catches the pointer, so a drag starts on the CARD); the states over a tile
+   with no picture yet (missing / reading / retry) sit centred on top */
 .lib-thumb { position: relative; }
-.lib-thumb .hoverv {
-  position: absolute; inset: 0; margin: auto;
-  max-width: 100%; max-height: 100%; width: auto; height: auto;
-  object-fit: contain; border: 0; outline: 0; background: transparent;
-  opacity: 0; transition: opacity 0.18s ease;
-}
-.lib-thumb .hoverv.on { opacity: 1; }
-/* the hover preview must not catch the pointer — a drag starts on the CARD (a Media card is draggable onto the timeline) */
-.studio-card .hoverv { pointer-events: none; }
+.lib-thumb-over { position: absolute; inset: 0; display: grid; place-items: center; background: transparent; }
 .lib-thumb video:focus, .lib-thumb video:focus-visible { outline: none; }
 
 .card-stars {
@@ -2766,6 +2760,7 @@ body.has-canvas-timeline .dock { display: none; }
 .seq-preview { display: flex; flex-direction: column; min-height: 0; }
 /* the Studio's sequence entries (Media › Subprojects): the deck frame, the ribbon */
 .seq-thumb { overflow: visible; }
+.seq-thumb > .card-pic { border-radius: inherit; }
 .seq-thumb-back { position: absolute; inset: 0; border-radius: inherit; background: var(--panel-3); border: 1px solid var(--border-strong); transform: translate(6px, -6px) rotate(3deg); z-index: -1; }
 .seq-thumb-back.two { transform: translate(12px, -12px) rotate(6deg); opacity: 0.6; z-index: -2; }
 .seq-ribbon { position: absolute; right: -4px; top: 10px; padding: 2px 8px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.16em; color: var(--text-on-accent); background: var(--accent); border-radius: 3px 0 0 3px; }
@@ -2788,6 +2783,8 @@ body.has-canvas-timeline .dock { display: none; }
 .vp-thumb { position: relative; aspect-ratio: 9 / 16; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-well); display: grid; place-items: center; color: var(--text-dim); }
 .vp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vp-thumb-empty { width: 100%; height: 100%; background: var(--panel-3); }
+/* the picker tile's picture is the card media layer (absolutely placed): its badges sit on top of it */
+.vp-thumb .dur { position: absolute; right: 5px; bottom: 5px; background: var(--overlay-72); padding: 1px 6px; border-radius: 5px; font-size: 10px; color: var(--white); font-variant-numeric: tabular-nums; }
 .vp-order { position: absolute; left: 5px; top: 5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--text-on-accent); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
 .vp-name { display: flex; align-items: center; gap: 5px; padding: 0 4px 4px; font-size: 11px; }
 .vp-name .ell { min-width: 0; }

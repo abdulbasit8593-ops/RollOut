@@ -7,7 +7,7 @@
  * other item an honest "coming later" card. Every control dispatches ONE
  * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
  */
-import { useMemo, useState, type MouseEvent } from "react";
+import { useId, useMemo, useState, type MouseEvent } from "react";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { VideoIcon } from "@phosphor-icons/react/dist/csr/Video";
 import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
@@ -32,9 +32,6 @@ import { run } from "../../../commands/ui";
 import { useApp } from "../../../state/appStore";
 import { useCanvas } from "../../../state/canvasStore";
 import { useNodeContent, useStructureDerived } from "../../../state/useCanvasIndex";
-import { usePosterUrl } from "../../../media/posterUrls";
-import { useMediaUrl } from "../../../media/useMediaUrl";
-import { useVideoSlot } from "../../../media/useVideoSlot";
 import { formatDuration } from "../../../utils/format";
 import type { PoolEntry } from "../../../kernel/media/pool";
 import { useStudio } from "../store";
@@ -46,6 +43,14 @@ import { docDuration, type TimelineDoc } from "../timeline/model";
 import { SEQ_PREFIX, listedCanvasSequences, seqCardFold, seqCardsOf } from "../canvasSequences";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { CardWave } from "../../../media/card/CardWave";
+import { CardMedia } from "../../../media/card/CardMedia";
+import { CardPictureView, useCardPicture } from "../../../media/card/CardPicture";
+import { cardMediaFrom } from "../../../media/card/cardMediaOf";
+import { peekPictureUrl } from "../../../media/card/usePicture";
+import { PRIORITY } from "../../../kernel/media/scheduler";
+
+/** a pool tile's long edge in CSS px (the grid's cards and the list's rows are small: the thumbnail tier) */
+const TILE_EDGE = 220;
 
 const TAB_ICONS: Record<MediaTabId, typeof VideoIcon> = {
   media: VideoIcon,
@@ -74,12 +79,12 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
   const selected = useStudio((s) => s.selected.includes(e.nodeId));
   const [hovered, setHovered] = useState(false);
   const audio = e.meta.kind === "audio";
-  const image = e.meta.kind === "image";
-  const posterKeyUrl = usePosterUrl(e.meta.posterKey);
-  const imageUrl = useMediaUrl(image && !e.meta.posterKey ? e.handle : null); // an image without a poster shows itself
-  const posterUrl = posterKeyUrl ?? (image ? imageUrl : null);
-  const liveSrc = useMediaUrl(hovered && !audio && !image ? e.handle : null); // resolves lazily, only while hovered (rule 5)
-  useVideoSlot("studio.hover", hovered && !audio && !!liveSrc); // rule 6
+  // the card media standard: the thumbnail tier through CardMedia, the clip on hover over the kept picture (the pane's own slot)
+  const source = useMemo(
+    () => cardMediaFrom({ kind: e.meta.kind ?? "video", handle: e.handle, posterKey: e.meta.posterKey, avgColor: e.meta.avgColor, width: e.meta.width, height: e.meta.height, durationSec: e.meta.durationSec }),
+    [e],
+  );
+  const owner = `studio.pool:${e.nodeId}:${useId()}`;
   const ratio = audio ? "16 / 7" : e.meta.width && e.meta.height ? `${e.meta.width} / ${e.meta.height}` : "9 / 16";
   const m = e.meta as { tags?: string[]; categories?: string[] };
   const onClick = (ev: MouseEvent) => useStudio.getState().select(e.nodeId, ev.ctrlKey || ev.metaKey ? "toggle" : ev.shiftKey ? "range" : "one");
@@ -92,6 +97,7 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
         if (ev.button !== 0 || (ev.target as HTMLElement).closest("button")) return;
         const sel = useStudio.getState().selected;
         const ids = selected && sel.length > 0 ? sel : [e.nodeId];
+        const posterUrl = peekPictureUrl(source.pictureKey);
         const preview = { posterUrl, durationSec: e.meta.durationSec ?? 5 };
         startPointerDrag(ev, {
           label: ids.length > 1 ? `${ids.length} clips` : e.name,
@@ -111,8 +117,7 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
       title="Click to select · double-click adds to the end of the main track · drag onto the timeline to place it at a time"
     >
       <div className={`lib-thumb${audio ? " audio" : ""}`} style={list ? undefined : { aspectRatio: ratio }}>
-        {audio ? <AudioThumb e={e} /> : posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
-        {hovered && liveSrc && <video className="hoverv on" src={liveSrc} muted autoPlay loop playsInline />}
+        {audio ? <AudioThumb e={e} /> : <CardMedia nodeId={e.nodeId} owner={owner} source={source} cssLongEdge={TILE_EDGE} zoomAware={false} priority={PRIORITY.visible} hovered={hovered} surface="studio.hover" />}
         {e.meta.durationSec != null && (
           <span className="dur" title={e.nodeType === "genVideo" ? "~ the length you asked for — the generated file itself was not measured" : "measured from the file"}>
             {dur(e.meta.durationSec, e.nodeType === "genVideo")}
@@ -223,7 +228,9 @@ function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
 /** 2026-09-17: a canvas sequence in the Media pane — a COMPOUND entry: drag it onto the timeline (a compound clip), double-click adds it to the main track */
 function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
   const first = doc.tracks.flatMap((t) => t.clips).find((c) => c.posterKey);
-  const posterUrl = usePosterUrl(first?.posterKey);
+  // the first clip's poster at the thumbnail tier (decoded before it is shown; the colour until then)
+  const picture = useCardPicture({ owner: `studio.seq:${doc.id}:${useId()}`, sourceKey: first?.posterKey ?? null, avgColor: "var(--bg-well)", cssLongEdge: TILE_EDGE, zoomAware: false, priority: PRIORITY.visible });
+  const posterUrl = picture.shown;
   const clips = doc.tracks.reduce((n, t) => n + t.clips.length, 0);
   const id = `${SEQ_PREFIX}${doc.id}`;
   const originNode = useNodeContent(doc.origin?.nodeId); // type + data only: a drag frame never re-renders the card
@@ -260,7 +267,7 @@ function SequenceCard({ doc, list }: { doc: TimelineDoc; list: boolean }) {
       <div className="lib-thumb seq-thumb" style={list ? undefined : { aspectRatio: "9 / 16" }}>
         <span className="seq-thumb-back" />
         <span className="seq-thumb-back two" />
-        {posterUrl ? <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} /> : <div className="lib-thumb-empty" />}
+        <CardPictureView model={picture} avgColor="var(--bg-well)" />
         <span className="studio-compound-badge" title="a sequence (a timeline made on the canvas)">
           <StackIcon size={11} weight="fill" /> {clips}
         </span>

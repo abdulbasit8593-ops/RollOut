@@ -35,7 +35,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNode } from "../src/canvas/createNode";
 import { NodeShell } from "../src/canvas/shell/NodeShell";
 import { assetTooltip } from "../src/canvas/nodes/AssetNode";
-import { cardMediaOf } from "../src/media/card/cardMediaOf";
+import { CARD_FALLBACK_COLOR, cardMediaFrom, cardMediaOf } from "../src/media/card/cardMediaOf";
+import { CardMedia } from "../src/media/card/CardMedia";
+import { clipPictureKey } from "../src/plugins/studio/timeline/model";
 import { defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 import { canvasStore } from "../src/state/canvasStore";
 import { attachCancel, createRun, runRegistry } from "../src/kernel/runs/runRegistry";
@@ -291,5 +293,81 @@ describe("the generated results through the shell", () => {
     // before the bytes: nothing to draw (no handle, no poster) — `ready` is the media FACTS (nothing left to read), never a word
     expect(cardMediaOf(byId("rr"))).toMatchObject({ pictureKey: null, clip: null, hover: "none" });
     expect(cardMediaOf({ id: "gg", type: "genImage", data: { ...IMG, adjust: graded } }).adjust).toEqual(graded);
+  });
+});
+
+/* ------------------------------------------------------------------ the surfaces off the canvas (media S10) */
+
+const ALL_SRC = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const OFF_CANVAS = {
+  timeline: "/src/plugins/studio/timeline/TimelineEditor.tsx",
+  pool: "/src/plugins/studio/mediaPane/MediaPane.tsx",
+  picker: "/src/plugins/sequence-node/VideoPicker.tsx",
+  library: "/src/plugins/library/LibraryView.tsx",
+  docs: "/src/docs/DocsView.tsx",
+  prompts: "/src/plugins/prompts/PromptsView.tsx",
+  promptPicker: "/src/plugins/prompts/PromptPicker.tsx",
+  promptThumb: "/src/plugins/prompts/PromptThumb.tsx",
+} as const;
+
+describe("the surfaces off the canvas draw through the card media layer (media S10)", () => {
+  it("usePosterUrl( is called only by the players (MediaView, Fullscreen) — no tile asks for the 1280 poster", () => {
+    const allowed = new Set(["/src/media/MediaView.tsx", "/src/media/Fullscreen.tsx", "/src/media/posterUrls.ts"]);
+    const offenders = Object.entries(ALL_SRC)
+      .filter(([f, t]) => !allowed.has(f) && /\busePosterUrl\(/.test(code(t)))
+      .map(([f]) => f);
+    expect(offenders).toEqual([]);
+  });
+
+  it("each listed surface shows the thumbnail tier through CardPicture / CardMedia / usePicture, off the canvas zoom, under its own owner", () => {
+    const src = (k: keyof typeof OFF_CANVAS) => code(ALL_SRC[OFF_CANVAS[k]]);
+    expect(src("timeline")).toMatch(/usePicture\(clipPictureKey\(clip\), \{ tier: "thumb"/);
+    expect(src("timeline")).not.toMatch(/useMediaUrl|usePosterUrl/);
+    expect(src("pool")).toMatch(/<CardMedia\b[^>]*zoomAware=\{false\}[^>]*hovered=\{hovered\}[^>]*surface="studio\.hover"/);
+    expect(src("pool")).toMatch(/useCardPicture\(\{ owner: `studio\.seq:/); // the subprojects' sequence entries
+    expect(src("picker")).toMatch(/<CardPicture\b[^>]*zoomAware=\{false\}/);
+    expect(src("library")).toMatch(/<CardMedia\b[^>]*zoomAware=\{false\}[^>]*surface="library\.hover"/);
+    expect(src("docs")).toMatch(/<CardMedia\b[^>]*zoomAware=\{false\}[^>]*surface="docs\.card"/);
+    expect(src("promptThumb")).toMatch(/<CardPictureImg\b[^>]*zoomAware=\{false\}/);
+    for (const k of ["prompts", "promptPicker"] as const) {
+      expect(src(k)).toContain("<PromptThumb");
+      expect(src(k)).not.toMatch(/<img\b/);
+    }
+    // an owner off the canvas is never a bare node id (the hidden canvas keeps its cards' needs)
+    for (const k of ["pool", "picker", "library", "docs", "promptThumb", "timeline"] as const) expect(src(k), k).toMatch(/useId\(\)/);
+  });
+
+  it("cardMediaFrom: a video its poster + the clip on hover (+ a repair for stored clip bytes); an image its poster or its STORED bytes, never a file; a sound its waveform", () => {
+    const vid = cardMediaFrom({ kind: "video", handle: { src: "blob", key: "genvid:1" }, posterKey: "poster:genvid:1", avgColor: "rgb(1, 2, 3)", width: 720, height: 1280, durationSec: 8 });
+    expect(vid).toMatchObject({ kind: "video", pictureKey: "poster:genvid:1", clip: { src: "blob", key: "genvid:1" }, hover: "video", ready: true, avgColor: "rgb(1, 2, 3)", repair: { blobKey: "genvid:1", posterKey: "poster:genvid:1" }, wave: false });
+    expect(vid.aspect).toBeCloseTo(720 / 1280);
+    expect(cardMediaFrom({ kind: "video", handle: { src: "file", path: "C:/v.mp4" }, posterKey: "poster:h:v", hover: false })).toMatchObject({ hover: "none", repair: null, avgColor: CARD_FALLBACK_COLOR });
+    expect(cardMediaFrom({ kind: "video", handle: null, posterKey: "libposter:a" })).toMatchObject({ pictureKey: "libposter:a", clip: null, hover: "none" });
+    expect(cardMediaFrom({ kind: "image", handle: { src: "blob", key: "genimg:2" } })).toMatchObject({ pictureKey: "genimg:2", clip: null, hover: "none" });
+    expect(cardMediaFrom({ kind: "image", posterKey: "poster:h:i", blobKey: "libimg:3" }).pictureKey).toBe("poster:h:i");
+    expect(cardMediaFrom({ kind: "image", handle: { src: "file", path: "C:/raw.png" } }).pictureKey).toBeNull();
+    expect(cardMediaFrom({ kind: "audio", handle: { src: "file", path: "C:/s.wav" }, durationSec: 30 })).toMatchObject({ picture: "none", pictureKey: null, wave: true, sound: { src: "file", path: "C:/s.wav" }, durationSec: 30 });
+  });
+
+  it("a timeline clip tile's picture: the poster, an image clip's stored bytes, a compound's first poster — never a file, nothing for sound or text", () => {
+    expect(clipPictureKey({ kind: "video", posterKey: "poster:h:v", handle: { src: "file", path: "C:/v.mp4" } })).toBe("poster:h:v");
+    expect(clipPictureKey({ kind: "video", handle: { src: "file", path: "C:/v.mp4" } })).toBeNull();
+    expect(clipPictureKey({ kind: "image", handle: { src: "blob", key: "genimg:1" } })).toBe("genimg:1");
+    expect(clipPictureKey({ kind: "image", handle: { src: "file", path: "C:/i.png" } })).toBeNull();
+    expect(clipPictureKey({ kind: "compound", posterKey: "poster:genvid:9" })).toBe("poster:genvid:9");
+    expect(clipPictureKey({ kind: "audio", posterKey: "poster:x" })).toBeNull();
+    expect(clipPictureKey({ kind: "text" })).toBeNull();
+  });
+
+  it("CardMedia off the canvas: its own owner, a CONTROLLED hover (no app hover intent handlers), the picture over the colour, no <video> while not hovered", () => {
+    const source = cardMediaFrom({ kind: "video", handle: { src: "file", path: "C:/v.mp4" }, posterKey: "poster:h:v", avgColor: "rgb(9, 8, 7)" });
+    const html = renderToStaticMarkup(createElement(CardMedia, { nodeId: "n1", owner: "studio.pool:n1:r0", source, cssLongEdge: 220, zoomAware: false, hovered: false, surface: "studio.hover" }));
+    expect(html).toMatch(/class="card-media" data-kind="video"/);
+    expect(html.match(/<img\b/g)).toHaveLength(1);
+    expect(html).toContain("background:rgb(9, 8, 7)");
+    expect(html).not.toContain("<video");
+    const media = code(SRC["/src/media/card/CardMedia.tsx"]);
+    expect(media).toMatch(/canHover && !controlled && p\.feedHover !== false \? cardHover\(\)/); // a controlled surface never feeds the canvas's hover slot
+    expect(media).toMatch(/const owner = p\.owner \?\? p\.nodeId/);
   });
 });

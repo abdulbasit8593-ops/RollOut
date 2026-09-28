@@ -24,7 +24,7 @@ We achieve this with one global tab, ONE picker overlay mounted at the app shell
 ## How it uses the SDK
 
 - Toasts go through `ctx.ui.toast` (`notify()` in `store.ts`); the tab switch after "copy to canvas" dispatches `view.set` through `ctx.commands.dispatch` (I12: a plugin never calls a store of the app).
-- Example-image bytes go through `ctx.storageBlobs("promptimg:")` — the host allow-lists that prefix for this plugin so existing libraries keep working; tiles render through the app's `usePosterUrl` hook (the SDK's `ctx.media.useUrl` is the door a ctx-only plugin uses; this one is an honest exception).
+- Example-image bytes go through `ctx.storageBlobs("promptimg:")` — the host allow-lists that prefix for this plugin so existing libraries keep working; tiles render through the card media layer (`PromptThumb` → `CardPictureImg`: the image's 480 px thumbnail `thumb:promptimg:<id>`, made once and kept, decoded before it shows — never the full example image as a tile; the SDK's `ctx.media.usePicture` / `BCV.CardPicture` are the doors a ctx-only plugin uses; importing `src/media/card/` is this core plugin's honest exception).
 - The store keeps its own database `broll-prompts` (registered with the kernel's reset list); the library is global, not per project.
 - A pick for a document dispatches `docs.setMasterPromptText` (a core bridge command in `src/commands/defs/bridges.ts`) instead of importing the Documents store; a pick for a generator dispatches `prompts.pickForGenerator`.
 

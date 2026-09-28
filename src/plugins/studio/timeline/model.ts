@@ -17,6 +17,7 @@
  */
 import { z } from "zod";
 import type { MediaHandle } from "../../../kernel/protocol/media";
+import { pictureSourceKey } from "../../../kernel/media/pictureKeys";
 import { AdjustSchema, type AdjustParams } from "../../../media/grade/schema";
 
 export const TIMELINE_SCHEMA_VERSION = 2 as const;
@@ -573,3 +574,9 @@ export const TimelineViewSchema = z.object({
   createdAt: z.number(),
   updatedAt: z.number(),
 });
+
+/** which stored picture a clip tile shows: its poster, or an image clip's own STORED bytes — never a file read for a tile (null = the tile's colour) */
+export function clipPictureKey(clip: Pick<Clip, "kind" | "posterKey" | "handle">): string | null {
+  if (clip.kind !== "video" && clip.kind !== "image" && clip.kind !== "compound") return null;
+  return pictureSourceKey({ kind: clip.kind, posterKey: clip.posterKey, blobKey: clip.handle?.src === "blob" ? clip.handle.key : undefined }, "poster");
+}

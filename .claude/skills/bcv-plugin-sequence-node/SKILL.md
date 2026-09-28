@@ -61,6 +61,7 @@ Media › **Subprojects** lists every sequence made on a canvas as a compound en
 | "Current" is a header chip (`seq.chips`) | One ring per card is the selection's; a word says it plainly | A second glow ring |
 | The card's name and the sequence's name are one: renaming the sequence renames the card (a background patch, the rename's undo step is the Studio's) | Two names for one thing would drift | A separate card label; the card reading the document's name behind the header's back |
 | The Add videos popup is the app's dialog (`ctx.ui.dialog`) with tiles, checkboxes and the tick order | Every prompt in the app's own style, closable by ×, Escape and a click outside; the order matters for a timeline | A browser prompt; an unordered multi-select |
+| The popup's tiles show what the card shows (`cardMediaOf`) through `CardPicture` at the thumbnail tier, under an owner of their own (`seq.picker:<id>:<useId>`) | One picture pipeline; the card on the canvas keeps its own need | The 1280 poster per tile |
 | `seq.setCurrent` selects the card, opens the strip on its document and reveals the Inspector's preview without the subpanel | One gesture puts the timeline and the player in front of the user | Opening the Studio tab |
 
 ## Honest limits

@@ -6,6 +6,12 @@
  * ctx.media.useUrl (the injected hook; null on a bare host), and the sugar
  * ctx.inspector.registerSection / ctx.sidebar.registerPanel. Plus the SDK
  * global for installed bundles carrying useMediaUrl.
+ *
+ * Media S10 adds the card media standard to the SDK: ctx.media.usePicture /
+ * usePeaks (the scheduler's hooks, the owner namespaced by the plugin id),
+ * ctx.nodeFacts.register (per-node facts on the graph index, namespaced,
+ * disposed on deactivate) and BCV.CardPicture / CardMedia / CardWave with
+ * cardMediaOf / cardMediaFrom.
  */
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
@@ -128,5 +134,85 @@ describe("ctx.media.useUrl + the sugar registrations + the SDK global", () => {
     installSdkGlobal();
     expect(typeof globalThis.BCV?.useMediaUrl).toBe("function");
     expect(typeof globalThis.BCV?.useNodeStatus).toBe("function"); // the node status standard: one card's status, read per node
+  });
+});
+
+describe("media S10: ctx.media.usePicture / usePeaks, ctx.nodeFacts and the card media layer on BCV", () => {
+  it("usePicture / usePeaks are the injected hooks with the owner namespaced by the plugin id; a bare host answers pending / null", async () => {
+    const bus = createCommandBus();
+    const hub = createEventHub();
+    const seen: { key: string | null; o: Record<string, unknown> }[] = [];
+    const peaks = new Float32Array([0.5]);
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs: createRunRegistry({ hub }),
+      media: {
+        ...createMediaService(),
+        usePicture: (key, o) => (seen.push({ key, o: o as unknown as Record<string, unknown> }), { url: key ? `url:${key}` : null, state: "ready" }),
+        usePeaks: (h, o) => (seen.push({ key: h ? h.src : null, o: o as unknown as Record<string, unknown> }), peaks),
+      },
+      settings: createSettingsService(),
+      kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+    });
+    let ctx: PluginContext | null = null;
+    host.register(WEATHER, (c) => void (ctx = c));
+    await host.activateAll();
+    expect(ctx!.media.usePicture("poster:x", { owner: "tile:1", tier: "thumb", priority: 2 })).toEqual({ url: "url:poster:x", state: "ready" });
+    expect(seen[0]).toEqual({ key: "poster:x", o: { owner: "weather:tile:1", tier: "thumb", priority: 2 } }); // never a bare id: a plugin cannot replace a card's need
+    expect(ctx!.media.usePeaks({ src: "blob", key: "genvid:1" }, { owner: "wave:1" })).toBe(peaks);
+    expect(seen[1].o.owner).toBe("weather:wave:1");
+    const bare = makeHost();
+    let ctx2: PluginContext | null = null;
+    bare.host.register(WEATHER, (c) => void (ctx2 = c));
+    await bare.host.activateAll();
+    expect(ctx2!.media.usePicture("poster:x", { owner: "t" })).toEqual({ url: null, state: "pending" });
+    expect(ctx2!.media.usePeaks({ src: "blob", key: "k" }, { owner: "w" })).toBeNull();
+  });
+
+  it("ctx.nodeFacts.register goes to the injected registry, refuses an id outside the namespace, and leaves with the plugin", async () => {
+    const bus = createCommandBus();
+    const hub = createEventHub();
+    const live = new Set<string>();
+    const host = createPluginHost({
+      bus,
+      hub,
+      runs: createRunRegistry({ hub }),
+      media: createMediaService(),
+      settings: createSettingsService(),
+      kernel: { getRuns: () => ({ active: [], recent: [] }), getSnapshot: () => ({}) as never },
+      log: () => {},
+      toast: () => {},
+      blobs: { get: async () => null, set: async () => {}, delete: async () => {} },
+      nodeComponents: { register: () => () => {} },
+      nodeFacts: {
+        register: (p) => {
+          live.add(p.id);
+          return () => void live.delete(p.id);
+        },
+      },
+    });
+    let ctx: PluginContext | null = null;
+    host.register(WEATHER, (c) => void (ctx = c));
+    await host.activateAll();
+    const provider = { types: ["weather.card"], subscribe: () => () => {}, get: () => ({ temp: 31 }) };
+    expect(() => ctx!.nodeFacts.register({ ...provider, id: "seq.summary" })).toThrow(/must start with "weather\."/);
+    const off = ctx!.nodeFacts.register({ ...provider, id: "weather.forecast" });
+    expect([...live]).toEqual(["weather.forecast"]);
+    off();
+    expect(live.size).toBe(0);
+    ctx!.nodeFacts.register({ ...provider, id: "weather.forecast" });
+    await host.setEnabled("weather", false);
+    expect(live.size).toBe(0); // disposed on deactivate
+  });
+
+  it("the SDK global carries the card media layer and its two describers", () => {
+    installSdkGlobal();
+    for (const k of ["CardPicture", "CardMedia", "CardWave", "cardMediaOf", "cardMediaFrom"] as const) expect(typeof globalThis.BCV?.[k], k).toBe("function");
+    expect(Object.isFrozen(globalThis.BCV)).toBe(true);
   });
 });

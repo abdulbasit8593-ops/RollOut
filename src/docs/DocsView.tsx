@@ -15,7 +15,7 @@
  *   mini Library    docked on the right — click a b-roll block, then click
  *                   a clip to assign it; double-click a clip to preview
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   BookMarked,
   Braces,
@@ -35,8 +35,9 @@ import { ToolsRail } from "../canvas/ToolsRail";
 import { useApp } from "../state/appStore";
 import { dispatch } from "../kernel/commands/bus";
 import { hasCommand, run } from "../commands/ui"; // FP2-2: every Documents action is a docs.* command (I18)
-import { usePosterUrl } from "../media/posterUrls";
-import { useVideoSlot } from "../media/useVideoSlot";
+import { CardMedia } from "../media/card/CardMedia";
+import { cardMediaFrom } from "../media/card/cardMediaOf";
+import { PRIORITY } from "../kernel/media/scheduler";
 import { log } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { TextEditor } from "./TextEditor";
@@ -594,6 +595,9 @@ function LineBlock({
   );
 }
 
+/** the assigned clip card's long edge in CSS px (88 × 156 in the stylesheet: the thumbnail tier) */
+const CLIP_CARD_EDGE = 156;
+
 /** the card remounts when the Library plugin comes or goes: the seam's empty `useItemSrc` calls no hooks while the plugin's does, and React forbids a hook count that changes between renders (review round) */
 function ClipCard(props: { mark: BrollMark; lineId: string }) {
   const lib = useLibraryAccess();
@@ -603,14 +607,19 @@ function ClipCard(props: { mark: BrollMark; lineId: string }) {
 function ClipCardBody({ lib, mark, lineId }: { lib: LibraryAccess; mark: BrollMark; lineId: string }) {
   const items = lib.store((s) => s.items);
   const roots = lib.store((s) => s.roots);
-  const posterFromKey = usePosterUrl(mark.clip?.posterKey);
   const [hover, setHover] = useState(false);
   const item = mark.clip ? items[mark.clip.itemId] : undefined;
-  // images (and poster-less clips) fall back to the file itself
-  const liveSrc = lib.useItemSrc(hover || !posterFromKey ? item : undefined, roots); // lazily, and only when hovered or poster-less (G9 / rule 5)
-  const poster = posterFromKey ?? liveSrc;
-  const src = hover && item && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
-  useVideoSlot("docs.card", !!src); // rule 6
+  const kind = item?.mediaKind ?? "video";
+  // the card media standard, built from the Library item: its STORED picture at the thumbnail tier (the poster, or an
+  // image's own stored bytes), the clip on hover over the kept picture in the Documents' own video slot
+  const pictureKey = mark.clip?.posterKey ?? item?.posterKey ?? (kind === "image" ? item?.mediaBlobKey : undefined);
+  // lazily, and only when hovered — or for an image the Library has not pictured yet (the file itself) (G9 / rule 5)
+  const liveSrc = lib.useItemSrc(hover || (!pictureKey && kind === "image") ? item : undefined, roots);
+  const source = useMemo(
+    () => cardMediaFrom({ kind, handle: hover && liveSrc && kind === "video" ? { src: "ephemeral", url: liveSrc } : null, posterKey: pictureKey, avgColor: "var(--bg-deep)", width: item?.width, height: item?.height }),
+    [kind, hover, liveSrc, pictureKey, item?.width, item?.height],
+  );
+  const owner = `docs.card:${mark.id}:${useId()}`;
   const handlers = useClickDouble(
     () => {
       const active = useDocs.getState().activeBroll;
@@ -628,12 +637,10 @@ function ClipCardBody({ lib, mark, lineId }: { lib: LibraryAccess; mark: BrollMa
       onMouseLeave={() => setHover(false)}
       {...handlers}
     >
-      {src ? (
-        <video src={src} muted autoPlay loop playsInline />
-      ) : poster ? (
-        <img src={poster} alt="" />
+      {!pictureKey && kind === "image" && liveSrc ? (
+        <img src={liveSrc} alt="" />
       ) : (
-        <span className="pr-thumb-empty" />
+        <CardMedia nodeId={mark.clip?.itemId ?? mark.id} owner={owner} source={source} cssLongEdge={CLIP_CARD_EDGE} zoomAware={false} priority={PRIORITY.visible} hovered={hover} surface="docs.card" />
       )}
       <button
         className="frame-x"

@@ -134,3 +134,55 @@ export function withSourceFallback(src: CardMediaSource, fallback: { handle: Med
   if (src.kind !== "audio" || src.sound || !src.ready || !fallback?.handle) return src;
   return { ...src, sound: fallback.handle, durationSec: src.durationSec ?? fallback.durationSec ?? null };
 }
+
+/** What a surface OFF the canvas knows about one piece of media (a Studio pool entry, a Library item, a Documents clip). */
+export interface CardMediaFacts {
+  kind: CardMediaKind | null;
+  /** where the bytes are: the hover clip of a video, the sound of an audio entry (null = no hover, no waveform) */
+  handle?: MediaHandle | null;
+  /** the stored 1280 poster */
+  posterKey?: string | null;
+  /** an image's own stored bytes (its picture when it has no poster); default: a blob handle's key */
+  blobKey?: string | null;
+  avgColor?: string | null;
+  width?: number | null;
+  height?: number | null;
+  durationSec?: number | null;
+  /** play the clip inline on hover (default true — a video only) */
+  hover?: boolean;
+  fit?: "cover" | "contain";
+}
+
+/**
+ * The same description built from facts instead of a node (pure): the surfaces off the canvas draw through
+ * CardMedia / CardPicture on the standard's rules — a video its poster (the thumbnail tier) with the clip on hover,
+ * an image its poster or its own STORED bytes (never the original file), a sound its waveform. The entry is
+ * usable by construction (the caller lists only settled media).
+ */
+export function cardMediaFrom(f: CardMediaFacts): CardMediaSource {
+  const kind = f.kind;
+  const handle = f.handle ?? null;
+  const blobKey = str(f.blobKey) ?? (handle?.src === "blob" ? handle.key : null);
+  const posterKey = str(f.posterKey);
+  const picture = defaultPicture(kind);
+  const clip = kind === "video" ? handle : null;
+  const w = pos(f.width);
+  const h = pos(f.height);
+  return {
+    kind,
+    picture,
+    pictureKey: pictureSourceKey({ kind, posterKey, blobKey }, picture),
+    clip,
+    sound: kind === "audio" ? handle : null,
+    durationSec: pos(f.durationSec),
+    trim: null,
+    avgColor: str(f.avgColor) ?? CARD_FALLBACK_COLOR,
+    aspect: w && h ? w / h : null,
+    adjust: null,
+    ready: true,
+    hover: clip && f.hover !== false ? "video" : "none",
+    wave: kind === "audio",
+    fit: f.fit ?? "cover",
+    repair: kind === "video" && handle?.src === "blob" && posterKey ? { blobKey: handle.key, posterKey } : null,
+  };
+}

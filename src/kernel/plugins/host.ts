@@ -34,7 +34,10 @@ import { registerInspectorPreview, registerInspectorSection } from "../registry/
 import { openPluginDatabase } from "../services/pluginDb";
 import { activeTheme, registerTheme } from "../registry/themes";
 import { settleNodeRun, type NodeOutcome } from "../runs/nodeOutcome";
-import type { Activate, BlobAccess, Deactivate, ExecuteNodeOpts, HostDeps, NodeLikeForExecutor, NodeRunResult, PluginContext, PluginStatus, PluginStatusKind, RunHandle, RunStartOpts } from "./context";
+import type { Activate, BlobAccess, Deactivate, ExecuteNodeOpts, HostDeps, NodeLikeForExecutor, NodeRunResult, PluginContext, PluginPictureAnswer, PluginStatus, PluginStatusKind, RunHandle, RunStartOpts } from "./context";
+
+/** a host without the picture hook (a small test host): nothing to show, ever */
+const NO_PICTURE: PluginPictureAnswer = Object.freeze({ url: null, state: "pending" as const });
 
 export type { PluginStatus, PluginStatusKind } from "./context";
 
@@ -361,6 +364,16 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         stats: () => deps.media.stats(),
         // the app's own hook (hostWiring injects useMediaUrl) — a bare test host answers null
         useUrl: deps.media.useUrl ?? (() => null),
+        // the card media standard's hooks (hostWiring injects them); the owner is namespaced so a plugin never replaces or
+        // releases a need of the app's (a card's owner is its node id) or of another plugin
+        usePicture: (key, o) => (deps.media.usePicture ? deps.media.usePicture(key, { ...o, owner: `${id}:${o.owner}` }) : NO_PICTURE),
+        usePeaks: (h, o) => (deps.media.usePeaks ? deps.media.usePeaks(h, { ...o, owner: `${id}:${o.owner}` }) : null),
+      },
+      nodeFacts: {
+        register: (p) => {
+          ownId("Node facts", p.id);
+          return guarded(() => (deps.nodeFacts ? deps.nodeFacts.register(p) : () => {}));
+        },
       },
       storageBlobs(prefix): BlobAccess {
         const legacy = deps.legacyBlobPrefixes?.[id] ?? [];

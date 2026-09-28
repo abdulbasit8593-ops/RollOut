@@ -420,7 +420,22 @@
   `CardMedia` = the hover video over it after the 150 ms intent of the ONE
   `cardHover()`, revealed on its first rVFC frame; `CardWave`; needs through
   `usePicture` / `usePeaks`, priority from `useCardPriority`) exists before
-  any card uses it — the node-shell steps move the cards onto it; tiers and
+  any card uses it — the node-shell steps move the cards onto it; the
+  surfaces OFF the canvas (Studio clip tiles, pool + subprojects, the
+  sequence VideoPicker, the Library grid, the Documents clip card, the
+  Prompts tiles) draw through the same layer with `zoomAware={false}`, an
+  owner of their own (`<surface>:<id>:<useId()>` — never a bare node id:
+  the hidden canvas keeps its cards' needs), a CONTROLLED `hovered` and
+  their own video slot (`studio.hover` / `library.hover` / `docs.card`);
+  `usePosterUrl(` is called only by MediaView / Fullscreen (the cardMedia
+  characterization greps); a pool / Library / Docs entry is described by
+  `cardMediaFrom(facts)`; a Library image's probe keeps its picture
+  (`libposter:<id>` + thumb) and an image with none yet falls back to the
+  file itself; plugins reach it through `ctx.media.usePicture` /
+  `usePeaks` (the host prefixes the owner with the plugin id),
+  `ctx.nodeFacts.register` (`<namespace>.*`, disposed on deactivate) and
+  `BCV.CardPicture` / `CardMedia` / `CardWave` / `cardMediaOf` /
+  `cardMediaFrom`; tiers and
   visibility read the SETTLED view (`src/canvas/settledZoom.ts`, published
   only when no gesture runs; only src/state subscribes to the canvas store,
   so the view's door is `subscribeViewport`); graded card pictures render

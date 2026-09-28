@@ -15,7 +15,7 @@
  *              applied, library name as filename) into a folder you pick;
  *              untouched clips are byte-copied losslessly
  */
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   PanelLeft,
   Download,
@@ -38,8 +38,10 @@ import { useFacets, useFilteredItems, useLibrary } from "./libraryStore";
 import { dispatch } from "../../kernel/commands/bus";
 import { itemSrc } from "./libraryFs";
 import { getPosterUrl } from "../../media/posterUrls";
-import { useItemSrc, useLibraryPoster } from "./useItemSrc";
-import { useVideoSlot } from "../../media/useVideoSlot";
+import { useItemSrc } from "./useItemSrc";
+import { CardMedia } from "../../media/card/CardMedia";
+import { cardMediaFrom } from "../../media/card/cardMediaOf";
+import { PRIORITY, type NeedPriority } from "../../kernel/media/scheduler";
 import { urlCache } from "../../kernel/media/urlCache";
 import { acquireVideoSlot } from "../../kernel/media/videoSlots";
 import { formatDuration } from "../../utils/format";
@@ -343,33 +345,26 @@ function Toolbar({ search = true }: { search?: boolean } = {}) {
 
 /* ---------------------------------- cards ---------------------------------- */
 
-const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
+const Card = React.memo(function Card({ item, longEdge, priority }: { item: LibraryItem; longEdge: number; priority: NeedPriority }) {
   const embed = useContext(LibraryEmbedCtx);
   const roots = useLibrary((s) => s.roots);
   const selected = useLibrary((s) => s.selectedId === item.id);
   const hovered = useLibrary((s) => s.hoveredId === item.id);
   const inBucket = useLibrary((s) => s.bucketIds.includes(item.id));
-  const posterUrl = useLibraryPoster(item.posterKey);
-  const [videoOn, setVideoOn] = useState(false);
-  const liveSrc = useItemSrc(hovered ? item : undefined, roots); // blob-backed clips resolve lazily, and only while hovered (G9 / rule 5)
-  const src = hovered && !item.missing && (item.mediaKind ?? "video") === "video" ? liveSrc : null;
-  useVideoSlot("library.hover", !!src); // rule 6
-  useEffect(() => {
-    if (!hovered) setVideoOn(false);
-  }, [hovered]);
-  // FP2-0: a poster key whose blob is gone used to spin for ever — the cache answers null once, and the card asks for a new poster
-  useEffect(() => {
-    if (!item.posterKey || posterUrl) return;
-    let alive = true;
-    getPosterUrl(item.posterKey)
-      .then((u) => {
-        if (alive && u === null) useLibrary.getState().posterMissing(item.id);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [item.id, item.posterKey, posterUrl]);
+  const kind = item.mediaKind ?? "video";
+  // the card media standard: the item's STORED picture (its poster, or an image's own stored bytes) at the tier its tile
+  // needs, decoded before it shows; the clip plays on hover over the kept picture in the Library's own video slot
+  const video = kind === "video" && !item.missing;
+  const liveSrc = useItemSrc(hovered && video ? item : undefined, roots); // blob-backed clips resolve lazily, and only while hovered (G9 / rule 5)
+  const source = useMemo(
+    () => cardMediaFrom({ kind, handle: liveSrc ? { src: "ephemeral", url: liveSrc } : null, posterKey: item.posterKey, blobKey: kind === "image" ? item.mediaBlobKey : null, avgColor: "var(--bg-deep)", width: item.width, height: item.height }),
+    [kind, liveSrc, item.posterKey, item.mediaBlobKey, item.width, item.height],
+  );
+  // FP2-0: a poster key whose blob is gone used to spin for ever — the store answers "missing" once, and the card asks for a new poster
+  const onPictureMissing = useCallback(() => {
+    if (item.posterKey) useLibrary.getState().posterMissing(item.id);
+  }, [item.id, item.posterKey]);
+  const owner = `library.card:${item.id}:${useId()}`; // the Library tab and the canvas dock's embed may show the same item
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -419,39 +414,30 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
             </span>
             {item.durationSec !== undefined && <span className="dur">{formatDuration(item.durationSec)}</span>}
           </div>
-        ) : (item.mediaKind ?? "video") === "image" ? (
+        ) : kind === "image" && !source.pictureKey ? (
           <ImageThumb item={item} />
-        ) : posterUrl ? (
-          <img src={posterUrl} alt="" loading="lazy" decoding="async" />
-        ) : item.missing ? (
-          <div className="lib-thumb-empty">missing</div>
-        ) : item.posterKey || item.probeQueued ? (
-          <div className="lib-thumb-empty">
-            <Loader2 size={15} className="spin" />
-          </div>
         ) : (
-          // FP2-0: a card with no poster and no probe running is not "loading" — it offers to make one
-          <button
-            className="lib-thumb-empty lib-thumb-retry"
-            title="No preview yet — make one"
-            onClick={(e) => {
-              e.stopPropagation();
-              useLibrary.getState().reprobe(item.id);
-            }}
-          >
-            <ArrowsClockwise size={15} />
-          </button>
-        )}
-        {src && (
-          <video
-            className={`hoverv ${videoOn ? "on" : ""}`}
-            src={src}
-            muted
-            autoPlay
-            loop
-            playsInline
-            onPlaying={() => setVideoOn(true)}
-          />
+          <CardMedia nodeId={item.id} owner={owner} source={source} cssLongEdge={longEdge} zoomAware={false} priority={priority} hovered={hovered && video} surface="library.hover" onPictureMissing={onPictureMissing}>
+            {source.pictureKey ? null : item.missing ? (
+              <div className="lib-thumb-empty lib-thumb-over">missing</div>
+            ) : item.probeQueued ? (
+              <div className="lib-thumb-empty lib-thumb-over">
+                <Loader2 size={15} className="spin" />
+              </div>
+            ) : (
+              // FP2-0: a card with no poster and no probe running is not "loading" — it offers to make one
+              <button
+                className="lib-thumb-empty lib-thumb-retry lib-thumb-over"
+                title="No preview yet — make one"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLibrary.getState().reprobe(item.id);
+                }}
+              >
+                <ArrowsClockwise size={15} />
+              </button>
+            )}
+          </CardMedia>
         )}
         {item.color && <span className={`color-dot small ${item.color}`} />}
         {item.durationSec != null && <span className="dur">{formatDuration(item.durationSec)}</span>}
@@ -475,6 +461,7 @@ const Card = React.memo(function Card({ item }: { item: LibraryItem }) {
   );
 });
 
+/** an image the Library has no stored picture of yet (a disk image scanned before image posters, or one whose probe is pending): the file itself */
 function ImageThumb({ item }: { item: LibraryItem }) {
   const roots = useLibrary((s) => s.roots);
   const src = useItemSrc(item, roots);
@@ -789,7 +776,7 @@ function Grid({ items }: { items: LibraryItem[] }) {
       <div className="lib-abs" style={{ height: layout.total, width: inner }}>
         {visible.map((c) => (
           <div key={c.item.id} className="lib-abs-cell" style={{ transform: `translate(${c.x}px, ${c.y}px)`, width: Math.floor(colW) }}>
-            <Card item={c.item} />
+            <Card item={c.item} longEdge={Math.round(Math.max(colW, c.h))} priority={c.y + c.h > win.top && c.y < win.top + win.height ? PRIORITY.visible : PRIORITY.near} />
           </div>
         ))}
       </div>

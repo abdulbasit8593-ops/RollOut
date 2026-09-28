@@ -172,11 +172,17 @@ describe("video slots + MediaService (P5.1, G7, G12)", () => {
     expect(fileUrl).toHaveBeenCalledWith("C:/x.mp4");
   });
 
-  it("rule 6 in the source: the five live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead; FP1-6: the editor is gone)", () => {
-    // F2a / F2b: the media card's and the result cards' hover <video> is CardMedia's (the card media layer every card on the shell shows its media through)
-    const files = ["/src/media/card/CardMedia.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx", "/src/plugins/library/LibraryView.tsx", "/src/docs/DocsView.tsx"]; // five sites in five files (FP1-2 added MediaView; FP1-6 deleted the Library editor — its preview pane IS MediaView)
+  it("rule 6 in the source: the live <video> sites and the offscreen creators report a slot; the canvas mounts no Library editor (FP1-2: MediaView yields instead; FP1-6: the editor is gone)", () => {
+    // F2a / F2b: the media card's and the result cards' hover <video> is CardMedia's (the card media layer every card on the shell shows its media through);
+    // media S10: the Studio's Media pane, the Library grid and the Documents clip card play their hover clip through the same layer, each in its OWN slot
+    const files = ["/src/media/card/CardMedia.tsx", "/src/media/Fullscreen.tsx", "/src/media/MediaView.tsx"]; // three sites in three files (FP1-2 added MediaView; FP1-6 deleted the Library editor — its preview pane IS MediaView)
     for (const f of files) expect(SOURCES[f], f).toContain("useVideoSlot(");
-    expect(SOURCES["/src/plugins/library/LibraryView.tsx"].match(/useVideoSlot\(/g)?.length).toBe(1); // the hover card only
+    const surfaces: [string, string][] = [["/src/plugins/studio/mediaPane/MediaPane.tsx", "studio.hover"], ["/src/plugins/library/LibraryView.tsx", "library.hover"], ["/src/docs/DocsView.tsx", "docs.card"]];
+    for (const [f, slot] of surfaces) {
+      expect(SOURCES[f], f).toContain(`surface="${slot}"`);
+      const body = SOURCES[f].replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1"); // comments may name a <video>
+      expect(body, f).not.toMatch(/useVideoSlot\(|<video\b/);
+    }
     expect(SOURCES["/src/plugins/library/ItemPreview.tsx"]).toContain("<MediaView"); // the pane shows media through the one preview box, never its own <video>
     for (const f of ["/src/media/probe.ts", "/src/plugins/library/exporter.ts", "/src/plugins/studio/timeline/Preview.tsx", "/src/plugins/studio/timeline/capture.ts"]) expect(SOURCES[f], f).toContain("acquireVideoSlot("); // FP2-4: the timeline preview (up to two decoders during a transition — the I17 amendment) and the freeze-frame capture
     // FP1-2: the canvas shell mounts NO Library editor any more (the Inspector's MediaView shows the selection); the Library tab and the Documents embed mount their own <Editor />

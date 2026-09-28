@@ -33,6 +33,7 @@ import type { ThemeContribution } from "../registry/themes";
 import type { InspectorAppliesTo, InspectorSectionInput } from "../registry/inspectorSections";
 import type { NodeMenuContribution } from "../registry/ui";
 import type { MediaHandle } from "../protocol/media";
+import type { NeedPriority } from "../media/scheduler";
 import type { PluginDatabase, PluginDbSchema } from "../services/pluginDb";
 import type { Binding, ModalSpec, SurfaceSpec } from "../registry/surfaces";
 
@@ -177,11 +178,53 @@ export interface SettingsAccess {
   onChange(cb: (pluginId: string, key: string) => void): () => void;
 }
 
+/** What `ctx.media.usePicture` answers: the URL to show (null = draw your colour) and the stored tier's state. */
+export interface PluginPictureAnswer {
+  url: string | null;
+  /** pending · ready · missing (no bytes under the key) · failed (undecodable, or an error) */
+  state: "pending" | "ready" | "missing" | "failed";
+}
+
+export interface PluginPictureOptions {
+  /** your need's name — unique per mounted component (the host prefixes it with your plugin id) */
+  owner: string;
+  /** the stored tier: the 480 px card thumbnail (default) or the 1280 picture */
+  tier?: "thumb" | "poster";
+  /** the scheduler's order: 0 interactive · 1 visible (default) · 2 near · 3 background */
+  priority?: NeedPriority;
+}
+
+export interface PluginPeaksOptions {
+  /** your need's name — unique per mounted component (the host prefixes it with your plugin id) */
+  owner: string;
+  durationSec?: number;
+  /** decode the whole file in the page when no stored waveform exists — ONLY for a surface the user opened to inspect it (default false: null until the waveform exists) */
+  allowInPageDecode?: boolean;
+  priority?: NeedPriority;
+}
+
 /** The media plane as a plugin sees it: handles in, URLs/facts out, the ready-video pool of the open canvas (Phase 9) — never `configure`. FP1-6: plus the media URL HOOK for plugin React code. */
 export type PluginMedia = Pick<MediaService, "url" | "posterUrl" | "meta" | "stats" | "pool"> & {
   /** React: a handle's displayable URL, re-resolving when the cache replaces it — the app's own `useMediaUrl` */
   useUrl(handle: MediaHandle | null): string | null;
+  /**
+   * React (the card media standard): a stored picture (a poster key, or an image's own stored bytes) at a TIER —
+   * a need on the media scheduler, released on unmount, answered in its one flush per frame. The thumbnail is made
+   * once and kept. Never a 1280 picture on a small tile.
+   */
+  usePicture(sourceKey: string | null, o: PluginPictureOptions): PluginPictureAnswer;
+  /** React: a clip's PERSISTED waveform (640 buckets); null while pending or deferred — draw a dotted line */
+  usePeaks(handle: MediaHandle | null, o: PluginPeaksOptions): Float32Array | null;
 };
+
+/** A plugin's per-node facts on the canvas graph index (`facts.ext[id]`): `get` runs for every node of `types` on a structure change, and again for the ids `subscribe`'s callback names (all of them when it names none). */
+export interface PluginNodeFactsProvider {
+  /** `<namespace>.<name>` — the key in `facts.ext` */
+  id: string;
+  types: readonly string[];
+  subscribe(cb: (ids?: readonly string[]) => void): () => void;
+  get(node: { id: string; type?: string; data: Record<string, unknown> }): unknown;
+}
 
 export interface PluginContext {
   id: string;
@@ -277,6 +320,8 @@ export interface PluginContext {
   /** FP1-6: a plugin-owned IndexedDB database — the name must start with `broll-<pluginId>`; it joins the factory reset; closed on deactivate */
   databases: { open(name: string, schema: PluginDbSchema): Promise<PluginDatabase> };
   media: PluginMedia;
+  /** per-node facts for your node types (read by cards through the graph index, never the whole graph); the id must be `<namespace>.*`; removed on deactivate */
+  nodeFacts: { register(p: PluginNodeFactsProvider): () => void };
   storageBlobs(prefix: string): BlobAccess;
   kernel: Pick<KernelApi, "getRuns" | "getSnapshot">;
   /** what the host knows about every plugin (read-only) */
@@ -293,8 +338,10 @@ export interface HostDeps {
   bus: CommandBus;
   hub: EventHub;
   runs: RunRegistry;
-  /** `useUrl` is optional for small test hosts — a host without it answers null */
-  media: Omit<PluginMedia, "useUrl"> & { useUrl?: PluginMedia["useUrl"] };
+  /** the React hooks are optional for small test hosts — a host without them answers null / pending */
+  media: Omit<PluginMedia, "useUrl" | "usePicture" | "usePeaks"> & { useUrl?: PluginMedia["useUrl"]; usePicture?: PluginMedia["usePicture"]; usePeaks?: PluginMedia["usePeaks"] };
+  /** the canvas graph index's facts registry (src/state/canvasIndex.ts registerNodeFacts); a host without it keeps nothing */
+  nodeFacts?: { register(p: PluginNodeFactsProvider): () => void };
   /** FP1-6: the open project (the app injects the projects store); absent = no project ever */
   project?: { current(): string | null; subscribe(cb: () => void): () => void };
   settings: SettingsAccess;

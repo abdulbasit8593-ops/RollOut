@@ -1,6 +1,7 @@
 /**
  * App-side wiring of the plugin host (Phase 7, J15): the kernel host gets its
- * adapters here — the bus, the hub, the run registry, the media service, the
+ * adapters here — the bus, the hub, the run registry, the media service (with
+ * the URL, picture and waveform hooks), the graph index's node-facts registry, the
  * settings service, the Terminal as the log sink, `useApp.toast`, the blob
  * store, the node component registry and the KernelApi picks — and it arms
  * the stale ticker (a 15 s refreshStale that exists only while runs do). The two
@@ -13,6 +14,8 @@ import { runRegistry } from "../kernel/runs/runRegistry";
 import { armStaleTicker } from "../canvas/status/staleTicker";
 import { mediaService } from "../kernel/media/mediaService";
 import { useMediaUrl } from "../media/useMediaUrl";
+import { usePeaks, usePicture } from "../media/card/usePicture";
+import { registerNodeFacts } from "../state/canvasIndex";
 import { createPluginHost, type PluginHost } from "../kernel/plugins/host";
 import { registerTab } from "../kernel/registry/ui";
 import { configureExecutorRunner } from "../kernel/registry/executors";
@@ -50,7 +53,19 @@ export const pluginHost: PluginHost = createPluginHost({
     createRun: (init) => runRegistry.createRun({ ...init, projectId: useProjects.getState().activeId ?? undefined }),
   },
   // FP1-6: the media plane plus the app's URL HOOK for plugin React code (ctx.media.useUrl), and the open project
-  media: { url: (h) => mediaService.url(h), posterUrl: (h) => mediaService.posterUrl(h), meta: (h) => mediaService.meta(h), pool: () => mediaService.pool(), stats: () => mediaService.stats(), useUrl: useMediaUrl },
+  // the card media standard (media S10): the scheduler's picture / waveform hooks for plugin React code
+  media: {
+    url: (h) => mediaService.url(h),
+    posterUrl: (h) => mediaService.posterUrl(h),
+    meta: (h) => mediaService.meta(h),
+    pool: () => mediaService.pool(),
+    stats: () => mediaService.stats(),
+    useUrl: useMediaUrl,
+    usePicture: (key, o) => usePicture(key, { tier: o.tier ?? "thumb", owner: o.owner, priority: o.priority }),
+    usePeaks: (h, o) => usePeaks(h, { owner: o.owner, durationSec: o.durationSec, allowInPageDecode: o.allowInPageDecode === true, priority: o.priority }),
+  },
+  // a plugin's per-node facts on the graph index (the cards read them per id, never the whole graph)
+  nodeFacts: { register: registerNodeFacts },
   project: { current: () => useProjects.getState().activeId, subscribe: (cb) => useProjects.subscribe(cb) },
   settings: settingsService,
   kernel: { getRuns: (o) => kernel.getRuns(o), getSnapshot: () => kernel.getSnapshot() },

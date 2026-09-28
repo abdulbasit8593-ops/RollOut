@@ -21,6 +21,14 @@
  * The root carries `data-kind` (video / image / audio — the media the card
  * shows), so CSS, the smoke and the bench tell the kinds apart without a
  * node type.
+ *
+ * Off the canvas (the Studio's Media pane, the Documents clip card, the
+ * Library grid) the same layer runs with `zoomAware={false}`, its OWN
+ * scheduler `owner` (never a bare node id: the hidden canvas keeps its cards
+ * mounted, and one owner's declare replaces the other's) and a CONTROLLED
+ * `hovered` from the surface — the app hover slot and the hover intent are
+ * the canvas's. Each surface keeps its own video slot (`studio.hover`,
+ * `docs.card`, `library.hover`).
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { useApp } from "../../state/appStore";
@@ -34,10 +42,16 @@ import { CardWave } from "./CardWave";
 import type { CardMediaSource } from "./cardMediaOf";
 import type { NeedPriority } from "../../kernel/media/scheduler";
 
-export type CardVideoSurface = "canvas.hover" | "studio.hover" | "docs.card";
+export type CardVideoSurface = "canvas.hover" | "studio.hover" | "docs.card" | "library.hover";
 
 export interface CardMediaProps {
   nodeId: string;
+  /** the scheduler owner and the hover clock's source id (default `nodeId`); a surface off the canvas names its own */
+  owner?: string;
+  /** a CONTROLLED hover (a surface off the canvas): the app hover slot and the hover intent are not read or fed */
+  hovered?: boolean;
+  /** the picture's key names no bytes (called once per key) */
+  onPictureMissing?: () => void;
   source: CardMediaSource;
   /** the box's long edge in CSS px */
   cssLongEdge: number;
@@ -55,7 +69,7 @@ export interface CardMediaProps {
 }
 
 /** the live layer's markup state: revealed once the first frame is decoded */
-function LiveVideo({ nodeId, src, poster, surface }: { nodeId: string; src: string; poster: string | null; surface: CardVideoSurface }) {
+function LiveVideo({ sourceId, src, poster, surface }: { sourceId: string; src: string; poster: string | null; surface: CardVideoSurface }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const v = ref.current;
@@ -69,7 +83,7 @@ function LiveVideo({ nodeId, src, poster, surface }: { nodeId: string; src: stri
     if (typeof rv.requestVideoFrameCallback === "function") handle = rv.requestVideoFrameCallback(reveal);
     else v.addEventListener("playing", reveal, { once: true });
     // the hover clock: this card's source seconds while it plays (rVFC-paced, only between play and pause)
-    const driver = clocks.hover.drive(`card:${surface}`, nodeId);
+    const driver = clocks.hover.drive(`card:${surface}`, sourceId);
     const detach = attachPlaybackLoop(v, {
       raf: (cb) => requestAnimationFrame(() => cb()),
       caf: (h) => cancelAnimationFrame(h),
@@ -84,7 +98,7 @@ function LiveVideo({ nodeId, src, poster, surface }: { nodeId: string; src: stri
       detach();
       driver.release();
     };
-  }, [nodeId, src, surface]);
+  }, [sourceId, src, surface]);
   return <video ref={ref} className="card-live" poster={poster ?? undefined} src={src} muted loop playsInline autoPlay preload="auto" disablePictureInPicture />;
 }
 
@@ -94,7 +108,7 @@ export function CardMedia(p: CardMediaProps) {
   if (s.wave && s.kind === "audio") {
     return (
       <div className={`card-media${p.className ? ` ${p.className}` : ""}`} data-kind="audio">
-        <CardWave nodeId={p.nodeId} handle={s.sound} durationSec={s.durationSec ?? 0} trim={s.trim ?? undefined} mark={p.waveMark !== false} />
+        <CardWave nodeId={p.nodeId} owner={p.owner ? `${p.owner}#wave` : undefined} handle={s.sound} durationSec={s.durationSec ?? 0} trim={s.trim ?? undefined} mark={p.waveMark !== false} />
         {p.children}
       </div>
     );
@@ -104,8 +118,10 @@ export function CardMedia(p: CardMediaProps) {
 
 function CardMediaPicture(p: CardMediaProps & { surface: CardVideoSurface }) {
   const s = p.source;
+  const owner = p.owner ?? p.nodeId;
+  const controlled = p.hovered !== undefined;
   const pic = useCardPicture({
-    owner: p.nodeId,
+    owner,
     sourceKey: s.pictureKey,
     avgColor: s.avgColor,
     cssLongEdge: p.cssLongEdge,
@@ -114,16 +130,18 @@ function CardMediaPicture(p: CardMediaProps & { surface: CardVideoSurface }) {
     repair: s.repair,
     priority: p.priority,
     fit: s.fit,
+    onMissing: p.onPictureMissing,
   });
   const canHover = s.hover === "video" && s.ready && s.clip !== null;
-  const hovered = useApp((st) => st.hover?.nodeId === p.nodeId);
+  const appHovered = useApp((st) => !controlled && st.hover?.nodeId === p.nodeId);
+  const hovered = controlled ? p.hovered === true : appHovered;
   const live = canHover && hovered && pic.tier !== "color";
   const clipUrl = useMediaUrl(live ? s.clip : null);
   const mounted = live && !!clipUrl;
   useVideoSlot(p.surface, mounted); // rule 6: the one hovered card's <video>
 
   // the hover intent sees every real pointer move over the card (clientX / clientY — a card sliding under a still pointer is not a move)
-  const intent = canHover && p.feedHover !== false ? cardHover() : null;
+  const intent = canHover && !controlled && p.feedHover !== false ? cardHover() : null;
   const handlers = intent
     ? {
         onPointerEnter: (e: React.PointerEvent) => intent.enter(p.nodeId, e.clientX, e.clientY),
@@ -136,7 +154,7 @@ function CardMediaPicture(p: CardMediaProps & { surface: CardVideoSurface }) {
   return (
     <div className={`card-media${p.className ? ` ${p.className}` : ""}`} data-kind={s.kind ?? undefined} {...handlers}>
       <CardPictureView model={pic} avgColor={s.avgColor} fit={s.fit} />
-      {mounted && clipUrl && <LiveVideo nodeId={p.nodeId} src={clipUrl} poster={pic.shown} surface={p.surface} />}
+      {mounted && clipUrl && <LiveVideo sourceId={owner} src={clipUrl} poster={pic.shown} surface={p.surface} />}
       {p.children}
     </div>
   );

@@ -19,7 +19,7 @@ import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { usePosterUrl } from "../../media/posterUrls";
+import { PromptThumb } from "./PromptThumb";
 import { copyImageToClipboard, notify, usePrompts } from "./store";
 import { coverImages, searchPrompts } from "./core";
 import { run } from "../../commands/ui";
@@ -29,8 +29,7 @@ const reducedMotion = () =>
   typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function Thumb({ img, className }: { img: PromptImage; className?: string }) {
-  const url = usePosterUrl(img.blobKey);
-  return url ? <img className={className} src={url} alt="" loading="lazy" decoding="async" /> : <span className={`${className ?? ""} pr-thumb-empty`} />;
+  return <PromptThumb blobKey={img.blobKey} className={className} />;
 }
 
 /* --------------------------------- sidebar --------------------------------- */
@@ -173,7 +172,6 @@ function VersionChip({
 }
 
 function ImageTile({ promptId, versionId, img }: { promptId: string; versionId: string; img: PromptImage; title: string }) {
-  const url = usePosterUrl(img.blobKey);
   const toast = notify;
   return (
     <div
@@ -181,7 +179,7 @@ function ImageTile({ promptId, versionId, img }: { promptId: string; versionId: 
       title="Double-click: copy to canvas"
       onDoubleClick={() => void run("prompts.sendImageToCanvas", { promptId, imageId: img.id })}
     >
-      {url ? <img src={url} alt="" loading="lazy" decoding="async" /> : <span className="pr-thumb-empty" />}
+      <PromptThumb blobKey={img.blobKey} />
       <span className="pr-tile-actions">
         <button
           className="icon-btn ico-btn"

@@ -46,6 +46,9 @@ describe("the spinner regressions stay fixed (source pins)", () => {
     const store = SOURCES["/src/plugins/library/libraryStore.ts"];
     expect(store).not.toContain('console.warn("library.probe"');
     expect(store).toContain("regenerateThumbnails: () => {");
+    // media S10: an image item's probe keeps its 1280 picture + 480 thumbnail too (the grid shows the thumbnail tier, not the file)
+    expect(store).toContain('probeAndPoster(isrc, "image")');
+    expect(store.match(/storePicture\(\{ sourceKey: posterKey, bytes: result\.poster, thumb: result\.thumb, replace: true \}\)/g)?.length).toBe(2);
     // M4 (the card media standard S5): a graded picture is rendered at its TIER's edge - the thumbnail's 480, the poster's 1280 -
     // never smaller than the picture it grades, and never the 1280 for a thumbnail-sized card
     expect(GRADE_EDGE).toEqual({ thumb: 480, poster: 1280 });

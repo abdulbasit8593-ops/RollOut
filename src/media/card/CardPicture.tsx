@@ -54,6 +54,8 @@ export interface CardPictureProps {
   priorityFrom?: string;
   fit?: "cover" | "contain";
   className?: string;
+  /** the source key names no bytes (the store answered "missing"): called once per key — the Library re-makes a lost poster */
+  onMissing?: () => void;
 }
 
 export interface CardPictureModel {
@@ -62,6 +64,8 @@ export interface CardPictureModel {
   shown: string | null;
   /** the picture cannot be shown (the colour stays; a repair may run) */
   failed: boolean;
+  /** the store has no bytes under the source key (a subset of `failed`) */
+  missing: boolean;
   onImgError(): void;
 }
 
@@ -138,7 +142,15 @@ export function useCardPicture(p: CardPictureProps): CardPictureModel {
   const repairKey = repair ? posterRepairJobKey(repair.posterKey) : "";
   useNeeds(`${p.owner}#repair`, repair ? [posterRepairJob({ nodeId: p.owner, blobKey: repair.blobKey, posterKey: repair.posterKey })] : [], repairKey, PRIORITY.near);
 
-  return { tier, shown: s.shown, failed, onImgError: () => setErrored(s.shown) };
+  // the surface's own door for a key whose bytes are gone (once per key; the latest callback)
+  const missing = pic.state === "missing" && p.sourceKey !== null;
+  const onMissing = useRef(p.onMissing);
+  onMissing.current = p.onMissing;
+  useEffect(() => {
+    if (missing) onMissing.current?.();
+  }, [missing, p.sourceKey]);
+
+  return { tier, shown: s.shown, failed, missing, onImgError: () => setErrored(s.shown) };
 }
 
 export function CardPictureView({ model, avgColor, fit, className }: { model: CardPictureModel; avgColor: string; fit?: "cover" | "contain"; className?: string }) {
