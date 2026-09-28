@@ -125,6 +125,12 @@ export function getLibraryCtx(): PluginContext | null {
   return libraryCtx;
 }
 
+/** an item made ready for its probe again (Retry, a lost picture, Regenerate thumbnails): an image is probed only while it
+ *  has no size, so its size goes too - else a lost image picture would never be made again (media S10 verify) */
+function freshForProbe(it: LibraryItem): LibraryItem {
+  return (it.mediaKind ?? "video") === "image" ? { ...it, posterKey: undefined, width: undefined, height: undefined, probeQueued: false } : { ...it, posterKey: undefined, probeQueued: false };
+}
+
 export const useLibrary = create<LibraryState>((set, get) => {
   /* ------------------------------ internals ------------------------------ */
 
@@ -354,7 +360,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     // FP2-0: the three doors out of a stuck card — a retry, a poster whose blob is gone, and the hygiene card's "make every thumbnail again"
     reprobe: (id) => {
       if (!get().items[id]) return;
-      set((s) => ({ items: { ...s.items, [id]: { ...s.items[id], posterKey: undefined, probeQueued: false } } }));
+      set((s) => ({ items: { ...s.items, [id]: freshForProbe(s.items[id]) } }));
       queueProbes();
     },
     posterMissing: (id) => {
@@ -369,9 +375,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
           .filter((i) => !i.missing && (i.mediaKind ?? "video") !== "audio")
           .map((i) => i.id),
       );
-      // an image is probed again only while it has no size: clearing it makes the probe keep a picture of it too
-      const fresh = (it: LibraryItem): LibraryItem => ((it.mediaKind ?? "video") === "image" ? { ...it, posterKey: undefined, width: undefined, height: undefined, probeQueued: false } : { ...it, posterKey: undefined, probeQueued: false });
-      set((s) => ({ items: Object.fromEntries(Object.entries(s.items).map(([k, it]) => [k, ids.has(k) ? fresh(it) : it])) }));
+      set((s) => ({ items: Object.fromEntries(Object.entries(s.items).map(([k, it]) => [k, ids.has(k) ? freshForProbe(it) : it])) }));
       queueProbes();
       log("library", `making ${ids.size} thumbnail(s) again at ${POSTER_MAX} px`);
       return ids.size;
