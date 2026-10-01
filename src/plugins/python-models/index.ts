@@ -1,5 +1,5 @@
 /**
- * Activation of the python-models plugin (PY-3): the three data types, the
+ * Activation of the python-models plugin: the two data types, the
  * two header chips functions, the three node types with their card bodies
  * (drawn on the node shell) and the Transcribe executor, the eleven commands,
  * the Inspector's Audio section — every one through ctx (the chips functions

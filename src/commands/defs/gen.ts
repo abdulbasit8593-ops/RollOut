@@ -1,5 +1,5 @@
 /**
- * gen.* — generation, references, piles, curation and rearrange as commands.
+ * gen.* — generation, references, piles and curation as commands.
  * Every body stays in genFeature.ts / spawnGens.ts / frameAssign.ts.
  */
 import { z } from "zod";
@@ -214,7 +214,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.toggleLike", title: "Like / unlike", description: "Toggle the heart on a card; liked cards never pile up on Rearrange.", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.toggleLike", title: "Like / unlike", description: "Toggle the heart on a card; liked cards never collapse into a pile.", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ nodeId }) => {
       requireNode(nodeId);
       toggleLike(nodeId);

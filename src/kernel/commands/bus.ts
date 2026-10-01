@@ -298,7 +298,7 @@ let lastWarnedId: string | null = null;
  * The double-snapshot guard (I5). canvasStore.snapshot() calls this. It warns
  * when a snapshot is taken inside the SYNCHRONOUS window of a command that
  * declared undo:"boundary" (the bus already snapshotted for it). Snapshots
- * outside any command (drag start, settle-time rearrange) are silent.
+ * outside any command (a drag start) are silent.
  */
 export function noteSnapshot(): void {
   const a = globalActive;

@@ -131,7 +131,7 @@ export interface MovingHint {
   on(): boolean;
   /** drop the class at once (canvas unmount) */
   dispose(): void;
-  /** how many times the layer was remade because the zoom drifted (tests, the HUD) */
+  /** how many times the layer was remade because the zoom drifted (tests) */
   refreshes(): number;
 }
 

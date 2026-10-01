@@ -27,8 +27,8 @@
  * its CSS puts them, so it never gets declared handles (they would disagree).
  *
  * The rules this file keeps:
- * - A type with no `ui.size` (every bundled type until its family moves onto
- *   the shell, an installed apiVersion-1 plugin) is returned by IDENTITY: its
+ * - A type with no `ui.size` (an installed apiVersion-1 plugin) is returned
+ *   by IDENTITY: its
  *   stored size and React Flow's measurement stay as they are.
  * - A node whose type is not registered (I20) is returned by identity, byte for
  *   byte. The one exception is in memory only: a node that still carries the

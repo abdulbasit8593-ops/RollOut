@@ -112,7 +112,14 @@ One `<canvas>` the size of the timeline's frame (1080×1920 by default — `stud
 
 ## The honest boundary of "the reference plugin"
 
-Every KERNEL interaction goes through the public `PluginContext` — the pool via `ctx.media.pool()`, URLs via `ctx.media.url`, commands / events / runs / logging / keys via ctx, blobs (freeze frames) via `ctx.storageBlobs("studio:")`. Two app stores are read directly and documented as such: `useProjects` (the active project id — `ctx.project` is the SDK door and the next cleanup) and `useApp` (the fullscreen slot for `studio.play`, the view for the drop sink and the active-driver rule). The database is opened with `idb` directly (`ctx.databases.open` is the door for the next plugin). The sequence-node plugin imports this plugin's stores on purpose — one engine.
+Every KERNEL interaction goes through the public `PluginContext` — the pool via `ctx.media.pool()`, URLs via `ctx.media.url`, commands / events / runs / logging / keys via ctx, blobs (freeze frames) via `ctx.storageBlobs("studio:")`. The Studio is a bundled core plugin and also imports core modules directly, documented here so nobody mistakes it for a pure SDK example:
+
+- **App stores:** `useProjects` (the active project id — `ctx.project` is the SDK door), `useApp` (the fullscreen slot for `studio.play`, the view for the drop sink and the active-driver rule), `canvasStore` and the graph index hooks (`canvasIndex`, `useCanvasIndex` — the canvas strip and the sequence cards read the open canvas).
+- **Media:** the play clocks (`playClock`), the video slots (`acquireVideoSlot`), the media scheduler, the ONE grade renderer (`media/grade/renderer` — the preview and the export lease it), the grade schema, and the card media layer (`src/media/card/*` — the clip tiles, the pool and the subprojects draw through it).
+- **Kernel registries:** the undo providers (`kernel/registry/history`), the key surfaces, the Inspector sections.
+- **The database** is opened with `idb` directly (`broll-studio`; `ctx.databases.open` is the door for an installed plugin).
+
+An installed plugin can reach the same media layer through `ctx.media.usePicture` / `usePeaks` and `BCV.CardPicture` / `CardMedia` / `CardWave`. The sequence-node plugin imports this plugin's stores on purpose — one engine.
 
 ## Decisions
 

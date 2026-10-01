@@ -26,8 +26,8 @@ Names in `backticks` are real names from the code (files, functions, store field
 | 02 | [Build, run and ship](02-build-run-and-ship.md) | Node, Vite, TypeScript, React, Tauri, cargo; every npm script; the gates; dev / release / browser mode; the worker binaries and the Python environment |
 | 03 | [The desktop shell](03-the-desktop-shell.md) | Tauri and the two processes; capabilities; the supervisor and the OS workers; the gateway server |
 | 04 | [The kernel](04-the-kernel.md) | commands, events, runs, media handles, registries, the plugin host and the plugin context; settings and secrets |
-| 05 | [State, the controller and storage](05-state-controller-and-storage.md) | boot; `appStore` and `canvasStore`; opening and saving canvases; IndexedDB; migrations; projects; undo |
-| 06 | [The canvas](06-the-canvas.md) | React Flow; the cards; ports and arrows; gestures and zoom; the performance rules |
+| 05 | [State, the controller and storage](05-state-controller-and-storage.md) | boot; `appStore` and `canvasStore`; the graph index; background patches and run settles; the canvas lane and the save scheduler; opening a canvas; IndexedDB; migrations; projects; undo |
+| 06 | [The canvas](06-the-canvas.md) | how the canvas draws hundreds of cards smoothly: React Flow bound with stable props; the graph index; culling; the node shell (still and live cards); declared geometry; the card media layer; the level of detail; the moving layer and its GPU tile budget; gestures and zoom; ports and arrows; the performance rules and the bench |
 | 07 | [Around the canvas](07-around-the-canvas.md) | the tabs strip, the docks, the Navigator, the Inspector, menus, dialogs, the strip under the canvas |
 | 08 | [How a card gets onto the canvas](08-how-a-node-gets-onto-the-canvas.md) | every entry point (drops, Run, paste, Library, Documents, JSON, …) and the tail they share |
 | 09 | [The media pipeline](09-the-media-pipeline.md) | handles, ingest and probing, posters, the URL cache, playback and decoders, waveforms, the colour grade |
@@ -46,7 +46,7 @@ Names in `backticks` are real names from the code (files, functions, store field
 | You have… | Read |
 | --- | --- |
 | 30 minutes, want the mental model | [01](01-the-big-picture.md) → [04](04-the-kernel.md) Purpose → [05](05-state-controller-and-storage.md) Purpose → [11](11-the-studio.md) Purpose |
-| 2 hours, want the canvas | 01 → 06 → 07 → 08 |
+| 2 hours, want the canvas | 01 → [06](06-the-canvas.md) (start with its Purpose and "The pipeline, from data to pixels") → [05](05-state-controller-and-storage.md) (the graph index, patches, saving) → 07 → 08 → [09](09-the-media-pipeline.md) (the pictures on the cards) |
 | "How does the editor work?" | [11](11-the-studio.md) → [09](09-the-media-pipeline.md) |
 | "How does generation execute?" | [10](10-generation.md) → [04](04-the-kernel.md) (runs) |
 | "How do I build on the platform?" | [04](04-the-kernel.md) → [../handbook/index.md](../handbook/index.md) (the reference the app's Docs tab renders) |
@@ -58,6 +58,7 @@ Names in `backticks` are real names from the code (files, functions, store field
 - [../handbook/index.md](../handbook/index.md) — **the platform reference** for plugin authors and agents: commands and the full catalog, events, errors, runs, the media plane, node types, plugins, settings, theming, the gateway, workers, providers, the Inspector, the colour pipeline, the Navigator, the docks. The app renders it in its **Docs** tab.
 - `src/plugins/<id>/docs/index.md` — each plugin's own page (also in the Docs tab, and mirrored into `.claude/skills/` for the coding agent).
 - `docs/design/timeline-research.md` — what a CapCut-style timeline offers, the checklist the Studio is built against.
+- `scripts/perf/README.md` — the canvas bench, the click-level smoke and the zoom-glitch probe: how the performance claims in the chapters are measured.
 - `CHANGELOG.md` — the only place history lives.
 - `CLAUDE.md` — the standing working agreements for the coding agent.
 

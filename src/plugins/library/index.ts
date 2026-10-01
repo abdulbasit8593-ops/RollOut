@@ -1,7 +1,7 @@
 /**
  * Activation of the Library plugin (FP1-6): the tab, the left-dock panel,
  * the Inspector's Details / Library section, the Library hygiene settings
- * card, the five commands, the key surfaces (the preview pane, the tab's
+ * card, the six commands, the key surfaces (the preview pane, the tab's
  * type-anywhere search) — every one through ctx, so the host removes them
  * all on deactivate — the store's lazy init, and the SEAM core reads the
  * Library through (`setLibraryAccess`): Documents builds canvases from
@@ -34,7 +34,7 @@ export const activate: Activate = (ctx) => {
   registerLibraryCommands(ctx);
   setLibraryAccess({ store: useLibrary, useItemSrc, EmbedView: LibraryView, takeScreenshot });
   void useLibrary.getState().init().catch((err: unknown) => ctx.log.error(`the library store failed to load — the tab retries on mount: ${err instanceof Error ? err.message : String(err)}`));
-  ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 5 commands registered");
+  ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 6 commands registered");
   return () => {
     disarmKeys();
     setLibraryAccess(null);

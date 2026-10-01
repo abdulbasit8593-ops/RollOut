@@ -214,7 +214,7 @@ export interface AssetNodeData extends RunOutcomeFields {
   provider?: ProviderMediaRef;
   /** stacked = collapsed into a reference pile next to a generator */
   stacked?: boolean;
-  /** ♥ — liked cards are never collapsed into piles by Rearrange */
+  /** ♥ — liked cards are never collapsed into a pile */
   liked?: boolean;
   /** management (metadata panel) */
   tags?: string[];

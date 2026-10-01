@@ -2,6 +2,23 @@
 
 This file is the only place history lives. The documentation (`docs/architecture/`, `docs/handbook/`, every plugin's `docs/index.md`) describes the program as it is, with no dates or phases.
 
+## No black flashes while zooming; the docs describe the rebuilt canvas (2026-10-01)
+
+- **The app's chrome no longer flashes black while you zoom.** While the view moves, the canvas is one GPU layer, and a GPU layer keeps the resolution it was made at. One long pinch from close-up to far out therefore asked the graphics card to hold a canvas-sized picture at its old, high resolution, the card ran out of memory, and Chromium dropped the Inspector's, the tab strip's and the docks' pictures for a moment. Now the layer is remade at the current zoom whenever a zoom-out goes past what four 4K screens of memory hold (2× on a 4K screen), and on screens denser than 10 megapixels the canvas skips the one-layer trick altogether. Measured with 400 cards: out-of-memory signals 197 → 0. The cost is one slightly heavier frame when a single gesture zooms out more than 2×.
+- **`scripts/perf/zoom-glitch.mjs`** measures it: long zoom sweeps, the black share of the Inspector in every frame, and the GPU's out-of-memory signals (they must stay at 0).
+- **The architecture guide describes the rebuilt canvas**: the node shell, still and live cards, declared geometry, culling, the level of detail, the moving layer and its memory budget, the graph index, the status standard, the key router, the media scheduler and the play clocks, each chapter with its decisions and the measured reasons behind them. The release benchmark's two accepted exceptions are written into its thresholds.
+
+## The canvas rebuild: smooth at 400 videos, one standard for every card (2026-09-26 → 2026-09-28)
+
+- **Smooth at 400 cards** (release build, measured): panning 22 → 165 fps with 2 ms of input lag instead of 1.7 s; panning after a zoom 9 → 165 fps; zooming 13 → 160 fps; all 400 cards on screen 24 → 156 fps; opening the canvas 7.2 s → 0.13–0.3 s; dragging a card's slowest frames 248 → 6 ms. Only the cards in view are drawn, and each is a cheap still picture until you touch it.
+- **One standard for every card**: one shell draws every card type — the box, one selection ring that always surrounds the whole card, the ports on the card's edge, the header and the status pill. The generator is one 440×212 card with its settings pill inside; the sequence card is 280×360 and its previews are never cut.
+- **Statuses tell the truth**: what a card shows comes from the run that is really going on; a card stores only how its last run ended. A stale "Running" cannot happen, and a run that finishes while its canvas is closed still updates its card. Old canvases are converted on open; nothing is dropped.
+- **Hovering a video never flashes**: the poster stays until the video's first frame.
+- **Space-drag pans with the timeline strip open**: every key has one owner, chosen by where the pointer and the last click are.
+- **Thumbnails made once and kept**, waveforms computed once and stored, the Terminal drawing only the lines on screen, autosave that never fires mid-gesture, a canvas tab that keeps its size when hidden.
+- **The Transcribe card's "no source" after a reload is fixed**: a load-time rule renamed the input of audio, transcribe and sequence connections; damaged canvases heal on open. The Terminal's text is 13 px.
+- **A benchmark and a click-level smoke test** (`scripts/perf/`) now judge every change.
+
 ## The documentation describes the present (2026-09-25)
 
 - **The architecture guide is rewritten** (`docs/architecture/`, 18 chapters, one per main thing). Every chapter has the same shape: **Purpose** (what the part is for, what we are trying to achieve, how we achieved it), Words you need, How it works, **Decisions** (decision · why · what we rejected — the standing decisions of that part, drawn from the code, the old decision log and the working agreements), Rules that must hold, Where it lives, Things that trip people up, Terms. No migration logs, no phase histories, no dates. The glossary is rebuilt from the chapters' term lists.

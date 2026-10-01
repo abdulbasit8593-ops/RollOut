@@ -1,7 +1,7 @@
 /**
  * THE app's hover intent (the card media standard R2, I9): one instance of
  * the pure state machine in hoverIntent.ts, shared by every card surface —
- * CardMedia's hover video now, the node shell's live tier later. It writes
+ * CardMedia's hover video and the node shell's live tier. It writes
  * the one hover slot (`useApp.setHover`), so at most one card plays inline
  * (I17: the `canvas.hover` decoder slot stays ≤ 1).
  *

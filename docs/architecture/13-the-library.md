@@ -6,7 +6,9 @@ The Library is the long-term store of clips. A B-roll editor collects hundreds o
 
 Three ideas shape the whole part. **Content addressing**: an item's id is derived from the bytes of the file, not from its path, so a renamed, moved or copied file is still the same item, and two identical files anywhere collapse into one item with two locations. **Catalogue, don't move**: files stay exactly where the user put them; the Library only records where they are. **Everything is a command**: every write to an item (its name, tags, stars, colour, trim, speed) and every move between the Library and the canvas goes through a `library.*` command on the command bus, so an agent can file and tag clips exactly as the user does.
 
-The Library is a plain plugin. Its folder `src/plugins/library/` contributes a global tab, the left dock's Library panel, the Inspector's Library section, a "Library hygiene" settings card, six commands and one database, all from `activate(ctx)`. Nothing outside that folder imports it. The few core places that genuinely need it (Documents, the Inspector's name and tag mirrors, the fullscreen viewer, the controller) reach it through a *seam* that core owns: an interface with an empty default that the plugin fills at activation and clears at deactivation. That is what lets the plugin be switched off without a single crash.
+The Library is a plain plugin. Its folder `src/plugins/library/` contributes a global tab, the left dock's Library panel, the Inspector's Library section, a "Library hygiene" settings card, six commands, two key tables and one database, all from `activate(ctx)`. Nothing outside that folder imports it. The few core places that genuinely need it (Documents, the Inspector's name and tag mirrors, the fullscreen viewer, the controller) reach it through a *seam* that core owns: an interface with an empty default that the plugin fills at activation and clears at deactivation. That is what lets the plugin be switched off without a single crash.
+
+The Library's pictures follow the app's media pipeline ([chapter 09](09-the-media-pipeline.md)). A grid of thousands of tiles must scroll and hover like the canvas does, so every tile draws its stored picture through the same card media layer the canvas cards use: the 480 px thumbnail (the 1280 only on a very large tile), decoded before it is shown, the clip playing on hover over the kept picture. Every probe writes its picture — a video's poster, an image's own copy — through the one picture writer, so each item has a thumbnail and never decodes its whole file per tile. The preview pane is the app's one preview box, and its playhead is the Inspector clock.
 
 The Inspector is where clips get described. Its Library section shows the full metadata form for every media card on the canvas; a card that is not in the Library yet is filed the moment the user writes something. Scans are visible, cancellable runs, hashed in the separate media-worker process when it is available, with an in-page fallback that produces byte-identical digests.
 
@@ -26,13 +28,19 @@ The Inspector is where clips get described. Its Library section shows the full m
 | Facet | A tag or a category. Categories are the `@word` axis, tags the `#word` axis. |
 | Search grammar | In any Library search box: plain words match text, `@word` filters a category, `#word` filters a tag. |
 | Offline (missing) | An item whose every known location vanished. Its metadata is kept; it is hidden unless "Show offline" is on. |
-| Probe | A background job that opens a file once to learn its poster, size and duration. |
-| Poster | A still picture of a video, 1280 px on the longest edge, stored in the shared blob store under a `libposter:<id>` key. |
-| Blob store | The app's IndexedDB store for bytes (the `posters` store of `broll-canvas`), addressed by string keys; the Library keeps its poster and media copies there. |
+| Probe | A background job that opens a file once to learn its size, its duration and its picture. |
+| Picture (`libposter:<id>`) | An item's stored 1280 px picture in the shared blob store: a video's poster frame, or a copy of an image. Its 480 px thumbnail is stored beside it (`thumb:libposter:<id>`). A sound file has none. |
+| Thumbnail | The 480 px copy of a picture that a grid tile shows ([chapter 09](09-the-media-pipeline.md)). |
+| Card media layer | The app's one way to draw a picture, a hover clip or a waveform (`CardMedia`, `CardPicture`, `cardMediaFrom` in `src/media/card/`). The Library grid and the Documents clip card draw through it. |
+| Blob store | The app's IndexedDB store for bytes (the `posters` store of `broll-canvas`), addressed by string keys; the Library keeps its pictures and its media copies there. |
 | Handle | A small record that says where bytes live (`{ src: "blob", key }`), never the bytes themselves. |
+| Readiness | Whether a canvas card's media can be used: `isMediaReady` (a handle, its metadata read, not broken). The Library files only ready cards. |
 | Seam | `src/state/libraryAccess.ts`: the interface core reads the Library through; empty by default, filled by the plugin. |
 | Embed | The Library screen mounted inside another host: `mode: "docs"` (the Documents picker) or `mode: "canvas"` (the left dock panel). |
 | MediaView | The app's one preview box. The Library's preview pane shows an item through it, never through its own `<video>`. |
+| Inspector clock | `clocks.inspector`: the playhead of whatever the Inspector or the Library pane plays ([chapter 09](09-the-media-pipeline.md)). |
+| Key surface | A table of key bindings the app's key router consults when the user is "in" that part of the screen ([chapter 16](16-shortcuts-tests-and-styling.md)). The preview pane is the `library.preview` surface. |
+| Preview handle | `previewHandle.ts`: the module value through which the `library.preview` keys reach the mounted pane. |
 | Run | A kernel run record with a status, progress and a cancel; a scan is one (`kind: "library.scan"`). |
 | Media-worker | The separate Rust process the supervisor spawns; its `hashFile` task computes the same fingerprint as the page. |
 | Bucket | The set of items chosen for "Export B-Rolls" (right-click → Add to export bucket). |
@@ -44,17 +52,19 @@ The Inspector is where clips get described. Its Library section shows the full m
 ```text
 src/plugins/library/  (id + namespace: library)
  ├─ manifest.ts        what it contributes (tab 20, dock panel 20, Inspector section, settings card, 6 commands, docs)
- ├─ index.ts           activate(ctx): register everything, fill the seam, init the store; the disposer clears both
+ ├─ index.ts           activate(ctx): register everything, arm the keys, fill the seam, init the store; the disposer clears them
  ├─ libraryCore.ts     the pure brain: ids, kinds, mergeScan, dropRoot, manifests, the grammar, filters
- ├─ libraryFs.ts       the IO: walk, fingerprint, read/write manifests, pick a root, an item's playable src
+ ├─ libraryFs.ts       the IO: walk, fingerprint, read/write manifests, pick a root, an item's playable src and handle
  ├─ libraryStorage.ts  the database broll-library (stores: items, roots)
  ├─ libraryStore.ts    the zustand store: init, scans as runs, probes, canvas roots, export, ingestExternal
  ├─ commands.ts        the six library.* commands
+ ├─ keys.ts            the key tables: the library.preview surface, the tab's type-anywhere search
+ ├─ previewHandle.ts   the mounted preview pane's handle (what the preview keys act on)
  ├─ canvasBridge.ts    canvas → Library (sendToLibrary)
  ├─ librarify.ts       canvas → Library for images and sound (librarifyNode; the same identity)
  ├─ canvasIn.ts        Library → canvas (addItemToCanvas, placeScreenshotNode, specOfItem)
  ├─ exporter.ts        Export B-Rolls
- ├─ LibraryView.tsx    the tab: Sidebar, EmbedHead, Toolbar, Grid, Card, ChipEditor, takeScreenshot
+ ├─ LibraryView.tsx    the tab: Sidebar, EmbedHead, Toolbar, Grid, Card, ImageThumb, ChipEditor, takeScreenshot, typeIntoSearch
  ├─ ItemPreview.tsx    the preview pane (MediaView + trim/speed rows + the form)
  ├─ ItemMetaForm.tsx   the metadata form of one item
  ├─ InspectorLibraryMeta.tsx  the Inspector section (ItemMetaForm or DraftMetaForm)
@@ -65,9 +75,10 @@ src/plugins/library/  (id + namespace: library)
 
 core may not import any of it ──► src/state/libraryAccess.ts (the seam)
 the data model is protocol   ──► src/kernel/protocol/libraryTypes.ts
+pictures, hover, waveforms   ──► src/media/ (the card media layer, storePicture, MediaView — chapter 09)
 ```
 
-`activate(ctx)` in [index.ts](../../src/plugins/library/index.ts) hands the context to the store (`configureLibrary`), adds the tab (`ctx.tabs.add`), the dock panel (`ctx.sidebar.registerPanel`), the Inspector section (`ctx.inspector.registerSection` with `appliesTo: { dataTypes: ["media", "audio"] }`), the settings card (`ctx.settingsSections.add`), the commands (`registerLibraryCommands`), then fills the seam with `setLibraryAccess({ store, useItemSrc, EmbedView, takeScreenshot })` and starts the store's lazy `init()`. The disposer it returns calls `setLibraryAccess(null)` and `configureLibrary(null)`; the host removes every registration it made. `tests/library.plugin.test.ts` drives this through the real host and proves that disabling takes every contribution away.
+`activate(ctx)` in [index.ts](../../src/plugins/library/index.ts) hands the context to the store (`configureLibrary`), adds the tab (`ctx.tabs.add`), arms the key tables (`armLibraryKeys(ctx.surfaces, tabId, typeIntoSearch)`), adds the dock panel (`ctx.sidebar.registerPanel`), the Inspector section (`ctx.inspector.registerSection` with `appliesTo: { dataTypes: ["media", "audio"] }`), the settings card (`ctx.settingsSections.add`), the commands (`registerLibraryCommands`), then fills the seam with `setLibraryAccess({ store, useItemSrc, EmbedView, takeScreenshot })` and starts the store's lazy `init()`. The disposer it returns disarms the keys and calls `setLibraryAccess(null)` and `configureLibrary(null)`; the host removes every registration it made. `tests/library.plugin.test.ts` drives this through the real host and proves that disabling takes every contribution away.
 
 ### The data model
 
@@ -86,7 +97,7 @@ LibraryFilters   { query, mediaKind, showOffline, rootId, tags[], categories[], 
 LibraryEmbed     { mode: "docs" | "canvas", onPick?, onDouble?, menuExtras? }
 ```
 
-`mediaBlobKey` marks an item whose bytes live in the app's blob store (a generated clip, a screenshot). `posterKey` points at its poster there. Both are keys, never bytes: the Library stores handles, like the rest of the app.
+`mediaBlobKey` marks an item whose bytes live in the app's blob store (a generated clip, a screenshot). `posterKey` points at its picture there. Both are keys, never bytes: the Library stores handles, like the rest of the app.
 
 ### The plugin boundary and the seam
 
@@ -111,7 +122,7 @@ The empty default is a real store, not `null`, so every hook that subscribes to 
 | Core reader | What it does through the seam |
 | --- | --- |
 | [controller.ts](../../src/state/controller.ts) | the `library` boot step (`init()`); on project enter, `pruneCanvasRoots`; on canvas delete, `purgeCanvasRoot` / `retargetCanvasRoot` |
-| [DocsView.tsx](../../src/docs/DocsView.tsx) | clip cards read `items` / `roots`; the picker mounts `EmbedView` in `mode: "docs"` (`onPick` → `docs.assignClip`); "the Library plugin is switched off" when `present` is false |
+| [DocsView.tsx](../../src/docs/DocsView.tsx) | clip cards read `items` / `roots` and draw the item through the card media layer (`cardMediaFrom` + `CardMedia`, the `docs.card` video slot); the picker mounts `EmbedView` in `mode: "docs"` (`onPick` → `docs.assignClip`); "the Library plugin is switched off" when `present` is false |
 | [canvasBuilder.ts](../../src/docs/canvasBuilder.ts) | builds B-Roll canvases from items; awaits `init()` first because an agent may build before the tab ever mounted |
 | [bridges.ts](../../src/commands/defs/bridges.ts), [docs.ts](../../src/commands/defs/docs.ts) | `docs.buildCanvases` inits the store; `docs.assignClip` refuses `NOT_AVAILABLE` when the plugin is off |
 | [nodeEdits.ts](../../src/inspector/nodeEdits.ts) | `mirrorNameToLibrary` and `mirrorTagsToLibrary` write a renamed or re-tagged card's name / tags / categories into its twin (`updateItem`) |
@@ -120,7 +131,7 @@ The empty default is a real store, not `null`, so every hook that subscribes to 
 
 The Documents clip card remounts when `present` flips (`key={lib.present ? "plugin" : "empty"}`): the empty `useItemSrc` calls no hooks while the plugin's calls one, and React forbids a changing hook count between renders.
 
-`tests/library.plugin.test.ts` greps every file under `src/` and fails when anything outside `src/plugins/library/` imports the plugin; the one exception is the plugin registry [registerCore.ts](../../src/plugins/registerCore.ts), which lists it as a core plugin.
+`tests/library.plugin.test.ts` greps every file under `src/` and fails when anything outside `src/plugins/library/` imports the plugin; the one exception is the plugin registry [registerCore.ts](../../src/plugins/registerCore.ts), which lists it as a core plugin. The reverse direction is allowed: the plugin imports the app's media modules (`src/media/card/`, `pictures.ts`, `MediaView`) directly, as a core plugin may; its docs name this.
 
 ### The store
 
@@ -130,9 +141,11 @@ The Documents clip card remounts when `present` flips (`key={lib.present ? "plug
 - **`probeMissing()`** runs when the tab mounts, never at boot.
 - **Scans**: `addDirectory` (pick a root, save it, scan), `rescanRoot`, `removeRoot` (drops the root and its exclusive items).
 - **Writes**: `updateItem(id, patch)` stamps `updatedAt`, saves that one row, and schedules the sidecar write for every root the item touches (1.5 s debounce per root, desktop only, never for canvas roots).
+- **Pictures**: `reprobe`, `posterMissing`, `regenerateThumbnails` (below).
 - **Canvas roots**: `ingestExternal` (find or create `canvas://<id>` named `Canvas · <name>`, stamped with the active project), `purgeCanvasRoot`, `retargetCanvasRoot` (a safe canvas delete moves the root onto the surviving canvas or merges its locations), `pruneCanvasRoots` (on project enter, roots whose canvas is gone are purged; only this project's roots).
 - **Hygiene**: `purgeOffline`, `regenerateThumbnails`, `resetLibrary`, `seedFake(n)`.
 - **Export**: `toggleBucket`, `exportBrolls`, `exportManifests`.
+- **View state**: `selectedId`, `editingId` (the item open in the preview pane), `hoveredId` (the hovered tile), the filters and `embedOwnsFilters`.
 
 ### Life of "Add directory" (a scan)
 
@@ -143,6 +156,7 @@ user clicks Add directory
   ├─ saveRoot(root)               the roots store
   └─ runScan(root)
        ├─ createRun({ kind: "library.scan", label: "scan <name>", projectId })   visible in Processes, cancellable
+       ├─ safeTransition(run, "running")   the scan works at once (a run begins queued)
        ├─ useWorker = isTauri && kernel.workerHash !== false && client.available()
        ├─ on("worker.statusChanged") → setUnresponsive(run, state === "unresponsive")   only while riding the worker
        ├─ scanRoot(root, onProgress, { hashPath, cancelled, onHashFallback })
@@ -154,7 +168,7 @@ user clicks Add directory
        ├─ readRootManifest(root)   the sidecar, if the folder has one
        ├─ mergeScan(items, rootId, entries, manifest, now)   dedupe by id, adopt the manifest's metadata for new ids
        ├─ persist items, save the root with lastScanAt, write the sidecar back
-       ├─ queueProbes()            posters / sizes / durations for items that lack them
+       ├─ queueProbes()            pictures / sizes / durations for items that lack them
        └─ run → done | cancelled (partial results DISCARDED) | failed (no rethrow: the run + the Terminal line are the report)
 ```
 
@@ -171,19 +185,25 @@ hash = SHA-256(head ‖ tail ‖ size)          id = "br_" + hash[0..16]
 
 [libraryFs.ts](../../src/plugins/library/libraryFs.ts) (`fingerprintPath`, `fingerprintBlob`) and the media-worker's `hash_file` in [main.rs](../../src-tauri/workers/media-worker/src/main.rs) implement this byte for byte. Six digests are pinned as literals in both languages (five sizes around the 128 KB boundary plus a lying-size case); `tests/libraryFsFallback.test.ts` drives the real `fingerprintPath` through `scanRoot`'s fallback lane against the worker's literals. Change one side alone and a test goes red. Reading only the ends keeps scans fast on multi-gigabyte folders while encoded video still diverges immediately unless the files are identical.
 
-### Posters and probes
+### Pictures and probes
 
 `queueProbes()` walks every item that is not missing, has no `posterKey` and is not already queued, and puts a job on `probeQueue`, an `IngestQueue(2)` (two decoders at a time; the rest wait, so five hundred files never freeze the page).
 
-| Kind | The probe | What it stores |
-| --- | --- | --- |
-| video | `probeAndPoster(src, "video")` | the poster under `libposter:<id>` in the blob store (1280 px, `POSTER_MAX`), `durationSec`, `width`, `height` |
-| image | an `Image()` load | `width`, `height` only; no poster is stored, the card shows the file itself |
-| audio | an `<audio preload="metadata">` element | `durationSec` only; a sound file has no poster |
+| Kind | When | The probe | What it stores |
+| --- | --- | --- | --- |
+| video | no `posterKey` | `probeAndPoster(src, "video")` | the 1280 poster under `libposter:<id>` + its 480 px thumbnail, through `storePicture({ …, replace: true })`; `durationSec`, `width`, `height` |
+| image | no `posterKey` and no `width` | `probeAndPoster(src, "image")` | the image's 1280 picture under `libposter:<id>` + its thumbnail, through `storePicture`; `width`, `height` |
+| audio | no `durationSec` | an `<audio preload="metadata">` element | `durationSec` only; a sound file has no picture |
 
-A failed video probe is logged in the Terminal (`no preview for "…"`) and clears `probeQueued`, so the card offers a **retry** instead of spinning for the session. Three doors lead out of a stuck card: `reprobe(id)` (the card's retry: forget the poster, probe again), `posterMissing(id)` (the card asked the cache for its poster key and got `null`: the blob is gone; make it again), and `regenerateThumbnails()` (Settings → Library hygiene: forget every video poster and probe them all again at 1280 px).
+Every picture goes through the app's one picture writer (`storePicture`, [chapter 09](09-the-media-pipeline.md)), with `replace`, so a re-probe re-primes the URL, makes the thumbnail again and makes the media scheduler forget every result built on the old picture. A failed probe is logged in the Terminal (`no preview for "…"` for a video, `no picture for "…"` for an image) and clears `probeQueued`, so the tile offers a **retry** instead of spinning for the session. Three doors lead out of a stuck tile:
 
-Posters and blob-backed clips resolve to URLs lazily through `useLibraryPoster` / `useItemSrc` ([useItemSrc.ts](../../src/plugins/library/useItemSrc.ts)): `ctx.media.useUrl` when the plugin is live, the app's `useMediaUrl` otherwise, so React sees one hook either way. Disk locations resolve synchronously (`itemSrc` → `toMediaSrc`); browser-demo files become object URLs registered with the URL cache as foreign minters (`library.browserFile`).
+- `reprobe(id)` — the tile's retry button: forget the picture (an image also forgets its size, because an image is probed only while its size is unknown) and probe again;
+- `posterMissing(id)` — the tile's picture key names no bytes (the card media layer's `onPictureMissing`, called once per key): the blob is gone, make it again;
+- `regenerateThumbnails()` — Settings → Library hygiene: forget the picture of every video and image item (not sound) and probe them all again at 1280 px, with their thumbnails.
+
+An image item that has its size but no `posterKey` (its probe kept no picture) is not probed again on its own; its tile shows the file itself (`ImageThumb`) until Regenerate thumbnails makes its picture. Nothing re-probes every such image by itself: on a large library that would be a launch-time decode storm.
+
+Blob-backed clips resolve their playable URL lazily through `useItemSrc` ([useItemSrc.ts](../../src/plugins/library/useItemSrc.ts)): `useLibraryPoster(mediaBlobKey)` asks `ctx.media.useUrl` when the plugin is live, the app's `useMediaUrl` otherwise, so React sees one hook either way. Disk locations resolve synchronously (`itemSrc` → `toMediaSrc`); browser-demo files become object URLs registered with the URL cache as foreign minters (`library.browserFile`). `itemHandle(item, roots)` gives the same bytes as a media handle (the blob clip first, else the first live disk location on the desktop, else the session URL), which the pane's waveform need uses.
 
 ### The pure brain: ids, kinds, the grammar, filters
 
@@ -201,7 +221,7 @@ Posters and blob-backed clips resolve to URLs lazily through `useLibraryPoster` 
 
 ### Sidecar manifests
 
-Two copies of the metadata with different jobs: the database for instant start-up, the sidecar for portability. The sidecar is written into a disk root right after every scan, 1.5 s after the last metadata edit that touched an item in that root, and on "Export JSON" (`exportManifests`: every disk root on the desktop; one downloaded JSON in the browser). It is never written for a canvas root and never in the browser. A machine that scans the same folder with a fresh library reads the sidecar and adopts the name, tags, stars, colour and trim of every item it recognises by id. The manifest does not carry `mediaKind`, `origin`, `posterKey` or `mediaBlobKey`; a new machine re-derives the kind from the extension and re-probes posters.
+Two copies of the metadata with different jobs: the database for instant start-up, the sidecar for portability. The sidecar is written into a disk root right after every scan, 1.5 s after the last metadata edit that touched an item in that root, and on "Export JSON" (`exportManifests`: every disk root on the desktop; one downloaded JSON in the browser). It is never written for a canvas root and never in the browser. A machine that scans the same folder with a fresh library reads the sidecar and adopts the name, tags, stars, colour and trim of every item it recognises by id. The manifest does not carry `mediaKind`, `origin`, `posterKey` or `mediaBlobKey`; a new machine re-derives the kind from the extension and probes its pictures again.
 
 ### The Library tab
 
@@ -211,7 +231,7 @@ Two copies of the metadata with different jobs: the database for instant start-u
 ┌ Sidebar ─────────────┬ lib-main ───────────────────────────────────┬ ItemPreview (double-click) ┐
 │ [all][video][img][au]│ Toolbar: search · sort · ★ · colours · Clear · Export bucket (N)       │ name · ✕
 │ Show offline         │ chips: @category … #tag …                    │ MediaView
-│ Directories          │ Grid (justified masonry, virtualised)        │ time · In · Out · speed · mute · wave · zoom
+│ Directories          │ Grid (justified masonry, windowed)           │ time · In · Out · speed · mute · wave · zoom
 │  All directories  n  │   Card  Card  Card                            │ RangeDual (trim)   Speed slider
 │  <root>  ↻  🗑     n  │   Card  Card  Card                            │ Take screenshot · Fullscreen · Copy image
 │  Canvas · <name>  n  │                                               │ hints
@@ -222,21 +242,22 @@ Two copies of the metadata with different jobs: the database for instant start-u
 
 - **Sidebar**: the four kind buttons (everything / videos / images / audio, Phosphor icons), the "Show offline" chip, the directories with their counts and scan badges, rescan and remove per disk root, Add directory, Export JSON. Canvas roots of other projects are hidden.
 - **Toolbar**: the search box (`AutoInput` in token mode: suggestions follow the token being typed, `@` → categories, `#` → tags, else names), the sort, the minimum-stars row, the colour dots, Clear, and the **Export bucket (N)** button; a second row of facet chips.
-- **Grid**: a justified masonry. The tile slider (`SizeCtl`) sets density; the real column width consumes the container edge to edge; only tiles inside the viewport ± 900 px render. The layout is pure arithmetic, so five thousand seeded items scroll.
-- **Card** (`React.memo`, subscribing to per-item booleans so one hover never re-renders the grid): the poster; hover plays the clip (a `<video>` mounted only while hovered, counted as the `library.hover` video slot); an image shows itself (`ImageThumb`); a sound file is a wide dark **audio tile** with the waveform mark, decorative bars and its duration; a missing item says "file offline"; a card with a `posterKey` or a queued probe shows a spinner; a card with neither shows the retry button. Badges: the colour dot, the duration, `✂` when an edit is stored, `×N` when the same file exists in N places, the bucket mark, the star row. Right-click: Add to / Remove from export bucket, Open in editor, plus the embed's extras.
-- **Type anywhere**: on the Library tab, a printable key outside a text field lands in the search box. The listener returns early on every other tab so the canvas and Documents keep their keys.
+- **Grid**: a justified masonry. The tile slider (`SizeCtl`) sets density; the real column width consumes the container edge to edge; only tiles inside the viewport ± 900 px render. The layout is pure arithmetic, so five thousand seeded items scroll. Each tile is told its long edge (from the masonry cell) and its priority (`visible` inside the scroll window, `near` in the overscan).
+- **Card** (`React.memo`, subscribing to per-item booleans so one hover never re-renders the grid). A video or an image with a stored picture draws through the card media layer: `CardMedia` with a source built by `cardMediaFrom` (the item's `posterKey`, or an image's stored bytes; never the original file), `zoomAware={false}`, the tile's priority, an owner of its own per mounted tile (`library.card:<id>:<useId()>`, because the Library tab and the canvas dock's embed can show the same item at once) and a **controlled** hover. The tile picks its tier from its own size (the 480 px thumbnail; the 1280 only on a very large tile), shows the picture only once it has decoded, and on hover plays the clip over the kept picture in the `library.hover` video slot, revealed on its first frame (`useItemSrc` resolves the clip only while the tile is hovered). A tile with no picture key shows, over its colour, "missing" for an offline item, a spinner while a probe is queued, else the **retry** button. An image with no stored picture yet shows the file itself (`ImageThumb`). A sound file is a wide dark **audio tile** with the waveform mark, decorative bars and its duration. Badges: the colour dot, the duration, `✂` when an edit is stored, `×N` when the same file exists in N places, the bucket mark, the star row. Right-click: Add to / Remove from export bucket, Open in editor, plus the embed's extras.
+- **Type anywhere**: on the Library tab, a printable key outside a text field lands in the search box (`typeIntoSearch`). It is a binding on the tab's key root (`typeaheadBinding` on `tab:library`), so the key router gives it only to the Library tab; it answers nothing while a preview pane is open, so the pane keeps its keys.
 - **Filters and embeds**: an embed opens fresh (the Documents picker sets `mediaKind: "video"`, the canvas panel `"image"`, both clear the query, the root and the offline flag) and marks `embedOwnsFilters`; the tab resets the kind and the query on mount when an embed set them last, so a directory of videos never shows "Nothing matches" under an "images only" filter left behind.
 
 ### Life of "double-click a card" (the preview pane)
 
 [ItemPreview.tsx](../../src/plugins/library/ItemPreview.tsx) opens for `editingId` in the tab and in the Documents embed (the canvas panel has no pane: a double-click there adds the item to the canvas).
 
-1. `nodeLikeOf(item, src, isVideo)` builds an asset-like node from the item: the blob key or the resolved source as an ephemeral path, the poster, the size, the duration, and `trim` / `speed` from `item.edit`. **MediaView** shows that node with `surface="library.preview"`, so the trim window, the speed and the live override are the canvas's own code paths. The pane yields its decoder to the fullscreen viewer (`yieldSlot={fsOpen}`).
-2. `MediaView.onDuration` writes `durationSec` into the item when the probe never ran or disagrees by more than 50 ms: a background patch, like the probe's, so an item whose length was unknown does not show "Out 0:00".
-3. The transport row: time / In / Out / speed, the mute toggle, the on-demand waveform (`getPeaks("lib:<id>", …)` reads the whole clip once, only when asked), zoom in / out / fit, and Reset trim & speed when an edit is stored.
-4. `RangeDual` (the Inspector's trim range) and `SliderRow` (the Inspector's snapping log-scale speed slider) drive the pane. `onInput` writes the LIVE value into `useLiveEdit` under the item id (the preview follows); `onCommit` dispatches **`library.setItemEdit { itemId, inSec, outSec, speed }`** once per gesture and then clears the live value. The whole clip at 1× clears the stored edit.
-5. Keys, captured on the window while the pane is open: Esc closes (or blurs a text field); Ctrl+C copies an image item; `editor.playPause` (Ctrl+Space), `editor.restart` (Ctrl+Shift+Space), `editor.screenshot` (Shift+S), ←/→ three frames, Ctrl+←/→ five seconds; Ctrl+A / Ctrl+D pull In / Out inward and with Shift push them outward by 50 ms. A held nudge moves the live value on every repeat and lands ONE commit 350 ms after the last press; a pending commit flushes when the pane unmounts, and an abandoned gesture never outlives it.
-6. Under the transport: **Take screenshot** (video), **Fullscreen** (the app's fullscreen slot with `libraryItemId`, so the screenshot key works there too), **Copy image** (image), the hints line, then `ItemMetaForm` with the name row.
+1. `nodeLikeOf(item, src, isVideo)` builds an asset-like node from the item: the blob key or the resolved source as an ephemeral path, the picture, the size, the duration, and `trim` / `speed` from `item.edit`. **MediaView** shows that node with `surface="library.preview"`, so the trim window, the speed and the live override are the canvas's own code paths. The pane yields its decoder to the fullscreen viewer (`yieldSlot={fsOpen}`).
+2. The pane passes `clock="inspector"`, so its video drives the Inspector clock (the newest driver wins: the canvas Inspector's video goes quiet while the pane plays). The time readout and the trim range's playhead marker are written from that clock straight to the DOM (`useClockDom`; `RangeDual`'s `playhead` is `{ clock, sourceId }`), and a click on the range asks the video to seek (`clocks.inspector.requestSeek(sec, "library")`) — no React render per frame.
+3. `MediaView.onDuration` writes `durationSec` into the item (`updateItem`) when the probe never ran or disagrees by more than 50 ms, so an item whose length was unknown does not show "Out 0:00".
+4. The transport row: time / In / Out / speed, the mute toggle, the on-demand waveform (a `peaks` need on `itemHandle(item)` with `allowInPageDecode: true`: the pane may decode the clip in the page once, and the waveform is stored for every later look), zoom in / out / fit, and Reset trim & speed when an edit is stored.
+5. `RangeDual` (the Inspector's trim range) and `SliderRow` (the Inspector's snapping log-scale speed slider) drive the pane. `onInput` writes the LIVE value into `useLiveEdit` under the item id (the preview follows); `onCommit` dispatches **`library.setItemEdit { itemId, inSec, outSec, speed }`** once per gesture and then clears the live value. The whole clip at 1× clears the stored edit.
+6. Keys: the pane is the `library.preview` key surface (the `<aside data-surface="library.preview">`; its table is `previewBindings()` in [keys.ts](../../src/plugins/library/keys.ts)). It takes the keys when it opens (a double-click opened it, and the pane calls `ctx.surfaces.activate` as it mounts) and keeps them until another panel is clicked; a dialog or the fullscreen viewer on top owns them first. The pane sets its handle on mount (`setPreviewHandle`, [previewHandle.ts](../../src/plugins/library/previewHandle.ts)) and every binding acts on it, answering null (the key is not consumed) when no pane is mounted: Esc leaves a text field, else closes the pane; Ctrl+C copies an image item; `editor.playPause` (Ctrl+Space), `editor.restart` (Ctrl+Shift+Space), `editor.screenshot` (Shift+S); `editor.seekBackFrames` / `seekFwdFrames` (three frames) and `editor.seekBack5s` / `seekFwd5s`; Ctrl+A / Ctrl+D pull In / Out inward and with Shift push them outward by 50 ms. A held nudge moves the live value on every repeat and lands ONE commit 350 ms after the last press; a pending commit flushes when the pane unmounts, and an abandoned gesture never outlives it.
+7. Under the transport: **Take screenshot** (video), **Fullscreen** (the app's fullscreen slot with `libraryItemId`, so the screenshot key works there too), **Copy image** (image), the hints line, then `ItemMetaForm` with the name row.
 
 The pane's width is remembered under `inspectorW["lib-editor"]` and follows the clip's aspect by default.
 
@@ -255,9 +276,10 @@ In canvas-embed mode the view draws its own head, **`EmbedHead`**: the title, th
 ```text
 canvas ──► Library                                   Library ──► canvas
  library.sendNodeToLibrary { nodeId }                 library.addItemToCanvas { itemId }
-   kind = mediaTypeOf(node)  (from the MANIFEST)        an asset card, born ready, at the screen centre,
-   image / audio → librarifyNode(node)                   kind by mediaKind, data.libraryItemId = the twin,
-   video → sendToLibrary(nodeId)                          path (absolute, via the roots) / blobKey / posterKey
+   kind = mediaTypeOf(node)  (from the MANIFEST)        an asset card through createNode("asset") at the screen
+   isMediaReady(node) or NOT_READY                       centre: kind by mediaKind, data.libraryItemId = the twin,
+   image / audio → librarifyNode(node)                   path (absolute, via the roots) / blobKey / posterKey —
+   video → sendToLibrary(nodeId)                         ready by its facts from birth (no needsProbe)
    the card gets data.libraryItemId (no snapshot)      library.assignItemFrame { itemId, slot }
                                                           an IMAGE item as first / last frame or ingredient of the
  takeScreenshot(item, video)                              selected video generators (assignFrameFromSpec)
@@ -267,29 +289,30 @@ canvas ──► Library                                   Library ──► can
 
 ### Life of "Send to Library"
 
-1. The user right-clicks a ready video or audio card (or the Inspector's Library section commits a draft; see below). `library.sendNodeToLibrary { nodeId }` runs.
+1. The user right-clicks a ready video, image or audio card (or the Inspector's Library section commits a draft; see below). `library.sendNodeToLibrary { nodeId }` runs.
 2. The handler asks the node-type manifest what the card outputs: `mediaTypeOf(node)` reads the first non-system out port and resolves it against `data.kind`. `null` means "not a media card" → `UNSUPPORTED_NODE`. It never compares a type id.
-3. An image or a sound card must be `status: "ready"`; `librarifyNode` files it (`NOT_READY` when its bytes are gone). A video card must be ready and carry `blobKey` or `path`; `sendToLibrary` files it. Any ready video card with bytes qualifies, including a card that mirrors another card's media.
-4. `sendToLibrary` ([canvasBridge.ts](../../src/plugins/library/canvasBridge.ts)) decides by the card's DATA, never its type. `blobKey` → read the stored record once, `fingerprintBlob`, and pass the SAME `mediaBlobKey` / `posterKey` the card uses (nothing is copied; the `relKey` is the blob key). `path` on the desktop → `statFile` + `fingerprintPath`, `relKey` = the path with forward slashes, `absPath` kept. A browser-demo or session file → fetch the bytes (they exist only as a session URL), fingerprint, and hand a `mediaBlob` copy under `sent/<hash16>`; this is the one named copy.
-5. `ingestExternal` finds or creates the canvas root `canvas://<canvasId>` named `Canvas · <canvasName>`, upserts by id (`upsertExternalItem`: identical bytes anywhere still dedupe, a canvas clip matching a scanned file merges into the same item), points the item at the keys, and saves.
-6. The card learns its twin: `updateNodeData(nodeId, { libraryItemId })`, a background patch that takes no snapshot. A toast confirms.
+3. The card's media must be usable: `isMediaReady(node)` — it names its bytes, its metadata has been read (no `needsProbe`), it is not `unreadable` — else `NOT_READY`. No status word is read. An image or a sound card goes to `librarifyNode` (`NOT_READY` when its stored bytes are gone); a video card goes to `sendToLibrary`. Any ready video card with bytes qualifies, including a card that mirrors another card's media.
+4. `sendToLibrary` ([canvasBridge.ts](../../src/plugins/library/canvasBridge.ts)) decides by the card's DATA, never its type, and checks `isMediaReady` again itself. `blobKey` → read the stored record once, `fingerprintBlob`, and pass the SAME `mediaBlobKey` / `posterKey` the card uses (nothing is copied; the `relKey` is the blob key). `path` on the desktop → `statFile` + `fingerprintPath`, `relKey` = the path with forward slashes, `absPath` kept. A browser-demo or session file → fetch the bytes (they exist only as a session URL), fingerprint, and hand a `mediaBlob` copy under `sent/<hash16>`; this is the one named copy.
+5. `ingestExternal` finds or creates the canvas root `canvas://<canvasId>` named `Canvas · <canvasName>`, upserts by id (`upsertExternalItem`: identical bytes anywhere still dedupe, a canvas clip matching a scanned file merges into the same item), points the item at the keys, and saves. A session file's bytes are copied under `libmedia:<id>` (primed with `replace`); the card's poster key is passed as a reference. An entry that hands a poster blob instead of a key has it written through `storePicture` under `libposter:<id>`.
+6. The card learns its twin: `updateNodeData(nodeId, { libraryItemId })`, a write that takes no snapshot. A toast confirms.
 
-`librarifyNode` ([librarify.ts](../../src/plugins/library/librarify.ts)) does the same for images and sound: it returns the existing twin at once, fingerprints the stored bytes (refusing to mint an item that points at nothing), stamps the kind, and records provenance in `origin` (the prompt from the generator card that made it, the project). Both doors compute the same identity, so one clip is one `br_…` item whichever door opened it; `tests/mediaPlane.test.ts` pins that.
+`librarifyNode` ([librarify.ts](../../src/plugins/library/librarify.ts)) does the same for images and sound: it returns the existing twin at once, fingerprints the stored bytes (refusing to mint an item that points at nothing), stamps the kind, and records provenance in `origin` (the prompt from the generator card that made it, the project). The bytes it read back warm their URL: an image with no poster of its own goes through `storePicture` (its bytes are its picture, so it gets a thumbnail); anything else is only primed. Both doors compute the same identity, so one clip is one `br_…` item whichever door opened it; `tests/mediaPlane.test.ts` pins that.
 
 ### Life of "Add to canvas"
 
-`addItemToCanvas(item)` in [canvasIn.ts](../../src/plugins/library/canvasIn.ts) resolves the item's absolute path by walking its locations against the roots (`specOfItem`), picks a size from the item's aspect (300 px tall; an audio item is a 300 × 150 tile), finds the screen centre in flow coordinates and cascades clear of existing cards, takes ONE snapshot, and inserts an `asset` node that is `status: "ready"` from birth: `kind` from `mediaKind`, `libraryItemId`, `name`, `path`, `blobKey`, `posterKey`, dimensions and duration. The new card is selected; everything else is deselected. The command answers `{ nodeId }`.
+`addItemToCanvas(item)` in [canvasIn.ts](../../src/plugins/library/canvasIn.ts) resolves the item's absolute path by walking its locations against the roots (`specOfItem`), finds the screen centre in flow coordinates and cascades clear of existing cards, and builds the card through `createNode("asset", …)`: `kind` from `mediaKind`, `libraryItemId`, `name`, `path`, `blobKey`, `posterKey`, dimensions and duration. Its box is the media card manifest's size rule (it switches on the kind and the pixel size — the same box a dropped file of that shape gets; a sound item is the 300 × 150 sound card), never a size of the Library's own. The card is born with its handle and its facts and no `needsProbe`, so it is ready by the facts from birth and skips the ingest queue; no status word is written. It takes ONE snapshot, the new card is selected, everything else is deselected, and the command answers `{ nodeId }`.
 
-`placeScreenshotNode` finds the source card by `libraryItemId`, scans the band of cards level with it, and places the image in the next free slot to the right (never a stack). It answers `null` when the clip is not on the open canvas, and the screenshot stays in the Library.
+`placeScreenshotNode` builds the image card through `createNode` too, finds the source card by `libraryItemId`, scans the band of cards level with it, and places the image in the next free slot to the right (never a stack). It answers `null` when the clip is not on the open canvas, and the screenshot stays in the Library.
 
 ### The Inspector's Library section
 
-[InspectorLibraryMeta.tsx](../../src/plugins/library/InspectorLibraryMeta.tsx) registers as `library-meta` on the Details tab for every media and audio card (`appliesTo.dataTypes`, decided from the manifest through `mediaTypeOf`; the panel never checks a type).
+[InspectorLibraryMeta.tsx](../../src/plugins/library/InspectorLibraryMeta.tsx) registers as `library-meta` on the Details tab for every media and audio card (`appliesTo.dataTypes`, decided from the manifest through `mediaTypeOf`; the panel never checks a type). It reads the card through the graph index (`useNodeContent`: type and data only, so a drag frame never re-renders the form).
 
 ```text
 LibraryMetaSection({ nodeId })
  ├─ the card has a twin in the store   → <ItemMetaForm item />      writes: library.setItemMeta
- ├─ the card is not displayable yet    → "The Library takes finished media — this one is not ready yet."
+ ├─ isDisplayable(node) is false       → "The Library takes finished media — this one is not ready yet."
+ │                                       (its media is not ready: no bytes, still being read, or unreadable)
  └─ otherwise                          → <DraftMetaForm nodeId />
         the SAME form on a local draft; the FIRST commit (a description, a chip, a star, a colour)
         runs library.sendNodeToLibrary { nodeId }, reads the new libraryItemId off the card,
@@ -306,14 +329,14 @@ Registered in [commands.ts](../../src/plugins/library/commands.ts) through `ctx.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `library.addItemToCanvas` | `itemId` | internal | canvasOpen | yes | An asset card at the screen centre, born ready, remembering its twin. Answers `{ nodeId }`. |
+| `library.addItemToCanvas` | `itemId` | internal | canvasOpen | yes | An asset card at the screen centre with the media card's declared box, ready by its facts, remembering its twin. Answers `{ nodeId }`. |
 | `library.assignItemFrame` | `itemId`, `slot: first \| last \| ingredient` | internal | canvasOpen | yes | An IMAGE item as a frame or ingredient of every selected video generator (`UNSUPPORTED_ITEM` for a video; `NO_SELECTION` without generators). |
 | `library.screenshotToCanvas` | `itemId`, `sourceItemId`, `name`, `width`, `height` | internal | canvasOpen | no | Places an ingested screenshot right of its source card; `nodeId: null` when the clip is not on this canvas. UI-only. |
-| `library.sendNodeToLibrary` | `nodeId` | none | canvasOpen | yes | Files a ready video / image / audio card under `Canvas · <name>`; one identity per bytes whichever door. |
+| `library.sendNodeToLibrary` | `nodeId` | none | canvasOpen | yes | Files a ready video / image / audio card (`isMediaReady`, else `NOT_READY`) under `Canvas · <name>`; one identity per bytes whichever door. |
 | `library.setItemEdit` | `itemId`, `inSec`, `outSec`, `speed?` (default 1) | none | always | yes | The trim window and speed of ONE video item; Out clamps to the known length; Out ≤ In is `BAD_PARAMS`; an image is `UNSUPPORTED_ITEM`; the whole clip at 1× clears the edit. Answers the stored edit or `null`. |
 | `library.setItemMeta` | `itemId`, `patch` (strict partial: `name`, `description`, `categories`, `tags`, `stars`, `color`) | none | always | yes | Only the given fields change; lists are trimmed and deduplicated; an empty patch writes nothing; an unknown field, `stars: 7` or `color: "mauve"` is `BAD_PARAMS`. |
 
-The two data commands are `undo: "none"` because the Library keeps no history; `tests/library.plugin.test.ts` pins their behaviour on a seeded store. The catalog row for each is in [command-catalog.md](../../docs/handbook/command-catalog.md).
+The two data commands are `undo: "none"` because the Library keeps no history; `tests/library.plugin.test.ts` pins their behaviour on a seeded store, and NOT_READY for a card still being read, an unreadable card and a card with no bytes. The catalog row for each is in [command-catalog.md](../../docs/handbook/command-catalog.md).
 
 ### Export B-Rolls
 
@@ -327,7 +350,7 @@ Names are `sanitizeFilename(item.name)`, made unique with `-2`, `-3`. A failure 
 
 ### The database and the factory reset
 
-[libraryStorage.ts](../../src/plugins/library/libraryStorage.ts) opens `broll-library` (version 1, stores `items` and `roots`) itself, memoises the connection and registers a closer (`registerDbCloser`). The name is in `APP_DATABASES` ([databases.ts](../../src/kernel/services/databases.ts)), so the Settings factory reset closes it first and then deletes it; a delete that IndexedDB reports as *blocked* is reported as such, never mistaken for done. Poster and media copies do not live there: they go to the shared blob store through `getStorage().setPoster` under `libposter:<id>` / `libmedia:<id>`, and library items are what keeps those keys alive.
+[libraryStorage.ts](../../src/plugins/library/libraryStorage.ts) opens `broll-library` (version 1, stores `items` and `roots`) itself, memoises the connection and registers a closer (`registerDbCloser`). The name is in `APP_DATABASES` ([databases.ts](../../src/kernel/services/databases.ts)), so the Settings factory reset closes it first and then deletes it; a delete that IndexedDB reports as *blocked* is reported as such, never mistaken for done. Pictures and media copies do not live there: they go to the shared blob store under `libposter:<id>` (with its `thumb:libposter:<id>`) and `libmedia:<id>`, and library items are what keeps those keys alive.
 
 The SDK door for a plugin database is `ctx.databases.open(name, { version, stores })` ([pluginDb.ts](../../src/kernel/services/pluginDb.ts)): the host refuses any name other than `broll-<pluginId>` or `broll-<pluginId>-<something>` (one plugin never opens another's data), registers the database with the reset list (`registerAppDatabase`), and closes it on deactivate, even an open that finishes after the plugin deactivated. The Library's own store keeps its direct `openDB`; the door is built, tested (`tests/sdkGaps.test.ts`) and there for the next plugin.
 
@@ -346,26 +369,26 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 | A vanished file flips its item to `missing` and keeps every field. | Tags, stars and a trim are work; a file that reappears (or moved) revives with all of it. | Deleting the item on the first rescan that misses it. |
 | Removing a directory removes its exclusive items outright; app-owned items (`mediaBlobKey`) survive. | Armies of "file offline" ghosts after a removed directory were noise; a generated clip's bytes are still in the app. | Keeping every stranded item as offline. |
 | A new id adopts the sidecar's metadata; an id the library already knows keeps its own. | First sighting wins: the library is the authority once an item exists, the sidecar seeds unknown ones. | Overwriting known items from a second root's sidecar. |
-| The sidecar carries the portable fields only (name, description, facets, stars, colour, duration, size, edit, dates); not `mediaKind`, `origin`, `posterKey`, `mediaBlobKey`. | Kinds are re-derived from the extension, posters re-probed, keys are local to one app's blob store. | Serialising local keys into a portable file. |
+| The sidecar carries the portable fields only (name, description, facets, stars, colour, duration, size, edit, dates); not `mediaKind`, `origin`, `posterKey`, `mediaBlobKey`. | Kinds are re-derived from the extension, pictures re-probed, keys are local to one app's blob store. | Serialising local keys into a portable file. |
 | One library holds videos, images and audio; the kind is decided from the extension. | Frames, ingredients, B-roll and sound all feed one canvas; one catalogue with a kind filter beats three. | A separate image gallery (`migrateGalleryData` folds one into the Library and deletes its database). |
 | The trim and speed of an item are non-destructive metadata (`edit`) that the preview and the export honour. | Stored bytes never change (I16); a trim is a decision, not a new file. | Writing trimmed files. |
 | The whole clip at 1× is stored as NO edit. | The `✂` badge and the export's render path mean "something was changed"; a no-op edit must not look like one. | Storing `{ 0, duration, 1 }`. |
 | A canvas root is a virtual `LibraryRoot` (`canvas://<id>`, `Canvas · <name>`) stamped with its project. | Clips sent from a canvas need a home the sidebar can show and the project switch can prune. | Filing canvas clips under a real folder. |
-| The controller calls `prune` / `retarget` / `purge` at the exact moments a canvas is deleted or a project entered; the Library subscribes to no hub event. | Those are the only moments a canvas root can rot, and both are explicit calls; a `canvas.changed` listener would fire many times a second during a drag for zero work. | Subscribing the store to the hub. |
-| A safe canvas delete retargets the root onto the surviving canvas (or merges its locations into that canvas's root). | The clips move with the nodes; their Library twins must follow. | Purging on every delete. |
+| The controller calls `prune` / `retarget` / `purge` at the exact moments a canvas is deleted or a project entered; the Library subscribes to no hub event. | Those are the only moments a canvas root can rot, and both are explicit calls; a `canvas.changed` listener would fire on every content change for zero work. | Subscribing the store to the hub. |
+| A safe canvas delete retargets the root onto the surviving canvas (or merges its locations into that canvas's root). | The clips move with the cards; their Library twins must follow. | Purging on every delete. |
 | A screenshot is a fresh item with a random `s…` fingerprint and a `libmedia:` copy, in category `screenshot`. | Two screenshots of the same frame are two decisions; its bytes exist nowhere else, so a copy is the truth. | Deduping screenshots by content. |
 
 ### The boundary
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
-| The Library is a core plugin (`src/plugins/library/`, id + namespace `library`) registered in `registerCore.ts`, activated at boot. | A tab, a panel, a section and six commands are exactly what the plugin host exists for; disabling it must remove them all. | A core slice with its registrations spread over the shell. |
+| The Library is a core plugin (`src/plugins/library/`, id + namespace `library`) registered in `registerCore.ts`, activated at boot. | A tab, a panel, a section, key tables and six commands are exactly what the plugin host exists for; disabling it must remove them all. | A core slice with its registrations spread over the shell. |
 | Nothing in `src/` outside the folder imports it; a test greps for it; the plugin registry is the one exception. | A boundary that is not tested rots in a week. | Trusting reviewers. |
 | Core reaches the Library through a seam core owns, with an EMPTY default that is a real store of no-ops. | Documents, the mirrors, the fullscreen viewer and the controller genuinely need it; an empty store degrades to nothing instead of throwing when the plugin is off, and hooks always have something to subscribe to. | A command round trip for every read; dynamic imports (still an import); leaving Documents coupled. |
 | The data model is protocol (`kernel/protocol/libraryTypes.ts`); the plugin re-exports it. | The seam and Documents need the item shape; a type import of the plugin would trip the gate; the manifest format is a documented contract anyway. | Duplicating the shape in the seam. |
 | The seam's readers are named: the controller, DocsView, canvasBuilder, the docs commands, the two Inspector mirrors, the tags suggestions, the fullscreen viewer. | Every reader is a place the plugin's absence must be harmless; the list is the checklist. | Letting any core file reach for it. |
 | The Documents clip card remounts when the plugin comes or goes. | The empty seam's `useItemSrc` calls no hooks while the plugin's calls one; React unmounts a tree whose hook count changes. | Giving the empty seam the plugin's hook shape (couples core to the plugin forever). |
-| The plugin still touches the command bus, the event hub, the run registry, the databases list, the URL cache and the app's `posterUrls` directly, and reads the projects store rather than `ctx.project`; its docs say so. | The citizenship claim must not overstate; the Studio is the reference for a plugin on the public context alone. | Re-plumbing every singleton through ctx at once (churn without a behaviour). |
+| The plugin still touches the command bus, the event hub, the run registry, the databases list, the URL cache, the app's `posterUrls` and the card media layer directly, and reads the projects store rather than `ctx.project`; its docs say so. | The citizenship claim must not overstate; the Studio is the reference for a plugin on the public context alone. | Re-plumbing every singleton through ctx at once (churn without a behaviour). |
 | `library.*` keep their names as plugin commands. | Saved recipes and agents know them; the namespace IS `library`. | `libraryPlugin.*`. |
 | The Library keeps no undo history; its data commands are `undo: "none"`. | The store writes straight through; wrapping it in canvas undo would put Library metadata into a canvas snapshot it does not belong to. | Pretending the writes are undoable. |
 
@@ -373,52 +396,64 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
-| A scan is a visible, cancellable kernel run (`library.scan`), stamped with the project. | Processes shows it with progress and a ✕; the History tail records it. | A silent loop with a sidebar badge only. |
+| A scan is a visible, cancellable kernel run (`library.scan`), stamped with the project, moved to running as soon as it is created. | Processes shows it with progress and a ✕; the History tail records it; a scan does its work at once, so it never sits in "queued". | A silent loop with a sidebar badge only. |
 | Files are hashed in the media-worker process behind `kernel.workerHash` (default on), with a per-file in-page fallback. | Hashing off the page keeps the picture smooth on huge folders; the fallback keeps browser mode and a crashed worker working (I1). | Failing the scan on worker loss; page-only hashing. |
 | The worker and the page produce byte-identical digests, pinned by six fixtures in both languages. | A mid-scan fallback must be invisible in the data; the same file must never get two ids. | Trusting two implementations to agree. |
 | A scan that fell back to the page still ends `done`; `interrupted` is reserved for runs a closed app left behind. | The scan completed with correct digests; calling it interrupted would lie to the History tail. | Ending fallen-back scans as `interrupted`. |
-| The run's OWNER wears the worker's heartbeat verdict: `runScan` subscribes to `worker.statusChanged` and sets the `unresponsive` FLAG on its own run; the flag is never a status. | The worker wiring cannot know which runs ride the worker; the six statuses stay six. | Flagging every active run from the wiring. |
+| The run's OWNER wears the worker's heartbeat verdict: `runScan` subscribes to `worker.statusChanged` and sets the `unresponsive` FLAG on its own run; the flag is never a status. | The worker wiring cannot know which runs ride the worker; the statuses stay a fixed set. | Flagging every active run from the wiring. |
 | Cancel discards partial results. | Half a merge would flip the un-hashed rest of the root to `missing`; honest is "nothing changed". | Merging what was hashed so far. |
 | A failed scan reports through the run and a Terminal line, never a rethrow. | Every caller is fire-and-forget; a rethrow would only be an unhandled rejection. | Throwing from `runScan`. |
 | The fallback warning is logged ONCE per scan. | A dead worker fails every remaining file; one line says it. | A line per file. |
 | Scans create runs directly on the registry singleton (`createRun` / `safeTransition`). | A plugin run handle cannot reach every transition the scan needs (`cancelled`, the unresponsive flag). | Threading a handle through `scanRoot`. |
 
-### Posters, probes and URLs
+### Pictures, probes and URLs
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
-| Probes run through an `IngestQueue(2)`. | Decoders are expensive; two at a time keeps the page responsive while cards fill in as results land. | Probing everything at once. |
-| Nothing is probed at boot; `probeMissing` runs when the tab mounts. | Boot reads zero media bytes; the Library tab is where posters are looked at. | Warming every clip at start-up. |
-| A failed probe clears `probeQueued`, logs in the Terminal, and the card offers a retry. | A spinner for the whole session told the user nothing and hid the cause. | An endless spinner. |
-| A poster key whose blob is gone is re-probed on sight (`posterMissing`). | The card asked the cache and got `null`; making the poster again is the only honest answer. | Showing a broken image. |
-| Posters are 1280 px on the longest edge; "Regenerate thumbnails" makes every video poster again. | The pane and the canvas zoom stretch small posters; libraries scanned with smaller posters catch up with one button. | Re-scanning to refresh posters. |
-| Posters live in the shared blob store under `libposter:<id>`; media copies under `libmedia:<id>`; the Library's database holds only items and roots. | One blob store, one reset list, one URL cache. | A second blob store inside `broll-library`. |
-| Blob-backed items resolve their URL lazily through the SDK's media hook. | The first tile that needs a URL asks for it; the app's own components use the same hook, so React sees one hook shape. | Warming every clip URL at boot. |
-| A card resolves a hover clip only while hovered, and mounts its `<video>` only then. | One decoder per hover, released on leave (the `library.hover` slot); a grid of a thousand cards must not hold a thousand decoders. | Preloading hover clips. |
-| An audio item probes only its duration through an `<audio>` element and has no poster. | Sound has no picture; the tile draws the waveform mark. | Rendering a waveform poster at scan time. |
+| Probes run through an `IngestQueue(2)`. | Decoders are expensive; two at a time keeps the page responsive while tiles fill in as results land. | Probing everything at once. |
+| Nothing is probed at boot; `probeMissing` runs when the tab mounts. | Boot reads zero media bytes; the Library tab is where pictures are looked at. | Warming every clip at start-up. |
+| Every probe writes its picture through the one picture writer (`storePicture`, `replace`): the 1280 under `libposter:<id>` plus its 480 px thumbnail. | One set of rules with the canvas: the thumbnail exists, a re-probe re-primes the URL, makes the thumbnail again and makes the media scheduler forget every result built on the old picture. | The Library's own `setPoster` + prime (a stale thumbnail and a dead URL after a Retry). |
+| An image item's probe keeps its picture (`libposter:<id>` + thumbnail), and an image is probed only while its size is unknown. | The probe decodes the image anyway; a grid tile then shows a 480 px thumbnail instead of decoding the whole file. | Decoding every full-size image per tile. |
+| An image with a size but no stored picture shows the file itself; Regenerate thumbnails gives it a picture. | Such items keep a picture with no launch cost. | Re-probing every such image at launch (a decode storm on large libraries); dropping the fallback (those disk images would turn into colour tiles). |
+| A failed probe clears `probeQueued`, logs in the Terminal, and the tile offers a retry. | A spinner for the whole session told the user nothing and hid the cause. | An endless spinner. |
+| A picture key whose bytes are gone is re-probed on sight (`posterMissing`, through the card media layer's `onPictureMissing`, once per key). | The tile asked for its picture and the store had nothing; making it again is the only honest answer. | Showing a broken image; a poster-URL effect per tile. |
+| Retry, a lost picture and Regenerate thumbnails forget an image's size along with its picture. | An image is probed only while its size is unknown, so keeping the size would skip the probe and the picture would never be made again. | Keeping the size. |
+| "Regenerate thumbnails" makes the picture of every video and image item again, at 1280 px, with its thumbnail. | A library whose pictures are missing or smaller than 1280 px catches up with one button. | Re-scanning to refresh pictures; a migration. |
+| Pictures live in the shared blob store under `libposter:<id>` (and its `thumb:`); media copies under `libmedia:<id>`; the Library's database holds only items and roots. | One blob store, one reset list, one URL cache, one thumbnail index. | A second blob store inside `broll-library`. |
+| Blob-backed items resolve their playable URL lazily through the SDK's media hook (`useItemSrc`). | The first tile or pane that needs a URL asks for it; the app's own components use the same hook, so React sees one hook shape. | Warming every clip URL at boot. |
+| An audio item probes only its duration through an `<audio>` element and has no picture. | Sound has no picture; the tile draws the waveform mark. | Rendering a waveform picture at scan time. |
 
 ### The screens
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
 | One `LibraryView` serves the tab, the Documents picker and the dock panel; differences ride `LibraryEmbedCtx`. | Three copies of the grid would drift. | A picker component of its own. |
+| A grid tile draws through the card media layer (`CardMedia` with `cardMediaFrom`): the stored picture at the tile's own tier, decoded before it shows, the hover clip over it. | One picture pipeline for every surface; a 1280 poster per tile was the decode cost of a large grid; a hover never blanks. | An `<img>` of the 1280 per tile; a hover `<video>` of the Library's own. |
+| A tile's tier comes from its own long edge (the masonry cell) with the zoom fixed at 1; a very large tile legitimately reaches the 1280. | The tile's size is the only thing that decides how many pixels it needs. | A constant edge for every tile. |
+| A tile's priority comes from the grid window: `visible` inside the viewport, `near` in the 900 px overscan. | The media scheduler makes the pictures on screen first. | One priority for every tile. |
+| Every mounted tile has its own scheduler owner (`library.card:<id>:<useId()>`). | The Library tab and the canvas dock's embed can show the same item; one owner's declare would replace the other's. | The item id as the owner. |
+| The hover is CONTROLLED by the Library (`hoveredId`), not the canvas's hover intent, and plays in the `library.hover` slot; the clip resolves only while the tile is hovered. | The canvas's hover intent and slot belong to the canvas; a grid of a thousand tiles must not hold a thousand decoders or URLs. | Sharing the canvas hover; preloading hover clips. |
+| The hover clip is revealed on its first decoded frame over the kept picture. | The tile never blinks to an empty frame between the picture and the video. | Swapping the picture for the video when it starts loading. |
 | The preview pane is MediaView + the Inspector's trim range and speed slider, committing per gesture through `library.setItemEdit`. | One preview box everywhere (I17); the trim, the speed and the live override are the canvas's code paths; every control is a command (I18); one gesture = one commit (I19). | A Library-only editor with its own `<video>` and timeline. |
 | The pane yields its decoder to the fullscreen viewer. | One decoder app-wide (I17). | Two `<video>`s of the same clip. |
-| The pane learns an unknown clip length from the decoder as a background patch. | An item whose probe never ran showed Out 0:00 and every commit failed. | Requiring a probe before editing. |
-| Held Ctrl+A / Ctrl+D nudges move the live value per repeat and commit once, 350 ms after the last press; a pending commit flushes on unmount. | A held key wrote the store and an action-log row per repeat. | A command per repeat. |
+| The pane's video drives the Inspector clock; the readout and the range's marker are drawn from it; a range click is `requestSeek(sec, "library")`. | No React render per frame in the pane; the newest driver wins, so the pane and the canvas Inspector never fight over one playhead. | A playhead store written per frame. |
+| The pane's waveform is a stored `peaks` need that may decode the clip in the page once. | The pane is where a clip is opened; the answer is kept, so the next look reads 2.5 KB. | Decoding on every open; a per-URL memory cache. |
+| The pane learns an unknown clip length from the decoder (`updateItem`). | An item whose probe never ran showed Out 0:00 and every commit failed. | Requiring a probe before editing. |
+| The pane's keys are the `library.preview` key surface (pure tables in `keys.ts`) acting on a module handle (`previewHandle.ts`); the pane claims the keys when a double-click opens it. | One key owner per event: the pane owns its keys after the double-click, and a modal above it owns them first; a binding with no pane answers null and the key goes on. | Window capture listeners that checked the palette and the fullscreen viewer by hand; a store for the handle (nothing renders from it). |
+| Held Ctrl+A / Ctrl+D nudges move the live value per repeat and commit once, 350 ms after the last press; a pending commit flushes on unmount. | A held key would otherwise write the store and an action-log row per repeat. | A command per repeat. |
 | The pane has a mute toggle. | The speed slider owns the keyboard, not the audio. | Dropping mute because "the slider has the keyboard". |
 | The pane's keys are Esc, Ctrl+C, the `editor.*` transport keys and Ctrl+A/D; speed has no key nudges. | The speed slider has arrow keys; the rest are documented shortcuts the user has. | A keymap entry per speed nudge. |
 | The grid is a justified masonry that renders only the viewport ± 900 px; layout is pure arithmetic. | Five thousand items must scroll; the column width consumes the container edge to edge at every slider value. | A CSS grid with letterboxing. |
 | Every tile takes its clip's own aspect; no names on tiles. | A B-roll grid is a wall of pictures; the name is one hover away. | Uniform tiles with captions. |
 | `Card` is memoised and subscribes to per-item booleans (`selectedId === item.id`). | One hover must not re-render the grid. | Subscribing every card to the whole store. |
-| Type-anywhere search acts on the Library tab only. | The canvas and Documents own their keys; their embeds have a search box. | A global listener. |
+| Type-anywhere search is a binding on the Library tab's key root, standing aside while a preview pane is open. | The canvas and Documents own their keys; the router gives the tab root's keys only to the Library tab; the pane keeps its own keys. | A global listener with a tab check. |
+| The key tables are pure builders (`previewBindings`, `typeaheadBinding`, `armLibraryKeys`); `typeIntoSearch` is exported from `LibraryView`. | Testable in Node; `index.ts` stays wiring only. | The bindings inline in `index.ts`. |
 | An embed opens with fresh filters (the picker: videos; the canvas panel: images) and the tab resets what an embed left behind. | The filters object is shared; an "images only" filter left by the panel showed "Nothing matches" over a directory of videos. | Separate filter objects per host. |
 | The canvas panel draws its own head (title + search + three kind toggles) and the dock hides its generic head through `data-panel="library"`. | One panel needs it; the attribute hook already existed; a registry field can follow when a second panel asks. | A "custom head" contribution on the panel registry. |
 | A pressed kind toggle clicked again means everything; there is no "all" button in the panel head. | Two or three icons in a narrow head; "all" needs no button. | A three-way switch. |
 | The inner directory sidebar is not mounted in the canvas panel at all. | Roots are picked in the Library tab; a hidden panel would still subscribe and lay out. | Hiding it with CSS. |
 | The Phosphor icons are imported per icon path, never the barrel. | The barrel re-exports every icon and costs seconds of transform per test file. | `import { X } from "@phosphor-icons/react"`. |
 | Tiles carry no inline rename; double-click opens the pane. | Keyboard-first and minimal; the pane has the form. | Inline rename on tiles. |
-| Hover-play cross-fades the poster to the video (no blink). | The `videoOn` class flips only on `playing`. | Swapping the poster on `loadstart`. |
 
 ### The bridges and the Inspector
 
@@ -426,15 +461,17 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 | --- | --- | --- |
 | Both librarification doors (`sendToLibrary`, `librarifyNode`) fingerprint the STORED bytes and pass the card's own blob keys. | One clip is one `br_…` item whichever door opened it; nothing is copied for canvas-born or disk media. | An identity hash of the node id (two items per clip, no bytes read). |
 | `sendToLibrary` decides blob-vs-path by the card's DATA, never its type. | A card that mirrors another card's media has the same fields; the data is the truth. | A list of type ids. |
-| `library.sendNodeToLibrary` accepts any ready media card with bytes; the kind comes from the manifest through `mediaTypeOf`. | New node types (a transcript card, a plugin's card) qualify without editing the command. | An `isReadyVideo` check that names two types. |
-| The card remembers its twin (`data.libraryItemId`) with a background patch, no snapshot. | Filing is not an edit of the canvas. | A snapshot per Send. |
+| `library.sendNodeToLibrary` accepts any media card whose media is ready (`isMediaReady`); the kind comes from the manifest through `mediaTypeOf`; anything else is `NOT_READY`. | Readiness is a fact (a handle, metadata read, not broken), never a status word; new node types (a transcript card, a plugin's card) qualify without editing the command; a card still being read or unreadable cannot be filed. | A `status === "ready"` check; an `isReadyVideo` check that names two types. |
+| The card remembers its twin (`data.libraryItemId`) with a write that takes no snapshot. | Filing is not an edit of the canvas. | A snapshot per Send. |
 | The browser-demo session file is the one named copy. | Its bytes exist only as a session URL; capturing them is the only way the item outlives the tab. | Refusing to file session media. |
 | `librarifyNode` refuses to mint an item whose bytes are missing. | An item that points at nothing can never play or export. | An offline item from birth. |
 | Provenance (the prompt of the generator card, the project) rides into `origin`. | The Library is where a generated clip is described later; the prompt is part of its description. | Losing the prompt at filing. |
-| A Library item lands on the canvas as an `asset` card born `ready`, with `libraryItemId`, one snapshot. | The canvas's own asset type already plays a path or a blob key; being ready from birth skips the ingest queue. | A new "library card" node type. |
+| A Library item lands on the canvas as an `asset` card built by `createNode("asset")`, with `libraryItemId`, its handle and its facts, one snapshot. | The canvas's own media card already plays a path or a blob key; a card with a handle and no `needsProbe` is ready by its facts from birth and skips the ingest queue. | A new "library card" node type; a constant "ready" word. |
+| That card's box is the media card manifest's size rule, not a size of the Library's own. | One rule for one card type: a Library clip and a dropped file of the same shape get the same box. | The Library's own sizing (a 300-px-tall card at its aspect). |
 | The three frame doors (start / end / ingredient) are one command with a `slot`, images only. | The generator's frame assignment is one function (`assignFrameFromSpec`); a video is not a frame. | Three commands. |
-| The Inspector section shows for every media and audio card: the full form for a filed card, the SAME form on a draft otherwise. | The user must never meet a "Send to Library" button before describing a clip; the first commit files it. | A "Send to Library" button, then the form. |
+| The Inspector section shows for every media and audio card: the full form for a filed card, the SAME form on a draft otherwise; a card whose media is not ready (`isDisplayable` false) gets a note. | The user must never meet a "Send to Library" button before describing a clip; the first commit files it. | A "Send to Library" button, then the form. |
 | `appliesTo` is decided from the manifest (`dataTypes`), never a type check in the panel. | Sections, not branches; a plugin's media card gets the section for free. | `node.type === …` in the panel. |
+| The section reads the card through the graph index (`useNodeContent`). | A drag frame never re-renders the form. | A whole-graph selector. |
 | `node.rename` and `node.setTags` mirror into the twin through the seam. | The card and its item must not disagree on a name or a tag; the mirror is a no-op when the plugin is off. | Editing only one side. |
 | The metadata form dispatches `library.setItemMeta`; a strict partial patch of six fields. | Every control is a command (I18); an agent can name, tag and rate items. | Direct store writes from the form. |
 | Text fields commit on blur or Enter, never per keystroke. | One command per decision, not per letter. | Live commands. |
@@ -451,13 +488,16 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 - An item's id derives from its bytes; both librarification doors compute the same identity; one clip is one `br_…` item.
 - `fingerprintPath` and the media-worker's `hash_file` stay byte-identical; the pinned two-language fixtures are the gate (`tests/libraryFsFallback.test.ts`, the crate's tests). Change one side alone and a test goes red.
 - A scan is a cancellable `library.scan` run; hashing rides the worker behind `kernel.workerHash` with the in-page fallback (I1: browser mode keeps working); cancel discards partials; `unresponsive` is a stored FLAG, never a status.
-- Stored bytes never change: trim and speed are `item.edit` metadata (I16); posters and media copies are keys in the shared blob store, never bytes in an event, a command or the Library's database.
+- Stored bytes never change: trim and speed are `item.edit` metadata (I16); pictures and media copies are keys in the shared blob store, never bytes in an event, a command or the Library's database.
+- Every Library picture is written through `storePicture` (`tests/pictureWriters.characterization.test.ts`); a tile draws its picture only through the card media layer, at its tier, never a 1280 per tile; only clip bytes (a session clip's `libmedia:` copy, a clip warmed back by `librarifyNode`) are primed directly.
 - Every write to an item is a `library.*` command with a zod schema (I18); the metadata form and the preview pane dispatch, they do not write the store.
 - One drag = one commit: the live trim / speed rides `useLiveEdit`; the command lands on commit (I19).
-- The preview pane shows an item through MediaView only and yields to the fullscreen viewer (I17); `tests/mediaPlane.test.ts` counts the `<video>` sites (the hover card is the Library's only mounted `<video>`; the screenshot and export lanes are counted offscreen creators).
+- The preview pane shows an item through MediaView only and yields to the fullscreen viewer (I17); `tests/mediaPlane.test.ts` checks that the pane renders `<MediaView`. A tile's hover clip is the card media layer's, counted in the `library.hover` slot; the screenshot and export lanes are counted offscreen creators.
+- The pane's playhead is the Inspector clock; nothing in the pane re-renders React per frame.
+- The plugin adds no key listener: its keys are the `library.preview` surface and the tab-root typeahead, registered through `ctx.surfaces` and gone with the plugin.
 - Boot reads zero media: no URL warm-up, no probing until the tab mounts.
-- The card's ids come from `newId` (C18); `takeScreenshot`'s random fingerprint is the noted straggler.
-- The kind of a card is decided from its manifest (`mediaTypeOf`), never a type literal.
+- The card's ids come from `newId` (C18) through `createNode`; `takeScreenshot`'s random fingerprint is the noted straggler.
+- The kind of a card is decided from its manifest (`mediaTypeOf`), never a type literal; whether its media can be filed is `isMediaReady`, never a status word.
 - `broll-library` stays on the factory-reset list; a plugin database opened through `ctx.databases.open` must be named `broll-<pluginId>` or `broll-<pluginId>-…`.
 - The Library keeps no undo history; its data commands stay `undo: "none"`.
 
@@ -466,9 +506,11 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 | File or folder | What is in it |
 | --- | --- |
 | [src/plugins/library/manifest.ts](../../src/plugins/library/manifest.ts) | The contributions: tab, dock panel, Inspector section, settings card, six commands, docs. |
-| [src/plugins/library/index.ts](../../src/plugins/library/index.ts) | `activate(ctx)`: registrations, the seam, the store's init; the disposer. |
+| [src/plugins/library/index.ts](../../src/plugins/library/index.ts) | `activate(ctx)`: registrations, the key tables, the seam, the store's init; the disposer. |
+| [src/plugins/library/keys.ts](../../src/plugins/library/keys.ts) | `previewBindings` (the `library.preview` surface), `typeaheadBinding` (the tab root), `armLibraryKeys`, `PREVIEW_SURFACE`. |
+| [src/plugins/library/previewHandle.ts](../../src/plugins/library/previewHandle.ts) | `setPreviewHandle`, `previewHandle` — the mounted pane the preview keys act on. |
 | [src/plugins/library/libraryCore.ts](../../src/plugins/library/libraryCore.ts) | The pure brain: extensions, `mediaKindOf`, `buildId`, `mergeScan`, `dropRoot`, `toManifest`, `parseManifest`, `parseQuery`, `applyFilters`, `collectFacets`, `absolutePath`, `sanitizeFilename`, `upsertExternalItem`. |
-| [src/plugins/library/libraryFs.ts](../../src/plugins/library/libraryFs.ts) | The IO: `fingerprintPath` / `fingerprintBlob`, `pickLibraryRoot`, `scanRoot` (with `ScanOptions`), the manifest read / write, `itemSrc`. |
+| [src/plugins/library/libraryFs.ts](../../src/plugins/library/libraryFs.ts) | The IO: `fingerprintPath` / `fingerprintBlob`, `pickLibraryRoot`, `scanRoot` (with `ScanOptions`), the manifest read / write, `itemSrc`, `itemHandle`. |
 | [src/plugins/library/libraryStorage.ts](../../src/plugins/library/libraryStorage.ts) | The `broll-library` database: `loadLibrary`, `saveItems`, `deleteItems`, `saveRoot`, `deleteRoot`. |
 | [src/plugins/library/libraryStore.ts](../../src/plugins/library/libraryStore.ts) | The store: `init`, `runScan`, `queueProbes`, `reprobe` / `posterMissing` / `regenerateThumbnails`, `updateItem`, the canvas-root calls, `ingestExternal`, `exportBrolls`, `exportManifests`; `useFilteredItems`, `useFacets`. |
 | [src/plugins/library/commands.ts](../../src/plugins/library/commands.ts) | The six `library.*` commands and `requireItem`. |
@@ -476,33 +518,37 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 | [src/plugins/library/librarify.ts](../../src/plugins/library/librarify.ts) | `librarifyNode(node)`: canvas → Library for images and sound, with provenance. |
 | [src/plugins/library/canvasIn.ts](../../src/plugins/library/canvasIn.ts) | `specOfItem`, `addItemToCanvas`, `placeScreenshotNode`. |
 | [src/plugins/library/exporter.ts](../../src/plugins/library/exporter.ts) | Export B-Rolls: `pickExportFolder`, `exportItems`, the real-time render. |
-| [src/plugins/library/LibraryView.tsx](../../src/plugins/library/LibraryView.tsx) | The screen: `Sidebar`, `EmbedHead`, `Toolbar`, `Grid`, `Card`, `ImageThumb`, `ChipEditor`, `copyItemImage`, `takeScreenshot`, `LibraryView`. |
-| [src/plugins/library/ItemPreview.tsx](../../src/plugins/library/ItemPreview.tsx) | The preview pane: `nodeLikeOf`, MediaView, the trim / speed rows, the keys. |
+| [src/plugins/library/LibraryView.tsx](../../src/plugins/library/LibraryView.tsx) | The screen: `Sidebar`, `EmbedHead`, `Toolbar`, `Grid`, `Card`, `ImageThumb`, `ChipEditor`, `copyItemImage`, `takeScreenshot`, `typeIntoSearch`, `LibraryView`. |
+| [src/plugins/library/ItemPreview.tsx](../../src/plugins/library/ItemPreview.tsx) | The preview pane: `nodeLikeOf`, MediaView, the trim / speed rows, the clock-drawn readout, the handle the keys act on. |
 | [src/plugins/library/ItemMetaForm.tsx](../../src/plugins/library/ItemMetaForm.tsx) | The metadata form of one item. |
 | [src/plugins/library/InspectorLibraryMeta.tsx](../../src/plugins/library/InspectorLibraryMeta.tsx) | `LibraryMetaSection` and `DraftMetaForm`. |
 | [src/plugins/library/LibraryPanel.tsx](../../src/plugins/library/LibraryPanel.tsx) | The left-dock panel (canvas embed with its menu extras). |
 | [src/plugins/library/settingsSection.tsx](../../src/plugins/library/settingsSection.tsx) | Library hygiene: remove offline, regenerate thumbnails, reset, seed. |
-| [src/plugins/library/useItemSrc.ts](../../src/plugins/library/useItemSrc.ts) | `useLibraryPoster`, `useItemSrc` (lazy URLs through the SDK hook). |
+| [src/plugins/library/useItemSrc.ts](../../src/plugins/library/useItemSrc.ts) | `useItemSrc` (an item's playable source, lazily through the SDK hook) and `useLibraryPoster` (the blob-key half). |
 | [src/plugins/library/AutoInput.tsx](../../src/plugins/library/AutoInput.tsx), [StarRow.tsx](../../src/plugins/library/StarRow.tsx) | The autocomplete input (token mode for the search) and the star row. |
 | [src/plugins/library/types.ts](../../src/plugins/library/types.ts) | Re-exports the protocol types. |
 | [src/plugins/library/docs/index.md](../../src/plugins/library/docs/index.md) | The plugin's page in the Docs Hub (mirrored into `.claude/skills/` by the sync script). |
 | [src/kernel/protocol/libraryTypes.ts](../../src/kernel/protocol/libraryTypes.ts) | `LibraryItem`, `LibraryRoot`, `LibraryLocation`, `ClipEdit`, `LibraryManifest`, `LibraryFilters`, `LibraryEmbed`, `LIBRARY_COLORS`, `MANIFEST_NAME`. |
 | [src/state/libraryAccess.ts](../../src/state/libraryAccess.ts) | The seam: `LibraryAccess`, `libraryAccess()`, `setLibraryAccess`, `useLibraryAccess`. |
 | [src/kernel/services/databases.ts](../../src/kernel/services/databases.ts), [pluginDb.ts](../../src/kernel/services/pluginDb.ts) | The reset list and closers; the plugin database door. |
-| [src/kernel/plugins/host.ts](../../src/kernel/plugins/host.ts) | Enforces the `broll-<pluginId>` name on `ctx.databases.open`. |
+| [src/kernel/plugins/host.ts](../../src/kernel/plugins/host.ts) | Enforces the `broll-<pluginId>` name on `ctx.databases.open`; registers the plugin's key surfaces. |
 | [src/kernel/workers/client.ts](../../src/kernel/workers/client.ts), [src/worker/wiring.ts](../../src/worker/wiring.ts) | The worker client (`hashFile` guards a 64-hex answer) and `getWorkerClient`. |
 | [src-tauri/workers/media-worker/src/main.rs](../../src-tauri/workers/media-worker/src/main.rs) | `hash_file` and the pinned fixtures. |
 | [src/state/settingsWiring.ts](../../src/state/settingsWiring.ts) | The `kernel.workerHash` setting. |
 | [src/inspector/nodeEdits.ts](../../src/inspector/nodeEdits.ts), [src/commands/defs/inspector.ts](../../src/commands/defs/inspector.ts) | `mirrorNameToLibrary`, `mirrorTagsToLibrary`; `node.rename`, `node.setTags`. |
 | [src/kernel/registry/inspectorSections.ts](../../src/kernel/registry/inspectorSections.ts) | `mediaTypeOf`, `sectionApplies`. |
-| [src/media/probe.ts](../../src/media/probe.ts), [src/media/ingestQueue.ts](../../src/media/ingestQueue.ts) | `probeAndPoster`, `POSTER_MAX`; the bounded probe queue. |
-| [src/media/MediaView.tsx](../../src/media/MediaView.tsx), [src/inspector/RangeDual.tsx](../../src/inspector/RangeDual.tsx), [src/inspector/SliderRow.tsx](../../src/inspector/SliderRow.tsx), [src/inspector/liveEdit.ts](../../src/inspector/liveEdit.ts) | The preview box and the Inspector pieces the pane reuses. |
+| [src/kernel/media/pool.ts](../../src/kernel/media/pool.ts), [src/preview/displayable.ts](../../src/preview/displayable.ts) | `isMediaReady` (what Send to Library checks); `isDisplayable` (what the Inspector section checks). |
+| [src/media/pictures.ts](../../src/media/pictures.ts), [src/media/probe.ts](../../src/media/probe.ts), [src/media/ingestQueue.ts](../../src/media/ingestQueue.ts) | `storePicture`; `probeAndPoster`, `POSTER_MAX`; the bounded probe queue. |
+| [src/media/card/](../../src/media/card/) | `CardMedia`, `CardPicture`, `cardMediaFrom`, `usePeaks` — the card media layer the grid, the pane's waveform and the Documents clip card draw through. |
+| [src/media/MediaView.tsx](../../src/media/MediaView.tsx), [src/inspector/RangeDual.tsx](../../src/inspector/RangeDual.tsx), [src/inspector/SliderRow.tsx](../../src/inspector/SliderRow.tsx), [src/inspector/liveEdit.ts](../../src/inspector/liveEdit.ts), [src/media/useClock.ts](../../src/media/useClock.ts) | The preview box, the Inspector pieces the pane reuses, the clock readers. |
 | [src/sidebar/LeftDock.tsx](../../src/sidebar/LeftDock.tsx), [src/styles.css](../../src/styles.css) | The dock stamps `data-panel`; the Library's generic head is hidden by CSS. |
 | [tests/library.test.ts](../../tests/library.test.ts), [tests/library.characterization.test.ts](../../tests/library.characterization.test.ts) | The pure brain, the grammar, the manifest contract, the database name. |
-| [tests/library.plugin.test.ts](../../tests/library.plugin.test.ts) | Activation through the real host, disable, the empty seam, the two data commands, the grep gate. |
+| [tests/library.plugin.test.ts](../../tests/library.plugin.test.ts) | Activation through the real host, disable, the empty seam, the two data commands, NOT_READY by the facts, the grep gate. |
 | [tests/libraryScanRun.test.ts](../../tests/libraryScanRun.test.ts), [tests/libraryFsFallback.test.ts](../../tests/libraryFsFallback.test.ts) | Scans as runs; the byte-identical fallback lane. |
 | [tests/fp3.libraryPanel.test.ts](../../tests/fp3.libraryPanel.test.ts) | The dock panel's head and toggles. |
 | [tests/mediaPlane.test.ts](../../tests/mediaPlane.test.ts) | The `<video>` sites, the foreign minters, one identity for both doors. |
+| [tests/pictureWriters.characterization.test.ts](../../tests/pictureWriters.characterization.test.ts) | The Library's picture writes go through `storePicture`. |
+| [tests/keyRouter.test.ts](../../tests/keyRouter.test.ts) | The router runs on the real Library key tables. |
 | [docs/handbook/plugins.md](../../docs/handbook/plugins.md), [docs/handbook/command-catalog.md](../../docs/handbook/command-catalog.md) | The plugin's handbook row; the command rows. |
 
 ## Things that trip people up
@@ -513,8 +559,15 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 - **A new metadata field** goes into `LibraryItem` and, if it should travel, into `LibraryManifest.items`, `toManifest` and `mergeScan`'s adoption block, plus the `library.setItemMeta` schema and `ItemMetaForm`. Forgetting the manifest means the field stays on one machine.
 - **A new media extension** is one edit: `VIDEO_EXTS` / `IMAGE_EXTS` / `AUDIO_EXTS` in `libraryCore.ts`.
 - **Changing the fingerprint** on one side only: the Rust worker and the page pin six digests each; `npm run check` and `cargo test` both go red until both sides move.
-- **A card spins forever.** It should not: a card with no poster and no probe queued shows a retry. If it spins, a `posterKey` exists whose blob resolves; check the Terminal for `no preview for`. The hygiene card's "Regenerate thumbnails" reprobes every video.
+- **Writing a picture with `setPoster` yourself.** The tile would never get a thumbnail and a re-probe would leave a stale one. Write through `storePicture` (with `replace` for a re-probe).
+- **Putting an `<img>` of the poster in a tile.** Draw through `CardMedia` with a `cardMediaFrom` source, a per-mount owner and a controlled hover; the tile then shows its thumbnail and never decodes the 1280.
+- **A tile shows its colour and never a picture.** It has no `posterKey` and no probe queued: it shows the retry button. If a key exists but its bytes are gone, the tile calls `posterMissing` once and the probe runs again. Check the Terminal for `no preview for` / `no picture for`. The hygiene card's "Regenerate thumbnails" re-probes every video and image.
+- **An image tile shows the full file.** The item has a size but no stored picture (its probe kept none); Regenerate thumbnails gives it one.
+- **The store's own comment on `regenerateThumbnails` says "every video poster".** The code forgets and re-probes every video AND image item (not sound).
+- **Hovering a tile in the Library tab also mounts a hover clip in the canvas dock's embed** when both show the same item: they share `hoveredId`. The owners are distinct, the hover state is not.
 - **The panel's filters leak into the tab.** They must not: the tab resets the kind and the query when `embedOwnsFilters` is set. An embed that adds a new filter should clear it on mount too.
+- **A preview key does nothing.** The pane takes the keys when a double-click opens it; a click on another panel moves the keys there. With no pane mounted, every `library.preview` binding answers null and the key goes to the next owner.
+- **The pane's playhead stops moving while the canvas Inspector plays.** Both drive the Inspector clock and the newest driver wins; the older video goes quiet until it remounts.
 - **`scanProgress` is read by the sidebar but nothing writes `found` / `done`** (only `resetLibrary` clears it); the live text comes from the `scanning` map. `probing` is counted but no screen reads it.
 - **`purgeOffline` and `resetLibrary` change the in-memory map only**; `loadLibrary` brings the rows back at the next start. `removeRoot` deletes the root record but not the item rows `dropRoot` discarded. A hygiene action that must survive a restart has to call `deleteItems` / `deleteRoot`.
 - **The card's star row writes `updateItem` directly**, unlike the form (which dispatches `library.setItemMeta`); a star click on a tile is not in the action log.
@@ -541,9 +594,11 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 - **Facet** — a tag (`#word`) or a category (`@word`).
 - **Search grammar** — plain words match text, `@word` filters a category, `#word` a tag.
 - **Offline item** — an item whose every location vanished; its metadata is kept.
-- **Probe** — a background job that opens a file once for its poster, size and duration.
+- **Probe** — a background job that opens a file once for its size, duration and picture.
+- **Library picture** — `libposter:<id>`: an item's stored 1280 picture (a video's poster, an image's copy) with its 480 px thumbnail.
 - **Library seam** — `src/state/libraryAccess.ts`, the interface core reads the Library through; empty by default, filled by the plugin.
 - **Embed** — the Library screen inside another host: the Documents picker or the left-dock panel.
+- **Library preview surface** — `library.preview`, the key table of the preview pane, acting on its preview handle.
 - **Export bucket** — the set of items "Export B-Rolls" renders or copies.
 - **Library scan** — a cancellable kernel run (`library.scan`) that walks and fingerprints one root.
 - **Worker hash** — the `kernel.workerHash` setting: fingerprint files in the media-worker process, with the in-page fallback.

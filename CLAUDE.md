@@ -427,8 +427,9 @@
   owner of their own (`<surface>:<id>:<useId()>` — never a bare node id:
   the hidden canvas keeps its cards' needs), a CONTROLLED `hovered` and
   their own video slot (`studio.hover` / `library.hover` / `docs.card`);
-  `usePosterUrl(` is called only by MediaView / Fullscreen (the cardMedia
-  characterization greps); a pool / Library / Docs entry is described by
+  no tile calls `usePosterUrl(` — only a player (MediaView / Fullscreen) may,
+  and MediaView reads its poster through `usePicture` at the poster tier (the
+  cardMedia characterization greps); a pool / Library / Docs entry is described by
   `cardMediaFrom(facts)`; a Library image's probe keeps its picture
   (`libposter:<id>` + thumb) and an image with none yet falls back to the
   file itself; plugins reach it through `ctx.media.usePicture` /
@@ -979,8 +980,8 @@
   (a legacy frame, an I20 placeholder) once to measure it, then culls it.
 - One key owner per event (the canvas rebuild, step L6): every key event
   has ONE owner, and the owner depends on where the user is, never on who
-  registered first. A key declared `route: "pointer"` (only plain Space, the
-  canvas's pan hold) belongs to the surface UNDER THE POINTER; every other key
+  registered first. A key declared `route: "pointer"` (only plain Space: the
+  canvas's pan hold and the timeline's play / pause) belongs to the surface UNDER THE POINTER; every other key
   belongs to the ACTIVE surface - the `[data-surface]` root of the last
   pointerdown / focusin (chrome with no surface leaves it unchanged; a tab
   change resets it to the tab's default surface; a root that is gone or

@@ -2,9 +2,9 @@
 
 ## Purpose
 
-B-Roll Canvas can be driven by a program instead of a person. An *agent* (an AI tool such as Claude Code, or a plain script) reads the app's state, runs its commands and reads its logs — so the app can be operated and diagnosed without a human at the keyboard. This works because of one design choice: every user action is a *command* on one command bus ([chapter 5](05-state-controller-and-storage.md)). If clicking a button is `dispatch("canvas.addTextNote")`, then an agent that can call `dispatch` can do what the button does, with the same validation, the same undo step and the same log entry.
+B-Roll Canvas can be driven by a program instead of a person. An *agent* (an AI tool such as Claude Code, or a plain script) reads the app's state, runs its commands and reads its logs — so the app can be operated and diagnosed without a human at the keyboard. This works because of one design choice: every user action is a *command* on one command bus ([chapter 4](04-the-kernel.md)). If clicking a button is `dispatch("canvas.addTextNote")`, then an agent that can call `dispatch` can do what the button does, with the same validation, the same undo step and the same log entry.
 
-The goal is three-fold. An agent should be able to **operate** the app (add cards, set prompts, run generators, cut a timeline). It should be able to **diagnose** it (read the Terminal, the action log, the performance sampler, the docs). And it should never be able to do something the user could not see or undo.
+The goal is three-fold. An agent should be able to **operate** the app (add cards, set prompts, run generators, cut a timeline). It should be able to **diagnose** it (read the Terminal, the action log, the performance sampler, the docs). And it should never be able to do something the user could not see or undo. Underneath all three: an agent sees the same truth the user sees — a card's status exactly as its pill shows it, derived from the card's run and its recorded outcome, never a raw word out of the card's data.
 
 The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1` (your own computer only) that speaks *MCP* — the Model Context Protocol, a standard way for an AI tool to discover and call another program's *tools*. The server lives in the Rust process ([gateway.rs](../../src-tauri/src/gateway.rs)) and answers nothing itself: it forwards every call into the app window as a Tauri event and waits for the answer. Inside the window a pure *router* ([bridge.ts](../../src/kernel/agent/bridge.ts)) finds the tool and runs it; the fourteen tools ([tools.ts](../../src/agent/tools.ts)) either read kernel state directly or dispatch a command with `source: "agent"`, which is what makes the ⚡ badge appear in the Terminal. Every route except `GET /health` needs a *bearer token* that is freshly generated on each launch and shown in exactly one place, Settings → Agent. Two more pieces complete the picture: *recipes* (saved command sequences an agent or a person can replay) and the *action log* (the record of every command the bus ran, in memory and on disk).
 
@@ -35,12 +35,16 @@ The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1
 | placeholder | A `{{name}}` inside a recipe's params, filled at apply time; `{{$2.nodeId}}` reads step 2's result. |
 | snapshot | One undo step. One user action takes one snapshot; a recipe of N mutating steps takes N. |
 | kernel snapshot | The one JSON `kernel.getSnapshot()` returns: project, compact graph, active runs, queue, media stats. |
-| compact graph | The open canvas as data an agent can read: nodes with whitelisted fields, edges as ids. Media as keys, never bytes. |
+| compact graph | The open canvas as data an agent can read: nodes with whitelisted fields plus their derived status, edges as ids. Media as keys, never bytes. |
+| derived status | The `status`, `lastRun` and `mediaReady` fields `graph.get` puts beside each node's data — computed from the card's run and its recorded outcome, the way the card's pill computes them. |
+| run view | One run as `get_runs` hands it out: status, the cards it works for (`nodeIds`), its `lane` and `verb`, `ahead` while queued, progress and the `stalled` / `unresponsive` flags. |
+| active surface | The panel the user clicked last (the canvas, the strip under it, the Studio timeline…). `history.undo {}` follows it. |
 | Origin header | What a browser page sends to say which site it came from. Command-line clients send none. |
 | DNS rebinding | An attack where a hostile web page makes the browser talk to `127.0.0.1`. The gateway refuses foreign origins. |
 | constant-time comparison | Comparing two strings in a way whose duration does not reveal how many leading bytes matched. |
 | log bridge | The module that narrates every command, hub event and window error into the Terminal. |
 | span | A named duration the performance sampler keeps (`perf.span(label, ms)`); `debug.perf` lists the slowest of the last ten seconds. |
+| declared counter | One of the names in `COUNTERS` (`src/debug/perf.ts`) — store updates, hub events, saves, graph-index builds, patch flushes, content revisions, poster reads, React Flow re-measures, Terminal notifies, media jobs queued; `debug.perf` reports each per second and as a running total. |
 
 ## How it works
 
@@ -114,17 +118,17 @@ Every tool below is guarded (needs an open project) except `get_state`. Reads le
 
 | Tool | Params | Returns | Errors beyond `NO_PROJECT` |
 | --- | --- | --- | --- |
-| `get_state` | — | `{ snapshot, recentErrors }` — the kernel snapshot (project, compact graph, active runs, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log. **Never guarded — call it first.** | — |
-| `get_graph` | — | `{ graph }` — the snapshot's compact graph, or `null` when no canvas is open. | — |
+| `get_state` | — | `{ snapshot, recentErrors }` — the kernel snapshot (project, compact graph with derived card status, active run views, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log. **Never guarded — call it first.** | — |
+| `get_graph` | — | `{ graph }` — the snapshot's compact graph: nodes with whitelisted data plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady`; edges with ids; or `null` when no canvas is open. | — |
 | `list_commands` | — | `{ commands }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability). | — |
 | `describe_command` | `name` | That one descriptor. | `NOT_FOUND` (no such command), `FORBIDDEN` (exists but hidden) |
 | `dispatch` | `name`, `params?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }`. | `UNKNOWN_COMMAND`, `FORBIDDEN`; inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
 | `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types, connection rules — filtered by a case-insensitive substring. | — |
-| `get_runs` | — | `{ active, recent }` — running jobs and the ring of finished ones (up to 100). | — |
-| `cancel_run` | `runId` | The result of `run.cancel { runId }`. | as `dispatch` |
+| `get_runs` | — | `{ active, recent }` — run views of the live runs (queued and running, with `nodeIds`, `lane`, `verb`, `ahead`, progress, flags) and the ring of finished ones (up to 100). | — |
+| `cancel_run` | `runId` | The result of `run.cancel { runId }`. A card's run is reached by card id through `dispatch run.cancel { nodeId }`. | as `dispatch` |
 | `get_terminal` | `level?`, `limit?` (≤ 600), `pluginId?` | `{ lines }` — `{ time, level, tag, text, detail?, pluginId }`, newest last; `pluginId: "core"` is the kernel. | `BAD_PARAMS` |
 | `get_action_log` | `limit?` (≤ 200) | `{ entries }` — `{ name, source, ok, ts, durationMs, params, error?, pluginId?, snapshotted? }`, newest last. | `BAD_PARAMS` |
-| `undo` | — | The result of `history.undo` — one step back on the focused surface (the canvas on the canvas tab, the timeline on the Studio tab). | as `dispatch` |
+| `undo` | — | The result of `history.undo {}` — `{ applied, provider }`: one step back on the active surface (the panel the user clicked last — the canvas, the strip under it, the Studio timeline), else the shown tab's history; `provider` names the history that answered. | as `dispatch` |
 | `docs_list` | — | `{ groups, docs }` — every indexed document (handbook + enabled plugin docs) without bodies. | — |
 | `docs_get` | `id` | One document with its full markdown `body`. | `NOT_FOUND` |
 | `docs_search` | `query`, `limit?` | `{ hits }` — scored over titles, descriptions, headings and bodies. | `BAD_PARAMS` |
@@ -135,9 +139,42 @@ Note the shape of a failed command through `dispatch`: the *tool* succeeds (`isE
 
 ### Reads bypass the bus; mutations dispatch as `agent`
 
-The read tools call `kernel.getSnapshot()`, the run registry, the action log, the Terminal store and the Docs Hub store directly. They never dispatch, so an agent polling `get_state` every few seconds writes nothing into the 200-entry action log and the user's own actions stay visible. The three mutating tools — `dispatch`, `cancel_run`, `undo` — call `kernel.dispatch(name, params, { source: "agent" })`. The bus treats `agent` like any source: lookup, availability guard, zod parse, snapshot rule, handler, `command.completed` / `command.failed`, an `ActionEntry` with `source: "agent"`. That entry is what the Terminal's Actions chip and the Processes tab's "Last actions" render with the ⚡ badge.
+The read tools call `kernel.getSnapshot()`, the run registry, the action log, the Terminal's log (`termLog`) and the Docs Hub store directly. They never dispatch, so an agent polling `get_state` every few seconds writes nothing into the 200-entry action log and the user's own actions stay visible. The three mutating tools — `dispatch`, `cancel_run`, `undo` — call `kernel.dispatch(name, params, { source: "agent" })`. The bus treats `agent` like any source: lookup, availability guard, zod parse, snapshot rule, handler, `command.completed` / `command.failed`, an `ActionEntry` with `source: "agent"`. That entry is what the Terminal's Actions chip and the Processes tab's "Last actions" render with the ⚡ badge.
 
 `agentVisible` is *tool-layer* metadata. The bus never checks it — the UI dispatches hidden commands all day. The two agent doors check it: the `dispatch` tool, and `recipes.apply` when the caller's source is `agent` (see Recipes). A handler-side `uiOnly()` guard exists on top for the `plugins.*` commands and three Studio commands (delete sequence, export, play) — a second wall for the few commands where a wrong source would be worst.
+
+### What an agent sees of a card: the derived status
+
+`graph.get` (and the `canvas` inside `get_state`) never shows a raw status word — a card's data holds none ([chapter 4](04-the-kernel.md), the node status standard). A card's live state is its run in the run registry; how its last run ended is `lastRun`, written by one writer. `compactGraph` ([graphView.ts](../../src/commands/graphView.ts)) gets the run registry injected and adds three DERIVED fields beside each node's whitelisted `data`:
+
+| Field | When it appears | What it says |
+| --- | --- | --- |
+| `status` | on a type that shows a status (its manifest's `ui.status` pill is not `none`), and on any card that has a run or a recorded outcome | `idle`, `queued`, `running`, `done`, `failed`, `cancelled`, `interrupted` — or `unknown` for an unreadable outcome — resolved exactly as the card's pill resolves it (`resolveNodeStatus`): the active run, else the `lastRun`, else the manifest's orphan rule, else idle |
+| `lastRun` | when the card holds a valid recorded outcome | `{ status, at, runId?, kind?, error?, code?, note?, resultNodeId?, wrote? }` — the failure text and the "812 words · en" note live here |
+| `mediaReady` | on media cards | `isMediaReady`: the card names its bytes, its metadata has been read, it is not broken |
+
+```text
+{ "id": "n_7", "type": "genVideo", "displayName": "Video 2", "position": { … },
+  "status": "running",                                   ← its batch run is generating; the data holds no word
+  "data": { "prompt": "…", "videoModel": "…", "aspect": "9:16" } }
+
+{ "id": "n_3", "type": "asset", "displayName": "clip_0004.mp4", "position": { … },
+  "status": "failed", "mediaReady": false,
+  "lastRun": { "status": "failed", "at": 1767000000000, "kind": "ingest.probe", "code": "NOT_FOUND",
+               "error": "This session's file is gone — drop it again.", "wrote": ["needsProbe", "unreadable"] },
+  "data": { "kind": "video", "name": "clip_0004.mp4" } }
+```
+
+What this means for an agent that waits on work:
+
+- **Usable media is `mediaReady: true`.** Never wait for a word in `data`. A generating card reads `running`; when its run settles, the card carries its bytes, `mediaReady: true`, and `lastRun.status: "done"`.
+- **A card works one run at a time.** A second run on a busy card fails `BUSY` ("This card is already working."; the detail names `run.cancel {nodeId}`) — cancel it or wait. A generator is never busy: each Run fills fresh result cards, and those cards are what the run names (`nodeIds`).
+- **Queued means queued.** A run waits `queued` until the work really begins (the worker took the task, a queue slot opened). `get_runs` shows `ahead` (how many earlier runs wait in the same lane) and the `verb` the card shows while running; `stalled` and `unresponsive` are flags on a live run, never statuses.
+- **The outcome lands where the card lives.** A run records its canvas when it starts; if the user switches canvases mid-run, the outcome is written into that canvas's stored document, and `graph.get` on the other canvas does not show it.
+
+### Undo, keys and the active surface
+
+The key router ([chapter 16](16-shortcuts-tests-and-styling.md)) never touches an agent. It decides which panel owns a key *press*, and an agent presses no keys: every key binding answers a command (or an action on view state only), so an agent dispatches that command itself and gets the same validation, undo step and log entry. The one place the router's knowledge reaches an agent is undo. `history.undo {}` and `history.redo {}` follow the **active surface** — the panel the user clicked last, exactly like Ctrl+Z: the strip under the canvas, the Studio timeline, else the canvas — and fall back to the shown tab's history when no surface names one. To be explicit, pass the surface (`dispatch history.undo { surface: "studio.timeline" }`). The result says which history answered (`provider`: `canvas`, `studio`, or `null`) and whether anything changed (`applied`); read it instead of assuming.
 
 ### Connecting Claude Code and curl
 
@@ -239,13 +276,13 @@ Everything below is an agent-visible command reached through `dispatch` (or its 
 | Question | Command / tool | What comes back |
 | --- | --- | --- |
 | Where is the app? | `get_state`, `system.status`, `system.snapshot` | Project, canvas summary, engine/test mode, busy counters, the visible tab. |
-| What is on the canvas? | `get_graph` / `graph.get` | Nodes with prompts, statuses, models, names, `runId`; edges with kind and slot; the camera; the revision. |
+| What is on the canvas? | `get_graph` / `graph.get` | Nodes with prompts, models, names, `runId` and the derived `status` / `lastRun` / `mediaReady`; edges with kind and slot; the camera; the revision. |
 | What can I do? | `list_commands` / `commands.list`, `describe_command` | Descriptors with JSON-Schema params. |
 | What is a card? | `describe_node_types` / `nodes.describe { query? }` | Purpose, how to fill `data`, ports with data type and capacity, a generator's models, the connection rules. |
 | What went wrong? | `get_terminal { level: "error" }`, `terminal.read { limit, level, topic, query }` | Log lines; `terminal.read` honours the drawer's filters and adds topic and correlation ids. |
 | What did anyone do? | `get_action_log`, the `recentErrors` of `get_state` | Every command with source, outcome, duration. |
-| Is it slow? | `debug.perf` (turn the sampler on with `debug.toggleHud { open: true }` first) | fps, avg / max frame ms, slow frames, `busyMs` (main-thread lateness), long tasks, store updates, hub events, saves, heap, DOM and media counts, the `slowest` named spans of the last ten seconds. |
-| What is running? | `get_runs`, `cancel_run` | Active runs and the finished ring. |
+| Is it slow? | `debug.perf` (turn the sampler on with `debug.toggleHud { open: true }` first for the per-second values) | fps, avg / max frame ms, slow frames, `busyMs` (main-thread lateness), long tasks, store updates, hub events, saves, heap, DOM and media counts, the `slowest` named spans of the last ten seconds, every declared counter per second (`counters`) and since the page loaded (`totals` — counted even with the HUD off), and the `build` (`dev` / `prod`). |
+| What is running? | `get_runs`, `cancel_run`, `run.cancel { nodeId }` | Run views (status, the cards they work for, lane, verb, `ahead`, flags) and the finished ring; a card's run is stopped by card id. |
 | What is in the timeline? | `studio.getTimeline { sequenceId }`, `studio.getTransport` | Tracks, clips with ids and ranges, markers, In / Out; the playhead, play state, selection. |
 | What does the doc say? | `docs_search` / `docsHub.search`, `docs_get`, `docs_list` | The handbook and every enabled plugin's docs. |
 | Which canvases exist? | `workspace.list` | Ids, names, the active one. |
@@ -257,8 +294,9 @@ The Library plugin registers no read command; an agent sees a Library item once 
 
 - **See pixels.** No tool returns an image. The compact graph carries media as keys and handles (I11); `get_terminal` and `get_action_log` are text. `media.screenshot` places a frame *on the canvas* as a card — the agent still cannot look at it.
 - **Run programs.** Workers are spawned from Rust, the webview cannot spawn anything (C23), and no tool runs a shell.
+- **Press keys.** No tool sends a key event. Every key binding answers a command, so the agent dispatches the command; actions on view state only (video transport, focusing a field) have no agent door.
 - **Touch secrets.** `secrets.set`, `secrets.clear`, the Settings plugin's `clearSecrets` and `factoryReset` are `agentVisible: false`; a secret never appears in a snapshot, a log line or an event (C30).
-- **Cross the money path or plugin trust.** `engine.setMode`, every `plugins.*` management command, the OS pickers (`canvas.importViaPicker`, the Prompts picker, `flow.pickDownload`), the exports (`workspace.exportCanvasJson`, `docs.exportJson`, the Studio's export and SRT export), `docs.delete` and `docs.aiStructure`, `canvas.deleteSelection`, the reference uploads, the help overlays and the Studio's `deleteSequence` / `play` are hidden — `list_commands` omits them, `dispatch` answers `FORBIDDEN`, `recipes.apply` refuses them for an agent.
+- **Cross the money path or plugin trust.** `engine.setMode`, every `plugins.*` management command, the OS pickers (`canvas.importViaPicker`, `prompts.openPicker` / `prompts.closePicker`, `seq.pickVideos`, `flow.pickDownload`), the exports (`workspace.exportCanvasJson`, `docs.exportJson`, `studio.export`, `py.exportSrt`), `docs.delete` and `docs.aiStructure`, `canvas.deleteSelection`, the reference uploads (`gen.addReferenceUploads`, `gen.setFrameUpload`), the help overlays (`help.togglePalette`, `help.toggleCheatsheet`), `library.screenshotToCanvas`, `studio.deleteSequence` and `studio.play` are hidden — `list_commands` omits them, `dispatch` answers `FORBIDDEN`, `recipes.apply` refuses them for an agent.
 - **Act with no project open.** Every tool but `get_state` answers `NO_PROJECT`; `dispatch project.enter` opens one.
 - **Hide.** Every mutation is an `ActionEntry` with `source: "agent"`, a ⚡ badge, a Terminal line and an undo step the user can take back.
 
@@ -306,40 +344,50 @@ The report: "switching canvases stutters." The agent has no eyes, so it makes th
 → dispatch { name: "workspace.list" }
 ← { ok: true, value: { activeId: "c_a", canvases: [{ id: "c_a", name: "Shots" }, { id: "c_b", name: "B-roll" }] } }
 
-→ dispatch { name: "debug.toggleHud", params: { open: true } }        # the sampler runs only while the HUD is on
+→ dispatch { name: "debug.toggleHud", params: { open: true } }        # the per-second values need the sampler on
 ← { ok: true, value: { open: true } }
 
 → dispatch { name: "workspace.switchCanvas", params: { canvasId: "c_b" } }
-← { ok: true, value: undefined, durationMs: 812 }
+← { ok: true, durationMs: 240 }
 
 → dispatch { name: "workspace.switchCanvas", params: { canvasId: "c_a" } }
-← { ok: true, durationMs: 790 }
+← { ok: true, durationMs: 225 }
 
 → dispatch { name: "debug.perf" }
-← { ok: true, value: { fps: 41, avgMs: 24.3, maxMs: 690, slow: 9, busyMs: 611, longTasks: 2, longestTaskMs: 588,
-                       storeUpdates: 37, hubEvents: 12, saves: 2, heapMb: 412, domNodes: 3180, mediaElements: 3,
-                       slowest: [ { label: "canvas.open (wall)",   ms: 780, count: 2 },
-                                  { label: "workspace.switchCanvas", ms: 812, count: 2 },
-                                  { label: "long task",            ms: 588, count: 2 },
-                                  { label: "canvas.loadDoc",       ms: 402, count: 2 },
-                                  { label: "lod flip: boxes → cards", ms: 96, count: 2 } ],
-                       running: true } }
+← { ok: true, value: { fps: 52, avgMs: 19.1, maxMs: 210, slow: 3, busyMs: 196, longTasks: 2, longestTaskMs: 182,
+                       storeUpdates: 9, hubEvents: 14, saves: 0, heapMb: 380, domNodes: 2410, mediaElements: 0,
+                       slowest: [ { label: "workspace.switchCanvas", ms: 240, count: 2 },
+                                  { label: "canvas.open (wall)",     ms: 231, count: 2 },
+                                  { label: "long task",              ms: 182, count: 2 },
+                                  { label: "canvas.loadDoc",         ms: 118, count: 2 },
+                                  { label: "canvasIndex.build",      ms: 41,  count: 2 },
+                                  { label: "lod class: colour tiles -> cards", ms: 12, count: 1 } ],
+                       counters: { storeUpdates: 9, hubEvents: 14, saves: 0, indexBuilds: 2, patchFlushes: 0, contentRevs: 0,
+                                   posterReads: 0, rfDimensionChanges: 0, termNotifies: 6, mediaQueued: 38 },
+                       totals:   { storeUpdates: 2210, hubEvents: 1904, saves: 31, indexBuilds: 57, … },
+                       build: "prod", running: true } }
 
 → get_terminal { limit: 12 }
 ← { lines: [
-     { time: "14:02:11.204", level: "info",  tag: "agent",  text: "dispatch ok in 815ms", pluginId: "core" },
-     { time: "14:02:11.201", level: "debug", tag: "commands", text: "workspace.switchCanvas · agent · 812 ms · undo:none", pluginId: "core" },
-     { time: "14:02:11.198", level: "debug", tag: "canvas", text: "canvas.opened c_b", pluginId: "core" },
-     { time: "14:02:10.410", level: "debug", tag: "studio", text: "studio.refreshPool 61 ms", pluginId: "studio" },
+     { time: "14:02:11.204", level: "info",  tag: "agent",  text: "dispatch ok in 243ms", pluginId: "core" },
+     { time: "14:02:11.201", level: "debug", tag: "cmd",    text: "workspace.switchCanvas · agent · 240 ms", pluginId: "core" },
+     { time: "14:02:11.198", level: "info",  tag: "canvas", text: "opened \"B-roll\" (212 nodes) · c_b", pluginId: "core" },
      … ] }
 
 → get_action_log { limit: 4 }
-← { entries: [ { name: "workspace.switchCanvas", source: "agent", ok: true, durationMs: 812, params: { canvasId: "c_b" } },
-               { name: "workspace.switchCanvas", source: "agent", ok: true, durationMs: 790, params: { canvasId: "c_a" } },
+← { entries: [ { name: "workspace.switchCanvas", source: "agent", ok: true, durationMs: 240, params: { canvasId: "c_b" } },
+               { name: "workspace.switchCanvas", source: "agent", ok: true, durationMs: 225, params: { canvasId: "c_a" } },
                { name: "debug.perf",             source: "agent", ok: true, durationMs: 1 }, … ] }
 ```
 
-Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, not GPU-bound (the HUD's `busy` cell rule); `canvas.open (wall)` ≈ `workspace.switchCanvas` says the whole cost is the open; `canvas.loadDoc` is half of it, so the rest is the veil, `updateNodeInternals` and the LOD flip. The agent then reads `docs_search { query: "canvas open veil" }` for the mechanism and reports a hypothesis with numbers — without a human touching the keyboard. Every step it took is in the Actions chip with a ⚡ badge; nothing needs undoing because switching canvases is `undo: "none"`.
+Reading it:
+
+- `busyMs` high with two long tasks says the main thread is busy with JavaScript, not waiting on the GPU (the HUD's `busy` cell rule).
+- `canvas.open (wall)` ≈ `workspace.switchCanvas` says the whole cost is the open, and `canvas.loadDoc` is half of it.
+- The counters rule out the usual suspects: `indexBuilds: 2` is one graph-index build per open (as designed), `posterReads: 0` and `saves: 0` say the open read no stored picture and wrote nothing, `rfDimensionChanges: 0` says React Flow re-measured no card, and `mediaQueued` is the thumbnail jobs of the cards that came into view.
+- `build: "prod"` means the numbers are worth judging (a dev build is slower by design).
+
+The agent then reads `docs_search { query: "canvas open path" }` for the mechanism and reports a hypothesis with numbers — without a human touching the keyboard. Every step it took is in the Actions chip with a ⚡ badge; nothing needs undoing because switching canvases is `undo: "none"`.
 
 ## Decisions
 
@@ -390,9 +438,13 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 | The wiring hands in the *unfiltered* command list. | Unknown and forbidden can only be told apart when the hidden commands are visible to the tool. | `listCommands({ agentVisible: true })`. |
 | `get_state` derives `recentErrors` from the action log (the last three failures). | The log already records failures; a second error ring would drift. | A separate error ring. |
 | `get_graph` rides the snapshot's compact graph: whitelisted fields, media as keys. | The agent needs ids, prompts and statuses, not pixels; bytes never ride an event or a wire (I11). | The raw canvas store. |
+| The compact graph carries each card's DERIVED `status`, `lastRun` and `mediaReady` beside its data, resolved like the card's pill; `status` appears only on types that show one or cards that ran. | An agent must see what the user's pill shows; node data holds no status word to leak, so the derived fields are the only truth; generators and notes stay compact. | Whitelisting a stored status word; `status: idle` on every node. |
+| An agent waits on `mediaReady` (or `status`), never on a ready word. | Usable media is a fact — a handle, metadata read, not broken — not a word anyone writes. | A compatibility `status: "ready"` field in the data. |
+| `get_runs` hands out run views with `nodeIds`, `lane`, `verb` and, while queued, `ahead`. | An agent can find a card's run and see why it waits ("1 ahead" behind a busy worker) without a second call. | A bare status per run. |
 | `get_terminal` caps at 600 lines and filters by level and `pluginId` via `channelOf`; `get_action_log` caps at 200. | Bounded answers fit the timeout and an MCP payload; the ring holds 200 anyway. | Unbounded reads. |
-| `undo` dispatches `history.undo`. | One undo door for the focused surface — the Studio timeline keeps its own history. | Dispatching `canvas.undo` directly. |
-| `cancel_run` dispatches `run.cancel`. | One cancellation path, visible in the log with the ⚡ badge. | Calling the run registry directly. |
+| `undo` dispatches `history.undo {}`, which follows the active surface like Ctrl+Z; the result names the `provider` that answered. | An agent working beside the user undoes what the user's Ctrl+Z would; the Studio timeline and the strip keep their own history; `provider` makes the effect checkable, and `{ surface }` is there for an explicit choice. | Dispatching `canvas.undo` directly; an agent-only undo. |
+| No tool sends key events; the key router has no agent door. | Every key binding answers a command the agent can dispatch with the same validation and log; a synthetic key would depend on which panel the user clicked last. | A key-injection tool. |
+| `cancel_run` dispatches `run.cancel { runId }`; a card's run is cancelled through `dispatch run.cancel { nodeId }`. | One cancellation path, visible in the log with the ⚡ badge; the command reaches a card's run through the registry (card 3 of a ×4 reaches the batch's one run). | Calling the run registry directly; a second tool with two parameter shapes. |
 | Tool dependencies arrive as `AgentToolDeps`. | Tests drive the fourteen tools with plain objects; the real interfaces assign structurally. | Importing the singletons inside `tools.ts`. |
 | The tool descriptions are written for a model: what it returns and what to call first. | The description is the agent's only manual before `docs_search`. | Terse names. |
 
@@ -421,6 +473,7 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 | The ring holds 200 entries and returns a stable array reference between appends. | The `useSyncExternalStore` contract — three panels subscribe. | A fresh array per read. |
 | Successful commands are narrated to the Terminal *from the action log*; failures stay with the Terminal service's `command.failed` subscription. | The log already holds bounded, secret-scrubbed params and the snapshot flag; narrating both events would double every failure. | Subscribing `command.completed`. |
 | Every entry's duration becomes a `perf.span` under the command's name. | The HUD and `debug.perf` name the slow commands; nothing else needs a `console.time`. | Ad-hoc timers. |
+| `debug.perf` returns every declared counter per second and as running totals since the page loaded, plus the build (`dev` / `prod`). | An agent can rule causes in or out (re-measures, poster reads, saves, graph-index builds) without seeing the HUD; the totals count even with the HUD off; a dev build is slower by design, so numbers are judged on `prod`. | The three fixed counters only; reading `window.__bcvPerf` (the perf bench's door, not the gateway's). |
 | The log persists per project into `actionHistory` (2000, FIFO) through a 500 ms debounced buffer on one serialized, error-swallowed write chain. | Dispatch never waits on IndexedDB; a failing history never breaks the app. | Per-entry writes; throwing into the hub. |
 | Keys are `${16-digit ts}:${id}` so key order is time order. | Newest-first is a backwards cursor and the trim a forwards one — never a 2000-row `getAll`. | Auto-increment keys plus a timestamp index. |
 | Persistence tracks the ring by entry identity, not length. | The ring's length pins at 200, so a length delta would stop persisting at the 200th command. | Length tracking. |
@@ -458,6 +511,8 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 - Every new user control dispatches a schema'd `agentVisible` command (I18) — that is what keeps "an agent can do what the UI does" true.
 - Every agent line in the Terminal is attributable: tag `agent`, `pluginId` stamped by the SDK (I13).
 - The docs an agent reads through `docs_*` are the same handbook and plugin docs the Docs Hub renders (I14).
+- `graph.get` and `system.snapshot` never carry a raw `data.status`: a card's `status` is derived from its run and its `lastRun` (`compactGraph` with the run registry injected), the same resolution as the card's pill (`tests/graphView.test.ts`).
+- An agent's `history.undo {}` follows the active surface exactly like Ctrl+Z; a surface that names a history gets that history or nothing (`tests/undoProviders.test.ts`).
 
 ## Where it lives
 
@@ -472,7 +527,9 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 | [src/agent/wiring.ts](../../src/agent/wiring.ts) | `startAgentBridge` — binds the real kernel, stores and transport; the Terminal log hook. |
 | [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) | The boot steps; `agent bridge` runs following `app`. |
 | [src/kernel/kernel.ts](../../src/kernel/kernel.ts) | `KernelSnapshot` and `getSnapshot()` — what `get_state` returns. |
-| [src/commands/graphView.ts](../../src/commands/graphView.ts) | `compactGraph` — the whitelist behind `get_graph` and `graph.get`. |
+| [src/commands/graphView.ts](../../src/commands/graphView.ts) | `compactGraph` — the whitelist behind `get_graph` and `graph.get`, plus the derived `status` / `lastRun` / `mediaReady` (`GraphRuns` injected). |
+| [src/canvas/status/useNodeStatus.ts](../../src/canvas/status/useNodeStatus.ts) | `resolveNodeStatus` — the card pill's read, which `graph.get` reuses. |
+| [src/kernel/runs/runRegistry.ts](../../src/kernel/runs/runRegistry.ts) | `RunView` (`nodeIds`, `lane`, `verb`, `ahead`), `getRuns`, `activeForNode`, `cancelByNode` — what `get_runs` and `run.cancel` read. |
 | [src/commands/defs/queries.ts](../../src/commands/defs/queries.ts) | `graph.get`, `system.status`, `system.snapshot`, `commands.list`. |
 | [src/commands/defs/recipes.ts](../../src/commands/defs/recipes.ts) | `recipes.list` / `apply` / `save` / `delete`, the escalation guard, `hasSummaryMarks`. |
 | [src/kernel/services/recipesStore.ts](../../src/kernel/services/recipesStore.ts) | `Recipe`, the IDB persistence, `applyTemplate`, `templateParams`, `BUILT_IN_RECIPES`, `expandBuiltIn`. |
@@ -491,13 +548,14 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 | [src/plugins/docs-hub/store.ts](../../src/plugins/docs-hub/store.ts) | `getDocsHub` — the indexed groups and entries. |
 | [src/plugins/terminal/ActionsPanel.tsx](../../src/plugins/terminal/ActionsPanel.tsx) | The Actions chip: the ⚡ badge, Undo, `SaveRecipeBar`. |
 | [src/plugins/terminal/commands.ts](../../src/plugins/terminal/commands.ts) | `terminal.read` and the filter commands. |
-| [src/plugins/terminal/store.ts](../../src/plugins/terminal/store.ts) | `channelOf`, `TOPIC_OF_TAG` (`agent` → `api`). |
+| [src/plugins/terminal/store.ts](../../src/plugins/terminal/store.ts) · [log.ts](../../src/plugins/terminal/log.ts) | `termLog` and `channelOf` (re-exported by the store, which the wiring imports); `TOPIC_OF_TAG` (`agent` → `api`) in the log. |
 | [src/plugins/processes/ProcessesView.tsx](../../src/plugins/processes/ProcessesView.tsx) | The "Last actions" tail with the same badge. |
 | [src/plugins/settings/AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx) | Settings → Agent: status, token, the `claude mcp add` snippet, the health check. |
 | [src/plugins/settings/index.ts](../../src/plugins/settings/index.ts) | Registers the `agent` settings section. |
 | [src/commands/defs/debug.ts](../../src/commands/defs/debug.ts) | `debug.toggleHud`, `debug.perf`. |
-| [src/debug/perf.ts](../../src/debug/perf.ts) | `PerfSampler`, `span`, `slowest`. |
-| [src/commands/defs/history.ts](../../src/commands/defs/history.ts) | `history.undo` / `history.redo` — the focused-surface undo the `undo` tool calls. |
+| [src/debug/perf.ts](../../src/debug/perf.ts) | `PerfSampler`, `COUNTERS` (the declared counters), `span`, `slowest`, `totals`, `BUILD`. |
+| [src/commands/defs/history.ts](../../src/commands/defs/history.ts) | `history.undo` / `history.redo { surface? }` — the active-surface undo the `undo` tool calls; the result names the `provider`. |
+| [src/kernel/registry/history.ts](../../src/kernel/registry/history.ts) · [surfaces.ts](../../src/kernel/registry/surfaces.ts) | `focusedHistory`, `historyOf` — how a surface finds its history. |
 | [src/plugins/studio/timeline/commands.ts](../../src/plugins/studio/timeline/commands.ts) | `studio.getTimeline`, `studio.getTransport`. |
 | [docs/handbook/agent-gateway.md](../handbook/agent-gateway.md) | The user-facing page: connecting, the tools, recipes, security. |
 | [docs/handbook/command-catalog.md](../handbook/command-catalog.md) | Every command with its Agent column. |
@@ -506,6 +564,7 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 | [tests/recipes.test.ts](../../tests/recipes.test.ts) | Templating, apply / save / delete, the escalation guard, a legacy recipe replaying through aliases. |
 | [tests/actionLog.test.ts](../../tests/actionLog.test.ts) | The ring, the stable reference, `summarizeParams`. |
 | [tests/history.test.ts](../../tests/history.test.ts) | The IDB adapter, the restart gate, the debounce, identity tracking, project scoping. |
+| [tests/graphView.test.ts](../../tests/graphView.test.ts) · [tests/undoProviders.test.ts](../../tests/undoProviders.test.ts) · [tests/debugPerf.test.ts](../../tests/debugPerf.test.ts) | The derived status with no raw word; undo by surface; `debug.perf` and the declared counters. |
 | [tests/kernelImports.test.ts](../../tests/kernelImports.test.ts) | Pins that the router imports no Tauri and no slice. |
 | [corner-cases.md](../../.claude/skills/bcv-kernel/references/corner-cases.md) | C17, C23, C30. |
 
@@ -518,7 +577,11 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 - **"Check gateway" from the page would always fail** — that is why the probe lives in Rust. Do not add a `fetch` to `127.0.0.1` from the webview.
 - **The Rust side timed out at 30 s but the page never answered.** The page cuts a tool at 25 s; if you see a Rust `TIMEOUT` the page was not listening (still booting, or `stop()` ran). `get_state` again once the splash is gone.
 - **A polling agent floods nothing** — reads bypass the bus. But every `dispatch` is an action-log entry and a Terminal line; do not loop mutations to "watch" state.
-- **`debug.perf` returns zeros.** The sampler runs only while the HUD is on; dispatch `debug.toggleHud { open: true }` first and wait a second.
+- **`debug.perf` returns zeros.** The per-second values need the sampler, which runs only while the HUD is on; dispatch `debug.toggleHud { open: true }` first and wait a second. The `totals` always count.
+- **Waiting for `data.status === "ready"`.** Node data holds no status word, so the wait never ends. Read `mediaReady` (usable bytes) or the derived `status` beside the data.
+- **`BUSY` on a Run or a transcription.** The card already has a live run. Cancel it (`run.cancel { nodeId }`) or wait; generators are never busy.
+- **A run's result is missing from `get_graph`.** The run wrote its outcome on the canvas it started on; if the user switched canvases, look there (`workspace.list`, then `graph.get` after a switch).
+- **`undo` undid the Studio, not the canvas.** It follows the panel the user clicked last. Pass `{ surface }` and read `provider` in the result; a surface's history is looked up through the tab being shown, so naming `canvas` while the Studio tab is up answers with the Studio's history.
 - **`recipes.save` refuses with `SUMMARIZED_PARAMS`.** A captured prompt was longer than 200 characters; the log holds a cut-off copy. Save a range that skips it, or redo the action with a shorter value.
 - **A recipe replayed by an agent stops with `FORBIDDEN` at step k.** The user's log contained a hidden command. Steps 1..k−1 already ran — read `completed`.
 - **Putting a `token` field in a hub event or a snapshot** throws in tests. That is the guard working; route the value through an invoke or drop it.
@@ -551,3 +614,7 @@ Reading it: `busyMs` high with two long tasks says the main thread is JS-bound, 
 - **PendingGuard** — the destructor-driven cleanup that removes a pending call even when the HTTP client disconnects.
 - **history service** — the debounced, serialized persister of the action log and finished runs.
 - **span (perf)** — a named duration the sampler keeps; `debug.perf` lists the slowest of the last ten seconds.
+- **derived status** — the `status`, `lastRun` and `mediaReady` fields `graph.get` adds beside each node's data, computed like the card's pill.
+- **run view** — one run as `get_runs` returns it: status, cards, lane, verb, `ahead` and flags.
+- **active surface** — the panel the user clicked last; `history.undo {}` follows it.
+- **declared counter** — a name in `COUNTERS`; `debug.perf` reports it per second and as a running total.

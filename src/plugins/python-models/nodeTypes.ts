@@ -1,8 +1,9 @@
 /**
- * The plugin's data types and node manifests (PY-3). Three data types —
- * `audio` (a clip's sound), `sound` (audio OR video: what the transcriber
- * takes, so a video connects directly and the plugin inserts the Audio card
- * for you), `transcript` (the words) — and three node types:
+ * The plugin's data types and node manifests. Two data types — `sound`
+ * (audio OR video: what the transcriber takes, so a video connects directly
+ * and the plugin inserts the Audio card for you) and `transcript` (the
+ * words); `audio` (a clip's sound) is core's (src/canvas/dataTypes.ts) — and
+ * three node types:
  *
  *   py.audio       video → audio   the extracted-audio card (its waveform)
  *   py.transcribe  sound → transcript (kernel-owned)   the model card (Run)

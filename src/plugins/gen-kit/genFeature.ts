@@ -780,7 +780,7 @@ function toneFor(picked: boolean, anyPicked: boolean): FlowEdgeData["tone"] {
  * (♥), or still generating — stays as a full column; everything else piles
  * into ONE slot at the column's end (so overlap is structurally impossible).
  * With nothing curated yet and expandUnpicked=false, unused results pile too
- * (that's what Rearrange asks for); expandUnpicked=true spreads everything.
+ * (what re-collapsing a pile asks for); expandUnpicked=true spreads everything.
  */
 export function curateBatch(genId: string, batchId: string, expandUnpicked = false): void {
   const gen = byId(genId);

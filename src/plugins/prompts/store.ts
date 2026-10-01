@@ -164,7 +164,7 @@ export const usePrompts = create<PromptsState>((set, get) => {
         const d = await getDb();
         const all = (await d.getAll("prompts")) as PromptEntry[];
         const map: Record<string, PromptEntry> = {};
-        for (const p of all) map[p.id] = p; // no eager image warm-up: tiles resolve lazily through usePosterUrl (G9)
+        for (const p of all) map[p.id] = p; // no eager image warm-up: tiles resolve lazily through the card media layer
         set({ ready: true, prompts: map });
       })().catch((e: unknown) => {
         initOnce = null; // a failed load is retryable (review M3)
