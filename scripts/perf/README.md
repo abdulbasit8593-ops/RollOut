@@ -12,6 +12,13 @@ rebuild, and they are its gate:
   drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
   Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
   sequence card, goes Canvas → Studio → Canvas and runs a generator (placeholder engine), checking what a person would notice. Every rebuild step runs it.
+- **`zoom-glitch.mjs`**, the GPU-memory probe for long zoom gestures (about 3 min). It opens the 400-card canvas with
+  the panels open, zooms deep in, then runs continuous Ctrl+wheel sweeps (deep → far → deep, no pause, so the moving
+  hint stays on), and reports how far the zoom drifted from the zoom the layer was made at, the share of black in
+  the Inspector and the top bar in every screencast frame, and Chromium's tile-manager out-of-memory signals
+  (`had_enough_memory_to_schedule_tiles_needed_now: false`). Those signals are what made the app's chrome flash
+  black while zooming; they must stay at 0. `--dpr 2` is a 4K screen's pixel count; `--dpr 2.5` / `--dpr 3` check
+  that denser windows keep the hint off (`--inject-css` turns it off by hand for a baseline). Port 5197.
 
 Nothing here touches your real data. The browser gets a **throwaway profile** in the OS temp
 folder (deleted afterwards). The app is served by the scripts' **own Vite servers** (the bench on
@@ -196,6 +203,7 @@ check also keeps every selected card's picture (`out/shots/smoke-selected-<type>
 
 - `canvas-bench.mjs`: the bench (scenarios, summary, JSON, `--assert` / `--check`)
 - `smoke.mjs`: the click-level smoke
+- `zoom-glitch.mjs`: the GPU-memory probe for long zoom gestures (out-of-memory signals must stay at 0)
 - `harness.mjs`: shared by both (own Vite server, throwaway browser, page, input, media, seed)
 - `assert.mjs`: the judge (pure: a run + a profile → verdicts)
 - `thresholds.json`: the gate profiles

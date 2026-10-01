@@ -533,7 +533,16 @@
   keeps every card and arrow in that one layer, dropped `MOVING_HOLD_MS`
   150 ms after the move; only on a GPU - `src/canvas/compositing.ts` asks
   WebGPU's adapter, software compositing keeps re-rastering; the smoke's
-  `moving:*` rows pin it), below the LOD threshold React Flow gets NO
+  `moving:*` rows pin it; THE TILE BUDGET: a will-change layer keeps the
+  raster scale it was made at, so a long zoom-out once held a world-sized
+  layer at its old resolution, Chromium's tile manager ran out of GPU
+  memory and the Inspector / tab strip / docks flashed black - while it is
+  on, a per-frame watch REMAKES the layer (the class off for one frame)
+  once the zoom is `driftFor(windowDevicePx())` times smaller than the
+  layer's zoom (2 on a 4K screen, never under 1.25; zooming IN never
+  remakes it), and the hint never runs on a window denser than
+  `HINT_MAX_DEVICE_PX` (10 Mpx); `scripts/perf/zoom-glitch.mjs` counts the
+  out-of-memory signals of a long zoom sweep - keep them at 0), below the LOD threshold React Flow gets NO
   arrows (`NO_EDGES`) and a tile's ports are plain anchors (`PortAnchors`,
   never a `<Handle>`), a card resolves its clip's blob URL only while HOVERED
   (`useMediaUrl(hovered ? handle : null)`), and the HUD's `busy` cell

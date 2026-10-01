@@ -43,7 +43,8 @@ import { settledView } from "../settledZoom";
 import { perf } from "../../debug/perf";
 import { canvasIndex } from "../../state/canvasIndex";
 import { armCompositingProbe, compositingPath, hintAllowed } from "../compositing";
-import { createMovingHint, worldBox, type MovingHint, type MovingRoot } from "./movingHint";
+import { createMovingHint, driftFor, hintFits, windowDevicePx, worldBox, type MovingHint, type MovingRoot } from "./movingHint";
+import { getRf } from "../rfInstance";
 
 export type Lod = "full" | "low";
 export const LOD_CLASS = "lod-low";
@@ -152,8 +153,10 @@ export function armCanvasRoot(root: () => HTMLElement | null): () => void {
   moving?.dispose();
   const hint = createMovingHint({
     root: () => root() as MovingRoot | null,
-    allowed: () => hintAllowed(compositingPath()),
+    allowed: () => hintAllowed(compositingPath()) && hintFits(windowDevicePx()), // a GPU, and a window no denser than 10 Mpx (movingHint.ts)
     world: () => worldBox(canvasIndex.current().nodes),
+    scale: () => getRf()?.getZoom() ?? null, // the live transform: the drift bound remakes the layer once the zoom-out exceeds the tile budget
+    maxDrift: () => driftFor(windowDevicePx()),
   });
   moving = hint;
   return () => {
