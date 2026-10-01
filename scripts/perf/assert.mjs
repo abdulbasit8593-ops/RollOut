@@ -12,6 +12,18 @@
  *     "ratioOfScenario": "a_pan_fresh", "min": 0.95          ≥ 0.95 × another row of THIS run (same n)
  *     "ratioOfMetric": "deletedThumbs", "min": 1             ≥ 1 × another metric of the SAME row }
  * A profile may `include` other profiles (their rules are added first).
+ *
+ * A profile may also carry `exceptions`: an ACCEPTED miss of one rule, named and reasoned, scoped to
+ * exact modes, sizes and scenarios, with its own accepted limit (and optional `requires`: other
+ * metrics of the same row that must still hold, so the rest of that number cannot drift). A result
+ * that misses its rule but meets an exception passes, marked `accepted: <exception id>`; one that
+ * misses the exception too still fails. An exception lives in the profile that declares it (and the
+ * profiles that include it); the rule itself is unchanged everywhere else. An exception that names a
+ * rule or scenario its profile does not judge, has no limit or no reason (`why`) is refused.
+ *   { "id": "first-cold-open", "rule": "open-cold", "modes": ["prod-headless-dpr1"], "sizes": [100],
+ *     "scenarios": ["e_open_cold"], "metric": "paintedMs", "max": 450,
+ *     "requires": [{ "metric": "mountedMs", "max": 100 }], "why": "…" }
+ *
  * A rule applies to a run when the run's mode is in `modes` (or `modes` is absent). A size the
  * run did not measure is skipped; a scenario or metric the run lacks is a FAILURE (a gate that
  * cannot read its number must not pass). A profile none of whose rules apply to the run fails
@@ -33,6 +45,40 @@ const findRow = (run, n, scenario) => (run?.summary ?? []).find((r) => r.n === n
  * @param files     { "baseline-v2": <results doc> } — what ratioOf names
  * @returns { applied, results: [{ rule, n, scenario, metric, value, limit, pass, note }] }
  */
+/** the exception of `profile` that covers this result, if any (same rule, metric, mode, size and scenario) */
+function exceptionFor(profile, rule, mode, n, scenario) {
+  return (profile.exceptions ?? []).find(
+    (x) =>
+      x.rule === rule.id &&
+      x.metric === rule.metric &&
+      (!x.modes || x.modes.includes(mode)) &&
+      (!x.sizes || x.sizes.includes(n)) &&
+      x.scenarios.includes(scenario),
+  );
+}
+
+/** does `value` (and every `requires` metric of the same row) meet the exception's accepted limits? */
+function meetsException(x, value, row) {
+  if (typeof x.min === "number" && !(value >= x.min)) return false;
+  if (typeof x.max === "number" && !(value <= x.max)) return false;
+  for (const req of x.requires ?? []) {
+    const v = metricOf(row, req.metric);
+    if (typeof v !== "number" || Number.isNaN(v)) return false;
+    if (typeof req.min === "number" && !(v >= req.min)) return false;
+    if (typeof req.max === "number" && !(v <= req.max)) return false;
+  }
+  return true;
+}
+
+/** the accepted limits in words, e.g. "<= 450, mountedMs <= 100" */
+function exceptionLimit(x) {
+  const parts = [];
+  if (typeof x.min === "number") parts.push(`>= ${x.min}`);
+  if (typeof x.max === "number") parts.push(`<= ${x.max}`);
+  for (const q of x.requires ?? []) parts.push(`${q.metric} ${typeof q.min === "number" ? `>= ${q.min}` : `<= ${q.max}`}`);
+  return parts.join(", ");
+}
+
 export function evaluateProfile(profile, run, files = {}) {
   const mode = run.meta.mode;
   const sizes = run.meta.sizes ?? [...new Set((run.summary ?? []).map((r) => r.n))];
@@ -89,13 +135,19 @@ export function evaluateProfile(profile, run, files = {}) {
           refNote = ` × ${rule.ratioOfScenario} ${ov}`;
         }
         const r1 = (v) => Math.round(v * 100) / 100;
+        const judged = [];
         if (typeof rule.min === "number") {
           const limit = r1(rule.min * ref);
-          results.push({ ...base, limit: `>= ${limit}${refNote ? ` (${rule.min}${refNote})` : ""}`, pass: value >= limit });
+          judged.push({ ...base, limit: `>= ${limit}${refNote ? ` (${rule.min}${refNote})` : ""}`, pass: value >= limit });
         }
         if (typeof rule.max === "number") {
           const limit = r1(rule.max * ref);
-          results.push({ ...base, limit: `<= ${limit}${refNote ? ` (${rule.max}${refNote})` : ""}`, pass: value <= limit });
+          judged.push({ ...base, limit: `<= ${limit}${refNote ? ` (${rule.max}${refNote})` : ""}`, pass: value <= limit });
+        }
+        for (const v of judged) {
+          const x = v.pass ? undefined : exceptionFor(profile, rule, mode, n, scenario);
+          if (x && meetsException(x, value, row)) results.push({ ...v, pass: true, accepted: x.id, limit: `${v.limit}; accepted ${exceptionLimit(x)}` });
+          else results.push(v);
         }
       }
     }
@@ -111,18 +163,32 @@ export function resolveProfile(thresholds, name, seen = []) {
   if (!p) throw new Error(`thresholds.json has no profile "${name}" (profiles: ${Object.keys(thresholds.profiles ?? {}).join(", ")})`);
   if (seen.includes(name)) throw new Error(`thresholds.json: profile include cycle ${[...seen, name].join(" -> ")}`);
   const rules = [];
-  for (const inc of p.include ?? []) rules.push(...resolveProfile(thresholds, inc, [...seen, name]).rules);
+  const exceptions = [];
+  for (const inc of p.include ?? []) {
+    const r = resolveProfile(thresholds, inc, [...seen, name]);
+    rules.push(...r.rules);
+    exceptions.push(...r.exceptions);
+  }
   rules.push(...(p.rules ?? []));
-  return { ...p, rules };
+  for (const x of p.exceptions ?? []) {
+    const rule = rules.find((r) => r.id === x.rule && r.metric === x.metric);
+    if (!rule) throw new Error(`thresholds.json: profile "${name}" exception "${x.id}" names no ${x.metric} rule "${x.rule}" of the profile`);
+    if (!Array.isArray(x.scenarios) || x.scenarios.length === 0 || x.scenarios.some((sc) => !rule.scenarios.includes(sc))) throw new Error(`thresholds.json: exception "${x.id}" names a scenario rule "${x.rule}" does not judge`);
+    if (typeof x.min !== "number" && typeof x.max !== "number") throw new Error(`thresholds.json: exception "${x.id}" has no accepted limit`);
+    if (typeof x.why !== "string" || x.why.length < 20) throw new Error(`thresholds.json: exception "${x.id}" needs its reason ("why")`);
+    exceptions.push(x);
+  }
+  return { ...p, rules, exceptions };
 }
 
 /** print the verdicts; returns true when every applicable check passed */
 export function printVerdicts(name, mode, { results }, print = console.log) {
   const failed = results.filter((r) => !r.pass);
-  print(`\nASSERT ${name} on ${mode}: ${results.filter((r) => r.pass && !r.skipped).length} pass, ${failed.length} fail${results.some((r) => r.skipped) ? `, ${results.filter((r) => r.skipped).length} skipped` : ""}`);
+  const accepted = results.filter((r) => r.accepted).length;
+  print(`\nASSERT ${name} on ${mode}: ${results.filter((r) => r.pass && !r.skipped).length} pass${accepted ? ` (${accepted} by an accepted exception)` : ""}, ${failed.length} fail${results.some((r) => r.skipped) ? `, ${results.filter((r) => r.skipped).length} skipped` : ""}`);
   for (const r of results) {
-    const tag = r.skipped ? "skip" : r.pass ? "ok  " : "FAIL";
-    print(`  ${tag} ${String(r.rule).padEnd(14)} N=${String(r.n ?? "-").padEnd(4)} ${String(r.scenario).padEnd(24)} ${String(r.metric).padEnd(20)} ${String(r.value ?? "-").padEnd(10)} ${r.limit ?? ""}${r.note ? `  (${r.note})` : ""}`);
+    const tag = r.skipped ? "skip" : r.accepted ? "acc " : r.pass ? "ok  " : "FAIL";
+    print(`  ${tag} ${String(r.rule).padEnd(14)} N=${String(r.n ?? "-").padEnd(4)} ${String(r.scenario).padEnd(24)} ${String(r.metric).padEnd(20)} ${String(r.value ?? "-").padEnd(10)} ${r.limit ?? ""}${r.accepted ? `  (exception ${r.accepted})` : ""}${r.note ? `  (${r.note})` : ""}`);
   }
   return failed.length === 0;
 }

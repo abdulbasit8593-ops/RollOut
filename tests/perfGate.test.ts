@@ -47,6 +47,31 @@ describe("the judge (assert.mjs)", () => {
     const wrongSize = evaluateProfile(profile, run("prod-headless-dpr1", [{ n: 100, scenario: "a", fps: 9 }], [100]));
     expect(wrongSize.results.some((r) => !r.pass && !r.skipped)).toBe(true);
   });
+  it("an accepted exception passes only its own miss, inside its own limit and its `requires`", () => {
+    const profile = {
+      rules: [{ id: "open", scenarios: ["o", "p"], metric: "paintedMs", max: 350 }],
+      exceptions: [{ id: "first", rule: "open", metric: "paintedMs", modes: ["m"], sizes: [100], scenarios: ["o"], max: 450, requires: [{ metric: "mountedMs", max: 100 }], why: "the first-ever open's GPU warm-up" }],
+    };
+    const rows = (painted: number, mounted: number) => [
+      { n: 100, scenario: "o", metrics: { paintedMs: painted, mountedMs: mounted } },
+      { n: 100, scenario: "p", metrics: { paintedMs: painted, mountedMs: mounted } },
+    ];
+    const v = evaluateProfile(profile, run("m", rows(408, 88), [100]));
+    expect(v.results.map((r) => [r.scenario, r.pass, r.accepted ?? null])).toEqual([["o", true, "first"], ["p", false, null]]); // only the named scenario
+    expect(evaluateProfile(profile, run("m", rows(460, 88), [100])).results[0].pass).toBe(false); // beyond the accepted limit
+    expect(evaluateProfile(profile, run("m", rows(408, 140), [100])).results[0].pass).toBe(false); // the mount drifted: `requires` fails it
+    expect(evaluateProfile(profile, run("other", rows(408, 88), [100])).results[0].pass).toBe(false); // another mode is not covered
+    expect(evaluateProfile(profile, run("m", rows(300, 88), [100])).results[0].accepted).toBeUndefined(); // a pass needs no exception
+  });
+  it("an exception that names no rule / scenario of its profile, has no limit or no reason is refused", () => {
+    const rule = { id: "r", scenarios: ["s"], metric: "fps", min: 55 };
+    const t = (x: Record<string, unknown>): Thresholds => ({ profiles: { p: { rules: [rule], exceptions: [{ id: "x", rule: "r", metric: "fps", scenarios: ["s"], min: 25, why: "a reason long enough", ...x } as never] } } });
+    expect(() => resolveProfile(t({}), "p")).not.toThrow();
+    expect(() => resolveProfile(t({ rule: "nope" }), "p")).toThrow(/names no/);
+    expect(() => resolveProfile(t({ scenarios: ["other"] }), "p")).toThrow(/scenario/);
+    expect(() => resolveProfile(t({ min: undefined }), "p")).toThrow(/no accepted limit/);
+    expect(() => resolveProfile(t({ why: "" }), "p")).toThrow(/reason/);
+  });
   it("includes resolve (the included rules first); an include cycle is refused; an unknown profile throws", () => {
     const t: Thresholds = { profiles: { a: { rules: [{ id: "a1", scenarios: ["s"], metric: "fps", min: 1 }] }, b: { include: ["a"], rules: [{ id: "b1", scenarios: ["s"], metric: "fps", min: 1 }] }, c: { include: ["d"] }, d: { include: ["c"] } } };
     expect(resolveProfile(t, "b").rules.map((r) => r.id)).toEqual(["a1", "b1"]);
@@ -112,6 +137,29 @@ describe("release acceptance (profile A, out/release.json)", () => {
       const v = evaluateProfile(resolveProfile(thresholds, "A"), r, files);
       expect(v.applied, r.meta.mode).toBeGreaterThan(0);
       expect(v.results.filter((x) => x.skipped || x.note).map((x) => `${r.meta.mode} N=${x.n} ${x.scenario} ${x.metric}: ${x.note ?? "skipped"}`)).toEqual([]);
+    }
+  });
+  it("A passes release.json, and only by its two accepted exceptions; R alone still names those misses", () => {
+    const accepted: string[] = [];
+    for (const r of release.runs) {
+      const v = evaluateProfile(resolveProfile(thresholds, "A"), r, files);
+      expect(v.results.filter((x) => !x.pass).map((x) => `${r.meta.mode} N=${x.n} ${x.scenario} ${x.metric}`), r.meta.mode).toEqual([]);
+      for (const x of v.results) if (x.accepted) accepted.push(`${x.accepted} ${r.meta.mode} N=${x.n} ${x.scenario}`);
+    }
+    expect(accepted.sort()).toEqual([
+      "first-ever-cold-open prod-headless-dpr1 N=100 e_open_cold",
+      "software-raster-full-pane-pan prod-headless-dpr2-nogpu N=100 g_pan_z035_full",
+      "software-raster-full-pane-pan prod-headless-dpr2-nogpu N=400 g_pan_z035_full",
+    ]);
+    const rMisses = release.runs.flatMap((r) => evaluateProfile(resolveProfile(thresholds, "R"), r, files).results.filter((x) => !x.pass).map((x) => `${r.meta.mode} N=${x.n} ${x.scenario}`));
+    expect(rMisses.sort()).toEqual(["prod-headless-dpr1 N=100 e_open_cold", "prod-headless-dpr2-nogpu N=100 g_pan_z035_full", "prod-headless-dpr2-nogpu N=400 g_pan_z035_full"]);
+  });
+  it("the exceptions loosen no frame-rate rule of a GPU mode, and only profile A carries any", () => {
+    const withExceptions = Object.entries(thresholds.profiles).filter(([, p]) => (p.exceptions ?? []).length > 0).map(([n]) => n);
+    expect(withExceptions).toEqual(["A"]);
+    for (const x of resolveProfile(thresholds, "A").exceptions) {
+      if (x.metric === "fps") expect(x.modes, x.id).toEqual(["prod-headless-dpr2-nogpu"]);
+      else expect([x.id, x.metric, x.scenarios, x.sizes, x.requires?.map((q) => q.metric)]).toEqual(["first-ever-cold-open", "paintedMs", ["e_open_cold"], [100], ["mountedMs"]]);
     }
   });
 });

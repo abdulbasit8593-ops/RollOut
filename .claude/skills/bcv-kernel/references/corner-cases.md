@@ -29,8 +29,9 @@ throttle ~10/s; terminal never logs per-change events.
 **C10 Physical pixels** — Tauri drop coords ÷ `devicePixelRatio` (platform.ts:83-85).
 **C11 HTML5 DnD is dead** in-app on Windows — new drags are pointer-based
 (dockDrag pattern).
-**C12 Placeholder kind lie** — assets are born `kind:"video"`, corrected in
-`enqueueProbe`; never hand-build asset placeholders.
+**C12 Placeholder kind lie** — a dropped file's card is born with
+`kind: kindFromName(name) ?? "video"` and `needsProbe: true`; the probe reads it
+as that kind and its settle writes the facts; never hand-build asset placeholders.
 **C13 Posters are shared** — canvas duplication shares keys; deleting a canvas never
 deletes posters; any future GC ref-counts across canvas+library+prompts+studio first.
 **C14 Ephemeral browser files** die on reload — provenance/handles tolerate dead

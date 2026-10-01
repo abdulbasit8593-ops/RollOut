@@ -11,10 +11,24 @@ export interface GateRule {
   ratioOfScenario?: string;
   ratioOfMetric?: string;
 }
+/** an accepted miss of one rule: scoped to exact modes / sizes / scenarios, with its own limit and its reason */
+export interface GateException {
+  id: string;
+  rule: string;
+  metric: string;
+  modes?: string[];
+  sizes?: number[];
+  scenarios: string[];
+  min?: number;
+  max?: number;
+  requires?: { metric: string; min?: number; max?: number }[];
+  why: string;
+}
 export interface GateProfile {
   about?: string;
   include?: string[];
   rules?: GateRule[];
+  exceptions?: GateException[];
 }
 export interface Thresholds {
   about?: string;
@@ -39,9 +53,11 @@ export interface Verdict {
   limit: string | null;
   pass: boolean;
   skipped?: boolean;
+  /** the id of the accepted exception this result passed by */
+  accepted?: string;
   note?: string;
 }
 export function metricOf(row: SummaryRow | undefined, metric: string): unknown;
 export function evaluateProfile(profile: GateProfile, run: BenchRun, files?: Record<string, { runs?: BenchRun[] }>): { applied: number; results: Verdict[] };
-export function resolveProfile(thresholds: Thresholds, name: string, seen?: string[]): GateProfile & { rules: GateRule[] };
+export function resolveProfile(thresholds: Thresholds, name: string, seen?: string[]): GateProfile & { rules: GateRule[]; exceptions: GateException[] };
 export function printVerdicts(name: string, mode: string, verdict: { results: Verdict[] }, print?: (line: string) => void): boolean;

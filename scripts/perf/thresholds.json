@@ -108,7 +108,12 @@
   "A": {
    "about": "A (release acceptance): profile R plus the rows of C7 (the one-write open), M8 (the Inspector clock) and C8 (a hidden tab keeps its size), judged on one file holding the four modes (prod DPR 1, prod DPR 2, prod DPR 2 --no-gpu, dev DPR 1) at N = 100 and 400, seed v2: out/release.json.",
    "include": ["R", "C7", "M8", "C8"],
-   "rules": []
+   "rules": [],
+   "exceptions_about": "The two ACCEPTED misses of the release acceptance (owner-approved; recorded as Decisions rows in docs/architecture/16-shortcuts-tests-and-styling.md). Each is scoped to the exact mode, size and scenario that misses, with its own accepted limit; every other rule, and every rule of every GPU mode, stays exactly as profile R states it. assert.mjs marks a result that passes by one of them `acc` (exception <id>).",
+   "exceptions": [
+    { "id": "software-raster-full-pane-pan", "rule": "software-raster", "modes": ["prod-headless-dpr2-nogpu"], "sizes": [100, 400], "scenarios": ["g_pan_z035_full"], "metric": "fps", "min": 25, "why": "Software raster only (a WebView2 that fell back to software drawing; the owner's machine composites on its GPU): the zoomed-out full-pane pan at DPR 2 runs 26-28 fps against 55. The dot grid alone holds that pane near 27 fps; hiding it was rejected as a visible change for 43-46 fps that still misses, and the one structural lever (a composited layer) makes software compositing slower, so the moving hint is off there. Every other software-raster scenario holds 55-60 fps." },
+    { "id": "first-ever-cold-open", "rule": "open-cold", "modes": ["prod-headless-dpr1"], "sizes": [100], "scenarios": ["e_open_cold"], "metric": "paintedMs", "max": 450, "requires": [{ "metric": "mountedMs", "max": 100 }], "why": "The browser profile's first-ever canvas open (the release run's first scenario) paints in 260-408 ms against 350: GPU first-draw frames of 120-133 ms with no script (shader compiles on a fresh profile). The mount is steady at 80-88 ms, which `requires` keeps under 100 ms; the N=400 release cold open paints in 130 ms." }
+   ]
   },
   "R": {
    "about": "R (the renderer switch) and, through profile A, release acceptance:the display ceiling everywhere, release build. Pans >= 150 fps (N=100: 155), p95 <= 7 ms, lag <= 20 ms, no long task; zoom and sweeps >= 145 fps with no frame over 25 ms; zoomed-out pans >= 145 fps; fit-all >= 135 fps p95 <= 13 ms; cold open <= 350 ms, warm <= 150 ms; no hover blank; drag p95 <= 8 ms; a live generator or a playing Inspector still >= 145 fps; software raster at DPR 2 >= 55 fps; dev fit-all >= 95 fps with no task over 100 ms.",

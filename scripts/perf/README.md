@@ -156,6 +156,22 @@ profile that checks nothing fails too. Profiles: `A` (release acceptance: `R` pl
 `C1`, `C2a`, `C2b`, `C3`, `C5`, `C7`, `C8`, `M3`, `M8`, `F2a`, `F2b`, `F3`, `L1`, and `no-regress`.
 `out/baseline-v2.json` is HEAD before the rebuild (seed v2, the four modes, N = 100 and 400).
 
+A profile may also carry **`exceptions`**: an accepted miss of ONE rule, named, reasoned (`why`)
+and scoped to the exact modes, sizes and scenarios that miss, with its own accepted limit and
+optional `requires` (other metrics of the same row that must still hold). A result that misses
+the rule but meets the exception passes, printed `acc` with the exception's id; beyond the
+exception it still fails. The rule itself is unchanged everywhere else, so profile `R` alone
+still names the miss. Only profile `A` carries exceptions, and none loosens a frame-rate rule
+of a GPU mode (tests/perfGate.test.ts pins both):
+
+| Exception | Scope | Accepted | Why |
+| --- | --- | --- | --- |
+| `software-raster-full-pane-pan` | `prod-headless-dpr2-nogpu`, N = 100 and 400, `g_pan_z035_full` fps | ≥ 25 (rule: ≥ 55; measured 26.3 / 28.3) | Software raster only: a WebView2 that fell back to software drawing. The owner's machine composites on its GPU (148-158 fps there). The dot grid alone holds that pane near 27 fps; hiding it was rejected as a visible change for 43-46 fps that still misses, and a composited layer makes software compositing slower. Every other software-raster scenario holds 55-60 fps. |
+| `first-ever-cold-open` | `prod-headless-dpr1`, N = 100, `e_open_cold` paintedMs | ≤ 450 and `mountedMs` ≤ 100 (rule: ≤ 350; measured 408, re-samples 260 / 304 / 408) | The browser profile's first-ever canvas open is the release run's first scenario: GPU first-draw frames of 120-133 ms with no script (shader compiles on a fresh profile). The mount is steady at 80-88 ms; the N = 400 cold open paints in 130 ms. |
+
+`node scripts/perf/canvas-bench.mjs --check scripts/perf/out/release.json --assert A` passes
+(188 checks, 3 of them by these exceptions).
+
 ## The smoke's checks
 
 | Check | Pass when |
@@ -211,4 +227,4 @@ check also keeps every selected card's picture (`out/shots/smoke-selected-<type>
 - `page-bench.js`: injected into every page (sampler, long tasks, LoAF, open / paint / hover probes, card pickers, the raw blob-store key helpers)
 - `seed-page.js`: the dev-only seeding through the app's own modules (seed v2)
 - `vite.perf.config.mjs`: the app's `vite.config.ts` + the port (`BCV_PERF_PORT`), its own cache dir (`BCV_PERF_CACHE`), no HMR / watcher
-- `out/<tag>.json`: results (kept: `baseline.json` is the first bench (seed 1, Edge 153); `baseline-v2.json` the rebuild's reference: HEAD before the rebuild, seed v2, the four modes, N = 100 and 400; `repro-seed1.json` the same harness on seed 1, proving it reproduces `baseline.json`; `release.json` the release acceptance run (step A): the four modes, N = 100 and 400, seed v2, judged by profile `A`); `out/media/`, `out/shots/` (hover crops as PNG, page pictures as JPEG: a full-page PNG at DPR 2 is big enough to close the DevTools socket), `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)
+- `out/<tag>.json`: results (kept: `baseline.json` is the first bench (seed 1, Edge 153); `baseline-v2.json` the rebuild's reference: HEAD before the rebuild, seed v2, the four modes, N = 100 and 400; `repro-seed1.json` the same harness on seed 1, proving it reproduces `baseline.json`; `release.json` the release acceptance run: the four modes, N = 100 and 400, seed v2, judged by profile `A`; every other `out/*.json` — a step's own run, a `-verify` re-run, an experiment — stays untracked by `scripts/perf/.gitignore`); `out/media/`, `out/shots/` (hover crops as PNG, page pictures as JPEG: a full-page PNG at DPR 2 is big enough to close the DevTools socket), `out/*.cpuprofile`, `out/*.trace.json`, `out/smoke.json`: generated (git-ignored)
