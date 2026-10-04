@@ -12,6 +12,9 @@ rebuild, and they are its gate:
   drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
   Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
   sequence card, goes Canvas → Studio → Canvas and runs a generator (placeholder engine), checking what a person would notice. Every rebuild step runs it.
+- **`shift-probe.mjs`**, the Shift-click probe (about 1 min). It opens a 100-card canvas and adds cards to a
+  selection with Shift + click the way a hand does it: perfectly still, with 2 px of movement between the press and
+  the release, and on a card inside the dashed group box. Every case must keep the selection. Port 5196.
 - **`zoom-glitch.mjs`**, the GPU-memory probe for long zoom gestures (about 3 min). It opens the 400-card canvas with
   the panels open, zooms deep in, then runs continuous Ctrl+wheel sweeps (deep → far → deep, no pause, so the moving
   hint stays on), and reports how far the zoom drifted from the zoom the layer was made at, the share of black in
@@ -220,6 +223,7 @@ check also keeps every selected card's picture (`out/shots/smoke-selected-<type>
 - `canvas-bench.mjs`: the bench (scenarios, summary, JSON, `--assert` / `--check`)
 - `smoke.mjs`: the click-level smoke
 - `zoom-glitch.mjs`: the GPU-memory probe for long zoom gestures (out-of-memory signals must stay at 0)
+- `shift-probe.mjs`: the Shift-click probe (every case keeps the selection)
 - `harness.mjs`: shared by both (own Vite server, throwaway browser, page, input, media, seed)
 - `assert.mjs`: the judge (pure: a run + a profile → verdicts)
 - `thresholds.json`: the gate profiles

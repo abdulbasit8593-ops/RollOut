@@ -34,6 +34,11 @@ export const RF_STATIC: Readonly<Partial<ReactFlowProps<Node, Edge>>> = Object.f
   deleteKeyCode: null,
   panActivationKeyCode: null,
   multiSelectionKeyCode: "Shift",
+  // React Flow's own default makes Shift ALSO its rubber-band key: a Shift press anywhere — on a card too — starts a box,
+  // and the box's first pointer move (0 px allowed while the key is down) clears the selection and keeps only what the
+  // tiny box touches. A hand never clicks without moving a pixel, so Shift + click "randomly" dropped the selection
+  // (scripts/perf/shift-probe.mjs: 2 px of movement). The box is the left drag on the empty pane (selectionOnDrag).
+  selectionKeyCode: null,
   // a card never takes focus: a focused card's `:focus { outline: none }` hid the selection ring
   nodesFocusable: false,
   // the renderer (rebuild step R): only the cards and arrows in view are mounted. Every card has a declared box and

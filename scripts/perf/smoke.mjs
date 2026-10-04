@@ -914,10 +914,18 @@ async function rightClick(p) {
   await sleep(250);
   return S("takeMenu()");
 }
-/** a click with the Shift key held down the way a person does it (React Flow reads the key; the handler reads shiftKey) */
-async function shiftClick(p) {
+/** a click with the Shift key held down the way a person does it (React Flow reads the key; the handler reads shiftKey);
+ *  `jitter` px of pointer movement between the press and the release, as a real hand makes */
+async function shiftClick(p, jitter = 0) {
   await H.key("Shift", { code: "ShiftLeft", vk: 16, modifiers: MOD_SHIFT, up: false });
-  await H.click(p, MOD_SHIFT);
+  if (!jitter) await H.click(p, MOD_SHIFT);
+  else {
+    const q = { x: p.x + jitter, y: p.y + Math.ceil(jitter / 2) };
+    await H.mouseMove(p);
+    await H.mouseDown(p, MOD_SHIFT);
+    await H.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: q.x, y: q.y, button: "left", buttons: 1, modifiers: MOD_SHIFT });
+    await H.mouseUp(q, MOD_SHIFT);
+  }
   await H.key("Shift", { code: "ShiftLeft", vk: 16, modifiers: 0, down: false });
   await sleep(300);
 }
@@ -946,6 +954,11 @@ async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
   await shiftClick(await H.bench(`safePoint(${JSON.stringify(a)})`));
   const one = await selectedIds();
   record("shift", "removes", JSON.stringify(one) === JSON.stringify([b]), `selected after a second Shift-click on the first: ${one.join(", ") || "none"}`);
+  // the same with a hand's 2 px of movement between the press and the release (Shift is not React Flow's rubber-band key,
+  // so the press never starts a box that clears the selection)
+  await shiftClick(await H.bench(`safePoint(${JSON.stringify(a)})`), 2);
+  const jittered = await selectedIds();
+  record("shift", "jitter-adds", JSON.stringify(jittered) === JSON.stringify([a, b].sort()), `selected after a Shift-click that moved 2 px: ${jittered.join(", ") || "none"}`);
   await neutral();
 
   // the other half of box:no-group-rect: a rubber band over SEVERAL cards keeps React Flow's dashed group box

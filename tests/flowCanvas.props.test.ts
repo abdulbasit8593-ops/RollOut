@@ -98,6 +98,11 @@ describe("RF_STATIC (module constants and module handlers)", () => {
     expect(RF_STATIC.disableKeyboardA11y).toBe(true);
     expect(RF_STATIC.onSelectionEnd).toBe(handlers.onSelectionEnd);
   });
+
+  it("Shift adds to the selection and is NOT React Flow's rubber-band key (a Shift press on a card that moved a pixel cleared the selection)", () => {
+    expect(RF_STATIC.multiSelectionKeyCode).toBe("Shift");
+    expect(RF_STATIC.selectionKeyCode).toBeNull();
+  });
 });
 
 describe("toolProps", () => {
