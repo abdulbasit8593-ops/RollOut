@@ -2,6 +2,11 @@
 
 This file is the only place history lives. The documentation (`docs/architecture/`, `docs/handbook/`, every plugin's `docs/index.md`) describes the program as it is, with no dates or phases.
 
+## Shift-click keeps the selection; the release build finds the Python environment (2026-10-04)
+
+- **Shift + click no longer drops the selection at random.** React Flow, by default, also used Shift as its rubber-band key: holding Shift turned a press on a card into the start of a selection box, and the box's first pointer movement (even 1 px, which every hand makes during a click) cleared the selection and kept only the card under the pointer. Shift is now only "add to the selection"; the rubber band is the left drag on the empty canvas, as before. `scripts/perf/shift-probe.mjs` checks Shift-clicks that move 2 px, and the smoke gained the same row.
+- **The Transcribe card runs in the release build.** A release build looks for the Python environment only beside its own program file, so the release build in `src-tauri/target/release` said "no Python environment" although `src-tauri/python/.venv` was set up. `scripts/setup-python.mjs` now also links the environment into that folder (a junction: the same files, nothing copied).
+
 ## No black flashes while zooming; the docs describe the rebuilt canvas (2026-10-01)
 
 - **The app's chrome no longer flashes black while you zoom.** While the view moves, the canvas is one GPU layer, and a GPU layer keeps the resolution it was made at. One long pinch from close-up to far out therefore asked the graphics card to hold a canvas-sized picture at its old, high resolution, the card ran out of memory, and Chromium dropped the Inspector's, the tab strip's and the docks' pictures for a moment. Now the layer is remade at the current zoom whenever a zoom-out goes past what four 4K screens of memory hold (2× on a 4K screen), and on screens denser than 10 megapixels the canvas skips the one-layer trick altogether. Measured with 400 cards: out-of-memory signals 197 → 0. The cost is one slightly heavier frame when a single gesture zooms out more than 2×.

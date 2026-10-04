@@ -14,12 +14,18 @@
  * treats 2.x+cpu and 2.x+cu126 as the same version and would keep the CPU one,
  * so the script uninstalls torch / torchaudio first.
  *
+ * A RELEASE build looks for the venv only beside its own exe (never outside
+ * its folder), so the script also links this venv into the repo's release
+ * folder: src-tauri/target/release/python/.venv (a junction on Windows, a
+ * symlink elsewhere; the same files, nothing copied). An installed MSI still
+ * needs its own venv beside the exe, or PYTHON_WORKER_EXE.
+ *
  * The first transcription downloads the Whisper model (~3 GB for large-v3,
  * ~1.6 GB for large-v3-turbo) into the HuggingFace cache; Demucs downloads
  * htdemucs (~80 MB) on first use.
  */
 import { execSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
@@ -64,4 +70,25 @@ const r = spawnSync(venvPy, ["-c", "import faster_whisper, sys; print('faster-wh
 process.stdout.write(r.stdout + r.stderr);
 if (cuda && !/cuda available: True/.test(r.stdout)) console.warn("!! torch does not see a CUDA GPU — check the NVIDIA driver (nvidia-smi); the worker will run on the CPU.");
 if (!cuda && /cuda available: False/.test(r.stdout)) console.log("   (an NVIDIA GPU? re-run with --cuda for the CUDA torch — large-v3 is 10x faster on it)");
+linkForReleaseBuild();
 console.log(`== ready: ${venvPy}\n   Restart the app — the Processes tab lists python-worker, and the Transcribe node can run.`);
+
+/** the repo's release exe (src-tauri/target/release) looks only beside itself: link the venv there */
+function linkForReleaseBuild() {
+  const relPython = join(root, "src-tauri", "target", "release", "python");
+  const link = join(relPython, ".venv");
+  let exists = false;
+  try {
+    lstatSync(link);
+    exists = true;
+  } catch {
+    /* no link yet */
+  }
+  if (exists) {
+    console.log(`== the release build already sees a venv at ${link}`);
+    return;
+  }
+  mkdirSync(relPython, { recursive: true });
+  symlinkSync(venv, link, win ? "junction" : "dir");
+  console.log(`== linked ${link} -> ${venv} (what a release build of this repo runs)`);
+}
