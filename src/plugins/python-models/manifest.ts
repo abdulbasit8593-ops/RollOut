@@ -21,7 +21,7 @@ export const manifest: PluginManifest = {
   contributes: {
     commands: [...PY_COMMAND_NAMES],
     settings: [
-      { key: "model", type: "enum", options: ["auto", "large-v3", "large-v3-turbo", "medium", "small", "base"], label: "Whisper model", description: "The default for new Transcribe cards: auto (large-v3 on a CUDA GPU, large-v3-turbo on a CPU), large-v3, large-v3-turbo, medium, small, base. A card's own setting overrides it. The first run of a model downloads it (large-v3 is about 3 GB).", default: "auto" },
+      { key: "model", type: "enum", options: ["auto", "parakeet", "large-v3", "large-v3-turbo", "medium", "small", "base"], label: "Speech model", description: "The default for new Transcribe cards: auto (NVIDIA Parakeet-TDT v3 — fast, 25 European languages; Whisper large-v3 when the card asks for a language Parakeet does not know), parakeet, large-v3, large-v3-turbo, medium, small, base. A card's own setting overrides it. The first run of a model downloads it (Parakeet about 2.5 GB, large-v3 about 3 GB).", default: "auto" },
       { key: "separateVocals", type: "enum", options: ["auto", "on", "off"], label: "Separate vocals (Demucs)", description: "The default for new cards: auto (separate when Demucs is installed — best for songs), on, off.", default: "auto" },
     ],
     inspectorSections: [{ id: "py-audio", title: "Audio", tab: "adjust", order: 5 }],

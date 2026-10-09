@@ -265,7 +265,7 @@ const NAMES: Record<string, [string, string]> = {
   a2: ["~Media card", "~Media card"],
   a3: ["~Media card", "~Media card"],
   p1: ["~Audio", "~Audio"],
-  p2: ["~Transcribe (Whisper)", "~Transcribe (Whisper)"], // a generator that puts out neither image nor video names its type (F4)
+  p2: ["~Transcribe", "~Transcribe"], // a generator that puts out neither image nor video names its type (F4)
   p3: ["~Result", "~Result"],
   p4: ["Words", "Words"],
   s1: ["Sequence 01", "Sequence 01"],

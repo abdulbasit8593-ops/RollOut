@@ -20,9 +20,9 @@
  * symlink elsewhere; the same files, nothing copied). An installed MSI still
  * needs its own venv beside the exe, or PYTHON_WORKER_EXE.
  *
- * The first transcription downloads the Whisper model (~3 GB for large-v3,
- * ~1.6 GB for large-v3-turbo) into the HuggingFace cache; Demucs downloads
- * htdemucs (~80 MB) on first use.
+ * The first transcription downloads the model into the HuggingFace cache
+ * (Parakeet ~2.5 GB — the default; Whisper large-v3 ~3 GB, large-v3-turbo
+ * ~1.6 GB); Demucs downloads htdemucs (~80 MB) on first use.
  */
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
@@ -65,8 +65,19 @@ if (cuda) {
 }
 console.log("== installing the requirements");
 execSync(`"${venvPy}" -m pip install -r "${join(pyDir, "requirements.txt")}"`, { stdio: "inherit" });
+// ONNX Runtime (Parakeet): the GPU build cannot share the venv with the CPU build, so exactly one is installed.
+// The GPU build is made for CUDA 13 and finds its libraries in the nvidia-* pip packages (the app's worker preloads
+// them; nothing on the machine's PATH matters) — they are about 1.5 GB more.
+spawnSync(venvPy, ["-m", "pip", "uninstall", "-y", "onnxruntime", "onnxruntime-gpu"], { stdio: "ignore" });
+if (cuda) {
+  console.log("== installing ONNX Runtime for the GPU (Parakeet) with its CUDA 13 libraries");
+  execSync(`"${venvPy}" -m pip install onnxruntime-gpu nvidia-cuda-runtime nvidia-cublas nvidia-cudnn-cu13 nvidia-cufft nvidia-curand nvidia-cuda-nvrtc`, { stdio: "inherit" });
+} else {
+  console.log("== installing ONNX Runtime for the CPU (Parakeet)");
+  execSync(`"${venvPy}" -m pip install onnxruntime`, { stdio: "inherit" });
+}
 console.log("== checking the worker starts");
-const r = spawnSync(venvPy, ["-c", "import faster_whisper, sys; print('faster-whisper', faster_whisper.__version__); import importlib; print('demucs', bool(importlib.util.find_spec('demucs'))); import torch; print('torch', torch.__version__, 'cuda available:', torch.cuda.is_available())"], { encoding: "utf8" });
+const r = spawnSync(venvPy, ["-c", "import faster_whisper, sys; print('faster-whisper', faster_whisper.__version__); import importlib; print('demucs', bool(importlib.util.find_spec('demucs'))); import onnx_asr, onnxruntime; onnxruntime.preload_dlls() if hasattr(onnxruntime, 'preload_dlls') else None; print('onnx-asr', onnx_asr.__version__, 'onnxruntime', onnxruntime.__version__, 'providers', onnxruntime.get_available_providers()); import torch; print('torch', torch.__version__, 'cuda available:', torch.cuda.is_available())"], { encoding: "utf8" });
 process.stdout.write(r.stdout + r.stderr);
 if (cuda && !/cuda available: True/.test(r.stdout)) console.warn("!! torch does not see a CUDA GPU — check the NVIDIA driver (nvidia-smi); the worker will run on the CPU.");
 if (!cuda && /cuda available: False/.test(r.stdout)) console.log("   (an NVIDIA GPU? re-run with --cuda for the CUDA torch — large-v3 is 10x faster on it)");

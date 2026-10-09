@@ -135,7 +135,7 @@ describe("the python cards declare their card", () => {
     expect(m.ui.badges).toEqual(["note"]);
     expect([m.ui.component, m.ui.still]).toEqual(["TranscribeLive", "TranscribeStill"]);
     // its title: an empty generator that puts out neither image nor video names its type (never "Untitled image generator")
-    expect(displayName({ id: "t", type: "py.transcribe", data: {} })).toEqual({ text: "Transcribe (Whisper)", derived: true });
+    expect(displayName({ id: "t", type: "py.transcribe", data: {} })).toEqual({ text: "Transcribe", derived: true });
   });
 
   it("py.transcript: today's box through the width rule (320 wide, the picture at most 1.2x, the 64 px strip added, the bar inside); a video card", () => {
@@ -292,7 +292,7 @@ describe("the tiers", () => {
     expect(still).toContain("Idle");
     expect(still).toContain("Connect a video; its Audio card appears");
     expect(still).toContain('data-label="Model"');
-    expect(still).toContain("Auto — best for this machine");
+    expect(still).toContain("Auto — Parakeet, Whisper for other languages");
     expect(still).not.toMatch(/<select|<button/);
     expect(still).toMatch(/py-tx-run is-off/);
   });

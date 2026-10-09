@@ -29,14 +29,16 @@ Kinds
                → {language, languageProb, durationSec, model, device,
                   vocalsSeparated, words:[{text,start,end,prob}], segments:[…]}
 
-The model: faster-whisper (CTranslate2) — `large-v3` by default, with word
-timestamps; a laptop without CUDA runs it int8 on the CPU (slow but exact);
-`auto` picks `large-v3` on CUDA and `large-v3-turbo` on a CPU. Songs: when
-Demucs is installed (requirements.txt) the vocals are separated first
+The models: NVIDIA Parakeet-TDT 0.6B v3 (`parakeet`, the default — 25 European
+languages, word timestamps, through onnx-asr on ONNX Runtime: CUDA when the
+pip CUDA libraries are there, else the CPU; long audio is cut at silences by
+Silero VAD) and faster-whisper (CTranslate2) — `large-v3` with word
+timestamps, `large-v3-turbo`, medium / small / base. `auto` picks Parakeet
+unless the asked language is one it does not know (Urdu, Hindi, Arabic,
+Japanese, Korean, Chinese, Turkish ...): then large-v3 on CUDA, turbo on a CPU.
+Songs: when Demucs is installed (or asked for), the vocals are separated first
 (htdemucs) so the lyrics are transcribed without the instruments —
-`separateVocals: "auto"` runs it whenever Demucs imports, "on" / "off" force it.
-Audio comes straight out of the video file through PyAV (faster-whisper's own
-decoder) — no ffmpeg on the machine is needed.
+either model then reads the vocal stem.
 
 Heavy imports (torch, faster_whisper, demucs) happen INSIDE the task, so the
 worker says hello in milliseconds and a missing package fails ONE task with an
@@ -65,7 +67,7 @@ import time
 import traceback
 from typing import Any, Callable, Dict, Optional
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 WORKER_ID = "python-worker"
 KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe"]
 # the kinds that run on the LIGHT runner thread (never queued behind a transcription)
@@ -195,6 +197,13 @@ _MODEL_REPOS: Dict[str, str] = {
 }
 _MODEL_BYTES: Dict[str, float] = {"tiny": 75e6, "tiny.en": 75e6, "base": 145e6, "base.en": 145e6, "small": 484e6, "small.en": 484e6, "medium": 1.53e9, "medium.en": 1.53e9, "large-v3": 3.09e9, "large": 3.09e9, "large-v3-turbo": 1.62e9, "turbo": 1.62e9}
 
+PARAKEET = "parakeet"
+PARAKEET_ONNX = "nemo-parakeet-tdt-0.6b-v3"  # onnx-asr's name (istupakov/parakeet-tdt-0.6b-v3-onnx on the Hub)
+PARAKEET_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+PARAKEET_BYTES = 2.55e9  # encoder weights 2.44 GB + the decoder / joint + the vocabulary
+# the 25 languages Parakeet-TDT v3 was trained on (ISO 639-1); anything else goes to Whisper
+PARAKEET_LANGS = {"bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"}
+
 
 def _hf_hub_dir() -> str:
     return os.environ.get("HF_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"), "hub")
@@ -202,7 +211,7 @@ def _hf_hub_dir() -> str:
 
 def _model_cache_bytes(model_name: str) -> float:
     """bytes of the model already on disk, half-downloaded files included — the download's progress"""
-    repo = _MODEL_REPOS.get(model_name)
+    repo = PARAKEET_REPO if model_name == PARAKEET else _MODEL_REPOS.get(model_name)
     if not repo:
         return 0.0
     root = os.path.join(_hf_hub_dir(), "models--" + repo.replace("/", "--"))
@@ -217,7 +226,7 @@ def _model_cache_bytes(model_name: str) -> float:
 
 
 def _load_note(model_name: str, device: str) -> Callable[[float], str]:
-    expected = _MODEL_BYTES.get(model_name, 0.0)
+    expected = PARAKEET_BYTES if model_name == PARAKEET else _MODEL_BYTES.get(model_name, 0.0)
 
     def note(secs: float) -> str:
         have = _model_cache_bytes(model_name)
@@ -230,7 +239,9 @@ def _load_note(model_name: str, device: str) -> Callable[[float], str]:
 
 def _arm_cuda_dlls() -> None:
     """CTranslate2 (faster-whisper) loads cuBLAS / cuDNN itself; on Windows the DLLs it wants ship inside the
-    CUDA torch wheel (torch/lib) — put that folder where LoadLibrary looks BEFORE the model loads."""
+    CUDA torch wheel (torch/lib) — put that folder where LoadLibrary looks BEFORE the model loads. ONNX Runtime
+    (Parakeet) wants its own CUDA generation's libraries: `preload_dlls` finds them in the nvidia-* pip packages
+    the setup script installs with --cuda (nothing on the machine's PATH is needed)."""
     if os.name != "nt":
         return
     try:
@@ -240,6 +251,13 @@ def _arm_cuda_dlls() -> None:
         if os.path.isdir(lib):
             os.add_dll_directory(lib)
             os.environ["PATH"] = lib + os.pathsep + os.environ.get("PATH", "")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import onnxruntime as ort  # type: ignore
+
+        if hasattr(ort, "preload_dlls"):
+            ort.preload_dlls()
     except Exception:  # noqa: BLE001
         pass
 
@@ -289,13 +307,23 @@ def _cuda() -> Dict[str, Any]:
         return {"available": False, "device": None, "torch": None}
 
 
+def _onnx_cuda() -> bool:
+    """ONNX Runtime can run on the GPU here (the GPU build with its CUDA libraries) — what Parakeet uses"""
+    try:
+        import onnxruntime as ort  # type: ignore
+
+        return "CUDAExecutionProvider" in ort.get_available_providers()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _cached_models() -> list:
     """the faster-whisper models already downloaded (HuggingFace cache) — the first run of a model downloads ~3 GB for large-v3"""
     found = []
     try:
         home = os.path.join(os.path.expanduser("~"), ".cache", "huggingface", "hub")
         for name in os.listdir(home):
-            if "whisper" in name.lower():
+            if "whisper" in name.lower() or "parakeet" in name.lower():
                 found.append(name.replace("models--", "").replace("--", "/"))
     except Exception:
         pass
@@ -306,6 +334,8 @@ def kind_py_info(task: Task) -> Dict[str, Any]:
     return {
         "python": sys.version.split()[0],
         "fasterWhisper": _has("faster_whisper"),
+        "onnxAsr": _has("onnx_asr"),
+        "onnxCuda": _onnx_cuda(),
         "demucs": _has("demucs"),
         "cuda": _cuda(),
         "cachedModels": _cached_models(),
@@ -428,9 +458,12 @@ def kind_peaks(task: Task) -> Dict[str, Any]:
         return {"peaks": [round(float(v), 4) for v in peaks], "durationSec": duration, "hasAudio": True}
 
 
-def _pick_model(requested: str, cuda: bool) -> str:
+def _pick_model(requested: str, cuda: bool, language: Optional[str]) -> str:
+    """auto = Parakeet, unless the asked language is one Parakeet does not know (then Whisper: large-v3 on CUDA)"""
     if requested and requested != "auto":
         return requested
+    if language is None or language in PARAKEET_LANGS:
+        return PARAKEET
     return "large-v3" if cuda else "large-v3-turbo"
 
 
@@ -472,32 +505,120 @@ def _whisper_model(WhisperModel: Any, model_name: str, device: str, compute: str
     return model
 
 
+def _parakeet_model(cuda: bool) -> Any:
+    """the loaded Parakeet (onnx-asr) kept between tasks, as the Whisper model is; CUDA first, the CPU when it refuses"""
+    import onnx_asr  # type: ignore
+    import onnxruntime as ort  # type: ignore
+
+    key = f"{PARAKEET}|{'cuda' if cuda else 'cpu'}"
+    if _MODEL_CACHE.get("key") == key:
+        return _MODEL_CACHE["model"], _MODEL_CACHE["device"]
+    _MODEL_CACHE.clear()
+    so = ort.SessionOptions()
+    so.log_severity_level = 3  # ORT's own warnings (memcpy nodes, provider fallbacks) are noise on stderr
+    so.intra_op_num_threads = THREADS
+    tries = [["CUDAExecutionProvider", "CPUExecutionProvider"], ["CPUExecutionProvider"]] if cuda else [["CPUExecutionProvider"]]
+    last: Optional[Exception] = None
+    for providers in tries:
+        try:
+            model = onnx_asr.load_model(PARAKEET_ONNX, providers=providers, sess_options=so)
+            device = "cuda" if providers[0] == "CUDAExecutionProvider" else "cpu"
+            _MODEL_CACHE.update({"key": key, "model": model, "device": device, "vad": onnx_asr.load_vad("silero")})
+            return model, device
+        except Exception as e:  # noqa: BLE001
+            last = e
+            log("warn", f"python-worker: Parakeet could not start on {providers[0]} ({str(e)[:200]}) — trying the next")
+    raise RuntimeError(f"Parakeet could not be loaded: {last}")
+
+
+def _words_from_tokens(tokens: list, stamps: list, offset: float, seg_end: float) -> list:
+    """onnx-asr gives SentencePiece tokens (a leading space = a new word) with their START times: join them into words;
+    a word ends where the next word starts (the segment's end for the last one), never later than 2 s after it began"""
+    words: list = []
+    for tok, t in zip(tokens, stamps):
+        start = offset + float(t)
+        if tok.startswith(" ") or tok.startswith("\u2581") or not words:
+            text = tok.strip().lstrip("\u2581")
+            if not text:
+                continue
+            words.append({"text": text, "start": round(start, 3), "end": round(start, 3)})
+        else:
+            words[-1]["text"] += tok.strip()
+    for i, w in enumerate(words):
+        nxt = words[i + 1]["start"] if i + 1 < len(words) else seg_end
+        w["end"] = round(max(w["start"] + 0.04, min(nxt, w["start"] + 2.0)), 3)
+    return words
+
+
+def _transcribe_parakeet(audio: Any, task: Task, cuda: bool, language: Optional[str]) -> Dict[str, Any]:
+    """Parakeet-TDT v3 through onnx-asr: Silero VAD cuts the audio at silences (the model takes ~20 s pieces),
+    each piece is recognized with token timestamps, the tokens become words, the pieces become the segments"""
+    task.progress(2, f"loading Parakeet on {'cuda' if cuda else 'cpu'}")
+    t0 = time.time()
+    with _ticking(task, 3, _load_note(PARAKEET, "cuda" if cuda else "cpu")):
+        model, device = _parakeet_model(cuda)
+    log("debug", f"python-worker: Parakeet loaded in {time.time() - t0:.1f}s on {device}")
+    task.check()
+    duration = float(len(audio)) / 16000.0
+    task.progress(35, "transcribing (Parakeet)")
+    words: list = []
+    segments: list = []
+    vad = _MODEL_CACHE["vad"]
+    # speech_pad keeps the first consonant; a long monologue is still cut (max 25 s) so the model never sees more than it can hold
+    rec = model.with_vad(vad, max_speech_duration_s=25, min_silence_duration_ms=300, speech_pad_ms=120).with_timestamps()
+    for seg in rec.recognize(audio, sample_rate=16000):
+        task.check()
+        text = (seg.text or "").strip()
+        if not text:
+            continue
+        segments.append({"start": round(float(seg.start), 3), "end": round(float(seg.end), 3), "text": text})
+        words.extend(_words_from_tokens(list(seg.tokens or []), list(seg.timestamps or []), float(seg.start), float(seg.end)))
+        if duration > 0:
+            task.progress(35 + 60 * min(1.0, float(seg.end) / duration), f"{len(words)} words · {float(seg.end):.1f}s of {duration:.1f}s")
+    task.progress(98, "done")
+    return {
+        "language": language or "auto",
+        "durationSec": round(duration, 3),
+        "model": PARAKEET,
+        "device": device,
+        "words": words,
+        "segments": segments,
+    }
+
+
 def kind_transcribe(task: Task) -> Dict[str, Any]:
     p = task.payload
     path = str(p.get("path", ""))
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
-    try:
-        from faster_whisper import WhisperModel  # type: ignore
-    except Exception as e:  # noqa: BLE001
-        raise RuntimeError(f"faster-whisper is not installed in the worker's Python ({e}) — run scripts/setup-python.mjs") from e
     cuda = _cuda()["available"]
     device = str(p.get("device") or "auto")
     if device == "auto":
         device = "cuda" if cuda else "cpu"
     compute = str(p.get("computeType") or ("float16" if device == "cuda" else "int8"))
-    model_name = _pick_model(str(p.get("model") or "auto"), device == "cuda")
     language = p.get("language") or None
     if language == "auto":
         language = None
+    model_name = _pick_model(str(p.get("model") or "auto"), device == "cuda", language)
     want_vocals = str(p.get("separateVocals") or "auto")
-
     _arm_cuda_dlls()
-    task.progress(2, f"loading {model_name} on {device} ({compute})")
-    t0 = time.time()
-    with _ticking(task, 3, _load_note(model_name, device)):
-        model = _whisper_model(WhisperModel, model_name, device, compute)
-    log("debug", f"python-worker: {model_name} loaded in {time.time() - t0:.1f}s on {device}/{compute}")
+
+    model = None
+    if model_name == PARAKEET:
+        if not _has("onnx_asr"):
+            raise RuntimeError("onnx-asr is not installed in the worker's Python — run scripts/setup-python.mjs (or pick a Whisper model)")
+        if language is not None and language not in PARAKEET_LANGS:
+            raise RuntimeError(f"Parakeet does not know {language!r} — pick Whisper (large-v3) for it, or Auto")
+    else:
+        try:
+            from faster_whisper import WhisperModel  # type: ignore
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(f"faster-whisper is not installed in the worker's Python ({e}) — run scripts/setup-python.mjs") from e
+        task.progress(2, f"loading {model_name} on {device} ({compute})")
+        t0 = time.time()
+        with _ticking(task, 3, _load_note(model_name, device)):
+            model = _whisper_model(WhisperModel, model_name, device, compute)
+        log("debug", f"python-worker: {model_name} loaded in {time.time() - t0:.1f}s on {device}/{compute}")
     task.check()
 
     audio = None
@@ -511,6 +632,11 @@ def kind_transcribe(task: Task) -> Dict[str, Any]:
         audio = _load_audio(path, task)
     duration = float(len(audio)) / 16000.0
     task.check()
+
+    if model_name == PARAKEET:
+        out = _transcribe_parakeet(audio, task, device == "cuda", language)
+        out["vocalsSeparated"] = vocals_separated
+        return out
 
     task.progress(35, "transcribing")
     segments_iter, info = model.transcribe(

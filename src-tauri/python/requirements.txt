@@ -1,6 +1,11 @@
 # The Python model worker of B-Roll Canvas (src-tauri/python/worker/broll_worker.py).
 # Install into src-tauri/python/.venv with `node scripts/setup-python.mjs`.
 #
+# onnx-asr runs NVIDIA Parakeet-TDT 0.6B v3 (the default speech model: 25 languages, word timestamps)
+# on ONNX Runtime; `[hub]` downloads the model from Hugging Face on the first run (about 2.5 GB).
+# The runtime itself is chosen by the setup script: onnxruntime-gpu (+ the CUDA 13 pip libraries)
+# with --cuda, else onnxruntime — the two packages cannot be installed together.
+onnx-asr[hub]>=0.12
 # faster-whisper: Whisper on CTranslate2 — word timestamps, int8 on a CPU, float16 on CUDA.
 # PyAV comes with it and decodes the VIDEO file's audio directly (no ffmpeg on the machine).
 faster-whisper>=1.1.0

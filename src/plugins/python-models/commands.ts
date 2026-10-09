@@ -102,7 +102,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "addNode",
       title: "Add a model card",
-      description: "Add a Transcribe (Whisper) card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released).",
+      description: "Add a Transcribe card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released).",
       params: z.object({ type: z.enum([NODE_TRANSCRIBE, NODE_AUDIO]).describe("py.transcribe | py.audio"), pos: z.object({ x: z.number(), y: z.number() }).optional().describe("flow position; default: the screen centre (as the generators)") }),
       result: z.object({ nodeId: z.string() }),
       undo: "internal",

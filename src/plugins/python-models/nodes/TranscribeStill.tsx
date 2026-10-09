@@ -18,7 +18,7 @@
 import type { NodeRunView } from "../../../kernel/runs/nodeView";
 import type { BodyProps } from "../../../canvas/shell/types";
 
-export const MODEL_LABEL: Readonly<Record<string, string>> = { auto: "Auto — best for this machine", "large-v3": "large-v3 — best quality", "large-v3-turbo": "large-v3-turbo — fast on a CPU", medium: "medium", small: "small", base: "base — fastest" };
+export const MODEL_LABEL: Readonly<Record<string, string>> = { auto: "Auto — Parakeet, Whisper for other languages", parakeet: "Parakeet v3 (NVIDIA) — fast, 25 languages", "large-v3": "Whisper large-v3 — any language", "large-v3-turbo": "Whisper large-v3-turbo — fast on a CPU", medium: "Whisper medium", small: "Whisper small", base: "Whisper base — fastest" };
 export const LANGUAGE_LABEL: Readonly<Record<string, string>> = { auto: "Auto-detect", en: "English", ur: "Urdu", hi: "Hindi", ar: "Arabic", es: "Spanish", fr: "French", de: "German", it: "Italian", pt: "Portuguese", tr: "Turkish", ru: "Russian", ja: "Japanese", ko: "Korean", zh: "Chinese" };
 export const VOCAL_LABEL: Readonly<Record<string, string>> = { auto: "Auto — separate when Demucs is installed", on: "Separate first (songs)", off: "Keep the mix" };
 

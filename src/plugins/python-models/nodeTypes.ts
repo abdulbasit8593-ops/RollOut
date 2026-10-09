@@ -34,7 +34,8 @@ export const PY_DATA_TYPES: DataTypeManifest[] = [
 export const TRANSCRIPT_W = 320;
 export const WORD_STRIP_H = 64;
 
-export const WHISPER_MODELS = ["auto", "large-v3", "large-v3-turbo", "medium", "small", "base"] as const;
+/** the speech models a Transcribe card offers: Parakeet (NVIDIA, the default through "auto") and the Whisper sizes */
+export const WHISPER_MODELS = ["auto", "parakeet", "large-v3", "large-v3-turbo", "medium", "small", "base"] as const;
 export const LANGUAGES = ["auto", "en", "ur", "hi", "ar", "es", "fr", "de", "it", "pt", "tr", "ru", "ja", "ko", "zh"] as const;
 export const VOCALS = ["auto", "on", "off"] as const;
 
@@ -65,13 +66,13 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
   },
   {
     id: NODE_TRANSCRIBE,
-    name: "Transcribe (Whisper)",
+    name: "Transcribe",
     category: "generators",
     ports: [NOTE_IN, { id: "in", dataType: "sound", direction: "in", capacity: 1, label: "Audio or video" }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Transcript", system: true }],
     defaultInPort: "in",
     defaults: { model: "auto", language: "auto", separateVocals: "auto" },
     agent: {
-      description: "Transcribes the connected audio (or video) word by word on this computer through the Python worker: Whisper (faster-whisper, word timestamps) with Demucs vocal separation for songs. Run it with gen.run (or py.transcribe); the result is a py.transcript card to its right.",
+      description: "Transcribes the connected audio (or video) word by word on this computer through the Python worker: NVIDIA Parakeet-TDT v3 by default (25 languages, word timestamps), Whisper large-v3 for the languages Parakeet does not know (auto decides from data.language), Demucs vocal separation for songs. Run it with gen.run (or py.transcribe); the result is a captions card (py.transcript) to its right.",
       paramsHint: `data.model (${WHISPER_MODELS.join("|")}), data.language (${LANGUAGES.join("|")}), data.separateVocals (${VOCALS.join("|")}) — set with py.setParams.`,
     },
     ui: {
