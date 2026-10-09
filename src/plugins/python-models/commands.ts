@@ -24,6 +24,7 @@ import { isTauri } from "../../platform/platform";
 import { getWorkerClient } from "../../worker/wiring";
 import { displayName } from "../../canvas/displayName";
 import { createNode } from "../../canvas/createNode";
+import { getRf } from "../../canvas/rfInstance";
 import { newId } from "../../utils/ids";
 import type { FlowEdgeData } from "../../types";
 import { LANGUAGES, NODE_AUDIO, NODE_TRANSCRIBE, NODE_TRANSCRIPT, VOCALS, WHISPER_MODELS } from "./nodeTypes";
@@ -102,7 +103,7 @@ export function registerPyCommands(ctx: PluginContext): void {
       name: "addNode",
       title: "Add a model card",
       description: "Add a Transcribe (Whisper) card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released).",
-      params: z.object({ type: z.enum([NODE_TRANSCRIBE, NODE_AUDIO]).describe("py.transcribe | py.audio"), pos: z.object({ x: z.number(), y: z.number() }).optional().describe("flow position; default: near the top-left of the graph") }),
+      params: z.object({ type: z.enum([NODE_TRANSCRIBE, NODE_AUDIO]).describe("py.transcribe | py.audio"), pos: z.object({ x: z.number(), y: z.number() }).optional().describe("flow position; default: the screen centre (as the generators)") }),
       result: z.object({ nodeId: z.string() }),
       undo: "internal",
       availableWhen: "canvasOpen",
@@ -111,7 +112,8 @@ export function registerPyCommands(ctx: PluginContext): void {
     ({ type, pos }) => {
       if (!getNodeType(type)) throw new KernelError("NOT_FOUND", `The node type ${type} is not registered.`, "");
       const cs = canvasStore.getState();
-      const at = pos ?? { x: Math.min(0, ...cs.nodes.map((n) => n.position.x)) - 340, y: Math.min(0, ...cs.nodes.map((n) => n.position.y)) };
+      // the dock's click lands the card where the generators land: the middle of the screen (a drag passes its own pos)
+      const at = pos ?? getRf()?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 0, y: 0 };
       const node = createNode(type, at, {}, { selected: true }); // the manifest's defaults and its declared box
       cs.snapshot();
       cs.mutate((d) => ({ nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node], edges: d.edges }), { snapshot: false });

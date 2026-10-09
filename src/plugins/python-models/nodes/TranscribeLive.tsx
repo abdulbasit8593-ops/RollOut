@@ -3,7 +3,10 @@
  * inside the 300x220 box that never reflows between states, in the still
  * body's metrics (TranscribeStill.tsx):
  *
- *   three fields   model / language / vocals — each a `py.setParams` (I18);
+ *   three fields   model / language / vocals — each a button that opens the
+ *                  shell's popover with the choices (ChoiceMenu; never a native
+ *                  <select>: the browser's popup drew outside the theme and got
+ *                  clipped by the card); a pick is a `py.setParams` (I18);
  *                  disabled while the card has a live run
  *   status line    the worker's progress note, the failure's reason, the done
  *                  summary or the next step (transcribeStatusLine)
@@ -15,47 +18,69 @@
  * The shell draws the box, the header with the status pill, the note badge and
  * the ports; the source fact is `facts.inputConnected` (the graph index).
  */
+import { useRef } from "react";
+import { ChevronDown } from "lucide-react";
 import { run } from "../../../commands/ui";
 import type { LiveBodyProps } from "../../../canvas/shell/types";
+import { ChoiceMenu } from "../../../canvas/shell/ChoiceMenu";
 import { LANGUAGES, VOCALS, WHISPER_MODELS } from "../nodeTypes";
 import { LANGUAGE_LABEL, MODEL_LABEL, sourceChip, transcribeFields, transcribeStatusLine, VOCAL_LABEL } from "./TranscribeStill";
 
+type Field = "model" | "language" | "separateVocals";
+
 interface FieldProps {
+  field: Field;
   label: string;
   title: string;
   value: string;
   options: readonly string[];
   labels: Readonly<Record<string, string>>;
   disabled: boolean;
-  onChange: (v: string) => void;
-  setEditing: (on: boolean) => void;
+  open: (field: Field, anchor: HTMLElement, options: readonly string[], labels: Readonly<Record<string, string>>, value: string) => void;
 }
 
-function Field({ label, title, value, options, labels, disabled, onChange, setEditing }: FieldProps) {
+function FieldButton({ field, label, title, value, options, labels, disabled, open }: FieldProps) {
   return (
-    <label className="py-tx-row py-tx-field" data-label={label} title={title}>
-      <select className="nodrag" value={value} disabled={disabled} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {labels[o] ?? o}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="py-tx-row py-tx-field" data-label={label} title={title}>
+      <button className="py-tx-choice nodrag" disabled={disabled} onClick={(e) => open(field, e.currentTarget, options, labels, value)}>
+        <span className="py-tx-choice-text">{labels[value] ?? value}</span>
+        <ChevronDown size={12} aria-hidden />
+      </button>
+    </div>
   );
 }
 
-export function TranscribeLive({ id, data, facts, status, setEditing }: LiveBodyProps) {
+export function TranscribeLive({ id, data, facts, status, popover }: LiveBodyProps) {
   const f = transcribeFields(data);
   const connected = facts.inputConnected;
   const busy = status.live;
   const line = transcribeStatusLine(status, connected);
   const patch = (p: Record<string, string>) => void run("py.setParams", { nodeId: id, patch: p });
+  const openField = useRef<Field | null>(null);
+  /** open the choices under the field's button (a second press on the same field closes them) */
+  const open: FieldProps["open"] = (field, anchor, options, labels, value) => {
+    if (popover.isOpen && openField.current === field) {
+      popover.close();
+      return;
+    }
+    openField.current = field;
+    popover.open(anchor, (close) => (
+      <ChoiceMenu
+        items={options}
+        current={value}
+        label={(v) => labels[v] ?? v}
+        onPick={(v) => {
+          patch({ [field]: v });
+          close();
+        }}
+      />
+    ));
+  };
   return (
     <div className="py-tx">
-      <Field label="Model" title="Whisper model — large-v3 is the best; turbo is much faster on a CPU" value={f.model} options={WHISPER_MODELS} labels={MODEL_LABEL} disabled={busy} onChange={(v) => patch({ model: v })} setEditing={setEditing} />
-      <Field label="Language" title="The spoken language — Auto detects it" value={f.language} options={LANGUAGES} labels={LANGUAGE_LABEL} disabled={busy} onChange={(v) => patch({ language: v })} setEditing={setEditing} />
-      <Field label="Vocals" title="Separate the vocals from the music before transcribing (Demucs) — the difference for songs" value={f.separateVocals} options={VOCALS} labels={VOCAL_LABEL} disabled={busy} onChange={(v) => patch({ separateVocals: v })} setEditing={setEditing} />
+      <FieldButton field="model" label="Model" title="The speech model — Parakeet is the default; Whisper large-v3 for languages it does not know" value={f.model} options={WHISPER_MODELS} labels={MODEL_LABEL} disabled={busy} open={open} />
+      <FieldButton field="language" label="Language" title="The spoken language — Auto detects it" value={f.language} options={LANGUAGES} labels={LANGUAGE_LABEL} disabled={busy} open={open} />
+      <FieldButton field="separateVocals" label="Vocals" title="Separate the vocals from the music before transcribing (Demucs) — the difference for songs" value={f.separateVocals} options={VOCALS} labels={VOCAL_LABEL} disabled={busy} open={open} />
       <div className="py-tx-status" data-tone={line.tone} title={line.text}>
         {line.text}
       </div>

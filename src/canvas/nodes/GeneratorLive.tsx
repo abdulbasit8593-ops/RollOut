@@ -28,22 +28,10 @@ import { useApp } from "../../state/appStore";
 import { ASPECTS, clampDuration, cycleBatch, durationsOf, imageModelViews, videoModelViews, videoRefsAllowed } from "../../plugins/gen-kit/catalog";
 import { hasCommand, run } from "../../commands/ui";
 import { ModelPicker } from "../ModelPicker";
+import { ChoiceMenu } from "../shell/ChoiceMenu";
 import { generatorKind, generatorSettings, promptPlaceholder, referencesLabel } from "./generatorSettings";
 
 type Menu = "model" | "duration" | "aspect" | "mention";
-
-/** A popover's list of choices (the aspect and duration menus). */
-function ChoiceMenu<T extends string | number>({ items, current, label, onPick }: { items: readonly T[]; current: T; label: (v: T) => string; onPick: (v: T) => void }) {
-  return (
-    <div className="mini-menu">
-      {items.map((v) => (
-        <button key={String(v)} className={v === current ? "on" : ""} onClick={() => onPick(v)}>
-          {label(v)}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }: LiveBodyProps) {
   const s = generatorSettings(generatorKind(manifest), data);
@@ -232,10 +220,7 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
           <button
             className="pill-btn"
             title={`Reference mode — click to switch (references: ${refsHint})`}
-            onClick={() => {
-              patch({ mode: s.mode === "frames" ? "ingredients" : "frames" });
-              useApp.getState().setLibOpen("canvas", true);
-            }}
+            onClick={() => patch({ mode: s.mode === "frames" ? "ingredients" : "frames" }) /* the mode alone: never opens a panel */}
           >
             <Layers size={12} /> {s.mode === "frames" ? "Frames" : "Ingredients"}
           </button>

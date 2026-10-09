@@ -3003,10 +3003,12 @@ body.has-canvas-timeline .dock { display: none; }
 .py-tx-row { position: relative; z-index: 0; flex: none; box-sizing: border-box; height: 26px; margin: 0; padding: 0 10px 0 79px; font-size: 11px; line-height: 26px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .py-tx-row::before { content: attr(data-label); position: absolute; left: 0; top: 0; width: 62px; font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
 .py-tx-row::after { content: ""; position: absolute; left: 70px; right: 0; top: 0; bottom: 0; z-index: -1; box-sizing: border-box; background: var(--bg-well); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.py-tx-field select { position: absolute; left: 70px; right: 0; top: 0; width: calc(100% - 70px); height: 26px; box-sizing: border-box; margin: 0; padding: 0 10px 0 9px; appearance: none; -webkit-appearance: none; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: var(--radius-sm); font: inherit; font-size: 11px; outline: 0; cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-.py-tx-field select:hover { border-color: var(--border-strong); }
-.py-tx-field select:focus { border-color: var(--accent-55); }
-.py-tx-field select:disabled { opacity: 0.55; cursor: default; }
+/* a field is a BUTTON that opens the shell's popover (ChoiceMenu) — never a native <select> (its popup drew outside the theme) */
+.py-tx-choice { position: absolute; left: 70px; right: 0; top: 0; width: calc(100% - 70px); height: 26px; box-sizing: border-box; margin: 0; padding: 0 8px 0 9px; display: flex; align-items: center; gap: 6px; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: var(--radius-sm); font: inherit; font-size: 11px; text-align: left; outline: 0; cursor: pointer; }
+.py-tx-choice-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.py-tx-choice > svg { flex: none; color: var(--text-dim); }
+.py-tx-choice:hover { border-color: var(--border-strong); }
+.py-tx-choice:disabled { opacity: 0.55; cursor: default; }
 .py-tx-status { flex: none; height: 34px; margin-top: 2px; padding-top: 5px; border-top: 1px solid var(--border); font-size: 11px; line-height: 14px; color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .py-tx-status[data-tone="ok"] { color: var(--ok); }
 .py-tx-status[data-tone="warn"] { color: var(--warn); }

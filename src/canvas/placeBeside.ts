@@ -22,8 +22,14 @@ export interface BesideSpec {
   origin?: "uploaded";
 }
 
+export interface BesideOpts {
+  /** make the new card the selection (default true); false keeps the selection where it is — a screenshot must not pull the Inspector off the clip */
+  select?: boolean;
+}
+
 /** the id of the new card, or null when the source card is not on the open canvas */
-export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec): string | null {
+export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec, opts: BesideOpts = {}): string | null {
+  const select = opts.select !== false;
   const cs = canvasStore.getState();
   const src = cs.nodes.find((n) => n.id === sourceNodeId);
   if (!src) return null;
@@ -44,7 +50,7 @@ export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec): string
       ...(spec.provider ? { provider: spec.provider } : {}),
       ...(spec.origin ? { origin: spec.origin } : {}),
     },
-    { selected: true },
+    { selected: select },
   );
   const size = (n: typeof src, key: "width" | "height", fb: number) => (n.measured?.[key] as number | undefined) ?? (typeof n[key] === "number" ? (n[key] as number) : fb);
   const sw = size(src, "width", 200);
@@ -65,7 +71,7 @@ export function placeAssetBeside(sourceNodeId: string, spec: BesideSpec): string
   cs.mutate(
     (d) => ({
       edges: d.edges,
-      nodes: [...d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { ...card, position: { x, y: src.position.y } }],
+      nodes: [...(select ? d.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)) : d.nodes), { ...card, position: { x, y: src.position.y } }],
     }),
     { snapshot: false },
   );

@@ -265,7 +265,7 @@ describe("the tiers", () => {
     expect(still).toContain("The app closed before this finished. Run again.");
     expect(still).not.toMatch(/py-tx-run is-off/);
     const live = renderCard(byId("t"), { selected: true });
-    expect(live).toContain("<select");
+    expect(live.match(/py-tx-choice nodrag"(?![^>]*disabled)/g)).toHaveLength(3); // three popover fields (never a native select), unlocked
     expect(live).toMatch(/<button class="py-tx-run nodrag"(?![^>]*disabled)/);
     expect(live).not.toContain("py-tx-cancel");
   });
@@ -281,7 +281,8 @@ describe("the tiers", () => {
     expect(live).toContain("segment 12");
     expect(live).toMatch(/<button class="py-tx-run nodrag"[^>]*disabled/);
     expect(live).toContain("py-tx-cancel");
-    expect(live.match(/<select[^>]*disabled/g)).toHaveLength(3);
+    expect(live.match(/py-tx-choice nodrag" disabled/g)).toHaveLength(3); // the three fields locked while the run is live
+    expect(live).not.toContain("<select");
     expect(renderCard(byId("t"))).toMatch(/py-tx-run is-off/);
   });
 

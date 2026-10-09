@@ -66,7 +66,8 @@ export async function screenshotNode(nodeId: string): Promise<ScreenshotResult> 
   const blobKey = `shot:${newId("shot")}`;
   await storePicture({ sourceKey: blobKey, bytes: blob }); // a screenshot card's picture is itself: stored once, its thumbnail made off the main thread
   const name = displayName(like, (id) => canvasStore.getState().nodes.find((n) => n.id === id)).text;
-  const newNodeId = placeAssetBeside(nodeId, { kind: "image", name: `${name} · frame ${fmtTime(atSec)}`, blobKey, width: v.videoWidth, height: v.videoHeight, avgColor });
+  // beside the clip, NOT selected: the selection (and so the Inspector) stays on the clip being watched
+  const newNodeId = placeAssetBeside(nodeId, { kind: "image", name: `${name} · frame ${fmtTime(atSec)}`, blobKey, width: v.videoWidth, height: v.videoHeight, avgColor }, { select: false });
   if (!newNodeId) throw new KernelError("NOT_FOUND", "The clip left the canvas while the frame was captured.", "");
   return { newNodeId, width: v.videoWidth, height: v.videoHeight, atSec };
 }

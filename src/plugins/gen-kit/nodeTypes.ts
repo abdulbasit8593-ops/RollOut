@@ -43,6 +43,9 @@ function generatorCard(kind: "image" | "video", ports: Record<string, PortUi>): 
     // no pill: a generator is never a run's node (its runs name the result cards), so Run stays clickable; the chips say "2 running"
     status: { pill: "none" },
     badges: ["note"],
+    // interactive only once SELECTED (or while its prompt is being edited): a hovered generator stays a still card, so
+    // passing the pointer over it never grows a text box under it (the typing cursor) or any other control
+    liveOn: ["select", "edit"],
     ...(Object.keys(ports).length ? { ports } : {}),
   };
 }
