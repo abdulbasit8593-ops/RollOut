@@ -7,11 +7,17 @@
  * used as the worker. Run once; re-run after editing requirements.txt.
  *
  *   node scripts/setup-python.mjs            # CPU torch (works everywhere, slow for large-v3)
- *   node scripts/setup-python.mjs --cuda     # NVIDIA GPU: the CUDA 12.6 torch wheels (cu126)
- *   node scripts/setup-python.mjs --cuda=cu130   # a newer CUDA index (driver 580+)
+ *   node scripts/setup-python.mjs --cuda     # NVIDIA GPU: the CUDA 13 torch wheels (cu130, driver 580+)
+ *   node scripts/setup-python.mjs --cuda=cu126   # the CUDA 12.6 index (an older driver) — Parakeet then runs on the CPU
+ *
+ * ONE CUDA generation per venv: onnxruntime-gpu (Parakeet) is built for CUDA 13
+ * and torch must match it, because cudnn64_9.dll ships in both torch/lib and
+ * the nvidia-cudnn pip package and Windows loads that name once per process —
+ * a CUDA 12 torch beside the CUDA 13 ONNX Runtime made the loader refuse the
+ * second cuDNN's helper DLLs with "Entry Point Not Found" boxes (2026-10-11).
  *
  * Re-running with --cuda on a venv that already has the CPU torch works: pip
- * treats 2.x+cpu and 2.x+cu126 as the same version and would keep the CPU one,
+ * treats 2.x+cpu and 2.x+cu130 as the same version and would keep the CPU one,
  * so the script uninstalls torch / torchaudio first.
  *
  * A RELEASE build looks for the venv only beside its own exe (never outside
@@ -35,7 +41,7 @@ const venv = join(pyDir, ".venv");
 const win = process.platform === "win32";
 const venvPy = win ? join(venv, "Scripts", "python.exe") : join(venv, "bin", "python");
 const cudaArg = process.argv.find((a) => a === "--cuda" || a.startsWith("--cuda="));
-const cuda = cudaArg ? (cudaArg.includes("=") ? cudaArg.split("=")[1] : "cu126") : null;
+const cuda = cudaArg ? (cudaArg.includes("=") ? cudaArg.split("=")[1] : "cu130") : null;
 
 /** the first interpreter that answers: the Windows launcher, then python3 / python */
 function findPython() {
@@ -67,7 +73,8 @@ console.log("== installing the requirements");
 execSync(`"${venvPy}" -m pip install -r "${join(pyDir, "requirements.txt")}"`, { stdio: "inherit" });
 // ONNX Runtime (Parakeet): the GPU build cannot share the venv with the CPU build, so exactly one is installed.
 // The GPU build is made for CUDA 13 and finds its libraries in the nvidia-* pip packages (the app's worker preloads
-// them; nothing on the machine's PATH matters) — they are about 1.5 GB more.
+// them; nothing on the machine's PATH matters) — they are about 1.5 GB more. The worker preloads every one of them
+// EXCEPT cuDNN when torch carries its own (the cu130 torch does): one cuDNN per process.
 spawnSync(venvPy, ["-m", "pip", "uninstall", "-y", "onnxruntime", "onnxruntime-gpu"], { stdio: "ignore" });
 if (cuda) {
   console.log("== installing ONNX Runtime for the GPU (Parakeet) with its CUDA 13 libraries");

@@ -214,10 +214,12 @@ The table holds no list of a worker's kinds: routing reads the hello (a comment 
 
 **Spawning.** `tokio::process::Command` with stdin, stdout and stderr piped, `PYTHONUNBUFFERED=1` and `PYTHONIOENCODING=utf-8` in the environment, and on Windows the creation flags `CREATE_NO_WINDOW` (no black console flashing per spawn in a release build) and `BELOW_NORMAL_PRIORITY_CLASS` (a model saturating every core never starves the page; a venv launcher's child inherits the class). The row goes to `starting` and the page gets `spawned {workerId, pid, restarts}`.
 
+**The lines.** Both pipes are read as BYTES and decoded lossily (`next_lossy_line`: `read_until` a newline, drop NUL bytes, `from_utf8_lossy`): ONNX Runtime writes its Windows log lines to stderr as UTF-16, and tokio's `lines()` answered such a line with an error that the old loops took for the end of the stream — nobody drained stderr any more, the pipe filled, and the worker blocked forever on its next write (a transcription that never progressed). Now a line that is not UTF-8 is still a line; only a read of zero bytes is EOF.
+
 **The loop.** Three helper tasks and one `select!`:
 
 ```text
- stderr ──▶ a 40-line tail ring                (the honest "why" when it crashes)
+ stderr ──▶ a 40-line tail ring, read lossily  (the honest "why" when it crashes)
  stdin  ◀── its own writer task                (a full pipe can never block the watchdog)
  select! {
    a stdout line   → heartbeat: last_beat = now; if flagged unresponsive → "responsive"
@@ -225,7 +227,7 @@ The table holds no list of a worker's kinds: routing reads the hello (a comment 
                      result:    the task leaves the taskId → worker map, forwarded
                      started / progress / log: forwarded
                      EOF:       the process is going down → reap it
-   a ctl message   → Line(s): write to stdin       Kill: manual_kill = true, start_kill()
+   a ctl message   → Line(s): write to stdin       Kill: manual_kill = true, kill_tree (Windows: taskkill /T), start_kill()
    the watchdog    → every 500 ms: silent > 1500 ms and not yet flagged → "unresponsive"
    child.wait()    → the exit code
  }
@@ -441,6 +443,8 @@ Two more page-side doors sit outside `platform.ts` by design: [settingsWiring.ts
 | A worker may print `started {taskId}` when it takes a task off its own queue; the supervisor forwards it with one match arm; the client calls `onStarted` at most once and never settles a task on it; a worker without the line is started by its first progress. | A task behind a busy worker must read "Queued" in Processes, not "Running" from the moment it was submitted; the line is optional so the media worker (which answers at once) needs nothing. | Deriving "started" from the first progress inside the client (blurs the wire contract); a mandatory line. |
 | A heartbeat every 500 ms; three missed beats flag `unresponsive`; beats resuming clear it. The flag is stored on the run that rides the worker (`RunRecord.unresponsive`), never a run status. | A hung worker must be visible without being killed; a freeze under a debugger is not a crash. Statuses stay six. | Killing on the first missed beat; a seventh status. |
 | Crash → `crashed {code, stderrTail}` → backoff 0.5 / 2 / 8 s → three strikes → `dead` until the next launch. | A crash loop must stop; the last 40 stderr lines are the honest "why" in the Terminal. | Restarting forever; giving up on the first crash. |
+| A manual Kill (and the shutdown) terminates the worker's whole process TREE on Windows (`kill_tree`: `taskkill /PID … /T /F`, no window), then the child itself. | The venv's `python.exe` is a launcher that runs the real interpreter as a child; killing the launcher alone left the interpreter alive, holding the GPU and the model, while the supervisor reported the worker dead and spawned a second one. | Killing the launcher only; resolving the real interpreter from `pyvenv.cfg` and spawning it directly. |
+| Worker stdout and stderr are read as bytes and decoded lossily; a line that is not UTF-8 is a line, never EOF. | ONNX Runtime logs UTF-16 on Windows; the old `.lines()` loop ended on the first such line, stderr stopped draining and the worker blocked on a full pipe. | Trusting `lines()`; asking every library to log UTF-8. |
 | A manual Kill resets the strike counter and respawns in 200 ms. | The user asking for a fresh process is not evidence of instability; counting kills would turn the restart button into a self-destruct. | Counting kills as strikes; a separate dead state for manual kills. |
 | The stdin writer is its own task; the stdout reader, the watchdog and the ctl channel share one `select!`. | A write to a full pipe must never block the watchdog that exists to report a wedged worker. | Writing stdin inline in the loop. |
 | Ctl messages queued during the backoff sleep are drained before each respawn. | A stale Kill would murder the fresh child; a stale task was already rejected `WORKER_GONE` by the client. | Replaying queued messages into the new child. |

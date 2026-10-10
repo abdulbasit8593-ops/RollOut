@@ -257,7 +257,13 @@
   the kinds each hello declared (`route_kind`); the Python interpreter is
   DISCOVERED by Rust (`python/.venv` under the exe dir / the resource dir /
   the repo in debug, or `PYTHON_WORKER_EXE`) — never a PATH python, never
-  named by the webview (C23); the worker script `src-tauri/python/worker/
+  named by the webview (C23); the supervisor reads BOTH worker pipes as
+  bytes, decoded lossily (`next_lossy_line` — ONNX Runtime logs UTF-16 on
+  Windows; tokio's `lines()` took the first such line for EOF, stderr stopped
+  draining and the worker blocked on a full pipe: a transcription that never
+  progressed, 2026-10-10) and a manual Kill terminates the process TREE
+  (`kill_tree`, `taskkill /T` — the venv's python.exe is a launcher; its
+  child is the real interpreter); the worker script `src-tauri/python/worker/
   broll_worker.py` is a bundle resource and `scripts/setup-python.mjs` makes
   the venv; the wire has `cancel` and an optional `started` line (the worker
   took the task off its queue — a worker-riding run moves Queued → Running
@@ -1111,7 +1117,13 @@
   then Whisper large-v3 (CUDA) / large-v3-turbo (CPU) — `_pick_model`; Demucs
   applies to both; `scripts/setup-python.mjs` installs exactly ONE ONNX
   Runtime (`onnxruntime-gpu` + the CUDA 13 nvidia-* libraries with `--cuda`,
-  else `onnxruntime` — the two cannot coexist); the card is named
+  else `onnxruntime` — the two cannot coexist) and the CUDA 13 torch
+  (`--cuda` = cu130: ONE cuDNN per process — `cudnn64_9.dll` ships in torch
+  and in the nvidia pip package, Windows loads the name once; a cu126 torch
+  beside ORT cu13 popped "Entry Point Not Found" boxes that BLOCKED the
+  worker, 2026-10-11); the worker sets `SetErrorMode` at start
+  (`_no_error_dialogs`: never a message box) and `_arm_cuda_dlls` preloads
+  ORT's libraries with `cudnn=False` when torch/lib has cuDNN; the card is named
   "Transcribe". THE CARD LOOK (the restyle): a generator has NO title and
   NO model chip in its header (`header: { variant: "bar", icon, title:
   "none", iconSize: "large", chipsFn }` — the 22 px filled kind icon left,

@@ -67,7 +67,7 @@ import time
 import traceback
 from typing import Any, Callable, Dict, Optional
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 WORKER_ID = "python-worker"
 KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe"]
 # the kinds that run on the LIGHT runner thread (never queued behind a transcription)
@@ -100,7 +100,26 @@ def _lower_priority() -> None:
         pass
 
 
+def _no_error_dialogs() -> None:
+    """An unattended worker must never show a Windows message box. A DLL whose entry point is missing (two cuDNN
+    builds in one process: torch's and the nvidia pip package's) made the loader pop "Entry Point Not Found" and
+    BLOCK the worker until a human clicked OK — the card said Transcribing for ever. With the error mode set the
+    loader fails the call instead, the except clauses below see it, and the task falls back or fails with words."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes  # type: ignore
+
+        SEM_FAILCRITICALERRORS = 0x0001
+        SEM_NOGPFAULTERRORBOX = 0x0002
+        SEM_NOOPENFILEERRORBOX = 0x8000
+        ctypes.windll.kernel32.SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        pass
+
+
 _lower_priority()
+_no_error_dialogs()
 
 _out_lock = threading.Lock()
 
@@ -241,9 +260,15 @@ def _arm_cuda_dlls() -> None:
     """CTranslate2 (faster-whisper) loads cuBLAS / cuDNN itself; on Windows the DLLs it wants ship inside the
     CUDA torch wheel (torch/lib) — put that folder where LoadLibrary looks BEFORE the model loads. ONNX Runtime
     (Parakeet) wants its own CUDA generation's libraries: `preload_dlls` finds them in the nvidia-* pip packages
-    the setup script installs with --cuda (nothing on the machine's PATH is needed)."""
+    the setup script installs with --cuda (nothing on the machine's PATH is needed).
+
+    ONE cuDNN per process: Windows loads a DLL name once, and cudnn64_9.dll ships both in torch/lib and in the
+    nvidia-cudnn pip package. When torch carries a cuDNN, ORT is left to find THAT one (the setup script installs
+    the CUDA 13 torch, the generation ORT is built for) — preloading the pip cuDNN on top made its helper DLLs
+    look up entry points in a cuDNN of another build and the loader refused them."""
     if os.name != "nt":
         return
+    torch_has_cudnn = False
     try:
         import torch  # type: ignore
 
@@ -251,13 +276,17 @@ def _arm_cuda_dlls() -> None:
         if os.path.isdir(lib):
             os.add_dll_directory(lib)
             os.environ["PATH"] = lib + os.pathsep + os.environ.get("PATH", "")
+            torch_has_cudnn = os.path.isfile(os.path.join(lib, "cudnn64_9.dll"))
     except Exception:  # noqa: BLE001
         pass
     try:
         import onnxruntime as ort  # type: ignore
 
         if hasattr(ort, "preload_dlls"):
-            ort.preload_dlls()
+            try:
+                ort.preload_dlls(cudnn=not torch_has_cudnn)
+            except TypeError:  # an older preload_dlls without the flag
+                ort.preload_dlls()
     except Exception:  # noqa: BLE001
         pass
 

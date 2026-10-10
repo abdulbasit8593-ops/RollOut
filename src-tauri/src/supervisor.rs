@@ -209,6 +209,37 @@ fn python_worker_spec(resource_dir: Option<&Path>) -> WorkerSpec {
 }
 
 /// The stderr tail ring: keep the newest STDERR_TAIL_LINES lines.
+/// One line of a worker's output, read as BYTES and decoded lossily: a line that is not valid UTF-8 (ONNX Runtime
+/// logs UTF-16 on Windows — NUL bytes between the characters) is still a line, with its NULs dropped, never the end
+/// of the stream. `tokio`'s `lines()` answered such a line with an error, the old loops took the error for EOF, the
+/// pipe filled up and the worker blocked on its next write. `Ok(None)` is the real EOF.
+async fn next_lossy_line<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R, buf: &mut Vec<u8>) -> std::io::Result<Option<String>> {
+    buf.clear();
+    let n = reader.read_until(b'\n', buf).await?;
+    if n == 0 {
+        return Ok(None);
+    }
+    buf.retain(|b| *b != 0);
+    let text = String::from_utf8_lossy(buf);
+    Ok(Some(text.trim_end_matches(['\r', '\n']).to_string()))
+}
+
+/// Terminate a worker's whole process tree. The venv's `python.exe` on Windows is a launcher that runs the real
+/// interpreter as a child: killing the launcher alone left the interpreter alive (holding the GPU and the model)
+/// while the supervisor already reported the worker dead. Elsewhere a worker is one process and the normal kill
+/// is enough.
+#[cfg(windows)]
+async fn kill_tree(pid: Option<u32>) {
+    let Some(pid) = pid else { return };
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let _ = cmd.status().await;
+}
+
+#[cfg(not(windows))]
+async fn kill_tree(_pid: Option<u32>) {}
+
 fn push_tail(ring: &mut VecDeque<String>, line: String) {
     if ring.len() >= STDERR_TAIL_LINES {
         ring.pop_front();
@@ -356,8 +387,9 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
         if let Some(stderr) = child.stderr.take() {
             let ring = stderr_ring.clone();
             tokio::spawn(async move {
-                let mut lines = BufReader::new(stderr).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
+                let mut reader = BufReader::new(stderr);
+                let mut buf: Vec<u8> = Vec::new();
+                while let Ok(Some(line)) = next_lossy_line(&mut reader, &mut buf).await {
                     let mut r = ring.lock().unwrap_or_else(|e| e.into_inner());
                     push_tail(&mut r, line);
                 }
@@ -383,7 +415,8 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
                 }
             });
         }
-        let mut stdout_lines = child.stdout.take().map(|o| BufReader::new(o).lines());
+        let mut stdout_reader = child.stdout.take().map(BufReader::new);
+        let mut stdout_buf: Vec<u8> = Vec::new();
         let mut last_beat = now_ms();
         let mut unresponsive = false;
         let mut manual_kill = false;
@@ -419,8 +452,8 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
         let exit_code: Option<i32> = loop {
             tokio::select! {
                 line = async {
-                    match stdout_lines.as_mut() {
-                        Some(l) => l.next_line().await,
+                    match stdout_reader.as_mut() {
+                        Some(r) => next_lossy_line(r, &mut stdout_buf).await,
                         None => Ok(None),
                     }
                 } => {
@@ -465,9 +498,10 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
                         Some(Ctl::Line(s)) => { let _ = line_tx.send(s); }
                         Some(Ctl::Kill) => {
                             manual_kill = true;
+                            kill_tree(child.id()).await;
                             let _ = child.start_kill();
                         }
-                        None => { let _ = child.start_kill(); break child.wait().await.ok().and_then(|s| s.code()); }
+                        None => { kill_tree(child.id()).await; let _ = child.start_kill(); break child.wait().await.ok().and_then(|s| s.code()); }
                     }
                 }
                 _ = watchdog.tick() => {
@@ -605,6 +639,34 @@ pub fn get_worker_info(state: tauri::State<'_, SupervisorHandle>) -> Value {
             json!({ "running": true, "workers": rows })
         }
         None => json!({ "running": false, "workers": [] }),
+    }
+}
+
+#[cfg(test)]
+mod lossy_tests {
+    use super::next_lossy_line;
+
+    #[tokio::test]
+    async fn a_utf16_log_line_is_a_line_not_the_end() {
+        // hello (UTF-8), an ONNX Runtime log line (UTF-16LE: NULs between the characters), a progress line after it
+        let mut bytes = b"{\"type\":\"hello\"}\n".to_vec();
+        for b in "[W:onnxruntime] warn\n".bytes() {
+            bytes.push(b);
+            bytes.push(0);
+        }
+        bytes.extend_from_slice(b"{\"type\":\"progress\"}\r\n");
+        bytes.extend_from_slice(&[0xff, 0xfe, b'x', b'\n']); // not UTF-8 at all
+        let mut reader = tokio::io::BufReader::new(&bytes[..]);
+        let mut buf = Vec::new();
+        let mut lines = Vec::new();
+        while let Some(l) = next_lossy_line(&mut reader, &mut buf).await.unwrap() {
+            lines.push(l);
+        }
+        assert_eq!(lines[0], "{\"type\":\"hello\"}");
+        assert_eq!(lines[1], "[W:onnxruntime] warn");
+        assert_eq!(lines[2], "{\"type\":\"progress\"}");
+        assert!(lines[3].ends_with('x'), "{:?}", lines[3]);
+        assert_eq!(lines.len(), 4);
     }
 }
 
