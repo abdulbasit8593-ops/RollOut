@@ -95,27 +95,26 @@ interface TypeRow {
 
 /** extra = the port's system / slot / predicate / resolveType flags, space-separated */
 const TYPES: Record<string, TypeRow> = {
-  asset: { category: "media", component: "AssetLive", ports: [["note", "in", "annotation", "many"], ["out", "out", "asset", "many", "resolveType=kind"]] },
-  genImage: { category: "results", component: "ResultLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "image", 1, "system"], ["out", "out", "image", "many"]] },
-  genVideo: { category: "results", component: "ResultLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1, "system"], ["out", "out", "video", "many"]] },
-  text: { category: "notes", component: "TextNode", ports: [["note-out", "out", "annotation", "many"]] },
-  "flow.imageGen": { category: "generators", component: "GeneratorLive", ports: [["note", "in", "annotation", "many"], ["ref", "in", "image", "many"], ["out", "out", "image", "many", "system"]] },
+  asset: { category: "media", component: "AssetLive", ports: [["out", "out", "asset", "many", "resolveType=kind"]] },
+  genImage: { category: "results", component: "ResultLive", ports: [["in", "in", "image", 1, "system"], ["out", "out", "image", "many"]] },
+  genVideo: { category: "results", component: "ResultLive", ports: [["in", "in", "video", 1, "system"], ["out", "out", "video", "many"]] },
+  text: { category: "notes", component: "TextLive", ports: [] },
+  "flow.imageGen": { category: "generators", component: "GeneratorLive", ports: [["ref", "in", "image", "many"], ["out", "out", "image", "many", "system"]] },
   "flow.videoGen": {
     category: "generators",
     component: "GeneratorLive",
     defaultInPort: "ref",
     ports: [
-      ["note", "in", "annotation", "many"],
       ["ref", "in", "media", "many", "predicate=flow.videoRefsAllowed"],
       ["frameFirst", "in", "image", 1, "slot=first"],
       ["frameLast", "in", "image", 1, "slot=last"],
       ["out", "out", "video", "many", "system"],
     ],
   },
-  "py.audio": { category: "media", component: "AudioLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1], ["out", "out", "audio", "many"]] },
-  "py.transcribe": { category: "generators", component: "TranscribeLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "sound", 1], ["out", "out", "transcript", "many", "system"]] },
-  "py.transcript": { category: "results", component: "CaptionsLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "transcript", 1, "system"], ["out", "out", "transcript", "many"]] },
-  "seq.sequence": { category: "media", component: "SequenceLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", "many"], ["out", "out", "sequence", "many"]] },
+  "py.audio": { category: "media", component: "AudioLive", defaultInPort: "in", ports: [["in", "in", "video", 1], ["out", "out", "audio", "many"]] },
+  "py.transcribe": { category: "generators", component: "TranscribeLive", defaultInPort: "in", ports: [["in", "in", "sound", 1], ["out", "out", "transcript", "many", "system"]] },
+  "py.transcript": { category: "results", component: "CaptionsLive", ports: [["in", "in", "transcript", 1, "system"], ["out", "out", "transcript", "many"]] },
+  "seq.sequence": { category: "media", component: "SequenceLive", defaultInPort: "in", ports: [["in", "in", "video", "many"], ["out", "out", "sequence", "many"]] },
 };
 
 function rowOf(id: string): TypeRow {
@@ -148,11 +147,9 @@ describe("A. the ports of every bundled node type", () => {
     expect(rowOf(id)).toEqual(TYPES[id]);
   });
 
-  it("every type but the text note has the note anchor 'note' (annotation in) FIRST; the text note has only 'note-out'", () => {
-    for (const [id, row] of Object.entries(TYPES)) {
-      if (id === "text") continue;
-      expect(row.ports[0], id).toEqual(["note", "in", "annotation", "many"]);
-    }
+  it("no type has a note anchor: a text label attaches to nothing and has no port at all", () => {
+    for (const [id, row] of Object.entries(TYPES)) expect(row.ports.some((p) => p[2] === "annotation"), id).toBe(false);
+    expect(TYPES.text.ports).toEqual([]);
   });
 
   it("the retired generator ids still resolve (the v6 aliases) and never list", () => {
@@ -199,14 +196,14 @@ describe("B. the handles each legacy card draws are its manifest's ports", () =>
   it("the placeholder for an unknown type (I20) draws every handle a stored edge may name", () => {
     const src = sourceOf("UnknownNode");
     if (!drawsOwnHandles(src)) return;
-    expect(drawnHandles(src)).toEqual(["in:frameFirst", "in:frameLast", "in:in", "in:note", "in:ref", "out:out"]);
+    expect(drawnHandles(src)).toEqual(["in:frameFirst", "in:frameLast", "in:in", "in:note", "in:ref", "out:out"]); // an older save's note edge may still name "note"
   });
 
   it("the video generator keeps ALL its input anchors in both modes (the other mode's are ghosts: declared in node.handles, never mounted), so an edge never loses its anchor on a mode toggle", () => {
     // F3: the generator is on the shell — its anchors are its declared handles (createNode), identical in both modes
     const frames = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "frames" });
     const ingredients = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "ingredients" });
-    expect(frames.handles?.map((h) => h.id)).toEqual(["note", "ref", "frameFirst", "frameLast", "out"]);
+    expect(frames.handles?.map((h) => h.id)).toEqual(["ref", "frameFirst", "frameLast", "out"]);
     expect(ingredients.handles).toEqual(frames.handles);
   });
 });
@@ -259,8 +256,8 @@ const NAMES: Record<string, [string, string]> = {
   r5: ["~Result \u00b7 2", "~Result"], // one hop only: the parent is a result, so ITS parent is not looked up
   r6: ["Take A", "Take A"],
   t1: ["~First line", "~First line"],
-  t2: ["~Untitled note", "~Untitled note"],
-  t3: ["~Untitled note", "~Untitled note"],
+  t2: ["~Untitled text", "~Untitled text"],
+  t3: ["~Untitled text", "~Untitled text"],
   a1: ["clip.mp4", "clip.mp4"],
   a2: ["~Media card", "~Media card"],
   a3: ["~Media card", "~Media card"],
@@ -311,7 +308,6 @@ async function buildFixtureCanvas(): Promise<CanvasDoc> {
     const r = await bus.dispatch("canvas.connect", { source, target, sourceHandle, targetHandle });
     expect(r.ok, `${source} -> ${target}@${targetHandle}: ${JSON.stringify(r)}`).toBe(true);
   };
-  await connect("note", "img", "note", "note-out"); // a note drawn onto a card
   await connect("img", "igen", "ref", "out"); // a reference dragged onto the image generator's blue port (a drag names both handles)
   await connect("img", "vgen", "frameFirst", "out"); // the first-frame slot
   await connect("gimg", "vgen", "frameLast", "out"); // the last-frame slot
@@ -334,7 +330,6 @@ async function buildFixtureCanvas(): Promise<CanvasDoc> {
 
 /** the fixture canvas's edges as saved, in creation order */
 const STORED = [
-  "text.note-out -> asset.note [note/-]",
   "asset.out -> flow.imageGen.ref [ref/-]",
   "asset.out -> flow.videoGen.frameFirst [ref/first]",
   "genImage.out -> flow.videoGen.frameLast [ref/last]",
@@ -477,9 +472,9 @@ describe("E. connectionVerdict", () => {
     const S = (label: string) => SOURCES.find((x) => x.label === label)!;
     const T = (label: string) => targets().find((x) => x.label === label)!;
     const cell = (s: string, t: string, h: string | null) => verdictLine(S(s), T(t), h).split(": ")[1];
-    // a note docks at "note" whatever handle it was dropped on; never on another note
-    expect(cell("text", "asset", null)).toBe("ok note th=note slot=-");
-    expect(cell("text", "seq.sequence", "in")).toBe("ok note th=note slot=-");
+    // a text label has no port: it connects to nothing and nothing connects to it
+    expect(cell("text", "asset", null)).toBe("no");
+    expect(cell("text", "seq.sequence", "in")).toBe("no");
     expect(cell("text", "text", "note")).toBe("no");
     // images: generator refs and frame slots; a handle-less drop keeps th=- (the stored edge has no targetHandle)
     expect(cell("asset:image", "flow.imageGen", "ref")).toBe("ok ref th=ref slot=-");

@@ -30,8 +30,8 @@ import { UnknownStill } from "./nodes/UnknownStill";
 import { ResultLive } from "./nodes/ResultLive";
 import { GeneratorLive } from "./nodes/GeneratorLive";
 import { GeneratorStill } from "./nodes/GeneratorStill";
-import { TextNode } from "./nodes/TextNode";
-import { NoteStill } from "./nodes/NoteStill";
+import { TextLive } from "./nodes/TextLive";
+import { TextStill } from "./nodes/TextStill";
 
 type NodeComponent = ComponentType<NodeProps>;
 
@@ -125,8 +125,8 @@ registerNodeComponent("AssetLive", AssetLive);
 registerNodeComponent("GeneratorLive", GeneratorLive);
 registerNodeComponent("GeneratorStill", GeneratorStill);
 registerNodeComponent("ResultLive", ResultLive);
-registerNodeComponent("TextNode", TextNode);
-registerNodeComponent("NoteStill", NoteStill);
+registerNodeComponent("TextLive", TextLive);
+registerNodeComponent("TextStill", TextStill);
 // the I20 placeholder's bodies (the shell draws a node whose type is not registered)
 registerNodeComponent(PLACEHOLDER_STILL, UnknownStill);
 registerNodeComponent(PLACEHOLDER_LIVE, UnknownLive);

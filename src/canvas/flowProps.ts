@@ -76,6 +76,8 @@ export const RF_STATIC: Readonly<Partial<ReactFlowProps<Node, Edge>>> = Object.f
   onSelectionDragStart: H.onSelectionDragStart,
   onSelectionDragStop: H.onSelectionDragStop,
   onSelectionEnd: H.onSelectionEnd,
+  // the wrapper's own double-click: on the empty pane it places a text label (zoomOnDoubleClick stays off)
+  onDoubleClick: H.onPaneDoubleClick,
 });
 
 export type ToolProps = Pick<ReactFlowProps<Node, Edge>, "className" | "panOnDrag" | "selectionOnDrag" | "nodesDraggable">;
@@ -83,20 +85,27 @@ export type ToolProps = Pick<ReactFlowProps<Node, Edge>, "className" | "panOnDra
 /**
  * What the active tool changes. The hand tool (or a held Space) pans with the left
  * button; otherwise the left button box-selects and middle / right buttons pan.
- * The zoom tool's overlay takes the left button (Figma's Z).
+ * The zoom tool's overlay takes the left button (Figma's Z); so does the text
+ * tool's (T: a click places a text label).
  */
 export function toolProps(tool: string, spaceHeld: boolean): ToolProps {
   const handActive = tool === "hand" || spaceHeld;
   const zoomActive = tool === "zoom" && !spaceHeld;
+  const textActive = tool === "text" && !spaceHeld;
   return {
-    className: handActive ? "tool-hand" : zoomActive ? "tool-zoom" : "",
+    className: handActive ? "tool-hand" : zoomActive ? "tool-zoom" : textActive ? "tool-text" : "",
     panOnDrag: handActive ? true : PAN_BUTTONS,
-    selectionOnDrag: !handActive && !zoomActive,
-    nodesDraggable: !handActive && !zoomActive,
+    selectionOnDrag: !handActive && !zoomActive && !textActive,
+    nodesDraggable: !handActive && !zoomActive && !textActive,
   };
 }
 
 /** the zoom tool's overlay shows (the same rule toolProps uses) */
 export function zoomToolActive(tool: string, spaceHeld: boolean): boolean {
   return tool === "zoom" && !spaceHeld;
+}
+
+/** the text tool's overlay shows: a click places a text label (a held Space pans instead) */
+export function textToolActive(tool: string, spaceHeld: boolean): boolean {
+  return tool === "text" && !spaceHeld;
 }

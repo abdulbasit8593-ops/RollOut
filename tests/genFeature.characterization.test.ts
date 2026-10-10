@@ -244,7 +244,7 @@ describe("result cards are made by the node factory (the node standard S5 for re
     expect(queued).toHaveLength(2);
     for (const n of queued) {
       expect([n.width, n.height, n.measured?.width, n.measured?.height]).toEqual([248, 186, 248, 186]);
-      expect(n.handles?.map((h) => h.id)).toEqual(["note", "in", "out"]);
+      expect(n.handles?.map((h) => h.id)).toEqual(["in", "out"]);
     }
     await seams.generateImages(genId, { instant: true });
     for (const n of cardsOf("genImage")) expect([n.width, n.height]).toEqual([248, 186]); // the bytes arriving never move a card

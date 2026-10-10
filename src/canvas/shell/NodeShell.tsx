@@ -17,7 +17,7 @@
  *                          pill steps aside while the plate speaks
  *       .ns-head (overlay) title + chips over the picture's bottom
  *       .ns-tags           the manifest's tags over the picture's top-left
- *     .ns-badges           note / stack / like / pick / fullscreen (Badges.tsx)
+ *     .ns-badges           stack / like / pick / fullscreen (Badges.tsx)
  *     ports                the only <Handle>s (Ports.tsx), siblings of the card so it never clips them
  *
  * Tiers (nodeLive.ts): a card renders its LIVE body only while it is
@@ -69,7 +69,7 @@ import { NodePopoverPortal, useNodePopover } from "./NodePopover";
 import { DEFAULT_LIVE_ON, setNodeEditing, useLive, type LiveCause } from "./nodeLive";
 import { PlaceholderStill, stillComponent } from "./stillBodies";
 import { PLACEHOLDER_NODE_ICON } from "./icons";
-import { commitAutoHeight, isAutoSized } from "./autoHeight";
+import { commitAutoSize, isAutoSized, isAutoWidth } from "./autoHeight";
 import { PLACEHOLDER_LIVE, PLACEHOLDER_STILL, type BodyProps, type LiveBodyProps } from "./types";
 import { canvasLod, onCanvasLod } from "./lod";
 
@@ -156,6 +156,7 @@ function NodeShellInner(p: NodeProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const auto = !!manifest && isAutoSized(type, data);
+  const autoW = auto && isAutoWidth(type, data);
   useEffect(() => {
     if (!live.live || !auto || typeof ResizeObserver === "undefined") return;
     const el = contentRef.current?.firstElementChild as HTMLElement | null | undefined;
@@ -163,7 +164,8 @@ function NodeShellInner(p: NodeProps) {
     let raf = 0;
     const measure = () => {
       raf = 0;
-      commitAutoHeight(id, body.y + el.scrollHeight);
+      // a width-fitting card's root is as wide as its content (styles.css `.txt-live`): +2 px keeps a fractional glyph width from wrapping
+      commitAutoSize(id, { h: body.y + el.scrollHeight, ...(autoW ? { w: el.scrollWidth + 2 } : {}) });
     };
     const ro = new ResizeObserver(() => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -173,7 +175,7 @@ function NodeShellInner(p: NodeProps) {
       ro.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [live.live, auto, id, body.y]);
+  }, [live.live, auto, autoW, id, body.y]);
 
   // dev only: a card whose content overflows its declared box is narrated once (the box is the card)
   useEffect(() => {
@@ -207,7 +209,7 @@ function NodeShellInner(p: NodeProps) {
 
   return (
     <div
-      className={`ns ns-h-${variant}${live.live ? " is-live" : ""}${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}`}
+      className={`ns ns-h-${variant}${live.live ? " is-live" : ""}${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}${manifest?.ui.frame === "none" ? " is-frameless" : ""}`}
       style={manifest ? undefined : { width: box.w, height: box.h }}
       {...hoverHandlers /* on the ROOT: the badges and ports are siblings of .ns-card, and reaching for one must not end the hover that shows it */}
     >
@@ -242,7 +244,6 @@ function NodeShellInner(p: NodeProps) {
       <Badges
         nodeId={id}
         badges={manifest?.ui.badges}
-        notes={facts.notes}
         stack={facts.stack}
         liked={data.liked === true}
         picked={data.picked === true}
@@ -277,7 +278,7 @@ function ShellTile(p: NodeProps) {
   const tone = headTone && headTone !== "default" ? headTone : undefined;
   const avg = typeof data.avgColor === "string" && data.avgColor ? data.avgColor : "var(--card-fallback)";
   return (
-    <div className={`ns ns-h-${variant} is-tile${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}`} style={manifest ? undefined : { width: box.w, height: box.h }}>
+    <div className={`ns ns-h-${variant} is-tile${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}${manifest?.ui.frame === "none" ? " is-frameless" : ""}`} style={manifest ? undefined : { width: box.w, height: box.h }}>
       <div className="ns-card" style={{ ["--avg" as string]: avg }} data-tone={tone} />
       <PortAnchors nodeId={p.id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} />
     </div>

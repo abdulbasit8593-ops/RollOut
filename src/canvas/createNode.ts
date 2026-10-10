@@ -112,12 +112,19 @@ function dropShellCache(node: Node): Node {
  * content: `content.h` when the shell measured it, else the stored height,
  * clamped into [minH, maxH].
  */
-export function withGeometry(node: Node, content?: { h: number }): Node {
+export function withGeometry(node: Node, content?: { h: number; w?: number }): Node {
   const m = getNodeType(node.type);
   if (!declaresGeometry(m)) return node.handles ? dropShellCache(node) : node;
   const data = node.data as Data;
   const auto = resolveSize(m.ui.size, data).mode === "auto";
-  const c = content ?? (auto && positive(node.height) ? { h: node.height } : undefined);
+  // an auto card keeps its committed height (and width, when the rule fits its width) until the shell measures again
+  const c = content
+    ? auto && content.w === undefined && positive(node.width)
+      ? { ...content, w: node.width } // a height-only commit keeps the committed width (the rule clamps it; a fixed-width rule ignores it)
+      : content
+    : auto && positive(node.height)
+      ? { h: node.height, ...(positive(node.width) ? { w: node.width } : {}) }
+      : undefined;
   const box = sizeFor(m, data, c);
   if (!box) return node;
   const handles = rendersOnShell(m) ? handlesFor(portLayout(m, data, box)) : undefined;

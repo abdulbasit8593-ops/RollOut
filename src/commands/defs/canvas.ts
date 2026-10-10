@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
 import { canvasStore } from "../../state/canvasStore";
+import { useApp } from "../../state/appStore";
 import { ingestFiles, importViaPicker } from "../../state/controller";
 import { copySelection, hasClipboard, pasteGraph } from "../../canvas/clipboard";
 import { getRf } from "../../canvas/rfInstance";
@@ -105,15 +106,19 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.addTextNote",
-      title: "Add text note",
-      description: "Add a sticky note; connect it to any node to attach information.",
+      title: "Add text",
+      description: "Place a text label (Excalidraw-style handwriting) on the canvas; it attaches to nothing. The label opens for typing at once; an empty one deletes itself when the typing ends.",
       params: z.object({ pos: PointSchema.optional().describe("flow position; default: the screen centre") }),
       result: z.object({ nodeId: z.string().describe("the new node id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    ({ pos }) => ({ nodeId: canvasStore.getState().addTextNode(pos ?? centerFlow()) }),
+    ({ pos }) => {
+      const nodeId = canvasStore.getState().addTextNode(pos ?? centerFlow());
+      useApp.getState().setFocusPrompt(nodeId); // the label's live body takes the focus (nodeLive makes it live as edited)
+      return { nodeId };
+    },
   );
 
   reg(

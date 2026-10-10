@@ -12,7 +12,7 @@
  *   upstream+results — `upstream`, plus every result card reachable FORWARD
  *                      through `result` edges from anything in the set.
  *
- * `note` edges are never followed (a sticky note pinned to a card is
+ * `note` edges (an older save's) are never followed (a note pinned to a card was
  * commentary, not lineage). Paste is untouched: ids are regenerated and
  * MediaHandles are shared — bytes are never copied.
  */

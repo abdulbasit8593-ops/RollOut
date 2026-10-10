@@ -147,15 +147,19 @@ const WidthSizeSchema = z
 
 const AutoSizeSchema = z
   .strictObject({
-    mode: z.literal("auto").describe("fixed width; the height follows the content, measured ONLY by the shell while the card is live"),
-    w: px("box width, canvas px"),
+    mode: z.literal("auto").describe("the height follows the content (and the width too when minW / maxW are given), measured ONLY by the shell while the card is live"),
+    w: px("box width, canvas px (the starting width when minW / maxW make it follow the content)"),
     minH: px("the smallest box height"),
     maxH: px("the largest box height"),
+    minW: px("the smallest box width — with maxW, the width follows the content").optional(),
+    maxW: px("the largest box width").optional(),
   })
   .superRefine((s, ctx) => {
     if (s.minH > s.maxH) ctx.addIssue({ code: "custom", path: ["minH"], message: "minH must not exceed maxH" });
+    if ((s.minW === undefined) !== (s.maxW === undefined)) ctx.addIssue({ code: "custom", path: ["minW"], message: "minW and maxW come together" });
+    if (s.minW !== undefined && s.maxW !== undefined && s.minW > s.maxW) ctx.addIssue({ code: "custom", path: ["minW"], message: "minW must not exceed maxW" });
   })
-  .describe("a content-sized box (the text note)");
+  .describe("a content-sized box (a text label)");
 
 export const SimpleSizeSchema = z
   .discriminatedUnion("mode", [FixedSizeSchema, MediaSizeSchema, BucketsSizeSchema, WidthSizeSchema, AutoSizeSchema], {
@@ -314,6 +318,13 @@ export type BadgeId = (typeof BADGE_IDS)[number];
 export const LIVE_TRIGGERS = ["select", "hover", "edit"] as const;
 export type LiveTrigger = (typeof LIVE_TRIGGERS)[number];
 
+/**
+ * The annotation in-port an installed plugin's card may still declare (a note anchor at the top centre). No bundled
+ * type declares one: the text label is free (nothing attaches to it), so the kernel keeps the constant for plugins
+ * written against it, nothing more.
+ */
+export const NOTE_IN = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" } as const;
+
 export const NodeUiSchema = z
   .strictObject({
     component: z.string().describe("name of the React component that renders it — the LIVE body on the node shell (resolved by the host, not the kernel)"),
@@ -326,6 +337,7 @@ export const NodeUiSchema = z
     badges: z.array(z.enum(BADGE_IDS)).optional().describe("the corner badges the shell draws: note, stack, like, pick, fullscreen"),
     tags: z.array(ChipSpecSchema).optional().describe("tags in the top-left corner of a media picture (generated / uploaded / session / dup)"),
     liveOn: z.array(z.enum(LIVE_TRIGGERS)).optional().describe("what makes the card live: select, hover (with intent), edit — default all three"),
+    frame: z.enum(["card", "none"]).optional().describe("card (default) = the box's hairline and background; none = a frameless card (a text label: only the selection ring)"),
     minimapColor: MinimapColorSchema.optional(),
     dock: DockUiSchema.optional(),
   })
@@ -337,4 +349,3 @@ export type NodeUi = z.infer<typeof NodeUiSchema>;
  * per manifest file. A text note always docks here (connectionVerdict), and
  * the geometry puts an annotation in-port at the top centre.
  */
-export const NOTE_IN = { id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" } as const;

@@ -267,5 +267,5 @@ export function edgeMenu(edge: Edge): CtxMenuItem[] {
 
 /** The empty pane's right-click rows; `pos` is the click in flow coordinates. */
 export function paneMenu(pos: XYPosition): CtxMenuItem[] {
-  return [{ label: "Add text note", run: () => void run("canvas.addTextNote", { pos }) }];
+  return [{ label: "Add text", run: () => void run("canvas.addTextNote", { pos }) }];
 }

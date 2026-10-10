@@ -107,10 +107,10 @@ describe("the ui schema", () => {
     expect(matchesCond({ field: "on", truthy: false }, {})).toBe(true);
   });
 
-  it("NOTE_IN is ONE export: every bundled note anchor equals it, and the barrel re-exports the contract", () => {
-    const anchors = [...listNodeTypes(), ...PY_NODE_TYPES, ...SEQ_NODE_TYPES].flatMap((m) => m.ports.filter((p) => p.id === "note" && p.direction === "in"));
-    expect(anchors.length).toBeGreaterThanOrEqual(7);
-    for (const p of anchors) expect(p).toEqual(NOTE_IN);
+  it("no bundled type declares a note anchor any more (a text label attaches to nothing); NOTE_IN stays a protocol constant for installed plugins", () => {
+    const anchors = [...listNodeTypes(), ...PY_NODE_TYPES, ...SEQ_NODE_TYPES].flatMap((m) => m.ports.filter((p) => p.dataType === "annotation"));
+    expect(anchors).toEqual([]);
+    expect(NOTE_IN).toMatchObject({ id: "note", dataType: "annotation", direction: "in" });
     expect(barrel.NOTE_IN).toBe(NOTE_IN);
     expect(barrel.NodeUiSchema).toBe(NodeUiSchema);
   });

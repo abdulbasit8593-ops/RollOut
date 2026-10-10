@@ -187,7 +187,6 @@ describe("the still tier's DOM budget", () => {
   it(`every still card on the shell is at most ${STILL_BUDGET} elements — the three family shapes at their worst`, () => {
     const { nodes, edges } = worstCase();
     canvasStore.getState().loadDoc(doc(nodes, edges));
-    expect(canvasIndex.current().factsById.get("mediaA")?.notes).toEqual(["remember the rain"]);
     for (const id of ["note1", "gen1", "tool1", "mediaA", "mediaB"]) {
       const n = canvasStore.getState().nodes.find((x) => x.id === id)!;
       const html = renderCard(NodeShell, n);
@@ -247,7 +246,7 @@ describe("the shell's markup", () => {
     expect(media).toContain("ns-head ns-head-overlay");
     expect(media).toContain(">1:23<");
     expect(media).toContain(">generated<");
-    expect(media).toContain("ns-badge-note");
+    expect(media).not.toContain("ns-badge-note"); // nothing attaches to a card any more
     expect(media).toContain("data-liked"); // still: a mark (a pseudo-element), never a button
     expect(media).not.toContain("<button");
     expect(media).toContain("--avg:#224466");

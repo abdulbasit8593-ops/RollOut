@@ -20,7 +20,7 @@
  *                per frame, and a pause commits the playhead once, equal to the clock
  *  10 binding    what React Flow's handlers own (C1 moved them to module functions): Shift-click adds and removes a
  *                card, a rubber band over several cards keeps the dashed group box (box:group-rect-several), each right-click menu opens with its rows (a card, a card in a selection, an arrow, the pane), a
- *                note dragged onto a card's body attaches, a card dropped on the strip under the canvas or on a
+ *                double-click on the pane places a text label, a card dropped on the strip under the canvas or on a
  *                sequence card lands there and stays where it was
  *  11 save       the save scheduler (C5): a content change made just before a 12 s continuous pan is not saved while
  *                the pan runs (past the quiet period AND the 10 s bound) and is in storage within 3 s after it ends
@@ -620,7 +620,7 @@ async function checkTools() {
     const dock = document.querySelector(".dock");
     return { btns, shown: tools.checkVisibility({ visibilityProperty: true }), dockHidden: !dock || getComputedStyle(dock).display === "none" };
   })()`);
-  const visible = !!pill && pill.shown && pill.btns.length === 3 && pill.btns.every((b) => b.w > 0 && b.hit);
+  const visible = !!pill && pill.shown && pill.btns.length === 4 && pill.btns.every((b) => b.w > 0 && b.hit);
   record("tools", "visible-with-strip", visible, `the pill's cursor tools ${JSON.stringify(pill)}`);
   if (pill?.btns[1]?.hit) {
     await H.click(pill.btns[1]); // the Hand button
@@ -943,7 +943,7 @@ async function frame(ids) {
 }
 const selectedIds = async () => (await S("nodes()")).filter((n) => n.selected).map((n) => n.id).sort();
 
-async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
+async function checkBinding({ a, b, textId, videoId, seqId }) {
   // Shift-click adds a card to the selection, a second Shift-click takes it out again
   await clearSelection();
   await frame([a, b]);
@@ -999,25 +999,31 @@ async function checkBinding({ a, b, textId, noteTarget, videoId, seqId }) {
   let spot = null;
   for (let y = pane.top + 30; y < pane.top + pane.h - 30 && !spot; y += 23) for (let x = pane.left + 30; x < pane.left + pane.w - 30 && !spot; x += 31) if (await S(`paneAt(${Math.round(x)}, ${Math.round(y)})`)) spot = { x: Math.round(x), y: Math.round(y) };
   const pm = spot ? await rightClick(spot) : null;
-  record("menu", "pane", !!pm && pm.join() === "Add text note", spot ? `rows: ${pm ? pm.join(" | ") : "no menu"}` : "no empty pane spot");
+  record("menu", "pane", !!pm && pm.join() === "Add text", spot ? `rows: ${pm ? pm.join(" | ") : "no menu"}` : "no empty pane spot");
 
-  // a note's arrow dropped anywhere on a card's BODY attaches (forgiving notes)
+  // a text label: a double-click on the empty pane places one, selected and open for typing (a textarea in the handwriting
+  // font); a label has no port; leaving it empty deletes it
   await clearSelection();
-  await frame([textId, noteTarget]);
-  const from = await S(`handleCentre(${JSON.stringify(textId)}, "note-out")`);
-  const onto = await H.bench(`safePoint(${JSON.stringify(noteTarget)})`);
-  const e0 = (await S("edges()")).length;
-  if (from && onto) {
-    await H.drag(from, onto, { steps: 16, ms: 300 });
+  const n0 = (await S("nodes()")).length;
+  if (spot) {
+    await H.mouseMove(spot);
+    await H.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: spot.x, y: spot.y, button: "left", buttons: 1, clickCount: 1 });
+    await H.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: spot.x, y: spot.y, button: "left", buttons: 0, clickCount: 1 });
+    await H.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: spot.x, y: spot.y, button: "left", buttons: 1, clickCount: 2 });
+    await H.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: spot.x, y: spot.y, button: "left", buttons: 0, clickCount: 2 });
+    await sleep(500);
+  }
+  const texts = (await S("nodes()")).filter((n) => n.type === "text");
+  const fresh = texts.find((n) => n.selected && n.id !== textId);
+  const editing = await H.evaluate(`(() => { const a = document.activeElement; return !!a && a.classList.contains("txt-input") ? getComputedStyle(a).fontFamily : null; })()`);
+  record("text", "dblclick-places", !!spot && !!fresh && !!editing && /Virgil/.test(editing), spot ? `nodes ${n0} -> ${(await S("nodes()")).length}; focused: ${editing}` : "no empty pane spot");
+  const ports = fresh ? await S(`ports(${JSON.stringify(fresh.id)})`) : null;
+  record("text", "no-ports", !!fresh && Array.isArray(ports) && ports.length === 0, fresh ? `ports on the label: ${JSON.stringify(ports)}` : "no label");
+  if (fresh) {
+    await H.key("Escape", { code: "Escape", vk: 27 }); // leaves the empty label: it deletes itself
     await sleep(400);
   }
-  const made = (await S("edges()")).filter((e) => e.source === textId && e.target === noteTarget && e.kind === "note");
-  record("note", "attach", !!from && made.length === 1, from ? `note-out -> card body: edges ${e0} -> ${(await S("edges()")).length}` : "the note's handle was not found");
-  if (made.length) {
-    await neutral();
-    await H.key("z", { modifiers: MOD_CTRL });
-    await sleep(300);
-  }
+  record("text", "empty-deletes", !!fresh && !(await S("nodes()")).some((n) => n.id === fresh.id), fresh ? `nodes now ${(await S("nodes()")).length}` : "no label");
 
   // a card dropped on the strip under the canvas lands there (the strip's event) and stays where it was
   await clearSelection();
@@ -1359,9 +1365,8 @@ async function main() {
     if (want("binding")) {
       const text = ns.find((n) => n.type === "text");
       const other = imageAssets.find((n) => n.id !== freeImage.id) ?? assetVideo;
-      const noteTarget = imageAssets.find((n) => n.id !== freeImage.id && n.id !== other.id && !es.some((e) => e.source === text.id && e.target === n.id)) ?? freeImage;
       const seq = ns.find((n) => n.type === "seq.sequence");
-      await checkBinding({ a: freeImage.id, b: other.id, textId: text.id, noteTarget: noteTarget.id, videoId: assetVideo.id, seqId: seq.id });
+      await checkBinding({ a: freeImage.id, b: other.id, textId: text.id, videoId: assetVideo.id, seqId: seq.id });
     }
     if (want("status")) await checkStatus(ns.find((n) => n.type === "genImage").id);
     if (want("save")) await checkSave(ns.find((n) => n.type === "text").id);

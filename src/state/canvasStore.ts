@@ -342,7 +342,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
 
     addTextNode: (pos) => {
       get().snapshot();
-      // F1: the note's box, ports and defaults ({ text: "" }) come from its manifest (auto height: minH until the shell measures it)
+      // the label's box and defaults ({ text: "" }) come from its manifest (auto size: the rule's smallest box until the shell measures it)
       const node = createNode("text", cascadeFrom(pos, get().nodes), {}, { selected: true });
       set((s) => ({
         nodes: [...s.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node],

@@ -18,7 +18,7 @@ const DOC = (): CanvasDoc => ({
   name: "Rev",
   projectId: "p",
   viewport: { x: 0, y: 0, zoom: 1 },
-  nodes: [text("a"), text("b", 300), { id: "c", type: "asset", position: { x: 600, y: 0 }, width: 220, height: 140, data: { kind: "video", status: "processing", name: "c.mp4", path: "C:/c.mp4" } }],
+  nodes: [text("a"), { id: "b", type: "flow.imageGen", position: { x: 300, y: 0 }, data: { prompt: "" } }, { id: "c", type: "asset", position: { x: 600, y: 0 }, width: 220, height: 140, data: { kind: "image", status: "processing", name: "c.png", path: "C:/c.png" } }],
   edges: [link("e1", "a", "b"), link("e2", "b", "c")],
   updatedAt: 0,
 });
@@ -83,7 +83,7 @@ describe("rev moves exactly once per content write", () => {
     ["an add (a text note)", (st) => st().addTextNode({ x: 900, y: 900 })],
     ["an add (a generator)", (st) => st().addGenNode("imageGen", { x: 900, y: 900 })],
     ["an add (dropped files, one write for all)", (st) => st().addAssetPlaceholders([{ path: "C:/a.mp4", name: "a.mp4" }, { path: "C:/b.png", name: "b.png" }] as never, { x: 0, y: 900 })],
-    ["a connection", (st) => st().onConnect({ source: "a", target: "c", sourceHandle: "note-out", targetHandle: "note" })],
+    ["a connection", (st) => st().onConnect({ source: "c", target: "b", sourceHandle: "out", targetHandle: "ref" })],
     ["a remove (deleteSelected)", (st) => {
       st().onNodesChange([{ type: "select", id: "b", selected: true }]);
       st().deleteSelected();

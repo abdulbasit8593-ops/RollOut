@@ -227,7 +227,7 @@ describe("the arrow's and the pane's right-click menus", () => {
     const edge = { id: "e1", source: "v1", target: "vg" } as Edge;
     expect(await shape(edgeMenu(edge))).toEqual([{ label: "Delete connection", danger: true, dispatches: [["canvas.deleteEdge", { edgeId: "e1" }, "ui"]] }]);
   });
-  it("the pane offers a text note at the clicked flow position", async () => {
-    expect(await shape(paneMenu({ x: 40, y: -12 }))).toEqual([{ label: "Add text note", dispatches: [["canvas.addTextNote", { pos: { x: 40, y: -12 } }, "ui"]] }]);
+  it("the pane offers a text label at the clicked flow position", async () => {
+    expect(await shape(paneMenu({ x: 40, y: -12 }))).toEqual([{ label: "Add text", dispatches: [["canvas.addTextNote", { pos: { x: 40, y: -12 } }, "ui"]] }]);
   });
 });

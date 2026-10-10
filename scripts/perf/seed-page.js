@@ -435,8 +435,7 @@
         if (v2) {
           const noteId = m.ids.newId("text");
           add({ id: noteId, type: "text", position: { x: gx, y: gy + 285 }, data: { text: NOTES[b % NOTES.length] } });
-          edges.push(noteEdge(m, noteId, genId));
-        }
+          }
         const batchId = m.ids.newId("batch");
         // seed v2: image batches from the 4th band row on are PILED (the app's collapsed pile: a cascade, the top card wears the count)
         const piled = v2 && kind === "image" && row >= 3;
@@ -524,7 +523,6 @@
         edges.push(m.edgeRules.resultEdge(trId, tsId));
         const tsNote = m.ids.newId("text");
         add({ id: tsNote, type: "text", position: { x: 1070, y: ey + tsH + 40 }, data: { text: "Subtitles: burn these in for the TikTok cut." } });
-        edges.push(noteEdge(m, tsNote, tsId));
         const soundId = m.ids.newId("asset");
         add({ id: soundId, type: "asset", position: { x: 1450, y: ey }, width: 300, height: 150, data: { path: `/scripts/perf/out/media/${media.audio[0]}`, name: "voiceover_take2.wav", kind: "audio", origin: "uploaded", durationSec: media.audioSeconds } });
         const ghostId = m.ids.newId("ghost");

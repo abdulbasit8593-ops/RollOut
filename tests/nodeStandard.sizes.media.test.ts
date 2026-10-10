@@ -95,15 +95,14 @@ describe("the media card declares its card", () => {
     expect(m.ui.header?.chips).toEqual([{ id: "duration", fromData: "durationSec", format: "duration", when: { field: "kind", oneOf: ["video", "audio"] } }]);
     expect(m.ui.status).toEqual({ pill: "problems" });
     expect(m.ui.media).toEqual({ picture: "poster", hover: "video", grade: true });
-    expect(m.ui.badges).toEqual(["note", "like", "stack"]);
+    expect(m.ui.badges).toEqual(["like", "stack"]);
     expect(m.ui.tags?.map((t) => t.id)).toEqual(["uploaded", "session", "dup"]);
     expect(nodeTypesTable().asset).toBe(NodeShell);
   });
 
-  it("two ports: the note on the top centre, the media out on the right edge in the body's middle", () => {
+  it("one port: the media out on the right edge in the body's middle (nothing attaches to a card)", () => {
     const n = video("v");
     expect(n.handles).toEqual([
-      expect.objectContaining({ id: "note", type: "target", position: "top", x: 272 / 2 - 6, y: -6 }),
       expect.objectContaining({ id: "out", type: "source", position: "right", x: 272 - 6, y: Math.round(189 / 2 - 6) }),
     ]);
   });
@@ -316,7 +315,7 @@ describe("the result cards declare their card", () => {
       expect(m.ui.still).toBeUndefined(); // a still result is its picture alone
       expect(m.ui.header).toMatchObject({ variant: "overlay", title: "displayName", chipsFn: "gen.modelChip" });
       expect(m.ui.status).toEqual({ pill: "problems", orphan: "interrupted", plate: true });
-      expect(m.ui.badges).toEqual(["note", "like", "pick", "fullscreen", "stack"]);
+      expect(m.ui.badges).toEqual(["like", "pick", "fullscreen", "stack"]);
       expect(m.ui.tags).toEqual([{ id: "generated", label: "generated", when: { field: "blobKey", truthy: true } }]);
       expect(nodeTypesTable()[type]).toBe(NodeShell);
     }
@@ -325,10 +324,9 @@ describe("the result cards declare their card", () => {
     expect(getNodeType("genVideo")!.ui.header?.chips).toEqual([{ id: "duration", fromData: "durationSec", format: "duration" }]);
   });
 
-  it("three ports on the box: the note on the top centre, the result port (kernel-owned) left and the output right, in the body's middle", () => {
+  it("two ports on the box: the result port (kernel-owned) left and the output right, in the body's middle", () => {
     const n = createNode("genImage", { x: 0, y: 0 }, { aspect: "1:1" }, { id: "r" });
     expect(n.handles).toEqual([
-      expect.objectContaining({ id: "note", type: "target", position: "top", x: 220 / 2 - 6, y: -6 }),
       expect.objectContaining({ id: "in", type: "target", position: "left", x: -6, y: 220 / 2 - 6 }),
       expect.objectContaining({ id: "out", type: "source", position: "right", x: 220 - 6, y: 220 / 2 - 6 }),
     ]);

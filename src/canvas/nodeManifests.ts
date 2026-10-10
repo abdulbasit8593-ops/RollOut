@@ -9,7 +9,7 @@
 import "./dataTypes";
 import { registerChipsFn, registerNodeType } from "../kernel/registry/nodeTypes";
 import type { NodeTypeManifest } from "../kernel/protocol/manifests";
-import { NOTE_IN, type ChipSpec, type SimpleSize, type StatusUi } from "../kernel/protocol/nodeUi";
+import { type ChipSpec, type SimpleSize, type StatusUi } from "../kernel/protocol/nodeUi";
 import { MODEL_CHIP_ID, modelChips } from "../plugins/gen-kit/modelChip";
 
 const AVG = { fromData: "avgColor", fallback: "#4a4a4a" } as const;
@@ -53,7 +53,6 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     name: "Media card",
     category: "media",
     ports: [
-      NOTE_IN,
       // an asset's output is image OR video — decided per node by data.kind (a placeholder is born kind "video" until probed)
       { id: "out", dataType: "asset", direction: "out", capacity: "many", label: "Media", resolveType: { fromData: "kind" } },
     ],
@@ -79,7 +78,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       status: { pill: "problems" },
       // a video's poster (an image's own bytes when it has no poster) at the card's tier, the clip on hover intent, the grade
       media: { picture: "poster", hover: "video", grade: true },
-      badges: ["note", "like", "stack"],
+      badges: ["like", "stack"],
       tags: [
         { id: "uploaded", label: "uploaded", when: { field: "origin", equals: "uploaded" } },
         { id: "session", label: "session", when: { field: "ephemeral", truthy: true }, title: "A session file: it is gone when the app restarts" },
@@ -95,7 +94,6 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     name: "Generated image",
     category: "results",
     ports: [
-      NOTE_IN,
       { id: "in", dataType: "image", direction: "in", capacity: 1, label: "From generator", system: true },
       { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Image" },
     ],
@@ -112,7 +110,7 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       header: { variant: "overlay", title: "displayName", chipsFn: MODEL_CHIP_ID },
       status: RESULT_STATUS,
       media: { picture: "self", hover: "none", grade: true },
-      badges: ["note", "like", "pick", "fullscreen", "stack"],
+      badges: ["like", "pick", "fullscreen", "stack"],
       tags: [GENERATED_TAG],
       minimapColor: AVG,
     },
@@ -122,7 +120,6 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     name: "Generated video",
     category: "results",
     ports: [
-      NOTE_IN,
       { id: "in", dataType: "video", direction: "in", capacity: 1, label: "From generator", system: true },
       { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Video" },
     ],
@@ -143,32 +140,34 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       },
       status: RESULT_STATUS,
       media: { picture: "poster", hover: "video", grade: true },
-      badges: ["note", "like", "pick", "fullscreen", "stack"],
+      badges: ["like", "pick", "fullscreen", "stack"],
       tags: [GENERATED_TAG],
       minimapColor: AVG,
     },
   },
   {
     id: "text",
-    name: "Text note",
+    name: "Text",
     category: "notes",
-    ports: [{ id: "note-out", dataType: "annotation", direction: "out", capacity: "many", label: "Attach to…" }],
+    // a free label, as Excalidraw's: nothing connects to it and it connects to nothing
+    ports: [],
     defaults: { text: "" },
     agent: {
-      description: "A sticky note. Drag from its edge onto any other node to attach it; it never changes what that node does.",
-      paramsHint: "data.text (string); created by canvas.addTextNote.",
+      description: "A text label on the canvas (Excalidraw-style handwriting): a free note that attaches to nothing. Created by canvas.addTextNote; its words are data.text.",
+      paramsHint: "data.text (string).",
     },
     ui: {
-      // the node standard (F1): on the shell. TextNode is the LIVE body (the textarea), NoteStill the pure still.
-      component: "TextNode",
-      still: "NoteStill",
-      // the ONE measured type: a fixed width, the height follows the text (measured by the shell while live, clamped)
-      size: { mode: "auto", w: 220, minH: 72, maxH: 480 },
-      header: { variant: "bar", icon: "Note", title: "typeName", tone: "note" },
+      // on the shell: TextLive is the LIVE body (the still text, a textarea while editing), TextStill the pure still
+      component: "TextLive",
+      still: "TextStill",
+      // the ONE measured type: the box follows the text both ways (measured by the shell while live, clamped)
+      size: { mode: "auto", w: 60, minH: 33, maxH: 2000, minW: 40, maxW: 720 },
+      header: { variant: "none" },
       status: { pill: "none" },
-      minimapColor: "#2dd4bf",
-      // FP1-5: the Note button of the dock
-      dock: { icon: "StickyNote", label: "Note", group: "tools", order: 0, command: "canvas.addTextNote" },
+      frame: "none",
+      minimapColor: "#8a8a8a",
+      // the Text button of the dock (the T tool and a double-click on the empty canvas place one too)
+      dock: { icon: "TextT", label: "Text", group: "tools", order: 0, command: "canvas.addTextNote" },
     },
   },
 ];

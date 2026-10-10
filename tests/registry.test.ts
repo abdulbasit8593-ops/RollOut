@@ -48,9 +48,8 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
   it("the six manifests are registered (4 core + the provider's 2 flow.* generators), valid, and carry the note anchor / system in-port / defaults the code writes today", () => {
     expect(listNodeTypes().map((m) => m.id).sort()).toEqual(["asset", "flow.imageGen", "flow.videoGen", "genImage", "genVideo", "text"]);
     for (const m of CORE_NODE_TYPES) expect(NodeTypeManifestSchema.safeParse(m).success, m.id).toBe(true);
-    for (const id of ["asset", "genImage", "genVideo", "imageGen", "videoGen"]) expect(portOf(id, "note", "in")).toMatchObject({ dataType: "annotation", capacity: "many" });
-    expect(portOf("text", "note", "in")).toBeUndefined();
-    expect(portOf("text", "note-out", "out")).toMatchObject({ dataType: "annotation" });
+    for (const id of ["asset", "genImage", "genVideo", "imageGen", "videoGen"]) expect(portOf(id, "note", "in")).toBeUndefined(); // a text label attaches to nothing
+    expect(getNodeType("text")?.ports).toEqual([]);
     expect(portOf("genImage", "in", "in")?.system).toBe(true);
     expect(portOf("genVideo", "in", "in")?.system).toBe(true);
     // a generator's out port is kernel-owned too: only resultEdge writes from it, so a generator is never a user-drawn source
@@ -116,7 +115,7 @@ describe("node types (P6.3, H1/H3/H4/H6/H7)", () => {
     expect(minimapColorFor("genVideo", {})).toBe("#4a4a4a");
     expect(minimapColorFor("imageGen", {})).toBe("#a78bfa");
     expect(minimapColorFor("videoGen", {})).toBe("#2dd4bf");
-    expect(minimapColorFor("text", {})).toBe("#2dd4bf");
+    expect(minimapColorFor("text", {})).toBe("#8a8a8a");
     expect(minimapColorFor("weatherGen", { avgColor: "#fff" })).toBe("#4a4a4a");
   });
 });
@@ -128,7 +127,17 @@ describe("connectionVerdict — the rulebook's cells, by registry (P6.4)", () =>
   const omniIngredients = N("vg", "videoGen", { videoModel: "omni-flash", mode: "ingredients" });
   const omniFrames = N("vg2", "videoGen", { videoModel: "omni-flash", mode: "frames" });
   const bare = N("vg3", "videoGen", {}); // no model, no mode → the constants (veo-3-1 + frames today)
-  const note = N("t", "text", { text: "hi" });
+  // the annotation rules stay in the kernel for installed plugins: a test type with a note-out port stands in for the old sticky note
+  beforeAll(() => {
+    registerNodeType({ id: "zzNote", name: "Note", category: "notes", ports: [{ id: "note-out", dataType: "annotation", direction: "out", capacity: "many", label: "Attach" }], defaults: {}, agent: { description: "a test note" }, ui: { component: "ZzNote", minimapColor: "#000000" } });
+  registerNodeType({ id: "zzNoted", name: "Noted", category: "media", ports: [{ id: "note", dataType: "annotation", direction: "in", capacity: "many", label: "Note" }, { id: "ref", dataType: "image", direction: "in", capacity: "many", label: "Ref" }, { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Out" }], defaults: {}, agent: { description: "a test card with a note anchor" }, ui: { component: "ZzNoted", minimapColor: "#000000" } });
+  });
+  afterAll(() => {
+    unregisterNodeType("zzNote");
+    unregisterNodeType("zzNoted");
+  });
+  const note = N("t", "zzNote", { text: "hi" });
+  const noted = N("nd", "zzNoted", {});
   const result = N("r", "genImage", { status: "ready" });
 
   it("media into generators", () => {
@@ -175,7 +184,7 @@ describe("connectionVerdict — the rulebook's cells, by registry (P6.4)", () =>
     expect(connectionVerdict(img, imageGen, "ref", null).valid).toBe(true);
     expect(connectionVerdict(img, imageGen, "ref", "bogus")).toMatchObject({ valid: false, reason: expect.stringContaining("no output \"bogus\"") });
     expect(connectionVerdict(img, imageGen, "ref", "note").valid).toBe(false); // an in-port is not an out port
-    expect(connectionVerdict(note, img, "note", "out").valid).toBe(false); // a note has note-out, not out
+    expect(connectionVerdict(note, noted, "note", "out").valid).toBe(false); // a note has note-out, not out
     expect(isValidConnection({ source: "i", target: "ig", sourceHandle: "bogus", targetHandle: "ref" }, [img, imageGen] as never)).toBe(false);
   });
 
@@ -221,8 +230,9 @@ describe("connectionVerdict — the rulebook's cells, by registry (P6.4)", () =>
   });
 
   it("notes: an annotation lands on any node with a note anchor, always at `note`; never on another note, itself, or nothing", () => {
-    for (const t of [img, imageGen, omniFrames, result]) expect(connectionVerdict(note, t, "ref")).toMatchObject({ valid: true, kind: "note", targetHandle: "note" });
-    expect(connectionVerdict(note, N("t2", "text"), "note").valid).toBe(false);
+    expect(connectionVerdict(note, noted, "ref")).toMatchObject({ valid: true, kind: "note", targetHandle: "note" });
+    for (const t of [img, imageGen, omniFrames, result]) expect(connectionVerdict(note, t, "ref").valid, t.id).toBe(false); // no bundled card takes a note any more
+    expect(connectionVerdict(note, N("t2", "zzNote"), "note").valid).toBe(false);
     expect(connectionVerdict(note, note, "note").valid).toBe(false);
     expect(connectionVerdict(note, undefined, "note").valid).toBe(false);
   });

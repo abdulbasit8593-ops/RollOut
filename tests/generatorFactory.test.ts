@@ -47,8 +47,8 @@ describe("createGeneratorNodeType — ports DERIVE from the catalog", () => {
     const image = createGeneratorNodeType(p, "image", opts());
     const video = createGeneratorNodeType(p, "video", opts());
     expect(image.id).toBe("synth.imageGen");
-    expect(image.ports.map((x) => x.id)).toEqual(["note", "out"]);
-    expect(video.ports.map((x) => x.id)).toEqual(["note", "out"]);
+    expect(image.ports.map((x) => x.id)).toEqual(["out"]);
+    expect(video.ports.map((x) => x.id)).toEqual(["out"]);
     expect(video.defaultInPort).toBeUndefined(); // nothing for a handle-less connection to land on
     // the node standard (F3): the same card, with no port presentation for ports that do not exist
     for (const m of [image, video]) {
@@ -63,8 +63,8 @@ describe("createGeneratorNodeType — ports DERIVE from the catalog", () => {
     const p = provider([model("img", "image", { ...NONE, refs: { image: true, video: false, max: 3 } }), model("vid", "video", caps)]);
     const image = createGeneratorNodeType(p, "image", opts());
     const video = createGeneratorNodeType(p, "video", opts());
-    expect(image.ports.map((x) => x.id)).toEqual(["note", "ref", "out"]);
-    expect(video.ports.map((x) => x.id)).toEqual(["note", "ref", "frameFirst", "frameLast", "out"]);
+    expect(image.ports.map((x) => x.id)).toEqual(["ref", "out"]);
+    expect(video.ports.map((x) => x.id)).toEqual(["ref", "frameFirst", "frameLast", "out"]);
     expect(video.defaultInPort).toBe("ref");
     expect(video.ports.find((x) => x.id === "ref")?.predicate).toBe("synth.videoRefsAllowed");
     // the manifests carry the agent-facing model cards (app ids, never wire ids)

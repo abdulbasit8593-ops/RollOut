@@ -196,7 +196,12 @@ export function migrateDoc(doc: CanvasDoc): CanvasDoc {
       }),
     };
   }
-  // if (out.schemaVersion === 1) { out = migrateV1toV2(out); }
+  // v14: text is a free label — nothing attaches to it, so the note arrows of older saves go (the texts stay).
+  // The same inverted gate; dropping an edge is idempotent.
+  if (!(typeof out.schemaVersion === "number" && out.schemaVersion >= 14)) {
+    const noteEdge = (e: CanvasDoc["edges"][number]) => (e.data as { kind?: unknown } | undefined)?.kind === "note" || e.sourceHandle === "note-out" || e.targetHandle === "note";
+    if (out.edges.some(noteEdge)) out = { ...out, edges: out.edges.filter((e) => !noteEdge(e)) };
+  }
   if (out.schemaVersion !== SCHEMA_VERSION) {
     // Unknown future version — load best-effort rather than crashing.
     out = { ...out, schemaVersion: SCHEMA_VERSION };

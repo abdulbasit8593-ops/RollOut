@@ -148,14 +148,20 @@ function pictureBox(s: Extract<SimpleSize, { mode: "media" | "buckets" }>, data:
  * a picture-sized box; inside a fixed / auto one). `content` = the auto rule's
  * measured height (the whole card's content), clamped into [minH, maxH].
  */
-export function sizeOfPolicy(policy: SizePolicy, data: Data, opts: { headerBar?: boolean; content?: { h: number } } = {}): Box {
+export function sizeOfPolicy(policy: SizePolicy, data: Data, opts: { headerBar?: boolean; content?: { h: number; w?: number } } = {}): Box {
   const s = resolveSize(policy, data);
   switch (s.mode) {
     case "fixed":
       return { w: s.w, h: s.h };
     case "auto": {
       const want = opts.content && Number.isFinite(opts.content.h) ? opts.content.h : s.minH;
-      return { w: s.w, h: Math.round(Math.min(s.maxH, Math.max(s.minH, want))) };
+      const h = Math.round(Math.min(s.maxH, Math.max(s.minH, want)));
+      if (s.minW !== undefined && s.maxW !== undefined) {
+        // the width follows the content too (a text label): the measured width, else the rule's starting width
+        const wantW = opts.content && opts.content.w !== undefined && Number.isFinite(opts.content.w) ? opts.content.w : s.w;
+        return { w: Math.round(Math.min(s.maxW, Math.max(s.minW, wantW))), h };
+      }
+      return { w: s.w, h };
     }
     case "width": {
       const r = clampRatio(s.ratio, ratioOf(s.ratio, data) ?? s.ratio.fallback);
@@ -177,7 +183,7 @@ const hasBar = (m: NodeTypeManifest) => m.ui.header?.variant === "bar";
  * The card's box from its manifest and data. `null` = the type declares no
  * `ui.size` (an apiVersion-1 plugin): its stored size is kept.
  */
-export function sizeFor(m: NodeTypeManifest, data: Data, content?: { h: number }): Box | null {
+export function sizeFor(m: NodeTypeManifest, data: Data, content?: { h: number; w?: number }): Box | null {
   const policy = m.ui.size;
   if (!policy) return null;
   return sizeOfPolicy(policy, data, { headerBar: hasBar(m), content });

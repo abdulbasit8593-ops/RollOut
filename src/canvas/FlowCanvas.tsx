@@ -19,12 +19,13 @@ import { useStoreApi, ReactFlow } from "@xyflow/react";
 import { useApp } from "../state/appStore";
 import { useCanvasGestures } from "./useGestures";
 import { ZoomToolOverlay } from "./ZoomToolOverlay";
+import { TextToolOverlay } from "./TextToolOverlay";
 import { canvasStore, useCanvas } from "../state/canvasStore";
 import { listenForOsFileDrops } from "../platform/platform";
 import { nodeTypesTable, subscribeNodeComponents } from "./nodeComponents";
 import { EmptyHint } from "./EmptyHint";
 import { clearRf, getRf } from "./rfInstance";
-import { NO_EDGES, RF_STATIC, toolProps, zoomToolActive } from "./flowProps";
+import { NO_EDGES, RF_STATIC, textToolActive, toolProps, zoomToolActive } from "./flowProps";
 import { bindFlowStore, installPreSelection, installSelectionBoxRule, onOsFileDrop } from "./flowHandlers";
 import { canvasIndex } from "../state/canvasIndex";
 import { useCanvasKey } from "../state/useCanvasIndex";
@@ -47,6 +48,7 @@ export function FlowCanvas() {
   const spaceHeld = useApp((s) => s.spaceHeld);
   const rf = useMemo(() => toolProps(tool, spaceHeld), [tool, spaceHeld]);
   const zoomActive = zoomToolActive(tool, spaceHeld); // Figma's Z tool: the overlay takes the pointer
+  const textActive = textToolActive(tool, spaceHeld); // the T tool: a click places a text label
   const rfStore = useStoreApi();
   useCanvasGestures(rfStore); // 2026-09-16: every wheel / pinch over the canvas (scroll pans, Ctrl + wheel and pinch zoom, smoothed)
 
@@ -118,6 +120,7 @@ export function FlowCanvas() {
         {/* 2026-09-17: no minimap — the user does not want one for now (the manifests' minimapColor stays for a later one);
             the zoom pill + cursor tools are the app shell's canvas chrome (ZoomControls in .canvas-stage-main) */}
         {zoomActive && <ZoomToolOverlay />}
+        {textActive && <TextToolOverlay />}
       </ReactFlow>
       <PromptAppendModal />
       <EmptyHint />

@@ -18,7 +18,6 @@
  * before these manifests.
  */
 import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
-import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 import { AUDIO_CHIPS_ID, TRANSCRIPT_CHIPS_ID } from "./chips";
 
 export const NODE_AUDIO = "py.audio";
@@ -43,7 +42,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     id: NODE_AUDIO,
     name: "Audio",
     category: "media",
-    ports: [NOTE_IN, { id: "in", dataType: "video", direction: "in", capacity: 1, label: "Video" }, { id: "out", dataType: "audio", direction: "out", capacity: "many", label: "Audio" }],
+    ports: [{ id: "in", dataType: "video", direction: "in", capacity: 1, label: "Video" }, { id: "out", dataType: "audio", direction: "out", capacity: "many", label: "Audio" }],
     defaultInPort: "in",
     defaults: { name: "", sourceNodeId: "", kind: "audio" },
     agent: {
@@ -59,7 +58,6 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
       status: { pill: "none" },
       // its persisted waveform (CardWave: never a decode of the file on the card); an older card without mirrored bytes draws its video's
       media: { picture: "none", hover: "none", wave: true, sourceFallback: true },
-      badges: ["note"],
       minimapColor: "#7dd3a0",
     },
   },
@@ -67,7 +65,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     id: NODE_TRANSCRIBE,
     name: "Transcribe",
     category: "generators",
-    ports: [NOTE_IN, { id: "in", dataType: "sound", direction: "in", capacity: 1, label: "Audio or video" }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Transcript", system: true }],
+    ports: [{ id: "in", dataType: "sound", direction: "in", capacity: 1, label: "Audio or video" }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Transcript", system: true }],
     defaultInPort: "in",
     defaults: { model: "auto", language: "auto", separateVocals: "auto" },
     agent: {
@@ -81,7 +79,6 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
       header: { variant: "bar", icon: "Microphone", title: "displayName" },
       // a tool card: its status always shows (Idle / Queued · 1 ahead / Transcribing 42% / Done · 812 words · en / Failed)
       status: { pill: "always", verb: "Transcribing" },
-      badges: ["note"],
       minimapColor: "#d8b45a",
       dock: { icon: "Microphone", label: "Transcribe", group: "generate", order: 30, command: "py.addNode", params: { type: NODE_TRANSCRIBE }, draggable: true },
     },
@@ -90,7 +87,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     id: NODE_TRANSCRIPT,
     name: "Captions",
     category: "results",
-    ports: [NOTE_IN, { id: "in", dataType: "transcript", direction: "in", capacity: 1, label: "From", system: true }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Captions" }],
+    ports: [{ id: "in", dataType: "transcript", direction: "in", capacity: 1, label: "From", system: true }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Captions" }],
     defaults: {},
     agent: {
       description: "The captions a Transcribe card produced: every word's start and end (data.words), the subtitle cues (data.segments), the language, and the .srt file the run wrote (data.srtPath — beside a video that lives on disk, else under the app's data folder). Not a video: the source stays its own card (data.sourceNodeId). py.getTranscript reads the words; py.transcriptSrt renders SubRip text; py.exportSrt saves it through a dialog.",
@@ -103,7 +100,6 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
       header: { variant: "bar", icon: "ClosedCaptioning", title: "displayName", chipsFn: TRANSCRIPT_CHIPS_ID },
       status: { pill: "none" },
       // no media layer: the card shows text (its source video keeps the picture, the hover clip and the fullscreen)
-      badges: ["note"],
       minimapColor: "#d8b45a",
     },
   },

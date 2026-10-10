@@ -91,7 +91,7 @@ describe("displayName — the one derived name", () => {
     expect(displayName(n("a", "asset", { name: "clip.mp4", kind: "video" }))).toEqual({ text: "clip.mp4", derived: false });
     expect(displayName(n("a", "asset", { kind: "video" }))).toEqual({ text: "Media card", derived: true }); // the manifest's human name
     expect(displayName(n("t", "text", { text: "\n\n  First line  \nsecond" }))).toEqual({ text: "First line", derived: true });
-    expect(displayName(n("t", "text", { text: "" }))).toEqual({ text: "Untitled note", derived: true });
+    expect(displayName(n("t", "text", { text: "" }))).toEqual({ text: "Untitled text", derived: true });
     expect(displayName(n("x", "weather.forecast", { temp: 3 }))).toEqual({ text: "weather.forecast", derived: true });
     expect(displayName(n("x", "genImage", { name: "   " }))).toEqual({ text: "Result", derived: true }); // whitespace is not a name
   });

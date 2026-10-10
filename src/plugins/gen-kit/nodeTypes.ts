@@ -24,7 +24,7 @@
  */
 import { KernelError } from "../../kernel/protocol/errors";
 import type { NodeTypeManifest, PortSpec } from "../../kernel/protocol/manifests";
-import { NOTE_IN, type NodeUi, type PortUi } from "../../kernel/protocol/nodeUi";
+import { type NodeUi, type PortUi } from "../../kernel/protocol/nodeUi";
 import { getChipsFn, registerChipsFn, registerConnectionPredicate, registerNodeType, unregisterConnectionPredicate, unregisterNodeType } from "../../kernel/registry/nodeTypes";
 import type { GenerationProvider, ModelEntry } from "./provider";
 import { MODEL_CHIP_ID, modelChips } from "./modelChip";
@@ -42,7 +42,6 @@ function generatorCard(kind: "image" | "video", ports: Record<string, PortUi>): 
     header: { variant: "bar", icon: kind === "image" ? "Image" : "FilmSlate", title: "displayName", chipsFn: MODEL_CHIP_ID },
     // no pill: a generator is never a run's node (its runs name the result cards), so Run stays clickable; the chips say "2 running"
     status: { pill: "none" },
-    badges: ["note"],
     // interactive only once SELECTED (or while its prompt is being edited): a hovered generator stays a still card, so
     // passing the pointer over it never grows a text box under it (the typing cursor) or any other control
     liveOn: ["select", "edit"],
@@ -98,7 +97,6 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
       name: "Image generator",
       category: "generators",
       ports: [
-        NOTE_IN,
         ...(anyRefs ? [{ id: "ref", dataType: "image", direction: "in", capacity: "many", label: "References" } satisfies PortSpec] : []),
         // kernel-owned: only resultEdge writes from a generator (a generator is never a user-drawn source)
         { id: "out", dataType: "image", direction: "out", capacity: "many", label: "Results", system: true },
@@ -128,7 +126,6 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
     // a handle-less connection lands on `ref` (the rulebook's videoGen default) — when the provider has one
     ...(anyRefs ? { defaultInPort: "ref" } : {}),
     ports: [
-      NOTE_IN,
       ...videoRefPorts,
       ...(anyFrames
         ? [

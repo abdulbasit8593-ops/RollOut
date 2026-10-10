@@ -30,9 +30,9 @@ describe("nodes.describe — the teaching card", () => {
   it("kernel-owned ports are not listed: a generator has no out port here, a result card no in port", () => {
     const d = describeNodeTypes();
     const by = (id: string) => d.nodeTypes.find((n) => n.id === id)!;
-    expect(by("flow.imageGen").ports.map((p) => p.id)).toEqual(["note", "ref"]);
-    expect(by("flow.videoGen").ports.map((p) => p.id)).toEqual(["note", "ref", "frameFirst", "frameLast"]);
-    expect(by("genImage").ports.map((p) => p.id)).toEqual(["note", "out"]);
+    expect(by("flow.imageGen").ports.map((p) => p.id)).toEqual(["ref"]);
+    expect(by("flow.videoGen").ports.map((p) => p.id)).toEqual(["ref", "frameFirst", "frameLast"]);
+    expect(by("genImage").ports.map((p) => p.id)).toEqual(["out"]);
     expect(by("asset").ports.find((p) => p.id === "out")).toMatchObject({ dataType: "asset", resolveType: { fromData: "kind" } });
     expect(by("flow.videoGen").ports.find((p) => p.id === "frameFirst")).toMatchObject({ capacity: 1, slot: "first" });
     expect(by("flow.imageGen").ports.find((p) => p.id === "ref")).not.toHaveProperty("predicate");
@@ -63,10 +63,10 @@ describe("nodes.describe — the teaching card", () => {
     const video = describeNodeTypes("VIDEO");
     expect(video.query).toBe("video");
     expect(video.nodeTypes.map((n) => n.id)).toEqual(["asset", "flow.videoGen", "genVideo"]); // asset: its description says image or video
-    expect(video.dataTypes.map((t) => t.id)).toEqual(["annotation", "asset", "audio", "image", "media", "video"]); // the asset union pulls in its members (audio too)
+    expect(video.dataTypes.map((t) => t.id)).toEqual(["asset", "audio", "image", "media", "video"]); // the asset union pulls in its members (audio too); no note anchors
     const notes = describeNodeTypes("notes");
     expect(notes.nodeTypes.map((n) => n.id)).toEqual(["text"]);
-    expect(notes.dataTypes.map((t) => t.id)).toEqual(["annotation"]);
+    expect(notes.dataTypes.map((t) => t.id)).toEqual([]); // a text label has no port, so no data type is in use
     expect(describeNodeTypes("weather").nodeTypes).toEqual([]);
     expect(describeNodeTypes("   ").query).toBeNull();
   });

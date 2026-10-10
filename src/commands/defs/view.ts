@@ -70,8 +70,8 @@ export function registerViewCommands(bus: CommandBus): void {
     {
       name: "tool.set",
       title: "Select tool",
-      description: "Choose the cursor tool: select (box-select, drag nodes) or hand (pan).",
-      params: z.object({ tool: z.enum(["select", "hand", "zoom"]).describe("tool id: select (box-select, drag nodes), hand (pan), zoom (click = in, Alt + click = out, drag = zoom to the box)") }),
+      description: "Choose the cursor tool: select (box-select, drag nodes), hand (pan), zoom, or text (a click places a text label).",
+      params: z.object({ tool: z.enum(["select", "hand", "zoom", "text"]).describe("tool id: select (box-select, drag nodes), hand (pan), zoom (click = in, Alt + click = out, drag = zoom to the box), text (click = place a text label)") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,

@@ -194,7 +194,6 @@ export const ORACLE_SOURCES: readonly { name: string; file: string; anchor: stri
 
 /** Everything the legacy selectors answer for ONE node, in one object (what the index's NodeFacts must reproduce). */
 export interface OracleNodeFacts {
-  notes: string[];
   stack: StackInfo | null;
   imageGenRefNames: string[];
   videoGenRefNames: string[];
@@ -210,7 +209,6 @@ export interface OracleNodeFacts {
 export function oracleNodeFacts(s: OracleState, node: Node): OracleNodeFacts {
   const src = oraclePyAudioSource(s, node.data as { sourceNodeId?: string });
   return {
-    notes: oracleNoteTexts(s.nodes, s.edges, node.id),
     stack: oracleStackInfo(s, node.id),
     imageGenRefNames: oracleImageGenRefNames(s, node.id),
     videoGenRefNames: oracleVideoGenRefNames(s, node.id),

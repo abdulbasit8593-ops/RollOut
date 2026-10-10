@@ -1,6 +1,6 @@
 /**
  * The canvas GRAPH INDEX (rebuild step C2a; data plane R2 + node standard S2):
- * every fact a card or an edge derives from the whole graph — its notes, its
+ * every fact a card or an edge derives from the whole graph — its
  * pile, its references, which of its ports are connected, its source card,
  * plugin facts — computed ONCE per change in O(N + E) and read BY ID.
  *
@@ -89,8 +89,6 @@ export interface SourceFacts {
 export interface NodeFacts {
   readonly id: string;
   readonly selected: boolean;
-  /** the trimmed, non-empty `text` of the text cards whose note edges arrive here, in EDGE order */
-  readonly notes: readonly string[];
   /** the pile this card sits in, or null */
   readonly stack: StackInfo | null;
   readonly refs: RefFacts;
@@ -170,7 +168,6 @@ const EMPTY_REFS: RefFacts = Object.freeze({ names: EMPTY_NAMES, ingredientCount
 export const EMPTY_FACTS: NodeFacts = Object.freeze({
   id: "",
   selected: false,
-  notes: EMPTY_STRINGS,
   stack: null,
   refs: EMPTY_REFS,
   inputConnected: false,
@@ -261,7 +258,6 @@ function sameExt(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string
 /** `next` with every part that equals `prev`'s swapped for prev's own object; `prev` itself when nothing differs. */
 function reuseFacts(prev: NodeFacts | undefined, next: NodeFacts): NodeFacts {
   if (!prev) return next;
-  const notes = sameArray(prev.notes, next.notes) ? prev.notes : next.notes;
   const stack = sameStack(prev.stack, next.stack) ? prev.stack : next.stack;
   const refs = sameRefs(prev.refs, next.refs) ? prev.refs : next.refs;
   const inPorts = sameSet(prev.inPorts, next.inPorts) ? prev.inPorts : next.inPorts;
@@ -272,7 +268,6 @@ function reuseFacts(prev: NodeFacts | undefined, next: NodeFacts): NodeFacts {
     prev.id === next.id &&
     prev.selected === next.selected &&
     prev.inputConnected === next.inputConnected &&
-    notes === prev.notes &&
     stack === prev.stack &&
     refs === prev.refs &&
     inPorts === prev.inPorts &&
@@ -281,7 +276,7 @@ function reuseFacts(prev: NodeFacts | undefined, next: NodeFacts): NodeFacts {
     ext === prev.ext
   )
     return prev;
-  return { ...next, notes, stack, refs, inPorts, handlesUsed, source, ext };
+  return { ...next, stack, refs, inPorts, handlesUsed, source, ext };
 }
 
 function reuseKeys(prev: CanvasKeys | undefined, next: CanvasKeys): CanvasKeys {
@@ -557,7 +552,6 @@ export function buildCanvasIndex(canvasId: string | null, nodes: readonly Node[]
 
     const ins = inEdges.get(n.id) ?? [];
     const outs = outEdges.get(n.id) ?? [];
-    const notes: string[] = [];
     let ingredientCount = 0;
     let firstFilled = false;
     let lastFilled = false;
@@ -567,13 +561,6 @@ export function buildCanvasIndex(canvasId: string | null, nodes: readonly Node[]
     const handles: HandleUse[] = [];
     for (const e of ins) {
       const kind = kindOf(e);
-      if (kind === "note") {
-        const src = nodeById.get(e.source);
-        if (src && src.type === "text") {
-          const t = String((dataOf(src) as { text?: unknown }).text ?? "").trim();
-          if (t) notes.push(t);
-        }
-      }
       const slot = slotOf(e);
       if (kind === "ref" && !slot) ingredientCount++;
       if (slot === "first") firstFilled = true;
@@ -610,7 +597,6 @@ export function buildCanvasIndex(canvasId: string | null, nodes: readonly Node[]
     const facts: NodeFacts = {
       id: n.id,
       selected: !!n.selected,
-      notes: notes.length ? notes : EMPTY_STRINGS,
       stack: stackOf(n),
       refs,
       inputConnected,

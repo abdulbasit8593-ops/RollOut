@@ -123,7 +123,7 @@ describe("the python cards declare their card", () => {
     expect(m.ui.header).toEqual({ variant: "bar", icon: "Waveform", title: "displayName", chipsFn: "py.audioChips" });
     expect(m.ui.status).toEqual({ pill: "none" });
     expect(m.ui.media).toEqual({ picture: "none", hover: "none", wave: true, sourceFallback: true });
-    expect(m.ui.badges).toEqual(["note"]);
+    expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
     expect([m.ui.component, m.ui.still]).toEqual(["AudioLive", "AudioStill"]);
   });
 
@@ -132,7 +132,7 @@ describe("the python cards declare their card", () => {
     expect(m.ui.size).toEqual({ mode: "fixed", w: 300, h: 220 });
     expect(m.ui.header).toEqual({ variant: "bar", icon: "Microphone", title: "displayName" });
     expect(m.ui.status).toEqual({ pill: "always", verb: "Transcribing" });
-    expect(m.ui.badges).toEqual(["note"]);
+    expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
     expect([m.ui.component, m.ui.still]).toEqual(["TranscribeLive", "TranscribeStill"]);
     // its title: an empty generator that puts out neither image nor video names its type (never "Untitled image generator")
     expect(displayName({ id: "t", type: "py.transcribe", data: {} })).toEqual({ text: "Transcribe", derived: true });
@@ -145,7 +145,7 @@ describe("the python cards declare their card", () => {
     expect(m.ui.header).toEqual({ variant: "bar", icon: "ClosedCaptioning", title: "displayName", chipsFn: "py.transcriptChips" });
     expect(m.ui.status).toEqual({ pill: "none" });
     expect(m.ui.media).toBeUndefined();
-    expect(m.ui.badges).toEqual(["note"]);
+    expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
     expect(m.ports.find((x) => x.id === "out")).toMatchObject({ dataType: "transcript", direction: "out" });
     for (const [w, h] of [[1920, 1080], [1080, 1920]] as const) expect(sizeFor(m, { width: w, height: h }), `${w}x${h}`).toEqual({ w: 300, h: 200 }); // an old card's mirrored size changes nothing
     expect(bodyRect(m, { w: 300, h: 200 }, {})).toEqual({ x: 0, y: 28, w: 300, h: 172 });

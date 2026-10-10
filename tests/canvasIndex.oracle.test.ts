@@ -118,7 +118,7 @@ describe("the oracles' answers are pinned", () => {
   it("200 seeded graphs: one digest over every node's and edge's facts, and every branch exercised", () => {
     const rows: string[] = [];
     const hit = {
-      notes: 0, manyNotes: 0, batchPile: 0, refPile: 0, pileTop: 0, pileUnder: 0,
+      batchPile: 0, refPile: 0, pileTop: 0, pileUnder: 0,
       refNames: 0, nonStringName: 0, ingredients: 0, first: 0, last: 0, connected: 0,
       selected: 0, source: 0, ghostSource: 0, neighborSelected: 0,
     };
@@ -127,8 +127,6 @@ describe("the oracles' answers are pinned", () => {
       for (const n of g.nodes) {
         const f = oracleNodeFacts(g, n);
         rows.push(`${seed}/${n.id} ${JSON.stringify(f)}`);
-        if (f.notes.length) hit.notes++;
-        if (f.notes.length > 1) hit.manyNotes++;
         if (f.stack && n.type === "genImage") hit.batchPile++;
         if (f.stack && n.type !== "genImage") hit.refPile++;
         if (f.stack?.isTop) hit.pileTop++;
@@ -157,7 +155,7 @@ describe("the oracles' answers are pinned", () => {
 
 // the pinned digest of the 200-graph run above (rows = nodes + edges over seeds 1..200)
 const ROWS = 8547;
-const DIGEST = "6c9fb640";
+const DIGEST = "cb6853ab"; // the facts without note texts (a text label attaches to nothing)
 
 // ---------------------------------------------------------------------------
 // hand-made graphs, literal answers

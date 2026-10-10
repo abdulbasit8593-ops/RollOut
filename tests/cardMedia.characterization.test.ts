@@ -84,7 +84,7 @@ describe("the media card through the shell (still tier)", () => {
     expect(html).toContain("background:rgb(10, 20, 30)");
     expect(html).not.toContain("<video");
     expect(html).toMatch(/class="ns-head ns-head-overlay"[^>]*>.*vid\.file.*1:05/);
-    expect(html).toMatch(/data-handleid="note"/);
+    expect(html).not.toMatch(/data-handleid="note"/); // nothing attaches to a card
     expect(html).toMatch(/data-handleid="out"[^>]*class="[^"]*\bport-out\b/);
     expect(html).not.toMatch(/asset-card|audio-tile|media-out-handle|spin/); // the legacy card's markup is gone
     expect(html).not.toContain("ns-content"); // a still media card has no body: it is its picture
@@ -222,7 +222,7 @@ describe("the generated results through the shell", () => {
     expect(html).toMatch(/class="ns-head ns-head-overlay"[^>]*>.*ri take/);
     expect(html).toMatch(/<span class="ns-tag" data-tone="default"[^>]*>generated<\/span>/);
     expect(html).not.toMatch(/ns-chip|ns-plate|status-pill/);
-    expect(html).toMatch(/data-handleid="note"/);
+    expect(html).not.toMatch(/data-handleid="note"/); // nothing attaches to a card
     expect(html).toMatch(/data-handleid="out"[^>]*class="[^"]*\bport-out\b/);
     expect(html).not.toMatch(/data-handleid="in"/); // the kernel-owned result port shows only while its edge exists
     expect(html).not.toContain("ns-content"); // a still result is its picture alone

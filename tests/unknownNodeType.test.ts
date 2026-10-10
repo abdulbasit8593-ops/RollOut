@@ -68,7 +68,7 @@ describe("I20 — a missing plugin never breaks a canvas", () => {
 
   it("the table FOLLOWS the kernel registry: a type registered through registerNodeType (the plugin arm path, no ctx, no manual invalidate) reaches React Flow — the first smoke's bug", () => {
     nodeTypesTable(); // the canvas built its table BEFORE the provider plugin activated
-    registerNodeType({ id: "probe.late", name: "Late", category: "test", ports: [], defaults: {}, agent: { description: "registered after the table was built" }, ui: { component: "TextNode" } });
+    registerNodeType({ id: "probe.late", name: "Late", category: "test", ports: [], defaults: {}, agent: { description: "registered after the table was built" }, ui: { component: "TextLive" } });
     try {
       expect(nodeTypesTable()["probe.late"]).toBeDefined(); // no invalidateNodeTypesTable() call anywhere
     } finally {

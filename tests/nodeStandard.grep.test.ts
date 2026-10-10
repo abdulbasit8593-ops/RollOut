@@ -149,7 +149,7 @@ describe("the node standard's grep ratchet (real sources)", () => {
     expect(r.unlocated, "a type's body must be exported under its manifest name by a card file").toEqual([]);
     expect(r.violations).toEqual([]);
     for (const f of Object.keys(RAW).filter((x) => CARD_DIRS.some((d) => d.test(x)))) expect(r.checked, `${f} is card code`).toContain(f);
-    for (const f of ["TextNode.tsx", "NoteStill.tsx", "UnknownNode.tsx", "UnknownStill.tsx", "AssetNode.tsx", "ResultLive.tsx", "GeneratorLive.tsx", "GeneratorStill.tsx"]) expect(r.checked).toContain(`/src/canvas/nodes/${f}`);
+    for (const f of ["TextLive.tsx", "TextStill.tsx", "UnknownNode.tsx", "UnknownStill.tsx", "AssetNode.tsx", "ResultLive.tsx", "GeneratorLive.tsx", "GeneratorStill.tsx"]) expect(r.checked).toContain(`/src/canvas/nodes/${f}`);
     for (const f of ["SequenceLive.tsx", "SequenceStill.tsx", "deck.ts", "summary.ts"]) expect(r.checked).toContain(`/src/plugins/sequence-node/${f}`);
   });
 

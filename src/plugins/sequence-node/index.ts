@@ -15,7 +15,6 @@
  */
 import type { Activate } from "../../kernel/plugins/context";
 import type { DataTypeManifest, NodeTypeManifest } from "../../kernel/protocol/manifests";
-import { NOTE_IN } from "../../kernel/protocol/nodeUi";
 import { isReadyAudio, isReadyImage, isReadyVideo } from "../../kernel/media/pool";
 import { canvasIndex } from "../../state/canvasIndex";
 import { manifest, NODE_SEQUENCE } from "./manifest";
@@ -35,7 +34,7 @@ export const SEQ_NODE_TYPES: NodeTypeManifest[] = [
     id: NODE_SEQUENCE,
     name: "Sequence",
     category: "media",
-    ports: [NOTE_IN, { id: "in", dataType: "video", direction: "in", capacity: "many", label: "Videos" }, { id: "out", dataType: "sequence", direction: "out", capacity: "many", label: "Sequence" }],
+    ports: [{ id: "in", dataType: "video", direction: "in", capacity: "many", label: "Videos" }, { id: "out", dataType: "sequence", direction: "out", capacity: "many", label: "Sequence" }],
     defaultInPort: "in",
     defaults: { name: "", sequenceId: "" },
     agent: {
@@ -51,7 +50,6 @@ export const SEQ_NODE_TYPES: NodeTypeManifest[] = [
       status: { pill: "none" },
       // the posters of its clips, drawn by its bodies (the shell's media layer draws no picture for a deck)
       media: { picture: "deck", hover: "none" },
-      badges: ["note"],
       minimapColor: "#c9a8ff",
     },
   },

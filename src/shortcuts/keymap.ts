@@ -75,6 +75,7 @@ export const SHORTCUTS: ShortcutEntry[] = [
   // View ---------------------------------------------------------------
   { id: "canvas.fit", keys: "F", label: "Fit everything in view", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "f"), command: cmd("view.fitAll") },
   { id: "canvas.tool.zoom", keys: "Z", label: "Zoom tool (click = in, Alt + click = out, drag = zoom to the box)", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "z") && !e.shiftKey, command: cmd("tool.set", { tool: "zoom" }) },
+  { id: "canvas.tool.text", keys: "T", label: "Text tool (click = place a text label)", surface: "canvas", repeat: "ignore", match: (e) => plain(e, "t"), command: cmd("tool.set", { tool: "text" }) },
   { id: "canvas.fitShift", keys: "Shift + 1", label: "Zoom to fit", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "1", "!"), command: cmd("view.fitAll") },
   { id: "canvas.zoomSelection", keys: "Shift + 2", label: "Zoom to selection", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "2", "@"), command: cmd("view.zoomToSelection") },
   { id: "canvas.zoom100Shift", keys: "Shift + 0", label: "Zoom to 100%", surface: "canvas", repeat: "ignore", match: (e) => shiftDigit(e, "0", ")"), command: cmd("view.zoomTo", { zoom: 1 }) },

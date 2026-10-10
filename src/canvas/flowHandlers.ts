@@ -8,8 +8,8 @@
  * (`canvasIndex.current()`: nodeById, edgeById, edgesByNode, selectedIds, keys)
  * — never a scan of `getState().nodes` (rebuild step C2a).
  *
- * The gesture state the handlers share (the note being dragged from, the card a
- * drag started on, the selection before a Shift-click) is module state: only one
+ * The gesture state the handlers share (the card a drag started on, the
+ * selection before a Shift-click) is module state: only one
  * FlowCanvas exists at a time (FlowCanvas warns in development on a second mount).
  */
 import type { Connection, Edge, Node, NodeChange, EdgeChange, ReactFlowInstance, Viewport } from "@xyflow/react";
@@ -31,8 +31,6 @@ import type { DroppedFile } from "../types";
 
 /* ------------------------------------------------------------------ module gesture state */
 
-/** the text note an arrow is being dragged from (forgiving note drops) */
-let connectFrom: string | null = null;
 /** the card a drag started on and where it was (a drop on the strip / a sequence card puts it back) */
 let dragStart: { id: string; x: number; y: number } | null = null;
 /** the selection BEFORE the click landed, so a Shift-click decides add-vs-remove itself, whatever React Flow did */
@@ -152,30 +150,21 @@ export function onPaneContextMenu(e: React.MouseEvent | MouseEvent): void {
   useApp.getState().openCtxMenu({ x: e.clientX, y: e.clientY, items: paneMenu(pos) });
 }
 
-export function onConnectStart(_e: unknown, params: { nodeId: string | null }): void {
-  const src = params.nodeId ? canvasIndex.current().nodeById.get(params.nodeId) : undefined;
-  connectFrom = src?.type === "text" ? params.nodeId ?? null : null;
-  if (connectFrom) document.body.classList.add("noting");
+export function onConnectStart(): void {
   setCanvasRootFlag("connecting", true); // the node shell shows its in-ports while an arrow is dragged
 }
 
-export function onConnectEnd(event: MouseEvent | TouchEvent): void {
-  document.body.classList.remove("noting");
+export function onConnectEnd(): void {
   setCanvasRootFlag("connecting", false);
-  const from = connectFrom;
-  connectFrom = null;
-  if (!from) return;
-  // forgiving notes: dropping anywhere ON a node attaches to it
-  const el = (event.target as Element | null)?.closest?.(".react-flow__node");
-  const tid = el?.getAttribute("data-id");
-  const idx = canvasIndex.current();
-  const already = (idx.edgesByNode.get(from) ?? []).some((eid) => {
-    const x = idx.edgeById.get(eid);
-    return !!x && x.source === from && x.target === tid && (x.data as { kind?: string } | undefined)?.kind === "note";
-  });
-  if (tid && tid !== from && !already) {
-    void dispatch("canvas.connect", { source: from, sourceHandle: "note-out", target: tid, targetHandle: "note" });
-  }
+}
+
+/** A double-click on the EMPTY pane places a text label there (Excalidraw's gesture); the command asks for the focus. */
+export function onPaneDoubleClick(e: React.MouseEvent): void {
+  const target = e.target as Element | null;
+  if (!target?.classList?.contains("react-flow__pane")) return;
+  if (useApp.getState().tool !== "select") return;
+  const pos = getRf()?.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+  if (pos) void run("canvas.addTextNote", { pos });
 }
 
 export function onInit(rf: ReactFlowInstance): void {

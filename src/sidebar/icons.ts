@@ -36,6 +36,7 @@ import { PuzzlePieceIcon } from "@phosphor-icons/react/dist/csr/PuzzlePiece";
 import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 import { TerminalWindowIcon } from "@phosphor-icons/react/dist/csr/TerminalWindow";
+import { TextTIcon } from "@phosphor-icons/react/dist/csr/TextT";
 import { UploadSimpleIcon } from "@phosphor-icons/react/dist/csr/UploadSimple";
 import { VideoCameraIcon } from "@phosphor-icons/react/dist/csr/VideoCamera";
 
@@ -68,6 +69,7 @@ const ICONS: Record<string, IconComponent> = {
   Sparkles: SparkleIcon,
   SquareTerminal: TerminalWindowIcon,
   StickyNote: NoteIcon,
+  TextT: TextTIcon,
   Upload: UploadSimpleIcon,
   Video: VideoCameraIcon,
   Wand2: MagicWandIcon,

@@ -15,7 +15,6 @@
  *   VIDEO sources → videoGen "ref"  ONLY when the target's model + mode accept
  *                   video ingredients (the provider's namespaced
  *                   `<ns>.videoRefsAllowed` predicate reads its catalog)
- *   a text note   → any node with a note anchor (never another note, itself, or nothing)
  * (image sources = uploaded image assets, generated images;
  *  video sources = uploaded video assets, generated videos)
  * Mode-gating (which ports are connectable right now) is a UI affordance of the

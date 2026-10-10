@@ -91,13 +91,13 @@ beforeEach(() => {
 afterEach(() => runRegistry.reset());
 
 describe("the generators declare their card", () => {
-  it("a fixed 440x212 box, a bar header with the model chips function, no status pill, the note badge, the shared bodies; the table routes both to the shell", () => {
+  it("a fixed 440x212 box, a bar header with the model chips function, no status pill, no badge, the shared bodies; the table routes both to the shell", () => {
     for (const [id, icon] of [["flow.imageGen", "Image"], ["flow.videoGen", "FilmSlate"]] as const) {
       const m = getNodeType(id)!;
       expect(m.ui.size).toEqual({ mode: "fixed", w: 440, h: 212 });
       expect(m.ui.header).toEqual({ variant: "bar", icon, title: "displayName", chipsFn: "gen.modelChip" });
       expect(m.ui.status).toEqual({ pill: "none" });
-      expect(m.ui.badges).toEqual(["note"]);
+      expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
       expect([m.ui.component, m.ui.still]).toEqual(["GeneratorLive", "GeneratorStill"]);
       expect(m.ui.media).toBeUndefined();
       expect(nodeTypesTable()[id]).toBe(NodeShell);
@@ -120,11 +120,11 @@ describe("the generators declare their card", () => {
     const ingredients = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "ingredients" });
     expect(ingredients.handles).toEqual(frames.handles);
     const mounted = (n: Node) => mountedPorts(portLayout(m, n.data, { w: 440, h: 212 })).map((p) => p.id);
-    expect(mounted(frames)).toEqual(["note", "frameFirst", "frameLast"]);
-    expect(mounted(ingredients)).toEqual(["note", "ref"]);
-    // the note on the top centre, the three reference ports stacked on the left of the body (below the 28 px bar), the out on the right
+    expect(mounted(frames)).toEqual(["frameFirst", "frameLast"]);
+    expect(mounted(ingredients)).toEqual(["ref"]);
+    // the three reference ports stacked on the left of the body (below the 28 px bar), the out on the right; no note anchor
     const at = Object.fromEntries(frames.handles!.map((h) => [h.id, [h.position, h.x, h.y]]));
-    expect(at.note).toEqual(["top", 220 - 6, -6]);
+    expect(at.note).toBeUndefined();
     expect(at.ref).toEqual(["left", -6, Math.round(28 + 184 / 2 - 28 - 6)]);
     expect(at.frameFirst).toEqual(["left", -6, Math.round(28 + 184 / 2 - 6)]);
     expect(at.frameLast).toEqual(["left", -6, Math.round(28 + 184 / 2 + 28 - 6)]);

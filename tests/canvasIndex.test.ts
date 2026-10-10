@@ -10,7 +10,7 @@
  * 2. Stability: a position-only / measured-only / dragging change builds no
  *    index, keeps every facts and content object, and notifies only the moved
  *    ids; a selection click keeps untouched cards' facts; an edge remap
- *    with equal content is nothing at all; typing in a note notifies the note and
+ *    with equal content is nothing at all; typing in a text label notifies the label and
  *    the cards it points at — nobody else.
  * 3. The facts the oracles do not cover (inPorts, handlesUsed, source, plugin
  *    ext through registerNodeFacts) are pinned by hand-made graphs.
@@ -39,7 +39,6 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 function asOracle(idx: CanvasIndex, id: string): OracleNodeFacts {
   const f = idx.factsById.get(id)!;
   return {
-    notes: [...f.notes],
     stack: f.stack ? { count: f.stack.count, isTop: f.stack.isTop } : null,
     imageGenRefNames: f.refs.names.map((n) => n ?? "image"),
     videoGenRefNames: f.refs.names.map((n) => n ?? "media"),
@@ -197,7 +196,7 @@ describe("stability: what each change class costs", () => {
     expect(builds()).toBe(b0);
     for (const [id, f] of facts) if (id !== "a2") expect(after.factsById.get(id), id).toBe(f);
     expect(after.factsById.get("a2")!.selected).toBe(true);
-    expect(after.factsById.get("a2")!.notes).toBe(facts.get("a2")!.notes); // the rest of the card's facts are the same objects
+    expect(after.factsById.get("a2")!.refs).toBe(facts.get("a2")!.refs); // the rest of the card's facts are the same objects
     expect(after.edgeFactsById.get("r1")!.neighborSelected).toBe(true);
     expect(after.edgeFactsById.get("n3")!.neighborSelected).toBe(true);
     expect(after.edgeFactsById.get("n1")!.neighborSelected).toBe(false);
@@ -222,17 +221,15 @@ describe("stability: what each change class costs", () => {
     expect(svc.current().edgeById.get("r1")).toBe(remapped.find((e) => e.id === "r1"));
   });
 
-  it("typing in a note notifies the note and the cards it points at — nobody else", () => {
+  it("typing in a text label notifies the label alone — a label attaches to nothing, so no other card's facts move", () => {
     const before = svc.current();
     const facts = new Map(before.factsById);
     store.getState().updateNodeData("t1", { text: "hello world" });
     const after = svc.current();
-    expect(after.factsById.get("g1")!.notes).toEqual(["hello world"]);
-    expect(after.factsById.get("g2")!.notes).toEqual(["hello world"]);
-    for (const id of ["t2", "a1", "a2", "au"]) expect(after.factsById.get(id), id).toBe(facts.get(id));
+    for (const id of ["g1", "g2", "t2", "a1", "a2", "au"]) expect(after.factsById.get(id), id).toBe(facts.get(id));
     expect(after.contentById.get("t1")).not.toBe(before.contentById.get("t1"));
     expect(after.contentById.get("g1")).toBe(before.contentById.get("g1"));
-    expect(heard.sort()).toEqual(["g1", "g2", "t1"]);
+    expect(heard.sort()).toEqual(["t1"]);
     expect(after.structureVersion).toBe(before.structureVersion + 1);
   });
 

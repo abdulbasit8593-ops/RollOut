@@ -163,7 +163,7 @@ describe("the store re-derives on every path", () => {
     expect([byId(g).width, byId(g).height]).toEqual([440, 212]);
     const t = st().addTextNode({ x: 400, y: 0 });
     expectDerived(byId(t)); // every text creator: tests/nodeStandard.sizes.text.test.ts
-    expect([byId(t).width, byId(t).height]).toEqual([220, 72]);
+    expect([byId(t).width, byId(t).height]).toEqual([60, 33]);
     const [{ nodeId }] = st().addAssetPlaceholders([{ path: "C:/a.mp4", name: "a.mp4" } as never], { x: 0, y: 400 });
     expectDerived(byId(nodeId)); // every media card creator: tests/nodeStandard.sizes.media.test.ts
     expect([byId(nodeId).width, byId(nodeId).height]).toEqual([170, 236]);

@@ -134,7 +134,7 @@ describe("the sequence card declares its card", () => {
     expect(m.ui.header).toEqual({ variant: "bar", icon: "Stack", title: "displayName", chipsFn: SEQ_CHIPS_ID });
     expect(m.ui.status).toEqual({ pill: "none" });
     expect(m.ui.media).toEqual({ picture: "deck", hover: "none" });
-    expect(m.ui.badges).toEqual(["note"]);
+    expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
     expect([m.ui.component, m.ui.still]).toEqual(["SequenceLive", "SequenceStill"]);
     expect(getChipsFn(SEQ_CHIPS_ID)).toBeDefined();
     expect(nodeTypesTable()[NODE_SEQUENCE]).toBe(NodeShell);
@@ -238,7 +238,7 @@ describe("the tiers", () => {
     expect(html).not.toMatch(/<video|<button|<textarea|seq-node|rf-selected|media-out-handle|note-anchor|loading="lazy"/);
   });
 
-  it("the still: five posters fit the DOM budget; the current chip and a note (shell pieces) add at most three", async () => {
+  it("the still: five posters fit the DOM budget; the current chip (a shell piece) adds at most three", async () => {
     const ids = ["v1", "v2", "v3", "v4", "v5", "v6"];
     st().loadDoc(doc(ids.map((id, i) => video(id, i * 300))));
     const a = await create(ids);
@@ -247,7 +247,7 @@ describe("the tiers", () => {
     expect(summaryOf(a.nodeId)!.posters).toHaveLength(5);
     const html = renderCard(byId(a.nodeId));
     expect(html.match(/<img/g)).toHaveLength(5);
-    expect(html).toContain("ns-badge-note");
+    expect(html).not.toContain("ns-badge-note"); // a text label attaches to nothing: no badge
     expect(html).toContain(">current<");
     // the worst case: the header chip (1) and the note badge (2) are the shell's; the body itself is the posters + ONE foot
     expect(elements(html), html).toBeLessThanOrEqual(STILL_BUDGET + 3);

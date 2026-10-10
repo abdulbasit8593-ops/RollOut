@@ -32,15 +32,15 @@ afterEach(() => {
 });
 
 describe("characterization: the dock the app had", () => {
-  it("the registry yields the old dock exactly — Note (tools) | Image Gen · Video Gen (generate, draggable) | Import — with the old commands", () => {
+  it("the registry yields the old dock exactly — Text (tools) | Image Gen · Video Gen (generate, draggable) | Import — with the old commands", () => {
     const groups = dockItemsFrom(listNodeTypes(), NONE);
-    expect(flat(groups)).toEqual(["tools:Note:canvas.addTextNote", `generate:Image Gen:canvas.addGenerator`, `generate:Video Gen:canvas.addGenerator`, "import:Import:canvas.importViaPicker"]);
+    expect(flat(groups)).toEqual(["tools:Text:canvas.addTextNote", `generate:Image Gen:canvas.addGenerator`, `generate:Video Gen:canvas.addGenerator`, "import:Import:canvas.importViaPicker"]);
     const [tools, generate, imp] = groups;
     expect(tools[0].draggable).toBe(false);
     expect(generate.map((i) => i.params)).toEqual([{ kind: generatorTypeId("image") }, { kind: generatorTypeId("video") }]); // the type ids come from the catalog, never spelled
     expect(generate.every((i) => i.draggable)).toBe(true);
     expect(imp[0]).toMatchObject({ typeId: "asset", icon: "Upload", draggable: false });
-    expect(tools[0]).toMatchObject({ typeId: "text", icon: "StickyNote" });
+    expect(tools[0]).toMatchObject({ typeId: "text", icon: "TextT" });
   });
 });
 
@@ -63,7 +63,7 @@ describe("the contribution", () => {
     const hidden = dockItemsFrom(manifests, { hidden: ["text", "asset"], order: [] });
     expect(flat(hidden).map((s) => s.split(":")[1])).toEqual(["Image Gen", "Video Gen"]);
     const reordered = dockItemsFrom(manifests, { hidden: [], order: ["asset", generatorTypeId("video")!] });
-    expect(flat(reordered).map((s) => s.split(":")[1])).toEqual(["Import", "Video Gen", "Image Gen", "Note"]); // listed ids first in that order, the rest after in declared order — and a group stays together (Image Gen joins Video Gen's group)
+    expect(flat(reordered).map((s) => s.split(":")[1])).toEqual(["Import", "Video Gen", "Image Gen", "Text"]); // listed ids first in that order, the rest after in declared order — and a group stays together (Image Gen joins Video Gen's group)
     expect(reordered.map((g) => g[0].group)).toEqual(["import", "generate", "tools"]);
     const all = allDockItems(manifests, { hidden: ["text"], order: [] });
     expect(all.find((i) => i.typeId === "text")?.hidden).toBe(true);

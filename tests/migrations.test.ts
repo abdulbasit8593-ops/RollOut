@@ -11,7 +11,7 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 13", () => expect(SCHEMA_VERSION).toBe(13)); // 13: the status words leave node data (the rewriting migration); 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 14", () => expect(SCHEMA_VERSION).toBe(14)); // 14: text is a free label (the note arrows leave); 13: the status words leave node data (the rewriting migration); 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
@@ -234,15 +234,16 @@ describe("migrations: v10 the edge repair (a target handle names a port the targ
         edge("e5", "r", "in", "result"),
         edge("e6", "a", null),
         edge("e7", "x", "ref"),
-        edge("e8", "b", "note", "note"),
+        edge("e8", "b", "note", "note"), // a note arrow of an old save: v14 drops it
       ],
     } as unknown as CanvasDoc;
     const input = structuredClone(doc);
     const out = migrateDoc(doc);
     expect(out.schemaVersion).toBe(SCHEMA_VERSION);
     const handles = Object.fromEntries(out.edges.map((e) => [e.id, e.targetHandle]));
-    expect(handles).toEqual({ e1: "in", e2: "in", e3: "ref", e4: "frameFirst", e5: "in", e6: null, e7: "ref", e8: "note" });
-    // only targetHandle can move: every other field of every edge is byte-identical
+    expect(handles).toEqual({ e1: "in", e2: "in", e3: "ref", e4: "frameFirst", e5: "in", e6: null, e7: "ref" });
+    // only targetHandle can move: every other field of every edge is byte-identical (e8, a note arrow, left in v14)
+    input.edges = input.edges.filter((e) => e.id !== "e8");
     const strip = (e: Record<string, unknown>) => JSON.stringify({ ...e, targetHandle: undefined });
     expect(out.edges.map((e) => strip(e as never))).toEqual(input.edges.map((e) => strip(e as never)));
     // idempotent: loading the loaded doc changes nothing
@@ -286,7 +287,7 @@ describe("migrations: v11 transient React Flow state is never document data", ()
         { id: "w", type: "weather.card", position: { x: 0, y: 500 }, selected: false, measured: { width: 1, height: 1 }, data: { anything: true } },
       ],
       edges: [
-        { id: "e1", source: "t", sourceHandle: "note-out", target: "a", targetHandle: "note", type: "flow", selected: true, data: { kind: "note", deletable: true, tone: "normal" } },
+        { id: "e1", source: "a", sourceHandle: "out", target: "w", targetHandle: "in", type: "flow", selected: true, data: { kind: "ref", deletable: true, tone: "normal" } },
         { id: "e2", source: "a", target: "w", targetHandle: "in", type: "flow", data: { kind: "ref", deletable: true, tone: "normal" } },
       ],
     }) as unknown as CanvasDoc;
@@ -466,7 +467,22 @@ describe("migrations: v13 moves the status words out of node data (the rewriting
     for (const node of once.nodes) if (node.id !== "unknown") expect(rewriteStatusWords(node.data as Record<string, unknown>, 1)).toBe(node.data);
   });
 
-  it("a v13 doc is untouched byte for byte — even a word in it is a plugin's own data now", () => {
+  it("v14: the note arrows of an older save leave (a text label attaches to nothing); the texts and every other edge stay; a v14 doc is untouched", () => {
+    const edges = [
+      { id: "n1", source: "t", sourceHandle: "note-out", target: "gi", targetHandle: "note", data: { kind: "note" } },
+      { id: "n2", source: "t", target: "as", data: { kind: "note" } },
+      { id: "r1", source: "as", sourceHandle: "out", target: "gi", targetHandle: "ref", data: { kind: "ref" } },
+    ] as unknown as CanvasDoc["edges"];
+    const input = { ...doc12([n("t", "text", { text: "keep me" }), n("gi", "genImage", { ...gen }), n("as", "asset", { kind: "image", name: "a.png", path: "C:/a.png" })], 13), edges };
+    const d = migrateDoc(input);
+    expect(d.edges.map((e) => e.id)).toEqual(["r1"]);
+    expect(data(d, "t")).toEqual({ text: "keep me" });
+    expect(d.schemaVersion).toBe(SCHEMA_VERSION);
+    const already = { ...doc12([n("t", "text", { text: "x" })], 14), edges: [edges[2]] };
+    expect(migrateDoc(already).edges.map((e) => e.id)).toEqual(["r1"]);
+  });
+
+  it("a v13 doc's nodes are untouched byte for byte — even a word in it is a plugin's own data now", () => {
     const input = doc12(
       [
         n("gi", "genImage", { ...gen, status: "failed", error: "x" }),
@@ -478,7 +494,7 @@ describe("migrations: v13 moves the status words out of node data (the rewriting
     const before = JSON.stringify(input);
     const d = migrateDoc(input);
     expect(JSON.stringify(d.nodes)).toBe(JSON.stringify(JSON.parse(before).nodes));
-    expect(d.schemaVersion).toBe(13);
+    expect(d.schemaVersion).toBe(SCHEMA_VERSION);
   });
 
   it("the gate is the ORIGINAL version, inverted: a v12 doc (the builds between v10 and v12 still wrote words), an absent or a string schemaVersion all migrate", () => {

@@ -2952,7 +2952,6 @@ body.has-canvas-timeline .dock { display: none; }
 /* the header: a 28 px bar at the top, or the title over the bottom of the picture */
 .ns-head { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 11.5px; line-height: 16px; }
 .ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); }
-.ns-head-bar[data-tone="note"] { color: var(--note); }
 .ns-head-bar.has-badges { padding-right: 34px; } /* a bar card with corner badges keeps its chips clear of them */
 .ns-head-bar.has-badges[data-badges="2"] { padding-right: 58px; } /* one 24 px slot (a 20 px badge + its gap) per declared badge */
 .ns-head-bar.has-badges[data-badges="3"] { padding-right: 82px; }
@@ -3071,15 +3070,22 @@ button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55
 .react-flow__handle.port-in.port-ghost, .react-flow__handle.port-out.port-ghost { opacity: 0; pointer-events: none; }
 .port-cap { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .port-out > .port-cap { left: auto; right: 16px; }
-/* the text note (nodes/TextNode.tsx live, nodes/NoteStill.tsx still): ONE type metric for both tiers (NOTE_LINE_PX / NOTE_PAD_Y), a note-tinted card */
-.ns-card[data-tone="note"] { background: color-mix(in srgb, var(--note) 8%, var(--panel)); border-color: color-mix(in srgb, var(--note) 45%, transparent); }
-.ns-card[data-tone="note"] > .ns-head-bar { background: color-mix(in srgb, var(--note) 14%, var(--panel)); border-bottom-color: color-mix(in srgb, var(--note) 30%, transparent); }
-.ns-head-bar[data-tone="note"] .ns-head-icon { color: inherit; }
-.note-text, .ns-still-text.note-text { padding: 4px 10px; font-size: 12.5px; line-height: 18px; color: var(--text); }
-.ns-still-text.note-text.is-muted, .note-input::placeholder { color: var(--text-faint); }
-.note-live { display: block; }
-.note-input { display: block; width: 100%; box-sizing: border-box; margin: 0; border: 0; outline: none; background: transparent; resize: none; font-family: inherit; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* the I20 placeholder rides React Flow's `default` lane, whose built-in default-node look (10 px padding, 150 px width, border, shadows) is not ours: the shell's box is the card */
+/* a text label (nodes/TextLive.tsx live, nodes/TextStill.tsx still): Excalidraw's handwriting, ONE type metric for both tiers,
+   no frame (ui.frame none — only the selection ring); the box is the text's own measured size (the auto rule fits its width) */
+@font-face { font-family: "Virgil"; src: url("/fonts/Virgil-Regular.woff2") format("woff2"); font-display: swap; }
+.txt-text { box-sizing: border-box; margin: 0; padding: 4px 6px; font-family: "Virgil", "Segoe Print", "Comic Sans MS", cursive; font-size: 20px; line-height: 25px; color: var(--text-bright); white-space: pre-wrap; overflow-wrap: anywhere; }
+.txt-still { width: 100%; height: 100%; overflow: hidden; }
+/* a LIVE label that is not being edited is measured by the shell like the textarea: as wide as its text (up to the rule's
+   maxW), as tall as the wrapped lines — never the stored box, which may be an old note's 220 px or the smallest box */
+.ns.is-live .txt-still { width: max-content; min-width: 40px; max-width: 720px; height: auto; overflow: visible; }
+.txt-still.is-muted, .txt-input::placeholder { color: var(--text-faint); }
+.txt-live { display: block; width: max-content; max-width: 720px; }
+.txt-input { display: block; field-sizing: content; width: auto; min-width: 40px; max-width: 720px; border: 0; outline: none; background: transparent; resize: none; overflow: hidden; }
+.ns.is-frameless > .ns-card { border-color: transparent; background: transparent; }
+.react-flow.lod-low .ns.is-frameless > .ns-card { visibility: hidden; } /* zoomed far out a label is unreadable: nothing, not a tile */
+/* the text tool (T): the overlay takes the click, the pane shows the text cursor */
+.react-flow.tool-text .react-flow__pane { cursor: text; }
+.text-tool-overlay { position: absolute; inset: 0; z-index: 12; cursor: text; touch-action: none; }/* the I20 placeholder rides React Flow's `default` lane, whose built-in default-node look (10 px padding, 150 px width, border, shadows) is not ours: the shell's box is the card */
 .react-flow .react-flow__node.react-flow__node-default { padding: 0; width: auto; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; text-align: inherit; }
 .react-flow .react-flow__node.react-flow__node-default.selectable:hover, .react-flow .react-flow__node.react-flow__node-default.selectable.selected, .react-flow .react-flow__node.react-flow__node-default.selectable:focus-visible { box-shadow: none; }
 /* the I20 placeholder's body (nodes/UnknownStill.tsx, nodes/UnknownNode.tsx): data preserved, honestly plain */

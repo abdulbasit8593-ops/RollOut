@@ -5,7 +5,7 @@
  *   1. `data.name` when the user (or the kit, for result cards) set one;
  *   2. a generator: the first 8 words of its prompt (an ellipsis when longer);
  *   3. a result card: its parent generator's display name + ` · n` (its seq);
- *   4. an asset: its file name; a text note: its first line;
+ *   4. an asset: its file name; a text label: its first line;
  *   5. an EMPTY generator: "Untitled image/video generator" (by its out port's
  *      data type), flagged `derived` so the header can render it muted; a
  *      generator that puts out anything else (a transcriber) names its type.
@@ -51,7 +51,7 @@ export function displayName(node: NodeLike, lookup?: (id: string) => NodeLike | 
     }
     case "notes": {
       const line = (typeof d.text === "string" ? d.text : "").split(/\r?\n/).map((l) => l.trim()).find(Boolean);
-      return { text: line ?? "Untitled note", derived: true };
+      return { text: line ?? "Untitled text", derived: true };
     }
     default:
       // an asset always carries its file name (rule 1); anything else names its type — never blank
