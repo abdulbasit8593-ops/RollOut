@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canvasStore } from "../src/state/canvasStore";
 import { generateImages, generateVideos } from "../src/plugins/gen-kit/genFeature";
 import { setEngineMode } from "../src/plugins/gen-kit/engine";
-import { setFlowConfig } from "../src/plugins/google-flow-nodes/config";
+import { getFlowConfig, setFlowConfig } from "../src/plugins/google-flow-nodes/config";
+import { registerFlowProjectCommands } from "../src/plugins/google-flow-nodes/projects";
 import { qualityOf, registerFlowMediaCommands } from "../src/plugins/google-flow-nodes/media";
 import { manifest } from "../src/plugins/google-flow-nodes/manifest";
 import { getStorage } from "../src/storage/storage";
@@ -247,9 +248,9 @@ describe("the Flow media doors: upload, download options, download at a quality"
     expect(qualityOf("Something else")).toBeNull();
   });
 
-  it("flow.uploadMedia posts the card's bytes, waits for complete, and stamps the Flow media id on the card; the plugin lists all four commands", async () => {
+  it("flow.uploadMedia posts the card's bytes, waits for complete, and stamps the Flow media id on the card; the plugin lists all six commands", async () => {
     const { bus, host } = makeHost();
-    host.register(manifest, async (ctx) => { registerFlowMediaCommands(ctx); return () => {}; }, { trust: "core", origin: "bundled" }); // the provider itself is armed by tests/setup.ts
+    host.register(manifest, async (ctx) => { registerFlowMediaCommands(ctx); registerFlowProjectCommands(ctx); return () => {}; }, { trust: "core", origin: "bundled" }); // the provider itself is armed by tests/setup.ts
     await host.activateAll();
     for (const c of manifest.contributes.commands!) expect(bus.getSpec(c), c).toBeDefined();
     expect(bus.getSpec("flow.uploadMedia")?.title).toBe("Upload to Google Flow");
@@ -276,6 +277,33 @@ describe("the Flow media doors: upload, download options, download at a quality"
     canvasStore.getState().mutate((d) => ({ edges: d.edges, nodes: [...d.nodes, { id: "vid", type: "asset", position: { x: 0, y: 0 }, data: { kind: "video", status: "ready", name: "v", path: "", blobKey: "k-v" } } as never] }), { snapshot: false });
     const bad = await bus.dispatch("flow.uploadMedia", { nodeId: "vid" });
     expect(!bad.ok && bad.error.code).toBe("UNSUPPORTED_NODE");
+  });
+
+  it("flow.listProjects reads FlowPilot's project list and the pin; flow.useProject pins a known id, refuses an unknown one, pins unverified when FlowPilot is down, and an empty id unpins (2026-10-11)", async () => {
+    const { bus, host } = makeHost();
+    host.register(manifest, async (ctx) => { registerFlowProjectCommands(ctx); return () => {}; }, { trust: "core", origin: "bundled" });
+    await host.activateAll();
+    const spec = bus.getSpec("flow.useProject")!;
+    expect(spec.availableWhen).toBe("always");
+    setFlowConfig({ ...getFlowConfig(), projectId: "" });
+    mockWire({ routes: { "/api/project-list": () => jsonRes({ success: true, projects: [{ projectId: "p-a", name: "Ads", archived: false, generationCount: 12 }, { projectId: "p-b", name: "Old", archived: true }, { name: "no id" }] }) } });
+    const list = await bus.dispatch("flow.listProjects", {});
+    expect(list.ok && list.value).toEqual({ projects: [{ projectId: "p-a", name: "Ads", archived: false, generationCount: 12 }, { projectId: "p-b", name: "Old", archived: true }], pinned: null });
+    const bad = await bus.dispatch("flow.useProject", { projectId: "p-zzz" });
+    expect(!bad.ok && bad.error.code).toBe("NOT_FOUND");
+    expect(!bad.ok && bad.error.detail).toContain("Ads (p-a)");
+    const good = await bus.dispatch("flow.useProject", { projectId: "p-a" });
+    expect(good.ok && good.value).toEqual({ projectId: "p-a", name: "Ads", verified: true });
+    expect(getFlowConfig().projectId).toBe("p-a"); // applied at once (the settings watcher says the same)
+    const again = await bus.dispatch("flow.listProjects", {});
+    expect(again.ok && again.value).toMatchObject({ pinned: "p-a" });
+    // FlowPilot down: the pin lands unverified
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("connect ECONNREFUSED"); }));
+    const blind = await bus.dispatch("flow.useProject", { projectId: "p-c" });
+    expect(blind.ok && blind.value).toEqual({ projectId: "p-c", name: null, verified: false });
+    const none = await bus.dispatch("flow.useProject", { projectId: "  " });
+    expect(none.ok && none.value).toEqual({ projectId: null, name: null, verified: true });
+    expect(getFlowConfig().projectId).toBe("");
   });
 
   it("flow.downloadOptions reads Flow's menu; flow.downloadMedia fetches the chosen quality and places it as a NEW card right of the source; a priced quality is refused while test mode is on", async () => {

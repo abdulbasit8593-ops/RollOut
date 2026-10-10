@@ -17,6 +17,7 @@ import { armGoogleFlowNodeTypes } from "./nodes";
 import { applyFlowSettings, carryOverLegacyFlowSettings, watchFlowSettings } from "./settings";
 import { GoogleFlowSection } from "./GoogleFlowSection";
 import { registerFlowMediaCommands } from "./media";
+import { registerFlowProjectCommands } from "./projects";
 
 export { manifest };
 
@@ -27,6 +28,7 @@ export const activate: Activate = async (ctx: PluginContext): Promise<Deactivate
   applyFlowSettings();
   const unwatch = watchFlowSettings();
   registerFlowMediaCommands(ctx); // upload-to-Flow + quality downloads (the host unregisters a plugin's commands on deactivate)
+  registerFlowProjectCommands(ctx); // the project list and the pin (2026-10-11)
   ctx.settingsSections.add({ id: "google-flow", title: "Generation engine", order: 45, component: GoogleFlowSection });
   return () => {
     unwatch();

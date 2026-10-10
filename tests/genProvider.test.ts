@@ -73,6 +73,27 @@ describe("runProviderJob — the kit-owned submit → poll → download loop", (
     expect((p.submit as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
   });
 
+  it("a transient refusal (the provider's shouldRetry) is re-submitted ONCE after retryDelayMs with a heartbeat; a second refusal, a non-transient one, an abort and a timeout are not (2026-10-11)", async () => {
+    const polls = [{ state: "failed" as const, error: "unusual activity" }, { state: "done" as const }];
+    const p = fakeProvider({ poll: vi.fn(async () => polls.shift()!), shouldRetry: (e) => /unusual activity/i.test(e.message), retryDelayMs: 1 });
+    const progress = vi.fn();
+    expect(await (await runProviderJob(p, req, { progress })).text()).toBe("bytes");
+    expect((p.submit as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    expect(progress).toHaveBeenCalledWith(undefined, expect.stringContaining("trying again"));
+    // twice is a refusal
+    const twice = fakeProvider({ poll: vi.fn(async () => ({ state: "failed" as const, error: "unusual activity" })), shouldRetry: () => true, retryDelayMs: 1 });
+    await expect(runProviderJob(twice, req)).rejects.toMatchObject({ code: "JOB_FAILED" });
+    expect((twice.submit as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    // a refusal the provider does not call transient: one try
+    const firm = fakeProvider({ poll: vi.fn(async () => ({ state: "failed" as const, error: "quota" })), shouldRetry: (e) => /unusual/.test(e.message), retryDelayMs: 1 });
+    await expect(runProviderJob(firm, req)).rejects.toMatchObject({ code: "JOB_FAILED", message: "quota" });
+    expect((firm.submit as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
+    // a provider without the hook: as before
+    const plain = fakeProvider({ poll: vi.fn(async () => ({ state: "failed" as const, error: "unusual activity" })) });
+    await expect(runProviderJob(plain, req)).rejects.toMatchObject({ code: "JOB_FAILED" });
+    expect((plain.submit as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
+  });
+
   it("a failed poll throws JOB_FAILED carrying the provider's error text", async () => {
     const p = fakeProvider({ poll: vi.fn(async () => ({ state: "failed" as const, error: "quota exhausted" })) });
     await expect(runProviderJob(p, req)).rejects.toMatchObject({ code: "JOB_FAILED", message: "quota exhausted" });

@@ -148,6 +148,10 @@ export interface GenerationProvider {
   /** every item of a completed batch (a provider without it delivers one item through `download`) */
   downloadAll?(jobId: string, signal: AbortSignal): Promise<ProviderBatch>;
   cancel?(jobId: string): Promise<void>;
+  /** 2026-10-11: "is this failure worth ONE more try?" — the kit re-submits the whole request once after `retryDelayMs` when
+   *  it answers true (a provider's account-activity refusal passed on the retry in the owner's test); never for a timeout or a cancel */
+  shouldRetry?(error: GenApiError): boolean;
+  retryDelayMs?: number;
   /** how often the KIT polls (ms); default 2500 — the loop lives kit-side */
   pollIntervalMs?: number;
   /** give-up deadline (ms); default 10 min — the kit throws TIMEOUT past it */
@@ -179,8 +183,25 @@ export async function runProviderBatch(provider: GenerationProvider, req: GenReq
   });
 }
 
+/** how many times the kit re-submits a request the provider calls transient (one: a refusal twice is a refusal) */
+export const MAX_RETRIES = 1;
+const DEFAULT_RETRY_DELAY_MS = 5000;
+
 async function runProviderRequest<T>(provider: GenerationProvider, req: GenRequest, tctx: TransportCtx, deliver: (jobId: string, signal: AbortSignal) => Promise<T>): Promise<T> {
   const signal = tctx.signal ?? new AbortController().signal;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await runProviderOnce(provider, req, tctx, signal, deliver);
+    } catch (e) {
+      const transient = attempt < MAX_RETRIES && !signal.aborted && e instanceof GenApiError && e.code !== "TIMEOUT" && e.code !== "CANCELLED" && provider.shouldRetry?.(e) === true;
+      if (!transient) throw e;
+      tctx.progress?.(undefined, `the provider refused this once (${e.message}) — trying again`);
+      await abortableSleep(provider.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS, signal);
+    }
+  }
+}
+
+async function runProviderOnce<T>(provider: GenerationProvider, req: GenRequest, tctx: TransportCtx, signal: AbortSignal, deliver: (jobId: string, signal: AbortSignal) => Promise<T>): Promise<T> {
   throwIfAborted(signal, "submit");
   const { jobId } = await provider.submit(req, signal);
   const timeoutMs = provider.pollTimeoutMs ?? 10 * 60_000;

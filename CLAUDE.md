@@ -233,7 +233,13 @@
   `flow.downloadOptions`, `flow.downloadMedia`, `flow.pickDownload` in
   `src/plugins/google-flow-nodes/media.ts`); core offers them by
   `commandTitle()` / `hasCommand()` only (I15); `src/canvas/placeBeside.ts`
-  puts a re-download right of its source. FlowPilot's contract lives in
+  puts a re-download right of its source; `flow.listProjects` /
+  `flow.useProject` (projects.ts, 2026-10-11) read FlowPilot's project list
+  and pin one through the plugin's `projectId` setting (the "Not inside a
+  Flow project" job error names them); the KIT retries a request ONCE when
+  the provider's `shouldRetry(error)` calls it transient (`MAX_RETRIES = 1`,
+  `retryDelayMs`; Flow: "unusual activity") — never a timeout or a cancel.
+  FlowPilot's contract lives in
   `C:\Users\Nimra\Desktop\Api\docs\INTEGRATION_GUIDE.md` (never `git init`
   there, never `--reload`, never delete its `user_data/`).
 - Feature Pack 3 (complete; its commits are `fp3-N:`).
@@ -337,7 +343,9 @@
   `studio.export` records the preview's compositor (`timeline/draw.ts`,
   shared with Preview.tsx) in real time via MediaRecorder (MP4 else WebM)
   or mixes audio offline to WAV (`exportRender.ts`; the pure half is
-  `exportPure.ts`) - no ffmpeg, ever; the export is UI-only.
+  `exportPure.ts`) - no ffmpeg, ever; the export takes `path` from an agent
+  (`exportPathFor` puts the format's extension on it) and the save dialog
+  stays the UI's (2026-10-11).
   After the sequence cards (2026-09-17): `sequence-node` is a core plugin
   (`src/plugins/sequence-node/`, namespace `seq`; node type `seq.sequence`
   with `data.sequenceId` = a Studio document tagged `origin { canvasId,

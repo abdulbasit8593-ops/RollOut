@@ -53,7 +53,7 @@ We achieve this with a pure document model (`timeline/model.ts`, the schema and 
 - **Transport and view**: `studio.seek`, `studio.playPreview`, `studio.pausePreview`, `studio.togglePlay`, `studio.shuttle`, `studio.select`, `studio.selectAll`, `studio.selectSide`, `studio.deselect`, `studio.setTool`, `studio.zoom`, `studio.zoomFit`.
 - **The strip under the canvas**: `studio.toggleCanvasTimeline`, `studio.openCanvasSequence`, `studio.createCanvasSequence`.
 - **The Media pane and the layout**: `studio.setMediaView`, `studio.setLayout`, `studio.setSplit`, `studio.swapPanes`.
-- **Export**: `studio.export` (UI-only).
+- **Export**: `studio.export` (`path` for an agent; the save dialog for the UI).
 
 ## How to cut a video with an agent
 
@@ -109,7 +109,7 @@ CapCut's: select clips (any tracks) and press **Alt+G** (or right-click → *Cre
 
 ## Export
 
-The **Export** icon in the timeline's toolbar (next to Layout) — the whole timeline (inside its In / Out points when set) or the selected clips — as **video + audio**, **video only** or **audio only**; `studio.export` behind it (UI only: it needs the save dialog). Video exports are recorded in REAL TIME from the very compositor the preview uses (`draw.ts` — preview = export by construction) into MP4 (H.264 + AAC) when the WebView can write it, else WebM (VP9 + Opus); a two-minute timeline takes two minutes, the run in Processes shows the seconds and Cancel stops it; on a slow machine frames may drop. Audio-only is an exact OFFLINE mix (every audible clip with its volume, speed and placement) written as a 48 kHz WAV, fast (`exportRender.ts`; the pure half is `exportPure.ts`). No ffmpeg anywhere. Keyframed volume is flattened to the clip's base volume in the audio mix; the video path keeps the preview's keyframes. The export renders the document's size; the preview's backing store is the on-screen size.
+The **Export** icon in the timeline's toolbar (next to Layout) — the whole timeline (inside its In / Out points when set) or the selected clips — as **video + audio**, **video only** or **audio only**; `studio.export` behind it (the save dialog for the UI; an agent passes `path`). Video exports are recorded in REAL TIME from the very compositor the preview uses (`draw.ts` — preview = export by construction) into MP4 (H.264 + AAC) when the WebView can write it, else WebM (VP9 + Opus); a two-minute timeline takes two minutes, the run in Processes shows the seconds and Cancel stops it; on a slow machine frames may drop. Audio-only is an exact OFFLINE mix (every audible clip with its volume, speed and placement) written as a 48 kHz WAV, fast (`exportRender.ts`; the pure half is `exportPure.ts`). No ffmpeg anywhere. Keyframed volume is flattened to the clip's base volume in the audio mix; the video path keeps the preview's keyframes. The export renders the document's size; the preview's backing store is the on-screen size.
 
 ## The preview
 
@@ -135,7 +135,7 @@ An installed plugin can reach the same media layer through `ctx.media.usePicture
 | A sequence IS a timeline: `broll-studio` v2 keeps the `sequences` store, records carry `schemaVersion: 2`, v1 records migrate on load (one main track, clips contiguous); the sequence commands act on the main track | Saved recipes and tests keep their words; one document, not two | A separate `timelines` store; renaming the commands |
 | The pool lives ON the SDK (`ctx.media.pool()`); the Studio never emits `studio.poolChanged` | The Studio must be buildable on the public ctx alone; the event is the kernel's announcement | A `media.pool` command; a direct kernel import |
 | Pile members are INCLUDED in the pool | A pile is a layout fact, not a media fact | Excluding piled cards |
-| `studio.*` curation is agent-visible; `deleteSequence`, `play` and `export` are UI-only; command results carry clip FACTS, never handles | Agents may curate but deleting user data, seizing the screen and writing files stay human; a handle may name a disk path | Agent-visible delete / play; handles in results |
+| `studio.*` curation is agent-visible; `deleteSequence` and `play` are UI-only; `export` takes a `path` from an agent (the save dialog stays the UI's); command results carry clip FACTS, never handles | Agents may curate and render the cut they made, but deleting user data and seizing the screen stay human; a handle may name a disk path | Agent-visible delete / play; handles in results |
 | The main track is gapless while the magnet is on; other tracks refuse overlaps except the adding ops, which take the nearest free slot | CapCut's model; a refusal is predictable for agents, a silent push is not | Pushing later clips right on every drop |
 | An overlapping move on an overlay track bubbles UP (`trackWithRoom`: the nearest track above of the same kind with room, else a new track right above) | The main track's layout is its own contract; an overlay move must land somewhere sensible | Refusing; bubbling down |
 | `history.undo` / `history.redo` + an undo-provider registry reached through the ACTIVE key surface (`studio.strip` / `studio.timeline` name `studio`), the focused view as the fallback; the canvas is a provider like any other | Ctrl+Z, the keymap and the agent tool must reach the timeline's own past / future — also on the canvas tab, after a click in the strip | Wiring Ctrl+Z straight to `canvas.undo`; the timeline listening for Ctrl+Z itself; undo by tab alone (the strip's edits were undone as the canvas's) |
@@ -203,7 +203,7 @@ An installed plugin can reach the same media layer through `ctx.media.usePicture
 | A compound made from a canvas sequence is LINKED (`Clip.linkedSequenceId` + `linkedAt`); a store subscription refreshes its nested tracks without a history step; cycles and self-links are skipped | Changes on the Studio side show on the canvas and back | Live resolution through other documents; a copy that never updates |
 | Closing a Studio tab of a canvas sequence keeps the document ("Close this tab", not Delete) | Closing must not delete the sequence card's timeline | Deleting on close |
 | The video export records the preview's compositor in REAL TIME with MediaRecorder; the audio export is an offline WebAudio mix to WAV | No ffmpeg on the machine and none bundled; sharing `drawActive` keeps preview = export | WebCodecs + a hand-written muxer; PyAV in the Python worker |
-| `studio.export` is UI-only | Writing files needs a path the user picks | An agent-visible export to a fixed folder |
+| `studio.export` writes to the caller's `path` (the extension follows the format) or to the file the save dialog picks; an agent must give a path | the owner's agent cut a sequence it could not render; a dialog is the UI's alone, so the agent names the file | an export to a fixed folder; a UI-only export |
 | `broll-studio` is on the app's database list; `project.delete` cascades its sequences | A core plugin's database belongs in the one list; orphan rows after a confirmed deletion are a leak | Skipping the cascade |
 
 ## Honest limits

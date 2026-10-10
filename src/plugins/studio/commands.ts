@@ -17,7 +17,7 @@ import { canvasSequencesOf, useCanvasTimeline } from "./canvasSequences";
 import { nextSequenceName } from "./SequenceTabs";
 import { canvasStore } from "../../state/canvasStore";
 import { MEDIA_SORTS, MEDIA_TAB_IDS, sideItemsOf, type MediaTabId } from "./mediaPane/model";
-import { exportFileName, planExport } from "./timeline/exportPure";
+import { exportFileName, exportPathFor, planExport } from "./timeline/exportPure";
 import { renderAudio, renderVideo } from "./timeline/exportRender";
 import { docOf, useTimeline } from "./timeline/store";
 import { isTauri } from "../../platform/platform";
@@ -300,20 +300,23 @@ export function registerStudioCommands(ctx: PluginContext): void {
     {
       name: "export",
       title: "Export…",
-      description: "Render the timeline (inside its In / Out points when set) or the selected clips to a file: video + audio or video only as MP4 (WebM when the WebView cannot write MP4) recorded in real time from the same compositor the preview uses, or audio only as an exact offline WAV mix. One cancellable run; a save dialog picks the file. UI only.",
+      description: "Render the timeline (inside its In / Out points when set) or the selected clips to a file: video + audio or video only as MP4 (WebM when the WebView cannot write MP4) recorded in real time from the same compositor the preview uses, or audio only as an exact offline WAV mix. One cancellable run (it takes as long as the cut plays). The file goes to `path` when given — the extension follows the format — else to the file a save dialog picks, which only the app's own UI can open: an agent gives a path. Desktop only.",
       params: z.object({
         sequenceId: z.string().optional(),
         what: z.enum(["timeline", "selection"]).default("timeline"),
         include: z.enum(["video+audio", "video", "audio"]).default("video+audio"),
         fps: z.number().int().min(10).max(60).optional().describe("the recording's frame rate (default: the timeline's fps)"),
+        path: z.string().optional().describe("absolute path of the file to write (.mp4 / .webm / .wav follow the format — a different extension is replaced); omitted = a save dialog (UI only)"),
       }),
       result: z.object({ runId: z.string(), path: z.string().nullable(), durationSec: z.number(), bytes: z.number() }),
       undo: "none",
       availableWhen: "projectOpen",
-      agentVisible: false,
+      agentVisible: true,
     },
-    async ({ sequenceId, what, include, fps }, cctx) => {
-      uiOnly(cctx.source, "Exporting");
+    async ({ sequenceId, what, include, fps, path }, cctx) => {
+      // 2026-10-11: an agent exports too — it names the file; the save dialog stays the UI's
+      const given = path?.trim() || null;
+      if (!given && cctx.source !== "ui") throw new KernelError("BAD_PARAMS", "Give a path to write the export to.", "Only the app's own UI can open a save dialog; pass { path: \"C:\\\\…\\\\cut.mp4\" } — the extension follows the format (mp4 / webm / wav).");
       if (!isTauri) throw new KernelError("NOT_AVAILABLE", "Exporting a file needs the desktop app.", "");
       await initStudio();
       const tl = useTimeline.getState();
@@ -329,19 +332,22 @@ export function registerStudioCommands(ctx: PluginContext): void {
       run.started(); // the render begins now (runs start queued)
       try {
         const out = include === "audio" ? await renderAudio(plan, run, ctx) : await renderVideo(plan, run, ctx, fps ?? doc.fps);
-        const { save } = await import("@tauri-apps/plugin-dialog");
         const { writeFile } = await import("@tauri-apps/plugin-fs");
-        const path = await save({ defaultPath: exportFileName(doc.name, what, include, out.ext), filters: [{ name: out.ext.toUpperCase(), extensions: [out.ext] }] });
-        if (!path) {
+        let target: string | null = given ? exportPathFor(given, out.ext) : null;
+        if (!target) {
+          const { save } = await import("@tauri-apps/plugin-dialog");
+          target = await save({ defaultPath: exportFileName(doc.name, what, include, out.ext), filters: [{ name: out.ext.toUpperCase(), extensions: [out.ext] }] });
+        }
+        if (!target) {
           run.done();
           return { runId: run.runId, path: null, durationSec: out.durationSec, bytes: out.bytes.byteLength };
         }
-        await writeFile(path, out.bytes);
-        run.progress(100, path);
+        await writeFile(target, out.bytes);
+        run.progress(100, target);
         run.done();
-        ctx.ui.toast(`Exported ${path}`);
-        ctx.log.info(`exported "${doc.name}" → ${path} (${out.mime}, ${Math.round(out.bytes.byteLength / 1024)} KB, ${out.durationSec.toFixed(1)} s)`);
-        return { runId: run.runId, path, durationSec: out.durationSec, bytes: out.bytes.byteLength };
+        ctx.ui.toast(`Exported ${target}`);
+        ctx.log.info(`exported "${doc.name}" → ${target} (${out.mime}, ${Math.round(out.bytes.byteLength / 1024)} KB, ${out.durationSec.toFixed(1)} s)`);
+        return { runId: run.runId, path: target, durationSec: out.durationSec, bytes: out.bytes.byteLength };
       } catch (e) {
         run.fail(e);
         throw e;

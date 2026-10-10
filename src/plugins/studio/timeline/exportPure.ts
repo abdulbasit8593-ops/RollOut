@@ -89,6 +89,13 @@ export function encodeWav(channels: Float32Array[], sampleRate: number): Uint8Ar
 }
 
 /** a file name for the export */
+/** a caller's path with the format's extension (replaced when it differs, appended when it has none) — the bytes decide the container, not the name */
+export function exportPathFor(given: string, ext: string): string {
+  const m = /\.([A-Za-z0-9]{1,5})$/.exec(given);
+  if (m && m[1].toLowerCase() === ext.toLowerCase()) return given;
+  return (m ? given.slice(0, -m[0].length) : given) + "." + ext;
+}
+
 export function exportFileName(docName: string, what: ExportWhat, include: ExportInclude, ext: string): string {
   const base = docName.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "timeline";
   const suffix = what === "selection" ? "-selection" : "";

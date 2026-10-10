@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { MediaHandle } from "../src/kernel/protocol/media";
 import { DEFAULT_SETTINGS, IDENTITY_TRANSFORM, type Clip, type TimelineDoc, type Track } from "../src/plugins/studio/timeline/model";
-import { audioSegment, encodeWav, exportFileName, pickRecorderMime, planExport } from "../src/plugins/studio/timeline/exportPure";
+import { audioSegment, encodeWav, exportFileName, exportPathFor, pickRecorderMime, planExport } from "../src/plugins/studio/timeline/exportPure";
 import { manifest } from "../src/plugins/studio/manifest";
 
 const H: MediaHandle = { src: "blob", key: "genvid:n1" };
@@ -39,6 +39,12 @@ describe("the recorder MIME, the file name, the WAV, the audio segments", () => 
     expect(exportFileName("My cut!", "timeline", "video+audio", "mp4")).toBe("My_cut.mp4");
     expect(exportFileName("My cut!", "selection", "audio", "wav")).toBe("My_cut-selection-audio.wav");
     expect(exportFileName("", "timeline", "video", "webm")).toBe("timeline-video.webm");
+    // an agent's path takes the format's extension (2026-10-11)
+    expect(exportPathFor("C:/out/cut.mp4", "mp4")).toBe("C:/out/cut.mp4");
+    expect(exportPathFor("C:/out/cut.MP4", "mp4")).toBe("C:/out/cut.MP4");
+    expect(exportPathFor("C:/out/cut.mov", "webm")).toBe("C:/out/cut.webm");
+    expect(exportPathFor("C:/out/cut", "wav")).toBe("C:/out/cut.wav");
+    expect(exportPathFor("C:/out.dir/cut", "mp4")).toBe("C:/out.dir/cut.mp4");
   });
   it("encodeWav writes a 44-byte RIFF header and 16-bit interleaved samples", () => {
     const wav = encodeWav([new Float32Array([0, 1, -1]), new Float32Array([0.5, 0.5, 0.5])], 48000);

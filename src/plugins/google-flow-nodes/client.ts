@@ -320,10 +320,19 @@ async function wireReferences(refs: { ref: GenRef; role: string }[], signal: Abo
   return out;
 }
 
+/** Flow's own words for a job it refused because of account activity — passed on the next try in the owner's test; the kit tries once more */
+const TRANSIENT_REFUSAL = /unusual activity/i;
+/** FlowPilot is on the home page and nothing pins a project — the words, and the fix */
+const NO_PROJECT_PAGE = /not inside a flow project/i;
+export const PROJECT_HINT = "FlowPilot is not on a project page and no project is pinned. Pin one: flow.listProjects, then flow.useProject { projectId } (or Settings → Google Flow → Flow project id).";
+const withProjectHint = (text: string | undefined, detail: string): string => (text && NO_PROJECT_PAGE.test(text) ? `${PROJECT_HINT}\n\n${detail}` : detail);
+
 export const googleFlowProvider: GenerationProvider = {
   id: PROVIDER_ID,
   label: "Google Flow (FlowPilot)",
   models: MODELS,
+  retryDelayMs: 8000,
+  shouldRetry: (e) => e.code === "JOB_FAILED" && TRANSIENT_REFUSAL.test(`${e.message}\n${e.detail ?? ""}`),
   capabilities(modelId) {
     // no cross-kind fallback (review N6): answering an unknown VIDEO id with an
     // image model's capabilities would be a silent lie — unknown ids throw
@@ -363,9 +372,9 @@ export const googleFlowProvider: GenerationProvider = {
     );
     if (submit.accepted === false || !submit.jobId) {
       const fields = submit.errors ? Object.entries(submit.errors).map(([f, m]) => `${f}: ${m}`).join("\n") : "";
-      throw new GenApiError("FlowPilot refused the request (settings validation).", {
+      throw new GenApiError(submit.error && NO_PROJECT_PAGE.test(submit.error) ? submit.error : "FlowPilot refused the request (settings validation).", {
         code: "JOB_FAILED",
-        detail: fields || JSON.stringify(submit, null, 2),
+        detail: withProjectHint(submit.error, fields || JSON.stringify(submit, null, 2)),
       });
     }
     term.info("flow", `${logTag} ${settings.quantity} job accepted → ${submit.jobId}, waiting for Google Flow`, JSON.stringify(submit, null, 2));
@@ -392,7 +401,7 @@ export const googleFlowProvider: GenerationProvider = {
     }
     if (j.status === "failed") {
       // the kit turns this into JOB_FAILED; keep Google's own text + payload
-      throw new GenApiError(j.error || "Google Flow marked the generation failed.", { code: "JOB_FAILED", detail: JSON.stringify(j, null, 2) });
+      throw new GenApiError(j.error || "Google Flow marked the generation failed.", { code: "JOB_FAILED", detail: withProjectHint(j.error, JSON.stringify(j, null, 2)) });
     }
     if (j.status === "complete") {
       const clips = j.result?.clips ?? [];
