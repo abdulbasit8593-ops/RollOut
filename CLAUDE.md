@@ -1113,10 +1113,13 @@
   Runtime (`onnxruntime-gpu` + the CUDA 13 nvidia-* libraries with `--cuda`,
   else `onnxruntime` — the two cannot coexist); the card is named
   "Transcribe". THE CARD LOOK (the restyle): a generator has NO title and
-  NO icon (`header: { variant: "bar", title: "none", chipsFn }` — the owner
-  asked for the corner icon to go; the model chip (tone `model`, the
-  provider's `iconLetter` as `Chip.tile`) flush right, "2 running" before
-  it, `.ns-head.no-title { justify-content: flex-end }`); its reference
+  NO model chip in its header (`header: { variant: "bar", icon, title:
+  "none", iconSize: "large", chipsFn }` — the 22 px filled kind icon left,
+  "2 running" flush right (`gen.modelChip` returns ONLY the running count
+  on a generator; the model's name is the settings bar's pill — the owner
+  asked for the corner copy of it to go; `Chip.tile` stays in the contract,
+  unused by core), `.ns-head.no-title { justify-content: flex-end }` with
+  the icon kept left by `margin-right: auto`); its reference
   ports wear `PortUi.icon` (Images / SkipBack / SkipForward, drawn OUTSIDE
   the card as `.port-ico`) — never a caption; the prompt starts at the
   card's left padding and the settings are the SETTINGS BAR `.gen-bar` on

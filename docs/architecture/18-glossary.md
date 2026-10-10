@@ -184,7 +184,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 - **gen.modelChip** — The chips function that names the model (from the active provider's catalog) and the run count. ([10](10-generation.md))
 - **gen.runs** — The plugin fact carrying a generator's in-flight run count; `gen.modelChip` shows it as "2 running". ([10](10-generation.md))
 - **GenerationProvider** — The contract a provider implements: submit, poll, download (+ downloadAll, cancel). ([10](10-generation.md))
-- **generator card** — An image or video generator node (`flow.imageGen` / `flow.videoGen`): one fixed 480 × 212 card with the model chip alone in its header, the prompt, references through icon-marked ports, the settings bar along the bottom edge (every setting, then the library / copy / delete icons) on every card, and Run; no title, no icon, no status pill; live only when selected or edited. ([06](06-the-canvas.md), [10](10-generation.md))
+- **generator card** — An image or video generator node (`flow.imageGen` / `flow.videoGen`): one fixed 480 × 212 card with the large kind icon in its header (and "2 running" while runs are in flight), the prompt, references through icon-marked ports, the settings bar along the bottom edge (every setting, then the library / copy / delete icons) on every card, and Run; no title, no model chip, no status pill; live only when selected or edited. ([06](06-the-canvas.md), [10](10-generation.md))
 - **GeneratorStill / GeneratorLive** — The generator's still body (prompt + one settings line) and live body (textarea, actions row, settings pill). ([10](10-generation.md))
 - **GenRef** — A reference on a request: a handle plus the provider's id when known; the provider decides bytes-vs-id. ([10](10-generation.md))
 - **gesture engine** — The one wheel / pinch owner plus the pure maths. ([06](06-the-canvas.md))
@@ -246,7 +246,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 - **key surface** — A region of the app with its own key table and a `data-surface` root. ([04](04-the-kernel.md), [07](07-around-the-canvas.md), [11](11-the-studio.md), [16](16-shortcuts-tests-and-styling.md))
 - **keychain** — Windows Credential Manager behind the `secret_*` commands, service `bcv/<pluginId>`. ([03](03-the-desktop-shell.md))
 - **keyframe** — A stored value of an animatable property at a moment inside a clip; interpolated between keyframes. ([11](11-the-studio.md))
-- **kind glyph** — The icon a card shows for what it is (image, video, sound, a generator's kind): a media card's `.ns-kind` mark in the picture's corner, and every tile's picture under the LOD (a generator wears no icon at normal zoom). ([06](06-the-canvas.md))
+- **kind glyph** — The icon a card shows for what it is (image, video, sound, a generator's kind): a generator's large header icon, a media card's `.ns-kind` mark in the picture's corner, and every tile's picture under the LOD. ([06](06-the-canvas.md))
 - **kind** — A task type name; tasks route to the worker that declared it. ([03](03-the-desktop-shell.md), [12](12-local-models.md))
 ## L
 
@@ -304,7 +304,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 - **mirrorMedia** — The Audio card's copy of its video's media fields: a reference to the same bytes. ([08](08-how-a-node-gets-onto-the-canvas.md))
 - **modal key table** — A key table pushed above every surface while a dialog, palette or viewer is open. ([04](04-the-kernel.md), [16](16-shortcuts-tests-and-styling.md))
 - **modal** — A popup that pushes its own key table on top of every surface while open. ([07](07-around-the-canvas.md))
-- **model chip** — The generator header's only content, flush right: the provider's letter tile and the chosen model's name; it pops once on a click. ([06](06-the-canvas.md), [10](10-generation.md))
+- **model chip** — The muted header chip of an unfinished result card naming its model; a generator's header carries none — its model is the settings bar's pill. ([06](06-the-canvas.md), [10](10-generation.md))
 - **moving hint** — `is-moving` on the React Flow root: the viewport is one GPU layer while it moves. ([06](06-the-canvas.md))
 ## N
 

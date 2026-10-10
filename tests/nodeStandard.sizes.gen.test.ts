@@ -3,8 +3,9 @@
  *
  * - `flow.imageGen` / `flow.videoGen` (the gen-kit factory's manifests) declare
  *   ONE card: a fixed 480x212 box with the settings BAR along its bottom edge (every
- *   setting and the library / copy / delete icons), a bar header with no title
- *   and no icon (the `gen.modelChip` chips function alone), no status pill (a generator stays re-runnable: its runs
+ *   setting and the library / copy / delete icons), a bar header with no title —
+ *   the large kind icon (Image / FilmSlate) and the `gen.modelChip` chips
+ *   function, which says "2 running" and never the model (the bar's) —, no status pill (a generator stays re-runnable: its runs
  *   name the result cards), no badge, and the reference ports'
  *   presentation — icons, click commands, and the mode ghosts on the video
  *   kind (Refs in Ingredients mode, the two frame slots in Frames mode).
@@ -91,11 +92,11 @@ beforeEach(() => {
 afterEach(() => runRegistry.reset());
 
 describe("the generators declare their card", () => {
-  it("a fixed 480x212 box, a bar header with the model chips function (no title, no icon), no status pill, no badge, the shared bodies; the table routes both to the shell", () => {
-    for (const id of ["flow.imageGen", "flow.videoGen"] as const) {
+  it("a fixed 480x212 box, a bar header with the large kind icon and the chips function (no title), no status pill, no badge, the shared bodies; the table routes both to the shell", () => {
+    for (const [id, icon] of [["flow.imageGen", "Image"], ["flow.videoGen", "FilmSlate"]] as const) {
       const m = getNodeType(id)!;
       expect(m.ui.size).toEqual({ mode: "fixed", w: 480, h: 212 });
-      expect(m.ui.header).toEqual({ variant: "bar", title: "none", chipsFn: "gen.modelChip" }); // no name, no icon: the model chip alone, flush right
+      expect(m.ui.header).toEqual({ variant: "bar", icon, title: "none", iconSize: "large", chipsFn: "gen.modelChip" }); // no name: the large kind icon left, "2 running" right, no model chip
       expect(m.ui.status).toEqual({ pill: "none" });
       expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
       expect([m.ui.component, m.ui.still]).toEqual(["GeneratorLive", "GeneratorStill"]);
@@ -192,16 +193,16 @@ describe("the bodies", () => {
     expect(html).not.toContain("port-cap");
   });
 
-  it("the still card: no title and no icon (the model chip with its letter tile alone), the still body with the settings bar as pills; within the DOM budget", () => {
+  it("the still card: no title, the large kind icon, NO model chip in the header (the model is the bar's), the still body with the settings bar as pills; within the DOM budget", () => {
     st().loadDoc(doc([createNode("flow.imageGen", { x: 0, y: 0 }, { prompt: "one two three four five six seven eight nine" }, { id: "g" })]));
     const html = renderCard(byId("g"));
     expect(html).toContain("ns ns-h-bar");
     expect(html).not.toContain("is-live");
     expect(html).toMatch(/class="ns-head ns-head-bar no-title"/);
     expect(html).not.toContain("ns-title"); // a generator has no name
-    expect(html).not.toContain("ns-head-icon"); // and no kind icon in the corner (the owner's call)
-    expect(html).toMatch(/class="ns-chip" data-tone="model"[^>]*><i class="ns-chip-tile">/);
-    expect(html).toContain(`>${modelById(undefined).name}<`);
+    expect(html).toMatch(/class="ns-head-icon is-large"/); // the large kind icon in the corner
+    expect(html).not.toMatch(/data-tone="model"|ns-chip-tile/); // no model chip in the header (the owner's call): the model is the bar's
+    expect(html).toContain(`class="gen-pill strong gen-model has-chev">${modelById(undefined).name}</span>`);
     expect(html).toContain("gen-bar gen-bar-still");
     expect(html).not.toMatch(/<textarea|status-pill/);
     expect((html.match(/<[a-zA-Z]/g) ?? []).length).toBeLessThanOrEqual(16);
@@ -320,12 +321,12 @@ describe("\"2 running\": a generator's in-flight runs, from the run registry", (
     const ext = canvasIndex.current().factsById.get("g")!.ext;
     expect(ext[GEN_RUNS_FACTS]).toEqual({ running: 1, queued: 0 });
     const labels = chipsOf(getNodeType("flow.imageGen")!, byId("g"), ext).map((c) => c.label);
-    expect(labels).toEqual(["1 running", modelById(undefined).name]); // the model is the corner chip, the count sits before it
+    expect(labels).toEqual(["1 running"]); // the count alone: a generator's header carries no model chip
     expect(runRegistry.activeForNode("g")).toBeUndefined(); // Run stays clickable: the generator has no run of its own
     runRegistry.transition(run.runId, "done");
     expect(generatorRuns("g")).toEqual({ running: 0, queued: 0 });
     expect(canvasIndex.current().factsById.get("g")!.ext[GEN_RUNS_FACTS]).toBeUndefined();
-    expect(modelChips(byId("g"), canvasIndex.current().factsById.get("g")!.ext).map((c) => c.label)).toEqual([modelById(undefined).name]);
+    expect(modelChips(byId("g"), canvasIndex.current().factsById.get("g")!.ext)).toEqual([]);
   });
 });
 

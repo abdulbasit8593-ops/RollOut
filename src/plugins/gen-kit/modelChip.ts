@@ -1,7 +1,8 @@
 /**
  * The model chip (the node standard, a chips FUNCTION — `ui.header.chipsFn`):
- * the label of the model a card was made with, or will run, answered from the
- * ACTIVE provider's catalog (I15: never a model id or label spelled in core).
+ * the label of the model a result card was made with, answered from the
+ * ACTIVE provider's catalog (I15: never a model id or label spelled in core),
+ * and a generator's running count.
  *
  * - Which model field is read follows the manifest's OUT port: a card that
  *   puts out video names `data.videoModel`, anything else `data.model`.
@@ -9,10 +10,12 @@
  *   bytes yet — queued, generating, failed, cancelled, interrupted — so a
  *   finished take is its picture and its name, as before; the model it came
  *   from is in the Inspector.
+ * - A GENERATOR shows NO model chip (the owner's call: its model sits in the
+ *   settings bar, where it is changed); its header says what it has in flight
+ *   — "2 running", "1 queued" — from its plugin fact `gen.runs` (genRuns.ts:
+ *   the run registry's count; a generator itself shows no status pill, it
+ *   stays re-runnable).
  * - No provider armed = no model chip (never "(no provider)" on a card).
- * - A GENERATOR also shows what it has in flight — "2 running", "1 queued" —
- *   from its plugin fact `gen.runs` (genRuns.ts: the run registry's count;
- *   a generator itself shows no status pill, it stays re-runnable).
  *
  * Pure: it reads the node, the card's plugin facts and the registries,
  * nothing else. The core result manifests (src/canvas/nodeManifests.ts)
@@ -37,10 +40,10 @@ export function modelChips(node: NodeLike, ext?: Readonly<Record<string, unknown
   const raw = video ? d.videoModel : d.model;
   const view = video ? videoModelById(typeof raw === "string" ? raw : undefined) : modelById(typeof raw === "string" ? raw : undefined);
   const generator = m.category === "generators";
-  // a generator: "2 running" first, then the model as the corner chip (the provider's letter tile + the name, tone model)
   const busy = runCountLabel(ext?.[GEN_RUNS_FACTS] as GenRunCount | undefined);
-  if (busy && generator) out.push({ id: "runs", label: busy, tone: "accent" });
-  if (view.id) out.push(generator ? { id: "model", label: view.name, tone: "model", tile: view.iconLetter, title: "The model this card runs — click it to change" } : { id: "model", label: view.name, tone: "muted" });
-  if (busy && !generator) out.push({ id: "runs", label: busy, tone: "accent" });
+  // a generator: its running count alone (the model is the settings bar's, never a corner chip)
+  if (generator) return busy ? [{ id: "runs", label: busy, tone: "accent" }] : NONE;
+  if (view.id) out.push({ id: "model", label: view.name, tone: "muted" });
+  if (busy) out.push({ id: "runs", label: busy, tone: "accent" });
   return out.length ? out : NONE;
 }
