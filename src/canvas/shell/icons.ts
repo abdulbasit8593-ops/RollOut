@@ -13,10 +13,13 @@ import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
 import { FilmSlateIcon } from "@phosphor-icons/react/dist/csr/FilmSlate";
 import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
 import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
+import { ImagesIcon } from "@phosphor-icons/react/dist/csr/Images";
 import { MicrophoneIcon } from "@phosphor-icons/react/dist/csr/Microphone";
 import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
 import { NoteIcon } from "@phosphor-icons/react/dist/csr/Note";
 import { PuzzlePieceIcon } from "@phosphor-icons/react/dist/csr/PuzzlePiece";
+import { SkipBackIcon } from "@phosphor-icons/react/dist/csr/SkipBack";
+import { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
 import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { SpeakerHighIcon } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
@@ -31,10 +34,13 @@ export const NODE_ICONS: Readonly<Record<string, Icon>> = Object.freeze({
   FilmSlate: FilmSlateIcon,
   FilmStrip: FilmStripIcon,
   Image: ImageIcon,
+  Images: ImagesIcon,
   Microphone: MicrophoneIcon,
   MusicNotes: MusicNotesIcon,
   Note: NoteIcon,
   PuzzlePiece: PuzzlePieceIcon,
+  SkipBack: SkipBackIcon,
+  SkipForward: SkipForwardIcon,
   Sparkle: SparkleIcon,
   SpeakerHigh: SpeakerHighIcon,
   Stack: StackIcon,

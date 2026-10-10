@@ -43,6 +43,7 @@ import type { PortPlace, PortSide } from "../../kernel/registry/nodeGeometry";
 import { getDataType } from "../../kernel/registry/dataTypes";
 import type { HandleUse } from "../../state/canvasIndex";
 import { run } from "../../commands/ui";
+import { nodeIcon } from "./icons";
 import { DEFAULT_TOKENS } from "../../theme/themes";
 
 const SIDE: Record<PortSide, Position> = { top: Position.Top, left: Position.Left, right: Position.Right };
@@ -96,6 +97,7 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
         const pu = ui[p.id];
         const click = pu?.click;
         const cls = portClass(p, pu, handlesUsed, inPorts);
+        const Mark = live && p.active && pu?.icon ? nodeIcon(pu.icon) : null;
         return (
           <Handle
             key={`${p.direction}:${p.id}`}
@@ -116,7 +118,7 @@ function PortsInner({ nodeId, places, manifest, handlesUsed, inPorts, live }: Po
                 }
               : {})}
           >
-            {live && p.active && pu?.caption ? <span className="port-cap">{pu.caption}</span> : null}
+            {Mark ? <Mark className="port-ico" size={14} weight="fill" aria-hidden /> : live && p.active && pu?.caption ? <span className="port-cap">{pu.caption}</span> : null}
           </Handle>
         );
       })}

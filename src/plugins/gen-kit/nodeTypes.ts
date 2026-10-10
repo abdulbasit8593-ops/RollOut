@@ -39,7 +39,8 @@ function generatorCard(kind: "image" | "video", ports: Record<string, PortUi>): 
     component: "GeneratorLive",
     still: "GeneratorStill",
     size: { mode: "fixed", w: GENERATOR_BOX.w, h: GENERATOR_BOX.h },
-    header: { variant: "bar", icon: kind === "image" ? "Image" : "FilmSlate", title: "displayName", chipsFn: MODEL_CHIP_ID },
+    // no title (a generator needs no name): the large kind icon on the left, the model chip flush in the right corner
+    header: { variant: "bar", icon: kind === "image" ? "Image" : "FilmSlate", title: "none", iconSize: "large", chipsFn: MODEL_CHIP_ID },
     // no pill: a generator is never a run's node (its runs name the result cards), so Run stays clickable; the chips say "2 running"
     status: { pill: "none" },
     // interactive only once SELECTED (or while its prompt is being edited): a hovered generator stays a still card, so
@@ -51,12 +52,12 @@ function generatorCard(kind: "image" | "video", ports: Record<string, PortUi>): 
 
 /** A click on a reference port opens the picker (never React Flow's click-to-connect). */
 const refPortUi = (activeWhen?: PortUi["activeWhen"]): PortUi => ({
-  caption: "Refs",
+  icon: "Images",
   click: { command: "gen.addReferenceUploads", nodeParam: "genId" },
   ...(activeWhen ? { activeWhen } : {}),
 });
 const framePortUi = (slot: "first" | "last"): PortUi => ({
-  caption: slot === "first" ? "1" : "2",
+  icon: slot === "first" ? "SkipBack" : "SkipForward",
   click: { command: "gen.setFrameUpload", nodeParam: "genId", params: { slot } },
   activeWhen: { field: "mode", equals: "frames" },
   showFilled: true,

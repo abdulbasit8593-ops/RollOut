@@ -3,8 +3,8 @@
  * kind read from the manifest's out port. What a resting generator shows:
  * the prompt, clamped to the lines the prompt box holds, in the live
  * textarea's metrics and place (so a still ↔ live swap moves no letter), and
- * the settings pill's row as ONE static line ("2 refs · 1x · Model · 9:16 ·
- * 8s · Frames"). Pure: no store, no hook but useMemo, no input
+ * the settings bar at the box's bottom edge as ONE static line ("2 refs · 1x ·
+ * Model · 9:16 · 8s · Frames") in the live bar's metrics. Pure: no store, no hook but useMemo, no input
  * (tests/nodeStandard.still.test.ts); two elements. The shell draws the box,
  * the header (the name, the model and "2 running" chips), the ports and the
  * note badge.
@@ -29,7 +29,7 @@ export function GeneratorStill({ data, manifest, facts, body }: BodyProps) {
   return (
     <>
       <StillText text={empty ? promptPlaceholder(s.kind) : s.prompt} lines={promptLines(body.h)} muted={empty} className="gen-prompt gen-still-prompt" />
-      <div className="gen-still-line">{settingsLine(s, facts.refs)}</div>
+      <div className="gen-bar gen-bar-still">{settingsLine(s, facts.refs)}</div>
     </>
   );
 }

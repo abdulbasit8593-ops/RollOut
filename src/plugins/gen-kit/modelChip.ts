@@ -36,8 +36,11 @@ export function modelChips(node: NodeLike, ext?: Readonly<Record<string, unknown
   const video = m.ports.find((p) => p.direction === "out")?.dataType === "video";
   const raw = video ? d.videoModel : d.model;
   const view = video ? videoModelById(typeof raw === "string" ? raw : undefined) : modelById(typeof raw === "string" ? raw : undefined);
-  if (view.id) out.push({ id: "model", label: view.name, tone: "muted" });
+  const generator = m.category === "generators";
+  // a generator: "2 running" first, then the model as the corner chip (the provider's letter tile + the name, tone model)
   const busy = runCountLabel(ext?.[GEN_RUNS_FACTS] as GenRunCount | undefined);
-  if (busy) out.push({ id: "runs", label: busy, tone: "accent" });
+  if (busy && generator) out.push({ id: "runs", label: busy, tone: "accent" });
+  if (view.id) out.push(generator ? { id: "model", label: view.name, tone: "model", tile: view.iconLetter, title: "The model this card runs — click it to change" } : { id: "model", label: view.name, tone: "muted" });
+  if (busy && !generator) out.push({ id: "runs", label: busy, tone: "accent" });
   return out.length ? out : NONE;
 }

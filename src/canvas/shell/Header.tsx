@@ -3,9 +3,11 @@
  * declared by the manifest (`ui.header.variant`):
  * - `bar`     — a 28 px row at the top of the box (HEADER_BAR_H; the body sits below it);
  * - `overlay` — the title and chips over the picture's bottom gradient.
- * It draws the icon (a Phosphor NAME resolved by icons.ts), the title
- * (`displayName(node)`, muted when derived — or the type's name for a note),
- * the chips, and the status pill slot. A body never draws a header, a name
+ * It draws the icon (a Phosphor NAME resolved by icons.ts; `iconSize: "large"`
+ * = the 22 px filled kind icon of a generator), the title (`displayName(node)`,
+ * muted when derived — or the type's name; `title: "none"` draws no title and
+ * the chips sit flush in the right corner), the chips (a chip may carry a
+ * one-letter tile — the model chip's provider letter), and the status pill slot. A body never draws a header, a name
  * or a status word.
  *
  * Chips come from two places, in this order:
@@ -82,6 +84,7 @@ export function headerTitle(m: NodeTypeManifest | undefined, node: NodeLike): { 
 export function ChipView({ chip }: { chip: Chip }) {
   return (
     <span className="ns-chip" data-tone={chip.tone ?? "default"} title={chip.title}>
+      {chip.tile && <i className="ns-chip-tile">{chip.tile}</i>}
       {chip.label}
     </span>
   );
@@ -101,16 +104,18 @@ export interface HeaderProps {
 
 export function Header({ manifest, node, variant, icon, status, ext }: HeaderProps) {
   const Icon = nodeIcon(icon ?? manifest?.ui.header?.icon);
-  const title = headerTitle(manifest, node);
+  // `title: "none"` (a generator): the kind icon and the chips only — the chips sit flush in the right corner
+  const title = manifest?.ui.header?.title === "none" ? null : headerTitle(manifest, node);
+  const large = manifest?.ui.header?.iconSize === "large";
   const chips = manifest ? chipsOf(manifest, node, ext) : [];
   const tone = manifest?.ui.header?.tone ?? "default";
   // a bar whose card declares corner badges leaves them room — one 24 px slot per DECLARED badge (a static per-type rule: no
-  // render follows a badge; the Word-timeline card's note + fullscreen pair used to cover its chip)
+  // render follows a badge)
   const badges = variant === "bar" ? Math.min(5, manifest?.ui.badges?.length ?? 0) : 0;
   return (
-    <div className={`ns-head ns-head-${variant}${badges > 0 ? " has-badges" : ""}`} data-tone={tone} data-badges={badges > 1 ? badges : undefined}>
-      {Icon && <Icon className="ns-head-icon" size={13} aria-hidden />}
-      <span className={`ns-title${title.derived ? " is-derived" : ""}`}>{title.text}</span>
+    <div className={`ns-head ns-head-${variant}${badges > 0 ? " has-badges" : ""}${title ? "" : " no-title"}`} data-tone={tone} data-badges={badges > 1 ? badges : undefined}>
+      {Icon && <Icon className={`ns-head-icon${large ? " is-large" : ""}`} size={large ? 22 : 13} weight={large ? "fill" : "regular"} aria-hidden />}
+      {title && <span className={`ns-title${title.derived ? " is-derived" : ""}`}>{title.text}</span>}
       {chips.map((c) => (
         <ChipView key={c.id} chip={c} />
       ))}

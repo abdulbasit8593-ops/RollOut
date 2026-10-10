@@ -186,7 +186,7 @@ export type SizePolicy = z.infer<typeof SizePolicySchema>;
 
 /* ---------------------------------- header --------------------------------- */
 
-export const CHIP_TONES = ["default", "muted", "accent", "note", "danger"] as const;
+export const CHIP_TONES = ["default", "muted", "accent", "note", "danger", "model"] as const;
 export type ChipTone = (typeof CHIP_TONES)[number];
 
 export const ChipSpecSchema = z
@@ -211,13 +211,16 @@ export interface Chip {
   label: string;
   tone?: ChipTone;
   title?: string;
+  /** a one-letter tile drawn before the label (the model chip's provider letter) */
+  tile?: string;
 }
 
 export const HeaderUiSchema = z
   .strictObject({
     variant: z.enum(["bar", "overlay", "none"]).describe("bar = a 28 px row above the body; overlay = title + chips over the picture's bottom gradient; none = no header"),
     icon: z.string().regex(ICON_NAME, "an icon NAME in PascalCase, e.g. Clapperboard").optional().describe("a Phosphor icon NAME the host resolves through its per-icon import table"),
-    title: z.enum(["displayName", "typeName"]).optional().describe("displayName(node) (default) or the type's name (a note)"),
+    title: z.enum(["displayName", "typeName", "none"]).optional().describe("displayName(node) (default), the type's name, or none (a generator: its icon and its chips only)"),
+    iconSize: z.enum(["small", "large"]).optional().describe("small (default, 13 px) or large (22 px, filled — a generator's kind icon)"),
     chips: z.array(ChipSpecSchema).optional().describe("static / data chips, in order"),
     chipsFn: z
       .string()
@@ -258,6 +261,7 @@ export const MediaUiSchema = z
       .boolean()
       .optional()
       .describe("a card that mirrors another card's media (an Audio card) falls back to the bytes of the card data.sourceNodeId names while it carries none of its own"),
+    kindMark: z.boolean().optional().describe("the shell draws the card's kind (image / video / audio) as an icon in the picture's top-left corner — the one mark a media card wears"),
   })
   .describe("what media the card shows — drawn only by the card media layer");
 export type MediaUi = z.infer<typeof MediaUiSchema>;
@@ -267,6 +271,7 @@ export type MediaUi = z.infer<typeof MediaUiSchema>;
 export const PortUiSchema = z
   .strictObject({
     caption: z.string().optional().describe('text drawn next to the port by the live tier, e.g. "Refs", "1", "2"'),
+    icon: z.string().regex(ICON_NAME, "an icon NAME in PascalCase").optional().describe("an icon drawn outside the card next to the port by the live tier (a frame slot's start / end mark) — instead of a caption"),
     click: z
       .strictObject({
         command: z.string().regex(COMMAND_NAME_RE, "namespace.verbObject").describe("the command a click on the port dispatches (I18)"),

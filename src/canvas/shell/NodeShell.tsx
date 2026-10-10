@@ -15,6 +15,7 @@
  *       .ns-plate          a card born for a run whose media is not there: the status over the body
  *                          (glyph, label, a failure's reason; Cancel on a live card) — the header's
  *                          pill steps aside while the plate speaks
+ *       .ns-kind           a media card's kind mark (image / video / audio) in the picture's top-left corner
  *       .ns-head (overlay) title + chips over the picture's bottom
  *       .ns-tags           the manifest's tags over the picture's top-left
  *     .ns-badges           stack / like / pick / fullscreen (Badges.tsx)
@@ -78,6 +79,20 @@ export { PLACEHOLDER_LIVE, PLACEHOLDER_STILL } from "./types";
 type Data = Record<string, unknown>;
 
 const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/**
+ * What KIND of card this is, for the stylesheet (`data-kind` on the box): a generator is `gen-<what it puts out>`
+ * (gen-image, gen-video), any other card its `data.kind` (a media card: image / video / audio) else what its out port
+ * puts out (image, video, transcript, sequence). The zoomed-out tile draws the kind's glyph instead of a flat colour;
+ * a media card wears it as its kind mark. Pure.
+ */
+export function cardKind(m: NodeTypeManifest | undefined, data: Data): string | undefined {
+  if (!m) return undefined;
+  const out = m.ports.find((p) => p.direction === "out")?.dataType;
+  if (m.category === "generators") return out ? `gen-${out}` : undefined;
+  if (typeof data.kind === "string" && data.kind) return data.kind;
+  return out;
+}
 
 /** The card's box: React Flow's dimensions (the declared box mirrored into `measured`), else the manifest's, else UNKNOWN_BOX (pure). */
 export function shellBox(m: NodeTypeManifest | undefined, data: Data, width: unknown, height: unknown): Box {
@@ -206,6 +221,7 @@ function NodeShellInner(p: NodeProps) {
   const placeholderIcon = manifest ? undefined : PLACEHOLDER_NODE_ICON;
   const headTone = manifest?.ui.header?.tone;
   const tone = headTone && headTone !== "default" ? headTone : undefined; // a note-toned header tints the whole card (styles.css)
+  const kind = cardKind(manifest, data);
 
   return (
     <div
@@ -213,9 +229,10 @@ function NodeShellInner(p: NodeProps) {
       style={manifest ? undefined : { width: box.w, height: box.h }}
       {...hoverHandlers /* on the ROOT: the badges and ports are siblings of .ns-card, and reaching for one must not end the hover that shows it */}
     >
-      <div className="ns-card" ref={cardRef} style={cardStyle} data-tone={tone}>
+      <div className="ns-card" ref={cardRef} style={cardStyle} data-tone={tone} data-kind={kind}>
         {variant === "bar" && <Header manifest={manifest} node={node} variant="bar" icon={placeholderIcon} status={pill} ext={facts.ext} />}
         {source && <CardMedia nodeId={id} source={source} cssLongEdge={Math.max(body.w, body.h)} feedHover={false} waveMark={false} />}
+        {media?.kindMark && kind && <span className="ns-kind" data-kind={kind} title={kind} aria-hidden />}
         {(Live || Still) && (
           <div className="ns-content" ref={contentRef}>
             {Live ? <LiveHost Live={Live} props={bodyProps} enteredBy={live.cause} /> : Still ? <Still {...bodyProps} /> : null}
@@ -279,7 +296,7 @@ function ShellTile(p: NodeProps) {
   const avg = typeof data.avgColor === "string" && data.avgColor ? data.avgColor : "var(--card-fallback)";
   return (
     <div className={`ns ns-h-${variant} is-tile${data.dimmed === true ? " is-dimmed" : ""}${manifest ? "" : " is-placeholder"}${manifest?.ui.frame === "none" ? " is-frameless" : ""}`} style={manifest ? undefined : { width: box.w, height: box.h }}>
-      <div className="ns-card" style={{ ["--avg" as string]: avg }} data-tone={tone} />
+      <div className="ns-card" style={{ ["--avg" as string]: avg }} data-tone={tone} data-kind={cardKind(manifest, data)} />
       <PortAnchors nodeId={p.id} places={places} manifest={manifest} handlesUsed={facts.handlesUsed} inPorts={facts.inPorts} />
     </div>
   );

@@ -47,7 +47,7 @@ describe("cardMediaOf — every bundled type", () => {
 
   it("asset image: its probed poster, else its own bytes, else colour (a disk original never shows); no hover", () => {
     // F2a: the asset manifest declares picture "poster" for every kind — an image's poster, else its own bytes
-    expect(getNodeType("asset")!.ui.media).toEqual({ picture: "poster", hover: "video", grade: true });
+    expect(getNodeType("asset")!.ui.media).toEqual({ picture: "poster", hover: "video", grade: true, kindMark: true });
     expect(of("asset", { kind: "image", path: "c:/a.png", posterKey: "poster:h:i" })).toMatchObject({ kind: "image", picture: "poster", pictureKey: "poster:h:i", hover: "none", clip: null });
     expect(of("asset", { kind: "image", path: "blob:y", blobKey: "prompt:img:1" }).pictureKey).toBe("prompt:img:1");
     expect(of("asset", { kind: "image", path: "c:/a.png" }).pictureKey).toBeNull();

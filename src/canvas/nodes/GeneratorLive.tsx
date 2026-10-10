@@ -8,9 +8,11 @@
  *                         attached references (a popover), a pick inserts "@N"
  *   the actions row       the references chip (2+ = stack / spread them), the prompt
  *                         library (when the Prompts plugin is on), Copy, Delete, Run (`gen.run`)
- *   the settings pill     batch (click cycles), the model (ModelPicker), the video's
- *                         duration, the aspect, the video's Frames / Ingredients mode —
- *                         every value a `canvas.setNodeParams` command (I18)
+ *   the settings bar      the box's bottom edge, full width: batch (click cycles), the
+ *                         model (ModelPicker), the video's duration, the aspect, the
+ *                         video's Frames / Ingredients mode — every value a
+ *                         `canvas.setNodeParams` command (I18); a resting card shows the
+ *                         same bar as text (the still), so nothing lights up on hover
  *
  * Menus open through the shell's NodePopover (a portal; it closes on a pan /
  * zoom / drag or an outside press, and keeps the card live) — never a menu
@@ -153,7 +155,7 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
           Run
         </button>
       </div>
-      <div className="gen-pill nodrag">
+      <div className="gen-bar nodrag">
         <button className="pill-btn" title={`${video ? "Videos" : "Images"} per run — click to cycle 1x → 4x`} onClick={() => patch({ batch: cycleBatch(s.batch) })}>
           {s.batch}x
         </button>

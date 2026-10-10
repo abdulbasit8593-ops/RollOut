@@ -95,10 +95,11 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--hud-warn": "#e3b341",
   // the node shell: port colours by resolved data type, the selection ring's gap, a card with no average colour
   "--port-default": "var(--text-muted)",
-  "--port-image": "var(--media)",
-  "--port-video": "var(--media)",
-  "--port-media": "var(--media)",
-  "--port-asset": "var(--media)",
+  "--port-active": "#4f8cff",
+  "--port-image": "var(--port-active)",
+  "--port-video": "var(--port-active)",
+  "--port-media": "var(--port-active)",
+  "--port-asset": "var(--port-active)",
   "--port-audio": "#7dd3a0",
   "--port-sound": "#7dd3a0",
   "--port-annotation": "var(--note)",
@@ -106,6 +107,10 @@ export const DEFAULT_TOKENS: Record<string, string> = {
   "--port-sequence": "#c9a8ff",
   "--ring-gap": "3px",
   "--card-fallback": "#3a3a3a",
+  // the cards: a lighter grey than the panels (the body, the header bar, the settings bar)
+  "--card-bg": "#262626",
+  "--card-head": "#2c2c2c",
+  "--card-bar": "#202020",
 };
 
 /**

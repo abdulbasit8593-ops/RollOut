@@ -95,7 +95,7 @@ describe("the generators declare their card", () => {
     for (const [id, icon] of [["flow.imageGen", "Image"], ["flow.videoGen", "FilmSlate"]] as const) {
       const m = getNodeType(id)!;
       expect(m.ui.size).toEqual({ mode: "fixed", w: 440, h: 212 });
-      expect(m.ui.header).toEqual({ variant: "bar", icon, title: "displayName", chipsFn: "gen.modelChip" });
+      expect(m.ui.header).toEqual({ variant: "bar", icon, title: "none", iconSize: "large", chipsFn: "gen.modelChip" }); // no name: the large kind icon and the model chip
       expect(m.ui.status).toEqual({ pill: "none" });
       expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
       expect([m.ui.component, m.ui.still]).toEqual(["GeneratorLive", "GeneratorStill"]);
@@ -105,12 +105,12 @@ describe("the generators declare their card", () => {
     }
   });
 
-  it("the reference ports: a caption, a click command, and on the video kind the mode ghosts (the frame slots show filled)", () => {
-    expect(getNodeType("flow.imageGen")!.ui.ports).toEqual({ ref: { caption: "Refs", click: { command: "gen.addReferenceUploads", nodeParam: "genId" } } });
+  it("the reference ports: an icon (the references' stack, the start / end frame marks), a click command, and on the video kind the mode ghosts (the frame slots show filled)", () => {
+    expect(getNodeType("flow.imageGen")!.ui.ports).toEqual({ ref: { icon: "Images", click: { command: "gen.addReferenceUploads", nodeParam: "genId" } } });
     expect(getNodeType("flow.videoGen")!.ui.ports).toEqual({
-      ref: { caption: "Refs", click: { command: "gen.addReferenceUploads", nodeParam: "genId" }, activeWhen: { field: "mode", equals: "ingredients" } },
-      frameFirst: { caption: "1", click: { command: "gen.setFrameUpload", nodeParam: "genId", params: { slot: "first" } }, activeWhen: { field: "mode", equals: "frames" }, showFilled: true },
-      frameLast: { caption: "2", click: { command: "gen.setFrameUpload", nodeParam: "genId", params: { slot: "last" } }, activeWhen: { field: "mode", equals: "frames" }, showFilled: true },
+      ref: { icon: "Images", click: { command: "gen.addReferenceUploads", nodeParam: "genId" }, activeWhen: { field: "mode", equals: "ingredients" } },
+      frameFirst: { icon: "SkipBack", click: { command: "gen.setFrameUpload", nodeParam: "genId", params: { slot: "first" } }, activeWhen: { field: "mode", equals: "frames" }, showFilled: true },
+      frameLast: { icon: "SkipForward", click: { command: "gen.setFrameUpload", nodeParam: "genId", params: { slot: "last" } }, activeWhen: { field: "mode", equals: "frames" }, showFilled: true },
     });
   });
 
@@ -166,27 +166,31 @@ describe("the bodies", () => {
     expect(settingsLine(img, refs(0, 0))).toBe(`1x · ${img.modelName} · 9:16`);
   });
 
-  it("the live body (a selected card): the prompt box, the actions row, the settings pill INSIDE the box; no menu until a popover opens", () => {
+  it("the live body (a selected card): the prompt box, the actions row, the settings BAR at the box's bottom edge; no menu until a popover opens", () => {
     st().loadDoc(doc([createNode("flow.videoGen", { x: 0, y: 0 }, { prompt: "dusk" }, { id: "v" })]));
     const html = renderCard(byId("v"), { selected: true });
     expect(html).toContain("ns ns-h-bar is-live");
     expect(html).toMatch(/<textarea[^>]*class="gen-prompt gen-input/);
     expect(html).toContain('class="gen-actions"');
-    expect(html).toContain('class="gen-pill nodrag"');
+    expect(html).toContain('class="gen-bar nodrag"');
     expect(html).toContain(">Run<");
     expect(html).toContain("Frames</button>");
     expect(html).not.toMatch(/model-picker|mini-menu|mention-list|gen-float|node-float-head/); // menus live in the popover, never in the box
-    expect(html).toMatch(/data-handleid="frameFirst"[^>]*>.*?port-cap">1</); // a caption on a live card
+    expect(html).toMatch(/data-handleid="frameFirst"[^>]*>.*?class="port-ico"/); // the start-frame mark on a live card (an icon, never a "1")
+    expect(html).not.toContain("port-cap");
   });
 
-  it("the still card: the header's title and model chip, the still body, the note port; within the DOM budget", () => {
+  it("the still card: no title (the large kind icon and the model chip with its letter tile), the still body with the settings bar as text; within the DOM budget", () => {
     st().loadDoc(doc([createNode("flow.imageGen", { x: 0, y: 0 }, { prompt: "one two three four five six seven eight nine" }, { id: "g" })]));
     const html = renderCard(byId("g"));
     expect(html).toContain("ns ns-h-bar");
     expect(html).not.toContain("is-live");
-    expect(html).toContain("one two three four five six seven eight"); // displayName: the first 8 prompt words
+    expect(html).toMatch(/class="ns-head ns-head-bar no-title"/);
+    expect(html).not.toContain("ns-title"); // a generator has no name
+    expect(html).toMatch(/class="ns-head-icon is-large"/);
+    expect(html).toMatch(/class="ns-chip" data-tone="model"[^>]*><i class="ns-chip-tile">/);
     expect(html).toContain(`>${modelById(undefined).name}<`);
-    expect(html).toContain("gen-still-line");
+    expect(html).toContain("gen-bar gen-bar-still");
     expect(html).not.toMatch(/<textarea|status-pill/);
     expect((html.match(/<[a-zA-Z]/g) ?? []).length).toBeLessThanOrEqual(16);
   });
@@ -304,7 +308,7 @@ describe("\"2 running\": a generator's in-flight runs, from the run registry", (
     const ext = canvasIndex.current().factsById.get("g")!.ext;
     expect(ext[GEN_RUNS_FACTS]).toEqual({ running: 1, queued: 0 });
     const labels = chipsOf(getNodeType("flow.imageGen")!, byId("g"), ext).map((c) => c.label);
-    expect(labels).toEqual([modelById(undefined).name, "1 running"]);
+    expect(labels).toEqual(["1 running", modelById(undefined).name]); // the model is the corner chip, the count sits before it
     expect(runRegistry.activeForNode("g")).toBeUndefined(); // Run stays clickable: the generator has no run of its own
     runRegistry.transition(run.runId, "done");
     expect(generatorRuns("g")).toEqual({ running: 0, queued: 0 });

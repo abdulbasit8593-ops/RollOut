@@ -85,10 +85,11 @@
   --hud-warn: #e3b341;
   /* the node shell: port colours by resolved data type, the selection ring's gap, a card with no average colour */
   --port-default: var(--text-muted);
-  --port-image: var(--media);
-  --port-video: var(--media);
-  --port-media: var(--media);
-  --port-asset: var(--media);
+  --port-active: #4f8cff;
+  --port-image: var(--port-active);
+  --port-video: var(--port-active);
+  --port-media: var(--port-active);
+  --port-asset: var(--port-active);
   --port-audio: #7dd3a0;
   --port-sound: #7dd3a0;
   --port-annotation: var(--note);
@@ -96,6 +97,10 @@
   --port-sequence: #c9a8ff;
   --ring-gap: 3px;
   --card-fallback: #3a3a3a;
+  /* the cards: a lighter grey than the panels (the body, the header bar, the settings bar) */
+  --card-bg: #262626;
+  --card-head: #2c2c2c;
+  --card-bar: #202020;
   font-family: var(--font-ui);
   font-size: 13px;
 }
@@ -370,7 +375,7 @@ html, body { touch-action: pan-x pan-y; }
    reference ports' captions ("Refs", "1", "2" — drawn by the shell's Ports on a live card) */
 .gen-body {
   box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 6px;
-  padding: 6px 8px 8px 36px; background: var(--panel);
+  padding: 8px 10px 0; background: var(--card-bg);
 }
 .gen-prompt { font: inherit; font-size: 13px; line-height: 19px; color: var(--text); }
 .gen-input {
@@ -379,13 +384,9 @@ html, body { touch-action: pan-x pan-y; }
 }
 .gen-input::placeholder { color: var(--text-faint); }
 /* the still prompt fills the body (the panel behind the text, as the live body paints it); the settings line sits over it */
-.ns-still-text.gen-still-prompt { position: absolute; inset: 0; box-sizing: border-box; padding: 6px 8px 0 36px; font-size: 13px; line-height: 19px; background: var(--panel); }
+.ns-still-text.gen-still-prompt { position: absolute; inset: 0; box-sizing: border-box; padding: 8px 10px 0; font-size: 13px; line-height: 19px; background: var(--card-bg); }
 .ns-still-text.gen-still-prompt.is-muted { color: var(--text-faint); }
-.gen-still-line {
-  position: absolute; left: 36px; right: 8px; bottom: 8px; height: 28px; line-height: 28px;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--text-soft-2);
-}
-.gen-actions { flex: none; height: 26px; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.gen-actions { flex: none; height: 26px; display: flex; align-items: center; gap: 4px; min-width: 0; padding-bottom: 2px; }
 .run-btn {
   background: var(--text-bright); color: var(--panel); border: 0; border-radius: var(--radius-pill);
   font-weight: 600; font-size: 12.5px; padding: 5px 16px; cursor: pointer;
@@ -399,11 +400,14 @@ html, body { touch-action: pan-x pan-y; }
 .chip-btn { cursor: pointer; }
 .chip-btn:hover { color: var(--text); border-color: var(--border-strong); }
 
-/* the settings pill: the body's bottom row, INSIDE the box */
-.gen-pill {
-  flex: none; height: 28px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; min-width: 0;
-  overflow: hidden; white-space: nowrap; background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 10px; padding: 0 3px;
+/* the settings bar: the box's bottom edge, full width (the live body's last row; the still draws the same bar as text) */
+.gen-bar {
+  flex: none; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0 -10px;
+  overflow: hidden; white-space: nowrap; background: var(--card-bar); border-top: 1px solid var(--border); padding: 0 6px;
 }
+.gen-bar-still { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 0 12px; font-size: 12px; line-height: 30px; color: var(--text-soft-2); overflow: hidden; text-overflow: ellipsis; }
+.gen-bar > .pill-btn { height: 24px; padding: 0 8px; }
+.gen-bar > .pill-btn.strong { background: var(--panel-3); }
 .pill-btn {
   display: inline-flex; align-items: center; gap: 4px;
   background: transparent; border: 0; border-radius: 7px; cursor: pointer;
@@ -2951,7 +2955,11 @@ body.has-canvas-timeline .dock { display: none; }
 .react-flow__node.selected > .ns::after { content: ""; position: absolute; inset: calc(-1 * (var(--ring-gap) + 2px)); border: 2px solid var(--accent); border-radius: calc(var(--radius-card) + var(--ring-gap) + 2px); pointer-events: none; }
 /* the header: a 28 px bar at the top, or the title over the bottom of the picture */
 .ns-head { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 11.5px; line-height: 16px; }
-.ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); }
+.ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--card-head); border-bottom: 1px solid var(--border); color: var(--text); }
+/* a bar with no title (a generator): the kind icon left, the chips pushed to the right corner, the last one flush in it */
+.ns-head-bar.no-title { padding-right: 0; }
+.ns-head.no-title > .ns-head-icon + .ns-chip, .ns-head.no-title > .ns-head-icon + .status-pill { margin-left: auto; }
+.ns-head-icon.is-large { color: var(--text); }
 .ns-head-bar.has-badges { padding-right: 34px; } /* a bar card with corner badges keeps its chips clear of them */
 .ns-head-bar.has-badges[data-badges="2"] { padding-right: 58px; } /* one 24 px slot (a 20 px badge + its gap) per declared badge */
 .ns-head-bar.has-badges[data-badges="3"] { padding-right: 82px; }
@@ -2968,7 +2976,16 @@ body.has-canvas-timeline .dock { display: none; }
 .ns-chip[data-tone="accent"] { color: var(--accent); }
 .ns-chip[data-tone="note"] { color: var(--note); }
 .ns-chip[data-tone="danger"] { color: var(--danger); }
+/* the model chip of a generator: the provider's letter tile and the name, pushed to the right edge of the bar. It keeps the
+   base chip's INLINE pill box on purpose: a full-height flex box here made Chrome keep the chip (and the whole header after
+   it) out of the viewport's one moving layer (the smoke's moving:one-layer row; measured with the LayerTree protocol) */
+.ns-chip[data-tone="model"] { margin-left: auto; padding: 0 8px 0 4px; color: var(--text); font-size: 12px; font-weight: 600; }
+.ns-chip-tile { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; border-radius: 4px; background: var(--text-bright); color: var(--panel); font-style: normal; font-size: 10px; font-weight: 800; line-height: 1; }
 .ns-card > .status-pill { position: absolute; top: 6px; left: 6px; z-index: 2; }
+/* a media card's kind mark: ONE element in the picture's top-left corner, its glyph a mask (no SVG per card) */
+.ns-kind { position: absolute; left: 8px; top: calc(var(--body-y, 0px) + 8px); z-index: 2; width: 28px; height: 28px; border-radius: 8px; background: var(--badge-bg); pointer-events: none; }
+.ns-kind::before { content: ""; position: absolute; inset: 6px; background: var(--text-bright); -webkit-mask: var(--kind-glyph, none) center / contain no-repeat; mask: var(--kind-glyph, none) center / contain no-repeat; }
+.ns-kind ~ .status-pill { left: 42px; }
 /* the picture layer (CardMedia) covers the body rect; the body sits from the top of the body to the bottom of the box */
 .ns-card > .card-media { position: absolute; left: 0; right: 0; top: var(--body-y, 0px); height: var(--body-h, 100%); width: auto; }
 .ns-content { position: absolute; left: 0; right: 0; top: var(--body-y, 0px); bottom: 0; z-index: 1; min-width: 0; }
@@ -2998,7 +3015,7 @@ body.has-canvas-timeline .dock { display: none; }
 .py-audio-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 10px 6px; font-size: 10.5px; line-height: 14px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .py-audio-foot.is-gone { top: 0; display: flex; align-items: center; justify-content: center; padding: 8px 14px; white-space: normal; text-align: center; color: var(--text-muted); background: var(--overlay-50); }
 /* the Transcribe card (TranscribeStill / TranscribeLive): one metric for both tiers - a row is 26 px, its label is its data-label, its box the ::after */
-.py-tx { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--panel); }
+.py-tx { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); }
 .py-tx-row { position: relative; z-index: 0; flex: none; box-sizing: border-box; height: 26px; margin: 0; padding: 0 10px 0 79px; font-size: 11px; line-height: 26px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .py-tx-row::before { content: attr(data-label); position: absolute; left: 0; top: 0; width: 62px; font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
 .py-tx-row::after { content: ""; position: absolute; left: 70px; right: 0; top: 0; bottom: 0; z-index: -1; box-sizing: border-box; background: var(--bg-well); border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -3021,7 +3038,7 @@ body.has-canvas-timeline .dock { display: none; }
 .py-tx-cancel:hover { border-color: var(--danger); color: var(--danger); }
 /* the Word-timeline card (TranscriptStill / TranscriptLive): the word strip in the 64 px row under the picture; the axis is a cached bitmap, the lit layers move from the hover clock */
 /* the Captions card (python-models CaptionsStill / CaptionsLive): the first subtitle lines, the foot with the cue count and the file */
-.py-cap { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 8px 10px 6px; background: var(--panel); }
+.py-cap { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 8px 10px 6px; background: var(--card-bg); }
 .py-cap-lines { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: hidden; }
 .py-cap-lines li { position: relative; margin: 0 0 4px; padding-left: 44px; font-size: 11px; line-height: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .py-cap-lines li::before { content: attr(data-t); position: absolute; left: 0; top: 0; width: 40px; font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -3069,6 +3086,9 @@ button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55
 /* a ghost port an edge still uses: mounted only as the anchor React Flow's re-measure must find — never seen, never pressed */
 .react-flow__handle.port-in.port-ghost, .react-flow__handle.port-out.port-ghost { opacity: 0; pointer-events: none; }
 .port-cap { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--text-dim); white-space: nowrap; pointer-events: none; }
+/* a port's icon (a frame slot's start / end mark, the references' stack): OUTSIDE the card, left of the dot, in the port's colour */
+.port-in > .port-ico { position: absolute; left: -24px; top: 50%; transform: translateY(-50%); color: var(--port-c, var(--port-default)); pointer-events: none; }
+.react-flow__handle.port-in.is-slot:not(.is-filled) > .port-ico { color: var(--text-dim); }
 .port-out > .port-cap { left: auto; right: 16px; }
 /* a text label (nodes/TextLive.tsx live, nodes/TextStill.tsx still): Excalidraw's handwriting, ONE type metric for both tiers,
    no frame (ui.frame none — only the selection ring); the box is the text's own measured size (the auto rule fits its width) */
@@ -3097,8 +3117,30 @@ button.seq-call:hover { color: var(--text-bright); border-color: var(--accent-55
 .react-flow.lod-low .ns-head, .react-flow.lod-low .ns-badges, .react-flow.lod-low .ns-tags, .react-flow.lod-low .ns-content, .react-flow.lod-low .ns-plate, .react-flow.lod-low .ns-card > .status-pill, .react-flow.lod-low .port-in, .react-flow.lod-low .port-out { visibility: hidden; }
 /* the picture layer paints only the colour the card already has at this zoom: out of the render (still mounted, the <img> comes back on zoom-in) — it cost the fit-all pan ~20 % at 400 cards */
 .react-flow.lod-low .ns-card > .card-media { display: none; }
+/* zoomed out, a card is its colour AND its kind's glyph (a background IMAGE on the box's ::after — no element, one cached bitmap
+   per kind): a generator says image / video, a media card says what it holds, so the graph reads from afar without zooming in */
+.react-flow.lod-low .ns-card[data-kind]::after { content: ""; position: absolute; inset: 0; background: var(--kind-bg, none) center / min(46%, 120px) no-repeat; } /* no opacity: a translucent pseudo-element is a save-layer per tile */
 /* the dot grid is out of the render too: at this zoom its pattern is a haze of sub-pixel dots the pan repaints every frame */
 .react-flow.lod-low .react-flow__background { display: none; }
+/* the kind glyphs (Phosphor's fill weight): `--kind-glyph` is the MASK the kind mark cuts its colour through; `--kind-bg` is the
+   same shape as a ready-coloured SVG the zoomed-out tile draws as a plain background image — one decoded bitmap shared by every
+   card of that kind (a mask per tile cost the zoomed-out pans about a quarter of their frames at 400 cards) */
+.ns-card[data-kind="image"], .ns-kind[data-kind="image"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM156,88a12,12,0,1,1-12,12A12,12,0,0,1,156,88Zm60,112H40V160.69l46.34-46.35a8,8,0,0,1,11.32,0h0L165,181.66a8,8,0,0,0,11.32-11.32l-17.66-17.65L173,138.34a8,8,0,0,1,11.31,0L216,170.07V200Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM156,88a12,12,0,1,1-12,12A12,12,0,0,1,156,88Zm60,112H40V160.69l46.34-46.35a8,8,0,0,1,11.32,0h0L165,181.66a8,8,0,0,0,11.32-11.32l-17.66-17.65L173,138.34a8,8,0,0,1,11.31,0L216,170.07V200Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="video"], .ns-kind[data-kind="video"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104ZM192.16,40l6,22.07L164.57,71,136.44,54.72ZM77.55,70.27l28.12,16.24-59.6,15.73-6-22.08Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104ZM192.16,40l6,22.07L164.57,71,136.44,54.72ZM77.55,70.27l28.12,16.24-59.6,15.73-6-22.08Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="audio"], .ns-kind[data-kind="audio"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM72,152a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm32,32a8,8,0,0,1-16,0V72a8,8,0,0,1,16,0Zm32-16a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm32-16a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm32,8a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM72,152a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm32,32a8,8,0,0,1-16,0V72a8,8,0,0,1,16,0Zm32-16a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm32-16a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm32,8a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="gen-image"], .ns-kind[data-kind="gen-image"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM156,88a12,12,0,1,1-12,12A12,12,0,0,1,156,88Zm60,112H40V160.69l46.34-46.35a8,8,0,0,1,11.32,0h0L165,181.66a8,8,0,0,0,11.32-11.32l-17.66-17.65L173,138.34a8,8,0,0,1,11.31,0L216,170.07V200Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM156,88a12,12,0,1,1-12,12A12,12,0,0,1,156,88Zm60,112H40V160.69l46.34-46.35a8,8,0,0,1,11.32,0h0L165,181.66a8,8,0,0,0,11.32-11.32l-17.66-17.65L173,138.34a8,8,0,0,1,11.31,0L216,170.07V200Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="gen-video"], .ns-kind[data-kind="gen-video"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104ZM192.16,40l6,22.07L164.57,71,136.44,54.72ZM77.55,70.27l28.12,16.24-59.6,15.73-6-22.08Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104ZM192.16,40l6,22.07L164.57,71,136.44,54.72ZM77.55,70.27l28.12,16.24-59.6,15.73-6-22.08Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="sequence"], .ns-kind[data-kind="sequence"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M220,169.09l-92,53.65L36,169.09A8,8,0,0,0,28,182.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,169.09Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M220,169.09l-92,53.65L36,169.09A8,8,0,0,0,28,182.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,169.09Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="gen-transcript"], .ns-kind[data-kind="gen-transcript"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M80,128V64a48,48,0,0,1,96,0v64a48,48,0,0,1-96,0Zm128,0a8,8,0,0,0-16,0,64,64,0,0,1-128,0,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.6A80.11,80.11,0,0,0,208,128Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M80,128V64a48,48,0,0,1,96,0v64a48,48,0,0,1-96,0Zm128,0a8,8,0,0,0-16,0,64,64,0,0,1-128,0,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.6A80.11,80.11,0,0,0,208,128Z'/%3E%3C/svg%3E"); }
+.ns-card[data-kind="transcript"], .ns-kind[data-kind="transcript"] { --kind-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM116,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58,8,8,0,0,1,8,13.85Zm80,0a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58,8,8,0,0,1,8,13.85Z'/%3E%3C/svg%3E"); --kind-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM116,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58,8,8,0,0,1,8,13.85Zm80,0a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58,8,8,0,0,1,8,13.85Z'/%3E%3C/svg%3E"); }
+/* a click's pop (ONE run, never a loop): the kind icon, the model chip's tile and a media card's kind mark when the card is selected */
+@keyframes ns-pop { 0% { transform: scale(0.6); opacity: 0.3; } 60% { transform: scale(1.14); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+/* fill-mode backwards, never forwards: a finished animation must leave NO transform effect behind — Chrome keeps an element with
+   an applied transform animation on its own compositor layer, which broke the viewport's one moving layer (the smoke's moving:one-layer) */
+.react-flow__node.selected .ns-head-icon.is-large { animation: ns-pop 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.react-flow__node.selected .ns-chip-tile { animation: ns-pop 420ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.react-flow__node.selected .ns-kind { animation: ns-pop 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .react-flow__node.selected .ns-head-icon.is-large, .react-flow__node.selected .ns-chip-tile, .react-flow__node.selected .ns-kind { animation: none; } }
 /* the moving hint (shell/movingHint.ts): ONLY while the viewport moves (and on a GPU) it is one compositor layer the GPU
    translates and scales; the plate, a hairline box around the whole graph painted first, keeps every card and arrow in that
    one layer (Chrome leaves a chunk out of a layer it would make sparse: each became its own "Overlap" layer). The class goes

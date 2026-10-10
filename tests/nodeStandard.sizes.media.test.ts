@@ -87,16 +87,15 @@ describe("the media card declares its card", () => {
     expect(at({})).toEqual({ w: 170, h: 236 });
   });
 
-  it("an overlay header (the file name + a duration for video / audio), a problems pill, the media layer, badges, tags; the table routes it to the shell", () => {
+  it("no header (no name, no duration on the card), a problems pill, the media layer with its kind mark, the stack badge only, no tags; the table routes it to the shell", () => {
     const m = getNodeType("asset")!;
     expect(m.ui.component).toBe("AssetLive");
     expect(m.ui.still).toBeUndefined(); // a still card is its picture alone
-    expect(m.ui.header).toMatchObject({ variant: "overlay", title: "displayName" });
-    expect(m.ui.header?.chips).toEqual([{ id: "duration", fromData: "durationSec", format: "duration", when: { field: "kind", oneOf: ["video", "audio"] } }]);
+    expect(m.ui.header).toEqual({ variant: "none" });
     expect(m.ui.status).toEqual({ pill: "problems" });
-    expect(m.ui.media).toEqual({ picture: "poster", hover: "video", grade: true });
-    expect(m.ui.badges).toEqual(["like", "stack"]);
-    expect(m.ui.tags?.map((t) => t.id)).toEqual(["uploaded", "session", "dup"]);
+    expect(m.ui.media).toEqual({ picture: "poster", hover: "video", grade: true, kindMark: true });
+    expect(m.ui.badges).toEqual(["stack"]);
+    expect(m.ui.tags).toBeUndefined();
     expect(nodeTypesTable().asset).toBe(NodeShell);
   });
 
@@ -308,20 +307,19 @@ describe("the result cards declare their card", () => {
     }
   });
 
-  it("an overlay header (the model chip while it has no bytes; a video's duration), a run status with the orphan rule and the plate, the media layer, five badges, the generated tag; the table routes both to the shell", () => {
+  it("no header (no name, no duration, no model chip on the card), a run status with the orphan rule and the plate, the media layer with its kind mark, the stack badge only, no tag; the table routes both to the shell", () => {
     for (const type of ["genImage", "genVideo"]) {
       const m = getNodeType(type)!;
       expect(m.ui.component).toBe("ResultLive");
       expect(m.ui.still).toBeUndefined(); // a still result is its picture alone
-      expect(m.ui.header).toMatchObject({ variant: "overlay", title: "displayName", chipsFn: "gen.modelChip" });
+      expect(m.ui.header).toEqual({ variant: "none" });
       expect(m.ui.status).toEqual({ pill: "problems", orphan: "interrupted", plate: true });
-      expect(m.ui.badges).toEqual(["like", "pick", "fullscreen", "stack"]);
-      expect(m.ui.tags).toEqual([{ id: "generated", label: "generated", when: { field: "blobKey", truthy: true } }]);
+      expect(m.ui.badges).toEqual(["stack"]);
+      expect(m.ui.tags).toBeUndefined();
       expect(nodeTypesTable()[type]).toBe(NodeShell);
     }
-    expect(getNodeType("genImage")!.ui.media).toEqual({ picture: "self", hover: "none", grade: true });
-    expect(getNodeType("genVideo")!.ui.media).toEqual({ picture: "poster", hover: "video", grade: true });
-    expect(getNodeType("genVideo")!.ui.header?.chips).toEqual([{ id: "duration", fromData: "durationSec", format: "duration" }]);
+    expect(getNodeType("genImage")!.ui.media).toEqual({ picture: "self", hover: "none", grade: true, kindMark: true });
+    expect(getNodeType("genVideo")!.ui.media).toEqual({ picture: "poster", hover: "video", grade: true, kindMark: true });
   });
 
   it("two ports on the box: the result port (kernel-owned) left and the output right, in the body's middle", () => {

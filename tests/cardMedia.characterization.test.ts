@@ -20,7 +20,7 @@
  *
  * A generated result (F2b) is the same card with a run behind it: its picture
  * (an image's own bytes, a video's poster with the clip on hover), the grade,
- * the "generated" tag once it has bytes, the model chip while it has none, and
+ * its kind mark once it has bytes (no tag, no model chip on the card), and
  * the status PLATE over the picture — queued / generating / failed (with the
  * reason) / cancelled / interrupted — a static glyph and words, never a spinner
  * or a shine; Cancel (run.cancel) on a live card's plate; like / pick /
@@ -83,19 +83,19 @@ describe("the media card through the shell (still tier)", () => {
     expect(html).not.toContain('loading="lazy"');
     expect(html).toContain("background:rgb(10, 20, 30)");
     expect(html).not.toContain("<video");
-    expect(html).toMatch(/class="ns-head ns-head-overlay"[^>]*>.*vid\.file.*1:05/);
+    expect(html).not.toMatch(/ns-head/); // no name, no duration on the card: the player has them
+    expect(html).toMatch(/class="ns-kind" data-kind="video"/); // the one mark: what the card holds
     expect(html).not.toMatch(/data-handleid="note"/); // nothing attaches to a card
     expect(html).toMatch(/data-handleid="out"[^>]*class="[^"]*\bport-out\b/);
     expect(html).not.toMatch(/asset-card|audio-tile|media-out-handle|spin/); // the legacy card's markup is gone
     expect(html).not.toContain("ns-content"); // a still media card has no body: it is its picture
   });
 
-  it("an image: its picture, no duration chip; the uploaded and dup tags", () => {
+  it("an image: its picture and its kind mark; no chip, no tag (uploaded / dup are the Inspector's)", () => {
     const html = render("img");
     expect(html).toMatch(/class="card-media" data-kind="image"/);
-    expect(html).not.toMatch(/ns-chip/);
-    expect(html).toMatch(/<span class="ns-tag" data-tone="default"[^>]*>uploaded<\/span>/);
-    expect(html).toMatch(/<span class="ns-tag" data-tone="note"[^>]*>dup<\/span>/);
+    expect(html).not.toMatch(/ns-chip|ns-tag/);
+    expect(html).toMatch(/class="ns-kind" data-kind="image"/);
   });
 
   it("a sound file: the waveform canvas (no picture, no <img>), the session tag, the duration", () => {
@@ -103,14 +103,14 @@ describe("the media card through the shell (still tier)", () => {
     expect(html).toMatch(/class="card-media" data-kind="audio"/);
     expect(html).toContain('class="card-wave-canvas"');
     expect(html).not.toContain("<img");
-    expect(html).toMatch(/>session<\/span>/);
-    expect(html).toContain("0:30");
+    expect(html).not.toMatch(/ns-tag|0:30/); // no tag, no duration on the card
+    expect(html).toMatch(/class="ns-kind" data-kind="audio"/);
   });
 
-  it("a liked still card keeps its heart (a static mark); a live one gets the like BUTTON and the tooltip body", () => {
-    expect(render("liked")).toMatch(/class="ns-badges" data-liked=""/);
+  it("a liked card wears no heart on the canvas (the like lives in the menu and the Inspector); a live one gets the tooltip body", () => {
+    expect(render("liked")).not.toMatch(/data-liked|ns-badge/);
     const live = render("liked", { selected: true });
-    expect(live).toMatch(/<button class="ns-badge ns-badge-btn nodrag is-on" title="Unlike"/);
+    expect(live).not.toMatch(/ns-badge-btn/);
     expect(live).toMatch(/class="asset-live" title="liked\.file — 1920×1080"/);
     expect(live).toContain("is-live");
   });
@@ -213,14 +213,14 @@ describe("the generated results through the shell", () => {
     );
   });
 
-  it("a ready image: its own bytes as the ONE picture (no <video>), the overlay title, the generated tag; no model chip, no plate, no pill", () => {
+  it("a ready image: its own bytes as the ONE picture (no <video>) and its kind mark; no title, no tag, no model chip, no plate, no pill", () => {
     const html = render("ri");
     expect(html).toMatch(/class="card-media" data-kind="image"/);
     expect(html.match(/<img\b/g)).toHaveLength(1);
     expect(html).not.toContain("<video");
     expect(html).toContain("background:rgb(40, 50, 60)");
-    expect(html).toMatch(/class="ns-head ns-head-overlay"[^>]*>.*ri take/);
-    expect(html).toMatch(/<span class="ns-tag" data-tone="default"[^>]*>generated<\/span>/);
+    expect(html).not.toMatch(/ns-head|ns-tag|ri take|generated/);
+    expect(html).toMatch(/class="ns-kind" data-kind="image"/);
     expect(html).not.toMatch(/ns-chip|ns-plate|status-pill/);
     expect(html).not.toMatch(/data-handleid="note"/); // nothing attaches to a card
     expect(html).toMatch(/data-handleid="out"[^>]*class="[^"]*\bport-out\b/);
@@ -228,28 +228,26 @@ describe("the generated results through the shell", () => {
     expect(html).not.toContain("ns-content"); // a still result is its picture alone
   });
 
-  it("a ready video: its poster (no <video> while still), the duration chip, the generated tag", () => {
+  it("a ready video: its poster (no <video> while still) and its kind mark; no duration chip, no tag", () => {
     const html = render("rv");
     expect(html).toMatch(/class="card-media" data-kind="video"/);
     expect(html).not.toContain("<video");
-    expect(html).toMatch(/<span class="ns-chip" data-tone="default"[^>]*>0:08<\/span>/);
-    expect(html).toMatch(/>generated<\/span>/);
+    expect(html).not.toMatch(/ns-chip|0:08|generated/);
+    expect(html).toMatch(/class="ns-kind" data-kind="video"/);
   });
 
-  it("a live ready card: the like / pick / fullscreen buttons and the prompt as its tooltip", () => {
+  it("a live ready card: no like / pick / fullscreen buttons on the card (the menu and the Inspector have them); the prompt is its tooltip", () => {
     const html = render("ri", { selected: true });
-    expect(html.match(/class="ns-badge ns-badge-btn nodrag[^"]*"/g)).toHaveLength(3);
-    expect(html).toMatch(/title="Fullscreen"/);
+    expect(html).not.toMatch(/ns-badge-btn|title="Fullscreen"/);
     expect(html).toMatch(/class="result-live" title="the prompt of ri"/);
     expect(resultTooltip({ name: "n" })).toBe("n");
   });
 
-  it("a card in a collapsed pile offers no buttons (its heart stays a mark) and plays no hover; an unpicked take is dimmed", () => {
+  it("a card in a collapsed pile offers no buttons and plays no hover; an unpicked take is dimmed", () => {
     const html = render("rs", { selected: true });
-    expect(html).not.toMatch(/ns-badge-btn/);
-    expect(html).toMatch(/class="ns-badges" data-liked=""/);
+    expect(html).not.toMatch(/ns-badge-btn|data-liked/);
     expect(cardMediaOf(byId("rs")).hover).toBe("none");
-    expect(render("rd")).toMatch(/class="ns ns-h-overlay is-dimmed"/);
+    expect(render("rd")).toMatch(/class="ns ns-h-none is-dimmed"/);
   });
 
   it("the plate: a result with no bytes, no run and no outcome is Interrupted (the orphan rule: the app closed), a queued run says Queued, a running one Generating with Cancel on a live card only", () => {
@@ -268,17 +266,17 @@ describe("the generated results through the shell", () => {
     expect(live).not.toContain("status-pill"); // the plate speaks; the header's pill steps aside
   });
 
-  it("a failed take: Failed with the provider's reason; a cancelled one: Cancelled, no reason; both keep the model chip (from the ACTIVE provider's catalog) while they have no bytes", () => {
+  it("a failed take: Failed with the provider's reason; a cancelled one: Cancelled, no reason; no model chip on the card (the plate speaks; the Inspector names the model)", () => {
     const failed = render("rf");
     expect(failed).toMatch(/class="ns-plate" data-tone="danger"[^>]*>.*Failed.*class="ns-plate-detail">the provider refused this prompt/);
     const vModel = videoModelById(undefined).name;
     expect(vModel).toBeTruthy();
-    expect(failed).toContain(`>${vModel}</span>`);
+    expect(failed).not.toContain(`>${vModel}</span>`);
     const cancelled = render("rc");
     expect(cancelled).toMatch(/class="ns-plate" data-tone="muted"[^>]*>.*Cancelled/);
     expect(cancelled).not.toContain("ns-plate-detail");
-    expect(cancelled).toContain(`>${modelById(undefined).name}</span>`);
-    expect(render("ri")).not.toContain(`>${modelById(undefined).name}</span>`); // a finished take is its picture and its name
+    expect(cancelled).not.toContain(`>${modelById(undefined).name}</span>`);
+    expect(render("ri")).not.toContain(`>${modelById(undefined).name}</span>`); // a finished take is its picture
   });
 
   it("nothing on a result card animates: no spinner class, no shine, a static glyph", () => {

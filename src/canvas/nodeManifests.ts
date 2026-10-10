@@ -9,7 +9,7 @@
 import "./dataTypes";
 import { registerChipsFn, registerNodeType } from "../kernel/registry/nodeTypes";
 import type { NodeTypeManifest } from "../kernel/protocol/manifests";
-import { type ChipSpec, type SimpleSize, type StatusUi } from "../kernel/protocol/nodeUi";
+import { type SimpleSize, type StatusUi } from "../kernel/protocol/nodeUi";
 import { MODEL_CHIP_ID, modelChips } from "../plugins/gen-kit/modelChip";
 
 const AVG = { fromData: "avgColor", fallback: "#4a4a4a" } as const;
@@ -44,9 +44,6 @@ const RESULT_BOX: SimpleSize = {
 /** a result is born FOR a run: queued / running / failed / cancelled cover its picture with the plate (Cancel on a live card); empty with no run = interrupted */
 const RESULT_STATUS: StatusUi = { pill: "problems", orphan: "interrupted", plate: true };
 
-/** the "generated" tag, once the take has its bytes */
-const GENERATED_TAG: ChipSpec = { id: "generated", label: "generated", when: { field: "blobKey", truthy: true } };
-
 export const CORE_NODE_TYPES: NodeTypeManifest[] = [
   {
     id: "asset",
@@ -63,27 +60,20 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
     },
     ui: {
       // the node standard (F2a): on the shell. Everything the card shows is the shell's — the picture / hover
-      // video / waveform (CardMedia), the overlay title + duration, the tags, the note / like / stack badges;
-      // AssetLive is its live body (the card's tooltip). No still body: a still card is its picture alone.
+      // video / waveform (CardMedia), the kind mark, the stack badge; AssetLive is its live body (the card's
+      // tooltip). No still body: a still card is its picture alone.
       component: "AssetLive",
       // today's sizes (owner answer 2): landscape 272x189 / portrait 172x330 by the media's ratio, a card still
       // being read 170x236; a sound card 300x150
       size: { mode: "switch", field: "kind", cases: { video: PICTURE_BOX, image: PICTURE_BOX, audio: { mode: "fixed", w: 300, h: 150 } }, default: PICTURE_BOX },
-      header: {
-        variant: "overlay",
-        title: "displayName",
-        chips: [{ id: "duration", fromData: "durationSec", format: "duration", when: { field: "kind", oneOf: ["video", "audio"] } }],
-      },
+      // no header on the picture: the card shows its kind mark (image / video / audio) and nothing else — the name, the
+      // length and where it came from are the Inspector's (the player's)
+      header: { variant: "none" },
       // problems only (a probe that is running, a file that could not be read — its lastRun)
       status: { pill: "problems" },
-      // a video's poster (an image's own bytes when it has no poster) at the card's tier, the clip on hover intent, the grade
-      media: { picture: "poster", hover: "video", grade: true },
-      badges: ["like", "stack"],
-      tags: [
-        { id: "uploaded", label: "uploaded", when: { field: "origin", equals: "uploaded" } },
-        { id: "session", label: "session", when: { field: "ephemeral", truthy: true }, title: "A session file: it is gone when the app restarts" },
-        { id: "dup", label: "dup", tone: "note", when: { field: "dup", truthy: true }, title: "This file is on the canvas already" },
-      ],
+      // a video's poster (an image's own bytes when it has no poster) at the card's tier, the clip on hover intent, the grade, the kind mark
+      media: { picture: "poster", hover: "video", grade: true, kindMark: true },
+      badges: ["stack"],
       minimapColor: AVG,
       // FP1-5: the Import button of the dock (files also drop straight onto the canvas)
       dock: { icon: "Upload", label: "Import", group: "import", order: 90, command: "canvas.importViaPicker" },
@@ -103,15 +93,15 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       paramsHint: "Created by gen.run; data.picked marks the chosen take. graph.get gives the DERIVED status (queued|running while the run is live, then done|failed|cancelled|interrupted with lastRun) and mediaReady once the bytes landed.",
     },
     ui: {
-      // the node standard (F2b): on the shell — the picture and the grade (CardMedia), the overlay title, the model
-      // chip while it has no bytes, the plate while it is not ready, the note / like / pick / fullscreen / stack badges
+      // the node standard (F2b): on the shell — the picture and the grade (CardMedia), the kind mark, the plate
+      // while it is not ready, the stack badge
       component: "ResultLive",
       size: RESULT_BOX,
-      header: { variant: "overlay", title: "displayName", chipsFn: MODEL_CHIP_ID },
+      // no header, no tag: the picture and its kind mark (the status plate while it is not ready)
+      header: { variant: "none" },
       status: RESULT_STATUS,
-      media: { picture: "self", hover: "none", grade: true },
-      badges: ["like", "pick", "fullscreen", "stack"],
-      tags: [GENERATED_TAG],
+      media: { picture: "self", hover: "none", grade: true, kindMark: true },
+      badges: ["stack"],
       minimapColor: AVG,
     },
   },
@@ -129,19 +119,13 @@ export const CORE_NODE_TYPES: NodeTypeManifest[] = [
       paramsHint: "Created by gen.run; data.picked marks the chosen take. graph.get gives the DERIVED status (queued|running while the run is live, then done|failed|cancelled|interrupted with lastRun) and mediaReady once the bytes landed.",
     },
     ui: {
-      // as the generated image, plus the clip on hover intent over its kept poster and the duration chip
       component: "ResultLive",
       size: RESULT_BOX,
-      header: {
-        variant: "overlay",
-        title: "displayName",
-        chips: [{ id: "duration", fromData: "durationSec", format: "duration" }],
-        chipsFn: MODEL_CHIP_ID,
-      },
+      // as the generated image, plus the clip on hover intent over its kept poster
+      header: { variant: "none" },
       status: RESULT_STATUS,
-      media: { picture: "poster", hover: "video", grade: true },
-      badges: ["like", "pick", "fullscreen", "stack"],
-      tags: [GENERATED_TAG],
+      media: { picture: "poster", hover: "video", grade: true, kindMark: true },
+      badges: ["stack"],
       minimapColor: AVG,
     },
   },

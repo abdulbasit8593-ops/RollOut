@@ -70,11 +70,11 @@ describe("createGeneratorNodeType — ports DERIVE from the catalog", () => {
     // the manifests carry the agent-facing model cards (app ids, never wire ids)
     expect(video.models?.map((m) => m.id)).toEqual(["vid"]);
     expect(JSON.stringify(video.models)).not.toMatch(/wire-/);
-    // the ports' presentation follows the ports: a caption + a click on each, the video kind's mode ghosts
+    // the ports' presentation follows the ports: an icon + a click on each, the video kind's mode ghosts
     expect(Object.keys(image.ui.ports ?? {})).toEqual(["ref"]);
     expect(Object.keys(video.ui.ports ?? {})).toEqual(["ref", "frameFirst", "frameLast"]);
     expect(video.ui.ports?.ref.activeWhen).toEqual({ field: "mode", equals: "ingredients" });
-    expect(video.ui.ports?.frameLast).toMatchObject({ caption: "2", activeWhen: { field: "mode", equals: "frames" }, showFilled: true });
+    expect(video.ui.ports?.frameLast).toMatchObject({ icon: "SkipForward", activeWhen: { field: "mode", equals: "frames" }, showFilled: true });
   });
 });
 
