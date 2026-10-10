@@ -15,7 +15,7 @@ How we get there. Two *zustand* stores (a store is a plain object with a `set` f
 | store | a zustand object holding state; `getState()` reads it, `set()` writes it, `subscribe()` watches it; a React component reads it through a *selector* (a function picking one value) and re-renders only when that value changes |
 | `appStore` / `useApp` | the UI store: which tab shows, which tool, panels, toasts, the boot stage |
 | `canvasStore` / `useCanvas` | the content store: the nodes, edges and viewport of the open canvas plus its undo stacks |
-| graph index | `canvasIndex` (`src/state/canvasIndex.ts`): facts derived from the whole graph (notes, pile, references, ports in use, source card), computed once per change and read by id |
+| graph index | `canvasIndex` (`src/state/canvasIndex.ts`): facts derived from the whole graph (pile, references, ports in use, source card), computed once per change and read by id |
 | controller | `src/state/controller.ts` — the functions that move canvases between the stores and storage |
 | `rev` | the content counter of `canvasStore`; it bumps once per write whose CONTENT changed |
 | content | what is saved: nodes and edges without React Flow's session keys (selection, drag state, measurement, handles) |
@@ -94,13 +94,13 @@ With no project open `BrollCanvasApp` renders the gate, the Terminal drawer, the
 | `bootStage` | `null` | `{ label, index, total }` of the running boot step |
 | `canvases` | `[]` | the `CanvasMeta[]` of the active project, in tab order |
 | `activeId` | `null` | the open canvas id |
-| `tool` | `"select"` | `select`, `hand` or `zoom` |
+| `tool` | `"select"` | `select`, `hand`, `zoom` or `text` (the T tool: a click places a text label) |
 | `spaceHeld` | `false` | the canvas surface's Space hold is down (the key router sets it) |
 | `interacting` | `false` | a drag or a pan is in progress; turning it on ends the hover; the media scheduler and the save scheduler hold while it is on |
 | `view` | `"canvas"` | the showing tab, a tab id from the registry |
 | `hover` | `null` | `{ nodeId }` of the one card the hover intent chose |
 | `cheatsheetOpen` / `paletteOpen` | `false` | the shortcut cheatsheet; the Ctrl+K command palette |
-| `focusPromptId` | `null` | a generator whose prompt box should grab focus (it makes that card live) |
+| `focusPromptId` | `null` | a generator whose prompt box, or a text label whose textarea, should grab focus (it makes that card live as edited; `canvas.addTextNote` sets it so typing starts at once) |
 | `ctxMenu` | `null` | `{ x, y, items }` of the open right-click menu |
 | `pendingFocus` | `null` | `{ key: "id" \| "lineId" \| "markId", value }` — after a canvas switch, centre on the node carrying this stamp |
 | `pendingRunReveal` | `null` | a run id `run.show` stamps; the Processes tab consumes it |
@@ -158,7 +158,7 @@ Three module-level subscriptions hang off the live instance, in this order: the 
 
 ### The graph index
 
-A card needs facts about the rest of the graph: which notes point at it, whether it sits in a pile and on top, the names of its references, which of its ports carry edges, which card it takes its media from. [canvasIndex.ts](../../src/state/canvasIndex.ts) computes them ONCE per change and serves them by id. Its one subscription sorts every store write into a class by comparing node and edge objects key by key:
+A card needs facts about the rest of the graph: whether it sits in a pile and on top, the names of its references, which of its ports carry edges, which card it takes its media from. [canvasIndex.ts](../../src/state/canvasIndex.ts) computes them ONCE per change and serves them by id. Its one subscription sorts every store write into a class by comparing node and edge objects key by key:
 
 ```text
  store write
@@ -172,7 +172,7 @@ A card needs facts about the rest of the graph: which notes point at it, whether
    └─ none       an edge array with equal content → nothing
 ```
 
-What it holds: `NodeFacts` per id (`selected`, `notes`, `stack { count, isTop }`, `refs { names, ingredientCount, firstFilled, lastFilled }`, `inputConnected`, `inPorts`, `handlesUsed`, `source { id, name, handle, durationSec }`, and `ext` — plugin facts), `EdgeFacts` per edge (`neighborSelected`), `NodeContent { id, type, data }`, the maps `nodeById`, `edgeById`, `edgesByNode`, `batchCountById`, `selectedIds`, and scalar keys (`nodeCount`, `empty`, `idsKey`, `selectedKey`, `selectedCount`, `poolKey`, `facetKey`). A plugin adds its own per-node facts with `registerNodeFacts(provider)` (`ctx.nodeFacts.register` in the SDK; the id must be namespaced) — the generator's "2 running" (`gen.runs`) and the sequence card's summary (`seq.summary`) are such facts. The index is also the ONE announcer of `studio.poolChanged` (when the ready-media id set changes) and feeds the `indexBuilds` counter and the `canvasIndex.build` span.
+What it holds: `NodeFacts` per id (`selected`, `stack { count, isTop }`, `refs { names, ingredientCount, firstFilled, lastFilled }`, `inputConnected`, `inPorts`, `handlesUsed`, `source { id, name, handle, durationSec }`, and `ext` — plugin facts), `EdgeFacts` per edge (`neighborSelected`), `NodeContent { id, type, data }`, the maps `nodeById`, `edgeById`, `edgesByNode`, `batchCountById`, `selectedIds`, and scalar keys (`nodeCount`, `empty`, `idsKey`, `selectedKey`, `selectedCount`, `poolKey`, `facetKey`). A plugin adds its own per-node facts with `registerNodeFacts(provider)` (`ctx.nodeFacts.register` in the SDK; the id must be namespaced) — the generator's "2 running" (`gen.runs`) and the sequence card's summary (`seq.summary`) are such facts. The index is also the ONE announcer of `studio.poolChanged` (when the ready-media id set changes) and feeds the `indexBuilds` counter and the `canvasIndex.build` span.
 
 Readers use the hooks in [useCanvasIndex.ts](../../src/state/useCanvasIndex.ts): `useNodeFacts(id)`, `useEdgeFacts(id)`, `useNodeContent(id)`, `useNodeData(id)`, `useCanvasKey(key)`, `useStructureDerived(fn, deps)` (a panel's own fold, returning a PRIMITIVE), `useNavigatorModel()`. A handler reads `canvasIndex.current()`. [canvasSelectors.gate.test.ts](../../tests/canvasSelectors.gate.test.ts) is the gate with no allowlist: no `useCanvas(` selector names `nodes` or `edges` except FlowCanvas's React Flow binding, only src/state subscribes to the store, and no card, edge, node-shell or sequence-node file reads `getState().nodes`. [canvasIndex.test.ts](../../tests/canvasIndex.test.ts) holds the facts equal to the *oracles* (verbatim copies of per-card graph selectors, in `tests/fixtures/canvasOracles.ts`) on 200 seeded random graphs.
 
@@ -200,7 +200,7 @@ How a card's run ENDED is `node.data.lastRun`, written only by `settleNodeRun` /
 - **A closed canvas** (`applyClosed`): inside the canvas lane, it checks again whether the canvas opened meanwhile (then `applyOpen`), else loads the stored document, migrates, patches and saves it (only when at least one of its nodes is still there).
 - A missing canvas or node answers "missing" and never throws.
 
-`placeOnCanvas` puts a run's result card (the transcriber's word card) on the canvas the run started on, open or closed. [settleBatch.ts](../../src/state/settleBatch.ts) collects a frame's ingest settles into one `settleNodeRuns` call per canvas.
+`placeOnCanvas` puts a run's result card (the transcriber's Captions card) on the canvas the run started on, open or closed. [settleBatch.ts](../../src/state/settleBatch.ts) collects a frame's ingest settles into one `settleNodeRuns` call per canvas.
 
 ### The canvas lane
 
@@ -321,12 +321,13 @@ The `posters` store is the app's generic blob store, keyed by prefix: `poster:<n
    | an unknown word | untouched (I20) |
 
    A recognised word takes all five retired keys with it (`status`, `progressPct`, `progressNote`, `lastRunAt`, `lastResultNodeId`); `at` = `lastRunAt`, else the document's `updatedAt`; a stored `lastRun` is never overwritten (only its empty slots take moved text when it ended the same way), so it is idempotent.
-3. The stamp: any version that differs from `SCHEMA_VERSION` is restamped and loads best-effort. The funnel never rejects.
-4. The unconditional normalizations: the transient keys stripped from every node and edge; `zIndex` stripped (edges inherit a node's `zIndex` and vanish); result cards without a `seq` get one; every edge gets `type: "flow"`, the default `data`, a normalized `slot`, and a target handle decided by its target's MANIFEST (`repairTargetHandle`: a declared or absent handle stays; an undeclared `in` becomes `ref` only on a type that declares `ref` and no `in`; any other undeclared handle goes back to `in` on a type that declares `in`; an unregistered target type is left alone).
+3. The note arrows dropped: a document that does not declare `schemaVersion >= 14` loses every edge whose `data.kind` is `"note"`, whose `sourceHandle` is `"note-out"` or whose `targetHandle` is `"note"` — the arrows an older save drew from a sticky note to a card. The text label attaches to nothing now (it has no ports), so such an edge would name a port no manifest declares. The texts stay; dropping an edge is idempotent. The same inverted gate as the two rewrites above, before the stamp.
+4. The stamp: any version that differs from `SCHEMA_VERSION` is restamped and loads best-effort. The funnel never rejects.
+5. The unconditional normalizations: the transient keys stripped from every node and edge; `zIndex` stripped (edges inherit a node's `zIndex` and vanish); result cards without a `seq` get one; every edge gets `type: "flow"`, the default `data`, a normalized `slot`, and a target handle decided by its target's MANIFEST (`repairTargetHandle`: a declared or absent handle stays; an undeclared `in` becomes `ref` only on a type that declares `ref` and no `in`; any other undeclared handle goes back to `in` on a type that declares `in`; an unregistered target type is left alone).
 
 Sizes are not migrated: `loadDoc`'s `normalizeNodes` gives every declared card its declared box on every load.
 
-`SCHEMA_VERSION` is `13`. What each number declares (stamp-only unless marked): 1 the first shape · 2 the `seq` fill · 3 `cancelled` · 4 the edge `slot` · 5 provenance (`runId`, `aspect`, `mode`) · 6 the generator rename (rewriting) · 7 the Inspector fields (`name`, `trim`, `speed`, `mediaDurationSec`) · 8 the colour grade (`adjust`) · 9 the provider media ref · 10 the edge repair (runs on every load) · 11 the transient keys never saved (stripped on every load) · 12 the run outcome fields (`lastRun`, `needsProbe`, `unreadable`) · 13 the status-word rewrite (rewriting). `tests/migrations.test.ts` pins every one.
+`SCHEMA_VERSION` is `14`. What each number declares (stamp-only unless marked): 1 the first shape · 2 the `seq` fill · 3 `cancelled` · 4 the edge `slot` · 5 provenance (`runId`, `aspect`, `mode`) · 6 the generator rename (rewriting) · 7 the Inspector fields (`name`, `trim`, `speed`, `mediaDurationSec`) · 8 the colour grade (`adjust`) · 9 the provider media ref · 10 the edge repair (runs on every load) · 11 the transient keys never saved (stripped on every load) · 12 the run outcome fields (`lastRun`, `needsProbe`, `unreadable`) · 13 the status-word rewrite (rewriting) · 14 the note arrows dropped (rewriting: the text label has no ports). `tests/migrations.test.ts` pins every one.
 
 ### Projects
 
@@ -368,7 +369,7 @@ Memory only, gone on reload: the Terminal ring, the action log ring, the run reg
 
 The rule: **one user action = one snapshot; background patches never snapshot** (I5). Every command declares an undo mode: `none`, `boundary` (the bus calls `hooks.snapshot()` before the handler) or `internal` (the handler snapshots itself). `canvasStore.snapshot()` calls `noteSnapshot()`, which counts snapshots inside the handler's synchronous window — the action log records `snapshotted`, and in dev a `boundary` command whose body also snapshots gets a warning.
 
-What never snapshots: `applyNodePatches` and the patch queue, a settle, `updateNodeData`, `mutate({ snapshot: false })`, `onNodesChange` / `onEdgesChange`, `setViewport`, `rename`, selection, `loadDoc`, an auto-height commit. A drag snapshots once at drag start. A slider's live value lives in `useLiveEdit`; the commit command snapshots once (I19). A text note's typing commits `canvas.setNodeParams` once per pause (one snapshot when the text changed). Arrow nudges within 600 ms share a step; `adjust.paste` takes one snapshot for any number of nodes.
+What never snapshots: `applyNodePatches` and the patch queue, a settle, `updateNodeData`, `mutate({ snapshot: false })`, `onNodesChange` / `onEdgesChange`, `setViewport`, `rename`, selection, `loadDoc`, an auto-size commit (a text label's measured box, `commitAutoSize`). A drag snapshots once at drag start. A slider's live value lives in `useLiveEdit`; the commit command snapshots once (I19). A text label's typing commits `canvas.setNodeParams` once per pause (one snapshot when the text changed). Arrow nudges within 600 ms share a step; `adjust.paste` takes one snapshot for any number of nodes.
 
 **A run's outcome is not a user edit.** Undo and redo keep every restored card's CURRENT `lastRun` and, when a settle happened in between, the keys that settle `wrote` (`@box` = the node's box): `carrySettled` in [outcomeCarry.ts](../../src/state/outcomeCarry.ts). A card that undo removed while its run was live takes its outcome from the store's outcome ledger (256 per canvas, cleared on a load) when redo brings it back. Undo restores user edits, never a "working" picture.
 
@@ -486,7 +487,8 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 | Key-only and batched reads are OPTIONAL adapter methods with per-key fallbacks; `getMany` counts `posterReads` per record. | A thumb index and a poster sweep need keys, not bytes; an alternate backend stays valid; the bench's "no poster read after an open" keeps its meaning. | Making them required; one count per batch. |
 | Posters are `{ buf: ArrayBuffer, type }` records. | Structured clone works everywhere, including Node. | `Blob` values. |
 | Every `CanvasDoc` carries `schemaVersion`; a mismatch restamps and normalizes, never rejects; a migration never invents fields. | Old data loads (I7, C21). | Refusing unknown versions; filling defaults on load. |
-| The rewriting migrations (the generator rename, the status words) are gated on the ORIGINAL version with an inverted gate, before the stamp. | The stamp would otherwise hide the gate; from v13 on a status key in a card's data is a plugin's own data (I20). | Gating on one version; an unconditional rewrite (it would rewrite a plugin's own words forever). |
+| The rewriting migrations (the generator rename, the status words, the note arrows) are gated on the ORIGINAL version with an inverted gate, before the stamp. | The stamp would otherwise hide the gate; from v13 on a status key in a card's data is a plugin's own data (I20). | Gating on one version; an unconditional rewrite (it would rewrite a plugin's own words forever). |
+| Version 14 drops every note edge of an older save (`data.kind === "note"`, `sourceHandle === "note-out"` or `targetHandle === "note"`) and keeps the text cards. | The text label attaches to nothing (no ports), so such an edge would name a port no manifest declares and React Flow would draw a dangling arrow; the user's words are data and are never deleted. | Keeping the edges for `repairTargetHandle` to heal (there is no port to heal onto); deleting the old note cards with their arrows. |
 | The status-word rewrite is type-blind, moves the error text, removes all five retired keys per recognised word, and never overwrites a stored `lastRun`. | Never lose text; a card that carries both an outcome and old words keeps the outcome and gains only the missing note. | A type check; partial removal sets; skipping nodes with a `lastRun`. |
 | The word `error` also sets `unreadable`; `failed` does not. | The table keys on the word; only the media card ever wrote `error`. | A type check on `asset`. |
 | An edge's target handle is decided on every load by the target type's manifest; an unregistered target keeps its handle. | A blanket rule (every undeclared `in` becomes `ref`) puts the Audio card's, the transcriber's and the sequence card's edges on a missing port; running on every load heals a save whose plugin is off at one load and on at the next; version 10 marks the builds whose loads repair edges (the saved shape is the same). | A whitelist of plugin type ids (I15); a one-shot version-gated rewrite. |
@@ -529,7 +531,7 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 
 - **I5** — one user action = one snapshot at the doorway; background patches and settles never snapshot; undo keeps the current run outcome (`carrySettled`, the ledger).
 - **I6** — only content bumps `rev`; the save scheduler writes content 1.5 s after the last change and within 10 s of the first unsaved one, a view-only move 8 s after the last move, never during a gesture or an open, in an idle slice, one save at a time, and flushes on a switch, leaving the project, the page hiding and the window closing; nothing changed = nothing scheduled; no save before a canvas is open.
-- **I7 / C21** — every `CanvasDoc` shape change bumps `SCHEMA_VERSION` (13) with a migration and a test in the same commit; a mismatch restamps and normalizes, never rejects; a migration never invents fields.
+- **I7 / C21** — every `CanvasDoc` shape change bumps `SCHEMA_VERSION` (14) with a migration and a test in the same commit; a mismatch restamps and normalizes, never rejects; a migration never invents fields.
 - **S** — a card's live run state lives only in the run registry, never in node data, a snapshot or a save; its outcome is written only by `settleNodeRun(s)` on the captured canvas (or by the load-time migration); every canvas load and save runs on the lane; a lane callback never awaits another lane call.
 - **I10** — canvases, documents and sequences are per project; the `deleteProject` cascade stays intact.
 - **I11 / C24** — storage holds bytes once; posters are referenced by key.
@@ -593,7 +595,7 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 - **appStore (`useApp`)** — the UI store: tab, tool, panels, toasts, boot stage; survives a canvas switch.
 - **canvasStore (`useCanvas`)** — the content store of the open canvas: nodes, edges, viewport, undo stacks, `rev`.
 - **graph index** — `canvasIndex`: facts derived from the whole graph, computed once per change, read by id.
-- **node facts** — a card's derived facts (notes, stack, refs, ports in use, source, plugin `ext`).
+- **node facts** — a card's derived facts (stack, refs, ports in use, source, plugin `ext`).
 - **controller** — `src/state/controller.ts`; the code that moves canvases between the stores and storage.
 - **rev** — the content counter; derived from `contentDiff`, never written by hand.
 - **content / transient keys** — what is saved vs React Flow's session keys (selection, drag, measurement, handles).
@@ -607,7 +609,7 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 - **StorageAdapter** — the storage interface; `IdbStorage` implements it.
 - **CanvasDoc / CanvasMeta** — the saved shape of one canvas / its listing row.
 - **WorkspaceIndex** — `{ order, activeId }`.
-- **SCHEMA_VERSION** — the number every saved canvas carries (13).
+- **SCHEMA_VERSION** — the number every saved canvas carries (14).
 - **stamp-only version** — a version that declares optional fields and rewrites nothing.
 - **migration funnel** — `migrateDoc`; restamps and normalizes, never rejects.
 - **blob store** — the `posters` object store; the app's one place for bytes.

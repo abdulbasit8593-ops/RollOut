@@ -2,15 +2,15 @@
  * The generators on the node shell (the node standard S6 — rebuild step F3).
  *
  * - `flow.imageGen` / `flow.videoGen` (the gen-kit factory's manifests) declare
- *   ONE card: a fixed 440x212 box with the settings pill INSIDE it, a bar
+ *   ONE card: a fixed 440x212 box with the settings BAR along its bottom edge, a bar
  *   header (Image / FilmSlate icon, the derived name, the `gen.modelChip`
  *   chips function), no status pill (a generator stays re-runnable: its runs
- *   name the result cards), the note badge, and the reference ports'
- *   presentation — captions, click commands, and the mode ghosts on the video
+ *   name the result cards), no badge, and the reference ports'
+ *   presentation — icons, click commands, and the mode ghosts on the video
  *   kind (Refs in Ingredients mode, the two frame slots in Frames mode).
  * - The bodies are ONE GeneratorStill (the prompt clamped + the settings as a
  *   static line) and ONE GeneratorLive (the textarea, the actions row, the
- *   settings pill; its menus open in the shell's popover, never in the box).
+ *   settings bar; its menus open in the shell's popover, never in the box).
  * - Every creator ends with the derived box and handles: the store's
  *   addGenNode (an alias too), canvas.addGenerator, the "+" menu's generator,
  *   the spawners, the Documents builder, duplicate / paste / the canvas JSON

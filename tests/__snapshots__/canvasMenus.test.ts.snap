@@ -165,6 +165,43 @@ exports[`a card's right-click menu (nodeMenu) > a generated image with a run and
   {
     "dispatches": [
       [
+        "gen.toggleLike",
+        {
+          "nodeId": "gi",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.togglePick",
+        {
+          "nodeId": "gi",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Pick this take",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "gi",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
+  {
+    "dispatches": [
+      [
         "flow.pickDownload",
         {
           "nodeId": "gi",
@@ -266,6 +303,43 @@ exports[`a card's right-click menu (nodeMenu) > a generated image with a run and
 
 exports[`a card's right-click menu (nodeMenu) > a generated video 1`] = `
 [
+  {
+    "dispatches": [
+      [
+        "gen.toggleLike",
+        {
+          "nodeId": "gv",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "gen.togglePick",
+        {
+          "nodeId": "gv",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Pick this take",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "gv",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
   {
     "dispatches": [
       [
@@ -384,6 +458,31 @@ exports[`a card's right-click menu (nodeMenu) > a generated video 1`] = `
 
 exports[`a card's right-click menu (nodeMenu) > a mixed selection of everything 1`] = `
 [
+  {
+    "dispatches": [
+      [
+        "gen.toggleLike",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
   {
     "dispatches": [
       [
@@ -1133,6 +1232,31 @@ exports[`a card's right-click menu (nodeMenu) > a ready video inside a selection
   {
     "dispatches": [
       [
+        "gen.toggleLike",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
+  {
+    "dispatches": [
+      [
         "library.sendNodeToLibrary",
         {
           "nodeId": "v1",
@@ -1244,6 +1368,31 @@ exports[`a card's right-click menu (nodeMenu) > a ready video with an unselected
   {
     "dispatches": [
       [
+        "gen.toggleLike",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
+  {
+    "dispatches": [
+      [
         "library.sendNodeToLibrary",
         {
           "nodeId": "v2",
@@ -1352,6 +1501,31 @@ exports[`a card's right-click menu (nodeMenu) > a ready video with an unselected
 
 exports[`a card's right-click menu (nodeMenu) > a ready video, nothing selected 1`] = `
 [
+  {
+    "dispatches": [
+      [
+        "gen.toggleLike",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "v1",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
   {
     "dispatches": [
       [
@@ -2613,6 +2787,31 @@ exports[`a card's right-click menu (nodeMenu) > one image 1`] = `
   {
     "dispatches": [
       [
+        "gen.toggleLike",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
+  {
+    "dispatches": [
+      [
         "flow.uploadMedia",
         {
           "nodeId": "i1",
@@ -2750,6 +2949,31 @@ exports[`a card's right-click menu (nodeMenu) > one image 1`] = `
 
 exports[`a card's right-click menu (nodeMenu) > two images selected 1`] = `
 [
+  {
+    "dispatches": [
+      [
+        "gen.toggleLike",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "i1",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
   {
     "dispatches": [
       [
@@ -2917,6 +3141,31 @@ exports[`a card's right-click menu (nodeMenu) > with a grade on the clipboard, a
   {
     "dispatches": [
       [
+        "gen.toggleLike",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
+  {
+    "dispatches": [
+      [
         "library.sendNodeToLibrary",
         {
           "nodeId": "v2",
@@ -3041,6 +3290,31 @@ exports[`a card's right-click menu (nodeMenu) > with a grade on the clipboard, a
 
 exports[`a card's right-click menu (nodeMenu) > with a grade on the clipboard, a media selection offers the paste (a whole grade, then two copied parameters) 2`] = `
 [
+  {
+    "dispatches": [
+      [
+        "gen.toggleLike",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "label": "Like",
+  },
+  {
+    "dispatches": [
+      [
+        "media.fullscreen",
+        {
+          "nodeId": "v2",
+        },
+        "ui",
+      ],
+    ],
+    "hint": "Shift+F",
+    "label": "Fullscreen",
+  },
   {
     "dispatches": [
       [

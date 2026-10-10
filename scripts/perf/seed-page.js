@@ -10,11 +10,11 @@
  *   the Studio's own document helpers for a sequence card's timeline
  *
  * SEED v2 (every node type): media cards (generated results in batches beside
- * their generator, imported assets on the drop grid), generators with text notes
- * attached (note edges) and a reference image wired into each (ref / frameFirst /
+ * their generator, imported assets on the drop grid), a free text label under every
+ * generator (no arrows: text is a label) and a reference image wired into each (ref / frameFirst /
  * frameLast edges), stacked image batches (piles), and one "extras" band per
  * canvas: a sequence card with its timeline, an Audio card, a Transcribe card, a
- * Captions card, an audio asset, a note on the captions, and a card whose
+ * Captions card, an audio asset, a text label by the captions, and a card whose
  * plugin is gone (the I20 placeholder).
  *
  * Everything is deterministic (a seeded PRNG): card types, layout, prompts and
@@ -294,10 +294,6 @@
   ];
   const WORDS = "so this is the serum I have been using every single morning and honestly my skin has never looked this good you have to try it".split(" ");
 
-  /** a note edge: text "note-out" -> any card's "note" anchor */
-  function noteEdge(m, noteId, targetId) {
-    return { id: m.ids.newId("edge"), type: "flow", source: noteId, sourceHandle: "note-out", target: targetId, targetHandle: "note", data: { kind: "note" } };
-  }
   /** a plugin's system ref edge "out" -> "in" (the python cards) */
   function inEdge(m, source, target) {
     return { id: m.ids.newId("edge"), type: "flow", source, sourceHandle: "out", target, targetHandle: "in", data: { kind: "ref", deletable: true, tone: "normal" } };
@@ -322,7 +318,7 @@
    * Seed every canvas the bench needs in one go. `sizes` = the card counts (e.g. [100, 400]).
    * Canvas `bench-<n>`: half generated results (batches of 4 beside their generator, 1 in 4
    * batches images), half imported assets (a drop grid; 1 in 4 an image), plus the seed-v2
-   * wiring (notes, references, piles) and the extras band. Plus `bench-empty`, and for
+   * wiring (text labels, references, piles) and the extras band. Plus `bench-empty`, and for
    * n >= 100 the same cards as a WIDE grid of bands (`bench-<n>g`).
    */
   async function seedAll({ sizes, media, projectName = "perf-bench", seed = 1234, viewportZoom = 0.6, grid = true, version = 2 }) {
@@ -431,7 +427,7 @@
         genIdOfBatch.set(b, { genId, kind, row, col });
         const gdata = { ...m.canvasStoreM.defaultGenData(typeId), prompt: PROMPTS[b % PROMPTS.length], batch: 4 };
         add({ id: genId, type: typeId, position: { x: gx, y: gy }, data: gdata, width: 380 });
-        // seed v2: a text note under every generator, attached to it (a note edge)
+        // seed v2: a text label under every generator (a free label: no arrow, v14 has none)
         if (v2) {
           const noteId = m.ids.newId("text");
           add({ id: noteId, type: "text", position: { x: gx, y: gy + 285 }, data: { text: NOTES[b % NOTES.length] } });

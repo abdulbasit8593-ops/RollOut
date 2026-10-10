@@ -136,7 +136,7 @@
   src/navigator/searchHandle.ts). After FP1-5: the bottom dock renders
   ONLY node-type manifests' ui.dock declarations (src/canvas/dockItems.ts +
   DockBar.tsx holds no entry of its own — never add a node entry or a tool
-  there; the cursor tools Select / Hand / Zoom are src/canvas/CursorTools.tsx
+  there; the cursor tools Select / Hand / Zoom / Text are src/canvas/CursorTools.tsx
   in the zoom pill; the characterization test greps both); a provider's generators get their
   buttons from the gen-kit factory; the user layout is kernel.dockItems
   (Settings → Dock items, written via settings.set). After FP1-6: the Library
@@ -169,7 +169,8 @@
   BootSplash.tsx — keep them in step) and the window opens maximized with a
   dark backgroundColor. After FP2-1: the default theme is GRAPHITE (neutral
   grays, a white accent, --text-on-accent for accent-filled controls; 66
-  tokens); the old palette is the Forest theme; NO blue anywhere by design;
+  tokens); the old palette is the Forest theme; NO blue anywhere by design
+  (the ONE exception, the owner's choice: `--port-active`, the media ports);
   @phosphor-icons/react is the second icon library (the chrome), lucide the
   long tail. After FP2-2: every Documents-tab action is a docs.* command
   (src/commands/defs/docs.ts; the store keeps no history → undo:"none");
@@ -275,8 +276,8 @@
   owns the local model nodes — data types `audio` / `sound` (audio | video) /
   `transcript` (`ctx.dataTypes.register`), node types `py.audio`,
   `py.transcribe` (executor `executor.ts` → the worker's `transcribe`),
-  `py.transcript` (a VIDEO card: it MIRRORS the source's media fields —
-  `mirrorMedia`, a reference never a copy — plus `words[]`); a video wired
+  `py.transcript` (the CAPTIONS card: `words[]`, `segments[]`, `srtPath?` —
+  text, never the video again; `mirrorMedia` stays for the Audio card); a video wired
   into a transcriber gets `py.insertAudioNode` dispatched from
   `canvas.edgeCreated`; a generated clip is written once to
   `$APPDATA/python-models/` for the worker; new local models = a worker kind
@@ -918,17 +919,16 @@
   the probe's settle derives its box through `withGeometry` (never re-add
   `cardSizeFor` or a per-creator literal); its media is CardMedia's (poster / thumb tier, the hover clip
   revealed on its first frame, the grade, the waveform, the repair) and its
-  like button is the shell's `like` badge. The text note (F1) is the ONE
-  measured type (`auto` {220, 72..480}; its live body's root sizes to its
-  content) and its text commits `canvas.setNodeParams { text }` once per
+  only badge is `stack` (like / pick / fullscreen are rows of a ready card's right-click
+  menu; fullscreen is also the Inspector's button). The text label (F1) is the ONE measured type (`auto` {60,
+  33..2000, minW 40, maxW 720}; its live body's root sizes to its content
+  both ways) and its text commits `canvas.setNodeParams { text }` once per
   typing pause / blur through `useDraft` (src/ui/useDraft.ts) — one pause =
   one undo step; never a store write per keystroke. The python cards (F4)
   are on the shell too: py.audio 300x150 (CardWave via `ui.media.wave` +
   `sourceFallback`), py.transcribe 300x220 (pill "always", Run / Cancel from
-  `status.live` — never the old `data.status` word), py.transcript through
-  the `width` size rule (today's 320 x picture + 64 box) with its word strip
-  a cached bitmap in ONE `<canvas>` (never a span per word) whose lit word
-  follows `clocks.hover` imperatively (never setState per frame); every py
+  `status.live` — never the old `data.status` word), py.transcript a fixed
+  300x200 text card (`CAPTIONS_BOX`, no media layer, no pill); every py
   creator goes through `createNode` (SIZES is gone). The sequence card (F5,
   `seq.sequence`) is a fixed 280x360 card (SEQ_SIZE is gone; old 264x420 /
   320x196 cards load as the declared box): `SequenceStill` / `SequenceLive`
@@ -1043,6 +1043,81 @@
   registered tables (`src/shortcuts/shortcutGroups.ts`: cheatsheetGroups /
   settingsGroups), with a warning for two keys on one combo inside ONE
   surface (the same key on two surfaces is legal).
+- After 2026-10-10 (the card restyle, the text label, the Captions card,
+  Parakeet): GENERATORS ARE LIVE ONLY ON SELECT / EDIT (`liveOn: ["select",
+  "edit"]`, gen-kit nodeTypes.ts — a hovered generator stays a still, so no
+  cursor or control appears under a passing pointer); a card's setting with
+  a few values is a button opening `ChoiceMenu` (`src/canvas/shell/
+  ChoiceMenu.tsx`) in the shell's popover — NEVER a native `<select>` inside
+  a card (the browser's popup draws outside the theme and clips); `py.addNode`
+  without `pos` lands at the screen centre; the video generator's Frames /
+  Ingredients toggle changes `data.mode` only (opens no panel);
+  `media.screenshot` places the frame beside the clip UNSELECTED
+  (`placeAssetBeside(…, { select: false })` — the Inspector stays on the clip).
+  THE TEXT LABEL: `text` is a FREE label as Excalidraw's — Virgil handwriting
+  (`public/fonts/Virgil-Regular.woff2`, `.txt-text`), `ui.frame: "none"`
+  (`.ns.is-frameless`, only the selection ring), `header: { variant: "none" }`,
+  `ports: []` (nothing attaches to it, no badge, no `facts.notes`); the `auto`
+  size rule takes `minW` / `maxW` (together) and the box follows the text
+  BOTH ways (`sizeOfPolicy`, `withGeometry(node, { h, w? })`, `isAutoWidth`,
+  `commitAutoSize` in shell/autoHeight.ts — a height-only commit keeps the
+  width); placing = the T tool (`tool.set { tool: "text" }`, the fourth
+  cursor tool, `TextToolOverlay.tsx`: one click, then back to Select), a
+  double-click on the empty pane (`onPaneDoubleClick`), the dock's Text
+  button, the pane menu's "Add text" — ALL through `canvas.addTextNote`
+  (title "Add text"), which also sets `useApp.focusPromptId` so typing starts
+  at once; `TextLive` edits on double-click (`field-sizing: content`, Escape
+  ends it), an EMPTY label deletes itself (`canvas.deleteNodes`); `Tool` =
+  select | hand | zoom | text; SCHEMA_VERSION 14 (`migrateDoc` drops every
+  edge with `data.kind === "note"` / `sourceHandle === "note-out"` /
+  `targetHandle === "note"`, gated on the original version; the texts stay);
+  NO bundled manifest declares `NOTE_IN` (it stays an exported protocol
+  constant for installed plugins; `connectionVerdict`'s annotation rule stays
+  for them). THE CAPTIONS CARD: `py.transcript` is a TEXT card (name
+  "Captions", `CAPTIONS_BOX` 300x200, out port `transcript`, no media layer,
+  no pill, `CaptionsStill` / `CaptionsLive`, `captionsView(data)` the pure
+  reading) — NEVER the video again (no mirrored media fields, no word strip,
+  no hover clip); its data is words / segments / language / model / device /
+  durationSec / vocalsSeparated / sourceNodeId / transcriberId / srtPath? /
+  transcribedAt; the executor WRITES the `.srt` beside a disk video
+  (`srtPathFor`: clip.mp4 → clip.srt) else `$APPDATA/python-models/<nodeId>.srt`
+  (`writeSrtFile`; a failure is logged, never fatal); the Studio's caption
+  lane still duck-types `words` + `sourceNodeId`. PARAKEET: the default
+  speech model is NVIDIA Parakeet-TDT 0.6B v3 (`parakeet` in
+  `WHISPER_MODELS`; the worker's `PARAKEET` / `PARAKEET_ONNX` /
+  `PARAKEET_LANGS`, onnx-asr on ONNX Runtime, CUDA when the GPU build + the
+  nvidia-* pip libraries are there else the CPU, Silero VAD cuts long audio);
+  `auto` = Parakeet unless the asked language is outside `PARAKEET_LANGS`,
+  then Whisper large-v3 (CUDA) / large-v3-turbo (CPU) — `_pick_model`; Demucs
+  applies to both; `scripts/setup-python.mjs` installs exactly ONE ONNX
+  Runtime (`onnxruntime-gpu` + the CUDA 13 nvidia-* libraries with `--cuda`,
+  else `onnxruntime` — the two cannot coexist); the card is named
+  "Transcribe". THE CARD LOOK (the restyle): a generator has NO title
+  (`header.title: "none"`, `iconSize: "large"` — the 22 px filled kind icon
+  left, the model chip (tone `model`, the provider's `iconLetter` as
+  `Chip.tile`) flush right, "2 running" before it); its reference ports wear
+  `PortUi.icon` (Images / SkipBack / SkipForward, drawn OUTSIDE the card as
+  `.port-ico`) — never a caption; the prompt starts at the card's left
+  padding and the settings are the SETTINGS BAR `.gen-bar` on the box's
+  bottom edge (`--card-bar`; the still draws it as text, `.gen-bar-still`);
+  media + result cards have `header: { variant: "none" }`, NO tags, badges
+  `["stack"]` only (like / pick / fullscreen are the first rows of a ready card's right-click menu, fullscreen also
+  the Inspector), and `media.kindMark: true` → the shell's `.ns-kind` in the
+  picture's corner (a CSS mask glyph, never an SVG per card; the pill moves
+  right of it); `cardKind(manifest, data)` writes `data-kind` on every
+  `.ns-card` (`gen-<out type>` for a generator, else `data.kind`, else the
+  out port's type) and under `lod-low` `.ns-card[data-kind]::after` draws
+  the kind's glyph over the tile (one pseudo-element paint per card);
+  tokens `--card-bg` / `--card-head` / `--card-bar` (cards a step lighter
+  than the panels) and `--port-active #4f8cff` — BLUE, the Graphite rule's
+  one exception by the owner's choice: `--port-image / video / media / asset`
+  point at it, arrows keep `--media`; 87 tokens; the model chip KEEPS the
+  base chip's inline pill box (a full-height flex box kept the chip and the
+  header after it out of the viewport's one moving layer — the smoke's
+  `moving:one-layer` row); the select pop is `@keyframes ns-pop`, ONCE on
+  selection, `animation-fill-mode: backwards` (never forwards — a finished
+  transform animation keeps its element on its own compositor layer), off
+  under `prefers-reduced-motion`; no infinite animation anywhere.
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

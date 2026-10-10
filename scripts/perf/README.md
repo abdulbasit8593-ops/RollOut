@@ -10,7 +10,7 @@ rebuild, and they are its gate:
 - **`smoke.mjs`**, the click-level smoke (about 85 s). It seeds a small canvas, first checks that
   no sound card reads its file at mount and that the Inspector makes a waveform once (`waves`), then clicks,
   drags, box-selects, connects, deletes, hovers, pans with Space, plays a video in the
-  Inspector, Shift-clicks, right-clicks, attaches a note and drops cards on the strip and on a
+  Inspector, Shift-clicks, right-clicks, places a text label with a double-click and drops cards on the strip and on a
   sequence card, goes Canvas → Studio → Canvas and runs a generator (placeholder engine), checking what a person would notice. Every rebuild step runs it.
 - **`shift-probe.mjs`**, the Shift-click probe (about 1 min). It opens a 100-card canvas and adds cards to a
   selection with Shift + click the way a hand does it: perfectly still, with 2 px of movement between the press and
@@ -103,7 +103,7 @@ Each canvas `bench-<N>` holds, in bands so any view shows every kind:
 - **N/2 generated results** in batches of 4 beside their generator (N/8 generators). 3 of 4 batches are videos (`genVideo`, 9:16, the clip bytes in the blob store), 1 of 4 images (`genImage`). Image batches from the 4th band row on are **piled** (`stacked`, the collapsed pile with its count badge).
 - **N/2 imported assets** (`asset`, 16:9) on the drop grid, 3 of 4 videos, 1 of 4 images (files in `out/media/`).
 - **a text note under every generator**, attached to it (a note edge), and **a reference picture wired into every generator** from its band's image assets: an image generator's `ref`, a video generator's `ref` / `frameFirst` / `frameLast` in turn.
-- **an extras band** under everything: a **sequence card** with its timeline (3 clips), an **Audio card** (`py.audio`) from a video, a **Transcribe card** fed by it, a **Word-timeline card** (`py.transcript`, 30 words) with a note attached, an **audio asset** (a WAV), and a card whose plugin is gone (the I20 placeholder).
+- **an extras band** under everything: a **sequence card** with its timeline (3 clips), an **Audio card** (`py.audio`) from a video, a **Transcribe card** fed by it, a **Captions card** (`py.transcript`, 30 words) with a text label under it, an **audio asset** (a WAV), and a card whose plugin is gone (the I20 placeholder).
 - **every card has its own poster**: a distinct 1280 px JPEG at quality 0.9 (about 270 KB), and its **thumbnail** under `thumb:<posterKey>` (480 px WebP q0.8, about 13 KB: the media standard's card tier), like a canvas whose thumbnails were already made. `j_backfill` deletes them.
 - `bench-<N>g`: the same cards as a WIDE grid of bands (a zoomed-out view holds as many as possible), and `bench-empty`, where every fresh page load starts.
 
@@ -188,13 +188,13 @@ of a GPU mode (tests/perfGate.test.ts pins both):
 | `delete:*` | Delete removes the selected card; Ctrl+Z restores it |
 | `hover:<type>` | hovering a video card shows no blank frame (the bench's per-frame probe) |
 | `space:*` | Space + drag on an empty spot pans the viewport, without and with the timeline strip open (the strip clicked first) |
-| `tools:*` | with the strip under the canvas open: the zoom pill's three cursor tools are visible and on top (the strip hides only the dock), a click on Hand / Select switches the tool, H / Z / V after a click on the empty pane switch it, and `/` focuses the Navigator's node search without typing a slash |
+| `tools:*` | with the strip under the canvas open: the zoom pill's four cursor tools are visible and on top (the strip hides only the dock), a click on Hand / Select switches the tool, H / Z / V after a click on the empty pane switch it, and `/` focuses the Navigator's node search without typing a slash |
 | `keys:*` | the key router's plugin surfaces and modals: with a card selected and the strip clicked, Backspace / Delete / Escape (no clip selected) leave the cards alone and the card selected; Escape closes the palette; with a dialog over the fullscreen viewer the first Escape closes the dialog only and the second the viewer |
 | `box-fit:<type>` / `ports:<type>` | no visible part of the card leaves its React Flow box (ports excluded, clipping respected); every output port's centre is on the box's right edge (±2 px) |
 | `playback:*` | a selected video playing in the Inspector for 2 s makes at most 2 store writes; the sequence card's player drives `clocks.transport` (`transport-drives`), its loop asks for no frame while paused (`transport-paused-no-frames`, `transport-paused-after-play`: rAF calls from `previewLoop` / `drawLoop`, read from the stack on the dev server), 2 s of sequence playback moves the clock with at most 2 store writes and a frame per display frame (`transport-store-writes`), a pause commits `transport.playheadSec` once, equal to the clock (`transport-pause-commits`), and played across the first cut of its main track the clock never stops for more than 300 ms or steps back (`transport-cut`: the look-ahead holds) |
 | `shift:*` | Shift-click (the key held, as a person does) adds a second card to the selection; a second Shift-click on the first takes it out |
-| `menu:*` | a right-click opens its menu: a card (last row "Delete"), a card inside a two-card selection ("Delete 2 node(s)"; the dashed box lets clicks through), an arrow ("Delete connection"), the empty pane ("Add text note") |
-| `note:attach` | a note's arrow dragged from its `note-out` port and dropped on a card's BODY (not a port) attaches one note edge (Ctrl+Z removes it) |
+| `menu:*` | a right-click opens its menu: a card (last row "Delete"), a card inside a two-card selection ("Delete 2 node(s)"; the dashed box lets clicks through), an arrow ("Delete connection"), the empty pane ("Add text") |
+| `text:*` | a double-click on the empty pane places a text label, selected and open for typing in the handwriting font; the label has no port; leaving it empty deletes it |
 | `status:*` | the node status standard, read per node: a failed `lastRun` on a result card (node data holds no status word since SCHEMA_VERSION 13) shows the Inspector header's inline pill (danger, "Failed") and the Navigator row's dot (danger), neither animated; a live run on the card reads "Queued" then "{verb} 42%" with its bar, the status bar's chip "1 queued" then "1 running", and the chip leaves when the run ends |
 | `drop:strip` / `drop:sequence` | a card dragged onto the strip's lanes fires one `bcv:card-drop`, a card dragged onto a sequence card runs `seq.addTo`; either way the card stays where it was |
 | `save:none-mid-gesture` / `save:after-gesture` | the save scheduler (C5): a content change made just before a 12 s continuous two-finger pan is not saved while the pan runs (the `saves` counter), and is in storage within 3 s after the pan ends |

@@ -193,7 +193,7 @@ describe("a card's right-click menu (nodeMenu)", () => {
   it("literal rows a person relies on", async () => {
     load([]);
     const video = nodeMenu(byId("v1"), at(0, 0)).map((i) => i.label);
-    expect(video[0]).toBe("Send to Library");
+    expect(video.slice(0, 3)).toEqual(["Like", "Fullscreen", "Send to Library"]); // the card wears no heart / fullscreen button: the menu offers them first
     expect(video.at(-1)).toBe("Delete");
     load(["v1", "v2"]);
     expect(nodeMenu(byId("v1"), at(0, 0)).at(-1)).toMatchObject({ label: "Delete 2 node(s)", danger: true });

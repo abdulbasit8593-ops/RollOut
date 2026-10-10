@@ -63,12 +63,16 @@ The handler's *synchronous window* is tracked: `getActiveCommand()` names the co
 
 ```ts
 reg(bus, {
-  name: "canvas.addTextNote", title: "Add text note",
-  description: "Add a sticky note; connect it to any node to attach information.",
+  name: "canvas.addTextNote", title: "Add text",
+  description: "Place a text label (Excalidraw-style handwriting) on the canvas; it attaches to nothing. The label opens for typing at once; an empty one deletes itself when the typing ends.",
   params: z.object({ pos: PointSchema.optional().describe("flow position; default: the screen centre") }),
   result: z.object({ nodeId: z.string().describe("the new node id") }),
   undo: "internal", availableWhen: "canvasOpen", agentVisible: true,
-}, ({ pos }) => ({ nodeId: canvasStore.getState().addTextNode(pos ?? centerFlow()) }));
+}, ({ pos }) => {
+  const nodeId = canvasStore.getState().addTextNode(pos ?? centerFlow());
+  useApp.getState().setFocusPrompt(nodeId); // the label's live body takes the focus, so typing starts at once
+  return { nodeId };
+});
 ```
 
 Rules: resolve ids first and throw `KernelError("NOT_FOUND", …)` for unknown ones; `undo:"internal"` when the body snapshots, `"none"` when it never does, `"boundary"` only for a handler that does not snapshot itself; `agentVisible:false` for anything that opens a native picker; `await` a lazily-initialised store before reading it. UI files call `run(name, params)` (`src/commands/ui.ts`) — dispatch plus a toast on failure — or `dispatch` directly when they need the value; `commandTitle(name)` and `hasCommand(name)` let core offer a plugin's command without importing it. `tests/commandGate.test.ts` fails if a `.tsx` file outside `src/commands/` calls a doorway function. A plugin registers its commands inside `activate(ctx)` through `ctx.commands.register` (see [plugins.md](plugins.md)); they leave with the plugin.

@@ -18,7 +18,7 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `canvas.addGenerator` | `kind` `pos?` | internal | canvasOpen | yes | Add an image or video generator card. |
-| `canvas.addTextNote` | `pos?` | internal | canvasOpen | yes | Add a sticky note; connect it to any node to attach information. |
+| `canvas.addTextNote` | `pos?` | internal | canvasOpen | yes | Place a text label (Excalidraw-style handwriting) on the canvas; it attaches to nothing. The label opens for typing at once; an empty one deletes itself when the typing ends. |
 | `canvas.appendPrompts` | `genIds` `text` | internal | canvasOpen | yes | Append text to the end of every listed generator's prompt (one undo step). |
 | `canvas.clearSelection` | — | none | canvasOpen | yes | Deselect every node and edge. |
 | `canvas.commitPrompt` | `nodeId` `prompt` | internal | canvasOpen | yes | Replace a generator's prompt (one undo step when it actually changed). |
@@ -109,7 +109,7 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `tool.set` | `tool` | none | canvasOpen | yes | Choose the cursor tool: select (box-select, drag nodes), hand (pan), zoom (click = in, Alt + click = out, drag = zoom to the box). |
+| `tool.set` | `tool` | none | canvasOpen | yes | Choose the cursor tool: select (box-select, drag nodes), hand (pan), zoom, or text (a click places a text label). |
 | `view.zoomAt` | `factor?` `x` `y` | none | canvasOpen | yes | Multiply the zoom by a factor keeping the flow point (x, y) where it is on screen — the zoom tool's click (factor 2) and Alt + click (0.5). |
 | `view.zoomToRect` | `x` `y` `width` `height` | none | canvasOpen | yes | Fit a rectangle in flow coordinates into the view — the zoom tool's drag. |
 
@@ -137,17 +137,17 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `py.addNode` *(plugin: python-models)* | `type` `pos?` | internal | canvasOpen | yes | Add a Transcribe (Whisper) card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released). |
+| `py.addNode` *(plugin: python-models)* | `type` `pos?` | internal | canvasOpen | yes | Add a Transcribe card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released). |
 | `py.setParams` *(plugin: python-models)* | `nodeId` `patch` | none | canvasOpen | yes | Set a Transcribe card's model, language or vocal separation. Not undoable — matches the settings pills. |
 | `py.extractAudio` *(plugin: python-models)* | `nodeIds` | internal | canvasOpen | yes | Give each ready video card an Audio card to its right (video → audio): the video's sound, drawn as a waveform, ready for a Transcribe card. The right-click menu of a video or a batch of videos. |
-| `py.transcribeVideos` *(plugin: python-models)* | `nodeIds` `run?` | internal | canvasOpen | yes | For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Word-timeline card lands right of its transcriber with the words and Copy SRT / Save .srt in the Inspector. The right-click menu of a video or a batch. |
+| `py.transcribeVideos` *(plugin: python-models)* | `nodeIds` `run?` | internal | canvasOpen | yes | For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Captions card lands right of its transcriber (the words, the cues, the .srt written beside a disk video). The right-click menu of a video or a batch. |
 | `py.insertAudioNode` *(plugin: python-models)* | `edgeId` | internal | canvasOpen | yes | Replace a video → transcriber connection with video → Audio card → transcriber: the Audio card stands for the video's sound (its waveform) and is what the model reads. Dispatched automatically when a video is connected to a Transcribe card. |
 | `py.setAudioProps` *(plugin: python-models)* | `nodeId` `volume?` `muted?` | internal | canvasOpen | yes | An Audio card's own volume (0 … 2, 1 = as recorded) and mute — what the Inspector's Audio section commits; the canvas sequence made from the card carries them. One undo step. |
 | `py.setAudioProps` *(plugin: python-models)* | `nodeId` `volume?` `muted?` | internal | canvasOpen | yes | An Audio card's own volume (0 … 2, 1 = as recorded) and mute — what the Inspector's Audio section commits; the canvas sequence made from the card carries them. One undo step. |
-| `py.transcribe` *(plugin: python-models)* | `nodeId` | internal | canvasOpen | yes | Run a Transcribe card now: the connected video's audio goes to the Python worker (Whisper, word timestamps; Demucs for songs) and a Word-timeline card appears to its right. The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing. |
-| `py.getTranscript` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The words (text, start, end, probability), segments and language of a Word-timeline card. |
-| `py.transcriptSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The Word-timeline card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words). |
-| `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt). |
+| `py.transcribe` *(plugin: python-models)* | `nodeId` | internal | canvasOpen | yes | Run a Transcribe card now: the connected video's audio goes to the Python worker (Parakeet or Whisper, word timestamps; Demucs for songs) and a Captions card appears to its right (the .srt is written beside a video that lives on disk). The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing. |
+| `py.getTranscript` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The words (text, start, end, probability), segments and language of a Captions card. |
+| `py.transcriptSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | yes | The Captions card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words). |
+| `py.exportSrt` *(plugin: python-models)* | `nodeId` | none | canvasOpen | no | Save the Captions card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt; the run already wrote one, data.srtPath). |
 | `py.info` *(plugin: python-models)* | — | none | always | yes | What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running. |
 
 ## `seq.*` (the sequence-node plugin)

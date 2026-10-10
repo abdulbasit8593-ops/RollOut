@@ -28,7 +28,7 @@ How we achieve it: the program is **one web page** (TypeScript + React) wrapped 
 | React / component | The UI library; a component is a function that returns a piece of screen and re-runs when the data it reads changes. |
 | zustand / store | A store is one object holding related state plus the functions that change it; components subscribe to one field and re-render only when it changes. |
 | React Flow (`@xyflow/react`) | The library that draws the zoomable canvas of draggable boxes (*nodes*) and lines (*edges*). |
-| Node / card | One box on the canvas: a video card, an image generator, a note, a sequence card. Every node has `id`, `type`, `position` and `data`. |
+| Node / card | One box on the canvas: a video card, an image generator, a text label, a sequence card. Every node has `id`, `type`, `position` and `data`. |
 | Kernel | The DOM-free core in `src/kernel/`: protocol, commands, events, runs, media plane, registries, plugin host, services. |
 | Command | A named user action (`canvas.deleteSelection`) with a zod schema for its parameters, an undo mode and an agent-visibility flag. `dispatch()` is the only way to run one. |
 | Command bus | The kernel object that validates a command, takes the undo snapshot, runs the handler, writes the action log and emits the completion event. |
@@ -46,7 +46,7 @@ How we achieve it: the program is **one web page** (TypeScript + React) wrapped 
 | zod | The schema library. Every shape the kernel exchanges is a zod schema with `.describe()` on each field; JSON Schema for agents is generated from it. |
 | Snapshot | A copy of `{ nodes, edges }` pushed onto the undo stack *before* a user action. One user action = one snapshot. |
 | `rev` | A counter in `canvasStore` that goes up by one for every write that changed the canvas's *content* (never for a selection, a measurement or a view move). The autosave listens to it. |
-| Graph index | `src/state/canvasIndex.ts`: the one subscriber that computes every card's derived facts (its notes, its pile, its references, which ports are connected) once per change and hands each card its own facts by id. |
+| Graph index | `src/state/canvasIndex.ts`: the one subscriber that computes every card's derived facts (its pile, its references, which ports are connected) once per change and hands each card its own facts by id. |
 | Node shell | `src/canvas/shell/`: the one component that draws every card from its manifest — box, header, ports, badges, status pill, picture. |
 | Still / live card | A *still* is the cheap picture of a card (no inputs, no players, at most 16 elements); a card becomes *live* (its full body) only while it is dragged, edited, selected, hovered or has a popover open. |
 | Culling | Mounting only what is in view. React Flow's `onlyRenderVisibleElements` mounts only the cards and arrows inside the window. |
@@ -246,7 +246,7 @@ The manifest is the promise (it is exactly what the consent screen lists for an 
 | Library (tab, dock panel, Inspector section, scans, sidecars) | **plugin** `library` | [src/plugins/library/](../../src/plugins/library/) | Core reaches it only through the seam [libraryAccess.ts](../../src/state/libraryAccess.ts); a test greps that nothing else imports it. |
 | Prompts, Processes, Settings, Terminal drawer, Docs Hub | **plugins** | [src/plugins/](../../src/plugins/) | The Terminal's log *service* is always on; only its drawer is the plugin. Settings is essential and cannot be switched off. |
 | Google Flow generation | **plugin** `google-flow-nodes` | [src/plugins/google-flow-nodes/](../../src/plugins/google-flow-nodes/) | The provider: wire client, `models.json`, money-path settings, four `flow.*` media commands. Any other provider copies this folder. |
-| Local models (Transcribe, Audio, Word-timeline cards) | **plugin** `python-models` | [src/plugins/python-models/](../../src/plugins/python-models/) | Runs through the Python worker the Rust supervisor spawns. |
+| Local models (Transcribe, Audio, Captions cards) | **plugin** `python-models` | [src/plugins/python-models/](../../src/plugins/python-models/) | Runs through the Python worker the Rust supervisor spawns. |
 | The sequence card | **plugin** `sequence-node` | [src/plugins/sequence-node/](../../src/plugins/sequence-node/) | Imports the Studio's stores on purpose — one timeline engine. |
 | gen-kit (engine, job queue, provider contract, catalog, generator node-type factory) | **core library** under `src/plugins/` | [src/plugins/gen-kit/](../../src/plugins/gen-kit/) | Not a registered plugin: its `gen.*` commands sit on the core bus; provider plugins register their node types through its factory. |
 | The canvas (React Flow binding, the node shell, status presentation, edges, dock, tabs strip, gestures, LOD) | **core** | [src/canvas/](../../src/canvas/) | Reads a live node-type table; the core node types are manifests like any plugin's, drawn by the same shell. |

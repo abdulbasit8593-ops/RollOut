@@ -5,7 +5,7 @@
  * - `py.audio` declares a fixed 300x150 card: a bar header (Waveform, the
  *   derived name, the `py.audioChips` chips), no status pill, its persisted
  *   waveform through the shell's media layer (CardWave — `sourceFallback`
- *   draws its video's bytes while it carries none), the note badge.
+ *   draws its video's bytes while it carries none), no badge.
  * - `py.transcribe` declares a fixed 300x220 card: a bar header, the ALWAYS
  *   status pill with the verb "Transcribing", TranscribeStill rows and a
  *   TranscribeLive whose Run / Cancel follow the run registry

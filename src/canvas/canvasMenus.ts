@@ -161,8 +161,15 @@ export function batchItems(selNodes: Node[]): CtxMenuItem[] {
  * `at` is the click's client position (the provider's download picker opens there).
  */
 export function nodeMenu(node: Node, at: XYPosition): CtxMenuItem[] {
-  const d = node.data as { stacked?: boolean; dimmed?: boolean };
+  const d = node.data as { stacked?: boolean; dimmed?: boolean; liked?: boolean; picked?: boolean };
   const items: CtxMenuItem[] = [];
+  // the card wears no heart / check / fullscreen buttons: a ready media card offers them here (and the Inspector offers fullscreen)
+  const ready = !d.stacked && (isReadyVideo(node) || isReadyImage(node));
+  if (ready) {
+    items.push({ label: d.liked ? "Unlike" : "Like", run: () => void run("gen.toggleLike", { nodeId: node.id }) });
+    if (node.type === "genImage" || node.type === "genVideo") items.push({ label: d.picked ? "Unpick" : "Pick this take", run: () => void run("gen.togglePick", { nodeId: node.id }) });
+    items.push({ label: "Fullscreen", hint: "Shift+F", run: () => void run("media.fullscreen", { nodeId: node.id }) });
+  }
   if (d.stacked) {
     items.push({ label: "Expand pile", run: () => void run("gen.expandStack", { nodeId: node.id }) });
     if ((node.type === "genImage" || node.type === "genVideo") && d.dimmed) {
