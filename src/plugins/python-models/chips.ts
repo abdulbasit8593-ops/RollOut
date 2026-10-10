@@ -4,7 +4,7 @@
  * the node types — a JSON chip cannot say "3 words" or "1.5×").
  *
  *   py.audioChips       the Audio card: muted, its own speed, its own volume, the clip's length
- *   py.transcriptChips  the Word-timeline card: ONE chip — the language, the word count, "vocals" when Demucs ran
+ *   py.transcriptChips  the Captions card: ONE chip — the language, the word count, "vocals" when Demucs ran
  *                       (one element: the card's still tier is budgeted)
  *
  * Pure: they read the node's data, nothing else.
@@ -33,7 +33,7 @@ export function audioChips(node: NodeLike): readonly Chip[] {
   return out;
 }
 
-/** The Word-timeline card's one chip: "EN · 812 words · vocals" — the language, the word count, whether the vocals were separated first (pure). */
+/** The Captions card's one chip: "EN · 812 words · vocals" — the language, the word count, whether the vocals were separated first (pure). */
 export function transcriptChips(node: NodeLike): readonly Chip[] {
   const d = (node.data ?? {}) as Data;
   const n = Array.isArray(d.words) ? d.words.length : 0;

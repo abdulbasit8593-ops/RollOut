@@ -3021,15 +3021,17 @@ body.has-canvas-timeline .dock { display: none; }
 .py-tx-cancel { height: 26px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
 .py-tx-cancel:hover { border-color: var(--danger); color: var(--danger); }
 /* the Word-timeline card (TranscriptStill / TranscriptLive): the word strip in the 64 px row under the picture; the axis is a cached bitmap, the lit layers move from the hover clock */
-.py-strip-now { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; box-sizing: border-box; padding: 33px 30px 0 8px; background: var(--bg-well); border-top: 1px solid var(--border); font-size: 11px; font-weight: 600; line-height: 18px; color: var(--text-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.py-strip-now::before { content: attr(data-time); margin-right: 8px; font-family: var(--font-mono); font-size: 10px; font-weight: 400; color: var(--text-faint); }
-.py-strip-axis { position: absolute; left: 8px; right: 8px; bottom: 36px; z-index: 1; display: block; width: calc(100% - 16px); height: 22px; background: var(--bg-deep); border-radius: var(--radius-sm); }
-.py-strip-lit { position: absolute; left: 8px; right: 8px; bottom: 36px; z-index: 2; height: 22px; overflow: hidden; border-radius: var(--radius-sm); pointer-events: none; }
-.py-strip-played { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent-12); }
-.py-strip-word { position: absolute; top: 4px; bottom: 4px; display: none; border-radius: 2px; background: var(--accent); }
-.py-strip-cursor { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--accent); }
-.py-strip-srt { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer; }
-.py-strip-srt:hover { background: var(--panel-3); color: var(--text); }
+/* the Captions card (python-models CaptionsStill / CaptionsLive): the first subtitle lines, the foot with the cue count and the file */
+.py-cap { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 8px 10px 6px; background: var(--panel); }
+.py-cap-lines { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.py-cap-lines li { position: relative; margin: 0 0 4px; padding-left: 44px; font-size: 11px; line-height: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.py-cap-lines li::before { content: attr(data-t); position: absolute; left: 0; top: 0; width: 40px; font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.py-cap-empty { flex: 1 1 auto; font-size: 11px; color: var(--text-dim); }
+.py-cap-foot { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.py-cap-foot-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.py-cap-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.py-cap-btn:hover { background: var(--panel-3); color: var(--text-bright); }
+.py-cap-btn:disabled { opacity: 0.4; cursor: default; }
 /* the sequence card (sequence-node, S8: SequenceStill / SequenceLive): the deck and the foot (the lanes over the facts row, one
    element whose layered background is inline) laid out from the box (deck.ts); each poster is ONE <img> through the card media
    pipeline (CardPictureImg), its box / turn inline */

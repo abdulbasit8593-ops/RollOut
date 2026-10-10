@@ -21,8 +21,8 @@ import { AudioLive } from "./nodes/AudioLive";
 import { AudioStill } from "./nodes/AudioStill";
 import { TranscribeLive } from "./nodes/TranscribeLive";
 import { TranscribeStill } from "./nodes/TranscribeStill";
-import { TranscriptLive } from "./nodes/TranscriptLive";
-import { TranscriptStill } from "./nodes/TranscriptStill";
+import { CaptionsLive } from "./nodes/CaptionsLive";
+import { CaptionsStill } from "./nodes/CaptionsStill";
 import { AudioSection } from "./AudioSection";
 
 export const activate: Activate = (ctx) => {
@@ -31,7 +31,7 @@ export const activate: Activate = (ctx) => {
   registerChipsFn(AUDIO_CHIPS_ID, audioChips);
   registerChipsFn(TRANSCRIPT_CHIPS_ID, transcriptChips);
   // the node shell draws each card; these are its bodies — a pure STILL and an interactive LIVE one per type
-  const components = { AudioLive, AudioStill, TranscribeLive, TranscribeStill, TranscriptLive, TranscriptStill };
+  const components = { AudioLive, AudioStill, TranscribeLive, TranscribeStill, CaptionsLive, CaptionsStill };
   for (const m of PY_NODE_TYPES) ctx.nodeTypes.register(m, components, m.id === NODE_TRANSCRIBE ? transcribeExecutor : undefined, m.id === NODE_TRANSCRIBE ? TRANSCRIBE_RUN : undefined);
   registerPyCommands(ctx);
   const [audio] = manifest.contributes.inspectorSections!;

@@ -14,9 +14,12 @@
  *      ahead"; a worker that never sends the line is started by its first
  *      progress (the SDK's fallback); the worker's heartbeat verdict
  *      (`worker.statusChanged`) is mirrored onto the run's unresponsive flag;
- *   3. put the result on the canvas: a `py.transcript` card right of the
- *      transcriber, mirroring the video's media (a reference, I16) plus the
- *      words, joined by a result edge — one undo step.
+ *   3. write the `.srt` file: beside the video when it lives on disk, else
+ *      under $APPDATA/python-models/ (a failure is logged, never fatal: the
+ *      card still carries the text);
+ *   4. put the result on the canvas: a CAPTIONS card (`py.transcript`) right
+ *      of the transcriber — the words, the cues, the file path; never the
+ *      video's media again — joined by a result edge, one undo step.
  *
  * Off the desktop, or without the Python worker, it throws NOT_AVAILABLE with
  * the sentence the Processes tab shows for that worker; the host settles the
@@ -39,7 +42,7 @@ import { displayName } from "../../canvas/displayName";
 import { createNode, stripDerived, withGeometry } from "../../canvas/createNode";
 import { placeOnCanvas } from "../../state/nodeOutcomeSink";
 import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
-import { mirrorMedia, type TranscriptResult } from "./transcript";
+import { toSrt, type TranscriptResult } from "./transcript";
 
 const TRANSCRIBE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 /** every transcription run waits in the Python worker's lane (one task at a time there — "N ahead" is exact) */
@@ -89,58 +92,83 @@ export function pythonUnavailableReason(): string | null {
   return row?.reason || `The Python worker is ${row?.state ?? client.state(PYTHON_WORKER_ID)} — see Processes → Workers.`;
 }
 
-/** the word-timeline card for a transcriber (`gen`) on a canvas whose nodes `lookup` reads */
-function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup: (id: string) => Node | undefined): Node {
+/** the `.srt` beside a video that lives on disk (`clip.mp4` → `clip.srt`); a stored clip's goes under the app's data folder */
+export async function srtPathFor(video: Node): Promise<string> {
+  const d = video.data as { path?: string; ephemeral?: boolean };
+  if (d.path && !d.ephemeral) return d.path.replace(/\.[^.\\/]+$/, "") + ".srt";
+  const { appDataDir, join } = await import("@tauri-apps/api/path");
+  return join(await appDataDir(), "python-models", `${video.id.replace(/[^\w.-]+/g, "_")}.srt`);
+}
+
+/** write the subtitle file; null when it could not be (the browser build, a read-only folder) — the card still has the text */
+export async function writeSrtFile(video: Node, result: TranscriptResult, logWarn: (msg: string) => void): Promise<string | null> {
+  if (!isTauri) return null;
+  try {
+    const path = await srtPathFor(video);
+    const fs = await import("@tauri-apps/plugin-fs");
+    const dir = path.replace(/[\\/][^\\/]*$/, "");
+    if (dir && !(await fs.exists(dir))) await fs.mkdir(dir, { recursive: true });
+    await fs.writeTextFile(path, toSrt({ words: result.words, segments: result.segments }));
+    return path;
+  } catch (e) {
+    logWarn(`could not write the .srt file (${e instanceof Error ? e.message : String(e)}) — the captions card still holds the text`);
+    return null;
+  }
+}
+
+/** the captions card for a transcriber (`gen`) on a canvas whose nodes `lookup` reads */
+function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup: (id: string) => Node | undefined, srtPath: string | null): Node {
   const gw = (gen.measured?.width as number | undefined) ?? (typeof gen.width === "number" ? gen.width : 280);
-  const name = `${displayName(like(video), (x) => lookup(x)).text} · words`;
-  // the node factory: the manifest's box (320 wide, the picture's height from the video's ratio, the word strip under it)
+  const name = `${displayName(like(video), (x) => lookup(x)).text} · captions`;
+  // the node factory: the manifest's fixed box; no media field — the card is the captions, the video stays its own card
   return createNode(
     NODE_TRANSCRIPT,
     { x: gen.position.x + gw + 60, y: gen.position.y },
     {
-      ...mirrorMedia(video.data as Record<string, unknown>),
       name,
       sourceNodeId: video.id,
       transcriberId: gen.id,
       language: result.language,
       languageProb: result.languageProb,
+      durationSec: result.durationSec,
       model: result.model,
       device: result.device,
       vocalsSeparated: result.vocalsSeparated ?? false,
       words: result.words,
       segments: result.segments,
+      ...(srtPath ? { srtPath } : {}),
       transcribedAt: Date.now(),
     },
   );
 }
 
-/** insert the word-timeline card right of the transcriber, joined by a result edge — one undo step */
-export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult): string {
+/** insert the captions card right of the transcriber, joined by a result edge — one undo step */
+export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult, srtPath: string | null = null): string {
   const cs = canvasStore.getState();
   const gen = byId(transcriberId);
   if (!gen) throw new KernelError("NOT_FOUND", "The transcriber left the canvas while the model ran.", "");
-  const node = transcriptCard(gen, video, result, byId);
+  const node = transcriptCard(gen, video, result, byId, srtPath);
   cs.snapshot();
   cs.mutate((d) => ({ nodes: [...d.nodes, node], edges: [...d.edges, resultEdge(transcriberId, node.id)] }), { snapshot: false });
   return node.id;
 }
 
 /**
- * The word card on the canvas the run STARTED on (the node status standard, C6): the open canvas as
+ * The captions card on the canvas the run STARTED on (the node status standard, C6): the open canvas as
  * above; a canvas the user switched away from gets the card in its stored document (the canvas lane),
- * so returning to it shows the words and the transcriber's Done.
+ * so returning to it shows the captions and the transcriber's Done.
  */
-async function placeTranscriptOn(canvasId: string | undefined, transcriberId: string, video: Node, result: TranscriptResult): Promise<string> {
-  if (!canvasId || canvasStore.getState().id === canvasId) return placeTranscript(transcriberId, video, result);
+async function placeTranscriptOn(canvasId: string | undefined, transcriberId: string, video: Node, result: TranscriptResult, srtPath: string | null): Promise<string> {
+  if (!canvasId || canvasStore.getState().id === canvasId) return placeTranscript(transcriberId, video, result, srtPath);
   const placed = await placeOnCanvas(
     canvasId,
-    () => placeTranscript(transcriberId, video, result),
+    () => placeTranscript(transcriberId, video, result, srtPath),
     (doc) => {
       const find = (id: string) => (doc.nodes as Node[]).find((n) => n.id === id);
       const gen = find(transcriberId);
       if (!gen) return null;
       // a stored node carries no derived box: re-derive it, so the card lands where the open canvas would put it
-      const node = stripDerived(transcriptCard(withGeometry(gen), video, result, find));
+      const node = stripDerived(transcriptCard(withGeometry(gen), video, result, find, srtPath));
       return { doc: { ...doc, nodes: [...doc.nodes, node], edges: [...doc.edges, resultEdge(transcriberId, node.id)] }, value: node.id };
     },
   );
@@ -149,11 +177,11 @@ async function placeTranscriptOn(canvasId: string | undefined, transcriberId: st
 }
 
 /**
- * The card's outcome: "Done · 812 words · en", the word card it made, and the command's result as `value`.
+ * The card's outcome: "Done · 812 words · en", the captions card it made, and the command's result as `value`.
  * The node status standard (S7): the executor writes NOTHING into the card's data - its live state is the run
  * (queued until the worker's `started` line, progress through `run.progress`, the worker's heartbeat verdict
  * as the run's unresponsive flag) and its outcome is the host's settle (`lastRun`). The only canvas write is
- * the word card itself (placeTranscript, one undo step).
+ * the captions card itself (placeTranscript, one undo step).
  */
 export const transcribeExecutor: NodeExecutor = async ({ node, run, ctx }): Promise<NodeRunResult> => {
   const out = await transcribeNode(node.id, run, ctx);
@@ -207,8 +235,9 @@ async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext
       },
     });
     if (!result || !Array.isArray(result.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(result).slice(0, 400));
-    const transcriptNodeId = await placeTranscriptOn(run.canvasId, nodeId, src.video, result);
-    ctx.log.info(`transcribed ${result.words.length} words (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})`);
+    const srtPath = await writeSrtFile(src.video, result, (m) => ctx.log.warn(m));
+    const transcriptNodeId = await placeTranscriptOn(run.canvasId, nodeId, src.video, result, srtPath);
+    ctx.log.info(`transcribed ${result.words.length} words (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})${srtPath ? ` — ${srtPath}` : ""}`);
     ctx.ui.toast(`Transcribed ${result.words.length} words`);
     return { transcriptNodeId, words: result.words.length, language: result.language };
   } finally {

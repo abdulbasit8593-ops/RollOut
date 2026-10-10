@@ -114,7 +114,7 @@ const TYPES: Record<string, TypeRow> = {
   },
   "py.audio": { category: "media", component: "AudioLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", 1], ["out", "out", "audio", "many"]] },
   "py.transcribe": { category: "generators", component: "TranscribeLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "sound", 1], ["out", "out", "transcript", "many", "system"]] },
-  "py.transcript": { category: "results", component: "TranscriptLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "transcript", 1, "system"], ["out", "out", "video", "many"]] },
+  "py.transcript": { category: "results", component: "CaptionsLive", ports: [["note", "in", "annotation", "many"], ["in", "in", "transcript", 1, "system"], ["out", "out", "transcript", "many"]] },
   "seq.sequence": { category: "media", component: "SequenceLive", defaultInPort: "in", ports: [["note", "in", "annotation", "many"], ["in", "in", "video", "many"], ["out", "out", "sequence", "many"]] },
 };
 
@@ -497,7 +497,7 @@ describe("E. connectionVerdict", () => {
     expect(cell("py.audio", "py.transcribe", null)).toBe("ok ref th=- slot=-");
     expect(cell("asset:audio", "py.transcribe", "in")).toBe("ok ref th=in slot=-");
     expect(cell("asset:image", "py.transcribe", "in")).toBe("no");
-    expect(cell("py.transcript", "py.audio", "in")).toBe("ok ref th=in slot=-"); // the word timeline is a video
+    expect(cell("py.transcript", "py.audio", "in")).toBe("no"); // the captions card is not a video
     // the sequence card takes videos; a sequence feeds nothing today
     expect(cell("genVideo", "seq.sequence", null)).toBe("ok ref th=- slot=-");
     expect(cell("asset:audio", "seq.sequence", "in")).toBe("no");

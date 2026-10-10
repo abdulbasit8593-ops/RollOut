@@ -3,8 +3,9 @@
  * user's laptop through the Python worker (src-tauri/python/worker/
  * broll_worker.py, spawned by the Rust supervisor). The first model is
  * transcription: an Audio card (the video's sound), a Transcribe card
- * (Whisper with word timestamps, Demucs vocal separation for songs), and a
- * Word-timeline card — a VIDEO card carrying every word's start and end.
+ * (Parakeet or Whisper with word timestamps, Demucs vocal separation for
+ * songs), and a Captions card — the words with their times, the subtitle
+ * cues and the `.srt` file the run wrote; never the video again.
  * Everything declared here is REGISTERED from activate(ctx).
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";

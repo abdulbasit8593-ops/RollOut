@@ -7,9 +7,9 @@
  *
  *   py.audio       video → audio   the extracted-audio card (its waveform)
  *   py.transcribe  sound → transcript (kernel-owned)   the model card (Run)
- *   py.transcript  transcript (kernel-owned) → video   the word-timeline card:
- *                  a VIDEO card that mirrors its source's media and carries
- *                  every word's start and end
+ *   py.transcript  transcript (kernel-owned) → transcript   the CAPTIONS card:
+ *                  the words with their times, the subtitle cues and the
+ *                  `.srt` file the run wrote — never the video again
  *
  * Each one declares its card for the node shell (the node standard, S7):
  * the box, the bar header, the status pill, the media layer, the badges —
@@ -30,9 +30,8 @@ export const PY_DATA_TYPES: DataTypeManifest[] = [
   { id: "transcript", name: "Transcript", color: "#d8b45a", description: "words with their start and end times (the Transcribe card's result)" },
 ];
 
-/** the Word-timeline card's width and its word strip's height, canvas px (the manifest's box; the strip draws from them) */
-export const TRANSCRIPT_W = 320;
-export const WORD_STRIP_H = 64;
+/** the Captions card's box, canvas px: the bar header, three subtitle lines, the foot */
+export const CAPTIONS_BOX = { w: 300, h: 200 } as const;
 
 /** the speech models a Transcribe card offers: Parakeet (NVIDIA, the default through "auto") and the Whisper sizes */
 export const WHISPER_MODELS = ["auto", "parakeet", "large-v3", "large-v3-turbo", "medium", "small", "base"] as const;
@@ -89,26 +88,23 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
   },
   {
     id: NODE_TRANSCRIPT,
-    name: "Word timeline",
+    name: "Captions",
     category: "results",
-    ports: [NOTE_IN, { id: "in", dataType: "transcript", direction: "in", capacity: 1, label: "From", system: true }, { id: "out", dataType: "video", direction: "out", capacity: "many", label: "Video" }],
+    ports: [NOTE_IN, { id: "in", dataType: "transcript", direction: "in", capacity: 1, label: "From", system: true }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Captions" }],
     defaults: {},
     agent: {
-      description: "A video card with its transcription: every word's start and end (data.words), the language, the segments. It mirrors its source video's media, so it plays, goes fullscreen and joins the Studio pool like any video. py.getTranscript reads the words; py.transcriptSrt renders subtitles.",
-      paramsHint: "read-only: data.words[{text,start,end,prob}], data.segments, data.language, data.sourceNodeId.",
+      description: "The captions a Transcribe card produced: every word's start and end (data.words), the subtitle cues (data.segments), the language, and the .srt file the run wrote (data.srtPath — beside a video that lives on disk, else under the app's data folder). Not a video: the source stays its own card (data.sourceNodeId). py.getTranscript reads the words; py.transcriptSrt renders SubRip text; py.exportSrt saves it through a dialog.",
+      paramsHint: "read-only: data.words[{text,start,end,prob?}], data.segments[{start,end,text}], data.language, data.model, data.sourceNodeId, data.srtPath?.",
     },
     ui: {
-      component: "TranscriptLive",
-      still: "TranscriptStill",
-      // today's box (owner answer 2 — nothing moves): 320 wide, the picture at most 1.2x its width (16:9 when unknown),
-      // the 64 px word strip under it; the bar header is taken from the picture, as the old head row was
-      size: { mode: "width", w: TRANSCRIPT_W, ratio: { fromData: ["width", "height"], fallback: 16 / 9, clamp: [1 / 1.2, 4] }, chrome: { bottom: WORD_STRIP_H } },
+      component: "CaptionsLive",
+      still: "CaptionsStill",
+      size: { mode: "fixed", w: CAPTIONS_BOX.w, h: CAPTIONS_BOX.h },
       header: { variant: "bar", icon: "ClosedCaptioning", title: "displayName", chipsFn: TRANSCRIPT_CHIPS_ID },
       status: { pill: "none" },
-      // a video card: the mirrored poster (contain), the clip on hover intent — the lit word follows it (clocks.hover)
-      media: { picture: "poster", hover: "video", fit: "contain" },
-      badges: ["note", "fullscreen"],
-      minimapColor: { fromData: "avgColor", fallback: "#4a4a4a" },
+      // no media layer: the card shows text (its source video keeps the picture, the hover clip and the fullscreen)
+      badges: ["note"],
+      minimapColor: "#d8b45a",
     },
   },
 ];

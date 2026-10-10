@@ -11,9 +11,9 @@
  *   TranscribeLive whose Run / Cancel follow the run registry
  *   (`status.live`); a transcriber saved mid-run reads Interrupted with Run
  *   enabled.
- * - `py.transcript` declares today's box through the `width` size rule (320
- *   wide, the picture at most 1.2x its width, the 64 px word strip ADDED, the
- *   bar header inside) — owner answer 2: nothing moves; the strip is ONE
+ * - `py.transcript` is the CAPTIONS card: a fixed 300x200 box, no media layer
+ *   (never the video again), the first subtitle lines in its still, Copy /
+ *   Save in its live foot; its chip is ONE
  *   cached `<canvas>` bitmap (no span per word), the lit word moves from the
  *   hover clock imperatively.
  * - Every py creator ends with the derived box and handles (py.addNode,
@@ -48,7 +48,7 @@ import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { manifest, activate } from "../src/plugins/python-models";
 import { placeTranscript } from "../src/plugins/python-models/executor";
 import { audioChips, transcriptChips } from "../src/plugins/python-models/chips";
-import { stripDuration, stripFrame, wordBlocks, wordsFingerprint } from "../src/plugins/python-models/nodes/wordStrip";
+import { captionsFoot, captionsView, cueTime } from "../src/plugins/python-models/nodes/CaptionsStill";
 import { transcribeStatusLine } from "../src/plugins/python-models/nodes/TranscribeStill";
 import type { NodeRunView } from "../src/kernel/runs/nodeView";
 import type { Word } from "../src/plugins/python-models/transcript";
@@ -138,22 +138,18 @@ describe("the python cards declare their card", () => {
     expect(displayName({ id: "t", type: "py.transcribe", data: {} })).toEqual({ text: "Transcribe", derived: true });
   });
 
-  it("py.transcript: today's box through the width rule (320 wide, the picture at most 1.2x, the 64 px strip added, the bar inside); a video card", () => {
+  it("py.transcript: the Captions card — a fixed 300x200 box, the bar header with the words chip, NO media layer, out port transcript (never the video again)", () => {
     const m = getNodeType("py.transcript")!;
-    expect(m.ui.size).toEqual({ mode: "width", w: 320, ratio: { fromData: ["width", "height"], fallback: 16 / 9, clamp: [1 / 1.2, 4] }, chrome: { bottom: 64 } });
+    expect(m.name).toBe("Captions");
+    expect(m.ui.size).toEqual({ mode: "fixed", w: 300, h: 200 });
     expect(m.ui.header).toEqual({ variant: "bar", icon: "ClosedCaptioning", title: "displayName", chipsFn: "py.transcriptChips" });
     expect(m.ui.status).toEqual({ pill: "none" });
-    expect(m.ui.media).toEqual({ picture: "poster", hover: "video", fit: "contain" });
-    expect(m.ui.badges).toEqual(["note", "fullscreen"]);
-    // the retired placeTranscript formula: h = round(320 * min(height / width, 1.2)) + 64 (16:9 when unknown)
-    const today = (w?: number, h?: number) => Math.round(320 * Math.min(w && h ? h / w : 9 / 16, 1.2)) + 64;
-    for (const [w, h] of [[1920, 1080], [1080, 1920], [1440, 1080], [1080, 1080], [1080, 1350], [3840, 1600]] as const) expect(sizeFor(m, { width: w, height: h }), `${w}x${h}`).toEqual({ w: 320, h: today(w, h) });
-    expect(sizeFor(m, {})).toEqual({ w: 320, h: today() });
-    expect(sizeFor(m, { width: 1920, height: 1080 })).toEqual({ w: 320, h: 244 });
-    expect(sizeFor(m, { width: 1080, height: 1920 })).toEqual({ w: 320, h: 448 });
-    // the body is the picture: below the bar header, above the strip
-    expect(bodyRect(m, { w: 320, h: 244 }, {})).toEqual({ x: 0, y: 28, w: 320, h: 152 });
-    expect([...sizeDeps(m)].sort()).toEqual(["height", "width"]);
+    expect(m.ui.media).toBeUndefined();
+    expect(m.ui.badges).toEqual(["note"]);
+    expect(m.ports.find((x) => x.id === "out")).toMatchObject({ dataType: "transcript", direction: "out" });
+    for (const [w, h] of [[1920, 1080], [1080, 1920]] as const) expect(sizeFor(m, { width: w, height: h }), `${w}x${h}`).toEqual({ w: 300, h: 200 }); // an old card's mirrored size changes nothing
+    expect(bodyRect(m, { w: 300, h: 200 }, {})).toEqual({ x: 0, y: 28, w: 300, h: 172 });
+    expect([...sizeDeps(m)]).toEqual([]);
   });
 
   it("the width rule: a fixed width, the height from the clamped ratio plus the chrome rows (a bar header is inside it); the schema refuses a bad one", () => {
@@ -226,7 +222,7 @@ describe("every py creator ends with the derived box", () => {
     const id = placeTranscript("t", byId("v"), { language: "en", languageProb: 1, durationSec: 12, model: "base", words: words(5), segments: [] });
     const card = byId(id);
     expectDerived(card);
-    expect(box(card)).toEqual([320, 244]); // 16:9: 180 + 64
+    expect(box(card)).toEqual([300, 200]); // the captions card's fixed box, whatever the video's ratio
     expect(card.position).toEqual({ x: 900 + 300 + 60, y: 0 });
   });
 
@@ -241,7 +237,7 @@ describe("every py creator ends with the derived box", () => {
     const before = nodes.map((n) => n.data);
     st().loadDoc(migrateDoc(doc(nodes)));
     for (const n of st().nodes) expectDerived(n);
-    expect(st().nodes.map(box)).toEqual([[300, 220], [300, 150], [320, 448], [320, 244]]);
+    expect(st().nodes.map(box)).toEqual([[300, 220], [300, 150], [300, 200], [300, 200]]); // an old word-timeline box loads as the captions box
     expect(st().nodes.map((n) => n.data)).toEqual(before);
     st().mutate((d) => ({ nodes: d.nodes.map((n) => ({ ...n, selected: n.id === "tx" || n.id === "tr" })), edges: d.edges }), { snapshot: false });
     st().duplicateSelected();
@@ -297,16 +293,31 @@ describe("the tiers", () => {
     expect(still).toMatch(/py-tx-run is-off/);
   });
 
-  it("the transcript's still tier stays inside the DOM budget with 1,500 words: one <canvas>, no span per word", () => {
-    st().loadDoc(doc([createNode("py.transcript", { x: 0, y: 0 }, { status: "ready", width: 1920, height: 1080, posterKey: "poster:x", blobKey: "genvid:x", durationSec: 600, language: "en", vocalsSeparated: true, words: words(1500) }, { id: "x" })]));
+  it("the captions card's still tier stays inside the DOM budget with 1,500 words: three subtitle lines, the chip, the foot; no picture, no canvas, no span per word", () => {
+    st().loadDoc(doc([createNode("py.transcript", { x: 0, y: 0 }, { durationSec: 600, language: "en", vocalsSeparated: true, words: words(1500), srtPath: "C:/clips/take 1.srt" }, { id: "x" })]));
     const html = renderCard(byId("x"));
     expect(elements(html), html).toBeLessThanOrEqual(STILL_BUDGET);
-    expect(html.match(/<canvas/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<canvas|<img|<video|card-media/);
     expect(html).toContain(">EN · 1500 words · vocals<");
-    expect(html).not.toContain("py-word");
+    expect(html.match(/<li /g)).toHaveLength(3); // the preview lines, never one per word
+    expect(html).toContain('data-t="0:00"');
+    expect(html).toContain("take 1.srt");
+    expect(html).not.toMatch(/<button/);
     const live = renderCard(byId("x"), { selected: true });
-    expect(live).toContain("py-strip-lit");
-    expect(live.match(/<canvas/g)).toHaveLength(1);
+    expect(live).toContain("py-cap-btn"); // Copy (Save joins it when py.exportSrt is registered — the plugin's commands are not, in this render)
+    expect(live).toContain("Copy the subtitles as SRT");
+    expect(live).not.toMatch(/<canvas|<img|<video/);
+  });
+
+  it("captionsView / captionsFoot (pure): the worker's cues, else lines from the words; the foot names the count and the file", () => {
+    const ws = words(3);
+    expect(captionsView({ words: ws, segments: [{ start: 0, end: 1, text: "w0 w1 w2" }] }).cues).toHaveLength(1);
+    expect(captionsView({ words: ws }).cues.length).toBeGreaterThan(0); // built from the words
+    expect(captionsView({})).toEqual({ cues: [], words: 0, srtPath: null });
+    expect(captionsFoot(captionsView({ words: ws, segments: [{ start: 0, end: 1, text: "a" }, { start: 1, end: 2, text: "b" }] }))).toBe("2 cues · SRT");
+    expect(captionsFoot(captionsView({ words: ws, segments: [{ start: 0, end: 1, text: "a" }], srtPath: "C:\\v\\clip.srt" }))).toBe("1 cue · clip.srt");
+    expect(captionsFoot(captionsView({}))).toBe("no words");
+    expect([cueTime(0), cueTime(65.9), cueTime(3725)]).toEqual(["0:00", "1:05", "1:02:05"]);
   });
 
   it("the Audio card: the waveform layer, the footer from its source, the gone source said plainly", () => {
@@ -323,26 +334,6 @@ describe("the tiers", () => {
 });
 
 describe("the word strip (pure)", () => {
-  it("blocks as fractions of the axis, the lit frame at a time, the duration never 0, a stable fingerprint", () => {
-    const ws: Word[] = [
-      { text: "a", start: 0, end: 1 },
-      { text: "b", start: 2, end: 2.001 },
-    ];
-    expect(stripDuration(ws, 4)).toBe(4);
-    expect(stripDuration(ws, undefined)).toBe(2.001);
-    expect(stripDuration([], undefined)).toBe(0.001);
-    expect(wordBlocks(ws, 4)).toEqual([
-      [0, 0.25],
-      [0.5, 0.004],
-    ]);
-    expect(stripFrame(ws, 4, 0.5)).toEqual({ played: 0.125, word: [0, 0.25], text: "a" });
-    expect(stripFrame(ws, 4, 1.5)).toMatchObject({ word: null, text: "…" });
-    expect(stripFrame([], 1, 0)).toMatchObject({ text: "no words" });
-    expect(stripFrame(ws, 4, 99).played).toBe(1);
-    expect(wordsFingerprint(ws)).toBe(wordsFingerprint(ws.map((w) => ({ ...w }))));
-    expect(wordsFingerprint(ws)).not.toBe(wordsFingerprint([ws[0]]));
-  });
-
   it("the status line follows the status view", () => {
     const v = (o: Partial<NodeRunView>) => ({ nodeId: "t", status: "idle", live: false, stalled: false, unresponsive: false, cancellable: false, ...o }) as NodeRunView;
     expect(transcribeStatusLine(v({ status: "queued", live: true, ahead: 1 }), true)).toEqual({ text: "Waiting for the Python worker (1 ahead)", tone: "busy" });
@@ -356,12 +347,12 @@ describe("the word strip (pure)", () => {
 describe("the retired pieces stay gone", () => {
   it("SIZES, the per-card canvases and spans, the 15 Hz state loop and the per-type status CSS are gone", () => {
     const files = Object.keys(RAW).filter((f) => f.startsWith("/src/plugins/python-models/"));
-    expect(files.some((f) => /\/(PyAudioNode|PyTranscribeNode|PyTranscriptNode|WordTimeline)\.tsx$/.test(f))).toBe(false);
+    expect(files.some((f) => /\/(PyAudioNode|PyTranscribeNode|PyTranscriptNode|WordTimeline|TranscriptLive|TranscriptStill|wordStrip)\.tsx?$/.test(f))).toBe(false);
     for (const f of files) {
       const c = code(RAW[f]);
-      expect(c, f).not.toMatch(/\bSIZES\b|\bnewId\("(audio|transcribe|transcript)"\)|width: size\.w|py-status\b|py-word\b|setT\(|usePlayhead|drawWave|getPeaks/);
+      expect(c, f).not.toMatch(/\bSIZES\b|\bnewId\("(audio|transcribe|transcript)"\)|width: size\.w|py-status\b|py-word\b|py-strip|setT\(|usePlayhead|drawWave|getPeaks/);
     }
-    expect(code(RAW["/src/plugins/python-models/nodes/TranscriptLive.tsx"])).not.toMatch(/useState|requestAnimationFrame/);
+    expect(code(RAW["/src/plugins/python-models/nodes/CaptionsLive.tsx"])).not.toMatch(/useState|requestAnimationFrame|mirrorMedia/);
     const css = Object.values(import.meta.glob("/src/styles.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[0];
     expect(css).not.toMatch(/py-pulse|\.py-status\b|\.py-word\b|tiny-handle|\.py-node\b/);
   });

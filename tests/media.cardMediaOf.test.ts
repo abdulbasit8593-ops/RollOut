@@ -70,11 +70,10 @@ describe("cardMediaOf — every bundled type", () => {
     expect(of("genVideo", { blobKey: "genvid:9" }).pictureKey).toBeNull(); // never the clip bytes as a picture
   });
 
-  it("py.transcript is a video card (its mirrored poster, hover); py.audio is a waveform; py.transcribe shows nothing", () => {
-    expect(of("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3", words: [] })).toMatchObject({ kind: "video", pictureKey: "poster:h:src", hover: "video" });
+  it("py.transcript (the captions card) shows no media even when an old save left mirrored fields on it; py.audio is a waveform; py.transcribe shows nothing", () => {
+    expect(of("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3", words: [] })).toMatchObject({ kind: null, picture: "none", pictureKey: null, hover: "none" });
     expect(of("py.audio", { kind: "audio", sourceNodeId: "v", blobKey: "genvid:3" })).toMatchObject({ kind: "audio", wave: true, pictureKey: null, sound: { src: "blob", key: "genvid:3" } });
     expect(of("py.transcribe", {})).toMatchObject({ kind: null, picture: "none", pictureKey: null, wave: false, hover: "none" });
-    expect(of("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3" }).fit).toBe("contain"); // F4: the manifest declares it
   });
 
   it("withSourceFallback: an Audio card without bytes of its own draws its source video's (ui.media.sourceFallback, F4)", () => {

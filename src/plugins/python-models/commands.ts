@@ -6,7 +6,7 @@
  *                       (dispatched automatically when a video is connected)
  *   py.transcribe       run a Transcribe card (= gen.run: the host's executeNode, one path —
  *                       BUSY covers the card's Run and the agent alike)
- *   py.getTranscript    the words of a Word-timeline card
+ *   py.getTranscript    the words of a Captions card
  *   py.transcriptSrt    the same as SubRip text
  *   py.exportSrt        UI: save the SubRip file through a dialog
  *   py.info             what the Python environment can do (versions, CUDA, cached models)
@@ -54,7 +54,7 @@ function requireNode(id: string, type?: string): Node {
   return n;
 }
 
-/** a video-family source for the transcriber: a video card, or the plugin's own transcript card (it mirrors a video) */
+/** a video source for the transcriber: any card whose manifest says its output is video */
 const isVideoSource = (n: Node) => mediaTypeOf(like(n)) === "video";
 
 const GAP = 60;
@@ -221,7 +221,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "transcribeVideos",
       title: "Extract audio & transcribe",
-      description: "For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Word-timeline card lands right of its transcriber with the words and Copy SRT / Save .srt in the Inspector. The right-click menu of a video or a batch.",
+      description: "For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Captions card lands right of its transcriber (the words, the cues, the .srt written beside a disk video). The right-click menu of a video or a batch.",
       params: z.object({ nodeIds: z.array(z.string()).min(1).describe("video cards; other nodes are skipped"), run: z.boolean().default(true).describe("start the transcriptions now (default true)") }),
       result: z.object({ audioNodeIds: z.array(z.string()), transcriberIds: z.array(z.string()) }),
       undo: "internal",
@@ -241,7 +241,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "transcribe",
       title: "Transcribe",
-      description: "Run a Transcribe card now: the connected video's audio goes to the Python worker (Whisper, word timestamps; Demucs for songs) and a Word-timeline card appears to its right. The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing.",
+      description: "Run a Transcribe card now: the connected video's audio goes to the Python worker (Parakeet or Whisper, word timestamps; Demucs for songs) and a Captions card appears to its right (the .srt is written beside a video that lives on disk). The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing.",
       params: z.object({ nodeId }),
       result: z.object({ transcriptNodeId: z.string(), words: z.number(), language: z.string() }),
       undo: "internal",
@@ -262,7 +262,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "getTranscript",
       title: "Read a transcript",
-      description: "The words (text, start, end, probability), segments and language of a Word-timeline card.",
+      description: "The words (text, start, end, probability), segments and language of a Captions card.",
       params: z.object({ nodeId }),
       result: z.object({ language: z.string(), durationSec: z.number().optional(), words: z.array(z.object({ text: z.string(), start: z.number(), end: z.number(), prob: z.number().optional() })), segments: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })) }),
       undo: "none",
@@ -279,7 +279,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "transcriptSrt",
       title: "Transcript as SRT",
-      description: "The Word-timeline card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words).",
+      description: "The Captions card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words).",
       params: z.object({ nodeId }),
       result: z.object({ srt: z.string() }),
       undo: "none",
@@ -296,7 +296,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "exportSrt",
       title: "Export subtitles (.srt)…",
-      description: "Save the Word-timeline card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt).",
+      description: "Save the Captions card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt; the run already wrote one, data.srtPath).",
       params: z.object({ nodeId }),
       undo: "none",
       availableWhen: "canvasOpen",

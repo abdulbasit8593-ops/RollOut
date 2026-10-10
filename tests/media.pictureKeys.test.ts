@@ -16,7 +16,7 @@ const PICTURE_OF: Record<string, PictureFrom> = {
   asset: "poster",
   genImage: "self",
   genVideo: "poster",
-  "py.transcript": "poster",
+  "py.transcript": "none",
   "py.audio": "none",
   "seq.sequence": "deck",
   "flow.imageGen": "none",
@@ -57,8 +57,8 @@ describe("pictureSourceKey — every media node type", () => {
     expect(key("genVideo", { status: "ready", blobKey: "genvid:9" })).toBeNull();
   });
 
-  it("py.transcript → the poster it mirrors from its source", () => {
-    expect(key("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3", words: [] })).toBe("poster:h:src");
+  it("py.transcript (the captions card) → no picture, even with an old save's mirrored fields", () => {
+    expect(key("py.transcript", { kind: "video", posterKey: "poster:h:src", blobKey: "genvid:3", words: [] })).toBeNull();
   });
 
   it("py.audio, seq.sequence, the generators (canonical ids and legacy aliases) and text → no card picture", () => {

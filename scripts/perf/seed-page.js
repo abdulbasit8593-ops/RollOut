@@ -14,7 +14,7 @@
  * attached (note edges) and a reference image wired into each (ref / frameFirst /
  * frameLast edges), stacked image batches (piles), and one "extras" band per
  * canvas: a sequence card with its timeline, an Audio card, a Transcribe card, a
- * Word-timeline card, an audio asset, a note on the transcript, and a card whose
+ * Captions card, an audio asset, a note on the captions, and a card whose
  * plugin is gone (the I20 placeholder).
  *
  * Everything is deterministic (a seeded PRNG): card types, layout, prompts and
@@ -512,14 +512,14 @@
         edges.push(inEdge(m, audioId, trId));
         const words = WORDS.map((text, w) => ({ text, start: Math.round(w * 0.22 * 100) / 100, end: Math.round((w * 0.22 + 0.2) * 100) / 100, prob: 0.9 }));
         const tsId = m.ids.newId("transcript");
-        const tsH = Math.round(320 * Math.min(src.data.height / src.data.width, 1.2)) + 64;
+        const tsH = 200; // the captions card's fixed box (300 x 200)
         add({
           id: tsId,
           type: m.pyTypes.NODE_TRANSCRIPT,
           position: { x: 1070, y: ey },
-          width: 320,
+          width: 300,
           height: tsH,
-          data: { ...m.pyTranscript.mirrorMedia(src.data), name: `${src.data.name} · words`, sourceNodeId: src.id, transcriberId: trId, language: "en", languageProb: 0.99, model: "base", device: "cpu", vocalsSeparated: false, words, segments: [{ start: 0, end: words[words.length - 1].end, text: WORDS.join(" ") }], transcribedAt: 1 },
+          data: { name: `${src.data.name} · captions`, sourceNodeId: src.id, transcriberId: trId, language: "en", languageProb: 0.99, durationSec: src.data.durationSec, model: "parakeet", device: "cpu", vocalsSeparated: false, words, segments: [{ start: 0, end: words[words.length - 1].end, text: WORDS.join(" ") }], srtPath: "C:/clips/bench.srt", transcribedAt: 1 },
         });
         edges.push(m.edgeRules.resultEdge(trId, tsId));
         const tsNote = m.ids.newId("text");

@@ -127,8 +127,8 @@ describe("the plugin through the host", () => {
     expect(connectionVerdict({ id: "a", type: "py.audio", data: {} }, tr, "in").valid).toBe(true); // audio → sound
     expect(connectionVerdict({ id: "i", type: "asset", data: { kind: "image", status: "ready" } }, tr, "in").valid).toBe(false); // an image is not sound
     expect(connectionVerdict(video, { id: "a", type: "py.audio", data: {} }, "in").valid).toBe(true);
-    expect(getNodeType("py.transcript")?.ports.find((p) => p.id === "out")?.dataType).toBe("video"); // the transcript card IS a video
-    expect(connectionVerdict({ id: "x", type: "py.transcript", data: { status: "ready" } }, { id: "a2", type: "py.audio", data: {} }, "in").valid).toBe(true);
+    expect(getNodeType("py.transcript")?.ports.find((p) => p.id === "out")?.dataType).toBe("transcript"); // the captions card is NOT a video
+    expect(connectionVerdict({ id: "x", type: "py.transcript", data: {} }, { id: "a2", type: "py.audio", data: {} }, "in").valid).toBe(false);
     await host.deactivate("python-models");
     expect(getNodeType("py.transcribe")).toBeUndefined();
     expect(getDataType("sound")).toBeUndefined();
@@ -182,7 +182,7 @@ describe("the plugin through the host", () => {
     expect((await bus.dispatch("py.setParams", { nodeId: trId, patch: { model: "gpt" } })).ok).toBe(false);
   });
 
-  it("placeTranscript puts a Word-timeline card right of the transcriber that mirrors the video's media and carries the words; getTranscript / transcriptSrt read it", async () => {
+  it("placeTranscript puts a Captions card right of the transcriber — the words, the cues, the .srt path, NONE of the video's media; getTranscript / transcriptSrt read it", async () => {
     const { bus, host } = makeHost();
     host.register(manifest, activate, { trust: "core", origin: "bundled" });
     await host.activateAll();
@@ -198,12 +198,14 @@ describe("the plugin through the host", () => {
       { snapshot: false },
     );
     const video = canvasStore.getState().nodes.find((n) => n.id === "v")!;
-    const id = placeTranscript("t", video, { language: "en", languageProb: 0.98, durationSec: 8, model: "large-v3", device: "cpu", vocalsSeparated: true, words: WORDS, segments: [] });
+    const id = placeTranscript("t", video, { language: "en", languageProb: 0.98, durationSec: 8, model: "parakeet", device: "cuda", vocalsSeparated: true, words: WORDS, segments: [] }, "C:/clips/clip.srt");
     const card = canvasStore.getState().nodes.find((n) => n.id === id)!;
     expect(card.type).toBe("py.transcript");
     expect(card.position).toEqual({ x: 400 + 300 + 60, y: 10 }); // the transcriber's declared 300 px box (the store re-derived the stored 280)
-    expect(card.data).not.toHaveProperty("status"); // S7: the mirrored handle makes it ready, never a constant word
-    expect(card.data).toMatchObject({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920, name: "clip · words", sourceNodeId: "v", language: "en", vocalsSeparated: true });
+    expect(card.data).not.toHaveProperty("status"); // S7: never a status word
+    for (const k of ["blobKey", "posterKey", "path", "avgColor"]) expect(card.data, k).not.toHaveProperty(k); // the video's media stays on the video
+    expect(card.data).toMatchObject({ name: "clip · captions", sourceNodeId: "v", language: "en", model: "parakeet", vocalsSeparated: true, srtPath: "C:/clips/clip.srt", durationSec: 8 });
+    expect([card.width, card.height]).toEqual([300, 200]);
     expect((card.data as { words: Word[] }).words).toHaveLength(3);
     expect(canvasStore.getState().edges.find((e) => e.target === id)).toMatchObject({ source: "t", sourceHandle: "out", targetHandle: "in", data: { kind: "result", deletable: false } });
     const got = await bus.dispatch("py.getTranscript", { nodeId: id });
