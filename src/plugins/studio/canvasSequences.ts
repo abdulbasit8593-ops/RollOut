@@ -15,6 +15,7 @@ import { newId } from "../../utils/ids";
 import { effectiveSpeed, effectiveTrim, clipDuration as cardDuration } from "../../media/editSchema";
 import { docDuration, mainTrack, type Clip, type CompoundContent, type TimelineDoc, type Track } from "./timeline/model";
 import { addClip, createDoc, type ClipInput } from "./timeline/ops";
+import { adjustOf, isIdentity } from "../../media/grade/schema";
 
 const KEY = "bcv:canvas-timeline";
 
@@ -56,7 +57,7 @@ export interface CardLike {
 
 /** the card as a clip: its bytes by handle, its trim as the source window, its speed, its poster and name */
 export function clipInputOfCard(card: CardLike): ClipInput | null {
-  const d = card.data as { name?: string; posterKey?: string; blobKey?: string; path?: string; ephemeral?: boolean; durationSec?: number; mediaDurationSec?: number; trim?: { inSec: number; outSec: number }; speed?: number };
+  const d = card.data as { name?: string; posterKey?: string; blobKey?: string; path?: string; ephemeral?: boolean; durationSec?: number; mediaDurationSec?: number; trim?: { inSec: number; outSec: number }; speed?: number; adjust?: unknown };
   const handle = handleOf(d);
   if (!handle) return null;
   const duration = cardDuration(d) ?? undefined;
@@ -76,6 +77,11 @@ export function clipInputOfCard(card: CardLike): ClipInput | null {
     if (Number.isFinite(trim.outSec)) input.outSec = trim.outSec;
   }
   if (card.type === "genVideo") input.requested = true;
+  // 2026-10-11: the card's grade comes along, as its trim and speed do (identity or malformed = none)
+  if (d.adjust !== undefined) {
+    const a = adjustOf(d.adjust);
+    if (!isIdentity(a)) input.adjust = a;
+  }
   return input;
 }
 

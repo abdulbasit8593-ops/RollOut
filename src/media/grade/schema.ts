@@ -82,6 +82,8 @@ export const LightnessSchema = z
   })
   .describe("tone controls, in the order they are applied after exposure");
 
+const FEATHER_DESCRIBE = "Feather: softens the frame's edges to transparent — a soft border that fades out, the way a masked clip's feather does in CapCut; at 100 the band is a quarter of the short side (a spatial pass; in the Studio the layer beneath shows through)";
+
 export const EffectsSchema = z
   .object({
     sharpen: unipolar("effects", "sharpen", "Sharpen", "Sharpen: an unsharp mask on fine detail (a spatial pass, not in the LUT)"),
@@ -89,6 +91,8 @@ export const EffectsSchema = z
     particles: unipolar("effects", "particles", "Particles", "Particles: film-grain noise (a spatial pass)"),
     fade: unipolar("effects", "fade", "Fade", "Fade: lifts the blacks toward gray for a washed, filmic look"),
     vignette: bipolar("effects", "vignette", "Vignette", "Vignette: darkens (positive) or lightens (negative) the corners (a spatial pass)"),
+    // 2026-10-11: a stored grade from before this knob has no `feather` — it reads 0 (the bytes stay as they are until the next write)
+    feather: unipolar("effects", "feather", "Feather", FEATHER_DESCRIBE).default(0).describe(FEATHER_DESCRIBE),
   })
   .describe("finishing effects; the unipolar ones start at the left");
 
@@ -148,7 +152,7 @@ export function defaultAdjust(): AdjustParams {
     enabled: true,
     color: { temp: 0, tint: 0, saturation: 0 },
     lightness: { exposure: 0, contrast: 0, highlight: 0, shadow: 0, whites: 0, blacks: 0, brilliance: 0 },
-    effects: { sharpen: 0, clarity: 0, particles: 0, fade: 0, vignette: 0 },
+    effects: { sharpen: 0, clarity: 0, particles: 0, fade: 0, vignette: 0, feather: 0 },
     hsl: { enabled: false, ranges: Object.fromEntries(RANGE_NAMES.map((n) => [n, zeroRange()])) as Record<RangeName, HslRange> },
     lut: { id: null, intensity: 100 },
   };
@@ -213,9 +217,9 @@ export function isEffective(a: AdjustParams): boolean {
   return a.hsl.enabled && RANGE_NAMES.some((n) => !zero(a.hsl.ranges[n]));
 }
 
-/** the spatial passes are separate from the LUT — the renderer skips them when all four are 0 */
+/** the spatial passes are separate from the LUT — the renderer skips them when all five are 0 (fade lives in the LUT) */
 export function hasSpatial(a: AdjustParams): boolean {
-  return a.enabled && (a.effects.sharpen !== 0 || a.effects.clarity !== 0 || a.effects.particles !== 0 || a.effects.vignette !== 0);
+  return a.enabled && (a.effects.sharpen !== 0 || a.effects.clarity !== 0 || a.effects.particles !== 0 || a.effects.vignette !== 0 || a.effects.feather !== 0);
 }
 
 /**

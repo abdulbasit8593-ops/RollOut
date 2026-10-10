@@ -63,11 +63,17 @@ export function useGradeOverlay(opts: {
       return;
     }
     let stopped = false;
+    // the feather fades the canvas's edges to transparent (2026-10-11): the element under it must not show through, so it hides
+    // while the overlay shows one of its frames and is restored whenever the overlay goes dark (another lessee, a lost context, unmount)
+    const showElement = (shown: boolean) => {
+      el.style.visibility = shown ? "" : "hidden";
+    };
     const attach = () => {
       r.claim(token);
       // the canvas still shows the PREVIOUS owner's frame (the front buffer survives re-parenting) — keep it
       // invisible until the first successful draw of THIS source (review R1)
       r.canvas.style.visibility = "hidden";
+      showElement(true);
       if (r.canvas.parentElement !== slot) slot.appendChild(r.canvas);
       r.setGrade(gradeRef.current);
       setState(r.available ? "on" : "lost");
@@ -78,7 +84,10 @@ export function useGradeOverlay(opts: {
       const [sw, sh] = sourceSize(el);
       if (!sw || !sh) return;
       const [w, h] = fitSize(sw, sh);
-      if (r.draw(el, w, h)) r.canvas.style.visibility = "visible";
+      if (r.draw(el, w, h)) {
+        r.canvas.style.visibility = "visible";
+        showElement(false);
+      }
     };
     drawRef.current = draw;
     attach();
@@ -123,12 +132,16 @@ export function useGradeOverlay(opts: {
         if (r.available) {
           r.setGrade(gradeRef.current);
           draw();
-        } else r.canvas.style.visibility = "hidden"; // a lost context paints nothing sensible
+        } else {
+          r.canvas.style.visibility = "hidden"; // a lost context paints nothing sensible
+          showElement(true);
+        }
       } else if (r.owner === null) {
         attach(); // the other surface let go — take the canvas back
         draw();
       } else {
         setState("off"); // someone else holds it (the fullscreen viewer) — go dark until they release
+        showElement(true);
       }
     });
     return () => {
@@ -141,6 +154,7 @@ export function useGradeOverlay(opts: {
         pendingBake.current = 0;
       }
       r.canvas.style.visibility = "hidden"; // the next owner reveals it after its own first draw
+      showElement(true);
       r.release(token);
       if (r.canvas.parentElement === slot) slot.removeChild(r.canvas);
     };

@@ -37,7 +37,7 @@ describe("gradeEdit", () => {
     expect(hslPatch("blue", "saturation", -40)).toEqual({ hsl: { ranges: { blue: { saturation: -40 } } } });
     expect(AdjustPatchSchema.safeParse(hslPatch("blue", "saturation", -40)).success).toBe(true);
     for (const m of PARAMS) expect(AdjustPatchSchema.safeParse(patchAt(m.path, m.max)).success, m.path).toBe(true);
-    expect(PARAMS.length).toBe(15); // 3 colour + 7 lightness + 5 effects (ref-03)
+    expect(PARAMS.length).toBe(16); // 3 colour + 7 lightness + 6 effects (ref-03 + the feather, 2026-10-11)
     expect(() => patchAt("temp", 1)).toThrow();
     const g = withPatch(defaultAdjust(), patchAt("color.temp", 20));
     expect(g.color.temp).toBe(20);

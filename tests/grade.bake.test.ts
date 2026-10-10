@@ -102,6 +102,11 @@ describe("bakeLut / gradePixel", () => {
     expect(g.spatial[0].args).toMatch(/luma_amount=0\.750/);
     expect(g.spatial[1].args).toMatch(/mode=backward/);
     expect(toExportFilterGraph(defaultAdjust()).spatial).toEqual([]);
+    // the feather: an alpha border through geq, its band a fraction of the short side (near-identical to the shader's eased ramp)
+    const f = toExportFilterGraph(grade({ effects: { feather: 40 } }));
+    expect(f.spatial.map((s) => [s.filter, s.source, s.amount])).toEqual([["geq", "feather", 40]]);
+    expect(f.spatial[0].args).toContain("format=rgba,geq=a=");
+    expect(f.spatial[0].args).toContain("0.1000*min(W,H)");
   });
 
   it("bake budget: a full 33³ bake with HSL on — logged, never failed", () => {

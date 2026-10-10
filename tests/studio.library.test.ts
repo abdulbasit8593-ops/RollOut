@@ -9,7 +9,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create } from "zustand";
 import type { LibraryItem } from "../src/kernel/protocol/libraryTypes";
 import { setLibraryAccess, type LibraryStoreView } from "../src/state/libraryAccess";
-import { clipsFromPool, ensureLibraryEntries, isLibraryId, libraryEntriesOf, libraryEntryOf, libraryIdOf, libraryPoolEntry, LIBRARY_PREFIX, useStudio } from "../src/plugins/studio/store";
+import { clipInputOf, clipsFromPool, ensureLibraryEntries, isLibraryId, libraryEntriesOf, libraryEntryOf, libraryIdOf, libraryPoolEntry, LIBRARY_PREFIX, useStudio } from "../src/plugins/studio/store";
+import { clipInputOfCard } from "../src/plugins/studio/canvasSequences";
+import { buildClip } from "../src/plugins/studio/timeline/ops";
+import { readyVideoPool } from "../src/kernel/media/pool";
+import { defaultAdjust, mergeAdjust } from "../src/media/grade/schema";
 
 const item = (id: string, extra: Partial<LibraryItem>): LibraryItem => ({ id, hash: id, size: 1, locations: [], name: id, description: "", categories: [], tags: [], stars: 0, color: null, addedAt: 0, updatedAt: 0, ...extra });
 
@@ -79,6 +83,28 @@ describe("library:<id> in the Studio", () => {
         expect(String((err as { detail?: string }).detail)).toContain("library.list");
       }
     }
+  });
+
+  it("a card's grade travels into the cut (the pool entry carries node.data.adjust; clipInputOf / clipInputOfCard parse it; identity or malformed = no grade)", () => {
+    const graded = mergeAdjust(defaultAdjust(), { effects: { feather: 30, vignette: 10 } });
+    const nodes = [
+      { id: "g", type: "genVideo", data: { blobKey: "genvid:g", name: "graded", durationSec: 5, adjust: graded } },
+      { id: "i", type: "genVideo", data: { blobKey: "genvid:i", name: "identity", durationSec: 5, adjust: defaultAdjust() } },
+      { id: "m", type: "genVideo", data: { blobKey: "genvid:m", name: "malformed", durationSec: 5, adjust: { effects: "no" } } },
+      { id: "n", type: "genVideo", data: { blobKey: "genvid:n", name: "none", durationSec: 5 } },
+    ];
+    const pool = readyVideoPool(nodes as never);
+    expect(pool.map((e) => [e.nodeId, e.adjust !== undefined])).toEqual([["g", true], ["i", true], ["m", true], ["n", false]]);
+    const inputs = pool.map(clipInputOf);
+    expect(inputs[0].adjust).toEqual(graded);
+    expect(inputs[1].adjust).toBeUndefined();
+    expect(inputs[2].adjust).toBeUndefined();
+    expect(inputs[3].adjust).toBeUndefined();
+    expect(buildClip(inputs[0]).adjust).toEqual(graded);
+    expect(buildClip(inputs[1]).adjust).toBeUndefined();
+    // the strip's copy of a card carries it the same way
+    expect(clipInputOfCard(nodes[0] as never)?.adjust).toEqual(graded);
+    expect(clipInputOfCard(nodes[1] as never)?.adjust).toBeUndefined();
   });
 
   it("a Library tile's selection survives a pool refresh (the pool prunes only its own ids)", () => {

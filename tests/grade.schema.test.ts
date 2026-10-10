@@ -59,7 +59,7 @@ describe("AdjustSchema", () => {
     expect(DEFAULT_ADJUST.lut).toEqual({ id: null, intensity: 100 });
   });
 
-  it("the UI metadata mirrors the schema: 15 Basic params in three groups, ref-03's polarity, gradients where the eye needs them", () => {
+  it("the UI metadata mirrors the schema: 16 Basic params in three groups, ref-03's polarity, gradients where the eye needs them", () => {
     expect(PARAMS.map((p) => p.path)).toEqual([
       "color.temp",
       "color.tint",
@@ -76,9 +76,10 @@ describe("AdjustSchema", () => {
       "effects.particles",
       "effects.fade",
       "effects.vignette",
+      "effects.feather",
     ]);
     expect(paramsOf("color").map((p) => p.key)).toEqual(["temp", "tint", "saturation"]);
-    expect(paramsOf("effects").filter((p) => !p.bipolar).map((p) => p.key)).toEqual(["sharpen", "clarity", "particles", "fade"]);
+    expect(paramsOf("effects").filter((p) => !p.bipolar).map((p) => p.key)).toEqual(["sharpen", "clarity", "particles", "fade", "feather"]);
     expect(PARAMS.find((p) => p.path === "effects.vignette")?.bipolar).toBe(true);
     for (const p of PARAMS) {
       expect(p.def).toBe(0);
@@ -118,6 +119,12 @@ describe("AdjustSchema", () => {
     expect(isEffective(mergeAdjust(base, { hsl: { enabled: false, ranges: { red: { hue: 50 } } } }))).toBe(false); // HSL bypassed
     expect(hasSpatial(mergeAdjust(base, { effects: { sharpen: 30 } }))).toBe(true);
     expect(hasSpatial(mergeAdjust(base, { effects: { fade: 30 } }))).toBe(false); // fade is in the LUT
+    expect(hasSpatial(mergeAdjust(base, { effects: { feather: 10 } }))).toBe(true); // the feather is a spatial pass (an alpha border)
+    // a grade stored before the feather knob existed has no `feather` — it parses as 0, never as "malformed → identity"
+    const { effects: stored, ...rest } = defaultAdjust();
+    const { feather: _f, ...oldEffects } = stored;
+    const parsed = AdjustSchema.safeParse({ ...rest, effects: { ...oldEffects, vignette: 20 } });
+    expect(parsed.success && parsed.data.effects).toEqual({ ...oldEffects, vignette: 20, feather: 0 });
   });
 
   it("adjustHash changes with any value and is stable for equal grades", () => {

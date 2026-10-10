@@ -58,7 +58,9 @@ export function sourceSize(src: GradeSource): [number, number] {
   return [(src as { width: number }).width, (src as { height: number }).height];
 }
 
-const ATTRS: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" };
+// alpha: the feather fades the frame's edges to TRANSPARENT (2026-10-11) — the compositor and the overlay take the canvas as
+// straight RGBA (premultipliedAlpha stays false: the shader writes un-premultiplied colour and alpha)
+const ATTRS: WebGLContextAttributes = { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" };
 
 interface Pass {
   prog: WebGLProgram;
@@ -151,7 +153,7 @@ export class GradeRenderer {
     }
     try {
       this.lutPass = this.compile(gl, VERT, FRAG_LUT, ["u_src", "u_lut", "u_lutSize"]);
-      this.spatialPass = this.compile(gl, VERT, FRAG_SPATIAL, ["u_src", "u_texel", "u_sharpen", "u_clarity", "u_vignette", "u_particles", "u_seed"]);
+      this.spatialPass = this.compile(gl, VERT, FRAG_SPATIAL, ["u_src", "u_texel", "u_sharpen", "u_clarity", "u_vignette", "u_particles", "u_feather", "u_seed"]);
     } catch (e) {
       console.warn("[grade] shader compile failed — colour previews stay off", e);
       this.broken = true;
@@ -274,6 +276,7 @@ export class GradeRenderer {
     gl.uniform1f(u.u_clarity, a.effects.clarity / 100);
     gl.uniform1f(u.u_vignette, a.effects.vignette / 100);
     gl.uniform1f(u.u_particles, a.effects.particles / 100);
+    gl.uniform1f(u.u_feather, a.effects.feather / 100);
     gl.uniform1f(u.u_seed, target === null ? (this.frame % 1000) * 0.37 : 0); // grain moves on screen, is fixed in thumbnails
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

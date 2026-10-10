@@ -17,6 +17,7 @@ import type { PoolEntry } from "../../kernel/media/pool";
 import type { MediaHandle } from "../../kernel/protocol/media";
 import type { LibraryItem } from "../../kernel/protocol/libraryTypes";
 import { libraryAccess } from "../../state/libraryAccess";
+import { adjustOf, isIdentity } from "../../media/grade/schema";
 import { DEFAULT_MEDIA_VIEW, type MediaViewState } from "./mediaPane/model";
 import { buildCanvasSequence, compoundInputOf, isSeqId, isSequenceCardDoc, seqIdOf, sequenceOfCard, type CardLike } from "./canvasSequences";
 import { canvasStore } from "../../state/canvasStore";
@@ -34,6 +35,11 @@ export function clipInputOf(e: PoolEntry): ClipInput {
   const c: ClipInput = { kind: e.meta.kind === "audio" ? "audio" : e.meta.kind === "image" ? "image" : "video", handle: e.handle, nodeId: e.nodeId, name: e.name, requested: e.nodeType === "genVideo" }; // 2026-09-17: audio entries land as audio clips; 2026-09-18: images as image clips
   if (e.meta.posterKey) c.posterKey = e.meta.posterKey;
   if (e.meta.durationSec !== undefined) c.sourceDurationSec = e.meta.durationSec;
+  // 2026-10-11: the card's grade comes along (parsed by the schema; a malformed or identity grade is none) — graded B-rolls stay graded in the cut
+  if (e.adjust !== undefined) {
+    const a = adjustOf(e.adjust);
+    if (!isIdentity(a)) c.adjust = a;
+  }
   return c;
 }
 

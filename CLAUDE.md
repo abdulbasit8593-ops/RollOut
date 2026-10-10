@@ -126,7 +126,14 @@
   app-wide (getGradeRenderer(), leased via claim/release — never a second
   canvas/context; stats().gradeContexts must read 1); graded thumbnails are
   the in-memory LRU in src/media/grade/thumbs.ts (never the blob store,
-  I16); every grade VALUE control dispatches adjust.* (I18; the HSL tab's
+  I16; WebP since the feather); `effects.feather` (2026-10-11) is the fifth
+  spatial knob and the ONE that writes alpha — the renderer's canvas is
+  `alpha: true` / `premultipliedAlpha: false`, the shader writes straight
+  alpha, the overlay hides the media element under it while it shows a
+  frame, and a stored grade without `feather` parses as 0 (`.default(0)`,
+  never a migration); a card's grade TRAVELS into a Studio clip
+  (`PoolEntry.adjust` → `clipInputOf` / `clipInputOfCard` → `Clip.adjust`,
+  a snapshot like trim / speed); every grade VALUE control dispatches adjust.* (I18; the HSL tab's
   chosen range and armed eyedropper are view state) with the live value in
   useLiveEdit.adjust (I19; bakes coalesce to one per frame during a drag);
   SCHEMA_VERSION 8 is stamp-only. After FP1-4: the left dock (src/sidebar/)
@@ -188,6 +195,8 @@
   (the ONE exception, the owner's choice: `--port-active`, the media ports);
   @phosphor-icons/react is the second icon library (the chrome), lucide the
   long tail. After FP2-2: every Documents-tab action is a docs.* command
+  (`docs.moveLine` / `docs.splitGroup` since 2026-10-11 — the importer's one
+  BODY paragraph becomes scenes without deleting lines)
   (src/commands/defs/docs.ts; the store keeps no history → undo:"none");
   DocsView dispatches them — text fields commit via useDraft (pause / blur),
   never per keystroke; docs.delete / aiStructure / exportJson are UI-only.
@@ -596,7 +605,7 @@
   lives in `.canvas-stage-main`); the strip is the STUDIO's
   `CanvasTimelinePanel` showing an ordinary TimelineDoc tagged
   `origin { canvasId, nodeId? }` (`src/plugins/studio/canvasSequences.ts`:
-  a card's own sequence is a COPY taken on first open - trim / speed carried,
+  a card's own sequence is a COPY taken on first open - trim / speed / grade carried,
   the sound inside the video clip; free ones from the +); Ctrl+R =
   `studio.toggleCanvasTimeline` (the dock hides under the body class
   `has-canvas-timeline`);

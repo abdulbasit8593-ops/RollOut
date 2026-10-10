@@ -177,7 +177,7 @@ export async function renderGradedUrl(srcUrl: string, a: AdjustParams, edge: num
   const ctx = c.getContext("2d");
   if (!ctx) return null;
   ctx.putImageData(pixels, 0, 0);
-  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/jpeg", 0.9));
+  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/webp", 0.9)); // WebP: the feather's transparent edges survive (2026-10-11)
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
   urlCache.registerForeign(SCOPE, url, blob.size);

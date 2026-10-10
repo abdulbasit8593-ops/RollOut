@@ -150,6 +150,10 @@ interface DocsState {
   mergeLineUp: (docId: string, groupId: string, lineId: string) => void;
   mergeLineDown: (docId: string, groupId: string, lineId: string) => void;
   splitLine: (docId: string, groupId: string, lineId: string, offset: number) => void;
+  /** 2026-10-11: a line into another group at a position (the end when omitted) — everything on the line travels */
+  moveLine: (docId: string, lineId: string, toGroupId: string, index?: number) => void;
+  /** 2026-10-11: the lines from `atLineId` on become a NEW group of the same kind right after; returns its id (null = nothing to split) */
+  splitGroup: (docId: string, groupId: string, atLineId: string) => string | null;
   consumeCaret: () => { lineId: string; offset: number } | null;
   assignClip: (target: { lineId: string; markId: string }, clip: ClipRef | null) => void;
   setMidTab: (tab: "text" | "structure") => void;
@@ -466,6 +470,38 @@ export const useDocs = create<DocsState>((set, get) => {
       })),
 
     patchLine,
+
+    moveLine: (docId, lineId, toGroupId, index) =>
+      patchDoc(docId, (doc) => {
+        const line = doc.groups.flatMap((g) => g.lines).find((l) => l.id === lineId);
+        if (!line || !doc.groups.some((g) => g.id === toGroupId)) return doc;
+        const without = doc.groups.map((g) => ({ ...g, lines: g.lines.filter((l) => l.id !== lineId) }));
+        return {
+          ...doc,
+          groups: without.map((g) => {
+            if (g.id !== toGroupId) return g;
+            const lines = [...g.lines];
+            const at = index === undefined ? lines.length : Math.min(Math.max(0, index), lines.length);
+            lines.splice(at, 0, line);
+            return { ...g, lines };
+          }),
+        };
+      }),
+
+    splitGroup: (docId, groupId, atLineId) => {
+      let made: string | null = null;
+      patchDoc(docId, (doc) => {
+        const i = doc.groups.findIndex((g) => g.id === groupId);
+        if (i === -1) return doc;
+        const g = doc.groups[i];
+        const at = g.lines.findIndex((l) => l.id === atLineId);
+        if (at <= 0) return doc; // unknown, or the first line: the old group would be empty
+        const tail: DocGroup = { id: newId("grp"), kind: g.kind, lines: g.lines.slice(at) };
+        made = tail.id;
+        return { ...doc, groups: [...doc.groups.slice(0, i), { ...g, lines: g.lines.slice(0, at) }, tail, ...doc.groups.slice(i + 1)] };
+      });
+      return made;
+    },
 
     markBroll: (docId, lineId, start, end) => {
       let rejected = false;

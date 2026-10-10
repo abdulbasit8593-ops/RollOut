@@ -38,7 +38,7 @@ const EXPECTED = [
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",
   // FP2-2: the Documents tab as commands
   "docs.list", "docs.get", "docs.create", "docs.importText", "docs.rename", "docs.setWordRange", "docs.addGroup", "docs.deleteGroup",
-  "docs.addLine", "docs.deleteLine", "docs.setLineText", "docs.splitLine", "docs.mergeLine", "docs.markBroll", "docs.unmarkBroll", "docs.assignClip",
+  "docs.addLine", "docs.deleteLine", "docs.setLineText", "docs.splitLine", "docs.mergeLine", "docs.moveLine", "docs.splitGroup", "docs.markBroll", "docs.unmarkBroll", "docs.assignClip",
   "docs.setActiveBroll", "docs.setLineDuration", "docs.setLineModel", "docs.addExtra", "docs.removeExtra", "docs.addMasterPrompt", "docs.setMasterPrompt",
   "docs.deleteMasterPrompt", "docs.focusGroup", "docs.delete", "docs.aiStructure", "docs.exportJson",
   "history.undo", "history.redo", // FP2-4: the focused surface's undo

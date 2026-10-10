@@ -367,6 +367,49 @@ export function registerDocsCommands(bus: CommandBus): void {
     },
   );
 
+  // 2026-10-11 (the owner's MCP test): docs.importText puts the whole BODY into ONE paragraph, and nothing could move a line or
+  // cut a group — an agent had to delete and re-add lines (losing their marks) to make real paragraphs
+  reg(
+    bus,
+    {
+      name: "docs.moveLine",
+      title: "Move a line to another group",
+      description: "Move one line into another hook or paragraph (its B-roll marks, extras, frames and settings travel with it) at a position — the end of the group when omitted. With docs.splitGroup, this is how the one BODY paragraph docs.importText makes becomes real paragraphs.",
+      params: z.object({ docId, lineId, toGroupId: z.string().describe("the hook or paragraph it moves to (docs.get lists the group ids)"), index: z.number().int().min(0).optional().describe("position in the target group (0 = first); the end when omitted") }),
+      result: z.object({ groupId: z.string(), index: z.number().describe("where the line landed") }),
+      ...base,
+    },
+    async ({ docId: id, lineId: lid, toGroupId, index }) => {
+      const doc = await resolveDoc(id);
+      findLine(doc, lid);
+      findGroup(doc, toGroupId);
+      useDocs.getState().moveLine(doc.id, lid, toGroupId, index);
+      return { groupId: toGroupId, index: findGroup(fresh(doc), toGroupId).lines.findIndex((l) => l.id === lid) };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "docs.splitGroup",
+      title: "Split a hook or paragraph",
+      description: "Cut a group in two before a line: that line and every line after it form a NEW group of the same kind, placed right after the old one. The way to turn the one BODY paragraph docs.importText makes into several paragraphs (each a scene of 2–4 lines, say).",
+      params: z.object({ docId, groupId, atLineId: z.string().describe("the line that starts the new group (docs.get lists the line ids)") }),
+      result: z.object({ groupId: z.string().describe("the new group's id"), lines: z.number().describe("lines it took") }),
+      ...base,
+    },
+    async ({ docId: id, groupId: gid, atLineId }) => {
+      const doc = await resolveDoc(id);
+      const group = findGroup(doc, gid);
+      const at = group.lines.findIndex((l) => l.id === atLineId);
+      if (at === -1) throw new KernelError("NOT_FOUND", `Group "${gid}" has no line "${atLineId}".`, "docs.get lists each group's lines.");
+      if (at === 0) throw new KernelError("BAD_PARAMS", "That is the group's first line — the old group would be empty.", "Name the second line or a later one; docs.moveLine moves a single line.");
+      const made = useDocs.getState().splitGroup(doc.id, gid, atLineId);
+      if (!made) throw new KernelError("INTERNAL", "The group was not split.", "");
+      return { groupId: made, lines: group.lines.length - at };
+    },
+  );
+
   reg(
     bus,
     {

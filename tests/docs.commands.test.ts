@@ -67,6 +67,36 @@ describe("an agent writes a script through docs.*", () => {
     expect(after.groups[0].lines[0].brolls).toHaveLength(1);
   });
 
+  it("splitGroup cuts a paragraph before a line into a new group of the same kind; moveLine carries a line (marks and all) into another group at a position — with honest codes (2026-10-11)", async () => {
+    const list = await ok<{ docId: string }[]>("docs.list", {});
+    const docId = list[0].docId;
+    const { groupId } = await ok<{ groupId: string }>("docs.addGroup", { docId, kind: "paragraph" });
+    const ids: string[] = [];
+    for (const text of ["one scene opens", "two keeps going", "three turns", "four ends"]) ids.push((await ok<{ lineId: string }>("docs.addLine", { docId, groupId, text })).lineId);
+    await ok("docs.markBroll", { docId, lineId: ids[2], text: "turns" });
+    expect((await fail("docs.splitGroup", { docId, groupId, atLineId: ids[0] })).code).toBe("BAD_PARAMS"); // the first line: the old group would be empty
+    expect((await fail("docs.splitGroup", { docId, groupId, atLineId: "line_nope" })).code).toBe("NOT_FOUND");
+    const split = await ok<{ groupId: string; lines: number }>("docs.splitGroup", { docId, groupId, atLineId: ids[2] });
+    expect(split.lines).toBe(2);
+    let doc = await ok<{ groups: { id: string; kind: string; lines: { id: string; text: string; brolls: unknown[] }[] }[] }>("docs.get", { docId });
+    const gi = doc.groups.findIndex((g) => g.id === groupId);
+    expect(doc.groups[gi].lines.map((l) => l.text)).toEqual(["one scene opens", "two keeps going"]);
+    expect(doc.groups[gi + 1]).toMatchObject({ id: split.groupId, kind: "paragraph" }); // right after the old one, the same kind
+    expect(doc.groups[gi + 1].lines.map((l) => l.text)).toEqual(["three turns", "four ends"]);
+    expect(doc.groups[gi + 1].lines[0].brolls).toHaveLength(1); // the mark travelled
+    expect((await fail("docs.moveLine", { docId, lineId: ids[3], toGroupId: "grp_nope" })).code).toBe("NOT_FOUND");
+    const moved = await ok<{ groupId: string; index: number }>("docs.moveLine", { docId, lineId: ids[3], toGroupId: groupId, index: 0 });
+    expect(moved).toEqual({ groupId, index: 0 });
+    const toEnd = await ok<{ groupId: string; index: number }>("docs.moveLine", { docId, lineId: ids[2], toGroupId: groupId });
+    expect(toEnd.index).toBe(3);
+    doc = await ok("docs.get", { docId });
+    expect(doc.groups[gi].lines.map((l) => l.text)).toEqual(["four ends", "one scene opens", "two keeps going", "three turns"]);
+    expect(doc.groups[gi].lines[3].brolls).toHaveLength(1);
+    expect(doc.groups[gi + 1].lines).toEqual([]); // the new group is empty now (docs.deleteGroup removes it)
+    await ok("docs.deleteGroup", { docId, groupId: split.groupId });
+    await ok("docs.deleteGroup", { docId, groupId });
+  });
+
   it("text, split, merge, duration, model, extras, master prompts, rename, word range — with honest codes", async () => {
     const list = await ok<{ docId: string }[]>("docs.list", {});
     const docId = list[0].docId;

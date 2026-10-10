@@ -54,6 +54,7 @@ uniform float u_sharpen;
 uniform float u_clarity;
 uniform float u_vignette;
 uniform float u_particles;
+uniform float u_feather;
 uniform float u_seed;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + u_seed) * 43758.5453); }
@@ -86,6 +87,14 @@ void main() {
     float n = hash(floor(v_uv / u_texel)) - 0.5;
     res += n * u_particles * 0.25;
   }
-  o_color = vec4(clamp(res, 0.0, 1.0), 1.0);
+  // feather: the distance to each edge in pixels, faded over a band of u_feather x a quarter of the short side —
+  // straight (un-premultiplied) alpha, the canvas's own convention; the two axis ramps multiply, so a corner rounds
+  float alpha = 1.0;
+  if (u_feather > 0.0) {
+    vec2 px = min(v_uv, 1.0 - v_uv) / u_texel;
+    float band = max(1.0, u_feather * 0.25 * min(1.0 / u_texel.x, 1.0 / u_texel.y));
+    alpha = smoothstep(0.0, band, px.x) * smoothstep(0.0, band, px.y);
+  }
+  o_color = vec4(clamp(res, 0.0, 1.0), alpha);
 }
 `;

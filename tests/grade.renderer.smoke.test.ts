@@ -2,7 +2,7 @@
  * FP1-3 — the renderer's DOM-free parts, pinned in Node: the drawing-buffer
  * fit, the LUT LRU (bake once per hash, eight entries), the stats plumbing
  * into the media service (the Processes card's line and I17's context count),
- * the shader contract (a 3D LUT with the half-texel offset; the four spatial
+ * the shader contract (a 3D LUT with the half-texel offset; the five spatial
  * knobs), and the headless answer of getGradeRenderer(). The GL path itself
  * runs only where WebGL2 exists (skipped here, with the reason in its title).
  */
@@ -71,12 +71,13 @@ describe("stats plumbing", () => {
 });
 
 describe("the shader contract", () => {
-  it("the LUT pass samples a 3D texture with the half-texel offset; the spatial pass carries the four knobs; #version leads each source", () => {
+  it("the LUT pass samples a 3D texture with the half-texel offset; the spatial pass carries the five knobs and writes straight alpha; #version leads each source", () => {
     for (const src of [VERT, FRAG_LUT, FRAG_SPATIAL]) expect(src.startsWith("#version 300 es\n")).toBe(true);
     expect(FRAG_LUT).toContain("uniform sampler3D u_lut");
     expect(FRAG_LUT).toContain("precision highp sampler3D");
     expect(FRAG_LUT).toContain("rgb * ((u_lutSize - 1.0) / u_lutSize) + 0.5 / u_lutSize");
-    for (const u of ["u_sharpen", "u_clarity", "u_vignette", "u_particles", "u_texel", "u_seed"]) expect(FRAG_SPATIAL).toContain(`uniform ${u === "u_texel" ? "vec2" : "float"} ${u}`);
+    for (const u of ["u_sharpen", "u_clarity", "u_vignette", "u_particles", "u_feather", "u_texel", "u_seed"]) expect(FRAG_SPATIAL).toContain(`uniform ${u === "u_texel" ? "vec2" : "float"} ${u}`);
+    expect(FRAG_SPATIAL).toContain("o_color = vec4(clamp(res, 0.0, 1.0), alpha);"); // the feather's transparency rides the alpha channel
     expect(VERT).toContain("gl_VertexID"); // no vertex buffers — one quad from the vertex id
   });
 });
@@ -87,7 +88,7 @@ describe("the overlay hook in the source", () => {
   it("keeps the parked canvas invisible until the first draw of THIS source (review R1), coalesces bakes per frame, and reports a lost context as lost, not missing", () => {
     const src = HOOK_SRC["/src/media/grade/useGradeOverlay.ts"];
     expect(src).toContain('r.canvas.style.visibility = "hidden"');
-    expect(src).toContain('if (r.draw(el, w, h)) r.canvas.style.visibility = "visible"');
+    expect(src).toContain('if (r.draw(el, w, h)) {\n        r.canvas.style.visibility = "visible";\n        showElement(false);'); // and the element under it hides (the feather's transparent edge must not show the raw frame)
     expect(src).toContain("requestAnimationFrame(() => {"); // one bake + paint per frame during a drag
     expect(src).toContain('setState(r.available ? "on" : "lost")');
   });

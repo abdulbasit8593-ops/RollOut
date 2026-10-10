@@ -25,7 +25,7 @@
  */
 import type { z } from "zod";
 import type { MediaHandle } from "../../../kernel/protocol/media";
-import { AdjustPatchSchema, AdjustSchema, adjustOf, isDefaultAdjust, mergeAdjust, type AdjustPatch } from "../../../media/grade/schema";
+import { AdjustPatchSchema, AdjustSchema, adjustOf, isDefaultAdjust, isIdentity, mergeAdjust, type AdjustParams, type AdjustPatch } from "../../../media/grade/schema";
 import { newId } from "../../../utils/ids";
 import {
   CropSchema,
@@ -532,6 +532,8 @@ export interface ClipInput {
   opacity?: number;
   transform?: Partial<Transform>;
   text?: Partial<TextStyle>;
+  /** 2026-10-11: the clip's colour grade from the start (a graded card joins a cut graded); identity = none */
+  adjust?: AdjustParams;
   /** 2026-09-17: a compound clip's nested tracks (a canvas sequence dropped onto a timeline) */
   compound?: CompoundContent;
   /** the canvas sequence a compound came from, for "reveal" */
@@ -586,6 +588,7 @@ export function buildClip(input: ClipInput): Clip {
     text,
     enabled: true,
     keyframes: [],
+    adjust: input.adjust && !isIdentity(input.adjust) ? input.adjust : undefined,
     compound: input.compound,
     ...(input.linkedSequenceId ? { linkedSequenceId: input.linkedSequenceId, linkedAt: input.linkedAt ?? 0 } : {}),
   });

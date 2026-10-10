@@ -236,6 +236,8 @@ The Documents tab as commands (every one `undo: none` — the docs store keeps n
 | `docs.setLineText` | `docId?` `lineId` `text` | none | projectOpen | yes | Replace the text of a line; its B-roll marks are re-found by their words. |
 | `docs.splitLine` | `docId?` `lineId` `offset` | none | projectOpen | yes | Cut a line in two at a character offset (Enter in the editor). |
 | `docs.mergeLine` | `docId?` `lineId` `direction` | none | projectOpen | yes | Join a line with the previous (up) or the next (down) one. |
+| `docs.moveLine` | `docId?` `lineId` `toGroupId` `index?` | none | projectOpen | yes | Move one line into another hook or paragraph (its B-roll marks, extras, frames and settings travel with it) at a position — the end of the group when omitted. With docs.splitGroup, this is how the one BODY paragraph docs.importText makes becomes real paragraphs. |
+| `docs.splitGroup` | `docId?` `groupId` `atLineId` | none | projectOpen | yes | Cut a group in two before a line: that line and every line after it form a NEW group of the same kind, placed right after the old one. The way to turn the one BODY paragraph docs.importText makes into several paragraphs (each a scene of 2–4 lines, say). |
 | `docs.markBroll` | `docId?` `lineId` `text?` `occurrence?` `start?` `end?` | none | projectOpen | yes | Highlight a stretch of a line as a B-roll — name the TEXT or give offsets; refuses an overlap. |
 | `docs.unmarkBroll` | `docId?` `lineId` `markId` | none | projectOpen | yes | Un-highlight a B-roll mark (its assigned clip goes with it). |
 | `docs.assignClip` | `docId?` `lineId` `markId` `itemId` | none | projectOpen | yes | Attach a Library item (by id) to a B-roll mark; null clears it. |
@@ -314,7 +316,7 @@ The Documents tab as commands (every one `undo: none` — the docs store keeps n
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `adjust.set` | `nodeId` `patch` | internal | canvasOpen | yes | Change a media node's colour grade with a deep-partial patch: color (temp, tint, saturation), lightness (exposure, contrast, highlight, shadow, whites, blacks, brilliance), effects (sharpen, clarity, particles, fade, vignette), hsl.ranges.{red\|orange\|yellow\|green\|teal\|blue\|purple\|magenta}.{hue,saturation,brightness}, the enabled flags. Every value is -100…100 (unipolar effects 0…100); 0 = as shot. One undo step per real change; a grade equal to the default (all zeros, enabled, HSL off) is stored as nothing; the preview and (later) export apply the same baked LUT. |
+| `adjust.set` | `nodeId` `patch` | internal | canvasOpen | yes | Change a media node's colour grade with a deep-partial patch: color (temp, tint, saturation), lightness (exposure, contrast, highlight, shadow, whites, blacks, brilliance), effects (sharpen, clarity, particles, fade, vignette, feather — a soft transparent border), hsl.ranges.{red\|orange\|yellow\|green\|teal\|blue\|purple\|magenta}.{hue,saturation,brightness}, the enabled flags. Every value is -100…100 (unipolar effects 0…100); 0 = as shot. One undo step per real change; a grade equal to the default (all zeros, enabled, HSL off) is stored as nothing; the preview and (later) export apply the same baked LUT. |
 | `adjust.reset` | `nodeId` `group?` | internal | canvasOpen | yes | Reset a media node's grade: one group (color, lightness, effects, hsl — its enable flag is kept) or everything (all, the default). One undo step. |
 | `adjust.setEnabled` | `nodeId` `section` `enabled` | internal | canvasOpen | yes | Turn the Adjust section or the HSL section on or off without losing its values (the CapCut-style checkbox). One undo step. |
 | `adjust.copy` | `nodeId` `paths?` | none | canvasOpen | yes | Remember a media node's grade (identity counts) so adjust.paste can apply it to other nodes — the WHOLE grade, or with `paths` only those parameters (color.temp, lightness.exposure, effects.vignette, hsl.ranges.blue.hue …; several copies add up). Session-only; nothing changes. |
@@ -505,4 +507,4 @@ A recipe is a saved sequence of commands. `{{param}}` placeholders fill from `pa
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_152 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_154 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._

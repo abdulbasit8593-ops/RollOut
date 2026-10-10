@@ -466,7 +466,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 - **source tag** — Who dispatched a command: `ui`, `keyboard`, `agent`, `plugin` or `system`; `agent` shows the ⚡ badge. ([04](04-the-kernel.md))
 - **span (perf)** — A named duration the sampler keeps; `debug.perf` lists the slowest of the last ten seconds. ([17](17-agents-and-automation.md))
 - **Span** — A named duration recorded with `perf.span(label, ms)`; the HUD lists the worst per name over ten seconds. ([15](15-settings-terminal-processes-docs-hub-and-the-debug-hud.md))
-- **spatial pass** — The second shader pass for effects that need neighbouring pixels (sharpen, clarity, vignette, particles) ([09](09-the-media-pipeline.md))
+- **spatial pass** — The second shader pass for effects that need neighbouring pixels or their place in the frame (sharpen, clarity, vignette, particles, feather) ([09](09-the-media-pipeline.md))
 - **SRT** — SubRip subtitle text; the transcription writes two files beside the video — the captions `.srt` and the word-by-word `.words.srt` — `py.transcriptSrt` renders either (`words: true`), `py.exportSrt` saves a copy. ([12](12-local-models.md))
 - **stable props** — The React Flow binding rule: nodes, edges, nodeTypes, `RF_STATIC` and one memoised tool object. ([06](06-the-canvas.md))
 - **Stale ticker** — The 15 s timer that refreshes stall flags; it exists only while a run is active. ([15](15-settings-terminal-processes-docs-hub-and-the-debug-hud.md))

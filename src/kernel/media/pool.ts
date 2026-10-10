@@ -34,6 +34,8 @@ export interface PoolEntry {
   name: string;
   handle: MediaHandle;
   meta: MediaMeta;
+  /** the card's colour grade as stored (`node.data.adjust`, unvalidated — the Studio parses it with the grade schema), so a graded card joins a cut graded (2026-10-11) */
+  adjust?: unknown;
 }
 
 interface VideoData {
@@ -50,6 +52,7 @@ interface VideoData {
   contentHash?: string;
   tags?: string[];
   categories?: string[];
+  adjust?: unknown;
 }
 
 /** The media facts a card carries (data about the bytes — never a lifecycle word). */
@@ -123,7 +126,7 @@ export function readyVideoPool(nodes: readonly PoolNode[]): PoolEntry[] {
     if (d.contentHash) meta.contentHash = d.contentHash;
     if (Array.isArray(d.tags) && d.tags.length) meta.tags = d.tags.filter((t): t is string => typeof t === "string");
     if (Array.isArray(d.categories) && d.categories.length) meta.categories = d.categories.filter((c): c is string => typeof c === "string");
-    out.push({ nodeId: n.id, nodeType: n.type ?? "unknown", name: d.name ?? n.id, handle, meta });
+    out.push({ nodeId: n.id, nodeType: n.type ?? "unknown", name: d.name ?? n.id, handle, meta, ...(d.adjust && typeof d.adjust === "object" ? { adjust: d.adjust } : {}) });
   }
   return out;
 }
