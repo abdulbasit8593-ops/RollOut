@@ -41,7 +41,17 @@
   (`src/kernel/agent/bridge.ts`) gets its transport INJECTED — src/kernel may
   import neither @tauri-apps nor src/platform; agent READS bypass dispatch (no
   action-log spam), agent MUTATIONS dispatch with source:"agent" (the ⚡ badge)
-  and non-agentVisible commands are FORBIDDEN at the tool layer too; recipes live
+  and non-agentVisible commands are FORBIDDEN at the tool layer too; `get_state`,
+  `list_commands`, `describe_command` and `dispatch` are UNGUARDED — `dispatch`
+  lets only an `availableWhen: "always"` command through on the gate
+  (`project.list` / `create` / `enter`; the blanket guard once refused the very
+  `project.enter` its error named, 2026-10-11); a command that creates cards
+  RETURNS their ids (`gen.newGeneratorFrom` → genId, `gen.spawn*` → genIds,
+  `canvas.pasteGraph` → nodeIds + edgeIds, `library.sendNodeToLibrary` →
+  itemId — never make an agent diff the graph); a plugin type's `agent.dataKeys`
+  is its graph.get whitelist (core types keep `graphView.ts`'s); `gen.run` on an
+  executor card answers after `EXECUTOR_GRACE_MS` (a refusal still surfaces, the
+  run goes on — the gateway cuts a tool at 25 s); recipes live
   in `broll-kernel` v4 and `recipes.save` refuses `<secret>`-masked steps; any
   Rust-touching commit runs `cargo check && cargo clippy -- -D warnings &&
   cargo test` by hand (verify.sh runs them; the pre-commit hook stays JS-only).

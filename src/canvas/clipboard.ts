@@ -69,11 +69,12 @@ export function copySelection(scope: CopyScope = "nodes"): { copied: number; wor
   return { copied: scoped.size, workflow: closure.size };
 }
 
-/** Paste one of the captured readings with fresh ids at the given point. */
-export function pasteGraph(which: "selection" | "workflow", at: { x: number; y: number }): void {
-  if (!clip) return;
+/** Paste one of the captured readings with fresh ids at the given point; answers the new ids (the copied order) so a caller never diffs the graph. */
+export function pasteGraph(which: "selection" | "workflow", at: { x: number; y: number }): { nodeIds: string[]; edgeIds: string[] } {
+  const none = { nodeIds: [], edgeIds: [] };
+  if (!clip) return none;
   const src = clip[which];
-  if (src.nodes.length === 0) return;
+  if (src.nodes.length === 0) return none;
   const idMap = new Map(src.nodes.map((n) => [n.id, newId(n.type ?? "node")]));
 
   const minX = Math.min(...src.nodes.map((n) => n.position.x));
@@ -116,6 +117,7 @@ export function pasteGraph(which: "selection" | "workflow", at: { x: number; y: 
     { snapshot: false },
   );
   log("clipboard", `pasted ${nodes.length} node(s) (${which})`);
+  return { nodeIds: nodes.map((n) => n.id), edgeIds: edges.map((e) => e.id) };
 }
 
 /** Ctrl+V entry: pastes directly when both readings agree, else asks. */

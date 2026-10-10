@@ -327,18 +327,19 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.pasteGraph",
       title: "Paste",
-      description: "Paste the copied selection or its whole workflow at a flow position, with fresh ids.",
+      description: "Paste the copied selection or its whole workflow at a flow position, with fresh ids. Returns the new node and edge ids in the copied order (the clipboard survives a canvas switch, so this is how a card travels between canvases).",
       params: z.object({
         which: z.enum(["selection", "workflow"]).default("selection").describe("which reading of the clipboard"),
         at: PointSchema.optional().describe("top-left of the pasted group; default: the screen centre"),
       }),
+      result: z.object({ nodeIds: z.array(z.string()).describe("the pasted cards' new ids"), edgeIds: z.array(z.string()).describe("the pasted edges' new ids") }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ which, at }) => {
       if (!hasClipboard()) throw new KernelError("EMPTY_CLIPBOARD", "Nothing has been copied yet.", "Run canvas.copySelection first.");
-      pasteGraph(which, at ?? centerFlow());
+      return pasteGraph(which, at ?? centerFlow());
     },
   );
 
@@ -347,7 +348,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     {
       name: "canvas.setNodeParams",
       title: "Set node settings",
-      description: "Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. A changed note text is ONE undo step (the note commits once per typing pause); the settings are not undoable — matches the settings pills.",
+      description: "Change generator settings (model, aspect, batch, video model, mode, duration), a text label's text or a card's name — NOT the prompt: a generator's prompt is canvas.commitPrompt. A changed label text is ONE undo step (the label commits once per typing pause); the settings are not undoable — matches the settings pills.",
       params: z.object({ nodeIds: NodeIdsSchema, patch: GenParamsPatchSchema }),
       undo: "internal",
       availableWhen: "canvasOpen",

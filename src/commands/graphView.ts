@@ -25,6 +25,7 @@ import { LastRunSchema, type LastRun } from "../kernel/protocol/status";
 import type { RunView } from "../kernel/runs/runRegistry";
 import { statusUiFor } from "../canvas/status/statusUi";
 import { resolveNodeStatus } from "../canvas/status/useNodeStatus";
+import { getNodeType } from "../kernel/registry/nodeTypes";
 
 /** The live runs graph.get folds in (the app passes the run registry; omitted = no run is live). */
 export interface GraphRuns {
@@ -45,6 +46,13 @@ const WHITELIST: Record<string, readonly string[]> = {
 };
 
 const NO_RUNS: GraphRuns = { activeForNode: () => undefined };
+const NO_KEYS: readonly string[] = [];
+
+/** The data keys graph.get shows for a type: the core whitelist, else what the type's manifest declares (`agent.dataKeys` —
+ *  a Captions card showed `{}` to agents until its plugin could say which keys matter, 2026-10-11), else nothing. */
+export function agentDataKeys(type: string | undefined): readonly string[] {
+  return WHITELIST[type ?? ""] ?? getNodeType(type)?.agent.dataKeys ?? NO_KEYS;
+}
 
 /** the derived status fields of one node (empty for a node that shows no status and never ran) */
 function statusFields(n: Node, src: Record<string, unknown>, runs: GraphRuns): { status?: CompactGraph["nodes"][number]["status"]; lastRun?: LastRun; mediaReady?: boolean } {
@@ -87,7 +95,7 @@ export function compactGraph(
     viewport: meta.viewport ? { x: meta.viewport.x, y: meta.viewport.y, zoom: meta.viewport.zoom } : { x: 0, y: 0, zoom: 1 },
     nodes: nodes.map((n) => {
       const byId = nodeIndex(nodes);
-      const keep = WHITELIST[n.type ?? ""] ?? [];
+      const keep = agentDataKeys(n.type);
       const src = n.data as Record<string, unknown>;
       const data: Record<string, unknown> = {};
       for (const k of keep) if (src[k] !== undefined) data[k] = src[k];

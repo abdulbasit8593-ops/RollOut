@@ -132,7 +132,7 @@ export function createAgentBridge(opts: AgentBridgeOptions): { stop(): void } {
         error: {
           code: "NO_PROJECT",
           message: "Open a project in the app first.",
-          detail: "Call get_state to see status; dispatch project.enter to open a project.",
+          detail: "Call get_state to see status; dispatch project.list, then project.enter (or project.create) to open a project — those run with no project open.",
         },
       });
       return;

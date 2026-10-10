@@ -59,7 +59,7 @@ How we get it: the shapes are zod schemas in `src/kernel/protocol/manifests.ts`;
   ],
   "defaults": { "prompt": "", "videoModel": "<the provider's declared default>", "mode": "frames", "durationSec": 8, "batch": 1 },
   "models": [ { "id": "…", "label": "…", "tier": "standard", "capabilities": { … } } ],
-  "agent": { "description": "Turns a prompt (plus references) into N video results…", "paramsHint": "data.prompt, data.videoModel …" },
+  "agent": { "description": "Turns a prompt (plus references) into N video results…", "paramsHint": "data.prompt, data.videoModel …", "dataKeys": ["prompt", "videoModel", "durationSec"] },
   "ui": {
     "component": "GeneratorLive", "still": "GeneratorStill",
     "size": { "mode": "fixed", "w": 480, "h": 212 },
@@ -201,6 +201,7 @@ Wiring, rendering, defaults, the minimap colour, the dock button, the Inspector'
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
+| A manifest's `agent.dataKeys` names the node-data keys `graph.get` shows for that type; the core whitelist in `graphView.ts` wins for the core types, a type with neither shows `{}` | a plugin's card (the Captions card) was invisible to agents — the whitelist lives in core and a plugin cannot add to it; a blanket "show everything" would leak bytes and secrets; the big arrays stay out and a read command (`py.getTranscript`) serves them | showing every key of an unknown type; a registration call beside the manifest |
 | React Flow mounts only the cards in view (`onlyRenderVisibleElements`, a module constant in `RF_STATIC`) | at 400 cards every mounted card was layerized on every pan frame (about 30 fps); culled still cards reach the display rate | a canvas renderer of our own (Spike B: 6-9 weeks, every React Flow behaviour rebuilt); culling without still cards (48 fps and 330 ms stalls zoomed out) |
 | The "arrows" rule is retired: no `updateNodeInternals`, no `refreshEdges`, no measured-count signal | a declared box and declared handles give React Flow every edge end on the first frame, mounted or culled | keeping the re-measure "just in case" (it would re-measure culled cards through a DOM miss) |
 | A hit test reads the declared boxes in the store (`cardAt`), never `elementsFromPoint` | a culled card has no element; the store holds every card's box | a DOM hit test that silently misses culled cards |

@@ -24,17 +24,18 @@ import { isMediaReady } from "../../kernel/media/pool";
 
 type Entry = Parameters<ReturnType<typeof useLibrary.getState>["ingestExternal"]>[0];
 
-export async function sendToLibrary(nodeId: string): Promise<void> {
+/** Files the card and answers its Library item id (null when the card had nothing to file or the filing failed — the toast says). */
+export async function sendToLibrary(nodeId: string): Promise<string | null> {
   const toast = useApp.getState().toast;
   const node = canvasStore.getState().nodes.find((n) => n.id === nodeId);
-  if (!node) return;
+  if (!node) return null;
   const canvasId = canvasStore.getState().id ?? "canvas";
   const canvasName = canvasStore.getState().name || "Canvas";
 
   try {
     let entry: Entry;
     const nd = node.data as { blobKey?: string; path?: string; kind?: string };
-    if (!isMediaReady(node)) return; // usable media (R5): a handle, metadata read, not broken — never a status word
+    if (!isMediaReady(node)) return null; // usable media (R5): a handle, metadata read, not broken — never a status word
     // 2026-09-17: decided by the card's DATA, not its type — blob-backed (generated clips, the transcript card mirroring one)
     // or path-backed (uploads, audio assets, a transcript card mirroring an upload)
     if (nd.blobKey) {
@@ -87,13 +88,15 @@ export async function sendToLibrary(nodeId: string): Promise<void> {
         };
       }
     } else {
-      return;
+      return null;
     }
     const id = await useLibrary.getState().ingestExternal(entry, { canvasId, canvasName });
     canvasStore.getState().updateNodeData(nodeId, { libraryItemId: id }); // the node remembers its library twin (no snapshot: background data)
     toast(`Sent to Library · ${canvasName}`);
+    return id;
   } catch (err) {
     console.warn("library.send", { nodeId, err: String(err) });
     toast("Couldn't send that clip to the Library");
+    return null;
   }
 }

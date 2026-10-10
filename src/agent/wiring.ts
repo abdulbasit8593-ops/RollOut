@@ -29,6 +29,7 @@ export async function startAgentBridge(): Promise<void> {
     // The only mutation door — source "agent" is what the ⚡ badge keys off.
     dispatch: (name, params, opts) => kernel.dispatch(name, params, opts),
     listCommands: () => commandBus.listCommands(), // unfiltered: the tools tell "unknown" from "forbidden"
+    projectOpen: () => useProjects.getState().activeId !== null,
     actionLog: () => commandBus.actionLog.entries(),
     terminal: () =>
       termLog.entries().map((e) => ({

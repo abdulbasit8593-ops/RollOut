@@ -49,15 +49,15 @@ curl -X POST http://127.0.0.1:8517/rpc -H "Authorization: Bearer <token>" -H "Co
 
 ## The 14 tools
 
-Call `get_state` first — it is the only tool that works with no project open; every other tool answers `{ code: "NO_PROJECT" }` until one is (dispatch `project.enter` to open one). `tools/list` itself is never guarded, so a client can always enumerate what exists.
+Call `get_state` first. With no project open it, `list_commands`, `describe_command` and `dispatch` still work — and `dispatch` runs only the commands available `always` there: `project.list` (the projects and which one is open), `project.create`, `project.enter`. Every other tool, and every other command through `dispatch`, answers `{ code: "NO_PROJECT" }` until a project is open. `tools/list` itself is never guarded, so a client can always enumerate what exists.
 
 | Tool | Params | What it returns |
 | --- | --- | --- |
 | `get_state` | — | The kernel snapshot (project, canvas summary, active runs, queue, media stats) + the last 3 failed actions. Never guarded. |
 | `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes) plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady` (never the raw `data.status` word), edges with ids. |
-| `list_commands` | — | Every agent-visible command with its JSON-Schema params. |
-| `describe_command` | `name` | One command's full descriptor (title, description, params schema, result schema, availability). |
-| `dispatch` | `name` `params?` | Runs a command — the same path the UI uses. Non-agent-visible commands are `FORBIDDEN`. |
+| `list_commands` | — | Every agent-visible command with its JSON-Schema params and its availability. Never guarded. |
+| `describe_command` | `name` | One command's full descriptor (title, description, params schema, result schema, availability). Never guarded. |
+| `dispatch` | `name` `params?` | Runs a command — the same path the UI uses. Non-agent-visible commands are `FORBIDDEN`; with no project open only an `always` command runs (`project.list` / `project.create` / `project.enter`), the rest are `NO_PROJECT`. |
 | `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types and connection rules. |
 | `get_runs` | — | Active runs + the recent ring (up to 100 finished). |
 | `cancel_run` | `runId` | Cancels one run (dispatches `run.cancel`). |
@@ -88,7 +88,8 @@ A recipe is a saved sequence of commands (see `recipes.*` in the [command catalo
 | Token comparison is constant time | Response timing must not leak how much of a guess matched | `==` on strings |
 | A browser `Origin` from a foreign site is refused on every route, `/health` included, with EXACT host matching | DNS-rebinding hardening from the MCP spec; `http://localhost.evil.com` starts with `http://localhost` | Prefix matching; no origin check |
 | `GET /health` is the one open route and reveals only the app name, version and the `/mcp` path | A client can find the endpoint; a hostile page learns nothing else | Health behind the token |
-| Guarded tools answer `NO_PROJECT`; `get_state` and `tools/list` are never guarded | A client must be able to see status and enumerate tools before opening a project; the bus would only say `NOT_AVAILABLE` | Guarding everything |
+| Guarded tools answer `NO_PROJECT`; `get_state`, `list_commands`, `describe_command`, `dispatch` and `tools/list` are never guarded, and `dispatch` lets only an `always` command through on the gate | A client must be able to see status, enumerate tools AND open a project before one is open — a blanket guard refused `dispatch project.enter`, the very command the error named; the bus would only say `NOT_AVAILABLE` | Guarding everything; a hard-coded list of command names in the tool |
+| Commands that create cards return the ids they made; `library.sendNodeToLibrary` returns the item id; a plugin type lists its agent-visible data keys in its manifest (`agent.dataKeys`) | An agent must never diff the graph to find what it just made, and a plugin's card must be readable without editing core | Void results; showing every key of an unknown type |
 | Reads bypass the command bus; mutations dispatch with `source: "agent"` | Reads must not spam the action log; every mutation an agent makes must be visible (the ⚡ badge) | Reads as commands |
 | Non-agent-visible commands are `FORBIDDEN` at the tool layer too | The bus gate and the tool gate must agree; a saved recipe cannot launder a UI-only command (`recipes.apply` refuses for an agent caller) | Trusting the bus alone |
 | The webview cuts a tool off at 25 s, under Rust's 30 s oneshot | Every request gets exactly one response; the Rust side never waits on a hung tool | One timeout on one side |

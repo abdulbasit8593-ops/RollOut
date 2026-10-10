@@ -35,6 +35,12 @@ import type { GenKind } from "../../types";
 const genId = z.string().describe("generator node id (flow.imageGen or flow.videoGen)");
 const nodeId = z.string().describe("node id");
 const batchParams = z.object({ genId, batchId: z.string().describe("batch id (one Run click)") });
+const genIdsResult = z.object({ genIds: z.array(z.string()).describe("the new generators' ids, in the images' order") });
+
+/** How long gen.run waits on an executor-backed card before it answers "started". A refusal (BUSY, NOT_AVAILABLE, BAD_PARAMS)
+ *  comes back inside this window; the work itself — a transcription takes minutes — never holds the dispatch (the gateway cuts
+ *  a tool at 25 s; the owner's MCP test timed out on every Transcribe run, 2026-10-11). */
+export const EXECUTOR_GRACE_MS = 250;
 
 /** v6 bridge (FP1-1): the enum accepts the pre-v6 ids too — saved recipes
  *  replay their frozen params — and handlers normalize via the registry. */
@@ -55,7 +61,7 @@ export function registerGenCommands(bus: CommandBus): void {
     {
       name: "gen.run",
       title: "Run generator",
-      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. A plugin node type with an executor runs through the plugin host instead (a run under the plugin's id).",
+      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses (get_graph / get_runs) for progress. A plugin node type with an executor (a Transcribe card) runs through the plugin host instead: the command answers as soon as the run is accepted (a refusal such as BUSY or NOT_AVAILABLE still comes back) and the card's status says how it ends.",
       params: z.object({ genId }),
       undo: "internal",
       availableWhen: "canvasOpen",
@@ -67,7 +73,15 @@ export function registerGenCommands(bus: CommandBus): void {
       // the node status standard: the card settles on the canvas it was started on (captured here), whatever is open when it ends
       if (hasExecutor(n.type)) {
         const canvasId = canvasStore.getState().id ?? undefined;
-        await runExecutor({ id: n.id, type: n.type as string, data: n.data as Record<string, unknown> }, { ...(canvasId ? { canvasId } : {}), commandId: ctx.commandId });
+        // the host settles the card (lastRun) and narrates the outcome whatever happens; the command only waits long enough
+        // for an immediate refusal to surface, then lets the run go on without it
+        const work = runExecutor({ id: n.id, type: n.type as string, data: n.data as Record<string, unknown> }, { ...(canvasId ? { canvasId } : {}), commandId: ctx.commandId });
+        const first = await Promise.race([
+          work.then(() => "done" as const, (err: unknown) => ({ err })),
+          new Promise<"pending">((resolve) => setTimeout(() => resolve("pending"), EXECUTOR_GRACE_MS)),
+        ]);
+        if (typeof first === "object") throw first.err;
+        if (first === "pending") work.catch(() => undefined); // settled on the card by the host; nothing left to say here
         return;
       }
       requireGenerator(genId);
@@ -82,16 +96,18 @@ export function registerGenCommands(bus: CommandBus): void {
     {
       name: "gen.newGeneratorFrom",
       title: "New generator from media",
-      description: "Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators).",
+      description: "Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). Returns the new generator's id — set its prompt with canvas.commitPrompt, its settings with canvas.setNodeParams, then gen.run it.",
       params: z.object({ sourceId: z.string().describe("image or video node id"), kind: GenKindParamSchema }),
+      result: z.object({ genId: z.string().describe("the new generator's node id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ sourceId, kind }) => {
       requireNode(sourceId);
-      if (canonicalGenKind(kind) === "flow.imageGen") newGenFromImage(sourceId);
-      else newVideoFromMedia(sourceId);
+      const made = canonicalGenKind(kind) === "flow.imageGen" ? newGenFromImage(sourceId) : newVideoFromMedia(sourceId);
+      if (!made) throw new KernelError("NOT_FOUND", `Node "${sourceId}" is not on the open canvas.`, "graph.get lists the open canvas's nodes.");
+      return { genId: made };
     },
   );
 
@@ -169,15 +185,16 @@ export function registerGenCommands(bus: CommandBus): void {
     {
       name: "gen.spawnFrameGenerators",
       title: "Video generators from images (frame)",
-      description: "For each image, add a video generator to its right with that image as the first or last frame.",
+      description: "For each image, add a video generator to its right with that image as the first or last frame. Returns the new generators' ids in the images' order.",
       params: z.object({ imageIds: NodeIdsSchema, slot: z.enum(["first", "last"]).describe("frame slot") }),
+      result: genIdsResult,
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ imageIds, slot }) => {
       requireNodes(imageIds);
-      spawnFrameGens(imageIds, slot);
+      return { genIds: spawnFrameGens(imageIds, slot) };
     },
   );
 
@@ -186,19 +203,20 @@ export function registerGenCommands(bus: CommandBus): void {
     {
       name: "gen.spawnIngredientGenerators",
       title: "Generators from images (ingredients)",
-      description: "Add a generator fed by the images as ingredients — one generator for all of them, or one per image.",
+      description: "Add a generator fed by the images as ingredients — one generator for all of them, or one per image. Returns the new generators' ids (one, or one per image in order).",
       params: z.object({
         imageIds: NodeIdsSchema,
         kind: GenKindParamSchema,
         mode: z.enum(["one", "each"]).describe("one generator for all images, or one per image"),
       }),
+      result: genIdsResult,
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
     ({ imageIds, kind, mode }) => {
       requireNodes(imageIds);
-      spawnIngredientGens(imageIds, canonicalGenKind(kind), mode);
+      return { genIds: spawnIngredientGens(imageIds, canonicalGenKind(kind), mode) };
     },
   );
 

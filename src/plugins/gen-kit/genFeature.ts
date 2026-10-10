@@ -952,13 +952,14 @@ function placeGenAfter(mediaNodeId: string, kind: "flow.imageGen" | "flow.videoG
 }
 
 /** "+ → Generate image": new image generator in front, fed by this image. */
-export function newGenFromImage(imageNodeId: string): void {
+export function newGenFromImage(imageNodeId: string): string | null {
   const genId = placeGenAfter(imageNodeId, "flow.imageGen");
-  if (!genId) return;
+  if (!genId) return null;
   canvasStore.getState().mutate(
     (draft) => ({ nodes: draft.nodes, edges: [...draft.edges, refEdge(imageNodeId, genId)] }),
     { snapshot: false },
   );
+  return genId;
 }
 
 /**
@@ -966,13 +967,13 @@ export function newGenFromImage(imageNodeId: string): void {
  * FIRST FRAME slot (frames mode); a video becomes an ingredient on a
  * video-ref-capable model.
  */
-export function newVideoFromMedia(mediaNodeId: string): void {
+export function newVideoFromMedia(mediaNodeId: string): string | null {
   const media = byId(mediaNodeId);
-  if (!media) return;
+  if (!media) return null;
   const isVideo =
     media.type === "genVideo" || (media.type === "asset" && (media.data as AssetNodeData).kind === "video");
   const genId = placeGenAfter(mediaNodeId, "flow.videoGen");
-  if (!genId) return;
+  if (!genId) return null;
   if (isVideo) {
     // not a default: a video ingredient is legal only on a model+mode the catalog allows (videoRefsAllowed),
     // so the generator is born in a configuration that can accept the clip (videoRefCapableModelId asks the catalog)
@@ -989,6 +990,7 @@ export function newVideoFromMedia(mediaNodeId: string): void {
       { snapshot: false },
     );
   }
+  return genId;
 }
 
 /* --------------------- react to hand-drawn connections -------------------- */

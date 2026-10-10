@@ -100,6 +100,10 @@ export const NodeTypeManifestSchema = z
       .strictObject({
         description: z.string().describe("what this node does, for agents"),
         paramsHint: z.string().optional().describe("how to fill node data, for agents"),
+        dataKeys: z
+          .array(z.string())
+          .optional()
+          .describe("the node-data keys graph.get shows for this type (a whitelist — media rides as keys, never bytes; leave the big arrays out and offer a read command instead). A type without it shows an empty data object."),
       })
       .describe("agent-facing text for this node type"),
     ui: NodeUiSchema,

@@ -24,7 +24,7 @@ The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1
 | oneshot channel | A single-use mailbox: one side waits for exactly one value, the other side drops it in. |
 | transport | The object that carries requests into the router and answers back out. The Tauri transport is one implementation; tests use a fake. |
 | router (bridge) | The kernel module that matches a request to a tool, guards it, runs it and answers exactly once. |
-| guarded tool | A tool that needs an open project; it answers `NO_PROJECT` otherwise. Only `get_state` is unguarded. |
+| guarded tool | A tool that needs an open project; it answers `NO_PROJECT` otherwise. `get_state`, `list_commands`, `describe_command` and `dispatch` are unguarded — `dispatch` applies its own rule: with no project open only a command whose `availableWhen` is `always` runs (`project.list`, `project.create`, `project.enter`). |
 | agent-visible | A command whose spec says `agentVisible: true`. Only these may be dispatched, described or listed by an agent. |
 | source | Who dispatched a command: `ui`, `keyboard`, `agent`, `plugin` or `system`. Stored on every log entry. |
 | action log | The kernel's record of every command the bus ran (name, source, outcome, duration, summarized params). |
@@ -107,22 +107,22 @@ Two more invokes serve Settings: `get_agent_info` returns `{ running, port, toke
 
 1. `tools/list` is the MCP protocol layer, not a tool: answer every tool's `name`, `description`, `inputSchema` — never guarded, so a client can enumerate tools with no project open.
 2. Unknown method → `METHOD_NOT_FOUND`.
-3. A guarded tool with `projectOpen()` false → `NO_PROJECT` ("Open a project in the app first.", detail: call `get_state`, dispatch `project.enter`).
+3. A guarded tool with `projectOpen()` false → `NO_PROJECT` ("Open a project in the app first.", detail: call `get_state`, dispatch `project.list`, then `project.enter` or `project.create` — those run with no project open).
 4. Start a 25 s timer (`DEFAULT_TOOL_TIMEOUT_MS`, under Rust's 30 s so the page names the failure); run the tool; answer `{ ok: true, value }` or `{ ok: false, error }`. A thrown value that already carries a string `code` keeps it; anything else becomes `TOOL_ERROR`.
 
 `respond` runs at most once per request, wraps the transport call in a promise so a rejected invoke (the window is closing) never becomes an unhandled rejection, and calls the log hook inside a try — a throwing logger must not break the listener. `stop()` sets a flag, unsubscribes and sweeps every timer: a request that still reaches the handler is dropped, and an in-flight tool finishing later answers nothing.
 
 ### The fourteen tools
 
-Every tool below is guarded (needs an open project) except `get_state`. Reads leave no trace in the action log; the three mutating tools go through the bus with `source: "agent"`.
+Every tool below is guarded (needs an open project) except `get_state`, `list_commands`, `describe_command` and `dispatch`. `dispatch` is unguarded so that an agent can OPEN a project: with no project open it runs only a command whose `availableWhen` is `always` (`project.list`, `project.create`, `project.enter`, the `system.*` reads) and answers `NO_PROJECT` for the rest — the bridge's blanket guard once refused `dispatch project.enter`, the very command its own advice named. Reads leave no trace in the action log; the three mutating tools go through the bus with `source: "agent"`.
 
 | Tool | Params | Returns | Errors beyond `NO_PROJECT` |
 | --- | --- | --- | --- |
 | `get_state` | — | `{ snapshot, recentErrors }` — the kernel snapshot (project, compact graph with derived card status, active run views, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log. **Never guarded — call it first.** | — |
 | `get_graph` | — | `{ graph }` — the snapshot's compact graph: nodes with whitelisted data plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady`; edges with ids; or `null` when no canvas is open. | — |
-| `list_commands` | — | `{ commands }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability). | — |
-| `describe_command` | `name` | That one descriptor. | `NOT_FOUND` (no such command), `FORBIDDEN` (exists but hidden) |
-| `dispatch` | `name`, `params?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }`. | `UNKNOWN_COMMAND`, `FORBIDDEN`; inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
+| `list_commands` | — | `{ commands }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability). Never guarded. | — |
+| `describe_command` | `name` | That one descriptor. Never guarded. | `NOT_FOUND` (no such command), `FORBIDDEN` (exists but hidden) |
+| `dispatch` | `name`, `params?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }`. With no project open only an `availableWhen: "always"` command runs. | `UNKNOWN_COMMAND`, `FORBIDDEN`, `NO_PROJECT` (a non-`always` command on the gate); inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
 | `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types, connection rules — filtered by a case-insensitive substring. | — |
 | `get_runs` | — | `{ active, recent }` — run views of the live runs (queued and running, with `nodeIds`, `lane`, `verb`, `ahead`, progress, flags) and the ring of finished ones (up to 100). | — |
 | `cancel_run` | `runId` | The result of `run.cancel { runId }`. A card's run is reached by card id through `dispatch run.cancel { nodeId }`. | as `dispatch` |
@@ -297,7 +297,7 @@ The Library plugin registers no read command; an agent sees a Library item once 
 - **Press keys.** No tool sends a key event. Every key binding answers a command, so the agent dispatches the command; actions on view state only (video transport, focusing a field) have no agent door.
 - **Touch secrets.** `secrets.set`, `secrets.clear`, the Settings plugin's `clearSecrets` and `factoryReset` are `agentVisible: false`; a secret never appears in a snapshot, a log line or an event (C30).
 - **Cross the money path or plugin trust.** `engine.setMode`, every `plugins.*` management command, the OS pickers (`canvas.importViaPicker`, `prompts.openPicker` / `prompts.closePicker`, `seq.pickVideos`, `flow.pickDownload`), the exports (`workspace.exportCanvasJson`, `docs.exportJson`, `studio.export`, `py.exportSrt`), `docs.delete` and `docs.aiStructure`, `canvas.deleteSelection`, the reference uploads (`gen.addReferenceUploads`, `gen.setFrameUpload`), the help overlays (`help.togglePalette`, `help.toggleCheatsheet`), `library.screenshotToCanvas`, `studio.deleteSequence` and `studio.play` are hidden — `list_commands` omits them, `dispatch` answers `FORBIDDEN`, `recipes.apply` refuses them for an agent.
-- **Act with no project open.** Every tool but `get_state` answers `NO_PROJECT`; `dispatch project.enter` opens one.
+- **Act with no project open.** Every tool but `get_state`, `list_commands`, `describe_command` and `dispatch` answers `NO_PROJECT`, and `dispatch` runs only the `always` commands there; `dispatch project.list` shows the projects, `project.enter` opens one, `project.create` makes one.
 - **Hide.** Every mutation is an `ActionEntry` with `source: "agent"`, a ⚡ badge, a Terminal line and an undo step the user can take back.
 
 ### The security model
@@ -325,7 +325,7 @@ What happens when Claude Code runs `dispatch { name: "canvas.addTextNote" }`:
 2. `mcp()`: no `Origin` header → allowed; `authorized()` → `ct_eq` matches; JSON parses; `id` present; method `tools/call`; the name is not a protocol method.
 3. `forward()`: pending < 256; `reqId = uuid`; `(tx, rx)` made and inserted; `PendingGuard` armed; `app.emit("agent://request", { reqId, method: "dispatch", params: { name, params } })`; `rx` awaited with the 30 s timeout.
 4. The page's `listen("agent://request")` fires; the transport hands the payload to the router's `handle`.
-5. The router: not `tools/list`; the `dispatch` tool exists; it is guarded and `projectOpen()` is true; a 25 s timer starts; `tool.run(params)`.
+5. The router: not `tools/list`; the `dispatch` tool exists; it is unguarded; a 25 s timer starts; `tool.run(params)` — the tool itself checks `projectOpen()` and lets a non-`always` command through only because a project is open.
 6. The tool: `needString(params, "name")`; the unfiltered command list has `canvas.addTextNote` with `agentVisible: true`; `deps.dispatch("canvas.addTextNote", {}, { source: "agent" })`.
 7. The bus: lookup; `availableWhen: "canvasOpen"` holds; zod parse; the handler snapshots once and inserts the note; `command.completed` is emitted; `actionLog.append({ name, source: "agent", ok: true, snapshotted: true, params: {}, durationMs: 4, … })`; the result `{ id, ok: true, value: { nodeId }, durationMs: 4 }` returns.
 8. The router answers `{ ok: true, value: <that result> }` through `transport.respond` → `invoke("agent_response", { reqId, result })`; the log hook writes `dispatch ok in 5ms` under `agent`.
@@ -420,7 +420,7 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | `agent://request` is a Tauri event, never a hub event, and appears in no event catalogue. | The hub's name rule refuses it and the payload guard throws on a `token` key — gateway traffic is not app state. | Renaming the event to fit the hub; renaming the token field to pass the guard. |
 | Exactly one response per request — success, error, guard or timeout. | The Rust oneshot must always resolve; a second answer would hit a removed entry. | Relying on the Rust timeout alone. |
 | A hung tool is cut off at 25 s, under Rust's 30 s. | The page names the failure (`TIMEOUT` with the tool's name) instead of Rust guessing. | One timeout in Rust. |
-| Guarded tools answer `NO_PROJECT` when no project is open; `get_state` and `tools/list` are exempt. | An agent can always orient; the bus's `NOT_AVAILABLE` says less than "open a project". | Unguarded diagnostic tools (a uniform rule wins; revisit if it bites). |
+| Guarded tools answer `NO_PROJECT` when no project is open; `get_state`, `list_commands`, `describe_command`, `dispatch` and `tools/list` are exempt, and `dispatch` refuses by the command's own `availableWhen` (only `always` runs on the gate). | An agent can always orient and OPEN a project: the blanket guard refused `dispatch project.enter`, the very command its advice named — an agent facing the gate could do nothing (the owner's MCP test). The bus's `NOT_AVAILABLE` says less than "open a project". | A uniform guard over every tool; a special-cased list of command names inside the tool (the bus already knows each command's availability). |
 | `respond` is promise-safe and the log hook is guarded. | A closing window must not raise an unhandled rejection; a throwing logger must not break the listener. | Bare calls. |
 | `stop()` sets a flag and sweeps timers; a late request is dropped; an in-flight tool finishing later answers nothing. | The Rust side has already timed out or moved on; a stray answer has no receiver. | Answering anyway. |
 | The bridge boots as the `agent bridge` step following the `app` step; the browser build is a no-op. | The first tool call must see a fully booted app; browser mode keeps working with no server (I1). | Booting it first. |
@@ -435,6 +435,9 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | Read tools bypass the bus and leave no action-log entries; only `dispatch`, `cancel_run` and `undo` dispatch, with `source: "agent"`. | A polling agent would flood the 200-entry ring and bury the user's actions; mutations must stay visible (⚡). | Routing reads through commands; a bus-side `agentVisible` check. |
 | `agentVisible` is enforced at the tool layer and in `recipes.apply`, never by the bus. | The bus serves the UI, which dispatches hidden commands; the two agent doors are the places to gate. | Bus enforcement (a larger change to the dispatch invariant). |
 | `dispatch` tells `UNKNOWN_COMMAND` from `FORBIDDEN`; `describe_command` tells `NOT_FOUND` from `FORBIDDEN`. | A small model must retry the right thing — fix a typo, or stop asking. | One error code. |
+| A command that creates cards RETURNS their ids (`gen.newGeneratorFrom` → `genId`, `gen.spawnFrameGenerators` / `spawnIngredientGenerators` → `genIds`, `canvas.pasteGraph` → `nodeIds` + `edgeIds`, `library.sendNodeToLibrary` → `itemId`). | An agent that had to diff `get_graph` before and after each call to find what it made was slow and wrong under concurrent runs; a Library item id was not discoverable at all. | Void results ("look at the graph"). |
+| `gen.run` on an executor-backed card waits `EXECUTOR_GRACE_MS` (250 ms) for an immediate refusal, then answers while the run goes on. | A transcription takes minutes and the gateway cuts a tool at 25 s — every agent Transcribe run timed out although the work continued; a refusal (BUSY, NOT_AVAILABLE, BAD_PARAMS) still has to reach the caller. | Awaiting the run (the timeout); never awaiting (a refusal lost into the card's lastRun only). |
+| A plugin node type names its agent-visible data keys in its manifest (`agent.dataKeys`); `compactGraph` reads the core whitelist first, then the manifest. | A Captions card showed `{}` to agents: the whitelist in `graphView.ts` knew only the core types, and a plugin cannot edit core. The big arrays (words, cues) stay out — a read command serves them. | Showing every data key of an unknown type (bytes, secrets); a plugin-side registration call. |
 | The wiring hands in the *unfiltered* command list. | Unknown and forbidden can only be told apart when the hidden commands are visible to the tool. | `listCommands({ agentVisible: true })`. |
 | `get_state` derives `recentErrors` from the action log (the last three failures). | The log already records failures; a second error ring would drift. | A separate error ring. |
 | `get_graph` rides the snapshot's compact graph: whitelisted fields, media as keys. | The agent needs ids, prompts and statuses, not pixels; bytes never ride an event or a wire (I11). | The raw canvas store. |
@@ -571,7 +574,7 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 ## Things that trip people up
 
 - **"My tool call succeeded but the command failed."** `dispatch` returns the bus's `CommandResult`; look at `value.ok` and `value.error.code`, not at MCP's `isError`. Only tool-level refusals set `isError`.
-- **Everything answers `NO_PROJECT`.** Only `get_state` works with no project. Read its `snapshot.project`, then `dispatch project.enter`.
+- **Everything answers `NO_PROJECT`.** No project is open. `get_state`, `list_commands` and `describe_command` work regardless; `dispatch` runs `project.list`, `project.create` and `project.enter` there and nothing else. Read `snapshot.project`, then `dispatch project.enter`.
 - **`FORBIDDEN` on a command that exists.** It is `agentVisible: false` on purpose (secrets, money path, pickers, plugin management). There is no flag to flip from the agent side; a person does it in the app.
 - **The token from yesterday does not work.** It rotates every launch. Copy the new command from Settings → Agent and run `claude mcp add` again.
 - **"Check gateway" from the page would always fail** — that is why the probe lives in Rust. Do not add a `fetch` to `127.0.0.1` from the webview.

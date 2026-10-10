@@ -32,7 +32,7 @@ const EXPECTED = [
   "gen.expandBatch", "gen.recollapseBatch", "gen.deleteUnpicked", "gen.expandRefs", "gen.collapseRefs", "gen.rerun",
   "workspace.createCanvas", "workspace.switchCanvas", "workspace.duplicateCanvas", "workspace.deleteCanvas", "workspace.renameCanvas",
   "workspace.jumpToCanvas", "workspace.cycleCanvas", "workspace.list",
-  "project.enter", "project.create", "project.delete", "project.leave",
+  "project.list", "project.enter", "project.create", "project.delete", "project.leave",
   "view.set", "view.revealNode", "tool.set", "view.fitAll", "view.focusWorkflow", "view.zoomToSelection", "view.zoomIn", "view.zoomOut", "view.zoomTo", "view.zoomAt", "view.zoomToRect",
   "help.toggleCheatsheet", "help.togglePalette",
   "docs.setMasterPromptText", "docs.printJson", "docs.buildCanvases",

@@ -48,6 +48,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     agent: {
       description: "The audio of the video connected to `in` (drawn as a waveform; its bytes are the video's, mirrored). Feeds a Transcribe card, joins the Studio pool and a sequence's audio track, plays in the Inspector (double-click). Inserted automatically when a video is connected to a transcriber; py.addNode makes one by hand.",
       paramsHint: "data.sourceNodeId is the video card it stands for; data.trim / data.speed (trim.set / speed.set), data.volume / data.muted (py.setAudioProps).",
+      dataKeys: ["name", "kind", "sourceNodeId", "trim", "speed", "volume", "muted", "durationSec", "mediaDurationSec", "width", "height"],
     },
     ui: {
       component: "AudioLive",
@@ -71,6 +72,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     agent: {
       description: "Transcribes the connected audio (or video) word by word on this computer through the Python worker: NVIDIA Parakeet-TDT v3 by default (25 languages, word timestamps), Whisper large-v3 for the languages Parakeet does not know (auto decides from data.language), Demucs vocal separation for songs. Run it with gen.run (or py.transcribe); the result is a captions card (py.transcript) to its right.",
       paramsHint: `data.model (${WHISPER_MODELS.join("|")}), data.language (${LANGUAGES.join("|")}), data.separateVocals (${VOCALS.join("|")}) — set with py.setParams.`,
+      dataKeys: ["name", "model", "language", "separateVocals"],
     },
     ui: {
       component: "TranscribeLive",
@@ -92,6 +94,8 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     agent: {
       description: "The captions a Transcribe card produced: every word's start and end (data.words — the exact moment each word was spoken), the subtitle cues built from them (data.segments: a sentence, a pause, 42 characters or 5 s each), the language, and the two .srt files the run wrote beside a disk video, else under the app's data folder (data.srtPath = the captions, data.wordsSrtPath = one cue per word). Not a video: the source stays its own card (data.sourceNodeId). py.getTranscript reads the words; py.transcriptSrt renders SubRip text (words: true = word by word); py.exportSrt saves it through a dialog.",
       paramsHint: "read-only: data.words[{text,start,end,prob?}], data.segments[{start,end,text}], data.language, data.model, data.sourceNodeId, data.srtPath?, data.wordsSrtPath?.",
+      // the words and cues stay out of graph.get (hundreds of entries per card) — py.getTranscript reads them; the facts and the two file paths ride
+      dataKeys: ["name", "language", "model", "device", "durationSec", "vocalsSeparated", "sourceNodeId", "transcriberId", "srtPath", "wordsSrtPath", "transcribedAt"],
     },
     ui: {
       component: "CaptionsLive",

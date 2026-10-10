@@ -90,8 +90,9 @@ export function registerLibraryCommands(ctx: PluginContext): void {
     {
       name: "sendNodeToLibrary",
       title: "Send to Library",
-      description: "File a ready media card — a generated clip or image, an uploaded video or image — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet.",
+      description: "File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). Returns the Library item id (the same id when the bytes were filed before) — library.setItemMeta / setItemEdit / docs.assignClip take it. The Inspector's Details tab offers it for anything not in the Library yet.",
       params: z.object({ nodeId: z.string().describe("a ready genVideo / genImage card or a ready asset node id") }),
+      result: z.object({ itemId: z.string().describe("the Library item (br_…) the card is filed as") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
@@ -103,12 +104,15 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       if (kind === null) throw new KernelError("UNSUPPORTED_NODE", `Node "${nodeId}" is not a media card.`, "Only ready media cards (video, image or audio) can be sent to the Library.");
       if (kind === "image" || kind === "audio") {
         if (!isMediaReady(n)) throw new KernelError("NOT_READY", `Image "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
-        if (!(await librarifyNode(n))) throw new KernelError("NOT_READY", `Image "${nodeId}" has no bytes to file.`, "Its stored bytes are missing — regenerate or re-import it.");
-        return;
+        const itemId = await librarifyNode(n);
+        if (!itemId) throw new KernelError("NOT_READY", `Image "${nodeId}" has no bytes to file.`, "Its stored bytes are missing — regenerate or re-import it.");
+        return { itemId };
       }
       // 2026-09-17: any ready VIDEO card with bytes — a generated clip, an upload, the Word-timeline card that mirrors its video (isReadyVideo names only two node types)
       if (!isMediaReady(n)) throw new KernelError("NOT_READY", `Video "${nodeId}" is not ready yet.`, "Wait for the card to finish, then retry.");
-      await sendToLibrary(nodeId);
+      const itemId = await sendToLibrary(nodeId);
+      if (!itemId) throw new KernelError("NOT_READY", `Video "${nodeId}" could not be filed.`, "Its bytes are missing or unreadable — the Terminal's library lines say which; regenerate or re-import it.");
+      return { itemId };
     },
   );
 

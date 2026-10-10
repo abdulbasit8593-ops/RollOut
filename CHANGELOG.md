@@ -2,6 +2,16 @@
 
 This file is the only place history lives. The documentation (`docs/architecture/`, `docs/handbook/`, every plugin's `docs/index.md`) describes the program as it is, with no dates or phases.
 
+## An agent can run the whole workflow (2026-10-11)
+
+The owner drove the app end to end through the MCP gateway — script to character to first frames to line videos to captions to a cut with B-rolls — and every gap that run hit is closed here.
+
+- **An agent can open a project.** `list_commands`, `describe_command` and `dispatch` now work with no project open; `dispatch` runs the commands that are available always there (`project.list`, `project.create`, `project.enter`) and refuses the rest with `NO_PROJECT`. Before, every tool but `get_state` answered `NO_PROJECT` — including `dispatch project.enter`, the very command the error told you to run. `project.list` is new: every project and which one is open.
+- **Commands tell you what they made.** `gen.newGeneratorFrom` returns the new generator's id, `gen.spawnFrameGenerators` and `gen.spawnIngredientGenerators` the new generators' ids in order, `canvas.pasteGraph` the pasted node and edge ids, `library.sendNodeToLibrary` the Library item id. No more diffing the graph after each call.
+- **A Transcribe run no longer times out the gateway.** `gen.run` on a Transcribe card answers as soon as the worker accepted the run (a refusal such as BUSY still comes back); the card's status says how it ends. It used to hold the call for the whole transcription, past the 25 s a tool may take.
+- **The Captions card is readable by agents.** `get_graph` shows its language, model, device, duration, source card and the two `.srt` paths (a node type's manifest now names its agent-visible keys, `agent.dataKeys`); the words stay behind `py.getTranscript`.
+- **Clearer words in the catalog.** `canvas.setNodeParams` says the prompt is `canvas.commitPrompt`; `docs.addMasterPrompt.voice` says `he` or `she`; `studio.addTextClip.text` spells its fields.
+
 ## Cleaner cards, free text labels, a Captions card with its .srt file, Parakeet (2026-10-10)
 
 - **No more "Entry Point Not Found" boxes from python.exe.** The worker's venv carried a CUDA 12 torch beside a CUDA 13 ONNX Runtime; both ship a `cudnn64_9.dll`, Windows loads that name once, and the second cuDNN's helper libraries then failed to load with a message box that froze the worker until someone clicked OK. `setup-python.mjs --cuda` now installs the CUDA 13 torch (run it again), the worker preloads ONNX Runtime's libraries without a second cuDNN, and it turns Windows error boxes off at start so a broken library fails the task with words instead of blocking it.

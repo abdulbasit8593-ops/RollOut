@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import "../src/canvas/nodeManifests"; // the derived status reads each type's manifest (ui.status), as the app always has them
-import { compactGraph, type GraphRuns } from "../src/commands/graphView";
+import { agentDataKeys, compactGraph, type GraphRuns } from "../src/commands/graphView";
+import { registerNodeType, unregisterNodeType } from "../src/kernel/registry/nodeTypes";
 import type { RunView } from "../src/kernel/runs/runRegistry";
 import { CompactGraphSchema } from "../src/commands/schemas";
 import { assertPayloadSerializable } from "../src/kernel/protocol/events";
@@ -52,6 +53,37 @@ describe("graph.get compact view", () => {
     expect(g.nodes.map((x) => x.displayName)).toEqual(["a.png", "p", "p · 3", "v", "Sticky", "u.mp4"]);
     expect(g.edges).toEqual([{ id: "e", source: "a", target: "g", kind: "ref", slot: "first" }]);
     expect(g).toMatchObject({ canvasId: "c", name: "one", rev: 3, viewport: { x: 0, y: 0, zoom: 1 } });
+  });
+
+  it("a plugin type's manifest names its agent-visible data keys (agent.dataKeys); a type without any shows an empty data object", () => {
+    registerNodeType({
+      id: "test.captions",
+      name: "Captions",
+      category: "results",
+      ports: [],
+      defaults: {},
+      agent: { description: "a test captions card", dataKeys: ["language", "srtPath"] },
+      ui: { component: "TestBody", size: { mode: "fixed", w: 100, h: 100 }, header: { variant: "none" }, status: { pill: "none" }, minimapColor: "#888888" },
+    });
+    registerNodeType({ id: "test.mute", name: "Mute", category: "results", ports: [], defaults: {}, agent: { description: "says nothing" }, ui: { component: "TestBody", size: { mode: "fixed", w: 10, h: 10 }, header: { variant: "none" }, status: { pill: "none" }, minimapColor: "#888888" } });
+    try {
+      expect(agentDataKeys("test.captions")).toEqual(["language", "srtPath"]);
+      expect(agentDataKeys("test.mute")).toEqual([]);
+      expect(agentDataKeys("asset")).toContain("kind"); // the core whitelist still wins for the core types
+      const g = compactGraph(
+        [
+          { id: "c", type: "test.captions", position: { x: 0, y: 0 }, data: { language: "en", srtPath: "C:/clip.srt", words: [{ text: "hi", start: 0, end: 1 }], secret: "no" } },
+          { id: "m", type: "test.mute", position: { x: 0, y: 0 }, data: { anything: 1 } },
+        ] as never,
+        [],
+        { canvasId: "c", name: "keys", rev: 1 },
+      );
+      expect(g.nodes[0].data).toEqual({ language: "en", srtPath: "C:/clip.srt" }); // the big arrays stay out — a read command serves them
+      expect(g.nodes[1].data).toEqual({});
+    } finally {
+      unregisterNodeType("test.captions");
+      unregisterNodeType("test.mute");
+    }
   });
 
   it("status is DERIVED per node (the run, else lastRun, else the orphan rule, else idle), mediaReady is the media's facts, and no raw data.status / error ever rides the view", () => {

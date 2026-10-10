@@ -17,6 +17,8 @@ import type { AgentTool } from "../kernel/agent/bridge";
 export interface AgentCommandDescriptor {
   name: string;
   agentVisible: boolean;
+  /** The bus's availability word ("always" | "projectOpen" | "canvasOpen"); the dispatch tool lets an "always" command through with no project open. */
+  availableWhen?: string;
 }
 export interface AgentActionEntry {
   name: string;
@@ -50,6 +52,8 @@ export interface AgentToolDeps {
   getRuns(): { active: unknown[]; recent: unknown[] };
   /** The ONLY door to mutations — the wiring binds this to kernel.dispatch. */
   dispatch(name: string, params: unknown, opts: { source: "agent" }): Promise<unknown>;
+  /** Is a project open? The dispatch tool is unguarded so an agent can open one — it refuses everything but an "always" command until then. */
+  projectOpen(): boolean;
   /** ALL command descriptors (bus.listCommands() unfiltered) — the tools filter
    *  by agentVisible themselves, so "unknown" and "forbidden" stay distinct. */
   listCommands(): AgentCommandDescriptor[];
@@ -118,21 +122,21 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     },
     {
       name: "list_commands",
-      description: "Every agent-visible command with its JSON-Schema params. Dispatch them with the dispatch tool.",
+      description: "Every agent-visible command with its JSON-Schema params and its availability (always | projectOpen | canvasOpen). Works with no project open. Dispatch them with the dispatch tool.",
       inputSchema: NO_PARAMS,
-      guarded: true,
+      guarded: false,
       run: () => ({ commands: deps.listCommands().filter((c) => c.agentVisible) }),
     },
     {
       name: "describe_command",
-      description: "One command's full descriptor (title, description, params schema, result schema, availability).",
+      description: "One command's full descriptor (title, description, params schema, result schema, availability). Works with no project open.",
       inputSchema: {
         type: "object",
         properties: { name: { type: "string", description: "command name, e.g. canvas.addNode" } },
         required: ["name"],
         additionalProperties: false,
       },
-      guarded: true,
+      guarded: false,
       run: (params) => {
         const name = needString(params, "name");
         const d = deps.listCommands().find((c) => c.name === name);
@@ -145,7 +149,7 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     {
       name: "dispatch",
       description:
-        "Run a command (the same path the UI uses). Only agent-visible commands are allowed; the result carries ok/error and durationMs.",
+        "Run a command (the same path the UI uses). Only agent-visible commands are allowed; the result carries ok/error and durationMs. With no project open only the commands available 'always' run (project.list, project.create, project.enter); the rest answer NO_PROJECT.",
       inputSchema: {
         type: "object",
         properties: {
@@ -155,12 +159,17 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
         required: ["name"],
         additionalProperties: false,
       },
-      guarded: true,
+      // unguarded on purpose: the bridge's NO_PROJECT guard used to refuse `dispatch project.enter`, the very command its
+      // own advice named (the owner's MCP test, 2026-10-11) — the tool decides by the command's availability instead
+      guarded: false,
       run: async (params) => {
         const name = needString(params, "name");
         const d = deps.listCommands().find((c) => c.name === name);
         if (!d) throw kerr("UNKNOWN_COMMAND", `no command named "${name}"`, "list_commands shows what exists");
         if (!d.agentVisible) throw kerr("FORBIDDEN", `"${name}" is not agent-dispatchable`, "list_commands shows what is");
+        if (!deps.projectOpen() && d.availableWhen !== "always") {
+          throw kerr("NO_PROJECT", "Open a project in the app first.", "dispatch project.list to see the projects, project.create to make one, project.enter to open it.");
+        }
         return await deps.dispatch(name, asObj(params).params ?? {}, { source: "agent" });
       },
     },

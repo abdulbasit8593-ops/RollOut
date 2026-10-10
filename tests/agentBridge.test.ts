@@ -242,9 +242,11 @@ function makeFakeDeps() {
       dispatched.push({ name, params, opts });
       return { id: "cmd1", ok: true, value: { done: true }, durationMs: 1 };
     },
+    projectOpen: () => true,
     listCommands: () => [
-      { name: "canvas.undo", agentVisible: true },
-      { name: "plugins.install", agentVisible: false },
+      { name: "canvas.undo", agentVisible: true, availableWhen: "canvasOpen" },
+      { name: "plugins.install", agentVisible: false, availableWhen: "always" },
+      { name: "project.enter", agentVisible: true, availableWhen: "always" },
     ],
     actionLog: () => [
       { name: "a.one", source: "ui", ok: true, ts: 1, durationMs: 1, params: {} },
@@ -280,7 +282,7 @@ const toolByName = (tools: AgentTool[], name: string) => {
 };
 
 describe("the 14 agent tools", () => {
-  it("builds exactly the spec's tool list, with only get_state unguarded", () => {
+  it("builds exactly the spec's tool list; get_state, list_commands, describe_command and dispatch are unguarded", () => {
     const { deps } = makeFakeDeps();
     const tools = buildAgentTools(deps);
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -289,8 +291,22 @@ describe("the 14 agent tools", () => {
         "get_runs", "cancel_run", "get_terminal", "get_action_log", "undo", "docs_list", "docs_get", "docs_search",
       ].sort(),
     );
-    expect(tools.filter((t) => !t.guarded).map((t) => t.name)).toEqual(["get_state"]);
+    // the catalogue and the dispatch door work on the project gate: an agent must be able to open a project (the bridge's
+    // NO_PROJECT once refused `dispatch project.enter`, the very command its advice named — the owner's MCP test, 2026-10-11)
+    expect(tools.filter((t) => !t.guarded).map((t) => t.name)).toEqual(["get_state", "list_commands", "describe_command", "dispatch"]);
     for (const t of tools) expect(t.description.length, t.name).toBeGreaterThan(10);
+  });
+
+  it("dispatch with no project open runs an 'always' command and answers NO_PROJECT for the rest (the bus is never reached for those)", async () => {
+    const { deps, dispatched } = makeFakeDeps();
+    const gate: AgentToolDeps = { ...deps, projectOpen: () => false };
+    const dispatchTool = toolByName(buildAgentTools(gate), "dispatch");
+    await expect(dispatchTool.run({ name: "canvas.undo", params: {} })).rejects.toMatchObject({ code: "NO_PROJECT" });
+    expect(dispatched).toEqual([]);
+    await dispatchTool.run({ name: "project.enter", params: { projectId: "p1" } });
+    expect(dispatched).toEqual([{ name: "project.enter", params: { projectId: "p1" }, opts: { source: "agent" } }]);
+    // FORBIDDEN still comes before the project rule: a hidden command is hidden on the gate too
+    await expect(dispatchTool.run({ name: "plugins.install", params: {} })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("dispatch tells a hidden command (FORBIDDEN) from a typo (UNKNOWN_COMMAND) and reaches the bus for neither", async () => {
@@ -305,7 +321,7 @@ describe("the 14 agent tools", () => {
     const { deps } = makeFakeDeps();
     const tools = buildAgentTools(deps);
     const listed = (await toolByName(tools, "list_commands").run({})) as { commands: Array<{ name: string }> };
-    expect(listed.commands.map((c) => c.name)).toEqual(["canvas.undo"]);
+    expect(listed.commands.map((c) => c.name)).toEqual(["canvas.undo", "project.enter"]);
     await expect(async () => toolByName(tools, "describe_command").run({ name: "plugins.install" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 

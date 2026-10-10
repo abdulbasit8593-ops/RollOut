@@ -22,6 +22,30 @@ export function registerProjectCommands(bus: CommandBus): void {
   reg(
     bus,
     {
+      name: "project.list",
+      title: "List projects",
+      description: "Every project on this computer (newest opened first) and which one is open. Works on the project gate — an agent calls it before project.enter.",
+      params: z.object({}),
+      result: z.object({
+        projects: z.array(z.object({ id: z.string(), name: z.string(), category: z.string(), createdAt: z.number(), lastOpenedAt: z.number() })),
+        activeId: z.string().nullable().describe("the open project, or null on the gate"),
+      }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    () => {
+      const st = useProjects.getState();
+      const projects = Object.values(st.projects)
+        .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+        .map((p) => ({ id: p.id, name: p.name, category: p.category, createdAt: p.createdAt, lastOpenedAt: p.lastOpenedAt }));
+      return { projects, activeId: st.activeId };
+    },
+  );
+
+  reg(
+    bus,
+    {
       name: "project.enter",
       title: "Open project",
       description: "Open a project: its last canvas loads (or a first one is created) and the Canvas tab shows.",

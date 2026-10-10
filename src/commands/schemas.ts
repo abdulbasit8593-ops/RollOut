@@ -48,10 +48,10 @@ export const GenParamsPatchSchema = z
     videoModel: z.string().optional().describe("video model id from the active provider's catalog (nodes.describe lists them; an unknown id runs as the default)"),
     mode: z.enum(["frames", "ingredients"]).optional().describe("video reference mode"),
     durationSec: z.number().int().min(1).max(30).optional().describe("clip length in seconds"),
-    text: z.string().optional().describe("text note content"),
+    text: z.string().optional().describe("a text label's text (not a generator's prompt — that is canvas.commitPrompt)"),
     name: z.string().optional().describe("card name"),
   })
-  .describe("user-settable node settings — never status, genId, batchId or picked");
+  .describe("user-settable node settings — never status, genId, batchId, picked or the prompt (canvas.commitPrompt)");
 
 export const CompactNodeSchema = z
   .object({

@@ -543,7 +543,7 @@ export function registerDocsCommands(bus: CommandBus): void {
       name: "docs.addMasterPrompt",
       title: "Add a master prompt",
       description: "Add a master prompt to the document (the style / character text every line's prompt starts with) and open it.",
-      params: z.object({ docId, name: z.string().trim().min(1).optional(), text: z.string().optional(), voice: z.enum(["he", "she"]).optional() }),
+      params: z.object({ docId, name: z.string().trim().min(1).optional().describe("the prompt's name"), text: z.string().optional().describe("the master prompt text"), voice: z.enum(["he", "she"]).optional().describe("the narrator's pronoun: he | she") }),
       result: z.object({ mpId: z.string() }),
       ...base,
     },
@@ -563,7 +563,7 @@ export function registerDocsCommands(bus: CommandBus): void {
       name: "docs.setMasterPrompt",
       title: "Edit a master prompt",
       description: "Change a master prompt's name, text or voice (he / she) — only the fields given change.",
-      params: z.object({ docId, mpId: z.string(), patch: z.object({ name: z.string().trim().min(1), text: z.string(), voice: z.enum(["he", "she"]) }).partial().strict() }),
+      params: z.object({ docId, mpId: z.string().describe("master prompt id (mp_…)"), patch: z.object({ name: z.string().trim().min(1), text: z.string(), voice: z.enum(["he", "she"]).describe("the narrator's pronoun: he | she") }).partial().strict().describe("the fields to change") }),
       ...base,
     },
     async ({ docId: id, mpId, patch }) => {

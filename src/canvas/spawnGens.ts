@@ -17,10 +17,12 @@ import { refEdge } from "./edgeRules";
 
 const wOf = (n: Node) => (n.measured?.width as number | undefined) ?? (typeof n.width === "number" ? n.width : 200);
 
-export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void {
+/** The new generators' ids, in the images' order (an agent needs them to set prompts and run — never a graph diff). */
+export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): string[] {
   const store = canvasStore.getState();
   const imgs = store.nodes.filter((n) => imageIds.includes(n.id));
-  if (imgs.length === 0) return;
+  if (imgs.length === 0) return [];
+  const made: string[] = [];
   store.snapshot();
   store.mutate(
     (d) => {
@@ -30,18 +32,21 @@ export function spawnFrameGens(imageIds: string[], slot: "first" | "last"): void
         const gen = createNode("flow.videoGen", { x: img.position.x + wOf(img) + 70, y: img.position.y });
         nodes.push(gen);
         edges.push(refEdge(img.id, gen.id, slot));
+        made.push(gen.id);
       }
       return { nodes, edges };
     },
     { snapshot: false },
   );
   useApp.getState().toast(`${imgs.length} video generator(s) created (${slot} frame)`);
+  return made;
 }
 
-export function spawnIngredientGens(imageIds: string[], kind: "flow.videoGen" | "flow.imageGen", per: "one" | "each"): void {
+export function spawnIngredientGens(imageIds: string[], kind: "flow.videoGen" | "flow.imageGen", per: "one" | "each"): string[] {
   const store = canvasStore.getState();
   const imgs = store.nodes.filter((n) => imageIds.includes(n.id));
-  if (imgs.length === 0) return;
+  if (imgs.length === 0) return [];
+  const made: string[] = [];
   store.snapshot();
   store.mutate(
     (d) => {
@@ -55,10 +60,12 @@ export function spawnIngredientGens(imageIds: string[], kind: "flow.videoGen" | 
         const gen = createNode(kind, { x: right + 70, y: top }, kind === "flow.videoGen" ? { mode: "ingredients" } : {});
         nodes.push(gen);
         for (const g of group) edges.push(refEdge(g.id, gen.id));
+        made.push(gen.id);
       }
       return { nodes, edges };
     },
     { snapshot: false },
   );
   useApp.getState().toast("Generator(s) created with ingredients");
+  return made;
 }

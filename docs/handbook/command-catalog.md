@@ -31,11 +31,11 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | `canvas.importViaPicker` | `originClient?` | internal | canvasOpen | no | Open the native file picker and add the chosen media to the canvas. |
 | `canvas.ingestFiles` | `files` `origin?` | internal | canvasOpen | yes | Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import. |
 | `canvas.nudgeSelection` | `dx?` `dy?` | internal | canvasOpen | yes | Move every selected node by (dx, dy) flow pixels — the arrow keys (1 px; Shift = 10 px). Presses within 600 ms of each other share one undo step. |
-| `canvas.pasteGraph` | `which?` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. |
+| `canvas.pasteGraph` | `which?` `at?` | internal | canvasOpen | yes | Paste the copied selection or its whole workflow at a flow position, with fresh ids. Returns the new node and edge ids in the copied order (the clipboard survives a canvas switch, so this is how a card travels between canvases). |
 | `canvas.redo` | — | none | canvasOpen | yes | Redo the most recently undone snapshot. |
 | `canvas.renameNode` | `nodeId` `name` | internal | canvasOpen | yes | Rename a card; its Library twin (libraryItemId) is renamed too. The same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override. |
 | `canvas.selectAll` | — | none | canvasOpen | yes | Select every node and edge. |
-| `canvas.setNodeParams` | `nodeIds` `patch` | internal | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a note's text or a card's name. A changed note text is ONE undo step (the note commits once per typing pause); the settings are not undoable — matches the settings pills. |
+| `canvas.setNodeParams` | `nodeIds` `patch` | internal | canvasOpen | yes | Change generator settings (model, aspect, batch, video model, mode, duration), a text label's text or a card's name — NOT the prompt: a generator's prompt is canvas.commitPrompt. A changed label text is ONE undo step (the label commits once per typing pause); the settings are not undoable — matches the settings pills. |
 | `canvas.undo` | — | none | canvasOpen | yes | Undo the most recent snapshot on this canvas (last-in-first-out). |
 
 ## `gen.*`
@@ -51,12 +51,12 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | `gen.expandRefs` | `genId` | none | canvasOpen | yes | Spread a generator's reference pile into a column. |
 | `gen.rerun` | `nodeId` | internal | canvasOpen | yes | Run a result card's RECORDED settings again (the card's recorded provenance, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated. |
 | `gen.expandStack` | `nodeId` | none | canvasOpen | yes | Spread the pile this card sits in (a reference pile or a result batch). |
-| `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). |
+| `gen.newGeneratorFrom` | `sourceId` `kind` | internal | canvasOpen | yes | Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). Returns the new generator's id — set its prompt with canvas.commitPrompt, its settings with canvas.setNodeParams, then gen.run it. |
 | `gen.recollapseBatch` | `genId` `batchId` | none | canvasOpen | yes | Pile the unpicked results of a batch back up. |
-| `gen.run` | `genId` | internal | canvasOpen | yes | Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses for progress. A plugin node type with an executor runs through the plugin host instead (a run under the plugin's id). |
+| `gen.run` | `genId` | internal | canvasOpen | yes | Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses (get_graph / get_runs) for progress. A plugin node type with an executor (a Transcribe card) runs through the plugin host instead: the command answers as soon as the run is accepted (a refusal such as BUSY or NOT_AVAILABLE still comes back) and the card's status says how it ends. |
 | `gen.setFrameUpload` | `genId` `slot` | internal | canvasOpen | no | Open the native picker and put the chosen image into a video generator's first or last frame slot. |
-| `gen.spawnFrameGenerators` | `imageIds` `slot` | internal | canvasOpen | yes | For each image, add a video generator to its right with that image as the first or last frame. |
-| `gen.spawnIngredientGenerators` | `imageIds` `kind` `mode` | internal | canvasOpen | yes | Add a generator fed by the images as ingredients — one generator for all of them, or one per image. |
+| `gen.spawnFrameGenerators` | `imageIds` `slot` | internal | canvasOpen | yes | For each image, add a video generator to its right with that image as the first or last frame. Returns the new generators' ids in the images' order. |
+| `gen.spawnIngredientGenerators` | `imageIds` `kind` `mode` | internal | canvasOpen | yes | Add a generator fed by the images as ingredients — one generator for all of them, or one per image. Returns the new generators' ids (one, or one per image in order). |
 | `gen.toggleLike` | `nodeId` | none | canvasOpen | yes | Toggle the heart on a card. |
 | `gen.togglePick` | `nodeId` | none | canvasOpen | yes | Toggle a result card as a keeper; the rest of its batch piles up. |
 
@@ -91,6 +91,7 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | `project.delete` | `projectId` | none | always | yes | Delete a project AND its canvases and documents. Destructive; not undoable. |
 | `project.enter` | `projectId` | none | always | yes | Open a project: its last canvas loads (or a first one is created) and the Canvas tab shows. |
 | `project.leave` | — | none | projectOpen | yes | Autosave and return to the project gate. |
+| `project.list` | — | none | always | yes | Every project on this computer (newest opened first) and which one is open. Works on the project gate — an agent calls it before project.enter. |
 
 ## `view.*`
 
@@ -177,7 +178,7 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | `library.addItemToCanvas` *(plugin: library)* | `itemId` | internal | canvasOpen | yes | Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin. |
 | `library.assignItemFrame` *(plugin: library)* | `itemId` `slot` | internal | canvasOpen | yes | Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first. |
 | `library.screenshotToCanvas` *(plugin: library)* | `itemId` `sourceItemId` `name` `width` `height` | internal | canvasOpen | no | After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas. |
-| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). The Inspector's Details tab offers it for anything not in the Library yet. |
+| `library.sendNodeToLibrary` *(plugin: library)* | `nodeId` | none | canvasOpen | yes | File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). Returns the Library item id (the same id when the bytes were filed before) — library.setItemMeta / setItemEdit / docs.assignClip take it. The Inspector's Details tab offers it for anything not in the Library yet. |
 | `library.setItemEdit` *(plugin: library)* | `itemId` `inSec` `outSec` `speed?` | none | always | yes | Set the playable window (In/Out, seconds of the original clip) and the speed of ONE Library video — non-destructive metadata the preview and Export B-Rolls honour. The whole clip at 1× clears the edit. Not undoable — the Library keeps no history. |
 | `library.setItemMeta` *(plugin: library)* | `itemId` `patch` | none | always | yes | Change the name, description, categories, tags, stars or colour label of ONE Library item — only the fields given change. Not undoable — the Library keeps no history. |
 
@@ -241,7 +242,7 @@ The Documents tab as commands (every one `undo: none` — the docs store keeps n
 | `docs.setLineModel` | `docId?` `lineId` `model` | none | projectOpen | yes | Which video model the line is meant for (veo-3.1 or omni). |
 | `docs.addExtra` | `docId?` `lineId` `side` `word` | none | projectOpen | yes | Attach an extra word before (left) or after (right) a line. |
 | `docs.removeExtra` | `docId?` `lineId` `side` `word?` `at?` | none | projectOpen | yes | Drop one extra word from a line, by word or position. |
-| `docs.addMasterPrompt` | `docId?` `name?` `text?` `voice?` | none | projectOpen | yes | Add a master prompt to the document and open it. |
+| `docs.addMasterPrompt` | `docId?` `name?` `text?` `voice?` | none | projectOpen | yes | Add a master prompt to the document and open it (`voice` is the narrator's pronoun: `he` or `she`). |
 | `docs.setMasterPrompt` | `docId?` `mpId` `patch` | none | projectOpen | yes | Change a master prompt's name, text or voice — only the fields given change. |
 | `docs.deleteMasterPrompt` | `docId?` `mpId` | none | projectOpen | yes | Remove a master prompt from the document. |
 | `docs.focusGroup` | `groupId` | none | projectOpen | yes | Scroll the Documents tab to a hook or paragraph and highlight it. |
@@ -403,7 +404,7 @@ The TIMELINE (a sequence is a timeline: tracks, clips with trim / speed / volume
 | `studio.getTransport` *(plugin: studio)* | — | none | projectOpen | yes | The playhead, playing / rate, the selection, the clips under the playhead, the tool and the zoom. |
 | `studio.openSequence` *(plugin: studio)* | `sequenceId` | none | projectOpen | yes | Make a timeline the one the Studio tab shows and the other studio.* commands act on by default. |
 | `studio.addClips` *(plugin: studio)* | `sequenceId?` `nodeIds` `trackId?` `atSec?` | internal | projectOpen | yes | Place READY pool videos (or audio cards) on a track (the main track by default) at a time (the track's end by default); `seq:<id>` names a canvas sequence, which lands as a LINKED compound clip. |
-| `studio.addTextClip` *(plugin: studio)* | `sequenceId?` `text?` `trackId?` `atSec?` `durationSec?` | internal | projectOpen | yes | Put a title on a text track (made above the video when none exists) at a time (the playhead by default). |
+| `studio.addTextClip` *(plugin: studio)* | `sequenceId?` `text?` `trackId?` `atSec?` `durationSec?` | internal | projectOpen | yes | Put a title on a text track (made above the video when none exists) at a time (the playhead by default). `text` is a partial style object: `{ content, size (px at the frame's size), color, align (left/center/right), x, y (0–1, the box's centre), bold, background? }`. |
 | `studio.splitClips` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` `all?` | internal | projectOpen | yes | Cut clips in two at a time: the named clips, else the selection, else every clip under that time (Ctrl+B / Ctrl+Shift+B). |
 | `studio.deleteLeft` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip before a time (Q). |
 | `studio.deleteRight` *(plugin: studio)* | `sequenceId?` `atSec?` `clipIds?` | internal | projectOpen | yes | Remove the part of each clip after a time (W). |
@@ -502,4 +503,4 @@ A recipe is a saved sequence of commands. `{{param}}` placeholders fill from `pa
 | --- | --- | --- | --- | --- | --- |
 | `commands.list` | — | none | always | yes | Every agent-visible command with its JSON-Schema parameters and result — the same descriptors the palette and the MCP gateway serve. |
 
-_151 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
+_152 commands. Every params field carries a `.describe()` string; `commands.list` returns the full JSON Schema (params in input mode: a field with a default is optional for the caller)._
