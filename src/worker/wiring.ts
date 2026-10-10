@@ -37,12 +37,17 @@ function narrate(evt: SupervisorEvent): void {
       term.info("worker", `${evt.workerId} heartbeats resumed`);
       break;
     case "crashed":
-      // ONE error line per crash, the stderr tail as the detail (the honest why)
-      term.error(
-        "worker",
-        `${evt.workerId} crashed (code ${evt.code ?? "signal"})${evt.willRestart ? ` — restarting (attempt ${evt.restarts})` : " — giving up"}`,
-        evt.stderrTail || undefined,
-      );
+      // ONE line per exit, the stderr tail as the detail (the honest why): a Kill from Processes is a restart button, so it
+      // reads as a kill at warn level, never as a crash (2026-10-11); the tasks still waiting in the queue go in again after the restart
+      if (evt.manual) {
+        term.warn("worker", `${evt.workerId} was killed${evt.willRestart ? ` — restarting (attempt ${evt.restarts}); the tasks it had not started wait for it` : " — giving up"}`, evt.stderrTail || undefined);
+      } else {
+        term.error(
+          "worker",
+          `${evt.workerId} crashed (code ${evt.code ?? "signal"})${evt.willRestart ? ` — restarting (attempt ${evt.restarts}); the tasks it had not started wait for it` : " — giving up"}`,
+          evt.stderrTail || undefined,
+        );
+      }
       break;
     case "dead":
       term.error("worker", `${evt.workerId} gave up after 3 restarts — hashing falls back to the app until the next launch`);

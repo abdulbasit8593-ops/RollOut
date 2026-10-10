@@ -294,7 +294,11 @@
   there, never at submit; the first progress is the fallback for a worker
   that never sends it); the client is per-worker
   (`available(workerId)`, `workerFor(kind)`, `request(kind, payload,
-  { timeoutMs, onProgress, onStarted, signal })`, `cancel`); a worker-riding
+  { timeoutMs, onProgress, onStarted, signal })`, `cancel`) and a crash
+  rejects only the tasks the worker had STARTED — the waiting ones PARK (no
+  timer) and the restart's hello re-submits them in order (2026-10-11); a
+  manual Kill rides `crashed` as `manual: true` and narrates as a kill, never
+  a crash; a worker-riding
   executor names its lane (`ctx.nodeTypes.register(…, executor, { lane:
   "worker:<id>", verb })`) so a task behind a busy worker reads "queued · N
   ahead"; the Python worker has TWO runner threads — the heavy lane

@@ -68,6 +68,13 @@ const DEFAULT_MAX_IN_FLIGHT = 64;
 interface Pending {
   kind: string;
   workerId: string | null;
+  /** the task as handed over — re-submitted after a restart when the worker never started it (2026-10-11) */
+  task: { taskId: string; kind: string; payload: unknown };
+  limitMs: number;
+  /** the worker's `started` line was seen: the work is in progress and dies with the process */
+  started: boolean;
+  /** parked while the worker restarts (no timer runs); the restart's hello re-submits it */
+  parked: boolean;
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -100,13 +107,48 @@ export function createWorkerClient(opts: {
     clearTimeout(p.timer);
     p.cleanup?.();
   };
-  const rejectWorker = (workerId: string | null, code: string, message: string): void => {
+  const rejectWorker = (workerId: string | null, code: string, message: string, only?: (p: Pending) => boolean): void => {
     for (const [id, p] of [...pending]) {
       // a task whose worker is unknown (no hello seen) dies with any worker — it cannot be attributed
-      if (workerId === null || p.workerId === null || p.workerId === workerId) {
+      if ((workerId === null || p.workerId === null || p.workerId === workerId) && (!only || only(p))) {
         settle(id, p);
         p.reject(kerr(code, message));
       }
+    }
+  };
+  const armTimer = (taskId: string, p: Pending): void => {
+    clearTimeout(p.timer);
+    p.timer = setTimeout(() => {
+      const cur = pending.get(taskId);
+      if (cur) settle(taskId, cur);
+      void opts.transport.cancel?.(taskId).catch(() => false); // a timed-out task must not keep the worker busy
+      p.reject(kerr("TIMEOUT", `the worker did not answer "${p.kind}" within ${p.limitMs}ms`));
+    }, p.limitMs);
+  };
+  const submit = (taskId: string, p: Pending): void => {
+    opts.transport.submit(p.task).catch((e) => {
+      const cur = pending.get(taskId);
+      if (!cur) return;
+      settle(taskId, cur);
+      p.reject(kerr("WORKER_UNAVAILABLE", `could not hand the task over: ${e instanceof Error ? e.message : String(e)}`));
+    });
+  };
+  /** a worker that will restart: its STARTED tasks are gone with it; the ones still waiting in its queue park (no timer) until its hello re-submits them
+   *  (the owner's MCP test, 2026-10-11: five transcriptions queued behind a killed worker all failed "crashed mid-task" although four had never begun) */
+  const parkWaiting = (workerId: string): void => {
+    for (const p of pending.values()) {
+      if (p.workerId === workerId && !p.started && !p.parked) {
+        p.parked = true;
+        clearTimeout(p.timer);
+      }
+    }
+  };
+  const resubmitParked = (workerId: string): void => {
+    for (const [id, p] of pending) {
+      if (p.workerId !== workerId || !p.parked) continue;
+      p.parked = false;
+      armTimer(id, p);
+      submit(id, p);
     }
   };
 
@@ -117,12 +159,18 @@ export function createWorkerClient(opts: {
         states.set(evt.workerId, "available");
         for (const k of evt.kinds) kinds.set(k, evt.workerId);
         for (const p of pending.values()) if (p.workerId === null && kinds.get(p.kind) === evt.workerId) p.workerId = evt.workerId;
+        resubmitParked(evt.workerId); // the restart: the tasks that were still waiting go in again, in order
         break;
-      case "crashed":
-        // the process is gone — so is every task it held; a restart re-hellos
+      case "crashed": {
+        // the process is gone — so is every task it had STARTED; a restart re-hellos and takes the waiting ones again
         states.set(evt.workerId, evt.willRestart ? "starting" : "dead");
-        rejectWorker(evt.workerId, "WORKER_GONE", `${evt.workerId} crashed mid-task — the caller should fall back`);
+        const why = evt.manual ? `${evt.workerId} was killed mid-task (Processes → Kill)` : `${evt.workerId} crashed mid-task — the caller should fall back`;
+        if (evt.willRestart) {
+          rejectWorker(evt.workerId, "WORKER_GONE", why, (p) => p.started);
+          parkWaiting(evt.workerId);
+        } else rejectWorker(evt.workerId, "WORKER_GONE", why);
         break;
+      }
       case "dead":
         states.set(evt.workerId, "dead");
         rejectWorker(evt.workerId, "WORKER_GONE", `${evt.workerId} gave up after three restarts`);
@@ -133,6 +181,7 @@ export function createWorkerClient(opts: {
         break;
       case "started": {
         const p = pending.get(evt.taskId);
+        if (p) p.started = true; // from here the work dies with the process
         const cb = p?.onStarted;
         if (p && cb) {
           p.onStarted = undefined; // exactly once, even if a worker repeats the line
@@ -191,21 +240,25 @@ export function createWorkerClient(opts: {
     const taskId = `task_${Date.now().toString(36)}_${++seq}`;
     const limit = o.timeoutMs ?? timeoutMs;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const p = pending.get(taskId);
-        if (p) settle(taskId, p);
-        void opts.transport.cancel?.(taskId).catch(() => false); // a timed-out task must not keep the worker busy
-        reject(kerr("TIMEOUT", `the worker did not answer "${kind}" within ${limit}ms`));
-      }, limit);
       const onAbort = () => void cancel(taskId);
       o.signal?.addEventListener("abort", onAbort, { once: true });
-      pending.set(taskId, { kind, workerId, resolve: resolve as (v: unknown) => void, reject, timer, onProgress: o.onProgress, onStarted: o.onStarted, cleanup: () => o.signal?.removeEventListener("abort", onAbort) });
-      opts.transport.submit({ taskId, kind, payload }).catch((e) => {
-        const p = pending.get(taskId);
-        if (!p) return;
-        settle(taskId, p);
-        reject(kerr("WORKER_UNAVAILABLE", `could not hand the task over: ${e instanceof Error ? e.message : String(e)}`));
-      });
+      const p: Pending = {
+        kind,
+        workerId,
+        task: { taskId, kind, payload },
+        limitMs: limit,
+        started: false,
+        parked: false,
+        resolve: resolve as (v: unknown) => void,
+        reject,
+        timer: 0 as unknown as ReturnType<typeof setTimeout>,
+        onProgress: o.onProgress,
+        onStarted: o.onStarted,
+        cleanup: () => o.signal?.removeEventListener("abort", onAbort),
+      };
+      pending.set(taskId, p);
+      armTimer(taskId, p);
+      submit(taskId, p);
     });
   };
 

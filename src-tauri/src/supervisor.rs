@@ -539,7 +539,8 @@ async fn supervise(app: AppHandle, sup: Arc<Supervisor>, spec: WorkerSpec) {
                 r.reason = format!("gave up after {MAX_STRIKES} restarts (exit code {exit_code:?})");
             }
         });
-        emit_event(&app, json!({ "type": "crashed", "workerId": id, "code": exit_code, "stderrTail": tail, "willRestart": will_restart, "restarts": restarts }));
+        // `manual`: the page narrates a Kill as a kill (not a crash) and keeps the queued tasks for the restart
+        emit_event(&app, json!({ "type": "crashed", "workerId": id, "code": exit_code, "stderrTail": tail, "willRestart": will_restart, "restarts": restarts, "manual": manual_kill }));
         if !will_restart {
             emit_event(&app, json!({ "type": "dead", "workerId": id }));
             sup.lock_ctl().remove(&id);

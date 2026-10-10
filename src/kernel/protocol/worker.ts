@@ -158,12 +158,13 @@ export const SupervisorEventSchema = z
       workerId: z.string().describe("which worker"),
     }),
     z.strictObject({
-      type: z.literal("crashed").describe("the process exited; every in-flight task is gone"),
+      type: z.literal("crashed").describe("the process exited; every task it had STARTED is gone (a task still waiting in its queue is re-submitted after the restart)"),
       workerId: z.string().describe("which worker"),
       code: z.number().nullable().describe("the exit code (null = killed by signal)"),
       stderrTail: z.string().describe("the last stderr lines — the honest why"),
       willRestart: z.boolean().describe("false after the third strike"),
       restarts: z.number().describe("restarts so far this session"),
+      manual: z.boolean().optional().describe("true when Processes → Kill / worker.kill ended it — a restart button, not a failure (narrated as a kill, never a crash)"),
     }),
     z.strictObject({
       type: z.literal("dead").describe("three strikes — the supervisor gave up until the next launch"),

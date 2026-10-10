@@ -79,19 +79,55 @@ describe("the worker client", () => {
     c.stop();
   });
 
-  it("a crash rejects EVERY in-flight task WORKER_GONE and the restart's hello restores service", async () => {
+  it("a crash rejects the tasks the worker had STARTED with WORKER_GONE, parks the ones still waiting, and the restart's hello re-submits them in order; dead rejects the parked ones too", async () => {
     const f = makeFakeTransport();
     const c = createWorkerClient({ transport: f.transport });
     f.emit(hello());
-    const p = c.request("hashFile", { path: "x" });
+    const running = c.request("hashFile", { path: "x" });
+    const waiting1 = c.request("hashFile", { path: "y" });
+    const waiting2 = c.request("hashFile", { path: "z" });
+    f.emit({ type: "started", taskId: f.submitted[0].taskId });
     f.emit({ type: "crashed", workerId: "media-worker", code: 1, stderrTail: "boom", willRestart: true, restarts: 1 });
-    await expect(p).rejects.toMatchObject({ code: "WORKER_GONE" });
+    await expect(running).rejects.toMatchObject({ code: "WORKER_GONE" });
     expect(c.state()).toBe("starting");
+    expect(f.submitted).toHaveLength(3); // nothing re-submitted while the worker is down
     f.emit(hello());
     expect(c.available()).toBe(true);
+    // the restart took the two waiting tasks again, the same ids, in order
+    expect(f.submitted.slice(3).map((t) => [t.taskId, t.payload])).toEqual([
+      [f.submitted[1].taskId, { path: "y" }],
+      [f.submitted[2].taskId, { path: "z" }],
+    ]);
+    f.emit(result(f.submitted[1].taskId, { hash: "y".repeat(64) }));
+    await expect(waiting1).resolves.toEqual({ hash: "y".repeat(64) });
+    // a second crash before the last one started: parked again; the FINAL crash (no restart) rejects it
+    f.emit({ type: "crashed", workerId: "media-worker", code: 1, stderrTail: "boom", willRestart: true, restarts: 2 });
+    f.emit({ type: "crashed", workerId: "media-worker", code: 1, stderrTail: "boom", willRestart: false, restarts: 3 });
+    await expect(waiting2).rejects.toMatchObject({ code: "WORKER_GONE" });
     f.emit({ type: "dead", workerId: "media-worker" });
     expect(c.state()).toBe("dead");
     await expect(c.request("hashFile", {})).rejects.toMatchObject({ code: "WORKER_UNAVAILABLE" });
+    c.stop();
+  });
+
+  it("a parked task keeps no timer while the worker is down and times out from the re-submit; a manual kill carries the flag through", async () => {
+    vi.useFakeTimers();
+    const f = makeFakeTransport();
+    const c = createWorkerClient({ transport: f.transport, taskTimeoutMs: 1000 });
+    f.emit(hello());
+    const p = c.request("hashFile", { path: "q" });
+    const seen: SupervisorEvent[] = [];
+    c.onStatus((e) => seen.push(e));
+    f.emit({ type: "crashed", workerId: "media-worker", code: null, stderrTail: "", willRestart: true, restarts: 1, manual: true });
+    await vi.advanceTimersByTimeAsync(5000); // far past the task's own timeout — parked tasks do not time out
+    let settled = false;
+    void p.then(() => (settled = true), () => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    f.emit(hello());
+    await vi.advanceTimersByTimeAsync(1001); // the re-submitted task gets a fresh timeout
+    await expect(p).rejects.toMatchObject({ code: "TIMEOUT" });
+    expect(seen[0]).toMatchObject({ type: "crashed", manual: true });
     c.stop();
   });
 
@@ -264,6 +300,7 @@ describe("PY-1: a table of workers, progress, cancel, per-task timeouts", () => 
     expect(c.workerFor("transcribe")).toBe("python-worker");
     const hash = c.request("hashFile", { path: "a", size: 1 });
     const tr = c.request("transcribe", { path: "v.mp4" });
+    f.emit({ type: "started", taskId: f.submitted[1].taskId }); // the transcription had begun: it dies with the process
     f.emit({ type: "crashed", workerId: "python-worker", code: 1, stderrTail: "boom", willRestart: true, restarts: 1 });
     await expect(tr).rejects.toMatchObject({ code: "WORKER_GONE" });
     expect(c.state("python-worker")).toBe("starting");

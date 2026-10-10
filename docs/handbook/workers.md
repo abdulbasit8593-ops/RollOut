@@ -49,7 +49,7 @@ Where the media-worker binary is looked for, in order: next to the app exe under
 | `cancel { taskId }` | supervisor → worker | the caller gave up; the worker answers the task with a `CANCELLED` result |
 | `shutdown` | supervisor → worker | finish up and exit |
 
-What the webview receives on `worker://event` is the forwarded worker lines plus the supervisor's own verdicts: `spawned`, `unresponsive`, `responsive`, `crashed { code, stderrTail, willRestart, restarts }`, `dead`, `unavailable { workerId?, reason }`. The Rust sides mirror these with serde structs; `tests/workerRustShapes.test.ts` keeps them in step. The four Rust invokes: `worker_task`, `worker_cancel`, `worker_kill`, `get_worker_info`.
+What the webview receives on `worker://event` is the forwarded worker lines plus the supervisor's own verdicts: `spawned`, `unresponsive`, `responsive`, `crashed { code, stderrTail, willRestart, restarts, manual? }` (`manual: true` = Processes → Kill ended it), `dead`, `unavailable { workerId?, reason }`. The Rust sides mirror these with serde structs; `tests/workerRustShapes.test.ts` keeps them in step. The four Rust invokes: `worker_task`, `worker_cancel`, `worker_kill`, `get_worker_info`.
 
 ## The hash parity story (the reason to trust it)
 
@@ -82,7 +82,7 @@ Audio comes straight out of the video file through PyAV (faster-whisper's own de
 
 ## Killing and watching
 
-- Processes → Workers → **Kill** (or dispatch `worker.kill { workerId: "media-worker" }` / `"python-worker"`, or kill the PID from Task Manager): the supervisor narrates the crash with the stderr tail, restarts fresh, and any in-flight scan falls back mid-file. In the browser build `worker.kill` answers `NOT_AVAILABLE`.
+- Processes → Workers → **Kill** (or dispatch `worker.kill { workerId: "media-worker" }` / `"python-worker"`, or kill the PID from Task Manager): the Terminal narrates it as a KILL (one warn line — a crash is an error line with the stderr tail), the supervisor restarts fresh, the tasks the worker had STARTED fail `WORKER_GONE` (a scan falls back mid-file, a transcription's card reads failed), and the tasks still waiting in its queue are re-submitted after the restart's hello — five transcriptions queued behind a Kill used to all fail "crashed mid-task" although four had never begun. In the browser build `worker.kill` answers `NOT_AVAILABLE`.
 - Freeze without death (a debugger, a hung syscall): after 1.5 s of silence the row turns **unresponsive** (a flag, not a kill) and clears when heartbeats resume. A scan riding the worker wears the same verdict on its run row.
 - A brand-new spawn shows as **starting** until its `hello` line arrives with the version and task kinds — only then does the row say **running**. The boot seed never turns a hollow `spawned` row into a synthetic hello.
 

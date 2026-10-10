@@ -115,6 +115,10 @@ describe("the worker bridge wiring", () => {
     expect(mocks.term.error).toHaveBeenCalledTimes(1);
     expect(mocks.term.error).toHaveBeenCalledWith("worker", expect.stringContaining("restarting"), "thread panicked");
     expect(b.store.workerRows()[0].state).toBe("crashed");
+    // a Kill from Processes is a restart button: ONE warn line that says killed, never a crash error (2026-10-11)
+    b.emitRaw({ type: "crashed", workerId: "media-worker", code: null, stderrTail: "", willRestart: true, restarts: 2, manual: true });
+    expect(mocks.term.error).toHaveBeenCalledTimes(1);
+    expect(mocks.term.warn).toHaveBeenCalledWith("worker", expect.stringContaining("was killed"), undefined);
     // the FINAL crash projects "dead" on the hub — the store says the same
     b.emitRaw({ type: "crashed", workerId: "media-worker", code: 9, stderrTail: "", willRestart: false, restarts: 4 });
     expect(b.store.workerRows()[0].state).toBe("dead");
