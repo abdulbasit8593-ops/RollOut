@@ -30,7 +30,7 @@ export const PY_DATA_TYPES: DataTypeManifest[] = [
 ];
 
 /** the Captions card's box, canvas px: the bar header, three subtitle lines, the foot */
-export const CAPTIONS_BOX = { w: 300, h: 200 } as const;
+export const CAPTIONS_BOX = { w: 320, h: 200 } as const;
 
 /** the speech models a Transcribe card offers: Parakeet (NVIDIA, the default through "auto") and the Whisper sizes */
 export const WHISPER_MODELS = ["auto", "parakeet", "large-v3", "large-v3-turbo", "medium", "small", "base"] as const;
@@ -75,7 +75,7 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     ui: {
       component: "TranscribeLive",
       still: "TranscribeStill",
-      size: { mode: "fixed", w: 300, h: 220 },
+      size: { mode: "fixed", w: 320, h: 156 },
       header: { variant: "bar", icon: "Microphone", title: "displayName" },
       // a tool card: its status always shows (Idle / Queued · 1 ahead / Transcribing 42% / Done · 812 words · en / Failed)
       status: { pill: "always", verb: "Transcribing" },
@@ -90,8 +90,8 @@ export const PY_NODE_TYPES: NodeTypeManifest[] = [
     ports: [{ id: "in", dataType: "transcript", direction: "in", capacity: 1, label: "From", system: true }, { id: "out", dataType: "transcript", direction: "out", capacity: "many", label: "Captions" }],
     defaults: {},
     agent: {
-      description: "The captions a Transcribe card produced: every word's start and end (data.words), the subtitle cues (data.segments), the language, and the .srt file the run wrote (data.srtPath — beside a video that lives on disk, else under the app's data folder). Not a video: the source stays its own card (data.sourceNodeId). py.getTranscript reads the words; py.transcriptSrt renders SubRip text; py.exportSrt saves it through a dialog.",
-      paramsHint: "read-only: data.words[{text,start,end,prob?}], data.segments[{start,end,text}], data.language, data.model, data.sourceNodeId, data.srtPath?.",
+      description: "The captions a Transcribe card produced: every word's start and end (data.words — the exact moment each word was spoken), the subtitle cues built from them (data.segments: a sentence, a pause, 42 characters or 5 s each), the language, and the two .srt files the run wrote beside a disk video, else under the app's data folder (data.srtPath = the captions, data.wordsSrtPath = one cue per word). Not a video: the source stays its own card (data.sourceNodeId). py.getTranscript reads the words; py.transcriptSrt renders SubRip text (words: true = word by word); py.exportSrt saves it through a dialog.",
+      paramsHint: "read-only: data.words[{text,start,end,prob?}], data.segments[{start,end,text}], data.language, data.model, data.sourceNodeId, data.srtPath?, data.wordsSrtPath?.",
     },
     ui: {
       component: "CaptionsLive",

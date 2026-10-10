@@ -52,7 +52,7 @@ describe("createGeneratorNodeType — ports DERIVE from the catalog", () => {
     expect(video.defaultInPort).toBeUndefined(); // nothing for a handle-less connection to land on
     // the node standard (F3): the same card, with no port presentation for ports that do not exist
     for (const m of [image, video]) {
-      expect(m.ui.size).toEqual({ mode: "fixed", w: 440, h: 212 });
+      expect(m.ui.size).toEqual({ mode: "fixed", w: 480, h: 212 });
       expect(m.ui.header?.chipsFn).toBe("gen.modelChip");
       expect(m.ui.ports).toBeUndefined();
     }

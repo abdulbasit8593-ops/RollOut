@@ -29,7 +29,7 @@ describe("spawnGens writes the generator data addGenNode writes and real edgeRul
     for (const g of gens) {
       expect(g.data).toEqual(defaultGenData("videoGen"));
       expect(g.id.startsWith("videoGen_")).toBe(true);
-      expect([g.width, g.height]).toEqual([440, 212]); // F3: the manifest's box (createNode), never a literal
+      expect([g.width, g.height]).toEqual([480, 212]); // F3: the manifest's box (createNode), never a literal
       const e = slotEdgeOf(g.id, "first");
       expect(e).toBeDefined();
       expect(e).toMatchObject({ sourceHandle: "out", targetHandle: "frameFirst", type: "flow" });

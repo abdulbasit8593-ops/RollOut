@@ -6,12 +6,12 @@
  *   derived name, the `py.audioChips` chips), no status pill, its persisted
  *   waveform through the shell's media layer (CardWave — `sourceFallback`
  *   draws its video's bytes while it carries none), no badge.
- * - `py.transcribe` declares a fixed 300x220 card: a bar header, the ALWAYS
- *   status pill with the verb "Transcribing", TranscribeStill rows and a
+ * - `py.transcribe` declares a fixed 320x156 card: a bar header, the ALWAYS
+ *   status pill with the verb "Transcribing", a status block, an actions row, the settings bar and a
  *   TranscribeLive whose Run / Cancel follow the run registry
  *   (`status.live`); a transcriber saved mid-run reads Interrupted with Run
  *   enabled.
- * - `py.transcript` is the CAPTIONS card: a fixed 300x200 box, no media layer
+ * - `py.transcript` is the CAPTIONS card: a fixed 320x200 box, no media layer
  *   (never the video again), the first subtitle lines in its still, Copy /
  *   Save in its live foot; its chip is ONE
  *   cached `<canvas>` bitmap (no span per word), the lit word moves from the
@@ -127,9 +127,9 @@ describe("the python cards declare their card", () => {
     expect([m.ui.component, m.ui.still]).toEqual(["AudioLive", "AudioStill"]);
   });
 
-  it("py.transcribe: fixed 300x220, a bar header, the ALWAYS pill with the verb Transcribing, the note badge", () => {
+  it("py.transcribe: fixed 320x156, a bar header, the ALWAYS pill with the verb Transcribing, no badge", () => {
     const m = getNodeType("py.transcribe")!;
-    expect(m.ui.size).toEqual({ mode: "fixed", w: 300, h: 220 });
+    expect(m.ui.size).toEqual({ mode: "fixed", w: 320, h: 156 });
     expect(m.ui.header).toEqual({ variant: "bar", icon: "Microphone", title: "displayName" });
     expect(m.ui.status).toEqual({ pill: "always", verb: "Transcribing" });
     expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
@@ -138,17 +138,17 @@ describe("the python cards declare their card", () => {
     expect(displayName({ id: "t", type: "py.transcribe", data: {} })).toEqual({ text: "Transcribe", derived: true });
   });
 
-  it("py.transcript: the Captions card — a fixed 300x200 box, the bar header with the words chip, NO media layer, out port transcript (never the video again)", () => {
+  it("py.transcript: the Captions card — a fixed 320x200 box, the bar header with the words chip, NO media layer, out port transcript (never the video again)", () => {
     const m = getNodeType("py.transcript")!;
     expect(m.name).toBe("Captions");
-    expect(m.ui.size).toEqual({ mode: "fixed", w: 300, h: 200 });
+    expect(m.ui.size).toEqual({ mode: "fixed", w: 320, h: 200 });
     expect(m.ui.header).toEqual({ variant: "bar", icon: "ClosedCaptioning", title: "displayName", chipsFn: "py.transcriptChips" });
     expect(m.ui.status).toEqual({ pill: "none" });
     expect(m.ui.media).toBeUndefined();
     expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
     expect(m.ports.find((x) => x.id === "out")).toMatchObject({ dataType: "transcript", direction: "out" });
-    for (const [w, h] of [[1920, 1080], [1080, 1920]] as const) expect(sizeFor(m, { width: w, height: h }), `${w}x${h}`).toEqual({ w: 300, h: 200 }); // an old card's mirrored size changes nothing
-    expect(bodyRect(m, { w: 300, h: 200 }, {})).toEqual({ x: 0, y: 28, w: 300, h: 172 });
+    for (const [w, h] of [[1920, 1080], [1080, 1920]] as const) expect(sizeFor(m, { width: w, height: h }), `${w}x${h}`).toEqual({ w: 320, h: 200 }); // an old card's mirrored size changes nothing
+    expect(bodyRect(m, { w: 320, h: 200 }, {})).toEqual({ x: 0, y: 28, w: 320, h: 172 });
     expect([...sizeDeps(m)]).toEqual([]);
   });
 
@@ -188,7 +188,7 @@ describe("every py creator ends with the derived box", () => {
     expect(a.ok && b.ok, JSON.stringify([a, b])).toBe(true);
     const tr = byId((a as { value: { nodeId: string } }).value.nodeId);
     expectDerived(tr);
-    expect(box(tr)).toEqual([300, 220]);
+    expect(box(tr)).toEqual([320, 156]);
     expect(tr.data).toEqual({ model: "auto", language: "auto", separateVocals: "auto" }); // S7: no status word in the defaults
     const au = byId((b as { value: { nodeId: string } }).value.nodeId);
     expectDerived(au);
@@ -205,7 +205,7 @@ describe("every py creator ends with the derived box", () => {
     const { audioNodeIds, transcriberIds } = (tv as { value: { audioNodeIds: string[]; transcriberIds: string[] } }).value;
     const v2 = byId("v2");
     expect(byId(audioNodeIds[0]).position).toEqual({ x: v2.position.x + (v2.width ?? 0) + 60, y: v2.position.y });
-    expect(byId(transcriberIds[0]).position).toEqual({ x: byId(audioNodeIds[0]).position.x + 300 + 60, y: v2.position.y });
+    expect(byId(transcriberIds[0]).position).toEqual({ x: byId(audioNodeIds[0]).position.x + 300 + 60, y: v2.position.y }); // right of the 300 px Audio card
     expect(byId(audioNodeIds[0]).data).toMatchObject({ kind: "audio", sourceNodeId: "v2", path: "C:/v2.mp4" });
     expect(byId(audioNodeIds[0]).data).not.toHaveProperty("status"); // S7: ready = the mirrored handle
   });
@@ -222,8 +222,8 @@ describe("every py creator ends with the derived box", () => {
     const id = placeTranscript("t", byId("v"), { language: "en", languageProb: 1, durationSec: 12, model: "base", words: words(5), segments: [] });
     const card = byId(id);
     expectDerived(card);
-    expect(box(card)).toEqual([300, 200]); // the captions card's fixed box, whatever the video's ratio
-    expect(card.position).toEqual({ x: 900 + 300 + 60, y: 0 });
+    expect(box(card)).toEqual([320, 200]); // the captions card's fixed box, whatever the video's ratio
+    expect(card.position).toEqual({ x: 900 + 320 + 60, y: 0 }); // right of the transcriber's declared 320 px box
   });
 
   it("duplicate, copy / paste and a legacy load (the old SIZES boxes, the old transcript formula, a stored measurement) end with the derived box; data untouched", () => {
@@ -237,7 +237,7 @@ describe("every py creator ends with the derived box", () => {
     const before = nodes.map((n) => n.data);
     st().loadDoc(migrateDoc(doc(nodes)));
     for (const n of st().nodes) expectDerived(n);
-    expect(st().nodes.map(box)).toEqual([[300, 220], [300, 150], [300, 200], [300, 200]]); // an old word-timeline box loads as the captions box
+    expect(st().nodes.map(box)).toEqual([[320, 156], [300, 150], [320, 200], [320, 200]]); // an old transcriber / word-timeline box loads as the declared box
     expect(st().nodes.map((n) => n.data)).toEqual(before);
     st().mutate((d) => ({ nodes: d.nodes.map((n) => ({ ...n, selected: n.id === "tx" || n.id === "tr" })), edges: d.edges }), { snapshot: false });
     st().duplicateSelected();
@@ -259,7 +259,8 @@ describe("the tiers", () => {
     expect(still).toContain("Interrupted");
     expect(still).not.toContain("Transcribing");
     expect(still).toContain("The app closed before this finished. Run again.");
-    expect(still).not.toMatch(/py-tx-run is-off/);
+    expect(still).toContain('class="py-tx-main" data-tone="warn"');
+    expect(still).not.toContain("py-tx-run"); // a resting card has no Run (nor has a resting generator)
     const live = renderCard(byId("t"), { selected: true });
     expect(live.match(/py-tx-choice nodrag"(?![^>]*disabled)/g)).toHaveLength(3); // three popover fields (never a native select), unlocked
     expect(live).toMatch(/<button class="py-tx-run nodrag"(?![^>]*disabled)/);
@@ -273,24 +274,31 @@ describe("the tiers", () => {
     runRegistry.started(r.runId);
     runRegistry.progress(r.runId, 42, "segment 12");
     const live = renderCard(byId("t"), { selected: true });
-    expect(live).toContain("Transcribing 42%");
+    expect(live).toContain("Transcribing 42%"); // the pill
+    expect(live).toContain("Transcribing · 42%"); // the status block's headline
     expect(live).toContain("segment 12");
+    expect(live).toMatch(/class="py-tx-main"[^>]*data-pct=""[^>]*style="--pct:42"/); // the determinate track along the block's bottom
+    expect(live).toMatch(/class="status-ring" style="--pct:42"/); // the pill's determinate ring in the glyph's place
     expect(live).toMatch(/<button class="py-tx-run nodrag"[^>]*disabled/);
     expect(live).toContain("py-tx-cancel");
     expect(live.match(/py-tx-choice nodrag" disabled/g)).toHaveLength(3); // the three fields locked while the run is live
     expect(live).not.toContain("<select");
-    expect(renderCard(byId("t"))).toMatch(/py-tx-run is-off/);
+    expect(renderCard(byId("t"))).not.toContain("py-tx-run");
   });
 
-  it("an idle transcriber with no source: Idle, the hint, Run off; the still is the rows as text (no input)", () => {
+  it("an idle transcriber with no source: Idle, the hint; the still is the status block and the bar as static pills (no button, no track); the live adds Run, off", () => {
     st().loadDoc(doc([createNode("py.transcribe", { x: 0, y: 0 }, {}, { id: "t" })]));
     const still = renderCard(byId("t"));
     expect(still).toContain("Idle");
-    expect(still).toContain("Connect a video; its Audio card appears");
-    expect(still).toContain('data-label="Model"');
-    expect(still).toContain("Auto — Parakeet, Whisper for other languages");
-    expect(still).not.toMatch(/<select|<button/);
-    expect(still).toMatch(/py-tx-run is-off/);
+    expect(still).toContain("Connect a video");
+    expect(still).toContain("Its Audio card appears between them; then press Run");
+    expect(still).toContain('class="gen-bar py-tx-bar"><span class="gen-pill strong has-chev">Auto model</span><span class="gen-pill has-chev">Auto-detect</span><span class="gen-pill has-chev">Vocals: auto</span>');
+    expect(still).not.toMatch(/<select|<button|data-pct|py-tx-run/);
+    expect(elements(still), still).toBeLessThanOrEqual(STILL_BUDGET);
+    const live = renderCard(byId("t"), { selected: true });
+    expect(live).toMatch(/<button class="py-tx-run nodrag"[^>]*disabled/); // Run is a live-only button, off without a source
+    expect(live).toContain(">Auto model</button>"); // the bar's pills are buttons on a live card, the long words in the menu
+    expect(live).not.toContain("Auto — Parakeet");
   });
 
   it("the captions card's still tier stays inside the DOM budget with 1,500 words: three subtitle lines, the chip, the foot; no picture, no canvas, no span per word", () => {
@@ -313,7 +321,7 @@ describe("the tiers", () => {
     const ws = words(3);
     expect(captionsView({ words: ws, segments: [{ start: 0, end: 1, text: "w0 w1 w2" }] }).cues).toHaveLength(1);
     expect(captionsView({ words: ws }).cues.length).toBeGreaterThan(0); // built from the words
-    expect(captionsView({})).toEqual({ cues: [], words: 0, srtPath: null });
+    expect(captionsView({})).toEqual({ cues: [], words: [], srtPath: null, wordsSrtPath: null });
     expect(captionsFoot(captionsView({ words: ws, segments: [{ start: 0, end: 1, text: "a" }, { start: 1, end: 2, text: "b" }] }))).toBe("2 cues · SRT");
     expect(captionsFoot(captionsView({ words: ws, segments: [{ start: 0, end: 1, text: "a" }], srtPath: "C:\\v\\clip.srt" }))).toBe("1 cue · clip.srt");
     expect(captionsFoot(captionsView({}))).toBe("no words");
@@ -333,14 +341,16 @@ describe("the tiers", () => {
   });
 });
 
-describe("the word strip (pure)", () => {
-  it("the status line follows the status view", () => {
+describe("the status block (pure)", () => {
+  it("the headline, the detail and the percent follow the status view", () => {
     const v = (o: Partial<NodeRunView>) => ({ nodeId: "t", status: "idle", live: false, stalled: false, unresponsive: false, cancellable: false, ...o }) as NodeRunView;
-    expect(transcribeStatusLine(v({ status: "queued", live: true, ahead: 1 }), true)).toEqual({ text: "Waiting for the Python worker (1 ahead)", tone: "busy" });
-    expect(transcribeStatusLine(v({ status: "running", live: true, progress: { pct: 3, note: "loading the model" } }), true).text).toBe("loading the model");
-    expect(transcribeStatusLine(v({ status: "done", note: "812 words · en" }), true)).toEqual({ text: "812 words · en — Run again to redo", tone: "ok" });
-    expect(transcribeStatusLine(v({ status: "failed", error: "no audio" }), true)).toEqual({ text: "no audio", tone: "danger" });
-    expect(transcribeStatusLine(v({}), true).text).toBe("Ready — press Run");
+    expect(transcribeStatusLine(v({ status: "queued", live: true, ahead: 1 }), true)).toEqual({ title: "Waiting for the Python worker", detail: "1 ahead of it — it starts when they finish", tone: "busy" });
+    expect(transcribeStatusLine(v({ status: "running", live: true, progress: { pct: 3.4, note: "loading the model" } }), true)).toEqual({ title: "Transcribing · 3%", detail: "loading the model", tone: "busy", pct: 3 });
+    expect(transcribeStatusLine(v({ status: "running", live: true }), true)).toEqual({ title: "Transcribing", detail: "working…", tone: "busy" }); // no percent yet: no track
+    expect(transcribeStatusLine(v({ status: "done", note: "812 words · en" }), true)).toEqual({ title: "Done · 812 words · en", detail: "The Captions card is to the right — Run again to redo", tone: "ok" });
+    expect(transcribeStatusLine(v({ status: "failed", error: "no audio" }), true)).toEqual({ title: "Failed", detail: "no audio", tone: "danger" });
+    expect(transcribeStatusLine(v({}), true)).toMatchObject({ title: "Ready to transcribe", tone: "idle" });
+    expect(transcribeStatusLine(v({}), false)).toMatchObject({ title: "Connect a video", tone: "idle" });
   });
 });
 
@@ -352,7 +362,7 @@ describe("the retired pieces stay gone", () => {
       const c = code(RAW[f]);
       expect(c, f).not.toMatch(/\bSIZES\b|\bnewId\("(audio|transcribe|transcript)"\)|width: size\.w|py-status\b|py-word\b|py-strip|setT\(|usePlayhead|drawWave|getPeaks/);
     }
-    expect(code(RAW["/src/plugins/python-models/nodes/CaptionsLive.tsx"])).not.toMatch(/useState|requestAnimationFrame|mirrorMedia/);
+    expect(code(RAW["/src/plugins/python-models/nodes/CaptionsLive.tsx"])).not.toMatch(/requestAnimationFrame|setInterval|mirrorMedia/); // the Cues | Words switch is a click's state, never a loop
     const css = Object.values(import.meta.glob("/src/styles.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[0];
     expect(css).not.toMatch(/py-pulse|\.py-status\b|\.py-word\b|tiny-handle|\.py-node\b/);
   });

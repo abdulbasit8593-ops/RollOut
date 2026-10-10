@@ -1,7 +1,7 @@
 /**
  * What a generator card shows about its settings — ONE reading shared by its
- * still body (GeneratorStill: static labels) and its live body
- * (GeneratorLive: the pill's buttons), so the two tiers never disagree. Pure:
+ * still body (GeneratorStill: the bar's static pills) and its live body
+ * (GeneratorLive: the bar's buttons), so the two tiers never disagree. Pure:
  * it reads the node's data, the graph facts the shell hands in, the manifest
  * and the ACTIVE provider's catalog (I15: labels come from models.json, never
  * spelled here).
@@ -70,9 +70,3 @@ export function referencesLabel(s: Pick<GeneratorSettings, "kind" | "mode">, ref
 /** the prompt box's placeholder */
 export const promptPlaceholder = (kind: GeneratorKind): string => (kind === "video" ? "Describe the video..." : "Describe the image...");
 
-/** The settings as ONE static line (the still card's pill row): "2 refs · 1x · Model · 9:16 · 8s · Frames". */
-export function settingsLine(s: GeneratorSettings, refs: NodeFacts["refs"]): string {
-  const parts = [referencesLabel(s, refs), `${s.batch}x`, s.modelName || null, s.aspect];
-  if (s.kind === "video") parts.push(`${s.durationSec}s`, s.mode === "frames" ? "Frames" : "Ingredients");
-  return parts.filter((p): p is string => !!p).join(" · ");
-}

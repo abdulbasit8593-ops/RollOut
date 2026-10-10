@@ -247,8 +247,8 @@ kbd {
 .status-pill[data-tone="ok"] { color: var(--ok); border-color: var(--ok); }
 .status-pill[data-tone="warn"] { color: var(--warn); border-color: var(--warn); }
 .status-pill[data-tone="danger"] { color: var(--danger); border-color: var(--danger); }
-.status-pill-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; }
-.status-pill-bar > i { display: block; height: 100%; background: currentColor; }
+/* a live run with a known percent: a determinate ring in the glyph's place (its angle moves only when the registry reports) */
+.status-ring { flex: none; width: 11px; height: 11px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--pct, 0) * 1%), var(--border-strong) 0); -webkit-mask: radial-gradient(farthest-side, transparent 58%, currentColor 62%); mask: radial-gradient(farthest-side, transparent 58%, currentColor 62%); }
 .status-pill-cancel { display: inline-flex; align-items: center; padding: 0; margin-left: 2px; border: 0; background: transparent; color: inherit; cursor: pointer; opacity: 0.75; }
 .status-pill-cancel:hover { opacity: 1; }
 .insp-head .status-pill { flex: 0 1 auto; }
@@ -371,8 +371,8 @@ html, body { touch-action: pan-x pan-y; }
 
 /* ===================== generator card (the node shell's GeneratorLive / GeneratorStill) ===================== */
 
-/* the body sits below the shell's bar header inside the declared 440x212 box; the left gutter holds the
-   reference ports' captions ("Refs", "1", "2" — drawn by the shell's Ports on a live card) */
+/* the body sits below the shell's bar header inside the declared 480x212 box; the reference ports' icons are
+   drawn OUTSIDE the card by the shell's Ports, so the prompt starts at the card's own padding */
 .gen-body {
   box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 6px;
   padding: 8px 10px 0; background: var(--card-bg);
@@ -387,6 +387,12 @@ html, body { touch-action: pan-x pan-y; }
 .ns-still-text.gen-still-prompt { position: absolute; inset: 0; box-sizing: border-box; padding: 8px 10px 0; font-size: 13px; line-height: 19px; background: var(--card-bg); }
 .ns-still-text.gen-still-prompt.is-muted { color: var(--text-faint); }
 .gen-actions { flex: none; height: 26px; display: flex; align-items: center; gap: 4px; min-width: 0; padding-bottom: 2px; }
+/* the still's references chip sits where the live actions row keeps it (left, above the bar). Its overflow clip is LOAD-BEARING:
+   while the viewport moves (one will-change layer), Chrome refused to merge this unclipped opaque chip into that layer and
+   made it an "Overlap" layer of its own, which then pulled the bar's pills and the text labels out too (the smoke's
+   moving:one-layer row; bisected with the LayerTree protocol) — a clipped chunk merges. Any opaque background a card paints
+   outside the still bar needs the same clip. */
+.gen-still-refs { position: absolute; left: 10px; bottom: 43px; overflow: hidden; }
 .run-btn {
   background: var(--text-bright); color: var(--panel); border: 0; border-radius: var(--radius-pill);
   font-weight: 600; font-size: 12.5px; padding: 5px 16px; cursor: pointer;
@@ -400,14 +406,26 @@ html, body { touch-action: pan-x pan-y; }
 .chip-btn { cursor: pointer; }
 .chip-btn:hover { color: var(--text); border-color: var(--border-strong); }
 
-/* the settings bar: the box's bottom edge, full width (the live body's last row; the still draws the same bar as text) */
+/* the settings bar: the box's bottom edge, full width, ALWAYS on show — the live body's last row holds buttons, the still
+   draws the same pills as spans in the same metrics (`.gen-pill`), so a selection swaps nothing visible; the library /
+   copy / delete actions sit at its right (`.gen-bar-acts`: buttons on a live card, ONE sprite image on a still) */
 .gen-bar {
   flex: none; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0 -10px;
   overflow: hidden; white-space: nowrap; background: var(--card-bar); border-top: 1px solid var(--border); padding: 0 6px;
 }
-.gen-bar-still { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 0 12px; font-size: 12px; line-height: 30px; color: var(--text-soft-2); overflow: hidden; text-overflow: ellipsis; }
-.gen-bar > .pill-btn { height: 24px; padding: 0 8px; }
-.gen-bar > .pill-btn.strong { background: var(--panel-3); }
+.gen-bar-still { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; }
+/* a bar pill is an inline BLOCK (its text clips with an ellipsis — a flex box would not), 24 px tall; the same box in both tiers */
+.gen-bar > .pill-btn, .gen-pill { height: 24px; padding: 0 8px; box-sizing: border-box; flex: 0 0 auto; display: inline-block; vertical-align: top; border-radius: 7px; font-size: 12px; font-weight: 500; line-height: 24px; color: var(--text-soft-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gen-bar > .pill-btn.strong, .gen-pill.strong { background: var(--panel-3); font-weight: 600; color: var(--text); }
+.gen-bar > .gen-model { max-width: 150px; }
+/* the chevron of a pill that opens a menu: a rotated box, no icon element (the still and the live draw the same one) */
+.has-chev::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 1px 0 6px; vertical-align: 3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: 0.7; }
+.gen-bar-acts { flex: none; display: flex; align-items: center; gap: 2px; height: 24px; margin-left: auto; }
+.gen-bar-acts > .pill-btn.icon { display: inline-flex; width: 26px; height: 24px; padding: 0; justify-content: center; }
+/* the still's actions: ONE image of the icons (copy, delete — and the library with the Prompts plugin) at the live buttons' places,
+   painted by the bar's own background (no element: the still budget) */
+.gen-bar-still { background-position: right 6px center; background-size: 80px 24px; background-repeat: no-repeat; background-color: var(--card-bar); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 24' fill='none' stroke='silver' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(33.5 5.5) scale(0.5417)'%3E%3Crect width='14' height='14' x='8' y='8' rx='2' ry='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/g%3E%3Cg transform='translate(60.5 5.5) scale(0.5417)'%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3C/g%3E%3C/svg%3E"); }
+.gen-bar-still.has-library { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 24' fill='none' stroke='silver' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(6.5 5.5) scale(0.5417)'%3E%3Cpath d='M12 5v16'/%3E%3Cpath d='M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z'/%3E%3C/g%3E%3Cg transform='translate(33.5 5.5) scale(0.5417)'%3E%3Crect width='14' height='14' x='8' y='8' rx='2' ry='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/g%3E%3Cg transform='translate(60.5 5.5) scale(0.5417)'%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3C/g%3E%3C/svg%3E"); }
 .pill-btn {
   display: inline-flex; align-items: center; gap: 4px;
   background: transparent; border: 0; border-radius: 7px; cursor: pointer;
@@ -422,7 +440,6 @@ html, body { touch-action: pan-x pan-y; }
 .pill-btn.danger:hover { color: var(--danger-2); }
 .pill-sep { width: 1px; height: 16px; background: var(--border-2); margin: 0 3px; }
 .pill-btn.gen-model { flex: 0 1 auto; min-width: 0; }
-.gen-model-name { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 
 /* the model picker, opened in the card's popover (NodePopover supplies the panel) */
 .ns-popover:has(> .model-picker) { max-width: none; }
@@ -2956,9 +2973,9 @@ body.has-canvas-timeline .dock { display: none; }
 /* the header: a 28 px bar at the top, or the title over the bottom of the picture */
 .ns-head { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 11.5px; line-height: 16px; }
 .ns-head-bar { position: absolute; left: 0; top: 0; right: 0; height: 28px; z-index: 2; padding: 0 8px; background: var(--card-head); border-bottom: 1px solid var(--border); color: var(--text); }
-/* a bar with no title (a generator): the kind icon left, the chips pushed to the right corner, the last one flush in it */
-.ns-head-bar.no-title { padding-right: 0; }
-.ns-head.no-title > .ns-head-icon + .ns-chip, .ns-head.no-title > .ns-head-icon + .status-pill { margin-left: auto; }
+/* a bar with no title (a generator): everything sits flush in the right corner (an icon, when a type declares one, stays left) */
+.ns-head-bar.no-title { padding-right: 0; justify-content: flex-end; }
+.ns-head.no-title > .ns-head-icon { margin-right: auto; }
 .ns-head-icon.is-large { color: var(--text); }
 .ns-head-bar.has-badges { padding-right: 34px; } /* a bar card with corner badges keeps its chips clear of them */
 .ns-head-bar.has-badges[data-badges="2"] { padding-right: 58px; } /* one 24 px slot (a 20 px badge + its gap) per declared badge */
@@ -3014,38 +3031,43 @@ body.has-canvas-timeline .dock { display: none; }
 .py-audio-live { position: absolute; inset: 0; }
 .py-audio-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 10px 6px; font-size: 10.5px; line-height: 14px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .py-audio-foot.is-gone { top: 0; display: flex; align-items: center; justify-content: center; padding: 8px 14px; white-space: normal; text-align: center; color: var(--text-muted); background: var(--overlay-50); }
-/* the Transcribe card (TranscribeStill / TranscribeLive): one metric for both tiers - a row is 26 px, its label is its data-label, its box the ::after */
-.py-tx { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); }
-.py-tx-row { position: relative; z-index: 0; flex: none; box-sizing: border-box; height: 26px; margin: 0; padding: 0 10px 0 79px; font-size: 11px; line-height: 26px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.py-tx-row::before { content: attr(data-label); position: absolute; left: 0; top: 0; width: 62px; font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
-.py-tx-row::after { content: ""; position: absolute; left: 70px; right: 0; top: 0; bottom: 0; z-index: -1; box-sizing: border-box; background: var(--bg-well); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-/* a field is a BUTTON that opens the shell's popover (ChoiceMenu) — never a native <select> (its popup drew outside the theme) */
-.py-tx-choice { position: absolute; left: 70px; right: 0; top: 0; width: calc(100% - 70px); height: 26px; box-sizing: border-box; margin: 0; padding: 0 8px 0 9px; display: flex; align-items: center; gap: 6px; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: var(--radius-sm); font: inherit; font-size: 11px; text-align: left; outline: 0; cursor: pointer; }
-.py-tx-choice-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.py-tx-choice > svg { flex: none; color: var(--text-dim); }
-.py-tx-choice:hover { border-color: var(--border-strong); }
-.py-tx-choice:disabled { opacity: 0.55; cursor: default; }
-.py-tx-status { flex: none; height: 34px; margin-top: 2px; padding-top: 5px; border-top: 1px solid var(--border); font-size: 11px; line-height: 14px; color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.py-tx-status[data-tone="ok"] { color: var(--ok); }
-.py-tx-status[data-tone="warn"] { color: var(--warn); }
-.py-tx-status[data-tone="danger"] { color: var(--danger); }
-.py-tx-foot { flex: none; display: flex; align-items: center; gap: 6px; height: 28px; margin-top: auto; }
-.py-tx-foot::before { content: attr(data-source); margin-right: auto; padding: 1px 8px; border: 1px solid var(--border-2); border-radius: var(--radius-pill); background: var(--panel-3); font-size: 11px; color: var(--text-soft-2); }
+/* the Transcribe card (TranscribeStill / TranscribeLive): the generator's language - a status block, an actions row and
+   the settings bar (the shared .gen-bar / .gen-pill rules) at the box's bottom edge; one metric for both tiers */
+.py-tx { display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; padding: 8px 10px 0; background: var(--card-bg); }
+/* the status block is ONE element: the headline is its text, the detail (`data-sub`) its ::after, the determinate track
+   (`--pct`, only while a run reports a percent) a 3 px line along its bottom — its fill changes only when the registry reports */
+.py-tx-main { flex: 1 1 auto; min-height: 0; overflow: hidden; font-size: 13px; line-height: 17px; font-weight: 600; color: var(--text); white-space: nowrap; text-overflow: ellipsis; }
+.py-tx-main::after { content: attr(data-sub); display: -webkit-box; margin-top: 2px; font-size: 11px; line-height: 15px; font-weight: 400; color: var(--text-dim); white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.py-tx-main[data-tone="busy"] { color: var(--info); }
+.py-tx-main[data-tone="ok"] { color: var(--ok); }
+.py-tx-main[data-tone="warn"] { color: var(--warn); }
+.py-tx-main[data-tone="danger"] { color: var(--danger); }
+.py-tx-main[data-pct] { padding-bottom: 7px; background: linear-gradient(to right, var(--info) calc(var(--pct, 0) * 1%), var(--panel-3) 0) left bottom / 100% 3px no-repeat; }
+.py-tx-actions { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; }
+.py-tx-bar { margin-top: auto; }
+.py-tx-bar > .pill-btn, .py-tx-bar > .gen-pill { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.py-tx-bar > .pill-btn:disabled { opacity: 0.55; cursor: default; }
 .py-tx-run { display: inline-block; box-sizing: border-box; height: 26px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--text-bright); color: var(--panel); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 26px; cursor: pointer; }
 .py-tx-run:hover { background: var(--white); }
 .py-tx-run:disabled, .py-tx-run.is-off { opacity: 0.4; cursor: default; }
 .py-tx-cancel { height: 26px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
 .py-tx-cancel:hover { border-color: var(--danger); color: var(--danger); }
-/* the Word-timeline card (TranscriptStill / TranscriptLive): the word strip in the 64 px row under the picture; the axis is a cached bitmap, the lit layers move from the hover clock */
-/* the Captions card (python-models CaptionsStill / CaptionsLive): the first subtitle lines, the foot with the cue count and the file */
+/* the Captions card (python-models CaptionsStill / CaptionsLive): the first subtitle lines, the foot; the live card's list
+   is complete and scrolls, switches between the cues and the words (each with the moment it was spoken) */
 .py-cap { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 8px 10px 6px; background: var(--card-bg); }
 .py-cap-lines { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.py-cap-lines.is-live { overflow-y: auto; scrollbar-width: thin; }
 .py-cap-lines li { position: relative; margin: 0 0 4px; padding-left: 44px; font-size: 11px; line-height: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .py-cap-lines li::before { content: attr(data-t); position: absolute; left: 0; top: 0; width: 40px; font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.py-cap-lines.is-words li { padding-left: 58px; }
+.py-cap-lines.is-words li::before { width: 54px; color: var(--text-dim); }
 .py-cap-empty { flex: 1 1 auto; font-size: 11px; color: var(--text-dim); }
 .py-cap-foot { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .py-cap-foot-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.py-cap-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.py-cap-seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--panel-3); }
+.py-cap-seg > button { height: 18px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-dim); font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.py-cap-seg > button.on { background: var(--text-bright); color: var(--panel); }
+.py-cap-btn { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 7px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
 .py-cap-btn:hover { background: var(--panel-3); color: var(--text-bright); }
 .py-cap-btn:disabled { opacity: 0.4; cursor: default; }
 /* the sequence card (sequence-node, S8: SequenceStill / SequenceLive): the deck and the foot (the lanes over the facts row, one

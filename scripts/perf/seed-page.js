@@ -389,6 +389,7 @@
     const videoType = m.genNodeTypes.generatorTypeId("video");
     const imageType = m.genNodeTypes.generatorTypeId("image");
     const card916 = { w: 176, h: 313 }; // a 9:16 result card (the genImage / genVideo manifests' RESULT_BOX; the load re-derives it anyway)
+    const GEN_W = 480; // the generators' declared width (gen-kit GENERATOR_BOX; the load re-derives it): the results start right of it
     const assetCard = { width: 272, height: 189 }; // controller.cardSizeFor(1280, 720)
     const made = [];
     const counts = {};
@@ -412,7 +413,7 @@
       }
       // BANDS, so any view holds both kinds: band b = one row of two generator blocks (8 results),
       // then one row of 8 imported cards on the drop grid's cell size (CELL_W x CELL_H)
-      const BLOCK_W = 380 + 64 + 4 * (card916.w + 24) + 120;
+      const BLOCK_W = GEN_W + 64 + 4 * (card916.w + 24) + 120;
       const ROW_H = card916.h + 90;
       const BAND_H = ROW_H + m.gridM.CELL_H;
       const genIdOfBatch = new Map();
@@ -426,7 +427,7 @@
         const genId = m.ids.newId(typeId.split(".").pop());
         genIdOfBatch.set(b, { genId, kind, row, col });
         const gdata = { ...m.canvasStoreM.defaultGenData(typeId), prompt: PROMPTS[b % PROMPTS.length], batch: 4 };
-        add({ id: genId, type: typeId, position: { x: gx, y: gy }, data: gdata, width: 380 });
+        add({ id: genId, type: typeId, position: { x: gx, y: gy }, data: gdata, width: GEN_W });
         // seed v2: a text label under every generator (a free label: no arrow, v14 has none)
         if (v2) {
           const noteId = m.ids.newId("text");
@@ -437,7 +438,7 @@
         const piled = v2 && kind === "image" && row >= 3;
         for (const p of items) {
           const pk = posterKeys[p.i];
-          const pos = piled ? { x: gx + 380 + 64 + p.inBatch * 10, y: gy + p.inBatch * 10 } : { x: gx + 380 + 64 + p.inBatch * (card916.w + 24), y: gy };
+          const pos = piled ? { x: gx + GEN_W + 64 + p.inBatch * 10, y: gy + p.inBatch * 10 } : { x: gx + GEN_W + 64 + p.inBatch * (card916.w + 24), y: gy };
           const id = m.ids.newId(kind === "image" ? "genimg" : "genvid");
           const common = { genId, batchId, prompt: gdata.prompt, name: `${kind === "image" ? "Image" : "Video"} ${p.i}`, picked: false, width: pk.w, height: pk.h, avgColor: pk.avg, ...(piled ? { stacked: true } : {}) };
           const data =

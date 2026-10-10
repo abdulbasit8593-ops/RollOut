@@ -1,8 +1,8 @@
 /**
  * Pure transcript helpers (PY-3): the shapes the worker returns, the word
- * under a time, SRT rendering (from the worker's segments, or from the words
- * when a segment is missing), and the source-video fields a transcript card
- * mirrors. No DOM, no store — tested directly.
+ * under a time, the subtitle cues built from the words (`cuesFromWords` — the
+ * one rule for every model), SRT rendering (the cues, or word by word), and the
+ * source-video fields the Audio card mirrors. No DOM, no store — tested directly.
  */
 export interface Word {
   text: string;
@@ -55,11 +55,30 @@ export function fmtSrtTime(sec: number): string {
   return `${p(h)}:${p(m)}:${p(s)},${p(r, 3)}`;
 }
 
-/** group words into subtitle lines: a new line after `maxChars`, a pause over `gapSec`, or `maxSec` of speech */
-export function linesFromWords(words: Word[], opts: { maxChars?: number; gapSec?: number; maxSec?: number } = {}): Segment[] {
+/** a word that ends a sentence (". ? ! …", a closing quote or bracket after it) */
+const SENTENCE_END = /[.?!…]["'”’)\]]*$/;
+
+export interface CueOptions {
+  /** a cue never exceeds this many characters (42 is a subtitle line) */
+  maxChars?: number;
+  /** a silence longer than this (seconds) starts a new cue */
+  gapSec?: number;
+  /** a cue never lasts longer than this (seconds) */
+  maxSec?: number;
+  /** a sentence end (". ? !") ends the cue */
+  sentences?: boolean;
+}
+
+/**
+ * The subtitle CUES, built from the words so every model's captions read the same: a new cue after a sentence end,
+ * after a pause over `gapSec`, past `maxChars` or past `maxSec` of speech. A cue starts when its first word starts
+ * and ends when its last word ends — the words keep their own times (`data.words`) for the word-by-word views.
+ */
+export function cuesFromWords(words: Word[], opts: CueOptions = {}): Segment[] {
   const maxChars = opts.maxChars ?? 42;
   const gap = opts.gapSec ?? 0.8;
   const maxSec = opts.maxSec ?? 5;
+  const sentences = opts.sentences ?? true;
   const out: Segment[] = [];
   let cur: Word[] = [];
   const flush = () => {
@@ -70,17 +89,31 @@ export function linesFromWords(words: Word[], opts: { maxChars?: number; gapSec?
   for (const w of words) {
     const last = cur[cur.length - 1];
     const text = cur.map((x) => x.text).join(" ");
-    if (last && (w.start - last.end > gap || text.length + 1 + w.text.length > maxChars || w.end - cur[0].start > maxSec)) flush();
+    if (last && (w.start - last.end > gap || text.length + 1 + w.text.length > maxChars || w.end - cur[0].start > maxSec || (sentences && SENTENCE_END.test(last.text)))) flush();
     cur.push(w);
   }
   flush();
   return out;
 }
 
-/** SubRip text: the worker's segments when it has them, else lines built from the words */
-export function toSrt(t: { words: Word[]; segments?: Segment[] }): string {
-  const lines = t.segments && t.segments.length > 0 ? t.segments : linesFromWords(t.words);
-  return lines.map((s, i) => `${i + 1}\n${fmtSrtTime(s.start)} --> ${fmtSrtTime(s.end)}\n${s.text}\n`).join("\n");
+/** @deprecated the old name of `cuesFromWords` (no sentence rule) — kept for one release */
+export const linesFromWords = (words: Word[], opts: Omit<CueOptions, "sentences"> = {}): Segment[] => cuesFromWords(words, { ...opts, sentences: false });
+
+/** every word as its own cue: the exact moment each word was spoken (the word-by-word .srt) */
+export function wordCues(words: Word[]): Segment[] {
+  return words.map((w) => ({ start: w.start, end: Math.max(w.end, w.start + 0.04), text: w.text }));
+}
+
+const renderSrt = (cues: readonly Segment[]): string => cues.map((s, i) => `${i + 1}\n${fmtSrtTime(s.start)} --> ${fmtSrtTime(s.end)}\n${s.text}\n`).join("\n");
+
+/**
+ * SubRip text. `words: true` renders one cue per WORD (its start and end); otherwise the cues — the stored
+ * segments when there are any (the executor stores `cuesFromWords`), else cues built from the words now.
+ */
+export function toSrt(t: { words: Word[]; segments?: Segment[] }, opts: { words?: boolean } = {}): string {
+  if (opts.words) return renderSrt(wordCues(t.words));
+  const cues = t.segments && t.segments.length > 0 ? t.segments : cuesFromWords(t.words);
+  return renderSrt(cues);
 }
 
 /** the media fields a transcript card mirrors from its source video — a REFERENCE to the same bytes, never a copy (I16) */

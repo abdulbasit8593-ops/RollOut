@@ -1085,7 +1085,8 @@ async function checkStatus(id) {
       const dot = document.querySelector(".navp-tree-row.on .navp-status");
       const chip = document.querySelector(".statusbar .status-runs");
       return {
-        pill: pill ? { tone: pill.getAttribute("data-tone"), text: pill.textContent.trim(), bar: !!pill.querySelector(".status-pill-bar"), anim: getComputedStyle(pill).animationName } : null,
+        // a running pill with a known percent wears the determinate ring (.status-ring, its angle from --pct) in the glyph place
+        pill: pill ? { tone: pill.getAttribute("data-tone"), text: pill.textContent.trim(), ring: pill.querySelector(".status-ring")?.style.getPropertyValue("--pct") ?? null, anim: getComputedStyle(pill).animationName } : null,
         dot: dot ? { tone: dot.getAttribute("data-tone"), anim: getComputedStyle(dot).animationName } : null,
         chip: chip ? chip.textContent.trim() : null,
       };
@@ -1104,7 +1105,7 @@ async function checkStatus(id) {
   const after = await read();
   const ok =
     queued.pill?.text === "Queued" && queued.chip === "1 queued" &&
-    running.pill?.text === "Smoking 42%" && running.pill.bar && running.pill.tone === "busy" && running.dot?.tone === "busy" && running.dot.anim === "none" && running.chip === "1 running" &&
+    running.pill?.text === "Smoking 42%" && running.pill.ring === "42" && running.pill.tone === "busy" && running.dot?.tone === "busy" && running.dot.anim === "none" && running.chip === "1 running" &&
     after.chip === null;
   record("status", "live-run", ok, `queued ${JSON.stringify(queued)} | running ${JSON.stringify(running)} | after ${JSON.stringify(after)}`);
   // JSON drops an undefined value: spell it, so a card that had no lastRun loses the injected one

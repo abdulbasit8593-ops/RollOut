@@ -6,11 +6,14 @@
  * (useNodeStatus) and renders nothing when the mode hides the state (a
  * healthy card: zero status DOM).
  *
- * Static by rule (R7): the progress glyph is a still ring, the progress bar
- * is a determinate width that changes only when the registry notifies —
- * no infinite animation, will-change or backdrop-filter. Cancel dispatches
- * `run.cancel` (I18) with the run's id when the view knows it, else the node.
+ * Static by rule (R7): a running card with a known percent wears a
+ * DETERMINATE ring in the glyph's place (`.status-ring`, a conic gradient
+ * whose angle changes only when the registry notifies); one with no percent
+ * keeps the still progress glyph — no infinite animation, will-change or
+ * backdrop-filter. Cancel dispatches `run.cancel` (I18) with the run's id
+ * when the view knows it, else the node.
  */
+import type { CSSProperties } from "react";
 import type { Icon } from "@phosphor-icons/react/dist/lib/types";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
@@ -59,13 +62,8 @@ export function StatusPill(p: StatusPillProps) {
   const title = s.detail ? `${s.label} — ${s.detail}` : s.label;
   return (
     <span className={`status-pill status-pill-${p.variant}`} data-tone={s.tone} title={title} role="status">
-      <StatusGlyphIcon glyph={s.glyph} />
+      {s.progressPct !== undefined && s.glyph === "progress" ? <i className="status-ring" style={{ "--pct": s.progressPct } as CSSProperties} aria-hidden /> : <StatusGlyphIcon glyph={s.glyph} />}
       <span className="status-pill-label ell">{s.label}</span>
-      {s.progressPct !== undefined && (
-        <span className="status-pill-bar" aria-hidden>
-          <i style={{ width: `${s.progressPct}%` }} />
-        </span>
-      )}
       {s.showCancel && <CancelRunButton nodeId={p.nodeId} runId={view.runId} className="status-pill-cancel" size={10} />}
     </span>
   );

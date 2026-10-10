@@ -902,7 +902,7 @@
   plus the I20 placeholder, which is `default` — `ui.size`, `ui.header` and
   `ui.status` are REQUIRED of a bundled manifest,
   tests/nodeStandard.manifest.test.ts). The generators (F3, `flow.imageGen` / `flow.videoGen` from
-  the gen-kit factory) are ONE fixed 440x212 card with the settings pill
+  the gen-kit factory) are ONE fixed 480x212 card with the settings BAR
   INSIDE it, drawn by the core `GeneratorStill` / `GeneratorLive` (the kind
   is the manifest's out port); no status pill — a generator is never a run's
   node — its header's "2 running" is the plugin fact `gen.runs` (genRuns.ts,
@@ -926,9 +926,9 @@
   typing pause / blur through `useDraft` (src/ui/useDraft.ts) — one pause =
   one undo step; never a store write per keystroke. The python cards (F4)
   are on the shell too: py.audio 300x150 (CardWave via `ui.media.wave` +
-  `sourceFallback`), py.transcribe 300x220 (pill "always", Run / Cancel from
+  `sourceFallback`), py.transcribe 320x156 (pill "always", Run / Cancel from
   `status.live` — never the old `data.status` word), py.transcript a fixed
-  300x200 text card (`CAPTIONS_BOX`, no media layer, no pill); every py
+  320x200 text card (`CAPTIONS_BOX`, no media layer, no pill); every py
   creator goes through `createNode` (SIZES is gone). The sequence card (F5,
   `seq.sequence`) is a fixed 280x360 card (SEQ_SIZE is gone; old 264x420 /
   320x196 cards load as the declared box): `SequenceStill` / `SequenceLive`
@@ -1074,15 +1074,35 @@
   NO bundled manifest declares `NOTE_IN` (it stays an exported protocol
   constant for installed plugins; `connectionVerdict`'s annotation rule stays
   for them). THE CAPTIONS CARD: `py.transcript` is a TEXT card (name
-  "Captions", `CAPTIONS_BOX` 300x200, out port `transcript`, no media layer,
+  "Captions", `CAPTIONS_BOX` 320x200, out port `transcript`, no media layer,
   no pill, `CaptionsStill` / `CaptionsLive`, `captionsView(data)` the pure
   reading) — NEVER the video again (no mirrored media fields, no word strip,
   no hover clip); its data is words / segments / language / model / device /
   durationSec / vocalsSeparated / sourceNodeId / transcriberId / srtPath? /
-  transcribedAt; the executor WRITES the `.srt` beside a disk video
-  (`srtPathFor`: clip.mp4 → clip.srt) else `$APPDATA/python-models/<nodeId>.srt`
-  (`writeSrtFile`; a failure is logged, never fatal); the Studio's caption
-  lane still duck-types `words` + `sourceNodeId`. PARAKEET: the default
+  wordsSrtPath? / transcribedAt; THE CUES COME FROM THE WORDS: the executor
+  stores `segments = cuesFromWords(words)` (`withCues`; transcript.ts — a new
+  cue after a sentence end, a pause over 0.8 s, 42 characters or 5 s; the
+  worker's pieces are never the cues — Parakeet's are 25 s VAD cuts) and
+  WRITES TWO files beside a disk video (`srtPathFor(video, kind)`: clip.mp4 →
+  clip.srt + clip.words.srt — `toSrt(t, { words: true })` is one cue per
+  word, the exact moment each was spoken) else under
+  `$APPDATA/python-models/` (`writeSrtFiles`; a failure is logged, never
+  fatal); `py.transcriptSrt` / `py.exportSrt` take `words?: boolean`;
+  `CaptionsLive` lists the whole transcription (scrollable, ≤ 3000 lines)
+  with a Cues | Words switch (`listing`, body state — `wordTime` to the
+  hundredth) and Copy / Save as `ChoiceMenu`s offering either file; the
+  Studio's caption lane still duck-types `words` + `sourceNodeId`. THE
+  TRANSCRIBE CARD reads like a generator (320x156): `TranscribeStatus` is ONE
+  element (the headline as text, the detail in `data-sub` drawn by CSS, the
+  determinate track as `--pct` on `[data-pct]` — moves only when the
+  registry reports), the settings bar `.gen-bar.py-tx-bar` with three
+  pills (`MODEL_SHORT` / `LANGUAGE_LABEL` / `VOCAL_SHORT` on the pill, the
+  long labels in the `ChoiceMenu`), and the actions row (source chip /
+  Cancel / Run) on the LIVE card only — a resting card has no Run, as a
+  resting generator has none; the still is six elements (the chrome takes
+  ten of the sixteen). A running card's pill wears the DETERMINATE RING
+  (`.status-ring`, a conic gradient on `--pct`) in the glyph's place when the
+  percent is known (the 2 px bar is gone). PARAKEET: the default
   speech model is NVIDIA Parakeet-TDT 0.6B v3 (`parakeet` in
   `WHISPER_MODELS`; the worker's `PARAKEET` / `PARAKEET_ONNX` /
   `PARAKEET_LANGS`, onnx-asr on ONNX Runtime, CUDA when the GPU build + the
@@ -1092,14 +1112,28 @@
   applies to both; `scripts/setup-python.mjs` installs exactly ONE ONNX
   Runtime (`onnxruntime-gpu` + the CUDA 13 nvidia-* libraries with `--cuda`,
   else `onnxruntime` — the two cannot coexist); the card is named
-  "Transcribe". THE CARD LOOK (the restyle): a generator has NO title
-  (`header.title: "none"`, `iconSize: "large"` — the 22 px filled kind icon
-  left, the model chip (tone `model`, the provider's `iconLetter` as
-  `Chip.tile`) flush right, "2 running" before it); its reference ports wear
-  `PortUi.icon` (Images / SkipBack / SkipForward, drawn OUTSIDE the card as
-  `.port-ico`) — never a caption; the prompt starts at the card's left
-  padding and the settings are the SETTINGS BAR `.gen-bar` on the box's
-  bottom edge (`--card-bar`; the still draws it as text, `.gen-bar-still`);
+  "Transcribe". THE CARD LOOK (the restyle): a generator has NO title and
+  NO icon (`header: { variant: "bar", title: "none", chipsFn }` — the owner
+  asked for the corner icon to go; the model chip (tone `model`, the
+  provider's `iconLetter` as `Chip.tile`) flush right, "2 running" before
+  it, `.ns-head.no-title { justify-content: flex-end }`); its reference
+  ports wear `PortUi.icon` (Images / SkipBack / SkipForward, drawn OUTSIDE
+  the card as `.port-ico`) — never a caption; the prompt starts at the
+  card's left padding and the settings are the SETTINGS BAR `.gen-bar` on
+  the box's bottom edge (`--card-bar`), ON SHOW ON EVERY CARD: batch, model,
+  duration, aspect, mode and, at its right, `.gen-bar-acts` = the prompt
+  library / Copy / Delete (they left the actions row, which keeps the refs
+  chip and Run); the still draws the SAME bar — `.gen-pill` spans in the
+  live buttons' metrics (inline-block, `.has-chev::after` the chevron, no
+  icon element) and the three icons as the bar's OWN background sprite
+  (`.gen-bar-still` / `.has-library`; a video generator's still spends the
+  whole 16-element budget) — and its refs chip `.gen-still-refs` carries a
+  LOAD-BEARING `overflow: hidden` (an unclipped opaque chunk inside a card
+  refuses to merge into the moving viewport layer and becomes an "Overlap"
+  layer that drags the pills and the text labels out with it — bisected
+  with the LayerTree protocol; the smoke's `moving:one-layer` row pins it:
+  any opaque background a card paints outside a clipped box needs its own
+  clip); the seed's generators are `GEN_W` 480 wide;
   media + result cards have `header: { variant: "none" }`, NO tags, badges
   `["stack"]` only (like / pick / fullscreen are the first rows of a ready card's right-click menu, fullscreen also
   the Inspector), and `media.kindMark: true` → the shell's `.ns-kind` in the

@@ -6,24 +6,25 @@
  *   the prompt box        a textarea; the prompt commits on blur (`canvas.commitPrompt`:
  *                         one undo step when it changed); typing "@" offers the
  *                         attached references (a popover), a pick inserts "@N"
- *   the actions row       the references chip (2+ = stack / spread them), the prompt
- *                         library (when the Prompts plugin is on), Copy, Delete, Run (`gen.run`)
+ *   the actions row       the references chip (2+ = stack / spread them) and Run (`gen.run`)
  *   the settings bar      the box's bottom edge, full width: batch (click cycles), the
  *                         model (ModelPicker), the video's duration, the aspect, the
  *                         video's Frames / Ingredients mode — every value a
- *                         `canvas.setNodeParams` command (I18); a resting card shows the
- *                         same bar as text (the still), so nothing lights up on hover
+ *                         `canvas.setNodeParams` command (I18) — and, at its right, the
+ *                         prompt library (when the Prompts plugin is on), Copy and
+ *                         Delete; a resting card shows the SAME bar (the still draws it
+ *                         pill for pill), only a selected card's bar takes clicks
  *
  * Menus open through the shell's NodePopover (a portal; it closes on a pan /
  * zoom / drag or an outside press, and keeps the card live) — never a menu
  * inside the box, never a window listener. The shell draws the box, the
- * header (name, model, "2 running"), the note badge and the ports: the
- * reference ports' captions and clicks come from the manifest, and the other
- * mode's ports are ghosts, so a mode toggle moves no anchor and needs no
- * re-measure. The still tier is GeneratorStill.tsx (the same prompt metrics).
+ * header (the model chip, "2 running") and the ports: the reference ports'
+ * icons and clicks come from the manifest, and the other mode's ports are
+ * ghosts, so a mode toggle moves no anchor and needs no re-measure. The
+ * still tier is GeneratorStill.tsx (the same prompt and bar metrics).
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, ChevronDown, Copy, Layers, Trash2 } from "lucide-react";
+import { BookOpen, Copy, Trash2 } from "lucide-react";
 import type { LiveBodyProps } from "../shell/types";
 import type { Aspect, ModelId, VideoModelId } from "../../types";
 import { useApp } from "../../state/appStore";
@@ -140,17 +141,6 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
           refs && <span className="chip-info" title={`References: ${refsHint}`}>{refs}</span>
         )}
         <span className="grow" />
-        {hasCommand("prompts.openPicker") && ( // the Prompts plugin may be disabled: then there is no button (Phase 7)
-          <button className="pill-btn icon nodrag" title="Insert a prompt from your library" onClick={() => void run("prompts.openPicker", { genId: id, kind: s.kind })}>
-            <BookOpen size={13} />
-          </button>
-        )}
-        <button className="pill-btn icon nodrag" title="Copy prompt" onClick={copyPrompt}>
-          <Copy size={13} />
-        </button>
-        <button className="pill-btn icon danger nodrag" title="Delete this generator" onClick={() => void run("canvas.deleteNodes", { nodeIds: [id] })}>
-          <Trash2 size={13} />
-        </button>
         <button className="run-btn nodrag" title={`Generate ${s.batch} ${video ? "video" : "image"}${s.batch > 1 ? "s" : ""}`} onClick={() => void run("gen.run", { genId: id })}>
           Run
         </button>
@@ -160,7 +150,7 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
           {s.batch}x
         </button>
         <button
-          className="pill-btn strong gen-model"
+          className="pill-btn strong gen-model has-chev"
           title="Model"
           onClick={(e) =>
             toggle("model", e.currentTarget, (close) => (
@@ -176,11 +166,11 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
             ))
           }
         >
-          <span className="gen-model-name">{s.modelName}</span> <ChevronDown size={12} />
+          {s.modelName}
         </button>
         {video && (
           <button
-            className="pill-btn"
+            className="pill-btn has-chev"
             title="Clip length"
             onClick={(e) =>
               toggle("duration", e.currentTarget, (close) => (
@@ -196,11 +186,11 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
               ))
             }
           >
-            {s.durationSec}s <ChevronDown size={12} />
+            {s.durationSec}s
           </button>
         )}
         <button
-          className="pill-btn"
+          className="pill-btn has-chev"
           title="Aspect ratio"
           onClick={(e) =>
             toggle("aspect", e.currentTarget, (close) => (
@@ -216,17 +206,30 @@ export function GeneratorLive({ id, data, manifest, facts, popover, setEditing }
             ))
           }
         >
-          {s.aspect} <ChevronDown size={12} />
+          {s.aspect}
         </button>
         {video && (
           <button
-            className="pill-btn"
+            className="pill-btn has-chev"
             title={`Reference mode — click to switch (references: ${refsHint})`}
             onClick={() => patch({ mode: s.mode === "frames" ? "ingredients" : "frames" }) /* the mode alone: never opens a panel */}
           >
-            <Layers size={12} /> {s.mode === "frames" ? "Frames" : "Ingredients"}
+            {s.mode === "frames" ? "Frames" : "Ingredients"}
           </button>
         )}
+        <span className="gen-bar-acts">
+          {hasCommand("prompts.openPicker") && ( // the Prompts plugin may be disabled: then there is no button (Phase 7)
+            <button className="pill-btn icon" title="Insert a prompt from your library" onClick={() => void run("prompts.openPicker", { genId: id, kind: s.kind })}>
+              <BookOpen size={13} />
+            </button>
+          )}
+          <button className="pill-btn icon" title="Copy prompt" onClick={copyPrompt}>
+            <Copy size={13} />
+          </button>
+          <button className="pill-btn icon danger" title="Delete this generator" onClick={() => void run("canvas.deleteNodes", { nodeIds: [id] })}>
+            <Trash2 size={13} />
+          </button>
+        </span>
       </div>
     </div>
   );

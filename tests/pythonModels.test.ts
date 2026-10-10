@@ -26,7 +26,7 @@ import { audioCardData } from "../src/plugins/python-models/commands";
 import { SCHEMA_VERSION, type CanvasDoc } from "../src/types";
 import { manifest, activate } from "../src/plugins/python-models";
 import { CORE_PLUGINS } from "../src/plugins/registerCore";
-import { fmtSrtTime, linesFromWords, mirrorMedia, toSrt, wordIndexAt, type Word } from "../src/plugins/python-models/transcript";
+import { cuesFromWords, fmtSrtTime, linesFromWords, mirrorMedia, toSrt, wordCues, wordIndexAt, type Word } from "../src/plugins/python-models/transcript";
 import { placeTranscript, sourceVideoOf } from "../src/plugins/python-models/executor";
 import "../src/canvas/nodeManifests";
 import { PYTHON_LIGHT_KINDS, PYTHON_WORKER_KINDS } from "../src/kernel/protocol/worker";
@@ -82,7 +82,7 @@ afterEach(async () => {
 });
 
 describe("the pure helpers", () => {
-  it("wordIndexAt finds the spoken word (with a small grace), SRT time formats, lines break on pauses / length, toSrt prefers the worker's segments", () => {
+  it("wordIndexAt finds the spoken word (with a small grace), SRT time formats, cues break on sentence ends / pauses / length, toSrt renders the stored cues or one cue per word", () => {
     expect(wordIndexAt(WORDS, 0.3)).toBe(0);
     expect(wordIndexAt(WORDS, 0.7)).toBe(1);
     expect(wordIndexAt(WORDS, 1.5)).toBe(-1); // a pause
@@ -93,6 +93,19 @@ describe("the pure helpers", () => {
     expect(lines.map((l) => l.text)).toEqual(["Hello there", "friend"]); // the 1.3 s pause breaks the line
     expect(toSrt({ words: WORDS })).toContain("1\n00:00:00,100 --> 00:00:00,900\nHello there\n");
     expect(toSrt({ words: WORDS, segments: [{ start: 0, end: 3, text: "Hello there friend" }] })).toBe("1\n00:00:00,000 --> 00:00:03,000\nHello there friend\n");
+    // the cues: a sentence end breaks a cue (the Parakeet pieces were 25 s walls of text), a pause and the line length still do
+    const talk: Word[] = [
+      { text: "For", start: 0, end: 0.2 }, { text: "three", start: 0.2, end: 0.5 }, { text: "years.", start: 0.5, end: 0.9 },
+      { text: "The", start: 1.0, end: 1.2 }, { text: "folder", start: 1.2, end: 1.6 }, { text: "helped?", start: 1.6, end: 2.0 },
+      { text: "No.", start: 2.1, end: 2.4 }, { text: "Never", start: 2.5, end: 2.9 },
+    ];
+    expect(cuesFromWords(talk).map((c) => c.text)).toEqual(["For three years.", "The folder helped?", "No.", "Never"]);
+    expect(cuesFromWords(talk, { sentences: false }).map((c) => c.text)).toEqual(["For three years. The folder helped? No.", "Never"]); // only the 42-character rule left
+    const long = Array.from({ length: 30 }, (_, i) => ({ text: "word" + i, start: i * 0.3, end: i * 0.3 + 0.25 }));
+    expect(cuesFromWords(long).every((c) => c.text.length <= 42 && c.end - c.start <= 5.01)).toBe(true);
+    // word by word: one cue per word, its own start and end
+    expect(wordCues(WORDS)).toEqual([{ start: 0.1, end: 0.5, text: "Hello" }, { start: 0.55, end: 0.9, text: "there" }, { start: 2.2, end: 2.7, text: "friend" }]);
+    expect(toSrt({ words: WORDS, segments: [{ start: 0, end: 3, text: "Hello there friend" }] }, { words: true })).toBe("1\n00:00:00,100 --> 00:00:00,500\nHello\n\n2\n00:00:00,550 --> 00:00:00,900\nthere\n\n3\n00:00:02,200 --> 00:00:02,700\nfriend\n");
     expect(mirrorMedia({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920, name: "x", words: [] })).toEqual({ blobKey: "genvid:v", posterKey: "poster:genvid:v", width: 1080, height: 1920 });
   });
 
@@ -198,20 +211,22 @@ describe("the plugin through the host", () => {
       { snapshot: false },
     );
     const video = canvasStore.getState().nodes.find((n) => n.id === "v")!;
-    const id = placeTranscript("t", video, { language: "en", languageProb: 0.98, durationSec: 8, model: "parakeet", device: "cuda", vocalsSeparated: true, words: WORDS, segments: [] }, "C:/clips/clip.srt");
+    const id = placeTranscript("t", video, { language: "en", languageProb: 0.98, durationSec: 8, model: "parakeet", device: "cuda", vocalsSeparated: true, words: WORDS, segments: [] }, { srtPath: "C:/clips/clip.srt", wordsSrtPath: "C:/clips/clip.words.srt" });
     const card = canvasStore.getState().nodes.find((n) => n.id === id)!;
     expect(card.type).toBe("py.transcript");
-    expect(card.position).toEqual({ x: 400 + 300 + 60, y: 10 }); // the transcriber's declared 300 px box (the store re-derived the stored 280)
+    expect(card.position).toEqual({ x: 400 + 320 + 60, y: 10 }); // the transcriber's declared 320 px box (the store re-derived the stored 280)
     expect(card.data).not.toHaveProperty("status"); // S7: never a status word
     for (const k of ["blobKey", "posterKey", "path", "avgColor"]) expect(card.data, k).not.toHaveProperty(k); // the video's media stays on the video
-    expect(card.data).toMatchObject({ name: "clip · captions", sourceNodeId: "v", language: "en", model: "parakeet", vocalsSeparated: true, srtPath: "C:/clips/clip.srt", durationSec: 8 });
-    expect([card.width, card.height]).toEqual([300, 200]);
+    expect(card.data).toMatchObject({ name: "clip · captions", sourceNodeId: "v", language: "en", model: "parakeet", vocalsSeparated: true, srtPath: "C:/clips/clip.srt", wordsSrtPath: "C:/clips/clip.words.srt", durationSec: 8 });
+    expect([card.width, card.height]).toEqual([320, 200]);
     expect((card.data as { words: Word[] }).words).toHaveLength(3);
     expect(canvasStore.getState().edges.find((e) => e.target === id)).toMatchObject({ source: "t", sourceHandle: "out", targetHandle: "in", data: { kind: "result", deletable: false } });
     const got = await bus.dispatch("py.getTranscript", { nodeId: id });
     expect(got.ok && (got.value as { words: Word[]; language: string }).language).toBe("en");
     const srt = await bus.dispatch("py.transcriptSrt", { nodeId: id });
     expect(srt.ok && (srt.value as { srt: string }).srt).toContain("Hello there");
+    const perWord = await bus.dispatch("py.transcriptSrt", { nodeId: id, words: true });
+    expect(perWord.ok && (perWord.value as { srt: string }).srt).toContain("2\n00:00:00,550 --> 00:00:00,900\nthere\n"); // word by word
     expect(!(await bus.dispatch("py.getTranscript", { nodeId: "t" })).ok).toBe(true); // not a transcript card
   });
 });

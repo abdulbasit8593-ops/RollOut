@@ -120,11 +120,11 @@ No creator writes a size. [createNode.ts](../../src/canvas/createNode.ts) is the
 | `asset` (video / image) | `switch` on `kind` → `buckets` by the media's width / height | 272 × 189 (ratio ≥ 1), 172 × 330 (portrait), 170 × 236 while the pixel size is unknown (a card still being read) |
 | `asset` (sound) | `switch` case `audio` → `fixed` | 300 × 150 |
 | `genImage`, `genVideo` | `buckets` by the REQUESTED `aspect` (never the bytes' size) | 16:9 276 × 155, 4:3 248 × 186, 1:1 220 × 220, 3:4 186 × 248, 9:16 (and no aspect) 176 × 313 |
-| `flow.imageGen`, `flow.videoGen` | `fixed` (the settings bar at the box's bottom edge) | 440 × 212 |
+| `flow.imageGen`, `flow.videoGen` | `fixed` (the settings bar at the box's bottom edge) | 480 × 212 |
 | `text` | `auto` with `minW` / `maxW` (the one measured type: its live body reports its content height AND width) | 60 wide at birth, then the text's own size: 40 … 720 wide, 33 … 2000 high |
 | `py.audio` | `fixed` | 300 × 150 |
-| `py.transcribe` | `fixed` | 300 × 220 |
-| `py.transcript` | `fixed` (`CAPTIONS_BOX`) | 300 × 200 |
+| `py.transcribe` | `fixed` | 320 × 156 |
+| `py.transcript` | `fixed` (`CAPTIONS_BOX`) | 320 × 200 |
 | `seq.sequence` | `fixed` | 280 × 360 |
 
 The store derives the box on every path, so no door can bypass the factory:
@@ -320,9 +320,9 @@ Once a card is on the canvas, five doors write it, and which one a writer uses i
 | `mutate` re-derives every added or changed card of a declared type (`rederiveChanged`); `updateNodeData` and the patch queue re-derive only when a patch names a `sizeDeps` key. | Free-form paths (paste, generation, plugin commands) cannot bypass the factory; the frequent patches that touch no size field cost nothing extra. | Normalizing the whole array after every write; `withGeometry` on every patch. |
 | Media cards keep their established sizes: 272 × 189 landscape, 172 × 330 portrait, 170 × 236 while unread, 300 × 150 for sound — one manifest for video, image and sound, switching on `kind`. | Nothing moves on screen when a saved canvas opens; the kind is a fact the probe learns after the card exists, and the card keeps its id, edges and notes. | The equal-area rule (every saved card resized on open); a node type per media kind. |
 | A result card's box is keyed by the REQUESTED aspect, never by its bytes' pixel size. | A card that resized when its bytes arrived would shove the whole batch column. | The ratio of the settled pixel size. |
-| A generator is ONE fixed 440 × 212 box with the settings bar as its bottom edge, Run / Copy / Delete / the prompt library in an actions row above the bar. | With the settings inside, the declared box is the whole card — the box the arrows, the hit tests and the culling read; the video's settings plus Run do not fit one 424 px row. | A pill floating outside the box; a box per kind. |
+| A generator is ONE fixed 480 × 212 box with the settings bar as its bottom edge — every setting and the prompt library / Copy / Delete icons at its right — and Run with the references chip in an actions row above it. | With the settings inside, the declared box is the whole card — the box the arrows, the hit tests and the culling read; the video's five settings plus the three icons need the 480 px. | A pill floating outside the box; a box per kind; the 440 px box. |
 | A sequence card is a fixed 280 × 360 box laying its posters out from the box. | A box that does not fit its deck cuts the deck; laid out from the box, the deck is never cut, and every saved card loads at 280 × 360. | The card's stored size. |
-| The Captions card is a fixed 300 × 200 box (`CAPTIONS_BOX`); an older word-timeline card loads at that box, its stale mirrored media fields ignored (the manifest decides). | The result of a transcription is text, not the video again; a fixed box needs no measure and no ratio. | A `width` rule from the source's ratio plus a word strip; a migration rewriting the old cards' fields. |
+| The Captions card is a fixed 320 × 200 box (`CAPTIONS_BOX`); an older word-timeline card loads at that box, its stale mirrored media fields ignored (the manifest decides). | The result of a transcription is text, not the video again; a fixed box needs no measure and no ratio. | A `width` rule from the source's ratio plus a word strip; a migration rewriting the old cards' fields. |
 | A probe's settle carries its box, computed with `withGeometry` on the media manifest. | The closed-canvas sink writes the box as given, so a probe landing in a closed document still gets the declared size. | No box (the stored document keeps the pending box until its next load); a size literal. |
 | A size change after a node type (un)registers is one write with no snapshot; `rev` moves only when a box really changed. | A changed size is content, so the saved canvas matches what is drawn. | Hiding the change from the save scheduler. |
 | A text label's height AND width are measured from its live body and committed through `withGeometry(node, { h, w })`, clamped into the `auto` rule (40 … 720 wide, 33 … 2000 high), with a no-snapshot write, never mid-gesture; a height-only commit keeps the committed width. | The one card whose size depends on its content, both ways as Excalidraw's text; a still card is never measured. | A CSS-sized label React Flow measures; a fixed-width label. |

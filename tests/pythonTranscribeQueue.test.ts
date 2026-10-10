@@ -197,7 +197,7 @@ describe("the worker's started line moves a transcription from Queued to Running
     expect(a.edges.some((e) => e.source === "t1" && e.target === card.id)).toBe(true);
     // placed where the open canvas would put it: right of the transcriber's DECLARED box (300 wide), not a fallback width
     const tx = a.nodes.find((n) => n.id === "t1")!;
-    expect(card.position).toEqual({ x: tx.position.x + 300 + 60, y: tx.position.y });
+    expect(card.position).toEqual({ x: tx.position.x + 320 + 60, y: tx.position.y });
     const lastRun = (a.nodes.find((n) => n.id === "t1")!.data as { lastRun?: unknown }).lastRun;
     expect(lastRun).toMatchObject({ status: "done", kind: "py.execute", note: "1 words · en", resultNodeId: card.id });
   });

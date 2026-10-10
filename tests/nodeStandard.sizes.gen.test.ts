@@ -2,20 +2,20 @@
  * The generators on the node shell (the node standard S6 — rebuild step F3).
  *
  * - `flow.imageGen` / `flow.videoGen` (the gen-kit factory's manifests) declare
- *   ONE card: a fixed 440x212 box with the settings BAR along its bottom edge, a bar
- *   header (Image / FilmSlate icon, the derived name, the `gen.modelChip`
- *   chips function), no status pill (a generator stays re-runnable: its runs
+ *   ONE card: a fixed 480x212 box with the settings BAR along its bottom edge (every
+ *   setting and the library / copy / delete icons), a bar header with no title
+ *   and no icon (the `gen.modelChip` chips function alone), no status pill (a generator stays re-runnable: its runs
  *   name the result cards), no badge, and the reference ports'
  *   presentation — icons, click commands, and the mode ghosts on the video
  *   kind (Refs in Ingredients mode, the two frame slots in Frames mode).
- * - The bodies are ONE GeneratorStill (the prompt clamped + the settings as a
- *   static line) and ONE GeneratorLive (the textarea, the actions row, the
+ * - The bodies are ONE GeneratorStill (the prompt clamped + the settings bar
+ *   as static pills) and ONE GeneratorLive (the textarea, the actions row, the
  *   settings bar; its menus open in the shell's popover, never in the box).
  * - Every creator ends with the derived box and handles: the store's
  *   addGenNode (an alias too), canvas.addGenerator, the "+" menu's generator,
  *   the spawners, the Documents builder, duplicate / paste / the canvas JSON
  *   file, and a legacy load (the old 320 / 380 widths and a stored
- *   `measured` become 440x212; the data is untouched — widenGens is gone).
+ *   `measured` become 480x212; the data is untouched — widenGens is gone).
  * - A mode toggle moves no anchor: `node.handles` is the same in both modes.
  * - "2 running": a generator's in-flight runs reach its header chip through
  *   the plugin fact `gen.runs` (genRuns.ts), counted from the run registry.
@@ -38,7 +38,7 @@ import { mountedPorts } from "../src/canvas/shell/Ports";
 import { chipsOf } from "../src/canvas/shell/Header";
 import { nodeLive } from "../src/canvas/shell/nodeLive";
 import { GeneratorStill, promptLines } from "../src/canvas/nodes/GeneratorStill";
-import { generatorSettings, referencesLabel, settingsLine } from "../src/canvas/nodes/generatorSettings";
+import { generatorSettings, referencesLabel } from "../src/canvas/nodes/generatorSettings";
 import { spawnFrameGens, spawnIngredientGens } from "../src/canvas/spawnGens";
 import { copySelection, pasteGraph } from "../src/canvas/clipboard";
 import { packCanvasJson, parseCanvasJson } from "../src/canvas/canvasJson";
@@ -91,17 +91,17 @@ beforeEach(() => {
 afterEach(() => runRegistry.reset());
 
 describe("the generators declare their card", () => {
-  it("a fixed 440x212 box, a bar header with the model chips function, no status pill, no badge, the shared bodies; the table routes both to the shell", () => {
-    for (const [id, icon] of [["flow.imageGen", "Image"], ["flow.videoGen", "FilmSlate"]] as const) {
+  it("a fixed 480x212 box, a bar header with the model chips function (no title, no icon), no status pill, no badge, the shared bodies; the table routes both to the shell", () => {
+    for (const id of ["flow.imageGen", "flow.videoGen"] as const) {
       const m = getNodeType(id)!;
-      expect(m.ui.size).toEqual({ mode: "fixed", w: 440, h: 212 });
-      expect(m.ui.header).toEqual({ variant: "bar", icon, title: "none", iconSize: "large", chipsFn: "gen.modelChip" }); // no name: the large kind icon and the model chip
+      expect(m.ui.size).toEqual({ mode: "fixed", w: 480, h: 212 });
+      expect(m.ui.header).toEqual({ variant: "bar", title: "none", chipsFn: "gen.modelChip" }); // no name, no icon: the model chip alone, flush right
       expect(m.ui.status).toEqual({ pill: "none" });
       expect(m.ui.badges).toBeUndefined(); // nothing attaches to a card
       expect([m.ui.component, m.ui.still]).toEqual(["GeneratorLive", "GeneratorStill"]);
       expect(m.ui.media).toBeUndefined();
       expect(nodeTypesTable()[id]).toBe(NodeShell);
-      expect(sizeFor(m, { batch: 4, aspect: "16:9", mode: "ingredients" })).toEqual({ w: 440, h: 212 }); // nothing in the data moves it
+      expect(sizeFor(m, { batch: 4, aspect: "16:9", mode: "ingredients" })).toEqual({ w: 480, h: 212 }); // nothing in the data moves it
     }
   });
 
@@ -119,7 +119,7 @@ describe("the generators declare their card", () => {
     const frames = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "frames" });
     const ingredients = createNode("flow.videoGen", { x: 0, y: 0 }, { mode: "ingredients" });
     expect(ingredients.handles).toEqual(frames.handles);
-    const mounted = (n: Node) => mountedPorts(portLayout(m, n.data, { w: 440, h: 212 })).map((p) => p.id);
+    const mounted = (n: Node) => mountedPorts(portLayout(m, n.data, { w: 480, h: 212 })).map((p) => p.id);
     expect(mounted(frames)).toEqual(["frameFirst", "frameLast"]);
     expect(mounted(ingredients)).toEqual(["ref"]);
     // the three reference ports stacked on the left of the body (below the 28 px bar), the out on the right; no note anchor
@@ -128,7 +128,7 @@ describe("the generators declare their card", () => {
     expect(at.ref).toEqual(["left", -6, Math.round(28 + 184 / 2 - 28 - 6)]);
     expect(at.frameFirst).toEqual(["left", -6, Math.round(28 + 184 / 2 - 6)]);
     expect(at.frameLast).toEqual(["left", -6, Math.round(28 + 184 / 2 + 28 - 6)]);
-    expect(at.out).toEqual(["right", 440 - 6, Math.round(28 + 184 / 2 - 6)]);
+    expect(at.out).toEqual(["right", 480 - 6, Math.round(28 + 184 / 2 - 6)]);
     // a mode patch through the store keeps the node's handles by identity
     st().loadDoc(doc([frames]));
     const before = byId(frames.id).handles;
@@ -138,17 +138,24 @@ describe("the generators declare their card", () => {
 });
 
 describe("the bodies", () => {
-  it("the still: the prompt clamped to the lines the prompt box holds, the settings as ONE static line; two elements, no input", () => {
+  it("the still: the prompt clamped to the lines the prompt box holds, the settings bar as static pills with the actions sprite; at most ten elements, no input", () => {
     const n = createNode("flow.videoGen", { x: 0, y: 0 }, { prompt: "a red kite over the dunes", batch: 2, mode: "ingredients" }, { id: "v" });
     const facts = { ...EMPTY_FACTS, refs: { names: ["a", "b"], ingredientCount: 2, firstFilled: false, lastFilled: false } };
-    const props = { id: "v", type: n.type!, data: n.data, manifest: getNodeType(n.type), box: { w: 440, h: 212 }, body: { x: 0, y: 28, w: 440, h: 184 }, facts, status: {} as BodyProps["status"], selected: false } as BodyProps;
+    const props = { id: "v", type: n.type!, data: n.data, manifest: getNodeType(n.type), box: { w: 480, h: 212 }, body: { x: 0, y: 28, w: 480, h: 184 }, facts, status: {} as BodyProps["status"], selected: false } as BodyProps;
     const html = renderToStaticMarkup(createElement(GeneratorStill, props));
-    expect((html.match(/<[a-zA-Z]/g) ?? []).length).toBe(2);
-    expect(html).not.toMatch(/<textarea|<select|<button/);
+    expect((html.match(/<[a-zA-Z]/g) ?? []).length).toBeLessThanOrEqual(10);
+    expect(html).not.toMatch(/<textarea|<select|<button|<svg/); // the still's icons are ONE sprite image, never icon elements
     expect(html).toContain("a red kite over the dunes");
     expect(html).toContain(`-webkit-line-clamp:${promptLines(184)}`);
     const model = videoModelById(defaultVideoModelId()).name;
-    expect(html).toContain(`2 refs · 2x · ${model} · 9:16 · ${(n.data as { durationSec: number }).durationSec}s · Ingredients`);
+    expect(html).toContain('class="chip-info gen-still-refs">2 refs<');
+    expect(html).toContain('class="gen-bar gen-bar-still"');
+    expect(html).toContain(`class="gen-pill strong gen-model has-chev">${model}</span>`);
+    expect(html).toContain('<span class="gen-pill">2x</span>');
+    expect(html).toContain(`>${(n.data as { durationSec: number }).durationSec}s</span>`);
+    expect(html).toContain(">9:16</span>");
+    expect(html).toContain(">Ingredients</span>");
+    expect(html).not.toContain("gen-bar-acts"); // the library / copy / delete icons are the bar's own background image (the still budget)
     expect(promptLines(184)).toBe(5);
   });
 
@@ -163,7 +170,6 @@ describe("the bodies", () => {
     expect(referencesLabel(frames, refs(1, 0, true, false))).toBe("1✓ 2· frames");
     const ingr = generatorSettings("video", { mode: "ingredients" });
     expect(referencesLabel(ingr, refs(3, 2, true))).toBe("2 refs"); // ingredients only: a frame slot is not an ingredient
-    expect(settingsLine(img, refs(0, 0))).toBe(`1x · ${img.modelName} · 9:16`);
   });
 
   it("the live body (a selected card): the prompt box, the actions row, the settings BAR at the box's bottom edge; no menu until a popover opens", () => {
@@ -175,19 +181,25 @@ describe("the bodies", () => {
     expect(html).toContain('class="gen-bar nodrag"');
     expect(html).toContain(">Run<");
     expect(html).toContain("Frames</button>");
+    const bar = html.indexOf('class="gen-bar nodrag"');
+    expect(html.indexOf('class="gen-bar-acts"')).toBeGreaterThan(bar); // the actions sit at the bar's right, after every setting…
+    expect(html.indexOf('title="Copy prompt"')).toBeGreaterThan(html.indexOf('class="gen-bar-acts"'));
+    expect(html.indexOf('class="pill-btn icon danger"')).toBeGreaterThan(html.indexOf('title="Copy prompt"'));
+    expect(html.indexOf('title="Copy prompt"')).toBeGreaterThan(html.indexOf('class="gen-actions"')); // …and no longer in the actions row
+    expect(html.indexOf('class="gen-actions"')).toBeLessThan(bar);
     expect(html).not.toMatch(/model-picker|mini-menu|mention-list|gen-float|node-float-head/); // menus live in the popover, never in the box
     expect(html).toMatch(/data-handleid="frameFirst"[^>]*>.*?class="port-ico"/); // the start-frame mark on a live card (an icon, never a "1")
     expect(html).not.toContain("port-cap");
   });
 
-  it("the still card: no title (the large kind icon and the model chip with its letter tile), the still body with the settings bar as text; within the DOM budget", () => {
+  it("the still card: no title and no icon (the model chip with its letter tile alone), the still body with the settings bar as pills; within the DOM budget", () => {
     st().loadDoc(doc([createNode("flow.imageGen", { x: 0, y: 0 }, { prompt: "one two three four five six seven eight nine" }, { id: "g" })]));
     const html = renderCard(byId("g"));
     expect(html).toContain("ns ns-h-bar");
     expect(html).not.toContain("is-live");
     expect(html).toMatch(/class="ns-head ns-head-bar no-title"/);
     expect(html).not.toContain("ns-title"); // a generator has no name
-    expect(html).toMatch(/class="ns-head-icon is-large"/);
+    expect(html).not.toContain("ns-head-icon"); // and no kind icon in the corner (the owner's call)
     expect(html).toMatch(/class="ns-chip" data-tone="model"[^>]*><i class="ns-chip-tile">/);
     expect(html).toContain(`>${modelById(undefined).name}<`);
     expect(html).toContain("gen-bar gen-bar-still");
@@ -205,7 +217,7 @@ describe("the bodies", () => {
 });
 
 describe("every generator creator derives the card's geometry", () => {
-  it("the store's addGenNode (a canonical id and a v6 alias) and canvas.addGenerator: 440x212, the manifest's defaults, one undo step each", async () => {
+  it("the store's addGenNode (a canonical id and a v6 alias) and canvas.addGenerator: 480x212, the manifest's defaults, one undo step each", async () => {
     const past = st().past.length;
     const a = st().addGenNode("flow.imageGen", { x: 0, y: 0 });
     const b = st().addGenNode("videoGen", { x: 600, y: 0 });
@@ -214,7 +226,7 @@ describe("every generator creator derives the card's geometry", () => {
     const c = (r as { value: { nodeId: string } }).value.nodeId;
     for (const id of [a, b, c]) {
       expectDerived(byId(id));
-      expect(box(byId(id))).toEqual([440, 212]);
+      expect(box(byId(id))).toEqual([480, 212]);
     }
     expect(byId(b).type).toBe("flow.videoGen");
     expect(byId(b).id).toMatch(/^videoGen/);
@@ -269,19 +281,19 @@ describe("every generator creator derives the card's geometry", () => {
     for (const n of gens()) expectDerived(n);
   });
 
-  it("a legacy load: the old 320 / 380 widths, a stored measurement and a missing size all become 440x212; the data is untouched (the old widening migration is gone)", () => {
+  it("a legacy load: the old 320 / 380 widths, a stored measurement and a missing size all become 480x212; the data is untouched (the old widening migration is gone)", () => {
     const legacy = (id: string, type: string, size: Partial<Node>): Node => ({ id, type, position: { x: 0, y: 0 }, data: { prompt: id, batch: 1 }, ...size });
     const nodes = [
       legacy("i320", "flow.imageGen", { width: 320 }),
-      legacy("v380", "flow.videoGen", { width: 380, measured: { width: 440, height: 300 } }),
-      legacy("v440", "flow.videoGen", { width: 440, height: 290 }),
+      legacy("v380", "flow.videoGen", { width: 380, measured: { width: 480, height: 300 } }),
+      legacy("v480", "flow.videoGen", { width: 480, height: 290 }),
       legacy("old", "imageGen", {}),
     ];
     const migrated = migrateDoc({ ...doc(nodes), schemaVersion: 5 }); // a pre-v6 save: the old id is renamed too
-    expect(migrated.nodes.map((n) => n.width)).toEqual([320, 380, 440, undefined]); // migrateDoc no longer touches a size
+    expect(migrated.nodes.map((n) => n.width)).toEqual([320, 380, 480, undefined]); // migrateDoc no longer touches a size
     st().loadDoc(migrated);
     for (const n of gens()) expectDerived(n);
-    expect(gens().map(box)).toEqual([[440, 212], [440, 212], [440, 212], [440, 212]]);
+    expect(gens().map(box)).toEqual([[480, 212], [480, 212], [480, 212], [480, 212]]);
     for (const n of nodes) expect(byId(n.id).data).toEqual(n.data);
   });
 });
@@ -330,7 +342,7 @@ describe("grep: the retired generator size writers", () => {
     for (const f of ["../src/state/canvasStore.ts", "../src/canvas/spawnGens.ts", "../src/docs/canvasBuilder.ts"]) {
       const c = code(SRC[f]);
       expect(c, f).toMatch(/createNode\(/);
-      expect(c, f).not.toMatch(/width:\s*380\b|width:\s*440\b/);
+      expect(c, f).not.toMatch(/width:\s*380\b|width:\s*480\b/);
     }
     expect(code(readFileSync("src/storage/migrations.ts", "utf8"))).not.toMatch(/n\.width\s*=/);
   });

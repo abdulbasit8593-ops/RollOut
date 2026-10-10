@@ -80,7 +80,7 @@ function chainFromVideos(videos: Node[], withTranscriber: boolean): { audioIds: 
   const newEdges: ReturnType<typeof refEdgeOf>[] = [];
   for (const v of videos) {
     const x0 = v.position.x + nodeWidth(v, 200) + GAP;
-    // the node factory: the manifest's defaults and the declared box (fixed 300x150 / 300x220)
+    // the node factory: the manifest's defaults and the declared box (fixed 300x150 / 320x156)
     const audio = createNode(NODE_AUDIO, { x: x0, y: v.position.y }, audioCardData(v, `${displayName(like(v), (i) => byId(i)).text} · audio`));
     audioIds.push(audio.id);
     newNodes.push(audio);
@@ -262,7 +262,7 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "getTranscript",
       title: "Read a transcript",
-      description: "The words (text, start, end, probability), segments and language of a Captions card.",
+      description: "The words (text, start, end, probability — the exact moment each was spoken), the subtitle cues (segments) and the language of a Captions card.",
       params: z.object({ nodeId }),
       result: z.object({ language: z.string(), durationSec: z.number().optional(), words: z.array(z.object({ text: z.string(), start: z.number(), end: z.number(), prob: z.number().optional() })), segments: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })) }),
       undo: "none",
@@ -279,16 +279,16 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "transcriptSrt",
       title: "Transcript as SRT",
-      description: "The Captions card's transcription as SubRip subtitle text (the worker's segments, or lines built from the words).",
-      params: z.object({ nodeId }),
+      description: "The Captions card's transcription as SubRip subtitle text: the cues (a sentence, a pause, 42 characters or 5 s each), or with words: true one cue per WORD with its start and end.",
+      params: z.object({ nodeId, words: z.boolean().optional().describe("true = one cue per word (the word-by-word file); default the captions") }),
       result: z.object({ srt: z.string() }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
     },
-    ({ nodeId: id }) => {
+    ({ nodeId: id, words }) => {
       const d = requireNode(id, NODE_TRANSCRIPT).data as { words?: Word[]; segments?: Segment[] };
-      return { srt: toSrt({ words: d.words ?? [], segments: d.segments }) };
+      return { srt: toSrt({ words: d.words ?? [], segments: d.segments }, { words: words === true }) };
     },
   );
 
@@ -296,21 +296,22 @@ export function registerPyCommands(ctx: PluginContext): void {
     {
       name: "exportSrt",
       title: "Export subtitles (.srt)…",
-      description: "Save the Captions card's subtitles as a .srt file through a save dialog (UI only — an agent reads py.transcriptSrt; the run already wrote one, data.srtPath).",
-      params: z.object({ nodeId }),
+      description: "Save the Captions card's subtitles as a .srt file through a save dialog — the captions, or with words: true one cue per word (UI only — an agent reads py.transcriptSrt; the run already wrote both, data.srtPath / data.wordsSrtPath).",
+      params: z.object({ nodeId, words: z.boolean().optional().describe("true = the word-by-word file") }),
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: false,
     },
-    async ({ nodeId: id }) => {
+    async ({ nodeId: id, words }) => {
       const n = requireNode(id, NODE_TRANSCRIPT);
       const d = n.data as { words?: Word[]; segments?: Segment[]; name?: string };
       if (!isTauri) throw new KernelError("NOT_AVAILABLE", "Saving a file needs the desktop app.", "Copy the text with py.transcriptSrt instead.");
       const { save } = await import("@tauri-apps/plugin-dialog");
       const { writeTextFile } = await import("@tauri-apps/plugin-fs");
-      const path = await save({ defaultPath: `${(d.name ?? "subtitles").replace(/[^\w.-]+/g, "_")}.srt`, filters: [{ name: "SubRip subtitles", extensions: ["srt"] }] });
+      const perWord = words === true;
+      const path = await save({ defaultPath: `${(d.name ?? "subtitles").replace(/[^\w.-]+/g, "_")}${perWord ? ".words" : ""}.srt`, filters: [{ name: "SubRip subtitles", extensions: ["srt"] }] });
       if (!path) return;
-      await writeTextFile(path, toSrt({ words: d.words ?? [], segments: d.segments }));
+      await writeTextFile(path, toSrt({ words: d.words ?? [], segments: d.segments }, { words: perWord }));
       ctx.ui.toast(`Saved ${path}`);
     },
   );

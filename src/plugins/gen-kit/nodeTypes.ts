@@ -4,7 +4,7 @@
  * generator types — `<namespace>.imageGen` / `<namespace>.videoGen` — whose
  * ports and defaults DERIVE from the provider's models.json capabilities.
  * The card is the node standard's (F3): both kinds declare the SAME card —
- * a fixed 440x212 box with the settings pill INSIDE it, a bar header whose
+ * a fixed 480x212 box with the settings bar INSIDE it, a bar header whose
  * chips come from `gen.modelChip` (the model's label from the ACTIVE
  * provider's catalog, plus "2 running" from the run registry — I15-safe:
  * no model id or label is spelled here), no status pill (a generator stays
@@ -30,17 +30,18 @@ import type { GenerationProvider, ModelEntry } from "./provider";
 import { MODEL_CHIP_ID, modelChips } from "./modelChip";
 import { armGeneratorRunFacts } from "./genRuns";
 
-/** The generator card's box (owner answer 2: 440x212, the settings pill inside it). */
-export const GENERATOR_BOX = { w: 440, h: 212 } as const;
+/** The generator card's box: 480x212 — the settings bar along its bottom edge holds every setting AND the library / copy / delete icons. */
+export const GENERATOR_BOX = { w: 480, h: 212 } as const;
 
 /** The card a generator of this kind declares (the node standard, F3) — everything but the dock button and the ports' presentation. */
-function generatorCard(kind: "image" | "video", ports: Record<string, PortUi>): Omit<NodeUi, "dock" | "minimapColor"> {
+function generatorCard(ports: Record<string, PortUi>): Omit<NodeUi, "dock" | "minimapColor"> {
   return {
     component: "GeneratorLive",
     still: "GeneratorStill",
     size: { mode: "fixed", w: GENERATOR_BOX.w, h: GENERATOR_BOX.h },
-    // no title (a generator needs no name): the large kind icon on the left, the model chip flush in the right corner
-    header: { variant: "bar", icon: kind === "image" ? "Image" : "FilmSlate", title: "none", iconSize: "large", chipsFn: MODEL_CHIP_ID },
+    // no title and no icon (a generator needs no name, and the owner wants no kind icon in the corner): "2 running" and
+    // the model chip flush in the right corner — the kind shows on the dock button, the ports and the zoomed-out tile
+    header: { variant: "bar", title: "none", chipsFn: MODEL_CHIP_ID },
     // no pill: a generator is never a run's node (its runs name the result cards), so Run stays clickable; the chips say "2 running"
     status: { pill: "none" },
     // interactive only once SELECTED (or while its prompt is being edited): a hovered generator stays a still card, so
@@ -109,7 +110,7 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
         paramsHint: `data.prompt (string), data.model (${ids(provider, "image").join("|")}), data.aspect (16:9|4:3|1:1|3:4|9:16), data.batch (1-4) — set with canvas.setNodeParams.`,
       },
       ui: {
-        ...generatorCard("image", anyRefs ? { ref: refPortUi() } : {}),
+        ...generatorCard(anyRefs ? { ref: refPortUi() } : {}),
         minimapColor: "#a78bfa",
         // FP1-5: the provider's dock button — click adds at the centre, a drag drops where released (canvas.addGenerator takes pos)
         dock: { icon: "Image", label: "Image Gen", group: "generate", order: 10, command: "canvas.addGenerator", params: { kind: id }, draggable: true },
@@ -144,7 +145,7 @@ export function createGeneratorNodeType(provider: GenerationProvider, kind: "ima
     },
     ui: {
       // the mode's other ports are GHOSTS (declared, never mounted): an edge keeps its anchor and nothing moves on a toggle
-      ...generatorCard("video", {
+      ...generatorCard({
         ...(anyRefs ? { ref: refPortUi({ field: "mode", equals: "ingredients" }) } : {}),
         ...(anyFrames ? { frameFirst: framePortUi("first"), frameLast: framePortUi("last") } : {}),
       }),

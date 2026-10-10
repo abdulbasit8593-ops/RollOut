@@ -42,7 +42,7 @@ import { displayName } from "../../canvas/displayName";
 import { createNode, stripDerived, withGeometry } from "../../canvas/createNode";
 import { placeOnCanvas } from "../../state/nodeOutcomeSink";
 import { NODE_AUDIO, NODE_TRANSCRIPT } from "./nodeTypes";
-import { toSrt, type TranscriptResult } from "./transcript";
+import { cuesFromWords, toSrt, type TranscriptResult } from "./transcript";
 
 const TRANSCRIBE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 /** every transcription run waits in the Python worker's lane (one task at a time there — "N ahead" is exact) */
@@ -92,32 +92,54 @@ export function pythonUnavailableReason(): string | null {
   return row?.reason || `The Python worker is ${row?.state ?? client.state(PYTHON_WORKER_ID)} — see Processes → Workers.`;
 }
 
-/** the `.srt` beside a video that lives on disk (`clip.mp4` → `clip.srt`); a stored clip's goes under the app's data folder */
-export async function srtPathFor(video: Node): Promise<string> {
-  const d = video.data as { path?: string; ephemeral?: boolean };
-  if (d.path && !d.ephemeral) return d.path.replace(/\.[^.\\/]+$/, "") + ".srt";
-  const { appDataDir, join } = await import("@tauri-apps/api/path");
-  return join(await appDataDir(), "python-models", `${video.id.replace(/[^\w.-]+/g, "_")}.srt`);
+/** the two files a run writes: the captions (`clip.srt`) and the word-by-word cues (`clip.words.srt`); null = could not be written */
+export interface SrtFiles {
+  srtPath?: string | null;
+  wordsSrtPath?: string | null;
 }
 
-/** write the subtitle file; null when it could not be (the browser build, a read-only folder) — the card still has the text */
-export async function writeSrtFile(video: Node, result: TranscriptResult, logWarn: (msg: string) => void): Promise<string | null> {
-  if (!isTauri) return null;
+/** the `.srt` beside a video that lives on disk (`clip.mp4` → `clip.srt` / `clip.words.srt`); a stored clip's goes under the app's data folder */
+export async function srtPathFor(video: Node, kind: "cues" | "words" = "cues"): Promise<string> {
+  const ext = kind === "words" ? ".words.srt" : ".srt";
+  const d = video.data as { path?: string; ephemeral?: boolean };
+  if (d.path && !d.ephemeral) return d.path.replace(/\.[^.\\/]+$/, "") + ext;
+  const { appDataDir, join } = await import("@tauri-apps/api/path");
+  return join(await appDataDir(), "python-models", `${video.id.replace(/[^\w.-]+/g, "_")}${ext}`);
+}
+
+async function writeOne(video: Node, kind: "cues" | "words", text: string, logWarn: (msg: string) => void): Promise<string | null> {
   try {
-    const path = await srtPathFor(video);
+    const path = await srtPathFor(video, kind);
     const fs = await import("@tauri-apps/plugin-fs");
     const dir = path.replace(/[\\/][^\\/]*$/, "");
     if (dir && !(await fs.exists(dir))) await fs.mkdir(dir, { recursive: true });
-    await fs.writeTextFile(path, toSrt({ words: result.words, segments: result.segments }));
+    await fs.writeTextFile(path, text);
     return path;
   } catch (e) {
-    logWarn(`could not write the .srt file (${e instanceof Error ? e.message : String(e)}) — the captions card still holds the text`);
+    logWarn(`could not write the ${kind === "words" ? ".words.srt" : ".srt"} file (${e instanceof Error ? e.message : String(e)}) — the captions card still holds the text`);
     return null;
   }
 }
 
+/**
+ * Write the subtitle files beside the video: the captions (the cues) and the word-by-word file (one cue per
+ * word — the exact moment each word was spoken). A file that could not be written (the browser build, a
+ * read-only folder) is null — the card still has the text and Save works.
+ */
+export async function writeSrtFiles(video: Node, result: TranscriptResult, logWarn: (msg: string) => void): Promise<SrtFiles> {
+  if (!isTauri) return {};
+  const srtPath = await writeOne(video, "cues", toSrt({ words: result.words, segments: result.segments }), logWarn);
+  const wordsSrtPath = result.words.length ? await writeOne(video, "words", toSrt({ words: result.words }, { words: true }), logWarn) : null;
+  return { srtPath, wordsSrtPath };
+}
+
+/** the worker's result with the subtitle cues built from its words (`cuesFromWords`, the one rule for every model); a result with no words keeps the worker's segments */
+export function withCues(result: TranscriptResult): TranscriptResult {
+  return result.words.length ? { ...result, segments: cuesFromWords(result.words) } : result;
+}
+
 /** the captions card for a transcriber (`gen`) on a canvas whose nodes `lookup` reads */
-function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup: (id: string) => Node | undefined, srtPath: string | null): Node {
+function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup: (id: string) => Node | undefined, files: SrtFiles): Node {
   const gw = (gen.measured?.width as number | undefined) ?? (typeof gen.width === "number" ? gen.width : 280);
   const name = `${displayName(like(video), (x) => lookup(x)).text} · captions`;
   // the node factory: the manifest's fixed box; no media field — the card is the captions, the video stays its own card
@@ -136,18 +158,19 @@ function transcriptCard(gen: Node, video: Node, result: TranscriptResult, lookup
       vocalsSeparated: result.vocalsSeparated ?? false,
       words: result.words,
       segments: result.segments,
-      ...(srtPath ? { srtPath } : {}),
+      ...(files.srtPath ? { srtPath: files.srtPath } : {}),
+      ...(files.wordsSrtPath ? { wordsSrtPath: files.wordsSrtPath } : {}),
       transcribedAt: Date.now(),
     },
   );
 }
 
 /** insert the captions card right of the transcriber, joined by a result edge — one undo step */
-export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult, srtPath: string | null = null): string {
+export function placeTranscript(transcriberId: string, video: Node, result: TranscriptResult, files: SrtFiles = {}): string {
   const cs = canvasStore.getState();
   const gen = byId(transcriberId);
   if (!gen) throw new KernelError("NOT_FOUND", "The transcriber left the canvas while the model ran.", "");
-  const node = transcriptCard(gen, video, result, byId, srtPath);
+  const node = transcriptCard(gen, video, result, byId, files);
   cs.snapshot();
   cs.mutate((d) => ({ nodes: [...d.nodes, node], edges: [...d.edges, resultEdge(transcriberId, node.id)] }), { snapshot: false });
   return node.id;
@@ -158,17 +181,17 @@ export function placeTranscript(transcriberId: string, video: Node, result: Tran
  * above; a canvas the user switched away from gets the card in its stored document (the canvas lane),
  * so returning to it shows the captions and the transcriber's Done.
  */
-async function placeTranscriptOn(canvasId: string | undefined, transcriberId: string, video: Node, result: TranscriptResult, srtPath: string | null): Promise<string> {
-  if (!canvasId || canvasStore.getState().id === canvasId) return placeTranscript(transcriberId, video, result, srtPath);
+async function placeTranscriptOn(canvasId: string | undefined, transcriberId: string, video: Node, result: TranscriptResult, files: SrtFiles): Promise<string> {
+  if (!canvasId || canvasStore.getState().id === canvasId) return placeTranscript(transcriberId, video, result, files);
   const placed = await placeOnCanvas(
     canvasId,
-    () => placeTranscript(transcriberId, video, result, srtPath),
+    () => placeTranscript(transcriberId, video, result, files),
     (doc) => {
       const find = (id: string) => (doc.nodes as Node[]).find((n) => n.id === id);
       const gen = find(transcriberId);
       if (!gen) return null;
       // a stored node carries no derived box: re-derive it, so the card lands where the open canvas would put it
-      const node = stripDerived(transcriptCard(withGeometry(gen), video, result, find, srtPath));
+      const node = stripDerived(transcriptCard(withGeometry(gen), video, result, find, files));
       return { doc: { ...doc, nodes: [...doc.nodes, node], edges: [...doc.edges, resultEdge(transcriberId, node.id)] }, value: node.id };
     },
   );
@@ -223,7 +246,7 @@ async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext
     ctx.log.info(`transcribing "${displayName(like(src.video), (x) => byId(x)).text}" — model ${params.model}, vocals ${params.separateVocals}`);
     // the run stays QUEUED in the lane worker:python-worker until the worker takes the task (its `started` line);
     // a worker without the line is started by its first progress (the SDK's fallback)
-    const result = await client.request<TranscriptResult>("transcribe", { path, ...params }, {
+    const raw = await client.request<TranscriptResult>("transcribe", { path, ...params }, {
       timeoutMs: TRANSCRIBE_TIMEOUT_MS,
       signal: ac.signal,
       onStarted: () => run.started(),
@@ -234,10 +257,13 @@ async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext
         else if (!pendingProgress) pendingProgress = setTimeout(flush, wait);
       },
     });
-    if (!result || !Array.isArray(result.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(result).slice(0, 400));
-    const srtPath = await writeSrtFile(src.video, result, (m) => ctx.log.warn(m));
-    const transcriptNodeId = await placeTranscriptOn(run.canvasId, nodeId, src.video, result, srtPath);
-    ctx.log.info(`transcribed ${result.words.length} words (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})${srtPath ? ` — ${srtPath}` : ""}`);
+    if (!raw || !Array.isArray(raw.words)) throw new KernelError("BAD_RESPONSE", "The worker's transcription had no words.", JSON.stringify(raw).slice(0, 400));
+    // the cues come from the WORDS (sentence ends, pauses, 42 characters, 5 s), never from the worker's pieces: Parakeet's
+    // pieces are the 25 s cuts of the voice detector, which read as one wall of text per cue
+    const result = withCues(raw);
+    const files = await writeSrtFiles(src.video, result, (m) => ctx.log.warn(m));
+    const transcriptNodeId = await placeTranscriptOn(run.canvasId, nodeId, src.video, result, files);
+    ctx.log.info(`transcribed ${result.words.length} words in ${result.segments.length} cues (${result.language}, ${result.model} on ${result.device ?? "?"}${result.vocalsSeparated ? ", vocals separated" : ""})${files.srtPath ? ` — ${files.srtPath}` : ""}${files.wordsSrtPath ? ` + ${files.wordsSrtPath.split(/[\\/]/).pop()}` : ""}`);
     ctx.ui.toast(`Transcribed ${result.words.length} words`);
     return { transcriptNodeId, words: result.words.length, language: result.language };
   } finally {

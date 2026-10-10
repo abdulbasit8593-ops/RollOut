@@ -60,8 +60,8 @@ describe("createNode", () => {
   it("an alias creates the canonical type (with its declared geometry); an undeclared type gets no geometry (React Flow measures it, as today)", () => {
     const g = createNode("imageGen", { x: 0, y: 0 });
     expect(g.type).toBe("flow.imageGen");
-    expectDerived(g); // F3: the generators declare their 440x212 card
-    expect([g.width, g.height]).toEqual([440, 212]);
+    expectDerived(g); // F3: the generators declare their 480x212 card
+    expect([g.width, g.height]).toEqual([480, 212]);
     const p = createNode("geo.plain", { x: 0, y: 0 });
     expect([p.width, p.height, p.handles]).toEqual([undefined, undefined, undefined]);
   });
@@ -160,7 +160,7 @@ describe("the store re-derives on every path", () => {
     const { st, byId } = store();
     const g = st().addGenNode("flow.imageGen", { x: 0, y: 0 });
     expectDerived(byId(g)); // every generator creator: tests/nodeStandard.sizes.gen.test.ts
-    expect([byId(g).width, byId(g).height]).toEqual([440, 212]);
+    expect([byId(g).width, byId(g).height]).toEqual([480, 212]);
     const t = st().addTextNode({ x: 400, y: 0 });
     expectDerived(byId(t)); // every text creator: tests/nodeStandard.sizes.text.test.ts
     expect([byId(t).width, byId(t).height]).toEqual([60, 33]);
