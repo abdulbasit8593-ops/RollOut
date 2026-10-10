@@ -13,6 +13,7 @@
 import { useSyncExternalStore, type ComponentType } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { LibraryEmbed, LibraryItem, LibraryRoot } from "../kernel/protocol/libraryTypes";
+import type { MediaHandle } from "../kernel/protocol/media";
 
 /** the slice of the Library store core reads (structural — the plugin's store satisfies it) */
 export interface LibraryStoreView {
@@ -37,6 +38,8 @@ export interface LibraryAccess {
   EmbedView: ComponentType<{ embed: LibraryEmbed }> | null;
   /** the current frame of a clip into the Library (+ beside its node) */
   takeScreenshot: (item: LibraryItem | null, video: HTMLVideoElement | null) => Promise<void>;
+  /** an item's bytes as a MediaHandle (the blob store, else its first disk location); null when nowhere — the Studio's `library:<id>` clips read it */
+  itemHandle: (item: LibraryItem) => MediaHandle | null;
 }
 
 const emptyStore = create<LibraryStoreView>(() => ({
@@ -55,6 +58,7 @@ const EMPTY: LibraryAccess = {
   useItemSrc: () => null,
   EmbedView: null,
   takeScreenshot: async () => {},
+  itemHandle: () => null,
 };
 
 let current: LibraryAccess = EMPTY;

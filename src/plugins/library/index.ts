@@ -19,6 +19,7 @@ import { LibraryPanel } from "./LibraryPanel";
 import { LibraryMetaSection } from "./InspectorLibraryMeta";
 import { LibraryHygiene } from "./settingsSection";
 import { useItemSrc } from "./useItemSrc";
+import { itemHandle } from "./libraryFs";
 
 export const activate: Activate = (ctx) => {
   configureLibrary(ctx);
@@ -32,9 +33,9 @@ export const activate: Activate = (ctx) => {
   const settings = manifest.contributes.settingsSections![0];
   ctx.settingsSections.add({ ...settings, component: LibraryHygiene });
   registerLibraryCommands(ctx);
-  setLibraryAccess({ store: useLibrary, useItemSrc, EmbedView: LibraryView, takeScreenshot });
+  setLibraryAccess({ store: useLibrary, useItemSrc, EmbedView: LibraryView, takeScreenshot, itemHandle: (item) => itemHandle(item, useLibrary.getState().roots) });
   void useLibrary.getState().init().catch((err: unknown) => ctx.log.error(`the library store failed to load — the tab retries on mount: ${err instanceof Error ? err.message : String(err)}`));
-  ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 6 commands registered");
+  ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 8 commands registered");
   return () => {
     disarmKeys();
     setLibraryAccess(null);

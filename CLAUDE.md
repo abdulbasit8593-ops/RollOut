@@ -166,7 +166,12 @@
   between renders); the SDK now has ctx.project, ctx.databases.open
   (names must start with broll-<pluginId>; joins the factory reset),
   ctx.media.useUrl (+ BCV.useMediaUrl), ctx.inspector.registerSection and
-  ctx.sidebar.registerPanel; library.* are plugin commands (108 core + 5).
+  ctx.sidebar.registerPanel; library.* are plugin commands (108 core + 8:
+  `library.list` / `library.get` are the agent's door, 2026-10-11); a
+  `library:<itemId>` in a Studio pool id list is a Library item resolved
+  through the seam's `itemHandle` (`clipsFromPool`, `ensureLibraryEntries`),
+  and Media › Library is live over the same entries — the Studio never
+  imports the Library plugin.
   ALL SEVEN PHASES OF FEATURE PACK 1 ARE BUILT (2026-09-05); the user's smoke
   rounds are pending.
 - Feature Pack 2 (complete; its commits are `fp2-N:`).

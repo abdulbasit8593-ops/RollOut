@@ -30,7 +30,7 @@ export const MEDIA_TABS: { id: MediaTabId; label: string; sidebar: (SideGroup | 
       { id: "yours", label: "Yours" },
       { id: "generate", label: "Generate" },
       { id: "spaces", label: "Spaces" },
-      { id: "library", label: "Library" },
+      { id: "library", label: "Library", live: true }, // 2026-10-11: the Library's items (every canvas, every scanned folder) as drag sources
       { id: "dreamina", label: "Dreamina" },
     ],
   },

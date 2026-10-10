@@ -7,7 +7,7 @@
  * other item an honest "coming later" card. Every control dispatches ONE
  * `studio.setMediaView` (I18); the grid's card gestures are the Phase 9 ones.
  */
-import { useId, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { VideoIcon } from "@phosphor-icons/react/dist/csr/Video";
 import { MusicNotesIcon } from "@phosphor-icons/react/dist/csr/MusicNotes";
@@ -34,7 +34,8 @@ import { useCanvas } from "../../../state/canvasStore";
 import { useNodeContent, useStructureDerived } from "../../../state/useCanvasIndex";
 import { formatDuration } from "../../../utils/format";
 import type { PoolEntry } from "../../../kernel/media/pool";
-import { useStudio } from "../store";
+import { libraryEntriesOf, useStudio } from "../store";
+import { useLibraryAccess } from "../../../state/libraryAccess";
 import { poolDropSink } from "../timeline/poolDrag";
 import { startPointerDrag } from "../pointerDrag";
 import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
@@ -123,16 +124,18 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
             {dur(e.meta.durationSec, e.nodeType === "genVideo")}
           </span>
         )}
-        <button
-          className="panel-btn studio-reveal"
-          title="Reveal on canvas"
-          onClick={(ev) => {
-            ev.stopPropagation();
-            void run("view.revealNode", { nodeId: e.nodeId });
-          }}
-        >
-          <CrosshairIcon size={11} />
-        </button>
+        {e.nodeType !== "library" && (
+          <button
+            className="panel-btn studio-reveal"
+            title="Reveal on canvas"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              void run("view.revealNode", { nodeId: e.nodeId });
+            }}
+          >
+            <CrosshairIcon size={11} />
+          </button>
+        )}
       </div>
       <div className="studio-card-text">
         <div className="studio-card-name ell" title={e.name}>
@@ -150,19 +153,27 @@ function PoolCard({ e, list }: { e: PoolEntry; list: boolean }) {
   );
 }
 
-/** the pool: search · sort · view, the grid or the list, the selection bar */
-function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
-  const all = useStudio((s) => s.pool);
+/** the pool: search · sort · view, the grid or the list, the selection bar — or, as `library`, the Library's items in the same body (2026-10-11) */
+function PoolBody({ only, library }: { only?: "audio" | "video"; library?: boolean } = {}) {
+  const poolAll = useStudio((s) => s.pool);
   const mv = useStudio((s) => s.mediaView);
+  // the Library through the seam (the plugin fills it; an empty store while it is off): every item with bytes, as a pool entry
+  const access = useLibraryAccess();
+  const libItems = access.store((s) => s.items);
+  useEffect(() => {
+    if (library && access.present) void access.store.getState().init();
+  }, [library, access]);
+  const libEntries = useMemo(() => (library ? libraryEntriesOf(libItems, access.itemHandle) : []), [library, libItems, access]);
+  const all = library ? libEntries : poolAll;
   // 2026-09-18: the sequences made on the canvas (sequence cards) sit FIRST in the Media grid, as the user expects to find them
   const allDocs = useTimeline((s) => s.docs);
   const canvasId = useCanvas((s) => s.id);
   const seqCardKey = useStructureDerived(seqCardFold, []); // the graph index: once per structure change, never per drag frame
   const sequences = useMemo(() => {
-    if (only) return [];
+    if (only || library) return [];
     const nodes = seqCardsOf(seqCardKey);
     return listedCanvasSequences(allDocs, { canvasId, nodes });
-  }, [only, allDocs, canvasId, seqCardKey]);
+  }, [only, library, allDocs, canvasId, seqCardKey]);
   const seqKey = sequences.map((d) => d.id).join(",");
   const pool = only ? all.filter((e) => (e.meta.kind === "audio") === (only === "audio")) : all; // 2026-09-17: the Audio tab's Extracted shows the sound cards alone
   const shown = filterPool(pool, mv);
@@ -181,9 +192,15 @@ function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
   return (
     <div className="tl-pool">
       <div className="mp-tools">
-        <button className="panel-btn mini mp-import" title="Import — drop files on the canvas, or generate them; they appear here when ready" onClick={() => void run("view.set", { view: "canvas" })}>
-          <UploadSimpleIcon size={12} /> Import
-        </button>
+        {library ? (
+          <button className="panel-btn mini mp-import" title="Open the Library tab — add a folder, tag and rate clips; right-click a card on the canvas → Send to Library" onClick={() => void run("view.set", { view: "library" })}>
+            <UploadSimpleIcon size={12} /> Library
+          </button>
+        ) : (
+          <button className="panel-btn mini mp-import" title="Import — drop files on the canvas, or generate them; they appear here when ready" onClick={() => void run("view.set", { view: "canvas" })}>
+            <UploadSimpleIcon size={12} /> Import
+          </button>
+        )}
         <label className="mp-search">
           <MagnifyingGlassIcon size={12} />
           <input value={mv.query} placeholder="Search media — name, #tag, @category, 12s…" onChange={(e) => setView({ query: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
@@ -206,11 +223,19 @@ function PoolBody({ only }: { only?: "audio" | "video" } = {}) {
         </button>
       </div>
       <div className="mp-heading">
-        {mv.query ? `${shown.length} of ${pool.length}` : "All"}
+        {mv.query ? `${shown.length} of ${pool.length}` : library ? `Library · ${pool.length}` : "All"}
         <em>{SORT_LABEL[mv.sort]}</em>
       </div>
       {pool.length === 0 && sequences.length === 0 ? (
-        <div className="lib-note mp-empty">{only === "audio" ? "Right-click a video on the canvas → Extract audio: its Audio card appears here." : "Generate or import a video on the canvas — it appears here when it is ready."}</div>
+        <div className="lib-note mp-empty">
+          {library
+            ? access.present
+              ? "Nothing in the Library yet — right-click a clip on any canvas → Send to Library, or add a folder in the Library tab. Every item lands here to drag onto the timeline."
+              : "The Library plugin is off (Settings → Plugins)."
+            : only === "audio"
+              ? "Right-click a video on the canvas → Extract audio: its Audio card appears here."
+              : "Generate or import a video on the canvas — it appears here when it is ready."}
+        </div>
       ) : shown.length === 0 ? (
         <div className="lib-note mp-empty">Nothing matches “{mv.query}”.</div>
       ) : (
@@ -360,7 +385,9 @@ export function MediaPane() {
             ),
           )}
         </div>
-        <div className="mp-main">{item?.id === "subprojects" && tab.id === "media" ? <SubprojectsBody /> : item?.id === "extracted" && tab.id === "audio" ? <PoolBody only="audio" /> : item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}</div>
+        <div className="mp-main">
+          {item?.id === "subprojects" && tab.id === "media" ? <SubprojectsBody /> : item?.id === "library" && tab.id === "media" ? <PoolBody library /> : item?.id === "extracted" && tab.id === "audio" ? <PoolBody only="audio" /> : item?.live ? <PoolBody /> : <Placeholder tab={tab.label} item={item?.label ?? ""} />}
+        </div>
       </div>
     </div>
   );

@@ -14,6 +14,9 @@ import { create } from "zustand";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import type { PoolEntry } from "../../kernel/media/pool";
+import type { MediaHandle } from "../../kernel/protocol/media";
+import type { LibraryItem } from "../../kernel/protocol/libraryTypes";
+import { libraryAccess } from "../../state/libraryAccess";
 import { DEFAULT_MEDIA_VIEW, type MediaViewState } from "./mediaPane/model";
 import { buildCanvasSequence, compoundInputOf, isSeqId, isSequenceCardDoc, seqIdOf, sequenceOfCard, type CardLike } from "./canvasSequences";
 import { canvasStore } from "../../state/canvasStore";
@@ -32,6 +35,61 @@ export function clipInputOf(e: PoolEntry): ClipInput {
   if (e.meta.posterKey) c.posterKey = e.meta.posterKey;
   if (e.meta.durationSec !== undefined) c.sourceDurationSec = e.meta.durationSec;
   return c;
+}
+
+/* ------------------------------------------------------- Library items (2026-10-11) */
+
+/** a Library item rides a pool id list as `library:<itemId>` — any canvas's clip, or a scanned folder's, joins a cut without a card */
+export const LIBRARY_PREFIX = "library:";
+export const isLibraryId = (id: string): boolean => id.startsWith(LIBRARY_PREFIX);
+export const libraryIdOf = (id: string): string => id.slice(LIBRARY_PREFIX.length);
+
+/** A Library item as a pool entry (the Media pane's Library view, the `library:` ids): the handle travels, never bytes; null when the item has no bytes anywhere. */
+export function libraryPoolEntry(item: LibraryItem, handle: MediaHandle | null): PoolEntry | null {
+  if (!handle) return null;
+  const kind = item.mediaKind ?? "video";
+  return {
+    nodeId: LIBRARY_PREFIX + item.id,
+    nodeType: "library",
+    name: item.name,
+    handle,
+    meta: {
+      kind,
+      ...(item.durationSec !== undefined ? { durationSec: item.durationSec } : {}),
+      ...(item.width !== undefined ? { width: item.width } : {}),
+      ...(item.height !== undefined ? { height: item.height } : {}),
+      ...(item.posterKey ? { posterKey: item.posterKey } : {}),
+      ...(item.tags.length ? { tags: item.tags } : {}),
+      ...(item.categories.length ? { categories: item.categories } : {}),
+    },
+  };
+}
+
+/** every Library item with bytes as a pool entry (pure over the items map — the pane memoises on its identity) */
+export function libraryEntriesOf(items: Record<string, LibraryItem>, handleOf: (item: LibraryItem) => MediaHandle | null): PoolEntry[] {
+  const out: PoolEntry[] = [];
+  for (const item of Object.values(items)) {
+    if (item.missing) continue;
+    const e = libraryPoolEntry(item, handleOf(item));
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+/** one Library item as a pool entry, through the seam (null while the plugin is off, the id unknown or the file nowhere) */
+export function libraryEntryOf(itemId: string): PoolEntry | null {
+  const access = libraryAccess();
+  if (!access.present) return null;
+  const item = access.store.getState().items[itemId];
+  return item ? libraryPoolEntry(item, access.itemHandle(item)) : null;
+}
+
+/** a command that may name Library items lets the Library load first (its store is lazy; activate starts it, a bare dispatch may come earlier) */
+export async function ensureLibraryEntries(ids: readonly string[]): Promise<void> {
+  if (!ids.some(isLibraryId)) return;
+  const access = libraryAccess();
+  if (!access.present) throw new KernelError("NOT_AVAILABLE", "The Library plugin is off.", "Enable it in Settings → Plugins, or add the clip to the canvas and use its card id.");
+  await access.store.getState().init();
 }
 
 /** the main track's clips in order — the Phase 9 "sequence" view of a timeline */
@@ -114,7 +172,7 @@ export const useStudio = create<StudioState>((set) => ({
       const pool = ctx?.media.pool() ?? [];
       // prune ids that left the pool (a canvas switch, a deleted card) — a stale "3 selected" fed
       // raw node-id error toasts into createSequence (review round, A1); click order is preserved
-      return { pool, selected: st.selected.filter((id) => pool.some((e) => e.nodeId === id)) };
+      return { pool, selected: st.selected.filter((id) => isLibraryId(id) || pool.some((e) => e.nodeId === id)) }; // a Library tile's selection is not the pool's to prune
     }),
   select: (id, mode = "one") =>
     set((st) => {
@@ -172,12 +230,16 @@ const projectIdNow = (): string => {
 export function clipsFromPool(nodeIds: string[]): ClipInput[] {
   const pool = useStudio.getState().pool;
   const docs = useTimeline.getState().docs;
-  const missing = nodeIds.filter((id) => (isSeqId(id) ? !docs.some((d) => d.id === seqIdOf(id)) : !pool.some((e) => e.nodeId === id)));
+  const missing = nodeIds.filter((id) => (isSeqId(id) ? !docs.some((d) => d.id === seqIdOf(id)) : isLibraryId(id) ? libraryEntryOf(libraryIdOf(id)) === null : !pool.some((e) => e.nodeId === id)));
   if (missing.length > 0) {
-    throw new KernelError("NOT_FOUND", `Not in the pool: ${missing.join(", ")}.`, "Only READY videos of the OPEN canvas can join a sequence (the pool is the Studio grid); a canvas sequence rides as seq:<id>.");
+    throw new KernelError(
+      "NOT_FOUND",
+      `Not in the pool: ${missing.join(", ")}.`,
+      "READY media cards of the OPEN canvas join by card id (the pool is the Studio grid); a canvas sequence rides as seq:<id>; a Library item — from any canvas or folder — as library:<itemId> (library.list finds them; an item whose file is missing cannot join).",
+    );
   }
-  // 2026-09-17: a "seq:<id>" names a canvas sequence — it lands as a COMPOUND clip (its tracks deep-copied)
-  return nodeIds.map((id) => (isSeqId(id) ? compoundInputOf(docs.find((d) => d.id === seqIdOf(id))!) : clipInputOf(pool.find((e) => e.nodeId === id)!)));
+  // 2026-09-17: a "seq:<id>" names a canvas sequence — it lands as a COMPOUND clip (its tracks deep-copied); 2026-10-11: "library:<id>" a Library item
+  return nodeIds.map((id) => (isSeqId(id) ? compoundInputOf(docs.find((d) => d.id === seqIdOf(id))!) : isLibraryId(id) ? clipInputOf(libraryEntryOf(libraryIdOf(id))!) : clipInputOf(pool.find((e) => e.nodeId === id)!)));
 }
 
 /* ------------------------------------------------------- canvas sequences (2026-09-17) */
@@ -251,6 +313,7 @@ export async function createSequence(name: string, nodeIds: string[]): Promise<T
 }
 
 export async function addToSequence(id: string, nodeIds: string[]): Promise<TimelineDoc> {
+  await ensureLibraryEntries(nodeIds);
   const inputs = clipsFromPool(nodeIds);
   return applyEdit(id, (doc) => {
     const main = mainTrack(doc)!;

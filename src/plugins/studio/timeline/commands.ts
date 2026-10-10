@@ -12,7 +12,7 @@
 import { z } from "zod";
 import type { PluginContext } from "../../../kernel/plugins/context";
 import { KernelError } from "../../../kernel/protocol/errors";
-import { clipsFromPool, getStudioCtx, useStudio } from "../store";
+import { clipsFromPool, ensureLibraryEntries, getStudioCtx, useStudio } from "../store";
 import {
   CropSchema,
   IMAGE_DEFAULT_SEC,
@@ -146,13 +146,14 @@ export function registerTimelineCommands(ctx: PluginContext): void {
     {
       name: "addClips",
       title: "Add pool clips to the timeline",
-      description: "Place READY videos of the open canvas (the pool) on a track — the main track when none is named — at a time (the end of the track when omitted). On the main track the magnet keeps clips gapless.",
-      params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order — or seq:<id> for a canvas sequence, which lands as a compound clip"), trackId: z.string().optional(), atSec: sec.optional() }),
+      description: "Place READY media cards of the open canvas (the pool), Library items (library:<itemId> — any canvas's clip or a scanned folder's, library.list finds them) or canvas sequences (seq:<id>, a compound clip) on a track — the main track when none is named — at a time (the end of the track when omitted). On the main track the magnet keeps clips gapless.",
+      params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order — or library:<itemId> for a Library item, or seq:<id> for a canvas sequence, which lands as a compound clip"), trackId: z.string().optional(), atSec: sec.optional() }),
       result: Ids,
       ...editing,
     },
     async ({ sequenceId: id, nodeIds, trackId: tid, atSec }) => {
       await initTimelines();
+      await ensureLibraryEntries(nodeIds);
       const inputs = clipsFromPool(nodeIds);
       const out: string[] = [];
       edit(id, (d) => {
@@ -513,12 +514,13 @@ export function registerTimelineCommands(ctx: PluginContext): void {
       name: "dropClips",
       title: "Drop pool clips on a new track",
       description: "What a Media drag onto the timeline does: a NEW track of the kind at the index (video above the main track, audio below), the clips placed on it from atSec one after another. As audio, a video's sound goes on (an audio clip of the same media).",
-      params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order — or seq:<id> for a canvas sequence (a compound clip)"), kind: z.enum(["video", "audio"]), index: z.number().int().min(0).optional().describe("track index for the new track; omit = top for video, bottom for audio"), atSec: sec }),
+      params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order — or library:<itemId> for a Library item, or seq:<id> for a canvas sequence (a compound clip)"), kind: z.enum(["video", "audio"]), index: z.number().int().min(0).optional().describe("track index for the new track; omit = top for video, bottom for audio"), atSec: sec }),
       result: z.object({ trackId: z.string(), clipIds: z.array(z.string()) }),
       ...editing,
     },
     async ({ sequenceId: id, nodeIds, kind: askedKind, index, atSec }) => {
       await initTimelines();
+      await ensureLibraryEntries(nodeIds);
       const inputs = clipsFromPool(nodeIds);
       const kind = inputs.length > 0 && inputs.every((i) => i.kind === "audio") ? "audio" : askedKind; // 2026-09-17: sound always lands on an audio track
       let out = { trackId: "", clipIds: [] as string[] };

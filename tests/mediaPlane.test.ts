@@ -432,7 +432,7 @@ describe("boot (P5.4.4, G9) — the slice stores initialise once, awaited, trace
     const reads = vi.spyOn(getStorage(), "getPoster");
     // FP1-6: the Library is a plugin, activated BEFORE initApp in the app's boot; its activation fills the seam the boot step reads
     const { setLibraryAccess } = await import("../src/state/libraryAccess");
-    setLibraryAccess({ store: useLibrary, useItemSrc: () => null, EmbedView: null, takeScreenshot: async () => {} });
+    setLibraryAccess({ store: useLibrary, useItemSrc: () => null, EmbedView: null, takeScreenshot: async () => {}, itemHandle: () => null });
     await initApp();
     expect(useApp.getState().ready).toBe(true);
     expect(useLibrary.getState().items[id]?.mediaBlobKey).toBe("genvid:boot"); // it really loaded

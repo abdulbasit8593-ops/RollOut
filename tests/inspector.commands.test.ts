@@ -169,7 +169,7 @@ describe("node.rename", () => {
     await useLibrary.getState().init();
     // FP1-6: the Library is a plugin — core mirrors renames through the seam its activation fills; fill it as activate() would
     const { setLibraryAccess } = await import("../src/state/libraryAccess");
-    setLibraryAccess({ store: useLibrary, useItemSrc: () => null, EmbedView: null, takeScreenshot: async () => {} });
+    setLibraryAccess({ store: useLibrary, useItemSrc: () => null, EmbedView: null, takeScreenshot: async () => {}, itemHandle: () => null });
     const { librarifyNode } = await import("../src/plugins/library/librarify");
     const libId = await librarifyNode(canvasStore.getState().nodes.find((n) => n.id === "v")!);
     expect(libId).toMatch(/^br_/);

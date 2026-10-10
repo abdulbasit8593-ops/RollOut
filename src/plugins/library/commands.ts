@@ -10,13 +10,14 @@
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { LIBRARY_COLORS, type LibraryColor, type LibraryItem, type Stars } from "../../kernel/protocol/libraryTypes";
+import { EMPTY_FILTERS, LIBRARY_COLORS, type LibraryColor, type LibraryItem, type LibraryRoot, type Stars } from "../../kernel/protocol/libraryTypes";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { isMediaReady } from "../../kernel/media/pool";
 import { requireNode, requireSelectedVideoGens } from "../../commands/defs/canvas";
 import { assignFrameFromSpec } from "../../canvas/frameAssign";
 import { SPEED_MAX, SPEED_MIN } from "../../media/editSchema";
 import { useLibrary } from "./libraryStore";
+import { absolutePath, applyFilters } from "./libraryCore";
 import { addItemToCanvas, placeScreenshotNode, specOfItem } from "./canvasIn";
 import { sendToLibrary } from "./canvasBridge";
 import { librarifyNode } from "./librarify";
@@ -30,7 +31,131 @@ export async function requireItem(id: string) {
   return item;
 }
 
+const ItemViewSchema = z.object({
+  id: z.string().describe("the item id (br_…) — what every other library.* command and docs.assignClip take"),
+  name: z.string(),
+  mediaKind: z.enum(["video", "image", "audio"]),
+  durationSec: z.number().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  description: z.string(),
+  categories: z.array(z.string()),
+  tags: z.array(z.string()),
+  stars: z.number(),
+  color: z.string().nullable(),
+  edit: z.object({ inSec: z.number(), outSec: z.number(), speed: z.number() }).nullable().describe("the stored trim + speed, or null = the whole clip"),
+  missing: z.boolean().describe("true when no known location has the file"),
+  path: z.string().nullable().describe("the first disk location (absolute), or null for a clip whose bytes live in the app's store"),
+  rootIds: z.array(z.string()),
+  origin: z.object({ prompt: z.string().optional(), projectId: z.string().optional(), projectName: z.string().optional(), model: z.string().optional(), createdAt: z.number().optional() }).nullable(),
+  addedAt: z.number(),
+  updatedAt: z.number(),
+});
+export type LibraryItemView = z.infer<typeof ItemViewSchema>;
+
+/** the absolute paths an item is known at (a canvas root has none: its bytes are in the store) */
+function pathsOf(item: LibraryItem, roots: LibraryRoot[]): string[] {
+  const out: string[] = [];
+  for (const loc of item.locations) {
+    const root = roots.find((r) => r.id === loc.rootId);
+    if (!root) continue;
+    if (loc.absPath) out.push(loc.absPath);
+    else if (root.kind !== "canvas") out.push(absolutePath(root, loc.relPath));
+  }
+  return out;
+}
+
+/** One item as an agent reads it: the facts and the words, never bytes (the handle stays inside the app — `library:<id>` names it to the Studio). */
+export function itemView(item: LibraryItem, roots: LibraryRoot[]): LibraryItemView {
+  return {
+    id: item.id,
+    name: item.name,
+    mediaKind: item.mediaKind ?? "video",
+    ...(item.durationSec !== undefined ? { durationSec: item.durationSec } : {}),
+    ...(item.width !== undefined ? { width: item.width } : {}),
+    ...(item.height !== undefined ? { height: item.height } : {}),
+    description: item.description,
+    categories: item.categories,
+    tags: item.tags,
+    stars: item.stars,
+    color: item.color,
+    edit: item.edit ?? null,
+    missing: !!item.missing,
+    path: pathsOf(item, roots)[0] ?? null,
+    rootIds: [...new Set(item.locations.map((l) => l.rootId))],
+    origin: item.origin ?? null,
+    addedAt: item.addedAt,
+    updatedAt: item.updatedAt,
+  };
+}
+
+const RootView = z.object({ id: z.string(), name: z.string(), kind: z.enum(["fs", "canvas"]), path: z.string(), projectId: z.string().optional() });
+
 export function registerLibraryCommands(ctx: PluginContext): void {
+  // the agent's door into the Library (the owner's MCP test, 2026-10-11: docs.assignClip and library.setItemMeta take an item id
+  // nothing could discover; the only listing was the tab's grid)
+  ctx.commands.register(
+    {
+      name: "list",
+      title: "List Library items",
+      description: "The Library's items with their facts and words (name, kind, length, size, description, #tags, @categories, stars, colour, trim, where the file is), filtered like the Library grid: query words must all match the name / description / tags / categories, `#tag` and `@category` inside the query filter exactly, plus kind, root, tags, categories and stars. Items whose file is missing are listed with `missing: true`. The Studio takes an item as `library:<id>` in studio.addClips / dropClips; docs.assignClip, library.setItemMeta and setItemEdit take the id.",
+      params: z.object({
+        query: z.string().optional().describe("search words; `#tag` / `@category` filter exactly (the Library grid's grammar)"),
+        mediaKind: z.enum(["all", "video", "image", "audio"]).default("all").describe("only this kind"),
+        rootId: z.string().optional().describe("only this root (library.list answers the roots)"),
+        tags: z.array(z.string()).optional().describe("every tag must be on the item"),
+        categories: z.array(z.string()).optional().describe("every category must be on the item"),
+        minStars: z.number().int().min(0).max(5).default(0).describe("at least this many stars"),
+        includeMissing: z.boolean().default(true).describe("list items whose file is offline too (marked missing)"),
+        sort: z.enum(["added", "name", "stars", "duration"]).default("added").describe("order: newest added first, name, stars, length"),
+        limit: z.number().int().min(1).max(500).default(100).describe("at most this many items"),
+        offset: z.number().int().min(0).default(0).describe("skip this many (paging)"),
+      }),
+      result: z.object({ items: z.array(ItemViewSchema), total: z.number().describe("matching items before limit / offset"), roots: z.array(RootView) }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ query, mediaKind, rootId, tags, categories, minStars, includeMissing, sort, limit, offset }) => {
+      await useLibrary.getState().init();
+      const st = useLibrary.getState();
+      const hits = applyFilters(Object.values(st.items), {
+        ...EMPTY_FILTERS,
+        query: query ?? "",
+        mediaKind,
+        showOffline: includeMissing,
+        rootId: rootId ?? null,
+        tags: tags ?? [],
+        categories: categories ?? [],
+        minStars: minStars as Stars,
+        sort,
+      });
+      return {
+        items: hits.slice(offset, offset + limit).map((it) => itemView(it, st.roots)),
+        total: hits.length,
+        roots: st.roots.map((r) => ({ id: r.id, name: r.name, kind: r.kind ?? "fs", path: r.path, ...(r.projectId ? { projectId: r.projectId } : {}) })),
+      };
+    },
+  );
+
+  ctx.commands.register(
+    {
+      name: "get",
+      title: "Read a Library item",
+      description: "One Library item's facts and words, with every disk location it is known at (library.list finds ids).",
+      params: z.object({ itemId }),
+      result: ItemViewSchema.extend({ paths: z.array(z.string()).describe("every absolute disk location (empty for a clip stored inside the app)") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ itemId }) => {
+      const item = await requireItem(itemId);
+      const roots = useLibrary.getState().roots;
+      return { ...itemView(item, roots), paths: pathsOf(item, roots) };
+    },
+  );
+
   ctx.commands.register(
     {
       name: "addItemToCanvas",

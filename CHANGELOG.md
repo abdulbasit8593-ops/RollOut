@@ -11,6 +11,8 @@ The owner drove the app end to end through the MCP gateway — script to charact
 - **A Transcribe run no longer times out the gateway.** `gen.run` on a Transcribe card answers as soon as the worker accepted the run (a refusal such as BUSY still comes back); the card's status says how it ends. It used to hold the call for the whole transcription, past the 25 s a tool may take.
 - **The Captions card is readable by agents.** `get_graph` shows its language, model, device, duration, source card and the two `.srt` paths (a node type's manifest now names its agent-visible keys, `agent.dataKeys`); the words stay behind `py.getTranscript`.
 - **Clearer words in the catalog.** `canvas.setNodeParams` says the prompt is `canvas.commitPrompt`; `docs.addMasterPrompt.voice` says `he` or `she`; `studio.addTextClip.text` spells its fields.
+- **The Library can be searched by an agent.** `library.list` answers every item with its facts and words (name, kind, length, tags, categories, stars, trim, where the file is), filtered with the Library grid's own grammar (`#tag`, `@category`, words), and `library.get` one item with every path. Before, an agent had no way to find an item id for `docs.assignClip` or `library.setItemMeta`.
+- **B-rolls from the Library go straight into a cut.** A Library item joins a timeline as `library:<itemId>` in `studio.addClips` / `dropClips` — any canvas's clip or a scanned folder's file — and the Studio's Media pane has a live **Library** item listing them all as tiles to drag or double-click. A cut no longer needs its B-rolls copied onto the open canvas first.
 
 ## Cleaner cards, free text labels, a Captions card with its .srt file, Parakeet (2026-10-10)
 

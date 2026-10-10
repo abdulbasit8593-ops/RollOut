@@ -57,7 +57,7 @@ src/plugins/library/  (id + namespace: library)
  ├─ libraryFs.ts       the IO: walk, fingerprint, read/write manifests, pick a root, an item's playable src and handle
  ├─ libraryStorage.ts  the database broll-library (stores: items, roots)
  ├─ libraryStore.ts    the zustand store: init, scans as runs, probes, canvas roots, export, ingestExternal
- ├─ commands.ts        the six library.* commands
+ ├─ commands.ts        the eight library.* commands (list / get are the agent's door)
  ├─ keys.ts            the key tables: the library.preview surface, the tab's type-anywhere search
  ├─ previewHandle.ts   the mounted preview pane's handle (what the preview keys act on)
  ├─ canvasBridge.ts    canvas → Library (sendToLibrary)
@@ -329,6 +329,8 @@ Registered in [commands.ts](../../src/plugins/library/commands.ts) through `ctx.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `library.list` | `query?`, `mediaKind?`, `rootId?`, `tags?`, `categories?`, `minStars?`, `includeMissing?` (default true), `sort?`, `limit?` (≤ 500), `offset?` | none | always | yes | The items as `itemView`s (facts, words, trim, the first disk path, the root ids, the origin; never a handle) filtered by `applyFilters` with the grid's grammar, paged, plus the roots. |
+| `library.get` | `itemId` | none | always | yes | One `itemView` plus every absolute disk path; `NOT_FOUND` for an unknown id. |
 | `library.addItemToCanvas` | `itemId` | internal | canvasOpen | yes | An asset card at the screen centre with the media card's declared box, ready by its facts, remembering its twin. Answers `{ nodeId }`. |
 | `library.assignItemFrame` | `itemId`, `slot: first \| last \| ingredient` | internal | canvasOpen | yes | An IMAGE item as a frame or ingredient of every selected video generator (`UNSUPPORTED_ITEM` for a video; `NO_SELECTION` without generators). |
 | `library.screenshotToCanvas` | `itemId`, `sourceItemId`, `name`, `width`, `height` | internal | canvasOpen | no | Places an ingested screenshot right of its source card; `nodeId: null` when the clip is not on this canvas. UI-only. |
@@ -390,6 +392,7 @@ The SDK door for a plugin database is `ctx.databases.open(name, { version, store
 | The Documents clip card remounts when the plugin comes or goes. | The empty seam's `useItemSrc` calls no hooks while the plugin's calls one; React unmounts a tree whose hook count changes. | Giving the empty seam the plugin's hook shape (couples core to the plugin forever). |
 | The plugin still touches the command bus, the event hub, the run registry, the databases list, the URL cache, the app's `posterUrls` and the card media layer directly, and reads the projects store rather than `ctx.project`; its docs say so. | The citizenship claim must not overstate; the Studio is the reference for a plugin on the public context alone. | Re-plumbing every singleton through ctx at once (churn without a behaviour). |
 | `library.*` keep their names as plugin commands. | Saved recipes and agents know them; the namespace IS `library`. | `libraryPlugin.*`. |
+| `library.list` / `library.get` are the agent's door, over the grid's own `applyFilters`, answering facts and words but never a handle; the seam carries `itemHandle(item)` for the Studio's `library:<itemId>` clips. | `docs.assignClip`, `library.setItemMeta` and the Studio take an item id that nothing could discover before (the owner's MCP test); one filter grammar for the grid and the agent; bytes stay inside the app. | A second search grammar; exposing paths and handles in every row; the Studio importing the plugin. |
 | The Library keeps no undo history; its data commands are `undo: "none"`. | The store writes straight through; wrapping it in canvas undo would put Library metadata into a canvas snapshot it does not belong to. | Pretending the writes are undoable. |
 
 ### Scans and hashing

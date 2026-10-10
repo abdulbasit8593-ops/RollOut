@@ -92,12 +92,59 @@ describe("the Library plugin through the host", () => {
     const m = library.manifest;
     expect(m.id).toBe("library");
     expect(m.namespace).toBe("library");
-    expect(m.contributes.commands).toEqual(["library.addItemToCanvas", "library.assignItemFrame", "library.screenshotToCanvas", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta"]);
+    expect(m.contributes.commands).toEqual(["library.addItemToCanvas", "library.assignItemFrame", "library.get", "library.list", "library.screenshotToCanvas", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta"]);
     expect(m.contributes.docs).toEqual({ entry: "docs/index.md", title: "Library" });
   });
 });
 
 const seed = (id: string, extra: Partial<LibraryItem>): LibraryItem => ({ id, hash: id, size: 10, locations: [], name: id, description: "", categories: [], tags: [], stars: 0, color: null, addedAt: 0, updatedAt: 0, ...extra });
+
+describe("library.list / library.get (the agent's door, 2026-10-11)", () => {
+  it("lists the items with the grid's grammar and the facts an agent needs, pages, answers the roots; get adds every path; an unknown id is NOT_FOUND", async () => {
+    const { bus, host } = makeHost();
+    host.register(library.manifest, library.activate, { trust: "core", origin: "bundled" });
+    await host.activateAll();
+    await vi.waitFor(() => expect(useLibrary.getState().ready).toBe(true));
+    const roots = [
+      { id: "r1", path: "C:\\broll", name: "broll", addedAt: 0 },
+      { id: "rc", kind: "canvas" as const, path: "canvas://c1", name: "Canvas · one", addedAt: 0, projectId: "p" },
+    ];
+    useLibrary.setState({
+      ready: true,
+      roots,
+      items: {
+        br_a: seed("br_a", { name: "walter walks", mediaKind: "video", durationSec: 6, tags: ["broll", "coroner"], categories: ["b-roll"], stars: 3, addedAt: 3, locations: [{ rootId: "r1", relPath: "clips/walk.mp4" }] }),
+        br_b: seed("br_b", { name: "morgue door", mediaKind: "video", durationSec: 4, tags: ["broll"], addedAt: 2, mediaBlobKey: "genvid:x", locations: [{ rootId: "rc", relPath: "sent/x" }], origin: { prompt: "a morgue door" } }),
+        br_c: seed("br_c", { name: "sheet", mediaKind: "image", addedAt: 1, missing: true, locations: [{ rootId: "r1", relPath: "sheet.png" }] }),
+      },
+    } as never);
+    const all = await bus.dispatch("library.list", {});
+    if (!all.ok) throw new Error(all.error.message);
+    const v = all.value as { items: { id: string; path: string | null; missing: boolean; mediaKind: string }[]; total: number; roots: { id: string; kind: string }[] };
+    expect(v.total).toBe(3);
+    expect(v.items.map((i) => i.id)).toEqual(["br_a", "br_b", "br_c"]); // newest added first
+    expect(v.items[0].path).toBe("C:\\broll\\clips\\walk.mp4"); // the root walked, Windows separators kept
+    expect(v.items[1].path).toBeNull(); // a canvas root names no disk file
+    expect(v.items[2]).toMatchObject({ missing: true, mediaKind: "image" });
+    expect(v.roots.map((r) => [r.id, r.kind])).toEqual([["r1", "fs"], ["rc", "canvas"]]);
+    // the grid's grammar: #tag exact, words over name / description / tags / categories; kind; stars; paging
+    const tagged = await bus.dispatch("library.list", { query: "#coroner" });
+    expect(tagged.ok && (tagged.value as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["br_a"]);
+    const words = await bus.dispatch("library.list", { query: "door", mediaKind: "video" });
+    expect(words.ok && (words.value as { items: { id: string; origin: { prompt: string } }[] }).items.map((i) => [i.id, i.origin.prompt])).toEqual([["br_b", "a morgue door"]]);
+    const starred = await bus.dispatch("library.list", { minStars: 3 });
+    expect(starred.ok && (starred.value as { items: { id: string }[] }).items.map((i) => i.id)).toEqual(["br_a"]);
+    const online = await bus.dispatch("library.list", { includeMissing: false });
+    expect(online.ok && (online.value as { total: number }).total).toBe(2);
+    const page = await bus.dispatch("library.list", { limit: 1, offset: 1 });
+    expect(page.ok && (page.value as { items: { id: string }[]; total: number })).toMatchObject({ total: 3, items: [{ id: "br_b" }] });
+    const one = await bus.dispatch("library.get", { itemId: "br_a" });
+    expect(one.ok && (one.value as { paths: string[]; tags: string[] })).toMatchObject({ paths: ["C:\\broll\\clips\\walk.mp4"], tags: ["broll", "coroner"] });
+    const none = await bus.dispatch("library.get", { itemId: "br_zzz" });
+    expect(!none.ok && none.error.code).toBe("NOT_FOUND");
+    await host.setEnabled("library", false);
+  });
+});
 
 describe("library.setItemEdit / library.setItemMeta on a seeded store (review round)", () => {
   it("an image refuses, Out ≤ In refuses, an unknown id is NOT_FOUND, Out clamps to the clip's length, the whole clip at 1× clears the edit; the metadata patch is strict, trims and dedupes", async () => {
