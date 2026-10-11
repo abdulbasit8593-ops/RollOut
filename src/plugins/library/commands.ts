@@ -215,7 +215,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
     {
       name: "sendNodeToLibrary",
       title: "Send to Library",
-      description: "File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door). Returns the Library item id (the same id when the bytes were filed before) — library.setItemMeta / setItemEdit / docs.assignClip take it. The Inspector's Details tab offers it for anything not in the Library yet.",
+      description: "File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door); the card's #tags and @categories file with it. Returns the Library item id (the same id when the bytes were filed before) — library.setItemMeta / setItemEdit / docs.assignClip take it. The Inspector's Details tab offers it for anything not in the Library yet.",
       params: z.object({ nodeId: z.string().describe("a ready genVideo / genImage card or a ready asset node id") }),
       result: z.object({ itemId: z.string().describe("the Library item (br_…) the card is filed as") }),
       undo: "none",

@@ -15,6 +15,7 @@ import {
   sanitizeFilename,
   toManifest,
   upsertExternalItem,
+  facetsOfCard,
 } from "../src/plugins/library/libraryCore";
 import { EMPTY_FILTERS, type LibraryItem } from "../src/plugins/library/types";
 
@@ -176,6 +177,15 @@ describe("canvas-sent clips (upsertExternalItem)", () => {
     expect(Object.values(items)).toHaveLength(1);
     expect(items[r.id].locations).toHaveLength(1);
     expect(items[r.id].name).toBe("Pour hero");
+  });
+
+  it("a card's #tags / @categories file with it (facetsOfCard: strings only, trimmed, deduped) and join an existing item's as a union (2026-10-11)", () => {
+    expect(facetsOfCard({ tags: ["broll", " broll ", "", 3, "coroner"], categories: "nope" })).toEqual({ tags: ["broll", "coroner"] });
+    expect(facetsOfCard({})).toEqual({});
+    const made = upsertExternalItem({}, "canvasRoot", { hash: HASH_A, size: 1, name: "a", relKey: "gen/a", tags: ["broll"], categories: ["b-roll"] }, 1);
+    expect(made.items[made.id]).toMatchObject({ tags: ["broll"], categories: ["b-roll"] });
+    const again = upsertExternalItem(made.items, "canvasRoot", { hash: HASH_A, size: 1, name: "a", relKey: "gen/a", tags: ["coroner", "broll"] }, 2);
+    expect(again.items[again.id]).toMatchObject({ tags: ["broll", "coroner"], categories: ["b-roll"] });
   });
 
   it("a canvas clip matching a scanned file merges into the SAME item", () => {

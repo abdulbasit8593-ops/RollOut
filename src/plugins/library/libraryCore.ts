@@ -283,6 +283,18 @@ export interface ExternalEntry {
   durationSec?: number;
   width?: number;
   height?: number;
+  /** the card's #tags / @categories at filing time (2026-10-11: a card tagged BEFORE it was sent arrived bare) */
+  tags?: string[];
+  categories?: string[];
+}
+
+const cleanFacets = (xs: unknown): string[] => (Array.isArray(xs) ? [...new Set(xs.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean))] : []);
+
+/** a card's facets as an entry carries them (string arrays only, trimmed, deduped; absent when the card has none) */
+export function facetsOfCard(data: { tags?: unknown; categories?: unknown }): { tags?: string[]; categories?: string[] } {
+  const tags = cleanFacets(data.tags);
+  const categories = cleanFacets(data.categories);
+  return { ...(tags.length ? { tags } : {}), ...(categories.length ? { categories } : {}) };
 }
 
 /** Upsert a canvas-sent clip — identical bytes anywhere still dedupe. */
@@ -305,6 +317,9 @@ export function upsertExternalItem(
       durationSec: existing.durationSec ?? entry.durationSec,
       width: existing.width ?? entry.width,
       height: existing.height ?? entry.height,
+      // the card's facets join the item's (a union — the item keeps what it had, the card adds its own)
+      tags: [...new Set([...existing.tags, ...(entry.tags ?? [])])],
+      categories: [...new Set([...existing.categories, ...(entry.categories ?? [])])],
       missing: false,
       updatedAt: now,
     };
@@ -316,8 +331,8 @@ export function upsertExternalItem(
       locations: [{ rootId, relPath: entry.relKey, absPath: entry.absPath }],
       name: entry.name,
       description: "",
-      categories: [],
-      tags: [],
+      categories: entry.categories ?? [],
+      tags: entry.tags ?? [],
       stars: 0,
       color: null,
       durationSec: entry.durationSec,

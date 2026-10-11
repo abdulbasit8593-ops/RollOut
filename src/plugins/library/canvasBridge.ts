@@ -17,6 +17,7 @@ import { useApp } from "../../state/appStore";
 import { useLibrary } from "./libraryStore";
 import { getStorage } from "../../storage/storage";
 import { fingerprintBlob, fingerprintPath } from "./libraryFs";
+import { facetsOfCard } from "./libraryCore";
 import { isTauri, statFile, toMediaSrc } from "../../platform/platform";
 import type { AssetNodeData, GenVideoData } from "../../types";
 import { clipDuration } from "../../media/editSchema";
@@ -35,6 +36,7 @@ export async function sendToLibrary(nodeId: string): Promise<string | null> {
   try {
     let entry: Entry;
     const nd = node.data as { blobKey?: string; path?: string; kind?: string };
+    const facets = facetsOfCard(node.data as { tags?: unknown; categories?: unknown }); // the card's #tags / @categories file with it
     if (!isMediaReady(node)) return null; // usable media (R5): a handle, metadata read, not broken — never a status word
     // 2026-09-17: decided by the card's DATA, not its type — blob-backed (generated clips, the transcript card mirroring one)
     // or path-backed (uploads, audio assets, a transcript card mirroring an upload)
@@ -46,6 +48,7 @@ export async function sendToLibrary(nodeId: string): Promise<string | null> {
       entry = {
         hash,
         size: blob.size,
+        ...facets,
         name: d.name || "generated video",
         relKey: d.blobKey, // the blob key IS the locator of a canvas-born clip (same as openMediaEditor)
         durationSec: clipDuration(d) ?? d.durationSec, // the REAL length when the preview learned it (FP1-2 mediaDurationSec), else the requested/probed one
@@ -63,6 +66,7 @@ export async function sendToLibrary(nodeId: string): Promise<string | null> {
         entry = {
           hash,
           size: info.size,
+          ...facets,
           name: d.name.replace(/\.[^.]+$/, ""),
           relKey: d.path.replaceAll("\\", "/"),
           absPath: d.path,
@@ -78,6 +82,7 @@ export async function sendToLibrary(nodeId: string): Promise<string | null> {
         entry = {
           hash,
           size: blob.size,
+          ...facets,
           name: d.name.replace(/\.[^.]+$/, ""),
           relKey: `sent/${hash.slice(0, 16)}`,
           durationSec: clipDuration(d) ?? d.durationSec, // the REAL length when the preview learned it (FP1-2 mediaDurationSec), else the requested/probed one

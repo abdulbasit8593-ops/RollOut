@@ -15,6 +15,7 @@ import type { Node } from "@xyflow/react";
 import { canvasStore } from "../../state/canvasStore";
 import { useApp } from "../../state/appStore";
 import { useLibrary } from "./libraryStore";
+import { facetsOfCard } from "./libraryCore";
 import { useProjects } from "../../projects/projectsStore";
 import { getStorage } from "../../storage/storage";
 import { primePosterUrl } from "../../media/posterUrls";
@@ -109,6 +110,7 @@ export async function librarifyNode(node: Node): Promise<string | null> {
     height: d.height,
     ...(d.blobKey ? { mediaBlobKey: d.blobKey } : {}),
     ...(d.posterKey ? { posterKey: d.posterKey } : {}),
+    ...facetsOfCard(d as { tags?: unknown; categories?: unknown }), // the card's #tags / @categories file with it (2026-10-11)
   };
 
   const cs = canvasStore.getState();
