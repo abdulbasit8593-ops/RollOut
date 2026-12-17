@@ -1,0 +1,58 @@
+[
+ {
+  "id": "H1-B1",
+  "section": "H1",
+  "words": "first sample hook",
+  "idea": "A plain sample idea for H1-B1",
+  "ref": "R01",
+  "frame_prompt": null,
+  "video_prompt": "Static camera. Something small moves.",
+  "video_model": "veo",
+  "video_seconds": 4,
+  "existing": null,
+  "time": 0,
+  "seconds": 1.5
+ },
+ {
+  "id": "H1-B2",
+  "section": "H1",
+  "words": "two sentences",
+  "idea": "A plain sample idea for H1-B2",
+  "ref": null,
+  "frame_prompt": null,
+  "video_prompt": "Static camera. Something small moves.",
+  "video_model": "veo",
+  "video_seconds": 4,
+  "existing": null,
+  "time": 1.5,
+  "seconds": 1.5
+ },
+ {
+  "id": "H2-B1",
+  "section": "H2",
+  "words": "second sample hook",
+  "idea": "A plain sample idea for H2-B1",
+  "ref": null,
+  "frame_prompt": null,
+  "video_prompt": "Static camera. Something small moves.",
+  "video_model": "veo",
+  "video_seconds": 4,
+  "existing": null,
+  "time": 0,
+  "seconds": 2
+ },
+ {
+  "id": "B1-B1",
+  "section": "B1",
+  "words": "sample body line",
+  "idea": "A plain sample idea for B1-B1",
+  "ref": null,
+  "frame_prompt": null,
+  "video_prompt": "Static camera. Something small moves.",
+  "video_model": "veo",
+  "video_seconds": 4,
+  "existing": null,
+  "time": 0,
+  "seconds": 2
+ }
+]

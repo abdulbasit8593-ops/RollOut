@@ -22,7 +22,7 @@ describe("plugin production", () => {
     expect(manifest.apiVersion).toBe(1);
     expect(manifest.contributes.docs?.entry).toBe("docs/index.md");
     expect(manifest.contributes.tabs).toEqual([{ id: "storyboard", title: "Storyboard", order: 12, scope: "project", icon: "Storyboard" }]);
-    expect(manifest.contributes.commands).toEqual(["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive"]);
+    expect(manifest.contributes.commands).toEqual(["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit"]);
     expect(parsePluginManifest(manifest).ok).toBe(true);
   });
 

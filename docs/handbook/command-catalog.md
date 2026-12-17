@@ -392,6 +392,7 @@ The plan of record of each ad (script → slots → parts → takes). Every writ
 | `plan.playbooks` *(plugin: production)* | — | none | always | yes | Every playbook this app knows, each version on its own row (latest = what plan.create pins by default): the ad category, the stages and their gates, the Storyboard groups and the slot kinds with their parts. |
 | `plan.create` *(plugin: production)* | `title` `playbookId` `version?` `provider?` `script` | none | projectOpen | yes | Start the plan of record of one ad in the open project: it pins the playbook version (the newest unless version is given) by keeping a frozen copy, reads the script into sections and lines, and waits at the script gate until a person confirms the script. Returns the new plan's id. |
 | `plan.archive` *(plugin: production)* | `planId` `archived` | none | projectOpen | no | Hide a plan from the plan list (archived: true) or bring it back (archived: false). Nothing is deleted. A person's decision: refused for agents and plugins ("Only a person can archive a plan in the app."). |
+| `plan.importKit` *(plugin: production)* | `path` | none | projectOpen | yes | Read a finished kit folder (folder standard project/1) and import it as a READ-ONLY plan of record in the open project: every media record becomes a take (a missing file a missing take), the kit's marks keep their history and notes, the script counts as confirmed and every gate is passed. Returns `{ planId, report }`. |
 
 ## `plugins.*`
 
