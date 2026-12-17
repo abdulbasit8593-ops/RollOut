@@ -18,7 +18,9 @@
  *              (NOT_FOUND), the stage rules of stages.ts (`canMake`: the script
  *              gate, the plan gate, a part whose `after` part no person
  *              approved — NOT_READY), a part that waits for a person after an
- *              agent's repairs (NOT_READY, agents only), a slot another agent
+ *              agent's repairs (stages.ts `waitsForPerson`) or whose last paid
+ *              request is in doubt (requestKeys.ts — NOT_READY, agents only;
+ *              plan.generate without slotIds leaves such slots), a slot another agent
  *              claimed (BUSY, claims.ts), a slot with work already running (BUSY —
  *              asked again in the handler's first synchronous block, where the
  *              slots are marked live, so two dispatches never both pass), a
@@ -74,6 +76,7 @@ import { checkClaims, claimedByOthers } from "./claims";
 import { clearLive, liveSlotsOf, markLive } from "./liveSlots";
 import { openProjectOf, planOf } from "./planOf";
 import type { PlanRepo } from "./repo";
+import { inDoubtError, planKey, slotsInDoubt } from "./requestKeys";
 import { canMake, latestStateMark, partStateOf, waitsForPerson } from "./stages";
 import { registerRunChecksCommand, sendTakesToChecks } from "./checksBridge";
 import { registerCutCommand } from "./cut";
@@ -308,6 +311,8 @@ export interface PaidRun<R> {
   runName: string;
   title(p: Prepared): string;
   answer(p: Prepared, runId: string): R;
+  /** after one slot's takes are stored (in the run, never in the price): what the command does with them (plan.repair flags a slot) */
+  stored?(p: Prepared, takes: readonly Take[], madeBy: Take["madeBy"]): void;
 }
 
 /** The one door for paid plan work: shared by plan.generate and plan.repair. */
@@ -401,7 +406,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
 
   /** a request's key — the provider's idempotency key: the plan, the slot, the part, the RUN and the first take. The run is
    *  in it so a retry after a failed request is a NEW request (the same key would hand the same failed job back). */
-  const keyOf = (p: Prepared, r: SlotRequest, runId: string): string => `plan:${p.plan.id}:${r.slot.id}:${p.part}:${runId}:${r.firstN}`;
+  const keyOf = (p: Prepared, r: SlotRequest, runId: string): string => planKey(p.plan.id, r.slot.id, p.part, runId, r.firstN);
 
   /** the transport request of one slot: ONE request for `count` takes */
   const batchOf = (p: Prepared, r: SlotRequest, runId: string): GenBatchRequest => {
@@ -445,7 +450,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
   });
 
   /** the run's work, after the handler answered: one queued job per slot, the takes stored as each request ends, then the checks */
-  const work = async (p: Prepared, run: RunHandle, madeBy: Take["madeBy"]): Promise<void> => {
+  const work = async (p: Prepared, run: RunHandle, madeBy: Take["madeBy"], stored?: PaidRun<unknown>["stored"]): Promise<void> => {
     const made: string[] = [];
     const failures: string[] = [];
     let ended = 0;
@@ -478,6 +483,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
           const takes: Take[] = [];
           for (const [i, item] of outcome.items.entries()) takes.push(await takeOf(spec, item, i, warn));
           await repo.putTakes(takes);
+          stored?.(p, takes, madeBy);
           if (whole !== null) failures.push(`${r.slot.id}: ${whole}`);
           for (const t of takes) {
             if (t.status === "arrived") made.push(t.id);
@@ -534,7 +540,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
         const slotIds = p.requests.map((r) => r.slot.id);
         // ONE synchronous block, before anything awaits: the claims and the live slots read again and these marked live —
         // two dispatches for the same slots can both pass the price, but only the first gets past here (NFR-SAFE-02)
-        checkClaims(p.plan.id, slotIds, cctx.agent);
+        checkClaims(p.plan.id, slotIds, cctx);
         const live = liveSlotsOf(p.plan.id);
         const busy = slotIds.filter((id) => live.has(id));
         if (busy.length > 0) throw new KernelError("BUSY", `Slot ${busy.join(", ")} is being made right now.`, "Wait for its run to end (Processes), then ask again.");
@@ -547,7 +553,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
           clearLive(p.plan.id, slotIds);
           throw e;
         }
-        void work(p, run, madeBy)
+        void work(p, run, madeBy, how.stored?.bind(how))
           .catch((e: unknown) => run.fail(e))
           .finally(() => clearLive(p.plan.id, slotIds));
         return how.answer(p, run.runId);
@@ -564,7 +570,9 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
     const candidates = plan.slots.filter((s) => partSpecOf(pb, s.kind, part) !== undefined).sort((a, b2) => a.order - b2.order);
     const live = liveSlotsOf(planId);
     const person = isPerson(caller.source);
-    const waits = (s: Slot): boolean => !person && waitsForPerson(s, part, marks);
+    // an agent leaves a part that waits for a person (its repairs are used) and one whose last paid request is in doubt
+    const waits = (s: Slot): boolean => !person && waitsForPerson(plan, s, part, takes, marks);
+    const doubt = person ? new Set<string>() : await slotsInDoubt(ctx, planId, part);
 
     let chosen: Slot[];
     if (slotIds) {
@@ -579,7 +587,9 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
       if (refused.length > 0) throw new KernelError("NOT_READY", refused[0]!.reason, refused.length > 1 ? refused.map((r) => r.reason).join("\n") : "plan.stage shows what is waiting for a person.");
       const waiting = chosen.filter(waits);
       if (waiting.length > 0) throw waitsError(waiting.map((s) => s.id));
-      checkClaims(planId, chosen.map((s) => s.id), caller.agent);
+      const doubted = chosen.filter((s) => doubt.has(s.id));
+      if (doubted.length > 0) throw inDoubtError(doubted.map((s) => s.id), part);
+      checkClaims(planId, chosen.map((s) => s.id), caller);
     } else {
       if (candidates.length === 0) throw new KernelError("BAD_PARAMS", `No slot of this plan makes a ${part}.`, "plan.get shows the slots and plan.playbooks the parts of each slot kind.");
       // the slots that need this part: none made yet, or sent back (a slot being made right now is in progress, not needy)
@@ -588,17 +598,19 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
         return st === "nothing" || st === "redo";
       });
       const verdicts = needy.map((s) => ({ s, v: canMake(plan, s.id, part, takes, marks) }));
-      const others = claimedByOthers(planId, caller.agent);
+      const others = claimedByOthers(planId, caller);
       const ready = verdicts.filter((x) => x.v.ok).map((x) => x.s);
-      // a slot that waits for a person, or that another agent claimed, is left for them
-      chosen = ready.filter((s) => !waits(s) && !others.has(s.id));
+      // a slot that waits for a person, whose last request is in doubt, or that another agent claimed is left for them
+      chosen = ready.filter((s) => !waits(s) && !doubt.has(s.id) && !others.has(s.id));
       if (chosen.length === 0) {
         const first = verdicts.find((x) => !x.v.ok)?.v as { ok: false; reason: string } | undefined;
         if (first && ready.length === 0) throw new KernelError("NOT_READY", first.reason, "plan.stage shows what is waiting for a person.");
         const claimed = ready.filter((s) => others.has(s.id));
-        if (claimed.length > 0) checkClaims(planId, claimed.map((s) => s.id), caller.agent); // throws BUSY with the claim's time
+        if (claimed.length > 0) checkClaims(planId, claimed.map((s) => s.id), caller); // throws BUSY with the claim's time
         const waiting = ready.filter(waits);
         if (waiting.length > 0) throw waitsError(waiting.map((s) => s.id));
+        const doubted = ready.filter((s) => doubt.has(s.id));
+        if (doubted.length > 0) throw inDoubtError(doubted.map((s) => s.id), part);
         throw new KernelError("NOT_READY", `Nothing to make: every slot that makes a ${part} has one already.`, "Pass slotIds to make more takes of a slot, or send a take back (plan.redo).");
       }
     }
@@ -623,7 +635,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): Pl
       name: "plan.generate",
       title: "Make takes for the plan",
       description:
-        "Make takes of ONE part (frame, video, image, end or line) for the plan's slots through the plan's provider: one request per slot asking for count takes (default the playbook's), each take stored with its prompt, model, settings, references used, cost, run and who asked, then checked (plan.runChecks). Without slotIds it makes the slots that have no take of that part yet or were sent back (and leaves the slots another agent claimed). A video starts from its slot's approved start frame. It spends: the price is every request's model × count (× seconds) from the provider's catalog, and it runs only inside an amount a person approved (spend.list) — otherwise NEEDS_APPROVAL with the quote. Refused (NOT_READY) until a person confirmed the script and passed the plan gate, for a part whose earlier part (a video's start frame) no person approved, and for an agent on a part that waits for a person after two repairs; BUSY for a slot another agent claimed (plan.claims); REJECTED when the provider is signed in to an account of another brand than the plan's. Answers at once with the run id; the takes arrive as the run goes (plan.changed, plan.get).",
+        "Make takes of ONE part (frame, video, image, end or line) for the plan's slots through the plan's provider: one request per slot asking for count takes (default the playbook's), each take stored with its prompt, model, settings, references used, cost, run and who asked, then checked (plan.runChecks). Without slotIds it makes the slots that have no take of that part yet or were sent back (and leaves the slots another agent claimed). A video starts from its slot's approved start frame. It spends: the price is every request's model × count (× seconds) from the provider's catalog, and it runs only inside an amount a person approved (spend.list) — otherwise NEEDS_APPROVAL with the quote. Refused (NOT_READY) until a person confirmed the script and passed the plan gate, for a part whose earlier part (a video's start frame) no person approved, and for an agent on a part that waits for a person (it made its two repairs since a person last marked it) or whose last paid request has no known ending (a person resolves it in Activity first); BUSY for a slot another agent claimed (plan.claims); REJECTED when the provider is signed in to an account of another brand than the plan's. Answers at once with the run id; the takes arrive as the run goes (plan.changed, plan.get).",
       params: z.object({
         planId: z.string().min(1).describe("the plan id (plan.list)"),
         part: PartKindSchema.describe("which part to make: frame (start frame), end, video, image (a sheet) or line"),

@@ -147,7 +147,7 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       const next = carryAppFlags(plan, build(plan));
       if (!person) refuseRewrites(plan.slots, next.slots, guarded);
       // a slot another agent claimed is theirs: changing it is BUSY (a person is never blocked)
-      checkClaims(planId, changedSlotIds(plan.slots, next.slots), cctx.agent);
+      checkClaims(planId, changedSlotIds(plan.slots, next.slots), cctx);
       const slots = renumberSlots(next.slots);
       const verdict = judge(plan, slots, next.references, rules);
       if (!verdict.ok) {

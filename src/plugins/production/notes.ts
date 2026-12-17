@@ -12,7 +12,7 @@
  *              plan.notes lists them as a page and counts the unanswered (open).
  *   the brief  per project: the client's brief as written, and ONE box of
  *              instructions for the agent — only a person sets them; an agent
- *              reads them (plan.brief, and the briefing)
+ *              reads them with plan.brief
  *   a ref ad   a finished ad to learn from: its path and name are stored as a
  *              record (plan.addRefAd); its shots, words and beats are filled in
  *              later (plan.setRefAd). Nothing reads or copies the file here.

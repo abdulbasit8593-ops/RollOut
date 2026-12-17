@@ -13,13 +13,17 @@
  *              patch or an undo keeps it) and adds a `check` note — "made from
  *              a faulty reference: <note>" — for every APPROVED take made from
  *              it, so the person looks at it again. Agents may mark: it only
- *              flags. Only a person clears the flag (the notes stay).
+ *              flags. Only a person clears the flag — the record is STAMPED
+ *              (`clearedAt`, `clearedBy`) and kept, never removed; the
+ *              reference is faulty while its newest record is not cleared
+ *              (`isFaultyRef`), and marking it again keeps the cleared records
+ *              in `faulty.earlier` (the notes stay too)
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import type { CommandSource } from "../../kernel/protocol/commands";
 import { KernelError } from "../../kernel/protocol/errors";
-import { MARK_BY, PART_KINDS, TakeSchema, pageOf, pageSchema, type Mark, type Plan, type Reference, type Take } from "../../kernel/protocol/harness";
+import { PART_KINDS, ReferenceFaultSchema, TakeSchema, isFaultyRef, pageOf, pageSchema, type Mark, type Plan, type Reference, type ReferenceFault, type Take } from "../../kernel/protocol/harness";
 import { personOnly } from "./guards";
 import { noteRecord } from "./notes";
 import { openProjectOf, planOf } from "./planOf";
@@ -70,6 +74,12 @@ export const isApprovedTake = (take: Take, marks: readonly Mark[]): boolean => {
 
 const faultText = (note: string): string => `made from a faulty reference: ${note}`;
 
+/** one fault record, without the earlier ones it carries */
+const recordOf = (f: NonNullable<Reference["faulty"]>): ReferenceFault => {
+  const { earlier: _earlier, ...one } = f;
+  return one;
+};
+
 export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void {
   type Cctx = { source: CommandSource; ctx?: { projectId?: string } };
   const planHere = (planId: string, cctx: Cctx): Promise<Plan> => planOf(repo, planId, openProjectOf(ctx, cctx));
@@ -113,11 +123,14 @@ export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void
       await repo.updatePlan(planId, (p) => {
         const r = p.references.find((x) => x.id === refId);
         if (!r) throw new KernelError("NOT_FOUND", `No reference "${refId}" in plan "${planId}".`, "plan.get shows the plan's references.");
-        if (r.faulty) {
+        if (isFaultyRef(r)) {
           already = true;
           return null;
         }
-        return { ...p, references: p.references.map((x) => (x.id === refId ? { ...x, faulty: { note, at: Date.now(), by } } : x)) };
+        // marked again after a person cleared it: the cleared records are kept, oldest first
+        const earlier: ReferenceFault[] = r.faulty ? [...(r.faulty.earlier ?? []), recordOf(r.faulty)] : [];
+        const faulty = { note, at: Date.now(), by, ...(earlier.length > 0 ? { earlier } : {}) };
+        return { ...p, references: p.references.map((x) => (x.id === refId ? { ...x, faulty } : x)) };
       });
       const made = takesMadeFrom(await repo.takesOf(planId), refId);
       if (already) return { refId, already, takes: made.length, noteIds: [] };
@@ -135,9 +148,10 @@ export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void
       name: "plan.clearReferenceFault",
       risk: "change",
       title: "Clear a reference's fault",
-      description: "A person takes the faulty flag off a reference (it was right after all, or it was replaced). The check notes it caused are kept.",
+      description:
+        "A person takes the faulty flag off a reference (it was right after all, or it was replaced): the fault record is stamped cleared (when, by whom) and kept, never removed. The check notes it caused are kept too.",
       params: z.object({ planId: z.string().min(1).describe("the plan id"), refId: z.string().min(1).describe("the reference") }),
-      result: z.object({ refId: z.string().describe("the reference"), cleared: z.boolean().describe("false = it was not marked faulty") }),
+      result: z.object({ refId: z.string().describe("the reference"), cleared: z.boolean().describe("false = it was not marked faulty (or already cleared)") }),
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: false,
@@ -150,16 +164,10 @@ export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void
       let cleared = false;
       await repo.updatePlan(planId, (p) => {
         const r = p.references.find((x) => x.id === refId);
-        if (!r?.faulty) return null;
+        if (!r?.faulty || !isFaultyRef(r)) return null;
         cleared = true;
-        return {
-          ...p,
-          references: p.references.map((x) => {
-            if (x.id !== refId) return x;
-            const { faulty: _gone, ...rest } = x;
-            return rest as Reference;
-          }),
-        };
+        const stamped = { ...r.faulty, clearedAt: Date.now(), clearedBy: "person" as const };
+        return { ...p, references: p.references.map((x) => (x.id === refId ? { ...x, faulty: stamped } : x)) };
       });
       return { refId, cleared };
     },
@@ -183,7 +191,7 @@ export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void
       risk: "read",
       title: "List the takes made from a reference",
       description:
-        "Every take made from one of the plan's references — the takes that used it, then the takes made from those (a clip from a start frame made from it), to any depth — in slot order, each with its slot's state and whether it is the approved take, as a page (offset / limit; total, returned and next say what is left). Says whether the reference is marked faulty.",
+        "Every take made from one of the plan's references — the takes that used it, then the takes made from those (a clip from a start frame made from it), to any depth — in slot order, each with its slot's state and whether it is the approved take, as a page (offset / limit; total, returned and next say what is left). Says whether the reference is faulty now, and its newest fault record (a cleared one included).",
       params: z.object({
         planId: z.string().min(1).describe("the plan id (plan.list)"),
         refId: z.string().min(1).describe("the reference (plan.get lists them)"),
@@ -192,7 +200,8 @@ export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void
       }),
       result: pageSchema(RowSchema).extend({
         refId: z.string().describe("the reference"),
-        faulty: z.object({ note: z.string(), at: z.number(), by: z.enum(MARK_BY) }).nullable().describe("its faulty flag; null = not marked"),
+        isFaulty: z.boolean().describe("true = marked faulty and not cleared by a person"),
+        faulty: ReferenceFaultSchema.nullable().describe("its newest fault record (clearedAt set = a person cleared it); null = never marked"),
       }),
       undo: "none",
       availableWhen: "projectOpen",
@@ -220,7 +229,7 @@ export function registerFaultyCommands(ctx: PluginContext, repo: PlanRepo): void
             depth,
           };
         });
-      return { ...pageOf(rows, offset, limit), refId, faulty: ref.faulty ?? null };
+      return { ...pageOf(rows, offset, limit), refId, isFaulty: isFaultyRef(ref), faulty: ref.faulty ? recordOf(ref.faulty) : null };
     },
   );
 }

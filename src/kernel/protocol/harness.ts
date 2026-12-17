@@ -98,16 +98,26 @@ export const ScriptSchema = z.object({
   sections: z.array(ScriptSectionSchema),
   lines: z.array(ScriptLineSchema),
 });
+/** one "this reference is wrong" record: what, when, by whom; a person's clear stamps it (`clearedAt` / `clearedBy`) — never removed */
+export const ReferenceFaultSchema = z.object({
+  note: z.string().describe("what is wrong with the reference"),
+  at: z.number().describe("when it was marked faulty"),
+  by: z.enum(MARK_BY).describe("who marked it"),
+  clearedAt: z.number().optional().describe("when a person cleared it (it was right after all, or replaced); absent = it stands"),
+  clearedBy: z.enum(MARK_BY).optional().describe("who cleared it (always a person)"),
+});
+export type ReferenceFault = z.infer<typeof ReferenceFaultSchema>;
 export const ReferenceSchema = z.object({
   id: z.string(),
   name: z.string(),
   role: RefRoleSchema,
   handle: MediaHandleSchema.optional(),
   note: z.string().optional(),
-  faulty: z
-    .object({ note: z.string(), at: z.number(), by: z.enum(MARK_BY) })
+  faulty: ReferenceFaultSchema.extend({
+    earlier: z.array(ReferenceFaultSchema).optional().describe("the cleared records before this one, oldest first (a reference marked faulty again keeps them)"),
+  })
     .optional()
-    .describe("set when someone marked this reference faulty (plan.markReferenceFaulty): what is wrong with it, when, by whom; only a person clears it"),
+    .describe("set when someone marked this reference faulty (plan.markReferenceFaulty): what is wrong with it, when, by whom; only a person clears it, which stamps the record (clearedAt) and keeps it — the reference is faulty while the newest record is not cleared (`isFaultyRef`)"),
 });
 export const SlotRefSchema = z.object({ refId: z.string(), role: RefRoleSchema });
 export const SlotSchema = z.object({
@@ -401,6 +411,10 @@ export const BrandPackSchema = z.object({
 export type BrandPack = z.infer<typeof BrandPackSchema>;
 
 /** A fact may drive a check only when it is confirmed AND has evidence (who gave it, at least). */
+/** Is the reference marked faulty now? (its newest fault record stands: not cleared by a person) */
+export function isFaultyRef(r: Pick<Reference, "faulty">): boolean {
+  return r.faulty !== undefined && r.faulty.clearedAt === undefined;
+}
 export function factUsable(f: ProductFact): boolean {
   return f.status === "confirmed" && f.evidence !== null && f.evidence.from.trim() !== "";
 }

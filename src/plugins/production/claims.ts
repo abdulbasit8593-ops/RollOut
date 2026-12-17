@@ -5,12 +5,13 @@
  * like live slots) and ends by itself after its time to live (default 600 s);
  * the session may release it sooner, and claiming again extends it.
  *
- * `checkClaims(planId, slotIds, agent)` is the one refusal: work on a slot that
- * ANOTHER session claimed — `plan.generate`, `plan.repair`, `plan.redoSame`,
- * and `plan.patch` / `plan.propose` changing it — answers BUSY "Claimed by
- * another agent until <time>.". A person (no `agent`) is never blocked, and
- * neither is the app itself (a plugin or the system dispatching on nobody's
- * behalf). An agent call with no session id is "another agent" to every claim.
+ * `checkClaims(planId, slotIds, caller)` is the one refusal: work on a slot that
+ * ANOTHER session claimed — `plan.generate`, `plan.repair`, and `plan.patch` /
+ * `plan.propose` changing it — answers BUSY "Claimed by another agent until
+ * <time>.". A person is never blocked, and neither is the app itself (a plugin
+ * or the system dispatching on nobody's behalf). An agent call with no session
+ * id (source "agent", no session) is no person: it is "another agent" to every
+ * claim, and it cannot claim.
  *
  * The commands: `plan.claim`, `plan.release`, `plan.claims` (registered here).
  */
@@ -49,16 +50,29 @@ function liveClaim(planId: string, slotId: string, now: number): Claim | undefin
 /** "Claimed by another agent until <time>." — the time as an ISO stamp */
 export const claimedMessage = (until: number): string => `Claimed by another agent until ${new Date(until).toISOString()}.`;
 
+/** who asks, as a claim sees it: the command's source and, for an agent, its session */
+export interface ClaimCaller {
+  source: string;
+  agent?: AgentCall | undefined;
+}
+
 /**
- * BUSY when one of the slots is claimed by another session than the caller's. `agent` undefined = a person or the app:
- * never blocked.
+ * The session a claim is held against: null = a person or the app (no claim blocks them); "" = an agent call with no
+ * session id (another agent to every claim; it cannot hold one); else the agent's session.
  */
-export function checkClaims(planId: string, slotIds: readonly string[], agent: AgentCall | undefined): void {
-  if (!agent) return;
+function claimantOf(caller: ClaimCaller): string | null {
+  if (caller.agent) return caller.agent.session ?? "";
+  return caller.source === "agent" ? "" : null;
+}
+
+/** BUSY when one of the slots is claimed by another session than the caller's; a person or the app is never blocked */
+export function checkClaims(planId: string, slotIds: readonly string[], caller: ClaimCaller): void {
+  const me = claimantOf(caller);
+  if (me === null) return;
   const now = clock();
   for (const slotId of slotIds) {
     const c = liveClaim(planId, slotId, now);
-    if (c && c.session !== agent.session) {
+    if (c && c.session !== me) {
       throw new KernelError("BUSY", claimedMessage(c.until), `Slot ${slotId} is another agent's until then. plan.claims shows the claims; work on another slot, or wait.`, {
         meaning: "Another agent is working on this slot.",
         next: "Work on another slot (plan.claims lists the claimed ones), or ask again after the time it names.",
@@ -68,13 +82,14 @@ export function checkClaims(planId: string, slotIds: readonly string[], agent: A
 }
 
 /** the slots of a plan another session holds now (the caller's own are not in it); empty for a person or the app, whom no claim blocks */
-export function claimedByOthers(planId: string, agent: AgentCall | undefined): Set<string> {
+export function claimedByOthers(planId: string, caller: ClaimCaller): Set<string> {
   const out = new Set<string>();
-  if (!agent) return out;
+  const me = claimantOf(caller);
+  if (me === null) return out;
   const now = clock();
   for (const slotId of [...(claims.get(planId)?.keys() ?? [])]) {
     const c = liveClaim(planId, slotId, now);
-    if (c && c.session !== agent.session) out.add(slotId);
+    if (c && c.session !== me) out.add(slotId);
   }
   return out;
 }
@@ -100,11 +115,12 @@ export function registerClaimCommands(ctx: PluginContext, repo: PlanRepo): () =>
   };
   /** the caller's session, or the refusal: only an agent connection with a session id holds claims */
   const sessionOf = (cctx: Cctx): string => {
-    if (!cctx.agent) throw new KernelError("REJECTED", "Only an agent's connection claims slots; a person is never blocked by a claim.", "Claims keep two agents off the same slot.");
-    if (!cctx.agent.session) {
+    const me = claimantOf(cctx);
+    if (me === null) throw new KernelError("REJECTED", "Only an agent's connection claims slots; a person is never blocked by a claim.", "Claims keep two agents off the same slot.");
+    if (me === "") {
       throw new KernelError("BAD_PARAMS", "This connection has no session id, so it cannot hold a claim.", "Connect through the agent gateway's MCP door (each connection gets a session id).");
     }
-    return cctx.agent.session;
+    return me;
   };
 
   ctx.commands.register(
@@ -113,7 +129,7 @@ export function registerClaimCommands(ctx: PluginContext, repo: PlanRepo): () =>
       risk: "change",
       title: "Claim slots",
       description:
-        "Say this connection is working on these slots of a plan, so another agent's plan.generate, plan.repair, plan.redoSame or plan.patch on them is refused (BUSY) until the claim ends. A claim lives in memory for ttlSec (default 600 s, claiming again extends it) or until plan.release. All or nothing: a slot another agent holds refuses the whole call with BUSY. A person is never blocked by a claim.",
+        "Say this connection is working on these slots of a plan, so another agent's plan.generate, plan.repair or plan.patch on them is refused (BUSY) until the claim ends. A claim lives in memory for ttlSec (default 600 s, claiming again extends it) or until plan.release. All or nothing: a slot another agent holds refuses the whole call with BUSY. A person is never blocked by a claim.",
       params: z.object({
         planId: z.string().min(1).describe("the plan id (plan.list)"),
         slotIds: z.array(z.string().min(1)).min(1).describe("the slots to claim (plan.get lists them)"),
@@ -129,7 +145,7 @@ export function registerClaimCommands(ctx: PluginContext, repo: PlanRepo): () =>
       const plan = await planHere(planId, cctx);
       const ids = [...new Set(slotIds)];
       knownSlots(plan, ids);
-      checkClaims(planId, ids, cctx.agent); // all or nothing
+      checkClaims(planId, ids, cctx); // all or nothing
       const until = clock() + ttlSec * 1000;
       const byPlan = claims.get(planId) ?? new Map<string, Claim>();
       for (const id of ids) byPlan.set(id, { session, until });
@@ -158,10 +174,11 @@ export function registerClaimCommands(ctx: PluginContext, repo: PlanRepo): () =>
       const byPlan = claims.get(planId);
       const released: string[] = [];
       const now = clock();
+      const me = claimantOf(cctx);
       for (const id of slotIds ?? [...(byPlan?.keys() ?? [])]) {
         const c = liveClaim(planId, id, now);
         if (!c) continue;
-        if (cctx.agent && c.session !== cctx.agent.session) continue; // an agent ends only its own
+        if (me !== null && c.session !== me) continue; // an agent ends only its own (one with no session, none)
         claims.get(planId)?.delete(id);
         released.push(id);
       }
@@ -185,11 +202,12 @@ export function registerClaimCommands(ctx: PluginContext, repo: PlanRepo): () =>
     async ({ planId }, cctx) => {
       const plan = await planHere(planId, cctx);
       const now = clock();
+      const me = claimantOf(cctx);
       const order = new Map(plan.slots.map((s) => [s.id, s.order]));
       const items = [...(claims.get(planId)?.keys() ?? [])]
         .flatMap((slotId) => {
           const c = liveClaim(planId, slotId, now);
-          return c ? [{ slotId, until: c.until, mine: !!cctx.agent && c.session === cctx.agent.session }] : [];
+          return c ? [{ slotId, until: c.until, mine: !!me && c.session === me }] : [];
         })
         .sort((a, b) => (order.get(a.slotId) ?? 0) - (order.get(b.slotId) ?? 0) || a.slotId.localeCompare(b.slotId));
       return pageOf(items, 0, Math.max(1, items.length), Math.max(1, items.length));

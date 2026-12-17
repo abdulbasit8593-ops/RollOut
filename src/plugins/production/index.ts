@@ -21,7 +21,7 @@ import { registerReviewCommands } from "./review";
 import { registerBriefing } from "./briefing";
 import { registerPlanEditCommands } from "./planCommands";
 import { registerGenerateCommands } from "./generate";
-import { armNeedsPersonClear, registerRepairCommand } from "./repair";
+import { armNeedsPerson, registerRepairCommand } from "./repair";
 import { registerClaimCommands } from "./claims";
 import { registerNoteCommands } from "./notes";
 import { registerFaultyCommands } from "./faulty";
@@ -55,7 +55,7 @@ export const activate: Activate = (ctx) => {
   registerNoteCommands(ctx, repo);
   registerFaultyCommands(ctx, repo);
   const offRuleCounts = armRuleCounts(ctx, repo);
-  const offNeedsPerson = armNeedsPersonClear(ctx, repo);
+  const offNeedsPerson = armNeedsPerson(ctx, repo);
   const offResume = armPlanResume(ctx, repo);
   registerCanvasCommands(ctx, repo);
   // "From the plan" on every card the plan drew; a section that cannot register (an id another host still holds)

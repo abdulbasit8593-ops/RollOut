@@ -28,6 +28,7 @@ import { PRODUCTION_DB, PRODUCTION_DB_SCHEMA } from "../src/plugins/production/r
 import { resetClaims } from "../src/plugins/production/claims";
 import { useReplayFs, type ReplayFs } from "../src/plugins/replay/provider";
 import { setEngineMode } from "../src/plugins/gen-kit/engine";
+import { createMemoryLedgerPersistence, ledger } from "../src/kernel/spend/ledger";
 
 let seq = 0;
 const PROJECT = "proj_repair";
@@ -119,6 +120,7 @@ async function world(plan: Plan, o: { takes?: Take[]; marks?: Mark[] } = {}) {
   for (const t of o.takes ?? []) await raw.put("takes", t);
   for (const m of o.marks ?? []) await raw.put("marks", m);
   await raw.close();
+  ledger.persistTo(createMemoryLedgerPersistence());
 
   const bus = createCommandBus();
   bus.setHooks({ availability: () => ({ canvasOpen: false, projectOpen: true }), context: () => ({ projectId: PROJECT }) });
@@ -170,7 +172,9 @@ async function world(plan: Plan, o: { takes?: Take[]; marks?: Mark[] } = {}) {
   const agent = (name: string, params: unknown, session = "s1") => bus.dispatch(name, params, { source: "agent", agent: { session, role: null } });
   const takes = async () => ok<{ takes: Page<Take> }>(await agent("plan.get", { planId: plan.id, include: ["takes"] })).takes.items;
   const stored = async () => ok<{ plan: Plan }>(await agent("plan.get", { planId: plan.id })).plan;
-  return { bus, person, agent, takes, stored, fail: (id: string) => void failing.add(id) };
+  /** an agent call with no session id (no person, no claim of its own) */
+  const bare = (name: string, params: unknown) => bus.dispatch(name, params, { source: "agent" });
+  return { bus, hub, person, agent, bare, takes, stored, fail: (id: string) => void failing.add(id) };
 }
 
 const ok = <T = Record<string, unknown>>(r: CommandResult): T => {
@@ -201,6 +205,9 @@ describe("claims, repairs and faulty references", () => {
     expect(ok<{ held: number; used: number }>(await w.person("spend.list", { planId: plan.id }))).toMatchObject({ held: 0, used: 0 });
     expect(ok<Page<{ slotId: string; mine: boolean }>>(await w.agent("plan.claims", { planId: plan.id }, "s2")).items).toEqual([{ slotId: "B-001", until: now + 600_000, mine: false }]);
     expect(ok(await w.agent("plan.release", { planId: plan.id }, "s2"))).toEqual({ released: [] }); // only its own
+    // an agent call with no session is no person: it cannot claim, and another session's claim refuses it
+    expect(refused(await w.bare("plan.claim", { planId: plan.id, slotIds: ["B-002"] })).code).toBe("BAD_PARAMS");
+    expect(refused(await w.bare("plan.patch", { planId: plan.id, ops: [{ op: "setSlot", slotId: "B-001", fields: { idea: "A blue kettle." } }] }))).toEqual(claimed);
 
     // the claimant works on it; a person is never blocked by a claim
     ok(await w.agent("plan.generate", { planId: plan.id, part: "frame", slotIds: ["B-001"], count: 1 }, "s1"));
@@ -247,12 +254,14 @@ describe("claims, repairs and faulty references", () => {
     await waitRepairs(2);
     const t2 = (await repairs())[1];
     expect(t2).toMatchObject({ prompt: "A kettle on a stove.", refsUsed: ["R1"], repair: { of: t1.id, try: 2 } });
-
-    // the third is refused and the slot waits for a person: an agent's plan.generate leaves it too
-    w.fail(t2.id);
-    expect(refused(await w.agent("plan.repair", { takeId: t2.id }, "s2"))).toEqual({ code: "NOT_READY", message: "Two repairs are used; the slot waits for a person." });
-    expect((await w.stored()).slots[0].needsPerson).toEqual([{ part: "frame", at: expect.any(Number) }]);
+    // two repairs made: the part waits for a person at once — an agent's plan.generate of it is refused already
     expect(refused(await w.agent("plan.generate", { planId: plan.id, part: "frame", slotIds: ["B-001"] })).code).toBe("NOT_READY");
+
+    // the second repair fails its check: the slot is flagged in the background, for the person to see; the third is refused
+    w.fail(t2.id);
+    w.hub.emit("check.verdict", { planId: plan.id, takeId: t2.id, checkId: "talking", answer: "FAIL" });
+    await vi.waitFor(async () => expect((await w.stored()).slots[0].needsPerson).toEqual([{ part: "frame", at: expect.any(Number) }]), { timeout: 5000 });
+    expect(refused(await w.agent("plan.repair", { takeId: t2.id }, "s2"))).toEqual({ code: "NOT_READY", message: "Two repairs are used; the slot waits for a person." });
 
     // a person repairs without the limit
     expect(ok(await w.person("plan.repair", { takeId: t2.id }))).toMatchObject({ try: 3 });
@@ -264,6 +273,11 @@ describe("claims, repairs and faulty references", () => {
     ok(await w.person("plan.redo", { takeId: t3.id }));
     await vi.waitFor(async () => expect((await w.stored()).slots[0].needsPerson).toBeUndefined(), { timeout: 5000 });
     w.fail(t3.id);
+    // a paid request of the part with no known ending blocks the agent's re-send until a person resolves it
+    const lost = `plan:${plan.id}:B-001:frame:run_lost:9`;
+    await ledger.write({ kind: "intent", requestKey: lost, providerId: "replay", projectId: PROJECT, planId: plan.id, amount: 1, unit: "credits", note: "1 picture" });
+    expect(refused(await w.agent("plan.repair", { takeId: t3.id }))).toEqual({ code: "NOT_READY", message: "Slot B-001 has a paid request whose ending is not known; a person must resolve it in Activity first." });
+    await ledger.write({ kind: "outcome", requestKey: lost, providerId: "replay", projectId: PROJECT, outcome: "failed", note: "a person checked" });
     expect(ok(await w.agent("plan.repair", { takeId: t3.id }))).toMatchObject({ try: 1 });
     await waitRepairs(4);
 
@@ -314,7 +328,11 @@ describe("claims, repairs and faulty references", () => {
     expect((await w.stored()).references[0].faulty).toMatchObject({ note: "the label is the old one" });
     expect(refused(await w.agent("plan.clearReferenceFault", { planId: plan.id, refId: "R1" })).code).toBe("REJECTED");
     expect(ok(await w.person("plan.clearReferenceFault", { planId: plan.id, refId: "R1" }))).toEqual({ refId: "R1", cleared: true });
-    expect((await w.stored()).references[0].faulty).toBeUndefined();
-    expect(ok<{ total: number }>(await w.agent("plan.notes", { planId: plan.id })).total).toBe(2);
+    // the clear stamps the record and keeps it; marked again, the cleared record is kept as an earlier one
+    expect((await w.stored()).references[0].faulty).toEqual({ note: "the label is the old one", at: expect.any(Number), by: "agent", clearedAt: expect.any(Number), clearedBy: "person" });
+    expect(ok<{ isFaulty: boolean }>(await w.agent("plan.takesFromReference", { planId: plan.id, refId: "R1" })).isFaulty).toBe(false);
+    ok(await w.agent("plan.markReferenceFaulty", { planId: plan.id, refId: "R1", note: "the cap is wrong" }));
+    expect((await w.stored()).references[0].faulty).toMatchObject({ note: "the cap is wrong", earlier: [{ note: "the label is the old one", clearedBy: "person" }] });
+    expect(ok<{ total: number }>(await w.agent("plan.notes", { planId: plan.id })).total).toBe(4);
   });
 });

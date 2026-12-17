@@ -23,32 +23,12 @@ import type { MediaHandle } from "../../kernel/protocol/media";
 import type { LedgerLine } from "../../kernel/spend/ledger";
 import type { Aspect } from "../../types";
 import { ASPECT_RENDER } from "../gen-kit/catalog";
-import { registerRequestResume, type GenRequest, type ProviderBatch } from "../gen-kit/provider";
+import { itemsFromBatch, registerRequestResume, type GenRequest, type ProviderBatch } from "../gen-kit/provider";
 import { getGenerationProvider } from "../gen-kit/registry";
-import type { GenBatchItem, GenImageResult, GenVideoResult } from "../gen-kit/transport";
 import { sendTakesToChecks } from "./checksBridge";
 import { KIND_OF_PART, takeOf, type TakeSpec } from "./generate";
 import type { PlanRepo } from "./repo";
-
-export const PLAN_KEY_PREFIX = "plan:";
-
-/** the parts of a plan request key: plan:<planId>:<slotId>:<part>:<runId>:<firstN> (the slot id may hold a colon; the plan id may not) */
-export function parsePlanKey(key: string, planId?: string): { planId: string; slotId: string; part: string; runId: string; firstN: number } | null {
-  if (!key.startsWith(PLAN_KEY_PREFIX)) return null;
-  const rest = key.slice(PLAN_KEY_PREFIX.length).split(":");
-  if (rest.length < 5) return null;
-  const firstN = Number(rest.pop());
-  const runId = rest.pop()!;
-  const part = rest.pop()!;
-  let plan: string;
-  if (planId && rest.join(":").startsWith(`${planId}:`)) {
-    plan = planId;
-    rest.splice(0, planId.split(":").length);
-  } else plan = rest.shift()!;
-  const slotId = rest.join(":");
-  if (!plan || !slotId || !runId || !Number.isInteger(firstN)) return null;
-  return { planId: plan, slotId, part, runId, firstN };
-}
+import { PLAN_KEY_PREFIX, parsePlanKey } from "./requestKeys";
 
 const sameHandle = (a: MediaHandle | undefined, b: MediaHandle | undefined): boolean => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
@@ -57,19 +37,6 @@ function refsUsedOf(plan: Plan, takes: readonly Take[], req: Partial<GenRequest>
   const frames = [req.frames?.first, req.frames?.last].filter((f): f is NonNullable<typeof f> => !!f?.handle);
   if (frames.length > 0) return frames.flatMap((f) => takes.filter((t) => sameHandle(t.handle, f.handle)).slice(0, 1).map((t) => t.id));
   return (req.refs ?? []).flatMap((r) => plan.references.filter((x) => sameHandle(x.handle, r.handle)).slice(0, 1).map((x) => x.id));
-}
-
-/** a provider's batch as the transport's items (as the kit's generic transport makes them): delivered, then refused, then missing */
-function itemsOf(batch: ProviderBatch, kind: "image" | "video", size: { w: number; h: number }): GenBatchItem[] {
-  const items: GenBatchItem[] = batch.items.map((it) => {
-    const base: GenImageResult = { blob: it.blob, width: it.width ?? size.w, height: it.height ?? size.h, avgColor: "#3a3a3a", ...(it.provider ? { provider: it.provider } : {}) };
-    if (kind === "image") return { ok: true as const, result: base };
-    const video: GenVideoResult = { ...base, poster: it.poster ?? new Blob([], { type: "image/jpeg" }), ...(it.durationSec !== undefined ? { durationSec: it.durationSec } : {}) };
-    return { ok: true as const, result: video };
-  });
-  for (const error of batch.errors) items.push({ ok: false, error: `JOB_FAILED: ${error}` });
-  while (items.length < batch.expected) items.push({ ok: false, error: "JOB_FAILED: the provider delivered fewer items than requested." });
-  return items.slice(0, Math.max(batch.expected, 1));
 }
 
 /** Places a recovered plan request as takes (armed in activate; the disposer forgets the handler). */
@@ -93,7 +60,8 @@ export function armPlanResume(ctx: PluginContext, repo: PlanRepo): () => void {
     const req = (intent.request && typeof intent.request === "object" ? intent.request : {}) as Partial<GenRequest>;
     const aspect = (typeof req.aspect === "string" && req.aspect in ASPECT_RENDER ? req.aspect : plan.playbook.frozen.format.aspect) as Aspect;
     const size = ASPECT_RENDER[aspect] ?? { w: 0, h: 0 };
-    const items = itemsOf(batch, kind, size);
+    // the batch as the transport's items, as the kit's generic transport makes them: delivered, then refused, then missing
+    const items = itemsFromBatch(batch, kind, { width: size.w, height: size.h }, Math.max(batch.expected, 1));
     const provider = intent.providerId ? getGenerationProvider(intent.providerId) : undefined;
     const spec: TakeSpec = {
       planId: plan.id,
