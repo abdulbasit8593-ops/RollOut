@@ -1252,10 +1252,85 @@
   plan generation goes through the provider's transport (`transportFor`),
   never `runProviderBatch` on a paid provider; a file take's picture is the
   `filePicture` job writing through `storePicture` (`filepic:<hash>`), never
-  into a kit folder; the agent door has 15 tools (`briefing` is a read) and
+  into a kit folder; the agent door has 16 tools (`briefing` and `notices` are reads) and
   every list answer is a page (total, returned, next); the tabs are titled
   Brief (id `docs`) and Activity (id `processes`) and Prompts was retired
   once (`RETIRED_CORE_PLUGINS`; Settings switches it back on, data untouched).
+- After harness increment 2, part 1 (2026-12-18; tasks 1-8 and 15 only — the
+  rest of the increment is not on this branch): THE AGENT DOOR v2 — the
+  gateway names a session per MCP connection (`Mcp-Session-Id`; Rust keeps no
+  table, the bearer and origin checks are unchanged) and a session takes ONE
+  role through `briefing { role }` — planner / maker / checker
+  (`src/kernel/protocol/agentRoles.ts`: `ROLE_LIMITS`, `roleAllows`; a
+  planner never runs plan.generate / repair / redoSame, a maker never
+  knowledge.propose / proposeFrom / plan.patch / propose, a checker reads
+  and `check.answerLook` only; a second role is FORBIDDEN; a call with no
+  session is unrestricted and is NOT a person); the role is checked BEFORE
+  the agent-visible check, `cctx.agent` reaches the handler and a child
+  dispatched through `cctx.dispatch` INHERITS it, and recipe steps obey the
+  CALLER's role; one error shape (`toAgentError` / `ERROR_GUIDE`:
+  code, message, meaning, next, charged — `charged: "unknown"` on a paid
+  command that failed after it started); the 16th tool `notices`
+  (`createNoticeBoard`, a per-session cursor, every answer carries the unread
+  count); `dispatch` of anything that is not a `read` or `availableWhen:
+  "always"` MUST name `project` (`BAD_PARAMS` / `WRONG_PROJECT`, nothing
+  runs); EVERY command declares `risk: read | change | spend | outward`
+  (tests/commandRisk.test.ts — a new command without one fails the gate).
+  THE MONEY LEDGER: `src/kernel/spend/ledger.ts`, `broll-kernel` v6 store
+  `ledger` (append-only — a line is never changed or removed; hold / settle /
+  release / approve / revoke are lines); a request with a `requestKey` AWAITS
+  its `intent` line before `provider.submit` (a failed write = nothing sent,
+  `NOT_AVAILABLE`), then `sent`, then an `outcome` ONLY for a SURE ending
+  (`endingOf` in gen-kit/provider.ts: cancel, `JOB_FAILED`, and before a job
+  id existed `NOT_CONFIGURED` / `SPEC_MISSING` / an HTTP 4xx — a time-out, a
+  5xx, an unreadable answer and anything after a job id leave it UNFINISHED);
+  `spend.unfinished` / `spend.ledger` / `spend.reconcile` are reads,
+  `spend.resolve` is a person's (it asks the provider's `lookup`, else
+  re-sends the SAME key only to a provider with `dedupesRequestKey`, else
+  records `unknown`; Flow says false — FlowPilot forgets keys on restart);
+  `reconcile` compares only a provider with `balance` AND listed in the
+  setting `kernel.soleAccounts` (one comma-list); a price has a unit
+  (credits | usd) and a quote draws only on approvals of ITS unit.
+  fal (`src/plugins/fal-provider/`, id `fal`): `neverActive`, armed ONLY while
+  its `enabled` setting is on, `http.ts` the one HTTP file, the key only
+  through `secrets` (never in an error), only DOCUMENTED endpoint ids,
+  Wan asks for a silent clip; `tests/providerIsolation.test.ts` keeps every
+  fal word inside the folder. WORKER KINDS v2 (all LIGHT lane):
+  `loudness`, `shots`, `voiceActivity`, `cropFrame`, with alignment by text in
+  `src/worker/alignWords.ts`; Silero loads on the CPU ONLY (a fresh worker
+  never armed the CUDA libraries and latched to the energy rule). KNOWLEDGE:
+  `broll-knowledge` v2 store `brands`; a product fact drives a check only
+  when `factUsable` (confirmed + evidence + a `from`); a person alone
+  confirms facts, sets brands and settles conflicts; two rules that disagree
+  are held back as `conflict` (a lone PROPOSAL never holds an active rule);
+  `knowledge.proposeFrom` makes ONE lesson per source; `noteFired` counts
+  once per outcome:ref and is plugin / system only; `exportPack` /
+  `exportSkill` write a file and ONLY a person may replace an existing one
+  (`checkReplace`). THE LIBRARY DESCRIBES CLIPS: `desc` / `uses` on the item
+  (optional fields, no DB bump); `library.describeQueue` starts no clip after
+  `DESCRIBE_BUDGET_MS` 15 s (limit default 5, max 20, a session cache by
+  hash) because the gateway cuts a tool at 25 s; a person's description is
+  never overwritten by an agent or a plan; `countUse` is idempotent per
+  plan + slot. PLAYBOOKS: five bundled (broll-voiceover, avatar-broll,
+  animation, drama, revision); a shipped playbook file NEVER changes — even
+  metadata is the next version (`avatar-broll` v2 carries `projectCategories`,
+  v1 stays byte-identical); the project categories come from the playbooks
+  through `src/projects/categorySource.ts`. PRODUCTION `broll-production` v2
+  (stores notes, briefs, refAds): a person's note is a record the agent must
+  answer (`plan.addNote` / `answerNote`; an agent writes only `from: "agent"`);
+  `plan.claim` is for an agent WITH a session (a person is never refused);
+  `plan.repair` is ONE paid path with `plan.generate` (`risk: "spend"`) and an
+  agent stops after the part's `repairs` (default 2) by EVERY door — then
+  `needsPerson`, cleared only by a person's mark; a part whose last paid
+  request is in doubt (unfinished in the ledger) refuses an agent's re-send
+  (`inDoubtError`, NOT_READY) until a person resolves it; the price step
+  writes nothing (the repair-limit refusal is pure, the flag is stored
+  after); a job on another brand's account is refused in
+  the PRICE step; a cleared reference fault KEEPS its record (`clearedAt` /
+  `clearedBy`); `armPlanResume` turns a recovered request into takes.
+  PERF: the declared counter `gradeDraws` counts a draw of a NEW video frame;
+  `scripts/perf/grade-fps.mjs --assert` judges page rate AND graded-per-
+  presented AND presented-per-expected (never the page's rAF rate alone).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

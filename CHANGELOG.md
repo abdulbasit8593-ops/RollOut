@@ -2,6 +2,21 @@
 
 This file is the only place history lives. The documentation (`docs/architecture/`, `docs/handbook/`, every plugin's `docs/index.md`) describes the program as it is, with no dates or phases.
 
+## The harness, part 2: agent roles, a money ledger, fal, brands and lessons (2026-12-18)
+
+The agent door got safer, every paid request is now written down before it leaves, there is a second image and video provider, and the app can remember what a brand and a clip are.
+
+- **Agent roles and sessions.** Each AI agent that connects gets its own *session* (a connection the app can tell apart). It can take one *role*: planner (reads and edits plans), maker (also spends money) or checker (only reads and answers the "look" questions). A role cannot be changed afterwards, and a checker can never generate. There is a new `notices` tool (the 16th), so an agent can ask "what happened since I last looked?".
+- **One error shape, a risk on every command.** Every refusal now says what happened, what it means, what to do next and whether any credits were charged. Every command is labelled read, change, spend or outward, and a command that changes something must name its project (a wrong project runs nothing).
+- **A money ledger.** Before a paid request is sent, a line saying "I am about to ask for this" is saved on disk (a *ledger* is a list that is only added to, never edited). If the app is closed mid-request, it can ask the provider afterwards instead of paying twice. Only a person can close a request nobody can answer for. Prices are in credits or in USD, and each is paid only from an approval in the same unit. The Activity tab lists unfinished requests.
+- **fal, a second provider.** fal is added as a plugin with no change to the core. It is off until you switch it on, the key is kept in the keychain, and only documented model names are used. It is built and tested with a fake server; it has not been tried live yet.
+- **New worker jobs.** The Python worker can now measure loudness, find where shots change, detect speech (Silero, on the CPU) and crop a frame, and the app can line up a script's words with the times they were spoken.
+- **Brands, product truth, lessons.** A brand pack holds its provider accounts and products. A product fact only drives a check when it is confirmed and has evidence. Redo notes become proposed lessons (once each), two rules that disagree are shown as a conflict until you pick one, and rules can be exported as a pack or a skill file. Only a person can write over a file that already exists.
+- **A Library that understands its clips.** Clips can be described (what is in them, their words, their parts), searched, and counted per use, so an agent can look before it generates and a brand's no-repeat rule works. A description a person wrote is never overwritten by an agent.
+- **A playbook for every kind of ad.** Animation, drama and revision ads now have playbooks beside b-roll and avatar. A shipped playbook never changes: even new project categories came as a new version (`avatar-broll` v2).
+- **Notes, claims, repairs.** A person's note is a record the agent has to answer. An agent can claim slots so another agent leaves them alone. A failed take can be repaired at most twice by an agent, through any door, and then the slot waits for a person. A reference marked faulty lists every take made from it and keeps its record when cleared. A job on another brand's account is refused before any money is held, and a request recovered after a restart becomes a take.
+- **Grading speed, measured.** Every frame the decoder produced was shown and colour-graded while the page held the screen's full rate: in three runs on a 165 Hz screen the page held 165 fps (5th-percentile 164 to 165), 278 of 278 expected video frames were shown, and 278 or 279 graded frames were drawn for 278 shown (the test clip itself runs at about 28 fps, so this proves "every frame of the clip", not a 165 fps clip). Without grading the page also read 165 fps, so grading cost nothing measurable. The numbers are in `docs/fyp/evidence/grade-fps-2026-12-18*.json`.
+
 ## The harness: a plan for every ad, checks on every take, and a person's yes (2026-12-17)
 
 An ad is now one *plan of record* the app keeps, checks and draws, and nothing that costs money or counts as approved happens without a person saying yes.
