@@ -200,9 +200,9 @@ Facts, rules and lessons with a scope and a binding; brand packs with product tr
 | `knowledge.noteFired` *(plugin: knowledge)* | `ruleIds` `outcome` `ref` | none | always | no | Count one incident per rule: `fired` (a plan check named it) or `broken` (a take failed a check bound to it); the same `ref` counts once. Plugins and the system only. Risk change. |
 | `knowledge.conflicts` *(plugin: knowledge)* | — | none | always | yes | The groups of rules of the same rule kind and scope that set the same target to different values (setting.equals / number.max / prompt.maxWords); two active rules that disagree are both held back. Complete. Risk read. |
 | `knowledge.settle` *(plugin: knowledge)* | `keepId` `replaceIds` | none | always | no | Keep one rule (it becomes active); the others become replaced. A person's decision. Risk change. |
-| `knowledge.exportPack` *(plugin: knowledge)* | `path` `scope?` `replace?` | none | always | yes | Write a `pack/1` JSON file of the ACTIVE rules and the brand packs in a scope; a file already there is refused unless `replace`. Risk change. |
+| `knowledge.exportPack` *(plugin: knowledge)* | `path` `scope?` `replace?` | none | always | yes | Write a `pack/1` JSON file of the ACTIVE rules and the brand packs in a scope; a file already there is refused unless `replace`, and only a person may replace one (`FORBIDDEN` for an agent). Risk change. |
 | `knowledge.importPack` *(plugin: knowledge)* | `path` | none | always | yes | Read a `pack/1` file: every rule arrives PROPOSED, a new brand arrives with every fact proposed and no accounts, an existing brand is never overwritten (a proposal record says what the pack held). Risk change. |
-| `knowledge.exportSkill` *(plugin: knowledge)* | `path` `scope` `stage?` `replace?` | none | always | yes | Write a SKILL.md in Agent-Skills format: front matter, then the active rules in the scope grouped by binding, each with its words and date. Risk change. |
+| `knowledge.exportSkill` *(plugin: knowledge)* | `path` `scope` `stage?` `replace?` | none | always | yes | Write a SKILL.md in Agent-Skills format: front matter, then the active rules in the scope grouped by binding, each with its words and date; a file already there is refused unless `replace`, and only a person may replace one (`FORBIDDEN` for an agent). Risk change. |
 
 ## `library.*`
 

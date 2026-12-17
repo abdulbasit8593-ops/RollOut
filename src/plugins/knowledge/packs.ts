@@ -23,7 +23,8 @@
  *                          its text, the author's words and its date.
  *
  * Files are read and written only inside the desktop app (`files.ts`); a file
- * already there is never written over unless the caller says `replace`.
+ * already there is never written over unless the caller says `replace` — and
+ * only a person may say it (`checkReplace`: FORBIDDEN for every other source).
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
@@ -163,14 +164,14 @@ const PathParam = (ext: string, example: string) =>
     .min(1)
     .refine((p) => p.toLowerCase().endsWith(ext), { message: `the path must end in ${ext}` })
     .describe(`the file's path on this computer, ending in ${ext} (for example ${example})`);
-const ReplaceParam = z.boolean().optional().describe("true = write over a file already at that path; without it a file there is refused");
+const ReplaceParam = z.boolean().optional().describe("true = write over a file already at that path (a person only: FORBIDDEN for an agent); without it a file there is refused");
 
 export function registerPackCommands(ctx: PluginContext, repo: KnowledgeRepo): void {
   ctx.commands.register(
     {
       name: "knowledge.exportPack",
       title: "Export a knowledge pack",
-      description: "Write a pack/1 JSON file for another computer: the ACTIVE rules and the brand packs in a scope (without a scope: all of them). A file already at the path is refused unless replace is true. Answers how many rules and brands it holds.",
+      description: "Write a pack/1 JSON file for another computer: the ACTIVE rules and the brand packs in a scope (without a scope: all of them). A file already at the path is refused unless replace is true, and only a person may replace a file (FORBIDDEN for an agent: name a new path). Answers how many rules and brands it holds.",
       params: z.object({
         path: PathParam(".json", "D:\\packs\\acme.json"),
         scope: ScopeSchema.optional().describe("only this scope: its level and target (global rules always come along); absent = everything"),
@@ -182,9 +183,9 @@ export function registerPackCommands(ctx: PluginContext, repo: KnowledgeRepo): v
       agentVisible: true,
       risk: "change", // it writes a file on this computer
     },
-    async ({ path, scope, replace }) => {
+    async ({ path, scope, replace }, cctx) => {
       const pack = packFile(await repo.all(), await repo.brands(), scope, Date.now());
-      await writeKnowledgeFile(path, `${JSON.stringify(pack, null, 2)}\n`, { replace });
+      await writeKnowledgeFile(path, `${JSON.stringify(pack, null, 2)}\n`, { replace, by: cctx.source });
       ctx.log.info(`Knowledge pack written: ${pack.rules.length} rules, ${pack.brands.length} brands → ${path}`);
       return { path, rules: pack.rules.length, brands: pack.brands.length };
     },
@@ -316,7 +317,7 @@ export function registerPackCommands(ctx: PluginContext, repo: KnowledgeRepo): v
     {
       name: "knowledge.exportSkill",
       title: "Write the rules as a skill file",
-      description: "Write a SKILL.md in Agent-Skills format (front matter name and description) holding the ACTIVE rules in a scope, grouped by what enforces them (default, refusal, check, gate, guidance), each with its text, the author's words and its date. With stage, guidance written for another stage is left out. A file already at the path is refused unless replace is true.",
+      description: "Write a SKILL.md in Agent-Skills format (front matter name and description) holding the ACTIVE rules in a scope, grouped by what enforces them (default, refusal, check, gate, guidance), each with its text, the author's words and its date. With stage, guidance written for another stage is left out. A file already at the path is refused unless replace is true, and only a person may replace a file (FORBIDDEN for an agent: name a new path).",
       params: z.object({
         path: PathParam(".md", "D:\\skills\\acme\\SKILL.md"),
         scope: ScopeSchema.describe("the scope: its level and target (global rules always come along)"),
@@ -329,9 +330,9 @@ export function registerPackCommands(ctx: PluginContext, repo: KnowledgeRepo): v
       agentVisible: true,
       risk: "change", // it writes a file on this computer
     },
-    async ({ path, scope, stage, replace }) => {
+    async ({ path, scope, stage, replace }, cctx) => {
       const rules = packRules(await repo.all(), scope, stage);
-      await writeKnowledgeFile(path, skillMarkdown(rules, scope, stage, Date.now()), { replace });
+      await writeKnowledgeFile(path, skillMarkdown(rules, scope, stage, Date.now()), { replace, by: cctx.source });
       ctx.log.info(`Skill file written: ${rules.length} rules for ${scopeWords(scope)} → ${path}`);
       return { path, name: skillName(scope, stage), rules: rules.length };
     },

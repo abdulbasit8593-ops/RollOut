@@ -214,4 +214,38 @@ describe("FR-KNW: the knowledge loop", () => {
     expect(offer.items).toHaveLength(1);
     expect(offer.items[0]).toMatchObject({ kind: "fact", scope: { level: "brand", target: "Acme" } });
   });
+
+  it("FR-KNW-08: an agent cannot replace an existing file with a pack or a skill", async () => {
+    fakeFiles();
+    const b = await boot();
+    const notes = "D:\\notes\\package.json";
+    const skill = "D:\\notes\\SKILL.md";
+    disk.set(notes, "the person's own file");
+    disk.set(skill, "the person's own skill");
+    const err = (r: { ok: boolean; error?: { code: string; message: string } }) => (r.ok ? { code: "OK", message: "" } : r.error!);
+    const scope = { level: "global" };
+
+    // an agent (or a plugin) asking to replace is FORBIDDEN — even on a path where nothing is yet
+    expect(err(await asAgent(b, "knowledge.exportPack", { path: notes, replace: true })).code).toBe("FORBIDDEN");
+    expect(err(await asAgent(b, "knowledge.exportSkill", { path: skill, scope, replace: true })).code).toBe("FORBIDDEN");
+    expect(err(await asPlugin(b, "knowledge.exportPack", { path: notes, replace: true })).code).toBe("FORBIDDEN");
+    expect(err(await asAgent(b, "knowledge.exportPack", { path: "D:\\out\\new.json", replace: true })).code).toBe("FORBIDDEN");
+    // without replace, a file already there is REJECTED with words that send the agent to a new name or a person
+    for (const r of [await asAgent(b, "knowledge.exportPack", { path: notes }), await asAgent(b, "knowledge.exportSkill", { path: skill, scope })]) {
+      expect(err(r)).toMatchObject({ code: "REJECTED", message: "A file is already there. Pick a new name, or a person can replace it." });
+    }
+    expect(disk.get(notes)).toBe("the person's own file");
+    expect(disk.get(skill)).toBe("the person's own skill");
+    expect(disk.has("D:\\out\\new.json")).toBe(false);
+
+    // a new path is fine for an agent
+    expect(err(await asAgent(b, "knowledge.exportPack", { path: "D:\\out\\new.json" })).code).toBe("OK");
+    // a person's replace still works (the save dialog asked them)
+    expect(err(await asUi(b, "knowledge.exportPack", { path: notes, replace: true })).code).toBe("OK");
+    expect(JSON.parse(disk.get(notes)!)).toMatchObject({ schema: "pack/1" });
+    expect(err(await asUi(b, "knowledge.exportSkill", { path: skill, scope, replace: true })).code).toBe("OK");
+    expect(disk.get(skill)).toMatch(/^---\nname: rules-global\n/);
+    // and a person without replace is still refused, never written over by accident
+    expect(err(await asUi(b, "knowledge.exportPack", { path: notes })).code).toBe("REJECTED");
+  });
 });
