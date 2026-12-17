@@ -2,8 +2,8 @@
  * The replay plugin's manifest (namespace `replay`): a generation provider
  * that answers from a RECORDED kit folder instead of making anything, so the
  * whole harness can be shown and tested without spending a credit. No tab:
- * its three settings render in Settings → Plugins. The provider itself
- * arrives in a later step.
+ * its three settings render in Settings → Plugins. Its commands read the kit
+ * and start a demo plan from it.
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";
 
@@ -38,6 +38,7 @@ export const manifest: PluginManifest = {
         default: 0,
       },
     ],
+    commands: ["replay.status", "replay.newDemoPlan", "replay.proposePlan"],
     docs: { entry: "docs/index.md", title: "Replay" },
   },
 };

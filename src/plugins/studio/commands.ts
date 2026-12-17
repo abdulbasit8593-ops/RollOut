@@ -11,8 +11,12 @@
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { clipDuration, type TimelineDoc } from "./timeline/model";
-import { addToSequence, createCanvasSequence, createSequence, deleteSequence, duplicateSequence, ensureCanvasSequenceFor, initStudio, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, useStudio } from "./store";
+import { MediaHandleSchema } from "../../kernel/protocol/media";
+import { newId } from "../../kernel/protocol/ids";
+import { MIN_CLIP_SEC, clipDuration, mainTrack, type TimelineDoc } from "./timeline/model";
+import { addClip, createDoc, type ClipInput } from "./timeline/ops";
+import { manifest } from "./manifest";
+import { addToSequence, createCanvasSequence, createSequence, deleteSequence, duplicateSequence, ensureCanvasSequenceFor, initStudio, insertSequenceDoc, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, studioProjectId, useStudio } from "./store";
 import { canvasSequencesOf, useCanvasTimeline } from "./canvasSequences";
 import { nextSequenceName } from "./SequenceTabs";
 import { canvasStore } from "../../state/canvasStore";
@@ -88,6 +92,58 @@ export function registerStudioCommands(ctx: PluginContext): void {
     async ({ name, nodeIds }) => {
       await initStudio();
       return view(await createSequence(name, nodeIds));
+    },
+  );
+
+  const MediaClipSchema = z.object({
+    handle: MediaHandleSchema.describe("the media: stored bytes, a file on disk or a URL"),
+    kind: z.enum(["video", "image", "audio"]).describe("what the media is"),
+    label: z.string().min(1).max(200).optional().describe("the clip's name on the timeline; default its kind and place"),
+    durationSec: z.number().positive().optional().describe("seconds the clip plays on the timeline, from the start of the media: a video or a sound is trimmed to it, a picture holds that long; default the whole media (a picture 3 s)"),
+    posterKey: z.string().min(1).optional().describe("the media's stored poster (a video's picture on its timeline tile)"),
+  });
+  ctx.commands.register(
+    {
+      name: "createSequenceFromMedia",
+      title: "New sequence from media",
+      description: "Create a NEW timeline in the open project from media handles rather than canvas cards (a plan's approved takes — plan.cut uses it): each clip in the order given on the main track (a sound on the audio track), trimmed to its durationSec. open: true makes it the Studio's active timeline and shows the Studio tab. Returns the sequence id and the clip ids, in order.",
+      params: z.object({
+        name: z.string().min(1).max(200).describe("the timeline's name"),
+        clips: z.array(MediaClipSchema).min(1).max(2000).describe("the clips, in play order"),
+        open: z.boolean().optional().describe("make it the active timeline and show the Studio tab (default false)"),
+      }),
+      result: z.object({ sequenceId: z.string().describe("the new timeline (studio.getTimeline reads it)"), clipIds: z.array(z.string()).describe("the new clips, in the order given") }),
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
+    async ({ name, clips, open }) => {
+      await initStudio();
+      let doc = createDoc({ id: newId("seq"), projectId: studioProjectId(), name, now: Date.now() });
+      const main = mainTrack(doc)!;
+      const sound = doc.tracks.find((t) => t.kind === "audio");
+      const clipIds: string[] = [];
+      clips.forEach((c, i) => {
+        const input: ClipInput = {
+          kind: c.kind,
+          name: c.label ?? `${c.kind} ${i + 1}`,
+          handle: c.handle,
+          ...(c.posterKey ? { posterKey: c.posterKey } : {}),
+          ...(c.durationSec !== undefined ? { outSec: Math.max(MIN_CLIP_SEC, c.durationSec) } : {}),
+        };
+        const placed = addClip(doc, (c.kind === "audio" && sound ? sound : main).id, input);
+        doc = placed.doc;
+        clipIds.push(placed.clipId);
+      });
+      await insertSequenceDoc(doc);
+      if (open) {
+        // as studio.openSequence does: its tab comes back and it is the timeline being edited; then the Studio tab shows
+        useStudio.getState().openSeq(doc.id);
+        useTimeline.getState().setActive(doc.id);
+        const tab = manifest.contributes.tabs?.[0]?.id;
+        if (tab && ctx.commands.has("view.set")) void ctx.commands.dispatch("view.set", { view: tab }).catch(() => undefined);
+      }
+      return { sequenceId: doc.id, clipIds };
     },
   );
 

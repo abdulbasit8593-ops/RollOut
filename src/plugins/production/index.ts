@@ -16,6 +16,7 @@ import { registerKitCommands } from "./kit/commands";
 import { registerReviewCommands } from "./review";
 import { registerBriefing } from "./briefing";
 import { registerPlanEditCommands } from "./planCommands";
+import { registerGenerateCommands } from "./generate";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
 import { StoryboardView } from "./ui/StoryboardView";
 import { armStoryboard } from "./surface";
@@ -35,6 +36,7 @@ export const activate: Activate = (ctx) => {
   registerReviewCommands(ctx, repo);
   const offBriefing = registerBriefing(ctx, repo);
   const offPlanEdit = registerPlanEditCommands(ctx, repo);
+  registerGenerateCommands(ctx, repo);
   const bump = () => usePlanFeed.getState().bump();
   ctx.events.on(PLAN_CHANGED, bump);
   ctx.project.onChange(bump);

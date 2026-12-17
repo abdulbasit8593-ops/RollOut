@@ -506,21 +506,37 @@ export async function generateVideos(genId: string, opts?: { instant?: boolean; 
         ...hooks,
       }),
     store: async (n, result) => {
-      const blobKey = `genvid:${n.id}`;
-      const posterKey = `poster:${blobKey}`;
-      // the clip's bytes (not a picture): stored once, their URL warmed
-      await getStorage().setPoster(blobKey, result.blob);
-      primePosterUrl(blobKey, result.blob);
-      // FP3-0: the provider's thumbnail is proven (decoded) — otherwise the clip's first frame is decoded
-      // locally, so a generated video never shows the broken-image glyph until hovered
-      const proven = await proveVideoPoster("poster" in result ? result.poster : null, await mediaService.url({ src: "blob", key: blobKey }));
-      if (proven.source === "decoded") term.debug("media", `poster for ${n.id}: the provider sent none — decoded the first frame locally`);
-      await storePicture({ sourceKey: posterKey, bytes: proven.poster }); // the one picture writer: poster + its card thumbnail
-      declareClipPeaks(n.id, blobKey, durationSec, result.blob); // the waveform from the bytes in hand, once
-      return { blobKey, posterKey, width: proven.width ?? result.width, height: proven.height ?? result.height, avgColor: proven.avgColor ?? result.avgColor };
+      const stored = await storeGeneratedVideo({ sourceKey: `genvid:${n.id}`, blob: result.blob, poster: "poster" in result ? result.poster : undefined, label: n.id });
+      declareClipPeaks(n.id, stored.blobKey, durationSec, result.blob); // the waveform from the bytes in hand, once
+      return { blobKey: stored.blobKey, posterKey: stored.posterKey, width: stored.width ?? result.width, height: stored.height ?? result.height, avgColor: stored.avgColor ?? result.avgColor };
     },
   });
   if (opts?.instant) await settle;
+}
+
+/**
+ * A generated clip, stored the one way both makers share (a canvas result card and a plan's take): the clip's bytes
+ * (not a picture) written ONCE under `sourceKey` with their URL warmed; its poster PROVEN (FP3-0: the provider's
+ * thumbnail when it decodes, else the clip's first frame decoded locally — so a clip never shows the broken-image
+ * glyph) and written through the one picture writer under `poster:<sourceKey>`, its card thumbnail with it. The
+ * proven poster's size and colour come back when a local decode made them. `label` names the clip in the Terminal.
+ */
+export async function storeGeneratedVideo(o: { sourceKey: string; blob: Blob; poster?: Blob; label?: string }): Promise<{ blobKey: string; posterKey?: string; width?: number; height?: number; avgColor?: string }> {
+  const blobKey = o.sourceKey;
+  const posterKey = `poster:${blobKey}`;
+  // the clip's bytes (not a picture): stored once, their URL warmed
+  await getStorage().setPoster(blobKey, o.blob);
+  primePosterUrl(blobKey, o.blob);
+  const proven = await proveVideoPoster(o.poster ?? null, await mediaService.url({ src: "blob", key: blobKey }));
+  if (proven.source === "decoded") term.debug("media", `poster for ${o.label ?? blobKey}: the provider sent none — decoded the first frame locally`);
+  await storePicture({ sourceKey: posterKey, bytes: proven.poster }); // the one picture writer: poster + its card thumbnail
+  return {
+    blobKey,
+    posterKey,
+    ...(proven.width !== undefined ? { width: proven.width } : {}),
+    ...(proven.height !== undefined ? { height: proven.height } : {}),
+    ...(proven.avgColor !== undefined ? { avgColor: proven.avgColor } : {}),
+  };
 }
 
 /* --------------------------- reference handling --------------------------- */

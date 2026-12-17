@@ -45,6 +45,9 @@ export interface GenImageRequest {
   refs?: GenRef[];
   /** a stable key for the whole Run click — a provider that supports idempotent submits reuses it */
   requestKey?: string;
+  /** the provider's own settings for this request (`GenRequest.extras` — a plan's slot and part for the replay provider);
+   *  a transport built with `providerTransport` passes them on, a transport that does not read them ignores them */
+  extras?: Record<string, unknown>;
 }
 
 export interface GenImageResult {
@@ -72,6 +75,8 @@ export interface GenVideoRequest {
   /** the first / last frame images (frames mode) */
   frames?: { first?: GenRef; last?: GenRef };
   requestKey?: string;
+  /** the provider's own settings for this request (see GenImageRequest.extras) */
+  extras?: Record<string, unknown>;
 }
 
 export interface GenVideoResult {
@@ -81,6 +86,8 @@ export interface GenVideoResult {
   height: number;
   avgColor: string;
   provider?: ProviderMediaRef;
+  /** the clip's length in seconds, when the provider knows it (a replayed recording does) */
+  durationSec?: number;
 }
 
 /**

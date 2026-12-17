@@ -91,17 +91,20 @@ export function clampDuration(videoModelId: string | undefined, durationSec: num
  * the plan's generate): `count` pictures or clips, each `seconds` long for a per-second price. The amount is null — not
  * known, so only a person can run it — when the provider or the model is unknown, the entry has no price, or a
  * per-second price is asked without the seconds. The model is matched by its exact APP id (an unknown id goes on the
- * wire as it is, so it is never priced as another model).
+ * wire as it is, so it is never priced as another model). A provider that spends nothing real (`simulated`, the replay
+ * provider) gets quotes marked `simulated: true` — a person still approves them, and reads that nothing is spent.
  */
 export function quoteFor(providerId: string, modelId: string, o: { count: number; seconds?: number }): PriceQuote {
-  const entry = getGenerationProvider(providerId)?.models.find((m) => m.id === modelId);
+  const provider = getGenerationProvider(providerId);
+  const entry = provider?.models.find((m) => m.id === modelId);
   const count = Math.max(0, o.count);
   const each = o.seconds !== undefined ? `, ${o.seconds} s${count === 1 ? "" : " each"}` : "";
   const items = entry ? `${count} ${entry.label} ${entry.kind}${count === 1 ? "" : "s"}${each}` : `${count} request${count === 1 ? "" : "s"} for model "${modelId}"${each}`;
+  const simulated = provider?.simulated === true ? { simulated: true } : {};
   const p = entry?.price;
-  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return { amount: null, unit: "credits", items };
-  if (p.perSecond !== undefined && o.seconds === undefined) return { amount: null, unit: "credits", items };
-  return { amount: count * ((p.perItem ?? 0) + (p.perSecond ?? 0) * (o.seconds ?? 0)), unit: "credits", items };
+  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return { amount: null, unit: "credits", items, ...simulated };
+  if (p.perSecond !== undefined && o.seconds === undefined) return { amount: null, unit: "credits", items, ...simulated };
+  return { amount: count * ((p.perItem ?? 0) + (p.perSecond ?? 0) * (o.seconds ?? 0)), unit: "credits", items, ...simulated };
 }
 
 /** Can this generator accept VIDEO files as references right now? (catalog + mode) */
