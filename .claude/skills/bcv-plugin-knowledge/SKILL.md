@@ -1,9 +1,8 @@
-<!-- AUTO-SYNCED from src/plugins/knowledge/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->
-
 ---
 name: bcv-plugin-knowledge
 description: Explains the knowledge plugin of B-Roll Canvas — the one home for the facts, rules and lessons of ad production, each with a scope (global down to one project) and a binding (what enforces it), and the global Knowledge tab; use when working under src/plugins/knowledge/ or when asking which rules apply to a plan.
 ---
+<!-- AUTO-SYNCED from src/plugins/knowledge/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->
 
 # Knowledge
 

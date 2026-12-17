@@ -21,6 +21,10 @@ import * as knowledge from "../src/plugins/knowledge";
 import { setKnowledgeFileReader } from "../src/plugins/knowledge/files";
 import { parseLessonsMarkdown, parseRulesJson } from "../src/plugins/knowledge/importers";
 import { inScope } from "../src/plugins/knowledge/scope";
+import { knowledgeBindings } from "../src/plugins/knowledge/surfaces";
+import { useKnowledgeUi } from "../src/plugins/knowledge/ui/store";
+import { keyMatches } from "../src/shortcuts/keymap";
+import type { KeyInfo } from "../src/kernel/registry/surfaces";
 import { STARTER_RULES } from "../src/plugins/knowledge/starter";
 
 const FIX = (n: string) => readFileSync(new URL(`./fixtures/knowledge/${n}`, import.meta.url), "utf8");
@@ -208,5 +212,21 @@ describe("FR-KNW: the knowledge store", () => {
     expect(all.total).toBe(STARTER_RULES.length);
     expect(all.items.every((r) => r.status === "proposed")).toBe(true);
     expect(STARTER_RULES.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it("FR-KNW-03: A accepts and D drops the selected proposal from the keyboard", () => {
+    // the router matches a plain key through keyMatches (the same path the Studio's "J" / "K" rows take): a plain a / d, no modifier
+    const press = (key: string, extra: Partial<KeyInfo> = {}): KeyInfo => ({ key, code: `Key${key.toUpperCase()}`, ctrl: false, shift: false, alt: false, repeat: false, composing: false, target: {} as never, ...extra });
+    const rows = knowledgeBindings();
+    const find = (key: string, extra?: Partial<KeyInfo>) => rows.find((b) => keyMatches(press(key, extra), b.match));
+    const ctx = { owner: "knowledge.view", surface: "knowledge.view" };
+    useKnowledgeUi.getState().setKeyTargets(["kn_1"]);
+    expect(find("a")?.run?.(press("a"), ctx)).toEqual({ command: "knowledge.accept", params: { ids: ["kn_1"] } });
+    expect(find("d")?.run?.(press("d"), ctx)).toEqual({ command: "knowledge.drop", params: { ids: ["kn_1"] } });
+    expect(find("A", { shift: true })).toBeUndefined(); // Shift+A is not the plain key
+    expect(find("a", { ctrl: true })).toBeUndefined();
+    useKnowledgeUi.getState().setKeyTargets([]);
+    expect(find("a")?.run?.(press("a"), ctx)).toBeNull(); // nothing selected: the key is not consumed
+    expect(rows.every((b) => b.repeat === "ignore")).toBe(true);
   });
 });
