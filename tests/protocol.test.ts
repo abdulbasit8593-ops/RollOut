@@ -407,6 +407,8 @@ describe("the python worker's peaks kind (media standard S6)", () => {
     expect(barrel.PYTHON_WORKER_KINDS).toContain("peaks");
     expect(barrel.PYTHON_LIGHT_KINDS).toContain("peaks");
     expect(barrel.PYTHON_LIGHT_KINDS).not.toContain("transcribe");
+    expect(barrel.PYTHON_LIGHT_KINDS).not.toContain("seedFault");
+    for (const k of ["frameSheet", "compareImages", "scanVideo", "seedFault"]) expect(barrel.PYTHON_WORKER_KINDS).toContain(k);
     for (const k of barrel.PYTHON_LIGHT_KINDS) expect(barrel.PYTHON_WORKER_KINDS).toContain(k);
   });
   it("the task and the answer are strict: 640 buckets by default, no audio = hasAudio false", () => {

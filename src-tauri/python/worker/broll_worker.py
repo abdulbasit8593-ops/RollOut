@@ -69,9 +69,9 @@ from typing import Any, Callable, Dict, Optional
 
 VERSION = "0.3.1"
 WORKER_ID = "python-worker"
-KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe"]
+KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe", "frameSheet", "compareImages", "scanVideo", "seedFault"]
 # the kinds that run on the LIGHT runner thread (never queued behind a transcription)
-LIGHT_KINDS = {"pyInfo", "probeAudio", "peaks"}
+LIGHT_KINDS = {"pyInfo", "probeAudio", "peaks", "frameSheet", "compareImages", "scanVideo"}
 HEARTBEAT_S = 0.5
 
 # --------------------------------------------------------------------------- the machine stays usable (2026-09-16)
@@ -699,7 +699,398 @@ def kind_transcribe(task: Task) -> Dict[str, Any]:
     }
 
 
-HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "peaks": kind_peaks, "transcribe": kind_transcribe}
+# --------------------------------------------------------------------------- the harness kinds (FR-LOC-03, FR-CHK-03, FR-CHK-11)
+# frameSheet · compareImages · scanVideo (LIGHT lane) and seedFault (heavy). PyAV + numpy only: a JPEG is written
+# with PyAV's mjpeg encoder (no Pillow), a picture is decoded like a one-frame video. Inputs are never touched;
+# an output is written to a temp file and renamed into place, so a cancelled job leaves nothing half-written.
+
+SHEET_GAP = 4
+SHEET_BG = 32  # dark gray
+SIDE_BY_SIDE_H = 360
+SIDE_GAP = 8
+CHECK_EVERY = 30  # frames between cancel checks
+
+
+def _same_file(a: str, b: str) -> bool:
+    if os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)):
+        return True
+    try:
+        return os.path.exists(b) and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _check_in_out(path: str, out: str) -> None:
+    """the input must exist, the output must be somewhere else (the input is never overwritten)"""
+    if not path or not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    if not out:
+        raise ValueError("out is empty")
+    if _same_file(path, out):
+        raise ValueError("out must not be the input file")
+
+
+def _tmp_beside(out: str) -> str:
+    folder = os.path.dirname(os.path.abspath(out))
+    os.makedirs(folder, exist_ok=True)
+    return out + ".part"
+
+
+def _drop(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _write_jpeg(rgb: Any, path: str) -> None:
+    """rgb: HxWx3 uint8. PyAV's mjpeg encoder (no Pillow); even sides (yuvj420p), so an odd side loses one pixel."""
+    import fractions
+
+    import av  # type: ignore
+
+    h, w = int(rgb.shape[0]) & ~1, int(rgb.shape[1]) & ~1
+    rgb = rgb[:h, :w]
+    cc = av.CodecContext.create("mjpeg", "w")
+    cc.width, cc.height, cc.pix_fmt = w, h, "yuvj420p"
+    cc.time_base = fractions.Fraction(1, 25)
+    vf = av.VideoFrame.from_ndarray(rgb.copy(), format="rgb24").reformat(format="yuvj420p")
+    data = b"".join(bytes(p) for p in cc.encode(vf)) + b"".join(bytes(p) for p in cc.encode(None))
+    tmp = _tmp_beside(path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    finally:
+        _drop(tmp)
+
+
+def _scale_rgb(rgb: Any, w: int, h: int) -> Any:
+    import av  # type: ignore
+
+    w, h = max(1, int(w)), max(1, int(h))
+    if rgb.shape[1] == w and rgb.shape[0] == h:
+        return rgb
+    return av.VideoFrame.from_ndarray(rgb.copy(), format="rgb24").reformat(width=w, height=h, format="rgb24").to_ndarray()
+
+
+def _video_seconds(container: Any, stream: Any) -> float:
+    if container.duration:
+        return float(container.duration) / 1_000_000.0
+    if stream.duration and stream.time_base:
+        return float(stream.duration * stream.time_base)
+    return 0.0
+
+
+def _frame_secs(frame: Any, fallback: float) -> float:
+    return float(frame.time) if frame.time is not None else fallback
+
+
+def _decode_at(container: Any, stream: Any, sec: float) -> Any:
+    """the decoded frame nearest to `sec` (seconds); the last frame when `sec` is past the end"""
+    if sec > 0 and stream.time_base:
+        try:
+            container.seek(int(sec / stream.time_base), stream=stream, backward=True, any_frame=False)
+        except Exception:  # noqa: BLE001  a picture or an unseekable file: decode from the start
+            container.seek(0, stream=stream)
+    prev = None
+    for frame in container.decode(stream):
+        t = _frame_secs(frame, 0.0)
+        if t >= sec:
+            if prev is not None and (sec - _frame_secs(prev, 0.0)) < (t - sec):
+                return prev
+            return frame
+        prev = frame
+    if prev is None:
+        raise ValueError("no picture could be decoded")
+    return prev
+
+
+def _rgb_at(path: str, sec: float) -> Any:
+    import av  # type: ignore
+
+    with av.open(path) as container:
+        streams = [s for s in container.streams if s.type == "video"]
+        if not streams:
+            raise ValueError(f"no picture in {os.path.basename(path)}")
+        stream = streams[0]
+        return _decode_at(container, stream, max(0.0, sec)).to_ndarray(format="rgb24")
+
+
+def kind_frame_sheet(task: Task) -> Dict[str, Any]:
+    """`count` frames evenly spaced over the clip (the centre of each slice), tiled on a dark sheet, one JPEG"""
+    import av  # type: ignore
+    import numpy as np  # type: ignore
+
+    p = task.payload
+    path, out = str(p.get("path", "")), str(p.get("out", ""))
+    count = max(1, min(36, int(p.get("count") or 12)))
+    cols = max(1, min(8, int(p.get("cols") or 4)))
+    width = max(64, min(640, int(p.get("width") or 240)))
+    _check_in_out(path, out)
+    with av.open(path) as container:
+        streams = [s for s in container.streams if s.type == "video"]
+        if not streams:
+            raise ValueError(f"no picture in {os.path.basename(path)}")
+        stream = streams[0]
+        duration = _video_seconds(container, stream)
+        if duration <= 0:
+            duration = 0.0
+        times = [round((i + 0.5) * duration / count, 3) for i in range(count)]
+        tiles = []
+        for i, t in enumerate(times):
+            task.check()
+            tiles.append(_decode_at(container, stream, t).to_ndarray(format="rgb24"))
+            task.progress(100.0 * (i + 1) / count, f"frame {i + 1} of {count}")
+    th = max(1, int(round(width * tiles[0].shape[0] / tiles[0].shape[1])))
+    rows = (count + cols - 1) // cols
+    sheet = np.full((rows * th + (rows + 1) * SHEET_GAP, cols * width + (cols + 1) * SHEET_GAP, 3), SHEET_BG, dtype=np.uint8)
+    for i, tile in enumerate(tiles):
+        r, c = divmod(i, cols)
+        y, x = SHEET_GAP + r * (th + SHEET_GAP), SHEET_GAP + c * (width + SHEET_GAP)
+        sheet[y : y + th, x : x + width] = _scale_rgb(tile, width, th)
+    _write_jpeg(sheet, out)
+    return {"out": out, "times": times, "durationSec": round(duration, 3), "width": int(sheet.shape[1]) & ~1, "height": int(sheet.shape[0]) & ~1}
+
+
+def _area_resize(gray: Any, h: int, w: int) -> Any:
+    """area average of a 2-D array down to h x w (numpy only); a side already smaller than the target is sampled"""
+    import numpy as np  # type: ignore
+
+    g = gray.astype(np.float64)
+    H, W = g.shape
+    if H < h or W < w:
+        ys = np.minimum(((np.arange(h) + 0.5) * H / h).astype(np.int64), H - 1)
+        xs = np.minimum(((np.arange(w) + 0.5) * W / w).astype(np.int64), W - 1)
+        return g[np.ix_(ys, xs)]
+    ii = np.zeros((H + 1, W + 1), dtype=np.float64)
+    ii[1:, 1:] = g.cumsum(axis=0).cumsum(axis=1)
+    ye = np.linspace(0, H, h + 1).round().astype(np.int64)
+    xe = np.linspace(0, W, w + 1).round().astype(np.int64)
+    box = ii[np.ix_(ye[1:], xe[1:])] - ii[np.ix_(ye[:-1], xe[1:])] - ii[np.ix_(ye[1:], xe[:-1])] + ii[np.ix_(ye[:-1], xe[:-1])]
+    area = np.outer(np.diff(ye), np.diff(xe)).astype(np.float64)
+    return box / area
+
+
+def _luma(rgb: Any) -> Any:
+    return rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
+
+
+def kind_compare_images(task: Task) -> Dict[str, Any]:
+    """how different two pictures are: the mean difference of 64x64 grayscales (0..1) and the dHash distance (0..64)"""
+    import numpy as np  # type: ignore
+
+    p = task.payload
+    a, b = str(p.get("a", "")), str(p.get("b", ""))
+    out = p.get("out")
+    for f in (a, b):
+        if not f or not os.path.isfile(f):
+            raise FileNotFoundError(f)
+    if out:
+        _check_in_out(a, str(out))
+        _check_in_out(b, str(out))
+    ra = _rgb_at(a, float(p.get("aAtSec") or 0.0))
+    task.check()
+    rb = _rgb_at(b, float(p.get("bAtSec") or 0.0))
+    task.check()
+    ga, gb = _luma(ra.astype(np.float64)), _luma(rb.astype(np.float64))
+    diff = float(np.abs(_area_resize(ga, 64, 64) - _area_resize(gb, 64, 64)).mean() / 255.0)
+
+    def dhash(g: Any) -> Any:
+        s = _area_resize(g, 8, 9)
+        return (s[:, :-1] > s[:, 1:]).reshape(-1)
+
+    hamming = int(np.count_nonzero(dhash(ga) != dhash(gb)))
+    result: Dict[str, Any] = {
+        "diff": round(diff, 6),
+        "hamming": hamming,
+        "aSize": [int(ra.shape[1]), int(ra.shape[0])],
+        "bSize": [int(rb.shape[1]), int(rb.shape[0])],
+    }
+    if out:
+        parts = [_scale_rgb(r, max(1, int(round(r.shape[1] * SIDE_BY_SIDE_H / r.shape[0]))), SIDE_BY_SIDE_H) for r in (ra, rb)]
+        sheet = np.full((SIDE_BY_SIDE_H, parts[0].shape[1] + SIDE_GAP + parts[1].shape[1], 3), SHEET_BG, dtype=np.uint8)
+        sheet[:, : parts[0].shape[1]] = parts[0]
+        sheet[:, parts[0].shape[1] + SIDE_GAP :] = parts[1]
+        _write_jpeg(sheet, str(out))
+        result["out"] = str(out)
+    return result
+
+
+def _spans(flags: list, times: list, ends: list, min_len: float) -> list:
+    """runs of True in `flags` as { start, end } seconds, kept when at least `min_len` long"""
+    spans = []
+    i, n = 0, len(flags)
+    while i < n:
+        if not flags[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and flags[j + 1]:
+            j += 1
+        start, end = times[i], ends[j]
+        if end - start >= min_len:
+            spans.append({"start": round(start, 3), "end": round(end, 3)})
+        i = j + 1
+    return spans
+
+
+def kind_scan_video(task: Task) -> Dict[str, Any]:
+    """black stretches and frozen stretches of a clip, from a 1/8-scale luma of every sampled frame"""
+    import av  # type: ignore
+    import numpy as np  # type: ignore
+
+    p = task.payload
+    path = str(p.get("path", ""))
+    sample_fps = float(p.get("sampleFps") or 10.0)
+    black_luma = float(p.get("blackLuma") if p.get("blackLuma") is not None else 16.0)
+    min_black = float(p.get("minBlackSec") if p.get("minBlackSec") is not None else 0.25)
+    freeze_diff = float(p.get("freezeDiff") if p.get("freezeDiff") is not None else 0.0015)
+    min_freeze = float(p.get("minFreezeSec") if p.get("minFreezeSec") is not None else 0.5)
+    if not path or not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    with av.open(path) as container:
+        streams = [s for s in container.streams if s.type == "video"]
+        if not streams:
+            raise ValueError(f"no picture in {os.path.basename(path)}")
+        stream = streams[0]
+        stream.thread_type = "AUTO"
+        has_audio = any(s.type == "audio" for s in container.streams)
+        duration = _video_seconds(container, stream)
+        fps = float(stream.average_rate) if stream.average_rate else 25.0
+        width, height = int(stream.codec_context.width), int(stream.codec_context.height)
+        small = (max(1, width // 8), max(1, height // 8))
+        times: list = []
+        lumas: list = []
+        grays: list = []
+        next_t = 0.0
+        last_t = 0.0
+        n = 0
+        for frame in container.decode(stream):
+            n += 1
+            t = _frame_secs(frame, (n - 1) / fps)
+            last_t = t
+            if n % CHECK_EVERY == 0:
+                task.check()
+                if duration > 0:
+                    task.progress(100.0 * t / duration, f"scanned {t:.1f} s")
+            if t + 1e-9 < next_t:
+                continue
+            if sample_fps < fps:
+                next_t += 1.0 / sample_fps  # a fixed grid, so the spacing does not drift with the frame times
+                while next_t <= t:
+                    next_t += 1.0 / sample_fps
+            else:
+                next_t = 0.0
+            g = frame.reformat(width=small[0], height=small[1], format="gray").to_ndarray().astype(np.float32)
+            times.append(t)
+            lumas.append(float(g.mean()))
+            grays.append(g)
+        if duration <= 0:
+            duration = last_t + 1.0 / fps
+    if not times:
+        raise ValueError("no picture could be decoded")
+    ends = times[1:] + [max(duration, times[-1])]
+    black_flags = [v < black_luma for v in lumas]
+    freeze_flags = [False]
+    for i in range(1, len(grays)):
+        still = float(np.abs(grays[i] - grays[i - 1]).mean()) / 255.0 < freeze_diff
+        freeze_flags.append(still and not black_flags[i] and not black_flags[i - 1])  # a black picture has its own answer
+    # a frozen stretch starts at the picture that then holds: the flag at i says "frame i equals frame i-1"
+    frozen = _spans(freeze_flags, [times[max(0, i - 1)] for i in range(len(times))], times, min_freeze)
+    return {
+        "durationSec": round(duration, 3),
+        "width": width,
+        "height": height,
+        "fps": round(fps, 3),
+        "sampled": len(times),
+        "black": _spans(black_flags, times, ends, min_black),
+        "frozen": frozen,
+        "meanLuma": round(float(np.mean(lumas)), 3),
+        "hasAudio": has_audio,
+    }
+
+
+def kind_seed_fault(task: Task) -> Dict[str, Any]:
+    """re-encode a clip with ONE fault planted (black / freeze / cut), no audio: the known-bad examples the checks are tested on"""
+    import fractions
+
+    import av  # type: ignore
+    import numpy as np  # type: ignore
+
+    p = task.payload
+    path, out = str(p.get("path", "")), str(p.get("out", ""))
+    fault = str(p.get("fault", ""))
+    if fault not in ("black", "freeze", "cut"):
+        raise ValueError("fault must be black, freeze or cut")
+    _check_in_out(path, out)
+    tmp = _tmp_beside(out)
+    try:
+        with av.open(path) as src:
+            streams = [s for s in src.streams if s.type == "video"]
+            if not streams:
+                raise ValueError(f"no picture in {os.path.basename(path)}")
+            vs = streams[0]
+            vs.thread_type = "AUTO"
+            duration = _video_seconds(src, vs) or 10.0
+            rate = vs.average_rate or fractions.Fraction(25, 1)
+            fps = float(rate)
+            w, h = int(vs.codec_context.width) & ~1, int(vs.codec_context.height) & ~1
+            at_raw, len_raw = p.get("atSec"), p.get("lenSec")
+            if fault == "black":
+                at = float(at_raw) if at_raw is not None else duration * 0.4
+                ln = float(len_raw) if len_raw else 0.6
+            elif fault == "freeze":
+                at = float(at_raw) if at_raw is not None else duration * 0.4
+                ln = float(len_raw) if len_raw else 0.8
+            else:
+                at = 0.0
+                ln = float(len_raw) if len_raw else 1.5
+            keep = max(0.5, duration - ln)  # cut: the clip stops here
+            with av.open(tmp, "w", format="mp4") as dst:
+                try:
+                    ostream = dst.add_stream("libx264", rate=rate, options={"preset": "veryfast", "crf": "20"})
+                except Exception:  # noqa: BLE001  no x264 in this build: the always-there encoder
+                    ostream = dst.add_stream("mpeg4", rate=rate, options={"qscale": "3"})
+                ostream.width, ostream.height, ostream.pix_fmt = w, h, "yuv420p"
+                tb = fractions.Fraction(1) / rate
+                black = av.VideoFrame.from_ndarray(np.zeros((h, w, 3), dtype=np.uint8), format="rgb24").reformat(format="yuv420p")
+                held = None
+                written = 0
+                n = 0
+                for frame in src.decode(vs):
+                    n += 1
+                    t = _frame_secs(frame, (n - 1) / fps)
+                    if n % CHECK_EVERY == 0:
+                        task.check()
+                        task.progress(min(99.0, 100.0 * t / duration), f"re-encoded {t:.1f} s")
+                    if fault == "cut" and t >= keep:
+                        break
+                    yuv = frame.reformat(width=w, height=h, format="yuv420p")
+                    if fault == "black" and at <= t < at + ln:
+                        yuv = black
+                    elif fault == "freeze":
+                        if held is None and t >= at:
+                            held = yuv
+                        if held is not None and t < at + ln:
+                            yuv = held
+                    nf = av.VideoFrame.from_ndarray(yuv.to_ndarray(), format="yuv420p")  # a fresh frame: pts is ours
+                    nf.pts, nf.time_base = written, tb
+                    for pkt in ostream.encode(nf):
+                        dst.mux(pkt)
+                    written += 1
+                if written == 0:
+                    raise ValueError("no picture could be decoded")
+                for pkt in ostream.encode(None):
+                    dst.mux(pkt)
+        task.check()
+        os.replace(tmp, out)
+    finally:
+        _drop(tmp)
+    return {"out": out, "durationSec": round(written / fps, 3), "fault": fault}
+
+
+HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "peaks": kind_peaks, "transcribe": kind_transcribe, "frameSheet": kind_frame_sheet, "compareImages": kind_compare_images, "scanVideo": kind_scan_video, "seedFault": kind_seed_fault}
 
 
 # --------------------------------------------------------------------------- the loop

@@ -238,6 +238,10 @@ describe("the python worker script (media standard S6)", () => {
     expect([...pyStrings("LIGHT_KINDS")].sort()).toEqual([...PYTHON_LIGHT_KINDS].sort());
     expect(pyStrings("LIGHT_KINDS")).toContain("peaks");
     expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"peaks": kind_peaks/);
+    expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"frameSheet": kind_frame_sheet/);
+    expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"compareImages": kind_compare_images/);
+    expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"scanVideo": kind_scan_video/);
+    expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"seedFault": kind_seed_fault/);
     expect(WORKER_PY).toContain("def kind_peaks(task: Task)");
     // a light task goes to its own runner thread
     expect(WORKER_PY).toContain("(light if task.kind in LIGHT_KINDS else heavy).put(task)");
