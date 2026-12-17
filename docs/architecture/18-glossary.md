@@ -406,6 +406,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 - **poster** — The 1280 px JPEG still of a clip or image; the source of every smaller picture. ([09](09-the-media-pipeline.md))
 - **pre-commit hook** — The husky script git runs before every commit: write the skills mirror, then `npm run check`. ([02](02-build-run-and-ship.md))
 - **preview = export by construction** — The preview draws the LUT the export applies, so they cannot drift. ([09](09-the-media-pipeline.md))
+- **priced model** — The app model whose price applies to what the provider really sends (the runtime seam's `pricedModel`; in test mode its cheap tier): the spend gate's quote prices it, never the card's pick alone. ([10](10-generation.md))
 - **probe cache** — Cached facts and poster key for a file, keyed on path, size and mtime. ([04](04-the-kernel.md), [08](08-how-a-node-gets-onto-the-canvas.md), [09](09-the-media-pipeline.md))
 - **probe** — Read a media file's size and duration and grab one frame, off-screen. ([08](08-how-a-node-gets-onto-the-canvas.md), [09](09-the-media-pipeline.md), [13](13-the-library.md))
 - **profile (perf)** — A named list of threshold rules a bench run is judged against; `A` is the release acceptance, `R` the renderer. ([16](16-shortcuts-tests-and-styling.md))
@@ -424,6 +425,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 
 - **ratchet** — A gate that may only tighten: the theme gate's literal baseline, the smoke's `EXPECTED_FAIL` table. ([02](02-build-run-and-ship.md))
 - **React Flow** — The `@xyflow/react` library that draws nodes and edges and reports pointer gestures; it never owns the node list. ([06](06-the-canvas.md))
+- **read (risk)** — A command labelled `risk: "read"`: it only looks, and leaves no audit line (no action-log entry, so no durable history and no Terminal "cmd" line); a failed read still warns. ([04](04-the-kernel.md))
 - **read model** — What `studio.getTimeline` answers: ids, times and names, never handles. ([11](11-the-studio.md))
 - **readiness facts** — A handle, no `needsProbe`, not `unreadable`: what `isMediaReady` checks; never a status word. ([09](09-the-media-pipeline.md))
 - **recipe** — A saved sequence of commands with `{{param}}` and `{{$N.path}}` placeholders, replayed by `recipes.apply` ([04](04-the-kernel.md), [17](17-agents-and-automation.md))

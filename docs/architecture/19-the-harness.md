@@ -498,3 +498,5 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - **Canvas drawn from a plan** — a canvas the plan builder writes whole, one per section of the plan; it refuses cards and arrows added by hand.
 - **Kept media** — an imported kit's uploads, copies and cleaned pictures (its `asset` slots and `extra` takes); never drawn on a canvas.
 - **Chain of a take** — why a take looks the way it does: its slot, prompt and model, references and start frame, the rules in force, the checks that ran and did not run, the notes.
+- **Subject path** — the file a check looked at (`Verdict.subjectPath`); a verdict on another file than the take's own copy never stands for the take.
+- **Request key** — a plan request's idempotency key, `plan:<plan>:<slot>:<part>:<run>:<first take>`: a retry in a new run is a new request.
