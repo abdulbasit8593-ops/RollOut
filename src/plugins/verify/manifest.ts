@@ -1,7 +1,7 @@
 /**
  * The verify plugin's manifest: the checks that judge every arriving take
  * (namespace `check`). No tab — its verdicts show where the takes are. Its
- * checks, store and commands arrive in a later step.
+ * checks and its check.* commands are registered from activate(ctx).
  */
 import type { PluginManifest } from "../../kernel/protocol/manifests";
 
@@ -13,6 +13,7 @@ export const manifest: PluginManifest = {
   version: "0.1.0",
   apiVersion: 1,
   contributes: {
+    commands: ["check.list", "check.run", "check.verdicts", "check.examples", "check.seed", "check.addExamples", "check.calibrate"],
     docs: { entry: "docs/index.md", title: "Verify" },
   },
 };

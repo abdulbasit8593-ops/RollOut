@@ -1,7 +1,7 @@
 /**
  * The verify plugin's skeleton (scaffolded, then filled): the manifest the
  * kernel parser accepts — namespace `check`, no tab — and an activation that
- * contributes nothing yet and returns a no-op disposer.
+ * registers its check.* commands and returns a no-op disposer.
  */
 import { describe, it, expect } from "vitest";
 import { activate, manifest } from "../src/plugins/verify";
@@ -35,7 +35,7 @@ describe("plugin verify", () => {
     host.register(manifest, activate);
     await host.activateAll();
     expect(host.list()[0].status).toBe("active");
-    expect(bus.listCommands({ namespace: "check" })).toEqual([]); // the checks arrive in a later step
+    expect(bus.listCommands({ namespace: "check" }).map((c) => c.name).sort()).toEqual([...manifest.contributes.commands!].sort());
     await host.deactivate("verify"); // the no-op disposer
     expect(host.list()[0].status).toBe("registered");
   });
