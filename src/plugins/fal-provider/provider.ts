@@ -70,6 +70,7 @@ async function inputOf(req: GenRequest, signal: AbortSignal): Promise<Record<str
   const first = req.frames?.first;
   if (!first) throw new GenApiError(`${entry.label} makes a clip from a first frame and none was given.`, { code: "SPEC_MISSING", detail: "give the clip a first frame" });
   const input: Record<string, unknown> = { prompt: req.prompt, resolution: "720p", aspect_ratio: req.aspect, start_image_url: await refDataUrl(first, signal) };
+  if (entry.wireId.startsWith("alibaba/wan")) input.audio = false; // the quoted price is for a silent clip (the owner's notes list audio false)
   if (req.durationSec !== undefined) input.duration = req.durationSec;
   if (req.frames?.last) input.end_image_url = await refDataUrl(req.frames.last, signal);
   return input;

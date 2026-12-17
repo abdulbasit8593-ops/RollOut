@@ -20,7 +20,9 @@ import { ledger } from "../src/kernel/spend/ledger";
 
 const KEY = "fal-test-key-123456";
 const QUEUE = "https://queue.fal.run";
-const MODEL = "openai/gpt-image-2.6/flare/text-to-image";
+const MODEL = "openai/gpt-image-2.6/flare/edit";
+const WAN = "alibaba/wan-3.0/image-to-video";
+const REF = { handle: { src: "ephemeral", url: "https://ref.test/a.png" } } as const;
 const ROOT = "openai/gpt-image-2.6"; // fal's status / result / cancel root: the first two segments
 
 interface Call {
@@ -38,6 +40,8 @@ function fakeFal(o: { statuses?: string[]; submitStatus?: number } = {}) {
   const f = async (input: string, init: RequestInit = {}): Promise<Response> => {
     const headers = (init.headers ?? {}) as Record<string, string>;
     calls.push({ method: init.method ?? "GET", url: input, auth: headers.Authorization ?? null, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
+    if (input === "https://ref.test/a.png") return new Response(new Uint8Array([9, 9]), { headers: { "content-type": "image/png" } });
+    if (input === `${QUEUE}/${WAN}`) return json({ request_id: "req-1", status_url: `${QUEUE}/${ROOT}/requests/req-1/status`, response_url: `${QUEUE}/${ROOT}/requests/req-1`, cancel_url: `${QUEUE}/${ROOT}/requests/req-1/cancel` });
     if (input === `${QUEUE}/${MODEL}`) {
       if (o.submitStatus) return json({ detail: "Invalid key" }, o.submitStatus);
       return json({ request_id: "req-1", status_url: `${QUEUE}/${ROOT}/requests/req-1/status`, response_url: `${QUEUE}/${ROOT}/requests/req-1`, cancel_url: `${QUEUE}/${ROOT}/requests/req-1/cancel` });
@@ -51,7 +55,7 @@ function fakeFal(o: { statuses?: string[]; submitStatus?: number } = {}) {
   return { f, calls };
 }
 
-const request = (extra: Partial<GenRequest> = {}): GenRequest => ({ kind: "image", modelId: "gpt-image-text", prompt: "a red cup on a table", aspect: "9:16", refs: [], count: 1, extras: {}, ...extra });
+const request = (extra: Partial<GenRequest> = {}): GenRequest => ({ kind: "image", modelId: "gpt-image-edit", prompt: "a red cup on a table", aspect: "9:16", refs: [REF], count: 1, extras: {}, ...extra });
 
 async function armed(opts: { key?: string | null } = {}) {
   const hub = createEventHub();
@@ -101,7 +105,7 @@ describe("fal provider", () => {
     expect(batch.items[0].width).toBe(1088);
     expect(progress.some((n) => n?.includes("queue"))).toBe(true);
     // the wire: the key only in the header of the queue host; the media host is asked with no key
-    const submit = fal.calls[0];
+    const submit = fal.calls.find((c) => c.method === "POST")!;
     expect(submit).toMatchObject({ method: "POST", url: `${QUEUE}/${MODEL}`, auth: `Key ${KEY}` });
     expect(submit.body).toMatchObject({ prompt: "a red cup on a table", num_images: 1, image_size: { width: 1088, height: 1920 } });
     expect(fal.calls.find((c) => c.url.startsWith("https://v3.fal.media"))?.auth).toBeNull();
@@ -117,7 +121,7 @@ describe("fal provider", () => {
     const q = quoteFor("fal", "wan-3-video", { count: 1, seconds: 6, kind: "video" });
     expect(q.unit).toBe("usd");
     expect(q.amount).toBeCloseTo(0.3, 5);
-    expect(quoteFor("fal", "gpt-image-text", { count: 1, kind: "image" }).amount).toBeNull();
+    expect(quoteFor("fal", "gpt-image-edit", { count: 1, kind: "image" }).amount).toBeNull();
     expect(provider.dedupesRequestKey).toBeUndefined();
     expect(provider.balance).toBeUndefined();
   });
@@ -158,6 +162,22 @@ describe("fal provider", () => {
     expect(await provider.lookup!({ requestKey: "k", jobId: null }, signal)).toEqual({ found: "unknown" });
     // a job fal does not know (after a restart the status url is derived from the id): not found
     expect(await provider.lookup!({ requestKey: "k", jobId: `${MODEL}|gone` }, signal)).toEqual({ found: false });
+  });
+
+  it("a Wan request asks for a silent 720p clip (the price quoted is for that), and a still with no reference sends nothing", async () => {
+    await armed();
+    const fal = fakeFal();
+    disposeFetch = useFalFetch(fal.f);
+    const provider = getGenerationProvider("fal")!;
+    const signal = new AbortController().signal;
+    await provider.submit({ kind: "video", modelId: "wan-3-video", prompt: "the cup turns", aspect: "9:16", durationSec: 4, refs: [], frames: { first: REF }, count: 1, extras: {} }, signal);
+    const wan = fal.calls.find((c) => c.url === `${QUEUE}/${WAN}`);
+    expect(wan?.body).toMatchObject({ audio: false, resolution: "720p", aspect_ratio: "9:16", duration: 4 });
+    const before = fal.calls.length;
+    const e = (await provider.submit(request({ refs: [] }), signal).catch((x: unknown) => x)) as GenApiError;
+    expect(e).toBeInstanceOf(GenApiError);
+    expect(fal.calls.length).toBe(before); // refused before any call
+    expect(provider.models.map((m) => m.wireId)).not.toContain("openai/gpt-image-2.6/flare/text-to-image");
   });
 
   it("account is the label setting, or null", async () => {

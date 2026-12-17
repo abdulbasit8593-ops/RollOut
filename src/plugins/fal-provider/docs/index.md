@@ -24,7 +24,7 @@ What we want from it: a second way to make a take, with a price in US dollars th
 | --- | --- |
 | Settings | `enabled` (boolean, default off), `accountLabel` (string, default empty — a name you recognise, shown in the spend records), `apiKey` ("fal key", a secret: it goes to the keychain through `secrets.set`; the Settings form's secret field is the "Set the fal key" action) |
 | Provider | `fal`, registered `neverActive` only while `enabled` is on: reached by a plan that names it, never the canvas's active provider. Turning `enabled` off removes it at once |
-| Models | `gpt-image-text` (stills from words), `gpt-image-edit` (stills from 1 to 16 reference pictures), `kling-v4-video` ($0.157 a second), `wan-3-video` ($0.05 a second) — prices are the owner's notes of 2026-12; a model with no price (the two stills: fal counts them in tokens) can only be run by a person after a quote that says "not known" |
+| Models | `gpt-image-edit` (`openai/gpt-image-2.6/flare/edit`) and `gpt-image-2-edit` (`openai/gpt-image-2/edit`, for edits that fix text): stills from 1 to 16 reference pictures, `kling-v4-video` ($0.157 a second), `wan-3-video` ($0.05 a second) — prices are the owner's notes of 2026-12; a model with no price (the two stills: fal counts them in tokens) can only be run by a person after a quote that says "not known" |
 | Commands, tabs | none |
 
 ## How it works
@@ -55,5 +55,6 @@ All HTTP lives in `http.ts`. Every call takes the signal. A key never appears in
 
 ## Trip-ups
 
-- A still model that needs references (`gpt-image-edit`) refuses a request with none, and a video model refuses a request with no first frame, both before anything is sent.
+- Only endpoint ids in the owner's notes are used; there is no text-only still model. A still model needs references and refuses a request with none, and a video model refuses a request with no first frame, both before anything is sent.
+- The request field names are taken from the owner's notes and fal's usual shapes and still need the owner's first live test: `prompt`, `image_size` (a custom width and height), `quality`, `num_images`, `image_urls` (stills); `start_image_url`, `end_image_url`, `duration`, `resolution`, `aspect_ratio` and, for Wan, `audio: false` (videos). Wan is always asked for a silent clip because its quoted price is for one.
 - fal's status, result and cancel addresses use the first two segments of the model path; the addresses fal names in its answer to a submit are preferred while the app runs.
