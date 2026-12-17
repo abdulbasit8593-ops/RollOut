@@ -10,10 +10,11 @@
  * handle) and what the check did not look at.
  */
 import { useMemo } from "react";
-import type { CheckAnswer, Verdict } from "../../../kernel/protocol/harness";
+import type { CheckAnswer, Take, Verdict } from "../../../kernel/protocol/harness";
 import { useMediaUrl } from "../../../media/useMediaUrl";
 import { chipsOf, PART_LABEL, ROW_TEMPLATE, type Selection, type SlotRow } from "./derive";
 import { closePopover, openPopover, useStoryboard } from "./storyboardStore";
+import { verdictOfTake } from "../verdicts";
 
 export const ANSWER_GLYPH: Record<CheckAnswer, string> = { PASS: "✓", FAIL: "✗", UNSURE: "?", NOT_CHECKED: "–" };
 export const ANSWER_WORD: Record<CheckAnswer, string> = { PASS: "passed", FAIL: "failed", UNSURE: "unsure", NOT_CHECKED: "not checked" };
@@ -61,9 +62,10 @@ function EvidenceLine({ e }: { e: Verdict["evidence"][number] }) {
   );
 }
 
-function latestVerdict(verdicts: readonly Verdict[] | null, takeId: string, checkId: string): Verdict | null {
+/** the latest verdict of a check on a take — never one on another file than the take's own copy (verdicts.ts) */
+function latestVerdict(verdicts: readonly Verdict[] | null, take: Take | undefined, takeId: string, checkId: string): Verdict | null {
   let hit: Verdict | null = null;
-  for (const v of verdicts ?? []) if (v.takeId === takeId && v.checkId === checkId && !v.exampleId && (!hit || v.at >= hit.at)) hit = v;
+  for (const v of verdicts ?? []) if (v.takeId === takeId && v.checkId === checkId && !v.exampleId && verdictOfTake(v, take) && (!hit || v.at >= hit.at)) hit = v;
   return hit;
 }
 
@@ -73,7 +75,8 @@ const POP_W = 360;
 export function CheckPopoverView() {
   const pop = useStoryboard((s) => s.popover);
   const verdicts = useStoryboard((s) => s.verdicts);
-  const v = useMemo(() => (pop ? latestVerdict(verdicts, pop.takeId, pop.checkId) : null), [pop, verdicts]);
+  const takes = useStoryboard((s) => s.takes);
+  const v = useMemo(() => (pop ? latestVerdict(verdicts, takes.find((t) => t.id === pop.takeId), pop.takeId, pop.checkId) : null), [pop, verdicts, takes]);
   if (!pop) return null;
   const answer: CheckAnswer = v?.answer ?? "NOT_CHECKED";
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;

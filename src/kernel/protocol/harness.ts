@@ -212,6 +212,7 @@ export const VerdictSchema = z.object({
   at: z.number(),
   runId: z.string().optional(),
   exampleId: z.string().optional().describe("set when the verdict is on a known example, not a real take"),
+  subjectPath: z.string().optional().describe("the file the check looked at (the subject's path); a verdict on a file that is not the take's own copy never stands for the take"),
 });
 export type Verdict = z.infer<typeof VerdictSchema>;
 export const CheckExpectSchema = z.object({
