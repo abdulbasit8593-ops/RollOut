@@ -111,7 +111,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
         limit: z.number().int().min(1).max(500).default(100).describe("at most this many items"),
         offset: z.number().int().min(0).default(0).describe("skip this many (paging)"),
       }),
-      result: z.object({ items: z.array(ItemViewSchema), total: z.number().describe("matching items before limit / offset"), roots: z.array(RootView) }),
+      result: z.object({ items: z.array(ItemViewSchema), total: z.number().describe("matching items before limit / offset"), returned: z.number().describe("items in this answer"), offset: z.number(), next: z.object({ offset: z.number(), limit: z.number() }).nullable().describe("pass these to get the rest; null = nothing left"), roots: z.array(RootView) }),
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
@@ -130,9 +130,14 @@ export function registerLibraryCommands(ctx: PluginContext): void {
         minStars: minStars as Stars,
         sort,
       });
+      const page = hits.slice(offset, offset + limit);
+      const end = Math.min(offset, hits.length) + page.length;
       return {
-        items: hits.slice(offset, offset + limit).map((it) => itemView(it, st.roots)),
+        items: page.map((it) => itemView(it, st.roots)),
         total: hits.length,
+        returned: page.length,
+        offset,
+        next: end < hits.length ? { offset: end, limit } : null,
         roots: st.roots.map((r) => ({ id: r.id, name: r.name, kind: r.kind ?? "fs", path: r.path, ...(r.projectId ? { projectId: r.projectId } : {}) })),
       };
     },

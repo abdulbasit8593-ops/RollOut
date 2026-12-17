@@ -69,6 +69,7 @@ export const CompactNodeSchema = z
     lastRun: LastRunSchema.optional().describe("the node's last recorded run outcome (status, when, error text for a failure, note, resultNodeId)"),
     mediaReady: z.boolean().optional().describe("media cards only: the media is usable (it names its bytes, its metadata is read, it is not broken) — wait on this, not on a status word"),
     data: z.record(z.string().describe("field"), z.unknown().describe("value")).describe("whitelisted data fields for the node type"),
+    omittedKeys: z.array(z.string().describe("a data key")).optional().describe("the data keys this node has that `data` does not show (names only, never values)"),
   })
   .describe("one node, compact");
 
@@ -92,6 +93,7 @@ export const CompactGraphSchema = z
       .describe("camera"),
     nodes: z.array(CompactNodeSchema).describe("nodes"),
     edges: z.array(CompactEdgeSchema).describe("edges"),
+    note: z.string().optional().describe("what the view leaves out (see each node's omittedKeys)"),
   })
   .describe("the compact agent view of the open canvas");
 export type CompactGraph = z.infer<typeof CompactGraphSchema>;

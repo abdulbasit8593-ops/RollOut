@@ -13,7 +13,7 @@ import { channelOf, term, termLog } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { isTauri } from "../platform/platform";
 
-import type { AgentToolDeps } from "./tools";
+import type { AgentActionEntry, AgentToolDeps } from "./tools";
 import { buildAgentTools } from "./tools";
 
 let started = false;
@@ -26,11 +26,14 @@ export async function startAgentBridge(): Promise<void> {
   const deps: AgentToolDeps = {
     getSnapshot: () => kernel.getSnapshot(),
     getRuns: () => kernel.getRuns(),
+    // the durable record (2,000 per project) — imported lazily so a Node test never opens IDB
+    runHistory: async () => (await import("../state/historyWiring")).history.tailRuns(useProjects.getState().activeId, 2000),
     // The only mutation door — source "agent" is what the ⚡ badge keys off.
     dispatch: (name, params, opts) => kernel.dispatch(name, params, opts),
     listCommands: () => commandBus.listCommands(), // unfiltered: the tools tell "unknown" from "forbidden"
     projectOpen: () => useProjects.getState().activeId !== null,
     actionLog: () => commandBus.actionLog.entries(),
+    actionHistory: async () => (await (await import("../state/historyWiring")).history.tailActions(useProjects.getState().activeId, 2000)) as AgentActionEntry[],
     terminal: () =>
       termLog.entries().map((e) => ({
         time: e.time,
@@ -39,6 +42,7 @@ export async function startAgentBridge(): Promise<void> {
         text: e.text,
         ...(e.detail ? { detail: e.detail } : {}),
         pluginId: channelOf(e),
+        id: e.id,
       })),
     docs: () => {
       const st = getDocsHub();

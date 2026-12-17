@@ -361,7 +361,7 @@ The consumers on the page:
    gateway.rs       the oneshot resolves → call_result(v) → {jsonrpc, id, result:{content:[…], isError?}}
 ```
 
-[agent/wiring.ts](../../src/agent/wiring.ts) is where the injected transport ([agentBridge.ts](../../src/platform/agentBridge.ts)) meets the pure router ([kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts)) and the fourteen tools ([agent/tools.ts](../../src/agent/tools.ts)). It is the boot step right after `initApp`, so tools see a booted app, and it logs each call to the Terminal as *name, outcome, duration* only — never params, never the token. The `get_terminal` tool reads the Terminal's log service (`termLog`), and the `undo` tool dispatches `history.undo`, which follows the user's active key surface. Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx)) shows the token, a ready `claude mcp add` snippet and the Check button. The handbook page [agent-gateway.md](../handbook/agent-gateway.md) lists the tools.
+[agent/wiring.ts](../../src/agent/wiring.ts) is where the injected transport ([agentBridge.ts](../../src/platform/agentBridge.ts)) meets the pure router ([kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts)) and the fifteen tools ([agent/tools.ts](../../src/agent/tools.ts)). It is the boot step right after `initApp`, so tools see a booted app, and it logs each call to the Terminal as *name, outcome, duration* only — never params, never the token. The `get_terminal` tool reads the Terminal's log service (`termLog`), and the `undo` tool dispatches `history.undo`, which follows the user's active key surface. Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx)) shows the token, a ready `claude mcp add` snippet and the Check button. The handbook page [agent-gateway.md](../handbook/agent-gateway.md) lists the tools.
 
 ### The rest of the platform seam
 
@@ -557,7 +557,7 @@ Two more page-side doors sit outside `platform.ts` by design: [settingsWiring.ts
 | [src/worker/workersStore.ts](../../src/worker/workersStore.ts) | The Processes Workers table feed. |
 | [src/kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) | The pure agent router: one response per request, the 25 s cut-off, `NO_PROJECT`. |
 | [src/agent/wiring.ts](../../src/agent/wiring.ts) | `startAgentBridge`: transport + tools + the terminal log line. |
-| [src/agent/tools.ts](../../src/agent/tools.ts) | The fourteen tools. |
+| [src/agent/tools.ts](../../src/agent/tools.ts) | The fifteen tools. |
 | [src/plugins/settings/AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx) | Settings → Agent: token, snippet, Check gateway. |
 | [src/plugins/processes/ProcessesView.tsx](../../src/plugins/processes/ProcessesView.tsx) | The Workers section with Kill; the run rows ("Queued · N ahead") through `runStatusPresentation`. |
 | [src/commands/defs/worker.ts](../../src/commands/defs/worker.ts) | `worker.kill`. |

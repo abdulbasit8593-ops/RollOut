@@ -6,7 +6,7 @@ B-Roll Canvas can be driven by a program instead of a person. An *agent* (an AI 
 
 The goal is three-fold. An agent should be able to **operate** the app (add cards, set prompts, run generators, cut a timeline). It should be able to **diagnose** it (read the Terminal, the action log, the performance sampler, the docs). And it should never be able to do something the user could not see or undo. Underneath all three: an agent sees the same truth the user sees — a card's status exactly as its pill shows it, derived from the card's run and its recorded outcome, never a raw word out of the card's data.
 
-The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1` (your own computer only) that speaks *MCP* — the Model Context Protocol, a standard way for an AI tool to discover and call another program's *tools*. The server lives in the Rust process ([gateway.rs](../../src-tauri/src/gateway.rs)) and answers nothing itself: it forwards every call into the app window as a Tauri event and waits for the answer. Inside the window a pure *router* ([bridge.ts](../../src/kernel/agent/bridge.ts)) finds the tool and runs it; the fourteen tools ([tools.ts](../../src/agent/tools.ts)) either read kernel state directly or dispatch a command with `source: "agent"`, which is what makes the ⚡ badge appear in the Terminal. Every route except `GET /health` needs a *bearer token* that is freshly generated on each launch and shown in exactly one place, Settings → Agent. Two more pieces complete the picture: *recipes* (saved command sequences an agent or a person can replay) and the *action log* (the record of every command the bus ran, in memory and on disk).
+The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1` (your own computer only) that speaks *MCP* — the Model Context Protocol, a standard way for an AI tool to discover and call another program's *tools*. The server lives in the Rust process ([gateway.rs](../../src-tauri/src/gateway.rs)) and answers nothing itself: it forwards every call into the app window as a Tauri event and waits for the answer. Inside the window a pure *router* ([bridge.ts](../../src/kernel/agent/bridge.ts)) finds the tool and runs it; the fifteen tools ([tools.ts](../../src/agent/tools.ts)) either read kernel state directly or dispatch a command with `source: "agent"`, which is what makes the ⚡ badge appear in the Terminal. Every route except `GET /health` needs a *bearer token* that is freshly generated on each launch and shown in exactly one place, Settings → Agent. Two more pieces complete the picture: *recipes* (saved command sequences an agent or a person can replay) and the *action log* (the record of every command the bus ran, in memory and on disk).
 
 ## Words you need
 
@@ -67,7 +67,7 @@ The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1
                                                                             25 s timer, tool.run(params)
                                                                                    │
                                                                                    ▼
-                                                                          agent/tools.ts  (the 14 tools)
+                                                                          agent/tools.ts  (the 15 tools)
                                                                             reads  → kernel.getSnapshot(), stores
                                                                             writes → kernel.dispatch(name, params,
                                                                                        { source: "agent" })
@@ -112,26 +112,27 @@ Two more invokes serve Settings: `get_agent_info` returns `{ running, port, toke
 
 `respond` runs at most once per request, wraps the transport call in a promise so a rejected invoke (the window is closing) never becomes an unhandled rejection, and calls the log hook inside a try — a throwing logger must not break the listener. `stop()` sets a flag, unsubscribes and sweeps every timer: a request that still reaches the handler is dropped, and an in-flight tool finishing later answers nothing.
 
-### The fourteen tools
+### The fifteen tools
 
 Every tool below is guarded (needs an open project) except `get_state`, `list_commands`, `describe_command` and `dispatch`. `dispatch` is unguarded so that an agent can OPEN a project: with no project open it runs only a command whose `availableWhen` is `always` (`project.list`, `project.create`, `project.enter`, the `system.*` reads) and answers `NO_PROJECT` for the rest — the bridge's blanket guard once refused `dispatch project.enter`, the very command its own advice named. Reads leave no trace in the action log; the three mutating tools go through the bus with `source: "agent"`.
 
 | Tool | Params | Returns | Errors beyond `NO_PROJECT` |
 | --- | --- | --- | --- |
-| `get_state` | — | `{ snapshot, recentErrors }` — the kernel snapshot (project, compact graph with derived card status, active run views, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log. **Never guarded — call it first.** | — |
-| `get_graph` | — | `{ graph }` — the snapshot's compact graph: nodes with whitelisted data plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady`; edges with ids; or `null` when no canvas is open. | — |
-| `list_commands` | — | `{ commands }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability). Never guarded. | — |
+| `get_state` | — | `{ snapshot, recentErrors, recentErrorsTotal, note }` — the kernel snapshot (project, compact graph with derived card status, active run views, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log; `recentErrorsTotal` counts every failure in the ring and the note points to `get_action_log`. **Never guarded — call it first.** | — |
+| `get_graph` | — | `{ graph }` — the snapshot's compact graph: nodes with whitelisted data plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady`; edges with ids; or `null` when no canvas is open. Each node carries `omittedKeys` (the data keys the view leaves out, names only) and the graph a `note` saying so. | — |
+| `list_commands` | `namespace?`, `offset?`, `limit?`, `brief?` | `{ commands, total, returned, offset, next }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability); no `limit` = every command; `brief: true` drops the schemas. Never guarded. | `BAD_PARAMS` |
 | `describe_command` | `name` | That one descriptor. Never guarded. | `NOT_FOUND` (no such command), `FORBIDDEN` (exists but hidden) |
 | `dispatch` | `name`, `params?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }`. With no project open only an `availableWhen: "always"` command runs. | `UNKNOWN_COMMAND`, `FORBIDDEN`, `NO_PROJECT` (a non-`always` command on the gate); inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
 | `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types, connection rules — filtered by a case-insensitive substring. | — |
-| `get_runs` | — | `{ active, recent }` — run views of the live runs (queued and running, with `nodeIds`, `lane`, `verb`, `ahead`, progress, flags) and the ring of finished ones (up to 100). | — |
+| `get_runs` | `scope?` (`active` / `recent` / `history`), `offset?`, `limit?` | `{ active, recent }` (each a page) with no scope, else `{ scope, runs }` — run views of the live runs (queued and running, with `nodeIds`, `lane`, `verb`, `ahead`, progress, flags), the ring of finished ones (100) or the durable history of the open project (2,000, newest first). | `BAD_PARAMS` |
 | `cancel_run` | `runId` | The result of `run.cancel { runId }`. A card's run is reached by card id through `dispatch run.cancel { nodeId }`. | as `dispatch` |
-| `get_terminal` | `level?`, `limit?` (≤ 600), `pluginId?` | `{ lines }` — `{ time, level, tag, text, detail?, pluginId }`, newest last; `pluginId: "core"` is the kernel. | `BAD_PARAMS` |
-| `get_action_log` | `limit?` (≤ 200) | `{ entries }` — `{ name, source, ok, ts, durationMs, params, error?, pluginId?, snapshotted? }`, newest last. | `BAD_PARAMS` |
+| `get_terminal` | `level?`, `limit?` (≤ 600), `offset?`, `pluginId?` | `{ lines, dropped? }` — `lines` a page of `{ time, level, tag, text, detail?, pluginId }`, newest last, `offset` counting back from the newest; `pluginId: "core"` is the kernel; `dropped` = lines the 2,500-line ring evicted. | `BAD_PARAMS` |
+| `get_action_log` | `source?` (`ring` / `history`), `limit?` (≤ 500), `offset?` | `{ entries, note }` — `entries` a page of `{ name, source, ok, ts, durationMs, params, error?, pluginId?, snapshotted? }`, newest last; `history` is the durable tail (2,000); the note says params were summarised when recorded. | `BAD_PARAMS` |
 | `undo` | — | The result of `history.undo {}` — `{ applied, provider }`: one step back on the active surface (the panel the user clicked last — the canvas, the strip under it, the Studio timeline), else the shown tab's history; `provider` names the history that answered. | as `dispatch` |
-| `docs_list` | — | `{ groups, docs }` — every indexed document (handbook + enabled plugin docs) without bodies. | — |
-| `docs_get` | `id` | One document with its full markdown `body`. | `NOT_FOUND` |
-| `docs_search` | `query`, `limit?` | `{ hits }` — scored over titles, descriptions, headings and bodies. | `BAD_PARAMS` |
+| `docs_list` | `offset?`, `limit?` | `{ groups, docs }` — `docs` a page of indexed documents (handbook + enabled plugin docs) with `bytes` and no page text. | — |
+| `docs_get` | `id`, `raw?` | One document with its markdown `body` once; `raw: true` adds `markdown` (frontmatter included). | `NOT_FOUND` |
+| `docs_search` | `query`, `offset?`, `limit?` (1..50) | `{ hits }` — a page, scored over titles, descriptions, headings and bodies; `total` counts every match. | `BAD_PARAMS` |
+| `briefing` | `planId?`, `stage?` | What the registered briefing source answers (the production plugin's: state, rules in scope, budget, what waits for a person). A read; it never reaches the bus. | `NOT_AVAILABLE` (no source: the production plugin is off) |
 
 Two distinctions matter for a small model retrying: `dispatch` answers `UNKNOWN_COMMAND` for a typo and `FORBIDDEN` for a real command that is not agent-visible; `describe_command` answers `NOT_FOUND` and `FORBIDDEN` the same way. Both are decided from the bus's *unfiltered* command list, which is why the wiring hands it in unfiltered.
 
@@ -184,7 +185,7 @@ Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.t
 claude mcp add --transport http broll-canvas http://127.0.0.1:8517/mcp --header "Authorization: Bearer <token>"
 ```
 
-Run it in any terminal, then type `/mcp` inside Claude Code to see the server connected and its fourteen tools listed. The token rotates every launch, so the command is re-copied per session.
+Run it in any terminal, then type `/mcp` inside Claude Code to see the server connected and its fifteen tools listed. The token rotates every launch, so the command is re-copied per session.
 
 curl needs no MCP client — `/rpc` is plain JSON:
 
@@ -267,7 +268,7 @@ Three readers render it live:
 
 **Persistence.** The history service ([history.ts](../../src/kernel/services/history.ts), wired once in [historyWiring.ts](../../src/state/historyWiring.ts)) subscribes to the log. New entries go into a buffer that flushes once per 500 ms debounce window (the autosave cadence) onto one serialized write chain whose errors are swallowed into a console warning — dispatch never waits on IndexedDB, and a failing history never breaks the app. Entries land in the `actionHistory` store of `broll-kernel` ([historyIdb.ts](../../src/kernel/services/historyIdb.ts)) under the key `${16-digit ts}:${id}`, so plain key order *is* time order: "newest first" is a backwards cursor and the FIFO trim to `HISTORY_CAP = 2000` a forwards one, never a 2000-row `getAll`. The service tracks the ring by entry *identity* (`lastId`), not length — a ring's length pins at 200, so a length delta would stop persisting there. `tailActions(projectId, limit)` filters by the entry's `ctx.projectId`, which is what "per project" means. A log `clear()` discards the pending buffer, and the factory reset flushes then stops the service, so nothing re-creates the database mid-delete.
 
-Nothing reads `tailActions`: the Actions chip and `get_action_log` read the live ring of 200. The durable tail exists so the guarantee "the action log survives a restart" is true; a reader over it is unbuilt.
+The Actions chip reads the live ring of 200; `get_action_log { source: "history" }` reads `tailActions` (up to 2,000 per project), and `get_runs { scope: "history" }` reads `tailRuns` the same way.
 
 ### What an agent reads to diagnose
 
@@ -444,11 +445,16 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | The compact graph carries each card's DERIVED `status`, `lastRun` and `mediaReady` beside its data, resolved like the card's pill; `status` appears only on types that show one or cards that ran. | An agent must see what the user's pill shows; node data holds no status word to leak, so the derived fields are the only truth; generators and notes stay compact. | Whitelisting a stored status word; `status: idle` on every node. |
 | An agent waits on `mediaReady` (or `status`), never on a ready word. | Usable media is a fact — a handle, metadata read, not broken — not a word anyone writes. | A compatibility `status: "ready"` field in the data. |
 | `get_runs` hands out run views with `nodeIds`, `lane`, `verb` and, while queued, `ahead`. | An agent can find a card's run and see why it waits ("1 ahead" behind a busy worker) without a second call. | A bare status per run. |
-| `get_terminal` caps at 600 lines and filters by level and `pluginId` via `channelOf`; `get_action_log` caps at 200. | Bounded answers fit the timeout and an MCP payload; the ring holds 200 anyway. | Unbounded reads. |
+| `get_terminal` filters by level and `pluginId` via `channelOf`; every list tool pages (`get_terminal` 600 a page, `get_action_log` 500, `get_runs` 500, `docs_list` 500, `docs_search` 50). | Bounded pages fit the timeout and an MCP payload; the page says what it left out, so nothing is cut silently. | Unbounded reads; a silent `slice`. |
+| Every list answer says `total`, `returned` and `next` (a page, `src/agent/paging.ts`); a log's `offset` counts back from the newest line. | An agent that gets 100 of 3,000 must know it, and how to get the rest (FR-AGT-06); a log is read newest-first, so older pages are `next`. | A bare array capped at a number the agent cannot see. |
+| `get_runs` and `get_action_log` take a `scope` / `source` of `history` that reads the durable tail through `AgentToolDeps`. | The rings (100 runs, 200 actions) are not all the app remembers; the history is persisted per project and had no reader. | Raising the ring sizes. |
+| `docs_list` carries `bytes`, never a page body; `docs_get` returns the page once (`raw: true` for the frontmatter too). | 300 pages of 10 KB each would be 3 MB of answer for a catalogue. | Sending `markdown` and `body` both. |
+| The compact graph names the data keys it leaves out (`omittedKeys`, names only). | A whitelist that hides a key silently makes an agent think it is not there. | Showing the values; a per-type opt-in. |
+| `briefing` answers from a source the production plugin registers (`registerBriefingSource`); none = `NOT_AVAILABLE`. | The kernel owns the seam, the plan owns the content; the tool stays a read. | The kernel importing the plan. |
 | `undo` dispatches `history.undo {}`, which follows the active surface like Ctrl+Z; the result names the `provider` that answered. | An agent working beside the user undoes what the user's Ctrl+Z would; the Studio timeline and the strip keep their own history; `provider` makes the effect checkable, and `{ surface }` is there for an explicit choice. | Dispatching `canvas.undo` directly; an agent-only undo. |
 | No tool sends key events; the key router has no agent door. | Every key binding answers a command the agent can dispatch with the same validation and log; a synthetic key would depend on which panel the user clicked last. | A key-injection tool. |
 | `cancel_run` dispatches `run.cancel { runId }`; a card's run is cancelled through `dispatch run.cancel { nodeId }`. | One cancellation path, visible in the log with the ⚡ badge; the command reaches a card's run through the registry (card 3 of a ×4 reaches the batch's one run). | Calling the run registry directly; a second tool with two parameter shapes. |
-| Tool dependencies arrive as `AgentToolDeps`. | Tests drive the fourteen tools with plain objects; the real interfaces assign structurally. | Importing the singletons inside `tools.ts`. |
+| Tool dependencies arrive as `AgentToolDeps`. | Tests drive the fifteen tools with plain objects; the real interfaces assign structurally. | Importing the singletons inside `tools.ts`. |
 | The tool descriptions are written for a model: what it returns and what to call first. | The description is the agent's only manual before `docs_search`. | Terse names. |
 
 ### Recipes
@@ -481,7 +487,7 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | Keys are `${16-digit ts}:${id}` so key order is time order. | Newest-first is a backwards cursor and the trim a forwards one — never a 2000-row `getAll`. | Auto-increment keys plus a timestamp index. |
 | Persistence tracks the ring by entry identity, not length. | The ring's length pins at 200, so a length delta would stop persisting at the 200th command. | Length tracking. |
 | A `clear()` discards the pending buffer; the factory reset flushes then stops the service. | No ghosts re-persisted after the delete; the reset's own success entry must not re-create the database. | Letting the buffer drain. |
-| The persisted tail has no reader; the Actions chip and `get_action_log` read the live ring. | The live ring answers every present question; a history reader is unbuilt work. | Loading 2000 rows into a panel. |
+| The persisted tail is read by the agent tools (`get_action_log` / `get_runs` with `history`); the Actions chip reads the live ring. | The live ring answers every present question in the panel; an agent asks about the past. | Loading 2000 rows into a panel. |
 | Agent entries wear the ⚡ badge in the Actions chip and the Processes tail, in the `--warn` colour. | The user must always see what an agent did, at a glance. | A plain `agent` label in the command's colour. |
 
 ### Security
@@ -526,7 +532,9 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml) | `axum`, `tokio`, `uuid` — the gateway's crates. |
 | [src/platform/agentBridge.ts](../../src/platform/agentBridge.ts) | `createTauriAgentTransport` (`listen` + `invoke`), `getAgentInfo`, `agentSelftest` — the only agent file that imports `@tauri-apps`. |
 | [src/kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) | `createAgentBridge` — the pure router; `AgentRequest`, `AgentResponseBody`, `AgentTransport`, `AgentTool` types. |
-| [src/agent/tools.ts](../../src/agent/tools.ts) | `buildAgentTools(deps)` — the fourteen tools and `AgentToolDeps`. |
+| [src/agent/tools.ts](../../src/agent/tools.ts) | `buildAgentTools(deps)` — the fifteen tools and `AgentToolDeps`. |
+| [src/agent/paging.ts](../../src/agent/paging.ts) | `pageOf` / `tailPageOf` — the page every list answer is built with. |
+| [src/kernel/agent/briefing.ts](../../src/kernel/agent/briefing.ts) | `registerBriefingSource` / `getBriefingSource` — the seam behind the `briefing` tool. |
 | [src/agent/wiring.ts](../../src/agent/wiring.ts) | `startAgentBridge` — binds the real kernel, stores and transport; the Terminal log hook. |
 | [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) | The boot steps; `agent bridge` runs following `app`. |
 | [src/kernel/kernel.ts](../../src/kernel/kernel.ts) | `KernelSnapshot` and `getSnapshot()` — what `get_state` returns. |
@@ -563,7 +571,8 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | [docs/handbook/agent-gateway.md](../handbook/agent-gateway.md) | The user-facing page: connecting, the tools, recipes, security. |
 | [docs/handbook/command-catalog.md](../handbook/command-catalog.md) | Every command with its Agent column. |
 | [docs/handbook/commands.md](../handbook/commands.md) | The `CommandSpec` rules, including when to set `agentVisible: false`. |
-| [tests/agentBridge.test.ts](../../tests/agentBridge.test.ts) | The router, the fourteen tools and the Tauri transport over mocked modules. |
+| [tests/agentBridge.test.ts](../../tests/agentBridge.test.ts) | The router, the fifteen tools and the Tauri transport over mocked modules. |
+| [tests/agentAnswers.test.ts](../../tests/agentAnswers.test.ts) | FR-AGT-06: every list answer says total, returned and next, `next` returns the rest, `docs_list` has no bodies, `get_graph` names omitted keys; FR-KNW-07: the briefing tool. |
 | [tests/recipes.test.ts](../../tests/recipes.test.ts) | Templating, apply / save / delete, the escalation guard, a legacy recipe replaying through aliases. |
 | [tests/actionLog.test.ts](../../tests/actionLog.test.ts) | The ring, the stable reference, `summarizeParams`. |
 | [tests/history.test.ts](../../tests/history.test.ts) | The IDB adapter, the restart gate, the debounce, identity tracking, project scoping. |

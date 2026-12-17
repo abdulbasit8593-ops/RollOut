@@ -43,7 +43,7 @@ describe("graph.get compact view", () => {
     expect(() => assertPayloadSerializable(g)).not.toThrow();
     expect(CompactGraphSchema.safeParse(g).success).toBe(true);
     // the raw status word never rides the view: status is DERIVED (idle — no run, no outcome) and readiness is mediaReady
-    expect(g.nodes[0]).toEqual({ id: "a", type: "asset", position: { x: 1, y: 2 }, width: 170, height: 236, selected: true, displayName: "a.png", status: "idle", mediaReady: true, data: { kind: "image", name: "a.png" } });
+    expect(g.nodes[0]).toEqual({ id: "a", type: "asset", position: { x: 1, y: 2 }, width: 170, height: 236, selected: true, displayName: "a.png", status: "idle", mediaReady: true, data: { kind: "image", name: "a.png" }, omittedKeys: ["status", "path", "posterKey", "secret"] }); // FR-AGT-06: the keys the view leaves out are named, never their values
     expect(g.nodes[1].data).toEqual({ prompt: "p", model: "nano-banana-2", aspect: "9:16", batch: 2, refsCollapsed: true });
     expect(g.nodes[2].data).toEqual({ genId: "g", batchId: "b", runId: "run_1", prompt: "p", model: "nano-banana-2", aspect: "9:16", picked: true, seq: 3, blobKey: "genimg:r" });
     expect(g.nodes[3].data).toEqual({ genId: "g", batchId: "b", runId: "run_2", prompt: "p", videoModel: "veo-3-1", durationSec: 8, mediaDurationSec: 8.04, trim: { inSec: 1, outSec: 4 }, speed: 2, aspect: "9:16", mode: "frames", name: "v" });
