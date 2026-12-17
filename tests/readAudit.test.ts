@@ -2,11 +2,16 @@
  * Reads leave no audit line (the final review's I6, FR-REV-05): a command labelled `risk: "read"` writes no action-log
  * entry, so the durable history and the Terminal's "cmd" narration never see it — the Storyboard's and the briefing's
  * polling cannot push a person's decisions (the trust switch, a spend approval, a gate) out of the history. A FAILED
- * read is still announced (`command.failed`), so the Terminal still warns.
+ * read is still announced (`command.failed`), so the Terminal still warns. The label is enforced where a command is
+ * registered: a spec labelled read that can undo (`undo` other than "none") or change structure (`structural`) is
+ * refused, so a mutating command can never hide its calls behind the label.
  */
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createCommandBus } from "../src/kernel/commands/bus";
+import { KernelError } from "../src/kernel/protocol/errors";
+import type { CommandSpec } from "../src/kernel/protocol/commands";
 import { createEventHub } from "../src/kernel/events/hub";
 import { eventHub } from "../src/kernel/events/hub";
 import { createRunRegistry } from "../src/kernel/runs/runRegistry";
@@ -119,5 +124,32 @@ describe("reads leave no audit line", () => {
     expect(lines.some((l) => l.level === "warn" && l.text.startsWith("plan.get failed"))).toBe(true);
     offBridge();
     history.stop();
+  });
+
+  it("a command labelled read that can undo or change structure is refused at registration", () => {
+    const bus = createCommandBus();
+    const spec = (name: string, over: Partial<CommandSpec>): CommandSpec => ({ name, title: name, description: "test", params: z.object({}), undo: "none", agentVisible: true, risk: "read", ...over });
+    const refusal = (s: CommandSpec): KernelError => {
+      try {
+        bus.registerCommand(s, () => undefined);
+      } catch (e) {
+        return e as KernelError;
+      }
+      throw new Error(`${s.name} registered`);
+    };
+    for (const [name, over, why] of [
+      ["test.readBoundary", { undo: "boundary" }, 'declares undo "boundary"'],
+      ["test.readInternal", { undo: "internal" }, 'declares undo "internal"'],
+      ["test.readStructural", { structural: true }, "is structural"],
+    ] as const) {
+      const e = refusal(spec(name, over));
+      expect(e, name).toBeInstanceOf(KernelError);
+      expect(e.code, name).toBe("BAD_COMMAND");
+      expect(e.message, name).toBe(`"${name}" is labelled read but ${why}: a read changes nothing.`);
+      expect(bus.getSpec(name), name).toBeUndefined();
+    }
+    // a read that only looks registers; so does a mutating command labelled change
+    expect(() => bus.registerCommand(spec("test.readOnly", {}), () => undefined)).not.toThrow();
+    expect(() => bus.registerCommand(spec("test.changeBoundary", { risk: "change", undo: "boundary", structural: true }), () => undefined)).not.toThrow();
   });
 });

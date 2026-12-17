@@ -13,7 +13,8 @@
  *     → optional result parse (BAD_RESULT)
  *     → command.completed / command.failed event on the hub (the Terminal subscribes to failures)
  *     → action log (ring 200) — except a command labelled risk:"read": a read leaves no audit line (no ring entry,
- *       so no durable-history row and no Terminal "cmd" line); a FAILED read still emits command.failed (a warning)
+ *       so no durable-history row and no Terminal "cmd" line); a FAILED read still emits command.failed (a warning).
+ *       registerCommand refuses (BAD_COMMAND) a read that declares an undo other than "none" or is structural
  *
  * Failures are VALUES (CommandResult ok:false), never throws across the bus.
  * DOM-free, store-free: runs unchanged in Node (vitest) and in the webview.
@@ -86,7 +87,7 @@ export interface ListFilter {
 }
 
 export interface CommandBus {
-  /** Throws BAD_COMMAND_NAME / COMMAND_EXISTS at registration time; returns an unregister function. */
+  /** Throws BAD_COMMAND_NAME / COMMAND_EXISTS / BAD_COMMAND (a read that can undo or is structural) at registration time; returns an unregister function. */
   registerCommand<P, R>(spec: CommandSpec<P, R>, handler: CommandHandler<P, R>): () => void;
   /** Never throws. */
   dispatch(name: string, params?: unknown, opts?: DispatchOptions): Promise<CommandResult>;
@@ -166,6 +167,16 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
     },
     registerCommand(spec, handler) {
       assertCommandName(spec.name);
+      // the read label is enforced here: a read leaves no audit line, so a spec that can undo or change structure may
+      // not wear it (its calls would vanish from the action log)
+      if (spec.risk === "read" && (spec.undo !== "none" || spec.structural === true)) {
+        const why = spec.undo !== "none" ? `declares undo "${spec.undo}"` : "is structural";
+        throw new KernelError(
+          "BAD_COMMAND",
+          `"${spec.name}" is labelled read but ${why}: a read changes nothing.`,
+          'A read only looks: register it undo "none" and not structural, or label it risk "change".',
+        );
+      }
       if (registry.has(spec.name)) {
         throw new KernelError(
           "COMMAND_EXISTS",
