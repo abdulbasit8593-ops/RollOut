@@ -36,6 +36,8 @@ export const COUNTERS = [
   "termNotifies",
   /** media jobs queued (src/media/mediaWiring.ts: the app media scheduler counts one per job it creates) */
   "mediaQueued",
+  /** the grade renderer drew a NEW video frame (a draw whose source frame differs from the last one drawn; a redraw of the same frame does not count) */
+  "gradeDraws",
 ] as const;
 export type CounterName = (typeof COUNTERS)[number];
 export type CounterValues = Record<CounterName, number>;

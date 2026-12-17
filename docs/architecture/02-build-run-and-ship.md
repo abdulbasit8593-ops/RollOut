@@ -158,7 +158,7 @@ The scripts under `scripts/` that you run by hand:
 | [scripts/perf/canvas-bench.mjs](../../scripts/perf/canvas-bench.mjs) | The canvas benchmark; `--prod --assert <profile>` measures the release build and judges it (exit 1 on a miss); `--check <file> --assert <profile>` re-judges a stored run. |
 | [scripts/perf/smoke.mjs](../../scripts/perf/smoke.mjs) | The click-level smoke (about 85 s); exit 0 = every required check passed. |
 | [scripts/perf/zoom-glitch.mjs](../../scripts/perf/zoom-glitch.mjs) | The GPU-memory probe for long zoom gestures (about 3 min); the tile manager's out-of-memory signals must stay at 0. |
-| [scripts/perf/grade-fps.mjs](../../scripts/perf/grade-fps.mjs) | The grading frame-rate bench (about 40 s): a graded clip plays in the Inspector of the release build for 10 s; writes `out/grade-fps-<date>.json`; `--assert` needs the median ≥ 0.95 × the screen's refresh rate. |
+| [scripts/perf/grade-fps.mjs](../../scripts/perf/grade-fps.mjs) | The grading frame-rate bench (about 40 s): a graded clip plays in the Inspector of the release build for 10 s; writes `out/grade-fps-<date>.json`; `--assert` needs the page rate ≥ 0.95 × the refresh rate, ≥ 0.98 graded draws per presented video frame and the video's expected frames presented. |
 
 ### The gates
 

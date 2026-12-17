@@ -28,13 +28,15 @@ import { noSpeech } from "../../src/plugins/verify/checks/noSpeech";
 import { lineWords } from "../../src/plugins/verify/checks/lineWords";
 import type { CheckSubject } from "../../src/kernel/protocol/harness";
 
-const ON = process.env.BCV_E1 === "1";
-const KIT = process.env.BCV_E1_KIT ?? "D:/Studio/Projects/elwk41";
+/** Node's `process`, typed here only: a global declaration would let src/ type-check a `process` read too */
+const proc = (globalThis as unknown as { process: { env: Record<string, string | undefined>; stdout: { write(s: string): void } } }).process;
+const ON = proc.env.BCV_E1 === "1";
+const KIT = proc.env.BCV_E1_KIT ?? "D:/Studio/Projects/elwk41";
 const MAIN = "C:/Users/Nimra/Desktop/B Roll Software/New folder";
-const PY = process.env.BCV_E1_PYTHON ?? `${MAIN}/src-tauri/python/.venv/Scripts/python.exe`;
-const OUT = process.env.BCV_E1_OUT ?? `${MAIN}/docs/fyp/evidence/e1-results.json`;
-const N_BROLL = Number(process.env.BCV_E1_BROLL ?? 8);
-const N_LINE = Number(process.env.BCV_E1_LINES ?? 6);
+const PY = proc.env.BCV_E1_PYTHON ?? `${MAIN}/src-tauri/python/.venv/Scripts/python.exe`;
+const OUT = proc.env.BCV_E1_OUT ?? `${MAIN}/docs/fyp/evidence/e1-results.json`;
+const N_BROLL = Number(proc.env.BCV_E1_BROLL ?? 8);
+const N_LINE = Number(proc.env.BCV_E1_LINES ?? 6);
 const WORKER = resolve("src-tauri/python/worker/broll_worker.py");
 
 /** ---- a tiny NDJSON client for the Python worker (the same wire the app speaks) ---- */
@@ -95,7 +97,7 @@ class Worker {
 type Answer = "PASS" | "FAIL" | "UNSURE" | "CANNOT_TELL";
 interface MediaRec { media_id: string; kind: string; section: string; item: string; part: string; file: string; status: string; seconds: number | null; aspect: string | null; width?: number; height?: number }
 
-const say = (what: string, ...r: unknown[]) => process.stdout.write(`[E1] ${what} ${r.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ")}\n`);
+const say = (what: string, ...r: unknown[]) => proc.stdout.write(`[E1] ${what} ${r.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ")}\n`);
 
 describe("E1: do the checks find the faults", () => {
   it.skipIf(!ON)("E1: the checks are measured on seeded faults of real clips", async () => {
@@ -234,6 +236,12 @@ describe("E1: do the checks find the faults", () => {
       tally("lineWords", "added", true, "the take is judged against the line minus its last 3 words (so the take says extra words)", lineClean, await each(lineClips, (c) => wordsOf(c, wordList(c.text).slice(0, -3).join(" "))));
       tally("lineWords", "wrongLine", true, "the take is judged against another line's text", lineClean, await each(lineClips, (c) => wordsOf(c, lineClips[(c.i + 1) % lineClips.length].text)));
 
+      const cleanAnswersOut: Record<string, Record<string, Answer>> = {
+        mediaShape: Object.fromEntries(clean.map((c, i) => [c.b.item, shapeClean[i]])),
+        startFrame: Object.fromEntries(clean.map((c, i) => [c.b.item, startClean[i]])),
+        noSpeech: Object.fromEntries(clean.map((c, i) => [c.b.item, speechClean[i]])),
+        lineWords: Object.fromEntries(lineClips.map((c, i) => [c.l.item, lineClean[i]])),
+      };
       const result = {
         experiment: "E1",
         title: "Do the checks find the faults?",
@@ -247,12 +255,8 @@ describe("E1: do the checks find the faults", () => {
           falseAlarms: "FAIL on the CLEAN copy of the same clips (noSpeech: the clean b-rolls; lineWords: the line clips with their own text)",
           covered: "false when the fault is outside what the check promises to find (reported for honesty, not counted against it)",
         },
-        cleanAnswers: {
-          mediaShape: Object.fromEntries(clean.map((c, i) => [c.b.item, shapeClean[i]])),
-          startFrame: Object.fromEntries(clean.map((c, i) => [c.b.item, startClean[i]])),
-          noSpeech: Object.fromEntries(clean.map((c, i) => [c.b.item, speechClean[i]])),
-          lineWords: Object.fromEntries(lineClips.map((c, i) => [c.l.item, lineClean[i]])),
-        },
+        cleanAnswers: cleanAnswersOut,
+        unexplainedCleanFails: Object.entries(cleanAnswersOut).flatMap(([check, m]) => Object.entries(m).filter(([, a]) => a === "FAIL").map(([item]) => ({ check, item, note: "unexplained clean FAIL (not yet looked at)" }))),
         rows,
       };
       mkdirSync(resolve(OUT, ".."), { recursive: true });

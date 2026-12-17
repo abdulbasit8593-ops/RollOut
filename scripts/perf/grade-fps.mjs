@@ -9,13 +9,17 @@
  *
  *   - the page's frame times (a requestAnimationFrame loop — the same measure as the debug HUD's frame graph:
  *     `PerfSampler.frame` is fed by exactly this loop), folded into fps per second;
- *   - the video's presented frames (`requestVideoFrameCallback`: how many distinct frames reached the screen against
- *     what the clip owes: its own fps x the seconds);
+ *   - the video's presented frames (`requestVideoFrameCallback`) against what the clip owes: its own fps (the decoder's
+ *     totalVideoFrames per media second played) x the media seconds that really passed (a looping clip is fine; a pause is not);
+ *   - the grade renderer's own counter `gradeDraws` (src/debug/perf.ts COUNTERS, read through window.__bcvPerf): one
+ *     per NEW video frame it drew, so graded frames per presented frame is measured, not inferred from the page rate;
  *   - the screen's refresh rate (rAF with nothing playing, 1.5 s before the clip starts).
  *
- * It writes out/grade-fps-<date>[-<n>].json: medianFps and p5Fps (the 5th-percentile of the per-second fps, i.e. the
- * slow tail), refreshHz, the video numbers and whether the graded canvas was really on screen. `--assert` passes
- * when medianFps >= 0.95 x refreshHz (exit 1 otherwise).
+ * It writes out/grade-fps-<local date>[-<n>].json: pageMedianFps / pageP5Fps (the page's rAF rate, per-second fps),
+ * refreshHz, the video numbers, gradedNewFrames, gradedPerPresented and a one-line `claim` stating what was measured.
+ * `--assert` passes only when pageMedianFps >= 0.95 x refreshHz AND gradedPerPresented >= 0.98 AND
+ * videoFramesPresented >= 0.95 x videoFramesExpected (exit 1 otherwise). `--no-grade` is the ungraded baseline (no
+ * gradedPerPresented rule; its file is named -nograde).
  *
  *   node scripts/perf/grade-fps.mjs                    seed, build, measure 10 s (headed, off-screen: real GPU compositing)
  *   node scripts/perf/grade-fps.mjs --assert           ... and judge it
@@ -54,35 +58,47 @@ const PERCENTILE = (xs, p) => {
 };
 const round = (x, d = 2) => (x === null || x === undefined ? null : Math.round(x * 10 ** d) / 10 ** d);
 
-/** the sampler the page runs while the clip plays: rAF deltas + the video's presented frames */
+/** the sampler the page runs while the clip plays: rAF deltas, the video's presented frames (rVFC) and the grade renderer's own counter */
 const SAMPLER = String.raw`(async (seconds) => {
   const vids = [...document.querySelectorAll("video")].filter((v) => !v.closest(".react-flow") && !v.paused && v.readyState >= 2);
   const v = vids[0];
   if (!v) return { error: "no video is playing outside the canvas" };
+  const perf = window.__bcvPerf;
+  if (!perf || !perf.counters.includes("gradeDraws")) return { error: "this build has no gradeDraws counter" };
+  const q0 = v.getVideoPlaybackQuality();
+  const draws0 = perf.totals().gradeDraws;
   const deltas = [];
-  const stamps = [];
-  const media = new Set();
-  let presented = 0, total0 = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : 0, dropped0 = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().droppedVideoFrames : 0;
-  let firstPf = null, lastPf = 0;
+  const times = new Set();
+  let firstPf = null, lastPf = 0, prevMedia = null, mediaAdvanced = 0, wraps = 0;
   let stop = false, last = performance.now();
   const t0 = last;
-  const tick = (now) => { deltas.push(now - last); stamps.push(now - t0); last = now; if (!stop) requestAnimationFrame(tick); };
+  const tick = (now) => { deltas.push(now - last); last = now; if (!stop) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  const onFrame = (_now, md) => { if (firstPf === null) firstPf = md.presentedFrames; lastPf = md.presentedFrames; media.add(md.mediaTime.toFixed(4)); presented++; if (!stop) v.requestVideoFrameCallback(onFrame); };
+  const onFrame = (_now, md) => {
+    if (firstPf === null) firstPf = md.presentedFrames;
+    lastPf = md.presentedFrames;
+    times.add(md.mediaTime.toFixed(4));
+    if (prevMedia !== null) { const d = md.mediaTime - prevMedia; if (d >= 0) mediaAdvanced += d; else wraps++; }
+    prevMedia = md.mediaTime;
+    if (!stop) v.requestVideoFrameCallback(onFrame);
+  };
   v.requestVideoFrameCallback(onFrame);
   await new Promise((r) => setTimeout(r, seconds * 1000));
   stop = true;
-  const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+  const elapsed = (performance.now() - t0) / 1000;
+  const q = v.getVideoPlaybackQuality();
   const canvases = [...document.querySelectorAll("canvas")].filter((c) => !c.closest(".react-flow") && c.getBoundingClientRect().width > 50 && getComputedStyle(c).visibility !== "hidden");
   const gl = canvases.filter((c) => { try { return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } });
   const rect = v.getBoundingClientRect();
   return {
-    deltas, stamps, presented, presentedFrames: firstPf === null ? 0 : lastPf - firstPf + 1,
-    dropped: q ? q.droppedVideoFrames - dropped0 : null, decoded: q ? q.totalVideoFrames - total0 : null, elapsed: (performance.now() - t0) / 1000,
+    deltas, elapsed, presentedFrames: firstPf === null ? 0 : lastPf - firstPf + 1,
+    distinctMediaTimes: times.size, mediaAdvanced, wraps,
+    gradeDraws: perf.totals().gradeDraws - draws0,
+    dropped: q.droppedVideoFrames - q0.droppedVideoFrames, decoded: q.totalVideoFrames - q0.totalVideoFrames,
     videoWidth: v.videoWidth, videoHeight: v.videoHeight, shown: { w: Math.round(rect.width), h: Math.round(rect.height) },
-    duration: v.duration, loop: v.loop, rate: v.playbackRate,
-    glCanvasesOnScreen: gl.length, canvasesOnScreen: canvases.length,
-    hidden: document.hidden,
+    duration: v.duration, loop: v.loop, rate: v.playbackRate, endedAtEnd: v.ended, pausedAtEnd: v.paused,
+    videoVisibility: getComputedStyle(v).visibility, videoOpacity: getComputedStyle(v).opacity,
+    glCanvasesOnScreen: gl.length, canvasesOnScreen: canvases.length, hidden: document.hidden,
   };
 })(`;
 
@@ -167,9 +183,17 @@ async function main() {
     const m = await H.evaluate(`${SAMPLER}${args.seconds})`, (args.seconds + 60) * 1000);
     if (m.error) throw new Error(m.error);
     const perSec = perSecondFps(m.deltas);
-    const sorted = [...m.deltas].sort((a, b) => a - b);
-    const presentedVideoFps = m.presentedFrames / m.elapsed;
-    const decodedVideoFps = m.decoded === null ? null : m.decoded / m.elapsed;
+    const sorted = [...m.deltas].sort((x, y) => x - y);
+    const clipFps = m.decoded / m.mediaAdvanced; // the decoder's own frame count (totalVideoFrames) per media second that passed
+    const expected = clipFps * m.mediaAdvanced * 1; // the frames the clip owes for the media time that really passed
+    const video = {
+      width: m.videoWidth, height: m.videoHeight, shown: m.shown, durationSec: round(m.duration, 2), playbackRate: m.rate,
+      clipFps: round(clipFps, 2), distinctMediaTimesSeen: m.distinctMediaTimes, decodedFrames: m.decoded, mediaSecondsPlayed: round(m.mediaAdvanced, 2),
+      loops: m.wraps, ended: m.endedAtEnd, pausedAtEnd: m.pausedAtEnd,
+      videoFramesExpected: round(expected, 1), videoFramesPresented: m.presentedFrames,
+      presentedPerExpected: round(m.presentedFrames / expected, 4), droppedByDecoder: m.dropped, decoded: m.decoded,
+    };
+    const pageMedianFps = round(PERCENTILE(perSec, 50), 1);
     result = {
       about: "grading frame rate (NFR-PERF-06); see scripts/perf/grade-fps.mjs",
       date: new Date().toISOString(),
@@ -179,25 +203,38 @@ async function main() {
       seconds: args.seconds,
       refreshHz: round(refresh.fps, 1),
       refreshP50FrameMs: refresh.p50FrameMs,
-      medianFps: round(PERCENTILE(perSec, 50), 1),
-      p5Fps: round(PERCENTILE(perSec, 5), 1),
-      perSecondFps: perSec.map((x) => round(x, 1)),
-      frameMs: { p50: round(PERCENTILE(sorted, 50), 2), p95: round(PERCENTILE(sorted, 95), 2), p99: round(PERCENTILE(sorted, 99), 2), max: round(sorted.at(-1), 1), frames: m.deltas.length, over33ms: m.deltas.filter((d) => d > 33).length },
-      video: { width: m.videoWidth, height: m.videoHeight, shown: m.shown, loop: m.loop, playbackRate: m.rate, durationSec: round(m.duration, 2), framesPresented: m.presentedFrames, presentedVideoFps: round(presentedVideoFps, 1), decodedVideoFps: round(decodedVideoFps, 1), droppedByDecoder: m.dropped },
-      screen: { glCanvasesOnScreen: m.glCanvasesOnScreen, canvasesOnScreen: m.canvasesOnScreen, pageHidden: m.hidden, viewport: `${env.w}x${env.h}@${env.dpr}` },
+      pageMedianFps,
+      pageP5Fps: round(PERCENTILE(perSec, 5), 1),
+      perSecondPageFps: perSec.map((x) => round(x, 1)),
+      pageFrameMs: { p50: round(PERCENTILE(sorted, 50), 2), p95: round(PERCENTILE(sorted, 95), 2), p99: round(PERCENTILE(sorted, 99), 2), max: round(sorted.at(-1), 1), frames: m.deltas.length, over33ms: m.deltas.filter((x) => x > 33).length },
+      video,
+      gradedNewFrames: m.gradeDraws,
+      gradedPerPresented: round(m.gradeDraws / Math.max(1, m.presentedFrames), 4),
+      screen: { glCanvasesOnScreen: m.glCanvasesOnScreen, canvasesOnScreen: m.canvasesOnScreen, videoElementVisibility: m.videoVisibility, videoElementOpacity: m.videoOpacity, pageHidden: m.hidden, viewport: `${env.w}x${env.h}@${env.dpr}` },
       browser: env.ua,
       consoleErrors: H.consoleErrors,
     };
-    const need = round(0.95 * result.refreshHz, 1);
-    result.assert = { rule: "medianFps >= 0.95 x refreshHz", need, pass: result.medianFps >= need };
+    const needFps = round(0.95 * result.refreshHz, 1);
+    const checks = {
+      pageMedianFps: { need: needFps, got: pageMedianFps, pass: pageMedianFps >= needFps },
+      videoFramesPresented: { need: round(0.95 * expected, 1), got: m.presentedFrames, pass: m.presentedFrames >= 0.95 * expected },
+      playedWholeWindow: { got: !m.pausedAtEnd && m.mediaAdvanced > 0, pass: !m.pausedAtEnd && m.mediaAdvanced > 0 },
+      ...(pick.graded ? { gradedPerPresented: { need: 0.98, got: result.gradedPerPresented, pass: result.gradedPerPresented >= 0.98 } } : {}),
+    };
+    result.assert = { rule: "pageMedianFps >= 0.95 x refreshHz AND gradedPerPresented >= 0.98 AND videoFramesPresented >= 0.95 x videoFramesExpected (and the clip played the whole window)", checks, pass: Object.values(checks).every((c) => c.pass) };
+    result.claim = pick.graded
+      ? `In a ${result.seconds} s window with a graded clip playing in the Inspector, the page ran at ${pageMedianFps} fps against a ${result.refreshHz} Hz screen, the grade renderer drew ${m.gradeDraws} new frames for ${m.presentedFrames} presented video frames (${result.gradedPerPresented} per frame), and the video presented ${m.presentedFrames} of ${round(expected, 0)} frames its ${video.clipFps} fps owed. The clip's own rate is ${video.clipFps} fps, so this does not claim a screen-rate clip.`
+      : `UNGRADED BASELINE: the page ran at ${pageMedianFps} fps against a ${result.refreshHz} Hz screen while the clip played with no grade; the video presented ${m.presentedFrames} of ${round(expected, 0)} frames. Nothing here is graded (gradeDraws ${m.gradeDraws}).`;
     mkdirSync(OUT, { recursive: true });
-    const day = result.date.slice(0, 10);
-    const base = args.tag ? `grade-fps-${day}-${args.tag}` : `grade-fps-${day}`;
+    const dt = new Date();
+    const day = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`; // the LOCAL date
+    const base = args.tag ? `grade-fps-${day}-${args.tag}` : args.grade ? `grade-fps-${day}` : `grade-fps-${day}-nograde`;
     let name = `${base}.json`;
     for (let n = 2; existsSync(join(OUT, name)); n++) name = `${base}-${n}.json`;
     writeFileSync(join(OUT, name), JSON.stringify(result, null, 1));
     log(`wrote ${join(OUT, name)}`);
-    log(`median ${result.medianFps} fps, p5 ${result.p5Fps} fps, refresh ${result.refreshHz} Hz; video presented ${result.video.presentedVideoFps} fps (${result.video.framesPresented} frames, ${result.video.droppedByDecoder} dropped), graded canvas on screen: ${m.glCanvasesOnScreen}; ${result.assert.pass ? "PASS" : "FAIL"} (need ${need})`);
+    log(result.claim);
+    log(`assert ${result.assert.pass ? "PASS" : "FAIL"}: ${JSON.stringify(checks)}`);
   } finally {
     await H.close();
   }

@@ -21,4 +21,3 @@ declare module "node:child_process" {
   export interface ChildProcessWithoutNullStreams { stdout: Readable; stderr: Readable; stdin: Writable; kill(): void }
   export function spawn(cmd: string, args: string[], opts: { stdio: string[]; windowsHide?: boolean }): ChildProcessWithoutNullStreams;
 }
-declare const process: { env: Record<string, string | undefined>; stdout: { write(s: string): void } };
