@@ -2,7 +2,7 @@
 import type { CheckAnswer } from "../../kernel/protocol/harness";
 import type { Calibration, Example } from "./model";
 
-export function scoreCalibration(o: { checkId: string; version: number; at: number; examples: Example[]; answers: ReadonlyMap<string, CheckAnswer> }): Omit<Calibration, "id"> {
+export function scoreCalibration(o: { checkId: string; version: number; at: number; examples: Example[]; answers: ReadonlyMap<string, CheckAnswer> }): Omit<Calibration, "id" | "complete" | "reason"> {
   const good = { right: 0, total: 0 };
   const bad = { right: 0, total: 0 };
   let unsure = 0, notChecked = 0;

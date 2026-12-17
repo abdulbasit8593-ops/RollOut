@@ -159,6 +159,7 @@ A check is a pure decision over what the Python worker measured (`compareImages`
 | The Storyboard and Knowledge tabs exist from the first step with placeholder bodies | The tab strip, orders and icons are settled once; later steps replace the bodies | Adding a tab together with its full body |
 | A check answers one of four words, and a check that could not run answers NOT CHECKED | A crash, a timeout or a missing worker must never read as PASS (FR-CHK-02) | A boolean pass; a missing check counting as a pass |
 | The thresholds of a check are named parameters measured by calibration, not truths | Calibration shows how many bad examples a check let through, so a number can be changed on evidence | Hard-coding numbers inside the decision |
+| A calibration that checked nothing is kept as `lastAttempt`, never as the accuracy | "0 of N right" from a missing worker would hide a real measurement (or "never measured") | Letting the latest calibration win |
 | A `check.run` call is ONE run, however many takes and checks | Processes shows one row and one cancel; a take's checks queue behind the worker | One run per take |
 | A check is a pure function of the worker's measurement, with the worker injected | Tests run without Tauri; each rule is read in one place | Calling the worker inside the rule |
 | A black stretch is never also a frozen stretch | One fault, one verdict line (the scan reports each second once) | Reporting both |

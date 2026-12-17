@@ -55,8 +55,10 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
         /* no store here: the list still answers, without accuracy */
       }
       const checks: CheckInfo[] = CHECKS.map((c) => {
-        const latest = cals.filter((k) => k.checkId === c.id).at(-1);
-        return { id: c.id, version: c.version, title: c.title, appliesTo: c.appliesDescription, notCovered: [...c.notCovered], ...(latest ? { accuracy: latest } : {}) };
+        const mine = cals.filter((k) => k.checkId === c.id);
+        const latest = mine.filter((k) => k.complete).at(-1);
+        const attempt = mine.at(-1);
+        return { id: c.id, version: c.version, title: c.title, appliesTo: c.appliesDescription, notCovered: [...c.notCovered], ...(latest ? { accuracy: latest } : {}), ...(attempt && !attempt.complete ? { lastAttempt: attempt } : {}) };
       });
       return { checks };
     },
@@ -232,13 +234,20 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
         (async () => {
           try {
             const answers = new Map<string, CheckAnswer>();
+            let firstWhy: string | undefined;
             if (examples.length) run.started();
             for (let i = 0; i < examples.length; i++) {
               run.progress(Math.round((i / examples.length) * 100), `${def.id} · example ${i + 1} of ${examples.length}`);
-              answers.set(examples[i].id, (await judge(def, examples[i].subject as CheckSubject, getIO, { signal: run.signal })).answer);
+              const body = await judge(def, examples[i].subject as CheckSubject, getIO, { signal: run.signal });
+              answers.set(examples[i].id, body.answer);
+              if (body.answer === "NOT_CHECKED" && !firstWhy) firstWhy = body.summary;
             }
             const score = scoreCalibration({ checkId, version: def.version, at: Date.now(), examples, answers });
-            await repo.putCalibration(CalibrationSchema.parse({ id: newId("calibration"), ...score }));
+            const real = [...answers.values()].filter((a) => a !== "NOT_CHECKED").length;
+            const cancelled = run.signal.aborted;
+            const reason = cancelled ? "the run was cancelled" : examples.length === 0 ? "no known examples" : real === 0 ? firstWhy ?? "no example could be checked" : undefined;
+            const complete = !cancelled && real > 0;
+            await repo.putCalibration(CalibrationSchema.parse({ id: newId("calibration"), ...score, complete, ...(reason && !complete ? { reason } : {}) }));
             run.started();
             run.done();
           } catch (e) {

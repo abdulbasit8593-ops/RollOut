@@ -194,6 +194,32 @@ describe("known examples and calibration", () => {
   });
 });
 
+describe("honest accuracy", () => {
+  it("NFR-HON-01: a calibration that could not check anything never replaces the measured accuracy", async () => {
+    let down = false;
+    const io = fakeIO({ scanVideo: async () => { if (down) throw new KernelError("WORKER_UNAVAILABLE", "The Python worker is not running."); return scanOk; } });
+    const { bus, host } = makeHost(io);
+    await host.activateAll();
+    const infoOf = async () => val<{ checks: CheckInfo[] }>(await bus.dispatch("check.list", {}, { source: "agent" })).checks;
+    // nothing to measure yet: a calibration with no examples must not turn "never measured" into 0 of 0
+    val(await bus.dispatch("check.calibrate", { checkId: "lineWords" }, { source: "agent" }));
+    await vi.waitFor(async () => expect((await infoOf()).find((c) => c.id === "lineWords")!.lastAttempt?.reason).toBe("no known examples"));
+    expect((await infoOf()).find((c) => c.id === "lineWords")!.accuracy).toBeUndefined();
+    // a real measurement, then a run with the worker down
+    val(await bus.dispatch("check.addExamples", { examples: [{ subject: subject({ planId: "p-hon", expect: { seconds: 6 } }), checkId: "mediaShape", expected: "PASS", kind: "approved" }] }, { source: "agent" }));
+    val(await bus.dispatch("check.calibrate", { checkId: "mediaShape" }, { source: "agent" }));
+    await vi.waitFor(async () => expect((await infoOf()).find((c) => c.id === "mediaShape")!.accuracy?.complete).toBe(true));
+    const measured = (await infoOf()).find((c) => c.id === "mediaShape")!.accuracy!;
+    down = true;
+    val(await bus.dispatch("check.calibrate", { checkId: "mediaShape" }, { source: "agent" }));
+    await vi.waitFor(async () => expect((await infoOf()).find((c) => c.id === "mediaShape")!.lastAttempt).toBeDefined());
+    const after = (await infoOf()).find((c) => c.id === "mediaShape")!;
+    expect(after.accuracy).toEqual(measured);
+    expect(after.lastAttempt).toMatchObject({ complete: false, notChecked: expect.any(Number) });
+    expect(after.lastAttempt!.reason).toContain("the worker is not running");
+  });
+});
+
 describe("check.run through the host", () => {
   it("one run stores a verdict per applicable check and announces each", async () => {
     const { bus, hub, host } = makeHost(fakeIO());

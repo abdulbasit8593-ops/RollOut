@@ -25,6 +25,8 @@ export const CalibrationSchema = z.object({
   unsure: z.number().int().describe("examples the check answered UNSURE"),
   notChecked: z.number().int().describe("examples the check could not judge"),
   letThrough: z.array(z.string()).describe("ids of the known bad examples the check answered PASS"),
+  complete: z.boolean().default(true).describe("false = nothing was really checked (no examples, no worker, cancelled): never shown as the check's accuracy"),
+  reason: z.string().optional().describe("why an incomplete calibration is incomplete"),
 });
 export type Calibration = z.infer<typeof CalibrationSchema>;
 
@@ -34,7 +36,8 @@ export const CheckInfoSchema = z.object({
   title: z.string(),
   appliesTo: z.string(),
   notCovered: z.array(z.string()),
-  accuracy: CalibrationSchema.optional().describe("the latest calibration; absent = never measured"),
+  accuracy: CalibrationSchema.optional().describe("the latest COMPLETE calibration; absent = never measured"),
+  lastAttempt: CalibrationSchema.optional().describe("a newer calibration that could not check anything (see its reason and notChecked); it never replaces the accuracy"),
 });
 export type CheckInfo = z.infer<typeof CheckInfoSchema>;
 
