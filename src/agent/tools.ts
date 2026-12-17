@@ -1,4 +1,4 @@
-// Phase 10: the 15 agent tools (P10.3; `briefing` joined with the harness). This is the app layer — it may touch
+// Phase 10: the 16 agent tools (P10.3; `briefing` joined with the harness, `notices` with the door v2). This is the app layer — it may touch
 // kernel singletons and plugin stores — but everything arrives INJECTED via
 // `AgentToolDeps` so the tests can drive the tools with fakes (M8).
 //
@@ -7,8 +7,18 @@
 // not flood the 200-entry ring. MUTATING tools (dispatch, cancel_run, undo) go
 // through the command bus with `source: "agent"`, which is what makes the ⚡
 // badge appear in the Actions panel.
-import type { AgentTool } from "../kernel/agent/bridge";
+//
+// The door v2 (FR-AGT-07/08/09, FR-CHK-09): every mutating tool checks the
+// session's ROLE first (roleAllows — "you are the checker" comes before the
+// person-only and project rules), the dispatch tool asks every change to NAME
+// its project (`project`), a failed command comes back in the one error shape,
+// and the `notices` tool reads what happened since the session's last call.
+import { NO_AGENT_CALL, type AgentTool, type AgentToolCall } from "../kernel/agent/bridge";
 import { getBriefingSource } from "../kernel/agent/briefing";
+import { toAgentError } from "../kernel/agent/errorGuide";
+import { NOTICE_MAX_PAGE, NOTICE_MAX_WAIT_SEC, type NoticeBoard } from "../kernel/agent/notices";
+import { AGENT_ROLES, isAgentRole, roleAllows, type AgentCall } from "../kernel/protocol/agentRoles";
+import type { CommandRisk } from "../kernel/protocol/commands";
 import { pageOf, tailPageOf } from "./paging";
 
 /**
@@ -21,6 +31,8 @@ export interface AgentCommandDescriptor {
   agentVisible: boolean;
   /** The bus's availability word ("always" | "projectOpen" | "canvasOpen"); the dispatch tool lets an "always" command through with no project open. */
   availableWhen?: string;
+  /** read | change | spend | outward — a role decides by it; a command without one counts as "change" */
+  risk?: string;
 }
 export interface AgentActionEntry {
   name: string;
@@ -58,10 +70,14 @@ export interface AgentToolDeps {
   getRuns(): { active: unknown[]; recent: unknown[] };
   /** The durable run history of the open project (newest first, at most 2,000) — get_runs { scope: "history" }. */
   runHistory(): Promise<readonly unknown[]>;
-  /** The ONLY door to mutations — the wiring binds this to kernel.dispatch. */
-  dispatch(name: string, params: unknown, opts: { source: "agent" }): Promise<unknown>;
+  /** The ONLY door to mutations — the wiring binds this to kernel.dispatch. `agent` = the calling session and its role (absent outside a session). */
+  dispatch(name: string, params: unknown, opts: { source: "agent"; agent?: AgentCall }): Promise<unknown>;
   /** Is a project open? The dispatch tool is unguarded so an agent can open one — it refuses everything but an "always" command until then. */
   projectOpen(): boolean;
+  /** The open project's id and name (the dispatch tool's `project` must name it); absent or null = none is open. */
+  openProject?(): { id: string; name: string } | null;
+  /** The notices board (FR-AGT-09); absent = the notices tool answers NOT_AVAILABLE. */
+  notices?: NoticeBoard;
   /** ALL command descriptors (bus.listCommands() unfiltered) — the tools filter
    *  by agentVisible themselves, so "unknown" and "forbidden" stay distinct. */
   listCommands(): AgentCommandDescriptor[];
@@ -74,10 +90,49 @@ export interface AgentToolDeps {
   describeNodeTypes(query?: string): unknown;
 }
 
-/** KernelError-shaped throw — the bridge passes `code` through to the caller. */
-function kerr(code: string, message: string, detail?: string): Error {
-  return Object.assign(new Error(message), { code, ...(detail ? { detail } : {}) });
+/** KernelError-shaped throw — the bridge passes `code` (and a `next` the thrower knows) through to the caller. */
+function kerr(code: string, message: string, detail?: string, next?: string): Error {
+  return Object.assign(new Error(message), { code, ...(detail ? { detail } : {}), ...(next ? { next } : {}) });
 }
+
+/** The risk a role check reads: the command's own, else "change" (a command without a label is not trusted as a read). */
+function riskOf(d: AgentCommandDescriptor): CommandRisk {
+  return d.risk === "read" || d.risk === "change" || d.risk === "spend" || d.risk === "outward" ? d.risk : "change";
+}
+
+/** FR-CHK-09: the session's role may not run this command — FORBIDDEN, naming the role, before any other rule. */
+function guardRole(call: AgentToolCall, d: AgentCommandDescriptor): void {
+  if (roleAllows(call.role, d.name, riskOf(d))) return;
+  throw Object.assign(new Error(`This connection is the ${call.role}; a ${call.role} may not run ${d.name} (${riskOf(d)}).`), {
+    code: "FORBIDDEN",
+    meaning: `The ${call.role} role limits what this connection may dispatch.`,
+    next: `Leave ${d.name} to a person or to a connection with another role (open a new connection, then briefing { role }).`,
+  });
+}
+
+/** The descriptor of a command the agent door runs itself (cancel_run, undo); unknown = no extra rule. */
+function guardRoleByName(deps: AgentToolDeps, call: AgentToolCall, name: string): void {
+  const d = deps.listCommands().find((c) => c.name === name);
+  if (d) guardRole(call, d);
+}
+
+/** The options of an agent's dispatch: the session and role ride along only when there is a session. */
+function agentOpts(call: AgentToolCall): { source: "agent"; agent?: AgentCall } {
+  return call.session === null ? { source: "agent" } : { source: "agent", agent: { session: call.session, role: call.role } };
+}
+
+/** A failed command result (a value, not a throw) gets the one error shape: meaning, next and charged. */
+function shapedResult(r: unknown): unknown {
+  if (!r || typeof r !== "object") return r;
+  const res = r as { ok?: unknown; error?: unknown };
+  if (res.ok !== false || !res.error || typeof res.error !== "object") return r;
+  const e = res.error as { code?: unknown; message?: unknown; detail?: unknown; meaning?: unknown; next?: unknown; charged?: unknown };
+  if (typeof e.code !== "string") return r;
+  return { ...res, error: toAgentError({ code: e.code, message: typeof e.message === "string" ? e.message : e.code, ...(typeof e.detail === "string" ? { detail: e.detail } : {}), meaning: e.meaning, next: e.next, charged: e.charged }) };
+}
+
+/** S3: what the dispatch tool says when a change does not name its project. */
+export const NAME_THE_PROJECT = "Name the project: dispatch { name, params, project: <id from get_state> }.";
 
 function asObj(params: unknown): Record<string, unknown> {
   return params && typeof params === "object" ? (params as Record<string, unknown>) : {};
@@ -134,12 +189,13 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     {
       name: "get_state",
       description:
-        "The status tool (never guarded): the kernel snapshot (project, canvas summary, active runs, queue, media stats) plus the last 3 failed actions (recentErrorsTotal says how many failed in the ring; get_action_log gives the rest). Call this first.",
+        "The status tool (never guarded): who you are (agent: your session id and role), the kernel snapshot (project, canvas summary, active runs, queue, media stats) plus the last 3 failed actions (recentErrorsTotal says how many failed in the ring; get_action_log gives the rest). Call this first.",
       inputSchema: NO_PARAMS,
       guarded: false,
-      run: () => {
+      run: (_params, call = NO_AGENT_CALL) => {
         const failed = deps.actionLog().filter((e) => !e.ok);
         return {
+          agent: { session: call.session, role: call.role },
           snapshot: deps.getSnapshot(),
           recentErrors: failed.slice(-3).map((e) => ({ name: e.name, source: e.source, ts: e.ts, error: e.error })),
           recentErrorsTotal: failed.length,
@@ -202,28 +258,49 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     {
       name: "dispatch",
       description:
-        "Run a command (the same path the UI uses). Only agent-visible commands are allowed; the result carries ok/error and durationMs. With no project open only the commands available 'always' run (project.list, project.create, project.enter); the rest answer NO_PROJECT.",
+        "Run a command (the same path the UI uses). Only agent-visible commands are allowed, and only those your role allows (briefing { role }); the result carries ok/error and durationMs (a failed one: code, message, meaning, next, charged). Every command that is not a read must name its project (project = the id or exact name get_state shows; a wrong one runs nothing: WRONG_PROJECT). With no project open only the commands available 'always' run (project.list, project.create, project.enter); the rest answer NO_PROJECT.",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", description: "command name from list_commands" },
           params: { type: "object", description: "the command's params (see its paramsSchema)" },
+          project: { type: "string", description: "the open project's id (or exact name) from get_state — required for every command that is not a read" },
         },
         required: ["name"],
         additionalProperties: false,
       },
+      mayCharge: true,
       // unguarded on purpose: the bridge's NO_PROJECT guard used to refuse `dispatch project.enter`, the very command its
       // own advice named (the owner's MCP test, 2026-10-11) — the tool decides by the command's availability instead
       guarded: false,
-      run: async (params) => {
+      run: async (params, call = NO_AGENT_CALL) => {
         const name = needString(params, "name");
+        const project = optString(params, "project");
         const d = deps.listCommands().find((c) => c.name === name);
         if (!d) throw kerr("UNKNOWN_COMMAND", `no command named "${name}"`, "list_commands shows what exists");
-        if (!d.agentVisible) throw kerr("FORBIDDEN", `"${name}" is not agent-dispatchable`, "list_commands shows what is");
+        guardRole(call, d); // the role first: a checker hears "you are the checker" before any other rule
+        if (!d.agentVisible) throw kerr("FORBIDDEN", `"${name}" is not agent-dispatchable`, "list_commands shows what is", "Leave it to a person in the app; list_commands shows what an agent may dispatch.");
         if (!deps.projectOpen() && d.availableWhen !== "always") {
           throw kerr("NO_PROJECT", "Open a project in the app first.", "dispatch project.list to see the projects, project.create to make one, project.enter to open it.");
         }
-        return await deps.dispatch(name, asObj(params).params ?? {}, { source: "agent" });
+        // S3: a change names its project; a project that is not the open one runs nothing. An "always" command (the
+        // project gate's list / create / enter) is how an agent chooses a project, so it is not asked for one.
+        if (d.availableWhen !== "always") {
+          if (project === undefined || project.trim() === "") {
+            if (riskOf(d) !== "read") throw kerr("BAD_PARAMS", `"${name}" changes something: name the project it is for.`, undefined, NAME_THE_PROJECT);
+          } else {
+            const open = deps.openProject?.() ?? null;
+            if (!open || (project !== open.id && project !== open.name)) {
+              throw kerr(
+                "WRONG_PROJECT",
+                open ? `The open project is "${open.name}" (${open.id}), not "${project}". Nothing ran.` : `No project is open, not "${project}". Nothing ran.`,
+                undefined,
+                "Call get_state for the open project; open the one you meant with dispatch project.enter, or name the open one.",
+              );
+            }
+          }
+        }
+        return shapedResult(await deps.dispatch(name, asObj(params).params ?? {}, agentOpts(call)));
       },
     },
     {
@@ -270,7 +347,11 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
         additionalProperties: false,
       },
       guarded: true,
-      run: async (params) => await deps.dispatch("run.cancel", { runId: needString(params, "runId") }, { source: "agent" }),
+      run: async (params, call = NO_AGENT_CALL) => {
+        const runId = needString(params, "runId");
+        guardRoleByName(deps, call, "run.cancel");
+        return shapedResult(await deps.dispatch("run.cancel", { runId }, agentOpts(call)));
+      },
     },
     {
       name: "get_terminal",
@@ -353,7 +434,10 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
       description: "Undo the last step of the active surface — the panel the user clicked last (the canvas, the strip under it, the Studio timeline), else the focused tab (dispatches history.undo).",
       inputSchema: NO_PARAMS,
       guarded: true,
-      run: async () => await deps.dispatch("history.undo", {}, { source: "agent" }),
+      run: async (_params, call = NO_AGENT_CALL) => {
+        guardRoleByName(deps, call, "history.undo");
+        return shapedResult(await deps.dispatch("history.undo", {}, agentOpts(call)));
+      },
     },
     {
       name: "docs_list",
@@ -421,22 +505,49 @@ export function buildAgentTools(deps: AgentToolDeps): AgentTool[] {
     {
       name: "briefing",
       description:
-        "A briefing for one plan and stage: the state, the rules in scope, the budget and what is waiting for a person. A read — it never touches the command bus. Answers NOT_AVAILABLE while the production plugin is off.",
+        "A briefing for one plan and stage: the state, the rules in scope, the budget and what is waiting for a person. A read — it never touches the command bus. Answers NOT_AVAILABLE while the production plugin is off. role (planner | maker | checker) makes this connection that role — ONCE: a planner never generates, a maker never edits the plan or its lessons, a checker only reads and answers looks; asking for another role later answers FORBIDDEN (open a new connection for it). A role's own briefing answers when one is registered.",
       inputSchema: {
         type: "object",
         properties: {
           planId: { type: "string", description: "the plan (plan.list shows them); omit for the open project's current plan" },
           stage: { type: "string", description: "a stage id of the plan's playbook; omit for the current stage" },
+          role: { type: "string", enum: [...AGENT_ROLES], description: "take this role for this connection (once): planner, maker or checker" },
         },
         additionalProperties: false,
       },
       guarded: true,
-      run: async (params) => {
-        const source = getBriefingSource();
+      run: async (params, call = NO_AGENT_CALL) => {
+        const role = optString(params, "role");
+        if (role !== undefined) {
+          if (!isAgentRole(role)) throw kerr("BAD_PARAMS", `"role" must be one of ${AGENT_ROLES.join(", ")}`);
+          call.takeRole(role);
+        }
+        const source = getBriefingSource(call.role);
         if (!source) throw kerr("NOT_AVAILABLE", "No plan source: the production plugin is off.");
         const planId = optString(params, "planId");
         const stage = optString(params, "stage");
-        return await source({ ...(planId ? { planId } : {}), ...(stage ? { stage } : {}) });
+        return await source({ ...(planId ? { planId } : {}), ...(stage ? { stage } : {}), ...(call.role ? { role: call.role } : {}) });
+      },
+    },
+    {
+      name: "notices",
+      description: `What happened since this connection last asked (FR-AGT-09): takes that arrived or ended, marks, notes, gates, check verdicts, money approved or held, worker states, cards whose run ended, pauses — of the open project and the shared ones. Every answer of every tool says notices: <how many are new>; this tool reads them (oldest first) and moves your cursor. wait (0..${NOTICE_MAX_WAIT_SEC} s) answers as soon as one arrives, or empty when the wait ends. Answer { items, total, returned, next }.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          wait: { type: "number", description: `seconds to wait for a notice when none is new (0..${NOTICE_MAX_WAIT_SEC}; default 0)` },
+          max: { type: "number", description: `notices per answer (1..${NOTICE_MAX_PAGE}; default 50); next says when more are waiting` },
+        },
+        additionalProperties: false,
+      },
+      guarded: true,
+      run: async (params, call = NO_AGENT_CALL) => {
+        const wait = optNumber(params, "wait");
+        const max = optNumber(params, "max");
+        if (wait !== undefined && (wait < 0 || wait > NOTICE_MAX_WAIT_SEC)) throw kerr("BAD_PARAMS", `"wait" must be 0..${NOTICE_MAX_WAIT_SEC} seconds`);
+        if (max !== undefined && (max < 1 || max > NOTICE_MAX_PAGE)) throw kerr("BAD_PARAMS", `"max" must be 1..${NOTICE_MAX_PAGE}`);
+        if (!deps.notices) throw kerr("NOT_AVAILABLE", "Notices are not wired in this build.");
+        return await deps.notices.read(call.session, { ...(max !== undefined ? { max } : {}), ...(wait !== undefined ? { waitSec: wait } : {}) });
       },
     },
   ];

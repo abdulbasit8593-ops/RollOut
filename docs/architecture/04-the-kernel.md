@@ -161,7 +161,7 @@ Every kernel module exports a factory (`createCommandBus`, `createEventHub`, `cr
 | File | What it defines |
 | --- | --- |
 | `ids.ts` | `newId(prefix)` (the app's one id factory) and the kernel's prefixes `cmd`, `run`, `evt`, `plg` |
-| `errors.ts` | `KernelError { code, message, detail? }` — `code` is SCREAMING_CASE, `message` is short and never contains the code, `detail` says what to do next; `toKernelError` adopts anything with a string `code` by duck-typing, so a transport keeps its own error class |
+| `errors.ts` | `KernelError { code, message, detail?, next?, meaning?, charged? }` — `code` is SCREAMING_CASE, `message` is short and never contains the code, `detail` says what to do next; the optional fourth argument `{ next?, meaning?, charged? }` is the agent's guidance (chapter 17's one error shape) and rides `toJSON()` only when set; `toKernelError` adopts anything with a string `code` by duck-typing, so a transport keeps its own error class |
 | `status.ts` | the whole status vocabulary of the app: `RUN_STATUSES`, `LEGAL_TRANSITIONS`, `assertTransition` (throws `BAD_TRANSITION`), `isTerminal`, `TERMINAL_RUN_STATUSES`, `NODE_STATUSES` (`idle` + the six run statuses), `LastRunSchema`, `RUN_OWNED_KEYS`, `RETIRED_NODE_KEYS` |
 | `events.ts` | `EVENT_NAMES` (the catalog of thirty core events), `EventCtx` (correlation ids), `EventEnvelope`, `makeEvent`, the payload schemas `NodeStatusChangedPayloadSchema` and `CanvasSavedPayloadSchema`, `assertPayloadSerializable` and `SECRET_KEY_RE` |
 | `media.ts` | `MediaHandleSchema` (three variants), `MediaMetaSchema` (kind, duration, size, average colour, poster key, content hash, tags, categories), `handleId` |
@@ -175,7 +175,7 @@ Every object schema is `strictObject`, so a typo'd key is an error, not a silent
 
 ### The command bus
 
-`CommandSpec` is what a module registers: `name`, `title`, `description`, `params`, an optional `result`, `undo`, `availableWhen`, `agentVisible`. Registration throws `BAD_COMMAND_NAME` for anything but `namespace.verbObject`, `COMMAND_EXISTS` for a taken name and `BAD_COMMAND` for a spec labelled `risk: "read"` that declares an `undo` other than `none` or is `structural` (a read must change nothing, and its calls leave no audit line); it returns an unregister function.
+`CommandSpec` is what a module registers: `name`, `title`, `description`, `params`, an optional `result`, `undo`, `availableWhen`, `agentVisible` and its `risk` (every registered command declares one — `tests/commandRisk.test.ts`). Registration throws `BAD_COMMAND_NAME` for anything but `namespace.verbObject`, `COMMAND_EXISTS` for a taken name and `BAD_COMMAND` for a spec labelled `risk: "read"` that declares an `undo` other than `none` or is `structural` (a read must change nothing, and its calls leave no audit line); it returns an unregister function.
 
 **Life of a command** — the user clicks a card, then presses Ctrl+Z:
 
@@ -190,7 +190,8 @@ keydown (capture) → src/shortcuts/router.ts, the ONLY key listener
   3b. risk: "spend"    the spend gate (only for a paid command — see below); a refusal ends here, before any event or snapshot
   4. command.dispatched on the hub (payload: id, name, source, pluginId?, undo)
   5. undo: "boundary"  → hooks.snapshot() first (the bus supports it; no core command declares it — see Decisions)
-  6. handler(params, cctx)   cctx = { commandId, source, pluginId?, ctx, dispatch, emit, log }
+  6. handler(params, cctx)   cctx = { commandId, source, pluginId?, agent?, ctx, dispatch, emit, log }
+                        a handler throw after a spend ticket with a price above 0 → the error says charged: "unknown"
                         the ACTIVE-command slot holds this command for the handler's SYNCHRONOUS window only
   7. result            spec.result.safeParse → BAD_RESULT when a declared result does not parse
   8. command.completed / command.failed on the hub; one ActionEntry appended to the action log — none for a
@@ -202,7 +203,7 @@ The `history.undo` handler asks `focusedHistory(surface)` which undo provider ow
 
 A key binding never changes anything itself. It answers a **command** (dispatched with `source: "keyboard"`, so it is logged and agent-reachable like a click) or a `local` action that touches view state only (video transport, focusing a field, closing a view panel — the exempt class in [commands.md](../handbook/commands.md)).
 
-**The handler's context.** `cctx.dispatch(child, params)` runs a child command with `ctx.commandId` set to the parent's id, so every event and log line of the child correlates to the parent. `cctx.emit(name, payload)` stamps the command's ids on the event. `cctx.log(level, text, detail)` writes a correlated Terminal line under the command's name.
+**The handler's context.** `cctx.dispatch(child, params)` runs a child command with `ctx.commandId` set to the parent's id, so every event and log line of the child correlates to the parent. `cctx.agent` is `{ session, role }` when an agent session dispatched the command (the agent door passes it in `DispatchOptions.agent`); a child inherits it. `cctx.emit(name, payload)` stamps the command's ids on the event. `cctx.log(level, text, detail)` writes a correlated Terminal line under the command's name.
 
 **Undo modes and one snapshot per user action (I5).** `none` never snapshots — queries, view state, run control. `internal` means the body takes exactly one snapshot, and only when it really changed something (an unchanged prompt commit snapshots nothing). `boundary` makes the bus snapshot ahead of the handler; the machinery exists, but the roster test forbids it for core commands — bodies snapshot themselves. `noteSnapshot()` is the guard: `canvasStore.snapshot()` calls it, the bus counts snapshots taken inside the active command's synchronous window (the action log's `snapshotted` flag comes from that count, so the Actions chip offers Undo only for entries that really snapshotted), and in DEV it warns when a `boundary` command's handler snapshots on its own. The window is synchronous on purpose: an async handler that snapshots after an `await` (pickers, generation) is outside it, so nothing false-positives across overlapping commands.
 

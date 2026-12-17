@@ -6,7 +6,7 @@ B-Roll Canvas can be driven by a program instead of a person. An *agent* (an AI 
 
 The goal is three-fold. An agent should be able to **operate** the app (add cards, set prompts, run generators, cut a timeline). It should be able to **diagnose** it (read the Terminal, the action log, the performance sampler, the docs). And it should never be able to do something the user could not see or undo. Underneath all three: an agent sees the same truth the user sees — a card's status exactly as its pill shows it, derived from the card's run and its recorded outcome, never a raw word out of the card's data.
 
-The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1` (your own computer only) that speaks *MCP* — the Model Context Protocol, a standard way for an AI tool to discover and call another program's *tools*. The server lives in the Rust process ([gateway.rs](../../src-tauri/src/gateway.rs)) and answers nothing itself: it forwards every call into the app window as a Tauri event and waits for the answer. Inside the window a pure *router* ([bridge.ts](../../src/kernel/agent/bridge.ts)) finds the tool and runs it; the fifteen tools ([tools.ts](../../src/agent/tools.ts)) either read kernel state directly or dispatch a command with `source: "agent"`, which is what makes the ⚡ badge appear in the Terminal. Every route except `GET /health` needs a *bearer token* that is freshly generated on each launch and shown in exactly one place, Settings → Agent. Two more pieces complete the picture: *recipes* (saved command sequences an agent or a person can replay) and the *action log* (the record of every command the bus ran, in memory and on disk).
+The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1` (your own computer only) that speaks *MCP* — the Model Context Protocol, a standard way for an AI tool to discover and call another program's *tools*. The server lives in the Rust process ([gateway.rs](../../src-tauri/src/gateway.rs)) and answers nothing itself: it forwards every call into the app window as a Tauri event and waits for the answer. Inside the window a pure *router* ([bridge.ts](../../src/kernel/agent/bridge.ts)) finds the tool and runs it; the sixteen tools ([tools.ts](../../src/agent/tools.ts)) either read kernel state directly or dispatch a command with `source: "agent"`, which is what makes the ⚡ badge appear in the Terminal. Every MCP connection is a *session* the gateway names; a session may take one *role* (planner, maker, checker) that limits which commands it may run, every refusal reads the same way (what happened, what it means, what to do next, whether credits were charged), every answer counts the *notices* waiting for that session, and a command that changes a project must name that project. Every route except `GET /health` needs a *bearer token* that is freshly generated on each launch and shown in exactly one place, Settings → Agent. Two more pieces complete the picture: *recipes* (saved command sequences an agent or a person can replay) and the *action log* (the record of every command the bus ran, in memory and on disk).
 
 ## Words you need
 
@@ -27,6 +27,12 @@ The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1
 | guarded tool | A tool that needs an open project; it answers `NO_PROJECT` otherwise. `get_state`, `list_commands`, `describe_command` and `dispatch` are unguarded — `dispatch` applies its own rule: with no project open only a command whose `availableWhen` is `always` runs (`project.list`, `project.create`, `project.enter`). |
 | agent-visible | A command whose spec says `agentVisible: true`. Only these may be dispatched, described or listed by an agent. |
 | source | Who dispatched a command: `ui`, `keyboard`, `agent`, `plugin` or `system`. Stored on every log entry. |
+| session | One MCP connection. The gateway answers `initialize` with a fresh `Mcp-Session-Id` header (32 lowercase hex characters); the client sends it back on every later call and the gateway forwards it to the page as `session` (`null` when a client sends none). |
+| role | What a session is for — `planner`, `maker` or `checker` (`AGENT_ROLES`). Taken once, through the `briefing` tool's `role`; it limits which commands the session may run (`ROLE_LIMITS`). A session without a role is unrestricted. |
+| notice | A short line about something that happened in the app (a take changed, a verdict landed, a spend changed, a worker restarted, a card's run ended). The app keeps the last 500; each session reads the ones it has not seen through the `notices` tool. |
+| error shape | What every refusal an agent receives looks like: `{ code, message, detail?, meaning, next, charged }` — what happened, what it means, what to do next, and whether credits were spent (`no`, `yes` or `unknown`). |
+| risk | What a command may do to the world: `read`, `change`, `spend` or `outward` (sends something out of the app for free). Every registered command declares one. |
+| project rule | A dispatched command that changes something names its project (`dispatch { …, project }`); a missing one is `BAD_PARAMS`, a wrong one `WRONG_PROJECT`, and nothing runs. |
 | action log | The kernel's record of every command the bus ran (name, source, outcome, duration, summarized params) — except the reads (`risk: "read"`), which leave no audit line. |
 | ring | A fixed-size list that drops its oldest entry when full. The in-memory action log is a ring of 200. |
 | FIFO | First in, first out — the persisted action log keeps the newest 2000 entries per store and trims the oldest. |
@@ -55,22 +61,25 @@ The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1
  ────────────────────                ─────────────────────────                ───────────────────────────────
   POST /mcp  (bearer) ──────────────▶ gateway.rs
                                        origin_ok? authorized?
-                                       initialize / ping ── answered here
+                                       initialize ── answered here + Mcp-Session-Id
+                                       ping ── answered here
                                        tools/list, tools/call:
-                                       forward(method, params)
+                                       forward(method, params, session)
                                          reqId = uuid, oneshot (tx, rx)
                                          emit "agent://request" ───────────▶ platform/agentBridge.ts  listen()
                                          await rx  (30 s)                          │
                                                                                    ▼
                                                                           kernel/agent/bridge.ts  (the router)
                                                                             tools/list? unknown? guarded + no project?
-                                                                            25 s timer, tool.run(params)
+                                                                            25 s timer, tool.run(params, call)
+                                                                            call = { session, role }; answer + notices count
                                                                                    │
                                                                                    ▼
-                                                                          agent/tools.ts  (the 15 tools)
+                                                                          agent/tools.ts  (the 16 tools)
                                                                             reads  → kernel.getSnapshot(), stores
-                                                                            writes → kernel.dispatch(name, params,
-                                                                                       { source: "agent" })
+                                                                            writes → role? project? then
+                                                                                     kernel.dispatch(name, params,
+                                                                                       { source: "agent", agent })
                                                                                    │
                                        agent_response(reqId, body) ◀───────── invoke  (transport.respond)
                                          tx.send(body) → rx resolves
@@ -95,54 +104,88 @@ Three routes:
 
 On `/mcp`, `initialize` echoes the client's protocol version when it is one of `2024-11-05`, `2025-03-26`, `2025-06-18`, else answers the newest. A message without an `id` is a notification and gets `202 Accepted`. A JSON array is refused (batching is not part of the newest revision). A tool's failure rides *inside* the MCP result as `{ content: [{ type: "text", text }], isError: true }` — only a transport problem (timeout, emit failure, busy) becomes a JSON-RPC error.
 
+**Sessions.** `initialize` answers with a new `Mcp-Session-Id` header (`uuid::Uuid::new_v4().simple()` — 32 lowercase hex characters). Every later `/mcp` or `/rpc` call reads that header back (`session_of`: at most 128 characters of letters, digits, `-` and `_`, else none) and `forward` puts it on the event as `session` — `{ reqId, method, params, session }`, `null` when the client sent none. Rust keeps no table of sessions; it only names them. The bearer check, the origin check and the token are the same for every session. When the page's answer counts notices, `call_result` puts the count in the MCP result's `_meta.notices` and adds a second text line, `notices: N new (the notices tool reads them)`.
+
+**The gateway's own refusals** use the one error shape too: a timeout, a full pending map or a failed emit rides as the JSON-RPC error's `data` with `meaning`, `next` and `charged` (`unknown` after a timeout — the page may still be working on a paid command — else `no`); `/rpc`'s `BAD_JSON` / `BAD_REQUEST` answer the same fields.
+
 Two more invokes serve Settings: `get_agent_info` returns `{ running, port, token }` — the only place the token leaves Rust — and `agent_selftest` runs the health probe *in Rust*, because a `fetch` from the page to `127.0.0.1` is cross-origin, the gateway sends no CORS headers, and the browser would report failure against a healthy server.
 
 ### The page side: transport, wiring, router
 
 [platform/agentBridge.ts](../../src/platform/agentBridge.ts) is the only file in the agent plumbing that imports `@tauri-apps`. `createTauriAgentTransport()` returns an `AgentTransport`: `onRequest(cb)` calls `listen("agent://request", …)` and returns an unsubscribe that also covers the race where `stop()` lands before `listen` has resolved; `respond(reqId, body)` is `invoke("agent_response", { reqId, result: body })`.
 
-[agent/wiring.ts](../../src/agent/wiring.ts) is the meeting point. `startAgentBridge()` does nothing in the browser build (`isTauri` false — Settings → Agent says the gateway needs the desktop app). In Tauri it builds the `AgentToolDeps` — `kernel.getSnapshot`, `kernel.getRuns`, `kernel.dispatch`, the bus's unfiltered `listCommands`, the action log, the Terminal entries with `channelOf` precomputed, the Docs Hub store and its `searchDocs`, `describeNodeTypes` — and calls `createAgentBridge` with the Tauri transport, `buildAgentTools(deps)`, a `projectOpen()` probe over the projects store, and a log hook. The hook writes one Terminal line per call under the tag `agent` (topic `api`): `get_state ok in 3ms` at info, `dispatch failed (FORBIDDEN) in 1ms` at warn — the method name whitespace-collapsed and cut at 80 characters, never the params, never the token. The boot shell ([BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx)) runs this as the `agent bridge` boot step following the `app` step, so the first tool call sees a fully booted app.
+[agent/wiring.ts](../../src/agent/wiring.ts) is the meeting point. `startAgentBridge()` does nothing in the browser build (`isTauri` false — Settings → Agent says the gateway needs the desktop app). In Tauri it builds the `AgentToolDeps` — `kernel.getSnapshot`, `kernel.getRuns`, `kernel.dispatch`, the bus's unfiltered `listCommands`, the action log, the Terminal entries with `channelOf` precomputed, the Docs Hub store and its `searchDocs`, `describeNodeTypes`, `openProject` (the open project's id and name, for the project rule) and the *notice board* (`createNoticeBoard` from [notices.ts](../../src/kernel/agent/notices.ts), fed by one hub subscription per event in `NOTICE_EVENTS`) — and calls `createAgentBridge` with the Tauri transport, `buildAgentTools(deps)`, a `projectOpen()` probe over the projects store, and a log hook. The hook writes one Terminal line per call under the tag `agent` (topic `api`): `get_state ok in 3ms` at info, `dispatch failed (FORBIDDEN) in 1ms` at warn — the method name whitespace-collapsed and cut at 80 characters, never the params, never the token. The boot shell ([BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx)) runs this as the `agent bridge` boot step following the `app` step, so the first tool call sees a fully booted app.
 
 [kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) is the router. It is pure: no Tauri, no stores, no DOM — the transport and the `projectOpen` probe are injected, and `tests/kernelImports.test.ts` pins that this file imports neither `@tauri-apps` nor `src/platform`. `handle(msg)` does, in order:
 
 1. `tools/list` is the MCP protocol layer, not a tool: answer every tool's `name`, `description`, `inputSchema` — never guarded, so a client can enumerate tools with no project open.
 2. Unknown method → `METHOD_NOT_FOUND`.
 3. A guarded tool with `projectOpen()` false → `NO_PROJECT` ("Open a project in the app first.", detail: call `get_state`, dispatch `project.list`, then `project.enter` or `project.create` — those run with no project open).
-4. Start a 25 s timer (`DEFAULT_TOOL_TIMEOUT_MS`, under Rust's 30 s so the page names the failure); run the tool; answer `{ ok: true, value }` or `{ ok: false, error }`. A thrown value that already carries a string `code` keeps it; anything else becomes `TOOL_ERROR`.
+4. Start a 25 s timer (`DEFAULT_TOOL_TIMEOUT_MS`, under Rust's 30 s so the page names the failure); run the tool with the *call* — `{ session, role, takeRole }`, the session's role remembered by the router (at most 1,000 sessions); answer `{ ok: true, value }` or `{ ok: false, error }`. Every error goes through `toAgentError` ([errorGuide.ts](../../src/kernel/agent/errorGuide.ts)), so it carries `meaning`, `next` and `charged`. A thrown value that already carries a string `code` keeps it; anything else becomes `TOOL_ERROR`. A `TIMEOUT` on a tool that may spend (`dispatch`) says `charged: "unknown"`.
+5. Every answer of a call with a session carries `notices` — how many notices that session has not read yet (the board below).
 
 `respond` runs at most once per request, wraps the transport call in a promise so a rejected invoke (the window is closing) never becomes an unhandled rejection, and calls the log hook inside a try — a throwing logger must not break the listener. `stop()` sets a flag, unsubscribes and sweeps every timer: a request that still reaches the handler is dropped, and an in-flight tool finishing later answers nothing.
 
-### The fifteen tools
+### The sixteen tools
 
 Every tool below is guarded (needs an open project) except `get_state`, `list_commands`, `describe_command` and `dispatch`. `dispatch` is unguarded so that an agent can OPEN a project: with no project open it runs only a command whose `availableWhen` is `always` (`project.list`, `project.create`, `project.enter`, the `system.*` reads) and answers `NO_PROJECT` for the rest — the bridge's blanket guard once refused `dispatch project.enter`, the very command its own advice named. Reads leave no trace in the action log — the tool reads bypass the bus, and a command labelled `risk: "read"` that an agent dispatches (`plan.get`, `check.verdicts`, `spend.list` …) writes no entry either ([chapter 4](04-the-kernel.md)); the three mutating tools go through the bus with `source: "agent"`.
 
 | Tool | Params | Returns | Errors beyond `NO_PROJECT` |
 | --- | --- | --- | --- |
-| `get_state` | — | `{ snapshot, recentErrors, recentErrorsTotal, note }` — the kernel snapshot (project, compact graph with derived card status, active run views, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log; `recentErrorsTotal` counts every failure in the ring and the note points to `get_action_log`. **Never guarded — call it first.** | — |
+| `get_state` | — | `{ agent, snapshot, recentErrors, recentErrorsTotal, note }` — `agent` is this call's `{ session, role }`; the kernel snapshot (project, compact graph with derived card status, active run views, engine mode, test mode, queue, pending, ingest, media stats, schema version, `when`) plus the last three failed actions from the action log; `recentErrorsTotal` counts every failure in the ring and the note points to `get_action_log`. **Never guarded — call it first.** | — |
 | `get_graph` | — | `{ graph }` — the snapshot's compact graph: nodes with whitelisted data plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady`; edges with ids; or `null` when no canvas is open. Each node carries `omittedKeys` (the data keys the view leaves out, names only) and the graph a `note` saying so. | — |
-| `list_commands` | `namespace?`, `offset?`, `limit?`, `brief?` | `{ commands, total, returned, offset, next }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability); no `limit` = every command; `brief: true` drops the schemas. Never guarded. | `BAD_PARAMS` |
+| `list_commands` | `namespace?`, `offset?`, `limit?`, `brief?` | `{ commands, total, returned, offset, next }` — every descriptor with `agentVisible: true` (title, description, JSON-Schema params and result, undo mode, availability, `risk`); no `limit` = every command; `brief: true` drops the schemas. Never guarded. | `BAD_PARAMS` |
 | `describe_command` | `name` | That one descriptor. Never guarded. | `NOT_FOUND` (no such command), `FORBIDDEN` (exists but hidden) |
-| `dispatch` | `name`, `params?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }`. With no project open only an `availableWhen: "always"` command runs. | `UNKNOWN_COMMAND`, `FORBIDDEN`, `NO_PROJECT` (a non-`always` command on the gate); inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
+| `dispatch` | `name`, `params?`, `project?` | The bus's `CommandResult`: `{ id, ok: true, value?, durationMs }` or `{ id, ok: false, error, durationMs }` — a failed command's `error` in the one error shape. With no project open only an `availableWhen: "always"` command runs. A command that is not a `read` and not `always` must name the open project in `project` (its id or its exact name). | `UNKNOWN_COMMAND`, `FORBIDDEN` (the session's role, or not agent-visible), `NO_PROJECT` (a non-`always` command on the gate), `BAD_PARAMS` (no `project`), `WRONG_PROJECT`; inside the result: `BAD_PARAMS`, `NOT_AVAILABLE`, the handler's own codes |
 | `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types, connection rules — filtered by a case-insensitive substring. | — |
 | `get_runs` | `scope?` (`active` / `recent` / `history`), `offset?`, `limit?` | `{ active, recent }` (each a page) with no scope, else `{ scope, runs }` — run views of the live runs (queued and running, with `nodeIds`, `lane`, `verb`, `ahead`, progress, flags), the ring of finished ones (100) or the durable history of the open project (2,000, newest first). | `BAD_PARAMS` |
-| `cancel_run` | `runId` | The result of `run.cancel { runId }`. A card's run is reached by card id through `dispatch run.cancel { nodeId }`. | as `dispatch` |
+| `cancel_run` | `runId` | The result of `run.cancel { runId }`. A card's run is reached by card id through `dispatch run.cancel { nodeId }`. The session's role is checked first. | as `dispatch` |
 | `get_terminal` | `level?`, `limit?` (≤ 600), `offset?`, `pluginId?` | `{ lines, dropped? }` — `lines` a page of `{ time, level, tag, text, detail?, pluginId }`, newest last, `offset` counting back from the newest; `pluginId: "core"` is the kernel; `dropped` = lines the 2,500-line ring evicted. | `BAD_PARAMS` |
 | `get_action_log` | `source?` (`ring` / `history`), `limit?` (≤ 500), `offset?` | `{ entries, note }` — `entries` a page of `{ name, source, ok, ts, durationMs, params, error?, pluginId?, snapshotted? }`, newest last; `history` is the durable tail (2,000); the note says params were summarised when recorded. | `BAD_PARAMS` |
-| `undo` | — | The result of `history.undo {}` — `{ applied, provider }`: one step back on the active surface (the panel the user clicked last — the canvas, the strip under it, the Studio timeline), else the shown tab's history; `provider` names the history that answered. | as `dispatch` |
+| `undo` | — | The session's role is checked first, then the result of `history.undo {}` — `{ applied, provider }`: one step back on the active surface (the panel the user clicked last — the canvas, the strip under it, the Studio timeline), else the shown tab's history; `provider` names the history that answered. | as `dispatch` |
 | `docs_list` | `offset?`, `limit?` | `{ groups, docs }` — `docs` a page of indexed documents (handbook + enabled plugin docs) with `bytes` and no page text. | — |
 | `docs_get` | `id`, `raw?` | One document with its markdown `body` once; `raw: true` adds `markdown` (frontmatter included). | `NOT_FOUND` |
 | `docs_search` | `query`, `offset?`, `limit?` (1..50) | `{ hits }` — a page, scored over titles, descriptions, headings and bodies; `total` counts every match. | `BAD_PARAMS` |
-| `briefing` | `planId?`, `stage?` | What the registered briefing source answers (the production plugin's: state, rules in scope, budget, what waits for a person). A read; it never reaches the bus. | `NOT_AVAILABLE` (no source: the production plugin is off) |
+| `briefing` | `planId?`, `stage?`, `role?` | What the briefing source answers (the production plugin's: state, rules in scope, budget, what waits for a person). `role` (`planner` / `maker` / `checker`) gives this session that role, once; the session's role picks the source registered for it, else the default one. A read; it never reaches the bus. | `NOT_AVAILABLE` (no source: the production plugin is off), `BAD_PARAMS` (a role without a session), `FORBIDDEN` (the session already has another role) |
+| `notices` | `wait?` (0..20 s), `max?` (1..200, default 50) | A page of the notices this session has not read — `{ items, total, returned, next }`, each item `{ seq, at, type, summary, planId?, takeId?, slotId?, projectId? }` (`type` = the hub event it came from), oldest first. With none waiting it waits up to `wait` seconds and answers as soon as one lands. A full read moves the session's cursor to the newest notice; a cut page stops at its last item. | `BAD_PARAMS`, `NOT_AVAILABLE` (no board) |
 
 Two distinctions matter for a small model retrying: `dispatch` answers `UNKNOWN_COMMAND` for a typo and `FORBIDDEN` for a real command that is not agent-visible; `describe_command` answers `NOT_FOUND` and `FORBIDDEN` the same way. Both are decided from the bus's *unfiltered* command list, which is why the wiring hands it in unfiltered.
 
-Note the shape of a failed command through `dispatch`: the *tool* succeeds (`isError` absent) and its `value` is a `CommandResult` with `ok: false` and a `KernelError` (`code`, `message`, `detail?`). Only a tool-level refusal (`FORBIDDEN`, `UNKNOWN_COMMAND`, `NO_PROJECT`, `TIMEOUT`) sets `isError`.
+Note the shape of a failed command through `dispatch`: the *tool* succeeds (`isError` absent) and its `value` is a `CommandResult` with `ok: false` and an error in the one error shape (`code`, `message`, `detail?`, `meaning`, `next`, `charged`). Only a tool-level refusal (`FORBIDDEN`, `UNKNOWN_COMMAND`, `NO_PROJECT`, `BAD_PARAMS` / `WRONG_PROJECT` of the project rule, `TIMEOUT`) sets `isError` — in the same shape.
 
 ### Reads bypass the bus; mutations dispatch as `agent`
 
 The read tools call `kernel.getSnapshot()`, the run registry, the action log, the Terminal's log (`termLog`) and the Docs Hub store directly. They never dispatch, so an agent polling `get_state` every few seconds writes nothing into the 200-entry action log and the user's own actions stay visible. The three mutating tools — `dispatch`, `cancel_run`, `undo` — call `kernel.dispatch(name, params, { source: "agent" })`. The bus treats `agent` like any source: lookup, availability guard, zod parse, snapshot rule, handler, `command.completed` / `command.failed`, an `ActionEntry` with `source: "agent"`. That entry is what the Terminal's Actions chip and the Processes tab's "Last actions" render with the ⚡ badge.
 
 `agentVisible` is *tool-layer* metadata. The bus never checks it — the UI dispatches hidden commands all day. The two agent doors check it: the `dispatch` tool, and `recipes.apply` when the caller's source is `agent` (see Recipes). A handler-side `uiOnly()` guard exists on top for the `plugins.*` commands and three Studio commands (delete sequence, export, play) — a second wall for the few commands where a wrong source would be worst.
+
+### Sessions and roles
+
+A *session* is one MCP connection; the gateway names it and the router remembers its *role*. A session takes a role once, by calling `briefing { role }`; asking again for the same role is fine, asking for another is `FORBIDDEN` ("This connection is the checker; open a new connection for another role."). A call without a session (an old client, a curl without the header) cannot take a role (`BAD_PARAMS`) and stays unrestricted. The role decides what the session may dispatch ([agentRoles.ts](../../src/kernel/protocol/agentRoles.ts), `ROLE_LIMITS`, `roleAllows`):
+
+| Role | May run | Never runs |
+| --- | --- | --- |
+| `planner` | `read` and `change` commands | `plan.generate`, `plan.repair`, `plan.redoSame`, anything `spend` or `outward` |
+| `maker` | `read`, `change` and `spend` commands | `knowledge.propose`, `knowledge.proposeFrom`, `plan.patch`, `plan.propose`, anything `outward` |
+| `checker` | `read` commands, plus `check.answerLook` | everything else — it cannot generate, edit the plan or approve |
+
+The role is checked in the tool layer — `dispatch`, `cancel_run` and `undo` — BEFORE the agent-visible check and the project rule, so a checker hears "a checker may not run plan.generate (spend)" instead of a lesson about projects. The bus learns who called too: the tools pass `{ source: "agent", agent: { session, role } }`, the bus puts it on the handler's context as `cctx.agent`, and a child command a handler dispatches inherits it. The person-only rules of chapter 19 still hold for every agent whatever its role.
+
+### One error shape
+
+Every refusal an agent receives — the router's, a tool's, a failed command inside `dispatch`'s result, the gateway's own — is `{ code, message, detail?, meaning, next, charged }` (`AgentErrorBody`). `message` says what happened, `meaning` what it means, `next` the one thing to do now, and `charged` whether credits were spent: `no`, `yes` or `unknown`. A thrower can set all three itself — `KernelError`'s fourth argument, `{ next?, meaning?, charged? }` — and its words win; otherwise `guideFor(code)` ([errorGuide.ts](../../src/kernel/agent/errorGuide.ts)) answers them from one table that covers every soft code and the door's own codes, with a fallback for any other. `charged` is `no` unless someone knows better: the bus marks a failed `spend` command whose handler started with a non-zero approved price `unknown` (the provider may have billed before the failure), and the router marks a `dispatch` that timed out `unknown`.
+
+### The project on every change
+
+A command an agent dispatches that is neither a `read` nor `availableWhen: "always"` must name the open project: `dispatch { name, params, project }`, where `project` is the project's id or its exact name (`get_state` shows both). No `project` → `BAD_PARAMS` with `next` `Name the project: dispatch { name, params, project: <id from get_state> }.`; a project that is not the open one → `WRONG_PROJECT`; in both cases nothing runs. An `always` command (`project.enter`, `project.list`, `project.create`) ignores `project` — it is how an agent reaches a project in the first place. A read needs none: looking at the wrong project changes nothing.
+
+### Notices: what happened since the last call
+
+The *notice board* ([notices.ts](../../src/kernel/agent/notices.ts)) turns a few hub events into one-sentence notices: `plan.changed` (only for takes, marks, notes and gates), `plan.noteAdded`, `check.verdict`, `spend.changed`, `worker.statusChanged`, `node.statusChanged` (only a recorded outcome), `run.paused`, `gen.paused`. It keeps the last 500 (a ring). Each session has a cursor; a new session starts at the newest notice, so it sees only what happens after it arrived. Every answer the router gives a session carries `notices` — the count it has not read — and the `notices` tool reads them as a page; with nothing waiting, `wait` (up to 20 s) holds the call until one lands. A notice names its project when its event does; a session sees the notices of the open project and those that name none. The board forgets the oldest of more than 1,000 sessions.
+
+### Every command declares a risk
+
+Every registered command declares `risk` (chapter 4): `read`, `change`, `spend` or `outward`. The bus acts on `read` (no audit line) and `spend` (the spend gate); the agent door acts on all four (the roles, the project rule). A command without a label would count as `change` at the door, but none exists: `tests/commandRisk.test.ts` registers every core command and every core plugin's and fails on a missing label. The `outward` commands send something out of the app for free — `flow.uploadMedia`, `flow.downloadOptions`, `flow.listProjects`, `flow.useProject`, `flow.pickDownload`, `docs.aiStructure`.
 
 ### What an agent sees of a card: the derived status
 
@@ -185,7 +228,7 @@ Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.t
 claude mcp add --transport http broll-canvas http://127.0.0.1:8517/mcp --header "Authorization: Bearer <token>"
 ```
 
-Run it in any terminal, then type `/mcp` inside Claude Code to see the server connected and its fifteen tools listed. The token rotates every launch, so the command is re-copied per session.
+Run it in any terminal, then type `/mcp` inside Claude Code to see the server connected and its sixteen tools listed. The token rotates every launch, so the command is re-copied per session.
 
 curl needs no MCP client — `/rpc` is plain JSON:
 
@@ -299,6 +342,7 @@ The Library plugin registers no read command; an agent sees a Library item once 
 - **Touch secrets.** `secrets.set`, `secrets.clear`, the Settings plugin's `clearSecrets` and `factoryReset` are `agentVisible: false`; a secret never appears in a snapshot, a log line or an event (C30).
 - **Cross the money path or plugin trust.** `engine.setMode`, every `plugins.*` management command, the OS pickers (`canvas.importViaPicker`, `prompts.openPicker` / `prompts.closePicker`, `seq.pickVideos`, `flow.pickDownload`), the exports (`workspace.exportCanvasJson`, `docs.exportJson`, `studio.export`, `py.exportSrt`), `docs.delete` and `docs.aiStructure`, `canvas.deleteSelection`, the reference uploads (`gen.addReferenceUploads`, `gen.setFrameUpload`), the help overlays (`help.togglePalette`, `help.toggleCheatsheet`), `library.screenshotToCanvas`, `studio.deleteSequence` and `studio.play` are hidden — `list_commands` omits them, `dispatch` answers `FORBIDDEN`, `recipes.apply` refuses them for an agent.
 - **Spend without an amount a person approved.** A command labelled `risk: "spend"` in `list_commands` (`gen.run`, `gen.rerun`, `flow.downloadMedia`, `plan.generate`) is priced by the bus before it runs; for an agent it runs only when its price fits in a budget a person approved in the app (`spend.approve`, person-only — `spend.list` shows what remains, and every spend moves it). Otherwise the answer is `NEEDS_APPROVAL` with the quote as JSON in the detail ("This costs 48 credits (…). A person must approve an amount first."), and nothing was sent. A price the app does not know (a Veo video, a priced 4K download) never runs for an agent at all — only a person's click can approve it. A free quote (the placeholder engine, the image models, a transcription) runs as before.
+- **Step outside its role, or change the wrong project.** A session that took a role runs only what the role allows (Sessions and roles above) and never takes a second role; a change names its project and runs only in that one.
 - **Act with no project open.** Every tool but `get_state`, `list_commands`, `describe_command` and `dispatch` answers `NO_PROJECT`, and `dispatch` runs only the `always` commands there; `dispatch project.list` shows the projects, `project.enter` opens one, `project.create` makes one.
 - **Hide.** Every mutation is an `ActionEntry` with `source: "agent"`, a ⚡ badge, a Terminal line and an undo step the user can take back.
 
@@ -455,8 +499,25 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | `undo` dispatches `history.undo {}`, which follows the active surface like Ctrl+Z; the result names the `provider` that answered. | An agent working beside the user undoes what the user's Ctrl+Z would; the Studio timeline and the strip keep their own history; `provider` makes the effect checkable, and `{ surface }` is there for an explicit choice. | Dispatching `canvas.undo` directly; an agent-only undo. |
 | No tool sends key events; the key router has no agent door. | Every key binding answers a command the agent can dispatch with the same validation and log; a synthetic key would depend on which panel the user clicked last. | A key-injection tool. |
 | `cancel_run` dispatches `run.cancel { runId }`; a card's run is cancelled through `dispatch run.cancel { nodeId }`. | One cancellation path, visible in the log with the ⚡ badge; the command reaches a card's run through the registry (card 3 of a ×4 reaches the batch's one run). | Calling the run registry directly; a second tool with two parameter shapes. |
-| Tool dependencies arrive as `AgentToolDeps`. | Tests drive the fifteen tools with plain objects; the real interfaces assign structurally. | Importing the singletons inside `tools.ts`. |
+| Tool dependencies arrive as `AgentToolDeps`. | Tests drive the sixteen tools with plain objects; the real interfaces assign structurally. | Importing the singletons inside `tools.ts`. |
 | The tool descriptions are written for a model: what it returns and what to call first. | The description is the agent's only manual before `docs_search`. | Terse names. |
+
+### Sessions, roles, notices and the error shape
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The gateway names each MCP connection (`Mcp-Session-Id` on `initialize`, forwarded as `session`) and keeps no table of sessions; the page's router remembers each session's role. | Everything an agent may do is decided in the page; Rust stays a forwarder that knows HTTP. | A session table in Rust; a role sent on every call (an agent could claim any role per call). |
+| A session takes its role once, through `briefing { role }`, and never changes it. | The briefing is the first call an agent makes and the one whose answer depends on the role; a fixed role makes "the checker generated" impossible by mistake. | A separate `set_role` tool; a role per call. |
+| The honest limit: a role stops an honest agent's mistakes, not a program that wants to cheat. Every session enters with the same bearer token, so such a program can open a new connection and take another role. | A token per role changes the gateway's authentication, which is the owner's decision (an open question of the plan); until then a role is a seatbelt, not a lock. | A token per role (left to the owner); calling the role a security boundary. |
+| The role is checked in the tool layer (`dispatch`, `cancel_run`, `undo`) before the agent-visible check and the project rule; the bus only carries `cctx.agent` to the handler and its children. | The refusal names the real reason first; a person's click has no role, so the bus has nothing to check. | Bus enforcement; checking the role after the project rule. |
+| A call without a session is unrestricted and cannot take a role (`BAD_PARAMS`). | Old clients and curl scripts keep working; a role needs a connection to belong to. | Refusing calls without a session. |
+| Every refusal an agent receives has one shape, `{ code, message, detail?, meaning, next, charged }`, filled from one table (`guideFor`) unless the thrower says better (`KernelError`'s fourth argument). | A small model reads `next` and acts; `charged` answers the one question that matters after a paid failure. | Free-text hints per call site; a shape per tool. |
+| `charged` is `unknown` for a failed `spend` command whose handler started under a price that is not zero, and for a `dispatch` that timed out; else `no`. | The provider may have billed before the failure; "no" would be a lie and "yes" a guess. | Always `no`; asking the provider (it has no such answer). |
+| A dispatched command that is neither a `read` nor `always` names its project; none = `BAD_PARAMS` with the next step, another = `WRONG_PROJECT`, and nothing runs; an `always` command ignores `project`. | An agent that lost track of which project is open must not change the wrong one; the project commands are how it reaches one. | Taking the open project silently; asking for the project on reads too. |
+| Notices: a few hub events become one-sentence notices in a ring of 500; each session has a cursor that starts at the newest notice; every answer counts the unread ones; the `notices` tool pages them and waits up to 20 s. | An agent learns what changed without polling every list; the longest wait stays inside the gateway's 25 s cut. | Server-sent events (MCP clients differ); replaying the whole ring to a new session. |
+| A notice names its project only when its event does; a session sees the open project's notices and those that name none. | `plan.changed` and `check.verdict` carry no project; dropping them would hide what a checker waits for. | Stamping the open project on every notice (wrong after a switch). |
+| Every command declares a `risk`; `tests/commandRisk.test.ts` fails on a missing one; the door treats a missing one as `change`. | The roles and the project rule need the label, so every new command must decide what it is. | Defaulting to `read` (a mislabelled write would skip the audit line and the project rule). |
+| Over MCP the unread count rides the result's `_meta.notices` plus a second text line. | A client that shows only the text still sees it; `_meta` is MCP's place for side data. | Mixing a field into the tool's value. |
 
 ### Recipes
 
@@ -525,20 +586,27 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 - Every agent line in the Terminal is attributable: tag `agent`, `pluginId` stamped by the SDK (I13).
 - The docs an agent reads through `docs_*` are the same handbook and plugin docs the Docs Hub renders (I14).
 - `graph.get` and `system.snapshot` never carry a raw `data.status`: a card's `status` is derived from its run and its `lastRun` (`compactGraph` with the run registry injected), the same resolution as the card's pill (`tests/graphView.test.ts`).
+- A session takes one role, once; the role is checked before the agent-visible check and the project rule; a non-read, non-`always` command an agent dispatches runs only when it names the open project (`tests/agentDoor2.test.ts`).
+- Every refusal an agent receives carries `meaning`, `next` and `charged`; a failed paid command whose handler started under a non-zero price says `charged: "unknown"` (`tests/agentDoor2.test.ts`).
+- Every registered command declares a `risk` (`tests/commandRisk.test.ts`).
+- The bearer check, the origin check and the token are the same for every session; the session id is a name, never a credential.
 - An agent's `history.undo {}` follows the active surface exactly like Ctrl+Z; a surface that names a history gets that history or nothing (`tests/undoProviders.test.ts`).
 
 ## Where it lives
 
 | File or folder | What is in it |
 | --- | --- |
-| [src-tauri/src/gateway.rs](../../src-tauri/src/gateway.rs) | The axum server: `start`, `pick_port`, the three routes, `forward` + `PendingGuard`, `authorized` / `ct_eq`, `origin_ok` / `allowed_origin`, the envelope helpers, the `agent_response` / `get_agent_info` / `agent_selftest` invokes, six Rust unit tests. |
+| [src-tauri/src/gateway.rs](../../src-tauri/src/gateway.rs) | The axum server: `start`, `pick_port`, the three routes, `forward` + `PendingGuard`, `authorized` / `ct_eq`, `origin_ok` / `allowed_origin`, the envelope helpers, the session helpers (`new_session_id`, `session_of`, `request_payload`, `initialize_response`), the gateway error shape (`GwErr::body`, `gw_error`), the `agent_response` / `get_agent_info` / `agent_selftest` invokes, nine Rust unit tests. |
 | [src-tauri/src/main.rs](../../src-tauri/src/main.rs) | Calls `gateway::start` from `.setup()` and registers the three invokes. |
 | [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml) | `axum`, `tokio`, `uuid` — the gateway's crates. |
 | [src/platform/agentBridge.ts](../../src/platform/agentBridge.ts) | `createTauriAgentTransport` (`listen` + `invoke`), `getAgentInfo`, `agentSelftest` — the only agent file that imports `@tauri-apps`. |
 | [src/kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) | `createAgentBridge` — the pure router; `AgentRequest`, `AgentResponseBody`, `AgentTransport`, `AgentTool` types. |
-| [src/agent/tools.ts](../../src/agent/tools.ts) | `buildAgentTools(deps)` — the fifteen tools and `AgentToolDeps`. |
+| [src/agent/tools.ts](../../src/agent/tools.ts) | `buildAgentTools(deps)` — the sixteen tools and `AgentToolDeps`. |
 | [src/agent/paging.ts](../../src/agent/paging.ts) | `pageOf` / `tailPageOf` — the page every list answer is built with. |
-| [src/kernel/agent/briefing.ts](../../src/kernel/agent/briefing.ts) | `registerBriefingSource` / `getBriefingSource` — the seam behind the `briefing` tool. |
+| [src/kernel/agent/briefing.ts](../../src/kernel/agent/briefing.ts) | `registerBriefingSource(fn, { role? })` / `getBriefingSource(role)` — the seam behind the `briefing` tool; a role's own source, else the default one. |
+| [src/kernel/agent/errorGuide.ts](../../src/kernel/agent/errorGuide.ts) | `AgentErrorBody`, `ERROR_GUIDE` / `guideFor(code)`, `toAgentError` — the one error shape. |
+| [src/kernel/agent/notices.ts](../../src/kernel/agent/notices.ts) | `NOTICE_EVENTS`, `noticeOf`, `createNoticeBoard` — the ring of 500, the per-session cursors, the wait. |
+| [src/kernel/protocol/agentRoles.ts](../../src/kernel/protocol/agentRoles.ts) | `AGENT_ROLES`, `AgentCall`, `ROLE_LIMITS`, `roleAllows`. |
 | [src/agent/wiring.ts](../../src/agent/wiring.ts) | `startAgentBridge` — binds the real kernel, stores and transport; the Terminal log hook. |
 | [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) | The boot steps; `agent bridge` runs following `app`. |
 | [src/kernel/kernel.ts](../../src/kernel/kernel.ts) | `KernelSnapshot` and `getSnapshot()` — what `get_state` returns. |
@@ -575,8 +643,10 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 | [docs/handbook/agent-gateway.md](../handbook/agent-gateway.md) | The user-facing page: connecting, the tools, recipes, security. |
 | [docs/handbook/command-catalog.md](../handbook/command-catalog.md) | Every command with its Agent column. |
 | [docs/handbook/commands.md](../handbook/commands.md) | The `CommandSpec` rules, including when to set `agentVisible: false`. |
-| [tests/agentBridge.test.ts](../../tests/agentBridge.test.ts) | The router, the fifteen tools and the Tauri transport over mocked modules. |
+| [tests/agentBridge.test.ts](../../tests/agentBridge.test.ts) | The router, the sixteen tools and the Tauri transport over mocked modules. |
 | [tests/agentAnswers.test.ts](../../tests/agentAnswers.test.ts) | FR-AGT-06: every list answer says total, returned and next, `next` returns the rest, `docs_list` has no bodies, `get_graph` names omitted keys; FR-KNW-07: the briefing tool. |
+| [tests/agentDoor2.test.ts](../../tests/agentDoor2.test.ts) | FR-AGT-07 the error shape, FR-AGT-08 the project rule, FR-AGT-09 notices, FR-CHK-09 a checker session — a real bus and router over a fake transport. |
+| [tests/commandRisk.test.ts](../../tests/commandRisk.test.ts) | Every core command and every core plugin's command declares a risk; every `spend` command has a price. |
 | [tests/recipes.test.ts](../../tests/recipes.test.ts) | Templating, apply / save / delete, the escalation guard, a legacy recipe replaying through aliases. |
 | [tests/actionLog.test.ts](../../tests/actionLog.test.ts) | The ring, the stable reference, `summarizeParams`. |
 | [tests/history.test.ts](../../tests/history.test.ts) | The IDB adapter, the restart gate, the debounce, identity tracking, project scoping. |
@@ -602,6 +672,10 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 - **A recipe replayed by an agent stops with `FORBIDDEN` at step k.** The user's log contained a hidden command. Steps 1..k−1 already ran — read `completed`.
 - **Putting a `token` field in a hub event or a snapshot** throws in tests. That is the guard working; route the value through an invoke or drop it.
 - **Adding a tool means editing three places:** `tools.ts` (the tool), `tests/agentBridge.test.ts` (the exact tool list is asserted), and the handbook page. The `tools/list` answer derives from the array, so nothing else needs a change.
+- **`BAD_PARAMS` "Name the project" on a command that worked yesterday.** A change now names its project: add `project` (the id from `get_state`) to the `dispatch` call. Reads and the `project.*` commands need none.
+- **`FORBIDDEN` "This connection is the checker".** The session took a role and the command is outside it. Open a new connection for another role; the role of a connection never changes.
+- **The notice count never drops.** Only the `notices` tool moves the cursor; read with a `max` large enough, or keep reading while `next` is not null.
+- **Adding a command without `risk`** fails `tests/commandRisk.test.ts`. Decide: `read` (changes nothing), `change`, `spend` (needs a `price`) or `outward`.
 - **Adding a Terminal tag** for agent-related lines needs a row in `TOPIC_OF_TAG`, else it files under `app` instead of `api`.
 - **Never bind the gateway to anything but `127.0.0.1`,** never log the token, never add a route without the bearer check. Each of those turns "anyone on this computer with the token" into "anyone".
 
@@ -633,4 +707,10 @@ The agent then reads `docs_search { query: "canvas open path" }` for the mechani
 - **derived status** — the `status`, `lastRun` and `mediaReady` fields `graph.get` adds beside each node's data, computed like the card's pill.
 - **run view** — one run as `get_runs` returns it: status, cards, lane, verb, `ahead` and flags.
 - **active surface** — the panel the user clicked last; `history.undo {}` follows it.
+- **session (agent)** — one MCP connection, named by the `Mcp-Session-Id` the gateway gives on `initialize`.
+- **role (agent)** — `planner`, `maker` or `checker`: what a session is for; taken once through `briefing { role }`, it limits which commands the session may run.
+- **notice** — a one-sentence line about something that happened in the app, kept in a ring of 500 and read per session through the `notices` tool.
+- **error shape (agent)** — `{ code, message, detail?, meaning, next, charged }`, what every refusal an agent receives looks like.
+- **charged** — whether a failed call spent credits: `no`, `yes` or `unknown`.
+- **risk (command)** — what a command may do to the world: `read`, `change`, `spend` or `outward`.
 - **declared counter** — a name in `COUNTERS`; `debug.perf` reports it per second and as a running total.

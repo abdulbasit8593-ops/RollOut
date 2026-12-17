@@ -244,6 +244,7 @@ function makeFakeDeps() {
       return { id: "cmd1", ok: true, value: { done: true }, durationMs: 1 };
     },
     projectOpen: () => true,
+    openProject: () => ({ id: "p1", name: "Project One" }),
     listCommands: () => [
       { name: "canvas.undo", agentVisible: true, availableWhen: "canvasOpen" },
       { name: "plugins.install", agentVisible: false, availableWhen: "always" },
@@ -283,14 +284,14 @@ const toolByName = (tools: AgentTool[], name: string) => {
   return t;
 };
 
-describe("the 15 agent tools", () => {
+describe("the 16 agent tools", () => {
   it("builds exactly the spec's tool list; get_state, list_commands, describe_command and dispatch are unguarded", () => {
     const { deps } = makeFakeDeps();
     const tools = buildAgentTools(deps);
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         "get_state", "get_graph", "list_commands", "describe_command", "dispatch", "describe_node_types",
-        "get_runs", "cancel_run", "get_terminal", "get_action_log", "undo", "docs_list", "docs_get", "docs_search", "briefing",
+        "get_runs", "cancel_run", "get_terminal", "get_action_log", "undo", "docs_list", "docs_get", "docs_search", "briefing", "notices",
       ].sort(),
     );
     // the catalogue and the dispatch door work on the project gate: an agent must be able to open a project (the bridge's
@@ -330,7 +331,7 @@ describe("the 15 agent tools", () => {
   it("dispatch, cancel_run and undo all go through the bus with source agent", async () => {
     const { deps, dispatched } = makeFakeDeps();
     const tools = buildAgentTools(deps);
-    await toolByName(tools, "dispatch").run({ name: "canvas.undo", params: { a: 1 } });
+    await toolByName(tools, "dispatch").run({ name: "canvas.undo", params: { a: 1 }, project: "p1" });
     await toolByName(tools, "cancel_run").run({ runId: "r1" });
     await toolByName(tools, "undo").run({});
     expect(dispatched.map((d) => d.name)).toEqual(["canvas.undo", "run.cancel", "history.undo"]); // FP2-4: the undo tool asks the focused surface
@@ -409,8 +410,12 @@ describe("the Tauri agent transport", () => {
     const seen: AgentRequest[] = [];
     const stop = transport.onRequest((m) => seen.push(m));
     await Promise.resolve(); // let listen()'s promise hand over the unlisten
-    eventCb!({ payload: { reqId: "r1", method: "get_state", params: {} } });
-    expect(seen).toEqual([{ reqId: "r1", method: "get_state", params: {} }]);
+    eventCb!({ payload: { reqId: "r1", method: "get_state", params: {}, session: "s1" } });
+    eventCb!({ payload: { reqId: "r2", method: "get_state", params: {} } }); // an older gateway (or /rpc without the header): no session
+    expect(seen).toEqual([
+      { reqId: "r1", method: "get_state", params: {}, session: "s1" },
+      { reqId: "r2", method: "get_state", params: {}, session: null },
+    ]);
     stop();
     expect(un).toHaveBeenCalledTimes(1);
   });

@@ -10,6 +10,7 @@ export * from "./status";
 export * from "./events";
 export * from "./media";
 export * from "./commands";
+export * from "./agentRoles";
 export * from "./manifests";
 export * from "./worker";
 export * from "./nodeUi";

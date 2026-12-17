@@ -333,12 +333,12 @@ The consumers on the page:
 | Route | Auth | What it does |
 | --- | --- | --- |
 | `GET /health` | none (origin-checked) | `{ok, app, version, mcp: "/mcp"}` — the one open route; leaks nothing else. |
-| `POST /mcp` | bearer + origin | MCP over streamable HTTP. Rust owns the JSON-RPC envelope: it answers `initialize` (the newest revision in `PROTOCOL_VERSION`, echoing an older one from `KNOWN_VERSIONS` when asked) and `ping` itself, acknowledges a notification (no `id`) with `202`, refuses batches (`-32600`), and forwards `tools/list` and `tools/call` to the page. A tool failure rides *inside* the result with `isError: true`; only transport trouble becomes a JSON-RPC error (`-32001`). |
+| `POST /mcp` | bearer + origin | MCP over streamable HTTP. Rust owns the JSON-RPC envelope: it answers `initialize` (the newest revision in `PROTOCOL_VERSION`, echoing an older one from `KNOWN_VERSIONS` when asked, with a fresh `Mcp-Session-Id` header that names the connection) and `ping` itself, acknowledges a notification (no `id`) with `202`, refuses batches (`-32600`), and forwards `tools/list` and `tools/call` to the page. A tool failure rides *inside* the result with `isError: true`; only transport trouble becomes a JSON-RPC error (`-32001`, its `data` the agent error shape: `meaning`, `next`, `charged`). |
 | `POST /rpc` | bearer + origin | The curl door: `{method, params?}` in, the page's raw `{ok, value}` / `{ok: false, error}` out, no envelope. A forward failure is `200` with `ok: false` and code `TIMEOUT`, `EMIT_FAILED` or `BUSY`. |
 
 `authorized` splits `Authorization` on the first space, accepts the scheme case-insensitively (RFC 7235) and compares the token with `ct_eq` (a constant-time XOR fold). `origin_ok` passes requests with no `Origin` (CLI clients) and otherwise demands an exact host among `127.0.0.1`, `localhost`, `::1`, `tauri.localhost`, `asset.localhost` or the `tauri://` scheme — exact, because a prefix check lets `http://localhost.evil.com` through.
 
-**Forwarding.** `forward(method, params)` refuses past 256 pending calls (`BUSY`), makes a `reqId`, parks a oneshot sender in `pending`, emits the Tauri event `agent://request {reqId, method, params}`, and awaits the receiver for 30 s. A `PendingGuard` removes the map entry in its destructor — the only cleanup that still runs when the HTTP client disconnects and axum drops the handler future mid-await. The page answers with `invoke("agent_response", {reqId, result})`; an unknown `reqId` (the timeout already fired) is ignored.
+**Forwarding.** `forward(method, params, session)` refuses past 256 pending calls (`BUSY`), makes a `reqId`, parks a oneshot sender in `pending`, emits the Tauri event `agent://request {reqId, method, params, session}` (`session` = the call's `Mcp-Session-Id` header, letters, digits, `-` and `_` up to 128 characters, else `null`; a name, never a credential — the bearer and origin checks are the same for every session), and awaits the receiver for 30 s. A `PendingGuard` removes the map entry in its destructor — the only cleanup that still runs when the HTTP client disconnects and axum drops the handler future mid-await. The page answers with `invoke("agent_response", {reqId, result})`; an unknown `reqId` (the timeout already fired) is ignored.
 
 **The other two commands.** `get_agent_info` returns `{running, port, token}` — the **only** place the token leaves Rust, as a plain invoke result, never an event or a log line. `agent_selftest` performs the "Check gateway" probe in Rust: a loopback `GET /health` with a 3 s limit. It runs in Rust because a page `fetch` to `127.0.0.1` is cross-origin (the page is `tauri.localhost`) and the gateway sends no CORS headers, so the browser would report failure against a healthy server.
 
@@ -346,22 +346,23 @@ The consumers on the page:
 
 ```text
  Claude Code:  POST /mcp  {jsonrpc, id, method:"tools/call", params:{name:"dispatch", arguments:{…}}}
-   gateway.rs  origin ok? bearer ok? → forward("dispatch", arguments)
-               emit("agent://request", {reqId, method:"dispatch", params})   … waits ≤ 30 s
+   gateway.rs  origin ok? bearer ok? → forward("dispatch", arguments, session)
+               emit("agent://request", {reqId, method:"dispatch", params, session})   … waits ≤ 30 s
    ─────────── Rust │ ──────────────────────────────────────────── page ───
    agentBridge.ts   listen("agent://request") → cb(payload)
    kernel/agent/bridge.ts (pure router, transport injected)
         guarded tool and no project open? → {ok:false, error:{code:"NO_PROJECT"}}
         run the tool with a 25 s cut-off (under Rust's 30 s)
         EXACTLY ONE response per request → transport.respond(reqId, body)
-   agent/tools.ts   dispatch → kernel.dispatch(name, params, {source:"agent"})
+   agent/tools.ts   dispatch → the role, agentVisible, the project rule, then
+                    kernel.dispatch(name, params, {source:"agent", agent:{session, role}})
                     a non-agentVisible command → FORBIDDEN; reads touch stores directly
    agentBridge.ts   invoke("agent_response", {reqId, result})
    ─────────── page │ ──────────────────────────────────────────── Rust ───
    gateway.rs       the oneshot resolves → call_result(v) → {jsonrpc, id, result:{content:[…], isError?}}
 ```
 
-[agent/wiring.ts](../../src/agent/wiring.ts) is where the injected transport ([agentBridge.ts](../../src/platform/agentBridge.ts)) meets the pure router ([kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts)) and the fifteen tools ([agent/tools.ts](../../src/agent/tools.ts)). It is the boot step right after `initApp`, so tools see a booted app, and it logs each call to the Terminal as *name, outcome, duration* only — never params, never the token. The `get_terminal` tool reads the Terminal's log service (`termLog`), and the `undo` tool dispatches `history.undo`, which follows the user's active key surface. Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx)) shows the token, a ready `claude mcp add` snippet and the Check button. The handbook page [agent-gateway.md](../handbook/agent-gateway.md) lists the tools.
+[agent/wiring.ts](../../src/agent/wiring.ts) is where the injected transport ([agentBridge.ts](../../src/platform/agentBridge.ts)) meets the pure router ([kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts)) and the sixteen tools ([agent/tools.ts](../../src/agent/tools.ts)). It is the boot step right after `initApp`, so tools see a booted app, and it logs each call to the Terminal as *name, outcome, duration* only — never params, never the token. The `get_terminal` tool reads the Terminal's log service (`termLog`), and the `undo` tool dispatches `history.undo`, which follows the user's active key surface. Settings → Agent ([AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx)) shows the token, a ready `claude mcp add` snippet and the Check button. The handbook page [agent-gateway.md](../handbook/agent-gateway.md) lists the tools.
 
 ### The rest of the platform seam
 
@@ -557,7 +558,7 @@ Two more page-side doors sit outside `platform.ts` by design: [settingsWiring.ts
 | [src/worker/workersStore.ts](../../src/worker/workersStore.ts) | The Processes Workers table feed. |
 | [src/kernel/agent/bridge.ts](../../src/kernel/agent/bridge.ts) | The pure agent router: one response per request, the 25 s cut-off, `NO_PROJECT`. |
 | [src/agent/wiring.ts](../../src/agent/wiring.ts) | `startAgentBridge`: transport + tools + the terminal log line. |
-| [src/agent/tools.ts](../../src/agent/tools.ts) | The fifteen tools. |
+| [src/agent/tools.ts](../../src/agent/tools.ts) | The sixteen tools. |
 | [src/plugins/settings/AgentSection.tsx](../../src/plugins/settings/AgentSection.tsx) | Settings → Agent: token, snippet, Check gateway. |
 | [src/plugins/processes/ProcessesView.tsx](../../src/plugins/processes/ProcessesView.tsx) | The Workers section with Kill; the run rows ("Queued · N ahead") through `runStatusPresentation`. |
 | [src/commands/defs/worker.ts](../../src/commands/defs/worker.ts) | `worker.kill`. |
@@ -635,7 +636,7 @@ Two more page-side doors sit outside `platform.ts` by design: [settingsWiring.ts
 - **bearer token** — the per-launch password on `/mcp` and `/rpc`, shown only in Settings → Agent.
 - **oneshot** — a single-use channel pairing one HTTP request with the page's one answer.
 - **origin check** — exact-host matching of the `Origin` header; defeats DNS rebinding.
-- **agent://request** — the Tauri event carrying a forwarded call `{reqId, method, params}` to the page.
+- **agent://request** — the Tauri event carrying a forwarded call `{reqId, method, params, session}` to the page.
 - **injected transport** — the Tauri calls handed into kernel code so the kernel never imports Tauri.
 - **platform seam** — `src/platform/platform.ts`, the one file ordinary code uses for Tauri, with browser stand-ins.
 - **isTauri** — `"__TAURI_INTERNALS__" in window`; the branch every desktop-only feature takes.
