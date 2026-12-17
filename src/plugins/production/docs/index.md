@@ -32,7 +32,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | Kind | What |
 | --- | --- |
 | Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body lists the project's plans for now; the full Storyboard replaces it. |
-| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit` (table below) |
+| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.approve`, `plan.pick`, `plan.redo`, `plan.clearMark`, `plan.setTrust`, `plan.requestGate`, `plan.passGate`, `plan.confirmScript`, `plan.stage`, `plan.briefing` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
 | Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
@@ -45,6 +45,16 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text }` | agents too | a new plan pinned to the playbook, its script read into sections and lines, the script gate waiting; returns `{ planId }` |
 | `plan.archive` | `planId`, `archived` | a person only | hides (or shows again) a plan; nothing is deleted |
 | `plan.importKit` | `path` | agents too | imports a finished kit folder as a read-only plan; returns `{ planId, report }` |
+| `plan.approve` | `takeId`, `note?` | a person; an agent only under trust (then `by: "trust"`) | approves a take; an agent without trust gets `FORBIDDEN` |
+| `plan.pick` | `takeId` | agents too | a pick mark, never an approval; under trust it also writes the approve mark |
+| `plan.redo` | `takeId`, `note?` | agents too | sends a take back with a note |
+| `plan.clearMark` | `planId`, `slotId`, `part` | agents too | a clear mark: the part goes back to its take-based state |
+| `plan.setTrust` | `planId`, `stage`, `on` | a person only | the "trust this phase" switch of one stage |
+| `plan.requestGate` | `planId`, `stage`, `note?` | agents too | the gate goes to waiting; a person passes it |
+| `plan.passGate` | `planId`, `stage`, `force?` | a person only | passes a gate; lists blockers and needs `force` when any remain |
+| `plan.confirmScript` | `planId` | a person only | confirms the script and passes the brief gate |
+| `plan.stage` | `planId` | agents too | the current stage, every gate, blockers, trust and the part-state counts |
+| `plan.briefing` | `planId?`, `stage?` | agents too | the agent's briefing (also the agent tool `briefing`) |
 
 ## How it works
 
@@ -127,6 +137,14 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 | The Storyboard body reads through `plan.list` and reads again when the feed moves (`plan.changed`, a project switch) | The tab uses the same door as an agent; activation reads nothing | Reading the repo from the component |
 | The user's playbooks are read only inside the desktop app, in the background, and leave with the plugin | The browser build has no folder; a slow disk never delays activation | Reading them before activation ends |
 | The plugin's Terminal lines carry the tag `production`, which reads under the `app` topic | No new Terminal topic is needed yet | A new topic for one plugin |
+| Only the brief and plan gates block generation; every later gate is a checkpoint | The script and the plan are what everything is made from; the later gates record a person's yes and list what is still unapproved | Every gate blocking the next stage (a person could not work ahead on sheets while frames wait) |
+| A part's state comes from its takes and its LATEST mark: nothing, in-progress, to-review, picked, approved, redo; a clear mark goes back to the takes | One reading for the Storyboard, the gates and the briefing; history is kept | Storing a state on the slot (it would drift from the marks) |
+| A pick is never an approval; an agent's `plan.approve` is `FORBIDDEN` unless trust is on for the stage that makes the part | A person's yes must be a person's | Letting an agent approve and flagging it afterwards |
+| Trust is per stage (`plan.trust[stage]`), switched only by a person, and the switch is an ordinary command so the action log keeps it with its source | One trusted phase must not trust the money phases; the history already exists | A plan-wide switch; a separate trust history |
+| A person is a dispatch from `ui` or `keyboard`; any other source counts as an agent | The same rule as `personOnly` | Trusting a plugin or a recipe as a person |
+| `plan.passGate` refuses (`NOT_READY`) while blockers remain unless `force: true`, and a forced gate records `forced: true` | The person decides, with the evidence in the refusal | Silently passing; no force at all |
+| The brief gate passes only through `plan.confirmScript`, which also sets `script.confirmedAt` | The confirmation is one act with one sentence of evidence (file and first line) | A plain `plan.passGate` for the brief |
+| The briefing is capped at 50 per list with the true totals and a `size.note` | An agent's context is small; an answer says what it left out | Sending every slot and rule |
 
 ## How to extend it
 
