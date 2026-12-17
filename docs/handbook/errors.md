@@ -19,7 +19,7 @@ KernelError { code: "SCREAMING_CASE", message: "short, card-safe", detail?: "wha
 
 ## The shape
 
-- `code` is machine-readable (`NOT_CONFIGURED`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `DERIVED_CANVAS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (the list is in [commands.md](commands.md)).
+- `code` is machine-readable (`NOT_CONFIGURED`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `DERIVED_CANVAS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`, `BAD_COMMAND` (registration: a read that declares an undo or is structural); handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (the list is in [commands.md](commands.md)).
 - `message` is what a card or an agent shows — it **never** contains the code.
 - `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the Google Flow provider's `NETWORK` checklist is the house style). The Terminal prints it under the line.
 - `toJSON()` gives the plain wire shape (never the stack unless it was put in `detail`), so a snapshot of the action log or the run registry is always serializable.
@@ -36,7 +36,7 @@ The Terminal store subscribes to `command.failed` and writes one line per failur
 
 | Family | Codes | Where they are raised |
 | --- | --- | --- |
-| the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`, `INTERNAL` | `src/kernel/commands/bus.ts` |
+| the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`, `BAD_COMMAND`, `INTERNAL` | `src/kernel/commands/bus.ts` |
 | a canvas drawn from a plan | `DERIVED_CANVAS` — a `structural` command (one that adds or removes cards or arrows) on a canvas whose document carries `derivedFrom`; message `DERIVED_CANVAS_MESSAGE` ("This canvas is drawn from the plan. Change the plan."), detail `DERIVED_CANVAS_DETAIL` ("Change the plan (plan.patch or the Storyboard); the app redraws this canvas."). The bus refuses the command; the canvas store throws the same error for a structure write outside `withDerivedWrite` | `src/kernel/protocol/errors.ts`, `src/kernel/commands/bus.ts`, `src/state/canvasStore.ts` |
 | the spend gate | `NEEDS_APPROVAL` (see below), `REJECTED` ("Not approved." — the person said no in the "Approve spending" popup; "The price changed while the approval was open.") | `src/kernel/spend/gate.ts` |
 | runs | `BAD_TRANSITION`, `NOT_FOUND`, `BUSY` (a card that already has an active run — "This card is already working."; the detail names `run.cancel {nodeId}` and the run), `BAD_PARAMS` (a run on a card without its `canvasId`) | `src/kernel/protocol/status.ts`, `src/kernel/runs/runRegistry.ts` |

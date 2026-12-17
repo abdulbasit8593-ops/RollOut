@@ -41,7 +41,7 @@ Four checks, each version 1:
 
 Words are compared lower case, without apostrophes or punctuation (digits as written); the word error rate is the edit distance over the script's word count.
 
-`check.run` starts ONE run (lane `worker:python-worker`, verb Checking) and answers at once. It judges every subject with every check that applies, in order, stores each verdict — with the file it looked at (`subjectPath`, the subject's `path`) — and emits `check.verdict`. A throw, a timeout (60 s; 5 min for the sound checks), a cancel, a missing file or a missing worker becomes a `NOT_CHECKED` verdict whose summary says why ("the worker is not running", "timed out after 60 s", "the file is missing"); the run still finishes.
+`check.run` starts ONE run (lane `worker:python-worker`, verb Checking) and answers at once. It judges every subject with every check that applies, in order, stores each verdict — with the file it looked at (`subjectPath`, the subject's `path`) and what it judged against (`subjectExpect`, the subject's `expect`) — and emits `check.verdict`. A throw, a timeout (60 s; 5 min for the sound checks), a cancel, a missing file or a missing worker becomes a `NOT_CHECKED` verdict whose summary says why ("the worker is not running", "timed out after 60 s", "the file is missing"); the run still finishes.
 
 `check.seed` turns approved takes into known examples (`approved`, expect PASS) and makes bad copies: the worker plants a black stretch, a freeze or a cut (the clip is written to `<appData>/verify/examples/`; `mediaShape` must FAIL them), and a clip paired with another clip's start frame (`startFrame` must FAIL it). `check.calibrate` runs one check over its examples; `check.list` then shows the result as `accuracy`. A bad example the check answered UNSURE is not counted right and not counted as let through. A calibration that could not check anything (no examples, no worker, cancelled) is stored as incomplete with its reason: `check.list` keeps the last COMPLETE one as `accuracy` and shows the failed attempt as `lastAttempt`, so "never measured" never turns into 0 of 0.
 
@@ -59,6 +59,7 @@ The worker's jobs come from `src/worker/pythonJobs.ts` through a `CheckIO` the p
 | Calibration does not store verdicts for examples | `check.verdicts` lists real takes only | Mixing examples into the verdicts |
 | Verdicts are plain records in the shared protocol | The production plugin reads them through commands and events, never by importing this plugin | A private schema |
 | A verdict keeps the file it checked (`subjectPath`) | `check.run` takes any subject an agent hands it; the readers must be able to tell a check of the take's own file from a check of another file filed under its id | Trusting the take id alone; refusing subjects whose path the plan does not know (this plugin does not read plans) |
+| A verdict keeps what it judged against (`subjectExpect`, a copy of the subject's `expect`) | Forged expectations on the take's own file (a wrong aspect, no length, no words) give a newer PASS; the production readers compare them with what the plan expects of the take today | Refusing subjects whose expectations the plan does not hold (this plugin does not read plans) |
 
 ## How to extend it
 

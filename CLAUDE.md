@@ -1225,17 +1225,23 @@
   BUSY; the request key names its run; a whole-request failure leaves failed
   takes); a command labelled `risk: "read"` leaves NO audit line (no
   action-log entry, so no durable history and no Terminal "cmd" line; a
-  failed read still emits `command.failed`) — a read must change nothing;
-  only a PERSON (source `ui` or
+  failed read still emits `command.failed`) — a read must change nothing
+  (the bus refuses to register a read that declares an undo or is
+  `structural`, BAD_COMMAND); only a PERSON (source `ui` or
   `keyboard`) approves a take, passes a gate, confirms the script, switches
   trust, or accepts / drops / edits knowledge - an agent's pick is never an
   approval and an agent cannot displace (`plan.pick` / `redo` / `clearMark`)
   a person's approval (`guardPersonApproval`), nor remove or rewrite (kind,
   prompts, models, words) a slot a person approved work on (`FORBIDDEN`), and
   an agent's stored plan edit after the plan gate passed puts that gate back
-  to waiting; a plan is reached only from its own project (`planOf.ts`:
-  another project's plan or take is `NOT_FOUND`); a verdict keeps the file it
-  checked (`subjectPath`) and one on another file never stands for the take
+  to waiting; only a person undoes a plan edit (the `plan` history provider
+  gets the dispatch's `{ source }` and refuses all but ui / keyboard with
+  FORBIDDEN); a plan is reached only from its own project (`planOf.ts`:
+  another project's plan or take is `NOT_FOUND`), but a `plan.generate` run
+  checks its OWN plan's takes when it ends (`sendTakesToChecks`) whatever
+  project is open; a verdict keeps the file it checked (`subjectPath`) and
+  what it judged against (`subjectExpect`), and stands for the take only on
+  the take's own file judged against what `subjectsFor` expects of it today
   (`verdictOfTake`); a check that did not run is
   NOT_CHECKED, never PASS (a named check with no verdict reads "-"), and an
   incomplete calibration never replaces the measured accuracy; a plan PINS
