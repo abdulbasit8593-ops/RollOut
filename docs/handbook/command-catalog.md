@@ -381,6 +381,20 @@ A command labelled `risk: "spend"` (in `commands.list`: `gen.run`, `gen.rerun`, 
 | `theme.list` | — | none | always | yes | Every registered theme (built-in and plugin-contributed) and which one is active. |
 | `theme.set` | `id` | none | always | yes | Apply a registered theme to the whole app (its token map goes onto :root — edges, minimap and timeline repaint too) and remember it across restarts. |
 
+## `check.*` (the verify plugin)
+
+The checks that judge every arriving take. Each verdict is PASS, FAIL, UNSURE or NOT_CHECKED, with evidence and what it did not cover. `check.run` and `check.calibrate` answer at once with a run id; the worker does the work in one run.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `check.list` *(plugin: verify)* | — | none | always | yes | Every check with its version, what it applies to, what it does not look at, and its measured accuracy from the latest calibration (absent = never measured). |
+| `check.run` *(plugin: verify)* | `subjects` `checks?` | none | always | yes | Run the checks that apply on the given subjects. ONE run for the call; every (subject × check) gets a verdict. Answers with the run id and how many verdicts are queued. |
+| `check.verdicts` *(plugin: verify)* | `planId?` `takeIds?` `offset?` `limit?` | none | always | yes | The verdicts of real takes, oldest first, as a page (total, returned, next). |
+| `check.examples` *(plugin: verify)* | `checkId?` | none | always | yes | The known examples the checks are tested on, all of them, optionally of one check. |
+| `check.seed` *(plugin: verify)* | `subjects` `faults?` | none | always | yes | From approved takes, make good examples (expect PASS) and bad copies with a planted fault (black, freeze, cut, wrongStart). Needs the worker for the planted faults. Answers how many were created. |
+| `check.addExamples` *(plugin: verify)* | `examples` | none | always | yes | Store known examples a caller built (for instance a clip a kit flagged as bad). |
+| `check.calibrate` *(plugin: verify)* | `checkId` | none | always | yes | Run one check on all its known examples (ONE run) and store how many good and bad it got right and which bad ones it let through. |
+
 ## `plan.*` (the production plugin)
 
 The plan of record of each ad (script → slots → parts → takes). Every write announces `plan.changed { planId, what }`.

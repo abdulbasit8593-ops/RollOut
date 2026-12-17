@@ -71,7 +71,7 @@ The four plugins are core plugins, registered last in `CORE_PLUGINS` (`src/plugi
 | `verify` | `check` | none | `broll-verify` (`verdicts`, `examples`, `calibrations`) | `check.verdict { planId, takeId, checkId, answer }` |
 | `replay` | `replay` | none (its settings) | none | none |
 
-Today `production` is filled in (the plan store, the playbooks, five commands, the Storyboard's first body); `knowledge` contributes its tab, `verify` and `replay` activate with nothing yet (`replay` declares its three settings). The databases and events of the other three arrive with their parts.
+Today `production` is filled in (the plan store, the playbooks, five commands, the Storyboard's first body); `knowledge` contributes its tab, `verify` is filled in too (four checks, the `check.*` commands, the `broll-verify` store), `replay` activates with its three settings only. The databases and events of the other three arrive with their parts.
 
 ### The shared protocol
 
@@ -139,6 +139,21 @@ A **kit** is the folder of a finished ad in the project standard `project/1`. `p
 
 A reference's role is guessed from its name (product, then cast, style, place, master, else style). `clean`, `4k` and `upload` records become part `extra` with the kit's own word in `settings.kitPart`. A record with no file, or marked missing, is a take with status `missing` and no handle. The plan is `readOnly`, its script is confirmed at the import time and every gate is `passed`. The report answers the counts (`mediaRecords`, `takes`, `missingFiles`, `marks`, `slots` by kind, `references`) and the warnings.
 
+### The checks
+
+A **check** judges one take and answers with a **verdict**: `PASS`, `FAIL`, `UNSURE` or `NOT_CHECKED`, a summary, the evidence, and `notCovered` (what it did not look at). There are four, each version 1:
+
+| Check | Applies to | PASS | FAIL | UNSURE |
+| --- | --- | --- | --- | --- |
+| `startFrame` | a video or line take with an approved start frame | first frame differs by ≤ 0.06 and hash distance ≤ 10 | difference ≥ 0.15 or distance ≥ 20 | in between |
+| `mediaShape` | every video take | none of the faults | length off by more than max(0.5 s, 15 %), aspect off by more than 2 %, a black or a frozen stretch | the length was not planned (the rest is judged) |
+| `noSpeech` | a video that must be silent | no word | two or more words of probability 0.5 or more | one word, or only low-probability words |
+| `lineWords` | a line take with its words | after a lead-in of up to 4 words, no script word missing and none extra | a script word missing | only extra words |
+
+A check is a pure decision over what the Python worker measured (`compareImages`, `scanVideo`, `transcribeFile`, injected as `CheckIO`). `judge` runs one check and never throws: a throw, a timeout (60 s, 5 min for the sound checks), a cancel, a missing file or a missing worker becomes a `NOT_CHECKED` verdict that names the reason. `check.run` starts ONE run for the whole call (lane `worker:python-worker`), judges every (subject × applicable check) in order, stores each verdict in `broll-verify` and emits `check.verdict`.
+
+**Known examples** test the checks: an `approved` take expects PASS, a `seeded` clip (the worker plants a black stretch, a freeze or a cut) or a `flagged` one (an imported kit marked it) expects FAIL, and a clip paired with another clip's start frame expects `startFrame` to FAIL. `check.calibrate` runs one check over its examples and stores how many good and bad it got right, how many it was unsure of or could not check, and the bad ones it let through. `check.list` shows that as the check's accuracy; no calibration means "never measured". Evidence pictures go to `<appData>/verify/evidence/`, seeded clips to `<appData>/verify/examples/`.
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -158,6 +173,12 @@ A reference's role is guessed from its name (product, then cast, style, place, m
 | A person's decision is a person-only command: `agentVisible: false` plus a handler guard that passes only `ui` and `keyboard` | The gateway hides it, and the guard also stops a plugin or a recipe | Hiding it from the gateway alone |
 | The script gate (`gates.brief`) waits from the first moment | A person confirms which script this is before anything is planned or made | Trusting the pasted text |
 | The Storyboard and Knowledge tabs exist from the first step with placeholder bodies | The tab strip, orders and icons are settled once; later steps replace the bodies | Adding a tab together with its full body |
+| A check answers one of four words, and a check that could not run answers NOT CHECKED | A crash, a timeout or a missing worker must never read as PASS (FR-CHK-02) | A boolean pass; a missing check counting as a pass |
+| The thresholds of a check are named parameters measured by calibration, not truths | Calibration shows how many bad examples a check let through, so a number can be changed on evidence | Hard-coding numbers inside the decision |
+| A calibration that checked nothing is kept as `lastAttempt`, never as the accuracy | "0 of N right" from a missing worker would hide a real measurement (or "never measured") | Letting the latest calibration win |
+| A `check.run` call is ONE run, however many takes and checks | Processes shows one row and one cancel; a take's checks queue behind the worker | One run per take |
+| A check is a pure function of the worker's measurement, with the worker injected | Tests run without Tauri; each rule is read in one place | Calling the worker inside the rule |
+| A black stretch is never also a frozen stretch | One fault, one verdict line (the scan reports each second once) | Reporting both |
 | `Storyboard` and `Knowledge` are icon names in the host's curated map (Phosphor `FilmStrip` and `Brain`, imported per icon path) | A manifest names an icon as a string; the host resolves it | A raw component in a manifest |
 | Every media record of an imported kit becomes a take | The kit is the record of what was made; dropping the 4K copies, cleaned pictures and uploads would lose work, and a take that is `extra` costs nothing | Importing only the approved files; a take per slot |
 | A media item that no slot names becomes an `asset` slot | Every take needs a slot to hang on, and the importer must not invent b-roll or line slots it cannot prove | Dropping those records; a hidden "unplaced" bucket |
@@ -194,7 +215,8 @@ A reference's role is guessed from its name (product, then cast, style, place, m
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
 | [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
 | [src/plugins/knowledge/](../../src/plugins/knowledge/) | The Knowledge tab. |
-| [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin's skeleton. |
+| [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin: `checks/` (the four checks and their registry), `runner.ts` (`judge`, `runBatch`), `calibrate.ts`, `repo.ts` (`broll-verify`), `model.ts`, `io.ts` (the real worker jobs), `commands.ts` (`registerCheckCommands`). |
+| [tests/verify.test.ts](../../tests/verify.test.ts) | The four checks, NOT CHECKED, calibration and the commands, with a fake worker. |
 | [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin's skeleton and its three settings. |
 | [tests/kitImport.test.ts](../../tests/kitImport.test.ts), [tests/fixtures/kit-mini/](../../tests/fixtures/kit-mini/) | The importer on a small synthetic kit, the real EL WK 41 folder when present, and the command. |
 | [tests/harness.protocol.test.ts](../../tests/harness.protocol.test.ts), [tests/playbooks.test.ts](../../tests/playbooks.test.ts), [tests/production.plugin.test.ts](../../tests/production.plugin.test.ts) | The protocol, the playbooks and pinning, the plugins through the real host. |
