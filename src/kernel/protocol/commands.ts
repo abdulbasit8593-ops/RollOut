@@ -65,6 +65,8 @@ export interface PriceCtx {
   projectId?: string;
   canvasId?: string;
   source: CommandSource;
+  /** the calling agent (session + role) — absent for a person, a plugin or the system; the same caller the handler gets */
+  agent?: AgentCall;
 }
 
 export interface CommandSpec<P = unknown, R = unknown> {

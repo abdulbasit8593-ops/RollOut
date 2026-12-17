@@ -17,7 +17,7 @@ export const manifest: PluginManifest = {
     tabs: [{ id: "storyboard", title: "Storyboard", order: 12, scope: "project", icon: "Storyboard" }],
     // the cards the plan drew (data.planId) say why they look the way they do (ui/ChainSection.tsx)
     inspectorSections: [{ id: "plan-chain", tab: "details", title: "From the plan", order: 2 }],
-    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit", "plan.approve", "plan.pick", "plan.redo", "plan.clearMark", "plan.setTrust", "plan.requestGate", "plan.passGate", "plan.confirmScript", "plan.stage", "plan.briefing", "plan.propose", "plan.validate", "plan.patch", "plan.generate", "plan.runChecks", "plan.cut", "plan.buildCanvas", "plan.showTake", "plan.takeChain"],
+    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit", "plan.approve", "plan.pick", "plan.redo", "plan.clearMark", "plan.setTrust", "plan.requestGate", "plan.passGate", "plan.confirmScript", "plan.stage", "plan.briefing", "plan.propose", "plan.validate", "plan.patch", "plan.generate", "plan.runChecks", "plan.cut", "plan.buildCanvas", "plan.showTake", "plan.takeChain", "plan.addNote", "plan.answerNote", "plan.closeNote", "plan.notes", "plan.setBrief", "plan.brief", "plan.addRefAd", "plan.refAds", "plan.setRefAd", "plan.claim", "plan.release", "plan.claims", "plan.repair", "plan.markReferenceFaulty", "plan.clearReferenceFault", "plan.takesFromReference"],
     docs: { entry: "docs/index.md", title: "Production" },
   },
 };

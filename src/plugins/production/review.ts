@@ -4,6 +4,8 @@
  * person switched "trust this phase" on for the stage that makes the part
  * (then the mark is `by: "trust"`); gates stop the work until a person says
  * yes; the script gate stops everything until a person confirms the script.
+ * A person's words on a take sent back are also stored as a `redo` note
+ * (notes.ts): one record an agent must answer.
  *
  * Who is a person: a dispatch from the UI or the keyboard. Every other source
  * (agent, plugin, recipe) is treated as an agent. Every mark carries the stage
@@ -16,6 +18,7 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { PartKindSchema, type Mark, type PartKind, type Plan, type Slot, type Take } from "../../kernel/protocol/harness";
 import { newId } from "../../kernel/protocol/ids";
 import { personOnly } from "./guards";
+import { noteRecord } from "./notes";
 import { locateTake, openProjectOf, planOf as planInProject } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { BRIEF_STAGE, PART_STATES, blockersOf, latestStateMark, scriptGateReason, stageOfPart, stageView, partStateOf } from "./stages";
@@ -113,9 +116,9 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       name: "plan.redo",
       risk: "change",
       title: "Send a take back",
-      description: "Send a take back with a note saying what is wrong: the part of that slot goes to the state redo and is made again. A person or an agent may send a take back.",
+      description: "Send a take back with a note saying what is wrong: the part of that slot goes to the state redo and is made again. A person or an agent may send a take back. A person's note is also stored as a redo note the agent must answer (plan.notes, plan.answerNote).",
       params: z.object({ takeId: z.string().min(1).describe("the take to send back (plan.get lists the takes)"), note: z.string().max(2000).optional().describe("what is wrong and what to change, in plain words") }),
-      result: z.object({ markId: z.string().describe("the redo mark's id") }),
+      result: z.object({ markId: z.string().describe("the redo mark's id"), noteId: z.string().optional().describe("the redo note a person's words became (an agent answers it)") }),
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
@@ -126,7 +129,11 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       await guardPersonApproval(plan, slot, take.part, cctx.source);
       const mark = makeMark(plan, slot, take.part, "redo", isPerson(cctx.source) ? "person" : "agent", { takeId, note });
       await repo.putMarks([mark]);
-      return { markId: mark.id };
+      // a person's words are ALSO a note the agent must answer (FR-REV-04); an agent's stay on its mark
+      if (!note?.trim() || !isPerson(cctx.source)) return { markId: mark.id };
+      const redoNote = noteRecord({ projectId: plan.projectId, planId: plan.id, slotId: slot.id, takeId, from: "redo", text: note.trim(), by: "person", at: mark.at });
+      await repo.addNotes([redoNote]);
+      return { markId: mark.id, noteId: redoNote.id };
     },
   );
 

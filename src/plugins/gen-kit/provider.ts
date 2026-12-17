@@ -556,6 +556,23 @@ export async function resolveRequest(u: UnfinishedRequest, o: { signal?: AbortSi
 const UNDECODED_COLOR = "#3a3a3a";
 
 /**
+ * A provider's batch as the transport's items, exactly `count` of them: each delivered item a result with the size
+ * (and a clip's length) the provider reported, else `size`; then one failed item per refusal; then one per item the
+ * provider did not deliver. The generic transport and a plugin placing a recovered batch (spend.resolve) both read it.
+ */
+export function itemsFromBatch(batch: ProviderBatch, kind: "image" | "video", size: { width: number; height: number }, count: number): GenBatchOutcome["items"] {
+  const items: GenBatchOutcome["items"] = batch.items.map((it) => {
+    const base = { blob: it.blob, width: it.width ?? size.width, height: it.height ?? size.height, avgColor: UNDECODED_COLOR, ...(it.provider ? { provider: it.provider } : {}) };
+    if (kind === "image") return { ok: true as const, result: base satisfies GenImageResult };
+    const video: GenVideoResult = { ...base, poster: it.poster ?? new Blob([], { type: "image/jpeg" }), ...(it.durationSec !== undefined ? { durationSec: it.durationSec } : {}) };
+    return { ok: true as const, result: video };
+  });
+  for (const error of batch.errors) items.push({ ok: false, error: `JOB_FAILED: ${error}` });
+  while (items.length < count) items.push({ ok: false, error: "JOB_FAILED: the provider delivered fewer items than requested." });
+  return items.slice(0, count);
+}
+
+/**
  * The transport of a provider that needs no post-processing of its own (the replay provider): every request is ONE
  * batch through the kit's loop (`runProviderBatch`) — a single picture or clip is a batch of one — and each delivered
  * item becomes a result with the size and length the provider reported, else the request's render size. The
@@ -599,15 +616,7 @@ export function providerTransport(provider: GenerationProvider): GenTransport {
     async generateBatch(breq, ctx) {
       const batch = await runProviderBatch(provider, toRequest(breq), ctx);
       const { width, height } = breq.req;
-      const items: GenBatchOutcome["items"] = batch.items.map((it) => {
-        const base = { blob: it.blob, width: it.width ?? width, height: it.height ?? height, avgColor: UNDECODED_COLOR, ...(it.provider ? { provider: it.provider } : {}) };
-        if (breq.kind === "image") return { ok: true as const, result: base satisfies GenImageResult };
-        const video: GenVideoResult = { ...base, poster: it.poster ?? new Blob([], { type: "image/jpeg" }), ...(it.durationSec !== undefined ? { durationSec: it.durationSec } : {}) };
-        return { ok: true as const, result: video };
-      });
-      for (const error of batch.errors) items.push({ ok: false, error: `JOB_FAILED: ${error}` });
-      while (items.length < breq.count) items.push({ ok: false, error: "JOB_FAILED: the provider delivered fewer items than requested." });
-      return { items: items.slice(0, breq.count) };
+      return { items: itemsFromBatch(batch, breq.kind, { width, height }, breq.count) };
     },
   };
   return transport;

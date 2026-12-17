@@ -53,6 +53,14 @@ How we achieve it: the shapes are pure zod schemas in ONE protocol file that eve
 | Canvas drawn from a plan | A canvas the plan builder writes whole — one per section of a plan — whose every card and arrow comes from the plan; it carries `derivedFrom` and refuses cards and arrows added by hand. |
 | Kept media | What an imported kit kept besides the plan's parts: its `asset` slots and every `extra` take (uploads, 4K copies, cleaned pictures). Never drawn on a canvas. |
 | Chain of a take | Why a take looks the way it does: the slot it was made for, its prompt and model, its references and start frame, the rules in force, the checks that ran and did not, the notes (`plan.takeChain`). |
+| Note | A record that must be answered (`Note`, schema `note/1`): from the client (a person types it in), the person, a redo mark's words, an agent or a check. It is `open` until someone answers it, `done` when a person closes it. |
+| Brief | One project's client brief as written, and ONE box of instructions for the agent (`Brief`, schema `brief/1`); only a person sets them. |
+| Reference ad | A finished ad to learn from, kept as a record: its path, its name, and later its shots, words and beats (`RefAd`, schema `refad/1`). |
+| Claim | An agent session saying "I am working on these slots": another agent's work on them is refused (`BUSY`) until the claim ends. Kept in memory, with a time to live. |
+| Repair | ONE new take of a failed take's part, with a changed prompt, model or references for that request only (`plan.repair`). An agent may repair a part twice; then the slot waits for a person. |
+| Faulty reference | A reference someone marked wrong (`Reference.faulty`): every take made from it, through the frames made from it, is listed, and every approved one gets a check note. A person's clear stamps the record; it is never removed. |
+| Brand account check | Before a paid plan request, the provider's account must be one the plan's brand may use (`accountGuard`). |
+| Recovered request | A paid plan request the app closed on before it ended; when a person asks the provider (`spend.resolve`) and the result comes back, it becomes takes of its slot. |
 
 ## How it works
 
@@ -115,13 +123,13 @@ plan.create { title, playbookId, version?, provider?, script: { source, text, se
 
 ### The plan store
 
-The repository (`src/plugins/production/repo.ts`, `createPlanRepo`) is the only code that touches `broll-production`:
+The repository (`src/plugins/production/repo.ts`, `createPlanRepo`) is the only code that touches `broll-production`. Version 2 holds six stores: `plans`, `takes`, `marks`, `notes` and `refAds` (key `id`) and `briefs` (key `projectId`); the upgrade from version 1 only creates the last three and keeps every record. The repository is:
 
 - **lazy** — the database opens on the first command, never in `activate`; a failed open answers `NOT_AVAILABLE` "The plan store could not be opened." and the next call tries again;
 - **cached** — each store is read once per session with `getAll` (a plugin database has no index queries) and kept in memory per plan; reads answer deep copies;
 - **checked** — every record is parsed with its schema when read; one that does not parse is reported in the Terminal and skipped, and stays in the store; a write that does not parse is refused with `BAD_PARAMS`;
-- **one lane** — writes run one at a time in call order; `updatePlan(planId, change)` reads, changes and writes a plan inside the lane;
-- **announced** — every write emits `plan.changed { planId, what }` once it is stored; the Storyboard reads its list again on it.
+- **one lane** — writes run one at a time in call order; `updatePlan(planId, change)` reads, changes and writes a plan inside the lane (and `updateNote`, `updateBrief`, `updateRefAd` the same for their records);
+- **announced** — every write emits `plan.changed { planId, what }` once it is stored (`what`: `plan`, `takes`, `marks`, `gates` or `notes`); the Storyboard reads its list again on it. A new note also emits `plan.noteAdded { projectId, planId?, noteId }` (an agent's notice), an answered or closed one `plan.noteChanged`, and a brief or a reference ad `plan.briefChanged { projectId, what }`.
 
 ### Playbooks and pinning
 
@@ -284,19 +292,22 @@ Code compares only rules it can read: the SAME rule kind, the SAME scope, blanks
 plan.generate { planId: "plan_7", part: "video" }                 (an agent; a 15-credit budget approved)
   1. the bus: projectOpen, params, then risk "spend" → price(params):
        prepare(): another project's plan? NOT_FOUND · read-only? REJECTED · provider? NOT_FOUND
-                  · canMake (stages.ts) per slot → NOT_READY · a slot already being made? BUSY
+                  · canMake (stages.ts) per slot → NOT_READY · an agent on a part that waits for a
+                  person → NOT_READY · another agent's claim → BUSY · a slot already being made? BUSY
                   · transportFor("replay") and the engine mode, read with the price
+                  · the brand's account (accountGuard) → REJECTED, or a warning when it cannot tell
        per slot quoteFor("replay", "replay-video", { count: 1, seconds: 4, kind: "video" }) = 10,
        simulated → the sum names the plan → held from the plan's own approval (else NEEDS_APPROVAL /
        the person's popup); the price PINS this batch for the handler
-  2. the handler (one synchronous block): the pinned batch · live slots read again → BUSY, else
+  2. the handler (one synchronous block): the pinned batch · claims and live slots read again → BUSY, else
      markLive(plan_7, [B-004]) · ONE run "Make 1 video · Dog ad" (lane gen) · answer { runId, slots: 1,
      slotIds, quote } → the hold is settled (used)
   3. the run: per slot submitJob → batchVia(transport, { kind: "video", count, req: { prompt, model,
-     aspect, durationSec, frames: { first: the approved start frame }, requestKey, extras.replay } })
+     aspect, durationSec, frames: { first: the approved start frame }, requestKey, extras.replay },
+     planId: the ledger's intent line names the plan })
   4. per item a take: the bytes stored once (take:<takeId>), its poster proven (settings.posterKey),
      a disk copy under <appData>/production/takes/ (desktop app), prompt · model · settings · refsUsed
-     · cost (its share, simulated) · runId · requestKey · provider { id, mediaId } · source
+     · cost (its share, simulated) · runId · requestKey · provider { id, mediaId } · source · madeBy
      → repo.putTakes → plan.changed { what: "takes" } → clearLive(plan_7, [B-004])
   5. the run ends: sendTakesToChecks(its OWN plan, the new ones) → check.run → check.verdict events
 ```
@@ -305,10 +316,68 @@ plan.generate { planId: "plan_7", part: "video" }                 (an agent; a 1
 - **The request.** One per slot, for `count` takes (default the playbook part's `takes`, at most the model's batch): the slot's prompt for the part; its model (the slot's, else the playbook's, else the provider's default — the active provider's generator default, else its cheapest model); the playbook's aspect; a clip's length = the slot's seconds rounded UP to the model's lengths; the request key `plan:<planId>:<slotId>:<part>:<runId>:<n>` (`n` = the first take number; the run is in it, so asking again after a failed request is a NEW request — the provider hands the same job back for the same key); `extras.replay = { item: slotId, part }`. A clip starts from the slot's APPROVED start frame (and end frame) and then sends no ingredients — the canvas generator's frames-or-ingredients rule; a picture takes the slot's references.
 - **The take** (FR-GEN-07) keeps what made it: `prompt`, `model`, `settings` (`aspect`, `seconds`, `count`, `provider`, `posterKey`, `engine: "placeholder"` on the placeholder engine, `error` when refused), `refsUsed` (reference ids, or the frame takes a clip started from), `cost` (its share of the request's quote, `simulated`), `runId`, `requestKey`, `provider { id, mediaId }`, `source` (`replay` for a simulated provider, else `provider`), `width`, `height`, a clip's `durationSec`. An item the provider refused is a `failed` take carrying its words; a request that failed as a whole leaves a `failed` take for every take it asked for (its error in `settings.error`), so the Storyboard shows a "failed" box and the numbering moves on; a cancel leaves nothing; a run where nothing at all was made fails.
 - **Live work.** The slots are marked live (`liveSlots.ts`) for the Storyboard's "In progress" while their request runs; each is cleared when its request ends, made, failed or cancelled.
+- **Who asked.** Every take keeps `madeBy { source, session? }`: the command's source and, for an agent, its session. The quote's unit is the model's own (`credits` or `usd`); slots priced in two units in one call are refused (`BAD_PARAMS`) — make each unit's slots in their own call.
+- **One door for paid plan work.** `registerGenerateCommands` returns the *plan maker* (`basis` → `request` → `finish` → `registerPaid`); `plan.repair` registers through it, so both commands share the price rule, the pinning, the claims, the account check and the synchronous live-slot block. The take writer `takeOf` is exported for the resume of a recovered request.
 
 ### Checks on arrival
 
 When a generation run ends, its new takes go to the checks (`checksBridge.ts`): the run calls `sendTakesToChecks`, the body of `plan.runChecks`, with its OWN plan (read again from the store), so a person who switched projects while the run went still gets the takes checked (`plan.runChecks` itself reaches only the open project's plans). `subjectsFor(plan, takes, marks)` (pure) makes a check subject of every take that arrived with a disk copy — the worker reads files — with what the plan expects of it: the seconds asked for, the playbook's aspect (and size), the APPROVED start frame's disk copy for a video or line take, the line's words for a line take, the slot kind's `silent`. Each part's takes go to `check.run` with the checks the playbook names for that part (a b-roll video: `startFrame`, `mediaShape`, `noSpeech`; a part naming none is not sent) — one call per list of checks. `check.run` answers at once; the verdicts arrive as `check.verdict` events, and the Storyboard's chips read them (a named check with no verdict yet reads "–" NOT CHECKED). Without the verify plugin, or outside the desktop app (no disk copy), nothing is checked and the answer says so.
+
+### Notes and the brief
+
+A **note** (`notes.ts`) is a record that must be answered — FR-REV-04. A person writes one with `plan.addNote` (from the person, or from the client when they type a client's words in); a person who sends a take back with words (`plan.redo { note }`) also leaves a `redo` note — the mark keeps the words, the note is what an agent answers; an agent writes notes `from: "agent"` (what it tried, what it needs); a faulty reference leaves `check` notes. A note belongs to the open project and may name a plan, a slot, a take or a stretch of the script (`range`). It stays `open` until someone answers it (`plan.answerNote`: the answer keeps who wrote it and an agent's session; the note becomes `answered`), and a person closes it (`plan.closeNote`: `done`, no more answers). `plan.notes` lists them as a page with `unanswered` (the open ones in scope); `state: "unanswered"` lists exactly what an agent still owes. Nothing deletes a note.
+
+The **brief** is one record per project (`plan.setBrief`, a person's; `plan.brief`, anyone's read): the client's brief as written and ONE box of instructions for the agent — FR-BRF-05. A client's notes are notes `from: "client"`. A **reference ad** (`plan.addRefAd`) is a finished ad to learn from, kept as a record — its path and name, the file never read or copied here; its shots, words and beats are filled in later (`plan.setRefAd`) and `plan.refAds` lists them.
+
+### Claims
+
+Two agents must never work on the same slot (FR-AGT-08). An agent session claims slots with `plan.claim { planId, slotIds, ttlSec = 600 }` (`claims.ts`): all or nothing, for at most an hour, extended by claiming again, ended by `plan.release` or by the time running out. Claims live in memory only — a session fact, like live slots. While a slot is claimed, ANOTHER session's `plan.generate`, `plan.repair` and `plan.propose` / `plan.patch` that change it answer `BUSY` "Claimed by another agent until <time>." (`checkClaims(planId, slotIds, caller)`); `plan.generate` without `slotIds` leaves a claimed slot out. A paid command asks in its price step — nothing is held — and again in the handler's synchronous block. A person, and the app itself (a plugin or the system), are never blocked by a claim. An agent call with no session id is no person: it cannot claim (`BAD_PARAMS`), and every claim is another agent's to it. `plan.claims` lists the live claims, each marked `mine` or not; session ids are never shown.
+
+### The repair loop
+
+`plan.repair { takeId, prompt?, model?, refIds? }` (`repair.ts`) makes ONE new take of a failed take's slot and part — FR-CHK-10:
+
+```text
+plan.repair { takeId: "take_9", prompt: "a steel kettle" }        (an agent, session s1)
+  price: the take's plan (open project) · basis (read-only, provider, transport, price rule) · canMake
+         · the newest standing verdict of some check is FAIL? else NOT_READY "Only a failed take is repaired."
+         · the part has an approved take? REJECTED "This part already passed."
+         · another agent's claim → BUSY
+         · the part waits for a person (an agent's repairs since a person last marked it ≥ the playbook's repairs (2),
+           or the stored flag)? → NOT_READY "Two repairs are used; the slot waits for a person." (the price writes nothing)
+         · a paid request of this part with no known ending (spend.unfinished)? → NOT_READY "… a person must resolve it in Activity first."
+         · one request, count 1, the prompt / model / references changed for THIS request only
+         · the brand's account → the quote (one take)
+  handler: the same synchronous block as plan.generate → ONE run "Repair B-004 frame (try 1)"
+  the take: repair { of: "take_9", try: 1 }, madeBy { source: "agent", session: "s1" }
+```
+
+- **Failed** means the newest verdict of some check that stands for the take (`standingVerdicts`, read through `check.verdicts`) answers FAIL. With the checks off nothing is repaired.
+- **The count** is per slot and part since the last PERSON mark on that part (any mark: approve, pick, redo, clear …); only repairs an agent asked for count (`agentRepairsSince`, stages.ts). Once it reaches the limit (the playbook part's `repairs`, default 2) the part WAITS FOR A PERSON (`waitsForPerson`) — at once, whatever the last repair's verdict: the agent's next repair and its `plan.generate` of that part answer `NOT_READY` until a person marks it. A person repairs without a limit.
+- **The flag** is what the person sees: when the agent's repair that reached the limit ends failed — its request made no file, or a check answers FAIL on it (`check.verdict`) — the slot gets `needsPerson: [{ part, at }]` in the background (`flagIfRepairsUsed`; never in a price). The reading ignores the flag once a person marks the part, and the store clears it when the mark lands.
+- **A request in doubt** blocks a re-send: while a paid request of the slot's part has no known ending (its intent is in `spend.unfinished` — the app closed or the connection broke after it may have left; `requestKeys.ts` reads it), an agent's repair and its `plan.generate` of that part answer `NOT_READY` "Slot <id> has a paid request whose ending is not known; a person must resolve it in Activity first." A person is not blocked: they see it in the Activity tab.
+- **Nothing in the plan changes**: the slot keeps its prompt, model and references; only the new take records what was sent.
+
+### Faulty references
+
+`plan.markReferenceFaulty { planId, refId, note }` (`faulty.ts`) — FR-CMP-06 — stores the fault record `faulty { note, at, by }` on the reference and adds a `check` note "made from a faulty reference: <note>" for every APPROVED take made from it, so the person looks again. An agent may mark: it only flags. `plan.takesFromReference` lists every take made from it — the takes whose `refsUsed` name it, then every take whose `refsUsed` names one of those (a clip made from a start frame made from it), to any depth (`takesMadeFrom`) — in slot order, each with `via`, `depth`, its part's state and whether it is the approved take. Only a person clears the flag (`plan.clearReferenceFault`): the record is stamped `clearedAt` / `clearedBy` and kept, never removed — the reference is faulty while its newest record is not cleared (`isFaultyRef`), and marking it again keeps the cleared records in `faulty.earlier`; the notes stay too. The flag, like `needsPerson`, belongs to the app, not to a plan edit: `plan.propose`, `plan.patch` and an undo keep it (`carryAppFlags`).
+
+### Brand accounts
+
+A plan with a `brand` is made only on an account that brand may use — FR-PAY-06. `accountGuard(ctx, plan, provider)` (`accounts.ts`) runs in the price step of every paid plan command, so a refusal comes before anything is held:
+
+- the brand lists accounts for the plan's provider (`knowledge.accountsFor`): the provider's `account()` must be one of them;
+- it lists none for this provider: the account must not belong to ANOTHER brand (`knowledge.brandOfAccount`);
+- otherwise `REJECTED` "This job is for <brand>, but the provider is signed in as <account>, which belongs to <other brand | no brand>.";
+- a provider that cannot say its account, or the knowledge plugin off, passes with a warning in the answer (`warnings`); a plan with no brand, or the placeholder engine (nothing is sent), is not checked.
+
+### A request recovered after a restart
+
+A plan request's key (`plan:<plan>:<slot>:<part>:<run>:<first take>`) is its number in the ledger ([chapter 10](10-generation.md)). When the app closed before a request ended, a person asks the provider about it (`spend.resolve`); a result that comes back goes to the handler production registers for the prefix `plan:` (`resume.ts`, `registerRequestResume`). It becomes takes of the slot and part the key names, through the same take writer (`takeOf`): numbered after the part's takes so far, the model, prompt, size and cost from the stored request and its intent line, the references found again from the request's handles; the batch becomes items exactly as the kit's generic transport makes them (`itemsFromBatch`, gen-kit); a refused item is a failed take. A request whose arrived takes are already stored is not placed twice, and the new takes go to the checks. The ledger keeps neither who asked nor a repair's try, so a recovered take carries neither.
+
+### Counting rules that fire and break
+
+The lesson loop's counts come from production (`ruleCounts.ts`, through `knowledge.noteFired`, which counts each `ref` once): after `plan.propose` / `plan.patch` checked a plan, every fault that names a rule counts as FIRED (ref `<plan>:<fault code>:<slot>`); a `check.verdict` that answers FAIL counts as BROKEN every active rule in the plan's scope bound to that check (binding `check`, `blanks.check` = the check id), when that FAIL is what stands for the take (ref `<take>:<check>`). `plan.validate` is a read and counts nothing.
 
 ### The first cut
 
@@ -451,11 +520,24 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | The run sends its takes to the checks with its OWN plan (`sendTakesToChecks`, the body of `plan.runChecks`), never by dispatching `plan.runChecks` | `plan.runChecks` reaches only the open project's plans: a person who switched projects while a run went got `NOT_FOUND` and the new takes were never checked. The run was started on the open project's plan, so its own plan is the right one | A hidden `projectId` parameter on `plan.runChecks` (an agent could reach another project with it); re-checking on the next project switch |
 | The first cut is the approved take of each timed slot's last part, in script order with the hooks first, as long as the slot's words, on a NEW Studio timeline | The cut follows the script; hooks are alternative openings; the Studio owns timelines, reached by command (`studio.createSequenceFromMedia`) | Every take; the takes' full length; writing a timeline from the plan |
 | The replay provider is `neverActive` and `simulated`, and replays by slot first, then alias, then prompt, then the closest words | The demo must not take the canvas over, must show the spend flow honestly, and must give each slot its own recorded takes | A test-only code path; making replay the default provider; random recordings |
+| A note is its own record (`notes` store) with a state, answered by a command; a person's redo words become a `redo` note, an agent's stay on its mark | An agent must be able to list what it still owes and say what it did; a mark is a decision, not a conversation; an agent does not owe itself an answer | Notes as marks of kind `note`; every redo mark's words as a note |
+| The brief and the reference ads are per-project records in the plan store; only a person sets the brief | One box of instructions per project, which an agent reads with `plan.brief`; the client's brief is a person's material | A field on each plan; agent-written instructions |
+| Claims live in memory per agent session, with a time to live (600 s, at most an hour); a person and the app are never blocked; an agent call with no session id cannot claim and is refused by every claim | A claim is a session fact (like live slots): a crashed agent's claim ends by itself; the person owns the plan; an agent without a session is still an agent | Stored claims; claims that block a person; claims without an end; treating a sessionless agent as a person |
+| A paid command asks the claims in its price step (the price context carries the calling agent) and again in the handler's synchronous block | A refusal must come before anything is held; the second ask closes the gap between the price and the handler | Asking only in the handler (the hold would be taken first) |
+| `plan.repair` registers through the plan maker of `generate.ts` (`registerPaid`) | ONE door for paid plan work: the same price rule, pinning, claims, account check and live-slot block, never a second copy to drift | A second paid command with its own price and handler |
+| An agent's repairs are counted per slot and part since the last person mark; once they reach the playbook part's `repairs` (default 2) the part waits for a person — the agent's repairs and its `plan.generate` of the part are refused, read from the count itself | An agent must not keep paying for a part after its repairs, by any door; any person's mark is a decision that hands the part back | Counting forever; a waiting rule read from the stored flag alone (an agent's `plan.generate` went on until a third repair was refused); counting a person's repairs |
+| The slot's `needsPerson` flag is written in the background when the agent's repair that reached the limit ends failed (no file, or a FAIL verdict), never in a price | A price is a quote: it answers and changes nothing; the person sees the waiting slot as soon as the last repair failed | Writing the flag in the price step when a try is refused; no stored flag (the person would not see why the agent stopped) |
+| A paid request in doubt (an intent with no outcome in the ledger, `spend.unfinished`) blocks an agent's re-send of that slot's part until a person resolves it | The provider may have made, and charged for, what was asked; sending again could pay twice | Re-sending with a new key; blocking a person (they see it in Activity) |
+| Clearing a reference's fault stamps the record (`clearedAt`, `clearedBy`) and keeps it; marking it again keeps the cleared records | Nothing deletes a person's record; the history of a reference's faults stays readable | Removing the `faulty` field on a clear; overwriting a cleared record |
+| `needsPerson` and `faulty` are app flags on the plan, carried across `plan.propose`, `plan.patch` and undo (`carryAppFlags`) and never part of a plan edit | A proposal or an undo must not clear a refusal or a fault a plan edit knows nothing about | Separate stores for two flags; letting an edit drop them |
+| The account check runs in the price step; it passes with a warning when the provider cannot say its account or the knowledge plugin is off | A refusal must come before anything is held; the provider contract's `account()` is optional, and a missing plugin must not stop all work | Refusing whenever the account is unknown; checking in the handler |
+| A recovered plan request is written by the same take writer (`takeOf`) as `plan.generate`, numbered after the part's takes so far, never placed twice | A recovered take must look like any other; failed takes of the same key stay (nothing is deleted) | A separate writer; reusing the key's take number |
+| Production reports the fired and broken counts (`ruleCounts.ts`, `knowledge.noteFired`); `checksBridge.ts` is not involved | The plugins talk through commands and events; the bridge stays the checks' door | Counting in the verify plugin; counting on every re-read of a verdict |
 
 ## Rules that must hold
 
 - The harness plugins never import each other; they use `ctx.commands.dispatch` and hub events.
-- `src/kernel/protocol/harness.ts` imports only `zod` and `./media` (`tests/kernelImports.test.ts`).
+- `src/kernel/protocol/harness.ts` imports only `zod`, `./media` and `./commands` (for `COMMAND_SOURCES` and `PRICE_UNITS`) (`tests/kernelImports.test.ts`).
 - Every write to `broll-production` goes through the plan repository and announces `plan.changed`; read-modify-write goes through `updatePlan`.
 - Nothing is deleted: archive hides; an unreadable record is skipped and stays in the store.
 - A playbook version never changes once it exists; a plan reads only its frozen copy.
@@ -470,6 +552,12 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - Only a person (`ui` / `keyboard`) undoes or redoes a plan edit; an agent's `history.undo` / `history.redo` on the `plan` history is `FORBIDDEN` and changes nothing (`tests/planScope.test.ts`).
 - A verdict stands for a take only when it checked the take's own copy against what the plan expects of the take today (`verdictOfTake`, `tests/verdictSubject.test.ts`).
 - `plan.generate` sends exactly the batch its price prepared (`tests/planGenerate.test.ts`).
+- Every paid plan command registers through the plan maker (`registerPaid`): `plan.generate` and `plan.repair` share one price rule, one pinning and one synchronous block (`tests/productionRepair.test.ts`).
+- A claim never blocks a person; a slot another agent claimed refuses an agent's work on it before anything is held (`tests/productionRepair.test.ts`).
+- An agent repairs a part at most `repairs` times (default 2) since a person last marked it; from then on its `plan.generate` of that part is refused too, and a paid request of the part in doubt refuses both (`tests/productionRepair.test.ts`).
+- A price writes nothing: a refusal found there is thrown, and the `needsPerson` flag is written in the background.
+- A job on another brand's account is refused in the price step, before any hold (`tests/productionAccounts.test.ts`).
+- Only a person closes a note, sets the brief or clears a reference's fault; nothing deletes a note, and a cleared fault keeps its record (`tests/productionNotes.test.ts`, `tests/productionRepair.test.ts`).
 - A canvas drawn from a plan is written only by the plan builder, through `upsertDerivedCanvas`; its every card and arrow comes from the plan (`canvas/build.ts`), never by hand. The same plan always gives the same graph.
 - The builder never redraws a canvas while one of its cards has a live run.
 - Every write of knowledge records ends with the conflict reconcile in the same write lane; `knowledge.rulesFor` never hands out a rule whose status is `conflict` (`tests/knowledgeLoop.test.ts`).
@@ -510,7 +598,16 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | [tests/knowledge.test.ts](../../tests/knowledge.test.ts) | The knowledge store, importers, accept guard, rulesFor and rule-kind checks (fixtures in `tests/fixtures/knowledge/`). |
 | [src/plugins/knowledge/brands.ts](../../src/plugins/knowledge/brands.ts), [conflicts.ts](../../src/plugins/knowledge/conflicts.ts), [lessons.ts](../../src/plugins/knowledge/lessons.ts), [packs.ts](../../src/plugins/knowledge/packs.ts) | Brand packs and product truth; `findConflicts` / `reconcileConflicts` and `knowledge.conflicts` / `settle`; the lesson loop and the fired / broken counts; packs and skill files. |
 | [tests/knowledgeBrands.test.ts](../../tests/knowledgeBrands.test.ts), [tests/knowledgeLoop.test.ts](../../tests/knowledgeLoop.test.ts) | Product truth and the v2 upgrade; conflicts, the lesson loop and packs. |
-| [src/plugins/production/generate.ts](../../src/plugins/production/generate.ts) | `registerGenerateCommands`: `plan.generate` (prepare, price, the run, the takes) and the registration of the two below. |
+| [src/plugins/production/generate.ts](../../src/plugins/production/generate.ts) | `registerGenerateCommands`: the plan maker (`basis`, `request`, `finish`, `registerPaid`), `plan.generate`, the take writer `takeOf`, and the registration of the two below. |
+| [src/plugins/production/notes.ts](../../src/plugins/production/notes.ts) | `noteRecord` (the one note maker) and the notes, brief and reference-ad commands. |
+| [src/plugins/production/claims.ts](../../src/plugins/production/claims.ts) | The in-memory claims, `checkClaims`, `claimedByOthers`, `plan.claim` / `release` / `claims`. |
+| [src/plugins/production/repair.ts](../../src/plugins/production/repair.ts) | `plan.repair` (through the plan maker), `flagIfRepairsUsed` and `armNeedsPerson` (the background flag: set on a failed last repair, cleared on a person's mark). |
+| [src/plugins/production/requestKeys.ts](../../src/plugins/production/requestKeys.ts) | The plan request key (`planKey`, `parsePlanKey`), `slotsInDoubt` (read through `spend.unfinished`) and `inDoubtError`. |
+| [src/plugins/production/faulty.ts](../../src/plugins/production/faulty.ts) | `takesMadeFrom` (pure), `plan.markReferenceFaulty`, `plan.clearReferenceFault`, `plan.takesFromReference`. |
+| [src/plugins/production/accounts.ts](../../src/plugins/production/accounts.ts) | `accountGuard`: the brand account check of a paid plan command. |
+| [src/plugins/production/resume.ts](../../src/plugins/production/resume.ts) | `armPlanResume`: a recovered plan request becomes takes (`registerRequestResume("plan:")`). |
+| [src/plugins/production/ruleCounts.ts](../../src/plugins/production/ruleCounts.ts) | `noteRulesFired` and `armRuleCounts`: the fired and broken counts of the lesson loop. |
+| [tests/productionNotes.test.ts](../../tests/productionNotes.test.ts), [tests/productionRepair.test.ts](../../tests/productionRepair.test.ts), [tests/productionAccounts.test.ts](../../tests/productionAccounts.test.ts) | Notes, the brief and the v2 upgrade; claims, the repair loop and faulty references; brand accounts and a recovered request. |
 | [src/plugins/production/checksBridge.ts](../../src/plugins/production/checksBridge.ts) | `subjectsFor` (pure), `sendTakesToChecks` (the body a generation run calls with its own plan) and `plan.runChecks`. |
 | [tests/planChecksAfterSwitch.test.ts](../../tests/planChecksAfterSwitch.test.ts) | A run's new takes are checked even after the person switched projects while it went. |
 | [src/plugins/production/cut.ts](../../src/plugins/production/cut.ts) | `cutList` / `cutPlan` (pure) and `plan.cut`. |
@@ -549,6 +646,12 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - **A rule a person accepted is missing from `knowledge.rulesFor`.** Another active rule of the same kind and scope sets the same thing differently: both are held back (`heldBack` counts them). Keep one in Knowledge → Conflicts.
 - **`knowledge.confirmFact` answers NOT_READY.** The fact has no evidence: give `evidence { from, path?, validFrom? }` with the call.
 - **An imported brand has no accounts.** A pack never ties an account to a brand; a person sets them (Knowledge → Brands). The brand's proposal record lists what the pack named.
+- **An agent's `plan.generate` answers BUSY "Claimed by another agent until …".** Another session claimed the slot (`plan.claims`); work on another slot or wait for the time it names. A person is never blocked.
+- **An agent's `plan.repair` answers "Two repairs are used; the slot waits for a person."** The part waits for a person's mark (approve, send back, clear); after it the agent's count starts again. The agent's `plan.generate` of that part is refused too — from the moment its second repair was made, before any flag shows.
+- **An agent's `plan.repair` or `plan.generate` answers "… has a paid request whose ending is not known; a person must resolve it in Activity first."** The app closed (or the connection broke) after a request of that part may have left; a person resolves it in the Activity tab (`spend.resolve`), then the agent may go on.
+- **`plan.repair` answers "Only a failed take is repaired." for a bad take.** Only a FAIL verdict that stands for the take counts; without the checks (the verify plugin off, or no disk copy outside the desktop app) nothing is repaired — send it back (`plan.redo`) instead.
+- **`plan.generate` answers REJECTED about an account.** The plan's brand may not use the account the provider is signed in to; a person switches the provider's account or adds it to the brand (Knowledge → Brands). An answer with `warnings` ran without the check.
+- **A recovered take has no `madeBy`.** The ledger keeps the request, not who asked; the take keeps its request key and run.
 - **The replay provider is not in the canvas's model picker.** It is never the active provider; only a plan whose provider is `replay` uses it.
 - **`replay.proposePlan` stores nothing.** A kit made before a rule may break it (one prompt over the playbook's 60 words is enough): the proposal is refused whole, the answer names the fault and carries the `slots` as built — fix that slot and hand them to `plan.propose`. The demo plan's script comes from the kit's structured script, so its sections are the kit's own and the word-for-word check judges the kit's slots; a kit with only a `script.txt` with no recognised headings (`Hook 1:`, `Body`) is read as one body section, and then no section's words are checked against the slots.
 
@@ -597,3 +700,10 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - **Lesson loop** — a note or a failed check becomes a proposed lesson, a person makes it a rule, and the app counts how often it fired and was broken.
 - **Pack** — a `pack/1` JSON file of active rules and brand packs for another computer; reading one activates nothing.
 - **Request key** — a plan request's idempotency key, `plan:<plan>:<slot>:<part>:<run>:<first take>`: a retry in a new run is a new request.
+- **Note** — a record that must be answered: from the client, the person, a redo mark's words, an agent or a check; open, answered, done.
+- **Brief** — one project's client brief and one box of instructions for the agent.
+- **Reference ad** — a finished ad to learn from, kept as a record with its shots, words and beats.
+- **Claim** — an agent session's hold on slots, so another agent's work on them is refused until it ends.
+- **Repair** — one new take of a failed take's part with a changed prompt, model or references for that request only; an agent may repair a part twice.
+- **Faulty reference** — a reference marked wrong; every take made from it is listed.
+- **Recovered request** — a paid request the app closed on, whose result comes back when a person asks the provider.

@@ -11,6 +11,10 @@
  * - A part's state: nothing · in-progress · to-review · picked · approved ·
  *   redo. The latest mark wins; a `clear` mark goes back to the take-based
  *   state; notes and answers never change a state.
+ * - A part WAITS FOR A PERSON once an agent made its repairs of it (the
+ *   playbook's `repairs`, default 2) since a person last marked it, or while
+ *   the slot's `needsPerson` flag stands (`waitsForPerson`): an agent may not
+ *   make it then; any mark of a person's hands it back.
  */
 import { partSpecOf, slotKindOf, type Mark, type PartKind, type Playbook, type Plan, type Slot, type Take } from "../../kernel/protocol/harness";
 
@@ -120,4 +124,50 @@ export function canMake(plan: Plan, slotId: string, part: PartKind, takes: reado
     if (partStateOf(plan, slot, before, takes, marks) !== "approved") return { ok: false, reason: `No ${part} from a ${before} a person has not approved (slot ${slot.id}).` };
   }
   return { ok: true };
+}
+
+/** When a PERSON last marked this part of this slot (any mark a person made: approve, pick, redo, reject, clear …); undefined = never. */
+export function lastPersonMarkAt(marks: readonly Mark[], slotId: string, part: PartKind): number | undefined {
+  let at: number | undefined;
+  for (const m of marks) if (m.slotId === slotId && m.part === part && m.by === "person" && (at === undefined || m.at > at)) at = m.at;
+  return at;
+}
+
+/** how many repairs an agent may make of a part before the slot waits for a person, when the playbook does not say */
+export const DEFAULT_REPAIRS = 2;
+
+/** the agent's repair limit of a slot's part: the playbook's `repairs` for the part, else DEFAULT_REPAIRS */
+export function repairLimitOf(plan: Plan, slot: Slot, part: PartKind): number {
+  return partSpecOf(plan.playbook.frozen, slot.kind, part)?.repairs ?? DEFAULT_REPAIRS;
+}
+
+const byPerson = (t: Take): boolean => t.madeBy?.source === "ui" || t.madeBy?.source === "keyboard";
+
+/** the repair takes of a slot's part made since a PERSON last marked the part (every repair when no person ever did) */
+export function repairsSince(takes: readonly Take[], marks: readonly Mark[], slotId: string, part: PartKind): Take[] {
+  const since = lastPersonMarkAt(marks, slotId, part);
+  return takes.filter((t) => t.slotId === slotId && t.part === part && t.repair !== undefined && (since === undefined || t.createdAt >= since));
+}
+
+/** the repairs an AGENT asked for since a person last marked the part — a repair whose maker is not known counts too, a person's never */
+export function agentRepairsSince(takes: readonly Take[], marks: readonly Mark[], slotId: string, part: PartKind): Take[] {
+  return repairsSince(takes, marks, slotId, part).filter((t) => !byPerson(t));
+}
+
+/** the slot's stored `needsPerson` flag for the part, set after the agent's last repair failed and not yet answered by a person's mark */
+export function flaggedForPerson(slot: Slot, part: PartKind, marks: readonly Mark[]): boolean {
+  const flag = slot.needsPerson?.find((f) => f.part === part);
+  if (!flag) return false;
+  const seen = lastPersonMarkAt(marks, slot.id, part);
+  return seen === undefined || seen < flag.at;
+}
+
+/**
+ * Does this part of the slot wait for a person (FR-CHK-10)? Yes once an agent made its repairs of the part since a
+ * person last marked it (`agentRepairsSince` ≥ the limit) — at once, whatever the last repair's verdict — or while the
+ * slot's stored flag stands. An agent may not make the part then (plan.repair, plan.generate); a person may, and any
+ * mark of theirs on the part hands it back.
+ */
+export function waitsForPerson(plan: Plan, slot: Slot, part: PartKind, takes: readonly Take[], marks: readonly Mark[]): boolean {
+  return flaggedForPerson(slot, part, marks) || agentRepairsSince(takes, marks, slot.id, part).length >= repairLimitOf(plan, slot, part);
 }

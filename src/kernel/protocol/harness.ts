@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { MediaHandleSchema } from "./media";
+import { COMMAND_SOURCES, PRICE_UNITS } from "./commands";
 
 // ── words ──────────────────────────────────────────────────────────────
 export const REF_ROLES = ["cast", "product", "place", "style", "master"] as const;
@@ -37,6 +38,7 @@ export const PlaybookPartSchema = z.object({
   takes: z.number().int().min(1).max(4).default(2).describe("takes per request"),
   checks: z.array(z.string()).default([]).describe("check ids (verify plugin) that run on every arriving take"),
   after: z.array(PartKindSchema).default([]).describe("parts of the same slot a person must approve before this part may be made"),
+  repairs: z.number().int().min(0).max(10).optional().describe("how many repairs an agent may make of a failed take of this part before the slot waits for a person (default 2)"),
 });
 export const SlotKindSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]*$/).describe("slot kind id, e.g. broll"),
@@ -96,12 +98,26 @@ export const ScriptSchema = z.object({
   sections: z.array(ScriptSectionSchema),
   lines: z.array(ScriptLineSchema),
 });
+/** one "this reference is wrong" record: what, when, by whom; a person's clear stamps it (`clearedAt` / `clearedBy`) — never removed */
+export const ReferenceFaultSchema = z.object({
+  note: z.string().describe("what is wrong with the reference"),
+  at: z.number().describe("when it was marked faulty"),
+  by: z.enum(MARK_BY).describe("who marked it"),
+  clearedAt: z.number().optional().describe("when a person cleared it (it was right after all, or replaced); absent = it stands"),
+  clearedBy: z.enum(MARK_BY).optional().describe("who cleared it (always a person)"),
+});
+export type ReferenceFault = z.infer<typeof ReferenceFaultSchema>;
 export const ReferenceSchema = z.object({
   id: z.string(),
   name: z.string(),
   role: RefRoleSchema,
   handle: MediaHandleSchema.optional(),
   note: z.string().optional(),
+  faulty: ReferenceFaultSchema.extend({
+    earlier: z.array(ReferenceFaultSchema).optional().describe("the cleared records before this one, oldest first (a reference marked faulty again keeps them)"),
+  })
+    .optional()
+    .describe("set when someone marked this reference faulty (plan.markReferenceFaulty): what is wrong with it, when, by whom; only a person clears it, which stamps the record (clearedAt) and keeps it — the reference is faulty while the newest record is not cleared (`isFaultyRef`)"),
 });
 export const SlotRefSchema = z.object({ refId: z.string(), role: RefRoleSchema });
 export const SlotSchema = z.object({
@@ -120,6 +136,10 @@ export const SlotSchema = z.object({
   prompts: z.record(z.string(), z.string()).default({}).describe("part kind → prompt"),
   models: z.record(z.string(), z.string()).default({}).describe("part kind → app model id"),
   lineId: z.string().optional(),
+  needsPerson: z
+    .array(z.object({ part: PartKindSchema, at: z.number() }))
+    .optional()
+    .describe("the parts of this slot that wait for a person: an agent used its repairs (plan.repair); any person's mark on the part clears it"),
 });
 export const GateSchema = z.object({
   state: z.enum(GATE_STATES),
@@ -169,7 +189,7 @@ export const TakeSchema = z.object({
   model: z.string().optional(),
   settings: z.record(z.string(), z.unknown()).default({}),
   refsUsed: z.array(z.string()).default([]).describe("reference ids, and take ids of start / end frames"),
-  cost: z.object({ amount: z.number().nullable(), unit: z.literal("credits"), simulated: z.boolean().default(false) }).optional(),
+  cost: z.object({ amount: z.number().nullable(), unit: z.enum(PRICE_UNITS), simulated: z.boolean().default(false) }).optional(),
   runId: z.string().optional(),
   requestKey: z.string().optional(),
   provider: z.object({ id: z.string(), mediaId: z.string().optional() }).optional(),
@@ -179,6 +199,11 @@ export const TakeSchema = z.object({
   durationSec: z.number().optional(),
   createdAt: z.number(),
   kit: z.record(z.string(), z.unknown()).optional().describe("an imported kit's own records for this take, kept as they were"),
+  madeBy: z
+    .object({ source: z.enum(COMMAND_SOURCES), session: z.string().optional() })
+    .optional()
+    .describe("who asked for this take: the command's source, and the agent's session when an agent did"),
+  repair: z.object({ of: z.string(), try: z.number().int().min(1) }).optional().describe("set on a repair (plan.repair): the failed take it repairs and which repair of the part this is"),
 });
 export type Take = z.infer<typeof TakeSchema>;
 
@@ -193,8 +218,10 @@ export const MarkSchema = z.object({
   note: z.string().optional(),
   at: z.number(),
   stage: z.string().optional(),
+  ms: z.number().nonnegative().optional().describe("how long the take was on show before the mark, in milliseconds"),
 });
 export type Mark = z.infer<typeof MarkSchema>;
+export type MarkBy = (typeof MARK_BY)[number];
 
 // ── checks ─────────────────────────────────────────────────────────────
 export const EvidenceSchema = z.object({
@@ -384,6 +411,67 @@ export const BrandPackSchema = z.object({
 export type BrandPack = z.infer<typeof BrandPackSchema>;
 
 /** A fact may drive a check only when it is confirmed AND has evidence (who gave it, at least). */
+/** Is the reference marked faulty now? (its newest fault record stands: not cleared by a person) */
+export function isFaultyRef(r: Pick<Reference, "faulty">): boolean {
+  return r.faulty !== undefined && r.faulty.clearedAt === undefined;
+}
 export function factUsable(f: ProductFact): boolean {
   return f.status === "confirmed" && f.evidence !== null && f.evidence.from.trim() !== "";
 }
+
+// ── notes, the brief and reference ads (note/1, brief/1, refad/1) ──────
+/** Who a note is from: the client (through the person), the person, a redo mark's note, an agent, or a check (a faulty reference). */
+export const NOTE_FROM = ["client", "person", "redo", "agent", "check"] as const;
+export type NoteFrom = (typeof NOTE_FROM)[number];
+/** What a note is about. */
+export const NOTE_KINDS = ["picture", "text", "timing", "sound", "other"] as const;
+export const NOTE_STATES = ["open", "answered", "done"] as const;
+export type NoteState = (typeof NOTE_STATES)[number];
+/** Where in the ad a note points: some slots, and / or a stretch of the script's words (word numbers, from 0). */
+export const NoteRangeSchema = z.object({
+  slotIds: z.array(z.string()).optional().describe("the slots the note is about"),
+  fromWord: z.number().int().nonnegative().optional().describe("the first script word the note is about, counted from 0"),
+  toWord: z.number().int().nonnegative().optional().describe("the last script word the note is about, counted from 0"),
+});
+/** A note that must be answered: open until someone answers it, done when a person closes it. */
+export const NoteSchema = z.object({
+  schema: z.literal("note/1"),
+  id: z.string(),
+  projectId: z.string(),
+  planId: z.string().optional(),
+  slotId: z.string().optional(),
+  takeId: z.string().optional(),
+  from: z.enum(NOTE_FROM),
+  kind: z.enum(NOTE_KINDS).default("other"),
+  text: z.string(),
+  range: NoteRangeSchema.optional(),
+  meaning: z.string().optional(),
+  answers: z.array(z.object({ text: z.string(), by: z.enum(MARK_BY), at: z.number(), session: z.string().optional() })).default([]),
+  state: z.enum(NOTE_STATES).default("open"),
+  at: z.number(),
+  by: z.enum(MARK_BY),
+});
+export type Note = z.infer<typeof NoteSchema>;
+/** One project's brief: the client's brief as written, and ONE box of instructions for the agent. */
+export const BriefSchema = z.object({
+  schema: z.literal("brief/1"),
+  projectId: z.string(),
+  clientBrief: z.string().default(""),
+  agentInstructions: z.string().default(""),
+  updatedAt: z.number(),
+});
+export type Brief = z.infer<typeof BriefSchema>;
+/** A reference ad: a finished ad to learn from, with its shots, its words and its beats (what each stretch shows and why). */
+export const RefAdSchema = z.object({
+  schema: z.literal("refad/1"),
+  id: z.string(),
+  projectId: z.string(),
+  path: z.string(),
+  name: z.string(),
+  durationSec: z.number().optional(),
+  shots: z.array(z.object({ start: z.number(), end: z.number(), keyframePath: z.string().optional() })).default([]),
+  words: z.array(z.object({ text: z.string(), start: z.number(), end: z.number() })).default([]),
+  beats: z.array(z.object({ id: z.string(), start: z.number(), end: z.number(), words: z.string(), shows: z.string().default(""), purpose: z.string().default("") })).default([]),
+  at: z.number(),
+});
+export type RefAd = z.infer<typeof RefAdSchema>;

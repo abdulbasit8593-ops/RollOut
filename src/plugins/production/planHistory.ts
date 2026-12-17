@@ -18,6 +18,7 @@ import type { CommandSource } from "../../kernel/protocol/commands";
 import { KernelError } from "../../kernel/protocol/errors";
 import type { Plan, Reference, Slot } from "../../kernel/protocol/harness";
 import { registerHistoryProvider, type HistoryAsk } from "../../kernel/registry/history";
+import { carryAppFlags } from "./planOps";
 import type { PlanRepo } from "./repo";
 
 export interface PlanSnapshot {
@@ -83,7 +84,8 @@ export function resetPlanHistory(): void {
 /** the "plan" undo provider; `view` is the Storyboard tab id READ FROM THE MANIFEST; returns its disposer */
 export function armPlanHistory(repo: PlanRepo, view: string, onError: (text: string, detail?: unknown) => void): () => void {
   const write = (planId: string, to: PlanSnapshot): void => {
-    repo.updatePlan(planId, (p) => ({ ...p, slots: structuredClone(to.slots), references: structuredClone(to.references) })).catch((e) => onError("Undo could not write the plan.", e));
+    // the app's own flags (a slot that waits for a person, a faulty reference) are not edits: an undo keeps them as stored
+    repo.updatePlan(planId, (p) => ({ ...p, ...carryAppFlags(p, { slots: structuredClone(to.slots), references: structuredClone(to.references) }) })).catch((e) => onError("Undo could not write the plan.", e));
   };
   const move = (from: "past" | "future"): boolean => {
     const s = active ? stacks.get(active) : undefined;

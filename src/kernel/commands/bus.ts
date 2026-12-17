@@ -300,6 +300,7 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
             spec,
             params: parsed.data,
             source,
+            ...(opts.agent ? { agent: opts.agent } : {}),
             ctx,
             book: spend,
             parent: spendCoverOf(opts),
