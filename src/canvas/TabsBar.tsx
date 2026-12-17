@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { ExportIcon } from "@phosphor-icons/react/dist/csr/Export";
+import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
 import { useApp, type CtxMenuItem } from "../state/appStore";
 import { run } from "../commands/ui";
 
@@ -66,7 +67,7 @@ export function TabsBar() {
               startRename(c.id, c.name);
             }}
             onContextMenu={(e) => menuFor(e, c.id, c.name)}
-            title={c.id === activeId ? "Double-click to rename · right-click for more" : c.name}
+            title={`${c.derivedFrom ? "Drawn from a plan: change the plan to add or remove cards · " : ""}${c.id === activeId ? "Double-click to rename · right-click for more" : c.name}`}
           >
             {editingId === c.id ? (
               <input
@@ -80,7 +81,10 @@ export function TabsBar() {
                 }}
               />
             ) : (
-              c.name
+              <>
+                {c.derivedFrom ? <FilmStripIcon size={12} className="tab-plan" /> : null}
+                {c.name}
+              </>
             )}
           </div>
         ))}

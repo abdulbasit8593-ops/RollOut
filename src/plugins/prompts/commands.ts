@@ -31,6 +31,7 @@ export function registerPromptsCommands(ctx: PluginContext): void {
       }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ promptId, imageId, versionId }) => {

@@ -24,6 +24,15 @@ export class KernelError extends Error {
   }
 }
 
+/**
+ * The message of the `DERIVED_CANVAS` error: a structure command (a `structural` spec — it adds or removes
+ * cards or arrows) or a structure write on a canvas DRAWN FROM A PLAN (`CanvasDoc.derivedFrom`). The bus
+ * refuses the command; the canvas store backstops the write.
+ */
+export const DERIVED_CANVAS_MESSAGE = "This canvas is drawn from the plan. Change the plan.";
+/** What the `DERIVED_CANVAS` error says to do next (its detail). */
+export const DERIVED_CANVAS_DETAIL = "Change the plan (plan.patch or the Storyboard); the app redraws this canvas.";
+
 /** The wire shape of an error — what CommandResult.error and events carry. */
 export const KernelErrorSchema = z.object({
   code: z.string().describe("machine-readable SCREAMING_CASE code, e.g. NOT_CONFIGURED"),

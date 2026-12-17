@@ -65,6 +65,7 @@ export function registerGenCommands(bus: CommandBus): void {
       params: z.object({ genId }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ genId }, ctx) => {
@@ -101,6 +102,7 @@ export function registerGenCommands(bus: CommandBus): void {
       result: z.object({ genId: z.string().describe("the new generator's node id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ sourceId, kind }) => {
@@ -120,6 +122,7 @@ export function registerGenCommands(bus: CommandBus): void {
       params: z.object({ genId }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: false,
     },
     async ({ genId }) => {
@@ -137,6 +140,7 @@ export function registerGenCommands(bus: CommandBus): void {
       params: z.object({ genId, slot: z.enum(["first", "last"]).describe("frame slot") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: false,
     },
     async ({ genId, slot }) => {
@@ -154,6 +158,7 @@ export function registerGenCommands(bus: CommandBus): void {
       params: z.object({ sourceId: z.string().describe("id of an image node on the canvas"), slot: z.enum(["first", "last"]).describe("frame slot") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ sourceId, slot }) => {
@@ -172,6 +177,7 @@ export function registerGenCommands(bus: CommandBus): void {
       params: z.object({ spec: FrameSpecSchema, slot: z.enum(["first", "last", "ingredient"]).describe("frame slot, or ingredient") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ spec, slot }) => {
@@ -190,6 +196,7 @@ export function registerGenCommands(bus: CommandBus): void {
       result: genIdsResult,
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ imageIds, slot }) => {
@@ -212,6 +219,7 @@ export function registerGenCommands(bus: CommandBus): void {
       result: genIdsResult,
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ imageIds, kind, mode }) => {
@@ -268,7 +276,16 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.deleteUnpicked", title: "Delete unpicked results", description: "Delete every result of a batch that is not picked (one undo step).", params: batchParams, undo: "internal", availableWhen: "canvasOpen", agentVisible: true },
+    {
+      name: "gen.deleteUnpicked",
+      title: "Delete unpicked results",
+      description: "Delete every result of a batch that is not picked (one undo step).",
+      params: batchParams,
+      undo: "internal",
+      availableWhen: "canvasOpen",
+      structural: true,
+      agentVisible: true,
+    },
     ({ genId, batchId }) => {
       requireGenerator(genId);
       deleteUnpicked(genId, batchId);
@@ -304,6 +321,7 @@ export function registerGenCommands(bus: CommandBus): void {
       result: z.object({ genId: z.string().describe("the generator that ran"), created: z.boolean().describe("true when a fresh generator was seeded") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ nodeId: cardId }, cctx) => {

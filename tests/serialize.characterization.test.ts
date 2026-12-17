@@ -4,6 +4,8 @@
  * changed on purpose in step C3, SCHEMA_VERSION 11). What it does:
  *   - eight keys, in this order: projectId, schemaVersion, id, name,
  *     viewport, nodes, edges, updatedAt; nothing of the undo history / rev;
+ *     a canvas drawn from a plan adds a ninth, derivedFrom (SCHEMA_VERSION
+ *     15) — only when set;
  *   - the node and edge arrays are NEW arrays of `persistedNode` /
  *     `persistedEdge`: React Flow's transient keys — selected, dragging,
  *     resizing, measured, internals, positionAbsolute, handles on a node,
@@ -145,6 +147,21 @@ describe("serialize()", () => {
     const second = b.getState().serialize();
     expect({ ...second, updatedAt: 0 }).toEqual({ ...first, updatedAt: 0 });
     expect(second.updatedAt - first.updatedAt).toBe(7000);
+  });
+
+  it("a canvas drawn from a plan writes derivedFrom as a ninth key (only when set) and round-trips with it; a free canvas loaded after it has eight keys again", () => {
+    const from = { planId: "plan_1", section: "H1", builtAt: 3 };
+    const a = createCanvasStore();
+    a.getState().loadDoc(DOC({ derivedFrom: from }));
+    const first = structuredClone(a.getState().serialize());
+    expect(Object.keys(first)).toEqual(["projectId", "schemaVersion", "id", "name", "viewport", "nodes", "edges", "updatedAt", "derivedFrom"]);
+    expect(first.derivedFrom).toEqual(from);
+    vi.setSystemTime(new Date("2026-09-26T12:00:07Z"));
+    const b = createCanvasStore();
+    b.getState().loadDoc(structuredClone(first));
+    expect({ ...b.getState().serialize(), updatedAt: 0 }).toEqual({ ...first, updatedAt: 0 });
+    b.getState().loadDoc(DOC());
+    expect(Object.keys(b.getState().serialize())).toEqual(["projectId", "schemaVersion", "id", "name", "viewport", "nodes", "edges", "updatedAt"]);
   });
 
   it("no project: projectId is present and undefined (JSON drops it); no canvas id: a fresh 'canvas_' id per call, never stored", () => {

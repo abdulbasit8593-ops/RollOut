@@ -165,6 +165,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       result: z.object({ nodeId: z.string().describe("the new node id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ itemId }) => ({ nodeId: addItemToCanvas(await requireItem(itemId)) }),
@@ -178,6 +179,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       params: z.object({ itemId, slot: z.enum(["first", "last", "ingredient"]).describe("frame slot, or ingredient") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ itemId, slot }) => {
@@ -203,6 +205,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       result: z.object({ nodeId: z.string().nullable().describe("the new node id, or null when the source clip is not on the open canvas") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: false,
     },
     async (p) => {

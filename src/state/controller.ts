@@ -20,8 +20,8 @@ import { workPending } from "../kernel/events/work";
 import { createRun, runRegistry, safeTransition } from "../kernel/runs/runRegistry";
 import { settleNodeRuns } from "../kernel/runs/nodeOutcome";
 import { KernelError } from "../kernel/protocol/errors";
-import { canvasStore, sameViewport, type CanvasState } from "./canvasStore";
-import { commitContent, contentDiff, type Committed } from "./contentRev";
+import { canvasStore, sameViewport, withDerivedWrite, type CanvasState } from "./canvasStore";
+import { commitContent, contentDiff, persistedEdge, type Committed } from "./contentRev";
 import { flushNodePatches } from "./patchQueue";
 import { createSettleBatch, type SettleItem } from "./settleBatch";
 import { onCanvasLane } from "./canvasLane";
@@ -33,7 +33,7 @@ import { IngestQueue } from "../media/ingestQueue";
 import { probeAndPoster } from "../media/probe";
 import { getPosterUrl } from "../media/posterUrls";
 import { storePicture } from "../media/pictures";
-import { withGeometry } from "../canvas/createNode";
+import { normalizeNodes, stripDerived, withGeometry } from "../canvas/createNode";
 import type { ProbeResult } from "../media/probe";
 import { filterMedia, onAppCloseRequested, pickMediaFiles, statFile, toMediaSrc } from "../platform/platform";
 import { contentPosterKey, probeCache, probeCacheKey } from "../kernel/media/probeCache";
@@ -475,7 +475,9 @@ export async function duplicateActiveCanvas(): Promise<void> {
   // serialized inside the lane: the copy carries every outcome that settled up to the put
   const copy = await onCanvasLane(async () => {
     const cur = canvasStore.getState();
-    const c: CanvasDoc = { ...cur.serialize(), id: newId("canvas"), name: `${cur.name} copy`, updatedAt: Date.now() };
+    // a copy is a FREE canvas: the plan draws only its own canvas, so the flag stays behind (v15)
+    const { derivedFrom: _plan, ...doc } = cur.serialize();
+    const c: CanvasDoc = { ...doc, id: newId("canvas"), name: `${cur.name} copy`, updatedAt: Date.now() };
     await storage.saveCanvas(c);
     return c;
   });
@@ -487,12 +489,16 @@ export async function duplicateActiveCanvas(): Promise<void> {
   await openCanvas(copy.id);
 }
 
-/** 2026-09-18: a canvas from a JSON file — a NEW id (never overwrite the one it was exported from), placed after the open one, opened at once. */
+/**
+ * 2026-09-18: a canvas from a JSON file — a NEW id (never overwrite the one it was exported from), placed after the open one, opened at once.
+ * An imported canvas is always FREE: a `derivedFrom` the document carries stays behind (its plan does not come with it).
+ */
 export async function importCanvasDoc(doc: CanvasDoc): Promise<string> {
   await saveNow();
   const storage = getStorage();
   const projectId = useProjects.getState().activeId ?? oldestProjectId(useProjects.getState().projects) ?? undefined;
-  const fresh: CanvasDoc = migrateDoc({ ...doc, id: newId("canvas"), projectId, updatedAt: Date.now() });
+  const { derivedFrom: _plan, ...free } = doc;
+  const fresh: CanvasDoc = migrateDoc({ ...free, id: newId("canvas"), projectId, updatedAt: Date.now() });
   await onCanvasLane(() => storage.saveCanvas(fresh));
   const index = await storage.getIndex();
   const current = canvasStore.getState().id;
@@ -502,6 +508,83 @@ export async function importCanvasDoc(doc: CanvasDoc): Promise<string> {
   await storage.setIndex({ order, activeId: fresh.id });
   await openCanvas(fresh.id);
   return fresh.id;
+}
+
+/**
+ * The OPEN canvas takes a new drawing of its plan: ONE store write through the builder's door (`withDerivedWrite`)
+ * — the cards, the arrows, the name and the flag. The view stays where the person left it, a card or an arrow
+ * that stays keeps its selection, and no undo snapshot is taken: the history of the old drawing goes with it
+ * (an undo must never bring back cards the plan no longer has). Synchronous, inside the canvas lane.
+ */
+function applyDerivedLive(doc: CanvasDoc): void {
+  ingestSettles.flush(); // this frame's settles and background patches land BEFORE the new drawing (the order of writes is kept)
+  flushNodePatches();
+  const cur = canvasStore.getState();
+  const picked = new Set(cur.nodes.filter((n) => n.selected).map((n) => n.id));
+  const pickedEdges = new Set(cur.edges.filter((e) => e.selected).map((e) => e.id));
+  withDerivedWrite(() =>
+    canvasStore.setState({
+      name: doc.name,
+      projectId: doc.projectId,
+      derivedFrom: doc.derivedFrom,
+      nodes: normalizeNodes(doc.nodes).map((n) => (picked.has(n.id) ? { ...n, selected: true } : n)),
+      edges: doc.edges.map((e) => (pickedEdges.has(e.id) ? { ...e, selected: true } : e)),
+      past: [],
+      future: [],
+    }),
+  );
+}
+
+/**
+ * The plan builder's door (core change 1 of the harness; Task K draws with it): write a canvas DRAWN FROM A PLAN.
+ * - `doc.derivedFrom` is required (BAD_PARAMS without it).
+ * - `doc.id` empty, unknown or deleted → a NEW canvas with a new id, appended to the workspace index (`created: true`);
+ *   otherwise the stored canvas is replaced in place (`created: false`). A FREE canvas is never overwritten (REJECTED).
+ * - Saved inside the canvas lane, stamped with SCHEMA_VERSION and the project (the document's, else the open one).
+ * - When it is the OPEN canvas, the store takes it live in one write (`applyDerivedLive`, no undo snapshot) and the
+ *   save scheduler's flush writes exactly what the store holds.
+ * - The tab strip is rebuilt from the stored metas.
+ */
+export async function upsertDerivedCanvas(doc: CanvasDoc): Promise<{ canvasId: string; created: boolean }> {
+  if (!doc.derivedFrom) {
+    throw new KernelError("BAD_PARAMS", "Only a canvas drawn from a plan is written here.", "Give the document derivedFrom { planId, section?, builtAt }.");
+  }
+  const storage = getStorage();
+  const projectId = doc.projectId ?? useProjects.getState().activeId ?? undefined;
+  const out = await onCanvasLane(async () => {
+    const known = doc.id && !deletedCanvases.has(doc.id) ? await storage.loadCanvas(doc.id) : null;
+    if (known && !known.derivedFrom) {
+      throw new KernelError("REJECTED", `"${known.name}" is not drawn from a plan; it is never overwritten.`, "Give the document an empty id: the plan gets a canvas of its own.");
+    }
+    const id = known ? doc.id : newId("canvas");
+    const next: CanvasDoc = { ...doc, schemaVersion: SCHEMA_VERSION, id, projectId, nodes: doc.nodes.map(stripDerived), edges: doc.edges.map(persistedEdge), updatedAt: Date.now() };
+    const live = canvasStore.getState().id === id;
+    if (live) applyDerivedLive(next);
+    else await putDoc(next);
+    if (!known) {
+      const index = await storage.getIndex();
+      if (!index.order.includes(id)) await storage.setIndex({ ...index, order: [...index.order, id] });
+    }
+    return { id, created: !known, live };
+  });
+  if (out.live) await saveNow(); // OUTSIDE the lane: the flush runs its own lane call
+  await refreshTabList(useApp.getState().activeId);
+  return { canvasId: out.id, created: out.created };
+}
+
+/**
+ * The sibling nearest the canvas being deleted that is NOT drawn from a plan — the left neighbour first, then
+ * the right one, then one step further out each side (with no plan canvas this is the old rule exactly: the
+ * left neighbour, else the first sibling). Undefined when every sibling is a plan's.
+ */
+function nearestFree(siblings: readonly string[], pos: number, drawn: ReadonlySet<string>): string | undefined {
+  for (let d = 0; d <= siblings.length; d++) {
+    for (const at of [pos - 1 - d, pos + d]) {
+      const id = siblings[at];
+      if (id !== undefined && !drawn.has(id)) return id;
+    }
+  }
+  return undefined;
 }
 
 /** Returns which canvas opened afterwards and, for a safe delete that actually moved nodes, the canvas they went to. */
@@ -520,15 +603,20 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
   const ordered = [...index0.order.filter((x) => mine.has(x)), ...app.canvases.map((c) => c.id).filter((x) => !index0.order.includes(x))];
   const pos = ordered.indexOf(id);
   const siblings = ordered.filter((x) => x !== id);
+  // v15: a canvas drawn from a plan never takes another canvas's cards (the plan draws it) — they go to the nearest FREE canvas
+  const drawn = new Set(app.canvases.filter((c) => c.derivedFrom).map((c) => c.id));
+  const targetId = mode === "safe" ? nearestFree(siblings, pos, drawn) : undefined;
+  if (mode === "safe" && siblings.length > 0 && !targetId) {
+    throw new KernelError("REJECTED", "No free canvas to move the cards to.", "Every other canvas of this project is drawn from a plan. Create a canvas first (workspace.createCanvas), then delete again — or delete with mode purge.");
+  }
   const useLibrary = libraryAccess().store; // FP1-6: the Library plugin, through the seam (an empty store while it is off)
   // C6: the merge, the delete and the fallback canvas run in the canvas lane - a settle for either canvas
   // is written before or after, never across; the deleted canvas is never written again (a settle that
   // lands on the store before the next canvas opens goes with it)
   const { order, remaining } = await onCanvasLane(async () => {
     flushNodePatches();
-    if (mode === "safe" && siblings.length > 0) {
+    if (targetId) {
       // move every node/edge onto the surviving canvas, offset clear of it
-      const targetId = siblings[Math.max(0, pos - 1)] ?? siblings[0];
       const target = await storage.loadCanvas(targetId);
       const cur = canvasStore.getState();
       if (target) {
@@ -562,7 +650,8 @@ export async function deleteActiveCanvas(mode: "safe" | "purge" = "purge"): Prom
     }
     return { order, remaining };
   });
-  const nextId = remaining[Math.max(0, pos - 1)] ?? remaining[0];
+  // the canvas that took the cards opens (else the left neighbour)
+  const nextId = mergedInto ?? remaining[Math.max(0, pos - 1)] ?? remaining[0];
   await storage.setIndex({ order, activeId: nextId });
   await openCanvas(nextId);
   return mergedInto ? { openedId: nextId, mergedInto } : { openedId: nextId };

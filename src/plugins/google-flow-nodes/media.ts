@@ -179,6 +179,7 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
       result: z.object({ newNodeId: z.string(), filename: z.string(), bytes: z.number(), chosen: z.string().optional() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ nodeId, quality, allowPaid }) => {

@@ -7,7 +7,7 @@
  */
 import type { CommandBus } from "../kernel/commands/bus";
 import { eventHub } from "../kernel/events/hub";
-import { canvasStore } from "../state/canvasStore";
+import { canvasStore, isDerivedCanvasOpen } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { configureHistoryFocus, registerHistoryProvider } from "../kernel/registry/history";
 import { useProjects } from "../projects/projectsStore";
@@ -40,6 +40,8 @@ export function installBusHooks(bus: CommandBus): void {
       // C3: never trust canvasStore.id alone — the gate can sit over a store that still holds a canvas
       return { projectOpen, canvasOpen: projectOpen && canvasStore.getState().id !== null };
     },
+    // core change 1 of the harness: the bus refuses a `structural` command while the open canvas is drawn from a plan
+    isDerivedCanvasOpen: () => isDerivedCanvasOpen(),
     snapshot: () => canvasStore.getState().snapshot(),
     context: () => {
       const canvasId = canvasStore.getState().id;

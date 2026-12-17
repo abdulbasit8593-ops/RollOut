@@ -182,6 +182,8 @@ kbd {
 .tab input {
   background: transparent; border: none; outline: none; width: 110px; font: inherit; color: var(--text);
 }
+/* a canvas drawn from a plan: the Storyboard's film strip before its name (the tab's own colour) */
+.tab-plan { margin-right: 5px; vertical-align: -2px; }
 .icon-btn {
   display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--text-dim);
 }

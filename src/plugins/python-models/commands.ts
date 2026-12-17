@@ -107,6 +107,7 @@ export function registerPyCommands(ctx: PluginContext): void {
       result: z.object({ nodeId: z.string() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ type, pos }) => {
@@ -146,6 +147,7 @@ export function registerPyCommands(ctx: PluginContext): void {
       result: z.object({ audioNodeId: z.string() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ edgeId }) => {
@@ -208,6 +210,7 @@ export function registerPyCommands(ctx: PluginContext): void {
       result: z.object({ audioNodeIds: z.array(z.string()) }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ nodeIds }) => {
@@ -226,6 +229,7 @@ export function registerPyCommands(ctx: PluginContext): void {
       result: z.object({ audioNodeIds: z.array(z.string()), transcriberIds: z.array(z.string()) }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ nodeIds, run: start }) => {
@@ -246,6 +250,7 @@ export function registerPyCommands(ctx: PluginContext): void {
       result: z.object({ transcriptNodeId: z.string(), words: z.number(), language: z.string() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ nodeId: id }, cmd) => {

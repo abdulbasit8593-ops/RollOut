@@ -26,6 +26,7 @@ The bus is DOM-free and store-free: it runs unchanged in Node (vitest) and in th
 | `result` | optional zod schema for the value (same rule); a value that does not parse → `BAD_RESULT` |
 | `undo` | `none` = never snapshots (queries, status patches) · `internal` = the handler snapshots itself (every core doorway that snapshots) · `boundary` = the bus takes one undo snapshot before the handler — only for a handler that does NOT snapshot itself. One user action = one snapshot. |
 | `availableWhen` | `always` · `canvasOpen` · `projectOpen` — answered by injected probes, so the kernel never reads a store |
+| `structural` | optional, `true` for a **structure command** — one that adds or removes cards or arrows on the open canvas. While the open canvas is *drawn from a plan* (its document carries `derivedFrom`, see below) the bus refuses it with `DERIVED_CANVAS`. Absent = false. |
 | `agentVisible` | whether `commands.list` and the gateway expose it |
 
 ## Invocation and result (the wire shapes)
@@ -48,6 +49,7 @@ The bus is DOM-free and store-free: it runs unchanged in Node (vitest) and in th
 dispatch(name, params, { source })            ← ui | keyboard | agent | plugin | system
    │ lookup            unknown → UNKNOWN_COMMAND ("Did you mean: canvas.undo, canvas.redo, …?" — the three closest names)
    │ availableWhen     canvasOpen / projectOpen answered by INJECTED probes (the kernel never reads a store)
+   │ structural        on a canvas drawn from a plan (the injected isDerivedCanvasOpen probe) → DERIVED_CANVAS
    │ zod parse         BAD_PARAMS with the pretty-printed issues (z.prettifyError) in `detail`
    │ undo:"boundary"   → hooks.snapshot()
    │ handler(params, ctx)   ctx = { commandId, source, pluginId?, ctx: EventCtx, dispatch, emit, log }
@@ -77,6 +79,14 @@ reg(bus, {
 
 Rules: resolve ids first and throw `KernelError("NOT_FOUND", …)` for unknown ones; `undo:"internal"` when the body snapshots, `"none"` when it never does, `"boundary"` only for a handler that does not snapshot itself; `agentVisible:false` for anything that opens a native picker; `await` a lazily-initialised store before reading it. UI files call `run(name, params)` (`src/commands/ui.ts`) — dispatch plus a toast on failure — or `dispatch` directly when they need the value; `commandTitle(name)` and `hasCommand(name)` let core offer a plugin's command without importing it. `tests/commandGate.test.ts` fails if a `.tsx` file outside `src/commands/` calls a doorway function. A plugin registers its commands inside `activate(ctx)` through `ctx.commands.register` (see [plugins.md](plugins.md)); they leave with the plugin.
 
+**Structure commands and a canvas drawn from a plan.** A canvas can be *drawn from a plan*: the plan builder writes the whole canvas (`upsertDerivedCanvas` in `src/state/controller.ts`) and its document carries `derivedFrom { planId, section?, builtAt }`. On such a canvas the person changes the PLAN and the app redraws the canvas, so every command that would add or remove a card or an arrow is refused. Such a command declares `structural: true`; the bus asks the injected `isDerivedCanvasOpen` hook right after the availability check and answers
+
+```json
+{ "ok": false, "error": { "code": "DERIVED_CANVAS", "message": "This canvas is drawn from the plan. Change the plan.", "detail": "Change the plan (plan.patch or the Storyboard); the app redraws this canvas." } }
+```
+
+before the parameters are parsed and before the handler runs, so a refused command takes no undo snapshot. Moving, selecting, renaming and every data edit (a prompt, a grade, a trim) are not structural and stay free. The canvas store backstops the rule: outside the builder's door `withDerivedWrite`, a write that changes the set of card ids or arrow ids throws the same error and writes nothing. The 33 structural commands: `canvas.ingestFiles`, `canvas.importViaPicker`, `canvas.addGenerator`, `canvas.addTextNote`, `canvas.deleteSelection`, `canvas.deleteNodes`, `canvas.duplicateSelection`, `canvas.connect`, `canvas.deleteEdge`, `canvas.pasteGraph`, `gen.run`, `gen.rerun`, `gen.newGeneratorFrom`, `gen.addReferenceUploads`, `gen.setFrameUpload`, `gen.assignFrame`, `gen.assignFrameFromSpec`, `gen.spawnFrameGenerators`, `gen.spawnIngredientGenerators`, `gen.deleteUnpicked`, `media.screenshot`, and the plugins' `library.addItemToCanvas`, `library.screenshotToCanvas`, `library.assignItemFrame`, `py.addNode`, `py.extractAudio`, `py.transcribeVideos`, `py.insertAudioNode`, `py.transcribe`, `seq.create`, `seq.new`, `prompts.sendImageToCanvas`, `flow.downloadMedia`. A new command that adds or removes cards or arrows declares `structural: true` too.
+
 **Dispatching from a handler.** `ctx.dispatch(childName, params)` runs a child command with `ctx.commandId` = the parent id (correlation). `ctx.emit(name, payload)` stamps this command's ids on the event and goes through the real hub; `ctx.log(level, text, detail?)` writes a correlated Terminal line under the command's name as its tag.
 
 ## Direct writes that stay outside the bus (I12 scope)
@@ -87,7 +97,7 @@ Everything a user *decides* is a command. What stays a direct store write is boo
 
 | Where | Codes |
 | --- | --- |
-| the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` |
+| the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `DERIVED_CANVAS` (a structural command on a canvas drawn from a plan), `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` |
 | core handlers | `NOT_FOUND`, `REJECTED` (connect, engine, plugins), `NOT_A_GENERATOR`, `NOT_A_RESULT`, `EMPTY_CLIPBOARD`, `SINGLE_CANVAS`, `CATEGORY_DISABLED`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `EMPTY_DOC`, `WRONG_PROJECT`, `PROJECT_OPEN`, `UNSUPPORTED_NODE`, `EXISTS` (docs), `NOTHING_TO_SAVE` / `MISSING_PARAM` / `FORBIDDEN` (recipes) |
 | plugin commands | `UNSUPPORTED_ITEM`, `NOT_READY` (the Library, the provider's media commands, the screenshot) |
 | the run registry (any command that starts a run on a card) | `BUSY` — the card already has an active run (`run.cancel {nodeId}` or wait) |
@@ -103,6 +113,7 @@ The Terminal shows the caller-mistake codes (`SOFT_CODES` in the Terminal store)
 | The kernel never reads a store: availability, snapshot, context, log and emit are injected hooks | the bus runs unchanged in Node tests and in the webview; slices stay replaceable | importing `canvasStore` from the kernel |
 | One user action = one snapshot: a handler that snapshots registers `internal`; `boundary` only for one that does not | Ctrl+Z steps match what the user did (I5); the guard warns on a double snapshot | letting the bus always snapshot (a second snapshot on every handler that already does) |
 | `availableWhen: "canvasOpen"` means a project AND a canvas | the project gate can sit over a store that still holds a canvas (C3) | trusting `canvasStore.id` alone |
+| A structure command declares `structural: true`, and the bus refuses it on a canvas drawn from a plan (`DERIVED_CANVAS`) right after the availability check — before the params parse and the handler | the plan is the record: an agent never wires a production canvas by hand (FR-CMP-02); one flag on the spec covers the button, the key, the palette and the agent alike, and a refused command takes no empty undo step | a check inside each handler (33 places to forget); hiding the commands from `commands.list` (an agent would not learn why) |
 | Params and result schemas are JSON-Schema-representable | `describeCommand` exports them to the palette, `commands.list` and the MCP `describe_command` tool | `z.instanceof` / `z.custom` |
 | Params are exported in JSON-Schema input mode | a field with a `.default()` is optional for the caller | output mode (it lists defaulted fields as required) |
 | Every params field carries a `.describe()` string | agents read those strings before they call | undocumented fields |

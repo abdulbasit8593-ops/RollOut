@@ -11,7 +11,7 @@ const base = (schemaVersion: number, nodes: unknown[] = []): CanvasDoc =>
   ({ schemaVersion, id: "c", name: "c", nodes, edges: [], viewport: { x: 0, y: 0, zoom: 1 }, updatedAt: 0 }) as unknown as CanvasDoc;
 
 describe("migrations: schema stamping", () => {
-  it("SCHEMA_VERSION is 14", () => expect(SCHEMA_VERSION).toBe(14)); // 14: text is a free label (the note arrows leave); 13: the status words leave node data (the rewriting migration); 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
+  it("SCHEMA_VERSION is 15", () => expect(SCHEMA_VERSION).toBe(15)); // 15: a canvas drawn from a plan (derivedFrom, stamp-only); 14: text is a free label (the note arrows leave); 13: the status words leave node data (the rewriting migration); 12: the status standard's fields declared (stamp-only); 11: transient React Flow state is never saved; 10: the edge repair (a target handle names a declared port); 9 the provider media ref (stamp-only); 8 the colour grade; 7 the Inspector fields; 6 the FP1-1 rename
 
   it("v8 is stamp-only: a v7 media card gains NO adjust from the migration, and a v8 grade it carries survives byte for byte", () => {
     const grade = mergeAdjust(defaultAdjust(), { color: { temp: 10 }, lightness: { contrast: 5 } });
@@ -369,6 +369,18 @@ describe("migrations: v12 declares the status standard's fields (stamp-only)", (
     const out = migrateDoc(structuredClone(doc));
     expect(out.nodes.map((n) => n.data)).toEqual(doc.nodes.map((n) => n.data));
     expect(JSON.stringify((out.nodes[0].data as { lastRun: unknown }).lastRun)).toBe(JSON.stringify(lastRun));
+  });
+});
+
+describe("migrations: v15 declares the derived-canvas flag (stamp-only)", () => {
+  it("a v14 doc gains no derivedFrom from the migration, and a stored derivedFrom survives byte for byte", () => {
+    const free = migrateDoc(base(14, [{ id: "t", type: "text", position: { x: 0, y: 0 }, data: { text: "x" } }]));
+    expect(free.schemaVersion).toBe(SCHEMA_VERSION);
+    expect("derivedFrom" in free).toBe(false);
+    const derivedFrom = { planId: "plan_1", section: "H1", builtAt: 1_700_000_000_000 };
+    const drawn = migrateDoc({ ...base(15), derivedFrom });
+    expect(JSON.stringify(drawn.derivedFrom)).toBe(JSON.stringify(derivedFrom));
+    expect(migrateDoc(structuredClone(drawn))).toEqual(drawn); // idempotent
   });
 });
 

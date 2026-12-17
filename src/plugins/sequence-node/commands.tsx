@@ -110,6 +110,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
       result: z.object({ nodeId: z.string(), sequenceId: z.string() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ nodeIds, name }) => {
@@ -130,6 +131,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
       result: z.object({ nodeId: z.string(), sequenceId: z.string() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     async ({ pos, name, pick }) => {
