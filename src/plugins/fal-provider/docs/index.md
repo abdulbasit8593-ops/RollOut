@@ -55,6 +55,6 @@ All HTTP lives in `http.ts`. Every call takes the signal. A key never appears in
 
 ## Trip-ups
 
-- Only endpoint ids in the owner's notes are used; there is no text-only still model. A still model needs references and refuses a request with none, and a video model refuses a request with no first frame, both before anything is sent.
+- Only endpoint ids in the owner's notes are used; the notes also name a text-to-image endpoint, which the app does not use yet (only the edit endpoints are wired; adding it is a `models.json` row after the owner's first live test). A still model needs references and refuses a request with none, and a video model refuses a request with no first frame, both before anything is sent.
 - The request field names are taken from the owner's notes and fal's usual shapes and still need the owner's first live test: `prompt`, `image_size` (a custom width and height), `quality`, `num_images`, `image_urls` (stills); `start_image_url`, `end_image_url`, `duration`, `resolution`, `aspect_ratio` and, for Wan, `audio: false` (videos). Wan is always asked for a silent clip because its quoted price is for one.
 - fal's status, result and cancel addresses use the first two segments of the model path; the addresses fal names in its answer to a submit are preferred while the app runs.
