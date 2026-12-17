@@ -4,7 +4,9 @@
  *     its takes, answers NOT_FOUND and changes nothing there (FR-PLN-01);
  *   - an agent's stored plan edit after a person passed the plan gate puts the gate back to waiting (FR-REV-03);
  *   - an agent may not remove a slot a person approved work on, nor change its kind, prompts, models or words
- *     (FR-REV-02).
+ *     (FR-REV-02);
+ *   - only a person undoes or redoes a plan edit: an agent's history.undo / history.redo on the plan is FORBIDDEN and
+ *     changes nothing, so an undo / redo can never put an agent's edit in force behind a gate a person passed (FR-REV-03).
  */
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
@@ -19,6 +21,7 @@ import { resetUi } from "../src/kernel/registry/ui";
 import { resetSurfaces } from "../src/kernel/registry/surfaces";
 import { resetHistoryProviders } from "../src/kernel/registry/history";
 import { registerSpendCommands } from "../src/commands/defs/spend";
+import { registerHistoryCommands } from "../src/commands/defs/history";
 import { PlanSchema, type Mark, type Plan, type Slot, type Take } from "../src/kernel/protocol/harness";
 import * as production from "../src/plugins/production";
 import { latestPlaybook } from "../src/plugins/production/playbooks";
@@ -26,6 +29,7 @@ import { PRODUCTION_DB, PRODUCTION_DB_SCHEMA } from "../src/plugins/production/r
 import { parseScriptText } from "../src/plugins/production/script";
 import { resetPlanHistory } from "../src/plugins/production/planHistory";
 import { APPROVED_WORK_MESSAGE } from "../src/plugins/production/planCommands";
+import { STORYBOARD_SURFACE } from "../src/plugins/production/surface";
 
 const TEXT = "Hook 1:\nYour hair is thinning. It is not your fault.\nBody:\nMeet the serum.";
 const pb = latestPlaybook("broll-voiceover")!;
@@ -72,6 +76,7 @@ async function setup(seed: { plans: Plan[]; takes?: Take[]; marks?: Mark[] }, op
   const bus = createCommandBus();
   bus.setHooks({ availability: () => ({ canvasOpen: false, projectOpen: true }), context: () => ({ projectId: open.project }) });
   registerSpendCommands(bus);
+  registerHistoryCommands(bus);
   const hub = createEventHub();
   const host = createPluginHost({
     bus,
@@ -88,7 +93,7 @@ async function setup(seed: { plans: Plan[]; takes?: Take[]; marks?: Mark[] }, op
   });
   host.register(production.manifest, production.activate, { trust: "core", origin: "bundled" });
   await host.activateAll();
-  const call = (name: string, params: unknown, source: "agent" | "ui" = "agent") => bus.dispatch(name, params, { source });
+  const call = (name: string, params: unknown, source: "agent" | "ui" | "keyboard" = "agent") => bus.dispatch(name, params, { source });
   const get = async (planId: string): Promise<{ plan: Plan; marks: Mark[] }> => {
     const r = await call("plan.get", { planId, include: ["marks"] });
     if (!r.ok) throw new Error(JSON.stringify(r.error));
@@ -178,6 +183,46 @@ describe("a person's yes holds against an agent's plan edits", () => {
     const mine = await t.call("plan.patch", { planId: a.id, ops: [{ op: "setSlot", slotId: "s2", fields: { idea: "a slow shrug" } }] }, "ui");
     expect(mine.ok && (mine.value as { reopenedGate?: string }).reopenedGate).toBeUndefined();
     expect((await t.get(a.id)).plan.gates.plan?.state).toBe("passed");
+  });
+
+  it("FR-REV-03: an agent's history.undo / history.redo on the plan is refused and changes neither the plan nor its gates", async () => {
+    const a = plan("proj_A");
+    const t = await setup({ plans: [a] }, { project: "proj_A" });
+    const settle = () => new Promise((r) => setTimeout(r, 20)); // an undo writes the plan in the background
+    const idea = async () => (await t.get(a.id)).plan.slots.find((s) => s.id === "s1")?.idea;
+
+    // an agent's edit after the person passed the plan gate: the gate goes back to waiting
+    expect(await t.call("plan.patch", { planId: a.id, ops: [{ op: "setSlot", slotId: "s1", fields: { idea: "an agent's mirror" } }] })).toMatchObject({ ok: true, value: { stored: true, reopenedGate: "plan" } });
+
+    const refused = async (name: "history.undo" | "history.redo") => {
+      const before = (await t.get(a.id)).plan;
+      const r = await t.call(name, { surface: STORYBOARD_SURFACE }, "agent");
+      expect(r, name).toMatchObject({ ok: false, error: { code: "FORBIDDEN", message: "Only a person can undo or redo a plan edit; an agent changes a plan with plan.patch." } });
+      await settle();
+      const after = (await t.get(a.id)).plan;
+      expect(after.slots).toEqual(before.slots);
+      expect(after.references).toEqual(before.references);
+      expect(after.gates).toEqual(before.gates);
+    };
+    // the agent cannot take its edit back behind the person's back (the plan would read as the person passed it)
+    await refused("history.undo");
+    expect(await idea()).toBe("an agent's mirror");
+
+    // the person's Ctrl+Z (keyboard) undoes it; the gate stays waiting
+    expect(await t.call("history.undo", { surface: STORYBOARD_SURFACE }, "keyboard")).toMatchObject({ ok: true, value: { applied: true, provider: "plan" } });
+    await settle();
+    expect(await idea()).toBe("a mirror");
+    expect((await t.get(a.id)).plan.gates.plan?.state).toBe("waiting");
+    // the person passes the gate again; the agent's redo would put its edit in force behind that pass: refused
+    expect(await t.call("plan.passGate", { planId: a.id, stage: "plan" }, "ui")).toMatchObject({ ok: true });
+    await refused("history.redo");
+    expect(await idea()).toBe("a mirror");
+    expect((await t.get(a.id)).plan.gates.plan?.state).toBe("passed");
+
+    // the person's own redo still works (the Storyboard's buttons and keys)
+    expect(await t.call("history.redo", { surface: STORYBOARD_SURFACE }, "ui")).toMatchObject({ ok: true, value: { applied: true, provider: "plan" } });
+    await settle();
+    expect(await idea()).toBe("an agent's mirror");
   });
 
   it("FR-REV-02: an agent cannot remove or rewrite a slot a person approved work on", async () => {

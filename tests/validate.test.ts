@@ -306,13 +306,13 @@ describe("plan.propose, plan.validate, plan.patch", () => {
     const provider = listHistoryProviders().find((p) => p.id === "plan")!;
     expect(provider.views).toEqual(["storyboard"]);
     expect(provider.canUndo()).toBe(true);
-    expect(provider.undo()).toBe(true);
+    expect(provider.undo({ source: "keyboard" })).toBe(true); // a person's Ctrl+Z (an ask without a person's source is FORBIDDEN)
     await new Promise((r) => setTimeout(r, 20));
     const back = await t.stored();
     expect(back.slots.map((s) => [s.id, s.idea])).toEqual([["s1", "a mirror"], ["s2", "a shrug"], ["s3", "a bottle"]]);
     expect(back.references.map((r) => r.id)).toEqual(["who"]);
     expect(provider.canRedo()).toBe(true);
-    expect(provider.redo()).toBe(true);
+    expect(provider.redo({ source: "ui" })).toBe(true);
     await new Promise((r) => setTimeout(r, 20));
     expect((await t.stored()).slots[0].id).toBe("s3");
   });

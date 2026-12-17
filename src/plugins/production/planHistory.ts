@@ -8,9 +8,16 @@
  *
  * Which plan Ctrl+Z means: the one the Storyboard shows (`setActivePlan`),
  * else the one edited last.
+ *
+ * Only a PERSON undoes or redoes a plan edit (source ui / keyboard, which
+ * history.undo / history.redo pass on): the write below goes straight to the
+ * repo — no refusal of rewrites, no gate re-opened — so an agent's undo / redo
+ * is FORBIDDEN and changes nothing; an agent changes a plan with plan.patch.
  */
+import type { CommandSource } from "../../kernel/protocol/commands";
+import { KernelError } from "../../kernel/protocol/errors";
 import type { Plan, Reference, Slot } from "../../kernel/protocol/harness";
-import { registerHistoryProvider } from "../../kernel/registry/history";
+import { registerHistoryProvider, type HistoryAsk } from "../../kernel/registry/history";
 import type { PlanRepo } from "./repo";
 
 export interface PlanSnapshot {
@@ -19,6 +26,16 @@ export interface PlanSnapshot {
 }
 
 export const HISTORY_DEPTH = 50;
+
+/** the refusal of an undo / redo that is not a person's */
+export const PERSON_UNDO_MESSAGE = "Only a person can undo or redo a plan edit; an agent changes a plan with plan.patch.";
+
+/** a person's undo / redo passes; anyone else (an agent, a plugin, a recipe, no source at all) is FORBIDDEN, before anything moves */
+function personAsks(ask: HistoryAsk | undefined): void {
+  const source: CommandSource | undefined = ask?.source;
+  if (source === "ui" || source === "keyboard") return;
+  throw new KernelError("FORBIDDEN", PERSON_UNDO_MESSAGE, "Undo and redo write the plan straight back, past the checks and the gates; plan.patch changes it with both.");
+}
 
 interface Stacks {
   past: PlanSnapshot[];
@@ -84,7 +101,13 @@ export function armPlanHistory(repo: PlanRepo, view: string, onError: (text: str
     views: [view],
     canUndo: () => depth().past > 0,
     canRedo: () => depth().future > 0,
-    undo: () => move("past"),
-    redo: () => move("future"),
+    undo: (ask) => {
+      personAsks(ask);
+      return move("past");
+    },
+    redo: (ask) => {
+      personAsks(ask);
+      return move("future");
+    },
   });
 }

@@ -7,8 +7,18 @@
  * chain), and falls back to the provider of the focused view when no surface
  * names one (an agent or the palette with nothing active). The app injects
  * both answers — the kernel never reads a store. Pure registry: no React, no DOM.
+ *
+ * `undo` / `redo` take who asked (`{ source }`, filled by history.undo / history.redo from the dispatch): a provider
+ * may refuse a source by throwing (the plan's refuses all but a person's — ui / keyboard); the canvas and the Studio
+ * ignore it.
  */
+import type { CommandSource } from "../protocol/commands";
 import { historyOf } from "./surfaces";
+
+/** who asked for an undo / redo: the source of the history.undo / history.redo dispatch */
+export interface HistoryAsk {
+  source?: CommandSource;
+}
 
 export interface HistoryProvider {
   /** e.g. "canvas", "studio" */
@@ -17,9 +27,9 @@ export interface HistoryProvider {
   views: string[];
   canUndo(): boolean;
   canRedo(): boolean;
-  /** returns true when something was undone */
-  undo(): boolean;
-  redo(): boolean;
+  /** returns true when something was undone; may throw a KernelError to refuse the asker (nothing changes then) */
+  undo(ask?: HistoryAsk): boolean;
+  redo(ask?: HistoryAsk): boolean;
 }
 
 /** how the registry learns where the user is: the focused view, and (optionally) the active key surface */
