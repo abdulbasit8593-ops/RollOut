@@ -22,6 +22,7 @@ rebuild, and they are its gate:
   (`had_enough_memory_to_schedule_tiles_needed_now: false`). Those signals are what made the app's chrome flash
   black while zooming; they must stay at 0. `--dpr 2` is a 4K screen's pixel count; `--dpr 2.5` / `--dpr 3` check
   that denser windows keep the hint off (`--inject-css` turns it off by hand for a baseline). Port 5197.
+- **`grade-fps.mjs`**, the grading frame-rate bench (about 40 s). It grades one video card through `adjust.set`, switches to the release build, plays the card in the Inspector for 10 s and writes `out/grade-fps-<date>[-n].json` (median fps, 5th-percentile fps, the screen's refresh rate, the video's own frame numbers). `--assert` needs the median at 0.95 x the refresh rate or better. Port 5199, like the canvas bench: never run both at once.
 
 Nothing here touches your real data. The browser gets a **throwaway profile** in the OS temp
 folder (deleted afterwards). The app is served by the scripts' **own Vite servers** (the bench on
