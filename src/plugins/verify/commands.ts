@@ -46,6 +46,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async () => {
       let cals: Awaited<ReturnType<VerifyRepo["calibrations"]>> = [];
@@ -111,6 +112,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ planId, takeIds, offset, limit }) => {
       const set = takeIds ? new Set(takeIds) : null;
@@ -129,6 +131,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ checkId }) => {
       const examples = (await repo.examples()).filter((e) => !checkId || e.checkId === checkId);

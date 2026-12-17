@@ -102,7 +102,8 @@ export function runBatch(deps: BatchDeps, subjects: CheckSubject[], only?: strin
         if (i === 0) run.started();
         run.progress(Math.round((i / pairs.length) * 100), `${def.id} · ${subject.takeId}`);
         const body = await judge(def, subject, deps.getIO, { signal: run.signal });
-        const verdict: Verdict = { id: newId("verdict"), planId: subject.planId, takeId: subject.takeId, checkId: def.id, checkVersion: def.version, ...body, at: now(), runId: run.runId };
+        // the verdict keeps the file it checked: a reader never lets a check of another file stand for the take
+        const verdict: Verdict = { id: newId("verdict"), planId: subject.planId, takeId: subject.takeId, checkId: def.id, checkVersion: def.version, ...body, at: now(), runId: run.runId, subjectPath: subject.path };
         await deps.putVerdicts([verdict]);
         out.push(verdict);
         try {

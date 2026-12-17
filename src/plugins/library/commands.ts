@@ -115,6 +115,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ query, mediaKind, rootId, tags, categories, minStars, includeMissing, sort, limit, offset }) => {
       await useLibrary.getState().init();
@@ -153,6 +154,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ itemId }) => {
       const item = await requireItem(itemId);

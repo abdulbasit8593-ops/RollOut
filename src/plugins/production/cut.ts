@@ -21,6 +21,7 @@ import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { slotKindOf, type Mark, type Plan, type Slot, type Take } from "../../kernel/protocol/harness";
 import type { MediaHandle } from "../../kernel/protocol/media";
+import { openProjectOf, planOf } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { latestStateMark } from "./stages";
 
@@ -103,8 +104,7 @@ export function registerCutCommand(ctx: PluginContext, repo: PlanRepo): void {
       agentVisible: true,
     },
     async ({ planId, name }, cctx) => {
-      const plan = await repo.getPlan(planId);
-      if (!plan) throw new KernelError("NOT_FOUND", `No plan "${planId}".`, "plan.list lists the plans of the open project.");
+      const plan = await planOf(repo, planId, openProjectOf(ctx, cctx)); // the open project's plan only
       const gate = plan.playbook.frozen.stages.find((s) => s.id === CUT_AFTER_STAGE);
       if (gate && plan.gates[gate.id]?.state !== "passed") {
         throw new KernelError("NOT_READY", `The ${gate.label} gate is not passed yet: the first cut waits for a person's yes on the videos.`, "A person passes it (plan.passGate) once the videos are approved; plan.stage shows what is still waiting.");

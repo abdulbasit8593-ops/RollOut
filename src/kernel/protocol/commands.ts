@@ -27,11 +27,13 @@ export const COMMAND_NAME_RE = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
 
 /**
  * What a command may do to the world — its RISK label (core change 2 of the harness):
- *   read     only looks (a query)
+ *   read     only looks (a query): it leaves no audit line — the bus writes no action-log entry for it (so no
+ *            durable-history row and no Terminal "cmd" line); a failed read still emits command.failed
  *   change   changes the app's own state
  *   spend    may cost money at a provider (credits): the bus runs it only inside an amount a person approved
  *   outward  sends something out of the app (a file, a message) that costs nothing
- * Only `spend` is enforced today (the spend gate in commands/bus.ts); the other three are labels.
+ * The bus acts on `spend` (the spend gate) and `read` (no audit line); `change` and `outward` are labels. A command
+ * labelled `read` must change nothing: its calls are not in the audit trail.
  */
 export const COMMAND_RISKS = ["read", "change", "spend", "outward"] as const;
 export type CommandRisk = (typeof COMMAND_RISKS)[number];
@@ -74,7 +76,8 @@ export interface CommandSpec<P = unknown, R = unknown> {
    */
   structural?: boolean;
   agentVisible: boolean;
-  /** what the command may do to the world; `spend` puts it behind the bus's spend gate (an approved amount, or a person's yes) */
+  /** what the command may do to the world; `spend` puts it behind the bus's spend gate (an approved amount, or a person's yes);
+   *  `read` writes no action-log entry (no audit line) */
   risk?: CommandRisk;
   /**
    * A `spend` command's price for these params, asked BEFORE the handler runs. Absent, null or an amount of null = not
@@ -142,7 +145,7 @@ export const CommandDescriptorSchema = z.object({
   undo: z.enum(UNDO_MODES).describe("undo mode"),
   availableWhen: z.enum(AVAILABILITIES).optional().describe("when it may run"),
   agentVisible: z.boolean().describe("exposed to agents"),
-  risk: z.enum(COMMAND_RISKS).optional().describe("what it may do to the world; spend = it costs credits and runs only inside an amount a person approved (spend.list)"),
+  risk: z.enum(COMMAND_RISKS).optional().describe("what it may do to the world; spend = it costs credits and runs only inside an amount a person approved (spend.list); read = it only looks and leaves no action-log line"),
   paramsSchema: z.record(z.string(), z.unknown()).describe("JSON Schema of params"),
   resultSchema: z.record(z.string(), z.unknown()).optional().describe("JSON Schema of the result"),
 });

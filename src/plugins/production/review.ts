@@ -16,6 +16,7 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { PartKindSchema, type Mark, type PartKind, type Plan, type Slot, type Take } from "../../kernel/protocol/harness";
 import { newId } from "../../kernel/protocol/ids";
 import { personOnly } from "./guards";
+import { locateTake, openProjectOf, planOf as planInProject } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { BRIEF_STAGE, PART_STATES, blockersOf, latestStateMark, scriptGateReason, stageOfPart, stageView, partStateOf } from "./stages";
 
@@ -24,16 +25,9 @@ const isPerson = (source: CommandSource): boolean => source === "ui" || source =
 export const BLOCKER_CAP = 50;
 
 export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void {
-  const projectOf = (): string => {
-    const id = ctx.project.current();
-    if (!id) throw new KernelError("NOT_AVAILABLE", "Open a project first.", "Plans belong to a project: open one (project.enter), then retry.");
-    return id;
-  };
-  const planOf = async (planId: string): Promise<Plan> => {
-    const plan = await repo.getPlan(planId);
-    if (!plan) throw new KernelError("NOT_FOUND", `No plan "${planId}".`, "plan.list lists the plans of the open project.");
-    return plan;
-  };
+  type Cctx = { ctx?: { projectId?: string } };
+  /** a plan of the OPEN project only (planOf.ts): another project's plan is NOT_FOUND */
+  const planOf = (planId: string, cctx: Cctx): Promise<Plan> => planInProject(repo, planId, openProjectOf(ctx, cctx));
   const writable = (plan: Plan): void => {
     if (plan.readOnly) throw new KernelError("REJECTED", "This plan is read-only (an imported kit): it takes no marks, gates or trust changes.", "Make a new plan to work on an ad; an imported kit is only shown.");
   };
@@ -42,17 +36,8 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
     if (!s) throw new KernelError("NOT_FOUND", `The plan's playbook has no stage "${stage}".`, `Its stages: ${plan.playbook.frozen.stages.map((x) => x.id).join(", ")}.`);
     return s;
   };
-  /** the plan, slot and take a takeId names (searched in the open project's plans) */
-  const locate = async (takeId: string): Promise<{ plan: Plan; slot: Slot; take: Take }> => {
-    for (const plan of await repo.listPlans(projectOf())) {
-      const take = (await repo.takesOf(plan.id)).find((t) => t.id === takeId);
-      if (!take) continue;
-      const slot = plan.slots.find((s) => s.id === take.slotId);
-      if (!slot) throw new KernelError("NOT_FOUND", `The take "${takeId}" names slot "${take.slotId}", which the plan no longer has.`, "plan.get shows the plan's slots.");
-      return { plan, slot, take };
-    }
-    throw new KernelError("NOT_FOUND", `No take "${takeId}" in the open project's plans.`, "plan.get { include: [\"takes\"] } lists a plan's takes.");
-  };
+  /** the plan, slot and take a takeId names (searched in the open project's plans only) */
+  const locate = (takeId: string, cctx: Cctx): Promise<{ plan: Plan; slot: Slot; take: Take }> => locateTake(repo, takeId, openProjectOf(ctx, cctx));
   const makeMark = (plan: Plan, slot: Slot, part: PartKind, kind: Mark["kind"], by: Mark["by"], extra: { takeId?: string; note?: string } = {}): Mark => {
     const stage = stageOfPart(plan.playbook.frozen, slot.kind, part);
     return { id: newId("mark"), planId: plan.id, slotId: slot.id, part, kind, by, at: Date.now(), ...(stage !== undefined ? { stage } : {}), ...(extra.takeId !== undefined ? { takeId: extra.takeId } : {}), ...(extra.note ? { note: extra.note } : {}) };
@@ -80,7 +65,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       agentVisible: true,
     },
     async ({ takeId, note }, cctx) => {
-      const { plan, slot, take } = await locate(takeId);
+      const { plan, slot, take } = await locate(takeId, cctx);
       writable(plan);
       arrived(take);
       const stage = stageOfPart(plan.playbook.frozen, slot.kind, take.part);
@@ -106,7 +91,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       agentVisible: true,
     },
     async ({ takeId }, cctx) => {
-      const { plan, slot, take } = await locate(takeId);
+      const { plan, slot, take } = await locate(takeId, cctx);
       writable(plan);
       arrived(take);
       const stage = stageOfPart(plan.playbook.frozen, slot.kind, take.part);
@@ -133,7 +118,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       agentVisible: true,
     },
     async ({ takeId, note }, cctx) => {
-      const { plan, slot, take } = await locate(takeId);
+      const { plan, slot, take } = await locate(takeId, cctx);
       writable(plan);
       await guardPersonApproval(plan, slot, take.part, cctx.source);
       const mark = makeMark(plan, slot, take.part, "redo", isPerson(cctx.source) ? "person" : "agent", { takeId, note });
@@ -154,7 +139,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       agentVisible: true,
     },
     async ({ planId, slotId, part }, cctx) => {
-      const plan = await planOf(planId);
+      const plan = await planOf(planId, cctx);
       writable(plan);
       const slot = plan.slots.find((s) => s.id === slotId);
       if (!slot) throw new KernelError("NOT_FOUND", `No slot "${slotId}" in plan "${planId}".`, "plan.get shows the plan's slots.");
@@ -178,7 +163,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
     },
     async ({ planId, stage, on }, cctx) => {
       personOnly(cctx.source, "switch trust on or off");
-      const plan = await planOf(planId);
+      const plan = await planOf(planId, cctx);
       writable(plan);
       stageOrThrow(plan, stage);
       await repo.updatePlan(planId, (p) => (p.trust[stage]?.on === on ? null : { ...p, trust: { ...p.trust, [stage]: { on, at: Date.now() } } }), "gates");
@@ -198,7 +183,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       agentVisible: true,
     },
     async ({ planId, stage, note }, cctx) => {
-      const plan = await planOf(planId);
+      const plan = await planOf(planId, cctx);
       writable(plan);
       stageOrThrow(plan, stage);
       const stored = await repo.updatePlan(
@@ -229,7 +214,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
     },
     async ({ planId, stage, force }, cctx) => {
       personOnly(cctx.source, "pass a gate");
-      const plan = await planOf(planId);
+      const plan = await planOf(planId, cctx);
       writable(plan);
       stageOrThrow(plan, stage);
       if (stage === BRIEF_STAGE) throw new KernelError("REJECTED", "The brief gate passes only by confirming the script.", "Use plan.confirmScript.");
@@ -263,7 +248,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
     },
     async ({ planId }, cctx) => {
       personOnly(cctx.source, "confirm the script");
-      const plan = await planOf(planId);
+      const plan = await planOf(planId, cctx);
       writable(plan);
       await repo.updatePlan(
         planId,
@@ -305,9 +290,10 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
-    async ({ planId }) => {
-      const plan = await planOf(planId);
+    async ({ planId }, cctx) => {
+      const plan = await planOf(planId, cctx);
       const takes = await repo.takesOf(planId);
       const marks = await repo.marksOf(planId);
       const view = stageView(plan, takes, marks);

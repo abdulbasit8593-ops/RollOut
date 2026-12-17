@@ -60,12 +60,13 @@ function requireGenerator(id: string) {
 
 /* ------------------- the price of a generation (the spend gate) ------------------- */
 
-/** One request's quote: the placeholder engine sends nothing; otherwise the provider's catalog prices model × count (× seconds). */
+/** One request's quote: the placeholder engine sends nothing; otherwise the provider's catalog prices model × count (× seconds)
+ *  — for the request's KIND (a model of the other kind does not fit: not known) and for the model really sent (test mode). */
 function generationQuote(o: { video: boolean; model: string; count: number; seconds?: number }): PriceQuote {
   if (getEngineMode() === "placeholder") {
     return { amount: 0, unit: "credits", items: `${o.count} ${o.video ? "video" : "image"}${o.count === 1 ? "" : "s"} (placeholder engine: nothing is sent)`, simulated: true };
   }
-  return quoteFor(listGenerationProviders()[0]?.id ?? "", o.model, { count: o.count, ...(o.video && o.seconds !== undefined ? { seconds: o.seconds } : {}) });
+  return quoteFor(listGenerationProviders()[0]?.id ?? "", o.model, { count: o.count, kind: o.video ? "video" : "image", ...(o.video && o.seconds !== undefined ? { seconds: o.seconds } : {}) });
 }
 
 /** What gen.run costs on this card — the generator's model × batch (× its duration for a per-second price), read exactly
@@ -129,7 +130,7 @@ export function registerGenCommands(bus: CommandBus): void {
     {
       name: "gen.run",
       title: "Run generator",
-      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses (get_graph / get_runs) for progress. It spends: the price is the generator's model × batch (× seconds for a per-second price) from the provider's catalog, and it runs only inside an amount a person approved (spend.list) — otherwise NEEDS_APPROVAL, with the quote in the detail. A plugin node type with an executor (a Transcribe card) runs through the plugin host instead (on this computer, free): the command answers as soon as the run is accepted (a refusal such as BUSY or NOT_AVAILABLE still comes back) and the card's status says how it ends.",
+      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses (get_graph / get_runs) for progress. It spends: the price is the generator's model × batch (× seconds for a per-second price) from the provider's catalog — the model the provider really SENDS (in test mode its cheap tier; a model of the other kind does not fit and is not known) — and it runs only inside an amount a person approved (spend.list) — otherwise NEEDS_APPROVAL, with the quote in the detail. A plugin node type with an executor (a Transcribe card) runs through the plugin host instead (on this computer, free): the command answers as soon as the run is accepted (a refusal such as BUSY or NOT_AVAILABLE still comes back) and the card's status says how it ends.",
       params: z.object({ genId }),
       undo: "internal",
       availableWhen: "canvasOpen",

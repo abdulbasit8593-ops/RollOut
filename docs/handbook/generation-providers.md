@@ -67,7 +67,7 @@ Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?, 
 
 The optional `ui` block (`iconLetter`, `credits`, `badge`, `tags`, `description`) is presentation for the picker and the generator card's model chip (whose one-letter tile is `iconLetter`) — data, never wire.
 
-The optional `price` block (`{ unit: "credits", perItem?, perSecond?, note?, asOf? }`) is what a request costs — catalog metadata, never wire. `quoteFor(providerId, modelId, { count, seconds? })` (`catalog.ts`) turns it into the quote the bus's spend gate shows a person before `gen.run` spends (`count × (perItem + perSecond × seconds)`); a model without a price has an unknown price, so only a person can run it (an agent gets `NEEDS_APPROVAL`). Write the price from the provider's own price list with `asOf`, and leave it out when you do not know it — never guess.
+The optional `price` block (`{ unit: "credits", perItem?, perSecond?, note?, asOf? }`) is what a request costs — catalog metadata, never wire. `quoteFor(providerId, modelId, { count, seconds?, kind? })` (`catalog.ts`) turns it into the quote the bus's spend gate shows a person before `gen.run` spends (`count × (perItem + perSecond × seconds)`); a model without a price has an unknown price, so only a person can run it (an agent gets `NEEDS_APPROVAL`), and so does a model of the other kind than the request (`kind`). The quote prices what your provider really SENDS: when your wire swaps the model (a test mode's cheap tier), answer `pricedModel(kind, appModelId)` on the runtime seam with the app id of the model that goes out, and its entry's price is the one quoted ("… (sent as …)"). Write the price from the provider's own price list with `asOf`, and leave it out when you do not know it — never guess.
 
 ## Node types from the factory
 
@@ -75,7 +75,7 @@ The optional `price` block (`{ unit: "credits", perItem?, perSecond?, note?, asO
 
 ## The runtime seam (`src/plugins/gen-kit/runtime.ts`)
 
-Core's three money-path questions — *is test mode on? how wide is the queue? what word arms spending?* — are answered by `providerRuntime()`, which the provider plugin configures from its own live settings (`configureProviderRuntime`). With no provider the answers are the safe ones: test mode on, nothing can spend. The reference plugin's test mode is a `dangerous` setting: turning it off means typing `SPEND`, and only the Settings tab may set its dangerous value.
+Core's money-path questions — *is test mode on? how wide is the queue? what word arms spending? which model's price applies to what is really sent (`pricedModel`, optional)?* — are answered by `providerRuntime()`, which the provider plugin configures from its own live settings (`configureProviderRuntime`); the reference plugin answers `pricedModel` from its own wire rule (`pricedModelFor`), so core never learns its test-mode mapping. With no provider the answers are the safe ones: test mode on, nothing can spend. The reference plugin's test mode is a `dangerous` setting: turning it off means typing `SPEND`, and only the Settings tab may set its dangerous value.
 
 ## A provider reached by name (the replay provider)
 

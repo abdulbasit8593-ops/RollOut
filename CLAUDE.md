@@ -1214,11 +1214,29 @@
   runs only inside an amount a person approved (`spend.approve`, the spend
   book `src/kernel/spend/`, `NEEDS_APPROVAL` for agents, the "Approve
   spending" popup for a person's click; approvals last the session; "used" =
-  held when the command returned, not billed); only a PERSON (source `ui` or
+  held when the command returned, not billed); the quote prices what is SENT
+  (`quoteFor(…, { kind })`: a model of the other kind is not known, never 0;
+  the active provider's runtime `pricedModel` names what its wire really
+  sends — in test mode the cheap tier — and only the quote reads it; a
+  generator's model field refuses the other kind's id), a job keeps the
+  transport decided when it was created (a placeholder job stays
+  placeholder), and `plan.generate` sends exactly the batch its price pinned
+  (live slots re-checked + marked in one synchronous block → a second call is
+  BUSY; the request key names its run; a whole-request failure leaves failed
+  takes); a command labelled `risk: "read"` leaves NO audit line (no
+  action-log entry, so no durable history and no Terminal "cmd" line; a
+  failed read still emits `command.failed`) — a read must change nothing;
+  only a PERSON (source `ui` or
   `keyboard`) approves a take, passes a gate, confirms the script, switches
   trust, or accepts / drops / edits knowledge - an agent's pick is never an
   approval and an agent cannot displace (`plan.pick` / `redo` / `clearMark`)
-  a person's approval (`guardPersonApproval`); a check that did not run is
+  a person's approval (`guardPersonApproval`), nor remove or rewrite (kind,
+  prompts, models, words) a slot a person approved work on (`FORBIDDEN`), and
+  an agent's stored plan edit after the plan gate passed puts that gate back
+  to waiting; a plan is reached only from its own project (`planOf.ts`:
+  another project's plan or take is `NOT_FOUND`); a verdict keeps the file it
+  checked (`subjectPath`) and one on another file never stands for the take
+  (`verdictOfTake`); a check that did not run is
   NOT_CHECKED, never PASS (a named check with no verdict reads "-"), and an
   incomplete calibration never replaces the measured accuracy; a plan PINS
   its playbook (the whole playbook frozen in the plan); an imported kit is a

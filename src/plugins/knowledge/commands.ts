@@ -63,6 +63,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async (p) => {
       const q = p.query?.trim().toLowerCase();
@@ -89,6 +90,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ id }) => {
       const r = await repo.get(id);
@@ -114,6 +116,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async () => {
       const all = await repo.all();
@@ -300,6 +303,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async (q) => {
       const rules = (await repo.all())
@@ -320,6 +324,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     () => ({
       kinds: Object.entries(RULE_KINDS).map(([id, k]) => ({ id, label: k.label, blanks: z.toJSONSchema(k.blanks) as Record<string, unknown> })),

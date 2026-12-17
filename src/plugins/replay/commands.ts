@@ -2,8 +2,10 @@
  * The replay plugin's commands (namespace `replay`):
  *
  *   replay.status       what the recorded kit folder holds: its items, pictures and clips
- *   replay.newDemoPlan  a new plan made by replay — the kit's own script (brief/script.txt), the
- *                       "B-rolls over a voice-over" playbook, provider `replay` — through plan.create
+ *   replay.newDemoPlan  a new plan made by replay — the kit's own script (its STRUCTURED script when it
+ *                       has one: project.json's sections with plan/plan.json's words per section; else
+ *                       brief/script.txt), the "B-rolls over a voice-over" playbook, provider `replay` —
+ *                       through plan.create
  *   replay.proposePlan  the kit's b-roll slots (plan/broll/plan_slots.json) proposed for a plan
  *                       through plan.propose, so they are checked like any proposal
  *
@@ -14,7 +16,7 @@ import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import type { CommandResult } from "../../kernel/protocol/commands";
 import { KernelError } from "../../kernel/protocol/errors";
-import { ReferenceSchema, SlotSchema } from "../../kernel/protocol/harness";
+import { ReferenceSchema, SECTION_KINDS, SlotSchema } from "../../kernel/protocol/harness";
 import { REPLAY_PROVIDER_ID, loadRecordedKit, replayFs, type RecordedKit, type ReplaySettings } from "./provider";
 import { slotsFromKit } from "./recorded";
 
@@ -34,6 +36,30 @@ function kitTitle(kit: RecordedKit): string {
 }
 
 const PlanRefsSchema = z.object({ plan: z.object({ references: z.array(ReferenceSchema.pick({ id: true, name: true, role: true })) }) });
+
+/** A recorded kit's STRUCTURED script: project.json's sections (id, label, kind) with each section's words from
+ *  plan/plan.json's `script` (keyed by section id); null when the kit has no section with words. The sections stay as the
+ *  kit names them, so its slots' sections exist for the word-for-word check, and the first line is a spoken one. */
+export function structuredScriptOf(kit: Pick<RecordedKit, "project" | "plan">): { id: string; label: string; kind: (typeof SECTION_KINDS)[number]; text: string }[] | null {
+  const sections = (kit.project as { sections?: unknown } | undefined)?.sections;
+  const words = (kit.plan as { script?: unknown } | undefined)?.script;
+  if (!Array.isArray(sections) || !words || typeof words !== "object") return null;
+  const byId = words as Record<string, unknown>;
+  const out: { id: string; label: string; kind: (typeof SECTION_KINDS)[number]; text: string }[] = [];
+  for (const s of sections) {
+    if (!s || typeof s !== "object") continue;
+    const { id, label, kind } = s as { id?: unknown; label?: unknown; kind?: unknown };
+    if (typeof id !== "string" || id.trim() === "") continue;
+    const text = byId[id];
+    out.push({
+      id,
+      label: typeof label === "string" && label.trim() ? label.trim() : id,
+      kind: (SECTION_KINDS as readonly string[]).includes(String(kind)) ? (kind as (typeof SECTION_KINDS)[number]) : "other",
+      text: typeof text === "string" ? text.trim() : "",
+    });
+  }
+  return out.some((s) => s.text !== "") ? out : null;
+}
 
 export function registerReplayCommands(ctx: PluginContext, settings: () => ReplaySettings): void {
   const needPlanCommand = (name: string): void => {
@@ -56,6 +82,7 @@ export function registerReplayCommands(ctx: PluginContext, settings: () => Repla
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async () => {
       const s = settings();
@@ -71,7 +98,7 @@ export function registerReplayCommands(ctx: PluginContext, settings: () => Repla
     {
       name: "replay.newDemoPlan",
       title: "Replay: start a demo plan",
-      description: "Start a plan of record in the open project that the replay provider makes: titled \"Replay · <kit title>\", pinned to the \"B-rolls over a voice-over\" playbook, provider replay, its script the recorded kit's brief/script.txt. It waits at the script gate like any plan (a person confirms the script). Nothing is generated or charged. Returns the plan's id.",
+      description: "Start a plan of record in the open project that the replay provider makes: titled \"Replay · <kit title>\", pinned to the \"B-rolls over a voice-over\" playbook, provider replay, its script the recorded kit's own — its STRUCTURED script when it has one (project.json's sections with the words plan/plan.json keeps per section, so the kit's sections exist for the word-for-word check), else brief/script.txt. It waits at the script gate like any plan (a person confirms the script). Nothing is generated or charged. Returns the plan's id.",
       params: z.object({}),
       result: z.object({ planId: z.string().describe("the new plan's id") }),
       undo: "none",
@@ -81,11 +108,18 @@ export function registerReplayCommands(ctx: PluginContext, settings: () => Repla
     async (_p, cctx) => {
       needPlanCommand("plan.create");
       const kit = await loadRecordedKit(settings().sourcePath);
+      const plan = { title: `Replay · ${kitTitle(kit)}`, playbookId: DEMO_PLAYBOOK, provider: REPLAY_PROVIDER_ID };
+      // the kit's STRUCTURED script first: its sections exist for the word-for-word check, its first line is spoken
+      const sections = structuredScriptOf(kit);
+      if (sections) {
+        const made = valueOf(await cctx.dispatch("plan.create", { ...plan, script: { source: `${kit.root}/plan/plan.json`, text: "", sections } })) as { planId: string };
+        return { planId: made.planId };
+      }
       const fs = await replayFs();
       const source = `${kit.root}/brief/script.txt`;
-      if (!(await fs.exists(source))) throw new KernelError("NOT_FOUND", `The recorded kit ${kit.root} has no brief/script.txt.`, "A demo plan starts from the kit's own script.");
+      if (!(await fs.exists(source))) throw new KernelError("NOT_FOUND", `The recorded kit ${kit.root} has neither a structured script (project.json sections with plan/plan.json words) nor brief/script.txt.`, "A demo plan starts from the kit's own script.");
       const text = await fs.readTextFile(source);
-      const made = valueOf(await cctx.dispatch("plan.create", { title: `Replay · ${kitTitle(kit)}`, playbookId: DEMO_PLAYBOOK, provider: REPLAY_PROVIDER_ID, script: { source, text } })) as { planId: string };
+      const made = valueOf(await cctx.dispatch("plan.create", { ...plan, script: { source, text } })) as { planId: string };
       return { planId: made.planId };
     },
   );

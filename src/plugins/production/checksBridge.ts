@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import { partSpecOf, slotKindOf, type CheckSubject, type Mark, type Plan, type Take } from "../../kernel/protocol/harness";
+import { openProjectOf, planOf } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { latestStateMark } from "./stages";
 
@@ -80,8 +81,7 @@ export function registerRunChecksCommand(ctx: PluginContext, repo: PlanRepo): vo
       agentVisible: true,
     },
     async ({ planId, takeIds }, cctx) => {
-      const plan = await repo.getPlan(planId);
-      if (!plan) throw new KernelError("NOT_FOUND", `No plan "${planId}".`, "plan.list lists the plans of the open project.");
+      const plan = await planOf(repo, planId, openProjectOf(ctx, cctx)); // the open project's plan only
       const takes = await repo.takesOf(planId);
       const wanted = takeIds ? new Set(takeIds) : null;
       if (wanted) {

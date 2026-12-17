@@ -136,6 +136,66 @@ describe("the spend gate", () => {
     expect(unpriced.ran()).toBe(0);
   });
 
+  it("FR-PAY-03: a price that moves while the approval popup is open is refused and leaves no approval behind", async () => {
+    const events: string[] = [];
+    const bus = createCommandBus({ availability: () => ({ canvasOpen: true, projectOpen: true }), context: () => ({ projectId: "p1" }), emit: (name) => void events.push(name) });
+    registerSpendCommands(bus);
+    let amount = 30;
+    let ran = 0;
+    bus.registerCommand(
+      { name: "test.buy", title: "Buy test clips", description: "A paid test command whose price follows a variable.", params: z.object({}), undo: "none", agentVisible: true, risk: "spend", price: (): PriceQuote => ({ amount, unit: "credits", items: `${amount / 10} test clips` }) },
+      () => void ran++,
+    );
+    // the person sees 30 — and while the popup is open, the batch is changed (an agent changes the card): 40 now
+    bus.setHooks({
+      confirmSpend: async () => {
+        amount = 40;
+        return true;
+      },
+    });
+    const r = await bus.dispatch("test.buy", {}, { source: "ui" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatchObject({ code: "REJECTED", message: "The price changed while the approval was open." });
+    expect(ran).toBe(0);
+    const l = await bus.dispatch("spend.list", {}, { source: "agent" });
+    expect(l.ok && l.value).toMatchObject({ approvals: [], approved: 0, used: 0, held: 0, remaining: 0 }); // nothing approved, nothing held
+  });
+
+  it("NFR-SAFE-02: a paid command whose undo snapshot fails releases its hold (and a click's approval)", async () => {
+    const bus = createCommandBus({
+      availability: () => ({ canvasOpen: true, projectOpen: true }),
+      context: () => ({ projectId: "p1" }),
+      snapshot: () => {
+        throw new Error("the snapshot failed");
+      },
+    });
+    registerSpendCommands(bus);
+    let ran = 0;
+    bus.registerCommand(
+      { name: "test.buy", title: "Buy a test clip", description: "A paid test command that snapshots first.", params: z.object({}), undo: "boundary", agentVisible: true, risk: "spend", price: (): PriceQuote => ({ amount: 30, unit: "credits", items: "1 test clip" }) },
+      () => void ran++,
+    );
+    const list = async () => {
+      const r = await bus.dispatch("spend.list", {}, { source: "agent" });
+      return r.ok ? (r.value as SpendList) : null;
+    };
+    // a person's click (no budget yet): the approval made for exactly that run is held, then revoked — never a budget
+    bus.setHooks({ confirmSpend: async () => true });
+    const click = await bus.dispatch("test.buy", {}, { source: "ui" });
+    expect(click.ok).toBe(false);
+    if (!click.ok) expect(click.error.message).toBe("the snapshot failed");
+    expect(ran).toBe(0);
+    const afterClick = await list();
+    expect(afterClick).toMatchObject({ used: 0, held: 0, remaining: 0 });
+    expect(afterClick?.approvals).toHaveLength(1); // kept in the record (revoked), nothing deleted
+    // an agent inside a budget: the hold is given back whole
+    await bus.dispatch("spend.approve", { amount: 50 }, { source: "ui" });
+    const r = await bus.dispatch("test.buy", {}, { source: "agent" });
+    expect(r.ok).toBe(false);
+    expect(ran).toBe(0);
+    expect(await list()).toMatchObject({ used: 0, held: 0, remaining: 50 });
+  });
+
   it("spend.approve refuses every caller but a person", async () => {
     const { bus, list } = setup(30);
     expect(bus.getSpec("spend.approve")).toMatchObject({ agentVisible: false });

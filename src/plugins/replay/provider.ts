@@ -83,6 +83,8 @@ export interface RecordedKit {
   recordings: Recording[];
   /** project.json as it was (undefined when the kit has none) */
   project?: unknown;
+  /** plan/plan.json as it was (undefined when the kit has none) — its `script` holds the words of each section */
+  plan?: unknown;
   /** plan_slots.json as it was (undefined when the kit has none) */
   slots?: unknown;
   /** the aspects the kit's recordings were made in */
@@ -116,7 +118,7 @@ async function readRecordedKit(root: string): Promise<RecordedKit> {
   const slots = await optional(typeof slotsRel === "string" && slotsRel ? slotsRel : "plan/broll/plan_slots.json");
   const recordings = indexKit(media, slots, root);
   const aspects = [...new Set(recordings.map((r) => r.aspect).filter((a): a is string => typeof a === "string" && a.length > 0))];
-  return { root, recordings, ...(project !== undefined ? { project } : {}), ...(slots !== undefined ? { slots } : {}), aspects };
+  return { root, recordings, ...(project !== undefined ? { project } : {}), ...(plan !== undefined ? { plan } : {}), ...(slots !== undefined ? { slots } : {}), aspects };
 }
 
 let kitCache: { root: string; kit: Promise<RecordedKit>; done?: RecordedKit } | null = null;

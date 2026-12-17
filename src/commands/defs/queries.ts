@@ -27,6 +27,7 @@ export function registerQueryCommands(bus: CommandBus): void {
       undo: "none",
       availableWhen: "canvasOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     () => {
       const s = canvasStore.getState();
@@ -73,6 +74,7 @@ export function registerQueryCommands(bus: CommandBus): void {
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     () => kernel.getSnapshot(),
   );
@@ -88,6 +90,7 @@ export function registerQueryCommands(bus: CommandBus): void {
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     () => bus.listCommands({ agentVisible: true }),
   );

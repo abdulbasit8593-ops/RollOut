@@ -99,9 +99,21 @@ export function transportFor(providerId?: string): FlowTransport {
   return t;
 }
 
-/** FP1-1: the engine's last static provider import died — mode "flow" resolves the active provider's transport from the kit registry. */
-function transport(): FlowTransport {
-  return transportFor();
+/**
+ * The transport a job goes through, decided when the job is CREATED (the Run click, priced at that moment) — never when
+ * its queue slot opens: a job made in placeholder mode stays placeholder even if the engine is switched to the provider
+ * while it waits (the spend gate priced it as nothing sent). A NOT_CONFIGURED answer is kept and thrown inside the job,
+ * so the run fails and its cards settle as before.
+ */
+function transportNow(): () => FlowTransport {
+  try {
+    const t = transportFor();
+    return () => t;
+  } catch (err) {
+    return () => {
+      throw err;
+    };
+  }
 }
 
 /** How a run ended, handed to the caller's `settle` before the run leaves the registry. */
@@ -213,6 +225,7 @@ export async function generateImage(req: GenerateRequest): Promise<GenerateResul
   const label = req.label ?? `image "${req.prompt.slice(0, 32)}"`;
   const r = openRun("gen.image", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
+  const transport = transportNow(); // decided now, not when the slot opens
   return r.track(submitJob<GenerateResult>({
     label,
     priority: req.priority,
@@ -264,6 +277,7 @@ export async function generateVideo(req: GenerateVideoRequest): Promise<Generate
   const label = req.label ?? `video "${req.prompt.slice(0, 32)}"`;
   const r = openRun("gen.video", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
+  const transport = transportNow(); // decided now, not when the slot opens
   return r.track(submitJob<GenerateVideoResult>({
     label,
     priority: req.priority,
@@ -324,6 +338,7 @@ export async function generateImageBatch(req: GenerateBatchRequest): Promise<Gen
   const label = req.label ?? `image ×${req.count} "${req.prompt.slice(0, 32)}"`;
   const r = openRun("gen.image", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider (one request)" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
+  const transport = transportNow(); // decided at the Run click, not when the slot opens
   return r.track(
     submitJob<GenBatchOutcome>({
       label,
@@ -349,6 +364,7 @@ export async function generateVideoBatch(req: GenerateVideoBatchRequest): Promis
   const label = req.label ?? `video ×${req.count} "${req.prompt.slice(0, 32)}"`;
   const r = openRun("gen.video", label, req.ctx, { ...req.target, runKey: req.runKey });
   term.debug("gen", `${label} → ${mode === "flow" ? "the provider (one request)" : "placeholder painter (no provider call)"}`, undefined, r.runCtx);
+  const transport = transportNow(); // decided at the Run click, not when the slot opens
   return r.track(
     submitJob<GenBatchOutcome>({
       label,

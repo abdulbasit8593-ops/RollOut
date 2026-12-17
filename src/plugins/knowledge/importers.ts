@@ -12,9 +12,11 @@
  *                   the code point back at it.
  *
  * The Scope line is read by GENERIC level words only: a first word of
- * brand / category / model / provider / project / product names that level
- * and the rest of the line (40 characters at most) is the target; anything
- * else is global. The person re-scopes during review.
+ * brand / category / model / provider / project / product — followed by
+ * whitespace, a colon or the end of the line, so "brand-neutral" and
+ * "project-wide" name no level — names that level and the rest of the line
+ * (40 characters at most) is the target; anything else is global. The person
+ * re-scopes during review.
  */
 import { z } from "zod";
 import { KernelError } from "../../kernel/protocol/errors";
@@ -33,7 +35,8 @@ const BULLET = /^-\s+([A-Za-z]+)[^:?\n]*[:?]\s*(.*)$/; // "- Rule (newest, 12-11
 /** `Scope: brand Acme Water, all ads` → { level: "brand", target: "Acme Water, all ads" } */
 export function scopeFromLine(line: string | undefined): KnowledgeRecord["scope"] {
   const text = (line ?? "").replace(/^[^A-Za-z0-9]+/, "");
-  const first = /^[A-Za-z]+/.exec(text)?.[0].toLowerCase();
+  // the level word must END there — whitespace, a colon or the end of the line: "brand-neutral" or "project-wide" is no level
+  const first = /^([A-Za-z]+)(?=\s|:|$)/.exec(text)?.[1].toLowerCase();
   if (!first || !(SCOPE_WORDS as readonly string[]).includes(first)) return { level: "global" };
   const rest = text.slice(first.length).replace(/^[\s:,;.\-–—]+/, "").trim().slice(0, TARGET_MAX).trim();
   return { level: first as KnowledgeRecord["scope"]["level"], ...(rest ? { target: rest } : {}) };

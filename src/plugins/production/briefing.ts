@@ -12,6 +12,7 @@ import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
 import type { KnowledgeRecord, Mark, Plan, Take } from "../../kernel/protocol/harness";
 import type { SpendTotals } from "../../kernel/spend/spendBook";
+import { openProjectOf, planOf } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { BRIEF_STAGE, PART_STATES, PLAN_STAGE, partStateOf, scriptConfirmed, stageView } from "./stages";
 
@@ -160,8 +161,8 @@ const value = (r: { ok: boolean; value?: unknown }): unknown => (r.ok ? r.value 
 
 /** Registers `plan.briefing` and the agent door's briefing source; returns the disposer. */
 export function registerBriefing(ctx: PluginContext, repo: PlanRepo): () => void {
-  const briefFor = async (planId: string | undefined, stage: string | undefined): Promise<Briefing> => {
-    const projectId = ctx.project.current();
+  const briefFor = async (planId: string | undefined, stage: string | undefined, cctx?: { ctx?: { projectId?: string } }): Promise<Briefing> => {
+    const projectId = openProjectOf(ctx, cctx);
     if (!projectId) throw new KernelError("NOT_AVAILABLE", "Open a project first.", "Plans belong to a project: open one (project.enter), then retry.");
     let id = planId;
     if (!id) {
@@ -170,8 +171,7 @@ export function registerBriefing(ctx: PluginContext, repo: PlanRepo): () => void
       if (plans.length > 1) throw new KernelError("BAD_PARAMS", "The open project has several plans: say which one.", `Pass planId: ${plans.map((p) => `${p.id} ("${p.title}")`).join(", ")}.`);
       id = plans[0]!.id;
     }
-    const plan = await repo.getPlan(id);
-    if (!plan) throw new KernelError("NOT_FOUND", `No plan "${id}".`, "plan.list lists the plans of the open project.");
+    const plan = await planOf(repo, id, projectId); // the open project's plan only
     if (stage !== undefined && !plan.playbook.frozen.stages.some((s) => s.id === stage)) throw new KernelError("NOT_FOUND", `The plan's playbook has no stage "${stage}".`, `Its stages: ${plan.playbook.frozen.stages.map((s) => s.id).join(", ")}.`);
     const [takes, marks] = [await repo.takesOf(id), await repo.marksOf(id)];
     const focus = stage ?? stageView(plan, takes, marks).current;
@@ -218,8 +218,9 @@ export function registerBriefing(ctx: PluginContext, repo: PlanRepo): () => void
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
-    ({ planId, stage }) => briefFor(planId, stage),
+    ({ planId, stage }, cctx) => briefFor(planId, stage, cctx),
   );
 
   return registerBriefingSource(({ planId, stage }) => briefFor(planId, stage));
