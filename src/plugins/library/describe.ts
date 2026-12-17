@@ -24,6 +24,13 @@ export const LONG_CLIP_SEC = 12;
 const SHEET_COUNT = 12;
 const WORDS_CAP = 400;
 const WORKER_LANE = "worker:python-worker";
+/** the gateway cuts a tool at 25 s: the queue starts no new clip after this long, and answers with what is ready */
+export const DESCRIBE_BUDGET_MS = 15_000;
+/** prepared material by file fingerprint, kept for the session: a call the gateway cut leaves its finished clips for the next call */
+const prepared = new Map<string, PreparedClip>();
+export function clearDescribeCache(): void {
+  prepared.clear();
+}
 
 export interface PreparedClip {
   itemId: string;
@@ -44,6 +51,10 @@ export interface PreparedClip {
 /** What the queue needs from the world — injected so a test runs without a worker. */
 export interface DescribeDeps {
   sheetDir(): Promise<string | null>;
+  /** the clock the budget reads (default Date.now) */
+  now?(): number;
+  /** true when a sheet file is already on disk (it is not made again) */
+  sheetExists?(path: string): Promise<boolean>;
   frameSheet(path: string, out: string, signal: AbortSignal): Promise<void>;
   hasSound(path: string, signal: AbortSignal): Promise<boolean>;
   transcribe(path: string, signal: AbortSignal): Promise<string>;
@@ -58,6 +69,10 @@ export const realDeps: DescribeDeps = {
     const dir = await join(await appDataDir(), "library", "sheets");
     if (!(await fs.exists(dir))) await fs.mkdir(dir, { recursive: true });
     return dir;
+  },
+  async sheetExists(path) {
+    const fs = await import("@tauri-apps/plugin-fs");
+    return fs.exists(path);
   },
   async frameSheet(path, out, signal) {
     await pythonJobs.frameSheet({ path, out, count: SHEET_COUNT }, { signal });
@@ -98,7 +113,7 @@ export async function prepareClip(item: LibraryItem, path: string | null, dir: s
       if (!dir) out.problem = "Sheets are made by the desktop app only.";
       else {
         const sheet = `${dir}/${safeName(item.id)}.jpg`;
-        await deps.frameSheet(path, sheet, signal);
+        if (!(await deps.sheetExists?.(sheet).catch(() => false))) await deps.frameSheet(path, sheet, signal);
         out.sheetPath = sheet;
       }
     }
@@ -133,8 +148,8 @@ export function registerDescribeCommands(ctx: PluginContext, deps: DescribeDeps 
     {
       name: "describeQueue",
       title: "Prepare undescribed clips",
-      description: "The Library clips nobody has described yet, oldest first, each with a frame sheet picture (a JPEG path to look at), the clip's words when it has sound, and for a clip over 12 seconds its shots as suggestedParts. One tracked run per call (Processes shows 'Preparing N clips'). Describe each with library.describe.",
-      params: z.object({ limit: z.number().int().min(1).max(100).default(20).describe("at most this many clips") }),
+      description: "The Library clips nobody has described yet, oldest first, each with a frame sheet picture (a JPEG path to look at), the clip's words when it has sound, and for a clip over 12 seconds its shots as suggestedParts. One tracked run per call (Processes shows 'Preparing N clips'). It starts no new clip after 15 seconds and answers with the clips ready (total says how many still have no description: call again; finished clips are kept for the session). Describe each with library.describe.",
+      params: z.object({ limit: z.number().int().min(1).max(20).default(5).describe("at most this many clips; the call stops starting new clips after 15 seconds, so call again when returned is less than the clips waiting") }),
       result: z.object({ items: z.array(z.object({ itemId: z.string(), name: z.string(), mediaKind: z.enum(["video", "image", "audio"]), durationSec: z.number().optional(), path: z.string().nullable(), sheetPath: z.string().optional(), words: z.string().optional(), suggestedParts: z.array(z.object({ inSec: z.number(), outSec: z.number() })), problem: z.string().optional() })), total: z.number().describe("clips with no description"), returned: z.number(), runId: z.string().optional() }),
       undo: "none",
       availableWhen: "always",
@@ -147,14 +162,23 @@ export function registerDescribeCommands(ctx: PluginContext, deps: DescribeDeps 
       const queue = undescribed(all());
       const batch = queue.slice(0, limit);
       if (batch.length === 0) return { items: [], total: 0, returned: 0 };
+      const began = (deps.now ?? Date.now)();
       const run = ctx.runs.start("library.describe", `Preparing ${batch.length} clip${batch.length === 1 ? "" : "s"}`, { lane: WORKER_LANE, verb: "Preparing" });
       try {
         run.started();
         const dir = await deps.sheetDir().catch(() => null);
         const items: PreparedClip[] = [];
         for (let i = 0; i < batch.length; i++) {
+          const hit = prepared.get(batch[i].hash);
+          if (hit) {
+            items.push(hit);
+            continue;
+          }
+          if (items.length > 0 && (deps.now ?? Date.now)() - began >= DESCRIBE_BUDGET_MS) break;
           run.progress(Math.round((i / batch.length) * 100), `${i + 1} of ${batch.length} · ${batch[i].name}`);
-          items.push(await prepareClip(batch[i], itemView(batch[i], st.roots).path, dir, deps, run.signal));
+          const made = await prepareClip(batch[i], itemView(batch[i], st.roots).path, dir, deps, run.signal);
+          if (!made.problem) prepared.set(batch[i].hash, made);
+          items.push(made);
         }
         run.done();
         return { items, total: queue.length, returned: items.length, runId: run.runId };
@@ -182,6 +206,7 @@ export function registerDescribeCommands(ctx: PluginContext, deps: DescribeDeps 
       if (by !== "person" && item.desc?.describedBy === "person") {
         throw new KernelError("REJECTED", "A person described this clip.", "Leave it as it is; only a person changes a description a person wrote.");
       }
+      prepared.delete(item.hash);
       useLibrary.getState().updateItem(item.id, { desc: { ...desc, describedBy: by, describedAt: Date.now() } });
     },
   );

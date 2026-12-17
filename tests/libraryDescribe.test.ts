@@ -16,7 +16,7 @@ import { createSettingsService } from "../src/kernel/services/settings";
 import * as library from "../src/plugins/library";
 import { useLibrary } from "../src/plugins/library/libraryStore";
 import { buildId, mergeScan, parseManifest, toManifest } from "../src/plugins/library/libraryCore";
-import { prepareClip, undescribed, type DescribeDeps } from "../src/plugins/library/describe";
+import { DESCRIBE_BUDGET_MS, clearDescribeCache, prepareClip, registerDescribeCommands, undescribed, type DescribeDeps } from "../src/plugins/library/describe";
 import type { LibraryItem } from "../src/kernel/protocol/libraryTypes";
 
 const seed = (id: string, extra: Partial<LibraryItem>): LibraryItem => ({ id, hash: id, size: 10, locations: [], name: id, description: "", categories: [], tags: [], stars: 0, color: null, addedAt: 0, updatedAt: 0, ...extra });
@@ -141,3 +141,49 @@ describe("the Library describes its clips (Task 6)", () => {
   });
 });
 
+
+describe("describeQueue stays inside the gateway's 25 s (fix round 1)", () => {
+  it("FR-LIB-03: the queue starts no clip after the budget, and a second call answers finished clips from the cache", async () => {
+    clearDescribeCache();
+    let clock = 0;
+    let transcribed = 0;
+    let sheets = 0;
+    const deps: DescribeDeps = {
+      now: () => clock,
+      sheetDir: async () => "C:/sheets",
+      frameSheet: async () => void sheets++,
+      hasSound: async () => true,
+      transcribe: async () => {
+        transcribed++;
+        clock += 10_000; // a slow transcription
+        return "words";
+      },
+    };
+    const { bus, host } = makeHost();
+    host.register({ ...library.manifest, contributes: { commands: ["library.describeQueue"] } }, (ctx) => registerDescribeCommands(ctx, deps), { trust: "core", origin: "bundled" });
+    await host.activateAll();
+    useLibrary.setState({
+      ready: true,
+      roots: [{ id: "r1", path: "C:\\x", name: "x", addedAt: 0 }],
+      items: Object.fromEntries([1, 2, 3, 4].map((n) => [`br_${n}`, seed(`br_${n}`, { hash: `h${n}`, name: `c${n}`, mediaKind: "video", durationSec: 5, addedAt: n, locations: [{ rootId: "r1", relPath: `c${n}.mp4` }] })])),
+    } as never);
+    expect(DESCRIBE_BUDGET_MS).toBe(15_000);
+    type Ans = { items: { itemId: string }[]; total: number; returned: number };
+    const ask = async () => {
+      const r = await bus.dispatch("library.describeQueue", {});
+      if (!r.ok) throw new Error(r.error.message);
+      return r.value as Ans;
+    };
+    const first = await ask();
+    expect(first.items.map((i) => i.itemId)).toEqual(["br_1", "br_2"]); // the third was not started: 20 s > 15 s
+    expect(first).toMatchObject({ total: 4, returned: 2 });
+    expect(transcribed).toBe(2);
+    clock = 0;
+    const second = await ask();
+    expect(second.items.map((i) => i.itemId)).toEqual(["br_1", "br_2", "br_3", "br_4"].slice(0, second.returned));
+    expect(second.items.length).toBeGreaterThanOrEqual(3);
+    expect(transcribed).toBe(4); // clips 1 and 2 came from the cache: only 3 and 4 were made
+    expect(sheets).toBe(4);
+    await host.setEnabled("library", false);
+  });
+});
