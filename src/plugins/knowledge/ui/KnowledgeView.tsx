@@ -2,11 +2,14 @@
  * The Knowledge tab. Everything it shows is read through the same commands
  * an agent uses (`knowledge.list`, `knowledge.stats`, `check.list`), and every
  * button is a person's dispatch (`run` → source "ui"): Accept, Drop, Edit,
- * Import. Two views — Inbox (proposals, newest first, tick several) and All
- * records — a detail pane where a person edits the title, text, scope and
- * binding (blanks are JSON text, checked by the command against the rule
- * kind), and a Checks section from the verify plugin. The list windows in
- * house past 200 rows (the Navigator's windower).
+ * Import, packs and skill files. Five views — Inbox (proposals, newest first,
+ * tick several), Lessons (the proposals made from a mark, a note or a failed
+ * check), All records, Conflicts (rules that disagree, `ConflictsView`) and
+ * Brands (brand packs and product truth, `BrandsView`) — a detail pane where
+ * a person edits the title, text, kind, scope and binding (blanks are JSON
+ * text, checked by the command against the rule kind) and reads how often a
+ * rule fired and was broken, and a Checks section from the verify plugin.
+ * The list windows in house past 200 rows (the Navigator's windower).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dispatch } from "../../../kernel/commands/bus";
@@ -15,7 +18,12 @@ import { confirmDialog, promptDialog } from "../../../ui/dialogs";
 import { isTauri } from "../../../platform/platform";
 import { windowRows, WINDOW_THRESHOLD } from "../../../navigator/windower";
 import { BINDINGS, RECORD_KINDS, RECORD_STATUSES, RULE_KINDS, SCOPE_LEVELS, type KnowledgeRecord, type Page } from "../../../kernel/protocol/harness";
+import { scopeFromLine } from "../importers";
+import { isLessonProposal } from "../lessons";
+import { BrandsView } from "./BrandsView";
 import { checkRows, type CheckRow } from "./checks";
+import { ConflictsView } from "./ConflictsView";
+import { pickOpenPath, pickSavePath } from "./paths";
 import { KNOWLEDGE_CSS } from "./knowledgeCss";
 import { setKnowledgeSearch } from "./searchHandle";
 import { NO_FILTERS, useKnowledgeUi } from "./store";
@@ -27,7 +35,11 @@ interface Stats {
   total: number;
   activeRules: number;
   guidanceOnly: number;
+  byStatus: Record<string, number>;
+  ruleCounts?: Record<string, { fired: number; broken: number }>;
 }
+type Counts = { fired: number; broken: number } | undefined;
+const countsText = (c: Counts) => (c ? `fired ${c.fired} · broken ${c.broken}` : "");
 
 async function readAll(): Promise<KnowledgeRecord[]> {
   const out: KnowledgeRecord[] = [];
@@ -59,8 +71,9 @@ async function pickImportPath(): Promise<string | null> {
 
 const scopeText = (r: KnowledgeRecord) => (r.scope.level === "global" ? "global" : `${r.scope.level}${r.scope.target ? `: ${r.scope.target}` : ""}`);
 
-function Detail({ record, editing, setEditing }: { record: KnowledgeRecord; editing: boolean; setEditing(v: boolean): void }) {
+function Detail({ record, editing, setEditing, counts }: { record: KnowledgeRecord; editing: boolean; setEditing(v: boolean): void; counts: Counts }) {
   const [title, setTitle] = useState(record.title);
+  const [kind, setKind] = useState(record.kind);
   const [text, setText] = useState(record.text);
   const [level, setLevel] = useState(record.scope.level);
   const [target, setTarget] = useState(record.scope.target ?? "");
@@ -71,6 +84,7 @@ function Detail({ record, editing, setEditing }: { record: KnowledgeRecord; edit
   const [fault, setFault] = useState("");
   useEffect(() => {
     setTitle(record.title);
+    setKind(record.kind);
     setText(record.text);
     setLevel(record.scope.level);
     setTarget(record.scope.target ?? "");
@@ -94,6 +108,7 @@ function Detail({ record, editing, setEditing }: { record: KnowledgeRecord; edit
       patch: {
         title,
         text,
+        kind,
         scope: { level, ...(level !== "global" && target.trim() ? { target: target.trim() } : {}) },
         binding: { kind: bind, ...(ruleKind ? { ruleKind } : {}), blanks: parsed, ...(record.binding.stage ? { stage: record.binding.stage } : {}) },
         status,
@@ -110,7 +125,15 @@ function Detail({ record, editing, setEditing }: { record: KnowledgeRecord; edit
     <div className="kn-detail">
       {editing ? <input className="kn-in" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" /> : <h3>{record.title}</h3>}
       <div>
-        <span className={`kn-tag ${record.status}`}>{record.status}</span> <span className="kn-tag">{record.kind}</span> {record.date ? <span className="kn-tag">{record.date}</span> : null}
+        <span className={`kn-tag ${record.status}`}>{record.status}</span>{" "}
+        {editing ? (
+          <select className="kn-sel" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Kind">
+            {RECORD_KINDS.map((k) => <option key={k}>{k}</option>)}
+          </select>
+        ) : (
+          <span className="kn-tag">{record.kind}</span>
+        )}{" "}
+        {record.date ? <span className="kn-tag">{record.date}</span> : null}
       </div>
       {editing ? <textarea className="kn-area" rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label="Text" /> : <div style={{ whiteSpace: "pre-wrap" }}>{record.text}</div>}
       {record.conflict ? <div className="kn-fault">Conflict: {record.conflict}</div> : null}
@@ -169,6 +192,12 @@ function Detail({ record, editing, setEditing }: { record: KnowledgeRecord; edit
           {[record.source.codes.join(", "), record.source.ref, record.source.file].filter(Boolean).join(" · ") || "—"}
         </span>
       </label>
+      {record.kind === "rule" ? (
+        <label>
+          Fired / broken
+          <span style={{ color: "var(--text)" }}>{counts ? `a plan check named it ${counts.fired} time${counts.fired === 1 ? "" : "s"} · a take failed a check bound to it ${counts.broken} time${counts.broken === 1 ? "" : "s"}` : "not counted yet"}</span>
+        </label>
+      ) : null}
       <label>
         Status history
         <span style={{ color: "var(--text)" }}>
@@ -259,21 +288,22 @@ export function KnowledgeView() {
     };
   }, [version]);
 
+  const listMode = mode === "inbox" || mode === "lessons" || mode === "all";
   useEffect(() => {
-    const el = searchRef.current;
+    const el = searchRef.current; // only the list views have the search field
     setKnowledgeSearch(el);
     return () => setKnowledgeSearch(null, el);
-  }, []);
+  }, [listMode]);
   useEffect(() => {
     const el = listRef.current;
     if (el) setViewportH(el.clientHeight || 600);
-  }, [loaded]);
+  }, [loaded, listMode]);
 
   const shown = useMemo(() => {
     const q = filters.query.trim().toLowerCase();
     return records.filter(
       (r) =>
-        (mode === "all" || r.status === "proposed") &&
+        (mode === "all" || (mode === "lessons" ? isLessonProposal(r) : r.status === "proposed")) &&
         (!filters.kind || r.kind === filters.kind) &&
         (!filters.status || r.status === filters.status) &&
         (!filters.level || r.scope.level === filters.level) &&
@@ -283,12 +313,15 @@ export function KnowledgeView() {
   }, [records, mode, filters]);
   const focused = useMemo(() => records.find((r) => r.id === focusId) ?? null, [records, focusId]);
   const proposalIds = useMemo(() => new Set(records.filter((r) => r.status === "proposed").map((r) => r.id)), [records]);
+  const lessonCount = useMemo(() => records.filter(isLessonProposal).length, [records]);
+  const heldBack = useMemo(() => records.filter((r) => r.kind === "rule" && r.status === "conflict").length, [records]);
+  const countsOf = (id: string): Counts => stats?.ruleCounts?.[id];
 
-  // what the A / D keys act on: the ticked proposals, else the proposal in the detail pane
+  // what the A / D keys act on: the ticked proposals, else the proposal in the detail pane — nothing outside the list views
   useEffect(() => {
     const ticked = checked.filter((id) => proposalIds.has(id));
-    setKeyTargets(ticked.length ? ticked : focusId && proposalIds.has(focusId) ? [focusId] : []);
-  }, [checked, focusId, proposalIds, setKeyTargets]);
+    setKeyTargets(!listMode ? [] : ticked.length ? ticked : focusId && proposalIds.has(focusId) ? [focusId] : []);
+  }, [checked, focusId, proposalIds, setKeyTargets, listMode]);
   useEffect(() => () => setKeyTargets([]), [setKeyTargets]);
 
   const targets = checked.filter((id) => proposalIds.has(id)).length ? checked.filter((id) => proposalIds.has(id)) : focusId && proposalIds.has(focusId) ? [focusId] : [];
@@ -299,6 +332,30 @@ export function KnowledgeView() {
     if (!path) return;
     const r = await run("knowledge.import", { path });
     setMessage(r.ok ? `Imported: ${(r.value as { created: number }).created} new proposals, ${(r.value as { skipped: number }).skipped} skipped.` : "");
+  };
+  const doImportPack = async () => {
+    const path = await pickOpenPath("Import a knowledge pack", "json", "Knowledge pack");
+    if (!path) return;
+    const r = await run("knowledge.importPack", { path });
+    if (!r.ok) return setMessage("");
+    const v = r.value as { created: number; skipped: number; bad: number; brandsCreated: string[]; brandsOffered: string[] };
+    setMessage(`Pack read: ${v.created} rules proposed, ${v.skipped} already here, ${v.bad} unreadable · new brands: ${v.brandsCreated.join(", ") || "none"} · brands that exist here (only offered): ${v.brandsOffered.join(", ") || "none"}.`);
+  };
+  const doExportPack = async () => {
+    const picked = await pickSavePath("Export a knowledge pack", "knowledge-pack.json", "json", "Knowledge pack");
+    if (!picked) return;
+    const r = await run("knowledge.exportPack", { path: picked.path, replace: picked.asked });
+    const v = r.ok ? (r.value as { path: string; rules: number; brands: number }) : undefined;
+    setMessage(v ? `Pack written: ${v.rules} active rules and ${v.brands} brands → ${v.path}` : "");
+  };
+  const doSkill = async () => {
+    const line = await promptDialog({ title: "Write the rules as a skill file", label: "For which scope? global, or a level and its target (brand Acme, category broll …)", value: "global", okLabel: "Next" });
+    if (!line || !line.trim()) return;
+    const picked = await pickSavePath("Write the skill file", "SKILL.md", "md", "Skill file");
+    if (!picked) return;
+    const r = await run("knowledge.exportSkill", { path: picked.path, scope: scopeFromLine(line), replace: picked.asked });
+    const v = r.ok ? (r.value as { path: string; name: string; rules: number }) : undefined;
+    setMessage(v ? `Skill file ${v.name} written: ${v.rules} active rules → ${v.path}` : "");
   };
   const doAccept = async () => {
     if (targets.length === 0) return;
@@ -321,59 +378,72 @@ export function KnowledgeView() {
       <style>{KNOWLEDGE_CSS}</style>
       <div className="kn-head">
         <h2>Knowledge</h2>
-        <span className="kn-count">{stats ? `${stats.total} records · ${stats.activeRules} active rules · ${stats.guidanceOnly} have only guidance` : "Reading the records…"}</span>
+        <span className="kn-count">{stats ? `${stats.total} records · ${stats.activeRules} active rules · ${stats.guidanceOnly} have only guidance${heldBack ? ` · ${heldBack} held back by a conflict` : ""}` : "Reading the records…"}</span>
         <button className="kn-btn" onClick={() => void doImport()}>Import…</button>
+        <button className="kn-btn" onClick={() => void doImportPack()}>Import pack…</button>
+        <button className="kn-btn" onClick={() => void doExportPack()}>Export pack…</button>
+        <button className="kn-btn" onClick={() => void doSkill()}>Skill file…</button>
       </div>
       {message ? <div className="kn-note">{message}</div> : null}
       <div className="kn-bar">
         <span className="kn-tabs">
           <button className={`kn-btn ${mode === "inbox" ? "on" : ""}`} onClick={() => setMode("inbox")}>Inbox ({proposalIds.size})</button>
+          <button className={`kn-btn ${mode === "lessons" ? "on" : ""}`} onClick={() => setMode("lessons")} title="Proposals made from a redo note, a client note or a failed check">Lessons ({lessonCount})</button>
           <button className={`kn-btn ${mode === "all" ? "on" : ""}`} onClick={() => setMode("all")}>All records</button>
+          <button className={`kn-btn ${mode === "conflicts" ? "on" : ""}`} onClick={() => setMode("conflicts")}>Conflicts{heldBack ? ` (${heldBack} held back)` : ""}</button>
+          <button className={`kn-btn ${mode === "brands" ? "on" : ""}`} onClick={() => setMode("brands")}>Brands</button>
         </span>
-        <input ref={searchRef} className="kn-in" placeholder="Search ( / )" value={filters.query} onChange={(e) => setFilters({ query: e.target.value })} aria-label="Search" />
-        <select className="kn-sel" value={filters.kind} onChange={(e) => setFilters({ kind: e.target.value as typeof filters.kind })} aria-label="Kind">
-          <option value="">any kind</option>
-          {RECORD_KINDS.map((k) => <option key={k}>{k}</option>)}
-        </select>
-        {mode === "all" ? (
-          <select className="kn-sel" value={filters.status} onChange={(e) => setFilters({ status: e.target.value as typeof filters.status })} aria-label="Status">
-            <option value="">any status</option>
-            {RECORD_STATUSES.map((k) => <option key={k}>{k}</option>)}
-          </select>
+        {listMode ? (
+          <>
+            <input ref={searchRef} className="kn-in" placeholder="Search ( / )" value={filters.query} onChange={(e) => setFilters({ query: e.target.value })} aria-label="Search" />
+            <select className="kn-sel" value={filters.kind} onChange={(e) => setFilters({ kind: e.target.value as typeof filters.kind })} aria-label="Kind">
+              <option value="">any kind</option>
+              {RECORD_KINDS.map((k) => <option key={k}>{k}</option>)}
+            </select>
+            {mode === "all" ? (
+              <select className="kn-sel" value={filters.status} onChange={(e) => setFilters({ status: e.target.value as typeof filters.status })} aria-label="Status">
+                <option value="">any status</option>
+                {RECORD_STATUSES.map((k) => <option key={k}>{k}</option>)}
+              </select>
+            ) : null}
+            <select className="kn-sel" value={filters.level} onChange={(e) => setFilters({ level: e.target.value as typeof filters.level })} aria-label="Scope level">
+              <option value="">any scope</option>
+              {SCOPE_LEVELS.map((k) => <option key={k}>{k}</option>)}
+            </select>
+            <select className="kn-sel" value={filters.binding} onChange={(e) => setFilters({ binding: e.target.value as typeof filters.binding })} aria-label="Binding">
+              <option value="">any binding</option>
+              {BINDINGS.map((k) => <option key={k}>{k}</option>)}
+            </select>
+            <button className="kn-btn" onClick={() => setFilters(NO_FILTERS)}>Reset</button>
+            <span style={{ flex: 1 }} />
+            <button className="kn-btn primary" disabled={targets.length === 0} onClick={() => void doAccept()}>Accept{targets.length ? ` (${targets.length})` : ""}</button>
+            <button className="kn-btn danger" disabled={targets.length === 0} onClick={() => void doDrop()}>Drop</button>
+            <button className="kn-btn" disabled={!focused} onClick={() => setEditing(true)}>Edit</button>
+          </>
         ) : null}
-        <select className="kn-sel" value={filters.level} onChange={(e) => setFilters({ level: e.target.value as typeof filters.level })} aria-label="Scope level">
-          <option value="">any scope</option>
-          {SCOPE_LEVELS.map((k) => <option key={k}>{k}</option>)}
-        </select>
-        <select className="kn-sel" value={filters.binding} onChange={(e) => setFilters({ binding: e.target.value as typeof filters.binding })} aria-label="Binding">
-          <option value="">any binding</option>
-          {BINDINGS.map((k) => <option key={k}>{k}</option>)}
-        </select>
-        <button className="kn-btn" onClick={() => setFilters(NO_FILTERS)}>Reset</button>
-        <span style={{ flex: 1 }} />
-        <button className="kn-btn primary" disabled={targets.length === 0} onClick={() => void doAccept()}>Accept{targets.length ? ` (${targets.length})` : ""}</button>
-        <button className="kn-btn danger" disabled={targets.length === 0} onClick={() => void doDrop()}>Drop</button>
-        <button className="kn-btn" disabled={!focused} onClick={() => setEditing(true)}>Edit</button>
       </div>
-      <div className="kn-body">
-        <div className="kn-list" ref={listRef} onScroll={(e) => { setScrollTop(e.currentTarget.scrollTop); setViewportH(e.currentTarget.clientHeight); }}>
-          {error ? <div className="kn-empty kn-fault">{error}</div> : !loaded ? <div className="kn-empty">Reading the records…</div> : shown.length === 0 ? <div className="kn-empty">{mode === "inbox" ? "Nothing is waiting for you." : "No records match."}</div> : (
-            <div style={{ paddingTop: w.padTop, paddingBottom: w.padBottom }}>
-              {shown.slice(w.start, w.end).map((r) => (
-                <div key={r.id} className={`kn-row ${r.id === focusId ? "focus" : ""}`} onClick={() => { setFocus(r.id); setEditing(false); }}>
-                  {r.status === "proposed" ? <input type="checkbox" checked={checked.includes(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select ${r.title}`} /> : <span style={{ width: 13 }} />}
-                  <span className="kn-tag">{r.kind}</span>
-                  <span className="t">{r.title}</span>
-                  <span className="m">{scopeText(r)}</span>
-                  <span className="kn-tag">{r.binding.kind}</span>
-                  <span className={`kn-tag ${r.status}`}>{r.status}</span>
-                </div>
-              ))}
-            </div>
-          )}
+      {mode === "conflicts" ? <ConflictsView /> : mode === "brands" ? <BrandsView /> : (
+        <div className="kn-body">
+          <div className="kn-list" ref={listRef} onScroll={(e) => { setScrollTop(e.currentTarget.scrollTop); setViewportH(e.currentTarget.clientHeight); }}>
+            {error ? <div className="kn-empty kn-fault">{error}</div> : !loaded ? <div className="kn-empty">Reading the records…</div> : shown.length === 0 ? <div className="kn-empty">{mode === "inbox" ? "Nothing is waiting for you." : mode === "lessons" ? "No lesson is waiting: make one from a redo note, a client note or a failed check." : "No records match."}</div> : (
+              <div style={{ paddingTop: w.padTop, paddingBottom: w.padBottom }}>
+                {shown.slice(w.start, w.end).map((r) => (
+                  <div key={r.id} className={`kn-row ${r.id === focusId ? "focus" : ""}`} onClick={() => { setFocus(r.id); setEditing(false); }}>
+                    {r.status === "proposed" ? <input type="checkbox" checked={checked.includes(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select ${r.title}`} /> : <span style={{ width: 13 }} />}
+                    <span className="kn-tag">{r.kind}</span>
+                    <span className="t">{r.title}</span>
+                    <span className="m">{scopeText(r)}</span>
+                    <span className="kn-tag">{r.binding.kind}</span>
+                    {countsOf(r.id) ? <span className="kn-tag" title="how often a plan check named it · how often a take failed a check bound to it">{countsText(countsOf(r.id))}</span> : null}
+                    <span className={`kn-tag ${r.status}`}>{r.status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          {focused ? <Detail record={focused} editing={editing} setEditing={setEditing} counts={countsOf(focused.id)} /> : <div className="kn-detail"><div className="kn-empty">Pick a record to read it.</div></div>}
         </div>
-        {focused ? <Detail record={focused} editing={editing} setEditing={setEditing} /> : <div className="kn-detail"><div className="kn-empty">Pick a record to read it.</div></div>}
-      </div>
+      )}
       <Checks />
     </div>
   );
