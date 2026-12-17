@@ -164,7 +164,7 @@ export function createWorkerClient(opts: {
       case "crashed": {
         // the process is gone — so is every task it had STARTED; a restart re-hellos and takes the waiting ones again
         states.set(evt.workerId, evt.willRestart ? "starting" : "dead");
-        const why = evt.manual ? `${evt.workerId} was killed mid-task (Processes → Kill)` : `${evt.workerId} crashed mid-task — the caller should fall back`;
+        const why = evt.manual ? `${evt.workerId} was killed mid-task (Activity → Kill)` : `${evt.workerId} crashed mid-task — the caller should fall back`;
         if (evt.willRestart) {
           rejectWorker(evt.workerId, "WORKER_GONE", why, (p) => p.started);
           parkWaiting(evt.workerId);
@@ -232,7 +232,7 @@ export function createWorkerClient(opts: {
   const request = async <T>(kind: string, payload: unknown, o: RequestOptions = {}): Promise<T> => {
     // the worker that declared the kind; the media worker's own kinds route there before its hello too (the Phase 11 callers)
     const workerId = kinds.get(kind) ?? ((WORKER_KINDS as readonly string[]).includes(kind) ? MEDIA_WORKER_ID : null);
-    if (!workerId) throw kerr("WORKER_UNAVAILABLE", `no worker has declared "${kind}" — is its process running? (the Processes tab lists the workers)`);
+    if (!workerId) throw kerr("WORKER_UNAVAILABLE", `no worker has declared "${kind}" — is its process running? (the Activity tab lists the workers)`);
     const st = stateOf(workerId);
     if (st !== "available") throw kerr("WORKER_UNAVAILABLE", `${workerId} is ${st} — use the webview fallback`);
     if (pending.size >= maxInFlight) throw kerr("WORKER_BUSY", `over ${maxInFlight} tasks in flight — retry shortly`);

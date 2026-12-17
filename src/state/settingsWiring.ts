@@ -27,7 +27,7 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     type: "boolean",
     label: "Fingerprint files with the worker process",
     description:
-      "ON: library scans hash files in the separate media-worker process (visible in Processes → Workers; a crash falls back mid-scan). OFF, or no worker available: the app hashes in the page as before. The digests are byte-identical either way (Phase 11).",
+      "ON: library scans hash files in the separate media-worker process (visible in Activity → Workers; a crash falls back mid-scan). OFF, or no worker available: the app hashes in the page as before. The digests are byte-identical either way (Phase 11).",
     default: true,
   },
   // FP1-1: the four provider settings moved to the google-flow-nodes plugin
@@ -93,6 +93,7 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
   {
     key: "retiredCorePlugins",
     type: "string",
+    hidden: true,
     label: "Retired core plugins",
     description: "Bookkeeping, leave it alone: ids of core plugins already switched off once by default (the tab plan retires Prompts). It lets a plugin you switch back on stay on at every later start.",
     default: "",

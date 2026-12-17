@@ -2,7 +2,7 @@
  * Tiny corner readout: node count, selection count, and the live runs chip
  * ("N running · M queued", from the kernel run registry — re-counted on the
  * run lifecycle events only). The chip's ring is the one sanctioned animated
- * status element beside the Processes tab (R7): it sits in the canvas
+ * status element beside the Activity tab (R7): it sits in the canvas
  * chrome, outside `.react-flow`'s transformed layer, and exists only while a
  * run is live.
  */
@@ -37,7 +37,7 @@ export function StatusBar() {
         </span>
       )}
       {chip && (
-        <span className="busy status-item status-runs" title="Live runs — the Processes tab lists them">
+        <span className="busy status-item status-runs" title="Live runs — the Activity tab lists them">
           <CircleNotchIcon size={12} className={runs.running > 0 ? "ico-spin" : undefined} /> {chip}
         </span>
       )}

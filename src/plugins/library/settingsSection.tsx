@@ -9,7 +9,7 @@ export function LibraryHygiene() {
         </button>
         <button
           className="panel-btn"
-          title="Thumbnails made before FP2-0 are 340 px — make them all again at 1280 px (reads every clip once; the Processes tab shows progress)"
+          title="Thumbnails made before FP2-0 are 340 px — make them all again at 1280 px (reads every clip once; the Activity tab shows progress)"
           onClick={() => void import("./libraryStore").then(({ useLibrary }) => useLibrary.getState().regenerateThumbnails())}
         >
           Regenerate thumbnails

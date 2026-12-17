@@ -27,7 +27,7 @@ export const activate: Activate = (ctx) => {
     const { cancellable: _c, stalled: _s, ...rec } = v;
     appendFinished(rec as StoredRun);
   });
-  ctx.log.debug("Processes tab registered (history tail follows the project)");
+  ctx.log.debug("Activity tab registered (history tail follows the project)");
 };
 
 export { manifest };

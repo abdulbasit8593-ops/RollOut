@@ -161,7 +161,7 @@ export const KernelSnapshotSchema = z
   .object({
     project: z.object({ id: z.string().nullable(), name: z.string().optional() }),
     canvas: CompactGraphSchema.nullable().describe("graph.get of the open canvas, or null"),
-    runs: z.array(RunViewSchema).describe("active runs (finished ones: run.* events / the Processes tab)"),
+    runs: z.array(RunViewSchema).describe("active runs (finished ones: run.* events / the Activity tab)"),
     engineMode: z.enum(["placeholder", "flow"]),
     testMode: z.boolean(),
     queue: z.object({ running: z.number(), queued: z.number() }),

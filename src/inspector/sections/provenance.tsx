@@ -41,7 +41,7 @@ export function ProvenanceSection({ nodeId }: { nodeId: string }) {
       </div>
       <div className="meta-actions">
         {d.runId && (
-          <button className="panel-btn" title="Open the Processes tab on the run that made this card" onClick={() => void run("run.show", { runId: d.runId })}>
+          <button className="panel-btn" title="Open the Activity tab on the run that made this card" onClick={() => void run("run.show", { runId: d.runId })}>
             Show run
           </button>
         )}

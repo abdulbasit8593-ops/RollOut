@@ -37,7 +37,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
     async ({ docId, mpId, text }) => {
       await useDocs.getState().init();
       const doc = useDocs.getState().docs[docId];
-      if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Documents tab to see document ids.");
+      if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Brief tab to see document ids.");
       if (!doc.masterPrompts.some((m) => m.id === mpId)) throw new KernelError("NOT_FOUND", `Document "${doc.name}" has no master prompt "${mpId}".`, `Its master prompts: ${doc.masterPrompts.map((m) => m.id).join(", ") || "none"}.`);
       useDocs.getState().patchMasterPrompt(docId, mpId, { text });
     },
@@ -60,7 +60,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
       const s = useDocs.getState();
       const id = docId ?? s.selectedId;
       const doc = id ? s.docs[id] : undefined;
-      if (!doc) throw new KernelError("NOT_FOUND", docId ? `No document "${docId}".` : "No document is selected.", "Open the Documents tab and select one, or pass docId.");
+      if (!doc) throw new KernelError("NOT_FOUND", docId ? `No document "${docId}".` : "No document is selected.", "Open the Brief tab and select one, or pass docId.");
       const { documentJson } = await import("../../docs/docsCore");
       const json = documentJson(doc);
       term.info("json", `document "${doc.name}" ↓\n${JSON.stringify(json, null, 2)}`);
@@ -84,7 +84,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
       await useDocs.getState().init();
       await libraryAccess().store.getState().init(); // FP1-6: the Library plugin's store, through the seam (a no-op while the plugin is off)
       const doc = useDocs.getState().docs[docId];
-      if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Documents tab to see document ids.");
+      if (!doc) throw new KernelError("NOT_FOUND", `No document "${docId}".`, "Open the Brief tab to see document ids.");
       if (doc.groups.length === 0) throw new KernelError("EMPTY_DOC", `Document "${doc.name}" has no lines yet.`, "Write the script first.");
       if (doc.projectId !== useProjects.getState().activeId) throw new KernelError("WRONG_PROJECT", `Document "${doc.name}" belongs to another project.`, "Open that project first; canvases are built inside the document's project.");
       const { buildDocCanvasesReport } = await import("../../docs/canvasBuilder");

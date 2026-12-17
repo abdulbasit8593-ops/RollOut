@@ -120,6 +120,7 @@ export const SettingSpecSchema = z
     required: z.boolean().optional().describe("executors throw CONFIG_MISSING when a required setting is unset"),
     default: z.unknown().optional().describe("initial value (never for secrets)"),
     options: z.array(z.string()).optional().describe("choices for type enum"),
+    hidden: z.boolean().optional().describe("true = bookkeeping the app keeps through settings.set; no Settings form draws it"),
     dangerous: z
       .strictObject({
         when: z.unknown().describe("the value that needs the confirm (e.g. false for a test-mode switch)"),
