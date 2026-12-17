@@ -25,6 +25,8 @@ import { useApp } from "../../../state/appStore";
 import { slotKindOf } from "../../../kernel/protocol/harness";
 import { manifest } from "../manifest";
 import { STORYBOARD_SURFACE } from "../surface";
+import { setActivePlan } from "../planHistory";
+import { useLiveSlots } from "../liveSlots";
 import { usePlanFeed } from "./feed";
 import { loadPlans, select, setShownRows, storyboardMounted, toggleGroup, useStoryboard } from "./storyboardStore";
 import { aspectOf, buildRows, countsOf, defaultSelection, filterRows, flatRows, GROUP_HEIGHT, reviewByStage, searchRows, stageView, stripOf, type RowGroup, type SlotRow } from "./derive";
@@ -92,14 +94,20 @@ export function StoryboardView() {
   const loading = useStoryboard((s) => s.loading);
   const error = useStoryboard((s) => s.error);
   const onTab = useApp((s) => s.view === TAB_ID);
+  const liveSlots = useLiveSlots(planId);
 
   useEffect(() => storyboardMounted(), []);
+  // Ctrl+Z on the Storyboard undoes THIS plan's edits (planHistory's active plan)
+  useEffect(() => {
+    setActivePlan(onTab ? planId : null);
+    return () => setActivePlan(null);
+  }, [planId, onTab]);
   useEffect(() => {
     void loadPlans(); // the plan list (and the current plan) again whenever the plan feed moves
   }, [feed]);
 
   // ── the derived model (pure, memoised on the data — derive.ts) ──
-  const built = useMemo(() => (plan ? buildRows(plan, takes, marks, verdicts) : []), [plan, takes, marks, verdicts]);
+  const built = useMemo(() => (plan ? buildRows(plan, takes, marks, verdicts, liveSlots) : []), [plan, takes, marks, verdicts, liveSlots]);
   const matched = useMemo(() => searchRows(built, query), [built, query]);
   const counts = useMemo(() => countsOf(flatRows(matched)), [matched]);
   const groups = useMemo(() => filterRows(matched, filter), [matched, filter]);
@@ -107,7 +115,7 @@ export function StoryboardView() {
   const heights = useMemo(() => items.map((it) => (it.kind === "group" ? GROUP_HEIGHT : it.row.height)), [items]);
   const offsets = useMemo(() => prefixSums(heights), [heights]);
   const shown = useMemo(() => items.flatMap((it) => (it.kind === "row" ? [it.row] : [])), [items]);
-  const strip = useMemo(() => (plan ? stripOf(plan, takes, marks) : null), [plan, takes, marks]);
+  const strip = useMemo(() => (plan ? stripOf(plan, takes, marks, liveSlots) : null), [plan, takes, marks, liveSlots]);
   const stages = useMemo(() => (plan ? stageView(plan, takes, marks) : null), [plan, takes, marks]);
   const review = useMemo(() => reviewByStage(flatRows(built)), [built]);
   const aspect = useMemo(() => aspectOf(plan?.playbook.frozen.format.aspect), [plan]);

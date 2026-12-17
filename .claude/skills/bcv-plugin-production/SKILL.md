@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-production
-description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab (one row per slot, the ad to scale, check chips, one player, the review keys of the plan.storyboard surface), and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit); use when reading or starting a plan, working on the Storyboard, adding a playbook, or writing a new plan.* command.
+description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab (one row per slot, the ad to scale, check chips, one player, the review keys of the plan.storyboard surface), and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit, plan.propose, plan.validate, plan.patch); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
 ---
 <!-- AUTO-SYNCED from src/plugins/production/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->
 
@@ -38,7 +38,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | --- | --- |
 | Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body is the Storyboard (below). |
 | Key surface | `plan.storyboard` — the Storyboard tab's default surface, undo history `plan`: ↓ ↑ slots, → ← takes, A approve, R redo with a note, P pick, G open on the canvas, `/` search, Esc closes a check. |
-| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit` (table below) |
+| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.approve`, `plan.pick`, `plan.redo`, `plan.clearMark`, `plan.setTrust`, `plan.requestGate`, `plan.passGate`, `plan.confirmScript`, `plan.stage`, `plan.briefing`, `plan.propose`, `plan.validate`, `plan.patch` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
 | Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
@@ -51,6 +51,19 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text }` | agents too | a new plan pinned to the playbook, its script read into sections and lines, the script gate waiting; returns `{ planId }` |
 | `plan.archive` | `planId`, `archived` | a person only | hides (or shows again) a plan; nothing is deleted |
 | `plan.importKit` | `path` | agents too | imports a finished kit folder as a read-only plan; returns `{ planId, report }` |
+| `plan.approve` | `takeId`, `note?` | a person; an agent only under trust (then `by: "trust"`) | approves a take; an agent without trust gets `FORBIDDEN` |
+| `plan.pick` | `takeId` | agents too | a pick mark, never an approval; under trust it also writes the approve mark |
+| `plan.redo` | `takeId`, `note?` | agents too | sends a take back with a note |
+| `plan.clearMark` | `planId`, `slotId`, `part` | agents too | a clear mark: the part goes back to its take-based state |
+| `plan.setTrust` | `planId`, `stage`, `on` | a person only | the "trust this phase" switch of one stage |
+| `plan.requestGate` | `planId`, `stage`, `note?` | agents too | the gate goes to waiting; a person passes it |
+| `plan.passGate` | `planId`, `stage`, `force?` | a person only | passes a gate; lists blockers and needs `force` when any remain |
+| `plan.confirmScript` | `planId` | a person only | confirms the script and passes the brief gate |
+| `plan.stage` | `planId` | agents too | the current stage, every gate, blockers, trust and the part-state counts |
+| `plan.briefing` | `planId?`, `stage?` | agents too | the agent's briefing (also the agent tool `briefing`) |
+| `plan.propose` | `planId`, `slots`, `references?` | agents too | replaces the plan's slots (and references) with a whole proposal; checked first, stored only when valid; returns `{ ok, faults, stored }` |
+| `plan.validate` | `planId` | agents too | checks the stored slots and answers every fault; changes nothing |
+| `plan.patch` | `planId`, `ops` | agents too | small edits (`setSlot`, `addSlot`, `removeSlot`, `moveSlot`, `setReference`, `removeReference`), checked like a proposal; one undo step |
 
 ## How it works
 
@@ -77,6 +90,27 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 `playbooks.ts` parses the bundled files once with `PlaybookSchema` and hands every playbook out deep-frozen. `latestPlaybook(id)` is the newest version, `findPlaybook(id, version)` one version, `registerPlaybook(p)` adds one at run time (refused: a file that is not whole — `playbookFaults` lists why — and an id + version that ships with the app). `userPlaybooks()` reads `<appData>/playbooks/*.json` inside the desktop app; a bad file is reported and skipped.
 
 `plan.create` copies the chosen playbook into `plan.playbook.frozen`. A later version of the same playbook is what NEW plans pin; an old plan keeps reading its own copy.
+
+### Proposing and checking a plan
+
+An agent proposes a plan as data. `plan.propose` and `plan.patch` build the next slots and references, `validate.ts` (`validatePlan`, pure) judges them against the script, the frozen playbook and the ACTIVE knowledge rules, and the plan is stored only when no BLOCKING fault is left. The answer is `{ ok, faults, stored }` and lists EVERY fault, so one round fixes a proposal.
+
+| Fault | When | Blocks |
+| --- | --- | --- |
+| `UNKNOWN_SLOT_KIND` | the kind is not a slot kind of the pinned playbook | yes |
+| `DUPLICATE_SLOT_ID` | two slots share an id | yes |
+| `UNKNOWN_REFERENCE` | a slot names a reference the plan does not have | yes |
+| `ROLE_NOT_ACCEPTED` | a slot's reference has a role its kind does not accept | yes |
+| `ROLE_MISSING` | a required role is absent (the kind's, or an active `slot.requiresRole` rule's) | yes |
+| `PRODUCT_WITHOUT_REFERENCE` | the product is on screen and no reference has the role product | yes |
+| `CHANGE_WITHOUT_END_FRAME` | motion is `change` and there is no end frame prompt (or the kind makes no end frame) | yes |
+| `PROMPT_TOO_LONG` | a prompt is over the playbook's or a rule's word limit | yes |
+| `PROMPT_FORBIDDEN_WORD` | a prompt holds a word the playbook or a rule forbids (whole word, any case) | yes |
+| `SCRIPT_MISMATCH` | the timed slots of a section do not rebuild its script word for word | yes |
+| `SAME_IDEA_TWICE` | two neighbours have the same idea | no (warning) |
+| `KNOWLEDGE_OFF` | the knowledge plugin is off: only the playbook was checked | no (warning) |
+
+Before any check, a read-only import is refused (`REJECTED`, "This plan is a read-only import.") and so is a plan whose script no person has confirmed (`NOT_READY`, "Waiting for a person to confirm the script: …"). The check and the write run inside the repository's write lane. Every stored edit is one step of the in-memory undo history `plan` (`planHistory.ts`, 50 deep, owned by the Storyboard tab); `setActivePlan(planId)` says which plan Ctrl+Z means, else the last one edited.
 
 ### Reading a script
 
@@ -142,7 +176,7 @@ The Storyboard tab (`ui/StoryboardView.tsx`) shows the open project's **current 
 
 **A take's badge**: ✓ approved by a person, ✓T approved by trust, pick, redo (the note is in the tooltip), ✗ rejected; "kit …" marks a decision an imported kit made. A take whose file is missing is a gray box that says "missing". A thumbnail draws through the card media layer (CardPicture, its own owner `storyboard:<takeId>:<useId>`): an image take's stored bytes, a video take's stored poster (`settings.posterKey`, when its maker kept one) — never a file read from disk, so a take that is only a file shows its colour box; the player plays the file itself.
 
-**The states** (the stage rules of chapter 19). A part is *nothing yet* (no take arrived), *in progress* (a live run names the slot), *to review* (takes, no decision), *picked* (a pick, no approval), *approved* or *redo* (the latest decision is redo or reject); the latest decision wins and a clear goes back to the takes. A slot has one state: any part redo → redo; else any part in progress → in progress; else the first part (in playbook order) not approved; else approved. "To review" counts the picked slots too: a pick still waits for a person.
+**The states** (the stage rules of chapter 19). A part is *nothing yet* (no take arrived), *in progress* (a live run names the slot), *to review* (takes, no decision), *picked* (a pick, no approval), *approved* or *redo* (the latest decision is redo or reject); the latest decision wins and a clear goes back to the takes. A slot has one state: any part redo → redo; else any part in progress → in progress; else the first part (in playbook order) not approved; else approved. "To review" counts the picked slots too: a pick still waits for a person. "In progress" is a slot with live work in `liveSlots.ts` (`markLive` / `clearLive`); nothing marks one yet, `plan.generate` (a later task) will, so until then the count reads 0.
 
 **The checks** of a row are the selected take's (else the newest take that arrived, of each part): ✓ PASS, ✗ FAIL, ? UNSURE, – NOT CHECKED. A check the playbook names for the part with no verdict on an arrived take reads "–" — never passed. A click opens the verdict: its summary, its evidence (values, and a picture on disk read through the media layer) and what it did not look at. A slot is flagged when the take that matters (the approved take of a part, else its newest) has a FAIL or UNSURE. With the verify plugin off, the column says "checks: the verify plugin is off".
 
@@ -202,6 +236,18 @@ A key with no selected take, or whose command is not registered yet, answers not
 | The part and stage rules used by the Storyboard have a local copy in `ui/derive.ts` (`partStateOf`, `stageView`) | The shared ones are built in parallel; the Storyboard works now and switches to them when they land | Waiting for them |
 | The user's playbooks are read only inside the desktop app, in the background, and leave with the plugin | The browser build has no folder; a slow disk never delays activation | Reading them before activation ends |
 | The plugin's Terminal lines carry the tag `production`, which reads under the `app` topic | No new Terminal topic is needed yet | A new topic for one plugin |
+| Only the brief and plan gates block generation; every later gate is a checkpoint | The script and the plan are what everything is made from; the later gates record a person's yes and list what is still unapproved | Every gate blocking the next stage (a person could not work ahead on sheets while frames wait) |
+| A part's state comes from its takes and its LATEST mark: nothing, in-progress, to-review, picked, approved, redo; a clear mark goes back to the takes | One reading for the Storyboard, the gates and the briefing; history is kept | Storing a state on the slot (it would drift from the marks) |
+| A pick is never an approval; an agent's `plan.approve` is `FORBIDDEN` unless trust is on for the stage that makes the part | A person's yes must be a person's | Letting an agent approve and flagging it afterwards |
+| Trust is per stage (`plan.trust[stage]`), switched only by a person, and the switch is an ordinary command so the action log keeps it with its source | One trusted phase must not trust the money phases; the history already exists | A plan-wide switch; a separate trust history |
+| A person is a dispatch from `ui` or `keyboard`; any other source counts as an agent | The same rule as `personOnly` | Trusting a plugin or a recipe as a person |
+| `plan.passGate` refuses (`NOT_READY`) while blockers remain unless `force: true`, and a forced gate records `forced: true` | The person decides, with the evidence in the refusal | Silently passing; no force at all |
+| The brief gate passes only through `plan.confirmScript`, which also sets `script.confirmedAt` | The confirmation is one act with one sentence of evidence (file and first line) | A plain `plan.passGate` for the brief |
+| The briefing is capped at 50 per list with the true totals and a `size.note` | An agent's context is small; an answer says what it left out | Sending every slot and rule |
+| A proposal is stored whole or not at all, and the answer lists every fault | An agent fixes a plan in one round; a half-stored plan would make the Storyboard and the next check disagree | Storing the valid slots; answering the first fault only |
+| Warnings (`SAME_IDEA_TWICE`, `KNOWLEDGE_OFF`) never block | Advice must not stop work; a missing knowledge plugin is said, not a reason to refuse | Treating every fault as blocking |
+| The script check compares words (lower case, apostrophes dropped, other marks as spaces) | Slots may cut a sentence anywhere; only the words must come back in order | Comparing raw strings |
+| Plan edits have an in-memory undo (50 deep) behind the history provider `plan` | The plan is stored; undo is a session's convenience | Persisting history |
 
 ## How to extend it
 

@@ -17,17 +17,16 @@
  *   mounted row draws from the SAME template constants SlotRow renders with,
  *   so a test keeps every row under `ROW_BUDGET`.
  *
- * The part state follows the stage rules (C7). The real `partStateOf` /
- * `stageView` live in stages.ts (built in parallel); the two here are local
- * copies that read the same way.
+ * The part state and the stage view are the stage rules of stages.ts (C7);
+ * this file re-exports their words and adds only what the screen needs.
  */
 import { PART_KINDS, slotKindOf, type CheckAnswer, type Mark, type PartKind, type Plan, type RefRole, type Slot, type SlotKind, type Take, type Verdict } from "../../../kernel/protocol/harness";
 
 // ── words ────────────────────────────────────────────────────────────────
 
-/** C7's part states, in no particular order */
-export const PART_STATES = ["nothing", "in-progress", "to-review", "picked", "approved", "redo"] as const;
-export type PartState = (typeof PART_STATES)[number];
+import { PART_STATES, partStateOf, stageView, type PartState, type StageViewResult } from "../stages";
+export { PART_STATES, partStateOf, stageView };
+export type { PartState };
 
 export const STATE_LABEL: Record<PartState, string> = {
   nothing: "nothing yet",
@@ -78,26 +77,6 @@ export const DEFAULT_SLOT_SECONDS = 2;
 const OTHER_GROUP = { id: "_other", label: "Other" };
 
 // ── the part state (C7) ──────────────────────────────────────────────────
-
-const STATE_MARK_KINDS: ReadonlySet<Mark["kind"]> = new Set(["pick", "approve", "redo", "reject", "clear"]);
-
-// replaced by stages.ts after the wave-3 merge
-/**
- * A part's state (C7): `in-progress` while a live run names the slot; else the
- * LATEST state mark of (slot, part) wins — approve → approved, pick → picked,
- * redo or reject → redo; `clear` (or no mark) falls back to the takes: an
- * arrived take → to-review, none → nothing. Notes and answers change no state.
- */
-export function partStateOf(_plan: Plan, slot: Slot, part: PartKind, takes: readonly Take[], marks: readonly Mark[], liveSlotIds?: ReadonlySet<string>): PartState {
-  if (liveSlotIds?.has(slot.id)) return "in-progress";
-  let latest: Mark | undefined;
-  for (const m of marks) {
-    if (m.slotId !== slot.id || m.part !== part || !STATE_MARK_KINDS.has(m.kind)) continue;
-    if (!latest || m.at >= latest.at) latest = m;
-  }
-  if (latest && latest.kind !== "clear") return latest.kind === "approve" ? "approved" : latest.kind === "pick" ? "picked" : "redo";
-  return takes.some((t) => t.slotId === slot.id && t.part === part && t.status === "arrived") ? "to-review" : "nothing";
-}
 
 /** a slot's one state, from its reviewed parts in playbook order: any redo, else any live run, else the first part not approved, else approved */
 export function slotStateOf(states: readonly PartState[]): PartState {
@@ -729,47 +708,8 @@ export function ticksOf(end: number): number[] {
 
 // ── stages (C7) ──────────────────────────────────────────────────────────
 
-export interface StageCell {
-  id: string;
-  label: string;
-  gate: boolean;
-  state: "passed" | "current" | "waiting" | "todo";
-  /** slots with a part made in this stage that no person approved */
-  blockers: string[];
-}
-
-export interface StageView {
-  current: string;
-  stages: StageCell[];
-}
-
-// replaced by stages.ts after the wave-3 merge
-/** The plan's stages in playbook order: passed (its gate passed), the current one (the first not passed), waiting (a gate someone asked to pass), todo. */
-export function stageView(plan: Plan, takes: readonly Take[], marks: readonly Mark[]): StageView {
-  const pb = plan.playbook.frozen;
-  const idx = indexBySlot(takes, marks);
-  const blockers = new Map<string, string[]>(pb.stages.map((s) => [s.id, []]));
-  for (const slot of plan.slots) {
-    const kind = slotKindOf(pb, slot.kind);
-    for (const spec of kind?.parts ?? []) {
-      const state = partStateOf(plan, slot, spec.kind, (idx.takes.get(slot.id) ?? []).filter((t) => t.part === spec.kind), idx.marks.get(slot.id) ?? []);
-      const list = blockers.get(spec.stage);
-      if (state !== "approved" && list && !list.includes(slot.id)) list.push(slot.id);
-    }
-  }
-  let current: string | null = null;
-  const stages = pb.stages.map((s): StageCell => {
-    const gate = plan.gates[s.id];
-    let state: StageCell["state"];
-    if (gate?.state === "passed") state = "passed";
-    else if (current === null) {
-      current = s.id;
-      state = "current";
-    } else state = gate?.state === "waiting" ? "waiting" : "todo";
-    return { id: s.id, label: s.label, gate: s.gate, state, blockers: blockers.get(s.id) ?? [] };
-  });
-  return { current: current ?? pb.stages[pb.stages.length - 1].id, stages };
-}
+/** the stage rail's cells (stages.ts owns the rules) */
+export type StageView = StageViewResult;
 
 /** how many reviewed parts of each stage wait for a person (to review or picked) */
 export function reviewByStage(rows: readonly SlotRow[]): Record<string, number> {

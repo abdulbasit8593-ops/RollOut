@@ -7,10 +7,13 @@
  * windowing and the element budget of a mounted row (NFR-PERF-03); and the
  * filter bar's counts, search and selection moves.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { MarkSchema, PlanSchema, TakeSchema, VerdictSchema, type Mark, type Plan, type Slot, type Take, type Verdict } from "../src/kernel/protocol/harness";
 import { findPlaybook } from "../src/plugins/production/playbooks";
 import { chipsOf, countsOf, flatRows, laneGradient, moveSlot, moveTake, rowElementEstimate, rowsOf, ROW_BUDGET, STATE_COLOR, stripOf } from "../src/plugins/production/ui/derive";
+import { clearLive, liveSlotsOf, markLive, resetLiveSlots } from "../src/plugins/production/liveSlots";
+import { activePlanId, setActivePlan } from "../src/plugins/production/planHistory";
+import { openPlan } from "../src/plugins/production/ui/storyboardStore";
 import { visibleRange } from "../src/plugins/production/ui/windowing";
 
 const pb = findPlaybook("avatar-broll", 1)!;
@@ -318,5 +321,35 @@ describe("the filter bar", () => {
     expect(walk).toEqual(["tk_B-041_frame_1", "tk_B-041_frame_2", "tk_B-041_video_1", "tk_B-041_video_2"]);
     expect(moveTake(b041, { slotId: "B-041", part: "frame", takeId: "tk_B-041_frame_1" }, -1)).toMatchObject({ takeId: "tk_B-041_frame_1" });
     expect(moveTake(rows.find((r) => r.id === "S-CAST2")!, null, 1)).toBeNull(); // no takes: nothing to select
+  });
+});
+
+describe("live work and the open plan", () => {
+  afterEach(() => {
+    resetLiveSlots();
+    setActivePlan(null);
+  });
+
+  it("FR-PLN-05: a slot with live work shows as in progress", () => {
+    const stateOf = (id: string) => flatRows(rowsOf(plan, TAKES, MARKS, VERDICTS, "all", "", liveSlotsOf(plan.id))).find((r) => r.id === id)!.state;
+    const idle = countsOf(flatRows(rowsOf(plan, TAKES, MARKS, VERDICTS, "all", "", liveSlotsOf(plan.id)))).progress;
+    expect(idle).toBe(0);
+    markLive(plan.id, ["B-041"]);
+    expect(stateOf("B-041")).toBe("in-progress");
+    const rows = flatRows(rowsOf(plan, TAKES, MARKS, VERDICTS, "all", "", liveSlotsOf(plan.id)));
+    expect(countsOf(rows).progress).toBe(1);
+    expect(flatRows(rowsOf(plan, TAKES, MARKS, VERDICTS, "progress", "", liveSlotsOf(plan.id))).map((r) => r.id)).toEqual(["B-041"]);
+    expect(stripOf(plan, TAKES, MARKS, liveSlotsOf(plan.id)).lanes.flatMap((l) => l.bars).find((b) => b.slotId === "B-041")?.state).toBe("in-progress");
+    clearLive(plan.id, ["B-041"]);
+    expect(liveSlotsOf(plan.id).size).toBe(0);
+    expect(stateOf("B-041")).not.toBe("in-progress");
+    expect(countsOf(flatRows(rowsOf(plan, TAKES, MARKS, VERDICTS, "all", "", liveSlotsOf(plan.id)))).progress).toBe(0);
+  });
+
+  it("FR-PLN-03: the Storyboard's open plan is the one Ctrl+Z undoes", async () => {
+    void openPlan("plan_x"); // the read fails in Node; the active plan is set first
+    expect(activePlanId()).toBe("plan_x");
+    await openPlan(null);
+    expect(activePlanId()).toBeNull();
   });
 });

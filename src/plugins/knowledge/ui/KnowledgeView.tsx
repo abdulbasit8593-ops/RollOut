@@ -214,6 +214,7 @@ function Checks() {
           <b>{c.title}</b>
           <div>Does not cover: {c.notCovered.length ? c.notCovered.join("; ") : "nothing named"}</div>
           <div>{c.accuracy}</div>
+          {c.lastTry ? <div>{c.lastTry}</div> : null}
         </div>
       ))}
     </section>

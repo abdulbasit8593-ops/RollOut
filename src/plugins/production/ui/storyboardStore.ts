@@ -25,6 +25,7 @@ import { dispatch } from "../../../kernel/commands/bus";
 import type { PluginContext } from "../../../kernel/plugins/context";
 import { slotKindOf, type Mark, type Page, type PartKind, type Plan, type Take, type Verdict } from "../../../kernel/protocol/harness";
 import { hasCommand } from "../../../commands/ui";
+import { setActivePlan } from "../planHistory";
 import { PLAN_CHANGED, type PlanChangedPayload } from "../repo";
 import type { PlanSummary } from "../summaries";
 import { defaultCollapsed, type FilterId, type Selection, type SlotRow } from "./derive";
@@ -259,6 +260,7 @@ async function loadPlan(planId: string, fresh: boolean): Promise<void> {
 export async function openPlan(planId: string | null): Promise<void> {
   const s = useStoryboard.getState();
   if (s.projectId) writeStored(s.projectId, planId);
+  setActivePlan(planId); // Ctrl+Z means the plan the Storyboard shows
   const changed = planId !== s.planId || !s.plan;
   if (planId !== s.planId) useStoryboard.setState({ planId, ...NO_PLAN });
   if (!planId) {
@@ -275,6 +277,7 @@ export async function loadPlans(): Promise<void> {
   const my = ++listToken;
   if (projectId !== useStoryboard.getState().projectId) {
     planToken++; // an answer about the old project is dropped
+    setActivePlan(null);
     useStoryboard.setState({ projectId, plans: null, hiddenArchived: 0, planId: null, ...NO_PLAN, error: null });
   }
   if (!projectId) {

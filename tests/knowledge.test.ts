@@ -25,6 +25,8 @@ import { knowledgeBindings } from "../src/plugins/knowledge/surfaces";
 import { useKnowledgeUi } from "../src/plugins/knowledge/ui/store";
 import { keyMatches } from "../src/shortcuts/keymap";
 import type { KeyInfo } from "../src/kernel/registry/surfaces";
+import { checkRows } from "../src/plugins/knowledge/ui/checks";
+import type { CheckInfo } from "../src/plugins/verify/model";
 import { STARTER_RULES } from "../src/plugins/knowledge/starter";
 
 const FIX = (n: string) => readFileSync(new URL(`./fixtures/knowledge/${n}`, import.meta.url), "utf8");
@@ -228,5 +230,17 @@ describe("FR-KNW: the knowledge store", () => {
     useKnowledgeUi.getState().setKeyTargets([]);
     expect(find("a")?.run?.(press("a"), ctx)).toBeNull(); // nothing selected: the key is not consumed
     expect(rows.every((b) => b.repeat === "ignore")).toBe(true);
+  });
+
+  it("NFR-HON-01: the Knowledge tab shows each check's measured accuracy and an incomplete last try apart", () => {
+    const cal = { id: "c1", checkId: "noSpeech", version: 1, at: 1, good: { right: 5, total: 5 }, bad: { right: 3, total: 4 }, unsure: 1, notChecked: 0, letThrough: ["ex_12"], complete: true };
+    const measured: CheckInfo = { id: "noSpeech", version: 1, title: "No speech", appliesTo: "video", notCovered: ["music"], accuracy: cal, lastAttempt: { ...cal, id: "c2", complete: false, notChecked: 9, reason: "no worker" } };
+    const never: CheckInfo = { id: "mediaShape", version: 1, title: "Media shape", appliesTo: "video", notCovered: [] };
+    const rows = checkRows({ checks: [measured, never] });
+    expect(rows[0].accuracy).toBe("bad caught 3/4 · good passed 5/5 · unsure 1 · not checked 0 · let through: ex_12");
+    expect(rows[0].lastTry).toBe("last try: no worker (9 not checked)");
+    expect(rows[0].notCovered).toEqual(["music"]);
+    expect(rows[1]).toMatchObject({ accuracy: "not measured yet", lastTry: "" });
+    expect(checkRows({ checks: [{}] })[0].accuracy).toBe("not measured yet"); // a missing field never throws
   });
 });

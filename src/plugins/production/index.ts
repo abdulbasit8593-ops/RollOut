@@ -13,6 +13,9 @@ import { manifest } from "./manifest";
 import { PLAN_CHANGED, PRODUCTION_DB, PRODUCTION_DB_SCHEMA, createPlanRepo } from "./repo";
 import { registerPlanCommands } from "./commands";
 import { registerKitCommands } from "./kit/commands";
+import { registerReviewCommands } from "./review";
+import { registerBriefing } from "./briefing";
+import { registerPlanEditCommands } from "./planCommands";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
 import { StoryboardView } from "./ui/StoryboardView";
 import { armStoryboard } from "./surface";
@@ -29,6 +32,9 @@ export const activate: Activate = (ctx) => {
   armStoryboard(ctx, tab.id);
   registerPlanCommands(ctx, repo);
   registerKitCommands(ctx, repo);
+  registerReviewCommands(ctx, repo);
+  const offBriefing = registerBriefing(ctx, repo);
+  const offPlanEdit = registerPlanEditCommands(ctx, repo);
   const bump = () => usePlanFeed.getState().bump();
   ctx.events.on(PLAN_CHANGED, bump);
   ctx.project.onChange(bump);
@@ -51,6 +57,8 @@ export const activate: Activate = (ctx) => {
   ctx.log.debug(`Storyboard tab and ${manifest.contributes.commands!.length} plan commands registered (the plan store opens on first use)`);
   return () => {
     live = false;
+    offBriefing();
+    offPlanEdit();
     for (const off of userOnes.splice(0)) off();
   };
 };

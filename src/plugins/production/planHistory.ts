@@ -1,0 +1,90 @@
+/**
+ * Undo for plan edits. The Storyboard's Ctrl+Z asks the history provider
+ * "plan"; it keeps, per plan, a past and a future of `{ slots, references }`
+ * snapshots IN MEMORY (50 deep — a plan is stored, its undo is a session's
+ * convenience). `plan.propose` and `plan.patch` record a snapshot pair each;
+ * undo and redo write the plan back through the repo (which announces
+ * `plan.changed`).
+ *
+ * Which plan Ctrl+Z means: the one the Storyboard shows (`setActivePlan`),
+ * else the one edited last.
+ */
+import type { Plan, Reference, Slot } from "../../kernel/protocol/harness";
+import { registerHistoryProvider } from "../../kernel/registry/history";
+import type { PlanRepo } from "./repo";
+
+export interface PlanSnapshot {
+  slots: Slot[];
+  references: Reference[];
+}
+
+export const HISTORY_DEPTH = 50;
+
+interface Stacks {
+  past: PlanSnapshot[];
+  future: PlanSnapshot[];
+  /** what the plan holds now, as far as this history knows */
+  cur: PlanSnapshot;
+}
+
+const stacks = new Map<string, Stacks>();
+let active: string | null = null;
+
+export const snapshotOf = (p: Pick<Plan, "slots" | "references">): PlanSnapshot => structuredClone({ slots: p.slots, references: p.references });
+
+/** one edit happened: `before` → `after` (clears the future) */
+export function recordPlanEdit(planId: string, before: PlanSnapshot, after: PlanSnapshot): void {
+  const s = stacks.get(planId) ?? { past: [], future: [], cur: after };
+  s.past.push(before);
+  if (s.past.length > HISTORY_DEPTH) s.past.shift();
+  s.future = [];
+  s.cur = after;
+  stacks.set(planId, s);
+  active = planId;
+}
+
+/** the plan Ctrl+Z means (the Storyboard calls this when it shows a plan) */
+export function setActivePlan(planId: string | null): void {
+  active = planId;
+}
+
+/** the plan Ctrl+Z means now */
+export function activePlanId(): string | null {
+  return active;
+}
+
+export function planHistoryDepth(planId: string): { past: number; future: number } {
+  const s = stacks.get(planId);
+  return { past: s?.past.length ?? 0, future: s?.future.length ?? 0 };
+}
+
+export function resetPlanHistory(): void {
+  stacks.clear();
+  active = null;
+}
+
+/** the "plan" undo provider; `view` is the Storyboard tab id READ FROM THE MANIFEST; returns its disposer */
+export function armPlanHistory(repo: PlanRepo, view: string, onError: (text: string, detail?: unknown) => void): () => void {
+  const write = (planId: string, to: PlanSnapshot): void => {
+    repo.updatePlan(planId, (p) => ({ ...p, slots: structuredClone(to.slots), references: structuredClone(to.references) })).catch((e) => onError("Undo could not write the plan.", e));
+  };
+  const move = (from: "past" | "future"): boolean => {
+    const s = active ? stacks.get(active) : undefined;
+    if (!s || !active || s[from].length === 0) return false;
+    const to = from === "past" ? "future" : "past";
+    const target = s[from].pop()!;
+    s[to].push(s.cur);
+    s.cur = target;
+    write(active, target);
+    return true;
+  };
+  const depth = () => (active ? planHistoryDepth(active) : { past: 0, future: 0 });
+  return registerHistoryProvider({
+    id: "plan",
+    views: [view],
+    canUndo: () => depth().past > 0,
+    canRedo: () => depth().future > 0,
+    undo: () => move("past"),
+    redo: () => move("future"),
+  });
+}
