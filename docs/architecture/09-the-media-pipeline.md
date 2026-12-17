@@ -100,7 +100,7 @@ Measured at 400 cards on the release build: a cold canvas open reads 14 pictures
  │  pictures.ts                       storePicture: THE picture writer                      │
  │  thumbs/                           the thumb index · the worker encoder                  │
  │  tiers.ts                          pictureTier · isLowZoom · pixelScale                  │
- │  jobs/                             picture · makeThumb · graded · posterRepair · peaks   │
+ │  jobs/                             picture · makeThumb · graded · posterRepair · filePicture · peaks │
  │                                    · the back-fill                                       │
  │  card/                             cardMediaOf · CardPicture · CardMedia · CardWave      │
  │                                    · usePicture / usePeaks · hover intent · priority     │
@@ -280,6 +280,7 @@ The rules, each with its reason in the Decisions table:
 | `makeThumb` | encode | yes | `makeThumb(<src>)` | Reads the source picture, encodes the 480 px thumbnail off the main thread, stores it through `storeThumb` (write + prime + index). Returns at once when the index already has it. A missing source fails `MISSING`, an undecodable one `UNDECODABLE`. |
 | `graded` | gpu | yes | `graded(<src>)(<tier>:<adjustHash>)` | The tier picture (`ctx.need(picture)`) rendered through the card's grade at the tier's edge (`GRADE_EDGE`: 480 / 1280), one render per frame, kept in the in-memory LRU under the job key (I16). |
 | `posterRepair` | decode | yes | `posterRepair(<posterKey>)` | Makes a video's poster key showable again (below). A failure is kept as `UNREPAIRABLE`. |
+| `filePicture` | decode | yes | `filePicture(<canonical path>)` | Gives a take that is a FILE on disk (an imported kit's) its picture: decodes `toMediaSrc(path)` with `probeAndPoster` and writes `filepic:<hash of the canonical path>` through `storePicture` (with the probe's thumbnail). Skips a picture already stored. A failure is remembered for the session and logged once at debug level; without file access (Node, the plain browser) it answers `UNAVAILABLE` and the colour box stays. Declared at background priority by the Storyboard's `TakeThumb`, only for a take someone can see. |
 | `peaks` | io | yes (but io at ≤ visible runs) | `peaks(<id>)`, `peaks.decode(<id>)`, `peaks.bytes(<id>)` | A clip's waveform: memory, the stored record, else one of three makers (below), else `DEFERRED`. |
 | `peaksWorker` | worker | yes | `peaksWorker(<id>)` | The Python worker streams the audio of a disk file. |
 | `peaksDecode` / `peaksBytes` | decode | yes | `peaksDecode(<id>)` / `peaksBytes(<id>)` | The whole file decoded in the page (only when allowed) / the bytes already in hand decoded. |
@@ -717,6 +718,7 @@ URL count does not move.
 | The sweep on a canvas open reads KEYS only: one `listPosterKeys()` per session, `hasKeys` for a key the listing lacks, each poster key checked once per session; a missing poster becomes one background `posterRepair`, visible cards first. | Measured at 400 cards, release build: poster reads in the 20 s after a warm open 152 → 0. | A `getPoster` of every ready video on every open; wrapping `setPoster` to keep a set current; trusting a stale listing (it would overwrite a good poster). |
 | An adapter that can neither list nor check keys makes the sweep declare nothing. | Without a keys-only answer, the drawn failure is the only honest door. | Falling back to `getPoster` per card. |
 | The sweep's declarations accumulate under one owner, `posterRepair.sweep`. | `declare` replaces an owner's needs; a canvas switch must not drop the previous canvas's pending repairs; finished keys keep their result. | One owner per canvas (never released). |
+| A take that is a file on disk gets its picture from the `filePicture` job under `filepic:<hash of the canonical path>`, declared lazily (visible takes only) at background priority; the pictures live in the blob store, never in the kit folder. | One key per file lets two plans share a picture; lazy + background keeps 1,000+ imported takes from decoding at once or during a drag / playback; the kit folder belongs to the owner. | Decoding every take on import; writing thumbnails next to the files; a per-plan key (duplicates); a Storyboard-private decoder (a second writer of card pictures). |
 | A sweep repair carries `missing: true` and the swept canvas id. | A missing poster needs no read; the patch belongs to the swept canvas even after a switch (the patch queue forwards it to the stored document). | Capturing the open canvas when the decode finally runs. |
 | The repair is keyed by the POSTER key; its colour / size patch goes to every card of that canvas showing the key. | Cards sharing a poster share one repair, and all need the colour. | One repair per node id. |
 | The drawn-failure door reads the stored poster first: one that decodes is kept and only its derived pictures are remade (`storePicture` with `alreadyStored` + `replace`). | A URL revoked mid-decode or a bad thumbnail must never overwrite a good poster with the first frame. | Always overwriting with the first frame. |
@@ -900,6 +902,7 @@ URL count does not move.
 | [src/media/jobs/pictureJobs.ts](../../src/media/jobs/pictureJobs.ts) | `picture` and `makeThumb` handlers, `pictureJobKey`, `makeThumbJobKey`, `gradedJobPrefix`, `pictureDependentKeys`, `createUrlBatcher` |
 | [src/media/jobs/gradedJob.ts](../../src/media/jobs/gradedJob.ts) | the `graded` handler, `gradedJobKey` |
 | [src/media/jobs/repairJob.ts](../../src/media/jobs/repairJob.ts) | the `posterRepair` handler, `posterRepairJob` |
+| [src/media/jobs/filePictureJob.ts](../../src/media/jobs/filePictureJob.ts), [src/media/filePictureKey.ts](../../src/media/filePictureKey.ts) | the `filePicture` handler; `filePictureKey(path)` |
 | [src/media/jobs/peaksJob.ts](../../src/media/jobs/peaksJob.ts) | the `peaks` handler and its three makers, `peaksJob`, `peaksJobKey`, `refreshPeaksOf`, `retryDeferredPeaks`, `peaksStats`, `PEAKS_RECORD_TYPE` |
 | [src/media/jobs/backfill.ts](../../src/media/jobs/backfill.ts) | `createThumbBackfill`, `backfillSources` |
 | [src/media/card/](../../src/media/card/) | `cardMediaOf.ts` (`cardMediaOf`, `cardMediaFrom`, `withSourceFallback`, `CARD_FALLBACK_COLOR`), `CardPicture.tsx` (`useCardPicture`, `CardPictureView`, `CardPicture`, `CardPictureImg`, `wasDecoded`), `CardMedia.tsx`, `CardWave.tsx`, `usePicture.ts` (`usePicture`, `usePeaks`, `useNeeds`, `peekPictureUrl`), `swap.ts`, `hoverIntent.ts`, `cardHover.ts`, `cardPriority.ts` |

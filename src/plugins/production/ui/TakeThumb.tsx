@@ -3,15 +3,22 @@
  * CardPicture over the take's colour, off the canvas (`zoomAware={false}`),
  * under its own scheduler owner `storyboard:<takeId>:<useId>`. The picture is
  * what the card media standard allows — an image take's stored bytes, a video
- * take's stored poster (`settings.posterKey`, when its maker kept one) — never
- * a file read from disk; a take with no picture shows its colour, and the one
- * player shows the take itself. A take with no file is a gray box that says
+ * take's stored poster (`settings.posterKey`, when its maker kept one). A take
+ * that is a FILE on disk (an imported kit's) has its picture under
+ * `filepic:<hash of the path>`: the thumbnail declares the background
+ * `filePicture` need only while that picture is not shown, so the job makes it
+ * once per file, never while a gesture or playback runs, never next to the
+ * file. A take with no picture shows its colour, and the one player shows the
+ * take itself. A take with no file is a gray box that says
  * "missing". The take number and the badge (✓, ✓T, pick, redo, kit …) are CSS
  * (`data-n`, `data-badge`), never elements: a thumbnail is at most three.
  */
 import { memo, useId, useMemo } from "react";
 import { CardPicture } from "../../../media/card/CardPicture";
 import { cardMediaFrom } from "../../../media/card/cardMediaOf";
+import { useNeeds } from "../../../media/card/usePicture";
+import { filePictureJob, filePictureJobKey } from "../../../media/jobs/filePictureJob";
+import { filePictureKey } from "../../../media/filePictureKey";
 import { PRIORITY } from "../../../kernel/media/scheduler";
 import type { PartKind, Take } from "../../../kernel/protocol/harness";
 import { hasPicture, PART_LABEL, type TakeCell } from "./derive";
@@ -28,7 +35,17 @@ export function thumbWidth(take: Take, aspect: number): number {
 /** a poster its maker stored for the take (kept in the take's settings), when there is one */
 function posterKeyOf(take: Take): string | null {
   const k = take.settings.posterKey;
-  return typeof k === "string" && k ? k : null;
+  if (typeof k === "string" && k) return k;
+  const h = take.handle;
+  return h?.src === "file" && take.kind !== "audio" ? filePictureKey(h.path) : null;
+}
+
+/** the file picture job a take needs: its handle is a disk file and it names no stored poster of its own */
+function fileNeedOf(take: Take): { path: string; kind: "image" | "video" } | null {
+  const h = take.handle;
+  if (take.status !== "arrived" || h?.src !== "file" || take.kind === "audio") return null;
+  const k = take.settings.posterKey;
+  return typeof k === "string" && k ? null : { path: h.path, kind: take.kind };
 }
 
 function titleOf(cell: TakeCell, part: PartKind): string {
@@ -48,6 +65,9 @@ export const TakeThumb = memo(function TakeThumb({ cell, slotId, part, selected,
     [take],
   );
   const pictured = hasPicture(cell);
+  const need = pictured ? fileNeedOf(take) : null;
+  const owner = `storyboard:${take.id}:${uid}`;
+  useNeeds(`${owner}#file`, need ? [filePictureJob(need)] : [], need ? filePictureJobKey(need.path) : "", PRIORITY.background);
   return (
     <button
       type="button"
@@ -64,7 +84,7 @@ export const TakeThumb = memo(function TakeThumb({ cell, slotId, part, selected,
       }}
     >
       {pictured ? (
-        <CardPicture owner={`storyboard:${take.id}:${uid}`} sourceKey={source.pictureKey} avgColor={source.avgColor} cssLongEdge={Math.max(w, THUMB_H)} zoomAware={false} repair={source.repair} priority={PRIORITY.visible} />
+        <CardPicture owner={owner} sourceKey={source.pictureKey} avgColor={source.avgColor} cssLongEdge={Math.max(w, THUMB_H)} zoomAware={false} repair={source.repair} priority={PRIORITY.visible} />
       ) : take.status === "arrived" ? (
         "no file"
       ) : (
