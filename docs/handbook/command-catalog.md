@@ -171,6 +171,23 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 | `seq.setCurrent` *(plugin: sequence-node)* | `nodeId` | none | canvasOpen | yes | Make a sequence card the CURRENT sequence: the strip under the canvas opens on its timeline and the Inspector shows its player; later "Add to the current sequence" rows append here. |
 | `seq.pickVideos` *(plugin: sequence-node)* | `sequenceNodeId?` | none | canvasOpen | no | UI-only: the popup listing this canvas's ready videos and audio cards with checkboxes; the chosen ones are appended to the sequence card (seq.addTo). |
 
+## `knowledge.*` (the knowledge plugin)
+
+Facts, rules and lessons with a scope and a binding. Everything that arrives is a proposal; only a person accepts. Every write announces `knowledge.changed { ids }`.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `knowledge.list` *(plugin: knowledge)* | `status?` `kind?` `level?` `target?` `binding?` `query?` `offset?` `limit?` | none | always | yes | The facts, rules and lessons, newest first, as a page (total, returned and next say what is left). Filter by status, kind, scope level and target, binding kind, or a search word. |
+| `knowledge.get` *(plugin: knowledge)* | `id` | none | always | yes | One record, whole: title, text, the author's words with dates, scope, binding, source codes, status and times. |
+| `knowledge.stats` *(plugin: knowledge)* | — | none | always | yes | How many records exist by status, kind and binding; how many rules are active and how many of those have only guidance. |
+| `knowledge.import` *(plugin: knowledge)* | `path` `format?` | none | always | yes | Read a rules/1 JSON file or a lessons markdown file and store every entry as a PROPOSED record; entries already stored are skipped. Answers created, skipped and total. |
+| `knowledge.propose` *(plugin: knowledge)* | `kind` `title` `text` `scope` `binding?` `codes?` | none | always | yes | Add one fact, rule or lesson as a PROPOSAL for a person to review; it is not active until a person accepts it. |
+| `knowledge.accept` *(plugin: knowledge)* | `ids` | none | always | no | Make proposed records active. A person's decision: refused for agents and plugins ("Only a person can accept knowledge in the app."). |
+| `knowledge.drop` *(plugin: knowledge)* | `ids` `reason?` | none | always | no | Mark records dropped: they stay in the store, no rule list includes them. Nothing is deleted. A person's decision. |
+| `knowledge.update` *(plugin: knowledge)* | `id` `patch` | none | always | no | Change a record's title, text, scope, binding or status; the blanks of a rule kind are checked (BAD_PARAMS). A person's decision. |
+| `knowledge.rulesFor` *(plugin: knowledge)* | `project?` `brand?` `category?` `provider?` `model?` `product?` `stage?` | none | always | yes | The ACTIVE rules that apply to a piece of work: every global rule plus those scoped to what is named; says how many have only guidance. Complete. |
+| `knowledge.ruleKinds` *(plugin: knowledge)* | — | none | always | yes | The rule kinds a rule can be bound to, each with its label and the JSON Schema of its blanks. |
+
 ## `library.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

@@ -123,6 +123,10 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 
 `registerPlaybook` adds a version at run time; the desktop app reads the user's own files from `<appData>/playbooks/*.json` at activation, in the background. A version that ships with the app can never be registered again: a changed playbook is the next version number.
 
+### Knowledge
+
+The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` (stores `records`, `meta`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope; `knowledge.stats` says how many active rules have only guidance. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -143,6 +147,9 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 | The script gate (`gates.brief`) waits from the first moment | A person confirms which script this is before anything is planned or made | Trusting the pasted text |
 | The Storyboard and Knowledge tabs exist from the first step with placeholder bodies | The tab strip, orders and icons are settled once; later steps replace the bodies | Adding a tab together with its full body |
 | `Storyboard` and `Knowledge` are icon names in the host's curated map (Phosphor `FilmStrip` and `Brain`, imported per icon path) | A manifest names an icon as a string; the host resolves it | A raw component in a manifest |
+| Knowledge imports arrive as `proposed`, whatever the file says | A rule nobody read must not steer an agent; a person accepts | Trusting the file's own status |
+| A person binds a rule by choosing a rule kind and filling its blanks; the store refuses blanks that do not fit | Code can only enforce what it can read; a wrong blank is a rule that never runs | Letting an importer guess a rule kind; storing any blanks |
+| A dropped knowledge record is kept, with status `dropped` | The owner's rule: never delete user data | A delete command |
 
 ## Rules that must hold
 
@@ -171,7 +178,8 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 | [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
 | [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
-| [src/plugins/knowledge/](../../src/plugins/knowledge/) | The Knowledge tab. |
+| [src/plugins/knowledge/](../../src/plugins/knowledge/) | The knowledge store (`repo.ts`), the `knowledge.*` commands, the importers, `scope.ts`, `binding.ts`, the starter pack, the Knowledge tab (`ui/`) and its `knowledge.view` key surface. |
+| [tests/knowledge.test.ts](../../tests/knowledge.test.ts) | The knowledge store, importers, accept guard, rulesFor and rule-kind checks (fixtures in `tests/fixtures/knowledge/`). |
 | [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin's skeleton. |
 | [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin's skeleton and its three settings. |
 | [tests/harness.protocol.test.ts](../../tests/harness.protocol.test.ts), [tests/playbooks.test.ts](../../tests/playbooks.test.ts), [tests/production.plugin.test.ts](../../tests/production.plugin.test.ts) | The protocol, the playbooks and pinning, the plugins through the real host. |
