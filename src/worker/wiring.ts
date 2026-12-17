@@ -79,6 +79,8 @@ function teeable(inner: WorkerTransport): { transport: WorkerTransport; inject: 
         };
       },
       submit: (task) => inner.submit(task),
+      // an abort or a timeout must reach the worker (the client calls transport.cancel?.)
+      cancel: inner.cancel ? (taskId) => inner.cancel!(taskId) : undefined,
     },
     inject: (evt) => cb?.(evt),
   };

@@ -20,12 +20,12 @@ import { z } from "zod";
 /** Task kinds the media worker answers today. */
 export const WORKER_KINDS = ["hashFile", "probeMeta"] as const;
 /** PY-1 (2026-09-13): the kinds the Python model worker answers (src-tauri/python/worker/broll_worker.py). */
-export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe"] as const;
+export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe", "frameSheet", "compareImages", "scanVideo", "seedFault"] as const;
 /**
  * The Python worker's LIGHT lane: these kinds run on their own runner thread,
  * never queued behind a transcription (a waveform must not wait hours).
  */
-export const PYTHON_LIGHT_KINDS = ["pyInfo", "probeAudio", "peaks"] as const;
+export const PYTHON_LIGHT_KINDS = ["pyInfo", "probeAudio", "peaks", "frameSheet", "compareImages", "scanVideo"] as const;
 
 /** the waveform's bucket count on the wire (the app's WAVE_BUCKETS) */
 export const PEAKS_WIRE_BUCKETS = 640;
@@ -45,6 +45,73 @@ export const PeaksResultSchema = z
   })
   .describe("python-worker `peaks` result value");
 export type PeaksResult = z.infer<typeof PeaksResultSchema>;
+
+// ── harness kinds (FR-LOC-03, FR-CHK-03, FR-CHK-11): paths are absolute disk paths ──
+export const FrameSheetPayloadSchema = z.object({
+  path: z.string().describe("absolute path of the video"),
+  out: z.string().describe("absolute path of the JPEG sheet to write"),
+  count: z.number().int().min(1).max(36).default(12).describe("how many frames, evenly spaced"),
+  cols: z.number().int().min(1).max(8).default(4).describe("tiles per row"),
+  width: z.number().int().min(64).max(640).default(240).describe("width of one tile in pixels"),
+});
+export type FrameSheetPayload = z.input<typeof FrameSheetPayloadSchema>;
+export const FrameSheetResultSchema = z.object({
+  out: z.string(),
+  times: z.array(z.number()).describe("the second of each tile"),
+  durationSec: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
+export type FrameSheetResult = z.infer<typeof FrameSheetResultSchema>;
+export const CompareImagesPayloadSchema = z.object({
+  a: z.string().describe("a picture or video path"),
+  b: z.string().describe("a picture or video path"),
+  aAtSec: z.number().min(0).default(0).describe("the second of a's frame when a is a video"),
+  bAtSec: z.number().min(0).default(0).describe("the second of b's frame when b is a video"),
+  out: z.string().optional().describe("a side-by-side JPEG to write"),
+});
+export type CompareImagesPayload = z.input<typeof CompareImagesPayloadSchema>;
+export const CompareImagesResultSchema = z.object({
+  diff: z.number().describe("mean absolute difference of two 64x64 grayscale pictures, 0..1"),
+  hamming: z.number().int().describe("Hamming distance of the two 64-bit difference hashes"),
+  aSize: z.tuple([z.number(), z.number()]),
+  bSize: z.tuple([z.number(), z.number()]),
+  out: z.string().optional(),
+});
+export type CompareImagesResult = z.infer<typeof CompareImagesResultSchema>;
+export const ScanVideoPayloadSchema = z.object({
+  path: z.string(),
+  sampleFps: z.number().positive().max(30).default(10),
+  blackLuma: z.number().default(16),
+  minBlackSec: z.number().default(0.25),
+  freezeDiff: z.number().default(0.0015),
+  minFreezeSec: z.number().default(0.5),
+});
+export type ScanVideoPayload = z.input<typeof ScanVideoPayloadSchema>;
+const SpanSchema = z.object({ start: z.number(), end: z.number() });
+export const ScanVideoResultSchema = z.object({
+  durationSec: z.number(),
+  width: z.number(),
+  height: z.number(),
+  fps: z.number(),
+  sampled: z.number().int(),
+  black: z.array(SpanSchema),
+  frozen: z.array(SpanSchema),
+  meanLuma: z.number(),
+  hasAudio: z.boolean(),
+});
+export type ScanVideoResult = z.infer<typeof ScanVideoResultSchema>;
+export const SeedFaultPayloadSchema = z.object({
+  path: z.string(),
+  out: z.string(),
+  fault: z.enum(["black", "freeze", "cut"]),
+  atSec: z.number().min(0).optional(),
+  lenSec: z.number().positive().optional(),
+});
+export type SeedFaultPayload = z.input<typeof SeedFaultPayloadSchema>;
+export const SeedFaultResultSchema = z.object({ out: z.string(), durationSec: z.number(), fault: z.enum(["black", "freeze", "cut"]) });
+export type SeedFaultResult = z.infer<typeof SeedFaultResultSchema>;
+
 export const MEDIA_WORKER_ID = "media-worker";
 export const PYTHON_WORKER_ID = "python-worker";
 
