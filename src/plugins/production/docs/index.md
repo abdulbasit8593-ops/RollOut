@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-production
-description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab, and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
+description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab, and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit, plan.propose, plan.validate, plan.patch); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
 ---
 
 # Production
@@ -32,7 +32,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | Kind | What |
 | --- | --- |
 | Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body lists the project's plans for now; the full Storyboard replaces it. |
-| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit` (table below) |
+| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.propose`, `plan.validate`, `plan.patch` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
 | Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
@@ -45,6 +45,9 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text }` | agents too | a new plan pinned to the playbook, its script read into sections and lines, the script gate waiting; returns `{ planId }` |
 | `plan.archive` | `planId`, `archived` | a person only | hides (or shows again) a plan; nothing is deleted |
 | `plan.importKit` | `path` | agents too | imports a finished kit folder as a read-only plan; returns `{ planId, report }` |
+| `plan.propose` | `planId`, `slots`, `references?` | agents too | replaces the plan's slots (and references) with a whole proposal; checked first, stored only when valid; returns `{ ok, faults, stored }` |
+| `plan.validate` | `planId` | agents too | checks the stored slots and answers every fault; changes nothing |
+| `plan.patch` | `planId`, `ops` | agents too | small edits (`setSlot`, `addSlot`, `removeSlot`, `moveSlot`, `setReference`, `removeReference`), checked like a proposal; one undo step |
 
 ## How it works
 
@@ -71,6 +74,27 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 `playbooks.ts` parses the bundled files once with `PlaybookSchema` and hands every playbook out deep-frozen. `latestPlaybook(id)` is the newest version, `findPlaybook(id, version)` one version, `registerPlaybook(p)` adds one at run time (refused: a file that is not whole — `playbookFaults` lists why — and an id + version that ships with the app). `userPlaybooks()` reads `<appData>/playbooks/*.json` inside the desktop app; a bad file is reported and skipped.
 
 `plan.create` copies the chosen playbook into `plan.playbook.frozen`. A later version of the same playbook is what NEW plans pin; an old plan keeps reading its own copy.
+
+### Proposing and checking a plan
+
+An agent proposes a plan as data. `plan.propose` and `plan.patch` build the next slots and references, `validate.ts` (`validatePlan`, pure) judges them against the script, the frozen playbook and the ACTIVE knowledge rules, and the plan is stored only when no BLOCKING fault is left. The answer is `{ ok, faults, stored }` and lists EVERY fault, so one round fixes a proposal.
+
+| Fault | When | Blocks |
+| --- | --- | --- |
+| `UNKNOWN_SLOT_KIND` | the kind is not a slot kind of the pinned playbook | yes |
+| `DUPLICATE_SLOT_ID` | two slots share an id | yes |
+| `UNKNOWN_REFERENCE` | a slot names a reference the plan does not have | yes |
+| `ROLE_NOT_ACCEPTED` | a slot's reference has a role its kind does not accept | yes |
+| `ROLE_MISSING` | a required role is absent (the kind's, or an active `slot.requiresRole` rule's) | yes |
+| `PRODUCT_WITHOUT_REFERENCE` | the product is on screen and no reference has the role product | yes |
+| `CHANGE_WITHOUT_END_FRAME` | motion is `change` and there is no end frame prompt (or the kind makes no end frame) | yes |
+| `PROMPT_TOO_LONG` | a prompt is over the playbook's or a rule's word limit | yes |
+| `PROMPT_FORBIDDEN_WORD` | a prompt holds a word the playbook or a rule forbids (whole word, any case) | yes |
+| `SCRIPT_MISMATCH` | the timed slots of a section do not rebuild its script word for word | yes |
+| `SAME_IDEA_TWICE` | two neighbours have the same idea | no (warning) |
+| `KNOWLEDGE_OFF` | the knowledge plugin is off: only the playbook was checked | no (warning) |
+
+Before any check, a read-only import is refused (`REJECTED`, "This plan is a read-only import.") and so is a plan whose script no person has confirmed (`NOT_READY`, "Waiting for a person to confirm the script: …"). The check and the write run inside the repository's write lane. Every stored edit is one step of the in-memory undo history `plan` (`planHistory.ts`, 50 deep, owned by the Storyboard tab); `setActivePlan(planId)` says which plan Ctrl+Z means, else the last one edited.
 
 ### Reading a script
 
@@ -127,6 +151,10 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 | The Storyboard body reads through `plan.list` and reads again when the feed moves (`plan.changed`, a project switch) | The tab uses the same door as an agent; activation reads nothing | Reading the repo from the component |
 | The user's playbooks are read only inside the desktop app, in the background, and leave with the plugin | The browser build has no folder; a slow disk never delays activation | Reading them before activation ends |
 | The plugin's Terminal lines carry the tag `production`, which reads under the `app` topic | No new Terminal topic is needed yet | A new topic for one plugin |
+| A proposal is stored whole or not at all, and the answer lists every fault | An agent fixes a plan in one round; a half-stored plan would make the Storyboard and the next check disagree | Storing the valid slots; answering the first fault only |
+| Warnings (`SAME_IDEA_TWICE`, `KNOWLEDGE_OFF`) never block | Advice must not stop work; a missing knowledge plugin is said, not a reason to refuse | Treating every fault as blocking |
+| The script check compares words (lower case, apostrophes dropped, other marks as spaces) | Slots may cut a sentence anywhere; only the words must come back in order | Comparing raw strings |
+| Plan edits have an in-memory undo (50 deep) behind the history provider `plan` | The plan is stored; undo is a session's convenience | Persisting history |
 
 ## How to extend it
 
