@@ -9,7 +9,8 @@ import { FolderOpenIcon } from "@phosphor-icons/react/dist/csr/FolderOpen";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { useProjects } from "./projectsStore";
-import { ENABLED_CATEGORIES, PROJECT_CATEGORIES, type ProjectCategory } from "./types";
+import { PROJECT_CATEGORIES, type ProjectCategory } from "./types";
+import { enabledCategories } from "./categorySource";
 import { run } from "../commands/ui";
 
 function relTime(t: number): string {
@@ -27,6 +28,7 @@ export function ProjectGate() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ProjectCategory>("Ai UGC");
   const [armed, setArmed] = useState<string | null>(null);
+  const enabledNow = enabledCategories();
   const list = Object.values(projects).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || b.createdAt - a.createdAt);
 
   const open = (id: string) => void run("project.enter", { projectId: id });
@@ -89,7 +91,7 @@ export function ProjectGate() {
             />
             <div className="gate-cats">
               {PROJECT_CATEGORIES.map((c) => {
-                const enabled = ENABLED_CATEGORIES.has(c);
+                const enabled = enabledNow.has(c);
                 return (
                   <button
                     key={c}

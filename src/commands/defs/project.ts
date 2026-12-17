@@ -6,7 +6,8 @@ import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
 import { KernelError } from "../../kernel/protocol/errors";
 import { useProjects } from "../../projects/projectsStore";
-import { ENABLED_CATEGORIES, PROJECT_CATEGORIES } from "../../projects/types";
+import { enabledCategories } from "../../projects/categorySource";
+import { PROJECT_CATEGORIES } from "../../projects/types";
 import { enterProject, leaveProject } from "../../state/controller";
 import { reg } from "../define";
 
@@ -77,7 +78,7 @@ export function registerProjectCommands(bus: CommandBus): void {
     async ({ name, category }) => {
       const id = await useProjects.getState().createProject(name, category);
       if (id === null) {
-        throw new KernelError("CATEGORY_DISABLED", `The "${category}" lane is not open yet.`, `Enabled categories: ${[...ENABLED_CATEGORIES].join(", ")}.`);
+        throw new KernelError("CATEGORY_DISABLED", `The "${category}" lane is not open yet.`, `Enabled categories: ${[...enabledCategories()].join(", ")}.`);
       }
       return { projectId: id };
     },

@@ -28,7 +28,7 @@ How we achieve it: the shapes are pure zod schemas in ONE protocol file that eve
 | Stage | A step of a playbook (brief, plan, start frames, videos, cut, deliver …). A stage with `gate: true` stops the work until a person passes it. |
 | Gate | A point where the work stops until a person says yes. The first is the **script gate** (`gates.brief`): a person confirms the script before anything is planned. |
 | Slot | One thing the ad needs at one place in the script: one b-roll, one avatar line, one cast sheet. |
-| Slot kind | A playbook's type of slot (`broll`, `line`, `sheet`, `asset`): its parts, the reference roles it accepts, whether it is silent and timed. |
+| Slot kind | A playbook's type of slot (`broll`, `line`, `sheet`, `shot`, `asset` …): its parts, the reference roles it accepts, whether it is silent and timed. |
 | Part | Something made for a slot: `image`, `frame` (start frame), `end` (end frame), `video`, `line` (an avatar line take), `extra` (`PART_KINDS`). |
 | Take | One attempt at a part, stored with what made it (`Take`). |
 | Mark | A decision about a take — pick, approve, redo, reject, clear, note or answer — and who made it: a person, an agent, trust or an imported kit (`Mark`). |
@@ -121,7 +121,19 @@ The repository (`src/plugins/production/repo.ts`, `createPlanRepo`) is the only 
 
 ### Playbooks and pinning
 
-Two playbooks ship with the app, as JSON files in `src/plugins/production/playbooks/`: `broll-voiceover.v1.json` ("B-rolls over a voice-over", category `broll-only`: stages brief → plan → cast & product → start frames → videos → cut → deliver; slot kinds `sheet`, `broll`, `asset`) and `avatar-broll.v1.json` ("AI avatar + b-rolls", category `avatar-broll`: the same plus an avatar-lines stage and the `line` slot kind). A b-roll's video waits for its start frame (`after: ["frame"]`) and gets the checks `startFrame`, `mediaShape` and `noSpeech`.
+Five playbooks ship with the app, one per ad category, as JSON files in `src/plugins/production/playbooks/`. Each stage list starts `brief` → `plan` (the `plan` gate, which every playbook has, is the one a person passes before anything is made; `revision` calls it "Notes").
+
+| Playbook (category) | Stages after `plan` | Slot kinds (parts) | Opens project categories |
+| --- | --- | --- | --- |
+| `broll-voiceover` ("B-rolls over a voice-over", `broll-only`) | sheets → frames → videos → cut → deliver | `sheet` (image), `broll` (frame, video), `asset` | none |
+| `avatar-broll` v1 and v2 ("AI avatar + b-rolls", `avatar-broll`; v2 adds only `projectCategories`, new plans pin v2) | cast → lines → frames → videos → cut → deliver | `sheet`, `line` (line), `broll`, `asset` | v2: Ai UGC, Ai Podcast (v1: none) |
+| `animation` ("Animation and song", `animation`) | characters → frames → videos → voice → cut → deliver | `character` (image), `shot` (frame, end, video), `asset` | Claymation, 2d Animation, Skeleton, Talking Objects, Zack D Films, Ai Singing |
+| `drama` ("Cinematic story and drama", `drama`) | cast → locations → frames → ends → videos → cut → deliver | `cast` and `place` (image), `shot` (frame, end, video), `asset` | VSL |
+| `revision` ("Revision of a finished ad", `revision`) | redo → cut → deliver | `fix` (frame, video), `asset` | none |
+
+A video waits for the parts the playbook names in its `after` (a b-roll or animation shot: the start frame; a drama shot: the start frame AND the end frame). The checks come from the four existing ones only (`startFrame`, `mediaShape`, `noSpeech`, `lineWords`). A drama shot is not `silent` (its characters speak), so it gets no `noSpeech`. Nothing in the plugin names a slot kind: the rows, the strip (a `timed` kind), the canvas (a picture part — `image`, `frame`, `end` — feeds the image generator, `video` and `line` the video generator), `validatePlan`, the cut and the checks all read the plan's frozen playbook.
+
+A playbook may name `projectCategories`: the project categories (the gate's list) it can make ads for. The production plugin hands the union of the shipped playbooks' names to the category seam (`src/projects/categorySource.ts`: `setPlaybookCategories` in `activate()`, cleared on deactivate), and the project gate, `project.create` and the projects store read `enabledCategories()` — the base list (`ENABLED_CATEGORIES`, Ai UGC) plus what the playbooks open. With the plugin off, only the base list is open.
 
 ```text
  broll-voiceover v1 ──▶ plan A (frozen copy of v1)
@@ -326,6 +338,11 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | The harness is four core plugins that talk only through commands and hub events | Each owns its data and can be switched off without breaking the others; the same doors serve a person and an agent | One big harness plugin; direct imports between them |
 | The four are registered after the existing plugins, `replay` last | The provider `replay` registers comes after the existing provider, which stays the active one (the generation kit uses the first registered) | Registering `replay` earlier |
 | A plan pins its playbook as a full frozen copy | An old plan reads the same when a new version arrives or the file is gone; a version is a promise | Storing only the id and version |
+| Every ad category has a shipped playbook; the plugin never names a slot kind | A new category is a file, not code: rows, strip, canvas, validation, cut and checks read the frozen playbook (a picture part feeds the image generator, `video` / `line` the video generator) | A branch per category in the builder; a kind id in the Storyboard |
+| The `plan` stage id is in every playbook (the revision's is labelled "Notes") | The plan gate decides when making may start (`canMake`); one id keeps that rule in one place | A playbook that names its own gate id |
+| A metadata-only change to a shipped playbook is still a new version (`avatar-broll` v2 adds `projectCategories`; v1 is untouched) | A version is a promise: the "never registered again" rule holds for every byte, so no exception is needed | Editing v1 in place because "only metadata changed" |
+| The revision `fix` kind has a `frame` part and its `video` does not wait for it (`after: []`) | The schema has no optional part; a revision redoes the clip from the note, and makes a frame only when the note asks for one | A required frame for every fix; a separate kind per fix type |
+| A playbook names the project categories it opens (`projectCategories`) and the plugin hands them to a core seam | Core may not import the plugin (like the Library seam); a category opens exactly when a playbook can make its ads | Listing the categories in core; a setting per category |
 | A playbook is a file with a version, and a version never changes once it exists | A changed recipe must not change a half-made ad | Editing a playbook in place |
 | Fields that older records may lack carry a `.default()` | A stored record parses into the full shape; no migration is needed to add one | Optional fields everywhere; a migration per field |
 | The plan store is read once per session and written through one lane | No index queries exist; agents dispatch in parallel and no change may be lost | A `getAll` per call; unserialized writes |
@@ -413,7 +430,8 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | [src/plugins/production/verdicts.ts](../../src/plugins/production/verdicts.ts) | `expectsOf` + `verdictOfTake`: a verdict speaks for a take only when it checked the take's own file against what the plan expects of it today. |
 | [tests/verdictSubject.test.ts](../../tests/verdictSubject.test.ts) | The runner keeps the checked file and expectations; a verdict on another file, or with forged expectations on the take's own file, never replaces the take's own. |
 | [src/plugins/production/playbooks.ts](../../src/plugins/production/playbooks.ts) | `bundledPlaybooks`, `allPlaybooks`, `latestPlaybook`, `findPlaybook`, `registerPlaybook`, `playbookFaults`, `userPlaybooks`. |
-| [src/plugins/production/playbooks/](../../src/plugins/production/playbooks/) | The bundled playbook files. |
+| [src/plugins/production/playbooks/](../../src/plugins/production/playbooks/) | The five bundled playbook files. |
+| [src/projects/categorySource.ts](../../src/projects/categorySource.ts) | The category seam: `setPlaybookCategories`, `enabledCategories`. |
 | [src/plugins/production/script.ts](../../src/plugins/production/script.ts) | `parseScriptText`, `scriptFromSections`, `sentencesOf`. |
 | [src/plugins/production/commands.ts](../../src/plugins/production/commands.ts) | `registerPlanCommands`: `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`. |
 | [src/plugins/production/kit/](../../src/plugins/production/kit/) | The kit importer: `readKit.ts` (plugin-fs reader), `importKit.ts` (pure mapping), `commands.ts` (`plan.importKit`). |

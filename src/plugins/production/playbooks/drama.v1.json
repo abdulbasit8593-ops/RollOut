@@ -1,0 +1,71 @@
+{
+  "schema": "playbook/1",
+  "id": "drama",
+  "version": 1,
+  "label": "Cinematic story and drama",
+  "category": "drama",
+  "description": "A cinematic short told by a narrator, with recurring characters. The cast and the locations first, then a start frame AND an end frame for every shot, then its video, then the cut and the delivery.",
+  "projectCategories": ["VSL"],
+  "stages": [
+    { "id": "brief", "label": "Brief", "gate": true },
+    { "id": "plan", "label": "Plan", "gate": true },
+    { "id": "cast", "label": "Cast", "gate": true },
+    { "id": "locations", "label": "Locations", "gate": true },
+    { "id": "frames", "label": "Start frames", "gate": true },
+    { "id": "ends", "label": "End frames", "gate": true },
+    { "id": "videos", "label": "Videos", "gate": true },
+    { "id": "cut", "label": "Cut", "gate": true },
+    { "id": "deliver", "label": "Deliver", "gate": false }
+  ],
+  "groups": [
+    { "id": "cast", "label": "Cast" },
+    { "id": "places", "label": "Locations" },
+    { "id": "shots", "label": "Shots" },
+    { "id": "assets", "label": "Other media" }
+  ],
+  "slotKinds": [
+    {
+      "id": "cast",
+      "label": "Cast member",
+      "group": "cast",
+      "parts": [{ "kind": "image", "stage": "cast", "takes": 2, "checks": [], "after": [] }],
+      "roles": { "accepts": ["cast", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": false
+    },
+    {
+      "id": "place",
+      "label": "Location",
+      "group": "places",
+      "parts": [{ "kind": "image", "stage": "locations", "takes": 2, "checks": [], "after": [] }],
+      "roles": { "accepts": ["place", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": false
+    },
+    {
+      "id": "shot",
+      "label": "Shot",
+      "group": "shots",
+      "parts": [
+        { "kind": "frame", "stage": "frames", "takes": 2, "checks": [], "after": [] },
+        { "kind": "end", "stage": "ends", "takes": 2, "checks": [], "after": ["frame"] },
+        { "kind": "video", "stage": "videos", "takes": 1, "checks": ["startFrame", "mediaShape"], "after": ["frame", "end"] }
+      ],
+      "roles": { "accepts": ["cast", "product", "place", "style", "master"], "requires": [] },
+      "silent": false,
+      "timed": true
+    },
+    {
+      "id": "asset",
+      "label": "Other media",
+      "group": "assets",
+      "parts": [{ "kind": "extra", "stage": "plan", "takes": 1, "checks": [], "after": [] }],
+      "roles": { "accepts": [], "requires": [] },
+      "silent": true,
+      "timed": false
+    }
+  ],
+  "prompt": { "maxWords": 60, "forbid": [] },
+  "format": { "aspect": "9:16" },
+  "models": {}
+}
