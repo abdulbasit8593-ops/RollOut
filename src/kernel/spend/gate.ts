@@ -11,20 +11,24 @@
  *      before the yes; yes → an approval of exactly that amount, held for exactly that run; no → REJECTED "Not approved."
  *      Any other caller (an agent, a plugin, the system) → NEEDS_APPROVAL with the quote as JSON in the detail.
  *
- * `changed(projectId)` follows every approve / hold / settle / release / revoke (the bus emits spend.changed).
+ * `changed(projectId)` follows every approve / hold / settle / release / revoke (the bus emits spend.changed); the book
+ * writes each of them as a ledger line. A quote names its unit (credits or usd): it is held only from approvals of that
+ * unit, a click approves in it, and a paid parent's cover reaches only children priced in the same unit.
  */
-import type { CommandSource, CommandSpec, PriceCtx, PriceQuote } from "../protocol/commands";
+import { PRICE_UNITS, type CommandSource, type CommandSpec, type PriceCtx, type PriceQuote, type PriceUnit } from "../protocol/commands";
 import { KernelError } from "../protocol/errors";
 import type { EventCtx } from "../protocol/events";
-import { needsApprovalError, type SpendBook } from "./spendBook";
+import { formatPrice, needsApprovalError, type SpendBook } from "./spendBook";
 
 /** The app's question to a person: resolves true when they approve the sum (the "Approve spending" popup). */
 export type ConfirmSpend = (q: PriceQuote, about: { name: string; title: string; source: CommandSource }) => Promise<boolean>;
 
 /** What a running paid command's approval still covers for the paid commands its own handler dispatches. */
 export interface SpendCover {
-  /** credits still covered */
+  /** still covered, in `unit` */
   left: number;
+  /** the parent's unit: a child priced in another unit is not covered */
+  unit: PriceUnit;
   /** a person approved an unknown price at the click: ONE child of unknown price rides on it */
   unknown: boolean;
   /** the parent finished: nothing more is covered */
@@ -56,20 +60,23 @@ export interface SpendGateArgs {
 
 const EPS = 1e-9;
 
-/** a price function's answer made safe: an amount that is not a finite number ≥ 0 reads as not known */
+/** a price function's answer made safe: an amount that is not a finite number ≥ 0 reads as not known; a unit that is not
+ *  one of PRICE_UNITS reads as credits */
 function normalize(q: PriceQuote | null | undefined, title: string): PriceQuote {
   if (!q) return { amount: null, unit: "credits", items: title };
   const amount = typeof q.amount === "number" && Number.isFinite(q.amount) && q.amount >= 0 ? q.amount : null;
-  return { ...q, amount, unit: "credits", items: typeof q.items === "string" && q.items.trim() ? q.items : title };
+  const unit: PriceUnit = (PRICE_UNITS as readonly string[]).includes(q.unit) ? q.unit : "credits";
+  return { ...q, amount, unit, items: typeof q.items === "string" && q.items.trim() ? q.items : title };
 }
 
 function sum(q: PriceQuote): string {
-  return q.amount === null ? "a price that is not known" : `${q.amount} credits`;
+  return q.amount === null ? "a price that is not known" : formatPrice(q.amount, q.unit);
 }
 
 /** draw a child's quote from its parent's cover; false = the cover does not reach (the child goes through the gate itself) */
 function draw(cover: SpendCover, q: PriceQuote): boolean {
   if (cover.closed) return false;
+  if (q.amount !== null && q.amount > 0 && q.unit !== cover.unit) return false; // credits never cover dollars
   if (q.amount === null) {
     if (!cover.unknown) return false;
     cover.unknown = false;
@@ -87,7 +94,7 @@ export async function passSpendGate(a: SpendGateArgs): Promise<SpendTicket> {
   const priceOf = async () => normalize(a.spec.price ? await a.spec.price(a.params, priceCtx) : null, a.spec.title);
 
   const ticket = (quote: PriceQuote, holdId: string | null, clickApprovalId?: string): SpendTicket => {
-    const cover: SpendCover = { left: quote.amount ?? 0, unknown: quote.amount === null, closed: false };
+    const cover: SpendCover = { left: quote.amount ?? 0, unit: quote.unit, unknown: quote.amount === null, closed: false };
     let ended = false;
     const end = (ok: boolean) => {
       if (ended) return;
@@ -122,7 +129,7 @@ export async function passSpendGate(a: SpendGateArgs): Promise<SpendTicket> {
     if (again.amount !== quote.amount) {
       throw new KernelError("REJECTED", "The price changed while the approval was open.", `It was ${sum(quote)}; it is ${sum(again)} now (${again.items}). Run it again to see the new sum.`);
     }
-    const approval = a.book.approve({ projectId, ...(quote.planId !== undefined ? { planId: quote.planId } : {}), amount: quote.amount ?? 0, note: `approved at the click: ${quote.items}` });
+    const approval = a.book.approve({ projectId, ...(quote.planId !== undefined ? { planId: quote.planId } : {}), amount: quote.amount ?? 0, unit: quote.unit, note: `approved at the click: ${quote.items}` });
     const held = a.book.hold({ ...quote, amount: quote.amount ?? 0 }, { projectId, approvalId: approval.id });
     if (held === null) {
       a.book.revoke(approval.id); // never a loose budget: the click's approval exists only to be held by this run

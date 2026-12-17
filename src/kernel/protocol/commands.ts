@@ -40,11 +40,18 @@ export const COMMAND_NAME_RE = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
 export const COMMAND_RISKS = ["read", "change", "spend", "outward"] as const;
 export type CommandRisk = (typeof COMMAND_RISKS)[number];
 
+/**
+ * What a price is counted in: a provider's own `credits`, or US dollars (`usd`, a provider that bills money). An
+ * approval names its unit, and a hold draws only on approvals of the quote's unit — credits never pay for dollars.
+ */
+export const PRICE_UNITS = ["credits", "usd"] as const;
+export type PriceUnit = (typeof PRICE_UNITS)[number];
+
 /** What one run of a `spend` command costs, worked out BEFORE it runs (a person sees it as a sum before the yes). */
 export interface PriceQuote {
-  /** credits; null = the price is not known (only a person can run it) */
+  /** in `unit`; null = the price is not known (only a person can run it) */
   amount: number | null;
-  unit: "credits";
+  unit: PriceUnit;
   /** what is bought, in words a person reads in the "Approve spending" popup, e.g. "2 <model label> videos, 8 s each" */
   items: string;
   /** true = nothing is really spent (the placeholder engine, a replay) */

@@ -54,6 +54,7 @@ const EXPECTED = [
   "adjust.set", "adjust.reset", "adjust.setEnabled", "adjust.copy", "adjust.paste", // FP1-3
   "sidebar.setPanel", "sidebar.toggle", "nav.search", "nav.select", "nav.focusNode", // FP1-4
   "spend.approve", "spend.list", "spend.revoke", // the harness's spend gate (core change 3)
+  "spend.ledger", "spend.unfinished", "spend.resolve", "spend.reconcile", // the ledger and request numbers (increment 2)
 ];
 
 describe("core command registry", () => {

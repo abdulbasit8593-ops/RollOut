@@ -71,7 +71,7 @@ function makeBus(persistence: RecipesPersistence) {
 
 describe("recipes store (broll-kernel v4)", () => {
   it("bumps the kernel DB to v4 with a recipes store, and the adapter round-trips", async () => {
-    expect(KERNEL_DB_VERSION).toBe(5); // Phase 12 bumped for the history stores; recipes rode v4
+    expect(KERNEL_DB_VERSION).toBe(6); // Phase 12 bumped for the history stores, the harness for the ledger; recipes rode v4
     expect(KERNEL_STORES.recipes).toBe("recipes");
     const db = await openKernelDb();
     expect(db.objectStoreNames.contains("recipes")).toBe(true);

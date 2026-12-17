@@ -3,17 +3,18 @@
  * app is `openDB(name, 1, {upgrade})` and stores can only be added on a
  * version bump, so this one is VERSIONED from day one: bump
  * KERNEL_DB_VERSION and add the store to `upgradeKernelDb`, which is
- * idempotent (it only creates what is missing). Phases 7, 8, 10 and 12 add
- * their stores here. The connection is memoized and registered with the
+ * idempotent (it only creates what is missing — an existing store and its
+ * records are never touched). Phases 7, 8, 10 and 12 add their stores here,
+ * and the harness's ledger (v6). The connection is memoized and registered with the
  * database list so a factory reset can close it first.
  */
 import { openDB, type IDBPDatabase } from "idb";
 import { registerDbCloser } from "./databases";
 
 export const KERNEL_DB_NAME = "broll-kernel";
-export const KERNEL_DB_VERSION = 5;
+export const KERNEL_DB_VERSION = 6;
 
-/** Stores by version: 1 = probeCache (Phase 5); 2 = settings + secrets (Phase 7); 3 = plugins (Phase 8); 4 = recipes (Phase 10); 5 = runHistory + actionHistory + runKeys (Phase 12). */
+/** Stores by version: 1 = probeCache (Phase 5); 2 = settings + secrets (Phase 7); 3 = plugins (Phase 8); 4 = recipes (Phase 10); 5 = runHistory + actionHistory + runKeys (Phase 12); 6 = ledger (the harness: the money path). */
 export const KERNEL_STORES = {
   /** key: probe cache key (path|size|mtime hash) → { meta, posterKey } */
   probeCache: "probeCache",
@@ -31,18 +32,28 @@ export const KERNEL_STORES = {
   actionHistory: "actionHistory",
   /** key: `${projectId}:${runKey}` → { nodeId?, canvasId?, ts, count } — the O(1) duplicate-request index (Phase 12) */
   runKeys: "runKeys",
+  /** keyPath `seq` (auto-increment) → a LedgerLine — the append-only money ledger: no line is ever changed or removed (src/kernel/spend/ledger.ts) */
+  ledger: "ledger",
 } as const;
+
+/** The stores created with options (the rest are keyPath-less, keyed by the writer). */
+const STORE_OPTIONS: Partial<Record<keyof typeof KERNEL_STORES, { keyPath: string; autoIncrement: boolean }>> = {
+  ledger: { keyPath: "seq", autoIncrement: true },
+};
 
 /** The minimal surface `upgradeKernelDb` needs — the real IDBPDatabase, or a fake in tests. */
 export interface UpgradeTarget {
   objectStoreNames: { contains(name: string): boolean };
-  createObjectStore(name: string): unknown;
+  createObjectStore(name: string, options?: { keyPath?: string; autoIncrement?: boolean }): unknown;
 }
 
 /** Idempotent: creates whatever is missing for KERNEL_DB_VERSION, whatever `oldVersion` was. */
 export function upgradeKernelDb(db: UpgradeTarget, _oldVersion: number): void {
-  for (const store of Object.values(KERNEL_STORES)) {
-    if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+  for (const [id, store] of Object.entries(KERNEL_STORES) as [keyof typeof KERNEL_STORES, string][]) {
+    if (db.objectStoreNames.contains(store)) continue;
+    const options = STORE_OPTIONS[id];
+    if (options) db.createObjectStore(store, options);
+    else db.createObjectStore(store);
   }
 }
 

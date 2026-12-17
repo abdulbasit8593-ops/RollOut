@@ -9,6 +9,7 @@ import { eventHub } from "../kernel/events/hub";
 import { settingsService } from "../kernel/services/settings";
 import { createIdbFallbackSecretStore, createIdbSettingsPersistence } from "../kernel/services/settingsIdb";
 import { createTauriSecretStore } from "../kernel/services/secrets";
+import { SOLE_ACCOUNTS_SETTING } from "../kernel/spend/ledger";
 import { isTauri } from "../platform/platform";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -83,6 +84,9 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     options: ["play", "still"],
     default: "play",
   },
+  // the money ledger (src/kernel/spend/ledger.ts): the providers whose account this app alone spends from — only for
+  // them does spend.reconcile compare the provider's balance with the ledger (default: none)
+  SOLE_ACCOUNTS_SETTING,
   {
     key: "disabledCorePlugins",
     type: "string",

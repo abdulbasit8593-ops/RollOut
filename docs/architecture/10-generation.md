@@ -290,6 +290,30 @@ A provider may be registered `neverActive` (`registerGenerationProvider(p, { tra
 - A `simulated` provider (`GenerationProvider.simulated`) spends nothing real: `quoteFor` marks every quote of it `simulated: true`, and the "Approve spending" popup says "(simulated: nothing is spent)". A person still approves the sum, so the spend flow runs exactly as it would for real money.
 - The plan's `plan.generate` (the production plugin, [chapter 19](19-the-harness.md)) generates through these same doors: `transportFor(plan.provider)`, `batchVia`, the kit's `submitJob` queue (so the provider's queue width holds for the canvas and the plan together), `storePicture` for a picture and `storeGeneratedVideo` (`genFeature.ts`) for a clip — the one way a generated clip is stored: its bytes once with their URL warmed, its poster PROVEN and written through the picture writer under `poster:<key>`. The canvas's result settle calls the same function.
 
+### 16. Request numbers: the intent is written before the request leaves
+
+A request that carries a **request number** (`GenRequest.requestKey` — the engine's batch id, a plan's `plan:<planId>:<slot>:<part>:<runId>:<n>`) is a money record in the spend ledger ([chapter 4](04-the-kernel.md), `src/kernel/spend/ledger.ts`). The kit's loop writes it, so every provider gets the same record and none can forget one:
+
+```text
+runProviderJob / runProviderBatch (req.requestKey set)
+  await ledger.write(intent)   number · provider · model · quote share (quoteFor) · project · plan · the whole request
+      the write failed → NOT_AVAILABLE "The ledger could not be written; nothing was sent." — submit is never called
+  provider.submit(req)          → sent line (the job id)
+  poll … download               → outcome line: done | failed (the provider's refusal; before a job id also
+                                  NOT_CONFIGURED / SPEC_MISSING / an HTTP 4xx) | cancelled
+  an UNSURE ending              timeout · broken connection · a 5xx · an answer it could not read · an error that is
+                                not the provider's · any other error after a job id · the app closing
+                                → no outcome line: the request stays UNFINISHED
+```
+
+The project comes from the transport context or the run's record; the plan from `TransportCtx.planId`. Nothing is re-sent at start-up. A person resolves an unfinished request from the Activity tab (**Ask the provider** = `spend.resolve`; `spend.unfinished` lists them). The kit's `resolveRequest` asks in this order:
+
+1. **`lookup({ requestKey, jobId })`** — the provider has the job: it is followed to its end through the same poll loop, with **no submit**; the provider never got it (`found: false`): outcome failed, nothing sent again; `found: "unknown"`: go on.
+2. **`dedupesRequestKey`** — the SAME stored request is sent again with the SAME number; the provider answers the job it already has, so nothing is paid twice (one more submit, never a second charge).
+3. **anything else** — nothing is sent; the outcome is `unknown`. The Activity tab offers such a row as **I checked — close it** (the person checks the provider's own page, then closes it).
+
+A result that comes back goes to the request's **resume handler**: `registerRequestResume(prefix, fn(intent, batch))` (the longest matching prefix of the number; it returns a disposer and is registered in `activate()`), so a plan's takes are placed by the production plugin, never by the kit. A request this session is still running is not unfinished: `spend.unfinished` leaves it out, and `spend.resolve` refuses it (`BUSY`). The reference provider declares `dedupesRequestKey: false` and has no `lookup`: its service remembers the request id in memory for its last 200 jobs only, so after the service restarts the same id would make and charge a NEW job — its unfinished requests are closed by a person as `unknown` (the Activity tab's "I checked — close it"), while the kit's in-session retry still sends the same id; the replay provider answers `lookup` with `found: false` (a replayed take is never sent anywhere) and `account()` with its kit folder's name. Two more optional members serve `spend.reconcile`: `balance(signal)` (what is left on the account) and `account()` (the account in use, as the person knows it).
+
 ### Life of a Run click (×3 images, Google Flow, test mode on)
 
 1. The user clicks **Run** in the generator's live body; it dispatches `gen.run { genId }`. The bus validates and the spend gate prices what will be sent: "3 Nano Banana Pro images (sent as Nano Banana 2)", 0 credits — nothing to approve, so it runs at once. The generator type has no plugin executor, so the handler calls `generateImages(genId, { ctx })`.
@@ -420,6 +444,12 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 | `gen.run` / `gen.rerun` are priced from the provider's catalog (`quoteFor`): the card's model × batch × seconds; the placeholder engine and a local executor card quote 0. | FR-PAY-03 wants the sum before the yes; the catalog already answers every model question; the price must read the card exactly as the generation will. | A price table in core (I15); a flat per-click price. |
 | The quote prices what is SENT: `quoteFor` prices the model the active provider's runtime seam names (`pricedModel`), which the Google plugin answers from its own wire rule — in test mode the cheap tier, so a test-mode video is a price that is not known (person-only until its price is written into `models.json`). | An approval must cover the request that really goes out; the card's model and the wire's can differ (test mode), and a quote of the card's model let an agent run a request whose real price nobody had checked. The mapping stays the provider's (I15); only the quote changes, never the wire or test mode. | Pricing the card's model (it is not what is sent); core learning the test-mode mapping; writing a guessed price for the Lite tier. |
 | A request's quote is for its KIND: a model of the other kind (or one the catalog does not list) does not fit it and is priced as not known; `canvas.setNodeParams` refuses an id of the other kind (`BAD_PARAMS`). | A video generator carrying a free picture model's id was quoted 0 while a clip went out; the writer refuses it, and the quote never trusts a card that slipped past (an imported canvas, an old card). | Pricing by id alone; silently replacing the id with the kind's default. |
+| The KIT writes a numbered request's intent (awaited, before `submit`), sent and outcome lines; a failed intent write refuses the send. | After a crash the app must know what may have been bought (FR-PAY-04); a provider cannot forget a record the kit writes for it. | A ledger call in each provider's client; writing the intent in the background (a send could beat it). |
+| An unsure ending (timeout, broken connection, a provider error after the send) writes NO outcome; the request stays unfinished. | A timeout does not mean the provider did not charge; "failed" would invite a second paid send. | Marking every timeout failed. |
+| Nothing is re-sent at start-up; a person asks (`spend.resolve`), and the kit asks the provider in the order lookup → the same request with the same number (only for a provider that `dedupesRequestKey`) → nothing. | A lookup sends nothing and a deduping provider answers the job it has, so asking never pays twice; a provider that cannot tell is left alone. | Resuming automatically on boot; re-sending to a provider that does not dedupe. |
+| A provider declares `dedupesRequestKey` only when the same number answers the same job ACROSS ITS OWN RESTART; the reference provider declares false. | Its service remembers request ids in memory for 200 jobs: a resend after the service restarted would pay twice. A person closing the row as unknown costs nothing. | `true` because the id dedupes within one service session. |
+| Before a job id, only a cancel, a provider's own refusal (`JOB_FAILED`), `NOT_CONFIGURED` / `SPEC_MISSING` and an HTTP 4xx answer to the submit are sure endings; everything else (a 5xx, a time-out, a lost connection, an unreadable answer, an error that is not the provider's) leaves the request unfinished. | A POST that left and got an answer the app could not read may have made a job; closing it as failed would hide it from `spend.unfinished` and from reconcile. | Treating every error before a job id as failed. |
+| A recovered result goes to a resume handler registered by the number's prefix (`registerRequestResume`). | The kit does not know what a plan's take is; the plugin that made the request places its result. | The kit writing takes or cards itself. |
 | A job's transport is decided when the job is created (the Run click), never when its queue slot opens. | The quote was made for that moment's engine: a job priced in placeholder mode (0) must not reach the provider because the engine was switched while it waited. | Resolving the transport when the slot opens; re-pricing queued jobs. |
 | `flow.uploadMedia` takes ready IMAGE cards only. | Flow's upload door is for images; the video-reference path is not plumbed. | Uploading videos "just in case". |
 | The flow upload and download are the card's own runs (`nodeId`, verbs "Uploading" / "Downloading", `settles: false`). | The card shows what it is doing and a second upload of the same card is BUSY; nothing writes an outcome the card does not need. | Runs about no card; an outcome written for a transfer. |
@@ -529,6 +559,7 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 - Corner case C29: a throwing provider is contained — a `GenApiError` lands on the card's `lastRun` and in the Terminal; the app never white-screens.
 - ONE Run click = ONE provider job whatever the quantity; the queue counts jobs.
 - The kit owns the poll loop; a provider never sleeps, loops, or touches the canvas, the queue or storage.
+- FR-PAY-04: a request with a `requestKey` never reaches `provider.submit` before its intent line is stored; nothing is re-sent at start-up; a resolve never submits to a provider that offers `lookup` and submits the SAME request with the SAME number only to one that `dedupesRequestKey` (`tests/ledger.test.ts`).
 - A `neverActive` provider never configures the runtime seam and is never the active one; the active provider is `listGenerationProviders()[0]` (`tests/replay.test.ts`).
 - App model ids are stable; the runKey hashes the app id + test mode + engine mode, never the wire string.
 - Any change to `client.ts`'s request bodies, `config.ts`'s test-mode override, or `models.json`'s wire ids is ask-first (the money path).
@@ -538,7 +569,7 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 
 | File or folder | What is in it |
 | --- | --- |
-| [src/plugins/gen-kit/provider.ts](../../src/plugins/gen-kit/provider.ts) | The `GenerationProvider` contract (`simulated`), the catalog schemas and `parseModelCatalog`, `GenRequest` / `ProviderBatch`, the kit-owned loop `runProviderJob` / `runProviderBatch`, and the generic transport `providerTransport`. |
+| [src/plugins/gen-kit/provider.ts](../../src/plugins/gen-kit/provider.ts) | The `GenerationProvider` contract (`simulated`, `dedupesRequestKey`, `lookup`, `balance`, `account`), the catalog schemas and `parseModelCatalog`, `GenRequest` / `ProviderBatch`, the kit-owned loop `runProviderJob` / `runProviderBatch` with its ledger lines (intent → sent → outcome), `resolveRequest` / `resolveWayOf`, `registerRequestResume`, `isRequestInFlight`, and the generic transport `providerTransport`. |
 | [src/plugins/gen-kit/registry.ts](../../src/plugins/gen-kit/registry.ts) | `registerGenerationProvider` (+ its transport, `neverActive`), `getGenerationProvider` (any, by id), `listGenerationProviders` (the ones that may be active; [0] is the active one), `unregisterGenerationProvider`. |
 | [src/plugins/gen-kit/catalog.ts](../../src/plugins/gen-kit/catalog.ts) | The agnostic aspect / render-size tables and defaults; every model question answered from the active provider's catalog; the picker views; `quoteFor` — a request's price from a model's `price` block, for the request's kind and the model really sent; `catalogKindOf`. |
 | [src/plugins/gen-kit/nodeTypes.ts](../../src/plugins/gen-kit/nodeTypes.ts) | The generator node-type factory (`createGeneratorNodeType`, `registerProviderNodeTypes`, `generatorTypeId`), the card (`GENERATOR_BOX`, the bar header, the port presentation and ghosts) and the namespaced video-reference predicate. |
@@ -682,3 +713,5 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 - **active provider** — the first registered provider that may be active; the canvas generators use it.
 - **neverActive provider** — a provider reached only by its id, never the active one (the replay provider).
 - **simulated provider** — a provider whose work costs nothing real; its quotes say so.
+- **request intent** — the ledger line the kit writes before a numbered request leaves: the number, the provider, the quote's share and the whole request.
+- **resume handler** — `registerRequestResume(prefix, fn)`: who places a result recovered by asking the provider about an unfinished request.

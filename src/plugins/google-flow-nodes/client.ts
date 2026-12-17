@@ -345,6 +345,7 @@ export const googleFlowProvider: GenerationProvider = {
   label: "Google Flow (FlowPilot)",
   models: MODELS,
   retryDelayMs: 8000,
+  dedupesRequestKey: false, // FlowPilot keeps clientRequestId in memory for its last 200 jobs only: after its restart a resend makes and charges a NEW job
   shouldRetry: (e) => e.code === "JOB_FAILED" && TRANSIENT_REFUSAL.test(`${e.message}\n${e.detail ?? ""}`),
   capabilities(modelId) {
     // no cross-kind fallback (review N6): answering an unknown VIDEO id with an
