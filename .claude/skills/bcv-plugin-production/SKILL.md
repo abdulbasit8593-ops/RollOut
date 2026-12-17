@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-production
-description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab, and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
+description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab (one row per slot, the ad to scale, check chips, one player, the review keys of the plan.storyboard surface), and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit); use when reading or starting a plan, working on the Storyboard, adding a playbook, or writing a new plan.* command.
 ---
 <!-- AUTO-SYNCED from src/plugins/production/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->
 
@@ -27,12 +27,17 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 - **Gate** — a point where the work stops until a person says yes; the first one is the **script gate** (`gates.brief`), waiting until a person confirms the script.
 - **Page** — a list answer that says how many exist, how many it returned and how to get the rest (`Page<T>`, `pageOf`).
 - **Person-only** — a command only a person may run in the app: hidden from agents and refused for any source but the UI or the keyboard.
+- **Storyboard** — the tab that shows one plan on one screen: a row per slot, the ad to scale, the checks and one player.
+- **Part state** — where one part of one slot stands: nothing yet, in progress, to review, picked, approved or redo (the stage rules of chapter 19).
+- **The ad to scale** — the strip at the top of the Storyboard: a lane per hook, one Body lane, a bar per timed slot as wide as its seconds.
+- **Windowing** — mounting only the rows on screen (and a few around them), so a long plan costs the same as a short one.
 
 ## What it contributes
 
 | Kind | What |
 | --- | --- |
-| Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body lists the project's plans for now; the full Storyboard replaces it. |
+| Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body is the Storyboard (below). |
+| Key surface | `plan.storyboard` — the Storyboard tab's default surface, undo history `plan`: ↓ ↑ slots, → ← takes, A approve, R redo with a note, P pick, G open on the canvas, `/` search, Esc closes a check. |
 | Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
@@ -106,6 +111,64 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 - A mark key `<section>:<item>:<part>` becomes marks: first its `was` history (oldest first), then the current decision; an emptied decision after a history is a `clear`; an `answered` text is an `answer` mark. `page` and `user` are a person's, any other `by` is the kit's. A mark points at the take whose kit media id it names.
 - The plan is `readOnly`, its script is `confirmedAt` the import time and every gate is `passed`: a finished kit's script is the delivered one.
 
+### The Storyboard
+
+The Storyboard tab (`ui/StoryboardView.tsx`) shows the open project's **current plan** on one screen. The plan is chosen in the head; the app remembers the choice per project (`localStorage` key `bcv:storyboard:<projectId>`). A project with no plan shows two big actions: **Import a finished kit** and **Start a new plan**.
+
+```text
+ [plan ▾] Test ad · AI avatar + b-rolls v1                         [New plan…] [Import kit…]
+ Brief ✓ ─ Plan ✓ ─ Cast & product ✓ ─ Start frames ● 14 to review ─ Videos ○      trust: off
+ Spend 212 of 400 approved [Approve spend…]                        [Request gate] [Pass gate]
+ Script: brief.txt — "…"  [This is the script]                     (only while the script gate waits)
+ THE AD, TO SCALE   0s      5s      10s
+ Hook 1  ▓▓▓▓░░▓▓▓
+ Body    ▓▓▓▓▓▓░░░▓▓▓▓▓▓▓▓░░▓▓▓▓
+ All 212 · To review 14 · Redo 3 · Approved 188 · In progress 7 · Check flags 5     [ / search ]
+ B-041  0:12.4 – 0:14.9  "…the lamp warms the whole room…"       ●  │ PLAYER: the selected take,
+ WHAT WE WANT │ BUILT FROM   │ TAKES                │ CHECKS          │ its prompt, model, settings,
+ …            │ 1. Desk lamp │ Frame [t1][t2 ✓]     │ – startFrame    │ references used and cost
+              │ 2. Host      │ Video [t1 redo][t2]  │ ✓ mediaShape    │
+```
+
+| Part of the tab | What it shows | File |
+| --- | --- | --- |
+| The head | the plan picker and its playbook; the stages (passed ✓, current ●, asked for ◐, to come ○ — the current one counts its parts waiting for a person); "trust" for the current stage; the spend (`spend.list`: used of approved) and **Approve spend…**; **Request gate** and **Pass gate**; the script line while the script gate waits | `PlanHeader.tsx` |
+| The ad to scale | a lane per hook section and one Body lane (body, CTA and other sections); inside a lane a track per timed slot kind (avatar lines, b-rolls), so a b-roll never hides the line under it; a bar per timed slot, as wide as its seconds, coloured by its state; a click on a bar selects its slot | `AdStrip.tsx`, `stripOf` |
+| The filter bar | All · To review · Redo · Approved · In progress · Check flags, each with its count over the rows the search matches; the search (every typed word must appear in the slot's id, words, idea, why, section, prompts or references) | `FilterBar.tsx`, `countsOf` |
+| The rows | one per slot, in script order (the script's sections, then the slot's `order`), grouped by the playbook's groups | `SlotRow.tsx`, `rowsOf` |
+| The player | ONE MediaView for the selected take, and what made it | `Player.tsx` |
+
+**A row** has a fixed height that its slot kind decides: 196 px for a timed kind (a b-roll, an avatar line), 150 px for an untimed one (a sheet, a kept file). Its four columns: *what we want* (the idea, the why, the motion, the seconds, "product on screen"), *built from* (the references with their roles — four, then "+N more"), *takes* (one line per part, each take a 72 px thumbnail; four per line, ‹ › page the rest, and the line's window follows the selected take) and *checks*. Parts the slot kind does not name — an imported kit's 4K copies, cleaned pictures and uploads, part `extra` — get a line too, but never decide the slot's state.
+
+**A take's badge**: ✓ approved by a person, ✓T approved by trust, pick, redo (the note is in the tooltip), ✗ rejected; "kit …" marks a decision an imported kit made. A take whose file is missing is a gray box that says "missing". A thumbnail draws through the card media layer (CardPicture, its own owner `storyboard:<takeId>:<useId>`): an image take's stored bytes, a video take's stored poster (`settings.posterKey`, when its maker kept one) — never a file read from disk, so a take that is only a file shows its colour box; the player plays the file itself.
+
+**The states** (the stage rules of chapter 19). A part is *nothing yet* (no take arrived), *in progress* (a live run names the slot), *to review* (takes, no decision), *picked* (a pick, no approval), *approved* or *redo* (the latest decision is redo or reject); the latest decision wins and a clear goes back to the takes. A slot has one state: any part redo → redo; else any part in progress → in progress; else the first part (in playbook order) not approved; else approved. "To review" counts the picked slots too: a pick still waits for a person.
+
+**The checks** of a row are the selected take's (else the newest take that arrived, of each part): ✓ PASS, ✗ FAIL, ? UNSURE, – NOT CHECKED. A check the playbook names for the part with no verdict on an arrived take reads "–" — never passed. A click opens the verdict: its summary, its evidence (values, and a picture on disk read through the media layer) and what it did not look at. A slot is flagged when the take that matters (the approved take of a part, else its newest) has a FAIL or UNSURE. With the verify plugin off, the column says "checks: the verify plugin is off".
+
+**Groups**: a group header folds or opens its rows. A group of kept media only (every part of its slot kinds is `extra` — "Other media") starts folded when it holds more than 50 slots.
+
+**The keys** are the `plan.storyboard` surface (`surface.ts`) — the Storyboard tab's default surface, with the `plan` undo history:
+
+| Key | Does | Command |
+| --- | --- | --- |
+| ↓ / ↑ (repeat) | the next / previous slot of the rows shown; it opens on its take that waits for a person | — (view) |
+| → / ← (repeat) | the next / previous take of the selected slot, part by part | — (view) |
+| A | approve the selected take | `plan.approve` |
+| R | send it back with a note (a dialog asks for the note first) | `plan.redo` |
+| P | pick it | `plan.pick` |
+| G | open it on the canvas | `plan.showTake` |
+| / | focus the search | — |
+| Esc | close the open check | — |
+
+A key with no selected take, or whose command is not registered yet, answers nothing (the key walks on, as the router's rule says). A key's command goes out as the keyboard (source `keyboard`); the player's buttons send the same commands as the UI (`run`, source `ui`), and a refusal of either is a toast. A button whose command is not registered is disabled and says why; approving, redoing and picking are disabled on a read-only plan.
+
+**Reading and reloading.** The Storyboard reads only through commands an agent also uses: `plan.list`, `plan.get` with its takes and marks (pages of 500 until `next` is null), `check.verdicts` (pages) and `spend.list`. The plan list reads again when the plan feed moves (`plan.changed`, a project switch); the open plan reads again on its own `plan.changed`, its verdicts on `check.verdict`, the spend on `spend.changed` — a burst becomes one read 250 ms later, and nothing is read while the tab is hidden (it reads once when it shows again).
+
+**Windowing** (`windowing.ts`). Every row has a known height, so the top of each row is the sum of the heights before it (a *prefix sum*); two binary searches find the rows the viewport touches, and only those mount, with four more on each side. A 400-slot plan mounts at most 14 rows, and a row draws at most 120 elements: `rowElementEstimate` counts what `SlotRow` draws from the same caps (`ROW_TEMPLATE`), and take numbers and badges are CSS (`attr()`), not elements. The view re-renders when the rows on screen change, never per scroll frame.
+
+**The dialogs.** *Start a new plan*: the title, the playbook (`plan.playbooks`, newest versions), the provider (empty = the playbook's), where the script came from and its text — or **Use the Documents script** when the Documents commands exist — then `plan.create`. *Import a finished kit*: a folder (typed, or chosen with the desktop app's folder picker), then `plan.importKit` and its report. Either way the new plan becomes the current one.
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -125,7 +188,18 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 | `plan.archive` is person-only: `agentVisible: false` plus `personOnly(cctx.source, …)`, which passes only `ui` and `keyboard` | Hiding an ad is a person's decision; the guard also stops a plugin or a recipe | Hiding it from agents alone |
 | The script gate is `gates.brief`, waiting from `plan.create` on | A person confirms the script before anything is planned or made | Trusting an agent's paste |
 | The script reader is a small fixed rule, and text before the first heading goes into a `PRE` section of kind `other` | A person confirms the result; no words are lost or mistaken for spoken lines | A clever parser that guesses |
-| The Storyboard body reads through `plan.list` and reads again when the feed moves (`plan.changed`, a project switch) | The tab uses the same door as an agent; activation reads nothing | Reading the repo from the component |
+| The Storyboard reads only through commands (`plan.list`, `plan.get` paged, `check.verdicts` paged, `spend.list`) as the UI, and reads again on `plan.changed`, `check.verdict` and `spend.changed` — a burst coalesced into one read, nothing while the tab is hidden | The tab uses the same door as an agent; a check run's hundreds of verdicts make one read, not hundreds; activation reads nothing | Reading the repo from the component; a read per event |
+| The Storyboard's rows are windowed in house over the prefix sums of fixed row heights (`windowing.ts`, overscan 4) | The slot kind fixes each row's height, so the rows on screen are two binary searches away; 400 slots mount at most 14 rows | A list library (a new dependency for one list); mounting every row |
+| ONE player: the selected take plays in one MediaView; take thumbnails are stills | One decoder (I17); a hover clip on every 72 px thumbnail would cost a decoder and elements in every row | A hover video per thumbnail |
+| The strip has a lane per hook and one Body lane; inside a lane a track per timed slot kind; each track is ONE element whose background is a gradient with a stop per bar | Hooks are alternative openings over one shared body; a b-roll over an avatar line must not hide it; 400 bars as 400 elements would break the page's element budget | One element per bar; one lane for the whole ad |
+| A timed slot with no `start` follows the previous slot of its lane and track; with no `seconds` it lasts 2 s | A plan may not be timed yet; a visible guess beats an empty strip | Leaving untimed slots out |
+| A row's element count is `rowElementEstimate`, computed from the same caps `SlotRow` renders with (`ROW_TEMPLATE`: four references, four parts, four takes per part, six chips); take numbers and badges are CSS (`attr()`) | NFR-PERF-03 is a test, not a hope: a mounted row stays under 120 elements | Measuring in a browser only; an element per badge |
+| A check the playbook names with no verdict on an arrived take shows "–" NOT CHECKED | A check that never ran must never read as passed | Hiding it; counting it as passed |
+| A slot's one state is its parts' (any redo, else any in progress, else the first part not approved, else approved); parts the slot kind does not name (an imported kit's extras) are shown but never judged; a pick counts as "to review" | One state per slot makes the filter counts add up; a pick still waits for a person | A state per part in the filter bar; judging kept copies |
+| A group of kept media only (every part `extra`) starts folded past 50 slots | An imported kit's hundreds of uploads would bury the slots a person reviews | Always open; hiding those slots |
+| The current plan, the selection, the filter, the search and the folded groups are view state (the current plan kept per project in `localStorage`), never commands | They change what a person sees, never the plan | A command per click; storing the choice in the plan |
+| A key answers null when nothing is selected or its command is not registered; a refused key is toasted (the plugin listens to `command.failed` for its keys' commands from the keyboard) | The review commands may arrive later; a key never pretends, and a person learns why nothing happened (the router dispatches a key's command without a toast) | Keys that fail silently |
+| The part and stage rules used by the Storyboard have a local copy in `ui/derive.ts` (`partStateOf`, `stageView`) | The shared ones are built in parallel; the Storyboard works now and switches to them when they land | Waiting for them |
 | The user's playbooks are read only inside the desktop app, in the background, and leave with the plugin | The browser build has no folder; a slow disk never delays activation | Reading them before activation ends |
 | The plugin's Terminal lines carry the tag `production`, which reads under the `app` topic | No new Terminal topic is needed yet | A new topic for one plugin |
 
@@ -134,3 +208,4 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 - **A new `plan.*` concern** (approvals, the canvas, generation …): a new file `<concern>Commands.ts` exporting `register<Concern>Commands(ctx, repo)`, called from `activate`; append the names to the manifest's `commands`; add a row per command to `docs/handbook/command-catalog.md` under `plan.*` with `*(plugin: production)*`; change a plan only through `repo.updatePlan` (or `putPlan` on a copy you just read); put a person's decision behind `personOnly` and `agentVisible: false`.
 - **A new playbook**: a JSON file `playbooks/<id>.v<N>.json` added to `BUNDLED_FILES` in `playbooks.ts`, or a file in the user's `<appData>/playbooks/` folder. A changed playbook is the next version number, never an edit of an old one. `playbookFaults` must answer `[]`.
 - **A new record field**: change the schema in `src/kernel/protocol/harness.ts` with a default, so stored records still parse.
+- **The Storyboard**: what a row shows is decided in `ui/derive.ts` (pure, tested in `tests/storyboard.test.ts`); a new piece of a row goes into `ROW_TEMPLATE` and `rowElementEstimate` with `SlotRow`, so the budget test keeps holding. A new key is a row in `surface.ts` (an id starting `plan.`, a `repeat` policy, `null` when there is nothing to act on). A new button dispatches with `run` and is disabled while its command is not registered (`hasCommand`).

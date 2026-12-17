@@ -14,7 +14,8 @@ import { PLAN_CHANGED, PRODUCTION_DB, PRODUCTION_DB_SCHEMA, createPlanRepo } fro
 import { registerPlanCommands } from "./commands";
 import { registerKitCommands } from "./kit/commands";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
-import { StoryboardPlaceholder } from "./ui/StoryboardPlaceholder";
+import { StoryboardView } from "./ui/StoryboardView";
+import { armStoryboard } from "./surface";
 import { usePlanFeed } from "./ui/feed";
 
 export const activate: Activate = (ctx) => {
@@ -24,7 +25,8 @@ export const activate: Activate = (ctx) => {
     warn: (text, detail) => ctx.log.warn(text, detail),
   });
   const tab = manifest.contributes.tabs![0];
-  ctx.tabs.add({ ...tab, component: StoryboardPlaceholder });
+  ctx.tabs.add({ ...tab, component: StoryboardView });
+  armStoryboard(ctx, tab.id);
   registerPlanCommands(ctx, repo);
   registerKitCommands(ctx, repo);
   const bump = () => usePlanFeed.getState().bump();

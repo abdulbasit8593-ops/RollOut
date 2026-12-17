@@ -71,7 +71,7 @@ The four plugins are core plugins, registered last in `CORE_PLUGINS` (`src/plugi
 | `verify` | `check` | none | `broll-verify` (`verdicts`, `examples`, `calibrations`) | `check.verdict { planId, takeId, checkId, answer }` |
 | `replay` | `replay` | none (its settings) | none | none |
 
-Today `production` is filled in (the plan store, the playbooks, five commands, the Storyboard's first body); `knowledge` contributes its tab, `verify` is filled in too (four checks, the `check.*` commands, the `broll-verify` store), `replay` activates with its three settings only. The databases and events of the other three arrive with their parts.
+Today `production` is filled in (the plan store, the playbooks, five commands, the Storyboard tab); `knowledge` contributes its tab, `verify` is filled in too (four checks, the `check.*` commands, the `broll-verify` store), `replay` activates with its three settings only. The databases and events of the other three arrive with their parts.
 
 ### The shared protocol
 
@@ -139,6 +139,37 @@ A **kit** is the folder of a finished ad in the project standard `project/1`. `p
 
 A reference's role is guessed from its name (product, then cast, style, place, master, else style). `clean`, `4k` and `upload` records become part `extra` with the kit's own word in `settings.kitPart`. A record with no file, or marked missing, is a take with status `missing` and no handle. The plan is `readOnly`, its script is confirmed at the import time and every gate is `passed`. The report answers the counts (`mediaRecords`, `takes`, `missingFiles`, `marks`, `slots` by kind, `references`) and the warnings.
 
+### The Storyboard
+
+The **Storyboard** tab (the production plugin's `ui/`) shows the open project's current plan on one screen: the head (the plan, its stages, trust, spend, the gates, the script gate), **the ad to scale**, the filter bar, one row per slot and **one player**. The plugin's page (`src/plugins/production/docs/index.md`) shows it drawn out; here is how it is built.
+
+```text
+ plan.list / plan.get (pages) / check.verdicts (pages) / spend.list      ← the same doors an agent uses
+                │   reads again on plan.changed · check.verdict · spend.changed (one read per burst)
+                ▼
+ storyboardStore.ts   the plan, takes, marks, verdicts, spend; filter, search, selection, folded groups
+                │
+                ▼
+ derive.ts (pure)     rowsOf → groups of rows in script order     stripOf → lanes and bars
+                      countsOf → the filter bar                    chipsOf → a row's checks
+                      partStateOf / stageView (the stage rules)   rowElementEstimate → the budget
+                │
+                ▼
+ windowing.ts         visibleRange: the rows on screen ± 4, from prefix sums of the row heights
+                │
+                ▼
+ StoryboardView       PlanHeader · AdStrip · FilterBar · SlotRow × (≤ 14 mounted) · Player
+ surface.ts           plan.storyboard: ↓↑ slots, →← takes, A approve, R redo + note, P pick, G canvas, / search
+```
+
+- **Rows** (FR-PLN-05): one per slot, in script order (the script's section order, then the slot's `order`), grouped by the playbook's groups. A row carries the words, what is wanted and why, the references with their roles, every take of every part (a badge per take: ✓ a person's approval, ✓T trust's, pick, redo with its note, ✗, "kit …" for an imported kit's decision) and the checks. Its height is fixed by its slot kind: 196 px for a timed kind, 150 px otherwise.
+- **The ad to scale** (FR-PLN-06): a lane per hook section, then ONE Body lane (body, CTA and other sections); inside a lane a track per timed slot kind; a bar per timed slot, from its `start` (else where the previous slot of its track ended) for its `seconds` (else 2 s), coloured by its state. A track is one element: its background is a CSS gradient with a stop per bar.
+- **States**: a part follows the stage rules (C7: the latest mark wins, a clear goes back to the takes); a slot's one state is any redo, else any live run, else its first part not approved, else approved. The filter bar counts one state per slot (a pick counts as "to review") and, beside them, the slots whose take that matters has a FAIL or UNSURE verdict.
+- **Checks**: a chip per verdict of the selected take (else of each part's newest take that arrived); a check the playbook names with no verdict on an arrived take is "–" NOT CHECKED, never a pass. A chip opens its verdict: summary, evidence, what it did not look at.
+- **One player**: one MediaView for the selected take; under it the prompt, model, settings, references used and cost. It yields its video slot to the fullscreen viewer and when the tab is not on show; it drives no clock.
+- **Keys and buttons** (FR-REV-01): the `plan.storyboard` surface binds A, R (a note dialog first), P and G to `plan.approve`, `plan.redo`, `plan.pick` and `plan.showTake` on the selected take, dispatched as the keyboard; the player's buttons send the same commands as the UI. A key whose command is not registered answers null; such a button is disabled. Keys walk only the rows shown.
+- **The budget** (NFR-PERF-03): a 400-slot plan mounts at most 14 rows, and a row draws at most 120 elements — `rowElementEstimate` counts it from the same caps `SlotRow` renders with (four references, four parts, a window of four takes per part, six chips); take numbers and badges are CSS, not elements. The view re-renders when the rows on screen change, never per scroll frame.
+
 ### The checks
 
 A **check** judges one take and answers with a **verdict**: `PASS`, `FAIL`, `UNSURE` or `NOT_CHECKED`, a summary, the evidence, and `notCovered` (what it did not look at). There are four, each version 1:
@@ -176,7 +207,10 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | Archive hides; nothing in the harness deletes a plan, a take, a mark or a record | The owner's rule: never delete user data | A delete command |
 | A person's decision is a person-only command: `agentVisible: false` plus a handler guard that passes only `ui` and `keyboard` | The gateway hides it, and the guard also stops a plugin or a recipe | Hiding it from the gateway alone |
 | The script gate (`gates.brief`) waits from the first moment | A person confirms which script this is before anything is planned or made | Trusting the pasted text |
-| The Storyboard and Knowledge tabs exist from the first step with placeholder bodies | The tab strip, orders and icons are settled once; later steps replace the bodies | Adding a tab together with its full body |
+| The Storyboard and Knowledge tabs are fixed in their manifests (id, title, order, icon) apart from their bodies | The tab strip, orders and icons are settled once; a body can grow without touching them | Adding a tab together with its full body |
+| The Storyboard windows its rows in house: fixed row heights, prefix sums, two binary searches, four rows of overscan (`windowing.ts`) | Every row's height is known from its slot kind, so a 400-slot plan mounts at most 14 rows with no list library | A list dependency for one list; mounting every row |
+| The Storyboard has ONE player (one MediaView for the selected take); its thumbnails are stills | One decoder (I17); a hover clip per 72 px thumbnail would cost decoders and elements in every row | A hover video per thumbnail |
+| The strip has a lane per hook and one Body lane, a track per timed slot kind inside a lane, and each track is one gradient element | Hooks are alternative openings over one shared body; b-rolls over avatar lines must not hide them; one element per bar would break the page's element budget | One lane for the whole ad; one element per bar |
 | A check answers one of four words, and a check that could not run answers NOT CHECKED | A crash, a timeout or a missing worker must never read as PASS (FR-CHK-02) | A boolean pass; a missing check counting as a pass |
 | The thresholds of a check are named parameters measured by calibration, not truths | Calibration shows how many bad examples a check let through, so a number can be changed on evidence | Hard-coding numbers inside the decision |
 | A calibration that checked nothing is kept as `lastAttempt`, never as the accuracy | "0 of N right" from a missing worker would hide a real measurement (or "never measured") | Letting the latest calibration win |
@@ -220,7 +254,9 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | [src/plugins/production/kit/](../../src/plugins/production/kit/) | The kit importer: `readKit.ts` (plugin-fs reader), `importKit.ts` (pure mapping), `commands.ts` (`plan.importKit`). |
 | [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
-| [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
+| [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard tab: `StoryboardView.tsx` (the tab), `PlanHeader.tsx`, `AdStrip.tsx`, `FilterBar.tsx`, `SlotRow.tsx`, `TakeThumb.tsx`, `CheckChips.tsx`, `Player.tsx`, the two dialogs, `storyboard.css`; `storyboardStore.ts` (its state and reads), `derive.ts` (pure: rows, strip, counts, chips, selection, the element budget), `windowing.ts` (pure: `visibleRange`), `actions.ts` (the person's questions before a command), `feed.ts` (the plan feed). |
+| [src/plugins/production/surface.ts](../../src/plugins/production/surface.ts) | The `plan.storyboard` key surface and `armStoryboard` (the surface and the Storyboard's reloads). |
+| [tests/storyboard.test.ts](../../tests/storyboard.test.ts) | The rows, the strip, the windowing, the element budget, the filters and the selection moves. |
 | [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin: `checks/` (the four checks and their registry), `runner.ts` (`judge`, `runBatch`), `calibrate.ts`, `repo.ts` (`broll-verify`), `model.ts`, `io.ts` (the real worker jobs), `commands.ts` (`registerCheckCommands`). |
 | [tests/verify.test.ts](../../tests/verify.test.ts) | The four checks, NOT CHECKED, calibration and the commands, with a fake worker. |
 | [src/plugins/knowledge/](../../src/plugins/knowledge/) | The knowledge store (`repo.ts`), the `knowledge.*` commands, the importers, `scope.ts`, `binding.ts`, the starter pack, the Knowledge tab (`ui/`) and its `knowledge.view` key surface. |
@@ -239,6 +275,9 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - **An agent's `plan.archive` is refused.** It is a person's decision by design (`REJECTED`, "Only a person can archive a plan in the app.").
 - **An imported plan has far more takes than a made one.** Every media record is a take, so 4K copies, cleaned pictures and uploads are takes of part `extra`; filter on `part` before counting picks.
 - **`plan.create` on the project gate.** Plans belong to a project: it answers `NOT_AVAILABLE` until one is open; `plan.playbooks` works everywhere.
+- **A Storyboard thumbnail is only a coloured box.** The card media layer never reads a file from disk as a picture: a take that is only a file (an imported kit's) shows its colour until a picture of it is stored; the player plays the file itself.
+- **A Storyboard key does nothing.** It needs a selected take (↓ selects a slot and its take), its command must be registered, and the plan must not be read-only — an imported kit refuses every mark (a refusal is a toast).
+- **A Storyboard row has fewer takes than the plan.** A part line shows a window of four takes; ‹ › and → ← walk the rest. Every take is in the row's model.
 
 ## Terms for the glossary
 
@@ -264,3 +303,7 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - **Plan repository** — the production plugin's only door to its database.
 - **Write lane** — the queue that runs the plan store's writes one at a time.
 - **Person-only command** — a command hidden from agents and refused for every source but the app's UI and keyboard.
+- **Storyboard** — the tab that shows one plan on one screen: a row per slot, the ad to scale, the checks and one player.
+- **The ad to scale** — the Storyboard's strip: a lane per hook and one Body lane, a bar per timed slot as wide as its seconds, coloured by its state.
+- **Part state** — where one part of one slot stands: nothing yet, in progress, to review, picked, approved or redo.
+- **Windowing** — mounting only the rows on screen and a few around them, so a long list costs the same as a short one.
