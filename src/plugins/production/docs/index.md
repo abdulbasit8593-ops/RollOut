@@ -1,0 +1,116 @@
+---
+name: bcv-plugin-production
+description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab, and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
+---
+
+# Production
+
+## Purpose
+
+An ad is made of many small pieces: the script's lines, the pictures and clips that cover them, several attempts at each, and a person's yes or no on every attempt. The **production** plugin keeps all of that in ONE record per ad, the **plan of record**, so that a person, the Storyboard tab and an agent all read the same truth instead of three copies that drift apart.
+
+What we want from it: every ad follows a written recipe (a **playbook**) that never changes under it, every attempt is stored with what made it, every list answer is complete or says what it left out, and nothing is ever deleted.
+
+How we get it: the shapes live in the shared protocol file `src/kernel/protocol/harness.ts` (pure zod — see the architecture chapter `docs/architecture/19-the-harness.md`); this plugin stores them in its own database `broll-production` through ONE repository (`repo.ts`), and every change goes through a `plan.*` command. A plan keeps a frozen copy of its playbook, so a newer playbook version changes new plans only.
+
+## Words first
+
+- **Plan of record** — the one record of one ad: its script, references, slots, gates, trust switches and the frozen playbook (`Plan`, schema `plan/1`).
+- **Playbook** — the recipe of one ad category, as a file with a version: its stages, its Storyboard groups, its kinds of slot and the parts each kind needs (`Playbook`, schema `playbook/1`).
+- **Pinning** — a plan keeps the playbook version it started with: `plan.playbook = { id, version, frozen }`, where `frozen` is a full copy.
+- **Slot** — one thing the ad needs at one place in the script: one b-roll, one avatar line, one sheet.
+- **Part** — something made for a slot: a start frame, an end frame, a video, an avatar line take (`PART_KINDS`).
+- **Take** — one attempt at a part, stored with what made it: prompt, model, settings, references used, cost and run (`Take`, store `takes`).
+- **Mark** — a decision about a take: pick, approve, redo, reject, clear, note or answer, and who made it (`Mark`, store `marks`).
+- **Reference** — a picture or clip used as an input, with a **role**: cast, product, place, style or master.
+- **Gate** — a point where the work stops until a person says yes; the first one is the **script gate** (`gates.brief`), waiting until a person confirms the script.
+- **Page** — a list answer that says how many exist, how many it returned and how to get the rest (`Page<T>`, `pageOf`).
+- **Person-only** — a command only a person may run in the app: hidden from agents and refused for any source but the UI or the keyboard.
+
+## What it contributes
+
+| Kind | What |
+| --- | --- |
+| Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body lists the project's plans for now; the full Storyboard replaces it. |
+| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive` (table below) |
+| Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
+| Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
+| Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
+
+| Command | Params | Who | What it does |
+| --- | --- | --- | --- |
+| `plan.list` | `includeArchived?` | agents too | the open project's plans, most recently changed first, as summaries; `hiddenArchived` says how many archived plans it left out |
+| `plan.get` | `planId`, `include?`, `offset?`, `limit?` | agents too | one plan, whole; `include: ["takes", "marks"]` adds each as a page (default 100, at most 500) |
+| `plan.playbooks` | — | agents too, also on the project gate | every playbook version, `latest` marking what `plan.create` pins by default |
+| `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text }` | agents too | a new plan pinned to the playbook, its script read into sections and lines, the script gate waiting; returns `{ planId }` |
+| `plan.archive` | `planId`, `archived` | a person only | hides (or shows again) a plan; nothing is deleted |
+
+## How it works
+
+### The plan store
+
+`repo.ts` is the only code that touches `broll-production`. `createPlanRepo({ open, emit, warn })` gives `listPlans(projectId)`, `getPlan(id)`, `putPlan(plan)`, `updatePlan(planId, change)`, `takesOf(planId)`, `putTakes(takes)`, `marksOf(planId)` and `putMarks(marks)`.
+
+```text
+ command ──▶ repo ──▶ write lane (one write at a time, in call order)
+                │          │ parse with the schema (refuse what does not parse)
+                │          │ put into IndexedDB
+                │          │ update the session cache
+                │          └ emit plan.changed { planId, what }
+                └──▶ reads: the session cache (one getAll per store, per session), deep copies
+```
+
+- The database opens on the first command, never in `activate` — a host without IndexedDB still activates, and a command then answers `NOT_AVAILABLE` "The plan store could not be opened." (the next call tries again).
+- Each store is read once per session with `getAll` (the plugin database has no index queries) and kept in memory per plan.
+- Every record is parsed with its schema when read: one that does not parse is reported in the Terminal and skipped — it stays in the store, never deleted. A write that does not parse is refused with `BAD_PARAMS`, so nothing unreadable is ever stored.
+- `putPlan` sets `updatedAt` and bumps `rev` (never below the stored one). `updatePlan(planId, change)` reads, changes and writes inside the write lane, so two commands that change one plan at once never lose each other's change.
+
+### Playbooks and pinning
+
+`playbooks.ts` parses the bundled files once with `PlaybookSchema` and hands every playbook out deep-frozen. `latestPlaybook(id)` is the newest version, `findPlaybook(id, version)` one version, `registerPlaybook(p)` adds one at run time (refused: a file that is not whole — `playbookFaults` lists why — and an id + version that ships with the app). `userPlaybooks()` reads `<appData>/playbooks/*.json` inside the desktop app; a bad file is reported and skipped.
+
+`plan.create` copies the chosen playbook into `plan.playbook.frozen`. A later version of the same playbook is what NEW plans pin; an old plan keeps reading its own copy.
+
+### Reading a script
+
+`script.ts` `parseScriptText(text, source)` turns the script text into sections and lines:
+
+| In the text | Becomes |
+| --- | --- |
+| `Hook 1`, `Hook #2`, `H3`, `Hook:` (the next number) | a hook section `H1`, `H2`, … |
+| `Body` or `B` | the body section `B` |
+| `CTA` | the section `CTA` |
+| no heading at all | one body section `B` |
+| text before the first heading | the section `PRE` (kind `other`) — kept, never taken for spoken words |
+| each sentence (a cut after `.`, `!` or `?` followed by a space) and each line of text | a line `<section>-L01`, `-L02`, … |
+
+A heading may end with `:` or `.` and may carry the section's first words after the `:`. `firstLine` is the first non-empty line of the text. The person confirms the result at the script gate.
+
+## Decisions
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The plugin id is `production` and its namespace is `plan` | The commands read as what they act on (`plan.get`); the database must be `broll-production` because the host only lets a plugin open `broll-<pluginId>…` | A `production.*` namespace |
+| A plan pins its playbook by keeping a whole frozen copy | An old plan reads the same after a new version arrives, or after the file is gone | Storing only the id and version and looking the file up |
+| A playbook version never changes once it exists: a bundled id + version cannot be registered again; a user file may replace a user file of the same version | The pinning promise needs fixed versions; reading the user's folder again must work | Overwriting any version |
+| Every playbook handed out is deep-frozen | A caller that changed one would change every plan created after it | Plain shared objects |
+| The repo reads each store once per session and answers from memory as deep copies | No index queries exist; a caller may change what it got without touching the cache | A `getAll` per call |
+| The repo owns the store for the session: every write goes through it | Its cache is the truth until the next session | Two writers over one store |
+| Writes run in one lane, and read-modify-write is `updatePlan` | Agents dispatch commands in parallel; no change may be lost | Optimistic conflict errors; unserialized writes |
+| `putPlan` bumps `rev` from the stored one when that is higher | `rev` never goes backwards, even for a stale copy | Trusting the caller's `rev` |
+| An unreadable record is reported and skipped, never deleted; an unreadable write is refused | Never delete user data; never store what cannot be read back | Dropping bad records; storing anything |
+| The database opens on the first command; a failed open answers `NOT_AVAILABLE` and is tried again next time | Activation must work without IndexedDB (the core-plugin test host has none) | Opening in `activate` |
+| `plan.list` answers every plan and says how many archived ones it hid (`hiddenArchived`) | A list answer is complete or says what it left out | A silent filter |
+| `plan.get` pages takes and marks with `offset` / `limit` (100 by default, 500 at most) | A big ad has hundreds of takes; the page says how to get the rest | Always answering everything |
+| `plan.archive` is person-only: `agentVisible: false` plus `personOnly(cctx.source, …)`, which passes only `ui` and `keyboard` | Hiding an ad is a person's decision; the guard also stops a plugin or a recipe | Hiding it from agents alone |
+| The script gate is `gates.brief`, waiting from `plan.create` on | A person confirms the script before anything is planned or made | Trusting an agent's paste |
+| The script reader is a small fixed rule, and text before the first heading goes into a `PRE` section of kind `other` | A person confirms the result; no words are lost or mistaken for spoken lines | A clever parser that guesses |
+| The Storyboard body reads through `plan.list` and reads again when the feed moves (`plan.changed`, a project switch) | The tab uses the same door as an agent; activation reads nothing | Reading the repo from the component |
+| The user's playbooks are read only inside the desktop app, in the background, and leave with the plugin | The browser build has no folder; a slow disk never delays activation | Reading them before activation ends |
+| The plugin's Terminal lines carry the tag `production`, which reads under the `app` topic | No new Terminal topic is needed yet | A new topic for one plugin |
+
+## How to extend it
+
+- **A new `plan.*` concern** (approvals, the canvas, generation …): a new file `<concern>Commands.ts` exporting `register<Concern>Commands(ctx, repo)`, called from `activate`; append the names to the manifest's `commands`; add a row per command to `docs/handbook/command-catalog.md` under `plan.*` with `*(plugin: production)*`; change a plan only through `repo.updatePlan` (or `putPlan` on a copy you just read); put a person's decision behind `personOnly` and `agentVisible: false`.
+- **A new playbook**: a JSON file `playbooks/<id>.v<N>.json` added to `BUNDLED_FILES` in `playbooks.ts`, or a file in the user's `<appData>/playbooks/` folder. A changed playbook is the next version number, never an edit of an old one. `playbookFaults` must answer `[]`.
+- **A new record field**: change the schema in `src/kernel/protocol/harness.ts` with a default, so stored records still parse.

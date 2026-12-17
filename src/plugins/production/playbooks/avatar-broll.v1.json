@@ -1,0 +1,68 @@
+{
+  "schema": "playbook/1",
+  "id": "avatar-broll",
+  "version": 1,
+  "label": "AI avatar + b-rolls",
+  "category": "avatar-broll",
+  "description": "An AI avatar says the script line by line, with b-rolls over it. Cast and product sheets first, then one take per avatar line, then a start frame and a video per b-roll, then the cut.",
+  "stages": [
+    { "id": "brief", "label": "Brief", "gate": true },
+    { "id": "plan", "label": "Plan", "gate": true },
+    { "id": "cast", "label": "Cast & product", "gate": true },
+    { "id": "lines", "label": "Avatar lines", "gate": true },
+    { "id": "frames", "label": "Start frames", "gate": true },
+    { "id": "videos", "label": "Videos", "gate": true },
+    { "id": "cut", "label": "Cut", "gate": true },
+    { "id": "deliver", "label": "Deliver", "gate": false }
+  ],
+  "groups": [
+    { "id": "sheets", "label": "Cast & product" },
+    { "id": "lines", "label": "Avatar lines" },
+    { "id": "brolls", "label": "B-rolls" },
+    { "id": "assets", "label": "Other media" }
+  ],
+  "slotKinds": [
+    {
+      "id": "sheet",
+      "label": "Cast & product sheet",
+      "group": "sheets",
+      "parts": [{ "kind": "image", "stage": "cast", "takes": 2, "checks": [], "after": [] }],
+      "roles": { "accepts": ["cast", "product", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": false
+    },
+    {
+      "id": "line",
+      "label": "Avatar line",
+      "group": "lines",
+      "parts": [{ "kind": "line", "stage": "lines", "takes": 1, "checks": ["mediaShape", "lineWords"], "after": [] }],
+      "roles": { "accepts": ["master", "cast"], "requires": [] },
+      "silent": false,
+      "timed": true
+    },
+    {
+      "id": "broll",
+      "label": "B-roll",
+      "group": "brolls",
+      "parts": [
+        { "kind": "frame", "stage": "frames", "takes": 2, "checks": [], "after": [] },
+        { "kind": "video", "stage": "videos", "takes": 1, "checks": ["startFrame", "mediaShape", "noSpeech"], "after": ["frame"] }
+      ],
+      "roles": { "accepts": ["cast", "product", "place", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": true
+    },
+    {
+      "id": "asset",
+      "label": "Other media",
+      "group": "assets",
+      "parts": [{ "kind": "extra", "stage": "plan", "takes": 1, "checks": [], "after": [] }],
+      "roles": { "accepts": [], "requires": [] },
+      "silent": true,
+      "timed": false
+    }
+  ],
+  "prompt": { "maxWords": 60, "forbid": [] },
+  "format": { "aspect": "9:16" },
+  "models": {}
+}

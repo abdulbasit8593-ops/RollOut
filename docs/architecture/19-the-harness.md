@@ -1,0 +1,211 @@
+# 19. The harness: the plan of record, playbooks and the shared protocol
+
+## Purpose
+
+The **harness** is the part of the app that makes an ad under control instead of by hand. An ad needs dozens of small pieces — the script's lines, the pictures and clips that cover them, several attempts at each — and a person's yes or no on every attempt. Without a single record, those pieces live on a canvas, in folders and in chats, an agent and a person each hold their own copy, and nothing says which copy is right. The harness gives every ad ONE record, the **plan of record**, and builds everything else around it: a Storyboard tab that shows it, checks that judge each arriving take, a knowledge store of rules and lessons, a replay provider for demos and tests, approvals and spending that go through a person, and a canvas drawn from the plan.
+
+This chapter describes the base every later part stands on: the **shared protocol** (`src/kernel/protocol/harness.ts`), the four **harness plugins** (`knowledge`, `verify`, `production`, `replay`), the **plan store** and the **playbooks** with their pinning. Each later part adds its own section to this chapter.
+
+What we want from the base:
+
+- one truth per ad: the plan of record, stored once, read by the person, the Storyboard and an agent alike;
+- a fixed recipe per ad: a **playbook** is a file with a version, and a plan keeps the version it started with;
+- every attempt stored with what made it (prompt, model, settings, references, cost, run);
+- list answers that are complete or say exactly what they left out;
+- nothing ever deleted: "archive" hides, an unreadable record is skipped and kept;
+- plugins that never import each other.
+
+How we achieve it: the shapes are pure zod schemas in ONE protocol file that every harness plugin reads; each plugin owns its own data in its own database; the plugins talk to each other only through commands and hub events; the `production` plugin stores plans through one repository; a plan keeps a frozen copy of its playbook.
+
+## Words you need
+
+| Term | Meaning |
+| --- | --- |
+| Harness | The production layer of the app: the plan of record and everything built around it. |
+| Plan of record | The one record of one ad: its script, references, slots, gates, trust switches and the frozen playbook (`Plan`, schema `plan/1`). |
+| Playbook | The recipe of one ad category, as a file with a version: its stages, Storyboard groups, kinds of slot and the parts each kind needs (`Playbook`, schema `playbook/1`). |
+| Pinning | A plan keeps the playbook version it started with, as a full frozen copy in `plan.playbook.frozen`. |
+| Stage | A step of a playbook (brief, plan, start frames, videos, cut, deliver …). A stage with `gate: true` stops the work until a person passes it. |
+| Gate | A point where the work stops until a person says yes. The first is the **script gate** (`gates.brief`): a person confirms the script before anything is planned. |
+| Slot | One thing the ad needs at one place in the script: one b-roll, one avatar line, one cast sheet. |
+| Slot kind | A playbook's type of slot (`broll`, `line`, `sheet`, `asset`): its parts, the reference roles it accepts, whether it is silent and timed. |
+| Part | Something made for a slot: `image`, `frame` (start frame), `end` (end frame), `video`, `line` (an avatar line take), `extra` (`PART_KINDS`). |
+| Take | One attempt at a part, stored with what made it (`Take`). |
+| Mark | A decision about a take — pick, approve, redo, reject, clear, note or answer — and who made it: a person, an agent, trust or an imported kit (`Mark`). |
+| Reference | A picture or clip used as an input, with a **role**: `cast`, `product`, `place`, `style` or `master` (`REF_ROLES`). |
+| Pick and approval | A pick is a suggestion ("take 2 looks best"); an approval is a person's decision. They are different marks. |
+| Check and verdict | A check is a test of a take; its verdict answers `PASS`, `FAIL`, `UNSURE` or `NOT_CHECKED` with its evidence and what it did not look at. |
+| Knowledge record | A fact, a rule or a lesson, with a scope (where it applies) and a binding (what enforces it). |
+| Rule kind | A rule that code enforces, written as code with blanks (`RULE_KINDS`); binding a rule means choosing a kind and filling its blanks. |
+| Page | A list answer that says how many exist, how many it returned and how to get the rest (`Page<T>`). |
+| Plan repository | `repo.ts` in the production plugin: the only code that reads and writes the plan store. |
+| Write lane | The queue in which the repository runs its writes, one at a time, in call order. |
+| Person-only command | A command hidden from agents (`agentVisible: false`) whose handler also refuses every source but the app's UI and keyboard. |
+
+## How it works
+
+### The layers
+
+```text
+                 the person (Storyboard, Knowledge tabs)          an agent (MCP gateway)
+                                   │                                    │
+                                   ▼                                    ▼
+                    ┌────────────── commands (plan.*, knowledge.*, check.*, replay.*) ──────────────┐
+                    │                                                                              │
+        ┌───────────┴──────────┐  ┌──────────────┐  ┌───────────────┐  ┌──────────────┐
+        │ production  (plan)   │  │ knowledge    │  │ verify (check)│  │ replay       │
+        │ broll-production     │  │ broll-know…  │  │ broll-verify  │  │ (settings)   │
+        └───────────┬──────────┘  └──────┬───────┘  └───────┬───────┘  └──────┬───────┘
+                    │      hub events: plan.changed · knowledge.changed · check.verdict
+                    └───────────────┬───────────────────────────────────────────┘
+                                    ▼
+                  src/kernel/protocol/harness.ts — the shapes every one of them reads (pure zod)
+```
+
+The four plugins are core plugins, registered last in `CORE_PLUGINS` (`src/plugins/registerCore.ts`): `knowledge` → `verify` → `production` → `replay`. They never import each other; one asks another for something with `ctx.commands.dispatch`, and learns what happened from a hub event.
+
+| Plugin (folder = id) | Namespace | Tab | Database | Events it emits |
+| --- | --- | --- | --- | --- |
+| `production` | `plan` | `storyboard` "Storyboard", project, order 12, icon `Storyboard` | `broll-production` (`plans`, `takes`, `marks`) | `plan.changed { planId, what }` |
+| `knowledge` | `knowledge` | `knowledge` "Knowledge", global, order 25, icon `Knowledge` | `broll-knowledge` (`records`, `meta`) | `knowledge.changed { ids }` |
+| `verify` | `check` | none | `broll-verify` (`verdicts`, `examples`, `calibrations`) | `check.verdict { planId, takeId, checkId, answer }` |
+| `replay` | `replay` | none (its settings) | none | none |
+
+Today `production` is filled in (the plan store, the playbooks, five commands, the Storyboard's first body); `knowledge` contributes its tab, `verify` and `replay` activate with nothing yet (`replay` declares its three settings). The databases and events of the other three arrive with their parts.
+
+### The shared protocol
+
+`src/kernel/protocol/harness.ts` is pure zod: no DOM, no Tauri, no plugin import (the kernel folder rule, `tests/kernelImports.test.ts`). It holds:
+
+- **the words** — `REF_ROLES`, `PART_KINDS`, `MOTIONS`, `SECTION_KINDS`, `CHECK_ANSWERS`, `MARK_KINDS`, `MARK_BY`, `GATE_STATES`;
+- **playbooks** — `PlaybookPartSchema` (kind, stage, takes per request, the checks every arriving take gets, the parts of the same slot a person must approve first), `SlotKindSchema`, `StageSchema`, `PlaybookSchema`;
+- **the plan of record** — `ScriptSchema` (source, first line, the confirmation time, sections, lines), `ReferenceSchema`, `SlotSchema`, `GateSchema`, `TrustSchema`, `PlanSchema`; `TakeSchema` and `MarkSchema` (each names its `planId`, `slotId` and `part`);
+- **checks** — `VerdictSchema`, `EvidenceSchema`, `CheckExpectSchema`, `CheckSubjectSchema`;
+- **knowledge** — `KnowledgeRecordSchema` with its scope and binding, and `RULE_KINDS`;
+- **pages** — `Page<T>`, `pageSchema(item)` and `pageOf(all, offset, limit, max)`;
+- **helpers** — `acceptsRole(kind, role)` (a required role is an accepted role), `slotKindOf(playbook, id)`, `partSpecOf(playbook, kind, part)`.
+
+Fields that may be missing in an older record carry a `.default()`, so a stored record always parses into the full shape.
+
+### Life of `plan.create`
+
+```text
+plan.create { title, playbookId, version?, provider?, script: { source, text } }
+  1. the bus checks the project is open (availableWhen: projectOpen) and the params (zod)
+  2. the playbook: findPlaybook(id, version) or latestPlaybook(id)   — NOT_FOUND names the known ones
+  3. parseScriptText(text, source) → sections (H1, H2 …, B, CTA) + lines (H1-L01 …) + firstLine
+  4. the plan: playbook { id, version, frozen: a deep copy }, provider (the param, else the playbook's),
+     source { kind: "new" }, gates.brief = { state: "waiting" }, PlanSchema.parse(...)
+  5. repo.putPlan(plan): the write lane → parse → IndexedDB put → the cache → plan.changed { planId, what: "plan" }
+  6. answer { planId }
+```
+
+### The plan store
+
+The repository (`src/plugins/production/repo.ts`, `createPlanRepo`) is the only code that touches `broll-production`:
+
+- **lazy** — the database opens on the first command, never in `activate`; a failed open answers `NOT_AVAILABLE` "The plan store could not be opened." and the next call tries again;
+- **cached** — each store is read once per session with `getAll` (a plugin database has no index queries) and kept in memory per plan; reads answer deep copies;
+- **checked** — every record is parsed with its schema when read; one that does not parse is reported in the Terminal and skipped, and stays in the store; a write that does not parse is refused with `BAD_PARAMS`;
+- **one lane** — writes run one at a time in call order; `updatePlan(planId, change)` reads, changes and writes a plan inside the lane;
+- **announced** — every write emits `plan.changed { planId, what }` once it is stored; the Storyboard reads its list again on it.
+
+### Playbooks and pinning
+
+Two playbooks ship with the app, as JSON files in `src/plugins/production/playbooks/`: `broll-voiceover.v1.json` ("B-rolls over a voice-over", category `broll-only`: stages brief → plan → cast & product → start frames → videos → cut → deliver; slot kinds `sheet`, `broll`, `asset`) and `avatar-broll.v1.json` ("AI avatar + b-rolls", category `avatar-broll`: the same plus an avatar-lines stage and the `line` slot kind). A b-roll's video waits for its start frame (`after: ["frame"]`) and gets the checks `startFrame`, `mediaShape` and `noSpeech`.
+
+```text
+ broll-voiceover v1 ──▶ plan A (frozen copy of v1)
+ broll-voiceover v2 registered (a new stage)
+                      ├─▶ plan A still reads v1's stages — its own copy
+                      └─▶ plan B (created now) pins v2 — the newest
+```
+
+`registerPlaybook` adds a version at run time; the desktop app reads the user's own files from `<appData>/playbooks/*.json` at activation, in the background. A version that ships with the app can never be registered again: a changed playbook is the next version number.
+
+## Decisions
+
+| Decision | Why | What we rejected |
+| --- | --- | --- |
+| The harness shapes are ONE protocol file of pure zod, `src/kernel/protocol/harness.ts` | Every harness plugin and every later task reads the same shapes; the kernel folder rule keeps them free of DOM, Tauri and plugin code | A schema file per plugin; plugins importing each other's types |
+| `harness.ts` is imported by its own path and is not re-exported from the protocol barrel (`src/kernel/protocol/index.ts`) | Its names (`ScopeSchema`, `BindingSchema`, `Page` …) must not collide with the barrel's or with other parallel additions to it | Adding it to the barrel |
+| The harness is four core plugins that talk only through commands and hub events | Each owns its data and can be switched off without breaking the others; the same doors serve a person and an agent | One big harness plugin; direct imports between them |
+| The four are registered after the existing plugins, `replay` last | The provider `replay` registers comes after the existing provider, which stays the active one (the generation kit uses the first registered) | Registering `replay` earlier |
+| A plan pins its playbook as a full frozen copy | An old plan reads the same when a new version arrives or the file is gone; a version is a promise | Storing only the id and version |
+| A playbook is a file with a version, and a version never changes once it exists | A changed recipe must not change a half-made ad | Editing a playbook in place |
+| Fields that older records may lack carry a `.default()` | A stored record parses into the full shape; no migration is needed to add one | Optional fields everywhere; a migration per field |
+| The plan store is read once per session and written through one lane | No index queries exist; agents dispatch in parallel and no change may be lost | A `getAll` per call; unserialized writes |
+| An unreadable record is skipped and kept; an unreadable write is refused | Never delete user data; never store what cannot be read back | Deleting bad records; storing anything |
+| A database opens on first use, never in `activate` | Activation must work on a host with no IndexedDB (the core-plugin test host has none) | Opening during activation |
+| List answers are `Page`s, or say what they left out (`plan.list` answers `hiddenArchived`) | An agent must never mistake a partial answer for the whole | Silent truncation |
+| Archive hides; nothing in the harness deletes a plan, a take, a mark or a record | The owner's rule: never delete user data | A delete command |
+| A person's decision is a person-only command: `agentVisible: false` plus a handler guard that passes only `ui` and `keyboard` | The gateway hides it, and the guard also stops a plugin or a recipe | Hiding it from the gateway alone |
+| The script gate (`gates.brief`) waits from the first moment | A person confirms which script this is before anything is planned or made | Trusting the pasted text |
+| The Storyboard and Knowledge tabs exist from the first step with placeholder bodies | The tab strip, orders and icons are settled once; later steps replace the bodies | Adding a tab together with its full body |
+| `Storyboard` and `Knowledge` are icon names in the host's curated map (Phosphor `FilmStrip` and `Brain`, imported per icon path) | A manifest names an icon as a string; the host resolves it | A raw component in a manifest |
+
+## Rules that must hold
+
+- The harness plugins never import each other; they use `ctx.commands.dispatch` and hub events.
+- `src/kernel/protocol/harness.ts` imports only `zod` and `./media` (`tests/kernelImports.test.ts`).
+- Every write to `broll-production` goes through the plan repository and announces `plan.changed`; read-modify-write goes through `updatePlan`.
+- Nothing is deleted: archive hides; an unreadable record is skipped and stays in the store.
+- A playbook version never changes once it exists; a plan reads only its frozen copy.
+- `activate` never opens a database and never awaits one (`tests/pluginHost.test.ts` activates every core plugin on a host without IndexedDB).
+- A person-only command is `agentVisible: false` AND guarded by `personOnly` in its handler.
+- Nothing provider-specific in the harness plugins (I15, `tests/providerIsolation.test.ts`): they say "the provider", never a provider's name.
+- Every `plan.*` command has a row in `docs/handbook/command-catalog.md` with `*(plugin: production)*` (`tests/commandCatalog.test.ts`).
+
+## Where it lives
+
+| File or folder | What is in it |
+| --- | --- |
+| [src/kernel/protocol/harness.ts](../../src/kernel/protocol/harness.ts) | The shared shapes: words, playbooks, the plan of record, takes, marks, checks, knowledge, rule kinds, pages, helpers. |
+| [src/plugins/production/manifest.ts](../../src/plugins/production/manifest.ts) | The Storyboard tab, the `plan.*` command names, the docs. |
+| [src/plugins/production/index.ts](../../src/plugins/production/index.ts) | `activate`: the repository, the tab, the commands, the feed, the user's playbooks. |
+| [src/plugins/production/repo.ts](../../src/plugins/production/repo.ts) | `createPlanRepo`, `PRODUCTION_DB`, `PRODUCTION_DB_SCHEMA`, `PLAN_CHANGED`, `PlanRepo`. |
+| [src/plugins/production/playbooks.ts](../../src/plugins/production/playbooks.ts) | `bundledPlaybooks`, `allPlaybooks`, `latestPlaybook`, `findPlaybook`, `registerPlaybook`, `playbookFaults`, `userPlaybooks`. |
+| [src/plugins/production/playbooks/](../../src/plugins/production/playbooks/) | The bundled playbook files. |
+| [src/plugins/production/script.ts](../../src/plugins/production/script.ts) | `parseScriptText`, `sentencesOf`. |
+| [src/plugins/production/commands.ts](../../src/plugins/production/commands.ts) | `registerPlanCommands`: `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`. |
+| [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
+| [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
+| [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
+| [src/plugins/knowledge/](../../src/plugins/knowledge/) | The Knowledge tab. |
+| [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin's skeleton. |
+| [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin's skeleton and its three settings. |
+| [tests/harness.protocol.test.ts](../../tests/harness.protocol.test.ts), [tests/playbooks.test.ts](../../tests/playbooks.test.ts), [tests/production.plugin.test.ts](../../tests/production.plugin.test.ts) | The protocol, the playbooks and pinning, the plugins through the real host. |
+
+## Things that trip people up
+
+- **A take written by a second repository does not show.** The repository reads each store once per session; write through the plugin's own repository (every `plan.*` command gets it), or read in a new session.
+- **Changing a playbook throws.** Every playbook handed out is deep-frozen; copy it first (`structuredClone`).
+- **`putPlan` twice on the same object.** Each put answers the stored plan with its new `rev`; write the next change on that answer, or use `updatePlan`.
+- **The plugin, the namespace and the database have three names.** The plugin is `production`, its commands are `plan.*`, its database is `broll-production` (the host only lets a plugin open `broll-<pluginId>…`).
+- **A title line lands in a section called `PRE`.** Text before the first heading of a script that has headings is kept there (kind `other`), never taken for spoken words.
+- **An agent's `plan.archive` is refused.** It is a person's decision by design (`REJECTED`, "Only a person can archive a plan in the app.").
+- **`plan.create` on the project gate.** Plans belong to a project: it answers `NOT_AVAILABLE` until one is open; `plan.playbooks` works everywhere.
+
+## Terms for the glossary
+
+- **Harness** — the production layer of the app: the plan of record and everything built around it.
+- **Plan of record** — the one record of one ad: script, references, slots, gates, trust switches and its frozen playbook.
+- **Playbook** — the recipe of one ad category, a file with a version.
+- **Pinning** — a plan keeps the playbook version it started with, as a frozen copy.
+- **Stage** — a step of a playbook; a gated stage stops the work until a person passes it.
+- **Gate** — a point where the work stops until a person says yes.
+- **Script gate** — the first gate: a person confirms the script before anything is planned.
+- **Slot** — one thing the ad needs at one place in the script.
+- **Slot kind** — a playbook's type of slot, with its parts and the reference roles it accepts.
+- **Part** — something made for a slot: image, start frame, end frame, video, avatar line, extra.
+- **Take** — one attempt at a part, stored with what made it.
+- **Mark** — a decision about a take, and who made it.
+- **Reference role** — what a reference is for: cast, product, place, style or master.
+- **Pick** — an agent's or a person's suggestion of a take; not an approval.
+- **Verdict** — a check's answer about one take, with its evidence.
+- **Knowledge record** — a fact, a rule or a lesson, with a scope and a binding.
+- **Rule kind** — a rule written as code with blanks.
+- **Page** — a list answer that says how many exist, how many it returned and how to get the rest.
+- **Plan repository** — the production plugin's only door to its database.
+- **Write lane** — the queue that runs the plan store's writes one at a time.
+- **Person-only command** — a command hidden from agents and refused for every source but the app's UI and keyboard.

@@ -371,6 +371,18 @@ The Documents tab as commands (every one `undo: none` — the docs store keeps n
 | `theme.list` | — | none | always | yes | Every registered theme (built-in and plugin-contributed) and which one is active. |
 | `theme.set` | `id` | none | always | yes | Apply a registered theme to the whole app (its token map goes onto :root — edges, minimap and timeline repaint too) and remember it across restarts. |
 
+## `plan.*` (the production plugin)
+
+The plan of record of each ad (script → slots → parts → takes). Every write announces `plan.changed { planId, what }`.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `plan.list` *(plugin: production)* | `includeArchived?` | none | projectOpen | yes | The plans of record of the open project, most recently changed first: title, category, the pinned playbook version, whether the script is confirmed, how many slots and references. Archived plans are left out unless includeArchived — the answer says how many it hid (`hiddenArchived`). |
+| `plan.get` *(plugin: production)* | `planId` `include?` `offset?` `limit?` | none | projectOpen | yes | One plan of record, whole: the script, the references, the slots, the gates, the trust switches and the frozen playbook it is pinned to. include: ["takes", "marks"] adds its takes and marks, each as a page (offset / limit; total, returned and next say what is left). |
+| `plan.playbooks` *(plugin: production)* | — | none | always | yes | Every playbook this app knows, each version on its own row (latest = what plan.create pins by default): the ad category, the stages and their gates, the Storyboard groups and the slot kinds with their parts. |
+| `plan.create` *(plugin: production)* | `title` `playbookId` `version?` `provider?` `script` | none | projectOpen | yes | Start the plan of record of one ad in the open project: it pins the playbook version (the newest unless version is given) by keeping a frozen copy, reads the script into sections and lines, and waits at the script gate until a person confirms the script. Returns the new plan's id. |
+| `plan.archive` *(plugin: production)* | `planId` `archived` | none | projectOpen | no | Hide a plan from the plan list (archived: true) or bring it back (archived: false). Nothing is deleted. A person's decision: refused for agents and plugins ("Only a person can archive a plan in the app."). |
+
 ## `plugins.*`
 
 | Command | Params | Undo | Available | Agent | What it does |

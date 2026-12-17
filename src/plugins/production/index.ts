@@ -1,0 +1,54 @@
+/**
+ * Activation of the production plugin (namespace `plan`): the plan of record.
+ * It makes the plan repository over `broll-production` (opened LAZILY, on the
+ * first command — activation never touches IndexedDB), adds the Storyboard
+ * tab, registers the plan.* commands, keeps the tab's feed moving on
+ * `plan.changed` and on a project switch, and — inside the desktop app —
+ * reads the user's own playbooks from `<appData>/playbooks/` in the
+ * background, registered while the plugin lives.
+ */
+import type { Activate } from "../../kernel/plugins/context";
+import { toKernelError } from "../../kernel/protocol/errors";
+import { manifest } from "./manifest";
+import { PLAN_CHANGED, PRODUCTION_DB, PRODUCTION_DB_SCHEMA, createPlanRepo } from "./repo";
+import { registerPlanCommands } from "./commands";
+import { registerPlaybook, userPlaybooks } from "./playbooks";
+import { StoryboardPlaceholder } from "./ui/StoryboardPlaceholder";
+import { usePlanFeed } from "./ui/feed";
+
+export const activate: Activate = (ctx) => {
+  const repo = createPlanRepo({
+    open: () => ctx.databases.open(PRODUCTION_DB, PRODUCTION_DB_SCHEMA),
+    emit: (name, payload) => ctx.events.emit(name, payload),
+    warn: (text, detail) => ctx.log.warn(text, detail),
+  });
+  const tab = manifest.contributes.tabs![0];
+  ctx.tabs.add({ ...tab, component: StoryboardPlaceholder });
+  registerPlanCommands(ctx, repo);
+  const bump = () => usePlanFeed.getState().bump();
+  ctx.events.on(PLAN_CHANGED, bump);
+  ctx.project.onChange(bump);
+
+  let live = true;
+  const userOnes: (() => void)[] = [];
+  void userPlaybooks({ warn: (text, detail) => ctx.log.warn(text, detail) }).then((found) => {
+    for (const p of found) {
+      if (!live) return;
+      try {
+        userOnes.push(registerPlaybook(p));
+        ctx.log.info(`playbook "${p.id}" version ${p.version} read from the playbooks folder`);
+      } catch (e) {
+        const ke = toKernelError(e);
+        ctx.log.warn(`the playbook "${p.id}" version ${p.version} from the playbooks folder is not used: ${ke.message}`, ke.detail);
+      }
+    }
+  });
+
+  ctx.log.debug(`Storyboard tab and ${manifest.contributes.commands!.length} plan commands registered (the plan store opens on first use)`);
+  return () => {
+    live = false;
+    for (const off of userOnes.splice(0)) off();
+  };
+};
+
+export { manifest };

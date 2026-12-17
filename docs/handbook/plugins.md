@@ -35,7 +35,7 @@ src/plugins/<id>/
   … its files (views, store, commands.ts)
 ```
 
-Core plugins are listed in `src/plugins/registerCore.ts` (`CORE_PLUGINS`, in this order: processes → prompts → settings → terminal → docs-hub → studio → library → google-flow-nodes → python-models → sequence-node) and registered by `registerCorePlugins(host)` before boot. `node scripts/scaffold.mjs <id> "<Name>"` stamps a new core plugin's skeleton (manifest, entry, docs page, test).
+Core plugins are listed in `src/plugins/registerCore.ts` (`CORE_PLUGINS`, in this order: processes → prompts → settings → terminal → docs-hub → studio → library → google-flow-nodes → python-models → sequence-node → knowledge → verify → production → replay — the harness plugins last, so the provider `replay` adds registers after the existing one and that one stays the active provider) and registered by `registerCorePlugins(host)` before boot. `node scripts/scaffold.mjs <id> "<Name>"` stamps a new core plugin's skeleton (manifest, entry, docs page, test).
 
 Two switches exist for a core plugin:
 
@@ -150,6 +150,10 @@ The command counts are the length of each manifest's `contributes.commands` arra
 | `google-flow-nodes` (`flow`) | 4 commands (`flow.uploadMedia`, `flow.downloadOptions`, `flow.downloadMedia`, `flow.pickDownload`), 4 settings (`baseUrl`, `projectId`, `concurrency`, `testMode` — dangerous), settings section `google-flow` (titled "Generation engine"), node types `flow.imageGen` / `flow.videoGen` armed through the gen-kit factory | the reference generation provider; nothing provider-specific exists outside its folder (I15) |
 | `python-models` (`py`) | 11 commands (`py.addNode`, `py.setParams`, `py.insertAudioNode`, `py.setAudioProps`, `py.extractAudio`, `py.transcribeVideos`, `py.transcribe`, `py.getTranscript`, `py.transcriptSrt`, `py.exportSrt`, `py.info`), 2 settings (`model`, `separateVocals`), Inspector section `py-audio` (Adjust tab), data types `audio` / `sound` / `transcript`, node types `py.audio`, `py.transcribe` (with an executor), `py.transcript` | the local model nodes, run through the Python worker (see [workers.md](workers.md)) |
 | `sequence-node` (`seq`) | 5 commands (`seq.create`, `seq.new`, `seq.addTo`, `seq.setCurrent`, `seq.pickVideos`), node type `seq.sequence`, data type `sequence`, Inspector preview `sequence-player`, rows in the card menu | a multi-track timeline as a CARD on the canvas; imports the Studio's stores on purpose (the document is the Studio's — one engine) |
+| `knowledge` (`knowledge`) | global tab `knowledge` (icon `Knowledge`) | the one home for facts, rules and lessons; the record store and its commands arrive in a later step (shapes in `src/kernel/protocol/harness.ts`) |
+| `verify` (`check`) | nothing yet | the checks that judge every arriving take; they arrive in a later step |
+| `production` (`plan`) | project tab `storyboard` (icon `Storyboard`), 5 commands (`plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`), database `broll-production`, event `plan.changed`, the bundled playbooks `broll-voiceover` v1 and `avatar-broll` v1 | the plan of record of each ad; a plan pins its playbook version by a frozen copy |
+| `replay` (`replay`) | 3 settings (`sourcePath`, `creditsPerVideo`, `creditsPerImage`) | a generation provider that hands back recorded takes with simulated costs; the provider arrives in a later step |
 
 `src/plugins/gen-kit/` is a LIBRARY folder, not a registered plugin: the `gen.*` commands stay on the core bus and provider plugins register their node types through its factory. Documents and the Canvas are core slices, not plugins: `hostWiring.ts` registers their tabs with `pluginId: "core"` so the top bar renders every tab from one list.
 

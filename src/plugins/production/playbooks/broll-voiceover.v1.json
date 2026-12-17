@@ -1,0 +1,57 @@
+{
+  "schema": "playbook/1",
+  "id": "broll-voiceover",
+  "version": 1,
+  "label": "B-rolls over a voice-over",
+  "category": "broll-only",
+  "description": "No avatar: every second of the ad is a b-roll over the voice. Cast and product sheets first, then a start frame per b-roll, then its video, then the cut.",
+  "stages": [
+    { "id": "brief", "label": "Brief", "gate": true },
+    { "id": "plan", "label": "Plan", "gate": true },
+    { "id": "sheets", "label": "Cast & product", "gate": true },
+    { "id": "frames", "label": "Start frames", "gate": true },
+    { "id": "videos", "label": "Videos", "gate": true },
+    { "id": "cut", "label": "Cut", "gate": true },
+    { "id": "deliver", "label": "Deliver", "gate": false }
+  ],
+  "groups": [
+    { "id": "sheets", "label": "Cast & product" },
+    { "id": "brolls", "label": "B-rolls" },
+    { "id": "assets", "label": "Other media" }
+  ],
+  "slotKinds": [
+    {
+      "id": "sheet",
+      "label": "Cast & product sheet",
+      "group": "sheets",
+      "parts": [{ "kind": "image", "stage": "sheets", "takes": 2, "checks": [], "after": [] }],
+      "roles": { "accepts": ["cast", "product", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": false
+    },
+    {
+      "id": "broll",
+      "label": "B-roll",
+      "group": "brolls",
+      "parts": [
+        { "kind": "frame", "stage": "frames", "takes": 2, "checks": [], "after": [] },
+        { "kind": "video", "stage": "videos", "takes": 1, "checks": ["startFrame", "mediaShape", "noSpeech"], "after": ["frame"] }
+      ],
+      "roles": { "accepts": ["cast", "product", "place", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": true
+    },
+    {
+      "id": "asset",
+      "label": "Other media",
+      "group": "assets",
+      "parts": [{ "kind": "extra", "stage": "plan", "takes": 1, "checks": [], "after": [] }],
+      "roles": { "accepts": [], "requires": [] },
+      "silent": true,
+      "timed": false
+    }
+  ],
+  "prompt": { "maxWords": 60, "forbid": [] },
+  "format": { "aspect": "9:16" },
+  "models": {}
+}
