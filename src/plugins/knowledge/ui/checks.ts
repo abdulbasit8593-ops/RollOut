@@ -9,18 +9,31 @@ export interface CheckRow {
   title: string;
   notCovered: string[];
   accuracy: string;
+  lastTry: string;
 }
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) : typeof v === "string" && v ? [v] : []);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+const ratio = (v: unknown): string => {
+  const o = obj(v);
+  return num(o.right) !== undefined && num(o.total) !== undefined ? `${o.right}/${o.total}` : "?";
+};
 
+/** the verify plugin's Calibration: good / bad are { right, total }; letThrough lists the bad examples the check passed */
 export function accuracyText(a: unknown): string {
   if (typeof a === "string") return a;
   if (!a || typeof a !== "object") return "not measured yet";
-  const o = a as Record<string, unknown>;
-  const pair = (hit: unknown, all: unknown) => (num(hit) !== undefined && num(all) !== undefined ? `${num(hit)}/${num(all)}` : "?");
-  const through = list(o.letThrough ?? o.let_through);
-  return `bad caught ${pair(o.badCaught ?? o.bad_caught, o.badTotal ?? o.bad_total ?? o.bad)} · good passed ${pair(o.goodPassed ?? o.good_passed, o.goodTotal ?? o.good_total ?? o.good)} · let through: ${through.length ? through.join(", ") : "none"}`;
+  const o = obj(a);
+  const through = list(o.letThrough);
+  return `bad caught ${ratio(o.bad)} · good passed ${ratio(o.good)} · unsure ${num(o.unsure) ?? "?"} · not checked ${num(o.notChecked) ?? "?"} · let through: ${through.length ? through.join(", ") : "none"}`;
+}
+
+/** a newer calibration that could not check anything — shown apart, never as the accuracy */
+export function lastTryText(a: unknown): string {
+  if (!a || typeof a !== "object") return "";
+  const o = obj(a);
+  return `last try: ${typeof o.reason === "string" && o.reason ? o.reason : "could not check anything"} (${num(o.notChecked) ?? "?"} not checked)`;
 }
 
 export function checkRows(value: unknown): CheckRow[] {
@@ -28,6 +41,6 @@ export function checkRows(value: unknown): CheckRow[] {
   if (!Array.isArray(checks)) return [];
   return checks.map((c) => {
     const o = (c ?? {}) as Record<string, unknown>;
-    return { id: String(o.id ?? "?"), title: String(o.title ?? o.id ?? "?"), notCovered: list(o.notCovered), accuracy: accuracyText(o.accuracy) };
+    return { id: String(o.id ?? "?"), title: String(o.title ?? o.id ?? "?"), notCovered: list(o.notCovered), accuracy: accuracyText(o.accuracy), lastTry: lastTryText(o.lastAttempt) };
   });
 }
