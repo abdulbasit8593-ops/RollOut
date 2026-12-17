@@ -78,7 +78,7 @@ describe("the frame sampler", () => {
 
 describe("the declared counters (the bench's gate numbers)", () => {
   it("the ONE list names every counter a later gate reads, in a pinned order", () => {
-    expect([...COUNTERS]).toEqual(["storeUpdates", "hubEvents", "saves", "indexBuilds", "patchFlushes", "contentRevs", "posterReads", "rfDimensionChanges", "termNotifies", "mediaQueued"]);
+    expect([...COUNTERS]).toEqual(["storeUpdates", "hubEvents", "saves", "indexBuilds", "patchFlushes", "contentRevs", "posterReads", "rfDimensionChanges", "termNotifies", "mediaQueued", "gradeDraws"]);
     expect(Object.keys(zeroCounters())).toEqual([...COUNTERS]);
     expect(Object.values(zeroCounters()).every((v) => v === 0)).toBe(true);
   });

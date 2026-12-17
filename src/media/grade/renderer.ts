@@ -20,6 +20,7 @@ import { LUT_SIZE } from "./bake";
 import { getLut } from "./lutCache";
 import { hasSpatial, type AdjustParams } from "./schema";
 import { FRAG_LUT, FRAG_SPATIAL, VERT } from "./shaders";
+import { perf } from "../../debug/perf";
 import { noteContextCreated, noteContextLost, noteFrame } from "./gradeStats";
 
 /** the drawing buffer's longest edge — a 4K clip previews at 1080p-class cost; the box is far smaller anyway */
@@ -281,6 +282,9 @@ export class GradeRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  private lastDrawn: GradeSource | null = null;
+  private lastDrawnAt = -1;
+
   /** one frame onto the canvas at w × h (the source's fitted size); false when nothing could be drawn */
   draw(src: GradeSource, w: number, h: number): boolean {
     if (!this.available || !this.grade || w <= 0 || h <= 0) return false;
@@ -296,6 +300,11 @@ export class GradeRenderer {
       return false; // SecurityError: a cross-origin element without CORS cannot be read by WebGL
     }
     this.run(this.grade, w, h, null);
+    // a NEW source frame (another element, or another media time) is one graded frame; a redraw of the same frame is not
+    const at = typeof HTMLVideoElement !== "undefined" && src instanceof HTMLVideoElement ? src.currentTime : 0;
+    if (src !== this.lastDrawn || at !== this.lastDrawnAt) perf.count("gradeDraws");
+    this.lastDrawn = src;
+    this.lastDrawnAt = at;
     noteFrame(performance.now() - t0);
     return true;
   }

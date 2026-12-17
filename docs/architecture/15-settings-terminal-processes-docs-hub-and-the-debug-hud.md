@@ -433,6 +433,7 @@ Commands: `docsHub.search { query, limit? }` (agent-visible: the ids feed `docsH
 | `rfDimensionChanges` | the canvas store's `onNodesChange`, once per card React Flow re-measured |
 | `termNotifies` | `termLog`, once per delivered notification, plus each `useTerminal` UI-state change |
 | `mediaQueued` | the app media scheduler ([mediaWiring.ts](../../src/media/mediaWiring.ts)), once per job it creates |
+| `gradeDraws` | the grade renderer ([renderer.ts](../../src/media/grade/renderer.ts)), once per NEW video frame it draws (a redraw of the same frame does not count); the grading bench reads it |
 
 `perf.count(name, n?)` adds to the per-second value and to a running total that never resets. The HUD, `debug.perf` and the perf bench all read the same list. The bench must read them on a production bundle without importing any app module, so the module installs `window.__bcvPerf` at load in every build: a frozen object with `build`, `counters` (the list), `totals()` and `snapshot()` — numbers only, nothing that can change the app.
 
@@ -443,7 +444,7 @@ Commands: `docsHub.search { query, limit? }` (agent-visible: the ids feed `docsH
 ```text
 fps 158  frame 6.3ms  worst 9.1ms  slow 0  busy 3.0ms  long 0  ▁▁▁▁▁▂▁▁▁▁▁  build PROD   ×
 store/s 0   events/s 2   saves 0   heap 412MB   dom 3120   media 1
-indexBuilds 0  patchFlushes 0  contentRevs 0  posterReads 0  rfDimensionChanges 0  termNotifies 1  mediaQueued 0  media q 0/0
+indexBuilds 0  patchFlushes 0  contentRevs 0  posterReads 0  rfDimensionChanges 0  termNotifies 1  mediaQueued 0  gradeDraws 0  media q 0/0
 nodes 400 · 412e   zoom 60%   ingest 0   peaks 3/12   drag no
 slowest 10s   canvas.loadDoc 31ms   canvasIndex.build 12ms   lod class: cards -> colour tiles 6ms
 ```
