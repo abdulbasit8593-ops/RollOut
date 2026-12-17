@@ -1,0 +1,6 @@
+Hook 1
+This is the first sample hook. It has two sentences.
+Hook 2
+A second sample hook.
+Body
+The sample body line.

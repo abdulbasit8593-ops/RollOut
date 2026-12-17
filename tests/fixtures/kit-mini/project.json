@@ -1,0 +1,27 @@
+{
+ "schema": "project/1",
+ "id": "kitmini",
+ "title": "Kit Mini",
+ "category": "avatar-broll",
+ "brand": "demo",
+ "sections": [
+  {
+   "id": "H1",
+   "label": "Hook 1",
+   "kind": "hook"
+  },
+  {
+   "id": "H2",
+   "label": "Hook 2",
+   "kind": "hook"
+  },
+  {
+   "id": "B1",
+   "label": "Body",
+   "kind": "body"
+  }
+ ],
+ "format": {
+  "aspect": "9:16"
+ }
+}

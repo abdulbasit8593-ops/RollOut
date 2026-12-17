@@ -1,0 +1,50 @@
+{
+ "schema": "marks/1",
+ "marks": {
+  "avatar:Avatar_Sheet:image": {
+   "mark": "approve",
+   "note": "",
+   "media": "00000000-0000-4000-8000-000000000001",
+   "at": "2026-01-02T10:00:00.000Z",
+   "by": "page"
+  },
+  "brolls:H1-B1:frame": {
+   "mark": "approve",
+   "note": "",
+   "media": "00000000-0000-4000-8000-000000000004",
+   "at": "2026-01-02T10:05:00.000Z",
+   "by": "user"
+  },
+  "brolls:H1-B2:frame": {
+   "mark": "redo",
+   "note": "Make the object bigger.",
+   "media": "00000000-0000-4000-8000-000000000007",
+   "at": "2026-01-02T10:10:00.000Z",
+   "by": "page"
+  },
+  "brolls:H1-B2:video": {
+   "mark": "",
+   "note": "",
+   "media": "00000000-0000-4000-8000-000000000010",
+   "at": "2026-01-02T12:00:00.000Z",
+   "by": "page",
+   "was": [
+    {
+     "mark": "approve",
+     "media": "00000000-0000-4000-8000-000000000010",
+     "at": "2026-01-02T11:00:00.000Z",
+     "by": "page"
+    }
+   ]
+  },
+  "brolls:H2-B1:frame": {
+   "mark": "",
+   "note": "",
+   "media": "00000000-0000-4000-8000-000000000011",
+   "at": "2026-01-02T13:00:00.000Z",
+   "by": "agent",
+   "answered": "Remade as asked.",
+   "answered_at": "2026-01-02T13:30:00.000Z"
+  }
+ }
+}

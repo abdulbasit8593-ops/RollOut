@@ -1,0 +1,12 @@
+{
+ "00000000-0000-4000-8000-000000000016": {
+  "line": "H1-L01",
+  "wer": 0,
+  "missing": [],
+  "extra": [],
+  "heard": "this is the first sample hook",
+  "flags": [],
+  "engine": "sample",
+  "at": "2026-01-01T11:00:00.000Z"
+ }
+}

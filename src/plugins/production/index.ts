@@ -12,6 +12,7 @@ import { toKernelError } from "../../kernel/protocol/errors";
 import { manifest } from "./manifest";
 import { PLAN_CHANGED, PRODUCTION_DB, PRODUCTION_DB_SCHEMA, createPlanRepo } from "./repo";
 import { registerPlanCommands } from "./commands";
+import { registerKitCommands } from "./kit/commands";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
 import { StoryboardPlaceholder } from "./ui/StoryboardPlaceholder";
 import { usePlanFeed } from "./ui/feed";
@@ -25,6 +26,7 @@ export const activate: Activate = (ctx) => {
   const tab = manifest.contributes.tabs![0];
   ctx.tabs.add({ ...tab, component: StoryboardPlaceholder });
   registerPlanCommands(ctx, repo);
+  registerKitCommands(ctx, repo);
   const bump = () => usePlanFeed.getState().bump();
   ctx.events.on(PLAN_CHANGED, bump);
   ctx.project.onChange(bump);

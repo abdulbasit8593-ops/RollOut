@@ -15,7 +15,7 @@ export const manifest: PluginManifest = {
   apiVersion: 1,
   contributes: {
     tabs: [{ id: "storyboard", title: "Storyboard", order: 12, scope: "project", icon: "Storyboard" }],
-    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive"],
+    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit"],
     docs: { entry: "docs/index.md", title: "Production" },
   },
 };

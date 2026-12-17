@@ -123,6 +123,22 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 
 `registerPlaybook` adds a version at run time; the desktop app reads the user's own files from `<appData>/playbooks/*.json` at activation, in the background. A version that ships with the app can never be registered again: a changed playbook is the next version number.
 
+### Importing a finished kit
+
+A **kit** is the folder of a finished ad in the project standard `project/1`. `plan.importKit { path }` turns it into a read-only plan: `kit/readKit.ts` reads the files with plugin-fs (only `project.json` and `media.json` are required; a missing one answers `NOT_FOUND` naming the folder), `kit/importKit.ts` (pure, no disk, no store) maps them, and the command stores the plan, its takes and its marks through the one repository.
+
+| Kit file | Becomes |
+| --- | --- |
+| `project.json` | the title, brand, script sections (`hook` / `body` / `other`) and the playbook: `avatar-broll` → `avatar-broll` v1, `broll-only` → `broll-voiceover` v1, anything else → `avatar-broll` v1 with a warning |
+| `plan/plan.json` | the script lines (`lines`, else its `script` text split into sentences), a reference per `@Name` in `refs`, a `sheet` slot per `avatar` entry, a `line` slot per line |
+| `plan/broll/plan_slots.json` | a `broll` slot per entry (words, idea, time, seconds, frame and video prompts, video model, the `RefShot_<ref>` reference as `style`) |
+| `media.json` | a take for EVERY record; an item no slot names becomes an `asset` slot in section `assets` |
+| `review/marks.json` | marks: each key's `was` history oldest first, then the current decision (an emptied one after a history is `clear`), then an `answer` mark for an `answered` text; `page` and `user` are `person`, anything else `kit`; a mark points at the take whose kit media id it names |
+| `review/checks.json` | stored in the take's `kit.check` as it was |
+| `brief/script.txt` | the plan's script source and first line |
+
+A reference's role is guessed from its name (product, then cast, style, place, master, else style). `clean`, `4k` and `upload` records become part `extra` with the kit's own word in `settings.kitPart`. A record with no file, or marked missing, is a take with status `missing` and no handle. The plan is `readOnly`, its script is confirmed at the import time and every gate is `passed`. The report answers the counts (`mediaRecords`, `takes`, `missingFiles`, `marks`, `slots` by kind, `references`) and the warnings.
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -143,6 +159,11 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 | The script gate (`gates.brief`) waits from the first moment | A person confirms which script this is before anything is planned or made | Trusting the pasted text |
 | The Storyboard and Knowledge tabs exist from the first step with placeholder bodies | The tab strip, orders and icons are settled once; later steps replace the bodies | Adding a tab together with its full body |
 | `Storyboard` and `Knowledge` are icon names in the host's curated map (Phosphor `FilmStrip` and `Brain`, imported per icon path) | A manifest names an icon as a string; the host resolves it | A raw component in a manifest |
+| Every media record of an imported kit becomes a take | The kit is the record of what was made; dropping the 4K copies, cleaned pictures and uploads would lose work, and a take that is `extra` costs nothing | Importing only the approved files; a take per slot |
+| A media item that no slot names becomes an `asset` slot | Every take needs a slot to hang on, and the importer must not invent b-roll or line slots it cannot prove | Dropping those records; a hidden "unplaced" bucket |
+| An imported plan is read-only, its script confirmed at import time and every gate passed | A finished kit has already been through every gate; changing it would make the plan disagree with the folder it came from | An editable copy; gates left open |
+| A mark's history is kept as marks (`was` entries first, then the current one) | "The latest mark wins" then reads the same as the kit's own page, and nothing a person decided is lost | Only the current mark |
+| A reference's role is guessed from its name | The kit stores only a name and a path; the guess is a plain rule in one function (`guessRole`) and a person can see it in the plan | Asking, one reference at a time; no role |
 
 ## Rules that must hold
 
@@ -168,12 +189,14 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 | [src/plugins/production/playbooks/](../../src/plugins/production/playbooks/) | The bundled playbook files. |
 | [src/plugins/production/script.ts](../../src/plugins/production/script.ts) | `parseScriptText`, `sentencesOf`. |
 | [src/plugins/production/commands.ts](../../src/plugins/production/commands.ts) | `registerPlanCommands`: `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`. |
+| [src/plugins/production/kit/](../../src/plugins/production/kit/) | The kit importer: `readKit.ts` (plugin-fs reader), `importKit.ts` (pure mapping), `commands.ts` (`plan.importKit`). |
 | [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
 | [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
 | [src/plugins/knowledge/](../../src/plugins/knowledge/) | The Knowledge tab. |
 | [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin's skeleton. |
 | [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin's skeleton and its three settings. |
+| [tests/kitImport.test.ts](../../tests/kitImport.test.ts), [tests/fixtures/kit-mini/](../../tests/fixtures/kit-mini/) | The importer on a small synthetic kit, the real EL WK 41 folder when present, and the command. |
 | [tests/harness.protocol.test.ts](../../tests/harness.protocol.test.ts), [tests/playbooks.test.ts](../../tests/playbooks.test.ts), [tests/production.plugin.test.ts](../../tests/production.plugin.test.ts) | The protocol, the playbooks and pinning, the plugins through the real host. |
 
 ## Things that trip people up
@@ -184,6 +207,7 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 - **The plugin, the namespace and the database have three names.** The plugin is `production`, its commands are `plan.*`, its database is `broll-production` (the host only lets a plugin open `broll-<pluginId>…`).
 - **A title line lands in a section called `PRE`.** Text before the first heading of a script that has headings is kept there (kind `other`), never taken for spoken words.
 - **An agent's `plan.archive` is refused.** It is a person's decision by design (`REJECTED`, "Only a person can archive a plan in the app.").
+- **An imported plan has far more takes than a made one.** Every media record is a take, so 4K copies, cleaned pictures and uploads are takes of part `extra`; filter on `part` before counting picks.
 - **`plan.create` on the project gate.** Plans belong to a project: it answers `NOT_AVAILABLE` until one is open; `plan.playbooks` works everywhere.
 
 ## Terms for the glossary
@@ -197,6 +221,7 @@ Two playbooks ship with the app, as JSON files in `src/plugins/production/playbo
 - **Script gate** — the first gate: a person confirms the script before anything is planned.
 - **Slot** — one thing the ad needs at one place in the script.
 - **Slot kind** — a playbook's type of slot, with its parts and the reference roles it accepts.
+- **Kit** — the folder of a finished ad in the project standard `project/1`; `plan.importKit` reads one.
 - **Part** — something made for a slot: image, start frame, end frame, video, avatar line, extra.
 - **Take** — one attempt at a part, stored with what made it.
 - **Mark** — a decision about a take, and who made it.

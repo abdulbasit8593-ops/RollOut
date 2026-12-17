@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-production
-description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab, and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
+description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab, and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
 ---
 
 # Production
@@ -32,7 +32,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | Kind | What |
 | --- | --- |
 | Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body lists the project's plans for now; the full Storyboard replaces it. |
-| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive` (table below) |
+| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
 | Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
@@ -44,6 +44,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.playbooks` | — | agents too, also on the project gate | every playbook version, `latest` marking what `plan.create` pins by default |
 | `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text }` | agents too | a new plan pinned to the playbook, its script read into sections and lines, the script gate waiting; returns `{ planId }` |
 | `plan.archive` | `planId`, `archived` | a person only | hides (or shows again) a plan; nothing is deleted |
+| `plan.importKit` | `path` | agents too | imports a finished kit folder as a read-only plan; returns `{ planId, report }` |
 
 ## How it works
 
@@ -85,6 +86,24 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | each sentence (a cut after `.`, `!` or `?` followed by a space) and each line of text | a line `<section>-L01`, `-L02`, … |
 
 A heading may end with `:` or `.` and may carry the section's first words after the `:`. `firstLine` is the first non-empty line of the text. The person confirms the result at the script gate.
+
+### Importing a finished kit
+
+A **kit** is the folder of a finished ad in the project standard `project/1` (a `project.json`, a `media.json`, and optionally `plan/plan.json`, `plan/broll/plan_slots.json`, `review/marks.json`, `review/checks.json` and `brief/script.txt`). `plan.importKit { path }` reads it (`kit/readKit.ts`, plugin-fs, read only), maps it (`kit/importKit.ts`, pure) and stores the plan, its takes and its marks.
+
+```text
+ project.json + plan/ ─▶ script, references, slots ─┐
+ media.json (EVERY record) ─▶ one take each ────────┼─▶ read-only plan
+ review/marks.json (+ its "was" history) ─▶ marks ──┘   (every gate passed,
+ review/checks.json ─▶ kept inside the take's `kit`      script confirmed)
+```
+
+- The playbook follows `category`: `avatar-broll` and `broll-only` have their own; anything else is read with `avatar-broll` and the report says so.
+- A reference is every `@Name` of `plan.refs`; its role is guessed from the name (bottle / product / label / pack = product; sheet / owner / avatar / cast / dog / person / woman / man = cast; refshot / shot / scene / style = style; room / kitchen / place / location / set = place; master / start = master; else style).
+- Slots: each avatar picture is a `sheet`, each avatar line a `line`, each b-roll slot a `broll`; a media `item` that no slot names becomes an `asset` slot (the report counts them in one warning).
+- Every media record is a take. `clean`, `4k` and `upload` become part `extra` (the kit's own word stays in `settings.kitPart`); a record with no file, or marked missing, is a take with status `missing` and no handle; the kit's own record and its word check are kept as they were in `take.kit`.
+- A mark key `<section>:<item>:<part>` becomes marks: first its `was` history (oldest first), then the current decision; an emptied decision after a history is a `clear`; an `answered` text is an `answer` mark. `page` and `user` are a person's, any other `by` is the kit's. A mark points at the take whose kit media id it names.
+- The plan is `readOnly`, its script is `confirmedAt` the import time and every gate is `passed`: a finished kit's script is the delivered one.
 
 ## Decisions
 

@@ -1,0 +1,63 @@
+{
+ "schema": "plan/1",
+ "script": {
+  "H1": "This is the first sample hook. It has two sentences.",
+  "H2": "A second sample hook.",
+  "B1": "The sample body line."
+ },
+ "refs": {
+  "@Demo_Bottle": "assets/refs/Demo_Bottle.jpg",
+  "@Cast_Sheet": "assets/refs/Cast_Sheet.jpg",
+  "@RefShot_R01": "assets/refs/shots/RefShot_R01.jpg",
+  "@Kitchen_Room": "assets/refs/Kitchen_Room.jpg",
+  "@Plain_Thing": "assets/refs/Plain_Thing.jpg"
+ },
+ "avatar": [
+  {
+   "id": "Avatar",
+   "name": "The sample avatar",
+   "file": "assets/Avatar_Start.jpg",
+   "aspect": "9:16",
+   "note": "Her start frame."
+  },
+  {
+   "id": "Avatar_Sheet",
+   "name": "Avatar sheet",
+   "file": null,
+   "aspect": "16:9",
+   "note": "A character sheet."
+  }
+ ],
+ "lines": [
+  {
+   "id": "H1-L01",
+   "section": "H1",
+   "lead": "Okay.",
+   "seconds": 4,
+   "frame": "Avatar",
+   "text": "This is the first sample hook.",
+   "note": ""
+  },
+  {
+   "id": "H2-L01",
+   "section": "H2",
+   "lead": "So.",
+   "seconds": 3,
+   "frame": "Avatar",
+   "text": "A second sample hook.",
+   "note": ""
+  },
+  {
+   "id": "B1-L01",
+   "section": "B1",
+   "lead": "Well.",
+   "seconds": 3,
+   "frame": "Avatar",
+   "text": "The sample body line.",
+   "note": ""
+  }
+ ],
+ "broll": {
+  "slots": "plan/broll/plan_slots.json"
+ }
+}
