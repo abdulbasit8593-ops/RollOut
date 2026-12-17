@@ -18,6 +18,9 @@ const SOURCES = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: 
  */
 const TOKENS = /FlowPilot|WIRE_MODEL|flowClient|flowConfig|nano[- ]banana|veo[- ]3|omni[- ]flash|Google Flow/i;
 
+/** The second provider's words (FR-GEN-08): its own folder alone may say them. */
+const FAL_TOKENS = /fal\.ai|queue\.fal\.run|fal-ai\//i;
+
 /** Files ALLOWED to carry provider vocabulary, each for a named reason. */
 const ALLOWED: Record<string, string> = {
   // ---- the provider plugin itself: the whole point of I15 ----
@@ -42,6 +45,14 @@ describe("I15 — provider isolation (the FP1-1 grep gate)", () => {
       .filter(([, src]) => TOKENS.test(src))
       .map(([file]) => file)
       .filter((file) => !(file in ALLOWED));
+    expect(offenders).toEqual([]);
+  });
+
+  it("FR-GEN-08: zero fal references outside src/plugins/fal-provider/", () => {
+    const offenders = Object.entries(SOURCES)
+      .filter(([file]) => !file.startsWith("/src/plugins/fal-provider/"))
+      .filter(([file, src]) => FAL_TOKENS.test(src) && file !== "/tests/providerIsolation.test.ts")
+      .map(([file]) => file);
     expect(offenders).toEqual([]);
   });
 

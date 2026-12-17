@@ -67,7 +67,7 @@ const SCRIPT = { source: "brief.txt", text: "Hook 1:\nYour hair is thinning. It 
 
 describe("the harness plugins on a fresh host", () => {
   it("FR-PLN-01: the four harness plugins activate on a fresh host; the Storyboard and Knowledge tabs exist", async () => {
-    expect(CORE_PLUGINS.map((p) => p.manifest.id).slice(-4)).toEqual(["knowledge", "verify", "production", "replay"]); // C2: after the provider, so it stays the active one
+    expect(CORE_PLUGINS.map((p) => p.manifest.id).slice(-5)).toEqual(["knowledge", "verify", "production", "replay", "fal-provider"]); // C2: after the provider, so it stays the active one
     resetUi();
     resetSurfaces();
     const { bus, host } = makeHost();
