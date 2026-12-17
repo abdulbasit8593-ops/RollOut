@@ -12,7 +12,8 @@
  *     → handler(params, ctx)  — active-command flag set for its synchronous window
  *     → optional result parse (BAD_RESULT)
  *     → command.completed / command.failed event on the hub (the Terminal subscribes to failures)
- *     → action log (ring 200)
+ *     → action log (ring 200) — except a command labelled risk:"read": a read leaves no audit line (no ring entry,
+ *       so no durable-history row and no Terminal "cmd" line); a FAILED read still emits command.failed (a warning)
  *
  * Failures are VALUES (CommandResult ok:false), never throws across the bus.
  * DOM-free, store-free: runs unchanged in Node (vitest) and in the webview.
@@ -201,6 +202,9 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
       const source: CommandSource = opts.source ?? "ui";
       const entry = registry.get(name);
       const spec = entry?.spec;
+      // a read leaves no audit line: the action ring (and so the durable history and the Terminal's "cmd" narration)
+      // keeps the decisions — a person's trust switch, a spend approval, a gate — not the reads that poll for them
+      const isRead = spec?.risk === "read";
       const elapsed = () => Math.round((now() - t0) * 100) / 100;
       // correlation ctx = what the caller passed (a re-dispatching handler passes ITS id as commandId);
       // evCtx = what this command stamps on the events it emits. Hooks are app code: a throwing hook
@@ -224,7 +228,7 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
         const durationMs = elapsed();
         const error = err.toJSON();
         safeEmit("command.failed", { id, name, source, pluginId: opts.pluginId, undo: spec?.undo ?? "none", error, durationMs });
-        actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: false, error, undo: spec?.undo ?? "none", params: summarizeParams(params), ctx });
+        if (!isRead) actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: false, error, undo: spec?.undo ?? "none", params: summarizeParams(params), ctx });
         return { id, ok: false, error, durationMs };
       };
 
@@ -327,7 +331,7 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
       }
       const durationMs = elapsed();
       safeEmit("command.completed", { id, name, source, pluginId: opts.pluginId, undo: spec.undo, durationMs });
-      actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: true, undo: spec.undo, params: summarizeParams(parsed.data), snapshotted: mine.snapshots > 0, ctx });
+      if (!isRead) actionLog.append({ id, name, source, pluginId: opts.pluginId, ts: Date.now(), durationMs, ok: true, undo: spec.undo, params: summarizeParams(parsed.data), snapshotted: mine.snapshots > 0, ctx });
       return value === undefined ? { id, ok: true, durationMs } : { id, ok: true, value, durationMs };
     },
   };

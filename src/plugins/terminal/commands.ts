@@ -121,6 +121,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     ({ limit, offset, level, topic, query }) => {
       const s = useTerminal.getState();

@@ -6,7 +6,9 @@
  *   • the kernel action log → one debug "cmd" line per SUCCESSFUL command
  *     (source, plugin, duration, whether it snapshotted; the bounded params
  *     as the detail). Failures are already narrated by the Terminal service
- *     (its command.failed subscription) — never twice.
+ *     (its command.failed subscription) — never twice. A `risk: "read"`
+ *     command writes no action-log entry, so it has no line here (and no
+ *     HUD span): the narration keeps decisions, not polling.
  *   • the event hub, `*` → one line per event (runs, canvas, ingest, media,
  *     plugins, settings, theme, engine, a plugin's own events), except the
  *     chatter that has its own narrator or fires many times a second

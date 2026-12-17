@@ -78,6 +78,7 @@ export function registerSpendCommands(bus: CommandBus): void {
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     ({ planId }, cctx) => {
       const projectId = cctx.ctx.projectId ?? null;

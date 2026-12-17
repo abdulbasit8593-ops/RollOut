@@ -45,6 +45,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ includeArchived }) => {
       const all = await repo.listPlans(projectOf());
@@ -69,6 +70,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ planId, include, offset, limit }, cctx) => {
       const plan = await planOf(planId, cctx);
@@ -89,6 +91,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     () => {
       const all = allPlaybooks();

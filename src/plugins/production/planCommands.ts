@@ -198,6 +198,7 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async ({ planId }, cctx) => {
       const plan = await planOf(planId, cctx);

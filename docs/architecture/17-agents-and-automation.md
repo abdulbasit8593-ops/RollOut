@@ -27,7 +27,7 @@ The shape of the solution: the desktop app runs a tiny HTTP server on `127.0.0.1
 | guarded tool | A tool that needs an open project; it answers `NO_PROJECT` otherwise. `get_state`, `list_commands`, `describe_command` and `dispatch` are unguarded — `dispatch` applies its own rule: with no project open only a command whose `availableWhen` is `always` runs (`project.list`, `project.create`, `project.enter`). |
 | agent-visible | A command whose spec says `agentVisible: true`. Only these may be dispatched, described or listed by an agent. |
 | source | Who dispatched a command: `ui`, `keyboard`, `agent`, `plugin` or `system`. Stored on every log entry. |
-| action log | The kernel's record of every command the bus ran (name, source, outcome, duration, summarized params). |
+| action log | The kernel's record of every command the bus ran (name, source, outcome, duration, summarized params) — except the reads (`risk: "read"`), which leave no audit line. |
 | ring | A fixed-size list that drops its oldest entry when full. The in-memory action log is a ring of 200. |
 | FIFO | First in, first out — the persisted action log keeps the newest 2000 entries per store and trims the oldest. |
 | debounce | Waiting a short quiet period (500 ms) and then doing one write for everything that piled up. |
@@ -114,7 +114,7 @@ Two more invokes serve Settings: `get_agent_info` returns `{ running, port, toke
 
 ### The fifteen tools
 
-Every tool below is guarded (needs an open project) except `get_state`, `list_commands`, `describe_command` and `dispatch`. `dispatch` is unguarded so that an agent can OPEN a project: with no project open it runs only a command whose `availableWhen` is `always` (`project.list`, `project.create`, `project.enter`, the `system.*` reads) and answers `NO_PROJECT` for the rest — the bridge's blanket guard once refused `dispatch project.enter`, the very command its own advice named. Reads leave no trace in the action log; the three mutating tools go through the bus with `source: "agent"`.
+Every tool below is guarded (needs an open project) except `get_state`, `list_commands`, `describe_command` and `dispatch`. `dispatch` is unguarded so that an agent can OPEN a project: with no project open it runs only a command whose `availableWhen` is `always` (`project.list`, `project.create`, `project.enter`, the `system.*` reads) and answers `NO_PROJECT` for the rest — the bridge's blanket guard once refused `dispatch project.enter`, the very command its own advice named. Reads leave no trace in the action log — the tool reads bypass the bus, and a command labelled `risk: "read"` that an agent dispatches (`plan.get`, `check.verdicts`, `spend.list` …) writes no entry either ([chapter 4](04-the-kernel.md)); the three mutating tools go through the bus with `source: "agent"`.
 
 | Tool | Params | Returns | Errors beyond `NO_PROJECT` |
 | --- | --- | --- | --- |

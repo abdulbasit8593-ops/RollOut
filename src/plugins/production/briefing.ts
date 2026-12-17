@@ -218,6 +218,7 @@ export function registerBriefing(ctx: PluginContext, repo: PlanRepo): () => void
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     ({ planId, stage }, cctx) => briefFor(planId, stage, cctx),
   );

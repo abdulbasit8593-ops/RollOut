@@ -56,6 +56,7 @@ export function registerReplayCommands(ctx: PluginContext, settings: () => Repla
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
+      risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async () => {
       const s = settings();
