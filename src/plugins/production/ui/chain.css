@@ -1,0 +1,11 @@
+/* The Inspector's "From the plan" section (ChainSection.tsx). Tokens only (theming.md): no colour literal here. */
+.plan-chain { display: flex; flex-direction: column; gap: 2px; }
+.plan-chain .meta-facts.plan-chain-facts { margin-top: 6px; }
+.plan-chain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-soft); }
+.plan-chain-list li { display: flex; flex-direction: column; gap: 1px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-well); overflow-wrap: anywhere; }
+.plan-chain-list li small { color: var(--text-muted); font-size: 11px; }
+.plan-chain-list li[data-used] { border-color: var(--border-strong); }
+.plan-chain-check[data-answer="PASS"] { color: var(--ok); }
+.plan-chain-check[data-answer="FAIL"] { color: var(--danger); border-color: var(--danger); }
+.plan-chain-check[data-answer="UNSURE"] { color: var(--warn); }
+.plan-chain-check[data-answer="NOT_CHECKED"] { color: var(--text-muted); border-style: dashed; }

@@ -33,7 +33,7 @@ export const kernel: KernelApi = createKernel({
     canvas: () => {
       const s = canvasStore.getState();
       if (!s.id) return null;
-      return compactGraph(s.nodes, s.edges, { canvasId: s.id, name: s.name, rev: s.rev, viewport: s.viewport }, runRegistry);
+      return compactGraph(s.nodes, s.edges, { canvasId: s.id, name: s.name, rev: s.rev, viewport: s.viewport, ...(s.derivedFrom ? { derivedFrom: s.derivedFrom } : {}) }, runRegistry);
     },
     engineMode: () => getEngineMode(),
     testMode: () => providerRuntime().testMode(),

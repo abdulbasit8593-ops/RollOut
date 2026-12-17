@@ -15,7 +15,9 @@ export const manifest: PluginManifest = {
   apiVersion: 1,
   contributes: {
     tabs: [{ id: "storyboard", title: "Storyboard", order: 12, scope: "project", icon: "Storyboard" }],
-    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit", "plan.approve", "plan.pick", "plan.redo", "plan.clearMark", "plan.setTrust", "plan.requestGate", "plan.passGate", "plan.confirmScript", "plan.stage", "plan.briefing", "plan.propose", "plan.validate", "plan.patch", "plan.generate", "plan.runChecks", "plan.cut"],
+    // the cards the plan drew (data.planId) say why they look the way they do (ui/ChainSection.tsx)
+    inspectorSections: [{ id: "plan-chain", tab: "details", title: "From the plan", order: 2 }],
+    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit", "plan.approve", "plan.pick", "plan.redo", "plan.clearMark", "plan.setTrust", "plan.requestGate", "plan.passGate", "plan.confirmScript", "plan.stage", "plan.briefing", "plan.propose", "plan.validate", "plan.patch", "plan.generate", "plan.runChecks", "plan.cut", "plan.buildCanvas", "plan.showTake", "plan.takeChain"],
     docs: { entry: "docs/index.md", title: "Production" },
   },
 };

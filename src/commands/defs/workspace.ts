@@ -193,13 +193,23 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "workspace.list", title: "List canvases", description: "The canvases of the open project in tab order, plus which one is open.", params: z.object({}), result: WorkspaceListSchema, undo: "none", availableWhen: "projectOpen", agentVisible: true },
+    {
+      name: "workspace.list",
+      title: "List canvases",
+      description: "The canvases of the open project in tab order, plus which one is open. A canvas drawn from a plan carries derivedFrom { planId, section }: it refuses commands that add or remove cards or arrows (change the plan instead).",
+      params: z.object({}),
+      result: WorkspaceListSchema,
+      undo: "none",
+      availableWhen: "projectOpen",
+      agentVisible: true,
+    },
     () => {
       const app = useApp.getState();
       return {
         projectId: useProjects.getState().activeId,
         activeId: app.activeId,
-        canvases: app.canvases.map((c) => ({ id: c.id, name: c.name, updatedAt: Math.max(c.updatedAt, lastSavedAt(c.id) ?? 0) })), // a plain save does not re-render the tab strip (C5): this session's saves are read here
+        // a plain save does not re-render the tab strip (C5): this session's saves are read here; a plan's canvas says so (derivedFrom)
+        canvases: app.canvases.map((c) => ({ id: c.id, name: c.name, updatedAt: Math.max(c.updatedAt, lastSavedAt(c.id) ?? 0), ...(c.derivedFrom ? { derivedFrom: { ...c.derivedFrom } } : {}) })),
       };
     },
   );

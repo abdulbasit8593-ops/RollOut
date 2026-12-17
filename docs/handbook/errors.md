@@ -48,6 +48,7 @@ The Terminal store subscribes to `command.failed` and writes one line per failur
 | workers | `WORKER_GONE`, `TIMEOUT`, `CANCELLED` | `src/kernel/workers/client.ts` |
 | the agent gateway | `NO_PROJECT`, `METHOD_NOT_FOUND`, `TOOL_ERROR`, `FORBIDDEN` | `src/kernel/agent/bridge.ts`, `src/agent/tools.ts` |
 | the Library | `SCAN_CANCELLED`, `UNSUPPORTED_ITEM`, `NOT_READY` | `src/plugins/library/` |
+| the canvas drawn from a plan | `BUSY` (`plan.buildCanvas` / `plan.showTake`: a card on that canvas has a live run, so it is not drawn again — nothing written), `REJECTED` (kept media is never drawn: "This take is kept media, not part of the plan's drawing; it stays in the Storyboard."; a take with no file) | `src/plugins/production/canvas/write.ts`, `src/plugins/production/canvasCommands.ts` |
 | core handlers | see the table in [commands.md](commands.md) | `src/commands/defs/` |
 
 ## The two configuration codes

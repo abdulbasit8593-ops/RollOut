@@ -103,6 +103,7 @@ describe("the node status characterization (grep gate, armed in S4b, strict sinc
       "/src/state/nodeOutcomeSink.ts": { why: "the app sink of the one writer (the store's outcome ledger)" },
       "/src/state/outcomeCarry.ts": { why: "carrySettled: undo / redo keep the current outcome (R8)" },
       "/src/state/canvasStore.ts": { why: "addAssetPlaceholders writes needsProbe: true (spec rule d): a dropped file's card is born with its metadata unread" },
+      "/src/plugins/production/canvas/build.ts": { why: "the plan builder draws a take's or reference's FILE whose picture is not stored yet with needsProbe: true, as a dropped file's card is born: the app's probe reads it and makes its poster (FR-CMP-02)" },
       "/src/state/controller.ts": { why: "the ingest probe's settle PATCHES handed to settleNodeRun(s) (needsProbe deleted, unreadable set) - the one writer writes them" },
       "/src/commands/schemas.ts": { why: "the compact graph's schema (graph.get exposes the outcome, derived)" },
       "/src/navigator/selector.ts": { why: "a NavRow CARRIES the node's lastRun to its status dot (a read, never a write)" },
