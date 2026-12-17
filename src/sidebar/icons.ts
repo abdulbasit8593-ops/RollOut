@@ -13,11 +13,13 @@ import type { IconWeight } from "@phosphor-icons/react/dist/lib/types";
 import { BookBookmarkIcon } from "@phosphor-icons/react/dist/csr/BookBookmark";
 import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
 import { BooksIcon } from "@phosphor-icons/react/dist/csr/Books";
+import { BrainIcon } from "@phosphor-icons/react/dist/csr/Brain";
 import { CloudIcon } from "@phosphor-icons/react/dist/csr/Cloud";
 import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
 import { CursorIcon } from "@phosphor-icons/react/dist/csr/Cursor";
 import { FileTextIcon } from "@phosphor-icons/react/dist/csr/FileText";
 import { FilmSlateIcon } from "@phosphor-icons/react/dist/csr/FilmSlate";
+import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
 import { FolderOpenIcon } from "@phosphor-icons/react/dist/csr/FolderOpen";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { GraphIcon } from "@phosphor-icons/react/dist/csr/Graph";
@@ -55,6 +57,7 @@ const ICONS: Record<string, IconComponent> = {
   FolderOpen: FolderOpenIcon,
   Hand: HandIcon,
   Image: ImageIcon,
+  Knowledge: BrainIcon,
   Layers: StackIcon,
   LibraryBig: BooksIcon,
   ListOrdered: ListNumbersIcon,
@@ -69,6 +72,7 @@ const ICONS: Record<string, IconComponent> = {
   Sparkles: SparkleIcon,
   SquareTerminal: TerminalWindowIcon,
   StickyNote: NoteIcon,
+  Storyboard: FilmStripIcon,
   TextT: TextTIcon,
   Upload: UploadSimpleIcon,
   Video: VideoCameraIcon,

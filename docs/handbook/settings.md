@@ -83,6 +83,9 @@ Declared in `src/state/settingsWiring.ts` under the id `kernel`. Every one is se
 | `google-flow-nodes` | `testMode` | boolean, **dangerous when `false`** | `true` | ON forces the free tier; OFF spends real credits — the confirm word is `SPEND` |
 | `python-models` | `model` | enum `auto` / `large-v3` / `large-v3-turbo` / `medium` / `small` / `base` | `auto` | the default Whisper model for new Transcribe cards (a card's own setting overrides it) |
 | `python-models` | `separateVocals` | enum `auto` / `on` / `off` | `auto` | whether Demucs separates the vocals before transcribing |
+| `replay` | `sourcePath` | string | `""` | the recorded kit folder whose pictures and clips the replay provider hands back; empty = it has nothing to answer with |
+| `replay` | `creditsPerVideo` | number | `10` | what one replayed video counts in the spend records — simulated, nothing is charged |
+| `replay` | `creditsPerImage` | number | `0` | what one replayed picture counts in the spend records — simulated, nothing is charged |
 
 The other core plugins declare no settings. An installed plugin's settings appear on its own card the same way.
 
