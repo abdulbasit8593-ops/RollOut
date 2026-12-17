@@ -248,6 +248,19 @@ function wireModel(appId: string, mode: "image" | "video"): string {
   return effectiveModel(entry?.wireId ?? appId, mode);
 }
 
+/** The app model whose PRICE applies to what this provider really sends for a request (the runtime seam's
+ *  `pricedModel` — the spend gate prices what is sent): the wire string `settingsFor` sends (test mode's cheap tier
+ *  included, via wireModel), mapped back to the catalog entry of that kind that wires to it — the requested entry
+ *  itself when it does. An id the catalog does not list, or a wire string no entry has, answers the id unchanged
+ *  (quoteFor then prices it as not known). Only the QUOTE reads this; the request is untouched. */
+export function pricedModelFor(kind: "image" | "video", appId: string): string {
+  const own = MODELS.find((m) => m.id === appId);
+  if (!own) return appId;
+  const wire = wireModel(appId, kind);
+  if (own.kind === kind && own.wireId === wire) return appId;
+  return MODELS.find((m) => m.kind === kind && m.wireId === wire)?.id ?? appId;
+}
+
 /* --------------------------- the provider proper -------------------------- */
 
 interface FlowPilotSettings {
@@ -601,6 +614,7 @@ export function armGoogleFlowProvider(): () => void {
     testMode: () => getFlowConfig().testMode,
     concurrency: () => getFlowConfig().concurrency,
     spendWord: SPEND_WORD,
+    pricedModel: pricedModelFor, // the quote prices what is sent: in test mode, the cheap tier effectiveModel swaps in
   });
   return () => {
     unregisterGenerationProvider(googleFlowProvider.id);

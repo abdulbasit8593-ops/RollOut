@@ -207,7 +207,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
     const priceOf: PriceOf =
       getEngineMode() === "placeholder"
         ? (_model, n) => ({ amount: 0, unit: "credits", items: `${n} ${kind}${n === 1 ? "" : "s"} (placeholder engine: nothing is sent)`, simulated: true })
-        : (model, n, seconds) => quoteFor(providerId, model, { count: n, ...(seconds !== undefined ? { seconds } : {}) });
+        : (model, n, seconds) => quoteFor(providerId, model, { count: n, kind, ...(seconds !== undefined ? { seconds } : {}) });
     const requests: SlotRequest[] = [];
     for (const slot of chosen) {
       const spec = partSpecOf(pb, slot.kind, part)!;

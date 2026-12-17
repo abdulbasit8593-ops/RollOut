@@ -10,6 +10,7 @@ import { getNodeType } from "../../kernel/registry/nodeTypes";
 import type { PriceQuote } from "../../kernel/protocol/commands";
 import type { ModelEntry } from "./provider";
 import { getGenerationProvider, listGenerationProviders } from "./registry";
+import { providerRuntime } from "./runtime";
 import { generatorTypeId } from "./nodeTypes";
 
 /* ------------------------- agnostic layout tables ------------------------- */
@@ -93,18 +94,41 @@ export function clampDuration(videoModelId: string | undefined, durationSec: num
  * per-second price is asked without the seconds. The model is matched by its exact APP id (an unknown id goes on the
  * wire as it is, so it is never priced as another model). A provider that spends nothing real (`simulated`, the replay
  * provider) gets quotes marked `simulated: true` — a person still approves them, and reads that nothing is spent.
+ *
+ * `kind` is the kind of the request (an image or a video): a model of the OTHER kind — or one the catalog does not
+ * list — does not fit it, and the price is not known (a video request naming a free picture model is never priced 0).
+ * The price is the one of what the provider REALLY sends: the active provider's runtime answers which of its models
+ * that is (`pricedModel` — in test mode its cheap tier; see runtime.ts); only the quote changes, never the request.
  */
-export function quoteFor(providerId: string, modelId: string, o: { count: number; seconds?: number }): PriceQuote {
+export function quoteFor(providerId: string, modelId: string, o: { count: number; seconds?: number; kind?: "image" | "video" }): PriceQuote {
   const provider = getGenerationProvider(providerId);
   const entry = provider?.models.find((m) => m.id === modelId);
   const count = Math.max(0, o.count);
+  const plural = count === 1 ? "" : "s";
   const each = o.seconds !== undefined ? `, ${o.seconds} s${count === 1 ? "" : " each"}` : "";
-  const items = entry ? `${count} ${entry.label} ${entry.kind}${count === 1 ? "" : "s"}${each}` : `${count} request${count === 1 ? "" : "s"} for model "${modelId}"${each}`;
   const simulated = provider?.simulated === true ? { simulated: true } : {};
-  const p = entry?.price;
-  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return { amount: null, unit: "credits", items, ...simulated };
-  if (p.perSecond !== undefined && o.seconds === undefined) return { amount: null, unit: "credits", items, ...simulated };
+  const unknown = (items: string): PriceQuote => ({ amount: null, unit: "credits", items, ...simulated });
+  if (o.kind !== undefined && entry?.kind !== o.kind) {
+    // a model that does not make this kind of media: what would be sent is not what any price says
+    return unknown(entry ? `${count} ${o.kind}${plural} asked of ${entry.label}, a ${entry.kind} model: it does not fit the request` : `${count} ${o.kind}${plural} asked of model "${modelId}", which the provider does not list: it does not fit the request`);
+  }
+  if (!entry) return unknown(`${count} request${plural} for model "${modelId}"${each}`);
+  // price what is SENT: the active provider's own rule names the model it really sends (its test mode's cheap tier)
+  const active = listGenerationProviders()[0]?.id === providerId;
+  const sentId = active ? (providerRuntime().pricedModel?.(entry.kind, modelId) ?? modelId) : modelId;
+  const sent = sentId === entry.id ? entry : provider?.models.find((m) => m.id === sentId && m.kind === entry.kind);
+  const sentAs = sent === entry ? "" : sent ? ` (sent as ${sent.label})` : ` (sent as "${sentId}", which the catalog does not list)`;
+  const items = `${count} ${entry.label} ${entry.kind}${plural}${each}${sentAs}`;
+  const p = sent?.price;
+  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return unknown(items);
+  if (p.perSecond !== undefined && o.seconds === undefined) return unknown(items);
   return { amount: count * ((p.perItem ?? 0) + (p.perSecond ?? 0) * (o.seconds ?? 0)), unit: "credits", items, ...simulated };
+}
+
+/** The kind of a model id in the ACTIVE provider's catalog (undefined = the catalog does not list it) — the writers of a
+ *  generator's model refuse an id of the other kind. */
+export function catalogKindOf(modelId: string): "image" | "video" | undefined {
+  return provider()?.models.find((m) => m.id === modelId)?.kind;
 }
 
 /** Can this generator accept VIDEO files as references right now? (catalog + mode) */

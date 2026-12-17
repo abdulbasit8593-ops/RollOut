@@ -42,10 +42,10 @@ export const ASPECT_VALUES = ["16:9", "4:3", "1:1", "3:4", "9:16"] as const;
 
 export const GenParamsPatchSchema = z
   .strictObject({
-    model: z.string().optional().describe("image model id from the active provider's catalog (nodes.describe lists them; an unknown id runs as the default)"),
+    model: z.string().optional().describe("image model id from the active provider's catalog (nodes.describe lists them); a video model's id is refused (BAD_PARAMS); an id the catalog does not list is priced as not known"),
     aspect: z.enum(ASPECT_VALUES).optional().describe("aspect ratio"),
     batch: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional().describe("results per run"),
-    videoModel: z.string().optional().describe("video model id from the active provider's catalog (nodes.describe lists them; an unknown id runs as the default)"),
+    videoModel: z.string().optional().describe("video model id from the active provider's catalog (nodes.describe lists them); an image model's id is refused (BAD_PARAMS); an id the catalog does not list is priced as not known"),
     mode: z.enum(["frames", "ingredients"]).optional().describe("video reference mode"),
     durationSec: z.number().int().min(1).max(30).optional().describe("clip length in seconds"),
     text: z.string().optional().describe("a text label's text (not a generator's prompt — that is canvas.commitPrompt)"),

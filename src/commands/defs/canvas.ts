@@ -12,7 +12,7 @@ import { ingestFiles, importViaPicker } from "../../state/controller";
 import { copySelection, hasClipboard, pasteGraph } from "../../canvas/clipboard";
 import { getRf } from "../../canvas/rfInstance";
 import { appendedPrompt } from "../../plugins/gen-kit/batchOps";
-import { clampDuration } from "../../plugins/gen-kit/catalog";
+import { catalogKindOf, clampDuration } from "../../plugins/gen-kit/catalog";
 import type { VideoModelId } from "../../types";
 import { reg } from "../define";
 import { verdictFor } from "../../canvas/edgeRules";
@@ -32,6 +32,20 @@ export function requireNodes(ids: string[]): void {
   const have = new Set(nodes().map((n) => n.id));
   const missing = ids.filter((id) => !have.has(id));
   if (missing.length) throw new KernelError("NOT_FOUND", `Unknown node id(s): ${missing.join(", ")}.`, "graph.get lists the node ids.");
+}
+
+/** A generator's model field takes a model of ITS kind: `model` an image model, `videoModel` a video model. An id the
+ *  active catalog lists as the other kind is refused (a free picture model's id on a video generator would quote 0 for
+ *  a paid request); an id the catalog does not list is left to the quote, which prices it as not known. */
+export function requireModelKinds(patch: { model?: string; videoModel?: string }): void {
+  for (const [field, kind] of [["model", "image"], ["videoModel", "video"]] as const) {
+    const id = patch[field];
+    if (id === undefined) continue;
+    const is = catalogKindOf(id);
+    if (is !== undefined && is !== kind) {
+      throw new KernelError("BAD_PARAMS", `"${id}" is ${is === "image" ? "an image" : "a video"} model; ${field} takes ${kind === "image" ? "an image" : "a video"} model.`, `Pass ${kind === "image" ? "an image" : "a video"} model id (nodes.describe lists the provider's models of each kind).`);
+    }
+  }
 }
 
 /** The frame/ingredient commands act on the SELECTED video generators — say so instead of silently doing nothing. */
@@ -366,6 +380,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     },
     ({ nodeIds, patch }) => {
       requireNodes(nodeIds);
+      requireModelKinds(patch); // a model of the other kind never lands on a generator (the quote must price what is sent)
       // a note's text is content (F1): one snapshot when it actually changes on some node; the settings pills never snapshot
       if (patch.text !== undefined && nodeIds.some((id) => (nodes().find((n) => n.id === id)?.data as { text?: unknown } | undefined)?.text !== patch.text)) {
         canvasStore.getState().snapshot();
