@@ -13,11 +13,11 @@
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { MarkSchema, PlanSchema, TakeSchema, pageOf, pageSchema, type Mark, type Page, type Plan, type Take } from "../../kernel/protocol/harness";
+import { MarkSchema, PlanSchema, SECTION_KINDS, TakeSchema, pageOf, pageSchema, type Mark, type Page, type Plan, type Take } from "../../kernel/protocol/harness";
 import { newId } from "../../kernel/protocol/ids";
 import { allPlaybooks, findPlaybook, latestPlaybook } from "./playbooks";
 import type { PlanRepo } from "./repo";
-import { parseScriptText } from "./script";
+import { parseScriptText, scriptFromSections } from "./script";
 import { PlanSummarySchema, PlaybookSummarySchema, planSummary, playbookSummary } from "./summaries";
 import { personOnly } from "./guards";
 import { openProjectOf, planOf as planInProject } from "./planOf";
@@ -106,7 +106,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
     {
       name: "plan.create",
       title: "Create a plan",
-      description: "Start the plan of record of one ad in the open project: it pins the playbook version (the newest unless version is given) by keeping a frozen copy, reads the script into sections and lines, and waits at the script gate until a person confirms the script. Returns the new plan's id.",
+      description: "Start the plan of record of one ad in the open project: it pins the playbook version (the newest unless version is given) by keeping a frozen copy, reads the script into sections and lines (from its text with headings, or from structured sections given as they are), and waits at the script gate until a person confirms the script. Returns the new plan's id.",
       params: z.object({
         title: z.string().min(1).describe("the ad's working title"),
         playbookId: z.string().min(1).describe("which playbook (plan.playbooks lists them)"),
@@ -115,7 +115,19 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
         script: z
           .object({
             source: z.string().min(1).describe("where the script came from: a file name or a document title — shown at the script gate"),
-            text: z.string().describe("the script: headings Hook 1 / H1 / Hook:, Body or B, CTA; a text without headings is all body; one line per sentence"),
+            text: z.string().default("").describe("the script: headings Hook 1 / H1 / Hook:, Body or B, CTA; a text without headings is all body; one line per sentence. Leave it empty when you give sections"),
+            sections: z
+              .array(
+                z.object({
+                  id: z.string().min(1).describe("the section id the slots name (H1, B, P3 …)"),
+                  label: z.string().min(1).describe("the section's name, shown in the Storyboard"),
+                  kind: z.enum(SECTION_KINDS).describe("hook, body, cta or other"),
+                  text: z.string().describe("the section's words, cut into one line per sentence"),
+                }),
+              )
+              .min(1)
+              .optional()
+              .describe("a STRUCTURED script instead of headings in text: the sections as they are (a kit's own ids stay), each with its words; the first spoken sentence is the line a person confirms"),
           })
           .describe("the script the plan starts from; a person confirms it before anything else happens"),
       }),
@@ -132,7 +144,10 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
         throw new KernelError("NOT_FOUND", `No playbook "${playbookId}"${version !== undefined ? ` version ${version}` : ""}.`, `Known playbooks: ${known}. plan.playbooks lists every version.`);
       }
       if (title.trim().length === 0) throw new KernelError("BAD_PARAMS", "The title is empty.", "Give the plan a working title.");
-      if (script.text.trim().length === 0) throw new KernelError("BAD_PARAMS", "The script is empty.", "Pass the script's text in script.text.");
+      const structured = script.sections !== undefined;
+      if (structured ? script.sections!.every((s) => s.text.trim().length === 0) : script.text.trim().length === 0) {
+        throw new KernelError("BAD_PARAMS", "The script is empty.", "Pass the script's text in script.text, or its sections with their words in script.sections.");
+      }
       const at = Date.now();
       const chosenProvider = provider ?? pb.provider;
       const plan = PlanSchema.parse({
@@ -144,7 +159,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
         playbook: { id: pb.id, version: pb.version, frozen: structuredClone(pb) },
         ...(chosenProvider !== undefined ? { provider: chosenProvider } : {}),
         source: { kind: "new", at },
-        script: parseScriptText(script.text, script.source),
+        script: structured ? scriptFromSections(script.sections!, script.source) : parseScriptText(script.text, script.source),
         gates: { brief: { state: "waiting" } },
         createdAt: at,
         updatedAt: at,

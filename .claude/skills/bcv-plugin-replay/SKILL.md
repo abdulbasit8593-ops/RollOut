@@ -37,7 +37,7 @@ How we get it: replay registers a provider with the generation kit like any othe
 | Command | Params | Who | What it does |
 | --- | --- | --- | --- |
 | `replay.status` | — | agents too, also on the project gate | the kit folder and how many items, pictures and clips it recorded; read from disk on every call; no folder = zeros and a note |
-| `replay.newDemoPlan` | — | agents too | a new plan through `plan.create`: titled `Replay · <kit title>`, playbook `broll-voiceover`, provider `replay`, the kit's `brief/script.txt` as the script; returns `{ planId }` |
+| `replay.newDemoPlan` | — | agents too | a new plan through `plan.create`: titled `Replay · <kit title>`, playbook `broll-voiceover`, provider `replay`, the kit's own script — its STRUCTURED script when it has one (`project.json`'s sections with the words `plan/plan.json` keeps per section in `script`), else `brief/script.txt`; returns `{ planId }` |
 | `replay.proposePlan` | `planId` | agents too | the kit's b-roll slots (`plan_slots.json`) proposed through `plan.propose`; returns its `{ ok, faults, stored }`, plus the `slots` as built when they were not stored (fix what the faults name, then `plan.propose`) |
 
 ## How it works
@@ -105,6 +105,7 @@ plan.generate ─▶ transportFor("replay") ─▶ the kit's job loop (runProvid
 | The n-th request for one key answers the n-th recording, cycling | Two takes of a part are two different files, and asking again shows the next one | Always the first take |
 | A recording is a file a request could have made (image, frame, end, video, line); the kit's 4K copies, cleaned pictures and uploads are not | No request makes them, and answering a frame request with a 4K copy would double a take | Indexing every record |
 | The kit is read, never written; the counts and the read kit live in memory for the session | The owner's kit folders are read-only; a demo must leave no trace in them | Writing an index file into the kit |
+| The demo plan's script is the kit's structured script (`project.json` sections + `plan/plan.json` `script`) when there is one, else `brief/script.txt` | A client brief's `script.txt` is notes and links with headings the reader does not know ("Hook 1-"): its first line was a URL and the kit's sections (H1 … P12) did not exist, so the word-for-word check compared nothing; the structured script names the sections the kit's slots use and starts with a spoken line | Parsing `script.txt` harder; asking a person to paste the script |
 | `replay.newDemoPlan` and `replay.proposePlan` go through `plan.create` and `plan.propose`; a refused proposal answers the slots it built | Plugins never import each other; the plan's own checks judge the kit's slots like any proposal — a kit made before a rule may break it (a prompt over the word limit), and the caller fixes that in one round | Writing a plan straight into the plan store; shortening the kit's prompts silently |
 | Its descriptions never name another provider | Nothing provider-specific lives outside that provider's own plugin | Naming the provider it stands in for |
 

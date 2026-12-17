@@ -15,6 +15,10 @@
  *
  * Text before the first heading of a text that has headings (a title, a note) is kept in a section
  * `PRE` of kind `other` — never dropped, never mistaken for spoken words.
+ *
+ * A STRUCTURED script (a kit's own sections, each with its words — `scriptFromSections`) keeps its
+ * sections as given (ids, labels, kinds: an imported kit's P1 … P12 stay P1 … P12) and cuts each
+ * section's words into one line per sentence; its first line is the first spoken sentence.
  */
 import type { z } from "zod";
 import type { ScriptSchema } from "../../kernel/protocol/harness";
@@ -64,6 +68,28 @@ export function sentencesOf(text: string): string[] {
 }
 
 const lineId = (section: string, n: number): string => `${section}-L${String(n).padStart(2, "0")}`;
+
+/** One section of a structured script: its id, label and kind, and its words. */
+export interface ScriptSectionText {
+  id: string;
+  label: string;
+  kind: Section["kind"];
+  text: string;
+}
+
+/** A structured script → the plan's `Script`: the sections as given, one line per sentence (`<section>-L01` …); the first
+ *  line is the first spoken sentence. */
+export function scriptFromSections(parts: readonly ScriptSectionText[], source: string): Script {
+  const sections: Section[] = [];
+  const lines: Line[] = [];
+  for (const p of parts) {
+    if (sections.some((s) => s.id === p.id)) continue; // the first of a repeated id wins
+    sections.push({ id: p.id, label: p.label, kind: p.kind });
+    const sentences = p.text.split(/\r?\n/).map((r) => r.trim()).filter((r) => r.length > 0).flatMap(sentencesOf);
+    sentences.forEach((t, i) => lines.push({ id: lineId(p.id, i + 1), section: p.id, text: t }));
+  }
+  return { source, firstLine: lines[0]?.text ?? "", sections, lines };
+}
 
 export function parseScriptText(text: string, source: string): Script {
   const rows = text.split(/\r?\n/);

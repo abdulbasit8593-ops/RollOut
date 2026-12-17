@@ -55,7 +55,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.list` | `includeArchived?` | agents too | the open project's plans, most recently changed first, as summaries; `hiddenArchived` says how many archived plans it left out |
 | `plan.get` | `planId`, `include?`, `offset?`, `limit?` | agents too | one plan, whole; `include: ["takes", "marks"]` adds each as a page (default 100, at most 500) |
 | `plan.playbooks` | — | agents too, also on the project gate | every playbook version, `latest` marking what `plan.create` pins by default |
-| `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text }` | agents too | a new plan pinned to the playbook, its script read into sections and lines, the script gate waiting; returns `{ planId }` |
+| `plan.create` | `title`, `playbookId`, `version?`, `provider?`, `script: { source, text, sections? }` | agents too | a new plan pinned to the playbook, its script read into sections and lines — from the text's headings, or from structured `sections` (`{ id, label, kind, text }`, kept as given, one line per sentence) — the script gate waiting; returns `{ planId }` |
 | `plan.archive` | `planId`, `archived` | a person only | hides (or shows again) a plan; nothing is deleted |
 | `plan.importKit` | `path` | agents too | imports a finished kit folder as a read-only plan; returns `{ planId, report }` |
 | `plan.approve` | `takeId`, `note?` | a person; an agent only under trust (then `by: "trust"`) | approves a take; an agent without trust gets `FORBIDDEN` |
@@ -141,6 +141,8 @@ Before any check, a read-only import is refused (`REJECTED`, "This plan is a rea
 | each sentence (a cut after `.`, `!` or `?` followed by a space) and each line of text | a line `<section>-L01`, `-L02`, … |
 
 A heading may end with `:` or `.` and may carry the section's first words after the `:`. `firstLine` is the first non-empty line of the text. The person confirms the result at the script gate.
+
+A STRUCTURED script (`plan.create`'s `script.sections`, which the replay demo plan sends from a kit's `project.json` sections and `plan/plan.json` words) skips the headings: `scriptFromSections(sections, source)` keeps each section as given (an imported kit's `P1` … `P12` stay `P1` … `P12`, so the slots' sections exist for the word-for-word check), cuts its words into one line per sentence, and the first spoken sentence is `firstLine`.
 
 ### Importing a finished kit
 

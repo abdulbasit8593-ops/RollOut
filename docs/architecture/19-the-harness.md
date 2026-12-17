@@ -98,10 +98,11 @@ Fields that may be missing in an older record carry a `.default()`, so a stored 
 ### Life of `plan.create`
 
 ```text
-plan.create { title, playbookId, version?, provider?, script: { source, text } }
+plan.create { title, playbookId, version?, provider?, script: { source, text, sections? } }
   1. the bus checks the project is open (availableWhen: projectOpen) and the params (zod)
   2. the playbook: findPlaybook(id, version) or latestPlaybook(id)   — NOT_FOUND names the known ones
   3. parseScriptText(text, source) → sections (H1, H2 …, B, CTA) + lines (H1-L01 …) + firstLine
+     (or, for structured sections, scriptFromSections: the sections as given, one line per sentence)
   4. the plan: playbook { id, version, frozen: a deep copy }, provider (the param, else the playbook's),
      source { kind: "new" }, gates.brief = { state: "waiting" }, PlanSchema.parse(...)
   5. repo.putPlan(plan): the write lane → parse → IndexedDB put → the cache → plan.changed { planId, what: "plan" }
@@ -264,7 +265,7 @@ When a generation run ends, its new takes go to `plan.runChecks` (`checksBridge.
 
 ### Replay: a past ad as the provider
 
-The `replay` plugin registers a generation provider that makes nothing: each request gets the pictures and clips a past ad recorded in its kit folder (the setting `sourcePath`), by the request's item and part (`extras.replay`), else the kit's alias (`existing` in `plan_slots.json`), else the same prompt, else the closest words — the n-th request for one key the n-th recording, cycling. Its two models are priced from the settings (`creditsPerVideo` 10, `creditsPerImage` 0) with the note "simulated: nothing is spent", and the provider is `simulated`, so the spend flow runs with honest words. It is registered `neverActive`: only a plan that names it uses it, and the existing provider stays the active one. `replay.newDemoPlan` starts a plan from the kit's script (through `plan.create`), `replay.proposePlan` proposes the kit's b-roll slots (through `plan.propose`), `replay.status` says what the kit holds. Together they make the owner's demo — a new b-roll ad from script to first cut with no internet and no credits:
+The `replay` plugin registers a generation provider that makes nothing: each request gets the pictures and clips a past ad recorded in its kit folder (the setting `sourcePath`), by the request's item and part (`extras.replay`), else the kit's alias (`existing` in `plan_slots.json`), else the same prompt, else the closest words — the n-th request for one key the n-th recording, cycling. Its two models are priced from the settings (`creditsPerVideo` 10, `creditsPerImage` 0) with the note "simulated: nothing is spent", and the provider is `simulated`, so the spend flow runs with honest words. It is registered `neverActive`: only a plan that names it uses it, and the existing provider stays the active one. `replay.newDemoPlan` starts a plan from the kit's script (through `plan.create`) — its STRUCTURED script when it has one (`project.json`'s sections with the words `plan/plan.json` keeps per section; the sections keep the kit's ids, so the slots' sections exist for the word-for-word check, and the script gate shows a spoken first line), else `brief/script.txt` — `replay.proposePlan` proposes the kit's b-roll slots (through `plan.propose`), `replay.status` says what the kit holds. Together they make the owner's demo — a new b-roll ad from script to first cut with no internet and no credits:
 
 ```text
  replay.newDemoPlan → a person confirms the script → replay.proposePlan → a person passes the plan gate
@@ -334,6 +335,7 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | Archive hides; nothing in the harness deletes a plan, a take, a mark or a record | The owner's rule: never delete user data | A delete command |
 | A person's decision is a person-only command: `agentVisible: false` plus a handler guard that passes only `ui` and `keyboard` | The gateway hides it, and the guard also stops a plugin or a recipe | Hiding it from the gateway alone |
 | The script gate (`gates.brief`) waits from the first moment | A person confirms which script this is before anything is planned or made | Trusting the pasted text |
+| `plan.create` takes a script as text with headings OR as structured sections (`{ id, label, kind, text }`, kept as given); the replay demo plan sends a kit's structured script | A kit's sections (H1 … P12) are what its slots name; a heading parser knows only Hook / Body / CTA, so a kit's own `script.txt` gave one body section and a URL for a first line | A cleverer heading parser; writing the plan straight into the store from the replay plugin |
 | The Storyboard and Knowledge tabs are fixed in their manifests (id, title, order, icon) apart from their bodies | The tab strip, orders and icons are settled once; a body can grow without touching them | Adding a tab together with its full body |
 | The Storyboard windows its rows in house: fixed row heights, prefix sums, two binary searches, four rows of overscan (`windowing.ts`) | Every row's height is known from its slot kind, so a 400-slot plan mounts at most 14 rows with no list library | A list dependency for one list; mounting every row |
 | The Storyboard has ONE player (one MediaView for the selected take); its thumbnails are stills | One decoder (I17); a hover clip per 72 px thumbnail would cost decoders and elements in every row | A hover video per thumbnail |
@@ -407,7 +409,7 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | [tests/verdictSubject.test.ts](../../tests/verdictSubject.test.ts) | The runner keeps the checked file; a verdict on another file never replaces the take's own. |
 | [src/plugins/production/playbooks.ts](../../src/plugins/production/playbooks.ts) | `bundledPlaybooks`, `allPlaybooks`, `latestPlaybook`, `findPlaybook`, `registerPlaybook`, `playbookFaults`, `userPlaybooks`. |
 | [src/plugins/production/playbooks/](../../src/plugins/production/playbooks/) | The bundled playbook files. |
-| [src/plugins/production/script.ts](../../src/plugins/production/script.ts) | `parseScriptText`, `sentencesOf`. |
+| [src/plugins/production/script.ts](../../src/plugins/production/script.ts) | `parseScriptText`, `scriptFromSections`, `sentencesOf`. |
 | [src/plugins/production/commands.ts](../../src/plugins/production/commands.ts) | `registerPlanCommands`: `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`. |
 | [src/plugins/production/kit/](../../src/plugins/production/kit/) | The kit importer: `readKit.ts` (plugin-fs reader), `importKit.ts` (pure mapping), `commands.ts` (`plan.importKit`). |
 | [src/plugins/production/validate.ts](../../src/plugins/production/validate.ts), [planOps.ts](../../src/plugins/production/planOps.ts), [planHistory.ts](../../src/plugins/production/planHistory.ts), [planCommands.ts](../../src/plugins/production/planCommands.ts) | The plan check (pure), the plan edit ops (pure), the undo history `plan`, and `plan.propose` / `plan.validate` / `plan.patch`. |
@@ -458,7 +460,7 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - **An agent's `plan.generate` of frames runs, its videos ask for money.** The replay provider's pictures cost 0 credits by default (`creditsPerImage`), a clip 10 (`creditsPerVideo`): the video request needs an approved amount (`spend.approve` is a person's).
 - **A generated take was never checked.** Only a take with a disk copy is checked, and only the desktop app writes one; the `plan.runChecks` answer's note says how many were left out.
 - **The replay provider is not in the canvas's model picker.** It is never the active provider; only a plan whose provider is `replay` uses it.
-- **`replay.proposePlan` stores nothing.** A kit made before a rule may break it (one prompt over the playbook's 60 words is enough): the proposal is refused whole, the answer names the fault and carries the `slots` as built — fix that slot and hand them to `plan.propose`. A kit's `script.txt` with no recognised headings (`Hook 1:`, `Body`) is read as one body section, so no section's words are checked against the slots.
+- **`replay.proposePlan` stores nothing.** A kit made before a rule may break it (one prompt over the playbook's 60 words is enough): the proposal is refused whole, the answer names the fault and carries the `slots` as built — fix that slot and hand them to `plan.propose`. The demo plan's script comes from the kit's structured script, so its sections are the kit's own and the word-for-word check judges the kit's slots; a kit with only a `script.txt` with no recognised headings (`Hook 1:`, `Body`) is read as one body section, and then no section's words are checked against the slots.
 
 ## Terms for the glossary
 
