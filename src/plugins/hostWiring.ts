@@ -103,9 +103,9 @@ configureExecutorRunner((node, opts) => pluginHost.executeNode(node, opts));
 /** Settings → Plugins can switch CORE plugins off too (FP1-1 smoke fix); the choice persists in `kernel.disabledCorePlugins`. */
 export const corePluginSwitch = createCorePluginSwitch({ host: pluginHost, settings: settingsService });
 
-// the unconverted core tabs — Documents and Canvas, both project-scoped (the Library became a plugin in FP1-6).
+// the unconverted core tabs — Brief (id docs) and Canvas, both project-scoped (the Library became a plugin in FP1-6).
 // The canvas has no component here: the shell keeps it always-mounted-hidden (I9).
-registerTab({ id: "docs", title: "Documents", order: 10, scope: "project", icon: "FileText", component: DocsView, pluginId: "core" });
+registerTab({ id: "docs", title: "Brief", order: 10, scope: "project", icon: "FileText", component: DocsView, pluginId: "core" });
 registerTab({ id: "canvas", title: "Canvas", order: 20, scope: "project", icon: "Workflow", component: null, pluginId: "core" });
 // FP1-6: the Library tab is the Library PLUGIN's contribution now (src/plugins/library — order 20 in its manifest)
 

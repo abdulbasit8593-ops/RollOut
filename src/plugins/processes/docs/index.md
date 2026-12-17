@@ -1,9 +1,11 @@
 ---
 name: bcv-plugin-processes
-description: Explains the Processes tab of B-Roll Canvas — active and recently finished runs with Cancel, the durable per-project History section, the OS-worker table with Kill, the queue / ingest / busy counters, the Media and Terminal cards, the engine chip and the action-log tail — and how it is a plain plugin contribution; use when reading run status, cancelling work, or finding what ran in an earlier session.
+description: Explains the Activity tab (the Processes plugin) of B-Roll Canvas — active and recently finished runs with Cancel, the durable per-project History section, the OS-worker table with Kill, the queue / ingest / busy counters, the Media and Terminal cards, the engine chip and the action-log tail — and how it is a plain plugin contribution; use when reading run status, cancelling work, or finding what ran in an earlier session.
 ---
 
-# Processes
+# Activity
+
+The tab is titled **Activity** (the plugin id and the tab id stay `processes`).
 
 ## Purpose
 

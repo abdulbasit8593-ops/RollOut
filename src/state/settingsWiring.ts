@@ -90,11 +90,18 @@ settingsService.registerSettings("kernel", "B-Roll Canvas", [
     description: "Comma-separated ids of bundled plugins switched off in Settings → Plugins — they register but never activate (their nodes become placeholders on the canvas). Unset = every core plugin runs.",
     default: "",
   },
+  {
+    key: "retiredCorePlugins",
+    type: "string",
+    label: "Retired core plugins",
+    description: "Bookkeeping, leave it alone: ids of core plugins already switched off once by default (the tab plan retires Prompts). It lets a plugin you switch back on stay on at every later start.",
+    default: "",
+  },
 ]);
 
-// the Documents slice's one secret (P7.2.5, env fallback removed in Phase 8/Q3): the OpenRouter key used by "AI structure"
-settingsService.registerSettings("docs", "Documents", [
-  { key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "Used by the Documents tab's AI structuring (openai/gpt-4o-mini through openrouter.ai). Unset: the button toasts where to set it." },
+// the Brief tab's slice's one secret (P7.2.5, env fallback removed in Phase 8/Q3): the OpenRouter key used by "AI structure"
+settingsService.registerSettings("docs", "Brief", [
+  { key: "openrouterApiKey", type: "secret", label: "OpenRouter API key", description: "Used by the Brief tab's AI structuring (openai/gpt-4o-mini through openrouter.ai). Unset: the button toasts where to set it." },
 ]);
 
 /** Boot: read the store. (The provider values are applied by the

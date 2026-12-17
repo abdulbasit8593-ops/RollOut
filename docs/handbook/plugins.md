@@ -41,6 +41,7 @@ Two switches exist for a core plugin:
 
 - `DISABLED_CORE_PLUGINS` (a code-level set, empty by default): a listed plugin registers (Settings shows it as `disabled`) but never activates — its tab, overlay, panel and commands are simply absent.
 - The **Switch off / Switch on** button on each core plugin's card in Settings → Plugins (the user-level switch): `plugins.disable` / `plugins.enable` route a bundled id to `src/plugins/corePluginSwitch.ts`, which flips the host entry and persists the choice in the kernel setting `disabledCorePlugins` (a comma-separated id list). `activatePlugins()` applies the stored list BEFORE activation, so a switched-off plugin never runs. The Settings plugin itself is essential (`ESSENTIAL_CORE_PLUGINS`) and refuses to be switched off — it is the only place a plugin can be switched back on. A switched-off plugin's node types render as I20 placeholders until it is switched back on.
+- **Retired core plugins** (`RETIRED_CORE_PLUGINS` in `corePluginSwitch.ts`, today only `prompts`): at the first boot that knows the id, `applyStored()` adds it to `disabledCorePlugins` and to the marker setting `retiredCorePlugins`. After that the marker keeps the person's choice: switch it on in Settings and it stays on. Nothing is deleted.
 
 Installed plugins (a folder under app data, discovered by `src/kernel/plugins/installed.ts`, enabled behind a per-version consent screen) are covered by [installing-plugins.md](installing-plugins.md) for the user's side and [plugin-author-quickstart.md](plugin-author-quickstart.md) for the author's.
 

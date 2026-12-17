@@ -31,7 +31,7 @@ export function registerViewCommands(bus: CommandBus): void {
     {
       name: "view.set",
       title: "Show tab",
-      description: "Switch the visible tab by id: canvas, docs (Documents), library, prompts, processes (runs, queue, cancel), settings — or a tab a plugin contributed (the registry decides; an unknown id is NOT_FOUND).",
+      description: "Switch the visible tab by id: canvas, docs (Brief), library, prompts, processes (runs, queue, cancel), settings — or a tab a plugin contributed (the registry decides; an unknown id is NOT_FOUND).",
       params: z.object({ view: z.string().describe("tab id (a registered tab: core or plugin)") }),
       undo: "none",
       availableWhen: "projectOpen",

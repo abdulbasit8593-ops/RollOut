@@ -8,11 +8,11 @@ import type { PluginManifest } from "../../kernel/protocol/manifests";
 export const manifest: PluginManifest = {
   id: "processes",
   namespace: "processes",
-  name: "Processes",
+  name: "Activity",
   version: "1.0.0",
   apiVersion: 1,
   contributes: {
-    tabs: [{ id: "processes", title: "Processes", order: 30, scope: "global", icon: "Activity" }],
-    docs: { entry: "docs/index.md", title: "Processes" },
+    tabs: [{ id: "processes", title: "Activity", order: 30, scope: "global", icon: "Activity" }],
+    docs: { entry: "docs/index.md", title: "Activity" },
   },
 };

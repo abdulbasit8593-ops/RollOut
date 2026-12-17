@@ -341,6 +341,8 @@ Every filter is a command so an agent debugging the app has the same view a pers
 
 ### The Processes tab
 
+The plugin keeps the id `processes` but its tab, its name and its Docs Hub page are titled **Activity**; the rest of this chapter says "Processes" for the plugin and its code.
+
 The Processes plugin ([src/plugins/processes/](../../src/plugins/processes/)) contributes one global tab and no commands of its own; every button dispatches a kernel command. `ProcessesView` reads the run registry through one cached snapshot (`useSyncExternalStore` over `snapshot()`, invalidated by `invalidateRuns`, which `activate` subscribes to `run.*` through `ctx.events` — so deactivating the plugin unsubscribes). A tick (`useTick`) refreshes elapsed times and stall detection every second while something is active and every two seconds otherwise (the Media card moves without runs).
 
 ```text
