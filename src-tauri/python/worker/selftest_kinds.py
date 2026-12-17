@@ -190,7 +190,11 @@ try:
     check("loudness: a missing file raises", raises(FileNotFoundError, lambda: run(bw.kind_loudness, {"path": os.path.join(tmp, "nope.wav")})))
     v = run(bw.kind_voice_activity, {"path": wav})
     print("voice:", v)
-    check("voiceActivity: names its engine", v["engine"] in ("silero", "energy"), v["engine"])
+    if importlib.util.find_spec("onnx_asr") is not None:
+        check("voiceActivity: onnx_asr is installed, so the engine is silero (CPU)", v["engine"] == "silero", v["engine"])
+    else:
+        print("SKIP voiceActivity: onnx_asr not importable, silero not asserted")
+        check("voiceActivity: names its engine", v["engine"] in ("silero", "energy"), v["engine"])
     e = bw._energy_speech(bw._decode_mono(wav, 16000, bw.Task("e", "x", {})))
     check("voiceActivity: the energy rule finds both tones", has(e, 0.0, 1.0, 0.2) and has(e, 2.0, 3.0, 0.2) and len(e) == 2, str(e))
 

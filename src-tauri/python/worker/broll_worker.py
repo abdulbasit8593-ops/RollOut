@@ -1266,7 +1266,8 @@ def _silero() -> Any:
         try:
             import onnx_asr  # type: ignore
 
-            _vad_model = onnx_asr.load_vad("silero")
+            # CPU only: a tiny model on the LIGHT lane must not compete with the heavy lane's GPU nor depend on the CUDA arming order
+            _vad_model = onnx_asr.load_vad("silero", providers=["CPUExecutionProvider"])
         except Exception as e:  # noqa: BLE001
             _vad_failed = True
             log("warn", f"Silero VAD did not load ({e}); using the energy rule")
