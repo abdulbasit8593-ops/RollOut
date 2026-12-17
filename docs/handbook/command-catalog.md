@@ -434,6 +434,9 @@ The plan of record of each ad (script → slots → parts → takes). Every writ
 | `plan.confirmScript` *(plugin: production)* | `planId` | none | projectOpen | no | A person confirms the script shown at the script gate: sets `script.confirmedAt` and passes the brief gate. |
 | `plan.stage` *(plugin: production)* | `planId` | none | projectOpen | yes | The stage machine of one plan: the current stage, every stage with its gate state, blockers and trust switch, the script gate's evidence and the part-state counts. |
 | `plan.briefing` *(plugin: production)* | `planId?` `stage?` | none | projectOpen | yes | Everything an agent needs before working on one plan and stage: state, waiting items, budget, rules in scope (active only), what it may not do, what to do next. Lists capped at 50 with the true totals. |
+| `plan.propose` *(plugin: production)* | `planId` `slots` `references?` | none | projectOpen | yes | Hand over the whole set of slots (and optionally the references) for a plan, as data. Every rule is checked first and ALL faults are answered at once; the proposal is stored WHOLE only when no blocking fault is left, otherwise nothing changes. Returns `{ ok, faults, stored }`. Refused for a read-only import (`REJECTED`) and until a person confirms the script (`NOT_READY`). |
+| `plan.validate` *(plugin: production)* | `planId` | none | projectOpen | yes | Check the stored slots and references of a plan against its playbook and the active rules and answer every fault. Changes nothing. Returns `{ ok, faults }`. |
+| `plan.patch` *(plugin: production)* | `planId` `ops` | none | projectOpen | yes | Change a plan with small ops (setSlot, addSlot, removeSlot, moveSlot, setReference, removeReference); the result is checked like a proposal and stored only when valid. One call is one undo step in the Storyboard (history provider `plan`). Returns `{ ok, faults, stored }`. |
 
 ## `plugins.*`
 

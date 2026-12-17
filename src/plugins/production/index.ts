@@ -15,6 +15,7 @@ import { registerPlanCommands } from "./commands";
 import { registerKitCommands } from "./kit/commands";
 import { registerReviewCommands } from "./review";
 import { registerBriefing } from "./briefing";
+import { registerPlanEditCommands } from "./planCommands";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
 import { StoryboardPlaceholder } from "./ui/StoryboardPlaceholder";
 import { usePlanFeed } from "./ui/feed";
@@ -31,6 +32,7 @@ export const activate: Activate = (ctx) => {
   registerKitCommands(ctx, repo);
   registerReviewCommands(ctx, repo);
   const offBriefing = registerBriefing(ctx, repo);
+  const offPlanEdit = registerPlanEditCommands(ctx, repo);
   const bump = () => usePlanFeed.getState().bump();
   ctx.events.on(PLAN_CHANGED, bump);
   ctx.project.onChange(bump);
@@ -54,6 +56,7 @@ export const activate: Activate = (ctx) => {
   return () => {
     live = false;
     offBriefing();
+    offPlanEdit();
     for (const off of userOnes.splice(0)) off();
   };
 };

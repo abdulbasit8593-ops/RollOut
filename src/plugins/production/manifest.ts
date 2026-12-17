@@ -15,7 +15,7 @@ export const manifest: PluginManifest = {
   apiVersion: 1,
   contributes: {
     tabs: [{ id: "storyboard", title: "Storyboard", order: 12, scope: "project", icon: "Storyboard" }],
-    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit", "plan.approve", "plan.pick", "plan.redo", "plan.clearMark", "plan.setTrust", "plan.requestGate", "plan.passGate", "plan.confirmScript", "plan.stage", "plan.briefing"],
+    commands: ["plan.list", "plan.get", "plan.playbooks", "plan.create", "plan.archive", "plan.importKit", "plan.approve", "plan.pick", "plan.redo", "plan.clearMark", "plan.setTrust", "plan.requestGate", "plan.passGate", "plan.confirmScript", "plan.stage", "plan.briefing", "plan.propose", "plan.validate", "plan.patch"],
     docs: { entry: "docs/index.md", title: "Production" },
   },
 };

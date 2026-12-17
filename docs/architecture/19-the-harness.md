@@ -158,6 +158,27 @@ A check is a pure decision over what the Python worker measured (`compareImages`
 
 **Known examples** test the checks: an `approved` take expects PASS, a `seeded` clip (the worker plants a black stretch, a freeze or a cut) or a `flagged` one (an imported kit marked it) expects FAIL, and a clip paired with another clip's start frame expects `startFrame` to FAIL. `check.calibrate` runs one check over its examples and stores how many good and bad it got right, how many it was unsure of or could not check, and the bad ones it let through. `check.list` shows that as the check's accuracy; no calibration means "never measured". Evidence pictures go to `<appData>/verify/evidence/`, seeded clips to `<appData>/verify/examples/`.
 
+### Checking a proposed plan
+
+An agent proposes a plan as data: `plan.propose` hands over the whole set of slots (and references), `plan.patch` changes it with small ops (`planOps.ts`: `setSlot`, `addSlot`, `removeSlot`, `moveSlot`, `setReference`, `removeReference`; `order` is renumbered from 1 after every op). `validate.ts` (`validatePlan`, pure) judges the result against the plan's script, its FROZEN playbook and the ACTIVE knowledge rules (`knowledge.rulesFor`, asked with the plan's project, brand, category and provider) and answers EVERY fault at once, so a proposal can be fixed in one round.
+
+| Fault | When | Blocks |
+| --- | --- | --- |
+| `UNKNOWN_SLOT_KIND` | the slot's kind is not a slot kind of the pinned playbook | yes |
+| `DUPLICATE_SLOT_ID` | two slots share an id | yes |
+| `UNKNOWN_REFERENCE` | a slot names a reference the plan does not have | yes |
+| `ROLE_NOT_ACCEPTED` | a slot's reference has a role its kind does not accept | yes |
+| `ROLE_MISSING` | a role the kind requires, or an active `slot.requiresRole` rule asks for, is absent | yes |
+| `PRODUCT_WITHOUT_REFERENCE` | the product is on screen and no reference has the role product | yes |
+| `CHANGE_WITHOUT_END_FRAME` | motion is `change` and there is no end frame prompt, or the kind makes no end frame | yes |
+| `PROMPT_TOO_LONG` | a prompt is over the playbook's `maxWords` or an active `prompt.maxWords` rule | yes |
+| `PROMPT_FORBIDDEN_WORD` | a prompt holds a word (whole word, any case) the playbook or an active `prompt.forbids` rule forbids | yes |
+| `SCRIPT_MISMATCH` | the words of a section's timed slots, joined in order, are not the section's script word for word (case, punctuation and apostrophes do not count); `detail` names the section, the word index and five words each side | yes |
+| `SAME_IDEA_TWICE` | two neighbouring slots have the same idea | no |
+| `KNOWLEDGE_OFF` | the knowledge plugin is off, so only the playbook was checked | no |
+
+A section without any timed slot is skipped. The answer is `{ ok, faults, stored }`: `ok` is false only when a blocking fault is left, and the plan is stored only when `ok` is true. Before any check, a read-only import is refused (`REJECTED`) and so is a plan whose script no person has confirmed (`NOT_READY`, "Waiting for a person to confirm the script: …"). The check and the write happen inside the repository's write lane, against the plan as it is at that moment. Each stored edit is one step of the in-memory undo history "plan" (50 deep, `planHistory.ts`), owned by the Storyboard tab.
+
 ### Knowledge
 
 The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` (stores `records`, `meta`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope; `knowledge.stats` says how many active rules have only guidance. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
@@ -198,6 +219,10 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | A dropped knowledge record is kept, with status `dropped` | The owner's rule: never delete user data | A delete command |
 | Only the brief and plan gates block generation; later gates are checkpoints with blockers | The script and the plan are what everything is made from; later gates record a person's yes | Every gate blocking the next stage |
 | Trust is per stage and an agent's pick is never an approval without it | A person's yes stays a person's; one trusted phase must not trust the money phases | A plan-wide switch; agents approving and being flagged later |
+| A proposal is stored whole or not at all, and the answer lists every fault | An agent fixes a plan in one round; a half-stored plan would make the Storyboard and the next check disagree | Storing the valid slots and refusing the rest; answering the first fault only |
+| Warnings (`SAME_IDEA_TWICE`, `KNOWLEDGE_OFF`) never block | Advice must not stop work; a missing knowledge plugin is a fact to say, not a reason to refuse | Treating every fault as blocking |
+| The script check compares words, not text: lower case, apostrophes dropped, other marks as spaces | Slots may cut a sentence anywhere; only the words must come back in order | Comparing raw strings; comparing sentence by sentence |
+| Undo of plan edits is an in-memory history (50 deep) behind the provider id `plan`, owned by the Storyboard tab | The plan is stored; undo is a session's convenience, like the Studio's | Persisting history; a snapshot per field |
 
 ## Rules that must hold
 
@@ -224,6 +249,8 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | [src/plugins/production/script.ts](../../src/plugins/production/script.ts) | `parseScriptText`, `sentencesOf`. |
 | [src/plugins/production/commands.ts](../../src/plugins/production/commands.ts) | `registerPlanCommands`: `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`. |
 | [src/plugins/production/kit/](../../src/plugins/production/kit/) | The kit importer: `readKit.ts` (plugin-fs reader), `importKit.ts` (pure mapping), `commands.ts` (`plan.importKit`). |
+| [src/plugins/production/validate.ts](../../src/plugins/production/validate.ts), [planOps.ts](../../src/plugins/production/planOps.ts), [planHistory.ts](../../src/plugins/production/planHistory.ts), [planCommands.ts](../../src/plugins/production/planCommands.ts) | The plan check (pure), the plan edit ops (pure), the undo history `plan`, and `plan.propose` / `plan.validate` / `plan.patch`. |
+| [tests/validate.test.ts](../../tests/validate.test.ts) | One test per blocking fault, the commands, the gates and undo. |
 | [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
 | [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
