@@ -24,7 +24,7 @@ import { probeCache } from "../kernel/media/probeCache";
 import { createMediaScheduler, type MediaScheduler, type SchedulerDeps } from "../kernel/media/scheduler";
 import { clocks, type ReadClock } from "../kernel/media/playClock";
 import { getStorage } from "../storage/storage";
-import { toMediaSrc } from "../platform/platform";
+import { isTauri, toMediaSrc } from "../platform/platform";
 import { canvasStore } from "../state/canvasStore";
 import { useApp } from "../state/appStore";
 import { isGestureActive } from "../canvas/useGestures";
@@ -39,11 +39,15 @@ import { gradedJobPrefix, makeThumbHandler, pictureHandler, pictureJobKey, type 
 import { createThumbBackfill, type BackfillDeps, type ScreenSize } from "./jobs/backfill";
 import { gradedHandler, type GradedJobDeps } from "./jobs/gradedJob";
 import { posterRepairHandler, type PosterRepairDeps } from "./jobs/repairJob";
+import { filePictureHandler, type FilePictureDeps } from "./jobs/filePictureJob";
 import { appPeaksJobDeps, peaksBytesHandler, peaksDecodeHandler, peaksHandler, peaksWorkerHandler, refreshPeaksOf, retryDeferredPeaks, deferredPeaks } from "./jobs/peaksJob";
 import { onGradedEvicted, peekGradedPoster, putGraded, releaseGraded, renderGradedUrl } from "./grade/thumbs";
 import { THUMB_PREFIX } from "../kernel/media/pictureKeys";
 import { storeThumb } from "./pictures";
 import { repairVideoPoster } from "./repairPoster";
+import { probeAndPoster } from "./probe";
+import { storePicture } from "./pictures";
+import { term } from "../plugins/terminal/store";
 
 // readMany: ONE blob-store read for a batch; a host adapter without getMany reads key by key
 configureUrlCache({
@@ -200,6 +204,16 @@ export const appPosterRepairDeps: PosterRepairDeps = {
   repair: (p) => repairVideoPoster(p),
 };
 
+/** the file picture job in the app: the asset protocol (Tauri only), the one probe, THE picture writer */
+export const appFilePictureDeps: FilePictureDeps = {
+  available: () => isTauri,
+  srcOf: (path) => toMediaSrc(path),
+  probe: (src, kind) => probeAndPoster(src, kind),
+  has: async (key) => (await getStorage().hasKeys?.([key]))?.[0] ?? (await getStorage().getPoster(key)) !== null,
+  store: storePicture,
+  log: (m) => term.debug("media", m),
+};
+
 /**
  * The scheduler results a replaced URL makes stale (pure): a replaced source key (a poster primed with
  * `replace`) → its poster-tier picture and every graded result of it; a replaced thumbnail → the thumb-tier
@@ -232,7 +246,7 @@ function registerPeaks(): (() => void)[] {
 
 /**
  * Register the media jobs on THE scheduler (picture, makeThumb, graded,
- * posterRepair, the peaks jobs), keep its results honest (media.urlReplaced, graded
+ * posterRepair, filePicture, the peaks jobs), keep its results honest (media.urlReplaced, graded
  * evictions) and arm the thumbnail back-fill (canvas.opened /
  * studio.poolChanged → an idle scan). Once per app; a second call returns the
  * same disposer.
@@ -244,6 +258,7 @@ export function armMediaJobs(): () => void {
     mediaScheduler.register(makeThumbHandler(appPictureJobDeps)),
     mediaScheduler.register(gradedHandler(appGradedJobDeps)),
     mediaScheduler.register(posterRepairHandler(appPosterRepairDeps)),
+    mediaScheduler.register(filePictureHandler(appFilePictureDeps)),
     ...registerPeaks(),
     // a URL the cache replaced (and revoked) must not be handed out again: the next need reads the new one
     eventHub.on("media.urlReplaced", (e) => {
