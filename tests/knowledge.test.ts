@@ -19,7 +19,7 @@ import { resetSurfaces } from "../src/kernel/registry/surfaces";
 import { KnowledgeRecordSchema, type KnowledgeRecord, type Page } from "../src/kernel/protocol/harness";
 import * as knowledge from "../src/plugins/knowledge";
 import { setKnowledgeFileReader } from "../src/plugins/knowledge/files";
-import { parseLessonsMarkdown, parseRulesJson } from "../src/plugins/knowledge/importers";
+import { parseLessonsMarkdown, parseRulesJson, scopeFromLine } from "../src/plugins/knowledge/importers";
 import { inScope } from "../src/plugins/knowledge/scope";
 import { knowledgeBindings } from "../src/plugins/knowledge/surfaces";
 import { useKnowledgeUi } from "../src/plugins/knowledge/ui/store";
@@ -151,6 +151,17 @@ describe("FR-KNW: the knowledge store", () => {
       ["NOTE-004", { level: "global" }, "guidance"],
     ]);
     expect(parseRulesJson(FIX("rules-mini.json"), "r.json")).toHaveLength(5);
+  });
+
+  it("FR-KNW-03: a level word joined to another word (brand-neutral, project-wide) names no level", () => {
+    expect(scopeFromLine("brand-neutral, any ad")).toEqual({ level: "global" });
+    expect(scopeFromLine("project-wide.")).toEqual({ level: "global" });
+    expect(scopeFromLine("Products and props")).toEqual({ level: "global" }); // a longer word is not the level word
+    // the level word followed by whitespace, a colon or the end of the line still names it
+    expect(scopeFromLine("brand Acme Water, all ads")).toEqual({ level: "brand", target: "Acme Water, all ads" });
+    expect(scopeFromLine("Category: b-roll ads")).toEqual({ level: "category", target: "b-roll ads" });
+    expect(scopeFromLine("product")).toEqual({ level: "product" });
+    expect(scopeFromLine("  model\tsome model")).toEqual({ level: "model", target: "some model" });
   });
 
   it("FR-KNW-03: only a person accepts", async () => {
