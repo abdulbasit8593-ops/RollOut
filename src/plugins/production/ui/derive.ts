@@ -25,7 +25,7 @@ import { PART_KINDS, slotKindOf, type CheckAnswer, type Mark, type PartKind, typ
 // ── words ────────────────────────────────────────────────────────────────
 
 import { PART_STATES, partStateOf, stageView, type PartState, type StageViewResult } from "../stages";
-import { verdictOfTake } from "../verdicts";
+import { expectsOf, verdictOfTake } from "../verdicts";
 export { PART_STATES, partStateOf, stageView };
 export type { PartState };
 
@@ -186,12 +186,15 @@ function badgeOf(m: Mark): TakeBadge {
 }
 
 /** the latest verdict per (take, check); verdicts on known examples are not takes', and a verdict on another file than
- *  the take's own copy never stands for it (verdicts.ts) */
-function latestVerdicts(verdicts: readonly Verdict[] | null, takes: readonly Take[]): Map<string, Map<string, Verdict>> {
+ *  the take's own copy, or judged against other expectations than the plan's for it today, never stands for it
+ *  (verdicts.ts) */
+function latestVerdicts(plan: Plan, verdicts: readonly Verdict[] | null, takes: readonly Take[], marks: readonly Mark[]): Map<string, Map<string, Verdict>> {
   const out = new Map<string, Map<string, Verdict>>();
+  if (!verdicts?.length) return out;
   const takeById = new Map(takes.map((t) => [t.id, t]));
-  for (const v of verdicts ?? []) {
-    if (v.exampleId || !verdictOfTake(v, takeById.get(v.takeId))) continue;
+  const expected = expectsOf(plan, takes, marks);
+  for (const v of verdicts) {
+    if (v.exampleId || !verdictOfTake(v, takeById.get(v.takeId), expected.get(v.takeId))) continue;
     let m = out.get(v.takeId);
     if (!m) out.set(v.takeId, (m = new Map()));
     const prev = m.get(v.checkId);
@@ -325,7 +328,7 @@ export function buildRows(plan: Plan, takes: readonly Take[], marks: readonly Ma
   const rank = new Map(sectionList.map((s, i) => [s.id, i]));
   const sections = new Map(sectionList.map((s) => [s.id, { id: s.id, label: s.label, kind: s.kind as string }]));
   const idx = indexBySlot(takes, marks);
-  const v = latestVerdicts(verdicts, takes);
+  const v = latestVerdicts(plan, verdicts, takes, marks);
   const groups: RowGroup[] = pb.groups.map((g) => ({ id: g.id, label: g.label, rows: [] }));
   const byId = new Map(groups.map((g) => [g.id, g]));
   for (const slot of [...plan.slots].sort(byScript(rank, sectionList.length))) {

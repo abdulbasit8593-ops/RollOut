@@ -3,6 +3,9 @@
  * filed under a take's id may be about another file. The verify runner writes the subject's path into every verdict
  * (`subjectPath`), and the production readers — the Storyboard's rows and chips, the take's chain — never let a check
  * of another file stand for the take: a hand-built subject can no longer turn the take's honest FAIL into a PASS.
+ * A verdict also keeps the expectations it was judged against (`subjectExpect`), and stands for the take only while
+ * they are what the plan expects of that take today (`subjectsFor`): forged expectations on the take's OWN file can
+ * no longer turn its honest FAIL into a PASS either (NFR-HON-01).
  */
 import { describe, expect, it } from "vitest";
 import { KernelError } from "../src/kernel/protocol/errors";
@@ -12,6 +15,8 @@ import { runBatch } from "../src/plugins/verify/runner";
 import { latestPlaybook } from "../src/plugins/production/playbooks";
 import { buildRows } from "../src/plugins/production/ui/derive";
 import { takeChain } from "../src/plugins/production/chain";
+import { subjectsFor } from "../src/plugins/production/checksBridge";
+import type { CheckIO } from "../src/plugins/verify/checks";
 
 const pb = latestPlaybook("broll-voiceover")!;
 const plan: Plan = PlanSchema.parse({
@@ -79,5 +84,46 @@ describe("a verdict keeps the file it checked", () => {
     // a take with no copy on disk has no file of its own: every verdict that names a file is about another one
     const noDisk: Take = { ...take, diskPath: undefined };
     expect(buildRows(plan, [noDisk], [], [honest, forged]).flatMap((g) => g.rows)[0]!.parts.find((p) => p.part === "video")!.takes[0]!.verdicts).toEqual([]);
+  });
+
+  it("NFR-HON-01: a check run with forged expectations on the take's own file never replaces its verdict", async () => {
+    // what the plan expects of the take today: the subject plan.runChecks sends
+    const [own] = subjectsFor(plan, [take], []);
+    expect(own).toMatchObject({ takeId: take.id, path: OWN, expect: { aspect: "9:16", seconds: 4 } });
+    // the file is a landscape clip of 4 s: against the plan's 9:16 it FAILs
+    const scan = { durationSec: 4, width: 1920, height: 1080, fps: 25, sampled: 12, black: [], frozen: [], meanLuma: 0.4, hasAudio: false };
+    const io = { scanVideo: async () => scan } as unknown as CheckIO;
+    const stored: Verdict[] = [];
+    let at = 100;
+    const deps = (getIO: () => Promise<CheckIO>) => ({ start: fakeRun, getIO, putVerdicts: async (v: Verdict[]) => void stored.push(...v), emit: () => {}, warn: () => {}, now: () => at++ });
+    await runBatch(deps(async () => io), [own!], ["mediaShape"]).done;
+
+    // an agent hands check.run the take's OWN path with forged expectations: a landscape aspect (PASS), no length (UNSURE),
+    // and a run that cannot read the file (NOT_CHECKED) — each newer than the honest FAIL
+    const forged = (expect: CheckSubject["expect"]): CheckSubject => ({ ...own!, expect });
+    await runBatch(deps(async () => io), [forged({ ...own!.expect, aspect: "16:9" }), forged({ aspect: "16:9" })], ["mediaShape"]).done;
+    await runBatch(
+      deps(async () => {
+        throw new KernelError("WORKER_UNAVAILABLE", "no worker in the test");
+      }),
+      [forged({ ...own!.expect, seconds: 99 })],
+      ["mediaShape"],
+    ).done;
+    expect(stored.map((v) => v.answer)).toEqual(["FAIL", "PASS", "UNSURE", "NOT_CHECKED"]);
+    // every verdict keeps the file AND the expectations it was judged against
+    expect(stored.map((v) => v.subjectPath)).toEqual([OWN, OWN, OWN, OWN]);
+    expect(stored.map((v) => v.subjectExpect)).toEqual([own!.expect, { ...own!.expect, aspect: "16:9" }, { aspect: "16:9" }, { ...own!.expect, seconds: 99 }]);
+
+    // the Storyboard: the take's cell shows its honest FAIL, and the row is flagged
+    const cellOf = (verdicts: Verdict[]) => buildRows(plan, [take], [], verdicts).flatMap((g) => g.rows).find((r) => r.id === "B-001")!;
+    const row = cellOf(stored);
+    expect(row.parts.find((p) => p.part === "video")!.takes[0]!.verdicts.map((v) => [v.id, v.answer])).toEqual([[stored[0]!.id, "FAIL"]]);
+    expect(row.flags).toBe(1);
+    // the take's chain (and so plan.takeChain): the check that ran is the FAIL
+    expect(takeChain({ plan, take, takes: [take], marks: [], verdicts: stored, rules: [], checksKnown: ["mediaShape"] }).checksRan).toEqual([{ checkId: "mediaShape", answer: "FAIL", summary: stored[0]!.summary }]);
+    // the forged verdicts stay stored (nothing is deleted); an honest re-run is the newest verdict that stands
+    expect(stored).toHaveLength(4);
+    await runBatch(deps(async () => ({ scanVideo: async () => ({ ...scan, width: 1080, height: 1920 }) }) as unknown as CheckIO), [own!], ["mediaShape"]).done;
+    expect(cellOf(stored).parts.find((p) => p.part === "video")!.takes[0]!.verdicts.map((v) => [v.id, v.answer])).toEqual([[stored[4]!.id, "PASS"]]);
   });
 });

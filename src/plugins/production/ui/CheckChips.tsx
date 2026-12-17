@@ -14,7 +14,7 @@ import type { CheckAnswer, Take, Verdict } from "../../../kernel/protocol/harnes
 import { useMediaUrl } from "../../../media/useMediaUrl";
 import { chipsOf, PART_LABEL, ROW_TEMPLATE, type Selection, type SlotRow } from "./derive";
 import { closePopover, openPopover, useStoryboard } from "./storyboardStore";
-import { verdictOfTake } from "../verdicts";
+import { expectsOf, verdictOfTake, type TakeExpect } from "../verdicts";
 
 export const ANSWER_GLYPH: Record<CheckAnswer, string> = { PASS: "✓", FAIL: "✗", UNSURE: "?", NOT_CHECKED: "–" };
 export const ANSWER_WORD: Record<CheckAnswer, string> = { PASS: "passed", FAIL: "failed", UNSURE: "unsure", NOT_CHECKED: "not checked" };
@@ -62,10 +62,11 @@ function EvidenceLine({ e }: { e: Verdict["evidence"][number] }) {
   );
 }
 
-/** the latest verdict of a check on a take — never one on another file than the take's own copy (verdicts.ts) */
-function latestVerdict(verdicts: readonly Verdict[] | null, take: Take | undefined, takeId: string, checkId: string): Verdict | null {
+/** the latest verdict of a check on a take — never one on another file than the take's own copy, nor one judged against
+ *  other expectations than the plan's for it today (verdicts.ts) */
+function latestVerdict(verdicts: readonly Verdict[] | null, take: Take | undefined, expected: TakeExpect | undefined, takeId: string, checkId: string): Verdict | null {
   let hit: Verdict | null = null;
-  for (const v of verdicts ?? []) if (v.takeId === takeId && v.checkId === checkId && !v.exampleId && verdictOfTake(v, take) && (!hit || v.at >= hit.at)) hit = v;
+  for (const v of verdicts ?? []) if (v.takeId === takeId && v.checkId === checkId && !v.exampleId && verdictOfTake(v, take, expected) && (!hit || v.at >= hit.at)) hit = v;
   return hit;
 }
 
@@ -76,7 +77,12 @@ export function CheckPopoverView() {
   const pop = useStoryboard((s) => s.popover);
   const verdicts = useStoryboard((s) => s.verdicts);
   const takes = useStoryboard((s) => s.takes);
-  const v = useMemo(() => (pop ? latestVerdict(verdicts, takes.find((t) => t.id === pop.takeId), pop.takeId, pop.checkId) : null), [pop, verdicts, takes]);
+  const plan = useStoryboard((s) => s.plan);
+  const marks = useStoryboard((s) => s.marks);
+  const v = useMemo(
+    () => (pop ? latestVerdict(verdicts, takes.find((t) => t.id === pop.takeId), plan ? expectsOf(plan, takes, marks).get(pop.takeId) : undefined, pop.takeId, pop.checkId) : null),
+    [pop, verdicts, takes, plan, marks],
+  );
   if (!pop) return null;
   const answer: CheckAnswer = v?.answer ?? "NOT_CHECKED";
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;

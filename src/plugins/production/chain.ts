@@ -21,7 +21,7 @@ import { z } from "zod";
 import { CHECK_ANSWERS, MARK_BY, MARK_KINDS, PartKindSchema, RefRoleSchema, TakeSchema, partSpecOf, slotKindOf, type KnowledgeRecord, type Mark, type PartKind, type Plan, type Take, type Verdict } from "../../kernel/protocol/harness";
 import { chosenTake } from "./canvas/build";
 import { latestStateMark, stageOfPart } from "./stages";
-import { verdictOfTake } from "./verdicts";
+import { expectsOf, verdictOfTake } from "./verdicts";
 
 export const TakeChainSchema = z.object({
   planId: z.string().describe("the plan the take belongs to"),
@@ -128,10 +128,12 @@ export function takeChain(o: TakeChainInput): TakeChain {
   }
 
   // the checks: the latest verdict per check on THIS take (a known example is not a take; a check of another file than
-  // the take's own copy never stands for it — verdicts.ts)
+  // the take's own copy, or one judged against other expectations than the plan's for it today, never stands for it —
+  // verdicts.ts)
   const latest = new Map<string, Verdict>();
+  const expectedNow = expectsOf(plan, o.takes.some((t) => t.id === take.id) ? o.takes : [...o.takes, take], o.marks).get(take.id);
   for (const v of o.verdicts) {
-    if (v.takeId !== take.id || v.exampleId || !verdictOfTake(v, take)) continue;
+    if (v.takeId !== take.id || v.exampleId || !verdictOfTake(v, take, expectedNow)) continue;
     const prev = latest.get(v.checkId);
     if (!prev || v.at >= prev.at) latest.set(v.checkId, v);
   }
