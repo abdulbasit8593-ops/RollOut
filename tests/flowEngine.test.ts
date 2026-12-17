@@ -20,7 +20,7 @@ import {
   TEST_VIDEO_MODEL,
 } from "../src/plugins/google-flow-nodes/config";
 import { migrateDoc } from "../src/storage/migrations";
-import "../src/plugins/google-flow-nodes/client"; // FP1-1: registers the provider + transport (module evaluation) — flow mode resolves from the kit registry now
+import { googleFlowProvider } from "../src/plugins/google-flow-nodes/client"; // FP1-1: registers the provider + transport (module evaluation) — flow mode resolves from the kit registry now
 import { formatEntry, log, unseenErrors, useTerminal, termLog } from "../src/plugins/terminal/store";
 import { SCHEMA_VERSION, type CanvasDoc, type GenImageData, type GenVideoData } from "../src/types";
 import { armNodeOutcomeSink } from "../src/state/nodeOutcomeSink";
@@ -345,6 +345,13 @@ describe("flow mode: the real FlowPilot transport (mocked wire)", () => {
     const d = genImages()[0].data as GenImageData;
     expect(d.lastRun).toMatchObject({ status: "failed", code: "NOT_CONFIGURED" });
     expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("the provider never claims to answer the same job for a request sent again after a restart (FlowPilot forgets request ids)", () => {
+    // FlowPilot keeps clientRequestId in memory for its last 200 jobs: after its restart a resend would charge a new job,
+    // so an unfinished request is closed by a person, never re-sent (FR-PAY-04)
+    expect(googleFlowProvider.dedupesRequestKey).toBe(false);
+    expect(googleFlowProvider.lookup).toBeUndefined();
   });
 });
 

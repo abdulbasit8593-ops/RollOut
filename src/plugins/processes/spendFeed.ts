@@ -18,7 +18,6 @@ export interface UnfinishedRow {
   unit?: "credits" | "usd";
   jobId: string | null;
   what: string;
-  inFlight: boolean;
   can: "lookup" | "resend" | "cannotTell" | "providerOff";
   canSay: string;
 }

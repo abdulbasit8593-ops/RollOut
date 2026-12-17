@@ -32,6 +32,9 @@ function requirePerson(cctx: CommandCtx, what: string): void {
   );
 }
 
+/** a click or a key: a person in the app (anything else — an agent, a plugin, a recipe — is not) */
+const isPerson = (cctx: CommandCtx): boolean => cctx.source === "ui" || cctx.source === "keyboard";
+
 const ApprovalSchema = z.object({
   id: z.string().describe("the approval's id (spend.revoke takes it)"),
   projectId: z.string().nullable().describe("the project it is for"),
@@ -139,10 +142,10 @@ export function registerSpendCommands(bus: CommandBus): void {
       name: "spend.ledger",
       title: "Spending ledger",
       description:
-        "The money ledger, newest first: every approval and revoke, every hold, settle and release of a paid command's quote, and every paid request's intent (written BEFORE it left, with its request number and the whole request), sent (the provider's job id) and outcome. Lines are only ever added — none is changed or removed — and they survive a restart. By default the open project's lines (every project's when none is open, or with allProjects); planId keeps one plan's. A page: total, returned, next.",
+        "The money ledger, newest first: every approval and revoke, every hold, settle and release of a paid command's quote, and every paid request's intent (written BEFORE it left, with its request number and the whole request), sent (the provider's job id) and outcome. Lines are only ever added — none is changed or removed — and they survive a restart. An agent reads only the open project's lines (no project open = an empty page): an intent carries the whole request, prompts included. A person sees every project's lines when none is open, or with allProjects. planId keeps one plan's. A page: total, returned, next.",
       params: z.object({
         planId: z.string().min(1).optional().describe("only this plan's lines"),
-        allProjects: z.boolean().optional().describe("every project's lines, not only the open project's"),
+        allProjects: z.boolean().optional().describe("every project's lines, not only the open project's — a person's read only (an agent gets REJECTED)"),
         offset: z.number().int().min(0).optional().describe("skip this many lines (newest first)"),
         limit: z.number().int().min(1).max(500).optional().describe("at most this many lines (default 50)"),
       }),
@@ -153,8 +156,14 @@ export function registerSpendCommands(bus: CommandBus): void {
       risk: "read",
     },
     async ({ planId, allProjects, offset, limit }, cctx) => {
-      const projectId = cctx.ctx.projectId;
-      const lines = (await bus.spend.ledger.lines()).filter((l) => (allProjects === true || !projectId || l.projectId === projectId) && (!planId || l.planId === planId));
+      const person = isPerson(cctx);
+      if (allProjects === true && !person) {
+        throw new KernelError("REJECTED", "Only a person can read every project's ledger, in the app.", "Without allProjects an agent reads the open project's lines.");
+      }
+      const projectId = cctx.ctx.projectId ?? null;
+      // an agent never reads another project's lines (an intent holds the whole request: prompts, references, the plan)
+      const everyProject = person && (allProjects === true || projectId === null);
+      const lines = (await bus.spend.ledger.lines()).filter((l) => (everyProject || (projectId !== null && l.projectId === projectId)) && (!planId || l.planId === planId));
       return pageOf(lines.reverse(), offset ?? 0, limit ?? 50, 500);
     },
   );
@@ -165,7 +174,7 @@ export function registerSpendCommands(bus: CommandBus): void {
       name: "spend.unfinished",
       title: "Unfinished paid requests",
       description:
-        "The paid requests whose ending the app does not know — an intent in the ledger with no outcome: the app closed (or the connection broke, or the wait timed out) after the request may have left. Every project's, oldest first, each with what its provider can do about it (can: lookup = the provider can be asked about the request number; resend = the same request can be sent again with the same number and the provider answers the job it has; cannotTell; providerOff) and inFlight = this session is still working on it. A person resolves one with spend.resolve (Ask the provider). Nothing is ever re-sent by itself. A page: total, returned, next.",
+        "The paid requests whose ending the app does not know — an intent in the ledger with no outcome: the app closed (or the connection broke, or the wait timed out) after the request may have left. Every project's, oldest first, each with what its provider can do about it (can: lookup = the provider can be asked about the request number; resend = the same request can be sent again with the same number and the provider answers the job it has; cannotTell = the app cannot ask, a person checks the provider and closes it as unknown; providerOff). A request this session is still running is not listed (its run records its own outcome). A person resolves one with spend.resolve (Ask the provider, or I checked — close it). Nothing is ever re-sent by itself. A page: total, returned, next.",
       params: z.object({
         offset: z.number().int().min(0).optional().describe("skip this many (oldest first)"),
         limit: z.number().int().min(1).max(500).optional().describe("at most this many (default 100)"),
@@ -181,7 +190,6 @@ export function registerSpendCommands(bus: CommandBus): void {
           unit: z.enum(PRICE_UNITS).optional().describe("credits or usd"),
           jobId: z.string().nullable().describe("the provider's job id, when the provider took it"),
           what: z.string().describe("what was asked, in the quote's words"),
-          inFlight: z.boolean().describe("this session is still working on it: its run records its own outcome"),
           can: z.enum(["lookup", "resend", "cannotTell", "providerOff"]).describe("what its provider can do about it"),
           canSay: z.string().describe("the same, in words a person reads"),
         }),
@@ -192,7 +200,8 @@ export function registerSpendCommands(bus: CommandBus): void {
       risk: "read",
     },
     async ({ offset, limit }) => {
-      const items = unfinishedOf(await bus.spend.ledger.lines()).map(({ intent, jobId }) => {
+      const open = unfinishedOf(await bus.spend.ledger.lines()).filter(({ intent }) => !isRequestInFlight(intent.requestKey ?? "")); // still running here = not unfinished
+      const items = open.map(({ intent, jobId }) => {
         const can: ResolveWay = resolveWayOf(intent.providerId ?? "");
         return {
           requestKey: intent.requestKey ?? "",
@@ -204,7 +213,6 @@ export function registerSpendCommands(bus: CommandBus): void {
           ...(intent.unit ? { unit: intent.unit } : {}),
           jobId,
           what: intent.note ?? "a paid request",
-          inFlight: isRequestInFlight(intent.requestKey ?? ""),
           can,
           canSay: RESOLVE_WAY_WORDS[can],
         };

@@ -1,7 +1,9 @@
 /**
  * The Activity tab's money section: the paid requests whose ending the app does not know (an intent in the ledger
  * with no outcome — the app closed, the wait timed out, the connection broke), each with an **Ask the provider**
- * button (`spend.resolve`, a person's click), and the ledger's last lines. Nothing here re-sends by itself.
+ * button (`spend.resolve`, a person's click) — or, for a provider the app cannot ask, **I checked — close it** (the same
+ * command, which records the request as unknown and sends nothing) — and the ledger's last lines. Nothing here re-sends
+ * by itself.
  */
 import { useState, useSyncExternalStore } from "react";
 import { run } from "../../commands/ui";
@@ -26,7 +28,8 @@ function lineText(l: LedgerLine): string {
 
 function UnfinishedItem({ u }: { u: UnfinishedRow }) {
   const [asking, setAsking] = useState(false);
-  const canAsk = !u.inFlight && (u.can === "lookup" || u.can === "resend");
+  const canAsk = u.can === "lookup" || u.can === "resend";
+  const canClose = u.can === "cannotTell";
   const ask = async () => {
     setAsking(true);
     try {
@@ -42,14 +45,19 @@ function UnfinishedItem({ u }: { u: UnfinishedRow }) {
       <span className="actions-src">{u.providerId}</span>
       <span className="actions-name">{u.what}</span>
       <span className="actions-ms">{priceOf(u.amount, u.unit) || "price not known"}</span>
-      {u.inFlight ? (
-        <span className="actions-ok">still running</span>
-      ) : canAsk ? (
+      {canAsk ? (
         <button className="chip-btn" disabled={asking} title={u.canSay} onClick={() => void ask()}>
           {asking ? "Asking…" : "Ask the provider"}
         </button>
+      ) : canClose ? (
+        <>
+          <span className="actions-ok" title={u.canSay}>the app cannot ask this provider — look in it first</span>
+          <button className="chip-btn" disabled={asking} title={u.canSay} onClick={() => void ask()}>
+            {asking ? "Closing…" : "I checked — close it"}
+          </button>
+        </>
       ) : (
-        <span className="actions-ok" title={u.canSay}>{u.can === "providerOff" ? "provider off" : "cannot ask"}</span>
+        <span className="actions-ok" title={u.canSay}>provider off</span>
       )}
     </div>
   );
@@ -67,7 +75,7 @@ export function SpendSection() {
       {!loaded ? (
         <div className="term-empty">Reading the ledger…</div>
       ) : unfinished.length === 0 ? (
-        <div className="term-empty">Every paid request has a known ending. A request whose ending is not known (the app closed or the wait broke off after it left) appears here; asking the provider never pays for it twice.</div>
+        <div className="term-empty">Every paid request has a known ending. A request whose ending is not known (the app closed or the wait broke off after it left) appears here; asking the provider never pays for it twice, and a provider the app cannot ask is checked by you, then closed.</div>
       ) : (
         <div className="actions-body proc-actions">
           {unfinished.map((u) => <UnfinishedItem key={u.requestKey} u={u} />)}

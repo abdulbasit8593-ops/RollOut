@@ -265,19 +265,21 @@ async function openIntent(provider: GenerationProvider, req: GenRequest, tctx: T
 }
 
 /**
- * How a numbered request ended, for its `outcome` line — or null when nobody can be sure (a time-out, a lost connection,
- * a server error after the request may have left, a delivery that broke): then no outcome is written and the request
- * stays unfinished, so a person can ask the provider about it.
+ * How a numbered request ended, for its `outcome` line — or null when nobody can be sure: then no outcome is written and
+ * the request stays unfinished, so a person can ask the provider about it. Sure endings are few: a cancel, the provider
+ * saying the job failed (JOB_FAILED, also its refusal of the submit), and — only before a job id existed — a provider
+ * that is not configured or has no wire spec (nothing left) or an HTTP 4xx answer to the submit (refused, no job). Everything else may have
+ * reached the provider and made a job: a time-out, a lost connection, a 5xx, an answer the app could not read
+ * (BAD_RESPONSE after the POST left), any error that is not the provider's own, and every error after a job id.
  */
 function endingOf(e: unknown, submitted: boolean): Exclude<LedgerOutcome, "unknown"> | null {
   if (isCancellation(e)) return "cancelled";
-  if (e instanceof GenApiError) {
-    if (e.code === "JOB_FAILED") return "failed"; // the provider said the job failed
-    if (e.code === "TIMEOUT" || e.code === "NETWORK") return null;
-    if (e.code === "HTTP") return e.status !== undefined && e.status < 500 && !submitted ? "failed" : null; // a refused request never became a job
-    return submitted ? null : "failed"; // refused before a job existed (not configured, a bad answer to the submit)
-  }
-  return submitted ? null : "failed"; // an error of ours before anything left
+  if (!(e instanceof GenApiError)) return null;
+  if (e.code === "JOB_FAILED") return "failed"; // the provider said so
+  if (submitted) return null;
+  if (e.code === "NOT_CONFIGURED" || e.code === "SPEC_MISSING") return "failed"; // thrown before anything left
+  if (e.code === "HTTP" && e.status !== undefined && e.status >= 400 && e.status < 500) return "failed"; // refused: no job
+  return null;
 }
 
 async function runProviderRequest<T>(provider: GenerationProvider, req: GenRequest, tctx: TransportCtx, deliver: (jobId: string, signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -438,7 +440,8 @@ export const RESOLVE_WAY_WORDS: Record<ResolveWay, string> = {
   lookup: "The app can ask the provider about this request number: a job it has is followed to its end (nothing is sent again); one it never got is marked failed.",
   resend:
     "The app can send the same request again with the same number: the provider answers the job it already has (no second charge). If it never got the request, this makes it now.",
-  cannotTell: "This provider cannot be asked about one request and does not answer the same job twice: the app cannot tell how it ended, and nothing is sent.",
+  cannotTell:
+    "The app cannot ask this provider about one request, and sending it again could pay twice. Check the provider's own page for this job, then close the row here: it is recorded as unknown and nothing is sent.",
   providerOff: "The provider of this request is not switched on: switch it on, then ask again.",
 };
 
@@ -541,7 +544,7 @@ export async function resolveRequest(u: UnfinishedRequest, o: { signal?: AbortSi
       }
       return await recovered("resend", batch, report.jobId);
     }
-    return await answer("nothing", "unknown", "this provider cannot be asked about one request and does not answer the same job twice; nothing was sent");
+    return await answer("nothing", "unknown", "this provider cannot be asked about one request, so a person closed it as unknown; nothing was sent");
   } finally {
     inFlight.delete(requestKey);
   }

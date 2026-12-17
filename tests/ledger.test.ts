@@ -22,6 +22,7 @@ import { settingsService } from "../src/kernel/services/settings";
 import { createIdbLedgerPersistence, createLedger, createMemoryLedgerPersistence, ledger, SOLE_ACCOUNTS_SETTING, type Ledger, type LedgerLine } from "../src/kernel/spend/ledger";
 import { createSpendBook, spendQuestion } from "../src/kernel/spend/spendBook";
 import { quoteFor } from "../src/plugins/gen-kit/catalog";
+import { GenApiError } from "../src/plugins/gen-kit/transport";
 import { parseModelCatalog, registerRequestResume, runProviderBatch, type GenerationProvider, type GenPollStatus, type GenRequest } from "../src/plugins/gen-kit/provider";
 import { registerGenerationProvider, resetGenerationProviders } from "../src/plugins/gen-kit/registry";
 
@@ -156,8 +157,14 @@ describe("request numbers (FR-PAY-04)", () => {
     look.hang(true);
     const keyA = "plan:pl1:s1:frame:run1:1";
     const keyB = "plan:pl1:s2:frame:run1:1";
-    await expect(runProviderBatch(dedupe.p, request(keyA), { ctx: { projectId: "p1" }, planId: "pl1" })).rejects.toMatchObject({ code: "TIMEOUT" });
-    await expect(runProviderBatch(look.p, request(keyB), { ctx: { projectId: "p1" }, planId: "pl1" })).rejects.toMatchObject({ code: "TIMEOUT" });
+    const runA = runProviderBatch(dedupe.p, request(keyA), { ctx: { projectId: "p1" }, planId: "pl1" });
+    const runB = runProviderBatch(look.p, request(keyB), { ctx: { projectId: "p1" }, planId: "pl1" });
+    // while this session still runs them they are not "unfinished": their runs record their own endings
+    while (dedupe.submits.length + look.submits.length < 2) await sleep(1);
+    const during = makeBus();
+    expect((await during.ok<{ total: number }>(during.bus.dispatch("spend.unfinished", {}, { source: "agent" }))).total).toBe(0);
+    await expect(runA).rejects.toMatchObject({ code: "TIMEOUT" });
+    await expect(runB).rejects.toMatchObject({ code: "TIMEOUT" });
     expect([dedupe.submits.length, look.submits.length]).toEqual([1, 1]);
     await ledger.flush();
     await closeKernelDb(); // the app closes
@@ -169,10 +176,10 @@ describe("request numbers (FR-PAY-04)", () => {
     const placed: string[] = [];
     const off = registerRequestResume("plan:", async (intent, batch) => void placed.push(`${intent.requestKey} → ${batch.items.length}`));
     const { bus, ok } = makeBus();
-    const unfinished = await ok<{ items: { requestKey: string; can: string; inFlight: boolean; amount?: number }[]; total: number }>(bus.dispatch("spend.unfinished", {}, { source: "agent" }));
-    expect(unfinished.items.map((i) => [i.requestKey, i.can, i.inFlight, i.amount])).toEqual([
-      [keyA, "resend", false, 20],
-      [keyB, "lookup", false, 20],
+    const unfinished = await ok<{ items: { requestKey: string; can: string; amount?: number }[]; total: number }>(bus.dispatch("spend.unfinished", {}, { source: "agent" }));
+    expect(unfinished.items.map((i) => [i.requestKey, i.can, i.amount])).toEqual([
+      [keyA, "resend", 20],
+      [keyB, "lookup", 20],
     ]);
     const settlesBefore = (await ledger.lines()).filter((l) => l.kind === "settle" || l.kind === "hold").length;
 
@@ -204,6 +211,46 @@ describe("request numbers (FR-PAY-04)", () => {
     expect(lines.filter((l) => l.kind === "settle" || l.kind === "hold")).toHaveLength(settlesBefore); // nothing settled twice
     expect((await ok<{ total: number }>(bus.dispatch("spend.unfinished", {}, { source: "agent" }))).total).toBe(0);
     off();
+  });
+
+  it("FR-PAY-04: an answer the app cannot read leaves the request unfinished, a refusal closes it, and a person closes what cannot be asked", async () => {
+    ledger.persistTo(createMemoryLedgerPersistence());
+    const blind = remoteProvider("fake-blind");
+    registerGenerationProvider(blind.p, { neverActive: true });
+    const { bus, ok } = makeBus();
+    // the POST left and the answer was not readable: the provider may have made a job — no outcome
+    const garbled: GenerationProvider = { ...blind.p, submit: async (req, s) => (await blind.p.submit(req, s), Promise.reject(new GenApiError("non-JSON", { code: "BAD_RESPONSE" }))) };
+    await expect(runProviderBatch(garbled, request("k-garbled"), { ctx: { projectId: "p1" } })).rejects.toMatchObject({ code: "BAD_RESPONSE" });
+    // an error that is not the provider's own, thrown by its submit: no outcome either
+    const broken: GenerationProvider = { ...blind.p, submit: async () => Promise.reject(new Error("the socket closed")) };
+    await expect(runProviderBatch(broken, request("k-broken"), { ctx: { projectId: "p1" } })).rejects.toThrow("the socket closed");
+    // sure endings before a job id: a 4xx refusal, the provider's own refusal, a provider that is not configured
+    const refused: GenerationProvider = { ...blind.p, submit: async () => Promise.reject(new GenApiError("bad request", { code: "HTTP", status: 400 })) };
+    await expect(runProviderBatch(refused, request("k-400"), { ctx: { projectId: "p1" } })).rejects.toMatchObject({ code: "HTTP" });
+    const notSet: GenerationProvider = { ...blind.p, submit: async () => Promise.reject(new GenApiError("no base URL", { code: "NOT_CONFIGURED" })) };
+    await expect(runProviderBatch(notSet, request("k-unset"), { ctx: { projectId: "p1" } })).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+    // a 5xx may have made a job: unsure
+    const crashed: GenerationProvider = { ...blind.p, submit: async () => Promise.reject(new GenApiError("server error", { code: "HTTP", status: 502 })) };
+    await expect(runProviderBatch(crashed, request("k-502"), { ctx: { projectId: "p1" } })).rejects.toMatchObject({ code: "HTTP" });
+
+    const lines = await ledger.lines();
+    const outcomes = Object.fromEntries(lines.filter((l) => l.kind === "outcome").map((l) => [l.requestKey, l.outcome]));
+    expect(outcomes).toEqual({ "k-400": "failed", "k-unset": "failed" });
+    type Row = { requestKey: string; can: string; canSay: string };
+    const rows = await ok<{ items: Row[] }>(bus.dispatch("spend.unfinished", {}, { source: "agent" }));
+    expect(rows.items.map((r) => [r.requestKey, r.can])).toEqual([
+      ["k-garbled", "cannotTell"],
+      ["k-broken", "cannotTell"],
+      ["k-502", "cannotTell"],
+    ]);
+    expect(rows.items[0].canSay).toContain("cannot ask this provider");
+
+    // the provider cannot be asked and must not be sent the request again: the person closes it — unknown, nothing sent
+    const submitsBefore = blind.submits.length;
+    const closed = await ok(bus.dispatch("spend.resolve", { requestKey: "k-garbled" }, { source: "ui" }));
+    expect(closed).toMatchObject({ asked: "nothing", outcome: "unknown", recorded: true, submits: 0, placed: false });
+    expect(blind.submits).toHaveLength(submitsBefore);
+    expect((await ok<{ items: Row[] }>(bus.dispatch("spend.unfinished", {}, { source: "agent" }))).items.map((r) => r.requestKey)).toEqual(["k-broken", "k-502"]);
   });
 });
 
@@ -267,6 +314,30 @@ describe("the ledger (FR-PAY-05)", () => {
     const page = await ok<{ items: LedgerLine[]; total: number; returned: number; next: unknown }>(bus.dispatch("spend.ledger", { limit: 2 }, { source: "agent" }));
     expect(page).toMatchObject({ total: 6, returned: 2, next: { offset: 2, limit: 2 } });
     expect(kinds(page.items)).toEqual(["revoke", "release"]);
+  });
+
+  it("FR-PAY-05: an agent reads only the open project's ledger lines; every project's is a person's read", async () => {
+    const book = createLedger();
+    let open: string | null = "p1";
+    const bus = createCommandBus({ availability: () => ({ canvasOpen: true, projectOpen: open !== null }), context: () => (open ? { projectId: open } : {}) }, { spend: createSpendBook({ ledger: book }) });
+    registerSpendCommands(bus);
+    await book.append({ at: 1, kind: "intent", projectId: "p1", requestKey: "a1", providerId: "x", request: { prompt: "project one's prompt" } });
+    await book.append({ at: 2, kind: "intent", projectId: "p2", planId: "pl2", requestKey: "b1", providerId: "x", request: { prompt: "project two's secret plan" } });
+    type Page = { items: LedgerLine[]; total: number };
+    const read = async (params: Record<string, unknown>, source: "agent" | "ui") => {
+      const r = await bus.dispatch("spend.ledger", params, { source });
+      return r.ok ? (r.value as Page) : r.error;
+    };
+    expect(((await read({}, "agent")) as Page).items.map((l) => l.requestKey)).toEqual(["a1"]);
+    expect(((await read({ planId: "pl2" }, "agent")) as Page).total).toBe(0);
+    expect(await read({ allProjects: true }, "agent")).toMatchObject({ code: "REJECTED" });
+    open = null; // no project open: an agent gets an empty page, never every project
+    expect(((await read({}, "agent")) as Page).total).toBe(0);
+    // a person sees every project's lines when none is open, or with allProjects
+    expect(((await read({}, "ui")) as Page).items.map((l) => l.requestKey)).toEqual(["b1", "a1"]);
+    open = "p1";
+    expect(((await read({}, "ui")) as Page).items.map((l) => l.requestKey)).toEqual(["a1"]);
+    expect(((await read({ allProjects: true }, "ui")) as Page).total).toBe(2);
   });
 
   it("FR-PAY-05: reconcile says cannot compare unless the account is this app's alone", async () => {
