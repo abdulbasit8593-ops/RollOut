@@ -61,7 +61,7 @@ Both are soft codes in spirit — the Terminal shows the failed run as a warning
 
 ## `NEEDS_APPROVAL` — a paid command that nobody approved
 
-A command labelled `risk: "spend"` (it costs credits: `gen.run`, `gen.rerun`, `flow.downloadMedia`) runs only inside an amount a person approved ([commands.md](commands.md), the spend gate). When no approval covers its price and the caller is not a person at the app (an agent, a plugin, the system), the bus refuses it **before the handler runs**, so nothing was sent and nothing changed:
+A command labelled `risk: "spend"` (it costs credits: `gen.run`, `gen.rerun`, `flow.downloadMedia`, `plan.generate`) runs only inside an amount a person approved ([commands.md](commands.md), the spend gate). When no approval covers its price and the caller is not a person at the app (an agent, a plugin, the system), the bus refuses it **before the handler runs**, so nothing was sent and nothing changed:
 
 ```text
 KernelError {

@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-production
-description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab (one row per slot, the ad to scale, check chips, one player, the review keys of the plan.storyboard surface), and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit, plan.propose, plan.validate, plan.patch); use when reading or starting a plan, adding a playbook, or writing a new plan.* command.
+description: Explains the production plugin of B-Roll Canvas — the plan of record of each ad (script, slots, parts, takes, marks) kept in the broll-production store, the versioned playbooks a plan pins, the Storyboard tab (one row per slot, the ad to scale, check chips, one player, the review keys of the plan.storyboard surface), and the plan.* commands (plan.list, plan.get, plan.playbooks, plan.create, plan.archive, plan.importKit, plan.propose, plan.validate, plan.patch, plan.generate, plan.runChecks, plan.cut); generation from the plan through the provider's transport with the spend gate, the checks on every arriving take, and the first cut on a Studio timeline; use when reading or starting a plan, making its takes, adding a playbook, or writing a new plan.* command.
 ---
 <!-- AUTO-SYNCED from src/plugins/production/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->
 
@@ -31,6 +31,9 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 - **Part state** — where one part of one slot stands: nothing yet, in progress, to review, picked, approved or redo (the stage rules of chapter 19).
 - **The ad to scale** — the strip at the top of the Storyboard: a lane per hook, one Body lane, a bar per timed slot as wide as its seconds.
 - **Windowing** — mounting only the rows on screen (and a few around them), so a long plan costs the same as a short one.
+- **Request** — what `plan.generate` sends the provider for ONE slot: its prompt, model, references or start frame, and how many takes (`count`) — one request, never one per take.
+- **Disk copy** — a take's bytes written a second time as a file under `<appData>/production/takes/`, because the Python worker that checks a take reads files (the one documented second copy).
+- **First cut** — the approved takes of the timed slots laid end to end, in script order, on a new Studio timeline.
 
 ## What it contributes
 
@@ -38,7 +41,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | --- | --- |
 | Tab | `storyboard` "Storyboard" — project scope, order 12, icon `Storyboard` (a film strip). Its body is the Storyboard (below). |
 | Key surface | `plan.storyboard` — the Storyboard tab's default surface, undo history `plan`: ↓ ↑ slots, → ← takes, A approve, R redo with a note, P pick, G open on the canvas, `/` search, Esc closes a check. |
-| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.approve`, `plan.pick`, `plan.redo`, `plan.clearMark`, `plan.setTrust`, `plan.requestGate`, `plan.passGate`, `plan.confirmScript`, `plan.stage`, `plan.briefing`, `plan.propose`, `plan.validate`, `plan.patch` (table below) |
+| Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.approve`, `plan.pick`, `plan.redo`, `plan.clearMark`, `plan.setTrust`, `plan.requestGate`, `plan.passGate`, `plan.confirmScript`, `plan.stage`, `plan.briefing`, `plan.propose`, `plan.validate`, `plan.patch`, `plan.generate`, `plan.runChecks`, `plan.cut` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
 | Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
@@ -64,6 +67,9 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.propose` | `planId`, `slots`, `references?` | agents too | replaces the plan's slots (and references) with a whole proposal; checked first, stored only when valid; returns `{ ok, faults, stored }` |
 | `plan.validate` | `planId` | agents too | checks the stored slots and answers every fault; changes nothing |
 | `plan.patch` | `planId`, `ops` | agents too | small edits (`setSlot`, `addSlot`, `removeSlot`, `moveSlot`, `setReference`, `removeReference`), checked like a proposal; one undo step |
+| `plan.generate` | `planId`, `part`, `slotIds?`, `count?` | agents too, inside an approved amount (`risk: "spend"`) | makes takes of one part through the plan's provider: one request per slot, every take stored with what made it, then checked; answers at once `{ runId, slots, slotIds, quote }` |
+| `plan.runChecks` | `planId`, `takeIds?` | agents too | sends the takes that have a disk copy to the checks the playbook names (`check.run`); answers `{ queued, runIds, subjects, note? }` |
+| `plan.cut` | `planId`, `name?` | agents too | the first cut on a new Studio timeline, after the videos gate; answers `{ sequenceId, clips, skipped }` |
 
 ## How it works
 
@@ -145,6 +151,42 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 - A mark key `<section>:<item>:<part>` becomes marks: first its `was` history (oldest first), then the current decision; an emptied decision after a history is a `clear`; an `answered` text is an `answer` mark. `page` and `user` are a person's, any other `by` is the kit's. A mark points at the take whose kit media id it names.
 - The plan is `readOnly`, its script is `confirmedAt` the import time and every gate is `passed`: a finished kit's script is the delivered one.
 
+### Generation from the plan
+
+`plan.generate { planId, part, slotIds?, count? }` (`generate.ts`) makes the takes of ONE part for the plan's slots. It goes through the same door as the canvas generators: `transportFor(plan.provider)` of the generation kit — the placeholder painter while the engine is in placeholder mode, else the plan's provider (the replay provider for a demo), by default the active one.
+
+```text
+plan.generate { planId, part: "video" }
+  1. the price, before anything (the spend gate): per slot quoteFor(provider, model, { count, seconds }),
+     summed, naming the plan; a simulated provider's quote says simulated; the placeholder engine quotes 0
+     → no approval that covers it: NEEDS_APPROVAL for an agent, the "Approve spending" popup for a person
+  2. the refusals, which the price asks first too (so a refusal never reads as a money question):
+     read-only → REJECTED · unknown provider → NOT_FOUND · canMake (stages.ts) → NOT_READY ("Waiting for a
+     person to confirm the script …", the plan gate, "No video from a frame a person has not approved
+     (slot B-004).") · a slot already being made → BUSY
+  3. ONE run "Make <n> <part>s · <plan>" (lane gen, "Generating"); the slots marked live; answer { runId, … }
+  4. per slot ONE request, a job in the kit's queue (shared with the canvas): the slot's prompt for the part,
+     its model (the slot's, else the playbook's, else the provider's default), the playbook's aspect, a clip's
+     length (the slot's seconds rounded UP to the model's lengths), count takes, the request key
+     plan:<planId>:<slotId>:<part>:<n>, extras { replay: { item: slotId, part } }; a video starts from the
+     slot's APPROVED start frame (and end frame) and sends no ingredients — the canvas generator's rule —
+     a picture takes the slot's references
+  5. each item → a take: the bytes stored ONCE (a picture through storePicture under take:<takeId>, a clip
+     through storeGeneratedVideo with its proven poster in settings.posterKey), a disk copy for the workers
+     (desktop app only), and what made it; a refused item is a failed take with the provider's words
+  6. the run ends: the new takes go to plan.runChecks; nothing made at all = the run fails
+```
+
+Without `slotIds` it makes the slots that need the part — none made yet, or sent back — and that may be made now; with `slotIds` every named slot must pass the rules, or nothing is made. A take records `prompt`, `model`, `settings` (`aspect`, `seconds` for a clip, `count`, `provider`, `posterKey`, `engine: "placeholder"` on the placeholder engine, `error` on a failed take), `refsUsed` (the reference ids sent, or the start / end frame takes a clip was made from), `cost` (its share of the request's quote, `simulated`), `runId`, `requestKey`, `provider` (`{ id, mediaId }`), `source` (`replay` for a simulated provider, else `provider`), `width`, `height` and a clip's `durationSec`. Takes are numbered per slot and part, oldest first.
+
+### Checks on arrival
+
+`checksBridge.ts`: `subjectsFor(plan, takes, marks)` (pure) makes a check subject of every take that arrived with a disk copy: the path, and what the plan expects — the seconds asked for, the playbook's aspect (and size), the approved start frame's disk copy for a video or line take, the line's words for a line take, the slot kind's `silent`. `plan.runChecks { planId, takeIds? }` sends each part's takes with the checks the playbook names for that part (a b-roll video: `startFrame`, `mediaShape`, `noSpeech`; a part that names none is not sent), one `check.run` per list of checks; the verdicts arrive as `check.verdict` events and the Storyboard's chips read them. A take with no disk copy (outside the desktop app) is not checked, and the answer's note says so. With the verify plugin off, the answer is `queued: 0` and a note.
+
+### The first cut
+
+`cut.ts`: `cutList(plan, takes, marks)` (pure) lists the clips — the timed slots in script order (the hook sections first, then the body, the CTA and the rest; inside a section by `order`), for each the approved take of the slot kind's LAST part (a b-roll's video; the latest decision-mark must be an approval), as long as the slot's `seconds` but never longer than the take itself, with the take's poster. A slot without one is skipped, and `plan.cut` names it. `plan.cut { planId, name? }` refuses (`NOT_READY`) until a person passed the `videos` gate, then hands the clips to the Studio (`studio.createSequenceFromMedia`, `open: true`): a new timeline `<plan title> · first cut` opens on the Studio tab.
+
 ### The Storyboard
 
 The Storyboard tab (`ui/StoryboardView.tsx`) shows the open project's **current plan** on one screen. The plan is chosen in the head; the app remembers the choice per project (`localStorage` key `bcv:storyboard:<projectId>`). A project with no plan shows two big actions: **Import a finished kit** and **Start a new plan**.
@@ -176,7 +218,7 @@ The Storyboard tab (`ui/StoryboardView.tsx`) shows the open project's **current 
 
 **A take's badge**: ✓ approved by a person, ✓T approved by trust, pick, redo (the note is in the tooltip), ✗ rejected; "kit …" marks a decision an imported kit made. A take whose file is missing is a gray box that says "missing". A thumbnail draws through the card media layer (CardPicture, its own owner `storyboard:<takeId>:<useId>`): an image take's stored bytes, a video take's stored poster (`settings.posterKey`, when its maker kept one) — never a file read from disk, so a take that is only a file shows its colour box; the player plays the file itself.
 
-**The states** (the stage rules of chapter 19). A part is *nothing yet* (no take arrived), *in progress* (a live run names the slot), *to review* (takes, no decision), *picked* (a pick, no approval), *approved* or *redo* (the latest decision is redo or reject); the latest decision wins and a clear goes back to the takes. A slot has one state: any part redo → redo; else any part in progress → in progress; else the first part (in playbook order) not approved; else approved. "To review" counts the picked slots too: a pick still waits for a person. "In progress" is a slot with live work in `liveSlots.ts` (`markLive` / `clearLive`); nothing marks one yet, `plan.generate` (a later task) will, so until then the count reads 0.
+**The states** (the stage rules of chapter 19). A part is *nothing yet* (no take arrived), *in progress* (a live run names the slot), *to review* (takes, no decision), *picked* (a pick, no approval), *approved* or *redo* (the latest decision is redo or reject); the latest decision wins and a clear goes back to the takes. A slot has one state: any part redo → redo; else any part in progress → in progress; else the first part (in playbook order) not approved; else approved. "To review" counts the picked slots too: a pick still waits for a person. "In progress" is a slot with live work in `liveSlots.ts` (`markLive` / `clearLive`): `plan.generate` marks its slots when it starts and clears each one when its request ends (made, failed or cancelled).
 
 **The checks** of a row are the selected take's (else the newest take that arrived, of each part): ✓ PASS, ✗ FAIL, ? UNSURE, – NOT CHECKED. A check the playbook names for the part with no verdict on an arrived take reads "–" — never passed. A click opens the verdict: its summary, its evidence (values, and a picture on disk read through the media layer) and what it did not look at. A slot is flagged when the take that matters (the approved take of a part, else its newest) has a FAIL or UNSURE. With the verify plugin off, the column says "checks: the verify plugin is off".
 
@@ -248,6 +290,16 @@ A key with no selected take, or whose command is not registered yet, answers not
 | Warnings (`SAME_IDEA_TWICE`, `KNOWLEDGE_OFF`) never block | Advice must not stop work; a missing knowledge plugin is said, not a reason to refuse | Treating every fault as blocking |
 | The script check compares words (lower case, apostrophes dropped, other marks as spaces) | Slots may cut a sentence anywhere; only the words must come back in order | Comparing raw strings |
 | Plan edits have an in-memory undo (50 deep) behind the history provider `plan` | The plan is stored; undo is a session's convenience | Persisting history |
+| The plan generates through the generation kit's transports (`transportFor(plan.provider)`) and its job queue, one request per slot asking for all its takes | One door for the canvas and the plan: the same providers, the same queue width, the same cancel; a ×2 is one provider request | A second generation path in the plugin; one request per take |
+| `plan.generate` is `risk: "spend"`, priced per slot with `quoteFor` and summed with the plan's id; its price asks the same refusals as the handler | No paid request goes out without an amount a person approved (FR-PAY-03, NFR-SAFE-02), and the plan's own budget pays first; a frame no person approved must not read as a money question | Pricing after the fact; refusing only inside the handler |
+| A video starts from its slot's approved start frame and then sends no ingredients; a picture takes the slot's references | The same rule as the canvas generator (frames mode or ingredients, never both), so a provider gets the shapes it already takes | Sending the references beside the frame |
+| Without `slotIds` it makes the slots that need the part (none made, or sent back) and may be made now; with `slotIds` all of them must pass, or nothing is made | An agent's "make the frames" does the obvious work; an explicit list is a promise, priced whole | Refusing the whole call for one slot not ready; making a different list than the one priced |
+| A take keeps its own share of the request's quote as its `cost` | The take is the unit a person reviews; the shares add up to what the spend book recorded | A cost on the run only |
+| A take's bytes are stored once in the blob store, plus one disk copy under `<appData>/production/takes/` in the desktop app | The Storyboard shows stored pictures; the Python worker that checks a take reads files — the one documented second copy | Checking from the blob store; no checks for generated takes |
+| An item the provider refused is a `failed` take with its words; a request that failed whole makes no take | A refused tile is an attempt a person may want to see; a network failure is the run's, not a take's | Dropping refusals; a failed take per requested take on a network error |
+| The checks run when the run ends, through `plan.runChecks` → `check.run`, grouped by the checks the playbook names per part | Every arriving take is judged with exactly the checks its part lists; plugins talk only through commands | Running every check on everything; importing the verify plugin |
+| The first cut takes the approved take of each timed slot's last part, in script order with the hooks first, each as long as its words | The cut follows the script's timing; hooks are alternative openings and come before the body | Every take; the take's whole length |
+| `plan.cut` waits for the `videos` gate and goes to the Studio through `studio.createSequenceFromMedia` | A person says the videos are right before a cut is made (C7); the Studio owns timelines | Cutting before the gate; writing a timeline from this plugin |
 
 ## How to extend it
 

@@ -377,7 +377,7 @@ The Documents tab as commands (every one `undo: none` — the docs store keeps n
 
 ## `spend.*`
 
-A command labelled `risk: "spend"` (in `commands.list`: `gen.run`, `gen.rerun`, `flow.downloadMedia`) runs only inside an amount a person approved — see [commands.md](commands.md) (the spend gate).
+A command labelled `risk: "spend"` (in `commands.list`: `gen.run`, `gen.rerun`, `flow.downloadMedia`, `plan.generate`) runs only inside an amount a person approved — see [commands.md](commands.md) (the spend gate).
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
@@ -437,6 +437,9 @@ The plan of record of each ad (script → slots → parts → takes). Every writ
 | `plan.propose` *(plugin: production)* | `planId` `slots` `references?` | none | projectOpen | yes | Hand over the whole set of slots (and optionally the references) for a plan, as data. Every rule is checked first and ALL faults are answered at once; the proposal is stored WHOLE only when no blocking fault is left, otherwise nothing changes. Returns `{ ok, faults, stored }`. Refused for a read-only import (`REJECTED`) and until a person confirms the script (`NOT_READY`). |
 | `plan.validate` *(plugin: production)* | `planId` | none | projectOpen | yes | Check the stored slots and references of a plan against its playbook and the active rules and answer every fault. Changes nothing. Returns `{ ok, faults }`. |
 | `plan.patch` *(plugin: production)* | `planId` `ops` | none | projectOpen | yes | Change a plan with small ops (setSlot, addSlot, removeSlot, moveSlot, setReference, removeReference); the result is checked like a proposal and stored only when valid. One call is one undo step in the Storyboard (history provider `plan`). Returns `{ ok, faults, stored }`. |
+| `plan.generate` *(plugin: production)* | `planId` `part` `slotIds?` `count?` | none | projectOpen | yes | Make takes of ONE part (frame, video, image, end or line) for the plan's slots through the plan's provider (`transportFor(plan.provider)` — the replay provider for a demo): one request per slot for `count` takes (default the playbook's), each take stored with its prompt, model, settings, references used, cost and run, then checked (`plan.runChecks`). Without `slotIds` it makes the slots that have no take of that part yet or were sent back. **It spends** (`risk: "spend"`): the price is every request's model × count (× seconds) from the provider's catalog, summed, naming the plan (a simulated provider's quote says so); it runs only inside an amount a person approved — otherwise `NEEDS_APPROVAL` with the quote. Refused first: a read-only plan (`REJECTED`), an unknown provider (`NOT_FOUND`), the stage rules (`NOT_READY`: the script gate, the plan gate, "No video from a frame a person has not approved (slot …)."), a slot already being made (`BUSY`). Answers at once `{ runId, slots, slotIds, quote }`; the takes arrive as the run goes. |
+| `plan.runChecks` *(plugin: production)* | `planId` `takeIds?` | none | projectOpen | yes | Run the checks the playbook names for each part on the plan's takes that arrived with a copy on disk (all, or `takeIds`), through the verify plugin's `check.run` — one run per list of checks. Answers at once `{ queued, runIds, subjects, note? }`; the verdicts arrive as `check.verdict` events. With the verify plugin off: `queued: 0` and a note. |
+| `plan.cut` *(plugin: production)* | `planId` `name?` | none | projectOpen | yes | The first cut: the approved takes of the plan's timed slots in script order (hooks first, then the body; the approved take of each slot's last part, as long as the slot's words) on a NEW Studio timeline (`studio.createSequenceFromMedia`, opened). Refused (`NOT_READY`) until a person passed the videos gate, and when no slot has an approved take. Returns `{ sequenceId, clips, skipped }`. |
 
 ## `plugins.*`
 
@@ -456,6 +459,7 @@ The plan of record of each ad (script → slots → parts → takes). Every writ
 | --- | --- | --- | --- | --- | --- |
 | `studio.listSequences` *(plugin: studio)* | — | none | projectOpen | yes | Every sequence of the open project: name, clips (with the requested-duration marker), total duration. |
 | `studio.createSequence` *(plugin: studio)* | `name` `nodeIds` | none | canvasOpen | yes | Create a named sequence from READY videos of the open canvas (pool nodeIds, in the given order). Clips snapshot their handle, name, poster and duration — the sequence outlives its cards. |
+| `studio.createSequenceFromMedia` *(plugin: studio)* | `name` `clips` `open?` | none | projectOpen | yes | Create a NEW timeline from media handles rather than canvas cards (each clip `{ handle, kind, label?, durationSec?, posterKey? }`, in order on the main track, a sound on the audio track, trimmed to its `durationSec`); `open: true` makes it the active timeline and shows the Studio tab. Returns `{ sequenceId, clipIds }`. `plan.cut` uses it. |
 | `studio.addToSequence` *(plugin: studio)* | `sequenceId` `nodeIds` | none | canvasOpen | yes | Append READY pool videos (by nodeId, in order) to an existing sequence. |
 | `studio.moveClip` *(plugin: studio)* | `sequenceId` `from` `to` | none | projectOpen | yes | Move a clip from one 0-based position to another (the drag and the arrow buttons both dispatch this). |
 | `studio.removeClip` *(plugin: studio)* | `sequenceId` `index` | none | projectOpen | yes | Remove the clip at a 0-based position (the clip's bytes are untouched — only the list entry goes). |
@@ -549,6 +553,16 @@ A recipe is a saved sequence of commands. `{{param}}` placeholders fill from `pa
 | `recipes.apply` | `id` `params?` | none | projectOpen | yes | Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. Steps needing an open canvas fail NOT_AVAILABLE when only a project is open; an agent caller may only replay agent-visible steps. |
 | `recipes.save` | `name` `count` | none | projectOpen | yes | Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked `<secret>` or were shortened by the log (strings over 200 chars) — replaying either would corrupt data. |
 | `recipes.delete` | `id` | none | always | yes | Delete a saved recipe. Built-ins cannot be deleted. |
+
+## `replay.*` (the replay plugin)
+
+The replay provider answers generation requests with the pictures and clips a past ad recorded (the kit folder of the setting `sourcePath`), with simulated costs: nothing is generated or charged.
+
+| Command | Params | Undo | Available | Agent | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `replay.status` *(plugin: replay)* | — | none | always | yes | The recorded kit folder and how many items, pictures and clips it recorded (a missing file, a 4K copy, a cleaned picture and an upload are not counted). Read again from disk on every call; with no folder set it answers zeros and a note. |
+| `replay.newDemoPlan` *(plugin: replay)* | — | none | projectOpen | yes | Start a plan the replay provider makes, through `plan.create`: titled `Replay · <kit title>`, the `broll-voiceover` playbook, provider `replay`, the kit's `brief/script.txt` as the script. It waits at the script gate like any plan. Returns `{ planId }`. |
+| `replay.proposePlan` *(plugin: replay)* | `planId` | none | projectOpen | yes | Propose the kit's b-roll slots (`plan/broll/plan_slots.json`) for a plan through `plan.propose`: section, words, idea, start, seconds, frame and video prompts, and the plan's reference each `ref` names. Checked like any proposal; answers `{ ok, faults, stored }`, plus the `slots` as built when they were not stored (fix what the faults name, then `plan.propose`). |
 
 ## `worker.*`
 

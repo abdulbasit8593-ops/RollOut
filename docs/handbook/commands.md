@@ -95,7 +95,7 @@ before the parameters are parsed and before the handler runs, so a refused comma
 
 ## The spend gate (paid commands)
 
-A **paid command** is one labelled `risk: "spend"` — today `gen.run`, `gen.rerun` and the provider's `flow.downloadMedia`. It costs *credits* (the provider's money). The rule (FR-PAY-03): **no paid request goes out without an amount a person approved, shown as a sum before the yes.** The bus enforces it in one step, after the params parse and before the handler (`src/kernel/spend/gate.ts`; the amounts live in the **spend book**, `src/kernel/spend/spendBook.ts`, one per bus — `bus.spend`, also `kernel.spend`):
+A **paid command** is one labelled `risk: "spend"` — today `gen.run`, `gen.rerun`, the provider's `flow.downloadMedia` and the plan's `plan.generate` (priced per slot, summed with the plan's id, so the plan's own approvals pay first). It costs *credits* (the provider's money). The rule (FR-PAY-03): **no paid request goes out without an amount a person approved, shown as a sum before the yes.** The bus enforces it in one step, after the params parse and before the handler (`src/kernel/spend/gate.ts`; the amounts live in the **spend book**, `src/kernel/spend/spendBook.ts`, one per bus — `bus.spend`, also `kernel.spend`):
 
 1. **Price.** The bus asks the spec's `price(params, ctx)` for a **quote** (`PriceQuote`): an `amount` of credits, or `null` when the price is not known, and `items` — what is bought, in words.
 2. **Free.** An amount of 0 runs as usual (the placeholder engine, a free image model, a download with no paid upscale).

@@ -74,6 +74,7 @@ describe("the node status characterization (grep gate, armed in S4b, strict sinc
       "/src/kernel/runs/nodeView.ts": { why: "the NodeRunView it returns (idle), a derived view" },
       "/src/kernel/runs/runRegistry.ts": { why: "a RunRecord born queued (R4)" },
       "/src/plugins/google-flow-nodes/client.ts": { why: "the FlowPilot wire's job-status type" },
+      "/src/plugins/production/generate.ts": { why: "a TAKE record of the plan store (TakeSchema status arrived | missing | failed: an item the provider refused), never a canvas card's data" },
     });
     // S6: every word gen-kit still spells sits inside a settle OUTCOME (never a card's data)
     const gen = found["/src/plugins/gen-kit/genFeature.ts"] ?? [];

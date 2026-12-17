@@ -80,19 +80,28 @@ export function engineBanner(): string {
   return p ? `engine: ${p.label} — Run clicks submit real generation jobs` : "engine: flow mode with NO provider registered — Run clicks will fail until a provider plugin is enabled";
 }
 
-/** FP1-1: the engine's last static provider import died — mode "flow" resolves
- *  the (single) registered provider's transport from the kit registry. */
-function transport(): FlowTransport {
+/**
+ * The transport a request goes through: the placeholder painter while the engine is in placeholder mode (it wins over
+ * every provider — nothing is sent), else the named provider's transport, by default the ACTIVE provider's (the first
+ * registered — the canvas generators never name one; a plan names its own, the replay provider for instance).
+ * NOT_CONFIGURED when flow mode finds no such provider.
+ */
+export function transportFor(providerId?: string): FlowTransport {
   if (mode !== "flow") return placeholderTransport;
-  const p = listGenerationProviders()[0];
-  const t = p && getProviderTransport(p.id);
+  const id = providerId ?? listGenerationProviders()[0]?.id;
+  const t = id !== undefined ? getProviderTransport(id) : undefined;
   if (!t) {
-    throw new GenApiError("No generation provider is registered.", {
+    throw new GenApiError(providerId !== undefined ? `The generation provider "${providerId}" is not registered.` : "No generation provider is registered.", {
       code: "NOT_CONFIGURED",
       detail: "Flow mode needs a generation-provider plugin to be enabled — check Settings → Plugins.",
     });
   }
   return t;
+}
+
+/** FP1-1: the engine's last static provider import died — mode "flow" resolves the active provider's transport from the kit registry. */
+function transport(): FlowTransport {
+  return transportFor();
 }
 
 /** How a run ended, handed to the caller's `settle` before the run leaves the registry. */
@@ -298,7 +307,9 @@ export interface GenerateVideoBatchRequest extends GenerateVideoRequest {
   settle?: (end: GenRunEnd<GenBatchOutcome>) => Promise<void>;
 }
 
-async function batchVia(t: FlowTransport, breq: GenBatchRequest, tctx: TransportCtx): Promise<GenBatchOutcome> {
+/** N results through ONE transport call when the transport batches; otherwise N single calls inside the caller's one job
+ *  (the placeholder painter) — the plan's generate shares it with the canvas's batches. */
+export async function batchVia(t: FlowTransport, breq: GenBatchRequest, tctx: TransportCtx): Promise<GenBatchOutcome> {
   if (t.generateBatch) return t.generateBatch(breq, tctx);
   const calls = Array.from({ length: breq.count }, (_, i) =>
     breq.kind === "image" ? t.generateImage({ ...breq.req, seed: breq.req.seed + i * 977 }, tctx) : t.generateVideo({ ...breq.req, seed: breq.req.seed + i * 977 }, tctx),

@@ -41,6 +41,11 @@ How we achieve it: the shapes are pure zod schemas in ONE protocol file that eve
 | Plan repository | `repo.ts` in the production plugin: the only code that reads and writes the plan store. |
 | Write lane | The queue in which the repository runs its writes, one at a time, in call order. |
 | Person-only command | A command hidden from agents (`agentVisible: false`) whose handler also refuses every source but the app's UI and keyboard. |
+| Request | What `plan.generate` sends the provider for ONE slot: the prompt, the model, the references or the start frame, and how many takes (`count`). |
+| Disk copy | A take's bytes written a second time as a file under `<appData>/production/takes/`, because the worker that checks a take reads files. |
+| First cut | The approved takes of the plan's timed slots, in script order, laid end to end on a new Studio timeline (`plan.cut`). |
+| Replay provider | The `replay` plugin's generation provider: it answers with the pictures and clips a past ad recorded, at a simulated cost, and is used only by a plan that names it. |
+| Recording | One file of a past ad that a request could have made: a picture or a clip of an item (a slot) and a part. |
 
 ## How it works
 
@@ -54,7 +59,7 @@ How we achieve it: the shapes are pure zod schemas in ONE protocol file that eve
                     │                                                                              │
         ┌───────────┴──────────┐  ┌──────────────┐  ┌───────────────┐  ┌──────────────┐
         │ production  (plan)   │  │ knowledge    │  │ verify (check)│  │ replay       │
-        │ broll-production     │  │ broll-know…  │  │ broll-verify  │  │ (settings)   │
+        │ broll-production     │  │ broll-know…  │  │ broll-verify  │  │ a provider   │
         └───────────┬──────────┘  └──────┬───────┘  └───────┬───────┘  └──────┬───────┘
                     │      hub events: plan.changed · knowledge.changed · check.verdict
                     └───────────────┬───────────────────────────────────────────┘
@@ -71,7 +76,7 @@ The four plugins are core plugins, registered last in `CORE_PLUGINS` (`src/plugi
 | `verify` | `check` | none | `broll-verify` (`verdicts`, `examples`, `calibrations`) | `check.verdict { planId, takeId, checkId, answer }` |
 | `replay` | `replay` | none (its settings) | none | none |
 
-Today `production` is filled in (the plan store, the playbooks, five commands, the Storyboard tab); `knowledge` contributes its tab, `verify` is filled in too (four checks, the `check.*` commands, the `broll-verify` store), `replay` activates with its three settings only. The databases and events of the other three arrive with their parts.
+`production` holds the plan store, the playbooks, the `plan.*` commands (generation and the first cut among them) and the Storyboard tab; `knowledge` the record store, its commands and its tab; `verify` four checks, the `check.*` commands and the `broll-verify` store; `replay` a generation provider that answers from a recorded kit, its three settings and three commands — it keeps no database and emits no event.
 
 ### The shared protocol
 
@@ -214,11 +219,56 @@ A section without any timed slot is skipped. The answer is `{ ok, faults, stored
 
 The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` (stores `records`, `meta`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope; `knowledge.stats` says how many active rules have only guidance. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
 
+### Generation from the plan
+
+`plan.generate { planId, part, slotIds?, count? }` (`src/plugins/production/generate.ts`) makes the takes of ONE part for the plan's slots, through the generation kit's own doors ([chapter 10](10-generation.md)): `transportFor(plan.provider)` (the placeholder painter in placeholder mode, else the plan's provider, by default the active one), `batchVia`, and the kit's job queue, which the canvas shares — so the provider's queue width holds for both.
+
+```text
+plan.generate { planId: "plan_7", part: "video" }                 (an agent; a 15-credit budget approved)
+  1. the bus: projectOpen, params, then risk "spend" → price(params):
+       prepare(): read-only? REJECTED · provider? NOT_FOUND · canMake (stages.ts) per slot → NOT_READY
+                  · a slot already being made? BUSY
+       per slot quoteFor("replay", "replay-video", { count: 1, seconds: 4 }) = 10, simulated → the sum
+       names the plan → held from the plan's own approval (else NEEDS_APPROVAL / the person's popup)
+  2. the handler: prepare() again · transportFor("replay") · ONE run "Make 1 video · Dog ad" (lane gen)
+     · markLive(plan_7, [B-004]) · answer { runId, slots: 1, slotIds, quote } → the hold is settled (used)
+  3. the run: per slot submitJob → batchVia(transport, { kind: "video", count, req: { prompt, model,
+     aspect, durationSec, frames: { first: the approved start frame }, requestKey, extras.replay } })
+  4. per item a take: the bytes stored once (take:<takeId>), its poster proven (settings.posterKey),
+     a disk copy under <appData>/production/takes/ (desktop app), prompt · model · settings · refsUsed
+     · cost (its share, simulated) · runId · requestKey · provider { id, mediaId } · source
+     → repo.putTakes → plan.changed { what: "takes" } → clearLive(plan_7, [B-004])
+  5. the run ends: plan.runChecks { takeIds: the new ones } → check.run → check.verdict events
+```
+
+- **The slots.** Without `slotIds`: the slots whose kind makes the part, whose part has no take yet or was sent back, and that may be made now (`canMake`). With `slotIds`: exactly those, and every one must pass the rules, or nothing is made. Either way the price is the whole list, so what is held is what is asked.
+- **The request.** One per slot, for `count` takes (default the playbook part's `takes`, at most the model's batch): the slot's prompt for the part; its model (the slot's, else the playbook's, else the provider's default — the active provider's generator default, else its cheapest model); the playbook's aspect; a clip's length = the slot's seconds rounded UP to the model's lengths; the request key `plan:<planId>:<slotId>:<part>:<n>` (`n` = the first take number, so asking again after a failure reuses the key); `extras.replay = { item: slotId, part }`. A clip starts from the slot's APPROVED start frame (and end frame) and then sends no ingredients — the canvas generator's frames-or-ingredients rule; a picture takes the slot's references.
+- **The take** (FR-GEN-07) keeps what made it: `prompt`, `model`, `settings` (`aspect`, `seconds`, `count`, `provider`, `posterKey`, `engine: "placeholder"` on the placeholder engine, `error` when refused), `refsUsed` (reference ids, or the frame takes a clip started from), `cost` (its share of the request's quote, `simulated`), `runId`, `requestKey`, `provider { id, mediaId }`, `source` (`replay` for a simulated provider, else `provider`), `width`, `height`, a clip's `durationSec`. An item the provider refused is a `failed` take carrying its words; a request that failed whole makes no take, and a run where nothing at all was made fails.
+- **Live work.** The slots are marked live (`liveSlots.ts`) for the Storyboard's "In progress" while their request runs; each is cleared when its request ends, made, failed or cancelled.
+
+### Checks on arrival
+
+When a generation run ends, its new takes go to `plan.runChecks` (`checksBridge.ts`). `subjectsFor(plan, takes, marks)` (pure) makes a check subject of every take that arrived with a disk copy — the worker reads files — with what the plan expects of it: the seconds asked for, the playbook's aspect (and size), the APPROVED start frame's disk copy for a video or line take, the line's words for a line take, the slot kind's `silent`. Each part's takes go to `check.run` with the checks the playbook names for that part (a b-roll video: `startFrame`, `mediaShape`, `noSpeech`; a part naming none is not sent) — one call per list of checks. `check.run` answers at once; the verdicts arrive as `check.verdict` events, and the Storyboard's chips read them (a named check with no verdict yet reads "–" NOT CHECKED). Without the verify plugin, or outside the desktop app (no disk copy), nothing is checked and the answer says so.
+
+### The first cut
+
+`plan.cut { planId, name? }` (`cut.ts`) refuses (`NOT_READY`) until a person passed the `videos` gate (C7). `cutList(plan, takes, marks)` (pure) lists the clips: the timed slots in script order — the hook sections first (in the script's order), then the body, the CTA and the rest; inside a section by `order` — and for each the approved take of the slot kind's LAST part (a b-roll's video), as long as the slot's `seconds` but never longer than the take itself, with its poster. A slot with no approved take is skipped, and the answer names it. The clips go to the Studio through `studio.createSequenceFromMedia { name: "<plan> · first cut", clips, open: true }`: a new timeline opens on the Studio tab ([chapter 11](11-the-studio.md)).
+
+### Replay: a past ad as the provider
+
+The `replay` plugin registers a generation provider that makes nothing: each request gets the pictures and clips a past ad recorded in its kit folder (the setting `sourcePath`), by the request's item and part (`extras.replay`), else the kit's alias (`existing` in `plan_slots.json`), else the same prompt, else the closest words — the n-th request for one key the n-th recording, cycling. Its two models are priced from the settings (`creditsPerVideo` 10, `creditsPerImage` 0) with the note "simulated: nothing is spent", and the provider is `simulated`, so the spend flow runs with honest words. It is registered `neverActive`: only a plan that names it uses it, and the existing provider stays the active one. `replay.newDemoPlan` starts a plan from the kit's script (through `plan.create`), `replay.proposePlan` proposes the kit's b-roll slots (through `plan.propose`), `replay.status` says what the kit holds. Together they make the owner's demo — a new b-roll ad from script to first cut with no internet and no credits:
+
+```text
+ replay.newDemoPlan → a person confirms the script → replay.proposePlan → a person passes the plan gate
+ → plan.generate frame (0 credits) → a person approves frames → plan.generate video (10 simulated credits
+ a clip, a person approves the sum) → checks on arrival → a person approves, passes the videos gate → plan.cut
+```
+
 ## Decisions
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
-| "In progress" comes from one in-memory store, `production/liveSlots.ts` (`markLive` / `clearLive` / `useLiveSlots`), and the Storyboard shows the plan Ctrl+Z undoes (`setActivePlan`) | The rows, the strip and the filter count read one set of slots with work running, so no view guesses it from takes; live work is a session fact and never stored. Task L's `plan.generate` is the only caller that marks a slot | Deriving it from takes with a "pending" status (a take that has not arrived is not always a run); a store per view |
+| "In progress" comes from one in-memory store, `production/liveSlots.ts` (`markLive` / `clearLive` / `useLiveSlots`), and the Storyboard shows the plan Ctrl+Z undoes (`setActivePlan`) | The rows, the strip and the filter count read one set of slots with work running, so no view guesses it from takes; live work is a session fact and never stored. `plan.generate` is the only caller that marks a slot | Deriving it from takes with a "pending" status (a take that has not arrived is not always a run); a store per view |
 | The harness shapes are ONE protocol file of pure zod, `src/kernel/protocol/harness.ts` | Every harness plugin and every later task reads the same shapes; the kernel folder rule keeps them free of DOM, Tauri and plugin code | A schema file per plugin; plugins importing each other's types |
 | `harness.ts` is imported by its own path and is not re-exported from the protocol barrel (`src/kernel/protocol/index.ts`) | Its names (`ScopeSchema`, `BindingSchema`, `Page` …) must not collide with the barrel's or with other parallel additions to it | Adding it to the barrel |
 | The harness is four core plugins that talk only through commands and hub events | Each owns its data and can be switched off without breaking the others; the same doors serve a person and an agent | One big harness plugin; direct imports between them |
@@ -258,6 +308,14 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | Warnings (`SAME_IDEA_TWICE`, `KNOWLEDGE_OFF`) never block | Advice must not stop work; a missing knowledge plugin is a fact to say, not a reason to refuse | Treating every fault as blocking |
 | The script check compares words, not text: lower case, apostrophes dropped, other marks as spaces | Slots may cut a sentence anywhere; only the words must come back in order | Comparing raw strings; comparing sentence by sentence |
 | Undo of plan edits is an in-memory history (50 deep) behind the provider id `plan`, owned by the Storyboard tab | The plan is stored; undo is a session's convenience, like the Studio's | Persisting history; a snapshot per field |
+| The plan generates through the same transports as the canvas (`transportFor(plan.provider)`, `batchVia`, the kit's job queue, `storePicture` / `storeGeneratedVideo`) | One door for every maker: the same providers, queue width, cancel and stored shapes; a replayed take and a real one are stored alike | A second generation path in the production plugin |
+| ONE run per `plan.generate`, ONE request per slot asking for all its takes | Processes shows one row with one cancel; a ×2 is one provider request, as on the canvas | A run per slot; a request per take |
+| `plan.generate` is `risk: "spend"`, priced per slot with `quoteFor` and summed with the plan's id; its price asks the same refusals as the handler | No paid request without an amount a person approved (FR-PAY-03, NFR-SAFE-02); the plan's own budget pays first; a frame no person approved must not read as a money question | Pricing afterwards; refusing only in the handler |
+| A take records its share of the request's quote as its `cost` | The take is what a person reviews; the shares add up to what the spend book recorded | A cost on the run only |
+| A take's bytes are stored once, plus ONE disk copy under `<appData>/production/takes/` (desktop app) | The Python worker that checks a take reads files — the one documented second copy | Checking from the blob store; no checks for generated takes |
+| The new takes are checked when the run ends, each part with the checks its playbook part names | Every arriving take is judged with exactly its checks; plugins talk only through commands (`check.run`) | Every check on every take; importing the verify plugin |
+| The first cut is the approved take of each timed slot's last part, in script order with the hooks first, as long as the slot's words, on a NEW Studio timeline | The cut follows the script; hooks are alternative openings; the Studio owns timelines, reached by command (`studio.createSequenceFromMedia`) | Every take; the takes' full length; writing a timeline from the plan |
+| The replay provider is `neverActive` and `simulated`, and replays by slot first, then alias, then prompt, then the closest words | The demo must not take the canvas over, must show the spend flow honestly, and must give each slot its own recorded takes | A test-only code path; making replay the default provider; random recordings |
 
 ## Rules that must hold
 
@@ -270,6 +328,9 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - A person-only command is `agentVisible: false` AND guarded by `personOnly` in its handler.
 - Nothing provider-specific in the harness plugins (I15, `tests/providerIsolation.test.ts`): they say "the provider", never a provider's name.
 - Every `plan.*` command has a row in `docs/handbook/command-catalog.md` with `*(plugin: production)*` (`tests/commandCatalog.test.ts`).
+- No paid request goes out without an approval record: `plan.generate` is `risk: "spend"` and priced before it runs (`tests/planGenerate.test.ts`).
+- The plan generates only through `transportFor` (never a provider's own module), and the replay provider never becomes the active provider (`tests/replay.test.ts`).
+- `markLive` is written only by `plan.generate`; every slot it marks is cleared when its request ends.
 
 ## Where it lives
 
@@ -295,7 +356,12 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | [tests/verify.test.ts](../../tests/verify.test.ts) | The four checks, NOT CHECKED, calibration and the commands, with a fake worker. |
 | [src/plugins/knowledge/](../../src/plugins/knowledge/) | The knowledge store (`repo.ts`), the `knowledge.*` commands, the importers, `scope.ts`, `binding.ts`, the starter pack, the Knowledge tab (`ui/`) and its `knowledge.view` key surface. |
 | [tests/knowledge.test.ts](../../tests/knowledge.test.ts) | The knowledge store, importers, accept guard, rulesFor and rule-kind checks (fixtures in `tests/fixtures/knowledge/`). |
-| [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin's skeleton and its three settings. |
+| [src/plugins/production/generate.ts](../../src/plugins/production/generate.ts) | `registerGenerateCommands`: `plan.generate` (prepare, price, the run, the takes) and the registration of the two below. |
+| [src/plugins/production/checksBridge.ts](../../src/plugins/production/checksBridge.ts) | `subjectsFor` (pure) and `plan.runChecks`. |
+| [src/plugins/production/cut.ts](../../src/plugins/production/cut.ts) | `cutList` / `cutPlan` (pure) and `plan.cut`. |
+| [tests/planGenerate.test.ts](../../tests/planGenerate.test.ts) | A take keeps what made it, the spend gate on the plan, the frame rule, the first cut's order. |
+| [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin: `recorded.ts` (pure: `indexKit`, `chooseRecording`, `slotsFromKit`), `provider.ts` (the kit reader, the `neverActive` `simulated` provider, `armReplayProvider`), `commands.ts` (`replay.status`, `replay.newDemoPlan`, `replay.proposePlan`). |
+| [tests/replay.test.ts](../../tests/replay.test.ts) | The recordings, the provider contract, the active provider unchanged, the owner's real kit when present. |
 | [tests/kitImport.test.ts](../../tests/kitImport.test.ts), [tests/fixtures/kit-mini/](../../tests/fixtures/kit-mini/) | The importer on a small synthetic kit, the real EL WK 41 folder when present, and the command. |
 | [tests/harness.protocol.test.ts](../../tests/harness.protocol.test.ts), [tests/playbooks.test.ts](../../tests/playbooks.test.ts), [tests/production.plugin.test.ts](../../tests/production.plugin.test.ts) | The protocol, the playbooks and pinning, the plugins through the real host. |
 
@@ -312,6 +378,11 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - **A Storyboard thumbnail is only a coloured box.** The card media layer never reads a file from disk as a picture: a take that is only a file (an imported kit's) shows its colour until a picture of it is stored; the player plays the file itself.
 - **A Storyboard key does nothing.** It needs a selected take (↓ selects a slot and its take), its command must be registered, and the plan must not be read-only — an imported kit refuses every mark (a refusal is a toast).
 - **A Storyboard row has fewer takes than the plan.** A part line shows a window of four takes; ‹ › and → ← walk the rest. Every take is in the row's model.
+- **`plan.generate` answers "Nothing to make".** Without `slotIds` it only makes the slots whose part has no take yet or was sent back; pass `slotIds` to make more takes of a slot.
+- **An agent's `plan.generate` of frames runs, its videos ask for money.** The replay provider's pictures cost 0 credits by default (`creditsPerImage`), a clip 10 (`creditsPerVideo`): the video request needs an approved amount (`spend.approve` is a person's).
+- **A generated take was never checked.** Only a take with a disk copy is checked, and only the desktop app writes one; the `plan.runChecks` answer's note says how many were left out.
+- **The replay provider is not in the canvas's model picker.** It is never the active provider; only a plan whose provider is `replay` uses it.
+- **`replay.proposePlan` stores nothing.** A kit made before a rule may break it (one prompt over the playbook's 60 words is enough): the proposal is refused whole, the answer names the fault and carries the `slots` as built — fix that slot and hand them to `plan.propose`. A kit's `script.txt` with no recognised headings (`Hook 1:`, `Body`) is read as one body section, so no section's words are checked against the slots.
 
 ## Terms for the glossary
 
@@ -341,3 +412,8 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - **The ad to scale** — the Storyboard's strip: a lane per hook and one Body lane, a bar per timed slot as wide as its seconds, coloured by its state.
 - **Part state** — where one part of one slot stands: nothing yet, in progress, to review, picked, approved or redo.
 - **Windowing** — mounting only the rows on screen and a few around them, so a long list costs the same as a short one.
+- **Request** — what `plan.generate` sends the provider for one slot: prompt, model, references or start frame, and how many takes.
+- **Disk copy** — a take's bytes written a second time as a file, for the worker that checks it.
+- **First cut** — the approved takes of the timed slots, in script order, on a new Studio timeline.
+- **Replay provider** — a generation provider that answers with the takes a past ad recorded, at a simulated cost.
+- **Recording** — one file of a past ad that a request could have made: a picture or a clip of an item and part.

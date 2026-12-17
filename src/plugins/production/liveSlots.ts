@@ -3,10 +3,10 @@
  * Storyboard reads for its "In progress" state (FR-PLN-05; C7 `in-progress`).
  * A tiny in-memory store: live work is a session fact, never stored.
  *
- * Nothing calls `markLive` yet — Task L's `plan.generate` marks a slot when it
- * starts its job and clears it when the take arrives, fails or is cancelled.
- * Until then the filter, the strip and the rows read "in progress: 0", which is
- * true. A plugin never writes this from outside the production plugin.
+ * `plan.generate` (generate.ts) marks its slots when it starts its run and
+ * clears each one when that slot's request ends — its takes arrived, it failed
+ * or it was cancelled. A plugin never writes this from outside the production
+ * plugin.
  */
 import { create } from "zustand";
 

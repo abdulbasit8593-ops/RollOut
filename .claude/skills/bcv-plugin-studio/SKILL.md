@@ -41,9 +41,9 @@ We achieve this with a pure document model (`timeline/model.ts`, the schema and 
 - The pool feed: `ctx.media.pool()` re-read on `studio.poolChanged` (a kernel event the Studio never emits; a canvas switch announces it too, so `canvas.opened` does not refresh the pool again).
 - On `canvas.opened` (`openFeed.ts`): the sequence list is re-read only when the opened canvas belongs to ANOTHER project than the one loaded last (a switch inside a project reads nothing), and the stale card-sequence sweep runs once per canvas per session, in an idle slice, only while that canvas is still open.
 
-## The 79 commands
+## The 80 commands
 
-- **Sequences**: `studio.listSequences`, `studio.createSequence`, `studio.addToSequence`, `studio.moveClip`, `studio.removeClip`, `studio.renameSequence`, `studio.duplicateSequence`, `studio.deleteSequence` (UI-only), `studio.play` (UI-only), `studio.openSequence`.
+- **Sequences**: `studio.listSequences`, `studio.createSequence`, `studio.createSequenceFromMedia` (a new timeline from media handles, not canvas cards — `plan.cut` makes the first cut with it), `studio.addToSequence`, `studio.moveClip`, `studio.removeClip`, `studio.renameSequence`, `studio.duplicateSequence`, `studio.deleteSequence` (UI-only), `studio.play` (UI-only), `studio.openSequence`.
 - **Reading**: `studio.getTimeline`, `studio.getTransport`, `studio.getLayout`.
 - **Clips**: `studio.addClips`, `studio.addTextClip`, `studio.dropClips`, `studio.splitClips`, `studio.deleteLeft`, `studio.deleteRight`, `studio.removeClips`, `studio.cutClips`, `studio.copyClips`, `studio.pasteClips`, `studio.duplicateClips`, `studio.moveClipTo`, `studio.trimClip`, `studio.setClip`, `studio.setClips`, `studio.copyClipProps`, `studio.pasteClipProps`, `studio.setClipsEnabled`, `studio.toggleMute`, `studio.rotateClips`, `studio.flipClips`, `studio.freezeFrame`, `studio.detachAudio`, `studio.linkClips`, `studio.unlinkClips`, `studio.groupClips`, `studio.ungroupClips`.
 - **Compound clips**: `studio.makeCompound`, `studio.explodeCompound`, `studio.openCompound`, `studio.closeCompound`.
@@ -57,7 +57,7 @@ We achieve this with a pure document model (`timeline/model.ts`, the schema and 
 
 ## How to cut a video with an agent
 
-1. `studio.listSequences` → pick one, or `studio.createSequence { name, nodeIds }` (pool ids come from the canvas — `graph.get` or the Studio grid).
+1. `studio.listSequences` → pick one, or `studio.createSequence { name, nodeIds }` (pool ids come from the canvas — `graph.get` or the Studio grid), or `studio.createSequenceFromMedia { name, clips: [{ handle, kind, label?, durationSec?, posterKey? }], open? }` when the media are handles (a plan's takes), not cards.
 2. `studio.openSequence { sequenceId }` so the rest may omit `sequenceId`.
 3. `studio.getTimeline` → every track and clip id with its start / end / source range.
 4. Cut: `studio.seek { sec }` then `studio.splitClips`; trim: `studio.trimClip { clipId, inSec, outSec }`; drop a part: `studio.deleteLeft` / `deleteRight` / `removeClips`; move: `studio.moveClipTo { clipId, startSec, trackId? }`; speed / volume / opacity / transform / grade: `studio.setClip { clipId, patch }`; the same patch onto many: `studio.setClips`; a title: `studio.addTextClip`; a still: `studio.freezeFrame`; sound apart: `studio.detachAudio`; animation: `studio.addKeyframe` / `keyframeHere`; group: `studio.makeCompound`, `studio.openCompound` to edit inside, `studio.closeCompound` to come back.
@@ -133,6 +133,7 @@ An installed plugin can reach the same media layer through `ctx.media.usePicture
 | Decision | Why | What we rejected |
 | --- | --- | --- |
 | A sequence IS a timeline: `broll-studio` v2 keeps the `sequences` store, records carry `schemaVersion: 2`, v1 records migrate on load (one main track, clips contiguous); the sequence commands act on the main track | Saved recipes and tests keep their words; one document, not two | A separate `timelines` store; renaming the commands |
+| `studio.createSequenceFromMedia` builds a NEW timeline from media handles (the clips in order on the main track, a sound on the audio track, each trimmed to its `durationSec`) and, with `open`, makes it active as `studio.openSequence` does and shows the Studio tab | Another plugin's media are not canvas cards: the plan's first cut hands its approved takes over by handle, without importing the Studio | Making the plan put its takes on a canvas first; letting the production plugin write Studio documents |
 | The pool lives ON the SDK (`ctx.media.pool()`); the Studio never emits `studio.poolChanged` | The Studio must be buildable on the public ctx alone; the event is the kernel's announcement | A `media.pool` command; a direct kernel import |
 | Pile members are INCLUDED in the pool | A pile is a layout fact, not a media fact | Excluding piled cards |
 | `studio.*` curation is agent-visible; `deleteSequence` and `play` are UI-only; `export` takes a `path` from an agent (the save dialog stays the UI's); command results carry clip FACTS, never handles | Agents may curate and render the cut they made, but deleting user data and seizing the screen stay human; a handle may name a disk path | Agent-visible delete / play; handles in results |

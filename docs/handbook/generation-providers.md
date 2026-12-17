@@ -77,6 +77,15 @@ The optional `price` block (`{ unit: "credits", perItem?, perSecond?, note?, asO
 
 Core's three money-path questions — *is test mode on? how wide is the queue? what word arms spending?* — are answered by `providerRuntime()`, which the provider plugin configures from its own live settings (`configureProviderRuntime`). With no provider the answers are the safe ones: test mode on, nothing can spend. The reference plugin's test mode is a `dangerous` setting: turning it off means typing `SPEND`, and only the Settings tab may set its dangerous value.
 
+## A provider reached by name (the replay provider)
+
+The ACTIVE provider is the first registered one that may be active, `listGenerationProviders()[0]` — the canvas generators, the model picker and the engine chip use it. A provider registered with `registerGenerationProvider(p, { transport, neverActive: true })` is reached only by its id (`getGenerationProvider(id)`, `transportFor(id)`) and is never listed, so it never becomes the active one, whatever order plugins are switched on and off in. The `replay` plugin's provider is one: a plan whose provider is `replay` generates through it (`plan.generate` → `transportFor(plan.provider)`), the canvas never does.
+
+- **`transportFor(providerId?)`** (`engine.ts`) — the placeholder painter while the engine is in placeholder mode, else the named provider's transport, by default the active one's.
+- **`providerTransport(provider)`** (`provider.ts`) — the generic transport for a provider with no pixel inspection or poster fetch of its own: one batch through `runProviderBatch`, the items' reported `width` / `height` / `durationSec` kept, the request's `extras` passed on as `GenRequest.extras`.
+- **`simulated: true`** on a provider — its work costs nothing real; `quoteFor` marks its quotes `simulated` and the "Approve spending" popup says "(simulated: nothing is spent)". A person still approves the sum.
+- A `neverActive` provider never calls `configureProviderRuntime`: that one slot belongs to the active provider.
+
 ## Write the next provider in an afternoon
 
 1. **Copy the folder**: `src/plugins/google-flow-nodes` → `src/plugins/higgsfield-nodes`. Manifest: `id: "higgsfield-nodes"`, `namespace: "higgs"`, your settings (keep a `testMode` with a `dangerous` confirm word if requests cost money).
@@ -96,6 +105,8 @@ What you inherit without writing it: the queue and its priorities, runs + cancel
 | The gen-kit is a library folder, not a registered plugin; `gen.*` stay on the core bus | zero churn in the command roster and the recipes | moving `gen.*` into a plugin (a roster split and a recipe re-plumb for no user-visible gain) |
 | Registration lives in `activate()` through arm functions that return disposers | disabling a provider must disable it — its generators become I20 placeholders and Run cannot reach the wire | registering at module evaluation with a disable check inside the client |
 | The engine's `flow` mode resolves the FIRST registered provider | a single-provider world with no provider string in the kit (I15) | a kit-side `google-flow` literal; a provider-selection UI |
+| A provider may be registered `neverActive`: reached only by its id, never listed | the replay provider must answer a plan that names it and never take the canvas over, even when the active provider is switched off and on again (it then registers after replay) | relying on registration order alone; a provider-selection setting |
+| A `simulated` provider's quotes carry `simulated: true` | a demo exercises the spend gate with honest words; a quote of 0 would skip the approval | special-casing a provider id in the spend gate |
 | A second registration of the same provider id is a terminal error | two plugins claiming one id is a configuration bug the user must see | silent last-writer-wins |
 | `models.json` ids are APP ids and stable; they enter the `runKey` | renaming one silently orphans stored duplicate hints | hashing the wire string (private to the client, and test mode collapses every model onto one wire id) |
 | The `runKey` hashes the app model id + testMode + engineMode, never the wire string | the wire mapping stays private to the one file that talks HTTP; a test-mode duplicate is not a real-money duplicate | exporting the wire model from the client; ignoring test mode |

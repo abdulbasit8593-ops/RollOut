@@ -28,6 +28,10 @@ The solution is two halves and one standard. The **gen-kit** (`src/plugins/gen-k
 | gen-kit (the kit) | The provider-agnostic generation library under `src/plugins/gen-kit/`. It is a library folder, not a registered plugin. |
 | `GenerationProvider` | The contract a provider plugin implements: `submit`, `poll`, `download`, optionally `downloadAll` and `cancel`. |
 | transport | The kit's internal execution seam (`GenTransport`): `generateImage`, `generateVideo`, `generateBatch`. The placeholder painter and the provider's adapter both have this shape. |
+| active provider | The provider the canvas generators and the catalog questions use: the first registered one that may be active (`listGenerationProviders()[0]`). |
+| `neverActive` provider | A provider reached only by its id (a plan that names it) and never listed, so it never becomes the active provider — the replay provider. |
+| simulated provider | A provider whose work costs nothing real (`GenerationProvider.simulated`, the replay provider): its quotes carry `simulated: true`, and a person still approves the sum. |
+| `transportFor` | `transportFor(providerId?)` in `engine.ts`: the transport a request goes through — the placeholder painter in placeholder mode, else the named provider's, by default the active one's. |
 | engine | `src/plugins/gen-kit/engine.ts`: the mode switch (`flow` or `placeholder`) plus the code that turns one request into one queued job and one run. |
 | engine mode | Where pixels come from: `flow` (the registered provider, real jobs) or `placeholder` (local painted gradients, free). |
 | placeholder | The zero-credit local transport that paints gradients and records a short WebM, so every layer above it can be exercised without a provider. |
@@ -163,7 +167,7 @@ The fourth money question — **may this Run click spend?** — is the bus's spe
 
 ### 5. The engine: modes, the queue, runs
 
-`engine.ts` keeps the mode in a module variable persisted under `localStorage["bcv:engine-mode"]`. The default in a window is `flow` — the provider is live out of the box, so a missing FlowPilot produces a loud `NETWORK` failure with a checklist, never a convincing fake. Headless (tests, Node) the default is `placeholder`. `setEngineMode` writes the banner to the Terminal and emits `engine.modeChanged`; `transport()` resolves the placeholder painter or the first registered provider's transport, and throws `NOT_CONFIGURED` when flow mode has no provider.
+`engine.ts` keeps the mode in a module variable persisted under `localStorage["bcv:engine-mode"]`. The default in a window is `flow` — the provider is live out of the box, so a missing FlowPilot produces a loud `NETWORK` failure with a checklist, never a convincing fake. Headless (tests, Node) the default is `placeholder`. `setEngineMode` writes the banner to the Terminal and emits `engine.modeChanged`; `transportFor(providerId?)` resolves the transport a request goes through — the placeholder painter while the mode is `placeholder` (it wins over every provider: nothing is sent), else the NAMED provider's transport, by default the ACTIVE one's (the first registered; the canvas generators never name one, a plan names its own) — and throws `NOT_CONFIGURED` when flow mode finds no such provider. `batchVia(transport, request, ctx)` is the batch door both the engine and the plan use: ONE `generateBatch` call when the transport batches, else N single calls inside the one job.
 
 Every request becomes a job in `jobQueue.ts`: three FIFO priority lanes (`high`, `normal`, `low`), at most `concurrency()` running, every lifecycle step (`queued`, `generating`, `ready`, `failed`, `cancelled`) reported through `onPhase` and narrated in the Terminal with timings. A failed job writes exactly one error line with the full detail; a cancel narrates at info. The queue only *observes* an abort signal: aborted while waiting, the job leaves its lane and its work never starts; aborted while running, the slot frees at once and a late answer is dropped by a `settled` guard. A producer that throws synchronously settles like any rejection, so a thrown `transport()` cannot leak a slot.
 
@@ -271,6 +275,20 @@ The Run's cards go in a column right of the generator (`batchPositions` → `bat
 
 `engineBanner()` is one honest sentence about where pixels come from ("engine: Google Flow (FlowPilot) — Run clicks submit real generation jobs", or the placeholder wording, or "flow mode with NO provider registered"). `setEngineMode` writes it to the Terminal, and `EngineChip` shows it: one read-only button on the shell bar at the bottom of every tab (`src/shell/ShellBar.tsx`) and on the Processes tab, re-rendered from `engine.modeChanged`, labelled with the provider's short name or "Placeholder", opening Settings on click. The switch itself is `engine.setMode { mode, confirm? }`: switching to `flow` while test mode is OFF is accepted only from the Settings tab (`source: "ui"`) with the provider's confirm word — for an agent that can read `settings.describe`, a word is a lookup, so the money path needs a human, not a password.
 
+### 15. A provider reached by name: replay, and the plan's generation
+
+A provider may be registered `neverActive` (`registerGenerationProvider(p, { transport, neverActive: true })`): it is reached only by its id and never listed by `listGenerationProviders()`, so it never becomes the active provider, whatever order plugins are switched on and off in — the existing provider switched off and on again registers AFTER it and is still the active one. The **replay** plugin's provider (`src/plugins/replay/`) is the one such provider today: it answers every request with the pictures and clips a past ad recorded in a kit folder (its page explains how a request finds its recording), and it never configures the runtime seam (that one slot belongs to the existing provider).
+
+```text
+ canvas generator ─▶ engine (openRun, a card target) ─▶ transportFor()         ─▶ the active provider
+ plan.generate    ─▶ submitJob per slot (one run)    ─▶ transportFor("replay") ─▶ the replay provider
+                                                       placeholder mode: the painter, for both
+```
+
+- `providerTransport(provider)` (`provider.ts`) is the generic transport of a provider that needs no post-processing of its own: every request is ONE batch through `runProviderBatch`; each item keeps the size and length the provider reported (`ProviderBatchItem.width` / `height` / `durationSec`, all optional), else the request's render size; the request's `extras` ride on as `GenRequest.extras` (`GenImageRequest.extras` / `GenVideoRequest.extras`, optional — a transport that does not read them ignores them, as the existing provider's does).
+- A `simulated` provider (`GenerationProvider.simulated`) spends nothing real: `quoteFor` marks every quote of it `simulated: true`, and the "Approve spending" popup says "(simulated: nothing is spent)". A person still approves the sum, so the spend flow runs exactly as it would for real money.
+- The plan's `plan.generate` (the production plugin, [chapter 19](19-the-harness.md)) generates through these same doors: `transportFor(plan.provider)`, `batchVia`, the kit's `submitJob` queue (so the provider's queue width holds for the canvas and the plan together), `storePicture` for a picture and `storeGeneratedVideo` (`genFeature.ts`) for a clip — the one way a generated clip is stored: its bytes once with their URL warmed, its poster PROVEN and written through the picture writer under `poster:<key>`. The canvas's result settle calls the same function.
+
 ### Life of a Run click (×3 images, Google Flow, test mode on)
 
 1. The user clicks **Run** in the generator's live body; it dispatches `gen.run { genId }`. The bus validates; the generator type has no plugin executor, so the handler calls `generateImages(genId, { ctx })`.
@@ -316,6 +334,10 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 | The kit keeps `GenTransport` as its internal execution seam and ADAPTS `GenerationProvider` into it (`runProviderBatch` + the plugin's post-processing). | The engine, queue and `genFeature` stay written against one stable shape while providers get the exact submit/poll/download contract. | Rewriting engine/queue/genFeature onto the provider shape (risk without benefit). |
 | The kit is a LIBRARY folder under `src/plugins/`, not a registered plugin; `gen.*` commands live on the core bus. | Zero churn in the command catalog for no user-visible gain. | Moving `gen.*` into a plugin (catalog split, recipe re-plumbing). |
 | The engine's `flow` mode resolves the FIRST registered provider's transport; the catalog answers from the first registered provider. | A single-provider world, and no provider string may live in the kit (I15). | A kit-side `"google-flow"` literal; a provider-selection UI. |
+| The plan generates through the same transports as the canvas (`transportFor(plan.provider)`, `batchVia`, the kit's job queue, `storePicture` / `storeGeneratedVideo`). | One door for every maker: the same providers, the same queue width, the same cancel, the same stored shapes; the replay provider and the existing one answer the plan and the canvas alike. | A second generation path inside the production plugin; the plan driving the engine's card-shaped runs. |
+| A provider may be registered `neverActive`: reached only by its id, never listed, so never the active provider. | The replay provider must never take the canvas over — not even after the existing provider is switched off and on again and registers behind it. | Relying on registration order alone; a provider-selection setting. |
+| `providerTransport(provider)` is the kit's generic transport for a provider with no pixel or poster work of its own; the existing provider keeps its own. | A new simple provider needs no transport code; the existing provider's money path stays byte-identical. | Rewriting the existing provider's transport onto the generic one. |
+| A provider that spends nothing real says `simulated`, and its quotes say so. | A demo shows the spend gate with honest words; a person still approves the sum. | A quote of 0 (the approval flow would go untested); special-casing the replay id in the gate. |
 | A provider registers from `activate()` through arm functions returning disposers, never at module evaluation. | Disabling a plugin must disable it: with module-evaluation registration the Settings section would vanish while Run still hits the wire. | Module-evaluation registration with a disable check inside the client. |
 | A second registration with the same provider id is a terminal `BAD_MANIFEST`; re-registering the identical object is a no-op. | Two plugins claiming one id is a configuration bug the user must see; HMR re-evaluates modules. | Silent last-writer-wins. |
 | The generator bodies (`GeneratorStill`, `GeneratorLive`, `ModelPicker`) and the result body (`ResultLive`) are core components named by the manifests and fed by the catalog. | A provider ships zero React to get working generators; the picker renders any catalog. | Per-provider card components. |
@@ -504,6 +526,7 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 - Corner case C29: a throwing provider is contained — a `GenApiError` lands on the card's `lastRun` and in the Terminal; the app never white-screens.
 - ONE Run click = ONE provider job whatever the quantity; the queue counts jobs.
 - The kit owns the poll loop; a provider never sleeps, loops, or touches the canvas, the queue or storage.
+- A `neverActive` provider never configures the runtime seam and is never the active one; the active provider is `listGenerationProviders()[0]` (`tests/replay.test.ts`).
 - App model ids are stable; the runKey hashes the app id + test mode + engine mode, never the wire string.
 - Any change to `client.ts`'s request bodies, `config.ts`'s test-mode override, or `models.json`'s wire ids is ask-first (the money path).
 - Never `git init`, never `--reload`, never delete `user_data/` in the FlowPilot folder.
@@ -512,19 +535,19 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 
 | File or folder | What is in it |
 | --- | --- |
-| [src/plugins/gen-kit/provider.ts](../../src/plugins/gen-kit/provider.ts) | The `GenerationProvider` contract, the catalog schemas and `parseModelCatalog`, `GenRequest` / `ProviderBatch`, and the kit-owned loop `runProviderJob` / `runProviderBatch`. |
-| [src/plugins/gen-kit/registry.ts](../../src/plugins/gen-kit/registry.ts) | `registerGenerationProvider` (+ its transport), `getGenerationProvider`, `listGenerationProviders`, `unregisterGenerationProvider`. |
+| [src/plugins/gen-kit/provider.ts](../../src/plugins/gen-kit/provider.ts) | The `GenerationProvider` contract (`simulated`), the catalog schemas and `parseModelCatalog`, `GenRequest` / `ProviderBatch`, the kit-owned loop `runProviderJob` / `runProviderBatch`, and the generic transport `providerTransport`. |
+| [src/plugins/gen-kit/registry.ts](../../src/plugins/gen-kit/registry.ts) | `registerGenerationProvider` (+ its transport, `neverActive`), `getGenerationProvider` (any, by id), `listGenerationProviders` (the ones that may be active; [0] is the active one), `unregisterGenerationProvider`. |
 | [src/plugins/gen-kit/catalog.ts](../../src/plugins/gen-kit/catalog.ts) | The agnostic aspect / render-size tables and defaults; every model question answered from the active provider's catalog; the picker views; `quoteFor` — a request's price from a model's `price` block. |
 | [src/plugins/gen-kit/nodeTypes.ts](../../src/plugins/gen-kit/nodeTypes.ts) | The generator node-type factory (`createGeneratorNodeType`, `registerProviderNodeTypes`, `generatorTypeId`), the card (`GENERATOR_BOX`, the bar header, the port presentation and ghosts) and the namespaced video-reference predicate. |
 | [src/plugins/gen-kit/genRuns.ts](../../src/plugins/gen-kit/genRuns.ts) | "2 running": `noteGeneratorRun`, the pure `countGeneratorRuns`, `runCountLabel`, the plugin fact `gen.runs` (`armGeneratorRunFacts`). |
 | [src/plugins/gen-kit/modelChip.ts](../../src/plugins/gen-kit/modelChip.ts) | The chips function `gen.modelChip` (`MODEL_CHIP_ID`, `modelChips`): the catalog label and the run count. |
 | [src/plugins/gen-kit/runtime.ts](../../src/plugins/gen-kit/runtime.ts) | The runtime seam: `testMode()`, `concurrency()`, `spendWord`; the SAFE defaults. |
-| [src/plugins/gen-kit/engine.ts](../../src/plugins/gen-kit/engine.ts) | The engine mode, `engineBanner`, `openRun` (`GenRunTarget`, `GenRunEnd`, the settle before the terminal move), `generateImage` / `generateVideo` and the batch twins. |
+| [src/plugins/gen-kit/engine.ts](../../src/plugins/gen-kit/engine.ts) | The engine mode, `engineBanner`, `transportFor(providerId?)`, `batchVia`, `openRun` (`GenRunTarget`, `GenRunEnd`, the settle before the terminal move), `generateImage` / `generateVideo` and the batch twins. |
 | [src/plugins/gen-kit/transport.ts](../../src/plugins/gen-kit/transport.ts) | `GenTransport`, `GenRef`, the request / result / batch shapes, `GenApiError` and its codes, `isCancellation`, `cancelledError`, `errorParts`. |
 | [src/plugins/gen-kit/jobQueue.ts](../../src/plugins/gen-kit/jobQueue.ts) | The three-lane priority queue, `submitJob`, `queueStats`. |
 | [src/plugins/gen-kit/abortable.ts](../../src/plugins/gen-kit/abortable.ts) | `abortableSleep` and `throwIfAborted`. |
 | [src/plugins/gen-kit/placeholder.ts](../../src/plugins/gen-kit/placeholder.ts) | The zero-credit painters (`placeholderTransport`): a gradient JPEG, a 2.4 s recorded WebM. |
-| [src/plugins/gen-kit/genFeature.ts](../../src/plugins/gen-kit/genFeature.ts) | Run → status-free cards → `runBatchIntoCards` and its one settle; references and frame uploads; `curateBatch`, piles, pick / like, `deleteUnpicked`, the + door; the `onEdgeCreated` listener; `warnIfDuplicate`. |
+| [src/plugins/gen-kit/genFeature.ts](../../src/plugins/gen-kit/genFeature.ts) | Run → status-free cards → `runBatchIntoCards` and its one settle; `storeGeneratedVideo` (a generated clip stored the one way: bytes once, the poster proven); references and frame uploads; `curateBatch`, piles, pick / like, `deleteUnpicked`, the + door; the `onEdgeCreated` listener; `warnIfDuplicate`. |
 | [src/plugins/gen-kit/runKey.ts](../../src/plugins/gen-kit/runKey.ts) | `computeRunKey`, `refIdentity`, the injected `genHistory()` seam. |
 | [src/plugins/gen-kit/batchOps.ts](../../src/plugins/gen-kit/batchOps.ts) | Pure plans for multi-selected generators (`planQuantity`, `planDuration`, `planModel`), note text collection, prompt appending. |
 | [src/plugins/gen-kit/EngineChip.tsx](../../src/plugins/gen-kit/EngineChip.tsx) | The read-only engine chip and `useEngineMode`. |
@@ -556,6 +579,8 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 | [src/plugins/google-flow-nodes/docs/index.md](../../src/plugins/google-flow-nodes/docs/index.md) | The plugin's Docs Hub page (Agent-Skills format), mirrored into `.claude/skills/`. |
 | [src/commands/defs/gen.ts](../../src/commands/defs/gen.ts) | The `gen.*` commands: run, newGeneratorFrom, addReferenceUploads, setFrameUpload, assignFrame, assignFrameFromSpec, spawnFrameGenerators, spawnIngredientGenerators, togglePick, toggleLike, expandStack, expandBatch, recollapseBatch, deleteUnpicked, expandRefs, collapseRefs, rerun; `genRunQuote` / `rerunTarget` — the price of `gen.run` / `gen.rerun` (both `risk: "spend"`). |
 | [src/commands/defs/engine.ts](../../src/commands/defs/engine.ts) | `engine.setMode` with the confirm-word rule. |
+| [src/plugins/replay/](../../src/plugins/replay/) | The replay provider (`neverActive`, `simulated`): `recorded.ts` (pure: `indexKit`, `chooseRecording`, `slotsFromKit`), `provider.ts` (the kit reader, the provider, `armReplayProvider`), `commands.ts` (`replay.*`). |
+| [tests/replay.test.ts](../../tests/replay.test.ts) | The recordings, the provider contract, and that replay never changes the active provider. |
 | [src/commands/defs/run.ts](../../src/commands/defs/run.ts) | `run.cancel`, `run.cancelAll`, `run.show`. |
 | [src/commands/ui.ts](../../src/commands/ui.ts) | `run()`, `commandTitle()`, `hasCommand()`. |
 | [src/kernel/services/history.ts](../../src/kernel/services/history.ts) | The persisted run history and the `findRunKey` index; wired by [src/state/historyWiring.ts](../../src/state/historyWiring.ts). |
@@ -651,3 +676,6 @@ Copy `src/plugins/google-flow-nodes/` to `src/plugins/<name>-nodes/`. In the man
 - **FlowPilot** — the local service the Google Flow plugin talks to; not part of this repository.
 - **engine chip** — the read-only shell-bar button that names where pixels come from.
 - **I15** — the invariant "nothing provider-specific outside the provider plugin", armed by a grep test.
+- **active provider** — the first registered provider that may be active; the canvas generators use it.
+- **neverActive provider** — a provider reached only by its id, never the active one (the replay provider).
+- **simulated provider** — a provider whose work costs nothing real; its quotes say so.
