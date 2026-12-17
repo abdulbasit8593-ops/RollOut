@@ -6,6 +6,8 @@ description: Explains the Prompts plugin of B-Roll Canvas — the prompt library
 
 # Prompts
 
+Prompts is **retired by default**: it is switched off once at the first boot after the tab plan, and its data is kept. To use it, switch it on in Settings → Plugins; it then stays on.
+
 ## Purpose
 
 The Prompts tab is a library of reusable prompts. Each prompt has named *versions* (variants of the same idea, such as "Human" / "Objects") and example images that show what the prompt produces. A *picker* (a small overlay) drops a version's text into a generator's prompt box on the canvas or into a document's master prompt.

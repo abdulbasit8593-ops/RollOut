@@ -1,5 +1,5 @@
 /**
- * The Documents tab as commands (FP2-2): every user action of the tab —
+ * The Brief tab as commands (FP2-2): every user action of the tab —
  * importing text, groups, lines, the text of a line, MARKING A B-ROLL,
  * assigning a Library clip, durations, models, extra words, master prompts —
  * is a `docs.*` command an agent can dispatch and the UI dispatches too (I18).
@@ -637,7 +637,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     {
       name: "docs.focusGroup",
       title: "Reveal a group",
-      description: "Scroll the Documents tab to a hook or paragraph and highlight it.",
+      description: "Scroll the Brief tab to a hook or paragraph and highlight it.",
       params: z.object({ groupId }),
       ...base,
     },
@@ -687,7 +687,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     {
       name: "docs.exportJson",
       title: "Export document JSON",
-      description: "Download the document as a JSON file (the Documents tab's Export button). Agents read docs.get instead.",
+      description: "Download the document as a JSON file (the Brief tab's Export button). Agents read docs.get instead.",
       params: z.object({ docId }),
       undo: "none",
       availableWhen: "projectOpen",

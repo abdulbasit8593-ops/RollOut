@@ -22,7 +22,7 @@
  *      video's media again — joined by a result edge, one undo step.
  *
  * Off the desktop, or without the Python worker, it throws NOT_AVAILABLE with
- * the sentence the Processes tab shows for that worker; the host settles the
+ * the sentence the Activity tab shows for that worker; the host settles the
  * card failed with it. The executor never writes status, progress or an
  * outcome into node data (the node status standard, S7) — `py.transcribe`
  * and the card's Run both reach it through the host's executeNode.
@@ -83,13 +83,13 @@ async function filePathFor(video: Node): Promise<string> {
   return path;
 }
 
-/** the sentence behind a missing Python worker (the Processes tab shows the same one) */
+/** the sentence behind a missing Python worker (the Activity tab shows the same one) */
 export function pythonUnavailableReason(): string | null {
   const client = getWorkerClient();
   if (!client) return "Workers need the desktop app.";
   if (client.available(PYTHON_WORKER_ID)) return null;
   const row = workerRows().find((r) => r.workerId === PYTHON_WORKER_ID);
-  return row?.reason || `The Python worker is ${row?.state ?? client.state(PYTHON_WORKER_ID)} — see Processes → Workers.`;
+  return row?.reason || `The Python worker is ${row?.state ?? client.state(PYTHON_WORKER_ID)} — see Activity → Workers.`;
 }
 
 /** the two files a run writes: the captions (`clip.srt`) and the word-by-word cues (`clip.words.srt`); null = could not be written */
@@ -218,7 +218,7 @@ async function transcribeNode(nodeId: string, run: RunHandle, ctx: PluginContext
   if (!src) throw new KernelError("NOT_READY", "Connect a video (or an Audio card) to the transcriber first.", "");
   // no worker: the host settles the card failed with this sentence (its lastRun), the command refuses with it
   const why = isTauri ? pythonUnavailableReason() : "Transcription needs the desktop app — the Python worker runs there.";
-  if (why) throw new KernelError("NOT_AVAILABLE", why, "node scripts/setup-python.mjs makes the Python environment; the Processes tab lists the workers.");
+  if (why) throw new KernelError("NOT_AVAILABLE", why, "node scripts/setup-python.mjs makes the Python environment; the Activity tab lists the workers.");
   const client = getWorkerClient()!;
   const d = gen.data as { model?: string; language?: string; separateVocals?: string };
   const settingOr = (v: string | undefined, key: string) => (v && v !== "auto" ? v : (ctx.settings.get<string>(key) ?? "auto"));

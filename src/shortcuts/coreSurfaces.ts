@@ -129,7 +129,7 @@ export function coreSurfaceSpecs(): SurfaceSpec[] {
     { id: "navigator", label: "Navigator", extends: "canvas", bindings: [] },
     {
       id: tabSurfaceId(DOCS_TAB),
-      label: "Documents tab",
+      label: "Brief tab",
       extends: APP_SURFACE,
       bindings: [
         {

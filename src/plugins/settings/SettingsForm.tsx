@@ -162,7 +162,7 @@ function DraftField({ spec, value, set, label, confirmBox, errorLine }: { spec: 
 export function SettingsForm({ pluginId, keys }: { pluginId: string; keys?: string[] }) {
   const d = useDescription(pluginId);
   if (!d || d.specs.length === 0) return null;
-  const specs = keys ? d.specs.filter((s) => keys.includes(s.key)) : d.specs;
+  const specs = (keys ? d.specs.filter((s) => keys.includes(s.key)) : d.specs).filter((s) => !s.hidden);
   return (
     <div className="set-form">
       {specs.map((spec) =>

@@ -16,12 +16,19 @@ import type { PluginHost } from "../kernel/plugins/host";
 export const ESSENTIAL_CORE_PLUGINS: ReadonlySet<string> = new Set(["settings"]);
 export const DISABLED_CORE_PLUGINS_KEY = "disabledCorePlugins";
 
+/** The marker: ids already retired once (a comma list). It is what lets a person switch a retired plugin back on for good. */
+export const RETIRED_MARKER_KEY = "retiredCorePlugins";
+/** Core plugins switched off ONCE by default (the tab plan: Prompts). Their data is never touched; Settings → Plugins switches them back on. */
+export const RETIRED_CORE_PLUGINS: readonly string[] = ["prompts"];
+
 export interface CoreSwitchDeps {
   host: Pick<PluginHost, "list" | "setEnabled">;
   settings: {
     get<T>(pluginId: string, key: string): T | undefined;
     set(pluginId: string, key: string, value: unknown): Promise<void>;
   };
+  /** ids to retire once (default RETIRED_CORE_PLUGINS) */
+  retired?: readonly string[];
 }
 
 export interface CorePluginSwitch {
@@ -47,6 +54,20 @@ export function createCorePluginSwitch(deps: CoreSwitchDeps): CorePluginSwitch {
   return {
     stored,
     async applyStored() {
+      // the one-time retirement: an id that ships and was never retired before goes into the disabled list and the marker
+      const marker = new Set(
+        String(deps.settings.get<string>("kernel", RETIRED_MARKER_KEY) ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      );
+      const fresh = (deps.retired ?? RETIRED_CORE_PLUGINS).filter((id) => !marker.has(id) && bundled(id) && !ESSENTIAL_CORE_PLUGINS.has(id));
+      if (fresh.length) {
+        const next = stored();
+        for (const id of fresh) {
+          next.add(id);
+          marker.add(id);
+        }
+        await deps.settings.set("kernel", DISABLED_CORE_PLUGINS_KEY, [...next].sort().join(","));
+        await deps.settings.set("kernel", RETIRED_MARKER_KEY, [...marker].sort().join(","));
+      }
       for (const id of stored()) {
         // a stale id (a plugin that no longer ships) or the essential one is simply ignored
         if (!bundled(id) || ESSENTIAL_CORE_PLUGINS.has(id)) continue;

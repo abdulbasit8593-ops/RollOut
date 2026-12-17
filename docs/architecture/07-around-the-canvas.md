@@ -146,7 +146,7 @@ Three smaller rules keep the box steady:
 | `navigator` | `.nav-panel` | `canvas` | no keys of its own; the tree's arrows, Enter and Escape are the tree widget's |
 | `studio.strip` | the strip (`.canvas-tl`) | the tab root (never the canvas) | the timeline table; history `studio` |
 | `terminal.drawer` | `.term-drawer` | the tab root | no keys: Delete after a click in the log never deletes cards |
-| `tab:docs` | the Documents tab | `app` | Esc closes the Documents Library panel |
+| `tab:docs` | the Brief tab (id `docs`) | `app` | Esc closes the Documents Library panel |
 
 The *active surface* is the `[data-surface]` root of the last `pointerdown` or `focusin`; a click on chrome with no surface leaves it unchanged; a tab change resets it to that tab's default surface. Most keys walk the active surface, then what it declares it `extends`, then the tab root, then `app` — never a sibling — and the first binding whose run returns non-null runs; only then is the key consumed. Plain Space is different: it is *pointer-routed* and walks only the OWN table of the surface under the pointer. So Space over the canvas pans even after a click in the strip, and Space over the Inspector or the Navigator is not the canvas's pan hold (that hold would blur the focused control and stop a button's own Space).
 

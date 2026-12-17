@@ -32,10 +32,10 @@ export function registerRunCommands(bus: CommandBus): void {
       name: "run.cancel",
       title: "Cancel run",
       description:
-        "Stop one queued or running job: by runId (Processes tab, getRuns) or by nodeId (any card whose live status the run is — card 3 of a x4 batch reaches the batch's one run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side.",
+        "Stop one queued or running job: by runId (Activity tab, getRuns) or by nodeId (any card whose live status the run is — card 3 of a x4 batch reaches the batch's one run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side.",
       params: z
         .object({
-          runId: z.string().optional().describe("run id (from run.* events or the Processes tab)"),
+          runId: z.string().optional().describe("run id (from run.* events or the Activity tab)"),
           nodeId: z.string().optional().describe("card id — cancels the active run that card belongs to"),
         })
         .refine((p) => Boolean(p.runId) !== Boolean(p.nodeId), { message: "give exactly one of runId or nodeId" }),
@@ -83,7 +83,7 @@ export function registerRunCommands(bus: CommandBus): void {
       name: "run.show",
       title: "Show run",
       description:
-        "Open the Processes tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId (the card menu's Show run).",
+        "Open the Activity tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId (the card menu's Show run).",
       params: z.object({ runId: z.string().describe("run id (a card's data.runId, run.* events, get_runs)") }),
       result: z.object({ where: z.enum(["active", "recent", "history"]).describe("where the run was found") }),
       undo: "none",

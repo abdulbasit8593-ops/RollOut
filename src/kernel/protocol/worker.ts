@@ -164,7 +164,7 @@ export const SupervisorEventSchema = z
       stderrTail: z.string().describe("the last stderr lines — the honest why"),
       willRestart: z.boolean().describe("false after the third strike"),
       restarts: z.number().describe("restarts so far this session"),
-      manual: z.boolean().optional().describe("true when Processes → Kill / worker.kill ended it — a restart button, not a failure (narrated as a kill, never a crash)"),
+      manual: z.boolean().optional().describe("true when Activity → Kill / worker.kill ended it — a restart button, not a failure (narrated as a kill, never a crash)"),
     }),
     z.strictObject({
       type: z.literal("dead").describe("three strikes — the supervisor gave up until the next launch"),
