@@ -1,0 +1,60 @@
+{
+  "schema": "playbook/1",
+  "id": "animation",
+  "version": 1,
+  "label": "Animation and song",
+  "category": "animation",
+  "description": "An animated or AI-video ad. Characters first (a sheet each, two takes, a person approves), then a start frame and a video per shot (an end frame when a shot changes), then the voice, the cut and the delivery.",
+  "projectCategories": ["Claymation", "2d Animation", "Skeleton", "Talking Objects", "Zack D Films", "Ai Singing"],
+  "stages": [
+    { "id": "brief", "label": "Brief", "gate": true },
+    { "id": "plan", "label": "Plan", "gate": true },
+    { "id": "characters", "label": "Characters", "gate": true },
+    { "id": "frames", "label": "Start frames", "gate": true },
+    { "id": "videos", "label": "Videos", "gate": true },
+    { "id": "voice", "label": "Voice", "gate": true },
+    { "id": "cut", "label": "Cut", "gate": true },
+    { "id": "deliver", "label": "Deliver", "gate": false }
+  ],
+  "groups": [
+    { "id": "characters", "label": "Characters" },
+    { "id": "shots", "label": "Shots" },
+    { "id": "assets", "label": "Other media" }
+  ],
+  "slotKinds": [
+    {
+      "id": "character",
+      "label": "Character sheet",
+      "group": "characters",
+      "parts": [{ "kind": "image", "stage": "characters", "takes": 2, "checks": [], "after": [] }],
+      "roles": { "accepts": ["cast", "product", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": false
+    },
+    {
+      "id": "shot",
+      "label": "Shot",
+      "group": "shots",
+      "parts": [
+        { "kind": "frame", "stage": "frames", "takes": 2, "checks": [], "after": [] },
+        { "kind": "end", "stage": "frames", "takes": 2, "checks": [], "after": ["frame"] },
+        { "kind": "video", "stage": "videos", "takes": 1, "checks": ["startFrame", "mediaShape", "noSpeech"], "after": ["frame"] }
+      ],
+      "roles": { "accepts": ["cast", "product", "place", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": true
+    },
+    {
+      "id": "asset",
+      "label": "Other media",
+      "group": "assets",
+      "parts": [{ "kind": "extra", "stage": "plan", "takes": 1, "checks": [], "after": [] }],
+      "roles": { "accepts": [], "requires": [] },
+      "silent": true,
+      "timed": false
+    }
+  ],
+  "prompt": { "maxWords": 60, "forbid": [] },
+  "format": { "aspect": "9:16" },
+  "models": {}
+}

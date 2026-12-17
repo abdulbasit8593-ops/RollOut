@@ -61,6 +61,10 @@ export const PlaybookSchema = z.object({
   label: z.string(),
   category: z.string().describe("the ad category this playbook makes"),
   description: z.string().default(""),
+  projectCategories: z
+    .array(z.string())
+    .default([])
+    .describe("the project categories (the gate's list: Ai UGC, Claymation …) a person may open for this playbook; none = the playbook opens no category by itself"),
   stages: z.array(StageSchema).min(1),
   groups: z.array(z.object({ id: z.string(), label: z.string() })).min(1),
   slotKinds: z.array(SlotKindSchema).min(1),

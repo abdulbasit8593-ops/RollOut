@@ -10,7 +10,8 @@ import { getStorage } from "../storage/storage";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
 import { registerDbCloser } from "../kernel/services/databases";
-import { ENABLED_CATEGORIES, type Project, type ProjectCategory } from "./types";
+import { enabledCategories } from "./categorySource";
+import type { Project, ProjectCategory } from "./types";
 
 let db: Promise<IDBPDatabase> | null = null;
 function getDb(): Promise<IDBPDatabase> {
@@ -104,7 +105,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     },
 
     createProject: async (name, category) => {
-      if (!ENABLED_CATEGORIES.has(category)) return null; // the other lanes open later
+      if (!enabledCategories().has(category)) return null; // the other lanes open later
       const project: Project = {
         id: newId("proj"),
         name: name.trim() || "Untitled project",

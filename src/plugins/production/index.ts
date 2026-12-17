@@ -19,7 +19,8 @@ import { registerBriefing } from "./briefing";
 import { registerPlanEditCommands } from "./planCommands";
 import { registerGenerateCommands } from "./generate";
 import { registerCanvasCommands } from "./canvasCommands";
-import { registerPlaybook, userPlaybooks } from "./playbooks";
+import { registerPlaybook, userPlaybooks, playbookProjectCategories } from "./playbooks";
+import { setPlaybookCategories } from "../../projects/categorySource";
 import { StoryboardView } from "./ui/StoryboardView";
 import { ChainSection } from "./ui/ChainSection";
 import { armStoryboard } from "./surface";
@@ -54,6 +55,7 @@ export const activate: Activate = (ctx) => {
   ctx.events.on(PLAN_CHANGED, bump);
   ctx.project.onChange(bump);
 
+  const offCategories = setPlaybookCategories(playbookProjectCategories());
   let live = true;
   const userOnes: (() => void)[] = [];
   void userPlaybooks({ warn: (text, detail) => ctx.log.warn(text, detail) }).then((found) => {
@@ -72,6 +74,7 @@ export const activate: Activate = (ctx) => {
   ctx.log.debug(`Storyboard tab, the "From the plan" Inspector section and ${manifest.contributes.commands!.length} plan commands registered (the plan store opens on first use)`);
   return () => {
     live = false;
+    offCategories();
     offBriefing();
     offPlanEdit();
     for (const off of userOnes.splice(0)) off();

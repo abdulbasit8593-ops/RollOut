@@ -47,7 +47,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.approve`, `plan.pick`, `plan.redo`, `plan.clearMark`, `plan.setTrust`, `plan.requestGate`, `plan.passGate`, `plan.confirmScript`, `plan.stage`, `plan.briefing`, `plan.propose`, `plan.validate`, `plan.patch`, `plan.generate`, `plan.runChecks`, `plan.cut`, `plan.buildCanvas`, `plan.showTake`, `plan.takeChain` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
-| Playbooks | `broll-voiceover` v1 "B-rolls over a voice-over" and `avatar-broll` v1 "AI avatar + b-rolls" (`playbooks/*.v1.json`), plus the user's own files in `<appData>/playbooks/` (desktop only) |
+| Playbooks | five, one per ad category (`playbooks/*.v1.json`): `broll-voiceover` "B-rolls over a voice-over", `avatar-broll` "AI avatar + b-rolls", `animation` "Animation and song", `drama` "Cinematic story and drama", `revision` "Revision of a finished ad"; each may name `projectCategories` (the project categories it opens at the gate), plus the user's own files in `<appData>/playbooks/` (desktop only) |
 
 | Command | Params | Who | What it does |
 | --- | --- | --- | --- |
@@ -101,7 +101,7 @@ Every command that names a plan or a take reaches only the OPEN project's (`plan
 
 ### Playbooks and pinning
 
-`playbooks.ts` parses the bundled files once with `PlaybookSchema` and hands every playbook out deep-frozen. `latestPlaybook(id)` is the newest version, `findPlaybook(id, version)` one version, `registerPlaybook(p)` adds one at run time (refused: a file that is not whole — `playbookFaults` lists why — and an id + version that ships with the app). `userPlaybooks()` reads `<appData>/playbooks/*.json` inside the desktop app; a bad file is reported and skipped.
+`playbooks.ts` parses the bundled files once with `PlaybookSchema` and hands every playbook out deep-frozen. `latestPlaybook(id)` is the newest version, `findPlaybook(id, version)` one version, `registerPlaybook(p)` adds one at run time (refused: a file that is not whole — `playbookFaults` lists why — and an id + version that ships with the app). `playbookProjectCategories()` is the union of the shipped playbooks' `projectCategories`; `activate()` hands it to the project category seam (`src/projects/categorySource.ts`), so the project gate opens exactly the categories a playbook can make. `userPlaybooks()` reads `<appData>/playbooks/*.json` inside the desktop app; a bad file is reported and skipped.
 
 `plan.create` copies the chosen playbook into `plan.playbook.frozen`. A later version of the same playbook is what NEW plans pin; an old plan keeps reading its own copy.
 

@@ -18,9 +18,17 @@ import { PART_KINDS, PlaybookSchema, type Playbook } from "../../kernel/protocol
 import { isTauri } from "../../platform/platform";
 import brollVoiceover from "./playbooks/broll-voiceover.v1.json";
 import avatarBroll from "./playbooks/avatar-broll.v1.json";
+import animation from "./playbooks/animation.v1.json";
+import drama from "./playbooks/drama.v1.json";
+import revision from "./playbooks/revision.v1.json";
 
 /** the playbook files inside the app bundle, in the order `plan.playbooks` lists them */
-const BUNDLED_FILES: readonly unknown[] = [brollVoiceover, avatarBroll];
+const BUNDLED_FILES: readonly unknown[] = [brollVoiceover, avatarBroll, animation, drama, revision];
+
+/** The project categories (the gate's names) the shipped playbooks open, each once, in playbook order. */
+export function playbookProjectCategories(): string[] {
+  return [...new Set(bundledPlaybooks().flatMap((p) => p.projectCategories))];
+}
 
 /** where a playbook came from: shipped inside the app, or registered at run time (the user's folder, a test) */
 export type PlaybookOrigin = "bundled" | "registered";

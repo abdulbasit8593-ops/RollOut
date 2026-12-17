@@ -1,0 +1,45 @@
+{
+  "schema": "playbook/1",
+  "id": "revision",
+  "version": 1,
+  "label": "Revision of a finished ad",
+  "category": "revision",
+  "description": "A finished ad comes back with notes. Each note becomes a fix: a new start frame when the picture is wrong, then a new video. The plan stage holds the notes. Then the cut and the delivery.",
+  "stages": [
+    { "id": "brief", "label": "Brief", "gate": true },
+    { "id": "plan", "label": "Notes", "gate": true },
+    { "id": "redo", "label": "Redo", "gate": true },
+    { "id": "cut", "label": "Cut", "gate": true },
+    { "id": "deliver", "label": "Deliver", "gate": false }
+  ],
+  "groups": [
+    { "id": "fixes", "label": "Fixes" },
+    { "id": "assets", "label": "Other media" }
+  ],
+  "slotKinds": [
+    {
+      "id": "fix",
+      "label": "Fix",
+      "group": "fixes",
+      "parts": [
+        { "kind": "frame", "stage": "redo", "takes": 2, "checks": [], "after": [] },
+        { "kind": "video", "stage": "redo", "takes": 1, "checks": ["startFrame", "mediaShape", "noSpeech"], "after": [] }
+      ],
+      "roles": { "accepts": ["cast", "product", "place", "style", "master"], "requires": [] },
+      "silent": true,
+      "timed": true
+    },
+    {
+      "id": "asset",
+      "label": "Other media",
+      "group": "assets",
+      "parts": [{ "kind": "extra", "stage": "plan", "takes": 1, "checks": [], "after": [] }],
+      "roles": { "accepts": [], "requires": [] },
+      "silent": true,
+      "timed": false
+    }
+  ],
+  "prompt": { "maxWords": 60, "forbid": [] },
+  "format": { "aspect": "9:16" },
+  "models": {}
+}
