@@ -360,7 +360,7 @@ pointer leaves, or a gesture starts → the hover slot clears → the <video> un
 
 ### Surfaces off the canvas
 
-The Studio's timeline clip tiles (`usePicture` at the thumbnail tier on `clipPictureKey(clip)`), its Media pane (`CardMedia` per pool card, `useCardPicture` per subproject entry, `CardWave` per audio tile), the sequence card's Add videos popup (`CardPicture` on `cardMediaOf`), the Library grid (`CardMedia` at the tile's own tier), the Documents clip card (`CardMedia`) and the Prompts tiles (`CardPictureImg` on the example image's key) all draw through the same layer. They differ from a canvas card in four ways:
+The Studio's timeline clip tiles (`usePicture` at the thumbnail tier on `clipPictureKey(clip)`), its Media pane (`CardMedia` per pool card, `useCardPicture` per subproject entry, `CardWave` per audio tile), the sequence card's Add videos popup (`CardPicture` on `cardMediaOf`), the Library grid (`CardMedia` at the tile's own tier), the Documents clip card (`CardMedia`), the Prompts tiles (`CardPictureImg` on the example image's key) and the Storyboard's take thumbnails (`CardPicture` on `cardMediaFrom`, stills only: the tab plays a take in its one player) all draw through the same layer. They differ from a canvas card in four ways:
 
 - `zoomAware={false}`: the zoom is 1, so the tier depends only on the tile's size;
 - an explicit `priority` (the Library takes `visible` / `near` from its scroll window);
@@ -398,7 +398,7 @@ Two hooks wrap the cache for React. `useMediaUrl(handle)` ([useMediaUrl.ts](../.
 
 > one hover `<video>` per surface, one fullscreen, one preview, two probe queues.
 
-Every mounted `<video>` or `<audio>` reports through `useVideoSlot(surface, active)` ([useVideoSlot.ts](../../src/media/useVideoSlot.ts)) or `acquireVideoSlot` directly. The live surfaces are `canvas.hover` (`CardMedia` on the canvas: the media card, the generated video, the transcript card), `canvas.inspector`, `canvas.fullscreen`, `library.preview`, `library.hover`, `docs.card` and `studio.hover`; the offscreen creators are `probe`, `export` (the Library exporter), `library.screenshot`, `studio.capture` (a freeze frame), `studio.export` and `studio.preview`. `tests/mediaPlane.test.ts` reads the sources and fails when one of these sites stops reporting.
+Every mounted `<video>` or `<audio>` reports through `useVideoSlot(surface, active)` ([useVideoSlot.ts](../../src/media/useVideoSlot.ts)) or `acquireVideoSlot` directly. The live surfaces are `canvas.hover` (`CardMedia` on the canvas: the media card, the generated video, the transcript card), `canvas.inspector`, `canvas.fullscreen`, `library.preview`, `library.hover`, `docs.card`, `studio.hover` and `storyboard.player` (the Storyboard's one player); the offscreen creators are `probe`, `export` (the Library exporter), `library.screenshot`, `studio.capture` (a freeze frame), `studio.export` and `studio.preview`. `tests/mediaPlane.test.ts` reads the sources and fails when one of these sites stops reporting.
 
 The **one-decoder rule (I17)** says one decoder app-wide while previewing — and names its exceptions:
 
@@ -407,7 +407,7 @@ The **one-decoder rule (I17)** says one decoder app-wide while previewing — an
 
 ### MediaView: the one preview box
 
-[MediaView.tsx](../../src/media/MediaView.tsx) is the preview for the Inspector (`surface="canvas.inspector"`), the fullscreen viewer's node form and the Library's preview pane (`surface="library.preview"`). It takes a node-like `{ id, type, data }` and decides the kind with `mediaTypeOf` (from the node type's manifest — never a type check). Sound goes to `AudioView`; an image or video goes on:
+[MediaView.tsx](../../src/media/MediaView.tsx) is the preview for the Inspector (`surface="canvas.inspector"`), the fullscreen viewer's node form, the Library's preview pane (`surface="library.preview"`) and the Storyboard's player (`surface="storyboard.player"`, a take seen as a node). It takes a node-like `{ id, type, data }` and decides the kind with `mediaTypeOf` (from the node type's manifest — never a type check). Sound goes to `AudioView`; an image or video goes on:
 
 - The URL comes from `useMediaUrl(handleOf(data))`; the poster is a scheduler need like every card picture (`usePicture` at the `poster` tier, priority `interactive`).
 - `showVideo = kind === "video" && url && !yieldSlot`; the slot is held exactly while `showVideo` (`useVideoSlot(surface, showVideo)`). A yielding box shows the poster `<img>` instead — the Inspector yields to the fullscreen viewer and to a hidden canvas tab (`yieldSlot={fullscreen || !onCanvas}`: the canvas stays mounted under every tab, so without this the hidden preview would keep decoding and driving the Inspector clock behind another tab); the Library pane yields to the fullscreen viewer (`yieldSlot={fsOpen}`).

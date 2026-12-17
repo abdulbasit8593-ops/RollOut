@@ -79,7 +79,7 @@ This chapter covers four support systems. None of them is a feature a user click
         │
  coreSurfaces.ts (chrome, app, tab:canvas, canvas, inspector, navigator, tab:docs)
    ← built from keymap.ts: SHORTCUTS rows + KEY_ACTIONS
- plugins through ctx.surfaces (studio.timeline, studio.strip, library.preview, terminal.drawer,
+ plugins through ctx.surfaces (studio.timeline, studio.strip, library.preview, terminal.drawer, plan.storyboard,
    rows on tab:canvas / tab:<library>; modals such as prompts.picker); the host adds tab:<id> per plugin tab
  useModal (palette, cheatsheet, dialog:<id>, fullscreen, settings.consent, canvas.promptAppend,
    inspector.eyedropper)
@@ -101,6 +101,7 @@ This chapter covers four support systems. None of them is a feature a user click
 | `library.preview` | `aside.lib-details` | (the tab root) | — | Escape, Ctrl+C, the video transport, the In / Out nudges; claims the keys when it opens |
 | `tab:<library>` | the Library tab | `app` | — | type anywhere → the search box |
 | `terminal.drawer` | `.term-drawer` | (the tab root) | — | none: a click in the log keeps keys away from the cards |
+| `plan.storyboard` | `.sb` (the Storyboard tab) | (the tab root) | `plan` | ↓ ↑ slots and → ← takes (↻), A approve, R redo with a note, P pick, G open on the canvas, `/` the search, Esc closes a check; the Storyboard tab's default surface |
 
 A surface with no `extends` walks to the root of the tab showing. "Undo history" is the first `history` along the chain (`historyOf`), so the canvas surface, the Inspector and the Navigator all undo the canvas, while the strip — which sits on the canvas tab but extends the tab root and names `studio` itself — undoes the timeline.
 
@@ -339,6 +340,8 @@ The cheatsheet is itself a blocking modal (Escape or `?` closes it). `?` is boun
 | `canvasTimeline` (on `tab:canvas`) | `Ctrl+R` | `studio.toggleCanvasTimeline` |
 
 **The Library** ([keys.ts](../../src/plugins/library/keys.ts)): `library.preview` binds Escape (inside a field: leave the field; else close the pane), `Ctrl+C` (copy the image), the `editor.*` transport and the In / Out nudges `Ctrl+A` / `Ctrl+Shift+A` / `Ctrl+D` / `Ctrl+Shift+D` (↻). Its bindings act on the mounted pane's handle ([previewHandle.ts](../../src/plugins/library/previewHandle.ts)) and answer `null` without one. The Library tab root adds "type anywhere to search" while no preview is open.
+
+**The Storyboard** ([surface.ts](../../src/plugins/production/surface.ts)): `plan.storyboard` binds ↓ / ↑ (the next / previous slot of the rows shown, ↻), → / ← (the next / previous take of the selected slot, ↻), A (`plan.approve`), R (a dialog asks for the note, then `plan.redo`), P (`plan.pick`), G (`plan.showTake`), `/` (the search) and Escape (closes the open check). A take key answers `null` with no selected take or while its command is not registered; the arrows answer `null` with no rows.
 
 Right-click menus draw a row's combo as a dim hint at the right edge; `splitHint` lifts a trailing `"(Ctrl+B)"` out of a label ([menuHint.test.ts](../../tests/menuHint.test.ts)).
 

@@ -17,7 +17,8 @@ import { registerReviewCommands } from "./review";
 import { registerBriefing } from "./briefing";
 import { registerPlanEditCommands } from "./planCommands";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
-import { StoryboardPlaceholder } from "./ui/StoryboardPlaceholder";
+import { StoryboardView } from "./ui/StoryboardView";
+import { armStoryboard } from "./surface";
 import { usePlanFeed } from "./ui/feed";
 
 export const activate: Activate = (ctx) => {
@@ -27,7 +28,8 @@ export const activate: Activate = (ctx) => {
     warn: (text, detail) => ctx.log.warn(text, detail),
   });
   const tab = manifest.contributes.tabs![0];
-  ctx.tabs.add({ ...tab, component: StoryboardPlaceholder });
+  ctx.tabs.add({ ...tab, component: StoryboardView });
+  armStoryboard(ctx, tab.id);
   registerPlanCommands(ctx, repo);
   registerKitCommands(ctx, repo);
   registerReviewCommands(ctx, repo);

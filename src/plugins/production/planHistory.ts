@@ -48,6 +48,11 @@ export function setActivePlan(planId: string | null): void {
   active = planId;
 }
 
+/** the plan Ctrl+Z means now */
+export function activePlanId(): string | null {
+  return active;
+}
+
 export function planHistoryDepth(planId: string): { past: number; future: number } {
   const s = stacks.get(planId);
   return { past: s?.past.length ?? 0, future: s?.future.length ?? 0 };
