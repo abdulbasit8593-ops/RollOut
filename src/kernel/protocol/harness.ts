@@ -331,3 +331,55 @@ export function slotKindOf(playbook: Playbook, kindId: string): SlotKind | undef
 export function partSpecOf(playbook: Playbook, kindId: string, part: PartKind) {
   return slotKindOf(playbook, kindId)?.parts.find((p) => p.kind === part);
 }
+
+// ── brand packs and product truth (brand/1) ────────────────────────────
+/** What a product fact is about: its size against something held, the exact printed label line, how it is used, how its name is said, words a prompt must / must not hold, how it looks. */
+export const FACT_KEYS = ["size.ratio", "label.line", "usage", "say.as", "prompt.must", "prompt.mustNot", "look"] as const;
+export type FactKey = (typeof FACT_KEYS)[number];
+/** What a `size.ratio` fact measures the product against. */
+export const SIZE_AGAINST = ["hand", "head", "thumb", "finger", "other"] as const;
+export const FactEvidenceSchema = z.object({
+  path: z.string().optional().describe("a photo or file on disk that shows the fact"),
+  handle: MediaHandleSchema.optional().describe("a stored picture that shows the fact"),
+  from: z.string().describe("who gave it: the client, the owner, a measurement"),
+  validFrom: z.string().optional().describe("YYYY-MM-DD"),
+  note: z.string().optional().describe("anything else a person should know about the evidence"),
+});
+export type FactEvidence = z.infer<typeof FactEvidenceSchema>;
+/** The value of a `size.ratio` fact: the product is `ratio` times the size of `against`, give or take `tolerance` (a share, 0.15 = 15 %). */
+export const SizeRatioSchema = z.object({
+  ratio: z.number().positive().describe("the product's size divided by the size of what it is held against"),
+  against: z.enum(SIZE_AGAINST).describe("what the product is measured against"),
+  tolerance: z.number().min(0).max(1).default(0.15).describe("how far off a picture may be, as a share (0.15 = 15 %)"),
+});
+export type SizeRatio = z.infer<typeof SizeRatioSchema>;
+export const ProductFactSchema = z.object({
+  id: z.string(),
+  key: z.enum(FACT_KEYS),
+  value: z.unknown().describe("size.ratio: { ratio: number, against: SIZE_AGAINST, tolerance?: number (default 0.15) }; label.line: the exact printed line; others: a string"),
+  evidence: FactEvidenceSchema.nullable(),
+  status: z.enum(["proposed", "confirmed"]),
+  createdAt: z.number(),
+  confirmedAt: z.number().optional(),
+});
+export type ProductFact = z.infer<typeof ProductFactSchema>;
+export const ProductSchema = z.object({ id: z.string(), name: z.string(), facts: z.array(ProductFactSchema).default([]) });
+export type Product = z.infer<typeof ProductSchema>;
+export const BrandAccountSchema = z.object({ providerId: z.string(), account: z.string() });
+export type BrandAccount = z.infer<typeof BrandAccountSchema>;
+export const BrandPackSchema = z.object({
+  schema: z.literal("brand/1"),
+  id: z.string(),
+  name: z.string(),
+  products: z.array(ProductSchema).default([]),
+  accounts: z.array(BrandAccountSchema).default([]),
+  edit: z.object({ speed: z.number().default(1.04), noRepeat: z.boolean().default(true) }).default({ speed: 1.04, noRepeat: true }),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+export type BrandPack = z.infer<typeof BrandPackSchema>;
+
+/** A fact may drive a check only when it is confirmed AND has evidence (who gave it, at least). */
+export function factUsable(f: ProductFact): boolean {
+  return f.status === "confirmed" && f.evidence !== null && f.evidence.from.trim() !== "";
+}

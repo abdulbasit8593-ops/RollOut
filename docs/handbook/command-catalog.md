@@ -173,20 +173,36 @@ How to read a row: a trailing `?` marks an optional parameter. **Undo**: `intern
 
 ## `knowledge.*` (the knowledge plugin)
 
-Facts, rules and lessons with a scope and a binding. Everything that arrives is a proposal; only a person accepts. Every write announces `knowledge.changed { ids }`.
+Facts, rules and lessons with a scope and a binding; brand packs with product truth; the lesson loop; rule conflicts; packs and skill files. Everything that arrives is a proposal; only a person accepts, confirms a fact or settles a conflict. Every write announces `knowledge.changed { ids, brands?, meta? }`.
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `knowledge.list` *(plugin: knowledge)* | `status?` `kind?` `level?` `target?` `binding?` `query?` `offset?` `limit?` | none | always | yes | The facts, rules and lessons, newest first, as a page (total, returned and next say what is left). Filter by status, kind, scope level and target, binding kind, or a search word. |
 | `knowledge.get` *(plugin: knowledge)* | `id` | none | always | yes | One record, whole: title, text, the author's words with dates, scope, binding, source codes, status and times. |
-| `knowledge.stats` *(plugin: knowledge)* | — | none | always | yes | How many records exist by status, kind and binding; how many rules are active and how many of those have only guidance. |
+| `knowledge.stats` *(plugin: knowledge)* | — | none | always | yes | How many records exist by status, kind and binding; how many rules are active and how many of those have only guidance; `ruleCounts`: per rule id, how often it fired and how often it was broken. |
 | `knowledge.import` *(plugin: knowledge)* | `path` `format?` | none | always | yes | Read a rules/1 JSON file or a lessons markdown file and store every entry as a PROPOSED record; entries already stored are skipped. Answers created, skipped and total. |
 | `knowledge.propose` *(plugin: knowledge)* | `kind` `title` `text` `scope` `binding?` `codes?` | none | always | yes | Add one fact, rule or lesson as a PROPOSAL for a person to review; it is not active until a person accepts it. |
 | `knowledge.accept` *(plugin: knowledge)* | `ids` | none | always | no | Make proposed records active. A person's decision: refused for agents and plugins ("Only a person can accept knowledge in the app."). |
 | `knowledge.drop` *(plugin: knowledge)* | `ids` `reason?` | none | always | no | Mark records dropped: they stay in the store, no rule list includes them. Nothing is deleted. A person's decision. |
-| `knowledge.update` *(plugin: knowledge)* | `id` `patch` | none | always | no | Change a record's title, text, scope, binding or status; the blanks of a rule kind are checked (BAD_PARAMS). A person's decision. |
-| `knowledge.rulesFor` *(plugin: knowledge)* | `project?` `brand?` `category?` `provider?` `model?` `product?` `stage?` | none | always | yes | The ACTIVE rules that apply to a piece of work: every global rule plus those scoped to what is named; says how many have only guidance. Complete. |
+| `knowledge.update` *(plugin: knowledge)* | `id` `patch` | none | always | no | Change a record's title, text, kind (a lesson becomes a rule), scope, binding or status; the blanks of a rule kind are checked (BAD_PARAMS). A person's decision. |
+| `knowledge.rulesFor` *(plugin: knowledge)* | `project?` `brand?` `category?` `provider?` `model?` `product?` `stage?` | none | always | yes | The ACTIVE rules that apply to a piece of work: every global rule plus those scoped to what is named; says how many have only guidance and how many are held back by a conflict (`heldBack`, never listed). Complete. |
 | `knowledge.ruleKinds` *(plugin: knowledge)* | — | none | always | yes | The rule kinds a rule can be bound to, each with its label and the JSON Schema of its blanks. |
+| `knowledge.brands` *(plugin: knowledge)* | `offset?` `limit?` | none | always | yes | The brand packs, by name, as a page: products with their facts, provider accounts, edit settings. Risk read. |
+| `knowledge.brand` *(plugin: knowledge)* | `name` | none | always | yes | One brand pack, whole; NOT_FOUND names the brands that exist. Risk read. |
+| `knowledge.setBrand` *(plugin: knowledge)* | `name` `accounts?` `edit?` | none | always | no | Create or update a brand pack (the id is a slug of the name): its provider accounts (one brand per account, else REJECTED) and its cut (speed, no repeated clip). A person's decision. Risk change. |
+| `knowledge.addProduct` *(plugin: knowledge)* | `brand` `name` | none | always | no | Add a product to a brand pack; one already there answers `created: false`. A person's decision. Risk change. |
+| `knowledge.addFact` *(plugin: knowledge)* | `brand` `product` `key` `value` `evidence?` | none | always | yes | Add a product fact (size.ratio, label.line, usage, say.as, prompt.must, prompt.mustNot, look) with its evidence when known; it arrives PROPOSED. The value is checked against the key. Risk change. |
+| `knowledge.confirmFact` *(plugin: knowledge)* | `brand` `product` `factId` `evidence?` | none | always | no | Confirm a fact, giving or replacing its evidence; a fact without evidence is NOT_READY ("A fact needs evidence before it can drive a check."). A person's decision. Risk change. |
+| `knowledge.productTruth` *(plugin: knowledge)* | `brand` `product?` | none | always | yes | Every product of a brand (or the one named) with each fact, its evidence, status and `usable` (confirmed AND with evidence — the only facts a check may use). Risk read. |
+| `knowledge.accountsFor` *(plugin: knowledge)* | `brand` | none | always | yes | The provider accounts a brand's work is made on. Risk read. |
+| `knowledge.brandOfAccount` *(plugin: knowledge)* | `providerId` `account` | none | always | yes | The brand a provider account belongs to, or null. Risk read. |
+| `knowledge.proposeFrom` *(plugin: knowledge)* | `from` `scope?` | none | always | yes | Turn a mark, a note or a failed check (`from: { kind, id, text, planId? }`) into a PROPOSED lesson whose source is `<kind>:<id>`; the same source twice answers the proposal already made. Risk change. |
+| `knowledge.noteFired` *(plugin: knowledge)* | `ruleIds` `outcome` `ref` | none | always | no | Count one incident per rule: `fired` (a plan check named it) or `broken` (a take failed a check bound to it); the same `ref` counts once. Plugins and the system only. Risk change. |
+| `knowledge.conflicts` *(plugin: knowledge)* | — | none | always | yes | The groups of rules of the same rule kind and scope that set the same target to different values (setting.equals / number.max / prompt.maxWords); two active rules that disagree are both held back. Complete. Risk read. |
+| `knowledge.settle` *(plugin: knowledge)* | `keepId` `replaceIds` | none | always | no | Keep one rule (it becomes active); the others become replaced. A person's decision. Risk change. |
+| `knowledge.exportPack` *(plugin: knowledge)* | `path` `scope?` `replace?` | none | always | yes | Write a `pack/1` JSON file of the ACTIVE rules and the brand packs in a scope; a file already there is refused unless `replace`. Risk change. |
+| `knowledge.importPack` *(plugin: knowledge)* | `path` | none | always | yes | Read a `pack/1` file: every rule arrives PROPOSED, a new brand arrives with every fact proposed and no accounts, an existing brand is never overwritten (a proposal record says what the pack held). Risk change. |
+| `knowledge.exportSkill` *(plugin: knowledge)* | `path` `scope` `stage?` `replace?` | none | always | yes | Write a SKILL.md in Agent-Skills format: front matter, then the active rules in the scope grouped by binding, each with its words and date. Risk change. |
 
 ## `library.*`
 

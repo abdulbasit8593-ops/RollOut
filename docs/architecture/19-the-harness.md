@@ -37,6 +37,10 @@ How we achieve it: the shapes are pure zod schemas in ONE protocol file that eve
 | Check and verdict | A check is a test of a take; its verdict answers `PASS`, `FAIL`, `UNSURE` or `NOT_CHECKED` with its evidence and what it did not look at. |
 | Knowledge record | A fact, a rule or a lesson, with a scope (where it applies) and a binding (what enforces it). |
 | Rule kind | A rule that code enforces, written as code with blanks (`RULE_KINDS`); binding a rule means choosing a kind and filling its blanks. |
+| Brand pack and product truth | What the app knows about one brand (`brand/1`): its products, each product's facts with their **evidence** (which photo, from whom, valid from when), its provider accounts and its cut. A fact drives a check only when a person confirmed it and it has evidence. |
+| Rule conflict | Two rules of the same kind and scope that set the same thing to different values (voice speed 1.0 in one, 1.04 in the other); both are held back until a person keeps one. |
+| Lesson loop | A redo note, a client note or a failed check becomes a proposed lesson; a person makes it a rule; the app counts how often each rule fired and was broken. |
+| Pack | A `pack/1` JSON file of active rules and brand packs, for another computer; reading one activates nothing. |
 | Page | A list answer that says how many exist, how many it returned and how to get the rest (`Page<T>`). |
 | Plan repository | `repo.ts` in the production plugin: the only code that reads and writes the plan store. |
 | Write lane | The queue in which the repository runs its writes, one at a time, in call order. |
@@ -75,7 +79,7 @@ The four plugins are core plugins, registered last in `CORE_PLUGINS` (`src/plugi
 | Plugin (folder = id) | Namespace | Tab | Database | Events it emits |
 | --- | --- | --- | --- | --- |
 | `production` | `plan` | `storyboard` "Storyboard", project, order 12, icon `Storyboard` | `broll-production` (`plans`, `takes`, `marks`) | `plan.changed { planId, what }` |
-| `knowledge` | `knowledge` | `knowledge` "Knowledge", global, order 25, icon `Knowledge` | `broll-knowledge` (`records`, `meta`) | `knowledge.changed { ids }` |
+| `knowledge` | `knowledge` | `knowledge` "Knowledge", global, order 25, icon `Knowledge` | `broll-knowledge` v2 (`records`, `meta`, `brands`) | `knowledge.changed { ids, brands?, meta? }` |
 | `verify` | `check` | none | `broll-verify` (`verdicts`, `examples`, `calibrations`) | `check.verdict { planId, takeId, checkId, answer }` |
 | `replay` | `replay` | none (its settings) | none | none |
 
@@ -223,7 +227,42 @@ A section without any timed slot is skipped. The answer is `{ ok, faults, stored
 
 ### Knowledge
 
-The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` (stores `records`, `meta`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope; `knowledge.stats` says how many active rules have only guidance. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
+The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` v2 (stores `records`, `meta`, `brands`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only; an edit may change a record's kind, so an accepted lesson becomes a rule). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope and says how many are held back by a conflict (`heldBack`); `knowledge.stats` says how many active rules have only guidance, and how often each rule fired and was broken. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
+
+#### Brand packs and product truth
+
+A **brand pack** (`brand/1`, `BrandPackSchema` in the protocol file) is what the app knows about one brand: its **products**, each product's **facts**, the provider **accounts** the brand's work is made on, and how its ads are cut (`edit`: speed 1.04 and no repeated library file, by default). Its id is a slug of its name (`brandSlug`: "Acme Water" → `acme-water`), so a name finds it whatever its case. A **fact** has a key (`FACT_KEYS`: `size.ratio` — the product against a hand, head, thumb or finger with a tolerance; `label.line` — the exact printed line; `usage`, `say.as`, `prompt.must`, `prompt.mustNot`, `look`), a value checked against its key, its **evidence** (which photo, from whom, valid from when) and a status, `proposed` or `confirmed`.
+
+```text
+  knowledge.addFact (anyone)  ──▶  proposed  ── knowledge.confirmFact (a person, with evidence) ──▶  confirmed
+                                     │                                                                │
+                                     └──── usable: false ─────────────── factUsable ────── usable: true (a check may use it)
+```
+
+A person sets up the brand (`knowledge.setBrand` — an account belongs to ONE brand, so `knowledge.brandOfAccount` always has one answer) and its products (`knowledge.addProduct`). Anyone may add a fact; it arrives proposed. Only a person confirms one, and `knowledge.confirmFact` refuses a fact with no evidence (`NOT_READY`, "A fact needs evidence before it can drive a check."). `knowledge.productTruth` answers every fact with `usable` — `factUsable(f)`: confirmed AND with evidence. The checks that judge a product's size and label read only usable facts.
+
+#### The lesson loop
+
+```text
+  a redo note · a client note · a failed check
+                    │  knowledge.proposeFrom { from: { kind, id, text } }   (once per source: ref "<kind>:<id>")
+                    ▼
+  Lessons view (Knowledge tab) ── a person accepts, edits (scope, binding, kind → rule) or drops
+                    ▼
+  an active rule ── knowledge.rulesFor ──▶ the briefing, the plan check, the take checks
+                    ▼
+  knowledge.noteFired { ruleIds, outcome, ref }  ──▶  fired / broken per rule (meta.ruleCounts)
+```
+
+`knowledge.proposeFrom` makes a proposed lesson whose `source.ref` is `"<kind>:<id>"`; the same source twice answers the proposal already made, even after a person dropped it. The production plugin reports `knowledge.noteFired` (plugins and the system only): `fired` when a plan check names a rule, `broken` when a take fails a check bound to one. `ref` names the incident, so the same incident counts once (each rule remembers its last 200 refs).
+
+#### Conflicts
+
+Code compares only rules it can read: the SAME rule kind, the SAME scope, blanks that name the SAME target — `setting.equals` with the same `setting`, `number.max` with the same `metric`, `prompt.maxWords` with the same `parts` — and a different value (`findConflicts`, `conflicts.ts`). Free sentences are never compared. `knowledge.conflicts` lists every group of active, held-back and proposed rules that disagree. After every write of records the repository runs `reconcileConflicts`: when two rules IN FORCE disagree, both become `conflict` (held back — `rulesFor` hands out neither); the code picks no winner. A proposal does nothing while it waits: a proposal that disagrees with an active rule is listed, and the active rule stays in force. A person settles a group (`knowledge.settle { keepId, replaceIds }`): the one kept becomes active, the others `replaced` (each noting what replaced it). The code remembers which records IT held back (`meta.conflictMarks`) and lets them go back to `active` once the disagreement is gone (a person dropped or edited the other rule); a record a person marked `conflict` by hand is never touched.
+
+#### Packs and skill files
+
+`knowledge.exportPack { path, scope? }` writes a `pack/1` JSON file — the ACTIVE rules and the brand packs in a scope (global rules always come along; without a scope, everything) — for another computer. `knowledge.importPack { path }` reads one and activates nothing: every rule arrives `proposed` (one already here, by id or ref, is skipped); a brand new here arrives with its products and every fact proposed, with no accounts and the default cut; a brand whose name exists is never overwritten. Each brand of the pack also leaves one proposal record (kind `fact`, scope brand) saying what the pack held and what a person still has to set. `knowledge.exportSkill { path, scope, stage? }` writes a `SKILL.md` in Agent-Skills format: front matter (`name` like `rules-brand-acme`, a `description`), then the active rules grouped by binding, each with its text, the author's words and its date. Files are written only in the desktop app, and a file already at the path is refused unless the caller says `replace: true`.
 
 ### Generation from the plan
 
@@ -357,6 +396,21 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | Knowledge imports arrive as `proposed`, whatever the file says | A rule nobody read must not steer an agent; a person accepts | Trusting the file's own status |
 | A person binds a rule by choosing a rule kind and filling its blanks; the store refuses blanks that do not fit | Code can only enforce what it can read; a wrong blank is a rule that never runs | Letting an importer guess a rule kind; storing any blanks |
 | A dropped knowledge record is kept, with status `dropped` | The owner's rule: never delete user data | A delete command |
+| A conflict is found only between rules of the same rule kind and scope whose blanks name the same target (`setting.equals` setting, `number.max` metric, `prompt.maxWords` parts) and set different values | Code can compare only what it can read; two free sentences cannot be compared honestly | Comparing sentences by their words; comparing every rule kind (`prompt.forbids` lists add up, they do not disagree) |
+| Two rules IN FORCE that disagree are both held back (`conflict`) and a person keeps one (`knowledge.settle`) | The code never picks a winner; an agent must not be told two contradicting rules | Keeping the older (or newer) rule active; letting an agent settle |
+| A proposal that disagrees with an active rule is listed in the group but holds nothing back | A proposal does nothing while it waits (PLAN 7.3): otherwise an agent's proposal, or an imported pack, would switch a person's rule off | Holding the active rule back as soon as any proposal disagrees |
+| The reconcile runs inside the repository's write lane after every write of records, and remembers which records IT held back (`meta.conflictMarks`) | Every write path (accept, update, drop, import, settle) is covered by one place; only the code's own holds are lifted when the disagreement is gone | Computing `conflict` at read time (a read must change nothing); lifting every `conflict`, also one a person set by hand |
+| `knowledge.rulesFor` says how many rules it held back (`heldBack`) | An agent must know a rule exists that it was not given, and why | Hiding them silently |
+| A product fact drives a check only when it is confirmed AND has evidence (`factUsable`); `knowledge.confirmFact` refuses a fact without evidence | A fact without a source is a guess; the owner's rule BR-06 | Trusting any confirmed fact; letting an agent confirm |
+| Anyone may add a product fact, as a proposal; only a person sets up a brand, a product, an account or the cut | Agents read briefs and photos and can find facts; what a brand IS, and which account bills it, is a person's decision | Agents editing brand packs; facts only by hand |
+| A brand's id is a slug of its name, and an account belongs to one brand | A name finds its brand whatever its case; `brandOfAccount` must have one answer for the money path | Free ids; an account shared by brands |
+| A brand pack lives in its own store (`brands`, `broll-knowledge` v2), not as knowledge records | A pack is one document with products and facts, read and written whole | One record per fact |
+| A lesson made from a note, a mark or a verdict carries `source.ref` "<kind>:<id>", and the same source answers the same proposal | The person is offered each note once; a dropped lesson does not come back | A new proposal per click |
+| An accepted lesson becomes a rule by changing its kind (`knowledge.update` patch `kind`) | `rulesFor` hands out rules only; the person decides which lessons are rules | Handing out lessons as rules; a separate "promote" command |
+| `knowledge.noteFired` is for plugins and the system only, and `ref` makes a count idempotent (the last 200 refs per rule) | A count is evidence about a rule: a person or an agent must not move it, and a re-run plan check must not count twice | Counting every call; agent-visible counting |
+| An imported pack activates nothing: rules arrive proposed, a new brand's facts proposed, its accounts and cut left for a person, an existing brand never overwritten (a proposal record says what the pack held) | Rules are shown before they are written (TRV-132); an account ties money to a brand | Importing a pack's statuses; merging into an existing brand |
+| A pack carries a fact's evidence path but not its stored picture (handle) | A handle names this computer's blob store; on another computer it would point at nothing | Copying the bytes into the pack |
+| A pack or skill file already at the path is refused unless `replace: true` | Never destroy a file by accident; the save dialog has already asked the person | Writing over silently |
 | Only the brief and plan gates block generation; later gates are checkpoints with blockers | The script and the plan are what everything is made from; later gates record a person's yes | Every gate blocking the next stage |
 | Trust is per stage and an agent's pick is never an approval without it | A person's yes stays a person's; one trusted phase must not trust the money phases | A plan-wide switch; agents approving and being flagged later |
 | A proposal is stored whole or not at all, and the answer lists every fault | An agent fixes a plan in one round; a half-stored plan would make the Storyboard and the next check disagree | Storing the valid slots and refusing the rest; answering the first fault only |
@@ -400,6 +454,9 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - `plan.generate` sends exactly the batch its price prepared (`tests/planGenerate.test.ts`).
 - A canvas drawn from a plan is written only by the plan builder, through `upsertDerivedCanvas`; its every card and arrow comes from the plan (`canvas/build.ts`), never by hand. The same plan always gives the same graph.
 - The builder never redraws a canvas while one of its cards has a live run.
+- Every write of knowledge records ends with the conflict reconcile in the same write lane; `knowledge.rulesFor` never hands out a rule whose status is `conflict` (`tests/knowledgeLoop.test.ts`).
+- Only a person settles a conflict, sets up a brand, a product or an account, or confirms a fact; a fact without evidence is never usable (`tests/knowledgeBrands.test.ts`).
+- An imported pack activates nothing (`tests/knowledgeLoop.test.ts`).
 
 ## Where it lives
 
@@ -431,6 +488,8 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | [tests/verify.test.ts](../../tests/verify.test.ts) | The four checks, NOT CHECKED, calibration and the commands, with a fake worker. |
 | [src/plugins/knowledge/](../../src/plugins/knowledge/) | The knowledge store (`repo.ts`), the `knowledge.*` commands, the importers, `scope.ts`, `binding.ts`, the starter pack, the Knowledge tab (`ui/`) and its `knowledge.view` key surface. |
 | [tests/knowledge.test.ts](../../tests/knowledge.test.ts) | The knowledge store, importers, accept guard, rulesFor and rule-kind checks (fixtures in `tests/fixtures/knowledge/`). |
+| [src/plugins/knowledge/brands.ts](../../src/plugins/knowledge/brands.ts), [conflicts.ts](../../src/plugins/knowledge/conflicts.ts), [lessons.ts](../../src/plugins/knowledge/lessons.ts), [packs.ts](../../src/plugins/knowledge/packs.ts) | Brand packs and product truth; `findConflicts` / `reconcileConflicts` and `knowledge.conflicts` / `settle`; the lesson loop and the fired / broken counts; packs and skill files. |
+| [tests/knowledgeBrands.test.ts](../../tests/knowledgeBrands.test.ts), [tests/knowledgeLoop.test.ts](../../tests/knowledgeLoop.test.ts) | Product truth and the v2 upgrade; conflicts, the lesson loop and packs. |
 | [src/plugins/production/generate.ts](../../src/plugins/production/generate.ts) | `registerGenerateCommands`: `plan.generate` (prepare, price, the run, the takes) and the registration of the two below. |
 | [src/plugins/production/checksBridge.ts](../../src/plugins/production/checksBridge.ts) | `subjectsFor` (pure), `sendTakesToChecks` (the body a generation run calls with its own plan) and `plan.runChecks`. |
 | [tests/planChecksAfterSwitch.test.ts](../../tests/planChecksAfterSwitch.test.ts) | A run's new takes are checked even after the person switched projects while it went. |
@@ -467,6 +526,9 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - **A generated take was never checked.** Only a take with a disk copy is checked, and only the desktop app writes one; the `plan.runChecks` answer's note says how many were left out.
 - **A verdict is in `check.verdicts` but not on the Storyboard.** It checked another file, or was judged against other expectations than the plan's for the take today (a hand-made `check.run`, or a start frame approved since): it stays stored and is not shown. `plan.runChecks` checks the take again against what the plan expects now.
 - **An agent's `history.undo` answers `FORBIDDEN`.** The active surface is the Storyboard: only a person undoes a plan edit. An agent changes the plan with `plan.patch`.
+- **A rule a person accepted is missing from `knowledge.rulesFor`.** Another active rule of the same kind and scope sets the same thing differently: both are held back (`heldBack` counts them). Keep one in Knowledge → Conflicts.
+- **`knowledge.confirmFact` answers NOT_READY.** The fact has no evidence: give `evidence { from, path?, validFrom? }` with the call.
+- **An imported brand has no accounts.** A pack never ties an account to a brand; a person sets them (Knowledge → Brands). The brand's proposal record lists what the pack named.
 - **The replay provider is not in the canvas's model picker.** It is never the active provider; only a plan whose provider is `replay` uses it.
 - **`replay.proposePlan` stores nothing.** A kit made before a rule may break it (one prompt over the playbook's 60 words is enough): the proposal is refused whole, the answer names the fault and carries the `slots` as built — fix that slot and hand them to `plan.propose`. The demo plan's script comes from the kit's structured script, so its sections are the kit's own and the word-for-word check judges the kit's slots; a kit with only a `script.txt` with no recognised headings (`Hook 1:`, `Body`) is read as one body section, and then no section's words are checked against the slots.
 
@@ -508,4 +570,10 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 - **Chain of a take** — why a take looks the way it does: its slot, prompt and model, references and start frame, the rules in force, the checks that ran and did not run, the notes.
 - **Subject path** — the file a check looked at (`Verdict.subjectPath`); a verdict on another file than the take's own copy never stands for the take.
 - **Subject expectations** — what a check judged against (`Verdict.subjectExpect`, the subject's `expect`); a verdict judged against other expectations than the plan's for the take today never stands for the take.
+- **Brand pack** — what the app knows about one brand: products, their facts, the provider accounts, how its ads are cut (`brand/1`).
+- **Product truth** — the facts about a brand's products, each with its evidence; only a confirmed fact with evidence may drive a check.
+- **Evidence** — what shows a fact is true: which photo, from whom, valid from when.
+- **Rule conflict** — two rules of the same kind and scope that set the same thing to different values; held back until a person keeps one.
+- **Lesson loop** — a note or a failed check becomes a proposed lesson, a person makes it a rule, and the app counts how often it fired and was broken.
+- **Pack** — a `pack/1` JSON file of active rules and brand packs for another computer; reading one activates nothing.
 - **Request key** — a plan request's idempotency key, `plan:<plan>:<slot>:<part>:<run>:<first take>`: a retry in a new run is a new request.

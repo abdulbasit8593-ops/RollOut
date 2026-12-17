@@ -29,6 +29,7 @@ import { readKnowledgeFile } from "./files";
 import { personOnly } from "./guards";
 import { parseImport, type Draft } from "./importers";
 import type { KnowledgeRepo } from "./repo";
+import { RULE_COUNTS, countsView, type RuleCounts } from "./lessons";
 import { inScope } from "./scope";
 
 const ScopeParam = ScopeSchema.describe("where the record applies: a level (global, provider, model, category, brand, product, project) and, except for global, the target (for example the brand's name)");
@@ -103,7 +104,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
     {
       name: "knowledge.stats",
       title: "Knowledge counts",
-      description: "How many records exist, counted by status, kind and binding; how many rules are active, and how many of those have only guidance (nothing but a sentence enforces them).",
+      description: "How many records exist, counted by status, kind and binding; how many rules are active, and how many of those have only guidance (nothing but a sentence enforces them); and, per rule id, how often the rule fired (a plan check named it) and how often it was broken (a take failed a check bound to it).",
       params: z.object({}),
       result: z.object({
         total: z.number().int().describe("all records"),
@@ -112,6 +113,9 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
         byBinding: z.record(z.string(), z.number().int()).describe("records per binding kind"),
         activeRules: z.number().int().describe("rules a person accepted"),
         guidanceOnly: z.number().int().describe("active rules whose only enforcement is a sentence of guidance"),
+        ruleCounts: z
+          .record(z.string(), z.object({ fired: z.number().int(), broken: z.number().int() }))
+          .describe("per rule id: fired = how often a plan check named it, broken = how often a take failed a check bound to it (rules never counted are absent)"),
       }),
       undo: "none",
       availableWhen: "always",
@@ -121,6 +125,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
     async () => {
       const all = await repo.all();
       const active = all.filter(isActiveRule);
+      const counts = await repo.meta<RuleCounts>(RULE_COUNTS);
       return {
         total: all.length,
         byStatus: count(all.map((r) => r.status)),
@@ -128,6 +133,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
         byBinding: count(all.map((r) => r.binding.kind)),
         activeRules: active.length,
         guidanceOnly: guidanceOnly(active),
+        ruleCounts: countsView(counts),
       };
     },
   );
@@ -248,13 +254,14 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
     {
       name: "knowledge.update",
       title: "Edit a knowledge record",
-      description: "Change a record's title, text, scope, binding or status. A binding that names a rule kind must fill its blanks as that kind asks (BAD_PARAMS says which blank is wrong). A person's decision: refused for agents and plugins.",
+      description: "Change a record's title, text, kind, scope, binding or status (a lesson becomes a rule by its kind). A binding that names a rule kind must fill its blanks as that kind asks (BAD_PARAMS says which blank is wrong). A person's decision: refused for agents and plugins.",
       params: z.object({
         id: z.string().min(1).describe("the record id"),
         patch: z
           .object({
             title: z.string().min(1).optional().describe("the new title"),
             text: z.string().min(1).optional().describe("the new text"),
+            kind: z.enum(RECORD_KINDS).optional().describe("the new kind: a lesson a person accepts as a rule becomes kind rule"),
             scope: ScopeSchema.optional().describe("the new scope: level and target"),
             binding: BindingSchema.optional().describe("the new binding; the rule kind's blanks are checked"),
             status: z.enum(RECORD_STATUSES).optional().describe("the new status"),
@@ -273,6 +280,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
         ...r,
         ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
         ...(patch.text !== undefined ? { text: patch.text.trim() } : {}),
+        ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
         ...(patch.scope ? { scope: patch.scope } : {}),
         ...(binding ? { binding } : {}),
         ...(patch.status !== undefined ? { status: patch.status, ...(patch.status === "active" && r.acceptedAt === undefined ? { acceptedAt: at } : {}) } : {}),
@@ -285,7 +293,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
     {
       name: "knowledge.rulesFor",
       title: "Rules for a piece of work",
-      description: "The ACTIVE rules that apply to a piece of work: every global rule, plus the rules scoped to the project, brand, category, provider, model or product you name. Proposed, dropped and replaced records are never included. Says how many of the rules have only guidance. The answer is complete.",
+      description: "The ACTIVE rules that apply to a piece of work: every global rule, plus the rules scoped to the project, brand, category, provider, model or product you name. Proposed, dropped and replaced records are never included, nor a rule held back because it disagrees with another (heldBack counts them; knowledge.conflicts shows them). Says how many of the rules have only guidance. The answer is complete.",
       params: z.object({
         project: z.string().optional().describe("the project id or name"),
         brand: z.string().optional().describe("the brand's name"),
@@ -299,6 +307,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
         rules: z.array(KnowledgeRecordSchema),
         total: z.number().int().describe("how many rules apply — all of them are listed"),
         guidanceOnly: z.number().int().describe("how many of them are enforced by nothing but a sentence"),
+        heldBack: z.number().int().describe("rules in scope held back because they disagree with another rule — none of them is listed until a person settles the conflict"),
       }),
       undo: "none",
       availableWhen: "always",
@@ -306,11 +315,11 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
       risk: "read", // it only looks: no action-log line (the audit trail keeps decisions, not reads)
     },
     async (q) => {
-      const rules = (await repo.all())
-        .filter(isActiveRule)
-        .filter((r) => inScope(r, q) && (q.stage === undefined || r.binding.stage === undefined || r.binding.stage === q.stage))
-        .sort(newestFirst);
-      return { rules, total: rules.length, guidanceOnly: guidanceOnly(rules) };
+      const fits = (r: KnowledgeRecord) => inScope(r, q) && (q.stage === undefined || r.binding.stage === undefined || r.binding.stage === q.stage);
+      const all = await repo.all();
+      const rules = all.filter(isActiveRule).filter(fits).sort(newestFirst);
+      const heldBack = all.filter((r) => r.kind === "rule" && r.status === "conflict" && fits(r)).length;
+      return { rules, total: rules.length, guidanceOnly: guidanceOnly(rules), heldBack };
     },
   );
 
