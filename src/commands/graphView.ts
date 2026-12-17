@@ -45,6 +45,8 @@ const WHITELIST: Record<string, readonly string[]> = {
   text: ["name", "text"],
 };
 
+const GRAPH_NOTE = "Each node's data shows only the keys this view whitelists; omittedKeys names the data keys the node has that are not shown (names only, never values).";
+
 const NO_RUNS: GraphRuns = { activeForNode: () => undefined };
 const NO_KEYS: readonly string[] = [];
 
@@ -99,6 +101,9 @@ export function compactGraph(
       const src = n.data as Record<string, unknown>;
       const data: Record<string, unknown> = {};
       for (const k of keep) if (src[k] !== undefined) data[k] = src[k];
+      // FR-AGT-06: what the view leaves out is named, never silent (names only, never values; `lastRun` is shown as its own field)
+      const shown = new Set(keep);
+      const omittedKeys = Object.keys(src).filter((k) => !shown.has(k) && k !== "lastRun" && src[k] !== undefined);
       const width = n.measured?.width ?? (typeof n.width === "number" ? n.width : undefined);
       const height = n.measured?.height ?? (typeof n.height === "number" ? n.height : undefined);
       return {
@@ -111,6 +116,7 @@ export function compactGraph(
         displayName: displayName({ id: n.id, type: n.type, data: src }, (id) => byId.get(id)).text,
         ...statusFields(n, src, runs),
         data,
+        omittedKeys,
       };
     }),
     edges: edges.map((e) => {
@@ -123,5 +129,6 @@ export function compactGraph(
         ...(d.slot ? { slot: d.slot } : {}),
       };
     }),
+    note: GRAPH_NOTE,
   };
 }

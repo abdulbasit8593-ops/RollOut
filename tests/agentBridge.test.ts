@@ -238,6 +238,7 @@ function makeFakeDeps() {
   const deps: AgentToolDeps = {
     getSnapshot: () => ({ project: { id: "p1" }, canvas: { canvasId: "c1", nodes: [], edges: [] } }),
     getRuns: () => ({ active: [{ runId: "r1" }], recent: [] }),
+    runHistory: async () => [],
     dispatch: async (name, params, opts) => {
       dispatched.push({ name, params, opts });
       return { id: "cmd1", ok: true, value: { done: true }, durationMs: 1 };
@@ -256,6 +257,7 @@ function makeFakeDeps() {
       { name: "a.bad3", source: "ui", ok: false, ts: 5, durationMs: 1, params: {}, error: { code: "E3" } },
       { name: "a.bad4", source: "ui", ok: false, ts: 6, durationMs: 1, params: {}, error: { code: "E4" } },
     ],
+    actionHistory: async () => [],
     terminal: () => [
       { time: "10:00", level: "info", tag: "gen", text: "one", pluginId: "core" },
       { time: "10:01", level: "error", tag: "gen", text: "two", pluginId: "core" },
@@ -281,14 +283,14 @@ const toolByName = (tools: AgentTool[], name: string) => {
   return t;
 };
 
-describe("the 14 agent tools", () => {
+describe("the 15 agent tools", () => {
   it("builds exactly the spec's tool list; get_state, list_commands, describe_command and dispatch are unguarded", () => {
     const { deps } = makeFakeDeps();
     const tools = buildAgentTools(deps);
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         "get_state", "get_graph", "list_commands", "describe_command", "dispatch", "describe_node_types",
-        "get_runs", "cancel_run", "get_terminal", "get_action_log", "undo", "docs_list", "docs_get", "docs_search",
+        "get_runs", "cancel_run", "get_terminal", "get_action_log", "undo", "docs_list", "docs_get", "docs_search", "briefing",
       ].sort(),
     );
     // the catalogue and the dispatch door work on the project gate: an agent must be able to open a project (the bridge's
@@ -340,9 +342,9 @@ describe("the 14 agent tools", () => {
   it("read tools never touch the bus", async () => {
     const { deps, dispatched } = makeFakeDeps();
     const tools = buildAgentTools(deps);
-    for (const name of ["get_state", "get_graph", "list_commands", "describe_node_types", "get_runs", "get_terminal", "get_action_log", "docs_list", "docs_get", "docs_search"]) {
+    for (const name of ["get_state", "get_graph", "list_commands", "describe_node_types", "get_runs", "get_terminal", "get_action_log", "docs_list", "docs_get", "docs_search", "briefing"]) {
       const params = name === "docs_get" ? { id: "d1" } : name === "docs_search" ? { query: "x" } : {};
-      await toolByName(tools, name).run(params);
+      await Promise.resolve(toolByName(tools, name).run(params)).catch(() => {}); // briefing answers NOT_AVAILABLE with no plan source
     }
     expect(dispatched).toHaveLength(0);
   });
@@ -360,20 +362,22 @@ describe("the 14 agent tools", () => {
   it("get_terminal filters by level and pluginId and applies the limit newest-last", async () => {
     const { deps } = makeFakeDeps();
     const t = toolByName(buildAgentTools(deps), "get_terminal");
-    const errors = (await t.run({ level: "error" })) as { lines: Array<{ text: string; pluginId: string }> };
-    expect(errors.lines.map((l) => l.text)).toEqual(["two", "three"]);
-    const studio = (await t.run({ pluginId: "broll-studio" })) as { lines: Array<{ text: string }> };
-    expect(studio.lines.map((l) => l.text)).toEqual(["three"]);
-    const limited = (await t.run({ limit: 2 })) as { lines: Array<{ text: string }> };
-    expect(limited.lines.map((l) => l.text)).toEqual(["three", "four"]);
+    const errors = (await t.run({ level: "error" })) as { lines: { items: Array<{ text: string; pluginId: string }> } };
+    expect(errors.lines.items.map((l) => l.text)).toEqual(["two", "three"]);
+    const studio = (await t.run({ pluginId: "broll-studio" })) as { lines: { items: Array<{ text: string }> } };
+    expect(studio.lines.items.map((l) => l.text)).toEqual(["three"]);
+    const limited = (await t.run({ limit: 2 })) as { lines: { items: Array<{ text: string }>; total: number; next: { offset: number; limit: number } | null } };
+    expect(limited.lines.items.map((l) => l.text)).toEqual(["three", "four"]);
+    expect(limited.lines.total).toBe(4);
+    expect(limited.lines.next).toEqual({ offset: 2, limit: 2 });
   });
 
   it("docs_list strips bodies, docs_get returns one, unknown ids are NOT_FOUND", async () => {
     const { deps } = makeFakeDeps();
     const tools = buildAgentTools(deps);
-    const listed = (await toolByName(tools, "docs_list").run({})) as { docs: Array<Record<string, unknown>> };
-    expect(listed.docs).toHaveLength(2);
-    for (const d of listed.docs) expect(d.body).toBeUndefined();
+    const listed = (await toolByName(tools, "docs_list").run({})) as { docs: { items: Array<Record<string, unknown>> } };
+    expect(listed.docs.items).toHaveLength(2);
+    for (const d of listed.docs.items) expect(d.body).toBeUndefined();
     const got = (await toolByName(tools, "docs_get").run({ id: "d1" })) as { body: string };
     expect(got.body).toContain("secret body one");
     await expect(async () => toolByName(tools, "docs_get").run({ id: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });

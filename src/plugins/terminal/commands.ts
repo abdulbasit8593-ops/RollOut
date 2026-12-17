@@ -111,20 +111,24 @@ export function registerTerminalCommands(ctx: PluginContext): void {
       title: "Read the Terminal",
       description: "The last N lines that match the current filters (or the ones given) — what a person sees in the drawer, for an agent. Never includes secrets (the log never carries them).",
       params: z.object({
-        limit: z.number().int().min(1).max(500).default(100).describe("how many of the newest matching lines"),
+        limit: z.number().int().min(1).max(500).default(100).describe("how many matching lines in this answer"),
+        offset: z.number().int().min(0).default(0).describe("skip the newest N matching lines (paging back: pass `next.offset`)"),
         level: z.enum(["all", "debug", "info", "warn", "error"]).optional().describe("override the drawer's level filter"),
         topic: z.enum(["all", ...TOPICS]).optional().describe("override the drawer's topic filter"),
         query: z.string().max(200).optional().describe("override the drawer's search"),
       }),
-      result: z.object({ total: z.number(), lines: z.array(z.object({ id: z.number(), time: z.string(), level: z.string(), tag: z.string(), topic: z.string(), text: z.string(), detail: z.string().optional(), ctx: z.record(z.string(), z.string()).optional() })) }),
+      result: z.object({ total: z.number().describe("matching lines"), returned: z.number().describe("lines in this answer"), offset: z.number(), next: z.object({ offset: z.number(), limit: z.number() }).nullable().describe("pass these to get older lines; null = nothing older"), lines: z.array(z.object({ id: z.number(), time: z.string(), level: z.string(), tag: z.string(), topic: z.string(), text: z.string(), detail: z.string().optional(), ctx: z.record(z.string(), z.string()).optional() })) }),
       undo: "none",
       availableWhen: "always",
       agentVisible: true,
     },
-    ({ limit, level, topic, query }) => {
+    ({ limit, offset, level, topic, query }) => {
       const s = useTerminal.getState();
       const all = visibleEntries({ entries: termLog.entries(), filter: level ?? s.filter, channel: s.channel, topic: topic ?? s.topic, query: query ?? s.query });
-      return { total: all.length, lines: all.slice(-limit).map((e) => ({ id: e.id, time: e.time, level: e.level, tag: e.tag, topic: e.topic, text: e.text, ...(e.detail ? { detail: e.detail } : {}), ...(e.ctx ? { ctx: Object.fromEntries(Object.entries(e.ctx).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}) })) };
+      const hi = Math.max(0, all.length - offset);
+      const page = all.slice(Math.max(0, hi - limit), hi);
+      const end = Math.min(offset, all.length) + page.length;
+      return { total: all.length, returned: page.length, offset: Math.min(offset, all.length), next: end < all.length ? { offset: end, limit } : null, lines: page.map((e) => ({ id: e.id, time: e.time, level: e.level, tag: e.tag, topic: e.topic, text: e.text, ...(e.detail ? { detail: e.detail } : {}), ...(e.ctx ? { ctx: Object.fromEntries(Object.entries(e.ctx).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}) })) };
     },
   );
 }

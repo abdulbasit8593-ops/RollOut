@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-agent-gateway
-description: The MCP agent gateway — the localhost HTTP server inside the desktop app that lets external agents read state and dispatch commands; connecting Claude Code or curl, the per-launch bearer token, the three routes, the 14 tools, NO_PROJECT, recipes, and the security model; use when wiring an agent to the app, diagnosing the app from outside, or reasoning about what the token protects.
+description: The MCP agent gateway — the localhost HTTP server inside the desktop app that lets external agents read state and dispatch commands; connecting Claude Code or curl, the per-launch bearer token, the three routes, the 15 tools, the page shape every list answer uses, NO_PROJECT, recipes, and the security model; use when wiring an agent to the app, diagnosing the app from outside, or reasoning about what the token protects.
 ---
 
 # The agent gateway
@@ -11,7 +11,7 @@ The **agent gateway** is how a program outside the app — an AI assistant such 
 
 The goal is a door that is easy to connect to (one command pasted into Claude Code), speaks a standard (MCP, the Model Context Protocol — a way for an AI tool to discover and call another program's *tools*), and is safe: reachable only from this computer, only with a fresh password per launch, and never able to do more than the command bus allows a program to do.
 
-We achieve it with a tiny web server inside the app's Rust process (`src-tauri/src/gateway.rs`, the `axum` crate) bound to **127.0.0.1**. It answers nothing itself: each call is forwarded to the app window as a Tauri event and answered by the webview's tool router (`src/kernel/agent/bridge.ts`, a pure router whose transport is injected — the kernel imports no Tauri). The router knows 14 tools; reads bypass the command bus and leave no trace, mutations go through `dispatch` with `source: "agent"` so every one of them wears a ⚡ badge in the app.
+We achieve it with a tiny web server inside the app's Rust process (`src-tauri/src/gateway.rs`, the `axum` crate) bound to **127.0.0.1**. It answers nothing itself: each call is forwarded to the app window as a Tauri event and answered by the webview's tool router (`src/kernel/agent/bridge.ts`, a pure router whose transport is injected — the kernel imports no Tauri). The router knows 15 tools; reads bypass the command bus and leave no trace, mutations go through `dispatch` with `source: "agent"` so every one of them wears a ⚡ badge in the app.
 
 The **bearer token** (a password sent in the `Authorization` header) is a fresh random value every launch, shown only in Settings → Agent, and never written to an event, a log line or disk.
 
@@ -47,28 +47,47 @@ curl -X POST http://127.0.0.1:8517/rpc -H "Authorization: Bearer <token>" -H "Co
 | `POST /mcp` | bearer | the MCP streamable-HTTP endpoint: Rust answers `initialize` (protocol revisions `2024-11-05`, `2025-03-26`, `2025-06-18` — the client's own when known) and `ping` itself; `tools/list` and `tools/call` are forwarded to the webview; a message without an `id` is a notification and gets `202 Accepted`; JSON-RPC batching is refused; a tool failure rides INSIDE the result with `isError: true` (MCP semantics) — only transport problems become JSON-RPC errors |
 | `POST /rpc` | bearer | the plain-JSON sibling for scripts: any tool name as `method` |
 
-## The 14 tools
+## The 15 tools
 
 Call `get_state` first. With no project open it, `list_commands`, `describe_command` and `dispatch` still work — and `dispatch` runs only the commands available `always` there: `project.list` (the projects and which one is open), `project.create`, `project.enter`. Every other tool, and every other command through `dispatch`, answers `{ code: "NO_PROJECT" }` until a project is open. `tools/list` itself is never guarded, so a client can always enumerate what exists.
 
 | Tool | Params | What it returns |
 | --- | --- | --- |
-| `get_state` | — | The kernel snapshot (project, canvas summary, active runs, queue, media stats) + the last 3 failed actions. Never guarded. |
-| `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes) plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady` (never the raw `data.status` word), edges with ids. |
-| `list_commands` | — | Every agent-visible command with its JSON-Schema params and its availability. Never guarded. |
+| `get_state` | — | The kernel snapshot (project, canvas summary, active runs, queue, media stats) + the last 3 failed actions (`recentErrors`), `recentErrorsTotal` (how many failed in the ring) and a `note`: `get_action_log` gives the rest. Never guarded. |
+| `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes) plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady` (never the raw `data.status` word), edges with ids. Every node carries `omittedKeys`: the data keys it has that the view does not show (names only, never values). |
+| `list_commands` | `namespace?` `offset?` `limit?` `brief?` | Every agent-visible command with its JSON-Schema params and its availability, plus `total`, `returned`, `offset` and `next`. With no `limit` you get every command; `brief: true` drops the schemas (`describe_command` gives one in full). Never guarded. |
 | `describe_command` | `name` | One command's full descriptor (title, description, params schema, result schema, availability). Never guarded. |
 | `dispatch` | `name` `params?` | Runs a command — the same path the UI uses. Non-agent-visible commands are `FORBIDDEN`; with no project open only an `always` command runs (`project.list` / `project.create` / `project.enter`), the rest are `NO_PROJECT`. |
 | `describe_node_types` | `query?` | The node-type catalogue: cards, ports, data types and connection rules. |
-| `get_runs` | — | Active runs + the recent ring (up to 100 finished). |
+| `get_runs` | `scope?` `offset?` `limit?` | With no scope: `{ active, recent }`, each a page (the ring keeps the last 100 finished). `scope` = `active` / `recent` / `history` answers `{ scope, runs }`; `history` is the durable record of the open project (up to 2,000, newest first, survives restarts). |
 | `cancel_run` | `runId` | Cancels one run (dispatches `run.cancel`). |
-| `get_terminal` | `level?` `limit?` `pluginId?` | Recent log lines, filterable (`pluginId: "core"` = the kernel); default 100 lines, at most 600. |
-| `get_action_log` | `limit?` | The action log — every dispatched command with source and outcome; default 100 entries, at most 200. |
+| `get_terminal` | `level?` `limit?` `offset?` `pluginId?` | `{ lines, dropped? }`: a page of log lines (the ring keeps 2,500), newest last, filterable (`pluginId: "core"` = the kernel); default 100 per page, at most 600; `offset` counts back from the newest line; `dropped` = lines the ring already evicted. |
+| `get_action_log` | `source?` `limit?` `offset?` | `{ entries, note }`: a page of the action log — every dispatched command with source and outcome; default 100 per page, at most 500. `source: "ring"` (default) = this session's last 200; `"history"` = the durable tail of the open project (up to 2,000). Params are summarised when recorded (200 characters) and cannot be fetched whole. |
 | `undo` | — | Undoes the last step of the active surface — the panel the user clicked last (the canvas, the strip under it, the Studio timeline), else the focused tab (dispatches `history.undo {}`, which routes to the surface's own provider — `canvas.undo` for the canvas). |
-| `docs_list` | — | Every indexed document (this handbook + enabled plugin docs), without bodies. |
-| `docs_get` | `id` | One document's full markdown. |
-| `docs_search` | `query` `limit?` | Scored search over the docs index (default 20 hits). |
+| `docs_list` | `offset?` `limit?` | `{ groups, docs }`: a page of indexed documents (this handbook + enabled plugin docs), each without its page text but with `bytes`; default 100 per page, at most 500. |
+| `docs_get` | `id` `raw?` | One document: its markdown `body` once; `raw: true` also returns `markdown`, the page with its frontmatter. |
+| `docs_search` | `query` `offset?` `limit?` | `{ hits }`: a page of scored matches; `total` is every match; `limit` 1 to 50, default 20. |
+| `briefing` | `planId?` `stage?` | A briefing for one plan and stage: the state, the rules in scope, the budget, what is waiting for a person. A read: it never touches the command bus. Answers `NOT_AVAILABLE` ("No plan source: the production plugin is off.") while the production plugin is off. |
 
-Reads (`get_*`, `docs_*`, `list_commands`, `describe_*`) touch nothing and leave no trace in the action log. Mutations (`dispatch`, `cancel_run`, `undo`) go through the command bus as `source: "agent"` — the Terminal's Actions view marks them **⚡ agent** so you always see what an agent did. A tool that throws answers `{ ok: false, error }` with the kernel error's own code when it has one, else `TOOL_ERROR`; every request gets exactly one response.
+### Every list says what it left out
+
+A list answer is never cut silently. Each one is a **page**: `{ items, total, returned, offset, next }` (`get_runs`, `get_terminal`, `get_action_log`, `docs_list`, `docs_search` hold the page under `active` / `recent` / `runs`, `lines`, `entries`, `docs`, `hits`; `list_commands` carries the same four fields beside `commands`).
+
+- `total` = how many exist after your filters; `returned` = how many are in this answer.
+- `next` = `{ offset, limit }`: pass both back to get the rest. `null` means nothing is left.
+- The newest-last logs (`get_terminal`, `get_action_log`) count `offset` **back from the newest** line; `next` asks for older ones.
+
+| Tool | Page size (default / max) | The rest |
+| --- | --- | --- |
+| `get_runs` | 100 / 500 | `next`; `scope: "history"` reads past the 100-run ring |
+| `get_terminal` | 100 / 600 | `next`; the ring itself keeps 2,500 (`dropped` counts the evicted) |
+| `get_action_log` | 100 / 500 | `next`; `source: "history"` reads past the 200-entry ring |
+| `docs_list` | 100 / 500 | `next`; `docs_get` for one page's text |
+| `docs_search` | 20 / 50 | `next` |
+| `list_commands` | every command / 500 when a `limit` is given | `next`; `namespace` filters, `brief` drops schemas |
+| `get_state` | last 3 errors | `recentErrorsTotal`; `get_action_log` |
+
+Reads (`get_*`, `docs_*`, `list_commands`, `describe_*`, `briefing`) touch nothing and leave no trace in the action log. Mutations (`dispatch`, `cancel_run`, `undo`) go through the command bus as `source: "agent"` — the Terminal's Actions view marks them **⚡ agent** so you always see what an agent did. A tool that throws answers `{ ok: false, error }` with the kernel error's own code when it has one, else `TOOL_ERROR`; every request gets exactly one response.
 
 ## Recipes
 
