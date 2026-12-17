@@ -154,6 +154,10 @@ A check is a pure decision over what the Python worker measured (`compareImages`
 
 **Known examples** test the checks: an `approved` take expects PASS, a `seeded` clip (the worker plants a black stretch, a freeze or a cut) or a `flagged` one (an imported kit marked it) expects FAIL, and a clip paired with another clip's start frame expects `startFrame` to FAIL. `check.calibrate` runs one check over its examples and stores how many good and bad it got right, how many it was unsure of or could not check, and the bad ones it let through. `check.list` shows that as the check's accuracy; no calibration means "never measured". Evidence pictures go to `<appData>/verify/evidence/`, seeded clips to `<appData>/verify/examples/`.
 
+### Knowledge
+
+The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` (stores `records`, `meta`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope; `knowledge.stats` says how many active rules have only guidance. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -185,6 +189,9 @@ A check is a pure decision over what the Python worker measured (`compareImages`
 | An imported plan is read-only, its script confirmed at import time and every gate passed | A finished kit has already been through every gate; changing it would make the plan disagree with the folder it came from | An editable copy; gates left open |
 | A mark's history is kept as marks (`was` entries first, then the current one) | "The latest mark wins" then reads the same as the kit's own page, and nothing a person decided is lost | Only the current mark |
 | A reference's role is guessed from its name | The kit stores only a name and a path; the guess is a plain rule in one function (`guessRole`) and a person can see it in the plan | Asking, one reference at a time; no role |
+| Knowledge imports arrive as `proposed`, whatever the file says | A rule nobody read must not steer an agent; a person accepts | Trusting the file's own status |
+| A person binds a rule by choosing a rule kind and filling its blanks; the store refuses blanks that do not fit | Code can only enforce what it can read; a wrong blank is a rule that never runs | Letting an importer guess a rule kind; storing any blanks |
+| A dropped knowledge record is kept, with status `dropped` | The owner's rule: never delete user data | A delete command |
 
 ## Rules that must hold
 
@@ -214,9 +221,10 @@ A check is a pure decision over what the Python worker measured (`compareImages`
 | [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
 | [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard's first body and its feed store. |
-| [src/plugins/knowledge/](../../src/plugins/knowledge/) | The Knowledge tab. |
 | [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin: `checks/` (the four checks and their registry), `runner.ts` (`judge`, `runBatch`), `calibrate.ts`, `repo.ts` (`broll-verify`), `model.ts`, `io.ts` (the real worker jobs), `commands.ts` (`registerCheckCommands`). |
 | [tests/verify.test.ts](../../tests/verify.test.ts) | The four checks, NOT CHECKED, calibration and the commands, with a fake worker. |
+| [src/plugins/knowledge/](../../src/plugins/knowledge/) | The knowledge store (`repo.ts`), the `knowledge.*` commands, the importers, `scope.ts`, `binding.ts`, the starter pack, the Knowledge tab (`ui/`) and its `knowledge.view` key surface. |
+| [tests/knowledge.test.ts](../../tests/knowledge.test.ts) | The knowledge store, importers, accept guard, rulesFor and rule-kind checks (fixtures in `tests/fixtures/knowledge/`). |
 | [src/plugins/replay/](../../src/plugins/replay/) | The replay plugin's skeleton and its three settings. |
 | [tests/kitImport.test.ts](../../tests/kitImport.test.ts), [tests/fixtures/kit-mini/](../../tests/fixtures/kit-mini/) | The importer on a small synthetic kit, the real EL WK 41 folder when present, and the command. |
 | [tests/harness.protocol.test.ts](../../tests/harness.protocol.test.ts), [tests/playbooks.test.ts](../../tests/playbooks.test.ts), [tests/production.plugin.test.ts](../../tests/production.plugin.test.ts) | The protocol, the playbooks and pinning, the plugins through the real host. |

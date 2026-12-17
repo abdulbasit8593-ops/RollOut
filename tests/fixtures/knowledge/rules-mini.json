@@ -1,0 +1,59 @@
+{
+  "schema": "rules/1",
+  "scope": { "kind": "brand", "id": "acme" },
+  "title": "Synthetic rules for tests",
+  "updated": "2026-01-02",
+  "rules": [
+    {
+      "id": "R01",
+      "ref": "brand/acme/R01",
+      "title": "Short prompts",
+      "text": "Keep every picture prompt short: who, what, where.",
+      "why": "Long prompts made worse pictures.",
+      "user_words": [{ "quote": "Keep it short, please.", "date": "2026-01-01", "note": null }],
+      "since": "2026-01-01",
+      "sources": ["notes/short.md"],
+      "status": "active"
+    },
+    {
+      "id": "R02",
+      "ref": "brand/acme/R02",
+      "title": "One take first",
+      "text": "Make one take of a new idea before making more.",
+      "user_words": [],
+      "since": "2026-01-02",
+      "status": "active"
+    },
+    {
+      "id": "R03",
+      "ref": "brand/acme/R03",
+      "title": "Square or tall",
+      "text": "Use tall pictures for this brand, except on the website.",
+      "user_words": [{ "quote": "Tall, always.", "date": null }],
+      "since": null,
+      "status": "conflict",
+      "status_note": "R03 says tall, a later note says square."
+    }
+  ],
+  "mistakes": [
+    {
+      "id": "M01",
+      "ref": "brand/acme/M01",
+      "date": "2026-01-03",
+      "title": "Wrong aspect",
+      "what_happened": "A square picture was made.",
+      "correction": "Ask for tall pictures.",
+      "user_words": [{ "quote": "That is square.", "date": "2026-01-03" }]
+    },
+    {
+      "id": "M02",
+      "ref": "brand/acme/M02",
+      "date": null,
+      "title": "Forgot the product",
+      "what_happened": "The product was missing.",
+      "correction": null,
+      "user_words": []
+    }
+  ],
+  "conflicts": [{ "rule": "R03", "what": "tall or square", "options": "tall; square" }]
+}

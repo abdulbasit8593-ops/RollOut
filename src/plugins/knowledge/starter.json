@@ -1,0 +1,358 @@
+[
+  {
+    "kind": "rule",
+    "title": "Only a person approves",
+    "text": "Approving a take is a person's decision. An agent may pick a take to suggest it, but never approves one.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {}
+    },
+    "codes": [
+      "WORK-001",
+      "TOOL-001"
+    ],
+    "id": "starter-01"
+  },
+  {
+    "kind": "rule",
+    "title": "No paid work without an approved amount",
+    "text": "Paid work starts only when a person has approved an amount that covers it. Unapproved spending stays at zero.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {
+        "metric": "spend.unapproved",
+        "limit": 0
+      },
+      "ruleKind": "number.max"
+    },
+    "codes": [
+      "WORK-002",
+      "TRV-009"
+    ],
+    "id": "starter-02"
+  },
+  {
+    "kind": "rule",
+    "title": "No video from a start frame a person has not approved",
+    "text": "A video is made only after a person has approved its start frame.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {
+        "part": "video",
+        "before": "frame"
+      },
+      "ruleKind": "part.requiresApproved"
+    },
+    "codes": [
+      "POST-013",
+      "BRAND-008"
+    ],
+    "id": "starter-03"
+  },
+  {
+    "kind": "rule",
+    "title": "Image prompts are minimal",
+    "text": "A picture prompt says who, what and where, in at most sixty words. The reference pictures carry the look.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "check",
+      "blanks": {
+        "n": 60,
+        "parts": [
+          "image",
+          "frame"
+        ]
+      },
+      "ruleKind": "prompt.maxWords"
+    },
+    "codes": [
+      "UGC-011",
+      "POST-010"
+    ],
+    "id": "starter-04"
+  },
+  {
+    "kind": "rule",
+    "title": "A b-roll's clip starts on its approved start frame",
+    "text": "The first frame of a b-roll clip must be the start frame a person approved.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "check",
+      "blanks": {}
+    },
+    "codes": [
+      "ANIM-015"
+    ],
+    "id": "starter-05"
+  },
+  {
+    "kind": "rule",
+    "title": "Nobody talks in a silent b-roll",
+    "text": "A b-roll is silent: nobody speaks in its clip.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "check",
+      "blanks": {}
+    },
+    "codes": [
+      "ANIM-050"
+    ],
+    "id": "starter-06"
+  },
+  {
+    "kind": "rule",
+    "title": "The words said are the script's words",
+    "text": "What an avatar line says must be the words of the script, no more and no less.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "check",
+      "blanks": {}
+    },
+    "codes": [
+      "UGC-004",
+      "POST-092"
+    ],
+    "id": "starter-07"
+  },
+  {
+    "kind": "rule",
+    "title": "Every product shot carries the product reference",
+    "text": "A slot that shows the product must carry a reference picture of the product.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {
+        "slotKind": "broll",
+        "role": "product",
+        "when": "product"
+      },
+      "ruleKind": "slot.requiresRole"
+    },
+    "codes": [
+      "TRV-007"
+    ],
+    "id": "starter-08"
+  },
+  {
+    "kind": "rule",
+    "title": "Clips at 1.04x in the cut",
+    "text": "In the cut, clips play at 1.04 times the normal speed unless a person says otherwise.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "default",
+      "blanks": {
+        "setting": "cut.speed",
+        "value": 1.04
+      },
+      "ruleKind": "setting.equals"
+    },
+    "codes": [
+      "TRV-104",
+      "BRAND-029"
+    ],
+    "id": "starter-09"
+  },
+  {
+    "kind": "rule",
+    "title": "One or two takes per picture",
+    "text": "Ask for one or two takes of a picture, not more.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "default",
+      "blanks": {
+        "metric": "takes.image",
+        "limit": 2
+      },
+      "ruleKind": "number.max"
+    },
+    "codes": [
+      "POST-015",
+      "ANIM-010"
+    ],
+    "id": "starter-10"
+  },
+  {
+    "kind": "rule",
+    "title": "A small first batch",
+    "text": "Make a small first batch, let a person look at it, then make the rest.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "guidance",
+      "blanks": {}
+    },
+    "codes": [
+      "UGC-017"
+    ],
+    "id": "starter-11"
+  },
+  {
+    "kind": "rule",
+    "title": "Change only what the note asks",
+    "text": "When a note asks for one change, change that and nothing else.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "guidance",
+      "blanks": {}
+    },
+    "codes": [
+      "WORK-005"
+    ],
+    "id": "starter-12"
+  },
+  {
+    "kind": "rule",
+    "title": "Read labels at full size, never on a thumbnail",
+    "text": "Check the words printed on a product at full size. A thumbnail hides mistakes.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "gate",
+      "blanks": {}
+    },
+    "codes": [
+      "UGC-027",
+      "TRV-008"
+    ],
+    "id": "starter-13"
+  },
+  {
+    "kind": "rule",
+    "title": "Does this person look real",
+    "text": "A person looks at every face and decides whether it looks like a real person before it is used.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "gate",
+      "blanks": {}
+    },
+    "codes": [
+      "UGC-010"
+    ],
+    "id": "starter-14"
+  },
+  {
+    "kind": "rule",
+    "title": "Never send a paid request twice",
+    "text": "A paid request that was already sent is not sent again; look at what it made first.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {}
+    },
+    "codes": [
+      "PLAT-008"
+    ],
+    "id": "starter-15"
+  },
+  {
+    "kind": "rule",
+    "title": "Never re-send a refused prompt unchanged",
+    "text": "When the provider refuses a prompt, change the prompt before asking again.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {}
+    },
+    "codes": [
+      "TOOL-006"
+    ],
+    "id": "starter-16"
+  },
+  {
+    "kind": "rule",
+    "title": "A text note never causes a re-generation",
+    "text": "Writing a note on a card never starts new work by itself; a person asks for it.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {}
+    },
+    "codes": [
+      "TRV-002"
+    ],
+    "id": "starter-17"
+  },
+  {
+    "kind": "rule",
+    "title": "Cut by the sound, not by the word timer",
+    "text": "Place cuts where the sound changes, not where a word timer says a word starts.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "guidance",
+      "blanks": {}
+    },
+    "codes": [
+      "UGC-003"
+    ],
+    "id": "starter-18"
+  },
+  {
+    "kind": "rule",
+    "title": "A check must be able to fail and say what it did not cover",
+    "text": "Every check can answer fail, and says plainly what it did not look at.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "guidance",
+      "blanks": {}
+    },
+    "codes": [
+      "WORK-018"
+    ],
+    "id": "starter-19"
+  },
+  {
+    "kind": "rule",
+    "title": "Ask before paid work and say the price",
+    "text": "Before paid work, tell the person the price and wait for a yes.",
+    "scope": {
+      "level": "global"
+    },
+    "binding": {
+      "kind": "refusal",
+      "blanks": {}
+    },
+    "codes": [
+      "WORK-002"
+    ],
+    "id": "starter-20"
+  }
+]
